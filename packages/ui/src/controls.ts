@@ -1,4 +1,4 @@
-import {installStyle} from './internal/style';
+import {installStyle, shareStyle} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
 import {controlHeight} from './internal/control';
@@ -25,8 +25,15 @@ export interface ControlOptions {
   className?: string;
   /** CSS part tokens added to the root beside its canonical part name. */
   part?: string;
-  /** Install the controls stylesheet into the host. Defaults to true. */
-  stylesheet?: boolean;
+  /**
+   * Install the controls stylesheet into the host. Defaults to true. With
+   * `'shared'` (DEC-094) the stylesheet is installed once in the document's
+   * head or the shadow root the host is in and serves every control mounted
+   * there, which is what a page of many controls wants; it stays after the
+   * controls are destroyed. A host outside any document gets its own copy,
+   * and one moved to another root afterwards must be mounted again.
+   */
+  stylesheet?: boolean | 'shared';
   /**
    * Fill the host instead of keeping the control's natural size: the control
    * takes the host's whole width and height and has no size of its own, so
@@ -191,7 +198,8 @@ function mountControl<B extends Subscribable>(
   };
   const claim = claimHost(hosts, host, handle);
   claim.destroyPrevious();
-  const style = installStyle(document, 'controls', controlsStyle, options.stylesheet);
+  const style = options.stylesheet === 'shared' && shareStyle(host, 'controls', controlsStyle) ? undefined
+    : installStyle(document, 'controls', controlsStyle, options.stylesheet !== false);
   if (!claim.isCurrent()) return handle;
   mounted.built = build(root, report);
   if (style) host.append(style);

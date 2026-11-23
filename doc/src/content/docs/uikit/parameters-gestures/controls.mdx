@@ -141,7 +141,7 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | --- | --- | --- |
 | `label` | per control (`'Bang'`, `'Toggle'`, `'Number'`…) | Accessible name. |
 | `className`, `part` | — | Extra class and part token on the root. |
-| `stylesheet` | `true` | Install `controlsStyle`; false leaves styling to the host. |
+| `stylesheet` | `true` | Install `controlsStyle` beside the control; false leaves styling to the host. `'shared'` installs it once in the document's head or the shadow root the host is in, marked `data-webmusic-shared`, for every control mounted there, and leaves it when they are destroyed; a host outside any document gets its own copy, and one moved to another root afterwards is mounted again (DEC-094). |
 | `onError` | — | Receives command, snapshot and subscription failures. |
 | `fill` | `false` | The control takes its host's whole width and height instead of its natural size: the cell, track, knob or grid stretches and a button's or toggle's glyph scales with it. The host must have a size of its own. |
 | `flashMs` (button, message) | `120` | How long a press shows inverted. |

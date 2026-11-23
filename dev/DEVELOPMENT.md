@@ -190,7 +190,7 @@ package output beneath a running consumer. An ordinary start does not apply new
 host/port flags when reusing an existing server.
 
 Use `npm run dev:restart` after changing package source: it explicitly stops the
-tracked server before package builds clean `dist/`, then starts the rebuilt site.
+tracked server before package builds rewrite `dist/`, then starts the rebuilt site.
 `npm run docs:dev -- restart` restarts without rebuilding packages. A failed build
 leaves the server stopped and reports the failure. A per-checkout startup lock
 serializes starts, stops and restarts; do not bypass it with raw Astro commands

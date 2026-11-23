@@ -273,7 +273,7 @@
     "NOTICE"
   ],
   "scripts": {
-    "build": "node ../../scripts/clean-dist.mjs dist && tsup && node scripts/postbuild-worker-facade.mjs && node scripts/check-cjs-worker-client.mjs && node ../../scripts/bundle-notices.mjs && node ../../scripts/package-artifacts.mjs --write",
+    "build": "node ../../scripts/clean-dist.mjs --begin dist && tsup && node scripts/postbuild-worker-facade.mjs && node scripts/check-cjs-worker-client.mjs && node ../../scripts/bundle-notices.mjs && node ../../scripts/clean-dist.mjs --prune dist && node ../../scripts/package-artifacts.mjs --write",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "prepack": "node ../../scripts/package-artifacts.mjs"

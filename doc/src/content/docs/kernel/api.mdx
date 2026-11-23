@@ -97,6 +97,21 @@ Element is in, and added again if a page removed it. Unlike an inline style,
 `hidden`, a page's rule and a host's inline style still win. It returns
 whether the call added the rule; an Element in no root adds nothing.
 
+`fitElementHeight(element, box?, options?)` makes an Element as tall as the
+box a host gives it, by default its parent, and follows the box when it is
+resized (DEC-094). An Element that draws on a surface whose height it
+chooses declares how as the static `hostFit` of its class, an
+`ElementHeightFit`: `{kind: 'attribute', least, content?}` writes its
+`height` attribute in CSS pixels, measuring `content` for what its tools
+take; `{kind: 'token', property, content, surface, least}` writes a height
+token so that `surface` takes what `content` leaves. `least` is the smallest
+height written. `elementFitOf(element)` reads a well-formed declaration.
+`options.fit` applies another fit, and `options.restore(initial)` returns the
+height the Element goes back to on release, `null` to remove it; by default
+that is what it had when fitting began. The call returns the release
+function; without a fit, a box or `ResizeObserver` it does nothing. The fit
+owns the attribute or token until released.
+
 ## worker — @webmusic/kernel/worker
 
 `WorkerLike` is the minimal structural surface a worker must expose
@@ -711,6 +726,8 @@ creates no UI, storage service, network fetch or device permission request.
 | `connect(record)` | Add one explicit route without recreating players; return the settled snapshot. Validate document and actual backend constraints before committing. |
 | `disconnect(id)` | Release one explicit route and remove its record/diagnostic. A released replacement restores only its current valid default. |
 | `connectModulation(record)` / `disconnectModulation(id)` | Add/remove one native parameter mapping without recreating modules; return the resulting snapshot. |
+| `addModule(record, {assets?, layout?}?)` | Add one module to a context the project has without rebuilding (DEC-094): it is created, prepared with its saved parameters and activated, and every other instance, route, voice and the Session's state stay. `assets` adds the references it names and `layout` replaces the layout in the same edit. A missing plugin leaves the record unresolved; a failure leaves the graph as it was. Resolves to the settled snapshot. |
+| `removeModule(id, {layout?}?)` | Remove one module without rebuilding (DEC-094), with the connections, modulations, automation and mappings that touch it and its layout entries (a group left with one member is dissolved), unless `layout` replaces the layout. A released replacement restores its source's default. It throws for an unknown module, one that owns a context and one a macro targets: restore the edited project for those. |
 | `updateLayout(layout)` | Replace presentation coordinates without recreating modules, routes or Session. |
 | `updatePresentation({modules?, layout?})` | Update module labels/order and optional layout. A supplied module list must retain every stable ID. |
 | `observe(listener)` | Report each message and note about to cross a cord of the active graph as a `ProbeEvent` (`kind`, `connectionId`, `from`, `to`, `message` with `depth` or note `event`, `sequence`), before the receiver and in delivery order; returns unsubscribe. Delivery is unchanged; observers survive rebuilds (DEC-078). |

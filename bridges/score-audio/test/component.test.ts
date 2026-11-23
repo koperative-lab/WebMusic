@@ -5,12 +5,13 @@ import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, par
 import {
   CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN,
   componentManifestOf, componentModuleSource, componentPageSource, componentResources, configOfArguments, controlSize, defineComponentElement,
-  componentContents, componentPorts, componentUsage, findComponentManifest, fitComponentElement, isListener, manifestFor, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
+  COMPONENT_FRAME, componentContents, componentFrame, componentPorts, componentUsage, findComponentManifest, fitComponentElement, isListener, manifestFor, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
   componentSettings, configureComponentElement, createComponentElement, isStyleSetting, settableAttributes, withComponentSetting,
   SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins, decodeScore, encodeScore,
   keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
 } from '../src/component';
 import {componentPlugin} from '@webmusic/kernel/objects';
+import {elementFitOf} from '@webmusic/kernel/element';
 import {createAudioClip} from '@webmusic/audio';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
@@ -47,6 +48,61 @@ describe('component export', () => {
     expect(page).not.toContain('</script><b>');
     expect(page).toContain('{base: "https://example.org/"}');
     expect(() => componentModuleSource(project(), {tag: 'NoHyphen'})).toThrow(/custom element name/);
+  });
+
+  it('ships a component from the beginning, wherever its author stopped (DEC-094)', () => {
+    const stopped = {...project(), session: {positionSeconds: 212, rate: 1}};
+    expect(componentModuleSource(stopped, {tag: 'arabesque-controls'})).toContain('"positionSeconds": 0');
+    expect(componentPageSource(stopped, {tag: 'arabesque-controls'})).toContain('"positionSeconds": 0');
+  });
+});
+
+describe('a component\'s frame (DEC-094)', () => {
+  it('names the frame mountComponent draws around boxes', () => {
+    const {barHeight, rule, gutter, minWidth, maxStageHeight} = COMPONENT_FRAME;
+    const layout = componentFrame([{x: 40, y: 24, width: 400, height: 100}, {x: -16, y: 200, width: 96, height: 68}]);
+    // The stage starts a gutter before the least of 0 and the boxes, and ends a gutter after them.
+    expect(layout.stage).toEqual({x: -16 - gutter, y: -gutter, width: 440 + 16 + 2 * gutter, height: 268 + 2 * gutter});
+    expect(layout.bar).toEqual({x: layout.stage.x, y: layout.stage.y - rule - barHeight, width: layout.stage.width, height: barHeight});
+    expect(layout.frame).toEqual({x: layout.stage.x - rule, y: layout.bar.y - rule, width: layout.stage.width + 2 * rule, height: barHeight + rule + layout.stage.height + 2 * rule});
+    // A frame is never narrower than its least width, and its stage scrolls past its greatest height.
+    expect(componentFrame([{x: 0, y: 0, width: 48, height: 64}]).frame.width).toBe(minWidth);
+    const tall = componentFrame([{x: 0, y: 0, width: 48, height: 2000}]);
+    expect([tall.stage.height, tall.contentHeight]).toEqual([maxStageHeight, 2000 + 2 * gutter]);
+    expect(componentFrame([]).stage).toEqual({x: -gutter, y: -gutter, width: minWidth - 2 * rule, height: gutter});
+  });
+
+  it('is the frame a mounted component has', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountComponent(host, project(), {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
+    handles.push(handle);
+    await handle.ready;
+    // The placed dial is 48 by 64 at the presentation's origin.
+    const layout = componentFrame([{x: 0, y: 0, width: 48, height: 64}]);
+    const stage = host.querySelector('.wmc__stage') as HTMLElement, item = host.querySelector('.wmc__item') as HTMLElement;
+    expect(item.getAttribute('style')).toContain(`left: ${-layout.stage.x}px; top: ${-layout.stage.y}px`);
+    expect(stage.style.height).toBe(`${layout.stage.height}px`);
+    expect((stage.querySelector('.wmc__extent') as HTMLElement).style.height).toBe(`${layout.contentHeight}px`);
+    expect(host.querySelector('style')!.textContent).toContain(`.wmc__bar { display: flex; height: ${COMPONENT_FRAME.barHeight}px;`);
+  });
+});
+
+describe('where a component starts (DEC-094)', () => {
+  const stopped = () => ({...project(), session: {positionSeconds: 212, rate: 1}});
+  const mount = async (options: {keepPosition?: boolean}) => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountComponent(host, stopped(), {...options, audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
+    handles.push(handle);
+    await handle.ready;
+    return handle;
+  };
+  it('starts at the beginning, not where the project was saved', async () => {
+    expect((await mount({})).runtime.session!.position).toBe(0);
+  });
+  it('keeps the saved position for a host that asks', async () => {
+    expect((await mount({keepPosition: true})).runtime.session!.position).toBe(212);
   });
 });
 
@@ -92,6 +148,18 @@ describe('mountComponent', () => {
     expect(item.style.width).toBe('240px');
     expect(item.style.height).toBe('96px');
     expect((host.querySelector('.wmc__extent') as HTMLElement).style.width).toBe(`${8 + 240 + 8}px`);
+  });
+
+  it('takes each view\'s fit from its Element, and keeps one only for a box held to one layout (DEC-094)', () => {
+    const declared = (name: string) => { const manifest = findComponentManifest(name)!; return {own: manifest.fit, element: elementFitOf(createComponentElement(manifest, {}))}; };
+    for (const name of ['roll', 'scope', 'meter', 'spectrum', 'clip', 'sheet', 'view', 'live', 'wave']) {
+      const {own, element} = declared(name);
+      expect([name, own, typeof element?.least]).toEqual([name, undefined, 'number']);
+    }
+    // A keyboard's fit is a piano's, which its box is held to.
+    expect(declared('keys')).toEqual({own: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24}, element: undefined});
+    // A component whose Element declares none keeps its own height in a resized box.
+    expect(declared('level')).toEqual({own: undefined, element: undefined});
   });
 
   it('gives each control a natural size from its text', () => {
@@ -140,7 +208,10 @@ describe('mountComponent', () => {
       sized(box, 'clientHeight', () => height);
       sized(plot, 'offsetHeight', plotHeight);
       sized(body, 'offsetHeight', () => plotHeight() + 70);
-      const release = fitComponentElement(scope, findComponentManifest('scope')!);
+      // The stand-ins below are plain boxes: each is given the fit its component's Element declares (DEC-094).
+      const fitted = (name: string) => { const manifest = findComponentManifest(name)!; return {...manifest, fit: elementFitOf(createComponentElement(manifest, {}))!}; };
+      expect(fitted('scope').fit).toEqual({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32});
+      const release = fitComponentElement(scope, fitted('scope'));
       run();
       expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('230px');
       // Measured again, it has what it needs and writes nothing more.
@@ -173,7 +244,7 @@ describe('mountComponent', () => {
       frame.append(roll);
       document.body.append(frame);
       sized(frame, 'clientHeight', () => 256);
-      const releaseRoll = fitComponentElement(roll, findComponentManifest('roll')!);
+      const releaseRoll = fitComponentElement(roll, fitted('roll'));
       run();
       expect(roll.getAttribute('height')).toBe('256');
       releaseRoll();

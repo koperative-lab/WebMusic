@@ -47,7 +47,8 @@ export function componentResources(input: unknown, provided: readonly string[] =
   return Object.freeze({assets: Object.freeze(project.assets.map(asset => asset.uri)), plugins: Object.freeze(plugins)});
 }
 
-const json = (project: ModuleProject) => JSON.stringify(project, null, 2);
+/** The project as a component ships it (DEC-094): from the beginning, not where its author last stopped. */
+const json = (project: ModuleProject) => JSON.stringify({...project, session: {...project.session, positionSeconds: 0}}, null, 2);
 /** JSON is valid JavaScript, but not inside a `<script>`: a `</script>` in a string would end it. */
 const scriptSafe = (text: string) => text.replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, character => character === '\u2028' ? '\\u2028' : '\\u2029');
 

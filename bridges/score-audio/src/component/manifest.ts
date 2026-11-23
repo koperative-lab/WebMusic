@@ -16,6 +16,7 @@ import {defineAudioLevelAnalyzerElement, defineAudioMeterElement, defineAudioOsc
   defineAudioTransientAnalyzerElement} from '@webmusic/audio/analyze/element';
 import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMixerElement, defineAudioPlayerElement, defineAudioPlaylistElement, defineAudioRecorderElement} from '@webmusic/audio/play/element';
 import {defineAudioClipViewElement, defineAudioLiveViewElement, defineAudioViewElement} from '@webmusic/audio/view/element';
+import type {ElementHeightFit} from '@webmusic/kernel/element';
 import {parseModuleProject, type ModuleProject, type ProjectAssetReference} from '@webmusic/kernel/module';
 import {OBJECT_PLUGIN_PREFIX, inletId, outletId, parseArgs} from '@webmusic/kernel/objects';
 import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmAnalysisElement,
@@ -100,11 +101,8 @@ export interface ComponentParameter {
 }
 
 /** How an Element takes the height of a resized box (DEC-080). Selectors name public parts. */
-export type ComponentFit =
-  /** A height token on the Element sizes `surface`, measured inside `content`. */
-  | {readonly kind: 'token'; readonly property: string; readonly content: string; readonly surface: string; readonly least: number}
-  /** The Element's `height` attribute; `content`, when given, is measured to find what its tools take. */
-  | {readonly kind: 'attribute'; readonly least: number; readonly content?: string};
+/** How a component's Element is made as tall as its box: Kernel's fit, which an Element declares itself (DEC-094). */
+export type ComponentFit = ElementHeightFit;
 
 /** A code-authored component: how a host places it in a graph. */
 export interface ComponentManifest {
@@ -150,7 +148,11 @@ export interface ComponentManifest {
   readonly locked?: readonly string[];
   /** Natural width in CSS pixels; its natural height is its own. */
   readonly width: number;
-  /** How it follows a resized box; without one, a resized box clips it. */
+  /**
+   * How it follows a resized box, in place of the fit its Element declares
+   * (DEC-094): given when the manifest holds the Element to one layout, as
+   * `keys` does. With neither, a resized box clips it.
+   */
   readonly fit?: ComponentFit;
   /**
    * Set when the Element edits a Score through `.editor` and `editable`
@@ -210,20 +212,20 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [{id: 'source', family: 'source', direction: 'input', bind: 'inputModule'}],
     parameters: [], attributes: {height: '176', 'note-height': '6'},
     edits: 'score',
-    width: 320, fit: {kind: 'attribute', least: 48},
+    width: 320,
     define: () => defineScoreGridViewElement()},
   {name: 'scope', summary: 'Oscilloscope of the incoming audio', tag: 'audio-oscilloscope', plugin: SCOPE_PLUGIN,
     ports: [audioIn(2048)],
     parameters: [{name: 'timebaseMs', label: 'milliseconds', kind: 'number', fallback: 10, min: 1, max: 40, attribute: 'timebase-ms'}],
-    width: 288, fit: {kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32},
+    width: 288,
     define: () => defineAudioOscilloscopeElement()},
   {name: 'meter', summary: 'Level meter of the incoming audio', tag: 'audio-meter', plugin: METER_PLUGIN,
     ports: [audioIn(2048)], parameters: [],
-    width: 224, fit: {kind: 'attribute', least: 32},
+    width: 224,
     define: () => defineAudioMeterElement()},
   {name: 'spectrum', summary: 'Spectrum of the incoming audio', tag: 'audio-spectrum-analyzer', plugin: SPECTRUM_PLUGIN,
     ports: [audioIn(4096)], parameters: [],
-    width: 288, fit: {kind: 'token', property: '--wm-spectrum-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32},
+    width: 288,
     define: () => defineAudioSpectrumAnalyzerElement()},
   {name: 'level', summary: 'RMS, peak and crest of the incoming audio', tag: 'audio-level-analyzer', plugin: LEVEL_PLUGIN,
     ports: [audioIn(2048)],
@@ -235,21 +237,20 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [],
     parameters: [{name: 'buffer', label: 'name', kind: 'word', fallback: '', buffer: true}],
     attributes: {height: '120'},
-    // A clip view's height counts its tools and ruler; what it draws is measured.
-    width: 320, fit: {kind: 'attribute', least: 96, content: 'section'},
+    width: 320,
     define: () => defineAudioClipViewElement()},
   // Placed after the first seven: the packages' other Components that take
   // their data from a cord.
   {name: 'sheet', summary: 'Engraved sheet music following a score', tag: 'score-sheet-view', plugin: pluginOf('score-sheet-view'),
     ports: [sourceIn], parameters: [], attributes: {layout: 'flow', height: '160'},
     edits: 'score',
-    width: 320, fit: {kind: 'attribute', least: 64},
+    width: 320,
     define: () => defineSheetViewElement()},
   {name: 'view', summary: 'Staff, piano roll or waterfall of a score', tag: 'score-view', plugin: pluginOf('score-view'),
     ports: [sourceIn],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'staff', choices: ['staff', 'piano-roll', 'waterfall'], attribute: 'type'}],
     attributes: {height: '120'},
-    width: 320, fit: {kind: 'attribute', least: 48},
+    width: 320,
     define: () => defineScoreViewElement()},
   {name: 'pitch', summary: 'The pitches sounding now, on keys, a staff or frets', tag: 'score-pitch-view', plugin: pluginOf('score-pitch-view'),
     ports: [sourceIn],
@@ -281,7 +282,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [audioIn(2048)],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram'], attribute: 'type'}],
     attributes: {height: '64'},
-    width: 320, fit: {kind: 'attribute', least: 32},
+    width: 320,
     define: () => defineAudioLiveViewElement()},
   // Players and desks (DEC-084): each plays in the graph's Session through the
   // module context its box lends it, so its transport and the graph's are one.
@@ -322,7 +323,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
       {name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram'], attribute: 'type'},
     ],
     spectrogram: true, attributes: {height: '96', 'aria-label': 'Audio view'},
-    width: 320, fit: {kind: 'attribute', least: 32},
+    width: 320,
     define: () => defineAudioViewElement()},
   // The two companions of `track`: cabled from it, they play through it and its Session.
   {name: 'take', summary: 'Record the microphone; the take goes to a named buffer and plays through the track cabled to it', tag: 'audio-recorder', plugin: pluginOf('audio-recorder'),

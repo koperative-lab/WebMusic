@@ -253,6 +253,8 @@ function audioFormatAttr(raw: string | null): AudioFormat | undefined {
  * `peaks-src` view has: nothing decoded the audio, so there is no clip to ask.
  */
 export class AudioViewElement extends WebMusicElement {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the surface's. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   static get observedAttributes(): string[] {
     return [
       'src',

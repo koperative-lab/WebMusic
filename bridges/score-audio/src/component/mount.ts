@@ -51,6 +51,12 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
    * on `host`.
    */
   readonly place?: (record: ProjectModuleRecord) => HTMLElement | null | undefined;
+  /**
+   * Start where the project's Session was when it was saved. By default a
+   * component starts at the beginning (DEC-094): where its author last
+   * stopped is the editor's state, not the component's.
+   */
+  readonly keepPosition?: boolean;
   readonly onError?: (error: unknown) => void;
 }
 
@@ -72,10 +78,52 @@ export interface ComponentHandle {
   destroy(): void;
 }
 
+/**
+ * The frame `mountComponent` draws around a presentation (DEC-094), in CSS
+ * pixels: the transport's height, the rule under it and around the frame,
+ * the room kept around the contents, the least width of the frame and the
+ * height past which its stage scrolls. An editor that shows the component as
+ * it will be exported reads them here, or asks {@link componentFrame}.
+ */
+export const COMPONENT_FRAME = Object.freeze({barHeight: 32, rule: 1, gutter: 8, minWidth: 320, maxStageHeight: 640});
+const {barHeight: BAR, rule: RULE, gutter: GUTTER, minWidth: MIN_WIDTH, maxStageHeight: MAX_STAGE} = COMPONENT_FRAME;
+
+/** A rectangle in a presentation's coordinates. */
+export interface ComponentFrameRect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+export interface ComponentFrameLayout {
+  /** The whole frame: its rule, the transport and the stage. */
+  readonly frame: ComponentFrameRect;
+  /** The transport, inside the rule. */
+  readonly bar: ComponentFrameRect;
+  /** The stage as it is shown: at most `COMPONENT_FRAME.maxStageHeight` high. */
+  readonly stage: ComponentFrameRect;
+  /** How high the stage's contents are; more than `stage.height` when it scrolls. */
+  readonly contentHeight: number;
+}
+
+/**
+ * Where `mountComponent` draws its frame around boxes placed at these
+ * rectangles (DEC-094), in the same coordinates: the stage starts a gutter
+ * before the least of 0 and the boxes, ends a gutter after them, and sits
+ * under the transport. Give each box the size it is drawn at — the size its
+ * presentation gives it, or its rendered one. In a host narrower than the
+ * frame, the frame is as wide as the host instead.
+ */
+export function componentFrame(boxes: readonly ComponentFrameRect[]): ComponentFrameLayout {
+  const left = Math.min(0, ...boxes.map(box => box.x)) - GUTTER, top = Math.min(0, ...boxes.map(box => box.y)) - GUTTER;
+  const right = Math.max(left, ...boxes.map(box => box.x + box.width)), bottom = Math.max(top, ...boxes.map(box => box.y + box.height));
+  const contentWidth = right - left + GUTTER, contentHeight = bottom - top + GUTTER;
+  const width = Math.max(contentWidth, MIN_WIDTH - 2 * RULE), height = Math.min(contentHeight, MAX_STAGE);
+  const stage = Object.freeze({x: left, y: top, width, height});
+  const bar = Object.freeze({x: left, y: top - RULE - BAR, width, height: BAR});
+  return Object.freeze({stage, bar, contentHeight,
+    frame: Object.freeze({x: left - RULE, y: bar.y - RULE, width: width + 2 * RULE, height: BAR + RULE + height + 2 * RULE})});
+}
+
 const STYLE = `
 :host { display: block; max-width: 100%; }
-.wmc { box-sizing: border-box; display: flex; flex-direction: column; width: max-content; min-width: min(100%, 320px); max-width: 100%; color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-background, var(--wm-surface, light-dark(#fff, #111))); border: var(--wm-component-border, 1px solid var(--wm-border, light-dark(#111, #eee))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0)); font: 12px/1.4 var(--wm-font-family, ui-monospace, monospace); }
-.wmc__bar { display: flex; height: 32px; border-bottom: 1px solid var(--wm-border, light-dark(#111, #eee)); }
+.wmc { box-sizing: border-box; display: flex; flex-direction: column; width: max-content; min-width: min(100%, ${MIN_WIDTH}px); max-width: 100%; color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-background, var(--wm-surface, light-dark(#fff, #111))); border: var(--wm-component-border, ${RULE}px solid var(--wm-border, light-dark(#111, #eee))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0)); font: 12px/1.4 var(--wm-font-family, ui-monospace, monospace); }
+.wmc__bar { display: flex; height: ${BAR}px; border-bottom: ${RULE}px solid var(--wm-border, light-dark(#111, #eee)); }
 .wmc__bar > * { flex: 1; min-width: 0; }
 .wmc__stage { position: relative; overflow: auto; scrollbar-width: none; }
 .wmc__extent { pointer-events: none; }
@@ -96,8 +144,6 @@ const STYLE = `
 .wmc__item[data-sized] [part~="plot"] { min-height: 32px; }
 `;
 
-/** Room around the presentation, so a control's edge never touches the transport. */
-const GUTTER = 8;
 /** One thing a level of a component shows, where its presentation puts it. */
 export interface ComponentContent {
   readonly record: ProjectModuleRecord;
@@ -247,7 +293,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const releases: (() => void)[] = [];
   const buffers = () => { const context = audio.prepare(); return {store: sharedBuffersFor(context), context}; };
   const shown = componentContents(project);
-  const minX = Math.min(0, ...shown.map(item => item.x)) - GUTTER, minY = Math.min(0, ...shown.map(item => item.y)) - GUTTER;
+  // The stage's corner, as componentFrame places it: sizes do not move it.
+  const {x: minX, y: minY} = componentFrame(shown.map(item => ({x: item.x, y: item.y, width: 0, height: 0}))).stage;
   // The stage is as large as what it holds, up to its host's width and 640 px
   // high, and scrolls beyond that. Sizes start from each element's nominal
   // size and follow the rendered ones.
@@ -263,7 +310,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     }
     extent.style.width = `${width + GUTTER}px`;
     extent.style.height = `${height + GUTTER}px`;
-    stage.style.height = `${Math.min(height + GUTTER, 640)}px`;
+    stage.style.height = `${Math.min(height + GUTTER, MAX_STAGE)}px`;
   };
   /**
    * Show one level's contents in `container`, offset by `left` and `top`. A
@@ -375,7 +422,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   frame = requestAnimationFrame(tick);
 
   let destroyed = false;
-  const ready = runtime.restore(project).then(() => refresh());
+  // A component starts at the beginning unless its host keeps the saved position (DEC-094).
+  const ready = runtime.restore(options.keepPosition ? project : {...project, session: {...project.session, positionSeconds: 0}}).then(() => refresh());
   ready.catch(report);
   const handle: ComponentHandle = {
     runtime, ready,

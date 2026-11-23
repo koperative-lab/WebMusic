@@ -77,6 +77,8 @@ export function selectOscilloscopeTrace(
 
 /** Triggered inspection of one borrowed, mono AnalyserNode time-domain window. */
 export class AudioOscilloscopeElement extends WebMusicElement {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its height token sizes the plot, under its readouts. */
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32} as const);
   static get observedAttributes(): string[] {
     return ['input', 'port', 'frozen', 'timebase-ms', 'trigger-level', 'trigger-edge', 'aria-label'];
   }

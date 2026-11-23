@@ -22,6 +22,8 @@ export interface AudioSpectrumProbeDetail {
 
 /** Live, inspectable FFT spectrum from a borrowed audio graph. */
 export class AudioSpectrumAnalyzerElement extends WebMusicElement {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its height token sizes the plot, under its readouts. */
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-spectrum-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32} as const);
   static get observedAttributes(): string[] {
     return ['input', 'port', 'frozen', 'peak-hold', 'min-frequency', 'max-frequency', 'aria-label'];
   }

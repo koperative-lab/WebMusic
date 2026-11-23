@@ -297,3 +297,47 @@ describe('single-value controls', () => {
     expect(calls).toEqual(['learn f', 'unmap f']);
   });
 });
+
+describe('a shared stylesheet (DEC-094)', () => {
+  const toggle = (into: HTMLElement, stylesheet?: boolean | 'shared') =>
+    mountToggle(into, {snapshot: () => ({on: false}), setOn: () => {}}, {...(stylesheet === undefined ? {} : {stylesheet})});
+  const sheets = (root: ParentNode) => [...root.querySelectorAll<HTMLStyleElement>('style[data-webmusic-ui="controls"]')];
+  afterEach(() => { for (const style of sheets(document.head)) style.remove(); });
+
+  it('installs one stylesheet in the document for every control that asks, and none beside them', () => {
+    const first = host(), second = host(), own = host();
+    const handles = [toggle(first, 'shared'), toggle(second, 'shared')];
+    expect(sheets(document.head)).toHaveLength(1);
+    expect(sheets(document.head)[0]!.dataset.webmusicShared).toBe('');
+    expect([sheets(first), sheets(second)]).toEqual([[], []]);
+    expect(first.querySelector('.wui-control')).not.toBeNull();
+    // A control that does not ask keeps the copy beside it, with the same rules.
+    toggle(own);
+    expect(sheets(own)).toHaveLength(1);
+    expect(sheets(own)[0]!.textContent).toBe(sheets(document.head)[0]!.textContent);
+    // It serves the root, not one mount: it stays when its controls go, and comes back if a page removed it.
+    for (const handle of handles) handle.destroy();
+    expect(sheets(document.head)).toHaveLength(1);
+    sheets(document.head)[0]!.remove();
+    toggle(first, 'shared');
+    expect(sheets(document.head)).toHaveLength(1);
+  });
+
+  it('shares inside a shadow root, apart from the document', () => {
+    const outer = host();
+    const shadow = outer.attachShadow({mode: 'open'});
+    const first = document.createElement('div'), second = document.createElement('div');
+    shadow.append(first, second);
+    toggle(first, 'shared');
+    toggle(second, 'shared');
+    expect(sheets(shadow)).toHaveLength(1);
+    expect(sheets(document.head)).toHaveLength(0);
+  });
+
+  it('gives a host outside any document its own copy', () => {
+    const detached = document.createElement('div');
+    toggle(detached, 'shared');
+    expect(sheets(detached)).toHaveLength(1);
+    expect(sheets(document.head)).toHaveLength(0);
+  });
+});

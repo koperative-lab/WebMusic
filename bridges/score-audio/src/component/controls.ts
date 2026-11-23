@@ -72,7 +72,8 @@ export function mountObjectControl(host: HTMLElement, name: string, options: {ca
   const send = (value: Message) => iface?.interact(value);
   const subscribe = (notify: () => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; };
   const disabled = () => !iface;
-  const common = {label: options.label, fill: true, onError: options.onError ?? ((error: unknown) => console.error(error))};
+  // One stylesheet for every control in the component's root, not a copy beside each (DEC-094).
+  const common = {label: options.label, fill: true, stylesheet: 'shared' as const, onError: options.onError ?? ((error: unknown) => console.error(error))};
   let flashes = 0;
   let handle: ControlHandle;
 

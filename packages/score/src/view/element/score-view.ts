@@ -137,6 +137,8 @@ export function parseColorAttr(raw: string | null): string | undefined {
  * `<score-grid-view editable>` to edit notes.
  */
 export class ScoreViewElement extends ScoreViewElementBase {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the view's. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 48} as const);
   static get observedAttributes(): string[] {
     return [
       ...SCORE_VIEW_BASE_ATTRIBUTES,

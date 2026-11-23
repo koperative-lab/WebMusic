@@ -40,6 +40,8 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'layout', 'zoom', 'follow-cursor'])
  * announced with `sheetsettingschange`.
  */
 export class SheetViewElement extends ScoreViewElementBase {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the sheet's viewport. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 64} as const);
   static get observedAttributes(): string[] {
     return [...SCORE_VIEW_BASE_ATTRIBUTES, ...SHEET_ATTRIBUTES];
   }

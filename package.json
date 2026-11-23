@@ -41,7 +41,7 @@
     "pages:build": "npm run build:packages && npm run check:demo-music && DOCS_SITE=https://koperative-lab.github.io DOCS_BASE=/WebMusic/ npm run build -w webmusic-doc && node scripts/prefix-docs-base.mjs doc/dist /WebMusic && node scripts/site-notices.mjs --check",
     "check:site-notices": "node --test scripts/site-notices.test.mjs",
     "dev:restart": "node scripts/docs-dev.mjs --build restart",
-    "check:dev-server": "node --test scripts/docs-dev.test.mjs scripts/with-build-lock.test.mjs",
+    "check:dev-server": "node --test scripts/docs-dev.test.mjs scripts/with-build-lock.test.mjs scripts/clean-dist.test.mjs",
     "check:demo-music": "node --test scripts/check-demo-music.test.mjs && node scripts/check-demo-music.mjs"
   },
   "engines": {

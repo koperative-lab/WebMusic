@@ -15,7 +15,7 @@ import type {ParamHandle} from './parameter';
 import {createModuleHandle, getModulePort, ModuleRegistry, type ModuleHandle} from './registry';
 import {parseModuleProject} from './project-schema';
 import type {
-  ModuleProject, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic,
+  ModuleProject, ProjectAssetReference, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectModuleRecord,
   ProjectLayout, ProjectModuleInstance, ProjectModulationRecord, ProjectPreloadOptions, ProjectRestoreOptions,
   ProjectRestoreResult, ProjectRuntimeOptions, ProjectRuntimeResources, ProjectRuntimeSnapshot,
   ProjectMappingRecord,
@@ -34,6 +34,8 @@ interface Graph {
   readonly handles: Map<string, ModuleHandle>;
   readonly macros: Map<string, ParamMacro>;
   readonly leases: ConnectionLease[];
+  /** The leases each module's creation took, so one module can leave without the rest (DEC-094). */
+  readonly moduleLeases: Map<string, ConnectionLease[]>;
   readonly connectionLeases: Map<string, ConnectionLease>;
   readonly modulationLeases: Map<string, ParamMapping>;
   readonly automationLeases: Map<string, SessionAutomationLease>;
@@ -404,6 +406,101 @@ export class ModuleProjectRuntime {
     } finally { this.#finishEdit(committed); }
   }
 
+  /**
+   * Add one module without rebuilding (DEC-094): every other instance, route
+   * and voice, and the Session's state, stay as they are. The record joins a
+   * context the project already has; `assets` adds the references it names,
+   * and `layout` replaces the layout in the same edit, so the new box has its
+   * place. A missing plugin leaves the record unresolved, as a restore does.
+   * A failure leaves the graph as it was.
+   */
+  async addModule(record: ProjectModuleRecord, options: {readonly assets?: readonly ProjectAssetReference[]; readonly layout?: ProjectLayout} = {}): Promise<ProjectRuntimeSnapshot> {
+    const graph = this.#requireEditable();
+    const generation = this.#generation;
+    this.#editing = true;
+    let committed: ProjectRuntimeSnapshot | undefined;
+    let added: string | undefined;
+    try {
+      const next = parseModuleProject({...graph.project, modules: [...graph.project.modules, record],
+        ...(options.assets ? {assets: [...graph.project.assets, ...options.assets]} : {}), ...(options.layout ? {layout: options.layout} : {})});
+      const parsed = next.modules[next.modules.length - 1]!;
+      const diagnostics = [...graph.diagnostics];
+      added = parsed.id;
+      await this.#createModule(graph, parsed, graph.contexts.get(parsed.contextId), graph.controller.signal, new Map(next.assets.map(asset => [asset.id, asset])), diagnostics);
+      this.#assertEdit(graph, generation);
+      this.#validateAudioTopology(graph, next);
+      const prepared = this.#prepareEdit(graph, next, diagnostics);
+      this.#assertEdit(graph, generation);
+      committed = this.#commitEdit(graph, next, diagnostics, prepared);
+      added = undefined;
+      for (const probe of this.#signalProbes) this.#wireProbe(probe);
+      // Only a committed module acts: its timers start and its loadbang fires now.
+      const instance = graph.instances.get(parsed.id);
+      if (instance?.activate) this.#cleanup(() => instance.activate!());
+      return committed;
+    } catch (error) {
+      // A graph disposed meanwhile has already retired what it held.
+      if (added !== undefined && !graph.disposed) this.#discardModule(graph, added);
+      throw error;
+    } finally { this.#finishEdit(committed); }
+  }
+  /**
+   * Remove one module without rebuilding (DEC-094), with the cords,
+   * modulations, automation and mappings that touch it and its place in the
+   * layout (a group left with one member is dissolved); `layout` replaces the layout instead. Everything else keeps
+   * playing. A module that owns a context, or that a macro targets, is not
+   * removed this way: restore the edited project.
+   */
+  removeModule(id: string, options: {readonly layout?: ProjectLayout} = {}): ProjectRuntimeSnapshot {
+    const graph = this.#requireEditable();
+    const generation = this.#generation;
+    this.#editing = true;
+    let committed: ProjectRuntimeSnapshot | undefined;
+    try {
+      const current = graph.project;
+      if (!current.modules.some(record => record.id === id)) throw new Error(`Unknown project module ${id}.`);
+      if (current.contexts.some(context => context.ownerModuleId === id)) throw new Error(`Module ${id} owns a context: restore the edited project to remove it.`);
+      if (current.macros.some(macro => macro.targets.some(target => target.moduleId === id))) throw new Error(`A macro targets module ${id}: restore the edited project to remove it.`);
+      const connections = new Set(current.connections.filter(item => item.from.moduleId === id || item.to.moduleId === id).map(item => item.id));
+      const modulations = new Set(current.modulations.filter(item => item.source.moduleId === id || item.target.moduleId === id).map(item => item.id));
+      const automation = new Set(current.automation.filter(item => item.target.moduleId === id).map(item => item.id));
+      const layout = options.layout ?? {...current.layout,
+        modules: current.layout.modules.filter(item => item.moduleId !== id),
+        ...(current.layout.presentation ? {presentation: current.layout.presentation.filter(item => item.moduleId !== id)} : {}),
+        // A group is at least two modules: one that would hold fewer is dissolved.
+        ...(current.layout.groups ? {groups: current.layout.groups.map(group => ({...group, moduleIds: group.moduleIds.filter(member => member !== id)})).filter(group => group.moduleIds.length > 1)} : {})};
+      const next = parseModuleProject({...current, layout,
+        modules: current.modules.filter(record => record.id !== id),
+        connections: current.connections.filter(item => !connections.has(item.id)),
+        modulations: current.modulations.filter(item => !modulations.has(item.id)),
+        automation: current.automation.filter(item => !automation.has(item.id)),
+        ...(current.mappings ? {mappings: current.mappings.filter(item => item.target.moduleId !== id)} : {})});
+      // Releasing its cords gives each source its default route back: check the graph without the module.
+      const remaining = new Map(graph.instances);
+      remaining.delete(id);
+      this.#validateAudioTopology({...graph, instances: remaining}, next);
+      this.#assertEdit(graph, generation);
+      const diagnostics = graph.diagnostics.filter(item => !(item.kind === 'module' && item.id === id) && !(item.kind === 'connection' && connections.has(item.id))
+        && !(item.kind === 'modulation' && modulations.has(item.id)) && !(item.kind === 'automation' && automation.has(item.id)));
+      const mappings = new Map([...graph.modulationLeases].filter(([key]) => !modulations.has(key)));
+      const prepared = this.#prepareEdit(graph, next, diagnostics, mappings);
+      this.#assertEdit(graph, generation);
+      const retired: (ConnectionLease | undefined)[] = [];
+      for (const key of connections) { retired.push(graph.connectionLeases.get(key)); graph.connectionLeases.delete(key); }
+      for (const key of modulations) { retired.push(graph.modulationLeases.get(key)); graph.modulationLeases.delete(key); }
+      for (const key of automation) { retired.push(graph.automationLeases.get(key)); graph.automationLeases.delete(key); }
+      committed = this.#commitEdit(graph, next, diagnostics, prepared);
+      for (const lease of retired.reverse()) this.#retire(lease);
+      for (const probe of this.#signalProbes) {
+        if (probe.endpoint.moduleId !== id || !probe.lease) continue;
+        this.#retire(probe.lease);
+        probe.lease = undefined;
+      }
+      this.#discardModule(graph, id);
+      return committed;
+    } finally { this.#finishEdit(committed); }
+  }
+
   #prepareEdit(graph: Graph, project: ModuleProject, diagnostics: ProjectDiagnostic[], modulationLeases = graph.modulationLeases): ProjectRuntimeSnapshot {
     // Exporters and port getters are plugin code. Validate their result before
     // publishing the document or retiring a route that cannot be reacquired.
@@ -473,7 +570,7 @@ export class ModuleProjectRuntime {
     const context = new ModuleContext({id: root.id, audio: this.#options.audio, session, destination: () => gate,
       capabilities: new ModuleCapabilities().with(MUSICAL_TIME, musical)});
     const graph: Graph = {project, controller, gate, session, context, contexts: new Map([[root.id, context]]), defaultOwners: new Map([[root.id, undefined]]),
-      instances: new Map(), handles: new Map(), macros: new Map(), leases: [], connectionLeases: new Map(), modulationLeases: new Map(), automationLeases: new Map(), diagnostics: [], disposed: false};
+      instances: new Map(), handles: new Map(), macros: new Map(), leases: [], moduleLeases: new Map(), connectionLeases: new Map(), modulationLeases: new Map(), automationLeases: new Map(), diagnostics: [], disposed: false};
     graph.musicalListeners = new Set([() => musical.notify()]);
     try {
       const destination = this.#options.destination?.() ?? audio.destination;
@@ -505,54 +602,7 @@ export class ModuleProjectRuntime {
         }
         if (!scope) graph.diagnostics.push({kind: 'context', id: record.id, reason: 'Parent context or owner plugin is unresolved.'});
         for (const moduleRecord of project.modules.filter(module => module.contextId === record.id)) {
-          assertSignal(signal);
-          const factory = this.#options.plugins.get(moduleRecord.plugin.id, moduleRecord.plugin.version);
-          if (!scope || !factory) {
-            graph.diagnostics.push({kind: 'module', id: moduleRecord.id, reason: !scope ? 'Module context is unresolved.' : `Missing plugin ${moduleRecord.plugin.id}@${moduleRecord.plugin.version}.`});
-            continue;
-          }
-          const asset = (role: string) => { const id = moduleRecord.assets?.[role]; return id === undefined ? undefined : assets.get(id); };
-          let instance: ProjectModuleInstance;
-          try {
-            instance = await abortable(factory.create({record: moduleRecord, context: scope, signal, asset,
-              resolveAsset: async (role) => {
-                assertSignal(signal);
-                const reference = asset(role);
-                if (!reference) throw new Error(`Missing asset role ${role} for ${moduleRecord.id}.`);
-                if (!this.#options.resolveAsset) throw new Error('No project asset resolver was supplied.');
-                return abortable(Promise.resolve(this.#options.resolveAsset(reference, signal)), signal);
-              },
-            }), signal, value => { if (!this.#ownedInstances.has(value)) this.#disposeInstance(value); });
-          } catch (error) {
-            // An unavailable module stays a retained, unresolved record, like a missing plugin.
-            if (signal.aborted || !isProjectModuleUnavailable(error)) throw error;
-            graph.diagnostics.push({kind: 'module', id: moduleRecord.id, reason: error.message});
-            continue;
-          }
-          if (this.#ownedInstances.has(instance)) throw new Error('Project factories must return fresh owned instances.');
-          this.#ownedInstances.add(instance);
-          graph.instances.set(moduleRecord.id, instance);
-          if (instance.module.id !== moduleRecord.id || typeof instance.dispose !== 'function') throw new Error('Plugin instance must preserve its stable module ID and provide disposal.');
-          graph.handles.set(moduleRecord.id, createModuleHandle(instance.module));
-          const registered = scope.registry.get(moduleRecord.id);
-          if (registered && registered !== instance.module) throw new Error(`Different module is already registered: ${moduleRecord.id}.`);
-          if (!registered) graph.leases.push(scope.registry.register(instance.module));
-          await abortable(instance.module.prepare?.(), signal);
-          for (const [id, value] of Object.entries(moduleRecord.params ?? {})) {
-            const parameter = instance.module.params?.get(id);
-            if (!parameter) throw new Error(`Unknown saved parameter ${moduleRecord.id}.${id}.`);
-            parameter.setBaseValue(value);
-            assertSignal(signal);
-          }
-          for (const parameter of instance.module.params ?? []) {
-            let baseRevision = parameter.snapshot.baseRevision;
-            graph.leases.push(createConnectionLease(parameter.subscribe(snapshot => {
-              const baseChanged = snapshot.baseRevision !== baseRevision;
-              baseRevision = snapshot.baseRevision;
-              this.#observe(graph, baseChanged || snapshot.disposed || this.#uncapturedParameterState(graph, moduleRecord.id, parameter.descriptor.id, snapshot.baseValue));
-            })));
-          }
-          if (instance.module.subscribe) graph.leases.push(createConnectionLease(instance.module.subscribe(() => this.#observe(graph))));
+          await this.#createModule(graph, moduleRecord, scope, signal, assets, graph.diagnostics);
         }
         for (const child of project.contexts.filter(child => child.parentId === record.id)) await prepareContext(child);
       };
@@ -605,6 +655,82 @@ export class ModuleProjectRuntime {
       graph.leases.push(createConnectionLease(session.subscribe(() => this.#observe(graph))));
       return graph;
     } catch (error) { this.#disposeGraph(graph); throw error; }
+  }
+
+  /**
+   * Create, register and prepare one module in `scope`, with its saved
+   * parameters. An absent scope, a missing plugin or an unavailable module
+   * leaves the record unresolved, with a diagnostic. A failure after the
+   * instance exists leaves it in the graph for the caller to dispose.
+   */
+  async #createModule(graph: Graph, moduleRecord: ProjectModuleRecord, scope: ModuleContext | undefined, signal: AbortSignal,
+    assets: ReadonlyMap<string, ProjectAssetReference>, diagnostics: ProjectDiagnostic[]): Promise<void> {
+    assertSignal(signal);
+    const factory = this.#options.plugins.get(moduleRecord.plugin.id, moduleRecord.plugin.version);
+    if (!scope || !factory) {
+      diagnostics.push({kind: 'module', id: moduleRecord.id, reason: !scope ? 'Module context is unresolved.' : `Missing plugin ${moduleRecord.plugin.id}@${moduleRecord.plugin.version}.`});
+      return;
+    }
+    const asset = (role: string) => { const id = moduleRecord.assets?.[role]; return id === undefined ? undefined : assets.get(id); };
+    let instance: ProjectModuleInstance;
+    try {
+      instance = await abortable(factory.create({record: moduleRecord, context: scope, signal, asset,
+        resolveAsset: async (role) => {
+          assertSignal(signal);
+          const reference = asset(role);
+          if (!reference) throw new Error(`Missing asset role ${role} for ${moduleRecord.id}.`);
+          if (!this.#options.resolveAsset) throw new Error('No project asset resolver was supplied.');
+          return abortable(Promise.resolve(this.#options.resolveAsset(reference, signal)), signal);
+        },
+      }), signal, value => { if (!this.#ownedInstances.has(value)) this.#disposeInstance(value); });
+    } catch (error) {
+      // An unavailable module stays a retained, unresolved record, like a missing plugin.
+      if (signal.aborted || !isProjectModuleUnavailable(error)) throw error;
+      diagnostics.push({kind: 'module', id: moduleRecord.id, reason: error.message});
+      return;
+    }
+    if (this.#ownedInstances.has(instance)) throw new Error('Project factories must return fresh owned instances.');
+    this.#ownedInstances.add(instance);
+    graph.instances.set(moduleRecord.id, instance);
+    const own: ConnectionLease[] = [];
+    graph.moduleLeases.set(moduleRecord.id, own);
+    const keep = (lease: ConnectionLease): void => { own.push(lease); graph.leases.push(lease); };
+    if (instance.module.id !== moduleRecord.id || typeof instance.dispose !== 'function') throw new Error('Plugin instance must preserve its stable module ID and provide disposal.');
+    graph.handles.set(moduleRecord.id, createModuleHandle(instance.module));
+    const registered = scope.registry.get(moduleRecord.id);
+    if (registered && registered !== instance.module) throw new Error(`Different module is already registered: ${moduleRecord.id}.`);
+    if (!registered) keep(scope.registry.register(instance.module));
+    await abortable(instance.module.prepare?.(), signal);
+    for (const [id, value] of Object.entries(moduleRecord.params ?? {})) {
+      const parameter = instance.module.params?.get(id);
+      if (!parameter) throw new Error(`Unknown saved parameter ${moduleRecord.id}.${id}.`);
+      parameter.setBaseValue(value);
+      assertSignal(signal);
+    }
+    for (const parameter of instance.module.params ?? []) {
+      let baseRevision = parameter.snapshot.baseRevision;
+      keep(createConnectionLease(parameter.subscribe(snapshot => {
+        const baseChanged = snapshot.baseRevision !== baseRevision;
+        baseRevision = snapshot.baseRevision;
+        this.#observe(graph, baseChanged || snapshot.disposed || this.#uncapturedParameterState(graph, moduleRecord.id, parameter.descriptor.id, snapshot.baseValue));
+      })));
+    }
+    if (instance.module.subscribe) keep(createConnectionLease(instance.module.subscribe(() => this.#observe(graph))));
+  }
+
+  /** Take one module out of a graph: the leases its creation took, then the instance. */
+  #discardModule(graph: Graph, id: string): void {
+    const own = graph.moduleLeases.get(id) ?? [];
+    graph.moduleLeases.delete(id);
+    for (const lease of [...own].reverse()) this.#retire(lease);
+    if (own.length) {
+      const gone = new Set(own);
+      graph.leases.splice(0, graph.leases.length, ...graph.leases.filter(lease => !gone.has(lease)));
+    }
+    const instance = graph.instances.get(id);
+    graph.instances.delete(id);
+    graph.handles.delete(id);
+    if (instance) this.#disposeInstance(instance);
   }
 
   async #connect(graph: Graph, connection: ProjectConnectionRecord, diagnostics: ProjectDiagnostic[]): Promise<ConnectionLease | undefined> {

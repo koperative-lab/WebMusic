@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Serialize the commands that rebuild or read the packages' `dist/` in one
-// checkout (DEC-094). `build:packages` cleans each `dist/` before tsup writes
-// it, so a second build, gate or consumer started meanwhile reads a missing
-// or half-written package. Every locked command takes one directory lock; a
+// checkout (DEC-094). `build:packages` rewrites each `dist/` in place and
+// prunes it afterwards (clean-dist.mjs), so a second build or gate started
+// meanwhile would read one package from two builds. Every locked command takes one directory lock; a
 // command run inside a locked one (the gate's own `build:packages`) inherits
 // it through WEBMUSIC_BUILD_LOCK instead of waiting on itself.
 //

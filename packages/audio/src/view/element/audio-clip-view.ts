@@ -56,6 +56,8 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'tool', 'snap', 'show-envelopes', '
  * editor command.
  */
 export class AudioClipViewElement extends HTMLElementBase {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute counts its tools and ruler; what it draws is measured. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 96, content: 'section'} as const);
   static get observedAttributes(): string[] { return [...OBSERVED]; }
 
   private explicitClip?: AudioClip;

@@ -50,7 +50,7 @@ export default defineConfig([
   // chunk — subpath entries must share class identity, not carry copies.
   // No `clean: true` here: tsup runs these configs concurrently against one
   // dist, and a per-config clean sweep deletes the other configs' fresh
-  // output. `scripts/clean-dist.mjs` clears dist once, before tsup starts.
+  // output. `scripts/clean-dist.mjs` prunes dist once, after every step has written.
   {
     entry: moduleEntries,
     format: ['esm'],

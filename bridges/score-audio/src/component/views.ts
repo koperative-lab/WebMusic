@@ -14,9 +14,9 @@ import {defineAudioClipViewElement} from '@webmusic/audio/view/element';
 import {createAudioClipEditor, renderAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
 import type {AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
-import {notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
+import {elementFitOf, fitElementHeight, notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
 import type {AudioOutputPort, ConnectionLease, ModuleHandle, NoteEvent, NoteOutputPort, ProjectJsonObject} from '@webmusic/kernel/module';
-import {OFFICIAL_COMPONENTS, parameterValue, type ComponentFit, type ComponentManifest} from './manifest';
+import {OFFICIAL_COMPONENTS, parameterValue, type ComponentManifest} from './manifest';
 import {componentSettings, type ComponentSettings} from './settings';
 import type {SurfaceSlot} from './surfaces';
 
@@ -391,100 +391,27 @@ function bindSpectrogram(view: Bound, slot: SurfaceSlot, report: (error: unknown
   }};
 }
 
-/** How a fit is applied: which part is measured and what is written. */
-interface Fitting {
-  parts?(root: ParentNode): {content: HTMLElement | null; surface: HTMLElement | null};
-  write(element: HTMLElement, pixels: number): void;
-  /** Give the element its own height back. `initial` is its `height` attribute before fitting. */
-  clear(element: HTMLElement, initial: string | null): void;
-  readonly least: number;
-}
-
-function fittingOf(fit: ComponentFit): Fitting {
-  if (fit.kind === 'token') return {
-    parts: root => ({content: root.querySelector<HTMLElement>(fit.content), surface: root.querySelector<HTMLElement>(fit.surface)}),
-    write: (element, pixels) => element.style.setProperty(fit.property, `${pixels}px`),
-    // The height a setting gave the token comes back with the natural size.
-    clear: element => {
-      const own = applied.get(element)?.style[fit.property];
-      if (own === undefined) element.style.removeProperty(fit.property); else element.style.setProperty(fit.property, own);
-    },
-    least: fit.least,
-  };
-  const content = fit.content;
-  return {
-    ...(content ? {parts: (root: ParentNode) => ({content: root.querySelector<HTMLElement>(content), surface: null})} : {}),
-    write: (element, pixels) => { if (element.getAttribute('height') !== String(pixels)) element.setAttribute('height', String(pixels)); },
-    clear: (element, initial) => { if (initial === null) element.removeAttribute('height'); else element.setAttribute('height', initial); },
-    least: fit.least,
-  };
-}
-
 /**
  * Make a component's Element as tall as its box (DEC-080): the part that
  * draws takes the height its tools and readouts leave, and follows the box
- * when it is resized. The element must already be inside the box, which sets
- * its width. A component without a fit keeps its own height. Returns the
- * release function, which gives the element its own height back.
+ * when it is resized. The fit is the one the Element declares (DEC-094), or
+ * the manifest's in its place; Kernel's `fitElementHeight` applies it. The
+ * element must already be inside the box, which sets its width. A component
+ * without a fit keeps its own height. Returns the release function, which
+ * gives the element its own height back.
  */
 export function fitComponentElement(element: HTMLElement, manifest: ComponentManifest, box: HTMLElement | null = element.parentElement): () => void {
-  if (!manifest.fit) return () => {};
-  const fitting = fittingOf(manifest.fit);
-  const view = element.ownerDocument.defaultView;
-  if (!box || !view || typeof view.ResizeObserver !== 'function') return () => {};
-  const initial = element.getAttribute('height');
+  const fit = manifest.fit ?? elementFitOf(element);
+  if (!fit || !box || typeof element.ownerDocument.defaultView?.ResizeObserver !== 'function') return () => {};
   // While the box is resized the fit owns the height: a setting for it waits (DEC-085).
   const setAtStart = applied.get(element)?.attributes.height;
-  held.set(element, manifest.fit.kind === 'token' ? {property: manifest.fit.property} : {attribute: 'height'});
-  let written: number | undefined;
-  let watched: HTMLElement | undefined;
-  let frame = 0;
-  let tries = 0;
-  let released = false;
-  const apply = () => {
-    frame = 0;
-    if (released) return;
-    const available = box.clientHeight;
-    if (available <= 0) return;
-    let next = available;
-    if (fitting.parts) {
-      const {content, surface} = fitting.parts(element.shadowRoot ?? element);
-      // The element draws itself after it is connected, a clip view only once it has samples.
-      if (!content || (!surface && written === undefined)) {
-        if (written === undefined) { written = Math.max(fitting.least, available); fitting.write(element, written); }
-        if (tries++ < 120) schedule();
-        return;
-      }
-      // A readout that wraps or a tool row that appears changes what is left for the drawing.
-      if (content !== watched) {
-        if (watched) observer.unobserve(watched);
-        observer.observe(content);
-        watched = content;
-      }
-      const drawn = surface ? surface.offsetHeight : written!;
-      next = drawn + available - content.offsetHeight;
-    }
-    next = Math.max(fitting.least, Math.round(next));
-    if (next === written) return;
-    written = next;
-    fitting.write(element, next);
-    // What surrounds the drawing can change with its size: measure once more.
-    if (fitting.parts && tries++ < 120) schedule();
-  };
-  const schedule = () => { if (!frame && !released) frame = view.requestAnimationFrame(apply); };
-  const observer = new view.ResizeObserver(() => { tries = 0; schedule(); });
-  observer.observe(box);
-  schedule();
-  return () => {
-    released = true;
-    observer.disconnect();
-    if (frame) view.cancelAnimationFrame(frame);
-    held.delete(element);
+  held.set(element, fit.kind === 'token' ? {property: fit.property} : {attribute: 'height'});
+  const release = fitElementHeight(element, box, {fit, restore: initial => fit.kind === 'token'
+    // The height a setting gave the token comes back with the natural size.
+    ? applied.get(element)?.style[fit.property] ?? null
     // The height comes back to its setting as it is now, or to what the Element had before any setting.
-    const setting = applied.get(element)?.attributes.height;
-    const own = setting ?? (setAtStart === undefined ? initial : manifest.attributes?.height ?? null);
-    if (written !== undefined || manifest.fit?.kind === 'token' || own !== element.getAttribute('height')) fitting.clear(element, own);
-  };
+    : applied.get(element)?.attributes.height ?? (setAtStart === undefined ? initial : manifest.attributes?.height ?? null)});
+  return () => { held.delete(element); release(); };
 }
 
 export interface BufferViewOptions {

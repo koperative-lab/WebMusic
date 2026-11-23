@@ -133,6 +133,8 @@ const TYPE_ASPECT: Record<AudioMeterDisplayType, number> = {
 const PALETTE_REFRESH_MS = 500;
 
 export class AudioMeterElement extends WebMusicElement {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the meter's. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   // Listed literally (plus the shared tuning spread) so the documentation
   // parameter catalog can be checked against this exact order.
   static get observedAttributes(): string[] {

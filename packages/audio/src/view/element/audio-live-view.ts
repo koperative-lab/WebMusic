@@ -70,6 +70,8 @@ interface AnalyserSource extends Element {
  * views can read the same tap.
  */
 export class AudioLiveViewElement extends HTMLElementBase {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the drawing's. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   static get observedAttributes(): string[] {
     return ['type', 'input', 'window-seconds', 'height', 'wave-color', 'color-map'];
   }

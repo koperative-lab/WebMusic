@@ -4879,7 +4879,8 @@ brought up to date on reopening with its cord kept.
 **Date / status:** 2026-11-23; accepted by the repository owner, who asked,
 after Studio and the App editor were built on the packages, that every place
 they had to work around a package be optimized, on its own branch. Delivered
-on `package-optimizations` in eight rounds; not merged.
+on `package-optimizations` in eight rounds; rules 15–20 added in a ninth, after
+Studio's workspace was rebuilt on the packages; not merged.
 
 **Problem:** placing the packages' Components in graphs and apps (DEC-081,
 DEC-084, DEC-089, DEC-092) needed the Bridge and the editors to work around
@@ -4943,7 +4944,7 @@ width given to it was ignored.
 10. **One checkout builds one way at a time.** `npm run build:packages` and
     `npm run check` take a lock for the checkout
     ([with-build-lock.mjs](../scripts/with-build-lock.mjs)); a second one
-    waits rather than reading a `dist/` the first is cleaning, and the
+    waits rather than reading a `dist/` the first is rewriting, and the
     gate's own build inherits its lock. The export maps keep pointing at
     built files only, with no source or development condition: a consumer,
     a test and the private applications then resolve what is published,
@@ -4974,6 +4975,48 @@ width given to it was ignored.
     `inputs` (1–16, default 4) and have `in1`–`in<n>`; a changed count
     rebinds the box. A box's natural width stays 424 px, so more than four
     strips want a resized box.
+15. **A component starts at the beginning.** A project keeps its Session's
+    position so an editor reopens where it stopped (and once-only automation
+    keeps its place); that is the editor's state. `mountComponent` restores a
+    project at position 0 unless its host passes `keepPosition`, and
+    `componentModuleSource` and `componentPageSource` write position 0.
+16. **The frame of a component is named.** Bridge `COMPONENT_FRAME` gives the
+    transport's height, the rule, the gutter, the least width and the height
+    past which the stage scrolls; `componentFrame(boxes)` returns the frame,
+    transport and stage `mountComponent` draws around boxes at those
+    rectangles. `mountComponent` builds its own stylesheet and stage corner
+    from them, so an editor that shows the exported frame cannot drift.
+17. **A build never empties `dist/`.** Each package build overwrites its
+    `dist/` in place and then prunes what it did not write
+    ([clean-dist.mjs](../scripts/clean-dist.mjs) `--begin`, `--prune`): a
+    consumer reading it meanwhile, such as the dev server of another
+    checkout, finds the previous build until each file is replaced, never a
+    missing package. This replaces the clean before tsup, and tsup's own.
+18. **Many controls share one stylesheet when their host asks.** A UI Kit
+    control's `stylesheet` option takes `'shared'`: the controls stylesheet
+    is installed once in the document's head or the shadow root the host is
+    in, marked `data-webmusic-shared`, and left there; a host outside any
+    document gets its own copy. The default stays one node beside each
+    mount, which travels with a detached or moved host. The Bridge's
+    interface objects ask for the shared one.
+19. **One module joins or leaves a graph without a rebuild.**
+    `ModuleProjectRuntime.addModule(record, {assets?, layout?})` creates,
+    prepares and activates one module in a context the project has;
+    `removeModule(id, {layout?})` retires it with the cords, modulations,
+    automation, mappings and layout entries that touch it. Every other
+    instance, route and voice and the Session's state stay, and a signal
+    probe follows the endpoint. A failed addition leaves the graph as it
+    was. A module that owns a context or that a macro targets is refused:
+    the host restores the edited project, as it does for a changed config.
+20. **An Element says how it follows a box.** An Element that draws on a
+    surface whose height it chooses declares the static `hostFit`: its
+    `height` attribute, or a height token measured against its parts.
+    Kernel `fitElementHeight(element, box?, options?)` applies it and
+    `elementFitOf(element)` reads it, so any host fits any Element with one
+    call. The nine views declare theirs; a manifest's `fit` remains only to
+    override it, as `keys` does for the piano layout its box is held to, and
+    Bridge `fitComponentElement` is Kernel's fit with a setting's height
+    kept while the box is resized (DEC-085).
 
 **Alternatives considered:** each host listening for both events and
 comparing modules itself, which is what every host was doing; polling an
@@ -4983,7 +5026,17 @@ condition pointing at source, which would let a dev server skip the build
 but resolve files the packages do not ship and skip what the build adds;
 splitting Bridge `/component` into manifests and mounting, deferred because
 the manifests name each Element's `define`, so either entry loads the
-Elements.
+Elements; dropping the position from the project schema, which would lose
+an editor's place and once-only automation across a reload; building each
+package into a second directory and swapping it in, which every build step
+that names `dist/` would have to follow; one shared stylesheet as the
+default for every presenter, which breaks a mount into a detached host and a
+host moved between roots, and the tested contract that a presenter's
+stylesheet sits beside it; one `height` attribute on every view meaning the
+same thing, which is the cleaner contract but changes what `height` means
+on Elements already published; reusing unchanged instances inside
+`restore`, which cannot tell a config a plugin reads once from one it
+follows.
 
 **Consequences:** the Bridge follows Elements through `observeElementModule`
 and wires inserts on `webscore:chainchange`; a component's manifest no longer
@@ -4991,11 +5044,18 @@ has an `owner` port binding, and a desk's ports depend on its config. A page
 with a player or an Audio view gains one `<style data-webmusic-host>` per tag
 in its head or shadow root. The changes are additive for code using the
 packages, except that `<audio-view width>` no longer overrides a page's
-`width` rule.
+`width` rule, and that a component mounted from a project saved mid-piece
+now starts at the beginning. A build that fails leaves the previous `dist/`
+with the files written so far, not an empty one. Studio still restores the
+whole project for an added or removed box until it calls `addModule` and
+`removeModule`, and still copies the frame's numbers until it reads
+`COMPONENT_FRAME`; both are private follow-ups. A graph editor's canvas as
+a UI Kit presenter is not decided here (STATUS LAYER-01).
 
 **Owner:** [Architecture](ARCHITECTURE.md) for the Element contract;
 [Kernel API](../doc/src/content/docs/kernel/api.mdx) for
-`observeElementModule`.
+`observeElementModule`, `fitElementHeight` and the runtime's edits;
+[Bridge API](../doc/src/content/docs/bridge/api.mdx) for the frame.
 
 **Verification:** a Kernel test that `observeElementModule` reports the
 module now and each new identity from either event, and nothing after
@@ -5009,7 +5069,18 @@ and one without does not; a UI Kit test of `mountStatusOver` and a Score
 test of a player without a score; an Audio test of a view following the owner of an assigned module
 behind a relay, found when it announces it, and nothing for `null`; the
 Bridge suite, whose `eq` is wired without polling and whose `wave` follows its
-track through `.inputModule`.
+track through `.inputModule`. For rules 15–20: Bridge tests that a project
+saved at 212 s mounts at 0 and at 212 with `keepPosition`, that exported
+code carries position 0, and that `componentFrame` matches a mounted
+component's stage; a script test that a build keeps its previous files
+until it replaces them and loses only the stale ones; a UI Kit test of one
+shared stylesheet per document and shadow root and an own copy for a
+detached host; Kernel tests that a module is added beside a playing graph
+with nothing else created, activated once, kept unresolved without its
+plugin, discarded on failure, removed with everything that touches it, and
+refused when it owns a context or a macro targets it; a Kernel test of
+`fitElementHeight` by attribute and by token, and a Bridge test that each
+of the nine views declares its fit and `keys` keeps its manifest's.
 
 ## Recording the next decision
 

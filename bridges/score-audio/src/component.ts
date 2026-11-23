@@ -23,7 +23,8 @@ export {
   type BufferViewOptions, type ComponentBindOptions,
 } from './component/views';
 export {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './component/plugins';
-export {componentContents, defineComponentElement, keepComponentSessionPreloaded, mountComponent, type ComponentContent, type ComponentHandle, type MountComponentOptions} from './component/mount';
+export {COMPONENT_FRAME, componentContents, componentFrame, defineComponentElement, keepComponentSessionPreloaded, mountComponent,
+  type ComponentContent, type ComponentFrameLayout, type ComponentFrameRect, type ComponentHandle, type MountComponentOptions} from './component/mount';
 export {
   componentModuleSource, componentPageSource, componentResources, standardPluginIds,
   type ComponentExportOptions, type ComponentPageOptions,

@@ -943,3 +943,127 @@ describe('native note connections (DEC-068)', () => {
     expect(accepted).toEqual(['a:on', 'a:cancel']);
   });
 });
+
+describe('adding and removing one module (DEC-094)', () => {
+  const extra = {id: 'extra', contextId: 'root', plugin: {id: 'gain', version: '1'}, config: {}, params: {gain: 0.25}};
+
+  it('adds a module beside a playing graph, creating nothing else', async () => {
+    const {runtime, create, created} = fixture();
+    await runtime.restore(document());
+    await runtime.session!.play();
+    const session = runtime.session, voice = runtime.getModule('voice');
+    const revisions: number[] = [];
+    runtime.subscribe(snapshot => { revisions.push(snapshot.revision); });
+    const snapshot = await runtime.addModule(extra, {layout: {modules: [{moduleId: 'extra', x: 8, y: 16}]}});
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(runtime.getModule('voice')).toBe(voice);
+    expect(runtime.session).toBe(session);
+    expect(session!.snapshot.paused).toBe(false);
+    // The new module is prepared with its saved parameters and plays into the graph's output.
+    expect(created[2].node.gain.value).toBe(0.25);
+    expect(created[2].node.edges.has(created[2].request.context.destination!())).toBe(true);
+    expect(snapshot.project!.modules.map(record => record.id)).toEqual(['voice', 'output', 'extra']);
+    expect(snapshot.project!.layout.modules).toEqual([{moduleId: 'extra', x: 8, y: 16}]);
+    expect(runtime.exportProject().modules[2]!.params).toEqual({gain: 0.25});
+    expect(revisions.at(-1)).toBe(snapshot.revision);
+    // It is cabled like any other, and a later parameter write is published.
+    await runtime.connect({id: 'late', kind: 'audio', from: {moduleId: 'extra', port: 'out'}, to: {moduleId: 'output', port: 'in'}, mode: 'replace'});
+    expect(created[2].node.edges.has(created[1].node)).toBe(true);
+    runtime.getModule('extra')!.params!.get('gain')!.setBaseValue(0.5);
+    expect(runtime.exportProject().modules[2]!.params).toEqual({gain: 0.5});
+  });
+
+  it('activates only the module it committed', async () => {
+    const {runtime, plugins} = fixture();
+    const activate = vi.fn();
+    plugins.register({id: 'timer', version: '1', create: request => ({module: {id: request.record.id}, activate, dispose: vi.fn()})});
+    await runtime.restore(document());
+    await runtime.addModule({id: 'tick', contextId: 'root', plugin: {id: 'timer', version: '1'}, config: {}});
+    expect(activate).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a record whose plugin is missing unresolved, as a restore does', async () => {
+    const {runtime, create} = fixture();
+    await runtime.restore(document());
+    const snapshot = await runtime.addModule({id: 'ghost', contextId: 'root', plugin: {id: 'absent', version: '1'}, config: {}});
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(snapshot.unresolved).toEqual([{kind: 'module', id: 'ghost', reason: 'Missing plugin absent@1.'}]);
+    expect(runtime.getModule('ghost')).toBeUndefined();
+    // Removing it clears its diagnostic.
+    expect(runtime.removeModule('ghost').unresolved).toEqual([]);
+  });
+
+  it('leaves the graph as it was when the new module fails, and stays editable', async () => {
+    const {runtime, created} = fixture();
+    await runtime.restore(document());
+    const before = runtime.exportProject();
+    await expect(runtime.addModule({...extra, params: {missing: 1}})).rejects.toThrow(/Unknown saved parameter/);
+    expect(created[2].dispose).toHaveBeenCalledOnce();
+    expect(runtime.getModule('extra')).toBeUndefined();
+    expect(runtime.exportProject()).toEqual(before);
+    await expect(runtime.addModule({...extra, id: 'voice'})).rejects.toThrow();
+    await expect(runtime.addModule({...extra, contextId: 'nowhere'})).rejects.toThrow(/missing context/);
+    expect(created).toHaveLength(3);
+    await runtime.addModule(extra);
+    expect(runtime.getModule('extra')).toBeDefined();
+  });
+
+  it('removes a module with everything that touches it, and nothing else', async () => {
+    const {runtime, create, created} = fixture();
+    await runtime.restore(document({
+      modulations: [{id: 'wobble', source: {moduleId: 'output', port: 'cv'}, target: {moduleId: 'voice', param: 'gain'}, depth: 0.5}],
+      automation: [{id: 'ride', target: {moduleId: 'output', param: 'gain'}, points: [{type: 'set', value: 1, timeSeconds: 0}]}],
+      mappings: [{id: 'knob', source: {kind: 'cc', controller: 1}, target: {moduleId: 'output', param: 'gain'}}, {id: 'key', source: {kind: 'key', key: 'a'}, target: {moduleId: 'voice', param: 'gain'}}],
+      layout: {modules: [{moduleId: 'voice', x: 0, y: 0}, {moduleId: 'output', x: 80, y: 0}], presentation: [{moduleId: 'output', x: 0, y: 0}],
+        groups: [{id: 'pair', moduleIds: ['voice', 'output']}]},
+    }));
+    await runtime.session!.play();
+    const session = runtime.session, voice = runtime.getModule('voice');
+    const normal = created[0].request.context.destination!();
+    expect(created[0].node.edges.has(created[1].node)).toBe(true);
+    const snapshot = runtime.removeModule('output');
+    expect(created[1].dispose).toHaveBeenCalledOnce();
+    expect(created[0].dispose).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(runtime.getModule('output')).toBeUndefined();
+    expect(runtime.getModule('voice')).toBe(voice);
+    expect(runtime.session).toBe(session);
+    expect(session!.snapshot.paused).toBe(false);
+    // The cord is gone, so the source plays into its default again.
+    expect(created[0].node.edges.has(normal)).toBe(true);
+    const project = snapshot.project!;
+    expect([project.modules.map(record => record.id), project.connections, project.modulations, project.automation]).toEqual([['voice'], [], [], []]);
+    expect(project.mappings).toEqual([{id: 'key', source: {kind: 'key', key: 'a'}, target: {moduleId: 'voice', param: 'gain'}}]);
+    expect(project.layout).toEqual({modules: [{moduleId: 'voice', x: 0, y: 0}], presentation: [], groups: []});
+    // The module that stays still publishes its parameter, once.
+    runtime.getModule('voice')!.params!.get('gain')!.setBaseValue(0.9);
+    expect(runtime.exportProject().modules[0]!.params).toEqual({gain: 0.9});
+    runtime.dispose();
+    expect(created[1].dispose).toHaveBeenCalledOnce();
+    expect(created[0].dispose).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a module that owns a context or that a macro targets, and an unknown one', async () => {
+    const {runtime, created} = fixture();
+    await runtime.restore(document({contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'output'}],
+      macros: [{id: 'macro', value: 0.5, targets: [{moduleId: 'voice', param: 'gain', min: 0, max: 1}]}]}));
+    expect(() => runtime.removeModule('output')).toThrow(/owns a context/);
+    expect(() => runtime.removeModule('voice')).toThrow(/macro targets/);
+    expect(() => runtime.removeModule('nobody')).toThrow(/Unknown project module/);
+    expect(created.every(instance => instance.dispose.mock.calls.length === 0)).toBe(true);
+    expect(runtime.exportProject().modules).toHaveLength(2);
+  });
+
+  it('follows a signal probe to a module added later, and lets go of one removed', async () => {
+    const {runtime, context} = fixture();
+    (context as unknown as {createAnalyser: () => unknown}).createAnalyser = () => context.createGain();
+    await runtime.restore(document());
+    const probe = runtime.probeSignal({moduleId: 'extra', port: 'out'});
+    expect(probe.connected).toBe(false);
+    await runtime.addModule(extra);
+    expect(probe.connected).toBe(true);
+    runtime.removeModule('extra');
+    expect(probe.connected).toBe(false);
+    probe.release();
+  });
+});
