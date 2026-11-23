@@ -52,6 +52,7 @@ import type {ModuleHandle, ParamHandle, ParamSurface} from '@webmusic/kernel/mod
 import {
   observeModuleContext,
   observeModuleTarget,
+  notifyModuleChange,
 } from '@webmusic/kernel/element';
 import {mountMacroRack, type MacroRackHandle} from "@webmusic/ui/macro";
 import {mountSectionPanel, type SectionPanelHandle} from "@webmusic/ui/panel";
@@ -327,6 +328,12 @@ function sameLfoState(
   );
 }
 
+/** Detail of `webscore:chainchange`: the insert chain's ends now, either undefined once it is torn down. */
+export interface SynthPanelChainDetail {
+  readonly input?: AudioNode;
+  readonly output?: AudioNode;
+}
+
 export class SynthPanelElement extends WebMusicElement {
   static get observedAttributes(): string[] {
     return ["sections", "target", "mode", "lfo-parameter"];
@@ -598,7 +605,10 @@ export class SynthPanelElement extends WebMusicElement {
     this.moduleBindingGeneration += 1;
     const releases = [this.attachmentRelease, this.targetRelease, this.chainRelease];
     this.attachmentRelease = this.targetRelease = this.chainRelease = undefined;
+    const had = this.attachedTarget;
     this.attachedTarget = undefined;
+    // `module` is the attached target: a host following it hears that it is gone (DEC-094).
+    if (had && this.isConnected) notifyModuleChange(this);
     let failure: unknown;
     for (const release of releases) {
       try { release?.(); } catch (error) { failure ??= error; }
@@ -628,7 +638,10 @@ export class SynthPanelElement extends WebMusicElement {
         this.pendingAttachedLfoScope = {generation, target};
       }
       this.attachedMode = attached;
+      const changed = this.attachedTarget !== target;
       this.attachedTarget = target;
+      // `module` is the attached target: announce a new one (DEC-094).
+      if (changed) notifyModuleChange(this);
       if (target?.subscribe) {
         const release = target.subscribe(() => {
           if (generation === this.moduleBindingGeneration && this.attachedTarget === target) this.refreshAttachedTarget();
@@ -931,6 +944,23 @@ export class SynthPanelElement extends WebMusicElement {
   private teardownAudio(): void {
     this.audioSections = undefined;
     this.audio.teardown();
+    this.announceChain();
+  }
+
+  /** The ends of the insert chain last announced, so `webscore:chainchange` fires once per change. */
+  private announcedChain?: {input?: AudioNode; output?: AudioNode};
+
+  /**
+   * Tell a host that `.input` or `.output` are other nodes now (DEC-094): the
+   * chain was built, rebuilt on another context or torn down. A host that
+   * wires the insert into a graph listens for this instead of polling.
+   */
+  private announceChain(): void {
+    const input = this.audio.input, output = this.audio.output;
+    if (this.announcedChain?.input === input && this.announcedChain?.output === output) return;
+    if (!this.announcedChain && !input && !output) return;
+    this.announcedChain = {input, output};
+    this.dispatchEvent(new CustomEvent<SynthPanelChainDetail>('webscore:chainchange', {detail: {input, output}, bubbles: true, composed: true}));
   }
 
   private audioSectionKey(): string {
@@ -959,6 +989,7 @@ export class SynthPanelElement extends WebMusicElement {
     if (context === this.ctx && effects === this.effectList && bands === this.bandsRef && key === this.audioSectionKey()) {
       this.audioSections = key;
     }
+    this.announceChain();
   }
 
   // ==========================================================================

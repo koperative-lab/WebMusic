@@ -460,6 +460,16 @@ export class AudioViewElement extends WebMusicElement {
     return this.explicitClip;
   }
 
+  /**
+   * The clip this view draws now (DEC-094): its own `.clip`, then what `src`
+   * loaded, then its player's. `.clip` reports only a clip given to the view;
+   * this reports what it shows. Undefined while it shows an editor's document
+   * or nothing.
+   */
+  get resolvedClip(): AudioClip | undefined {
+    return this.resolveClip();
+  }
+
   set peaks(peaks: AudioPeaks | undefined) {
     this.assertIndependentSource(peaks);
     if (peaks === this.explicitPeaks && (peaks || this.hasEditorIntent())) return;

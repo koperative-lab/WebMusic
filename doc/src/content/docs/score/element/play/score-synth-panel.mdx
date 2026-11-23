@@ -278,6 +278,7 @@ panel.macros = [{ label: 'OPEN', targets: [
 | `.macros` | property | Standalone `{ label?, value?, targets }[]` — each macro knob maps `0..1` into callback targets. Attached mode uses `.parameterMacros`. |
 | `webscore:envelope` | event | `detail = { attack, decay, sustain, release }`. |
 | `webscore:macro` | event | `detail = { index, label, value }`. |
+| `webscore:chainchange` | event | `{input, output}` of the standalone insert chain, when they are built, rebuilt on another context or torn down (both `undefined`); a host that wires the insert into a graph listens for it (DEC-094). |
 | `webscore:lfo` | event | Full `.lfo` snapshot after a shape / rate / depth / running control change. Animation-frame phase changes and phase-only assignments do not emit an event. |
 | `webscore:error` | event | Bubbling, composed error boundary for presenter, sound-parameter callback, envelope and LFO failures. `SynthPanelEnvelopeErrorDetail` and `SynthPanelLfoErrorDetail` contain `{ operation: 'synth-panel', error }`. Direct audio-configuration property assignments can throw construction or connection errors. |
 

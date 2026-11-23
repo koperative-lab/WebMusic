@@ -14,7 +14,7 @@ import {defineAudioClipViewElement} from '@webmusic/audio/view/element';
 import {createAudioClipEditor, renderAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
 import {AUDIO_PLAYER_OWNER, type AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
-import {notifyModuleContext, provideModuleContext} from '@webmusic/kernel/element';
+import {notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
 import type {AudioOutputPort, ConnectionLease, ModuleContext, ModuleHandle, NoteEvent, NoteOutputPort, ProjectJsonObject} from '@webmusic/kernel/module';
 import {OFFICIAL_COMPONENTS, parameterValue, type ComponentFit, type ComponentManifest} from './manifest';
 import {componentSettings, type ComponentSettings} from './settings';
@@ -27,11 +27,9 @@ type Bound = HTMLElement & {analyser?: AnalyserNode; inputModule?: ModuleHandle 
 /** An explicit link to no player: a companion bound to it waits, and never plays by itself. */
 const UNLINKED = Object.freeze({player: undefined});
 // An Element announces a new `module` with either event: a new module, or a new scope that makes one.
-const MODULE_EVENTS = ['webmusic:modulechange', 'webmusic:contextchange'] as const;
-const listen = (element: HTMLElement, listener: () => void): (() => void) => {
-  for (const name of MODULE_EVENTS) element.addEventListener(name, listener);
-  return () => { for (const name of MODULE_EVENTS) element.removeEventListener(name, listener); };
-};
+// An Element's `module` is followed through Kernel's observeElementModule (DEC-094), which hears both events an
+// Element announces a new module with and reports only a change of identity.
+const listen = (element: HTMLElement, listener: () => void): (() => void) => observeElementModule(element, () => listener());
 const admitting = (module: ModuleHandle | undefined): module is Admitting => typeof (module as Partial<Admitting> | undefined)?.admit === 'function';
 
 /** Register the custom element of every official component; safe to call again. */
@@ -322,9 +320,8 @@ type Insert = HTMLElement & {context?: BaseAudioContext; readonly input?: AudioN
  */
 function bindInsert(view: Bound, slot: SurfaceSlot, report: (error: unknown) => void): () => void {
   const element = view as unknown as Insert;
-  const window = element.ownerDocument.defaultView;
   let joined: {from: AudioNode; into: AudioNode; out: AudioNode; to: AudioNode} | undefined;
-  let frame = 0, tries = 0, released = false;
+  let released = false;
   const part = () => {
     if (!joined) return;
     const {from, into, out, to} = joined;
@@ -333,7 +330,6 @@ function bindInsert(view: Bound, slot: SurfaceSlot, report: (error: unknown) => 
     try { out.disconnect(to); } catch { /* Already apart. */ }
   };
   const join = () => {
-    frame = 0;
     if (released) return;
     const ends = slot.insert.current;
     if (!ends) { part(); return; }
@@ -341,11 +337,8 @@ function bindInsert(view: Bound, slot: SurfaceSlot, report: (error: unknown) => 
       try { element.context = ends.context; } catch (error) { report(error); return; }
     }
     const into = element.input, out = element.output;
-    if (!into || !out) {
-      // Not built yet: it builds when it connects.
-      if (tries++ < 120 && window) frame = window.requestAnimationFrame(join);
-      return;
-    }
+    // Not built yet: it builds when it connects, and says so with `webscore:chainchange` (DEC-094).
+    if (!into || !out) { part(); return; }
     if (joined?.from === ends.input && joined.into === into && joined.out === out && joined.to === ends.output) return;
     part();
     try {
@@ -354,12 +347,13 @@ function bindInsert(view: Bound, slot: SurfaceSlot, report: (error: unknown) => 
       joined = {from: ends.input, into, out, to: ends.output};
     } catch (error) { report(error); }
   };
-  queueMicrotask(join);
-  const unsubscribe = slot.insert.subscribe(() => { tries = 0; join(); });
+  join();
+  const unsubscribe = slot.insert.subscribe(join);
+  element.addEventListener('webscore:chainchange', join);
   return () => {
     released = true;
     unsubscribe();
-    if (frame && window) window.cancelAnimationFrame(frame);
+    element.removeEventListener('webscore:chainchange', join);
     part();
   };
 }

@@ -5,7 +5,7 @@ import {
   type ModuleHandle, type ModulePort,
 } from '../src/module';
 import {
-  notifyModuleChange, observeCompanionInput, observeModuleInput, provideModuleContext,
+  notifyModuleChange, notifyModuleContext, observeCompanionInput, observeElementModule, observeModuleInput, provideModuleContext,
   type CompanionInput, type ModuleInputState,
 } from '../src/elements';
 
@@ -150,5 +150,33 @@ describe('observeCompanionInput', () => {
     const viaOwner = vi.fn();
     cleanups.push(observeCompanionInput(host, {capability: OWNER, portAttribute: false}, viaOwner));
     expect(viaOwner).toHaveBeenLastCalledWith({element: lent, state: 'ready'});
+  });
+});
+
+describe('following an Element\'s module (DEC-094)', () => {
+  it('reports the module now, then only a new identity, from either event, until released', () => {
+    const host = document.createElement('div') as HTMLDivElement & {module?: ModuleHandle};
+    document.body.append(host);
+    const first = createModuleHandle({id: 'first'}), second = createModuleHandle({id: 'second'});
+    host.module = first;
+    const seen = vi.fn();
+    const stop = observeElementModule(host, seen);
+    expect(seen).toHaveBeenLastCalledWith(first);
+    // The same module again is not a change.
+    notifyModuleChange(host);
+    expect(seen).toHaveBeenCalledTimes(1);
+    // A new scope that made a new module is heard as well as a new module.
+    host.module = second;
+    notifyModuleContext(host);
+    expect(seen).toHaveBeenLastCalledWith(second);
+    host.module = undefined;
+    notifyModuleChange(host);
+    expect(seen).toHaveBeenLastCalledWith(undefined);
+    expect(seen).toHaveBeenCalledTimes(3);
+    stop();
+    host.module = first;
+    notifyModuleChange(host);
+    expect(seen).toHaveBeenCalledTimes(3);
+    host.remove();
   });
 });

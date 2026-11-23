@@ -313,4 +313,36 @@ describe('attached synth panels and declarative effect identity', () => {
     notifyModuleContext(host);
     expect(standalone.bindingState).toBe('standalone');
   });
+
+  it('announces its insert chain\'s ends when they are built, moved to another context and torn down (DEC-094)', () => {
+    const {context} = fixture();
+    const standalone = panel();
+    standalone.setAttribute('mode', 'insert');
+    standalone.context = context;
+    const heard: {input?: AudioNode; output?: AudioNode}[] = [];
+    standalone.addEventListener('webscore:chainchange', event => heard.push((event as CustomEvent).detail));
+    document.body.append(standalone);
+    expect(heard).toHaveLength(1);
+    expect(heard[0]).toEqual({input: standalone.input, output: standalone.output});
+    // Same context: the ends stay, and nothing is announced.
+    standalone.effects = [Effect.gain(0.5)];
+    expect(heard).toHaveLength(1);
+    standalone.remove();
+    expect(heard.at(-1)).toEqual({input: undefined, output: undefined});
+  });
+
+  it('announces a new module when its attached target changes, and when it lets go of it (DEC-094)', async () => {
+    const {host, target} = fixture();
+    const attached = panel();
+    const seen: unknown[] = [];
+    attached.addEventListener('webmusic:modulechange', event => { if (event.target === attached) seen.push(attached.module); });
+    host.append(attached);
+    await settle();
+    expect(attached.module).toBe(target);
+    expect(seen).toContain(target);
+    attached.moduleTarget = null;
+    await settle();
+    expect(attached.module).toBeUndefined();
+    expect(seen.at(-1)).toBeUndefined();
+  });
 });

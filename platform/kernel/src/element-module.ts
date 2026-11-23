@@ -109,6 +109,35 @@ export function hasModuleContextBoundary(host: Element): boolean { return resolv
 export function notifyModuleContext(host: Element): void { dispatch(host, contextEvent); }
 export function notifyModuleChange(host: Element): void { dispatch(host, moduleEvent); }
 
+/**
+ * Follow the `module` an Element exposes (DEC-094): `callback` runs with the
+ * current module now, then each time the Element's `module` is another one.
+ * An Element announces a new module with `webmusic:modulechange`, or a new
+ * scope that makes one with `webmusic:contextchange`; this hears both, from
+ * the Element and what it holds, and reports only a change of identity, so a
+ * host binds to it without listening for either itself. Returns the release
+ * function.
+ */
+export function observeElementModule(element: Element, callback: (module: ModuleHandle | undefined) => void): () => void {
+  let current = (element as {module?: ModuleHandle}).module;
+  let active = true;
+  const check = (): void => {
+    if (!active) return;
+    const next = (element as {module?: ModuleHandle}).module;
+    if (next === current) return;
+    current = next;
+    callback(next);
+  };
+  const listening = typeof element.addEventListener === 'function';
+  if (listening) for (const name of [moduleEvent, contextEvent]) element.addEventListener(name, check);
+  callback(current);
+  return () => {
+    if (!active) return;
+    active = false;
+    if (listening) for (const name of [moduleEvent, contextEvent]) element.removeEventListener(name, check);
+  };
+}
+
 type MutationListener = (records: readonly MutationRecord[]) => void;
 const rootObservers = new WeakMap<Node, {observer: MutationObserver; listeners: Set<MutationListener>}>();
 

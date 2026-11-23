@@ -116,6 +116,19 @@ describe('<audio-view> empty states', () => {
   });
 });
 
+describe('<audio-view> resolvedClip (DEC-094)', () => {
+  it('reports the clip it draws, where .clip reports only the one given to it', () => {
+    const view = mount();
+    expect(view.resolvedClip).toBeUndefined();
+    const clip = toneClip(2);
+    view.clip = clip;
+    expect(view.clip).toBe(clip);
+    expect(view.resolvedClip).toBe(clip);
+    view.clip = undefined;
+    expect(view.resolvedClip).toBeUndefined();
+  });
+});
+
 describe('<audio-view> attribute updates', () => {
   it('repaints a colour change in place, keeping the surface and the window', () => {
     const view = mount({clip: toneClip(10)});

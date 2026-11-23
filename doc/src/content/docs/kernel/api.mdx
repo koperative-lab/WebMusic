@@ -80,6 +80,13 @@ identity changes, including when a port detaches. The caller owns whatever it
 builds on the port; disposing the observation releases only its discovery and
 module subscription.
 
+`observeElementModule(element, callback)` follows the `module` an Element
+exposes (DEC-094): `callback(module)` runs with the module now, then once for
+each new identity. An Element whose `module` becomes another one dispatches
+`webmusic:modulechange` (`notifyModuleChange`); one that makes its module from
+a new scope may announce only `webmusic:contextchange`. The observer hears
+both, from the Element and what it holds, and returns its release function.
+
 ## worker — @webmusic/kernel/worker
 
 `WorkerLike` is the minimal structural surface a worker must expose

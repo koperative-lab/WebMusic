@@ -4874,6 +4874,58 @@ the Library's add path, drawn on the page with its roll following the app's
 player, its inlet offered in the Inspector, and, after its file changed,
 brought up to date on reopening with its cord kept.
 
+## DEC-094 — An Element a host places meets one contract, and the packages build and test as one
+
+**Date / status:** 2026-11-23; accepted by the repository owner, who asked,
+after Studio and the App editor were built on the packages, that every place
+they had to work around a package be optimized, on its own branch. In
+delivery on `package-optimizations`, round by round.
+
+**Problem:** placing the packages' Components in graphs and apps (DEC-081,
+DEC-084, DEC-089, DEC-092) needed the Bridge and the editors to work around
+the Elements. A host could not rely on hearing that an Element's `module`
+changed: some Elements announced it with `webmusic:modulechange`, some only
+with `webmusic:contextchange`, and the synth panel not at all. An insert
+panel built its chain when it connected and said nothing, so the Bridge
+polled it every frame. `<audio-view>.clip` named only a clip given to it, not
+the one it drew. `<score-player>` was the one Component laid out inline, so a
+width given to it was ignored.
+
+**Decision:**
+
+1. **An Element announces its `module`.** Every Element that exposes `module`
+   dispatches `webmusic:modulechange` when that is another module. Kernel
+   `observeElementModule(element, callback)` follows it for a host: the
+   module now, then each new identity, from either event.
+2. **An insert announces its chain.** `<score-synth-panel>` dispatches
+   `webscore:chainchange` with its `input` and `output` when they are built,
+   rebuilt on another context or torn down; a host wires the insert on it.
+3. **What a view shows can be read.** `<audio-view>.resolvedClip` is the
+   clip it draws: its own, what `src` loaded, or its player's.
+4. **Every Component is a block.** `<score-player>` gets the
+   zero-specificity `:where(tag:not([hidden])) { display: block; }` rule the
+   views already have, once per document or shadow root, so a page's rule
+   still wins.
+
+**Alternatives considered:** each host listening for both events and
+comparing modules itself, which is what every host was doing; polling an
+insert, which costs a frame loop per placed panel; an inline `display` on the
+player, which a page's stylesheet could not override.
+
+**Consequences:** the Bridge follows Elements through `observeElementModule`
+and wires inserts on `webscore:chainchange`. A page with a player gains one
+`<style data-webmusic-host>` in its head or shadow root.
+
+**Owner:** [Architecture](ARCHITECTURE.md) for the Element contract;
+[Kernel API](../doc/src/content/docs/kernel/api.mdx) for
+`observeElementModule`.
+
+**Verification:** a Kernel test that `observeElementModule` reports the
+module now and each new identity from either event, and nothing after
+release; Score tests that the panel announces its chain and its module and
+that a player is a block by one rule per document; an Audio test of
+`resolvedClip`; the Bridge suite, whose `eq` is wired without polling.
+
 ## Recording the next decision
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.

@@ -127,7 +127,10 @@ and refreshes on `webaudio:sourcechange`, including borrowed-player replacement
 and clearing. `webaudio:loaded` remains supported for legacy graph-ready event
 sources. Rebinding releases the old subscriptions; the view never disposes its
 borrowed player. Explicit `.clip` / `.peaks` or loaded View data takes precedence
-over borrowed data.
+over borrowed data. `.clip` reports only a clip given to the view;
+`.resolvedClip` reports the one it draws — its own, what `src` loaded, or its
+player's — and is `undefined` while it draws an editor's document or nothing
+(DEC-094).
 
 ## Three ways in
 

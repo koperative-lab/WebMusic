@@ -72,6 +72,7 @@ export {
   type SynthPanelEnvelopeErrorDetail,
   type SynthPanelLfoConfig,
   type SynthPanelLfoEventDetail,
+  type SynthPanelChainDetail,
   type SynthPanelLfoErrorDetail,
   type SynthPanelLfoState,
 } from "./score-synth-panel";
