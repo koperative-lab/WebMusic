@@ -89,6 +89,14 @@ both, from the Element and what it holds, and returns its release function. `mod
 `notifyModuleChange` and still exposes it, found through any source relays,
 so a companion given a module can follow the Element that owns it.
 
+`adoptHostRule(element, key, rule)` gives an Element's tag a default style a
+page can override (DEC-094): `rule(selector)` returns CSS for the escaped tag,
+written in a `:where()` selector so it has no specificity, and the rule is
+prepended once per tag and `key` to the document's head or the shadow root the
+Element is in, and added again if a page removed it. Unlike an inline style,
+`hidden`, a page's rule and a host's inline style still win. It returns
+whether the call added the rule; an Element in no root adds nothing.
+
 ## worker — @webmusic/kernel/worker
 
 `WorkerLike` is the minimal structural surface a worker must expose

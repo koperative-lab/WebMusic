@@ -113,6 +113,7 @@ const value = spec.magnitudes[f * spec.binsPerFrame + b];
 | --- | --- | --- |
 | `fftSize` | `2048` | FFT window size (power of two recommended). |
 | `hopSize` | `fftSize / 4` | Samples between successive frames. |
+| `maxFrames` | — | At most this many frames: a longer signal gets a larger hop, never a smaller one than `hopSize`, so a long recording costs no more than a short one. |
 | `mel` | — | When set, project the linear bins onto this many mel bands. |
 | `backend` | `fft.js` | Override the `FFTBackend` (its `size` must equal `fftSize`). |
 

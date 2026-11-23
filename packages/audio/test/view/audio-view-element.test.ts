@@ -153,6 +153,33 @@ describe('<audio-view> resolvedClip (DEC-094)', () => {
   });
 });
 
+describe('<audio-view> host layout (DEC-094)', () => {
+  it('is a block by a default rule, so hidden, a page rule and a host width still win', () => {
+    const view = mount();
+    expect(view.style.display).toBe('');
+    expect(getComputedStyle(view).display).toBe('block');
+    view.hidden = true;
+    expect(getComputedStyle(view).display).toBe('none');
+    view.hidden = false;
+    expect(document.head.querySelectorAll('style[data-webmusic-host="probe-audio-view:view"]')).toHaveLength(1);
+    mount();
+    expect(document.head.querySelectorAll('style[data-webmusic-host="probe-audio-view:view"]')).toHaveLength(1);
+  });
+
+  it('reads its width attribute as a default and never clears a host width', () => {
+    const view = mount();
+    view.style.width = '320px';
+    view.setAttribute('width', '200');
+    expect(view.style.getPropertyValue('--webmusic-audio-view-width')).toBe('200px');
+    expect(view.style.width).toBe('320px');
+    view.setAttribute('width', '80%');
+    expect(view.style.getPropertyValue('--webmusic-audio-view-width')).toBe('80%');
+    view.removeAttribute('width');
+    expect(view.style.getPropertyValue('--webmusic-audio-view-width')).toBe('');
+    expect(view.style.width).toBe('320px');
+  });
+});
+
 describe('<audio-view> attribute updates', () => {
   it('repaints a colour change in place, keeping the surface and the window', () => {
     const view = mount({clip: toneClip(10)});

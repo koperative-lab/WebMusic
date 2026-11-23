@@ -4878,8 +4878,8 @@ brought up to date on reopening with its cord kept.
 
 **Date / status:** 2026-11-23; accepted by the repository owner, who asked,
 after Studio and the App editor were built on the packages, that every place
-they had to work around a package be optimized, on its own branch. In
-delivery on `package-optimizations`, round by round.
+they had to work around a package be optimized, on its own branch. Delivered
+on `package-optimizations` in eight rounds; not merged.
 
 **Problem:** placing the packages' Components in graphs and apps (DEC-081,
 DEC-084, DEC-089, DEC-092) needed the Bridge and the editors to work around
@@ -4955,18 +4955,43 @@ width given to it was ignored.
     down a graph uses it instead of its own. A test that records something
     the shared one does not, such as a parameter's scheduled events, keeps
     its own.
+12. **A host's layout is a default, never an inline style.** Kernel
+    `adoptHostRule(element, key, rule)` gives a tag a zero-specificity rule
+    in the root its Element is in. The player's block rule (rule 4) and the
+    Audio views' `display: block; min-width: 0` use it, so `hidden`, a page's
+    rule and a host's own inline style win. `<audio-view>`'s `width`
+    attribute sets a private custom property that rule reads, outside the
+    `--wm-` token names an Element may not write: like an
+    `<img>`'s `width`, it no longer clears a width a host gave the Element.
+13. **Long recordings cost what short ones do.** `computeSpectrogram` takes
+    `maxFrames` and widens the hop to stay within it, never narrowing it
+    below `hopSize`; the Bridge's spectrogram binding uses it in place of
+    computing a hop itself.
+14. **A desk has the strips its box asks for.** A manifest may give
+    `portsFor(config)`, ports that follow the box's arguments, and Bridge
+    `manifestFor(manifest, config)` applies it; `componentPorts`, the
+    component plugins and `mountComponent` use it. `rack` and `mixer` take
+    `inputs` (1–16, default 4) and have `in1`–`in<n>`; a changed count
+    rebinds the box. A box's natural width stays 424 px, so more than four
+    strips want a resized box.
 
 **Alternatives considered:** each host listening for both events and
 comparing modules itself, which is what every host was doing; polling an
 insert, which costs a frame loop per placed panel; an inline `display` on the
 player, which a page's stylesheet could not override; a `development` export
 condition pointing at source, which would let a dev server skip the build
-but resolve files the packages do not ship and skip what the build adds.
+but resolve files the packages do not ship and skip what the build adds;
+splitting Bridge `/component` into manifests and mounting, deferred because
+the manifests name each Element's `define`, so either entry loads the
+Elements.
 
 **Consequences:** the Bridge follows Elements through `observeElementModule`
 and wires inserts on `webscore:chainchange`; a component's manifest no longer
-has an `owner` port binding. A page with a player gains one
-`<style data-webmusic-host>` in its head or shadow root.
+has an `owner` port binding, and a desk's ports depend on its config. A page
+with a player or an Audio view gains one `<style data-webmusic-host>` per tag
+in its head or shadow root. The changes are additive for code using the
+packages, except that `<audio-view width>` no longer overrides a page's
+`width` rule.
 
 **Owner:** [Architecture](ARCHITECTURE.md) for the Element contract;
 [Kernel API](../doc/src/content/docs/kernel/api.mdx) for

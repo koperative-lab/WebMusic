@@ -17,7 +17,7 @@ import {COMPONENT_PLUGIN, POLY_PLUGIN, objectInterfaceOf, OBJECT_PLUGIN_PREFIX} 
 import {mountTransport, type TransportHandle} from '@webmusic/ui/transport';
 import {CONTROL_OBJECTS, controlSize, mountObjectControl, type ObjectControl} from './controls';
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
-import {componentManifestOf, migrateBufferViews} from './manifest';
+import {componentManifestOf, manifestFor, migrateBufferViews} from './manifest';
 import {ComponentSurfaces} from './surfaces';
 import type {StyleSource} from './settings';
 import {applyComponentStyle, ownStyle, styleDeclarations} from './theme';
@@ -320,7 +320,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     // A box resized in Studio keeps its size here; its element fills it.
     const sized = sizedWidth !== undefined && sizedHeight !== undefined;
     if (sized) { cell.style.width = `${sizedWidth}px`; cell.style.height = `${sizedHeight}px`; cell.dataset.sized = 'true'; }
-    const manifest = componentManifestOf(record.plugin.id);
+    const found = componentManifestOf(record.plugin.id);
+    const manifest = found && manifestFor(found, configOf(record));
     if (manifest) {
       const element = createComponentElement(manifest, configOf(record), document);
       styled.push(() => configureComponentElement(element, manifest, configOf(record)));

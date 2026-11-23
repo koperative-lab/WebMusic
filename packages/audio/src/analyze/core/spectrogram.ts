@@ -56,6 +56,12 @@ export interface SpectrogramOptions {
   fftSize?: number;
   /** Samples between successive frames. Default `fftSize / 4`. */
   hopSize?: number;
+  /**
+   * At most this many frames (DEC-094): a longer signal is analysed with a
+   * larger hop, so a long recording costs the same as a short one and is
+   * drawn coarser, not slower. The hop never shrinks below `hopSize`.
+   */
+  maxFrames?: number;
   /** When set, project linear bins onto this many mel bands. */
   mel?: number;
   /** Override the FFT backend (default: `fft.js`). */
@@ -131,7 +137,11 @@ export function computeSpectrogram(
   options: SpectrogramOptions = {},
 ): SpectrogramData {
   const fftSize = Math.max(2, Math.floor(options.fftSize ?? 2048));
-  const hopSize = Math.max(1, Math.floor(options.hopSize ?? fftSize / 4));
+  const length = channel.length;
+  const maxFrames = options.maxFrames === undefined ? Infinity : Math.max(1, Math.floor(options.maxFrames));
+  const span = Math.max(0, length - fftSize);
+  const bounded = Number.isFinite(maxFrames) && span > 0 ? (maxFrames > 1 ? Math.ceil(span / (maxFrames - 1)) : span + 1) : 1;
+  const hopSize = Math.max(1, Math.floor(options.hopSize ?? fftSize / 4), bounded);
   const backend = options.backend ?? createFftJsBackend(fftSize);
   if (backend.size !== fftSize) {
     throw new Error(`FFT backend size ${backend.size} does not match fftSize ${fftSize}`);
@@ -139,7 +149,6 @@ export function computeSpectrogram(
   const window = hannWindow(fftSize);
   const linearBins = fftSize / 2 + 1;
 
-  const length = channel.length;
   // Number of frames: slide a full window with `hopSize` steps. At least one
   // frame even for short signals (zero-padded).
   const frameCount = length >= fftSize ? 1 + Math.floor((length - fftSize) / hopSize) : 1;

@@ -5,6 +5,27 @@ work and does not establish npm publication, a release tag or a deployment.
 
 ## Unreleased
 
+- Give an Element a host places one contract, and build and test the
+  packages as one (DEC-094). Every Element that exposes `module` announces it
+  with `webmusic:modulechange`, which Kernel `observeElementModule` follows,
+  and Kernel `moduleOwner` finds the Element that owns a module;
+  `<score-synth-panel>` announces its insert chain with
+  `webscore:chainchange`; `<audio-view>.resolvedClip` is the clip it draws.
+  `<audio-view>`, `<audio-clip-view>` and `<audio-live-view>` take
+  `.inputModule`, as the other companions do, and the Bridge's `owner` port
+  binding is removed. Score exports `SCORE_EFFECT_TYPES` and
+  `RACK_PART_SOUNDS`, Audio `AUDIO_EFFECT_TYPES`. `ModuleProjectRuntime`
+  takes `preload`, with Kernel `keepProjectSessionPreloaded` for a runtime
+  without it. UI Kit `mountStatusOver` puts a status over a surface, and an
+  empty `<score-player>` shows its transport, disabled, under it. Kernel
+  `adoptHostRule` gives a tag a default style; the player and the Audio
+  views use it in place of inline styles, so `<audio-view width>` is a
+  default a page's rule overrides. `computeSpectrogram` takes `maxFrames`.
+  The `rack` and `mixer` components take `inputs` (1–16), through the
+  Bridge's `manifestFor` and a manifest's `portsFor`. `npm run
+  build:packages` and `npm run check` share one lock for the checkout, and
+  tests share one stand-in Web Audio graph in `test-support/`.
+
 - Relicense the source tree and its five packages from MIT to the Apache
   License 2.0, with the copyright notice in `NOTICE`. Versions already
   published under MIT keep that license. Contributions now require a

@@ -102,9 +102,9 @@ export function configureComponentElement(placed: HTMLElement, manifest: Compone
   }
 }
 
-/** True when a changed config needs a new binding, not only new attributes: a parameter the host binds. */
+/** True when a changed config needs a new binding, not only new attributes: a parameter the host binds, or ports that follow the config. */
 export function rebindsOnConfig(manifest: ComponentManifest): boolean {
-  return manifest.parameters.some(parameter => parameter.buffer);
+  return !!manifest.portsFor || manifest.parameters.some(parameter => parameter.buffer);
 }
 
 export interface ComponentBindOptions {
@@ -374,8 +374,7 @@ function bindSpectrogram(view: Bound, slot: SurfaceSlot, report: (error: unknown
     try {
       const channel = clip?.channelData(0);
       if (!clip || !channel) { if (element.spectrogram !== undefined) element.spectrogram = undefined; return; }
-      const hopSize = Math.max(SPECTROGRAM_FFT / 4, Math.ceil(Math.max(0, channel.length - SPECTROGRAM_FFT) / (SPECTROGRAM_FRAMES - 1)));
-      element.spectrogram = computeSpectrogram(channel, clip.sampleRate, {fftSize: SPECTROGRAM_FFT, hopSize});
+      element.spectrogram = computeSpectrogram(channel, clip.sampleRate, {fftSize: SPECTROGRAM_FFT, maxFrames: SPECTROGRAM_FRAMES});
     } catch (error) { report(error); }
   };
   update();

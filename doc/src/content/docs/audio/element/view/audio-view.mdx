@@ -504,7 +504,7 @@ view.type = 'spectrogram';                                   // switch the drawi
 | `setZoom(pps)` | method | — | Live re-zoom with one repaint, anchored on the playhead while it is in view, else on the window centre (centred scrub keeps its centred playhead); ignores anything not finite and `> 0`. Reflects `pixels-per-second`. |
 | `visibleRange()` | method | — | The real clip-time intersection currently painted, `{ startSeconds, endSeconds }`, excluding centered-mode blank padding; `undefined` without a time axis or on a meter. |
 | `panTo(startSeconds)` | method | — | Scroll so the window starts there, clamped to the clip; ignored while scrub centers the playhead. Select pan mode for independent browsing. |
-| `width` | attribute | fills container | Element width — a bare number is `px`, or any CSS length (`80%`). |
+| `width` | attribute | fills container | Element width — a bare number is `px`, or any CSS length (`80%`). Like an `<img>`'s, it is a default, which a page's `width` rule or the host's inline `width` overrides. |
 | `height` | attribute | `128` waveform · `256` spectrogram · `54` meter | Canvas height in CSS px. |
 | `amplitude` | attribute | `1` | **Waveform only.** Visual gain applied to the `[-1, 1]` peaks; may crop tall peaks without changing audio volume. |
 | `device-pixel-ratio` | attribute | `window.devicePixelRatio` | Canvas backing-resolution override. |

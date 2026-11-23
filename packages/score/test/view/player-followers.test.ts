@@ -238,12 +238,12 @@ describe('a player\'s box (DEC-094)', () => {
 
   it('is a block, by a rule a page overrides, so a width given to it holds', async () => {
     const player = await nativePlayer();
-    const rules = [...document.head.querySelectorAll('style[data-webmusic-host="follower-player"]')];
+    const rules = [...document.head.querySelectorAll('style[data-webmusic-host="follower-player:block"]')];
     expect(rules).toHaveLength(1);
     expect(rules[0]!.textContent).toBe(':where(follower-player:not([hidden])) { display: block; }');
     // A second player in the same document adds no second rule.
     await nativePlayer();
-    expect(document.head.querySelectorAll('style[data-webmusic-host="follower-player"]')).toHaveLength(1);
+    expect(document.head.querySelectorAll('style[data-webmusic-host="follower-player:block"]')).toHaveLength(1);
     expect(getComputedStyle(player).display).toBe('block');
   });
 });

@@ -38,7 +38,7 @@ import {
 import {Score} from '@webmusic/score';
 import {createScoreEditor, type ScoreEditor} from '@webmusic/score/view/headless';
 import {decodeScore, encodeScore} from './document';
-import {OFFICIAL_COMPONENTS, type ComponentManifest} from './manifest';
+import {OFFICIAL_COMPONENTS, manifestFor, type ComponentManifest} from './manifest';
 
 const PLUGIN_VERSION = '1.0.0';
 
@@ -394,6 +394,7 @@ export class ComponentSurfaces {
 
   /** Synchronous unless the box has an asset to load; the asset loads first, so a failed load leaves nothing behind. */
   #create(manifest: ComponentManifest, request: ProjectFactoryRequest): ProjectModuleInstance | Promise<ProjectModuleInstance> {
+    manifest = manifestFor(manifest, request.record.config);
     const wanted = manifest.asset;
     if (wanted?.kind === 'entries') {
       // Every role with the prefix, in number order: `entry2` before `entry10`.

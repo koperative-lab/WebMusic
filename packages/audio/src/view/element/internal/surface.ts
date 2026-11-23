@@ -1,7 +1,14 @@
-/** Keep the custom-element host layout-neutral around its framed presenter. */
+import {adoptHostRule} from '@webmusic/kernel/element';
+
+/**
+ * Keep the custom-element host layout-neutral around its framed presenter:
+ * a block that may shrink, as a zero-specificity rule for its tag (DEC-094),
+ * not an inline style, so `hidden`, a page's rule and a host's own inline
+ * style still win. Its width is `--webmusic-audio-view-width`, which the `width`
+ * attribute sets; without one it fills its container.
+ */
 export function prepareAudioViewHost(host: HTMLElement): void {
-  host.style.setProperty('display', 'block');
-  host.style.setProperty('min-width', '0');
+  adoptHostRule(host, 'view', (tag) => `:where(${tag}:not([hidden])) { display: block; min-width: 0; width: var(--webmusic-audio-view-width, auto); }`);
 }
 
 /**

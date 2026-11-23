@@ -270,6 +270,7 @@ export function defineOnce(tag: string, ctor: CustomElementConstructor): void {
 }
 
 export {observeElementTarget, type ElementTargetState} from './element-target';
+export {adoptHostRule} from './host-rule';
 
 /** A selected element may exist before its non-reflected source is available. */
 export type ElementSourceState = ElementTargetState | 'unavailable';

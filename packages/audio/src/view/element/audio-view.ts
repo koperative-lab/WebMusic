@@ -408,10 +408,16 @@ export class AudioViewElement extends WebMusicElement {
     this.refresh();
   }
 
-  /** Reflect the `width` attribute onto the element's own inline width. */
+  /**
+   * Reflect the `width` attribute as `--webmusic-audio-view-width`, which the
+   * tag's default rule reads (DEC-094): like an `<img>`'s `width`, it is a
+   * default a page's rule or a host's inline `width` overrides, never
+   * something that clears them.
+   */
   private applyWidth(): void {
     const raw = this.getAttribute('width')?.trim();
-    this.style.width = !raw ? '' : /^\d+(\.\d+)?$/.test(raw) ? `${raw}px` : raw;
+    if (!raw) this.style.removeProperty('--webmusic-audio-view-width');
+    else this.style.setProperty('--webmusic-audio-view-width', /^\d+(\.\d+)?$/.test(raw) ? `${raw}px` : raw);
   }
 
   // ---- Public properties ----

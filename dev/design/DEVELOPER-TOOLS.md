@@ -201,8 +201,8 @@ is.
 | `live` | `<audio-live-view>`; `type` waveform or spectrogram | `input` audio in, to `analyser` | `height` |
 | `player` | `<score-player>`, `controls="show"`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module` | none |
 | `track` | `<audio-player>`, `controls="show"`; asset `source`, an AudioClip | `output` audio out, through `context` | none |
-| `rack` | `<score-rack-control>` | `in1`–`in4` audio in, admitted as channels 1–4; `output` audio out, through `context` | none |
-| `mixer` | `<audio-mixer>` | `in1`–`in4` audio in, admitted as channels 1–4; `output` audio out, through `context` | none |
+| `rack` | `<score-rack-control>` | `in1`–`in<n>` audio in, admitted as channels 1–n, for `inputs` n (1–16, default 4; DEC-094); `output` audio out, through `context` | none |
+| `mixer` | `<audio-mixer>` | `in1`–`in<n>` audio in, admitted as channels 1–n, for `inputs` n (1–16, default 4; DEC-094); `output` audio out, through `context` | none |
 | `recorder` | `<score-recorder>` | `notes` note in, to `inputModule`; `output` audio out, through `context` | none |
 | `panel` | `<score-synth-panel>`, `sections="sound,envelope,effects"` | `target` source in, to `moduleTarget` | none |
 | `wave` | `<audio-view>`; its `buffer` parameter names a shared buffer shown read-only; `type` waveform or spectrogram, computed by the host | `source` source in, to `inputModule` | `height` |

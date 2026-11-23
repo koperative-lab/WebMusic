@@ -1,4 +1,4 @@
-import {observeElementSource, type ElementSourceResolution} from '@webmusic/kernel/element';
+import {adoptHostRule, observeElementSource, type ElementSourceResolution} from '@webmusic/kernel/element';
 import {isScoreDocumentSource, ScoreDocumentApplicationError, noteMidi, noteOnsetSeconds,
   type Note, type Score, type ScoreDocumentSource, type ScoreDocumentRevision,
   type ScoreDocumentApplicationResult, type ScoreDocumentPlaybackBinding,
@@ -1709,29 +1709,13 @@ export class ScorePlayerElement extends WebMusicElement {
 
 
 /** The roots (a document or a shadow root) given each tag's block rule already. */
-const blocked = new WeakMap<Node, Set<string>>();
-
 /**
  * Make a player a block, as every view is (DEC-094), so a width given to it
- * holds: one zero-specificity rule per tag in the root it is in — the
- * document's head, or the shadow root — which a page's own rule overrides.
- * Its light DOM, where authored desks and parts live, is left alone.
+ * holds: a zero-specificity rule in the root it is in, which a page's own
+ * rule overrides. Its light DOM, where authored desks and parts live, is left alone.
  */
 function blockDisplay(element: Element): void {
-  const root = element.getRootNode?.();
-  const document = element.ownerDocument;
-  if (!root || !document) return;
-  const tags = blocked.get(root) ?? new Set<string>();
-  if (tags.has(element.localName)) return;
-  const into = root === document ? document.head : typeof (root as ShadowRoot).host === 'object' ? root as ShadowRoot : undefined;
-  if (!into) return;
-  tags.add(element.localName);
-  blocked.set(root, tags);
-  const style = document.createElement('style');
-  const selector = element.localName.replace(/[^a-z0-9-]/gi, (char) => `\\${char.codePointAt(0)!.toString(16)} `);
-  style.textContent = `:where(${selector}:not([hidden])) { display: block; }`;
-  style.dataset.webmusicHost = element.localName;
-  into.prepend(style);
+  adoptHostRule(element, 'block', (tag) => `:where(${tag}:not([hidden])) { display: block; }`);
 }
 
 /** Register `<score-player>` without creating a global side effect on import. */

@@ -115,7 +115,13 @@ export interface ComponentManifest {
   readonly tag: string;
   /** The project plugin ID of its module in a graph. */
   readonly plugin: string;
+  /** Its ports; with `portsFor`, the ports it has with every argument at its fallback. */
   readonly ports: readonly ComponentPortBinding[];
+  /**
+   * Ports that follow the box's arguments (DEC-094), such as a desk's strips:
+   * given a config, the ports a box with it has. {@link manifestFor} applies it.
+   */
+  portsFor?(config: Readonly<Record<string, unknown>>): readonly ComponentPortBinding[];
   readonly parameters: readonly ComponentParameter[];
   /** The music it plays, when it plays a project asset; without the asset it waits (DEC-082). */
   readonly asset?: ComponentAsset;
@@ -175,6 +181,13 @@ const audioOut: ComponentPortBinding = {id: 'output', family: 'audio', direction
 // Four strips and the master fit in 424 px.
 const channelsIn = (count: number): ComponentPortBinding[] => Array.from({length: count}, (_, index) =>
   ({id: `in${index + 1}`, family: 'audio', direction: 'input', bind: 'admit', channel: String(index + 1)}));
+/** How many strips a desk has: its first argument, 1–16 (DEC-094). */
+const DESK_INPUTS: ComponentParameter = {name: 'inputs', label: 'inputs', kind: 'number', fallback: 4, min: 1, max: 16};
+const deskPorts = (config: Readonly<Record<string, unknown>>): readonly ComponentPortBinding[] => {
+  const value = parameterValue(DESK_INPUTS, config) as number;
+  const count = Math.min(DESK_INPUTS.max!, Math.max(DESK_INPUTS.min!, Math.round(value)));
+  return Object.freeze([...channelsIn(count), audioOut]);
+};
 
 /** The insert types a Score effect names, in the order a library lists them. */
 // The packages name their own choices (DEC-094); a manifest lists them as they do.
@@ -283,10 +296,10 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     attributes: {controls: 'show', 'aria-label': 'Audio player'}, width: 320,
     define: () => defineAudioPlayerElement()},
   {name: 'rack', summary: 'Mixing desk: a fader, mute and solo for each cord in, and a master', tag: 'score-rack-control', plugin: pluginOf('score-rack-control'),
-    ports: [...channelsIn(4), audioOut], parameters: [], attributes: {'aria-label': 'Rack'}, width: 424,
+    ports: deskPorts({}), portsFor: deskPorts, parameters: [DESK_INPUTS], attributes: {'aria-label': 'Rack'}, width: 424,
     define: () => defineRackControlElement()},
   {name: 'mixer', summary: 'Audio mixer: a fader, mute and solo for each cord in, and a master', tag: 'audio-mixer', plugin: pluginOf('audio-mixer'),
-    ports: [...channelsIn(4), audioOut], parameters: [], attributes: {'aria-label': 'Mixer'}, width: 424,
+    ports: deskPorts({}), portsFor: deskPorts, parameters: [DESK_INPUTS], attributes: {'aria-label': 'Mixer'}, width: 424,
     define: () => defineAudioMixerElement()},
   // A recorder takes the notes cabled to it and plays its take into the graph.
   {name: 'recorder', summary: 'Record the incoming notes as a score, replay and export the take', tag: 'score-recorder', plugin: pluginOf('score-recorder'),
@@ -364,6 +377,15 @@ export function componentManifestOf(plugin: string): ComponentManifest | undefin
   return OFFICIAL_COMPONENTS.find(manifest => manifest.plugin === plugin);
 }
 
+/**
+ * A manifest as it applies to one box (DEC-094): with `portsFor`, its ports
+ * are the ones the box's config gives; otherwise the manifest itself.
+ */
+export function manifestFor(manifest: ComponentManifest, config: Readonly<Record<string, unknown>>): ComponentManifest {
+  if (!manifest.portsFor) return manifest;
+  return Object.freeze({...manifest, ports: manifest.portsFor(config)});
+}
+
 /** The manifest of a box name, if it names an official component. */
 export function findComponentManifest(name: string): ComponentManifest | undefined {
   return OFFICIAL_COMPONENTS.find(manifest => manifest.name === name);
@@ -380,7 +402,8 @@ const PORT_FAMILIES: readonly ComponentPort['family'][] = ['message', 'audio', '
  * same way.
  */
 export function componentPorts(record: {readonly plugin: {readonly id: string}; readonly config: Readonly<Record<string, unknown>>}): readonly ComponentPort[] | undefined {
-  const manifest = componentManifestOf(record.plugin.id);
+  const found = componentManifestOf(record.plugin.id);
+  const manifest = found && manifestFor(found, record.config);
   if (manifest) return Object.freeze(manifest.ports.map(({id, family, direction}) => Object.freeze({id, family, direction})));
   if (record.plugin.id !== `${OBJECT_PLUGIN_PREFIX}component`) return undefined;
   const side = (value: unknown, direction: ComponentPort['direction']): ComponentPort[] => Array.isArray(value)

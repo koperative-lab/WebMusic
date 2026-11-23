@@ -5,7 +5,7 @@ import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, par
 import {
   CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN,
   componentManifestOf, componentModuleSource, componentPageSource, componentResources, configOfArguments, controlSize, defineComponentElement,
-  componentContents, componentPorts, componentUsage, findComponentManifest, fitComponentElement, isListener, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
+  componentContents, componentPorts, componentUsage, findComponentManifest, fitComponentElement, isListener, manifestFor, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
   componentSettings, configureComponentElement, createComponentElement, isStyleSetting, settableAttributes, withComponentSetting,
   SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins, decodeScore, encodeScore,
   keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
@@ -503,7 +503,7 @@ describe('players and desks in a graph (DEC-084)', () => {
     const assets = !manifest.asset ? undefined
       : manifest.asset.kind === 'entries' ? {[`${manifest.asset.role}1`]: 'music', [`${manifest.asset.role}2`]: 'music'}
       : {[manifest.asset.role]: 'music'};
-    return {id, contextId: 'root', label: name, plugin: {id: manifest.plugin, version: '1.0.0'}, config: {} as Record<string, string>, ...(assets ? {assets} : {})};
+    return {id, contextId: 'root', label: name, plugin: {id: manifest.plugin, version: '1.0.0'}, config: {} as Record<string, string | number>, ...(assets ? {assets} : {})};
   };
   const mount = async (modules: ReturnType<typeof placed>[], connections: unknown[] = [], resolved: unknown = tune()) => {
     const host = document.createElement('div');
@@ -548,6 +548,23 @@ describe('players and desks in a graph (DEC-084)', () => {
     expect(rack.module!.list().map(channel => channel.id)).toEqual(['1', '2', '3', '4']);
     const mixer = host.querySelector('audio-mixer') as HTMLElement & {mixer?: {snapshot(): {members: {id: string}[]}}};
     expect(mixer.mixer!.snapshot().members.map(member => member.id)).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('gives a desk as many strips and inputs as its argument asks (DEC-094)', async () => {
+    const rackManifest = findComponentManifest('rack')!;
+    expect(configOfArguments(rackManifest, ['6'])).toEqual({config: {inputs: 6}});
+    expect(componentUsage(rackManifest)).toBe('rack [inputs=4]');
+    const ids = (config: Record<string, unknown>) => componentPorts({plugin: {id: rackManifest.plugin}, config})!.map(port => port.id);
+    expect(ids({})).toEqual(['in1', 'in2', 'in3', 'in4', 'output']);
+    expect(ids({inputs: 2})).toEqual(['in1', 'in2', 'output']);
+    expect(ids({inputs: 99})).toHaveLength(17);
+    expect(manifestFor(rackManifest, {inputs: 1}).ports.map(port => port.id)).toEqual(['in1', 'output']);
+    const {host, errors} = await mount([{...placed('rack'), config: {inputs: 6}}, {...placed('mixer'), config: {inputs: 2}}]);
+    expect(errors).toEqual([]);
+    const rack = host.querySelector('score-rack-control') as HTMLElement & {module?: {list(): {id: string}[]}};
+    expect(rack.module!.list().map(channel => channel.id)).toEqual(['1', '2', '3', '4', '5', '6']);
+    const mixer = host.querySelector('audio-mixer') as HTMLElement & {mixer?: {snapshot(): {members: {id: string}[]}}};
+    expect(mixer.mixer!.snapshot().members.map(member => member.id)).toEqual(['1', '2']);
   });
 
   it('repeats the notes cabled to a recorder on the module its Element listens to, and plays the recorder into its box', async () => {
