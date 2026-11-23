@@ -393,6 +393,9 @@ export class ScorePlayer {
 
   /** Warm both the immutable scheduling snapshot and any synth samples. */
   async preload(): Promise<void> {
+    // A document revision being applied is waited for, not refused: preparing ahead has no gesture to lose.
+    // Without one, preparation starts in this turn, as it did.
+    if (this.documents.applying) await this.documents.settled();
     const preparation = this.prepareForPlayback();
     if (preparation) await preparation;
   }
@@ -433,6 +436,13 @@ export class ScorePlayer {
    */
   /** Throw the document's not-ready or conflict error when its current revision cannot play. */
   assertDocumentPlayable(): void { this.documents.assertPlayable(); }
+
+  /**
+   * Resolves when no document revision is being applied, at once without
+   * one. It never rejects: read `documentBinding` or call
+   * `assertDocumentPlayable()` for the outcome.
+   */
+  documentSettled(): Promise<void> { return this.documents.settled(); }
 
   play(when?: number): Promise<void> {
     try { this.documents.assertPlayable(); } catch (error) { return Promise.reject(error); }

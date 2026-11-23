@@ -4879,7 +4879,7 @@ brought up to date on reopening with its cord kept.
 **Date / status:** 2026-11-23; accepted by the repository owner, who asked,
 after Studio and the App editor were built on the packages, that every place
 they had to work around a package be optimized, on its own branch. Delivered
-on `package-optimizations` in eight rounds; rules 15–20 added in a ninth, after
+on `package-optimizations` in eight rounds; rules 15–21 added in a ninth, after
 Studio's workspace was rebuilt on the packages; not merged.
 
 **Problem:** placing the packages' Components in graphs and apps (DEC-081,
@@ -5018,6 +5018,15 @@ width given to it was ignored.
     Bridge `fitComponentElement` is Kernel's fit with a setting's height
     kept while the box is resized (DEC-085).
 
+21. **A preload waits for a document; a start refuses it.** A Session
+    participant may give `assertStartable`, called for each play before
+    anything is prepared: what it throws rejects that play, and a preload
+    does not ask. A Score module's `prepare` waits for a document revision
+    being applied (`ScorePlayer.documentSettled()`, and `preload()` waits
+    only while one is), so a Session preloads through an edit instead of
+    failing and asking again; its `assertStartable` keeps a play during the
+    edit refused at once, as `ScorePlayer.play()` is.
+
 **Alternatives considered:** each host listening for both events and
 comparing modules itself, which is what every host was doing; polling an
 insert, which costs a frame loop per placed panel; an inline `display` on the
@@ -5080,7 +5089,10 @@ with nothing else created, activated once, kept unresolved without its
 plugin, discarded on failure, removed with everything that touches it, and
 refused when it owns a context or a macro targets it; a Kernel test of
 `fitElementHeight` by attribute and by token, and a Bridge test that each
-of the nine views declares its fit and `keys` keeps its manifest's.
+of the nine views declares its fit and `keys` keeps its manifest's. For rule 21:
+a Kernel test that a refused start prepares nothing and a preload does not
+ask; Score tests that a preload waits for a revision, a superseding one
+included, and that play is still refused meanwhile.
 
 ## Recording the next decision
 

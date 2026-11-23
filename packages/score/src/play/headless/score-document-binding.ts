@@ -57,6 +57,17 @@ export class ScoreDocumentBinding {
     }
   }
 
+  /** True while a revision is being applied. */
+  get applying(): boolean { return !!this.attempt && !this.attempt.result && !this.disposed; }
+  /**
+   * Resolves when no revision is being applied: at once when none is, and
+   * after its successor when the one in flight is superseded. It never
+   * rejects; the outcome is the binding's state.
+   */
+  async settled(): Promise<void> {
+    while (this.attempt && !this.attempt.result && !this.disposed) await this.attempt.promise;
+  }
+
   /** Position commands during preparation remain tagged to the last applied timeline. */
   recordPositionIntent(nominalSeconds: number): void {
     if (this.source && this.state.status !== 'ready') this.positionIntent = nominalSeconds;

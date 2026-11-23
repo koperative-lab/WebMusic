@@ -189,6 +189,45 @@ describe('native document revision application', () => {
     expect(player.playback.snapshot().state).toBe('paused');
   });
 
+  it('preload waits for a revision being applied, a superseding one included, and play still refuses', async () => {
+    const {player, preload} = engine();
+    await player.preload();
+    const document = new Document(music());
+    await bind(player, document);
+    const first = deferred(), second = deferred();
+    preload.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+    document.replace(music(8, 120, 'D4'));
+    await flush();
+    expect(player.documentBinding.status).toBe('preparing');
+    let prepared = false;
+    const preparing = player.preload().then(() => { prepared = true; });
+    await expect(player.play()).rejects.toMatchObject({code: 'not-ready'});
+    // The revision in flight is superseded: the wait moves to its successor.
+    document.replace(music(8, 120, 'E4'));
+    first.resolve();
+    await flush();
+    expect([prepared, player.documentBinding.status]).toEqual([false, 'preparing']);
+    second.resolve();
+    await preparing;
+    expect([prepared, player.documentBinding.status, player.playback.snapshot().documentRevision]).toEqual([true, 'ready', 2]);
+    await expect(player.documentSettled()).resolves.toBeUndefined();
+  });
+
+  it('preload after a failed application reports that the document is not ready', async () => {
+    const {player, preload} = engine();
+    await player.preload();
+    const document = new Document(music());
+    await bind(player, document);
+    const pending = deferred();
+    preload.mockImplementationOnce(() => pending.promise);
+    document.replace(music(8, 120, 'D4'));
+    await flush();
+    const preparing = player.preload();
+    pending.reject(new Error('sample unavailable'));
+    await expect(preparing).rejects.toMatchObject({code: 'not-ready'});
+    expect(player.documentBinding.status).toBe('error');
+  });
+
   it('reports failure without stale playback, preserves terminal results, and retries explicitly', async () => {
     const {player, preload} = engine();
     await player.preload();

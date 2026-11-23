@@ -40,6 +40,13 @@ export interface SessionParticipantOptions extends FollowerOptions {
   identity?: object;
   /** Prepare resources before establishing a shared start origin. */
   prepare?: () => void | Promise<void>;
+  /**
+   * Refuse a start this participant cannot join now: called synchronously
+   * for each play, before anything is prepared, and what it throws rejects
+   * that play. A preload does not ask, so `prepare` may wait for what a
+   * start must not.
+   */
+  assertStartable?: () => void;
   /** Resume reference-clock resources only when playback is explicitly requested. */
   activate?: () => void | Promise<void>;
   /** Opt into one shared scheduling authority instead of legacy follower commands. */
@@ -482,6 +489,8 @@ export class SessionTransport implements ModuleSession {
   }
 
   async #start(): Promise<void> {
+    // A participant may refuse the start outright, before anything is prepared or superseded for it.
+    for (const member of [...this.#members]) if (member.active) member.options.assertStartable?.();
     const generation = ++this.#generation;
     const epoch = this.#scheduling.epoch;
     // New members may arrive during preparation; include them before anchoring.

@@ -62,6 +62,32 @@ describe('ScorePlayerModule ports', () => {
     expect(getModulePort(module, 'main', 'audio')).toBe(module.player.audioOutput);
   });
 
+  it('a Session preload waits for a document being applied instead of failing', async () => {
+    const {context, scope, session, audio} = fixture();
+    let release!: () => void;
+    const samples = new Promise<void>(resolve => { release = resolve; });
+    const preload = vi.fn<() => Promise<void>>(async () => {});
+    const synth = {connect: vi.fn(() => vi.fn()), noteOn: vi.fn(), noteOff: vi.fn(), dispose: vi.fn(), preload};
+    const player = new ScorePlayer(score(), {audioContext: context, synth});
+    const module = new ScorePlayerModule(score(), {id: 'lead', context: scope, player});
+    cleanups.push(() => audio.dispose(), () => session.dispose(), () => module.dispose());
+    // The synth is live, so applying a document loads its samples; the module itself has not prepared yet.
+    await player.preload();
+    preload.mockImplementationOnce(() => samples);
+    const content = score();
+    const snapshot = Object.freeze({documentId: 'document', documentRevision: 0, contentId: 'content', content, status: 'ready' as const});
+    module.setDocumentSource({getSnapshot: () => snapshot, subscribe: listener => { listener(snapshot); return () => {}; }});
+    await settle();
+    expect(player.documentBinding.status).toBe('preparing');
+    let preloaded = false;
+    const preloading = session.preload().then(() => { preloaded = true; });
+    await settle();
+    expect(preloaded).toBe(false);
+    release();
+    await preloading;
+    expect([preloaded, player.documentBinding.status]).toEqual([true, 'ready']);
+  });
+
   it('plays exact voices from a note port and cancels them when the producer disconnects', async () => {
     const {context, synth, scope, session, audio} = fixture();
     let sequence = 0;

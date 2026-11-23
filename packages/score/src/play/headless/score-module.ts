@@ -143,6 +143,8 @@ export class ScorePlayerModule implements ModuleHandle {
           durationSeconds: () => player.durationSeconds * player.rate,
           ended: () => player.playback.snapshot().state === 'ended',
           prepare: () => this.prepare(),
+          // A start is refused while a document is being applied; a preload waits for it in `prepare`.
+          assertStartable: () => player.assertDocumentPlayable(),
           activate: async () => {
             const audio = player.preparedContext;
             if (!audio || audio.state === 'closed') throw new Error('Score Session requires a live prepared AudioContext.');
@@ -283,7 +285,9 @@ export class ScorePlayerModule implements ModuleHandle {
 
   private async prepareCurrent(): Promise<void> {
     if (this.disposed) throw new Error('Score module preparation was cancelled.');
-    // A pending or conflicting document fails before any audio is requested.
+    // A document being applied is waited for; an absent, failed or conflicting one fails before any audio is requested.
+    await this.player.documentSettled();
+    if (this.disposed) throw new Error('Score module preparation was cancelled.');
     this.player.assertDocumentPlayable();
     const audio = this.context.audio.prepare() as AudioContext;
     this.player.configureAudio(audio);

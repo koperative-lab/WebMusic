@@ -168,6 +168,27 @@ describe('source-free SessionTransport', () => {
     w.session.dispose();
   });
 
+  it('lets a participant refuse a start before anything is prepared, while a preload does not ask', async () => {
+    const w = world();
+    const leaf = w.leaf(), other = w.leaf();
+    let startable = false;
+    const prepare = vi.fn(async () => {}), prepareOther = vi.fn(async () => {});
+    w.session.register(leaf, {axis: 'clip-seconds', durationSeconds: 10, prepare,
+      assertStartable: () => { if (!startable) throw new Error('not ready'); }});
+    w.session.register(other, {axis: 'clip-seconds', durationSeconds: 10, prepare: prepareOther});
+    await expect(w.session.play()).rejects.toThrow('not ready');
+    expect([prepare.mock.calls.length, prepareOther.mock.calls.length]).toEqual([0, 0]);
+    expect(w.session.snapshot.paused).toBe(true);
+    expect(leaf.play).not.toHaveBeenCalled();
+    // A preload prepares without asking.
+    await w.session.preload();
+    expect(prepare).toHaveBeenCalledOnce();
+    startable = true;
+    await w.session.play();
+    expect(w.session.snapshot.paused).toBe(false);
+    w.session.dispose();
+  });
+
   it('preserves command supersession when pause arrives during preparation', async () => {
     const w = world();
     const pending = deferred();

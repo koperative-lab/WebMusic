@@ -915,6 +915,9 @@ Finite `offsetSeconds` and `positionScale > 0` mean
 `localSeconds = offsetSeconds + sessionSeconds * positionScale`; the same scale
 applies to playback rate. A negative offset requires `attachScheduling`; legacy
 followers require a nonnegative offset. Optional `prepare` runs before scheduling;
+`assertStartable` is called synchronously for each play, before anything is
+prepared, and what it throws rejects that play, while a preload does not ask
+(DEC-094);
 `activate` explicitly resumes reference-clock resources for playback, separately
 from resource-only preload. `ended`
 reports actual completion, and `endPolicy: 'position'` explicitly opts into a
