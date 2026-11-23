@@ -51,10 +51,9 @@ Every frame carries `time`, `rms`, `peak` and `centroid`. Three payloads are
 conditional, and a UI has to handle their absence rather than treat it as an
 error:
 
-- `pitch` and `clarity` need `pitch: true` and the package's `pitchy`
-  dependency, which is imported dynamically. The first frames after `start()` can
-  arrive before that import settles — that is the resting state, not a
-  failure, so distinguish pending/unavailable pitch from a measured silent signal.
+- `pitch` and `clarity` need `pitch: true`. They are measured from the first
+  frame with the package's own `pitchy` dependency; a frame without them comes
+  from an analyzer made without the option, not from a silent signal.
 - `frequencyData` is present only with `includeSpectrum: true`, since copying
   the byte spectrum every interval is a real cost when nothing draws it.
 - `timeDomainData` is present only with `includeTimeDomain: true`. It is a fresh
@@ -107,8 +106,8 @@ borrowed analyser's smoothing and the poll interval can blur or miss attacks.
 
 This analyzer observes live signal windows. Its interval timestamp is observation
 time, not musical position or a session authority. It does not schedule sound,
-seek the source or attach to a worker. A failed pitchy import omits pitch fields; source
-resolution/setup can throw, while per-frame failures are swallowed.
+seek the source or attach to a worker. Source resolution/setup can throw, while
+per-frame failures are swallowed.
 
 The public barrel and `packages/audio/src/analyze/headless/realtime.ts` define the value, option, state and event
 contracts described below. The reference does not turn private implementation
@@ -129,7 +128,7 @@ fields into public API.
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `intervalMs` | option | `50` | Floored and lower-bounded at 1 ms for normal finite input. |
-| `pitch` | option | `false` | Dynamically load the package's pitchy dependency and attach pitch/clarity if available. |
+| `pitch` | option | `false` | Attach `pitch` and `clarity` to every frame, measured with the package's pitchy dependency. |
 | `includeSpectrum` | option | `false` | Copy the raw byte frequency array into each frame. |
 | `includeTimeDomain` | option | `false` | Copy the float time-domain sample window into each frame. |
 | `fftSize` | option | unchanged | When supplied, assigns the borrowed analyser. No owned-analyser creation path exists. |
@@ -150,7 +149,7 @@ fields into public API.
 | `rms` | number | RMS of float time-domain samples; no explicit output clamp. |
 | `peak` | number | Maximum absolute float sample; no explicit output clamp. |
 | `centroid` | number | Byte-spectrum-weighted centroid in Hz; 0 for no spectral energy. |
-| `pitch` | optional number | Fundamental Hz when pitchy is available. |
+| `pitch` | optional number | Fundamental Hz, with `pitch: true`. |
 | `clarity` | optional number | Pitch detector confidence paired with pitch. |
 | `frequencyData` | optional Uint8Array | Owned copy of the byte spectrum when includeSpectrum is true. |
 | `timeDomainData` | optional Float32Array | Owned copy of the float sample window when includeTimeDomain is true. |

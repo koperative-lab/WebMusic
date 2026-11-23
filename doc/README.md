@@ -69,9 +69,11 @@ as `npm run build -w @webmusic/score`.
 If Vite reports `504 (Outdated Optimize Dep)`, stop the server, clear its generated
 cache directories (`node_modules/.vite` and
 `doc/node_modules/.vite` where present), then restart. The optional
-audio peers listed in [astro.config.mjs](astro.config.mjs) are stubbed in development
-and externalized in production. A successful docs build does not verify those
-optional runtime paths.
+audio engines are not installed here and the site keeps no list of them:
+`@webmusic/audio` imports each by a literal name its manifest declares an
+optional peer, and Vite stands in for a missing one in development and in the
+build (DEC-094). A successful docs build does not verify those optional
+runtime paths.
 
 ## Verification and production
 

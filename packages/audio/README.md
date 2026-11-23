@@ -456,12 +456,17 @@ one.
 ### Optional engines stay out of the graph
 
 Everything heavy — WASM decoders, ML transcription, analysis engines — is an
-optional peer reached through a **guarded dynamic import** written as
-``await import('pkg' as string)``. The `as string` is deliberate: it defeats
-bundler static analysis so an uninstalled optional peer is never a build
-error, and the architecture gate additionally forbids any entry from
-*statically* reaching an optional peer. Types come from `analyze/shims.d.ts`
-rather than from the packages themselves.
+optional peer reached through a **guarded dynamic import** of its literal
+name, written ``await import('pkg' as string)``. The `as string` only spares
+TypeScript the peer's types (they come from `analyze/shims.d.ts`); the built
+files keep `import('pkg')`, so a consumer's bundler includes an engine that is
+installed. One that is not installed is the bundler's to leave out: Vite does
+so from this package's `peerDependenciesMeta` with no configuration, and the
+import then rejects and the feature falls back; with another bundler, mark the
+optional peers you have not installed as external. The architecture gate
+forbids any entry from *statically* reaching an optional peer, and
+`test/optional-peers.test.ts` holds every dynamic import to a literal name the
+manifest declares optional.
 
 The decoding ladder is explicit in `src/play/core/decode.ts`: WAV uses the
 pure-JavaScript parser, including in Node and Workers. For compressed formats,

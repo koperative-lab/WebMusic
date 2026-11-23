@@ -18,47 +18,11 @@ const withDocsBase = (pathname) => docsBase === '/'
   ? pathname
   : `${docsBase.slice(0, -1)}${pathname}`;
 
-// Optional / copyleft audio engines that the @webmusic/audio play & analyze
-// capabilities reach only through guarded `await import(...)`. They are NOT
-// installed, and the docs never trigger those code paths. The production build
-// marks them external so Rollup leaves the dynamic imports alone; the dev server
-// can't use `build.rollupOptions.external`, so `stubOptionalPeers` (below)
-// resolves the same specifiers to an empty module.
-const OPTIONAL_AUDIO_PEERS = [
-  'music-metadata',
-  'mpg123-decoder',
-  'ogg-opus-decoder',
-  'mediabunny',
-  'signalsmith-stretch',
-  '@soundtouchjs/audio-worklet',
-  '@wasm-audio-decoders/flac',
-  '@wasm-audio-decoders/ogg-vorbis',
-  'webfft',
-  'realtime-bpm-analyzer',
-  'pitchfinder',
-  'aubiojs',
-  'essentia.js',
-  '@spotify/basic-pitch',
-  '@tensorflow/tfjs',
-  '@magenta/music',
-];
-
-// Dev-only: stand in for the uninstalled optional peers with an empty module so
-// the dev server doesn't error on their guarded dynamic imports. Scoped to
-// `serve`; the build keeps externalizing them (see `build.rollupOptions` below).
-// In dev, root `plugins` also apply to the analysis Web Worker, so this covers
-// the worker's dynamic imports too.
-const stubOptionalPeers = {
-  name: 'webmusic:stub-optional-peers',
-  apply: 'serve',
-  enforce: 'pre',
-  resolveId(id) {
-    return OPTIONAL_AUDIO_PEERS.includes(id) ? `\0webmusic-empty:${id}` : null;
-  },
-  load(id) {
-    return id.startsWith('\0webmusic-empty:') ? 'export default {};' : null;
-  },
-};
+// The optional audio engines of @webmusic/audio are not installed here. The
+// package imports each by a literal name it declares as an optional peer, so
+// Vite stands in for a missing one itself, in the dev server, the build and
+// the analysis worker alike, and the package falls back when its import
+// rejects. The site keeps no list of them (DEC-094).
 
 export default defineConfig({
   // Main's documentation foundation also hosts the Audio and Bridge additions.
@@ -216,7 +180,6 @@ export default defineConfig({
     '/score/element/view/waterfall': withDocsBase('/score/element/view/score-view'),
   },
   vite: {
-    plugins: [stubOptionalPeers],
     resolve: {alias: [browserSandboxAlias]},
     optimizeDeps: {
       // Pre-bundle the CommonJS deps the linked workspace dists pull in, so
@@ -232,13 +195,9 @@ export default defineConfig({
         'meyda',
         'music-tempo',
       ],
-      exclude: OPTIONAL_AUDIO_PEERS,
     },
     // Score and Audio workers use code splitting.
     worker: { format: 'es' },
-    build: {
-      rollupOptions: { external: OPTIONAL_AUDIO_PEERS },
-    },
   },
   integrations: [
     {

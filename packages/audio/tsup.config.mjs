@@ -1,4 +1,17 @@
+import {readFileSync} from 'node:fs';
 import {defineConfig} from 'tsup';
+
+const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+/**
+ * The optional engines: every optional peer but the two the package composes
+ * with (the UI Kit, which the browser bundles carry, and React). Each is
+ * imported by its literal name only when its feature runs, so a browser
+ * bundle leaves that import in place for the page to satisfy, with an import
+ * map, or to fail as a missing engine does.
+ */
+export const optionalEngines = Object.entries(manifest.peerDependenciesMeta ?? {})
+  .filter(([name, meta]) => meta.optional && name !== '@webmusic/ui' && name !== 'react')
+  .map(([name]) => name);
 
 /**
  * Every published module entry. This list is the single source of truth for
@@ -43,6 +56,10 @@ const iife = (capability, globalName) => ({
   minify: true,
   sourcemap: true,
   define: {'import.meta.url': 'undefined'},
+  // tsup applies `external` to module formats only; a browser bundle takes it through esbuild.
+  esbuildOptions(options) {
+    options.external = [...(options.external ?? []), ...optionalEngines];
+  },
 });
 
 export default defineConfig([

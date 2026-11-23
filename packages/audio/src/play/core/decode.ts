@@ -197,10 +197,25 @@ async function callDecode(decoder: WasmDecoderLike, data: Uint8Array): Promise<D
   throw new Error('WASM decoder exposes neither decode() nor decodeFile()');
 }
 
+/**
+ * Each optional decoder, imported by its literal name. A bundler then puts an
+ * installed decoder in the build, where an import by a computed name would
+ * leave the browser a bare specifier it cannot resolve; one that is not
+ * installed is the consumer's bundler's to leave out, as for every optional
+ * peer of this package (Vite does it from `peerDependenciesMeta`). The
+ * `as string` only spares TypeScript the peer's types.
+ */
+const DECODER_PEERS = {
+  'mpg123-decoder': () => import('mpg123-decoder' as string),
+  '@wasm-audio-decoders/flac': () => import('@wasm-audio-decoders/flac' as string),
+  '@wasm-audio-decoders/ogg-vorbis': () => import('@wasm-audio-decoders/ogg-vorbis' as string),
+  'ogg-opus-decoder': () => import('ogg-opus-decoder' as string),
+} as const;
+
 /** Dynamically import an optional peer, raising a clear error when it is absent. */
-async function importPeer<T>(name: string, format: string): Promise<T> {
+async function importPeer<T>(name: keyof typeof DECODER_PEERS, format: string): Promise<T> {
   try {
-    return (await import(/* @vite-ignore */ name as string)) as T;
+    return (await DECODER_PEERS[name]()) as T;
   } catch {
     throw new Error(
       `Decoding ${format} requires the optional peer "${name}". ` +
