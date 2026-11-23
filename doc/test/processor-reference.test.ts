@@ -104,7 +104,10 @@ describe('reference poly synth (DSP-A10)', () => {
     // Churn: with no collection in between, heap use rises if a block
     // allocates anything, even garbage. A fixed ~30–50 kB is measurement
     // overhead, the same for 1,000 or 40,000 blocks; 40,000 blocks allocating
-    // 16 bytes each would add 640 kB.
+    // 16 bytes each would add 640 kB. What the engine allocates once, as it
+    // optimizes code that has just become hot, varies with the Node version
+    // and the machine and is not repeated, so the smallest of a few spans,
+    // each from a collected heap, is the cost that recurs.
     const churn = (from: number, count: number): number => {
       gc();
       const start = v8.getHeapStatistics().used_heap_size;
@@ -112,7 +115,12 @@ describe('reference poly synth (DSP-A10)', () => {
       return v8.getHeapStatistics().used_heap_size - start;
     };
     churn(blocks, 1000);
-    expect(churn(blocks + 1000, 40000)).toBeLessThan(128 * 1024);
+    const limit = 128 * 1024;
+    let recurring = Infinity;
+    for (let span = 0; span < 5 && recurring >= limit; span++) {
+      recurring = Math.min(recurring, churn(blocks + 1000 + span * 40000, 40000));
+    }
+    expect(recurring).toBeLessThan(limit);
   }, 30_000);
 
   it('starts a note on its exact frame and leaves the frames before it silent', () => {
