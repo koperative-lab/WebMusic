@@ -4,7 +4,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {InsertChain} from '@webmusic/kernel/effect';
 import {ModuleAudioEnvironment, ModuleContext, type ModuleHandle} from '@webmusic/kernel/module';
 import {provideModuleContext} from '@webmusic/kernel/element';
-import {AudioEffectElement, defineAudioEffectElement} from '../../src/play/element/audio-effect';
+import {AUDIO_EFFECT_TYPES, AudioEffectElement, defineAudioEffectElement} from '../../src/play/element/audio-effect';
 import {customEffect, gain} from '../../src/play/headless/effects';
 
 defineAudioEffectElement();
@@ -176,5 +176,23 @@ describe('Audio effect declarations', () => {
     expect(errors).toEqual([failure]);
     expect(chain.instances).toHaveLength(0);
     expect(instance.params.get('gain')!.snapshot.disposed).toBe(true);
+  });
+});
+
+describe('<audio-effect> types (DEC-094)', () => {
+  it('accepts every type its exported list names, and refuses one it does not', () => {
+    const {host} = fixture();
+    const refused: string[] = [];
+    host.addEventListener('webaudio:error', event => {
+      const message = String((event as CustomEvent).detail);
+      if (/Unknown audio-effect type/.test(message)) refused.push(message);
+    });
+    for (const type of [...AUDIO_EFFECT_TYPES, 'not-an-effect']) {
+      const element = effect();
+      element.setAttribute('type', type);
+      host.append(element);
+      element.remove();
+    }
+    expect(refused).toEqual(['TypeError: Unknown audio-effect type: not-an-effect']);
   });
 });

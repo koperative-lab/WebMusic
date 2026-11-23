@@ -193,6 +193,13 @@ export class AudioEffectElement extends WebMusicElement {
   }
 }
 
+/**
+ * The `type` values `<audio-effect>` accepts, in the order a list shows them
+ * (DEC-094). A host that offers a choice of effects reads them here.
+ */
+export const AUDIO_EFFECT_TYPES = Object.freeze(['gain', 'filter', 'delay', 'compressor'] as const);
+export type AudioEffectType = typeof AUDIO_EFFECT_TYPES[number];
+
 const EFFECT_ATTRIBUTES = [
   'type', 'gain', 'frequency', 'q', 'filter-type', 'time', 'feedback',
   'wet', 'dry', 'threshold', 'ratio', 'knee', 'attack', 'release',

@@ -94,11 +94,12 @@ export {
   type RackControlErrorDetail,
 } from "./score-rack-control";
 export {
+  RACK_PART_SOUNDS,
   RackPartElement,
   defineRackPartElement,
   type RackPartErrorDetail,
 } from "./score-rack-part";
-export {ScoreEffectElement, defineScoreEffectElement} from './score-effect';
+export {SCORE_EFFECT_TYPES, ScoreEffectElement, defineScoreEffectElement, type ScoreEffectType} from './score-effect';
 
 // Note input — `<score-note-input layout="…">` covers every discrete-note layout.
 

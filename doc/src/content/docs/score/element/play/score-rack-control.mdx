@@ -124,7 +124,7 @@ Rack member or playback engine is created.
 | `id` | attribute | `part-N` | Member id and fader label; `N` is the declaration's position among the desk's direct children. Changing it reconciles the member without reloading its score. |
 | `src` | attribute | — | URL of the score this part contributes, loaded through the sibling `@webmusic/score/io` capability while inside a desk. |
 | `format` | attribute | adaptive | Forces the parser when the extension is missing or lies. Only read while `src` is loading. |
-| `sound` | attribute | the rack's default | Oscillator name: `sine`, `square`, `sawtooth` or `triangle`. |
+| `sound` | attribute | the rack's default | Oscillator name: `sine`, `square`, `sawtooth` or `triangle`, as `RACK_PART_SOUNDS` lists them (DEC-094). |
 | `.score` | property | — | A `Score` assigned directly. Wins over `src`. |
 | `.sound` | property | — | A `HeadlessSynth` assigned directly. Wins over `sound`, and the only way to give a part a synth the attribute cannot name. |
 | `webscore:error` | event | — | `{ operation: 'rack-part', error }`, bubbling and composed. |

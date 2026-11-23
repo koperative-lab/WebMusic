@@ -210,6 +210,13 @@ export class ScoreEffectElement extends WebMusicElement {
   }
 }
 
+/**
+ * The `type` values `<score-effect>` accepts, in the order a list shows them
+ * (DEC-094). A host that offers a choice of effects reads them here.
+ */
+export const SCORE_EFFECT_TYPES = Object.freeze(['gain', 'panner', 'filter', 'delay', 'reverb', 'compressor', 'limiter', 'tremolo', 'chorus', 'distortion', 'bitcrusher'] as const);
+export type ScoreEffectType = typeof SCORE_EFFECT_TYPES[number];
+
 const EFFECT_ATTRIBUTES = [
   'type', 'gain', 'pan', 'frequency', 'q', 'filter-type', 'time', 'feedback',
   'wet', 'dry', 'seconds', 'decay', 'threshold', 'ratio', 'knee', 'attack',

@@ -4917,6 +4917,16 @@ width given to it was ignored.
    `wave` is bound this way; DEC-089 rule 11's borrowed `AUDIO_PLAYER_OWNER`
    scope is retired. The analyzers keep tapping an assigned module as they
    do, with one subscription to it.
+6. **The packages name their own choices.** Score exports
+   `SCORE_EFFECT_TYPES` and `RACK_PART_SOUNDS`, Audio `AUDIO_EFFECT_TYPES`,
+   each the values its Element accepts; a host that offers the choice, such
+   as a component's manifest, reads them there instead of copying them.
+7. **A declaration keeps its markup contract.** `<score-rack-part>` is a
+   part of the desk it is written in, which is also where its companions get
+   their scope; code that builds a desk without markup assigns the desk a
+   Headless `Rack` through `.rack`, and an effect is bound in code through
+   `.moduleTarget`. A host that places a part alone gives it a desk of its
+   own, as the Bridge's `part` does.
 
 **Alternatives considered:** each host listening for both events and
 comparing modules itself, which is what every host was doing; polling an
@@ -4936,7 +4946,8 @@ has an `owner` port binding. A page with a player gains one
 module now and each new identity from either event, and nothing after
 release; Score tests that the panel announces its chain and its module and
 that a player is a block by one rule per document; an Audio test of
-`resolvedClip` and of a view following the owner of an assigned module
+`resolvedClip` and of every listed effect type being accepted and an unknown
+one refused, in both domains; an Audio test of a view following the owner of an assigned module
 behind a relay, found when it announces it, and nothing for `null`; the
 Bridge suite, whose `eq` is wired without polling and whose `wave` follows its
 track through `.inputModule`.

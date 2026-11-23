@@ -20,7 +20,9 @@ export interface RackPartErrorDetail {
 }
 
 /** Oscillator names `sound` accepts, so a part can be voiced from markup. */
-const OSCILLATORS = new Set<OscillatorType>(['sine', 'square', 'sawtooth', 'triangle']);
+/** The oscillator `sound` values `<score-rack-part>` accepts (DEC-094); a host that offers a choice reads them here. */
+export const RACK_PART_SOUNDS = Object.freeze(['sine', 'square', 'sawtooth', 'triangle'] as const);
+const OSCILLATORS = new Set<OscillatorType>(RACK_PART_SOUNDS);
 
 /**
  * One voice of a {@link RackControlElement} desk, declared in markup.

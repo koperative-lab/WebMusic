@@ -14,13 +14,13 @@
 
 import {defineAudioLevelAnalyzerElement, defineAudioMeterElement, defineAudioOscilloscopeElement, defineAudioSpectrumAnalyzerElement,
   defineAudioTransientAnalyzerElement} from '@webmusic/audio/analyze/element';
-import {defineAudioEffectElement, defineAudioMixerElement, defineAudioPlayerElement, defineAudioPlaylistElement, defineAudioRecorderElement} from '@webmusic/audio/play/element';
+import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMixerElement, defineAudioPlayerElement, defineAudioPlaylistElement, defineAudioRecorderElement} from '@webmusic/audio/play/element';
 import {defineAudioClipViewElement, defineAudioLiveViewElement, defineAudioViewElement} from '@webmusic/audio/view/element';
 import {parseModuleProject, type ModuleProject, type ProjectAssetReference} from '@webmusic/kernel/module';
 import {OBJECT_PLUGIN_PREFIX, inletId, outletId, parseArgs} from '@webmusic/kernel/objects';
 import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmAnalysisElement,
   defineScaleAnalysisElement} from '@webmusic/score/analyze/element';
-import {defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScorePlayerElement, defineScoreRecorderElement,
+import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScorePlayerElement, defineScoreRecorderElement,
   defineSynthPanelElement} from '@webmusic/score/play/element';
 import {Effect} from '@webmusic/score/play/headless';
 import {definePitchViewElement, defineScoreGridViewElement, defineScoreViewElement, defineSheetViewElement} from '@webmusic/score/view/element';
@@ -177,7 +177,8 @@ const channelsIn = (count: number): ComponentPortBinding[] => Array.from({length
   ({id: `in${index + 1}`, family: 'audio', direction: 'input', bind: 'admit', channel: String(index + 1)}));
 
 /** The insert types a Score effect names, in the order a library lists them. */
-const SCORE_EFFECTS = Object.freeze(['gain', 'panner', 'filter', 'delay', 'reverb', 'compressor', 'limiter', 'tremolo', 'chorus', 'distortion', 'bitcrusher'] as const);
+// The packages name their own choices (DEC-094); a manifest lists them as they do.
+const SCORE_EFFECTS = SCORE_EFFECT_TYPES;
 
 /** The packages' Components a graph can hold, in the order a library lists them. */
 export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<ComponentManifest[]>([
@@ -343,13 +344,13 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     define: () => defineScoreEffectElement()},
   {name: 'audio-effect', summary: 'One insert on the track cabled to it', tag: 'audio-effect', plugin: pluginOf('audio-effect'),
     ports: [{id: 'target', family: 'source', direction: 'input', bind: 'moduleTarget'}],
-    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'gain', choices: ['gain', 'filter', 'delay', 'compressor'], attribute: 'type'}],
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'gain', choices: AUDIO_EFFECT_TYPES, attribute: 'type'}],
     attributes: {'aria-label': 'Audio effect'}, width: 160,
     define: () => defineAudioEffectElement()},
   // One voice of a desk: placed in a desk of its own, which gives it a strip and plays it into the box's output.
   {name: 'part', summary: 'One voice: a score and an oscillator, with its own fader, in the graph\'s Session', tag: 'score-rack-part', plugin: pluginOf('score-rack-part'),
     ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}],
-    parameters: [{name: 'sound', label: 'sound', kind: 'word', fallback: 'triangle', choices: ['sine', 'square', 'sawtooth', 'triangle'], attribute: 'sound'}],
+    parameters: [{name: 'sound', label: 'sound', kind: 'word', fallback: 'triangle', choices: RACK_PART_SOUNDS, attribute: 'sound'}],
     asset: {role: 'source', kind: 'score', property: 'score'},
     container: {tag: 'score-rack-control', attributes: {master: 'false', 'aria-label': 'Part'}, define: () => defineRackControlElement()},
     width: 96,

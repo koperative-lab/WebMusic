@@ -7,7 +7,7 @@ import {notifyModuleContext, provideModuleContext} from '@webmusic/kernel/elemen
 import type {ParameterRackBinding} from '@webmusic/ui/parameter';
 import {Effect} from '../../src/play/headless/effects';
 import {Sound} from '../../src/play/headless/sound';
-import {ScoreEffectElement} from '../../src/play/element/score-effect';
+import {SCORE_EFFECT_TYPES, ScoreEffectElement} from '../../src/play/element/score-effect';
 import {SynthPanelElement} from '../../src/play/element/score-synth-panel';
 
 const captured = vi.hoisted(() => ({bindings: new Map<Element, ParameterRackBinding>()}));
@@ -312,6 +312,22 @@ describe('attached synth panels and declarative effect identity', () => {
     expect(chain.instances).toHaveLength(0);
     notifyModuleContext(host);
     expect(standalone.bindingState).toBe('standalone');
+  });
+
+  it('accepts every type its exported list names, and refuses one it does not (DEC-094)', () => {
+    const {host} = fixture();
+    const refused: string[] = [];
+    host.addEventListener('webscore:error', event => {
+      const message = String((event as CustomEvent<{error: unknown}>).detail.error);
+      if (/Unknown score-effect type/.test(message)) refused.push(message);
+    });
+    for (const type of [...SCORE_EFFECT_TYPES, 'not-an-effect']) {
+      const element = document.createElement('modular-effect-test') as ScoreEffectElement;
+      element.setAttribute('type', type);
+      host.append(element);
+      element.remove();
+    }
+    expect(refused).toEqual(['TypeError: Unknown score-effect type: not-an-effect']);
   });
 
   it('announces its insert chain\'s ends when they are built, moved to another context and torn down (DEC-094)', () => {

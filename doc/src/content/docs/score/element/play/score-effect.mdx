@@ -68,7 +68,7 @@ carries.
 
 | Member | Contract |
 | --- | --- |
-| `type` | Recipe kind, default `gain`; unknown kinds report an error. |
+| `type` | Recipe kind, default `gain`; unknown kinds report an error. `SCORE_EFFECT_TYPES` from this entry lists the kinds (DEC-094). |
 | `target` | Unique module selector in the current root; discovery follows replacement without preparing audio. |
 | `.moduleTarget` | `ModuleHandle`, `null`, or `undefined`. Object wins; null unbinds; undefined resumes selector/context lookup. |
 | `.effect` | Custom domain `Effect` recipe; overrides the built-in type and numeric attributes. Assign undefined to restore declaration recipes. |

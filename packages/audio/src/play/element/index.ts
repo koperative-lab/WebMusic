@@ -18,7 +18,7 @@ export {
   type AudioPlaylistTrackDetail,
 } from './audio-playlist';
 export {AudioMixerElement, defineAudioMixerElement, type AudioMixerMemberSpec} from './audio-mixer';
-export {AudioEffectElement, defineAudioEffectElement} from './audio-effect';
+export {AUDIO_EFFECT_TYPES, AudioEffectElement, defineAudioEffectElement, type AudioEffectType} from './audio-effect';
 export {
   AudioRecorderElement,
   defineAudioRecorderElement,
