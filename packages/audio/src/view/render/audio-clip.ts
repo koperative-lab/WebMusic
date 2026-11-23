@@ -170,6 +170,12 @@ const ICONS: Record<string, string> = {
   'grid-clear': '<path d="M4 4v16M9 4v16M14 4v6"/><path d="M14 14l6 6M20 14l-6 6"/>',
 };
 
+/** A resolved colour a 2D context accepts, or `fallback` where styles are not computed (no layout engine). */
+function canvasColor(value: string | undefined, fallback: string): string {
+  const colour = value?.trim() ?? '';
+  return colour && !/var\(|light-dark\(|^currentcolor$|^canvastext$/i.test(colour) ? colour : fallback;
+}
+
 const STYLE = `
 :where([data-audio-clip]) {
   --ac-ink: var(--wm-foreground, light-dark(#111, #eee));
@@ -213,6 +219,7 @@ const STYLE = `
 :where([data-audio-clip] [part~="canvas"]) { position: relative; }
 :where([data-audio-clip] [part~="stage"]) { position: sticky; left: 0; top: 0; overflow: hidden; }
 :where([data-audio-clip] [part~="stage"] canvas, [data-audio-clip] [part~="stage"] > svg) { position: absolute; left: 0; top: 0; display: block; }
+:where([data-audio-clip] [part~="waveform"]) { color: var(--ac-wave); text-decoration-color: var(--ac-line); }
 :where([data-audio-clip][data-editable] [part~="stage"]) { cursor: text; }
 :where([data-audio-clip][data-tool="split"] [part~="stage"]) { cursor: col-resize; }
 :where([data-audio-clip][data-tool="envelope"] [part~="stage"]) { cursor: crosshair; }
@@ -773,9 +780,13 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
       overlay.setAttribute('viewBox', `0 0 ${width} ${total}`);
     }
     const context = canvas.getContext?.('2d');
-    const computed = document.defaultView?.getComputedStyle(root);
-    const ink = computed?.getPropertyValue('--ac-wave').trim() || '#111';
-    const line = computed?.getPropertyValue('--ac-line').trim() || '#d8d8d8';
+    // A canvas takes a colour, not a token: the text of a custom property may
+    // be `light-dark(…)`, which a 2D context refuses, leaving its black. The
+    // canvas carries the two tokens as standard properties, which the browser
+    // resolves to the colour in effect for the used scheme.
+    const painted = document.defaultView?.getComputedStyle(canvas);
+    const ink = canvasColor(painted?.color, '#111');
+    const line = canvasColor(painted?.textDecorationColor, '#d8d8d8');
     if (context) {
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, width, total);
