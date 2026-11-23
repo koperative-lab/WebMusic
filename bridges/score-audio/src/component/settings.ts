@@ -84,19 +84,33 @@ export function withStyleSource(config: ProjectJsonObject, source: StyleSource):
 }
 
 /**
+ * True for an attribute that gives an Element one colour of its own: `color`,
+ * or a name ending in `-color` such as `note-color` or `wave-color`, as the
+ * packages' Elements name them. It is the attribute spelling of a style, so
+ * it is set aside with the style of a box that inherits (DEC-094). An
+ * attribute that chooses a kind of colouring (`scheme`, `color-map`,
+ * `color-mode`, a meter's `theme`) is what the Element does, and stays.
+ */
+export function isColorAttribute(name: string): boolean {
+  return name === 'color' || name.endsWith('-color');
+}
+
+/**
  * The settings in `config` that may be applied to the component's Element;
  * anything else in `attributes` or `style` is left out without an error, so
  * a project written for a later Element still loads. A box that inherits its
- * style (DEC-090) has none of its own applied; its attributes stay.
+ * style (DEC-090) has none of its own applied, nor a colour an attribute
+ * gives it ({@link isColorAttribute}); its other attributes stay.
  */
 export function componentSettings(manifest: ComponentManifest, config: Readonly<Record<string, unknown>>, registry?: Registry): ComponentSettings {
   const settable = new Set(settableAttributes(manifest, registry));
+  const own = styleSource(config) === 'own';
   const attributes: Record<string, string> = {};
   for (const [name, value] of entries(config.attributes)) {
-    if (settable.has(name) && typeof value === 'string' && value.length <= MAX_VALUE) attributes[name] = value;
+    if (settable.has(name) && typeof value === 'string' && value.length <= MAX_VALUE && (own || !isColorAttribute(name))) attributes[name] = value;
   }
   const style: Record<string, string> = {};
-  if (styleSource(config) === 'own') for (const [name, value] of entries(config.style)) if (isStyleSetting(name, value)) style[name] = value.trim();
+  if (own) for (const [name, value] of entries(config.style)) if (isStyleSetting(name, value)) style[name] = value.trim();
   return {attributes, style};
 }
 

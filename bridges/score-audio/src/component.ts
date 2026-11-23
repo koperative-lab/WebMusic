@@ -5,16 +5,16 @@
 export {CONTROL_OBJECTS, controlSize, mountObjectControl, type ObjectControl} from './component/controls';
 export {
   CLIP_PLUGIN, COMPONENT_PLUGIN_VERSION, KEYS_PLUGIN, LEVEL_PLUGIN, METER_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, SPECTRUM_PLUGIN,
-  componentManifestOf, componentPorts, componentUsage, configOfArguments, findComponentManifest, isListener, manifestFor, migrateBufferViews, parameterValue, projectManifest,
-  type ComponentAsset, type ComponentFit, type ComponentManifest, type ComponentParameter, type ComponentPort, type ComponentPortBinding, type ProjectManifest,
+  componentAssetRoles, componentManifestOf, componentPorts, componentUsage, configOfArguments, findComponentManifest, isListener, manifestFor, migrateBufferViews, parameterValue, projectManifest,
+  type ComponentAsset, type ComponentAssetSources, type ComponentFit, type ComponentManifest, type ComponentParameter, type ComponentPort, type ComponentPortBinding, type ProjectManifest,
 } from './component/manifest';
 export {
-  GRAPH_ATTRIBUTES, componentSettings, isStyleSetting, settableAttributes, withComponentSetting,
+  GRAPH_ATTRIBUTES, componentSettings, isColorAttribute, isStyleSetting, settableAttributes, withComponentSetting,
   type ComponentSettingKind, type ComponentSettings, styleSource, withStyleSource, type StyleSource,
 } from './component/settings';
 export {SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, canSaveScores, decodeScore, encodeScore} from './component/document';
 export {
-  THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSettings, withComponentTheme,
+  THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSettings, themeToken, withComponentTheme,
   type ThemeToken, type ThemeTokenKind,
 } from './component/theme';
 export {ComponentSurfaces, SurfaceSlot, type ComponentDocumentState, type SurfaceChannel, type SurfaceEntry} from './component/surfaces';

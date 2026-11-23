@@ -117,7 +117,7 @@ tokens customize either form without changing the binding or remounting:
 | Token | Typical fallback | Controls |
 | --- | --- | --- |
 | `--wm-component-background` | `--wm-surface`, then presenter default | Outer background; accepts `transparent`. |
-| `--wm-component-border` | `1px solid #d8d8d8`, or `0` for an unframed surface | Complete border shorthand, including `0` or `none`. |
+| `--wm-component-border` | `1px solid` in `--wm-border`, or `0` for an unframed surface | Complete border shorthand, including `0` or `none`. |
 | `--wm-component-padding` | `.6rem`, or the presenter's existing inset | Space between the outer surface and its content. |
 | `--wm-component-radius` | `0` | Outer component corner radius. |
 
@@ -127,8 +127,8 @@ presenter (for example `--wm-transport-surface-background`). Older component var
 `--wm-stage-background` and `--wm-meter-background` remain supported for their existing inner
 viewport or compatibility role. `--wm-surface`, `--wm-border`, and `--wm-control-radius` remain
 semantic palette fallbacks. `--wm-control-border` is the shared line color for non-primary inner
-controls and hairline dividers; it falls back through `--wm-border` to `#d8d8d8`
-(`light-dark(#d8d8d8, #333)` in presenters that declare a dark pair). Primary actions, active states, and
+controls and hairline dividers; it falls back through `--wm-border` to
+`light-dark(#d8d8d8, #333)`. Primary actions, active states, and
 focus rings keep their own stronger tokens instead of inheriting that soft line. The
 `--wm-component-*` quartet is the direct outer-surface API.
 
@@ -150,6 +150,15 @@ Envelope, EQ and LFO plots share the component surface: they default to `--wm-su
 and curve tokens still let a theme invert them.
 Use `--wm-font-family` for UI text and `--wm-font-mono` for fixed-width readouts;
 presenter-specific font overrides retain precedence.
+
+Every neutral fallback is a `light-dark()` pair: a surface, a line and the
+text drawn on them follow the used `color-scheme` together. A page that never
+sets `color-scheme` gets the light side, as before; one that declares
+`color-scheme: light dark` or `dark` on the page or on an ancestor of a
+presenter gets the dark side with no token set. A colour that carries meaning
+on either ground, such as a playhead's red, is one value. The shared roles
+are also data: [`THEME_TOKENS`](/uikit/api/#package-subpaths) lists each with
+its kind and fallback, for a theme editor or an inspector.
 
 For one transparent outer frame, set `--wm-component-background: transparent`. To also clear
 ordinary inner surfaces, set `--wm-surface: transparent`; an explicitly configured inner or

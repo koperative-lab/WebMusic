@@ -75,6 +75,41 @@ export interface ComponentAsset {
   readonly property: string;
 }
 
+/** The project assets a host has for the music its components play, named by what each loads as. */
+export interface ComponentAssetSources {
+  /** The ID of the project asset a Score is loaded from. */
+  readonly score?: string;
+  /** The ID of the project asset an AudioClip is loaded from. */
+  readonly clip?: string;
+  /** The IDs of the project assets a playlist queues, in order; without it, `clip` once. */
+  readonly entries?: readonly string[];
+}
+
+/**
+ * The asset roles of a new box of a component (DEC-094): the `assets` of its
+ * module record, so the box plays the host's music instead of waiting. A
+ * manifest's `asset` says which role and what it loads as; the host says
+ * which of its project assets that is. Returns `undefined` for a component
+ * that plays no asset and for one whose kind the host gave no asset for.
+ *
+ * ```ts
+ * const assets = componentAssetRoles(manifest, {score: 'arabesque-midi', clip: 'arabesque-wav'});
+ * const record = {plugin: {id: manifest.plugin, version: COMPONENT_PLUGIN_VERSION}, config: {}, ...(assets && {assets})};
+ * ```
+ */
+export function componentAssetRoles(manifest: Pick<ComponentManifest, 'asset'>, sources: ComponentAssetSources): Readonly<Record<string, string>> | undefined {
+  const wanted = manifest.asset;
+  if (!wanted) return undefined;
+  if (wanted.kind === 'entries') {
+    const entries = sources.entries ?? (sources.clip === undefined ? [] : [sources.clip]);
+    if (entries.length === 0) return undefined;
+    // `entry1`, `entry2`, …: the host reads them back in role order.
+    return Object.freeze(Object.fromEntries(entries.map((id, index) => [`${wanted.role}${index + 1}`, id])));
+  }
+  const id = sources[wanted.kind];
+  return id === undefined ? undefined : Object.freeze({[wanted.role]: id});
+}
+
 /** A value set from the box's arguments, by position. */
 export interface ComponentParameter {
   /** The key in the module's config. */
