@@ -40,7 +40,6 @@ import type {
   UiPresenterDemoHandle,
   UiPresenterDemoMountResult,
 } from './types';
-import {mountPatchEditorDemo} from './patch-editor';
 import {mountControlsDemo} from './controls';
 
 interface DemoNotifier {
@@ -868,8 +867,6 @@ export function mountParametersGesturesDemo(
   host: HTMLElement,
 ): UiPresenterDemoMountResult {
   switch (presenter) {
-    case 'patch-editor':
-      return mountPatchEditorDemo(host);
     case 'controls':
       return mountControlsDemo(host);
     case 'parameter':

@@ -26,6 +26,7 @@ export {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptio
 export {COMPONENT_FRAME, componentContents, componentFrame, defineComponentElement, keepComponentSessionPreloaded, mountComponent,
   type ComponentContent, type ComponentFrameLayout, type ComponentFrameRect, type ComponentHandle, type MountComponentOptions} from './component/mount';
 export {
-  componentModuleSource, componentPageSource, componentResources, standardPluginIds,
-  type ComponentExportOptions, type ComponentPageOptions,
+  componentAssetDataUri, componentAssetMediaType, componentModuleSource, componentPageSource, componentResources,
+  componentStandaloneModuleSource, componentStandalonePageSource, embeddedProcessorPlugin, standardPluginIds,
+  type ComponentExportOptions, type ComponentPageOptions, type ComponentStandaloneOptions, type EmbeddedProcessor,
 } from './component/export';

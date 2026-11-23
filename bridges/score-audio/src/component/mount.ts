@@ -30,6 +30,12 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
   readonly resolveAsset?: (asset: ProjectAssetReference, signal: AbortSignal) => unknown | Promise<unknown>;
   /** Base URL for asset URIs. Defaults to the page. */
   readonly base?: string | URL;
+  /**
+   * Assets carried with the component (DEC-095): a project asset URI mapped
+   * to a `data:` URI of its bytes, read in place of the address. Ignored when
+   * `resolveAsset` is given.
+   */
+  readonly embedded?: Readonly<Record<string, string>>;
   /** Lend an audio environment; by default the component owns one. */
   readonly audio?: ModuleAudioEnvironment;
   /** Let buffers shown by `clip` components be edited and written back. Default false. */
@@ -233,7 +239,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     audio, plugins: registry, connect: surfaces.connect, onCleanupError: report,
     // The runtime preloads the Session it owns as members join (DEC-069, DEC-094).
     preload: {transient: notYetApplied, onError: report},
-    resolveAsset: options.resolveAsset ?? ((asset, signal) => resolveComponentAsset(asset, signal, options.base)),
+    resolveAsset: options.resolveAsset ?? ((asset, signal) => resolveComponentAsset(asset, signal, options.base, options.embedded)),
   });
   defineComponentElements();
 

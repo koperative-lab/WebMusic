@@ -5,6 +5,27 @@ work and does not establish npm publication, a release tag or a deployment.
 
 ## Unreleased
 
+- Keep editors out of the packages, add sequences, and let a component leave
+  complete in one file (DEC-095). **Removed:** `@webmusic/ui/patch-editor`
+  and `mountPatchEditor`; Kernel `createProjectEditorBinding` stays as plain
+  state with `connect`, `disconnect` and `moveModule` commands. **Added:**
+  Kernel `/sequence` — `Sequence` data with pure edits (`createSequence`,
+  `parseSequence`, `insertEvents`, `removeEvents`, `updateEvents`,
+  `shiftEvents`, `quantizeEvents`, `sliceSequence` and track functions),
+  `SequenceDocument` with bounded history, and `SequencePlayer` with
+  `createNoteSink` and `createMessageSink` over a borrowed transport and
+  clock; the `seq` object (`webmusic.object.seq`), which plays a sequence
+  saved in a project on its Session and lends its document through
+  `sequenceDocumentOf`. Bridge `/component/global` is the `/component` API as
+  the `WebMusicComponent` browser bundle with the five packages inside;
+  `componentStandalonePageSource` and `componentStandaloneModuleSource` write
+  one page or one module that carries it, the project, assets embedded with
+  `componentAssetDataUri` and processors embedded through
+  `embeddedProcessorPlugin`; `mountComponent` and `defineComponentElement`
+  take `embedded`, asset URIs mapped to `data:` URIs read in their place, and
+  `resolveComponentAsset` reads such an asset by its media type. The Bridge now builds from its own
+  `tsup.config.mjs` and ships third-party notices for the bundle.
+
 - Give an Element a host places one contract, and build and test the
   packages as one (DEC-094). Every Element that exposes `module` announces it
   with `webmusic:modulechange`, which Kernel `observeElementModule` follows,

@@ -114,6 +114,8 @@ you trust.
 | `mountComponent(host, project, options)` | Run a project and show its presentation under a UI Kit transport |
 | `defineComponentElement(tag, project, options)` | A custom element that mounts the project in its shadow root while connected |
 | `componentModuleSource`, `componentPageSource`, `componentResources` | Exported code: a module defining the element, a standalone page, and what either needs beyond the packages |
+| `componentStandalonePageSource`, `componentStandaloneModuleSource` | A component complete in one file (DEC-095): the runtime, the project, embedded assets and processors |
+| `componentAssetDataUri`, `componentAssetMediaType`, `embeddedProcessorPlugin` | An asset as a `data:` URI typed by its file name; a processor plugin from worklet text |
 
 A mounted component shows the modules placed in the project's presentation,
 or every official component and interface object at its editing position when
@@ -127,6 +129,20 @@ loads once from the same URLs; it works only once the version it names is
 published. Plugins outside the standard set (DSP processors such as Studio's
 reference synth) are listed in the code as resources to supply through
 `extra`; assets keep their URIs relative to the page.
+
+Under [DEC-095](../DECISIONS.md#dec-095--the-packages-are-what-a-component-runs-on-editors-are-tools-built-on-them)
+a component exported from an editor must run as it is. A complete export is
+one HTML page or one JavaScript module that carries
+`@webmusic/bridge/component/global` — `/component` as the `WebMusicComponent`
+browser bundle with the five packages inside — the project, the assets the
+exporter embeds as `data:` URIs and the DSP processors it embeds as worklet
+text. The project keeps its own asset URIs; the bytes reach the element
+through `embedded`, an option of `mountComponent`. It installs nothing, loads nothing it does not carry, and does not
+depend on a published version. What the file does not hold is listed in it:
+assets left as URIs and plugins nobody supplied. The exporter decides what to
+embed; a large recording is better served beside the page. Optional engines
+and SoundFont playback stay outside the bundle and are imported by name only
+when used.
 
 ## Component manifest
 

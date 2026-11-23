@@ -103,14 +103,22 @@ const AUDIO = /\.(wav|mp3|ogg|oga|flac|m4a|aac|webm)$/i;
 /**
  * Load a project asset by its URI, relative to `base` (the page by default):
  * MIDI and MusicXML as a Score, audio files as an AudioClip. The media type
- * decides when the file name does not.
+ * decides when the file name does not. `embedded` maps an asset URI to a
+ * `data:` URI of its bytes, read in its place and by its media type alone.
+ * A project's own asset URIs stay short: its schema refuses long ones.
  */
-export async function resolveComponentAsset(asset: ProjectAssetReference, signal: AbortSignal, base?: string | URL): Promise<unknown> {
+export async function resolveComponentAsset(
+  asset: ProjectAssetReference, signal: AbortSignal, base?: string | URL, embedded?: Readonly<Record<string, string>>,
+): Promise<unknown> {
   signal.throwIfAborted();
-  const url = new URL(asset.uri, base ?? globalThis.location?.href ?? 'http://localhost/').href;
-  const path = new URL(url).pathname;
-  const type = asset.mediaType ?? '';
+  // An asset carried with the component (DEC-095) is read from its data: URI; the project keeps its own URI.
+  const carried = embedded?.[asset.uri];
+  const url = carried ?? new URL(asset.uri, base ?? globalThis.location?.href ?? 'http://localhost/').href;
+  const inline = url.startsWith('data:');
+  // Carried bytes have no file name; their media type says what they are.
+  const path = inline ? '' : new URL(url).pathname;
+  const type = asset.mediaType ?? (inline ? /^data:([^;,]+)/.exec(url)?.[1] ?? '' : '');
   if (SCORE.test(path) || /midi|musicxml/.test(type)) return loadScoreFromUrl(url);
   if (AUDIO.test(path) || type.startsWith('audio/')) return loadClipFromUrl(url, {signal});
-  throw new Error(`No loader for the asset ${asset.uri}.`);
+  throw new Error(`No loader for the asset ${inline ? `${carried === undefined ? '' : `${asset.uri}, `}embedded as ${type || 'an unknown type'}` : asset.uri}.`);
 }

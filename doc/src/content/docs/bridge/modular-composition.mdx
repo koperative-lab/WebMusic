@@ -221,15 +221,14 @@ and a Session LFO adds a 20-cent vibrato to the melody.
    sweep and vibrato use one Session position. Change speed, pause or seek;
    paused seek also reconstructs the automation base. The LFO produces zero
    while paused and reconstructs phase when playback resumes.
-2. Disconnect the melody's explicit filter route. Its current normal route to
-   the master bus returns. Connect the melody output to the filter input with
-   **Replace default** to restore it. Use port buttons or the native select form.
-   Dashed default routes are read-only; they belong to context admission.
-3. Focus a module heading and use arrow keys to move it, or drag it. Edit the
-   melody's name or Mix level macro, then **Save in this browser**. Move a card
-   or edit a route, then **Load saved project**.
-   Stable IDs restore the saved routes and layout. Restoring leaves playback
-   paused and replaces the owned graph; merely moving a card preserves it.
+2. Clear **Melody through the filter**. The explicit route is removed and the
+   melody's normal route to the master bus returns; the list below shows every
+   route the project has now. Set it again to connect the melody output to the
+   filter input as a replacement. Default routes belong to context admission
+   and are not edited.
+3. Edit the melody's name or Mix level macro, then **Save in this browser**.
+   Change the route, then **Load saved project**. Stable IDs restore the saved
+   routes. Restoring leaves playback paused and replaces the owned graph.
 4. **Export JSON**, then use **Import JSON** with that file. The document stores
    plugin versions, asset references, parameter bases, routes, modulation,
    automation and Session state, including its unwrapped position across loop
@@ -242,16 +241,15 @@ and a Session LFO adds a 20-cent vibrato to the melody.
 
 The browser save is this page's localStorage entry; export/import uses its own
 file controls. Kernel owns neither storage nor an undo stack. Navigation destroys
-the presenter and project runtime, then closes this demo's owned audio environment.
+the project runtime, then closes this demo's owned audio environment.
 The project runtime itself only borrows that environment.
 
-### Compose the runtime and editor
+### Compose the runtime and its routes
 
 ```ts
 import {createWebMusicProjectPlugins} from '@webmusic/bridge';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry,
   createProjectEditorBinding} from '@webmusic/kernel/module';
-import {mountPatchEditor} from '@webmusic/ui/patch-editor';
 
 const audio = new ModuleAudioEnvironment();
 const plugins = new ProjectPluginRegistry();
@@ -259,11 +257,14 @@ const registrations = createWebMusicProjectPlugins().map(factory => plugins.regi
 const runtime = new ModuleProjectRuntime({audio, plugins,
   resolveAsset: (reference, signal) => applicationAssets.resolve(reference, signal),
 });
-const editor = mountPatchEditor(host, createProjectEditorBinding(runtime));
+const routes = createProjectEditorBinding(runtime);
 await runtime.restore(savedProject); // Prepare a candidate; commit paused by default.
 
+// Read the graph as plain state, and change it with commands.
+const {modules, connections} = routes.snapshot();
+await routes.connect({from: {moduleId: 'lead', port: 'output'}, to: {moduleId: 'filter', port: 'input'}, mode: 'replace'});
+
 // On teardown, the application releases what it owns, in this order.
-editor.destroy();
 runtime.dispose();
 for (const registration of registrations) registration.release();
 audio.dispose();
@@ -273,9 +274,10 @@ audio.dispose();
 candidate before replacing the working graph. Factory or asset failure preserves
 that graph; missing plugins remain unresolved and recoverable. The
 [standard factories](/bridge/api/#project-module-factories) resolve exact
-ID/version pairs. The [editor adapter](/kernel/api/#project-editor-binding)
-projects real ports and mappings into UI Kit's structural binding without
-transferring resource ownership to the presenter.
+ID/version pairs. The [editor binding](/kernel/api/#project-editor-binding)
+projects real ports, routes and mappings into plain state with connect,
+disconnect and move commands. The packages ship no graph editor: an
+application or an authoring tool draws that state with its own interface.
 
 ## Timing and replacement boundaries
 

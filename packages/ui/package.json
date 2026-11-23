@@ -278,17 +278,7 @@
         "default": "./dist/workbench.cjs"
       }
     },
-    "./package.json": "./package.json",
-    "./patch-editor": {
-      "import": {
-        "types": "./dist/patch-editor.d.ts",
-        "default": "./dist/patch-editor.js"
-      },
-      "require": {
-        "types": "./dist/patch-editor.d.cts",
-        "default": "./dist/patch-editor.cjs"
-      }
-    }
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -297,7 +287,7 @@
     "NOTICE"
   ],
   "scripts": {
-    "build": "node ../../scripts/clean-dist.mjs --begin dist && tsup src/index.ts src/analysis.ts src/envelope.ts src/eq.ts src/harmony.ts src/level-analyzer.ts src/lfo.ts src/macro.ts src/meter.ts src/minimap.ts src/mixer.ts src/note.ts src/oscilloscope.ts src/panel.ts src/controls.ts src/parameter.ts src/patch-editor.ts src/pitch.ts src/playlist.ts src/recorder.ts src/spectrum-analyzer.ts src/stage.ts src/status.ts src/timeline.ts src/track-list.ts src/transient-analyzer.ts src/transport.ts src/workbench.ts --tsconfig tsconfig.build.json --format esm,cjs --splitting --dts --sourcemap && node ../../scripts/clean-dist.mjs --prune dist && node ../../scripts/package-artifacts.mjs --write",
+    "build": "node ../../scripts/clean-dist.mjs --begin dist && tsup src/index.ts src/analysis.ts src/envelope.ts src/eq.ts src/harmony.ts src/level-analyzer.ts src/lfo.ts src/macro.ts src/meter.ts src/minimap.ts src/mixer.ts src/note.ts src/oscilloscope.ts src/panel.ts src/controls.ts src/parameter.ts src/pitch.ts src/playlist.ts src/recorder.ts src/spectrum-analyzer.ts src/stage.ts src/status.ts src/timeline.ts src/track-list.ts src/transient-analyzer.ts src/transport.ts src/workbench.ts --tsconfig tsconfig.build.json --format esm,cjs --splitting --dts --sourcemap && node ../../scripts/clean-dist.mjs --prune dist && node ../../scripts/package-artifacts.mjs --write",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "prepack": "node ../../scripts/package-artifacts.mjs"

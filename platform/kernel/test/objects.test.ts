@@ -72,7 +72,7 @@ describe('object library', () => {
     expect(OBJECT_NAMES).toEqual(['loadbang', 'metro', 'delay', 'pipe', 'line', 'counter', 'select', 'route', 'gate', 'switch',
       'trigger', 'pack', 'unpack', 'expr', 'scale', 'random', 'print', 'sig', 'ramp', 'button', 'toggle', 'number', 'slider',
       'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'transport', 'gamepad', 'hid', 'oscin', 'oscout', 'js', 'component', 'inlet', 'outlet', 'inlet~', 'outlet~', 'inlet.note', 'outlet.note', 'inlet.source', 'outlet.source',
-      'poly', 'voice', 'makenote', 'mc.pack', 'mc.unpack']);
+      'poly', 'voice', 'makenote', 'seq', 'mc.pack', 'mc.unpack']);
     expect(createObjectPlugins().map(plugin => plugin.id)).toContain('webmusic.object.metro');
   });
 

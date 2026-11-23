@@ -97,7 +97,7 @@ under `node16` and `bundler` resolution. Optional React peers are installed
 for those entries. Kernel additionally checks ESM and CommonJS declarations
 under `node16` and `nodenext` with `skipLibCheck: false`, and its pure event/clock
 subpaths without DOM types. Both runtime formats check that Kernel's root and
-subpaths re-export identical values within that format. UI root and patch-editor
+subpaths re-export identical values within that format. UI root and subpath
 entries must likewise share presenter identity. Audio WAV loading is exercised
 through the play entry and admitted by Bridge's project factory in both formats,
 including lazy allocation and registration cleanup. This catches packaging

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-const boundaries = vi.hoisted(() => ({runtime: vi.fn(), editor: vi.fn()}));
+const boundaries = vi.hoisted(() => ({runtime: vi.fn(), binding: vi.fn()}));
 vi.mock('@webmusic/audio', () => ({createAudioClip: vi.fn(() => ({}))}));
 vi.mock('@webmusic/bridge', () => ({createWebMusicProjectPlugins: () => []}));
 vi.mock('@webmusic/kernel/module', async (importOriginal) => ({
@@ -10,11 +10,10 @@ vi.mock('@webmusic/kernel/module', async (importOriginal) => ({
   ModuleAudioEnvironment: class {dispose = vi.fn();},
   ProjectPluginRegistry: class {register = vi.fn();},
   ModuleProjectRuntime: class {constructor() {return boundaries.runtime();}},
-  createProjectEditorBinding: () => ({}),
+  createProjectEditorBinding: () => boundaries.binding(),
   parseModuleProject: (value: unknown) => value,
   serializeModuleProject: JSON.stringify,
 }));
-vi.mock('@webmusic/ui/patch-editor', () => ({mountPatchEditor: boundaries.editor}));
 import '../src/components/modular-project-demo-client';
 
 const flush = async () => {for (let index = 0; index < 12; index++) await Promise.resolve();};
@@ -40,23 +39,34 @@ function makeRuntime() {
   };
 }
 let runtime: ReturnType<typeof makeRuntime>;
-let destroy: ReturnType<typeof vi.fn>;
+const filterRoute = {id: 'melody-filter', from: {moduleId: 'lead', port: 'output'}, to: {moduleId: 'filter', port: 'input'}, mode: 'replace', status: 'connected'};
+function makeBinding() {
+  const state = {modules: [{id: 'lead', label: 'Melody'}, {id: 'filter', label: 'Filter'}], connections: [filterRoute], disabled: false};
+  return {
+    state,
+    snapshot: () => state,
+    connect: vi.fn(async () => {state.connections = [filterRoute];}),
+    disconnect: vi.fn(() => {state.connections = [];}),
+  };
+}
+let binding: ReturnType<typeof makeBinding>;
 beforeEach(() => {
-  runtime = makeRuntime(); destroy = vi.fn();
+  runtime = makeRuntime(); binding = makeBinding();
   boundaries.runtime.mockReturnValue(runtime);
-  boundaries.editor.mockReturnValue({destroy});
+  boundaries.binding.mockReturnValue(binding);
 });
 afterEach(async () => {document.body.replaceChildren(); await flush(); vi.clearAllMocks();});
 
 async function mount() {
   document.body.innerHTML = `<section data-project-demo>
-    <button class="wui-btn" data-project-initialize>Open</button><div data-project-editor></div>
+    <button class="wui-btn" data-project-initialize>Open</button>
     <fieldset data-project-controls>
       <button data-project-play>Play</button><button data-project-pause>Pause</button><button data-project-stop>Stop</button>
       <input type="range" min="0" max="4" step="0.05" data-project-seek><output data-project-position></output>
       <select data-project-rate><option value="1">1</option><option value="1.25">1.25</option></select>
       <input type="checkbox" data-project-loop><input type="range" data-project-macro><output data-project-macro-value></output>
       <input data-project-name><output data-project-clock></output>
+      <input type="checkbox" data-project-route><ul data-project-routes></ul>
       <button data-project-save>Save</button><button data-project-load>Load</button><button data-project-export>Export</button>
       <input type="file" data-project-import><button data-project-missing>Missing</button><button data-project-recover>Recover</button><button data-project-reset>Reset</button>
     </fieldset><p data-project-feedback></p>
@@ -138,6 +148,21 @@ describe('modular project demo command focus', () => {
     const outside = document.querySelector<HTMLButtonElement>('[data-outside]')!; outside.focus();
     pending.resolve(); await flush();
     expect(document.activeElement).toBe(outside);
-    expect(runtime.dispose).toHaveBeenCalledOnce(); expect(destroy).toHaveBeenCalledOnce();
+    expect(runtime.dispose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('modular project demo routes', () => {
+  it('lists the project\'s connections and changes the melody route with commands', async () => {
+    const root = await mount(), route = root.querySelector<HTMLInputElement>('[data-project-route]')!;
+    const listed = () => [...root.querySelectorAll('[data-project-routes] li')].map(item => item.textContent);
+    expect(route.checked).toBe(true);
+    expect(listed()).toEqual(['Melody output → Filter input · replace']);
+    route.checked = false; route.dispatchEvent(new Event('change', {bubbles: true})); await flush();
+    expect(binding.disconnect).toHaveBeenCalledWith('melody-filter');
+    expect(listed()).toEqual([]);
+    route.checked = true; route.dispatchEvent(new Event('change', {bubbles: true})); await flush();
+    expect(binding.connect).toHaveBeenCalledWith({from: {moduleId: 'lead', port: 'output'}, to: {moduleId: 'filter', port: 'input'}, mode: 'replace'});
+    expect(listed()).toEqual(['Melody output → Filter input · replace']);
   });
 });

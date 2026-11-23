@@ -27,6 +27,7 @@ here is only the work that needs *both*.
 | `@webmusic/bridge` | root · the whole API | Everything below. |
 | — | [Headless](/bridge/headless/) | `createScoreAudioSession` and `registerAudioParticipant` are root exports, documented under the headless contract because the composition is constructed and disposed rather than called. |
 | `@webmusic/bridge/component` | element and code generators | [Components as page elements](#components-as-page-elements): a saved project running as a custom element, and its exported code. |
+| `@webmusic/bridge/component/global` | browser bundle | The `/component` API as the `WebMusicComponent` global, with the five packages inside: what a [component complete in one file](#a-component-complete-in-one-file) carries. A classic script, not a module. |
 
 There is no `/headless`, `/element` or `/auto` subpath: the Bridge ships no
 Components of its own; `/component` defines the element a project asks for.
@@ -400,3 +401,62 @@ Every export of the root, exactly once.
 | `AudioParticipantOptions` · `AudioParticipantPlayer` | types | Options and engine surface of `registerAudioParticipant`. |
 | `BeatGridFromTimeMapOptions` | type | Options for `beatGridFromTimeMap`. |
 | `ScoreFromTranscriptionOptions` | type | Options for `scoreFromTranscription`. |
+| `componentStandalonePageSource` · `componentStandaloneModuleSource` · `ComponentStandaloneOptions` | functions · type | [A component complete in one file](#a-component-complete-in-one-file) (DEC-095): one HTML page or one JavaScript module carrying the runtime, the project, its embedded assets and processors. |
+| `componentAssetDataUri` · `componentAssetMediaType` | functions | An asset's bytes as a `data:` URI to embed, typed by its file name (`.mid`, `.mxl`, `.musicxml`, `.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.webm`) unless a type is given. |
+| `embeddedProcessorPlugin` · `EmbeddedProcessor` | function · type | The project plugin of a DSP processor whose worklet module is text: the text becomes one Blob URL per processor version, kept for the page's life. |
+### A component complete in one file
+
+A component can also leave with everything it runs on (DEC-095), so the
+project that receives it installs nothing and waits for no publication.
+
+```ts
+import {componentAssetDataUri, componentStandalonePageSource} from '@webmusic/bridge/component';
+import type {ModuleProject} from '@webmusic/kernel/module';
+
+declare const project: ModuleProject;
+// The text of `@webmusic/bridge/component/global`: dist/component.global.js of the installed package.
+declare const runtime: string;
+
+const uri = 'midi/Arabesque%20No.1.mid';
+const bytes = new Uint8Array(await (await fetch(uri)).arrayBuffer());
+const page = componentStandalonePageSource(project, {
+  tag: 'arabesque-player',
+  runtime,
+  assets: {[uri]: componentAssetDataUri(uri, bytes)},
+});
+```
+
+| Option | Meaning |
+| --- | --- |
+| `tag` | The custom element's tag: lowercase, with a hyphen |
+| `runtime` | The browser bundle's text. An application reads it from its installed `@webmusic/bridge`, for example with its bundler's raw or URL import |
+| `title` | The page's title; the project's ID when omitted. The module ignores it |
+| `assets` | Project asset URIs mapped to `data:` URIs of their bytes. An asset left out keeps its URI and is loaded relative to the page |
+| `processors` | `EmbeddedProcessor[]`: each a `ProcessorDefinition` and its worklet module as one script that imports nothing. Their plugins need no `extra` |
+| `provided` | Plugin IDs supplied some other way, left out of the listed needs |
+
+`componentStandalonePageSource` writes a page with two classic scripts: the
+runtime, then the project and `WebMusicComponent.defineComponentElement(tag,
+project)`. `componentStandaloneModuleSource` writes one module that carries the
+runtime, exports `project` and default-exports the element's constructor;
+import it with `<script type="module">` or a bundler, and it leaves no global.
+Both ship the project from its beginning and list, as comments, only what the
+file does not hold: assets left as URIs and plugins nobody supplies. The
+project keeps its own asset URIs, since its schema refuses long ones; the
+bytes travel beside it and reach the element as `embedded`, an option of
+`mountComponent` and `defineComponentElement` that maps an asset URI to a
+`data:` URI read in its place. `resolveComponentAsset(asset, signal, base?,
+embedded?)` reads such an asset by its media type: `audio/midi` or MusicXML
+as a Score, `audio/*` as an AudioClip.
+
+The bundle is about 2.7 MB before compression. Optional engines stay outside
+it and are imported by name only when their feature is used: the decoders
+(`mpg123-decoder`, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`,
+`ogg-opus-decoder`), `music-metadata` and `spessasynth_lib`. A page that
+needs one supplies it through an import map; without it the feature fails as
+a missing engine does, and WAV and the browser's own decoding still work.
+Score and analysis workers are not part of a classic bundle, so that work
+runs on the main thread there. An embedded audio recording grows the file by
+a third of its size; leave large media out of `assets` and serve it beside
+the page.
+

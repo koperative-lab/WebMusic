@@ -399,10 +399,13 @@ speakers. Restore defaults to paused and can cut retired effects' tails. Layout
 and label/order commands preserve current instances; connection/CV edits manage
 precise leases without rebuilding all modules.
 
-The Kernel editor adapter projects this graph into structural UI state. UI Kit's
-`mountPatchEditor` borrows it and owns no graph, Session or project storage.
-Native select controls, port buttons and connection-list actions cover wiring
-without pointer-only gestures. Moving cards changes layout, never routing.
+The Kernel editor binding projects this graph into plain state with
+`connect`, `disconnect` and `moveModule` commands; it owns no graph, Session
+or project storage. Under
+[DEC-095](../DECISIONS.md#dec-095--the-packages-are-what-a-component-runs-on-editors-are-tools-built-on-them)
+the packages ship no graph editor: UI Kit's `mountPatchEditor` is retired, and
+an editor application draws this state with its own interface. Moving a module
+changes layout, never routing.
 
 ## Single composition model
 
@@ -581,8 +584,8 @@ preserved for later recovery. Diagnostics distinguish missing modules/assets,
 incompatible versions and rejected routes. Removing an editor view releases its
 subscriptions; it does not dispose the project or borrowed audio environment.
 
-Visual patch editing must expose the same commands through native keyboard
-controls: choose source and destination ports, validate/create a connection,
+An editor built on the binding (the retired UI Kit presenter, and now Studio)
+must expose the same commands through native keyboard controls: choose source and destination ports, validate/create a connection,
 and remove an identified connection. Visible lines supplement those controls;
 they are not the only way to edit. Each module, port, connection and error has
 an accessible name. Keyboard focus survives ordinary snapshot refreshes, and

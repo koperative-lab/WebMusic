@@ -53,7 +53,6 @@ your bundle.
 | [`@webmusic/ui/oscilloscope`](/uikit/views-analysis/oscilloscope/) | Views and analysis | Trigger-aligned time-domain waveform with timebase, freeze and probe controls. |
 | [`@webmusic/ui/panel`](/uikit/layout-feedback/panel/) | Layout and feedback | Semantic section panel that owns section and presenter-slot hosts. |
 | [`@webmusic/ui/parameter`](/uikit/parameters-gestures/parameter/) | Parameters and modulation | `mountParameterRack()`, its structural binding and side-effect-free style text. |
-| [`@webmusic/ui/patch-editor`](/uikit/parameters-gestures/patch-editor/) | Parameters and modulation | Module ports, connections and keyboard-accessible graph editing over caller-owned state. |
 | [`@webmusic/ui/pitch`](/uikit/views-analysis/pitch/) | Views and analysis | Keyboard, grand stave and fretboard read-outs coloured by the role each pitch is given. |
 | [`@webmusic/ui/playlist`](/uikit/transport-time/playlist/) | Transport and navigation | Transport-and-track-list presenter over a structural playlist binding. |
 | [`@webmusic/ui/recorder`](/uikit/mixing-capture/recorder/) | Mixing and capture | Record/playback/export presenter over a structural recorder binding. |
@@ -145,7 +144,7 @@ Each owning page describes its complete state, cleanup and styling contract.
 Import presenters through the explicit subpaths above or the root barrel.
 This reference describes the current source package, including entries without
 a Score Element consumer. UI bindings remain independent of Score, Audio and
-Bridge. The modular `patch-editor` entry is new in the prepared `0.3.0` version;
-it is absent from the published `0.2.0` package. Use matching built packages
-until that version is published. Each entry's owning reference defines its
-supported features and lifecycle.
+Bridge. The prepared `0.3.0` version has no `patch-editor` entry: graph
+editors are tools built on the packages, not part of them (DEC-095). Use
+matching built packages until that version is published. Each entry's owning
+reference defines its supported features and lifecycle.

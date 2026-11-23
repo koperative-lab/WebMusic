@@ -23,6 +23,7 @@ take exactly what they use.
 | [`/processor`](#processor--webmusickernelprocessor) | Authored DSP definitions, per-context worklet preparation, processor modules, insert effects, instruments, project plugins, WebAssembly handoff, the shared ring and capabilities, and the thread protocol |
 | [`/processor-worklet`](#processor-worklet--webmusickernelprocessor-worklet) | Audio-thread kit: `defineProcessor` over a reused render block |
 | [`/objects`](#objects--webmusickernelobjects) | Max-style message objects as project plugins, the object framework and the `expr` language |
+| [`/sequence`](#sequence--webmusickernelsequence) | Timed events on tracks: immutable data with pure edits, a document with history, and a player over a borrowed transport |
 
 ## events — @webmusic/kernel/events
 
@@ -848,8 +849,8 @@ code runs in the page; load only plugins you trust.
 `createProjectEditorBinding(runtime, {modulationDepth?}?)` borrows a runtime and
 returns `ProjectEditorBinding`: `snapshot()`, async `connect(request)`,
 `disconnect(id)`, `moveModule(id, {x, y})` and `subscribe(notify)`. It imports no UI
-code and is structurally compatible with
-[`mountPatchEditor()`](/uikit/parameters-gestures/patch-editor/).
+code: an editor application draws this state with its own interface. The
+packages ship no graph editor (DEC-095).
 
 The projection supplies `ProjectEditorState` modules/ports/connections/disabled
 state, adds control inputs for modulatable parameters, includes persisted CV
@@ -1751,6 +1752,7 @@ objectInterfaceOf(runtime.getModule('tick')); // undefined: metro shows no contr
 | Organize | `component` | config `inlets`, `outlets` (channel kinds) | owns a child context; one port per channel (DEC-076) |
 | | `inlet`, `outlet`, `inlet~`, `outlet~` | channel index | messages or audio crossing the enclosing component's boundary |
 | | `inlet.note`, `outlet.note`, `inlet.source`, `outlet.source` | channel index | notes, or a source as a `SourceRelay`, crossing the enclosing component's boundary (DEC-089) |
+| | `seq` | `loop`; the sequence in `config.sequence` | `start`/1, `stop`/0, `loop 0/1`, `note track time duration pitch [velocity]`, `event track time message…`, `length n`, `clear` → `notes`; `<track> message…`; bang at the end |
 | | `preset` | slots (16) | slot recalls, `store n`, `clear n`, `interp a b f`, `weights …` → slot |
 | | `nodes` | nodes (4) | `cursor x y`, `node i x y` → one weight per node |
 | Script | `js` | inlets (1), outlets (1); code in `config.state.code` | each message calls the script's function of its selector (`bang`, `msg_int`, `msg_float`, `list`, any word) or `anything`; `outlet(i, …)` sends, untimed (DEC-078) |
@@ -1818,3 +1820,155 @@ the `expr` language — numbers, inlet variables, `+ - * / % **`, comparisons,
 `log`, `log10`, `sin`, `cos`, `tan`, `atan2`, `floor`, `ceil`, `round`, `int`,
 `float`, `random` and `pi` — without `eval`; an operation on two ints is an int
 and division of ints truncates.
+
+`seq` plays a [sequence](#sequence--webmusickernelsequence) on the graph's
+Session (DEC-095). It keeps the sequence in `config.sequence` and whether it
+is on and looping in `config.state`, and lends its `SequenceDocument` under
+the `SEQUENCE_DOCUMENT` capability: `sequenceDocumentOf(module)` returns the
+document to read, edit and subscribe to, and every commit is played and saved
+with the project. `seqPlugin(environment?)` is its factory and `SEQ_PLUGIN`
+its plugin ID. Without a Session's musical time, or with a saved sequence
+that does not read, the object stays unresolved with the reason.
+
+## sequence — @webmusic/kernel/sequence
+
+Timed events on tracks (DEC-095): what happens when, as plain data. A clip of
+notes, a lane of messages and a list of marks are all tracks of events. The
+entry has three parts and no DOM: data with pure edits, a document that owns
+committed content, and a player that follows a transport it borrows. The
+packages ship no timeline editor; an editor application edits a
+`SequenceDocument` with its own interface.
+
+```ts
+import {ManualMessageClock, NoteOutputPort} from '@webmusic/kernel/module';
+import {
+  SequenceDocument, SequencePlayer, createNoteSink, createSequence, insertEvents, quantizeEvents,
+  type SequenceTimeSource,
+} from '@webmusic/kernel/sequence';
+
+// A Session's musical time: `context.capabilities.get(MUSICAL_TIME)` in a module.
+declare const time: SequenceTimeSource;
+
+const document = new SequenceDocument(createSequence({length: 1920, tracks: [{id: 'lead', kind: 'note'}]}));
+document.commit(current => insertEvents(current, 'lead', [
+  {time: 0, duration: 240, value: {pitch: 60, velocity: 0.8}},
+  {time: 470, duration: 240, value: 64},
+]));
+document.commit(current => quantizeEvents(current, 'lead', undefined, 240));
+
+const clock = new ManualMessageClock(0); // `messageClockFor(audioContext)` in a page
+const notes = new NoteOutputPort({id: 'notes'});
+const sink = createNoteSink({port: notes, clock});
+const player = new SequencePlayer({
+  read: () => document.snapshot.sequence, time, clock, loop: true, sinks: {note: sink},
+});
+const release = document.subscribe(() => player.refresh());
+player.start(); // events play while the transport plays
+
+// On teardown, in this order.
+release();
+player.dispose();
+sink.dispose();
+notes.dispose();
+document.dispose();
+```
+
+### Sequence data
+
+| Type | Fields |
+| --- | --- |
+| `Sequence` | `schema: 'webmusic.sequence'`, `version: 1`, `unit`, optional `length`, `tracks` |
+| `SequenceUnit` | `'ticks'` (480 per quarter note, following the transport's tempo) or `'seconds'` |
+| `SequenceTrack` | `id`, `kind`, optional `label` and `muted`, `events` ordered by time, then ID |
+| `SequenceEvent` | `id` unique in its track, `time` ≥ 0, optional `duration` ≥ 0, JSON `value` |
+| `SequenceNote` | A `note` track's value: `{pitch, velocity?}` with a MIDI pitch 0–127 and a velocity 0–1; a bare number is a pitch |
+
+A track's `kind` says how its values are read. The sinks below understand
+`note` and `message` (message text, or a number); any other kind is the
+application's own. Every function returns a new frozen sequence and leaves its
+input untouched; a malformed result throws a `TypeError`, `RangeError` or
+`Error` that names the track or event, and nothing changes.
+
+| Function | Result |
+| --- | --- |
+| `createSequence({unit?, length?, tracks?})` | A sequence in ticks unless `unit` is `'seconds'`; events without an ID get `e1`, `e2`… |
+| `parseSequence(input)` | Untrusted JSON validated, ordered and frozen |
+| `addTrack(sequence, track, index?)` · `removeTrack(sequence, id)` · `updateTrack(sequence, id, {kind?, label?, muted?})` | Tracks added at `index` or the end, removed, or relabelled; an unknown ID throws |
+| `insertEvents(sequence, trackId, events)` | Events added; one without an ID gets the next free `e<n>` |
+| `removeEvents(sequence, trackId, ids)` | The named events removed; unknown IDs are ignored |
+| `updateEvents(sequence, trackId, ids, change)` | The named events rewritten by a patch or a function of each; `ids` undefined means every event. IDs are kept |
+| `shiftEvents(sequence, trackId, ids, delta)` | Starts moved by `delta`, never before 0 |
+| `quantizeEvents(sequence, trackId, ids, grid, {strength?, durations?})` | Starts moved toward the nearest multiple of `grid` by `strength` (1); with `durations`, lengths rounded to at least one step |
+| `setSequenceLength(sequence, length)` | The end set, or with `undefined` left to the last event |
+| `sequenceEnd(sequence)` | `length`, or the end of the last event |
+| `eventIndexAt(events, time, inclusive?)` · `eventsBetween(track, start, end)` | Binary search for the first event at (or after) `time`; the events starting in `[start, end)` |
+| `sliceSequence(sequence, start, end)` | That range as a sequence starting at 0, durations cut at its end |
+| `sequenceSeconds(sequence, time, tempo)` · `sequenceTime(sequence, seconds, tempo)` | A span of the sequence's axis in seconds and back; ticks follow the `MusicalTempo` |
+| `sequenceNote(value)` | A `note` value as `SequenceNote`, or `undefined` |
+
+`SEQUENCE_SCHEMA` and `SEQUENCE_VERSION` name the format. `SequenceInit`,
+`SequenceTrackInit` and `SequenceEventInit` are the inputs whose IDs may be
+omitted, and `QuantizeOptions` the options of `quantizeEvents`.
+
+### SequenceDocument
+
+`new SequenceDocument(initial?, {historyLimit?, onListenerError?})` owns one
+sequence and its revision. `initial` is validated as untrusted JSON; omitted,
+the document starts with an empty sequence in ticks. `historyLimit` (100) is
+how many earlier sequences undo can return to; 0 keeps none.
+
+| Member | Behavior |
+| --- | --- |
+| `snapshot` | `SequenceDocumentSnapshot`: `sequence`, `revision`, `canUndo`, `canRedo`; the same object until the next change |
+| `commit(next)` | Replace the sequence with `next` or with what `next(current)` returns. The result is validated first; a change that throws leaves the document as it was, and returning the current sequence commits nothing. Returns the revision |
+| `undo()` · `redo()` | Step through history; `false` when there is nothing to step to. Each raises the revision |
+| `subscribe(listener)` | Called after every change, with the new state already in `snapshot`; returns the unsubscribe function. A listener that throws goes to `onListenerError` and stops nothing |
+| `dispose()` · `disposed` | Drop history and listeners. The last snapshot stays readable; `commit`, `undo`, `redo` and `subscribe` throw |
+
+The document owns no clock, player or view. Its history covers this one
+sequence; a project-wide undo belongs to the application.
+
+### SequencePlayer
+
+`new SequencePlayer(options)` follows a transport and hands each event to a
+sink. It makes no sound and owns only its subscription to the time source and
+the one clock event it has pending.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `read()` | required | The sequence to play; read again whenever the player schedules |
+| `time` | required | `SequenceTimeSource`: `tempo()`, `playing()`, `position()` in seconds, `timeAt(position)` and `subscribe(listener)`. A Kernel `MusicalTimeSource` is one |
+| `clock` | required | `SequenceClock`: `now()` and `schedule(time, callback)`. A Kernel `MessageClock` is one |
+| `sinks` | required | `SequenceSink` by track kind; `'*'` receives the kinds without a sink of their own |
+| `loop` | `false` | Repeat when the sequence ends |
+| `offset` | `0` | Transport position, in seconds, at which the sequence begins |
+| `onEnd(time)` | — | Called once when a sequence that does not loop reaches its end |
+| `onError(error)` | — | Receives a sink's or callback's failure; playback continues |
+| `catchUp` | `0.02` | After the timeline breaks, events that started up to this many seconds earlier still play |
+
+`start()` follows the transport and `stop()` stops following and releases what
+the sinks hold; `running`, `loop` and `offset` read and change the state;
+`refresh()` schedules again after the sequence changed; `dispose()` is final.
+A sink's `event(played)` receives a `SequencePlayedEvent`: `track`, `event`,
+the clock `time` it starts at, its `duration` in clock seconds and `pass`, the
+number of loops before it. Pause, seek, a loop jump of the transport and a
+tempo change break the timeline: each sink's optional `invalidate(time)` is
+called and the player continues from the transport's position. Resuming where
+it paused repeats nothing. When the clock falls more than 0.1 s behind, the
+player rejoins the transport instead of playing the backlog at once. A loop
+shorter than a millisecond does not loop.
+
+`createNoteSink({port, clock, sourceId?, defaultDuration?, defaultVelocity?})`
+plays `note` tracks on a borrowed `NoteOutputPort`: a note at each event's
+time, released after its duration (`defaultDuration`, 0.1 s, when it has
+none) with `defaultVelocity` (0.8) when the value names none. Invalidating
+releases every note the sink still holds and no other producer's; its
+`dispose()` does the same and stops it. `createMessageSink(send)` plays
+`message` tracks: `send(track, message, played)` receives text parsed as a
+message, or a number as a `float`, stamped with the event's time.
+`NoteSinkOptions` is the note sink's options type.
+
+Timing is as exact as the clock and the consumer allow: a note on a native
+instrument is scheduled on its sample, while a message cord to a parameter
+applies on the main thread when it falls due. Tempo and meter that change
+along a sequence and ramps between values are not implemented.

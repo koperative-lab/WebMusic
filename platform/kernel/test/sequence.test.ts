@@ -1,0 +1,313 @@
+import {describe, expect, it} from 'vitest';
+import {ManualMessageClock, NoteInputPort, NoteOutputPort, formatMessage, type NoteEvent} from '../src/module';
+import {
+  SequenceDocument, SequencePlayer, addTrack, createMessageSink, createNoteSink, createSequence, eventsBetween, insertEvents, parseSequence,
+  quantizeEvents, removeEvents, removeTrack, sequenceEnd, sequenceNote, sequenceSeconds, sequenceTime, setSequenceLength, shiftEvents,
+  sliceSequence, updateEvents, updateTrack,
+  type Sequence, type SequencePlayedEvent, type SequenceTimeSource,
+} from '../src/sequence';
+import {createMusicalTempo, type MusicalTempo} from '../src/transport';
+
+const notes = (events: {time: number; duration?: number; value: unknown}[], extra: object = {}) =>
+  createSequence({tracks: [{id: 'lead', kind: 'note', events: events as never}], ...extra});
+
+describe('sequence data', () => {
+  it('orders events, numbers the ones without an ID and freezes the result', () => {
+    const sequence = notes([{time: 480, value: 62}, {time: 0, value: 60}]);
+    expect(sequence.tracks[0]!.events.map(event => [event.id, event.time])).toEqual([['e2', 0], ['e1', 480]]);
+    expect(Object.isFrozen(sequence) && Object.isFrozen(sequence.tracks) && Object.isFrozen(sequence.tracks[0]!.events[0])).toBe(true);
+    const more = insertEvents(sequence, 'lead', [{time: 240, value: 61}, {id: 'mine', time: 240, value: 64}]);
+    expect(more.tracks[0]!.events.map(event => event.id)).toEqual(['e2', 'e3', 'mine', 'e1']);
+    expect(sequence.tracks[0]!.events).toHaveLength(2);
+  });
+
+  it('rejects malformed input with a readable reason and changes nothing', () => {
+    expect(() => parseSequence({schema: 'webmusic.sequence', version: 2, unit: 'ticks', tracks: []})).toThrow(/version 2 is not supported/);
+    expect(() => parseSequence({schema: 'webmusic.sequence', version: 1, unit: 'beats', tracks: []})).toThrow(/ticks or seconds/);
+    expect(() => notes([{time: -1, value: 60}])).toThrow(/time must be a finite number/);
+    expect(() => notes([{time: 0, value: Number.NaN}])).toThrow(/finite numbers/);
+    const sequence = notes([{time: 0, value: 60}]);
+    expect(() => insertEvents(sequence, 'lead', [{id: 'e1', time: 1, value: 1}])).toThrow(/two events with the ID e1/);
+    expect(() => insertEvents(sequence, 'bass', [])).toThrow(/no track bass/);
+    expect(() => addTrack(sequence, {id: 'lead', kind: 'note'})).toThrow(/two tracks with the ID lead/);
+  });
+
+  it('edits tracks and events without touching the original', () => {
+    let sequence = notes([{time: 100, duration: 200, value: 60}, {time: 500, duration: 100, value: 62}]);
+    sequence = addTrack(sequence, {id: 'fx', kind: 'message', label: 'Filter', events: [{time: 0, value: 'open'}]}, 0);
+    expect(sequence.tracks.map(track => track.id)).toEqual(['fx', 'lead']);
+    sequence = updateTrack(sequence, 'fx', {muted: true, label: 'Sweep'});
+    expect(sequence.tracks[0]).toMatchObject({muted: true, label: 'Sweep', kind: 'message'});
+    sequence = shiftEvents(sequence, 'lead', ['e1'], -300);
+    expect(sequence.tracks[1]!.events[0]).toMatchObject({id: 'e1', time: 0});
+    sequence = updateEvents(sequence, 'lead', ['e2'], event => ({duration: event.duration! * 2}));
+    expect(sequence.tracks[1]!.events[1]).toMatchObject({id: 'e2', duration: 200});
+    sequence = removeEvents(sequence, 'lead', ['e1', 'absent']);
+    expect(sequence.tracks[1]!.events.map(event => event.id)).toEqual(['e2']);
+    expect(removeTrack(sequence, 'fx').tracks.map(track => track.id)).toEqual(['lead']);
+  });
+
+  it('quantizes starts by strength and durations to at least one step', () => {
+    const sequence = notes([{time: 130, duration: 50, value: 60}, {time: 350, duration: 400, value: 62}]);
+    expect(quantizeEvents(sequence, 'lead', undefined, 120).tracks[0]!.events.map(event => event.time)).toEqual([120, 360]);
+    expect(quantizeEvents(sequence, 'lead', ['e1'], 120, {strength: 0.5}).tracks[0]!.events.map(event => event.time)).toEqual([125, 350]);
+    expect(quantizeEvents(sequence, 'lead', undefined, 120, {durations: true}).tracks[0]!.events.map(event => event.duration)).toEqual([120, 360]);
+    expect(() => quantizeEvents(sequence, 'lead', undefined, 0)).toThrow(/positive/);
+  });
+
+  it('finds, slices and measures', () => {
+    const sequence = notes([{time: 0, duration: 100, value: 60}, {time: 480, duration: 600, value: 62}, {time: 960, value: 64}]);
+    expect(eventsBetween(sequence.tracks[0]!, 480, 960).map(event => event.id)).toEqual(['e2']);
+    expect(sequenceEnd(sequence)).toBe(1080);
+    expect(sequenceEnd(setSequenceLength(sequence, 1920))).toBe(1920);
+    expect(setSequenceLength(setSequenceLength(sequence, 1920), undefined).length).toBeUndefined();
+    const slice = sliceSequence(sequence, 480, 960);
+    expect(slice.length).toBe(480);
+    expect(slice.tracks[0]!.events).toEqual([{id: 'e2', time: 0, duration: 480, value: 62}]);
+    const tempo = createMusicalTempo({bpm: 120});
+    expect(sequenceSeconds(sequence, 480, tempo)).toBeCloseTo(0.5);
+    expect(sequenceTime(sequence, 0.5, tempo)).toBeCloseTo(480);
+    expect(sequenceSeconds({unit: 'seconds'}, 3, tempo)).toBe(3);
+  });
+
+  it('reads a note value as a pitch or a pitch with a velocity', () => {
+    expect(sequenceNote(60)).toEqual({pitch: 60});
+    expect(sequenceNote({pitch: 60, velocity: 0.5})).toEqual({pitch: 60, velocity: 0.5});
+    expect(sequenceNote({pitch: 200})).toBeUndefined();
+    expect(sequenceNote('c4')).toBeUndefined();
+  });
+});
+
+describe('SequenceDocument', () => {
+  it('commits validated content, counts revisions and undoes within its limit', () => {
+    const document = new SequenceDocument(undefined, {historyLimit: 2});
+    const seen: number[] = [];
+    document.subscribe(() => seen.push(document.snapshot.revision));
+    const first = document.snapshot;
+    expect(document.commit(current => current)).toBe(0);
+    expect(document.snapshot).toBe(first);
+    document.commit(current => addTrack(current, {id: 'a', kind: 'note'}));
+    document.commit(current => addTrack(current, {id: 'b', kind: 'note'}));
+    document.commit(current => addTrack(current, {id: 'c', kind: 'note'}));
+    expect(seen).toEqual([1, 2, 3]);
+    expect(() => document.commit({...document.snapshot.sequence, unit: 'beats'} as never)).toThrow(/ticks or seconds/);
+    expect(document.snapshot.revision).toBe(3);
+    expect(document.undo()).toBe(true);
+    expect(document.undo()).toBe(true);
+    expect(document.undo()).toBe(false);
+    expect(document.snapshot.sequence.tracks.map(track => track.id)).toEqual(['a']);
+    expect(document.snapshot).toMatchObject({canUndo: false, canRedo: true, revision: 5});
+    expect(document.redo()).toBe(true);
+    document.commit(current => removeTrack(current, 'a'));
+    expect(document.snapshot.canRedo).toBe(false);
+  });
+
+  it('keeps committing when a listener throws, and refuses changes once disposed', () => {
+    const errors: unknown[] = [];
+    const document = new SequenceDocument(notes([]), {onListenerError: error => errors.push(error)});
+    let heard = 0;
+    document.subscribe(() => { throw new Error('listener'); });
+    document.subscribe(() => { heard++; });
+    document.commit(current => setSequenceLength(current, 10));
+    expect([heard, errors.length, document.snapshot.sequence.length]).toEqual([1, 1, 10]);
+    document.dispose();
+    document.dispose();
+    expect(() => document.commit(current => current)).toThrow(/disposed/);
+    expect(document.snapshot.sequence.length).toBe(10);
+  });
+});
+
+/** A transport on the test clock: position advances with clock time while playing. */
+function transport(clock: ManualMessageClock, tempo: MusicalTempo = createMusicalTempo({bpm: 120})) {
+  const listeners = new Set<() => void>();
+  let playing = false, originTime = 0, originPosition = 0, current = tempo;
+  const position = () => playing ? originPosition + clock.now() - originTime : originPosition;
+  const notify = () => { for (const listener of [...listeners]) listener(); };
+  const source: SequenceTimeSource = {
+    tempo: () => current,
+    playing: () => playing,
+    position,
+    timeAt: at => playing ? originTime + at - originPosition : undefined,
+    subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  };
+  return {
+    source, listeners,
+    play() { originPosition = position(); originTime = clock.now(); playing = true; notify(); },
+    pause() { originPosition = position(); playing = false; notify(); },
+    seek(to: number) { originPosition = to; originTime = clock.now(); notify(); },
+    setTempo(bpm: number) { current = createMusicalTempo({bpm}); notify(); },
+  };
+}
+
+function rig(sequence: Sequence, options: {loop?: boolean; offset?: number} = {}) {
+  const clock = new ManualMessageClock(0);
+  const time = transport(clock);
+  const played: SequencePlayedEvent[] = [];
+  const invalidated: number[] = [];
+  const ends: number[] = [];
+  const holder = {sequence};
+  const player = new SequencePlayer({
+    read: () => holder.sequence, time: time.source, clock, ...options,
+    sinks: {'*': {event: event => played.push(event), invalidate: at => invalidated.push(at)}},
+    onEnd: at => ends.push(at),
+  });
+  const log = () => played.splice(0).map(event => [event.event.id, Number(event.time.toFixed(4))]);
+  /** Advance as a running clock does, in 5 ms steps. */
+  const run = (to: number) => { for (let at = clock.now(); at < to - 1e-9;) { at = Math.min(to, at + 0.005); clock.advance(at); } };
+  return {clock, time, player, played, invalidated, ends, holder, log, run};
+}
+
+describe('SequencePlayer', () => {
+  // At 120 bpm one tick is 1/960 s: 480 ticks are half a second.
+  const line = notes([{time: 0, duration: 240, value: 60}, {time: 480, duration: 240, value: 62}, {time: 960, value: 64}]);
+
+  it('hands out each event at its exact clock time while the transport plays', () => {
+    const {time, player, log, played, run} = rig(line);
+    player.start();
+    run(1);
+    expect(log()).toEqual([]);
+    time.play();
+    run(1.2);
+    expect(log()).toEqual([['e1', 1]]);
+    run(1.6);
+    expect(log()).toEqual([['e2', 1.5]]);
+    run(3);
+    expect(played[0]).toMatchObject({time: 2, pass: 0});
+    expect(played[0]!.duration).toBeUndefined();
+  });
+
+  it('gives durations in clock seconds and reports the end once', () => {
+    const {time, player, played, ends, run} = rig(setSequenceLength(line, 1920));
+    player.start();
+    time.play();
+    run(5);
+    expect(played.map(event => event.duration)).toEqual([0.25, 0.25, undefined]);
+    expect(ends).toEqual([2]);
+  });
+
+  it('pauses without repeating on resume, and tells its sinks when the timeline breaks', () => {
+    const {time, player, log, invalidated, run} = rig(line);
+    player.start();
+    time.play();
+    run(0.005);
+    expect(log()).toEqual([['e1', 0]]);
+    time.pause();
+    expect(invalidated).toEqual([0.005]);
+    run(2);
+    time.play();
+    run(2.6);
+    expect(log()).toEqual([['e2', 2.495]]);
+  });
+
+  it('restarts from a seek and plays an event that began a moment before it', () => {
+    const {time, player, log, run} = rig(line);
+    player.start();
+    time.play();
+    run(0.7);
+    log();
+    time.seek(0.505);
+    run(0.71);
+    // Tick 480 was due 5 ms before the new position: it plays, stamped with when it was due.
+    expect(log()).toEqual([['e2', 0.695]]);
+    time.seek(0.6);
+    run(1.5);
+    expect(log()).toEqual([['e3', 1.11]]);
+  });
+
+  it('loops by its length and counts passes', () => {
+    const {time, player, played, run} = rig(setSequenceLength(line, 1440), {loop: true});
+    player.start();
+    time.play();
+    run(3.2);
+    expect(played.map(event => [event.event.id, event.pass, Number(event.time.toFixed(3))])).toEqual([
+      ['e1', 0, 0], ['e2', 0, 0.5], ['e3', 0, 1], ['e1', 1, 1.5], ['e2', 1, 2], ['e3', 1, 2.5], ['e1', 2, 3],
+    ]);
+  });
+
+  it('rejoins the transport instead of playing a backlog when the clock falls behind', () => {
+    const {clock, time, player, log} = rig(setSequenceLength(line, 1440), {loop: true});
+    player.start();
+    time.play();
+    clock.advance(0);
+    expect(log()).toEqual([['e1', 0]]);
+    // The page slept for three seconds: only what is due from now on plays.
+    clock.advance(3.0);
+    expect(log()).toEqual([['e1', 3]]);
+  });
+
+  it('starts at its offset, skips muted tracks and follows edits and tempo', () => {
+    const {time, player, log, holder, run} = rig(line, {offset: 1});
+    player.start();
+    time.play();
+    run(1.2);
+    expect(log()).toEqual([['e1', 1]]);
+    holder.sequence = updateTrack(line, 'lead', {muted: true});
+    player.refresh();
+    run(1.6);
+    expect(log()).toEqual([]);
+    holder.sequence = line;
+    player.refresh();
+    // Half as fast at 1.6 s: the transport is 288 ticks past the offset, so tick 480 is 0.4 s away.
+    time.setTempo(60);
+    run(2.5);
+    expect(log()).toEqual([['e2', 2]]);
+  });
+
+  it('stops, releases its subscription and survives a failing sink', () => {
+    const clock = new ManualMessageClock(0);
+    const time = transport(clock);
+    const errors: unknown[] = [];
+    const seen: string[] = [];
+    const player = new SequencePlayer({
+      read: () => line, time: time.source, clock, onError: error => errors.push(error),
+      sinks: {note: {event: event => { seen.push(event.event.id); if (event.event.id === 'e1') throw new Error('sink'); }}},
+    });
+    player.start();
+    player.start();
+    expect(time.listeners.size).toBe(1);
+    time.play();
+    for (let at = 0; at <= 0.6; at += 0.005) clock.advance(Math.max(clock.now(), at));
+    expect([seen, errors.length]).toEqual([['e1', 'e2'], 1]);
+    player.stop();
+    expect(time.listeners.size).toBe(0);
+    clock.advance(3);
+    expect(seen).toEqual(['e1', 'e2']);
+    player.dispose();
+    player.dispose();
+    expect(() => player.start()).toThrow(/disposed/);
+  });
+});
+
+describe('sequence sinks', () => {
+  it('plays and releases notes it owns, and releases the held ones when invalidated', () => {
+    const clock = new ManualMessageClock(0);
+    const port = new NoteOutputPort({id: 'notes'});
+    const heard: NoteEvent[] = [];
+    new NoteInputPort({accept: event => heard.push(event)}).connect(port);
+    const sink = createNoteSink({port, clock, sourceId: 'seq'});
+    const track = notes([]).tracks[0]!;
+    const play = (id: string, value: unknown, time: number, duration?: number) =>
+      sink.event({track, event: {id, time: 0, value: value as never}, time, pass: 0, ...(duration === undefined ? {} : {duration})});
+    play('a', {pitch: 60, velocity: 0.5}, 0.1, 0.4);
+    play('b', 64, 0.2, 5);
+    play('c', 'not a note', 0.3);
+    clock.advance(1);
+    expect(heard.map(event => [event.gate, event.pitch.midi, event.time, event.velocity])).toEqual([
+      ['on', 60, 0.1, 0.5], ['on', 64, 0.2, 0.8], ['off', 60, 0.5, 0],
+    ]);
+    sink.invalidate!(1);
+    expect(heard.at(-1)).toMatchObject({gate: 'off', pitch: {midi: 64}, time: 1});
+    expect(port.held).toEqual([]);
+    clock.advance(10);
+    expect(heard).toHaveLength(4);
+    sink.dispose();
+  });
+
+  it('turns message values into timed messages and skips what is neither text nor number', () => {
+    const sent: string[] = [];
+    const sink = createMessageSink((track, value) => sent.push(`${track.id} @${value.time}: ${formatMessage(value)}`));
+    const track = createSequence({tracks: [{id: 'fx', kind: 'message'}]}).tracks[0]!;
+    for (const value of ['cutoff 800', 0.5, {a: 1}, '  ']) sink.event({track, event: {id: 'x', time: 0, value: value as never}, time: 2, pass: 0});
+    expect(sent).toEqual(['fx @2: cutoff 800', 'fx @2: 0.5']);
+  });
+});

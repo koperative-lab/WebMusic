@@ -37,6 +37,7 @@ export const expectedPublicEntries = Object.freeze({
     "./processor",
     "./processor-worklet",
     "./objects",
+    "./sequence",
     "./package.json",
   ],
   "@webmusic/ui": [
@@ -56,7 +57,6 @@ export const expectedPublicEntries = Object.freeze({
     "./controls",
     "./panel",
     "./parameter",
-    "./patch-editor",
     "./pitch",
     "./playlist",
     "./recorder",
@@ -126,7 +126,7 @@ export const expectedPublicEntries = Object.freeze({
     "./react",
     "./package.json",
   ],
-  "@webmusic/bridge": [".", "./component", "./package.json"],
+  "@webmusic/bridge": [".", "./component", "./component/global", "./package.json"],
 });
 
 /**
@@ -213,6 +213,9 @@ export const expectedPublicEntryKinds = Object.freeze({
     "./play/global": "browser-iife",
     "./analyze/global": "browser-iife",
   }),
+  "@webmusic/bridge": Object.freeze({
+    "./component/global": "browser-iife",
+  }),
 });
 
 /** Browser-IIFE global contract per `./…/global` entry, keyed by subpath:
@@ -241,6 +244,15 @@ export const expectedBrowserGlobals = Object.freeze({
       globalName: "WebMusicAudioView",
       defineFunction: "defineAllAudioElements",
       elements: ["audio-view", "audio-meter"],
+    },
+  }),
+  // The component runtime in one file (DEC-095). It carries the five
+  // packages and registers no element until a page asks it to.
+  "@webmusic/bridge": Object.freeze({
+    "./component/global": {
+      globalName: "WebMusicComponent",
+      defineFunction: "defineComponentElement",
+      elements: [],
     },
   }),
 });
@@ -288,7 +300,7 @@ export const expectedSideEffectEntries = Object.freeze({
     "./analyze/global",
     "./analyze/worker",
   ],
-  "@webmusic/bridge": [],
+  "@webmusic/bridge": ["./component/global"],
 });
 
 /** Build entries allowed to STATICALLY import an optional peer. The rule

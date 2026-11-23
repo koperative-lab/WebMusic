@@ -7,7 +7,11 @@
       "@webmusic/kernel/element": ["platform/kernel/src/elements.ts"],
       "@webmusic/kernel/*": ["platform/kernel/src/*"],
       "@webmusic/ui": ["packages/ui/src/index.ts"],
-      "@webmusic/ui/*": ["packages/ui/src/*"]
+      "@webmusic/ui/*": ["packages/ui/src/*"],
+      "@webmusic/score": ["packages/score/src/index.ts"],
+      "@webmusic/score/*": ["packages/score/src/*"],
+      "@webmusic/audio": ["packages/audio/src/index.ts"],
+      "@webmusic/audio/*": ["packages/audio/src/*"]
     }
   }
 }

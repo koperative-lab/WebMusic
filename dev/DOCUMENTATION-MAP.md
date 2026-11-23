@@ -77,6 +77,7 @@ Current rules link to source/configuration. Package-local legacy notes, expansio
 | [dev/design/PLAYER-BINDING.md](<design/PLAYER-BINDING.md>) | Current design / technical contract; proposals explicitly marked inside |
 | [dev/design/PROCESSOR-MODULES.md](<design/PROCESSOR-MODULES.md>) | Current design / technical contract; proposals explicitly marked inside |
 | [dev/design/README.md](<design/README.md>) | Current documentation navigation and ownership |
+| [dev/design/SEQUENCES.md](<design/SEQUENCES.md>) | Current design / technical contract; proposals explicitly marked inside |
 | [dev/design/STAFF-NOTATION.md](<design/STAFF-NOTATION.md>) | Current design / technical contract; proposals explicitly marked inside |
 | [dev/design/VIEW-COMPONENTS.md](<design/VIEW-COMPONENTS.md>) | Current design / technical contract; proposals explicitly marked inside |
 | [dev/design/VISUAL-DESIGN.md](<design/VISUAL-DESIGN.md>) | Current design / technical contract; proposals explicitly marked inside |
@@ -232,7 +233,6 @@ Current rules link to source/configuration. Package-local legacy notes, expansio
 | [doc/src/content/docs/uikit/parameters-gestures/lfo.mdx](<../doc/src/content/docs/uikit/parameters-gestures/lfo.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/uikit/parameters-gestures/macro.mdx](<../doc/src/content/docs/uikit/parameters-gestures/macro.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/uikit/parameters-gestures/parameter.mdx](<../doc/src/content/docs/uikit/parameters-gestures/parameter.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/uikit/parameters-gestures/patch-editor.mdx](<../doc/src/content/docs/uikit/parameters-gestures/patch-editor.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/uikit/transport-time/minimap.mdx](<../doc/src/content/docs/uikit/transport-time/minimap.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/uikit/transport-time/playlist.mdx](<../doc/src/content/docs/uikit/transport-time/playlist.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/uikit/transport-time/timeline.mdx](<../doc/src/content/docs/uikit/transport-time/timeline.mdx>) | Public reference / orientation; page type governed by dev templates |

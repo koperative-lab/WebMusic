@@ -6,7 +6,6 @@ import {
   type ConnectionLease, type ModuleProject,
 } from '@webmusic/kernel/module';
 import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
-import {mountPatchEditor} from '@webmusic/ui/patch-editor';
 import {mountDemos} from './demo-lifecycle';
 
 const storageKey = 'webmusic-modular-project-demo-v1';
@@ -98,8 +97,13 @@ mountDemos('[data-project-demo]', (root, scope) => {
     onCleanupError: report,
   });
   scope.add(() => runtime.dispose());
-  const editor = mountPatchEditor(find<HTMLElement>('editor'), createProjectEditorBinding(runtime), {label: 'Demo project connections', onError: report});
-  scope.add(() => editor.destroy());
+  // The packages ship no graph editor (DEC-095): this page reads the editor
+  // binding's state as a list and changes one route with a command.
+  const binding = createProjectEditorBinding(runtime);
+  const routes = find<HTMLElement>('routes');
+  const route = find<HTMLInputElement>('route');
+  const melodyRoute = () => binding.snapshot().connections.find(connection =>
+    connection.from.moduleId === 'lead' && connection.to.moduleId === 'filter' && connection.mode !== 'default');
   let busy = false;
   let commandFocus: {original: HTMLElement | null; moved: boolean} | undefined;
   scope.listen(document, 'focusin', () => { if (commandFocus) commandFocus.moved = true; });
@@ -123,6 +127,14 @@ mountDemos('[data-project-demo]', (root, scope) => {
     macro.disabled = !mix;
     if (mix) { macro.value = String(mix.value); find<HTMLOutputElement>('macro-value').value = `${Math.round(mix.value * 100)}%`; }
     if (document.activeElement !== name) name.value = runtime.exportProject().modules.find(module => module.id === 'lead')?.label ?? 'lead';
+    const editor = binding.snapshot();
+    const label = (id: string) => editor.modules.find(module => module.id === id)?.label ?? id;
+    route.checked = Boolean(melodyRoute());
+    routes.replaceChildren(...editor.connections.map(connection => {
+      const item = document.createElement('li');
+      item.textContent = `${label(connection.from.moduleId)} ${connection.from.port} → ${label(connection.to.moduleId)} ${connection.to.port} · ${connection.mode}${connection.status === 'unresolved' ? ' · unresolved' : ''}`;
+      return item;
+    }));
     const cutoff = runtime.getModule('filter')?.params?.get('frequency')?.snapshot.baseValue;
     find<HTMLElement>('clock').textContent = `${state.paused ? 'Paused' : 'Playing'} · ${state.participantCount} sources on one Session${cutoff === undefined ? ' · filter unavailable' : ` · filter ${cutoff.toFixed(0)} Hz`} · vibrato follows Session position`;
   };
@@ -184,14 +196,22 @@ mountDemos('[data-project-demo]', (root, scope) => {
       id: module.id, label: module.id === 'lead' ? label || 'Score melody' : module.label,
     }))}), 'Melody label changed. Its stable identity, connections and playback remain the same.');
   });
+  scope.listen(route, 'change', () => {
+    const through = route.checked;
+    return run(async () => {
+      const current = melodyRoute();
+      if (through && !current) await binding.connect({from: {moduleId: 'lead', port: 'output'}, to: {moduleId: 'filter', port: 'input'}, mode: 'replace'});
+      else if (!through && current) binding.disconnect(current.id);
+    }, through ? 'The melody passes through the filter again: its explicit route replaces the normal one.' : 'The melody\'s explicit route is removed. Its normal route to the master bus returns.');
+  });
   scope.listen(find('save'), 'click', () => run(() => {
     localStorage.setItem(storageKey, serializeModuleProject(runtime.exportProject(), 2));
-  }, 'Saved in this browser. Move a module or change a route, then load this snapshot to restore it.'));
+  }, 'Saved in this browser. Change the route or a name, then load this snapshot to restore it.'));
   scope.listen(find('load'), 'click', () => run(async () => {
     const saved = localStorage.getItem(storageKey);
     if (!saved) throw new Error('No project has been saved in this browser yet.');
     await runtime.restore(saved, {signal: scope.signal});
-  }, 'Saved project restored, paused. Stable IDs restore connections and layout together.'));
+  }, 'Saved project restored, paused. Stable IDs restore its connections.'));
   scope.listen(find('export'), 'click', () => run(() => {
     const blob = new Blob([serializeModuleProject(runtime.exportProject(), 2)], {type: 'application/json'});
     const url = URL.createObjectURL(blob);

@@ -133,7 +133,7 @@ a *module* is the Kernel runtime unit behind an object, a *project* is the
 serialized Kernel document a component's graph is saved as, an *Element* is
 the class behind a Component's tag, and a *presenter* is a UI Kit renderer.
 Dated records, earlier decisions and public API names such as `/element`,
-`define…Element` and `@webmusic/ui/patch-editor` keep their wording.
+`define…Element` keep their wording.
 
 ## One session's time and data
 

@@ -1,0 +1,142 @@
+# Sequences: timed events on tracks
+
+Status: accepted under
+[DEC-095](../DECISIONS.md#dec-095--the-packages-are-what-a-component-runs-on-editors-are-tools-built-on-them);
+implemented in Kernel `/sequence` and as the `seq` object in `/objects`.
+[STATUS](../STATUS.md), SEQ-01, owns delivery and what remains. The
+[Kernel API](../../doc/src/content/docs/kernel/api.mdx) owns exact members.
+
+## User task and boundary
+
+Say when things happen, and have them happen on the Session's time: a clip of
+notes, a lane of messages, a list of marks. A developer builds and edits the
+data in code; an editor application draws and edits the same data with its
+own interface. A component saved with a sequence plays it wherever the
+component runs.
+
+The packages hold the data, its edits and its playback. They hold no
+timeline editor: that is an authoring tool, built on these contracts (DEC-095).
+A sequence does not replace a Score or an AudioClip. A Score keeps authored
+spelling, voices and notation; a sequence is neutral and knows no pitch
+spelling, measure or sample.
+
+## Three forms
+
+| Form | Entry | What it is |
+|---|---|---|
+| API | `@webmusic/kernel/sequence` | `Sequence` as immutable JSON and pure functions that return a new one |
+| Headless | `@webmusic/kernel/sequence` | `SequenceDocument`, the owner of committed content, and `SequencePlayer`, which follows a borrowed transport |
+| Object | `@webmusic/kernel/objects` | `seq`, the plugin `webmusic.object.seq`: a document and a player in a graph, saved in the project |
+
+There is no Element. A sequence shows nothing by itself; a component that
+needs one places the `seq` object beside the Components it drives.
+
+## Data
+
+A `Sequence` has a `unit` — `ticks` (480 per quarter note, following the
+Session's tempo) or `seconds` — an optional `length`, and ordered tracks. A
+track has an ID, a `kind` and events. An event has an ID unique in its track,
+a `time`, an optional `duration` and a JSON `value`.
+
+`kind` says how a value is read. The Kernel's sinks understand two:
+
+| Kind | Value | Played as |
+|---|---|---|
+| `note` | `{pitch, velocity?}` with a MIDI pitch and a velocity from 0 to 1, or a bare pitch | A note on a note port, released after the duration |
+| `message` | Message text, or a number | A timed message |
+
+Any other kind is the application's own: the player hands its events to the
+sink the application registers for it, or to none.
+
+`parseSequence` reads untrusted JSON, orders events and freezes the result;
+it throws a readable error and never returns a partly valid sequence. Every
+edit — `insertEvents`, `removeEvents`, `updateEvents`, `shiftEvents`,
+`quantizeEvents`, `addTrack`, `removeTrack`, `updateTrack`,
+`setSequenceLength`, `sliceSequence` — validates the same way and leaves its
+input untouched. An event without an ID is given the next free `e<n>`.
+
+## Document
+
+`SequenceDocument` is the only owner that commits a sequence and its
+revision. `commit(next)` takes a sequence or a function of the current one,
+validates the result before anything changes, and notifies subscribers after
+the new snapshot is readable. History is bounded (100 by default, 0 for none)
+and belongs to this one document; project-wide undo stays with the
+application. A document owns no clock, player or view.
+
+## Player
+
+`SequencePlayer` reads the sequence through `read()`, time from a
+`SequenceTimeSource` and wakeups from a `SequenceClock`; a Kernel
+`MusicalTimeSource` and `MessageClock` satisfy them. It makes no sound.
+
+- **Position.** The sequence begins at `offset` seconds of the transport. A
+  tick is `60 / bpm / 480` seconds at the transport's current tempo.
+- **Scheduling.** The player asks the clock for one callback, for the next
+  group of events that start together, then for the next. Each event is
+  handed out with the clock time it starts at and its duration in clock
+  seconds, so a sink schedules sound on the exact sample.
+- **Loop.** With `loop`, the sequence repeats at its end (its `length`, or the
+  end of its last event). `pass` counts repetitions. An event at or past a
+  set length belongs to no pass.
+- **Breaks.** Pause, seek, a loop jump of the transport and a tempo change
+  break the timeline: sinks are told through `invalidate(time)` and release
+  what they hold, and the player continues from the transport's position.
+  Resuming where it paused repeats nothing; after any other break an event
+  that began up to `catchUp` seconds earlier (0.02 by default) still plays.
+- **Lateness.** When the clock falls more than 0.1 s behind — a throttled
+  page — the player does not play the backlog at once; it rejoins the
+  transport.
+- **Edits.** `refresh()` schedules again from what `read()` returns now.
+  Sounding events finish.
+
+`createNoteSink` plays `note` tracks on a borrowed `NoteOutputPort` and
+releases only the notes it started. `createMessageSink` turns `message`
+tracks into timed messages. A message cord to a parameter applies each value
+when it falls due, so a `message` track steps a parameter; ramps between
+points are not part of this delivery.
+
+## The `seq` object
+
+`seq [loop]` holds its sequence in `config.sequence` and its running and loop
+state in `config.state`, so a saved component reopens and plays as it was. It
+follows the graph's Session while it is on: `start`/1, `stop`/0 and `loop 0/1`
+in its left inlet. `note track time duration pitch [velocity]`, `event track
+time message…`, `length n` and `clear` edit it by message. `note` tracks leave
+through `notes`; each `message` track's events leave the left outlet as
+`<track> message…`, so `route` separates tracks; the right outlet bangs when a
+sequence that does not loop ends.
+
+The object lends its `SequenceDocument` under the `SEQUENCE_DOCUMENT`
+capability (`sequenceDocumentOf(module)`). An editor reads, edits and
+subscribes to that document; the object plays each commit and saves it with
+the project. A saved sequence that does not read leaves the object unresolved
+with the reason and keeps its record.
+
+## Ownership
+
+| Resource | Owner | Release |
+|---|---|---|
+| Sequence data | Whoever holds the reference; it is immutable | — |
+| Committed content, revision, history | `SequenceDocument` | `dispose()` |
+| Transport subscription, pending clock event | `SequencePlayer` | `stop()`, `dispose()` |
+| Held notes, pending note-offs | The note sink | `invalidate()`, `dispose()` |
+| Time source, clock, note port | The caller, or the graph for `seq` | Their own owners |
+| `seq`'s document, player, sink and ports | The `seq` instance | Its `dispose()` |
+
+## Acceptance scenarios
+
+| ID | Scenario | Evidence |
+|---|---|---|
+| SEQ-A1 | Edits return a new frozen sequence, order events and reject malformed input without changing anything | `platform/kernel/test/sequence.test.ts` |
+| SEQ-A2 | A document commits validated content, counts revisions, undoes within its limit and survives a failing listener | Same |
+| SEQ-A3 | Events are handed out at their exact clock time, with durations in clock seconds, once | Same |
+| SEQ-A4 | Pause and resume repeat nothing; a seek restarts and plays an event that began a moment before it; sinks are invalidated at each break | Same |
+| SEQ-A5 | A loop repeats by its length and counts passes; a clock that fell behind rejoins instead of bursting | Same |
+| SEQ-A6 | `seq` plays note and message tracks on a project's Session, bangs at the end, loops, stops by message and releases a held note on pause | `platform/kernel/test/sequence-object.test.ts` |
+| SEQ-A7 | `seq` is built by messages, lends its document, saves both in the project and stays unresolved with a reason when its saved sequence does not read | Same |
+| SEQ-A8 | A component with a `seq` and an embedded processor, exported complete in one page and in one module, plays its notes on the grid in a browser with nothing installed | Dated browser check in [STATUS](../STATUS.md), SEQ-01 |
+
+These tests use a stand-in clock and transport. Audible timing on a device,
+background throttling in real browsers and a real Session's loop jump are not
+covered by them.

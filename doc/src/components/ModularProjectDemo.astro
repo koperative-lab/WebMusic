@@ -7,7 +7,7 @@ import LiveDemoCanvas from './LiveDemoCanvas.astro';
     <div class="project-demo__intro">
       <div>
         <h3>A small studio you can save</h3>
-        <p>A generated melody and an audio pulse share one timeline. Edit their connections, save the project, and bring it back.</p>
+        <p>A generated melody and an audio pulse share one timeline. Change a route, save the project, and bring it back.</p>
       </div>
       <button type="button" class="wui-btn" data-project-initialize>Open demo project</button>
     </div>
@@ -24,7 +24,11 @@ import LiveDemoCanvas from './LiveDemoCanvas.astro';
       <label class="project-demo__seek">Mix level <input type="range" min="0" max="1" step="0.01" value="0.5" data-project-macro /><output data-project-macro-value>50%</output></label>
       <p class="project-demo__readout" data-project-clock>Paused at the beginning.</p>
     </fieldset>
-    <div data-project-editor></div>
+    <fieldset class="project-demo__routes" data-project-controls disabled>
+      <legend>Routes</legend>
+      <label><input type="checkbox" data-project-route checked /> Melody through the filter</label>
+      <ul data-project-routes></ul>
+    </fieldset>
     <fieldset class="project-demo__storage" data-project-controls disabled>
       <legend>Project</legend>
       <label class="project-demo__name">Melody name <input type="text" value="Score melody" maxlength="80" data-project-name /></label>
@@ -49,7 +53,7 @@ import LiveDemoCanvas from './LiveDemoCanvas.astro';
 </script>
 
 <style>
-  .project-demo { min-width: 0; --wm-patch-editor-height: 32rem; }
+  .project-demo { min-width: 0; }
   .project-demo [data-project-initialize][hidden] { display: none; }
   .project-demo__intro { display: flex; align-items: start; gap: 1rem; flex-wrap: wrap; }
   .project-demo__intro > div { flex: 1 1 18rem; }
@@ -68,7 +72,7 @@ import LiveDemoCanvas from './LiveDemoCanvas.astro';
   .project-demo__name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; }
   .project-demo__name input { min-width: 0; max-width: 100%; font: inherit; }
   .project-demo__readout { margin: .7rem 0 0; font: .78rem/1.5 var(--wui-font-mono); overflow-wrap: anywhere; }
-  .project-demo [data-project-editor] { min-width: 0; }
+  .project-demo__routes ul { margin: .6rem 0 0; padding: 0; list-style: none; font: .78rem/1.6 var(--wui-font-mono); overflow-wrap: anywhere; }
   .project-demo button:focus-visible, .project-demo input:focus-visible, .project-demo select:focus-visible { outline: 2px solid var(--wm-focus, currentColor); outline-offset: 3px; }
   @media (max-width: 480px) { .project-demo__intro > button { width: 100%; } .project-demo fieldset { padding: .6rem; } }
 </style>

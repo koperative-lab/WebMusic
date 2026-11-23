@@ -412,8 +412,11 @@ Each package exports `.` and `/package.json`. Score/Audio capability roots are
 APIs; `/element` is the only element spelling. `/elements` and `/api` are not
 public aliases. Kernel exports `/events`, `/element`, `/worker`,
 `/audio-context`, `/player`, `/effect`, `/module`, `/session`, `/meter`,
-`/transport`, `/tick`, `/processor` and `/processor-worklet`. Domain packages have no `/session` alias.
-Bridge currently exports its capabilities from its package root. Exact entry sets
+`/transport`, `/tick`, `/processor`, `/processor-worklet`, `/objects` and
+`/sequence`. Domain packages have no `/session` alias. Bridge exports its
+capabilities from its package root, components as page elements and code from
+`/component`, and `/component/global`, that entry as one browser bundle
+(DEC-095). Exact entry sets
 are reconciled between manifests and `expectedPublicEntries`.
 
 Editing adds no entries of its own: its API, Headless and Element pieces ship
@@ -430,7 +433,10 @@ require: { types: *.d.cts, default: *.cjs }
 ```
 
 `/global` is a browser IIFE of `/auto`, with `types` + `default` only, not ESM/CJS
-conditions. Score play exposes `WebMusicScorePlay`; Audio exposes
+conditions. Bridge's `/component/global` is the IIFE of `/component`: it
+exposes `WebMusicComponent`, carries Kernel, UI Kit, Score and Audio from
+source, and registers no element until a page calls
+`defineComponentElement`. Score play exposes `WebMusicScorePlay`; Audio exposes
 `WebMusicAudioPlay`, `WebMusicAudioAnalyze` and `WebMusicAudioView`. These entries
 register elements on evaluation and declare side effects. Worker runtimes also
 declare registration effects, guarded by `dedicatedWorkerScope()` so SSR and

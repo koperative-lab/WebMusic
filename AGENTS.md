@@ -109,8 +109,8 @@ another tool's names for the layers.
   browser technology. *Module*, *project*, *Element* and *presenter* keep
   their technical meanings (see
   [Product](dev/PRODUCT.md#objects-components-and-apps)). Dated records,
-  earlier decisions and public API names (`/element`, `define…Element`,
-  `@webmusic/ui/patch-editor`) are not renamed.
+  earlier decisions and public API names (`/element`, `define…Element`)
+  are not renamed.
 - Component export from Studio is open work (STATUS LAYER-01); do not describe
   it as delivered.
 
@@ -169,6 +169,7 @@ another tool's names for the layers.
 | Analyze/View attachment to Play | [PLAYER-BINDING.md](dev/design/PLAYER-BINDING.md) | Accepted data/state/time binding direction, target companion syntax, open contract choices and acceptance scenarios; STATUS owns delivery gaps |
 | Modular players, Racks, effects and Session composition | [MODULAR-COMPOSITION.md](dev/design/MODULAR-COMPOSITION.md) | DEC-063's opt-in contract, ownership/default-routing rules, compatibility and acceptance; consult STATUS for delivery evidence and later stages |
 | Authored DSP processors and their delivery steps | [PROCESSOR-MODULES.md](dev/design/PROCESSOR-MODULES.md) | DEC-073's processor definition, preparation and worklet-kit contract, and the development sequence; STATUS DSP-01 owns delivery |
+| Timed events on tracks, and what belongs in an editor | [SEQUENCES.md](dev/design/SEQUENCES.md) | DEC-095's sequence data, document, player and `seq` object; the packages ship no editor; STATUS SEQ-01 owns delivery |
 | Analyze component boundaries | [ANALYZE-COMPONENTS.md](dev/design/ANALYZE-COMPONENTS.md) | Live analysis surfaces, retained roles and API/Headless report ownership |
 | View component families | [VIEW-COMPONENTS.md](dev/design/VIEW-COMPONENTS.md), [Audio View](dev/design/AUDIO-VIEW-COMPONENTS.md) | Type-selected representations, independent views and notation boundaries |
 | Play component boundaries | [Score Play](dev/design/PLAY-COMPONENTS.md), [Audio Play](dev/design/AUDIO-PLAY-COMPONENTS.md) | Domain-specific playback/input/control roles, shared transport and lifecycle ownership |

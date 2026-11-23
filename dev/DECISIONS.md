@@ -5179,6 +5179,97 @@ and its token's colour after, in both schemes; and with no list of engines
 the dev server served Audio, `trackPitch` with a missing `pitchfinder` fell
 back to `pitchy`, and an mp3 without its decoder named the missing peer.
 
+## DEC-095 — The packages are what a component runs on; editors are tools built on them
+
+**Date / status:** 2026-11-23; accepted by the repository owner, who decided
+after a review of what the packages still lacked that graph, timeline, mapping
+and parameter editors belong in Studio, that the public patch editor is
+retired, that sequence data is controlled through Headless and API, and that
+a component exported from Studio must run as it is. It refines DEC-074 and
+DEC-078 and retires the presenter DEC-064 added.
+
+**Problem:** the packages had begun to carry authoring tools. UI Kit shipped
+`/patch-editor`, a graph editor with its own instructions, list and layout,
+while Studio drew the same Kernel editor state with its own canvas; the two
+would have grown apart. A timeline was missing altogether, and the question
+of where a neutral timeline editor, a mapping matrix or an automatic
+parameter panel should live had no answer that kept Kernel a foundation and
+UI Kit free of Kernel. Meanwhile a component exported from Studio did not run
+by itself: the exported module needed five packages installed, the exported
+page loaded a version that is not published, assets stayed beside the page,
+and a DSP processor had to be passed in by hand.
+
+**Decision:**
+
+1. **One test places a thing.** What an exported component or app needs
+   while it runs belongs in the packages. What is used only while authoring
+   belongs in an editor application such as Studio. A developer writes logic
+   in code against the packages; a Studio user sets it out graphically, and
+   the result runs on the same packages.
+2. **Editors are not package surfaces.** UI Kit's `/patch-editor` entry,
+   `mountPatchEditor` and its reference page are removed. Kernel
+   `createProjectEditorBinding` stays: it is plain state with `connect`,
+   `disconnect` and `moveModule` commands, which a program uses as well as an
+   editor does. A timeline editor, a mapping matrix and an automatic
+   parameter panel are Studio's to build on `SequenceDocument`,
+   `ControlMappings` and `ParamSurface`; the packages add no Element for them.
+3. **Sequences are Kernel data with a Headless player.** Kernel `/sequence`
+   holds timed events on tracks as immutable JSON with pure edits, a
+   `SequenceDocument` that owns committed content and bounded history, and a
+   `SequencePlayer` that follows a borrowed transport and hands events to
+   sinks with their exact time. `/objects` gains `seq`, which holds a
+   sequence in a project, plays it on the graph's Session and lends its
+   document to whatever edits it. [Sequences](design/SEQUENCES.md) owns the
+   contract.
+4. **A component leaves complete in one file.** Bridge gains
+   `/component/global`, a browser bundle of `/component` with the five
+   packages inside, exposing `WebMusicComponent`.
+   `componentStandalonePageSource` and `componentStandaloneModuleSource` write
+   one HTML page or one JavaScript module that carries that runtime, the
+   project, its assets as `data:` URIs and its DSP processors as worklet
+   text (`embeddedProcessorPlugin`). Such a file installs nothing and waits
+   for no publication. The module and CDN page of DEC-078 remain for projects
+   that install the packages.
+
+**Alternatives considered:** registering neutral Elements in Kernel, which
+would make Kernel depend on UI Kit and stop being a foundation every package
+can require; a separate package of neutral Elements, which has no member
+left once editors are tools; keeping the public patch editor beside Studio's
+canvas, two editors of one state; a timeline private to Studio, which an
+exported component could not play; making the export depend on publication
+or on a hosted bundle, which is not a component's contract (DEC-074).
+
+**Consequences:** `@webmusic/ui` loses `/patch-editor`; the modular
+composition guide lists a project's routes and changes one with a command
+instead of mounting an editor. Kernel gains `/sequence` and the `seq`
+object; Bridge gains `/component/global`, `componentStandalonePageSource`,
+`componentStandaloneModuleSource`, `componentAssetDataUri`,
+`componentAssetMediaType`, `embeddedProcessorPlugin` and the `embedded`
+option of `mountComponent`, a build configuration of its own and bundled
+third-party notices. A project keeps its own asset URIs, which its schema
+limits to 8 192 characters; carried bytes travel beside it and are read in
+their place, by media type. The
+browser bundle is about 2.7 MB before compression; optional audio engines
+and SoundFont playback stay outside it and are imported by name only when
+their feature is used. Still open (STATUS SEQ-01): tempo and meter that
+change along a sequence, ramps between values, audio clips placed on tracks,
+graph-wide delay compensation, and the timeline editor itself.
+
+**Owner:** [Sequences](design/SEQUENCES.md) for sequence data, documents and
+playback; [Developer tools](design/DEVELOPER-TOOLS.md#components-outside-studio)
+for export; [Architecture](ARCHITECTURE.md) for entries.
+
+**Verification:** Kernel tests for sequence edits, documents, the player and
+`seq` in a project runtime; Bridge tests that run the code a complete export
+writes, embed and reload an asset, and make a processor plugin from text;
+the package checks evaluate the browser bundle and its declaration. A
+component of a `seq`, an embedded reference processor and a `keys`
+component, exported as one page and as one module, was loaded from a static
+server in a browser with nothing installed: its notes left on the grid and
+the processor's output carried a signal (2026-11-23; STATUS SEQ-01).
+Audible output on a device, opening the file from `file://` and Studio's own
+export sheet are not covered by these.
+
 ## Recording the next decision
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.
