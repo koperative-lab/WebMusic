@@ -205,7 +205,7 @@ is.
 | `mixer` | `<audio-mixer>` | `in1`–`in4` audio in, admitted as channels 1–4; `output` audio out, through `context` | none |
 | `recorder` | `<score-recorder>` | `notes` note in, to `inputModule`; `output` audio out, through `context` | none |
 | `panel` | `<score-synth-panel>`, `sections="sound,envelope,effects"` | `target` source in, to `moduleTarget` | none |
-| `wave` | `<audio-view>`; its `buffer` parameter names a shared buffer shown read-only; `type` waveform or spectrogram, computed by the host | `source` source in, lending the track as owner | `height` |
+| `wave` | `<audio-view>`; its `buffer` parameter names a shared buffer shown read-only; `type` waveform or spectrogram, computed by the host | `source` source in, to `inputModule` | `height` |
 | `take` | `<audio-recorder>`; its `buffer` parameter names the shared buffer each take is written to; lent the graph's context | `player` source in, to `player` | none |
 | `playlist` | `<audio-playlist>`; asset roles `entry1`, `entry2`, … as its entries | `player` source in, to `player`; `output` audio out, through `context` | none |
 | `eq` | `<score-synth-panel mode="insert">`; `effects`, a comma-separated list of Score effect types, before its EQ | `input` and `output` audio, through `insert` | none |
@@ -229,10 +229,10 @@ graph. A playlist plays into its own box, on the graph's AudioContext. A
 parameter that names a shared buffer says how the Element uses it: `true`
 edits it, `'clip'` shows it read-only, `'take'` writes each recorded take to
 it. A manifest's `scope` lends the context to an Element with no audio output.
-An Audio view's source input is bound through `owner`: its box lends a scope
-whose `AUDIO_PLAYER_OWNER` is the upstream track, so the view follows it by
-containment; `spectrogram` has the host compute the view's spectrogram from
-the clip it shows. Audio ports bound through `insert` put the Element's
+An Audio view's source input is bound through `inputModule`, as a Score
+view's is (DEC-094): the view follows the Element that owns the module its
+cord carries; `spectrogram` has the host compute the view's spectrogram from
+the clip it shows (`resolvedClip`). Audio ports bound through `insert` put the Element's
 `input` and `output` between the box's ends, with the graph's `context`.
 The effect and rack-part declarations
 are placed too (DEC-089): an effect is one insert on the player its cord comes

@@ -4,6 +4,7 @@ import {getModulePort, type ModuleHandle, type ModulePortMap} from './module/reg
 import {observeElementTarget, type ElementTargetState} from './element-target';
 import type {CapabilityKey} from './module/capability';
 import type {SourcePort} from './module/source-port';
+import {sourceOrigin} from './module/source-relay';
 
 const requestEvent = 'webmusic-context-request';
 const contextEvent = 'webmusic:contextchange';
@@ -107,7 +108,28 @@ export function requestModuleContext(host: Element): ModuleContext | undefined {
 export function getModuleContextState(host: Element): ModuleContextState { return resolveContext(host).state; }
 export function hasModuleContextBoundary(host: Element): boolean { return resolveContext(host).state !== 'missing'; }
 export function notifyModuleContext(host: Element): void { dispatch(host, contextEvent); }
-export function notifyModuleChange(host: Element): void { dispatch(host, moduleEvent); }
+export function notifyModuleChange(host: Element): void {
+  rememberOwner(host);
+  dispatch(host, moduleEvent);
+}
+
+/** Which Element exposes each module it announced (DEC-094): a companion given a module finds the Element that owns it. */
+const owners = new WeakMap<ModuleHandle, Element>();
+function rememberOwner(host: Element): void {
+  const module = (host as {module?: unknown}).module;
+  if (module && typeof module === 'object') owners.set(module as ModuleHandle, host);
+}
+
+/**
+ * The Element that exposes `module` (DEC-094), through any source relays it
+ * stands behind: the one that announced it with `notifyModuleChange`, as long
+ * as that Element still exposes it. Undefined for a module no Element owns.
+ */
+export function moduleOwner(module: ModuleHandle | undefined): Element | undefined {
+  const origin = sourceOrigin(module);
+  const owner = origin ? owners.get(origin) : undefined;
+  return owner && (owner as {module?: unknown}).module === origin ? owner : undefined;
+}
 
 /**
  * Follow the `module` an Element exposes (DEC-094): `callback` runs with the
@@ -119,6 +141,7 @@ export function notifyModuleChange(host: Element): void { dispatch(host, moduleE
  * function.
  */
 export function observeElementModule(element: Element, callback: (module: ModuleHandle | undefined) => void): () => void {
+  rememberOwner(element);
   let current = (element as {module?: ModuleHandle}).module;
   let active = true;
   const check = (): void => {
@@ -126,6 +149,7 @@ export function observeElementModule(element: Element, callback: (module: Module
     const next = (element as {module?: ModuleHandle}).module;
     if (next === current) return;
     current = next;
+    rememberOwner(element);
     callback(next);
   };
   const listening = typeof element.addEventListener === 'function';

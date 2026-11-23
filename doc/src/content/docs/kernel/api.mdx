@@ -85,7 +85,9 @@ exposes (DEC-094): `callback(module)` runs with the module now, then once for
 each new identity. An Element whose `module` becomes another one dispatches
 `webmusic:modulechange` (`notifyModuleChange`); one that makes its module from
 a new scope may announce only `webmusic:contextchange`. The observer hears
-both, from the Element and what it holds, and returns its release function.
+both, from the Element and what it holds, and returns its release function. `moduleOwner(module)` is the Element that announced `module` with
+`notifyModuleChange` and still exposes it, found through any source relays,
+so a companion given a module can follow the Element that owns it.
 
 ## worker — @webmusic/kernel/worker
 

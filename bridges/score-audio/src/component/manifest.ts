@@ -47,13 +47,6 @@ export type ComponentPortBinding =
    * by itself outside the graph.
    */
   | (ComponentPort & {readonly family: 'source'; readonly direction: 'input'; readonly bind: 'player'})
-  /**
-   * A source in, for an Audio view: the host lends the view, on its box, a
-   * module context whose `AUDIO_PLAYER_OWNER` is the Element of the box its
-   * cord comes from, so the view follows that player by containment (DEC-068):
-   * its playhead, and its clip when the view has no data of its own.
-   */
-  | (ComponentPort & {readonly family: 'source'; readonly direction: 'input'; readonly bind: 'owner'})
   /** Audio in or out of an insert: the host connects the box's input to the Element's `input` and its `output` to the box's output, and gives it the graph's `context`. */
   | (ComponentPort & {readonly family: 'audio'; readonly bind: 'insert'})
   /** Notes in: the host hands the Element's `inputModule` a module whose `notes` output repeats the cords' notes. */
@@ -308,7 +301,8 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
   // need data a buffer does not carry, so the type stays `waveform`.
   // A read-only drawing: of a named buffer, or of the track cabled to it, following its playhead.
   {name: 'wave', summary: 'Waveform or spectrogram of a named buffer, or of the track cabled to it', tag: 'audio-view', plugin: pluginOf('audio-view'),
-    ports: [{id: 'source', family: 'source', direction: 'input', bind: 'owner'}],
+    // Its source is its player (DEC-094): the module the cord carries, whose owner the view follows.
+    ports: [sourceIn],
     parameters: [
       {name: 'buffer', label: 'name', kind: 'word', fallback: '', buffer: 'clip'},
       {name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram'], attribute: 'type'},

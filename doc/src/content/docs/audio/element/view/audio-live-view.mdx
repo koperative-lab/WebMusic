@@ -98,6 +98,7 @@ structural canvas frame, so both halves are independently reusable without the E
 | `height` | attribute | `4rem` | Strip height — a bare number is `px`, or any CSS length. |
 | `wave-color` | attribute | `currentColor` | Column fill for `type="waveform"`. |
 | `color-map` | attribute | `viridis` | Palette for `type="spectrogram"` (`viridis` · `magma` · `grayscale` · `gray`; an unknown name falls back to `viridis`). |
+| `.inputModule` | property | — | The module whose player the view taps (DEC-094): `null` follows nothing, a module follows the Element that owns it — through any relays, found when it announces the module — and `undefined` falls back to `input`, then containment. |
 | `.analyser` | property | — | Borrow an `AnalyserNode` directly; overrides `input`. Never disposed here. |
 | `.live` | property (getter) | — | Whether an analyser is currently resolved. |
 | `webaudio:error` | event | — | `detail = { error }` if presenter sizing/animation or the draw adapter fails. `{ bubbles, composed }`. |

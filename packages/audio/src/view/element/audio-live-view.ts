@@ -1,3 +1,4 @@
+import type {ModuleHandle} from '@webmusic/kernel/module';
 import {observeCompanionTarget} from '../../play/element/internal/companion-target';
 // ============================================================================
 // <audio-live-view> — a scrolling projection of a live AnalyserNode. The
@@ -87,7 +88,7 @@ export class AudioLiveViewElement extends HTMLElementBase {
   private detachSource?: () => void;
 
   connectedCallback(): void {
-    upgradeProperties(this, ['analyser']);
+    upgradeProperties(this, ['inputModule', 'analyser']);
     this.controller.setType(this.type);
     this.controller.setWindowSeconds(this.windowSeconds);
     // Resolve first so the stage mounts once, already knowing whether it animates.
@@ -143,6 +144,21 @@ export class AudioLiveViewElement extends HTMLElementBase {
     return Math.max(0.5, numAttr(this, 'window-seconds', 5));
   }
 
+  /**
+   * The module whose player this view taps (DEC-094), as a Score view's
+   * `.inputModule` names its source: `null` follows nothing, a module follows
+   * the Element that owns it (through any relays), and `undefined` falls back
+   * to the `input` selector, then the enclosing player. A host that cables
+   * views hands them the module a cord carries.
+   */
+  set inputModule(module: ModuleHandle | null | undefined) {
+    if (module === this.assignedModule) return;
+    this.assignedModule = module;
+    if (this.isConnected) this.resolveSource();
+  }
+  get inputModule(): ModuleHandle | null | undefined { return this.assignedModule; }
+  private assignedModule?: ModuleHandle | null;
+
   /** Borrow an analyser directly (overrides `input`). Never disposed here. */
   set analyser(analyser: AnalyserNode | undefined) {
     this.explicitAnalyser = analyser;
@@ -167,7 +183,7 @@ export class AudioLiveViewElement extends HTMLElementBase {
     this.detachSource = undefined;
     this.sourceTarget = undefined;
     this.sourceError = undefined;
-    // `input` names the player; without it, the enclosing player scope is followed.
+    // `.inputModule`, then `input`, names the player; without either, the enclosing player scope is followed.
     this.stopSourceObservation = observeCompanionTarget(this, (element, state) => {
       this.detachSource?.();
       this.detachSource = undefined;
@@ -183,7 +199,7 @@ export class AudioLiveViewElement extends HTMLElementBase {
         this.detachSource = () => { for (const name of events) target.removeEventListener(name, refresh); };
       }
       this.refreshSource();
-    });
+    }, this.assignedModule);
   }
 
   private refreshSource(): void {

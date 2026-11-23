@@ -116,6 +116,30 @@ describe('<audio-view> empty states', () => {
   });
 });
 
+describe('<audio-view> inputModule (DEC-094)', () => {
+  it('follows the Element that owns an assigned module, found when it announces it, and nothing for null', async () => {
+    const {notifyModuleChange} = await import('@webmusic/kernel/element');
+    const {SourceRelay} = await import('@webmusic/kernel/module');
+    const module = {id: 'track'};
+    const owner = Object.assign(document.createElement('div'), {module: undefined as unknown, clip: toneClip(3)});
+    document.body.append(owner);
+    // Behind a relay, as a cord across a component's edge carries it.
+    const relay = new SourceRelay('edge');
+    relay.follow(module);
+    const view = mount();
+    view.inputModule = relay;
+    expect(view.resolvedClip).toBeUndefined();
+    // The owner announces its module later: the view finds it then.
+    owner.module = module;
+    notifyModuleChange(owner);
+    expect(view.resolvedClip).toBe(owner.clip);
+    // Explicitly nothing.
+    view.inputModule = null;
+    expect(view.resolvedClip).toBeUndefined();
+    owner.remove();
+  });
+});
+
 describe('<audio-view> resolvedClip (DEC-094)', () => {
   it('reports the clip it draws, where .clip reports only the one given to it', () => {
     const view = mount();

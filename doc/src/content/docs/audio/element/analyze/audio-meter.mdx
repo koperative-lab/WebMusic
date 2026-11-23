@@ -221,7 +221,7 @@ sample-accurate edge.
 | `smoothing-time-constant` | attribute | Owned tap analyser smoothing in `0..1`; default `0.8`. Does not retune a borrowed analyser. |
 | `level-scale` | attribute | Non-negative display gain for `readLevel()` on the underlying controller, the waveform columns and the stereometer points; default `1.8`. The oscilloscope stays 1:1. |
 | `peak-decay` | attribute | Non-negative per-frame decrement of the VU hold tick and the loudness peak hold, in normalized scale units; default `0.012`. |
-| `.inputModule` | property | `ModuleHandle` preferred over `input`; `null` unbinds and `undefined` restores selector or containment discovery. |
+| `.inputModule` | property | `ModuleHandle` preferred over `input`; `null` unbinds and `undefined` restores selector or containment discovery. The module's owner, found through any relays, gives the meter its source readiness (DEC-094). |
 | `.player` | property | Borrow an `AudioMeterPlayer`; takes precedence over module input. Clearing it returns to module input. |
 | `.analyser` | property | Borrow an existing `AnalyserNode`; the getter exposes the current analyser, if any. The meter adds at most one output edge to it for the stereo branch and removes only that edge. |
 | `.context` | property | Caller-supplied `BaseAudioContext` used to build an owned transparent tap. |

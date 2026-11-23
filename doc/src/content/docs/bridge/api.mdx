@@ -240,9 +240,9 @@ player and wait. The playlist's entries are its box's asset roles `entry1`,
 `entry2`, …, loaded as clips and named by their files, and its queue plays
 into its own `output`. A buffer name is used as the component's manifest says:
 `clip` edits the buffer, `wave` shows it read-only, and `take` writes each
-finished take to it. A `wave` cabled from a `track` follows it as a view
-nested in that player would: its playhead, and its audio when it names no
-buffer. As a spectrogram it shows data the host computes from that audio, at
+finished take to it. A `wave` cabled from a `track` is handed that track's
+module through `.inputModule` and follows it as a view nested in that player
+would: its playhead, and its audio when it names no buffer. As a spectrogram it shows data the host computes from that audio, at
 most 2048 columns. `eq` takes the audio cabled into it through the panel's EQ
 and out of its `output`, in the graph's AudioContext.
 

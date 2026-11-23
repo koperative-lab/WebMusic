@@ -28,6 +28,7 @@ export {
   observeCompanionInput,
   notifyModuleChange,
   observeElementModule,
+  moduleOwner,
   type ModuleContextState,
   type ModuleInputState,
   type ObserveModuleInputOptions,

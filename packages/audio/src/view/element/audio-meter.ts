@@ -593,7 +593,8 @@ export class AudioMeterElement extends WebMusicElement {
     const revision = this.unbindPlayer();
     if (revision !== this.bindingRevision || !this.isConnected || this.contextRef || this.analyserRef) return;
     if (this.usesModuleInput()) {
-      if (this.assignedModule === undefined) {
+      // The owner of the assigned module, or the one found by `input` or containment, gives the meter its readiness (DEC-094).
+      if (this.assignedModule !== null) {
         let detach: (() => void) | undefined;
         const stop = observeCompanionTarget(this, (element) => {
           detach?.(); detach = undefined;
@@ -605,7 +606,7 @@ export class AudioMeterElement extends WebMusicElement {
           const names = ['webaudio:sourcechange', 'webaudio:loaded', 'webaudio:playerchange', 'webaudio:loadstatechange'];
           for (const name of names) element.addEventListener(name, refresh);
           detach = () => { for (const name of names) element.removeEventListener(name, refresh); };
-        });
+        }, this.assignedModule);
         this.playerUnbind.push(() => { stop(); detach?.(); detach = undefined; this.ownerTarget = undefined; });
       }
       this.playerUnbind.push(bindModuleAudioInput(this, this.assignedModule, ({analyser, error}) => {

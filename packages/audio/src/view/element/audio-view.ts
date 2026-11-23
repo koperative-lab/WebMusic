@@ -54,6 +54,7 @@ import {
   type AudioPlaybackSourceSnapshot,
 } from '../../core';
 import {observeElementSource} from '@webmusic/kernel/element';
+import type {ModuleHandle} from '@webmusic/kernel/module';
 import {createAudioViewEditing, audioDocumentPlaybackCompatible, type AudioViewEditing} from '../headless/audio-editing';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 import {renderWaveformVisualizer} from '../render/waveform';
@@ -137,6 +138,7 @@ const DEFAULT_PIXELS_PER_SECOND = 100;
 /** Public properties that may have been assigned before the upgrade. */
 const PROPS = [
   'loading',
+  'inputModule',
   'clip',
   'peaks',
   'spectrogram',
@@ -456,6 +458,21 @@ export class AudioViewElement extends WebMusicElement {
       else this.refresh();
     }
   }
+  /**
+   * The module whose player this view follows (DEC-094), as a Score view's
+   * `.inputModule` names its source: `null` follows nothing, a module follows
+   * the Element that owns it (through any relays), and `undefined` falls back
+   * to the `input` selector, then the enclosing player. A host that cables
+   * views hands them the module a cord carries.
+   */
+  set inputModule(module: ModuleHandle | null | undefined) {
+    if (module === this.assignedModule) return;
+    this.assignedModule = module;
+    if (this.isConnected) { this.bindPlayer(); this.refresh(); };
+  }
+  get inputModule(): ModuleHandle | null | undefined { return this.assignedModule; }
+  private assignedModule?: ModuleHandle | null;
+
   get clip(): AudioClip | undefined {
     return this.explicitClip;
   }
@@ -1155,7 +1172,7 @@ export class AudioViewElement extends WebMusicElement {
     const current = (): boolean => this.isConnected &&
       generation === this.playerTargetGeneration && this.getAttribute('input') === selector;
     let initial = true;
-    // `input` aliases `player`; with neither, the enclosing player scope is followed.
+    // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is followed.
     const cleanup = observeCompanionTarget(this, (target, state) => {
       if (!current()) return;
       const changed = target !== this.boundPlayer;
@@ -1166,7 +1183,7 @@ export class AudioViewElement extends WebMusicElement {
       this.updateDocumentPlayback();
       if (state === 'invalid') this.onViewError(this.playerSelectionError!);
       if (!initial && (changed || previousError !== this.playerSelectionError?.message) && !this.hasEditorIntent()) this.refresh();
-    });
+    }, this.assignedModule);
     initial = false;
     if (generation === this.playerTargetGeneration) this.playerTargetCleanup = cleanup; else cleanup();
   }

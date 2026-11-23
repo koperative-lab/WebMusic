@@ -12,10 +12,10 @@
 import {clipOfBuffer, type SharedBuffers} from '@webmusic/audio/play/headless';
 import {defineAudioClipViewElement} from '@webmusic/audio/view/element';
 import {createAudioClipEditor, renderAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
-import {AUDIO_PLAYER_OWNER, type AudioClip} from '@webmusic/audio';
+import type {AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
 import {notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
-import type {AudioOutputPort, ConnectionLease, ModuleContext, ModuleHandle, NoteEvent, NoteOutputPort, ProjectJsonObject} from '@webmusic/kernel/module';
+import type {AudioOutputPort, ConnectionLease, ModuleHandle, NoteEvent, NoteOutputPort, ProjectJsonObject} from '@webmusic/kernel/module';
 import {OFFICIAL_COMPONENTS, parameterValue, type ComponentFit, type ComponentManifest} from './manifest';
 import {componentSettings, type ComponentSettings} from './settings';
 import type {SurfaceSlot} from './surfaces';
@@ -135,24 +135,12 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
   const view = element as Bound;
   const releases: (() => void)[] = [];
   const report = (error: unknown) => { if (options.onError) options.onError(error); else queueMicrotask(() => { throw error; }); };
-  const follows = manifest.ports.some(port => port.bind === 'owner');
-  if (manifest.scope || follows || manifest.ports.some(port => port.bind === 'context')) {
+  if (manifest.scope || manifest.ports.some(port => port.bind === 'context')) {
     const box = placed.parentElement;
     if (!box) throw new Error(`The ${manifest.name} component must be inside its box before it is bound.`);
-    // A view cabled from a track finds that track as its player by containment: the lent scope lends it as the owner.
-    let lent: {base: ModuleContext; owner: object; scope: ModuleContext} | undefined;
-    const read = (): ModuleContext | undefined => {
-      const base = slot.context.current, owner = follows ? slot.sourceOwner.current : undefined;
-      if (!base || !owner) return base;
-      if (lent?.base !== base || lent.owner !== owner) {
-        lent = {base, owner, scope: base.derive({id: base.id, capabilities: base.capabilities.with(AUDIO_PLAYER_OWNER, owner as never)})};
-      }
-      return lent.scope;
-    };
     // The Element finds its context through the box, as a player nested in another finds its.
-    releases.push(provideModuleContext(box, read));
+    releases.push(provideModuleContext(box, () => slot.context.current));
     releases.push(slot.context.subscribe(() => notifyModuleContext(box)));
-    if (follows) releases.push(slot.sourceOwner.subscribe(() => notifyModuleContext(box)));
   }
   if (manifest.ports.some(port => port.bind === 'insert')) releases.push(bindInsert(view, slot, report));
   // Refreshed by the buffer binding below when it changes the view's clip.
@@ -246,7 +234,7 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
     releases.push(() => { observer?.disconnect(); if (view.editor !== undefined) { try { view.editor = undefined; } catch (error) { report(error); } } });
   }
   for (const port of manifest.ports) {
-    if (port.bind === 'context' || port.bind === 'admit' || port.bind === 'owner' || port.bind === 'insert' || (port.family === 'source' && port.direction === 'output')) continue;
+    if (port.bind === 'context' || port.bind === 'admit' || port.bind === 'insert' || (port.family === 'source' && port.direction === 'output')) continue;
     if (port.bind === 'player') {
       const apply = () => { view.player = slot.sourceOwner.current ?? UNLINKED; };
       apply();
@@ -364,11 +352,11 @@ const SPECTROGRAM_FFT = 1024;
 
 /**
  * While the view's `type` is `spectrogram`, give it the spectrogram of the clip
- * it shows: its own `.clip`, or else its player's — the track its box follows.
- * Recomputed when that clip changes; released with the binding.
+ * it shows (`resolvedClip`, DEC-094): its own, or its player's — the track its
+ * cord comes from. Recomputed when that clip changes; released with the binding.
  */
 function bindSpectrogram(view: Bound, slot: SurfaceSlot, report: (error: unknown) => void): {refresh(): void; release(): void} {
-  const element = view as unknown as HTMLElement & {clip?: AudioClip; spectrogram?: unknown};
+  const element = view as unknown as HTMLElement & {clip?: AudioClip; resolvedClip?: AudioClip; spectrogram?: unknown};
   let drawn: AudioClip | undefined;
   let watched: EventTarget | undefined;
   // A player announces a new clip with either event.
@@ -380,7 +368,7 @@ function bindSpectrogram(view: Bound, slot: SurfaceSlot, report: (error: unknown
       watched = owner;
       for (const name of sourceEvents) watched?.addEventListener(name, update);
     }
-    const clip = element.getAttribute('type') === 'spectrogram' ? element.clip ?? owner?.clip : undefined;
+    const clip = element.getAttribute('type') === 'spectrogram' ? element.resolvedClip ?? element.clip ?? owner?.clip : undefined;
     if (clip === drawn) return;
     drawn = clip;
     try {

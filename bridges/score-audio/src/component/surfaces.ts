@@ -493,7 +493,7 @@ export class ComponentSurfaces {
         const release = slot.noteSource.provide(Object.freeze({id: `${record.id}:notes`, ports: () => [relay]}));
         releases.push(() => { release(); input.dispose(); relay.dispose(); });
         ports.push({id: port.id, kind: 'note', direction: 'input'});
-      } else if (port.bind === 'inputModule' || port.bind === 'moduleTarget' || port.bind === 'player' || port.bind === 'owner') {
+      } else if (port.bind === 'inputModule' || port.bind === 'moduleTarget' || port.bind === 'player') {
         ports.push({id: port.id, kind: 'source', direction: 'input'});
       } else if (port.bind === 'insert') {
         // Both ends are made once, by the first insert port; the Element's chain goes between them.
@@ -535,8 +535,8 @@ export class ComponentSurfaces {
       const ends = insertEnds;
       releases.push(() => { ends.input.disconnect(); ends.output.disconnect(); }, slot.insert.provide(Object.freeze(ends)));
     }
-    // No output needs the context, but the Element works in the graph's AudioContext, or follows a player through it.
-    if ((manifest.scope || manifest.ports.some(port => port.bind === 'owner')) && !manifest.ports.some(port => port.bind === 'context')) releases.push(slot.context.provide(context.derive({id: `${record.id}:component`, admit: null, target: null})));
+    // No output needs the context, but the Element works in the graph's AudioContext.
+    if (manifest.scope && !manifest.ports.some(port => port.bind === 'context')) releases.push(slot.context.provide(context.derive({id: `${record.id}:component`, admit: null, target: null})));
     if (channels.length) releases.push(slot.channels.provide(Object.freeze(channels)));
     if (asset !== undefined) releases.push(slot.asset.provide(asset));
     // A player's score is what a view cabled to it may edit.

@@ -4906,6 +4906,17 @@ width given to it was ignored.
    zero-specificity `:where(tag:not([hidden])) { display: block; }` rule the
    views already have, once per document or shadow root, so a page's rule
    still wins.
+5. **One object binding for a companion's player.** `<audio-view>`,
+   `<audio-clip-view>` and `<audio-live-view>` take `.inputModule`, as the
+   Score views and `<audio-meter>` do: `null` follows nothing, a module
+   follows the Element that owns it, and `undefined` falls back to `input`,
+   then containment. Kernel remembers which Element announced which module,
+   and `moduleOwner(module)` finds it through any source relays, so an owner
+   that connects later is found when it announces its module. The meter
+   uses the owner of its assigned module for its readiness. The Bridge's
+   `wave` is bound this way; DEC-089 rule 11's borrowed `AUDIO_PLAYER_OWNER`
+   scope is retired. The analyzers keep tapping an assigned module as they
+   do, with one subscription to it.
 
 **Alternatives considered:** each host listening for both events and
 comparing modules itself, which is what every host was doing; polling an
@@ -4913,7 +4924,8 @@ insert, which costs a frame loop per placed panel; an inline `display` on the
 player, which a page's stylesheet could not override.
 
 **Consequences:** the Bridge follows Elements through `observeElementModule`
-and wires inserts on `webscore:chainchange`. A page with a player gains one
+and wires inserts on `webscore:chainchange`; a component's manifest no longer
+has an `owner` port binding. A page with a player gains one
 `<style data-webmusic-host>` in its head or shadow root.
 
 **Owner:** [Architecture](ARCHITECTURE.md) for the Element contract;
@@ -4924,7 +4936,10 @@ and wires inserts on `webscore:chainchange`. A page with a player gains one
 module now and each new identity from either event, and nothing after
 release; Score tests that the panel announces its chain and its module and
 that a player is a block by one rule per document; an Audio test of
-`resolvedClip`; the Bridge suite, whose `eq` is wired without polling.
+`resolvedClip` and of a view following the owner of an assigned module
+behind a relay, found when it announces it, and nothing for `null`; the
+Bridge suite, whose `eq` is wired without polling and whose `wave` follows its
+track through `.inputModule`.
 
 ## Recording the next decision
 

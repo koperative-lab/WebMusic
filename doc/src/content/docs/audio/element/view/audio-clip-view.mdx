@@ -252,6 +252,7 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 | `grid` / `.grid` | boolean attribute / property | false | Draw the document's beat grid and enable beat snap, `quantize` and beat jump. |
 | `quantize` / `.quantize` | boolean attribute / property | false | With `grid`, ruler seeks land on the nearest beat and a playing player keeps its beat phase. |
 | `grid-edit` / `.gridEdit` | boolean attribute / property | false | Grid Edit mode; needs `editable` and the `grid` feature, otherwise reads false. |
+| `.inputModule` | writable property | none | The module whose player the view follows for its playhead (DEC-094): `null` follows nothing, a module follows the Element that owns it — through any relays, found when it announces the module — and `undefined` falls back to `input`, then containment. |
 | `.clip` | writable property | none | Draw a decoded `AudioClip` read-only. Throws while `.editor` is assigned. |
 | `.editor` | writable property | none | Borrow any `AudioClipEditorPort`, such as an `AudioClipEditor`; never disposed. `undefined` detaches it. |
 | `.interactionSession` | writable property | view-owned session | Borrow a same-document `AudioInteractionSession` to share the range and drafts. |

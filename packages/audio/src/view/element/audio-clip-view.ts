@@ -1,3 +1,4 @@
+import type {ModuleHandle} from '@webmusic/kernel/module';
 import {observeCompanionTarget} from '../../play/element/internal/companion-target';
 import {observeElementSource} from '@webmusic/kernel/element';
 import {mountStatus, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
@@ -79,7 +80,7 @@ export class AudioClipViewElement extends HTMLElementBase {
   private ownedSizes = new Map<string, string>();
 
   connectedCallback(): void {
-    upgradeProperties(this, ['clip', 'editor', 'interactionSession', 'editable', 'tools', 'tool', 'snap', 'showEnvelopes',
+    upgradeProperties(this, ['inputModule', 'clip', 'editor', 'interactionSession', 'editable', 'tools', 'tool', 'snap', 'showEnvelopes',
       'pixelsPerSecond', 'amplitude', 'fadeCurve', 'follow', 'grid', 'quantize', 'gridEdit']);
     this.applyHostSize();
     this.bindEditor();
@@ -112,6 +113,21 @@ export class AudioClipViewElement extends HTMLElementBase {
   }
 
   /** Assign a decoded clip to draw read-only (overrides `src`). */
+  /**
+   * The module whose player this view follows (DEC-094), as a Score view's
+   * `.inputModule` names its source: `null` follows nothing, a module follows
+   * the Element that owns it (through any relays), and `undefined` falls back
+   * to the `input` selector, then the enclosing player. A host that cables
+   * views hands them the module a cord carries.
+   */
+  set inputModule(module: ModuleHandle | null | undefined) {
+    if (module === this.assignedModule) return;
+    this.assignedModule = module;
+    if (this.isConnected) this.bindPlayer();
+  }
+  get inputModule(): ModuleHandle | null | undefined { return this.assignedModule; }
+  private assignedModule?: ModuleHandle | null;
+
   set clip(clip: AudioClip | undefined) {
     if (clip !== undefined && this.hasEditorIntent()) throw new Error('source-conflict: An editor cannot be combined with an independent clip');
     this.explicitClip = clip;
@@ -311,11 +327,11 @@ export class AudioClipViewElement extends HTMLElementBase {
   private bindPlayer(): void {
     const generation = ++this.playerGeneration;
     this.unbindPlayer();
-    // `input` aliases `player`; with neither, the enclosing player scope is followed.
+    // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is followed.
     const cleanup = observeCompanionTarget(this, (target, state) => {
       if (generation !== this.playerGeneration || !this.isConnected) return;
       this.connectPlayer(state === 'ready' ? target : undefined);
-    });
+    }, this.assignedModule);
     if (generation === this.playerGeneration) {
       const previous = this.playerCleanup;
       this.playerCleanup = () => { previous?.(); cleanup(); };
