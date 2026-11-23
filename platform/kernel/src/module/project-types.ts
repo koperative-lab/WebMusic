@@ -239,6 +239,20 @@ export interface ProjectRuntimeOptions {
   readonly resolveAsset?: (asset: ProjectAssetReference, signal: AbortSignal) => unknown | Promise<unknown>;
   readonly connect?: ProjectConnector;
   readonly onCleanupError?: (error: unknown) => void;
+  /**
+   * Preload the active graph's Session as members join it (DEC-069,
+   * DEC-094): the runtime owns that Session, so its players' sound,
+   * parameters and inserts are real before the first play. `true`, or the
+   * options of {@link keepProjectSessionPreloaded}.
+   */
+  readonly preload?: boolean | ProjectPreloadOptions;
+}
+/** How a runtime preloads its Session. */
+export interface ProjectPreloadOptions {
+  /** A failure that is a moment, not an error (a member not ready yet): the preload is asked again shortly, at most twenty times. */
+  readonly transient?: (error: unknown) => boolean;
+  /** Where a preload that failed is reported; by default the runtime's `onCleanupError`, else nowhere. */
+  readonly onError?: (error: unknown) => void;
 }
 export interface ProjectPluginLookup { get(id: string, version: string): ProjectPluginFactory | undefined }
 export interface ProjectDiagnostic {

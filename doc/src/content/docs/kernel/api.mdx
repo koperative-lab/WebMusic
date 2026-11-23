@@ -678,7 +678,13 @@ must not publish sound externally while being staged.
 `new ModuleProjectRuntime(options)` requires borrowed `audio` and `plugins`.
 Optional `destination()` chooses its output node, `resolveAsset(asset, signal)`
 supplies assets, `connect(request)` adapts explicitly supported domain signals,
-and `onCleanupError(error)` reports retirement failures. A `source` cord goes
+and `onCleanupError(error)` reports retirement failures. `preload` (`true`, or
+`{transient?, onError?}`) has the runtime preload the active graph's Session as
+members join and after a rebuild, as a Session's owner does (DEC-069,
+DEC-094); `keepProjectSessionPreloaded(runtime, options?)` does the same for a
+runtime made without it and returns its release function. A failure
+`transient(error)` names is asked again 100 ms later, twenty times at most,
+before `onError` hears it. A `source` cord goes
 first to the target's `connectSource`, then to `connect` with the carried
 module as `from.module`. A connector returns an
 owned `ConnectionLease` or undefined for an unresolved route. The runtime

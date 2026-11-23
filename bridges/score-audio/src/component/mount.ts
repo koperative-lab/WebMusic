@@ -11,7 +11,7 @@
 // members join (DEC-069).
 
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
-import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject,
+import {ModuleAudioEnvironment, ModuleProjectRuntime, keepProjectSessionPreloaded, ProjectPluginRegistry, parseModuleProject,
   type ModuleProject, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {COMPONENT_PLUGIN, POLY_PLUGIN, objectInterfaceOf, OBJECT_PLUGIN_PREFIX} from '@webmusic/kernel/objects';
 import {mountTransport, type TransportHandle} from '@webmusic/ui/transport';
@@ -155,47 +155,21 @@ export function componentContents(input: unknown, shell?: string): readonly Comp
 }
 
 /**
+ * A member whose score is a document still being applied (DEC-086) cannot
+ * prepare yet: a moment, not a failure.
+ */
+const notYetApplied = (error: unknown): boolean => (error as {name?: unknown; code?: unknown} | null)?.name === 'ScoreDocumentApplicationError'
+  && (error as {code?: unknown}).code === 'not-ready';
+
+/**
  * Preload a runtime's Session as members join it (DEC-069): the host owns that
  * Session, so a placed player's sound, parameters and inserts are real before
- * the first play, as they are for a player that owns its Session on a page.
- * It creates no AudioContext of its own and resumes none. Returns the release
- * function.
+ * the first play. Kernel's `keepProjectSessionPreloaded` with the Score
+ * documents' wait (DEC-094); a runtime made with `preload` needs neither.
+ * Returns the release function.
  */
 export function keepComponentSessionPreloaded(runtime: ModuleProjectRuntime, onError: (error: unknown) => void = () => {}): () => void {
-  let released = false, scheduled = false;
-  let session = runtime.session;
-  let unwatch: (() => void) | undefined;
-  // A member whose score is a document still being applied (DEC-086) cannot prepare yet. That is a moment, not a
-  // failure: the preload is asked again shortly, a bounded number of times, and only then reported.
-  let waits = 0;
-  let waiting: ReturnType<typeof setTimeout> | undefined;
-  const notReady = (error: unknown) => (error as {name?: unknown; code?: unknown} | null)?.name === 'ScoreDocumentApplicationError'
-    && (error as {code?: unknown}).code === 'not-ready';
-  const failed = (error: unknown, current: unknown) => {
-    if (released || runtime.session !== current) return;
-    if (!notReady(error) || waits >= 20) { onError(error); return; }
-    waits += 1;
-    waiting = setTimeout(() => { waiting = undefined; schedule(); }, 100);
-  };
-  const run = () => {
-    scheduled = false;
-    const current = runtime.session;
-    if (released || !current) return;
-    let pending: Promise<void>;
-    try { pending = current.preload(); } catch (error) { failed(error, current); return; }
-    void pending.then(() => { waits = 0; }, error => failed(error, current));
-  };
-  const schedule = () => { if (!scheduled && !released) { scheduled = true; queueMicrotask(run); } };
-  const watch = () => {
-    unwatch?.();
-    session = runtime.session;
-    unwatch = session?.subscribe(event => { if (event.type === 'participants') schedule(); });
-    if (session) schedule();
-  };
-  watch();
-  // A rebuild replaces the Session; follow the new one.
-  const stop = runtime.subscribe(() => { if (runtime.session !== session) watch(); });
-  return () => { released = true; if (waiting !== undefined) clearTimeout(waiting); stop(); unwatch?.(); unwatch = undefined; };
+  return keepProjectSessionPreloaded(runtime, {transient: notYetApplied, onError});
 }
 
 /** Run `project` in `host` and show its presentation. */
@@ -211,6 +185,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     .map(plugin => registry.register(plugin));
   const runtime = new ModuleProjectRuntime({
     audio, plugins: registry, connect: surfaces.connect, onCleanupError: report,
+    // The runtime preloads the Session it owns as members join (DEC-069, DEC-094).
+    preload: {transient: notYetApplied, onError: report},
     resolveAsset: options.resolveAsset ?? ((asset, signal) => resolveComponentAsset(asset, signal, options.base)),
   });
   defineComponentElements();
@@ -390,7 +366,6 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     watchSession?.();
     watchSession = runtime.session?.subscribe(() => { for (const notify of [...transportListeners]) notify(); });
   });
-  const stopPreload = keepComponentSessionPreloaded(runtime, report);
   let frame = 0;
   const tick = () => {
     if (runtime.session && !runtime.session.snapshot.paused) transport.update();
@@ -432,7 +407,6 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       cancelAnimationFrame(frame);
       resized?.disconnect();
       stopRuntime();
-      stopPreload();
       watchSession?.();
       for (const control of controls.values()) control.destroy();
       // Off the page first: a player that loses its lent Session then is

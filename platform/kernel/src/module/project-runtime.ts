@@ -16,7 +16,7 @@ import {createModuleHandle, getModulePort, ModuleRegistry, type ModuleHandle} fr
 import {parseModuleProject} from './project-schema';
 import type {
   ModuleProject, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic,
-  ProjectLayout, ProjectModuleInstance, ProjectModulationRecord, ProjectRestoreOptions,
+  ProjectLayout, ProjectModuleInstance, ProjectModulationRecord, ProjectPreloadOptions, ProjectRestoreOptions,
   ProjectRestoreResult, ProjectRuntimeOptions, ProjectRuntimeResources, ProjectRuntimeSnapshot,
   ProjectMappingRecord,
 } from './project-types';
@@ -99,7 +99,16 @@ export class ModuleProjectRuntime {
   #sequence = 0;
   readonly #signalProbes = new Set<{endpoint: {moduleId: string; port: string}; analyser: AnalyserNode; lease?: ConnectionLease; graph?: Graph}>();
 
-  constructor(options: ProjectRuntimeOptions) { this.#options = options; }
+  #stopPreload?: () => void;
+
+  constructor(options: ProjectRuntimeOptions) {
+    this.#options = options;
+    const preload = options.preload;
+    if (preload) {
+      const given = typeof preload === 'object' ? preload : {};
+      this.#stopPreload = keepProjectSessionPreloaded(this, {...given, onError: given.onError ?? options.onCleanupError});
+    }
+  }
 
   /**
    * Observe every message and note as it is about to cross a cord of the
@@ -439,6 +448,8 @@ export class ModuleProjectRuntime {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#stopPreload?.();
+    this.#stopPreload = undefined;
     const pending = this.#pending, graph = this.#graph;
     this.#pending = undefined; this.#graph = undefined; ++this.#generation;
     pending?.controller.abort();
@@ -795,4 +806,52 @@ export class ModuleProjectRuntime {
       if (result && typeof (result as PromiseLike<unknown>).then === 'function') void Promise.resolve(result).catch(error => this.#report(error));
     } catch (error) { this.#report(error); }
   }
+}
+
+/**
+ * Preload a runtime's Session as members join it, and the Session that
+ * replaces it after a rebuild (DEC-069, DEC-094). A failure `transient` names
+ * is asked again 100 ms later, twenty times at most, before it is reported.
+ * It creates no AudioContext of its own and resumes none. The runtime does
+ * this itself when it is given `preload`; a host whose runtime was not calls
+ * it. Returns the release function.
+ */
+export function keepProjectSessionPreloaded(runtime: ModuleProjectRuntime, options: ProjectPreloadOptions = {}): () => void {
+  const onError = options.onError ?? (() => {});
+  let released = false, scheduled = false;
+  let session = runtime.session;
+  let unwatch: (() => void) | undefined;
+  let waits = 0;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  const failed = (error: unknown, current: unknown): void => {
+    if (released || runtime.session !== current) return;
+    if (!options.transient?.(error) || waits >= 20) { onError(error); return; }
+    waits += 1;
+    waiting = setTimeout(() => { waiting = undefined; schedule(); }, 100);
+  };
+  const run = (): void => {
+    scheduled = false;
+    const current = runtime.session;
+    if (released || !current) return;
+    let pending: Promise<void>;
+    try { pending = current.preload(); } catch (error) { failed(error, current); return; }
+    void pending.then(() => { waits = 0; }, error => failed(error, current));
+  };
+  const schedule = (): void => { if (!scheduled && !released) { scheduled = true; queueMicrotask(run); } };
+  const watch = (): void => {
+    unwatch?.();
+    session = runtime.session;
+    unwatch = session?.subscribe(event => { if (event.type === 'participants') schedule(); });
+    if (session) schedule();
+  };
+  watch();
+  // A rebuild replaces the Session; follow the new one.
+  const stop = runtime.subscribe(() => { if (runtime.session !== session) watch(); });
+  return () => {
+    released = true;
+    if (waiting !== undefined) clearTimeout(waiting);
+    stop();
+    unwatch?.();
+    unwatch = undefined;
+  };
 }

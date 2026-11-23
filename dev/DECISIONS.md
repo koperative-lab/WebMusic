@@ -4927,6 +4927,13 @@ width given to it was ignored.
    Headless `Rack` through `.rack`, and an effect is bound in code through
    `.moduleTarget`. A host that places a part alone gives it a desk of its
    own, as the Bridge's `part` does.
+8. **A runtime preloads the Session it owns.** `ModuleProjectRuntime` takes
+   `preload`: it preloads the active graph's Session as members join and
+   after a rebuild (DEC-069), asking again after a failure the host names
+   `transient`. Kernel `keepProjectSessionPreloaded` does it for a runtime
+   made without the option; the Bridge's `keepComponentSessionPreloaded`
+   is that with the Score document's wait, and `mountComponent` uses the
+   option.
 
 **Alternatives considered:** each host listening for both events and
 comparing modules itself, which is what every host was doing; polling an
@@ -4947,7 +4954,10 @@ module now and each new identity from either event, and nothing after
 release; Score tests that the panel announces its chain and its module and
 that a player is a block by one rule per document; an Audio test of
 `resolvedClip` and of every listed effect type being accepted and an unknown
-one refused, in both domains; an Audio test of a view following the owner of an assigned module
+one refused, in both domains; Kernel tests that a preloader preloads as
+members join, follows a rebuilt Session, retries a transient failure twenty
+times before reporting it, and that a runtime made with `preload` preloads
+and one without does not; an Audio test of a view following the owner of an assigned module
 behind a relay, found when it announces it, and nothing for `null`; the
 Bridge suite, whose `eq` is wired without polling and whose `wave` follows its
 track through `.inputModule`.
