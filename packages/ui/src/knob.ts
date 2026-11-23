@@ -96,9 +96,9 @@ export const knobStyle = String.raw`
 }
 `;
 
-const TRACK = 'var(--wm-knob-track, var(--wm-surface-muted, #f3f3f3))';
-const ARC = 'var(--wm-knob-arc, var(--wm-accent, #999))';
-const POINTER = 'var(--wm-knob-pointer, var(--wm-foreground, #111))';
+const TRACK = 'var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))';
+const ARC = 'var(--wm-knob-arc, var(--wm-accent, light-dark(#999, #777)))';
+const POINTER = 'var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)))';
 
 /** Degrees of dead zone at the bottom, split either side of six o'clock. */
 const GAP = 90;

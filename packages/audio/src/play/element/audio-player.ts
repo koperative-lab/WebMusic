@@ -1579,8 +1579,8 @@ export class AudioPlayerElement extends WebMusicElement {
         ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-transport.wrap{' +
         'min-height:var(--wap-height,44px);height:auto;box-sizing:border-box;' +
         '--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,.75rem));' +
-        'background:var(--wm-audio-player-surface-background,var(--wm-transport-surface-background,var(--wm-component-background,var(--wap-bg,var(--wm-surface,#fff)))));' +
-        'border:var(--wm-audio-player-surface-border,var(--wm-transport-surface-border,var(--wm-component-border,1px solid var(--wm-border,#d8d8d8))));' +
+        'background:var(--wm-audio-player-surface-background,var(--wm-transport-surface-background,var(--wm-component-background,var(--wap-bg,var(--wm-surface,light-dark(#fff,#111))))));' +
+        'border:var(--wm-audio-player-surface-border,var(--wm-transport-surface-border,var(--wm-component-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
         'padding:var(--wm-audio-player-surface-padding,var(--wm-transport-surface-padding,var(--wm-component-padding,.6rem)));' +
         'border-radius:var(--wm-audio-player-surface-radius,var(--wm-transport-surface-radius,var(--wm-component-radius,var(--wap-radius,var(--wm-control-radius,0)))));' +
         // A bridge has to feed the presenter's TOKENS. `color` alone reaches
@@ -1588,10 +1588,10 @@ export class AudioPlayerElement extends WebMusicElement {
         // colour rules, and `--wm-transport-accent` has no reader at all — the
         // fill token is `--wm-transport-fill`. Feed the private compatibility
         // seam so inherited public tokens still work when no legacy alias is set.
-        '--cp-text:var(--wap-fg,var(--wm-transport-foreground,var(--wm-component-foreground,var(--wm-foreground-muted,#444))));' +
-        '--cp-button-color:var(--wap-fg,var(--wm-transport-button-foreground,var(--wm-accent-foreground,#fff)));' +
-        '--cp-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,#999)));' +
-        '--cp-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,#f3f3f3)))}' +
+        '--cp-text:var(--wap-fg,var(--wm-transport-foreground,var(--wm-component-foreground,var(--wm-foreground-muted,light-dark(#444,#ccc)))));' +
+        '--cp-button-color:var(--wap-fg,var(--wm-transport-button-foreground,var(--wm-accent-foreground,light-dark(#fff,#111))));' +
+        '--cp-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#999,#777))));' +
+        '--cp-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))))}' +
         ':host([data-controls="hidden"]) .wui-transport{display:none}' +
         '.audio-player-status-host{flex:0 0 auto;inline-size:var(--wm-status-indicator-size,1.25rem);min-inline-size:0;max-inline-size:100%}' +
         '.audio-player-status-host[data-kind="error"]{flex-basis:100%;inline-size:auto}';

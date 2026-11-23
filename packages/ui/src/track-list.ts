@@ -115,11 +115,11 @@ export const trackListStyle = String.raw`
 .wui-track-list {
 ${componentSurfaceCss('track-list', {
   padding: 'var(--wm-track-list-padding, .6rem)',
-  border: '1px solid var(--wm-track-list-border, var(--wm-border, #d8d8d8))',
+  border: '1px solid var(--wm-track-list-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-track-list-radius, var(--wm-control-radius, 0))',
-  background: 'var(--wm-track-list-background, var(--wm-surface, #fff))',
+  background: 'var(--wm-track-list-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
-  color: var(--wm-track-list-text, var(--wm-foreground, #444));
+  color: var(--wm-track-list-text, var(--wm-foreground, light-dark(#444, #ccc)));
   font: .85rem var(--wm-font-family, var(--wm-font, system-ui, sans-serif));
 }
 
@@ -186,13 +186,13 @@ ${componentSurfaceCss('track-list', {
 .wui-track-list__detail {
   flex: none;
   margin-left: auto;
-  color: var(--wm-track-list-muted, var(--wm-foreground-muted, var(--wm-foreground, #666)));
+  color: var(--wm-track-list-muted, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa))));
   font-variant-numeric: tabular-nums;
 }
 
 .wui-track-list__empty {
   padding: .4rem;
-  color: var(--wm-track-list-muted, var(--wm-foreground-muted, var(--wm-foreground, #666)));
+  color: var(--wm-track-list-muted, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa))));
 }
 `;
 

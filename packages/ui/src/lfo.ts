@@ -141,14 +141,14 @@ export const lfoStyle = String.raw`
 .wui-lfo {
 ${componentSurfaceCss('lfo', {
   padding: 'var(--wm-lfo-padding, .6rem)',
-  border: '1px solid var(--wm-lfo-border, var(--wm-border, #d8d8d8))',
+  border: '1px solid var(--wm-lfo-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-lfo-radius, var(--wm-control-radius, 0))',
-  background: 'var(--wm-lfo-background, var(--wm-surface, #fff))',
+  background: 'var(--wm-lfo-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
   display: block;
   min-width: 0;
   max-width: 100%;
-  color: var(--wm-lfo-foreground, var(--wm-foreground, #111));
+  color: var(--wm-lfo-foreground, var(--wm-foreground, light-dark(#111, #eee)));
   font: var(--wm-lfo-font, .8rem var(--wm-font-family, system-ui, sans-serif));
 }
 .wui-lfo__row {
@@ -197,12 +197,12 @@ ${componentSurfaceCss('lfo', {
 .wui-lfo__shape {
   width: 1.9rem;
   border: 1px solid var(--wm-lfo-chip-border, ${controlBorderFallback});
-  background: var(--wm-lfo-chip-background, var(--wm-surface, #fff));
-  color: var(--wm-lfo-chip-foreground, var(--wm-foreground, #333));
+  background: var(--wm-lfo-chip-background, var(--wm-surface, light-dark(#fff, #111)));
+  color: var(--wm-lfo-chip-foreground, var(--wm-foreground, light-dark(#333, #ddd)));
 }
 .wui-lfo__shape[aria-pressed='true'] {
-  background: var(--wm-lfo-chip-active-background, var(--wm-accent, var(--wm-foreground, #111)));
-  color: var(--wm-lfo-chip-active-foreground, var(--wm-accent-foreground, #fff));
+  background: var(--wm-lfo-chip-active-background, var(--wm-accent, var(--wm-foreground, light-dark(#111, #eee))));
+  color: var(--wm-lfo-chip-active-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
 }
 .wui-lfo__shape svg { width: 1.1rem; height: 1rem; }
 .wui-lfo__control {
@@ -212,7 +212,7 @@ ${componentSurfaceCss('lfo', {
   max-width: 100%;
   align-items: center;
   gap: .35rem;
-  color: var(--wm-lfo-label, var(--wm-foreground-muted, var(--wm-foreground, #666)));
+  color: var(--wm-lfo-label, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa))));
   font-size: .72rem;
 }
 .wui-lfo__input {
@@ -227,7 +227,7 @@ ${componentSurfaceCss('lfo', {
   margin: 0;
   border: 0;
   border-radius: ${controlRadius('lfo')};
-  background: var(--wm-lfo-track, var(--wm-control-track, var(--wm-surface-muted, #f3f3f3)));
+  background: var(--wm-lfo-track, var(--wm-control-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))));
   cursor: pointer;
 }
 /* The runnable track carries the UA's own height; without these the rail keeps
@@ -241,14 +241,14 @@ ${componentSurfaceCss('lfo', {
   margin: 0;
   border: 0;
   border-radius: ${controlThumbRadius('lfo')};
-  background: var(--wm-lfo-thumb, var(--wm-control-thumb, var(--wm-foreground, #111)));
+  background: var(--wm-lfo-thumb, var(--wm-control-thumb, var(--wm-foreground, light-dark(#111, #eee))));
 }
 .wui-lfo__input::-moz-range-thumb {
   width: var(--wm-lfo-handle-size, .7rem);
   height: ${controlHeight('lfo')};
   border: 0;
   border-radius: ${controlThumbRadius('lfo')};
-  background: var(--wm-lfo-thumb, var(--wm-control-thumb, var(--wm-foreground, #111)));
+  background: var(--wm-lfo-thumb, var(--wm-control-thumb, var(--wm-foreground, light-dark(#111, #eee))));
 }
 .wui-lfo__value {
   min-width: 3.2ch;

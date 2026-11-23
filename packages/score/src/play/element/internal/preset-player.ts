@@ -227,17 +227,17 @@ function mountCompatibilityTransport(
       '--cp-button-height': 'var(--webscore-play-button-height, var(--cp-height))',
       '--cp-track-height': 'var(--webscore-play-progress-height, var(--cp-height))',
       '--cp-button-bg':
-        'var(--webscore-play-button-bg, var(--wm-transport-button-background, var(--wm-accent, #111)))',
+        'var(--webscore-play-button-bg, var(--wm-transport-button-background, var(--wm-accent, light-dark(#111, #eee))))',
       '--cp-button-color':
-        'var(--webscore-play-button-color, var(--wm-transport-button-foreground, var(--wm-accent-foreground, #fff)))',
+        'var(--webscore-play-button-color, var(--wm-transport-button-foreground, var(--wm-accent-foreground, light-dark(#fff, #111))))',
       '--cp-button-border':
-        'var(--webscore-play-button-border, var(--wm-transport-border, var(--wm-border, #111)))',
+        'var(--webscore-play-button-border, var(--wm-transport-border, var(--wm-border, light-dark(#111, #eee))))',
       '--cp-track':
-        'var(--webscore-play-progress-bg, var(--wm-transport-track, var(--wm-surface-muted, #f3f3f3)))',
+        'var(--webscore-play-progress-bg, var(--wm-transport-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))))',
       '--cp-fill':
-        'var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, #999)))',
+        'var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, light-dark(#999, #777))))',
       '--cp-text':
-        'var(--webscore-play-time-color, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, #444))))',
+        'var(--webscore-play-time-color, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#444, #ccc)))))',
       // The transport's own time face, so a score and an audio player read alike.
       '--cp-time-font':
         'var(--webscore-play-time-font, 0.72rem/1.2 var(--wm-font-mono, ui-monospace, monospace))',
@@ -245,7 +245,7 @@ function mountCompatibilityTransport(
       '--cp-volume-height': 'var(--webscore-play-volume-height, var(--cp-track-height))',
       '--cp-volume-size': 'var(--webscore-play-volume-size, var(--cp-track-height))',
       '--cp-volume-thumb':
-        'var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground, #111)))',
+        'var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground, light-dark(#111, #eee))))',
     };
     for (const [name, value] of Object.entries(bridge)) {
       element.style.setProperty(name, value);

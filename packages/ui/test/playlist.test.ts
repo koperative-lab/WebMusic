@@ -102,6 +102,11 @@ describe('mountPlaylist', () => {
     expect(handle.controls.item('a')!.getAttribute('aria-current')).toBe('true');
     expect(handle.element.querySelector('style')).toBeNull();
     expect(playlistStyle).toContain('.wui-playlist__item');
+    // Both rules have zero specificity, so the current entry's must come last to give its number and duration its ink.
+    const muted = playlistStyle.indexOf(':where(.wui-playlist__number, .wui-playlist__duration) {');
+    const current = playlistStyle.indexOf(':where(.wui-playlist__item[aria-current="true"]) :where(.wui-playlist__number, .wui-playlist__duration) { color: inherit; }');
+    expect(muted).toBeGreaterThan(-1);
+    expect(current).toBeGreaterThan(muted);
   });
 
   it('routes every control through the binding', async () => {

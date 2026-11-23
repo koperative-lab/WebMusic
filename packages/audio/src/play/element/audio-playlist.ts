@@ -421,9 +421,9 @@ export class AudioPlaylistElement extends WebMusicElement {
         'border-radius:var(--wm-audio-playlist-surface-radius,var(--wm-playlist-surface-radius,var(--wm-component-radius,var(--wapl-radius,var(--wm-control-radius,0)))));' +
         'color:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
         '--wui-playlist-text:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
-        '--wui-playlist-primary-background:var(--wapl-accent,var(--wm-playlist-primary-background,var(--wm-playlist-button,var(--wm-accent,#111))));' +
-        '--wui-playlist-primary-border:var(--wapl-accent,var(--wm-playlist-primary-border,var(--wm-playlist-button-border,var(--wm-accent,#111))));' +
-        '--wui-playlist-primary-foreground:var(--wapl-bg,var(--wm-playlist-primary-foreground,var(--wm-playlist-button-text,var(--wm-accent-foreground,#fff))));' +
+        '--wui-playlist-primary-background:var(--wapl-accent,var(--wm-playlist-primary-background,var(--wm-playlist-button,var(--wm-accent,light-dark(#111,#eee)))));' +
+        '--wui-playlist-primary-border:var(--wapl-accent,var(--wm-playlist-primary-border,var(--wm-playlist-button-border,var(--wm-accent,light-dark(#111,#eee)))));' +
+        '--wui-playlist-primary-foreground:var(--wapl-bg,var(--wm-playlist-primary-foreground,var(--wm-playlist-button-text,var(--wm-accent-foreground,light-dark(#fff,#111)))));' +
         '--wui-playlist-accent:var(--wapl-accent,var(--wm-playlist-accent,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
                 '--wui-playlist-muted:var(--wapl-muted,var(--wm-playlist-muted,var(--wm-component-foreground-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)))));' +
         '--wui-playlist-radius:var(--wapl-radius,var(--wm-playlist-radius,var(--wm-control-radius,0)))}';

@@ -78,7 +78,7 @@ const NOTE_INPUT_THEME = [
   // Pads and chord cells are unfilled until pressed (Visual design → Controls).
   ['surface', 'surface', 'var(--wm-surface,light-dark(#fff,#111))'],
   ['key', 'key', 'var(--wm-surface,light-dark(#fff,#111))'],
-  ['key-alt', 'key-alt', 'var(--wm-surface-inverse,#222)'],
+  ['key-alt', 'key-alt', 'var(--wm-surface-inverse,light-dark(#222,#ddd))'],
   // A sounding key, pad or chord is the one place colour may appear.
   ['active', 'active', 'var(--wm-accent,light-dark(#444,#bbb))'],
   ['border', 'border', 'var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))'],

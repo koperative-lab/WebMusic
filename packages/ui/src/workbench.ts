@@ -1016,7 +1016,7 @@ export function mountWorkbench(
       padding: '0',
       border: '0',
       background: 'transparent',
-      color: 'var(--wm-status-foreground, var(--wm-foreground-muted, var(--wm-foreground, #777)))',
+      color: 'var(--wm-status-foreground, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#777, #aaa))))',
     });
     paint(feedback.indicator, {
       display: 'block',

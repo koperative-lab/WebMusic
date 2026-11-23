@@ -258,7 +258,7 @@ ${componentSurfaceCss('stage')}
   display: block;
   width: 100%;
   min-width: 0;
-  color: var(--wm-stage-foreground, var(--wm-foreground, #444));
+  color: var(--wm-stage-foreground, var(--wm-foreground, light-dark(#444, #ccc)));
 }
 .wui-stage__surface {
   box-sizing: border-box;
@@ -275,7 +275,7 @@ ${componentSurfaceCss('stage')}
    scrollbar stays hidden; wheel, trackpad and keyboard scrolling remain. */
 .wui-stage:not(.wui-stage--canvas) {
   overflow: var(--wm-stage-overflow, hidden);
-  background: var(--wm-stage-background, var(--wm-stage-surface-background, var(--wm-component-background, var(--wm-surface, #fff))));
+  background: var(--wm-stage-background, var(--wm-stage-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111)))));
 }
 ${hiddenScrollbarCss('.wui-stage:not(.wui-stage--canvas)')}
 .wui-stage:not(.wui-stage--canvas) > .wui-stage__surface { overflow: visible; }

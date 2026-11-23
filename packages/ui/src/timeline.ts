@@ -118,7 +118,7 @@ ${componentSurfaceCss('timeline')}
   display: grid;
   grid-template-rows: var(--wm-timeline-ruler-height, 1.65rem) minmax(${surfaceHeight('timeline-lane', 'sm')}, auto);
   min-width: 0;
-  color: var(--wm-timeline-foreground, var(--wm-foreground, #222));
+  color: var(--wm-timeline-foreground, var(--wm-foreground, light-dark(#222, #ddd)));
   font: .75rem/1.2 var(--wm-font-family, var(--wm-font, system-ui, sans-serif));
 }
 
@@ -129,8 +129,8 @@ ${componentSurfaceCss('timeline')}
   border: 1px solid var(--wm-timeline-border, ${controlBorderFallback});
   border-bottom: 0;
   border-radius: var(--wm-timeline-radius, var(--wm-control-radius, 0)) var(--wm-timeline-radius, var(--wm-control-radius, 0)) 0 0;
-  background: var(--wm-timeline-ruler-background, var(--wm-surface-muted, #f3f3f3));
-  color: var(--wm-timeline-muted, var(--wm-foreground-muted, var(--wm-foreground, #666)));
+  background: var(--wm-timeline-ruler-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));
+  color: var(--wm-timeline-muted, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa))));
   user-select: none;
 }
 
@@ -138,7 +138,7 @@ ${componentSurfaceCss('timeline')}
   position: absolute;
   inset-block: 0;
   width: 0;
-  border-inline-start: 1px solid var(--wm-grid-major, var(--wm-border, #c8c8c8));
+  border-inline-start: 1px solid var(--wm-grid-major, var(--wm-border, light-dark(#c8c8c8, #444)));
 }
 
 .wui-timeline__tick[data-level="minor"] {
@@ -149,7 +149,7 @@ ${componentSurfaceCss('timeline')}
   content: '';
   position: absolute;
   inset-block: 50% 0;
-  border-inline-start: 1px solid var(--wm-grid-minor, var(--wm-border, #dedede));
+  border-inline-start: 1px solid var(--wm-grid-minor, var(--wm-border, light-dark(#dedede, #333)));
 }
 
 .wui-timeline__tick-label {
@@ -159,7 +159,7 @@ ${componentSurfaceCss('timeline')}
   font-family: var(--wm-font-mono, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  background: var(--wm-timeline-ruler-background, var(--wm-surface-muted, #f3f3f3));
+  background: var(--wm-timeline-ruler-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));
 }
 
 .wui-timeline__lane {
@@ -168,7 +168,7 @@ ${componentSurfaceCss('timeline')}
   overflow: hidden;
   border: 1px solid var(--wm-timeline-border, ${controlBorderFallback});
   border-radius: 0 0 var(--wm-timeline-radius, var(--wm-control-radius, 0)) var(--wm-timeline-radius, var(--wm-control-radius, 0));
-  background-color: var(--wm-timeline-background, var(--wm-surface, #fff));
+  background-color: var(--wm-timeline-background, var(--wm-surface, light-dark(#fff, #111)));
   background-image: linear-gradient(90deg, var(--wm-grid-minor, var(--wm-border, rgba(0, 0, 0, .06))) 1px, transparent 1px);
   background-size: var(--wm-timeline-grid-size, 2rem) 100%;
   touch-action: manipulation;
@@ -191,10 +191,10 @@ ${componentSurfaceCss('timeline')}
   padding: 0;
   overflow: hidden;
   border: 0;
-  box-shadow: inset 0 0 0 1px var(--wm-timeline-region-border, color-mix(in srgb, var(--wui-timeline-region-color, var(--wm-accent, #111)) 70%, #000));
+  box-shadow: inset 0 0 0 1px var(--wm-timeline-region-border, color-mix(in srgb, var(--wui-timeline-region-color, var(--wm-accent, light-dark(#111, #eee))) 70%, #000));
   border-radius: var(--wm-timeline-region-radius, var(--wm-control-radius, 0));
-  background: var(--wui-timeline-region-color, var(--wm-timeline-region, var(--wm-accent, #111)));
-  color: var(--wm-timeline-region-foreground, var(--wm-accent-foreground, #fff));
+  background: var(--wui-timeline-region-color, var(--wm-timeline-region, var(--wm-accent, light-dark(#111, #eee))));
+  color: var(--wm-timeline-region-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
   cursor: pointer;
 }
 
@@ -203,7 +203,7 @@ ${componentSurfaceCss('timeline')}
 }
 
 .wui-timeline__region[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px var(--wm-selection, var(--wm-foreground, #111));
+  box-shadow: inset 0 0 0 2px var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee)));
 }
 
 .wui-timeline__region:disabled {
@@ -224,7 +224,7 @@ ${componentSurfaceCss('timeline')}
   position: absolute;
   z-index: 2;
   inset-block: 0;
-  border-inline: 1px solid var(--wm-selection, var(--wm-foreground, #111));
+  border-inline: 1px solid var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee)));
   background: var(--wm-selection-fill, rgba(127, 127, 127, .18));
   pointer-events: none;
 }

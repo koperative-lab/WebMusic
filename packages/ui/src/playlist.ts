@@ -199,9 +199,9 @@ ${hiddenScrollbarCss('.wui-playlist__bar')}${iconButtonCss('.wui-playlist__butto
   border-radius: var(--wui-playlist-radius, ${controlRadius('playlist')});
   background: linear-gradient(
     to right,
-    var(--wui-playlist-accent, var(--wm-playlist-accent, var(--wm-accent, #111))) 0,
-    var(--wui-playlist-accent, var(--wm-playlist-accent, var(--wm-accent, #111))) var(--wui-playlist-progress, 0%),
-    var(--wm-playlist-track, var(--wm-surface-muted, #f3f3f3)) var(--wui-playlist-progress, 0%)
+    var(--wui-playlist-accent, var(--wm-playlist-accent, var(--wm-accent, light-dark(#111, #eee)))) 0,
+    var(--wui-playlist-accent, var(--wm-playlist-accent, var(--wm-accent, light-dark(#111, #eee)))) var(--wui-playlist-progress, 0%),
+    var(--wm-playlist-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))) var(--wui-playlist-progress, 0%)
   );
   cursor: pointer;
 }
@@ -218,7 +218,7 @@ ${hiddenScrollbarCss('.wui-playlist__bar')}${iconButtonCss('.wui-playlist__butto
   margin: 0;
   border: 0;
   border-radius: ${controlThumbRadius('playlist')};
-  background: var(--wm-playlist-thumb, var(--wm-foreground, #111));
+  background: var(--wm-playlist-thumb, var(--wm-foreground, light-dark(#111, #eee)));
 }
 
 .wui-playlist__seek::-moz-range-thumb {
@@ -226,7 +226,7 @@ ${hiddenScrollbarCss('.wui-playlist__bar')}${iconButtonCss('.wui-playlist__butto
   height: ${controlHeight('playlist')};
   border: 0;
   border-radius: ${controlThumbRadius('playlist')};
-  background: var(--wm-playlist-thumb, var(--wm-foreground, #111));
+  background: var(--wm-playlist-thumb, var(--wm-foreground, light-dark(#111, #eee)));
 }
 
 :where(.wui-playlist__items) {
@@ -253,8 +253,6 @@ ${hiddenScrollbarCss('.wui-playlist__bar')}${iconButtonCss('.wui-playlist__butto
   background: var(--wm-playlist-active, var(--wm-foreground, ${neutralColor('foreground')}));
   color: var(--wm-playlist-active-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
 }
-:where(.wui-playlist__item[aria-current="true"]) :where(.wui-playlist__number, .wui-playlist__duration) { color: inherit; }
-
 .wui-playlist__item[data-status="loading"] {
   opacity: .7;
 }
@@ -279,6 +277,9 @@ ${hiddenScrollbarCss('.wui-playlist__bar')}${iconButtonCss('.wui-playlist__butto
   font: .75rem/1 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-variant-numeric: tabular-nums;
 }
+/* After the rule above, which has the same zero specificity: on the inverted
+   current entry the number and duration take its ink, not the muted grey. */
+:where(.wui-playlist__item[aria-current="true"]) :where(.wui-playlist__number, .wui-playlist__duration) { color: inherit; }
 
 /* Rows are list items, so they cannot carry :disabled themselves. */
 :where(.wui-playlist[aria-disabled="true"] .wui-playlist__item) {

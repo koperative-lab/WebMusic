@@ -50,9 +50,9 @@ export const macroStyle = `
 .wui-macro {
 ${componentSurfaceCss('macro', {
   padding: 'var(--wm-macro-padding, .6rem)',
-  border: '1px solid var(--wm-macro-border, var(--wm-border, #d8d8d8))',
+  border: '1px solid var(--wm-macro-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-macro-radius, var(--wm-control-radius, 0))',
-  background: 'var(--wm-macro-background, var(--wm-surface, #fff))',
+  background: 'var(--wm-macro-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
 display:flex; flex-wrap:wrap; min-width:0; max-width:100%; gap:.8rem; align-items:center; font:.8rem var(--wm-font-family,var(--wm-font,system-ui,sans-serif)); }
 .wui-macro__control { flex:0 1 auto; min-width:0; max-width:100%; }

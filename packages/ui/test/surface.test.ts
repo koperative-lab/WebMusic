@@ -47,9 +47,9 @@ describe('component surfaces', () => {
     expect(componentSurfaceDeclarations('example')).toEqual({
       'box-sizing': 'border-box',
       padding: 'var(--wm-example-surface-padding, var(--wm-component-padding, .6rem))',
-      border: 'var(--wm-example-surface-border, var(--wm-component-border, 1px solid var(--wm-border, #d8d8d8)))',
+      border: 'var(--wm-example-surface-border, var(--wm-component-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))',
       'border-radius': 'var(--wm-example-surface-radius, var(--wm-component-radius, var(--wm-control-radius, 0)))',
-      background: 'var(--wm-example-surface-background, var(--wm-component-background, var(--wm-surface, #fff)))',
+      background: 'var(--wm-example-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111))))',
     });
 
     const legacy = componentSurfaceDeclarations('example', {background: 'var(--legacy, #fff)'});
@@ -114,9 +114,9 @@ describe('component surfaces', () => {
 });
 
 describe('internal control borders', () => {
-  it('publishes one light neutral fallback independent from the outer surface', () => {
+  it('publishes one neutral fallback, paired for both schemes, independent from the outer surface', () => {
     expect(controlBorderFallback).toBe(
-      'var(--wm-control-border, var(--wm-border, #d8d8d8))',
+      'var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
     );
     expect(controlBorderFallback).not.toContain('--wm-component-border');
   });

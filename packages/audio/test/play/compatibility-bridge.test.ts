@@ -82,7 +82,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     element.remove();
   });
 
-  it('gives every visible play element one light canonical presenter surface', () => {
+  it('gives every visible play element one canonical presenter surface', () => {
     const cases = [
       [PLAYER_TAG, 'audio-player', 'transport'],
       [PLAYLIST_TAG, 'audio-playlist', 'playlist'],
@@ -99,11 +99,11 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
       expect(css).toContain(`--wm-${purpose}-surface-background`);
       expect(css).toContain(`--wm-${presenter}-surface-background`);
       expect(css).toContain('--wm-component-background');
-      // Recorder, playlist and mixer are edge-to-edge icon rows with dark-scheme fallbacks.
+      // Recorder, playlist and mixer are edge-to-edge icon rows; every surface is paired for both schemes.
       const iconRow = presenter === 'recorder' || presenter === 'playlist' || presenter === 'mixer';
-      expect(css).toContain(iconRow ? 'var(--wm-surface,light-dark(#fff,#111))' : 'var(--wm-surface,#fff)');
+      expect(css).toContain('var(--wm-surface,light-dark(#fff,#111))');
       expect(css).toContain(`--wm-${purpose}-surface-border`);
-      expect(css).toContain(iconRow ? '1px solid var(--wm-border,light-dark(#d8d8d8,#333))' : '1px solid var(--wm-border,#d8d8d8)');
+      expect(css).toContain('1px solid var(--wm-border,light-dark(#d8d8d8,#333))');
       expect(css).toContain(`--wm-${purpose}-surface-padding`);
       expect(css).toContain(iconRow ? '--wm-component-padding,0)' : '--wm-component-padding,.6rem');
       expect(css).not.toContain('#15171c');

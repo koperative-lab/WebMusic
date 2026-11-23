@@ -44,10 +44,10 @@ describe('createKnob', () => {
     expect(knob.arc.getAttribute('d')).toMatch(/^M /);
     expect(knob.element.style.border).toBe('');
     expect(knob.track.getAttribute('stroke')).toBe(
-      'var(--wm-knob-track, var(--wm-surface-muted, #f3f3f3))',
+      'var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))',
     );
     expect(knob.pointer.getAttribute('stroke')).toBe(
-      'var(--wm-knob-pointer, var(--wm-foreground, #111))',
+      'var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)))',
     );
     // The pointer is a full radius: dead centre (18, 18) out to the rim.
     expect(knob.pointer.getAttribute('x1')).toBe('18');

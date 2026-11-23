@@ -725,8 +725,8 @@ export class AudioMeterElement extends WebMusicElement {
         'height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-meter-height,auto))));' +
         'max-height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-meter-max-height,none))));' +
         'min-height:var(--wm-audio-meter-min-height,var(--wm-meter-min-height,3rem));' +
-        'background:var(--wm-audio-meter-surface-background,var(--wm-meter-surface-background,var(--wm-component-background,var(--wm-meter-background,var(--wameter-bg,var(--wm-surface,#fff))))));' +
-        'border:var(--wm-audio-meter-surface-border,var(--wm-meter-surface-border,var(--wm-component-border,1px solid var(--wm-border,#d8d8d8))));' +
+        'background:var(--wm-audio-meter-surface-background,var(--wm-meter-surface-background,var(--wm-component-background,var(--wm-meter-background,var(--wameter-bg,var(--wm-surface,light-dark(#fff,#111)))))));' +
+        'border:var(--wm-audio-meter-surface-border,var(--wm-meter-surface-border,var(--wm-component-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
         'padding:var(--wm-audio-meter-surface-padding,var(--wm-meter-surface-padding,var(--wm-component-padding,.6rem)));' +
         // UIKit reads legacy meter aliases directly; do not shadow inherited
         // --wm-meter-* values with a second set of element-owned defaults.
@@ -737,10 +737,10 @@ export class AudioMeterElement extends WebMusicElement {
         // Token probe: the painters read these resolved colours. Legacy
         // aliases keep precedence exactly as the retired presenter gave them.
         '.palette{position:absolute;inset:0 auto auto 0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;' +
-        'color:var(--wameter-fill, var(--wm-meter-fill, var(--wm-accent, var(--wm-foreground, #111))));' +
-        'border-color:var(--wameter-track, var(--wm-meter-track, var(--wm-surface-muted, #e4e4e4)));' +
+        'color:var(--wameter-fill, var(--wm-meter-fill, var(--wm-accent, var(--wm-foreground, light-dark(#111, #eee)))));' +
+        'border-color:var(--wameter-track, var(--wm-meter-track, var(--wm-surface-muted, light-dark(#e4e4e4, #2a2a2a))));' +
         'outline-color:var(--wameter-peak, var(--wm-meter-peak, var(--wm-danger, #e0445b)));' +
-        'caret-color:var(--wm-meter-muted, var(--wm-foreground-muted, #777));' +
+        'caret-color:var(--wm-meter-muted, var(--wm-foreground-muted, light-dark(#777, #aaa)));' +
         'column-rule-color:var(--wm-meter-warning, var(--wm-warning, #dea028));' +
         'font-family:var(--wm-font-mono, ui-monospace, monospace)}';
     }

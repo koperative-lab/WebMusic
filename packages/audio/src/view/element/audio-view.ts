@@ -909,11 +909,11 @@ export class AudioViewElement extends WebMusicElement {
     // Meter fill/background stay with its neutral presenter defaults.
     const skin: Partial<AudioViewOptions> =
       this.type === 'meter'
-        ? {peakColor: 'var(--wm-meter-peak, var(--wm-danger, #c0392b))'}
+        ? {peakColor: 'var(--wm-meter-peak, var(--wm-danger, light-dark(#c0392b, #f87171)))'}
         : this.type === 'waveform'
           ? {
-              waveColor: 'var(--wm-waveform, var(--wm-foreground-muted, #999))',
-              progressColor: 'var(--wm-waveform-progress, var(--wm-foreground, #444))',
+              waveColor: 'var(--wm-waveform, var(--wm-foreground-muted, light-dark(#999, #777)))',
+              progressColor: 'var(--wm-waveform-progress, var(--wm-foreground, light-dark(#444, #ccc)))',
               playheadColor: 'var(--wm-playhead, #c0392b)',
             }
           : {playheadColor: 'var(--wm-playhead, #c0392b)'};

@@ -180,11 +180,11 @@ const LANE_HEIGHT = `var(--wui-harmony-flow-row-height, ${MIN_LANE_HEIGHT})`;
 /** The ruler owns a line above the tracks; its labels never cover band labels. */
 const RULER_HEIGHT = `calc(${SIZE_MICRO} * 2)`;
 const NOW_LINE =
-  'var(--wui-harmony-flow-now, var(--wm-harmony-flow-now, var(--wui-harmony-accent, #111)))';
+  'var(--wui-harmony-flow-now, var(--wm-harmony-flow-now, var(--wui-harmony-accent, light-dark(#111, #eee))))';
 // A caller's fill token remains literal. Only the neutral fallback is softened:
 // an opaque ink-coloured band otherwise hides its own inherited ink labels.
 const BAND_TONE =
-  'var(--wm-harmony-flow-tone, var(--wui-harmony-flow-tone, color-mix(in srgb, var(--wui-harmony-accent, var(--wm-accent, #111)) 18%, transparent)))';
+  'var(--wm-harmony-flow-tone, var(--wui-harmony-flow-tone, color-mix(in srgb, var(--wui-harmony-accent, var(--wm-accent, light-dark(#111, #eee))) 18%, transparent)))';
 
 /**
  * The two motion durations this family spends that `harmonyMotion` does not

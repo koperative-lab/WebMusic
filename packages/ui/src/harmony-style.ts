@@ -82,16 +82,16 @@ import {neutralColor, neutralPalette} from './internal/palette';
 const INK = 'var(--wui-harmony-ink, var(--wm-harmony-foreground, var(--wm-analysis-foreground, var(--webscore-analyze-color, var(--wm-foreground, inherit)))))';
 // SVG paints must end at a colour, unlike inherited text.
 const PAINT = `var(--wui-harmony-paint, var(--wm-harmony-paint, var(--wm-harmony-foreground, var(--wm-analysis-foreground, var(--webscore-analyze-color, var(--wm-foreground, ${neutralColor('foreground')}))))))`;
-const INK_MUTED = 'var(--wui-harmony-ink-muted, var(--wm-harmony-muted, var(--wm-analysis-muted, var(--webscore-analyze-muted, var(--wm-foreground-muted, var(--wm-foreground, #777))))))';
+const INK_MUTED = 'var(--wui-harmony-ink-muted, var(--wm-harmony-muted, var(--wm-analysis-muted, var(--webscore-analyze-muted, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#777, #aaa)))))))';
 const SURFACE = 'var(--wui-harmony-surface, var(--wm-harmony-background, var(--wm-analysis-background, var(--webscore-analyze-bg, var(--wm-surface, transparent)))))';
 // Accent text has its own fallback: a transparent surface must not erase it.
-const ON_ACCENT = 'var(--wui-harmony-on-accent, var(--cp-accent-foreground, var(--wm-harmony-on-accent, var(--wm-accent-foreground, #fff))))';
-const LINE = 'var(--wui-harmony-line, var(--wm-harmony-rule, var(--wm-analysis-rule, var(--webscore-analyze-rule, var(--wm-control-border, var(--wm-border, #d8d8d8))))))';
-const BORDER = 'var(--wui-harmony-border, var(--wm-harmony-border, var(--wm-analysis-border, var(--webscore-analyze-border, 1px solid var(--wm-border, #d8d8d8)))))';
+const ON_ACCENT = 'var(--wui-harmony-on-accent, var(--cp-accent-foreground, var(--wm-harmony-on-accent, var(--wm-accent-foreground, light-dark(#fff, #111)))))';
+const LINE = 'var(--wui-harmony-line, var(--wm-harmony-rule, var(--wm-analysis-rule, var(--webscore-analyze-rule, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))))))';
+const BORDER = 'var(--wui-harmony-border, var(--wm-harmony-border, var(--wm-analysis-border, var(--webscore-analyze-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))))';
 const PAD = 'var(--wui-harmony-pad, var(--wm-analysis-padding, var(--webscore-analyze-padding, .75rem)))';
-const ACCENT = 'var(--wui-harmony-accent, var(--wm-harmony-accent, var(--wm-analysis-accent, var(--webscore-analyze-accent, var(--wm-accent, #111)))))';
-const TRACK = 'var(--wui-harmony-track, var(--wm-harmony-track, var(--wm-analysis-track, var(--webscore-analyze-track, var(--wm-surface-muted, #eee)))))';
-const DANGER = 'var(--wui-harmony-danger, var(--wm-analysis-error, var(--wm-error, var(--wm-danger, #c0392b))))';
+const ACCENT = 'var(--wui-harmony-accent, var(--wm-harmony-accent, var(--wm-analysis-accent, var(--webscore-analyze-accent, var(--wm-accent, light-dark(#111, #eee))))))';
+const TRACK = 'var(--wui-harmony-track, var(--wm-harmony-track, var(--wm-analysis-track, var(--webscore-analyze-track, var(--wm-surface-muted, light-dark(#eee, #222))))))';
+const DANGER = 'var(--wui-harmony-danger, var(--wm-analysis-error, var(--wm-error, var(--wm-danger, light-dark(#c0392b, #f87171)))))';
 
 const FONT = 'var(--wui-harmony-font, inherit)';
 const FONT_MONO = 'var(--wui-harmony-font-mono, ui-monospace, monospace)';
@@ -245,9 +245,9 @@ export type Severity = 'info' | 'warning' | 'error';
  * does have a dark twin.
  */
 export function severityFill(severity: Severity | undefined): string {
-  if (severity === 'error') return 'var(--wui-harmony-danger, #c0392b)';
+  if (severity === 'error') return 'var(--wui-harmony-danger, light-dark(#c0392b, #f87171))';
   if (severity === 'warning') return 'var(--wui-harmony-warning, #a86a00)';
-  return 'var(--wui-harmony-info, #888)';
+  return 'var(--wui-harmony-info, light-dark(#888, #aaa))';
 }
 
 /**

@@ -110,37 +110,37 @@ export const patchEditorStyle = String.raw`
 .wui-patch-editor {
 ${componentSurfaceCss('patch-editor')}
   display: flex; flex-direction: column; gap: .75rem; min-width: 0; width: 100%; max-width: 100%;
-  color: var(--wm-patch-editor-foreground, var(--wm-foreground, #222));
+  color: var(--wm-patch-editor-foreground, var(--wm-foreground, light-dark(#222, #ddd)));
   font: .8rem/1.4 var(--wm-font-family, system-ui, sans-serif);
 }
 .wui-patch-editor__instructions, .wui-patch-editor__status { margin: 0; overflow-wrap: anywhere; }
-.wui-patch-editor__instructions { color: var(--wm-foreground-muted, #666); }
+.wui-patch-editor__instructions { color: var(--wm-foreground-muted, light-dark(#666, #aaa)); }
 .wui-patch-editor__form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; min-width: 0; }
 .wui-patch-editor__field { display: flex; flex: 1 1 10rem; flex-direction: column; gap: .2rem; min-width: 0; }
 .wui-patch-editor select, .wui-patch-editor button { font: inherit; color: inherit; }
 .wui-patch-editor select { width: 100%; min-width: 0; }
 .wui-patch-editor select, .wui-patch-editor__command {
   min-height: 2.25rem; padding: .35rem .5rem; border: 1px solid ${controlBorderFallback};
-  border-radius: var(--wm-control-radius, 0); background: var(--wm-control-background, var(--wm-surface, #fff));
+  border-radius: var(--wm-control-radius, 0); background: var(--wm-control-background, var(--wm-surface, light-dark(#fff, #111)));
 }
 .wui-patch-editor__command { cursor: pointer; overflow-wrap: anywhere; }
-.wui-patch-editor .wui-patch-editor__command--primary { background: var(--wm-accent, #222); color: var(--wm-accent-foreground, #fff); }
+.wui-patch-editor .wui-patch-editor__command--primary { background: var(--wm-accent, light-dark(#222, #ddd)); color: var(--wm-accent-foreground, light-dark(#fff, #111)); }
 .wui-patch-editor :disabled { opacity: .5; cursor: default; }
 .wui-patch-editor :focus-visible { outline: 2px solid var(--wm-focus, var(--wm-focus-ring, #486ce6)); outline-offset: 2px; }
 .wui-patch-editor__viewport {
   position: relative; min-width: 0; width: 100%; max-width: 100%; height: var(--wm-patch-editor-height, 25rem); overflow: auto;
-  border: 1px solid ${controlBorderFallback}; background: var(--wm-patch-editor-canvas, var(--wm-surface-subtle, var(--wm-surface-muted, #f6f6f6)));
+  border: 1px solid ${controlBorderFallback}; background: var(--wm-patch-editor-canvas, var(--wm-surface-subtle, var(--wm-surface-muted, light-dark(#f6f6f6, #1a1a1a))));
   overscroll-behavior: contain;
 }
 .wui-patch-editor__canvas { position: relative; min-width: 100%; min-height: 100%; }
 .wui-patch-editor__wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.wui-patch-editor__wire { fill: none; stroke: var(--wm-patch-editor-wire, var(--wm-accent, #555)); stroke-width: 2; }
-.wui-patch-editor__wire[data-mode='default'] { stroke: var(--wm-foreground-muted, #888); stroke-dasharray: 4 4; }
-.wui-patch-editor__wire[data-status='unresolved'], .wui-patch-editor__wire[data-status='error'] { stroke: var(--wm-danger, #b42318); stroke-dasharray: 3 3; }
+.wui-patch-editor__wire { fill: none; stroke: var(--wm-patch-editor-wire, var(--wm-accent, light-dark(#555, #bbb))); stroke-width: 2; }
+.wui-patch-editor__wire[data-mode='default'] { stroke: var(--wm-foreground-muted, light-dark(#888, #aaa)); stroke-dasharray: 4 4; }
+.wui-patch-editor__wire[data-status='unresolved'], .wui-patch-editor__wire[data-status='error'] { stroke: var(--wm-danger, light-dark(#b42318, #f97066)); stroke-dasharray: 3 3; }
 .wui-patch-editor__module {
   position: absolute; width: ${CARD_WIDTH}px; padding: .55rem; border: 1px solid ${controlBorderFallback};
   border-radius: var(--wm-patch-editor-module-radius, var(--wm-control-radius, 0));
-  background: var(--wm-patch-editor-module-background, var(--wm-surface, #fff));
+  background: var(--wm-patch-editor-module-background, var(--wm-surface, light-dark(#fff, #111)));
 }
 .wui-patch-editor__module[data-status='unresolved'] { border-style: dashed; }
 .wui-patch-editor__header {
@@ -164,9 +164,9 @@ ${componentSurfaceCss('patch-editor')}
 .wui-patch-editor__list { display: flex; flex-direction: column; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .wui-patch-editor__connection { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; padding: .5rem; border: 1px solid ${controlBorderFallback}; }
 .wui-patch-editor__connection-info { flex: 1 1 15rem; min-width: 0; overflow-wrap: anywhere; }
-.wui-patch-editor__diagnostic { margin: .2rem 0; color: var(--wm-danger, #b42318); overflow-wrap: anywhere; }
+.wui-patch-editor__diagnostic { margin: .2rem 0; color: var(--wm-danger, light-dark(#b42318, #f97066)); overflow-wrap: anywhere; }
 .wui-patch-editor__diagnostic:empty { display: none; }
-.wui-patch-editor__status[data-error='true'] { color: var(--wm-danger, #b42318); }
+.wui-patch-editor__status[data-error='true'] { color: var(--wm-danger, light-dark(#b42318, #f97066)); }
 @media (forced-colors: active) {
   .wui-patch-editor__wire { stroke: CanvasText; }
   .wui-patch-editor__port[aria-pressed='true'] { color: Highlight; }

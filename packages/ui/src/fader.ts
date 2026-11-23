@@ -72,7 +72,7 @@ export interface FaderHandle {
  */
 export const faderStyle = String.raw`
 .wui-fader:focus-visible {
-  outline: 2px solid var(--wm-focus, var(--wm-foreground, #111));
+  outline: 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)));
   outline-offset: 2px;
 }
 
@@ -89,8 +89,8 @@ const TRACK = 'var(--wm-fader-track, var(--wm-surface-muted, light-dark(#f3f3f3,
  * strips do, through `--wm-mixer-track-border`.
  */
 const TRACK_BORDER = 'var(--wm-fader-track-border, transparent)';
-const FILL = 'var(--wm-fader-fill, var(--wm-accent, #999))';
-const THUMB = 'var(--wm-fader-thumb, var(--wm-foreground, #111))';
+const FILL = 'var(--wm-fader-fill, var(--wm-accent, light-dark(#999, #777)))';
+const THUMB = 'var(--wm-fader-thumb, var(--wm-foreground, light-dark(#111, #eee)))';
 const HANDLE = 'var(--wm-fader-handle, 10px)';
 const RADIUS = 'var(--wm-fader-radius, var(--wm-control-radius, 0))';
 

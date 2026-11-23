@@ -41,19 +41,19 @@ export const transportTokens: Declarations = {
   '--wui-transport-track-height': 'var(--cp-track-height, var(--wui-transport-height))',
   '--wui-transport-gap': 'var(--cp-gap, var(--wm-control-gap, var(--wui-gap, 0.6rem)))',
   '--wui-transport-button-bg':
-    'var(--cp-button-bg, var(--wm-transport-button-background, var(--wm-accent, var(--wui-ink, #111))))',
+    'var(--cp-button-bg, var(--wm-transport-button-background, var(--wm-accent, var(--wui-ink, light-dark(#111, #eee)))))',
   '--wui-transport-button-color':
-    'var(--cp-button-color, var(--wm-transport-button-foreground, var(--wm-accent-foreground, var(--wui-on-ink, #fff))))',
+    'var(--cp-button-color, var(--wm-transport-button-foreground, var(--wm-accent-foreground, var(--wui-on-ink, light-dark(#fff, #111)))))',
   '--wui-transport-button-border':
-    'var(--cp-button-border, var(--wm-transport-border, var(--wm-border, var(--wui-line-control, #111))))',
+    'var(--cp-button-border, var(--wm-transport-border, var(--wm-border, var(--wui-line-control, light-dark(#111, #eee)))))',
   '--wui-transport-track':
-    'var(--cp-track, var(--wm-transport-track, var(--wm-surface-muted, var(--wui-inset, #f3f3f3))))',
+    'var(--cp-track, var(--wm-transport-track, var(--wm-surface-muted, var(--wui-inset, light-dark(#f3f3f3, #1c1c1c)))))',
   '--wui-transport-fill':
-    'var(--cp-fill, var(--wm-transport-fill, var(--wm-accent, var(--wui-fill, #999))))',
+    'var(--cp-fill, var(--wm-transport-fill, var(--wm-accent, var(--wui-fill, light-dark(#999, #777)))))',
   '--wui-transport-thumb':
-    'var(--cp-thumb, var(--wm-transport-thumb, var(--wm-foreground, var(--wui-pointer, #111))))',
+    'var(--cp-thumb, var(--wm-transport-thumb, var(--wm-foreground, var(--wui-pointer, light-dark(#111, #eee)))))',
   '--wui-transport-text':
-    'var(--cp-text, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, var(--wui-ink-soft, #444)))))',
+    'var(--cp-text, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, var(--wui-ink-soft, light-dark(#444, #ccc))))))',
   '--wui-transport-radius': `var(--cp-radius, ${controlRadius('transport')})`,
   '--wui-transport-thumb-radius': `var(--cp-thumb-radius, ${controlThumbRadius('transport')})`,
   '--wui-transport-handle': 'var(--cp-seek-handle, var(--wm-transport-handle-size, 0.9rem))',
@@ -239,7 +239,7 @@ export const transportStateStyle = [faderStyle, knobStyle, String.raw`
 .wui-transport__track[role="slider"]:focus-visible {
   position: relative;
   z-index: 1;
-  outline: 2px solid var(--wm-focus, var(--wui-focus, var(--wui-ink, #111)));
+  outline: 2px solid var(--wm-focus, var(--wui-focus, var(--wui-ink, light-dark(#111, #eee))));
   outline-offset: 2px;
 }
 

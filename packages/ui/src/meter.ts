@@ -81,14 +81,14 @@ export const meterStyle = statusStyle + `
 ${componentSurfaceCss('meter', {
   padding: 'var(--wm-meter-padding, .6rem)',
   radius: 'var(--wm-meter-radius, var(--wm-control-radius, 0))',
-  background: 'var(--wui-meter-background, var(--wameter-bg, var(--wm-meter-background, var(--wm-surface, #fff))))',
+  background: 'var(--wui-meter-background, var(--wameter-bg, var(--wm-meter-background, var(--wm-surface, light-dark(#fff, #111)))))',
 })}
   display: block;
   width: 100%;
   min-width: 0;
   height: var(--wui-meter-height, var(--wameter-height, var(--wm-meter-height, 48px)));
   overflow: hidden;
-  color: var(--wui-meter-fill, var(--wameter-fill, var(--wm-meter-fill, var(--wm-accent, #999))));
+  color: var(--wui-meter-fill, var(--wameter-fill, var(--wm-meter-fill, var(--wm-accent, light-dark(#999, #777)))));
 }
 .wui-meter__status { height:100%; }
 .wui-meter__status[hidden], .wui-meter__track[hidden], .wui-meter__spectrum[hidden] { display:none; }
@@ -99,7 +99,7 @@ ${componentSurfaceCss('meter', {
   height: 100%;
   overflow: hidden;
   border-radius: max(0px, calc(var(--wm-meter-radius, var(--wm-control-radius, 0)) - 2px));
-  background: var(--wameter-track, var(--wm-meter-track, var(--wm-surface-muted, #f3f3f3)));
+  background: var(--wameter-track, var(--wm-meter-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))));
 }
 .wui-meter__fill {
   position: absolute;
@@ -112,7 +112,7 @@ ${componentSurfaceCss('meter', {
   inset: 0 auto 0 0;
   width: 2px;
   transform: translateX(-100%);
-  background: var(--wui-meter-peak, var(--wameter-peak, var(--wm-meter-peak, var(--wm-danger, #444))));
+  background: var(--wui-meter-peak, var(--wameter-peak, var(--wm-meter-peak, var(--wm-danger, light-dark(#444, #ccc)))));
 }
 .wui-meter__spectrum {
   display: flex;
