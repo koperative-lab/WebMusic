@@ -42,8 +42,8 @@ Defaults are neutral greys. Each value is a fallback behind a public token, and
 | Scrim behind an adjustment card | `--wm-<component>-scrim` → `--wm-scrim` | 45% black |
 
 These roles, with the geometry and type tokens below, are the theme
-vocabulary (DEC-088): `THEME_TOKENS` in `@webmusic/bridge/component` lists
-them for editors. A part's own token always falls back to one of them before
+vocabulary (DEC-088): `THEME_TOKENS` in `@webmusic/ui` lists them for
+editors, and `@webmusic/bridge/component` passes the list on (DEC-094). A part's own token always falls back to one of them before
 its literal, so setting the roles on a component, or on an app's root,
 restyles every display part at once. A colour that is meaning in itself — a
 piano's black keys, a loop region, a spectral map — keeps its own token and
@@ -172,6 +172,15 @@ external Parameters for configuration.
   → the fallback above. Hard-code a literal only as the final fallback, and
   never as the only one: a token that ends in a literal without a shared role
   is a part a theme cannot reach.
+- Write a neutral fallback as its `light-dark()` pair, never as one grey: a
+  surface that stays `#fff` under text that turns `#eee` is unreadable on a
+  page that opted into a dark `color-scheme`. Each package's tests refuse a
+  `var(--wm-…, #grey)` (DEC-094). A hue that means the same on both grounds
+  is one value.
+- A canvas takes a resolved colour, not a token's text: `light-dark()` and
+  `var()` are not colours to a 2D context, which keeps its black. Give the
+  canvas the token as a standard property (`color`) and read the computed
+  value.
 - A presenter's own stylesheet, or a scoped one injected by a renderer, keeps
   rules at zero specificity with `:where()` so application CSS wins. Inline
   styles are for geometry that changes with data.

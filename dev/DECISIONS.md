@@ -4880,7 +4880,9 @@ brought up to date on reopening with its cord kept.
 after Studio and the App editor were built on the packages, that every place
 they had to work around a package be optimized, on its own branch. Delivered
 on `package-optimizations` in eight rounds; rules 15–21 added in a ninth, after
-Studio's workspace was rebuilt on the packages; not merged.
+Studio's workspace was rebuilt on the packages; rules 22–27 in a tenth, from
+what building Studio and the App editor met in the packages themselves; not
+merged.
 
 **Problem:** placing the packages' Components in graphs and apps (DEC-081,
 DEC-084, DEC-089, DEC-092) needed the Bridge and the editors to work around
@@ -5027,6 +5029,50 @@ width given to it was ignored.
     failing and asking again; its `assertStartable` keeps a play during the
     edit refused at once, as `ScorePlayer.play()` is.
 
+22. **An optional engine is imported by its literal name.** Audio reaches
+    every optional peer through `import('name')` with the name written out,
+    the four WASM decoders included, which were imported by a computed name:
+    a bundler could not follow that, so an installed decoder was left out of
+    the build and the browser was handed a bare specifier. With the manifest
+    declaring each as an optional peer, a consumer's bundler needs no list of
+    them: Vite stands in for a missing one from `peerDependenciesMeta`, the
+    import rejects and the feature falls back or names the missing engine.
+    The documentation site's list, stub plugin and externals are removed;
+    Audio's browser bundles keep the engines external, as their imports were.
+    A package's own dependency is imported one way: the realtime analyzer
+    imports `pitchy` statically, as `trackPitch` does, and measures pitch
+    from its first frame.
+23. **The Bridge names a new box's assets.** `componentAssetRoles(manifest,
+    {score, clip, entries})` returns the `assets` of a new box's module
+    record from the manifest's `asset` and the project assets the host has,
+    so a typed or dropped player has its music without each host repeating
+    the manifest's roles.
+24. **The shared roles are the UI Kit's list.** `THEME_TOKENS`, `themeToken`,
+    `ThemeToken` and `ThemeTokenKind` are exported by `@webmusic/ui`, where
+    the roles are implemented; `@webmusic/bridge/component` passes them on.
+25. **A neutral fallback names both schemes.** A `--wm-` or `--wui-` token
+    that ended in one grey now ends in its `light-dark()` pair, in the UI
+    Kit, Score, Audio and the React surfaces: 138 fallbacks, with the light
+    value unchanged. Text and marks already ended in pairs, so on a page
+    that opted into a dark `color-scheme`, as an exported page does, a
+    transport, a player and the analyzers kept a white card under light
+    text. [test-support/style-fallbacks.ts](../test-support/style-fallbacks.ts)
+    finds a `var(--wm-…, #grey)`, and each package's tests refuse one. A hue
+    that means the same on both grounds stays one value.
+26. **A canvas is given a resolved colour.** `<audio-clip-view>` read its
+    waveform and line colours as the text of custom properties, which is
+    `light-dark(…)` by default: a 2D context refuses that and kept its black,
+    whatever the tokens said. The canvas now carries the two tokens as
+    standard properties and paints with their computed values.
+27. **A colour an attribute gives is set aside with the style.** For a box
+    that inherits (DEC-090), `componentSettings` leaves out an attribute that
+    gives the Element one colour of its own — `color`, or a name ending in
+    `-color`, as `isColorAttribute` tells — with the box's `style`, and
+    `setStyling` takes it off the Element and gives it back in place. An
+    attribute that chooses a kind of colouring (`scheme`, `color-map`,
+    `color-mode`, a meter's `theme`) is what the Element does and stays.
+    This refines DEC-090 rule 2, under which every attribute stayed.
+
 **Alternatives considered:** each host listening for both events and
 comparing modules itself, which is what every host was doing; polling an
 insert, which costs a frame loop per placed panel; an inline `display` on the
@@ -5045,7 +5091,18 @@ stylesheet sits beside it; one `height` attribute on every view meaning the
 same thing, which is the cleaner contract but changes what `height` means
 on Elements already published; reusing unchanged instances inside
 `restore`, which cannot tell a config a plugin reads once from one it
-follows.
+follows; a list of the optional engines exported by Audio for each consumer's
+bundler configuration, which is what both sites kept and which Vite does not
+need, the manifest being the list for any other bundler; a catalog of every
+Element's own tokens and attributes in the packages, which the documentation
+site's parameter catalog and Styling tables hold today and which needs its
+own design before it moves; saving an edited score as edits against its
+asset, which is a tenth of the size and makes a saved edit depend on the
+importer producing the same notes and IDs in every later version (DEC-087
+keeps the whole score); pairing every colour literal in the packages, where
+only a token's fallback is a default a theme falls through to; reading an
+Element's colour attributes from a static it declares, which says no more
+than the names already do.
 
 **Consequences:** the Bridge follows Elements through `observeElementModule`
 and wires inserts on `webscore:chainchange`; a component's manifest no longer
@@ -5059,7 +5116,16 @@ with the files written so far, not an empty one. Studio still restores the
 whole project for an added or removed box until it calls `addModule` and
 `removeModule`, and still copies the frame's numbers until it reads
 `COMPONENT_FRAME`; both are private follow-ups. A graph editor's canvas as
-a UI Kit presenter is not decided here (STATUS LAYER-01).
+a UI Kit presenter is not decided here (STATUS LAYER-01). Under rules 22–27:
+a page that declared a dark `color-scheme` now gets dark components where it
+got light cards; a page that declared none is unchanged. `<audio-clip-view>`
+draws its waveform in its token's colour, where it drew black. A consumer
+whose bundler is not Vite marks the decoders it has not installed external,
+as it already did for the analysis engines. A box that inherits no longer
+shows a colour its attributes give. Studio and the Library still keep their
+own copies of what rules 22–24 and 27 now provide (STATUS LAYER-01). Five
+optional peers the manifest declares have no import in the source; whether
+they stay declared is not decided here (STATUS DEP-02).
 
 **Owner:** [Architecture](ARCHITECTURE.md) for the Element contract;
 [Kernel API](../doc/src/content/docs/kernel/api.mdx) for
@@ -5092,7 +5158,26 @@ refused when it owns a context or a macro targets it; a Kernel test of
 of the nine views declares its fit and `keys` keeps its manifest's. For rule 21:
 a Kernel test that a refused start prepares nothing and a preload does not
 ask; Score tests that a preload waits for a revision, a superseding one
-included, and that play is still refused meanwhile.
+included, and that play is still refused meanwhile. For rules 22–27: an Audio
+test that every dynamic import is a literal name the manifest declares an
+optional peer, none computed, and no dependency imported both ways, which
+fails on the previous sources; Audio tests of pitch in the first realtime
+frame and of the clip view painting with the colours computed for its canvas
+and never a token's text; Bridge tests of `componentAssetRoles` for a score,
+a clip, a playlist and none, of a colour attribute set aside and returned in
+place with the same Element, and that the Bridge's roles are the UI Kit's
+list; a UI Kit test of the roles and, in the UI Kit, Score, Audio and the
+Bridge, that no token ends in one grey; a UI Kit test that the playlist's
+current-entry rule follows the rule it overrides. Browser evidence on the
+documentation site with its sample theme removed and `color-scheme: dark`: a
+contrast audit of the twenty-seven Component pages found text or icons
+below 2.5:1 in eight Components before (the four Audio analyzers,
+`<audio-player>`, `<audio-playlist>`, the synth panel's parameter rack and
+`<score-view>`'s toolbar) and both players drawn as light cards, and none of
+either after, with the light scheme unchanged; the clip view's canvas painted `rgb(0, 0, 0)` before
+and its token's colour after, in both schemes; and with no list of engines
+the dev server served Audio, `trackPitch` with a missing `pitchfinder` fell
+back to `pitchy`, and an mp3 without its decoder named the missing peer.
 
 ## Recording the next decision
 

@@ -26,6 +26,21 @@ work and does not establish npm publication, a release tag or a deployment.
   build:packages` and `npm run check` share one lock for the checkout, and
   tests share one stand-in Web Audio graph in `test-support/`.
 
+- Fix what building on the packages met in them (DEC-094 rules 22–27).
+  `@webmusic/audio` imports each optional engine by its literal name, the
+  four WASM decoders included, so a bundler includes an installed decoder
+  and Vite leaves out a missing one without configuration; the realtime
+  analyzer imports `pitchy` statically and measures pitch from its first
+  frame. Every neutral fallback of a `--wm-` token is a `light-dark()` pair,
+  so a surface follows a dark `color-scheme` with the text on it; a page
+  that sets no `color-scheme` is unchanged. `<audio-clip-view>` paints its
+  waveform in its token's colour, where its canvas kept black, and a
+  playlist's current entry shows its number and duration in its ink.
+  `@webmusic/ui` exports `THEME_TOKENS` and `themeToken`, which the Bridge
+  passes on. Bridge `/component` adds `componentAssetRoles` and
+  `isColorAttribute`; a box that inherits its style no longer shows a colour
+  an attribute gives it.
+
 - Relicense the source tree and its five packages from MIT to the Apache
   License 2.0, with the copyright notice in `NOTICE`. Versions already
   published under MIT keep that license. Contributions now require a

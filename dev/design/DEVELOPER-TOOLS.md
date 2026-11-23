@@ -444,7 +444,7 @@ Each is a record of custom properties. Only names under `--wm-` with values
 that load nothing are written (`isStyleSetting`), whoever wrote the project.
 `THEME_TOKENS` lists the shared roles of the
 [visual design](VISUAL-DESIGN.md#palette), the ones every display part falls
-back to; a theme may also hold a part's own token, which then applies to
+back to: the UI Kit's own list, which the Bridge passes on (DEC-094); a theme may also hold a part's own token, which then applies to
 every such part in the component.
 
 A theme at `:host` is the lowest declaration: a rule the page writes for the
@@ -457,7 +457,7 @@ element.
 
 | Part | The choice | While it inherits |
 |---|---|---|
-| A box | `styling: 'inherit'` in its config | Its own `style` is not written; it takes the component's theme. Its attributes stay |
+| A box | `styling: 'inherit'` in its config | Its own `style` is not written, nor a colour an attribute gives (`color`, `…-color`; DEC-094); it takes the component's theme. Its other attributes stay |
 | A component | `styling="inherit"` on its element, `styling` in `mountComponent`'s options, or `ComponentHandle.setStyling` | Neither its theme nor any box's own style is written; it takes what the page or app sets |
 
 `own` is the absence of the key. The style set aside stays in the project,
