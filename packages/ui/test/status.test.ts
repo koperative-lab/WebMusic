@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {mountStatus, statusStyle, type StatusState} from '../src/status';
+import {mountStatus, mountStatusOver, statusStyle, type StatusState} from '../src/status';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -240,5 +240,32 @@ describe('empty states announce', () => {
     const eqEmpty = eqHost.querySelector('.wui-eq__empty')!;
     expect(eqEmpty.getAttribute('role')).toBe('status');
     expect(eqEmpty.getAttribute('aria-live')).toBe('polite');
+  });
+});
+
+describe('mountStatusOver (DEC-094)', () => {
+  it('lays an embedded status over a surface in a layer that takes no input, and takes the layer back', () => {
+    const host = document.createElement('div');
+    const surface = document.createElement('canvas');
+    host.append(surface);
+    document.body.append(host);
+    const handle = mountStatusOver(host, {snapshot: () => ({kind: 'waiting', message: 'Waiting for audio'})});
+    expect(host.firstElementChild).toBe(surface);
+    expect(handle.layer.parentElement).toBe(host);
+    expect(handle.layer.getAttribute('part')).toBe('waiting');
+    expect(handle.layer.style.pointerEvents).toBe('none');
+    expect(handle.layer.style.inset).toBe('0px');
+    expect(handle.element.classList.contains('wui-status--embedded')).toBe(true);
+    expect(handle.element.getAttribute('data-kind')).toBe('waiting');
+    expect(handle.message.textContent).toBe('Waiting for audio');
+    handle.destroy();
+    expect(handle.layer.isConnected).toBe(false);
+    expect([...host.children]).toEqual([surface]);
+    // A named part, and the caller's own class beside the embedded one.
+    const named = mountStatusOver(host, {snapshot: () => ({kind: 'empty', message: 'No notes'})}, {layerPart: 'empty-layer', classNames: {root: 'mine'}});
+    expect(named.layer.getAttribute('part')).toBe('empty-layer');
+    expect([...named.element.classList]).toEqual(expect.arrayContaining(['wui-status--embedded', 'mine']));
+    named.destroy();
+    host.remove();
   });
 });

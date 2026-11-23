@@ -219,6 +219,23 @@ describe('composable View player followers', () => {
 });
 
 describe('a player\'s box (DEC-094)', () => {
+  it('without a score shows its transport, disabled, under the waiting indicator (DEC-082)', async () => {
+    const player = document.createElement('follower-player') as ScorePlayerElement;
+    document.body.append(player);
+    await flush();
+    const host = player.querySelector(':scope > [data-rack-transport]')!;
+    const play = host.querySelector<HTMLButtonElement>('.wui-transport button');
+    expect(play).not.toBeNull();
+    expect(play!.disabled).toBe(true);
+    const layer = host.querySelector('[part="waiting"]')!;
+    expect(layer.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('waiting');
+    expect(player.score).toBeUndefined();
+    // A score replaces both.
+    player.score = music();
+    await flush(); await flush();
+    expect(host.querySelector('[part="waiting"]')).toBeNull();
+  });
+
   it('is a block, by a rule a page overrides, so a width given to it holds', async () => {
     const player = await nativePlayer();
     const rules = [...document.head.querySelectorAll('style[data-webmusic-host="follower-player"]')];

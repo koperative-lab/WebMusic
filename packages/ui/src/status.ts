@@ -268,3 +268,38 @@ export function mountStatus(
   }
   return handle;
 }
+
+export interface StatusOverOptions extends StatusOptions {
+  /** The layer's `part`; by default the kind the binding reports when it is mounted. */
+  layerPart?: string;
+}
+
+export interface StatusOverHandle extends StatusHandle {
+  /** The layer over the surface that holds the status. */
+  readonly layer: HTMLElement;
+}
+
+/**
+ * Put a status over a surface already drawn (DEC-082, DEC-094): a layer that
+ * covers `host` — which must be its positioning context — takes no pointer
+ * input and holds an embedded status, so what the surface shows stays in
+ * view under it. The layer's `part` names the state. `destroy()` removes the
+ * layer with its status. The Elements that show their empty surface while
+ * they wait use this one helper.
+ */
+export function mountStatusOver(host: HTMLElement | ShadowRoot, binding: StatusBinding, options: StatusOverOptions = {}): StatusOverHandle {
+  const document = host.ownerDocument;
+  const layer = document.createElement('div');
+  layer.setAttribute('part', options.layerPart ?? binding.snapshot().kind);
+  layer.style.cssText = 'position: absolute; inset: 0; display: grid; pointer-events: none;';
+  host.append(layer);
+  const classNames = {...options.classNames, root: ['wui-status--embedded', options.classNames?.root].filter(Boolean).join(' ')};
+  let status: StatusHandle;
+  try { status = mountStatus(layer, binding, {...options, classNames}); }
+  catch (error) { layer.remove(); throw error; }
+  return {
+    element: status.element, indicator: status.indicator, message: status.message, layer,
+    update: () => status.update(),
+    destroy: () => { status.destroy(); layer.remove(); },
+  };
+}

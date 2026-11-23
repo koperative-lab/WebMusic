@@ -8,7 +8,7 @@ import {isScoreEditorPort, type Score, type ScoreEditorPort, type ScoreInteracti
 import {observeElementSource} from '@webmusic/kernel/element';
 import {createScoreViewEditing, scoreDocumentPlaybackCompatible, type ScoreViewEditing} from '../../headless/score-editing';
 import {HTMLElementBase, cssSizeAttr} from '../base';
-import {mountStatus, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
+import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
 
 export {emptyScore} from '../../../core/model/empty-score';
 import {emptyScore} from '../../../core/model/empty-score';
@@ -292,14 +292,10 @@ export abstract class ScoreViewElementBase extends HTMLElementBase {
    * presentation; an empty state shows nothing and speaks its message.
    */
   protected showStatusOver(kind: 'waiting' | 'empty', message: string): void {
-    const owner = (this as {ownerDocument?: Document}).ownerDocument;
-    if (!owner) return;
-    const layer = owner.createElement('div');
-    layer.setAttribute('part', kind);
-    layer.style.cssText = 'position: absolute; inset: 0; display: grid; pointer-events: none;';
-    this.append(layer);
+    if (!(this as {ownerDocument?: Document}).ownerDocument) return;
     this.status?.destroy();
-    this.status = mountStatus(layer, {snapshot: () => ({kind, message})}, {classNames: {root: 'wui-status--embedded'}});
+    // UI Kit's one helper for a status over a surface (DEC-094).
+    this.status = mountStatusOver(this, {snapshot: () => ({kind, message})});
   }
 
   protected errorMessage(error: unknown): string {

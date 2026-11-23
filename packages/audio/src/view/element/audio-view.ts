@@ -86,7 +86,7 @@ import {
   type StageHandle,
   type SurfaceSliderHandle,
 } from '@webmusic/ui/stage';
-import {mountStatus, type StatusHandle, type StatusState} from '@webmusic/ui/status';
+import {mountStatus, mountStatusOver, type StatusHandle, type StatusState} from '@webmusic/ui/status';
 
 /** The union of option bags `<audio-view>` accepts across its three types. */
 export type AudioViewOptions = WaveformRenderOptions & SpectrogramRenderOptions & MeterRenderOptions;
@@ -1046,13 +1046,8 @@ export class AudioViewElement extends WebMusicElement {
   private renderEmptyWaveform(host: HTMLElement, blank: AudioPeaks, options: ReturnType<AudioViewElement['renderOptions']>): void {
     this.rendered = renderWaveformVisualizer(host, blank, options);
     host.style.position = 'relative';
-    const layer = host.ownerDocument.createElement('div');
-    layer.setAttribute('part', 'waiting');
-    layer.style.cssText = 'position: absolute; inset: 0; display: grid; pointer-events: none;';
-    host.append(layer);
-    const status = mountStatus(layer, {snapshot: (): StatusState => ({kind: 'waiting', message: EMPTY_STATE_MESSAGES.waveform})},
-      {classNames: {root: 'wui-status--embedded'}});
-    this.status = {...status, destroy: () => { status.destroy(); layer.remove(); }};
+    // UI Kit's one helper for a status over a surface (DEC-094).
+    this.status = mountStatusOver(host, {snapshot: (): StatusState => ({kind: 'waiting', message: EMPTY_STATE_MESSAGES.waveform})});
     this.configureAccessibility();
   }
 

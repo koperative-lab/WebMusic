@@ -1,7 +1,7 @@
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {observeCompanionTarget} from '../../play/element/internal/companion-target';
 import {observeElementSource} from '@webmusic/kernel/element';
-import {mountStatus, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
+import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
 import {tempoGridJump} from '@webmusic/kernel/transport';
 import {audioSequenceTempoGrid, createAudioClip, isAudioClipEditorPort, type AudioClip, type AudioClipEditorPort, type AudioDocumentPlaybackBinding,
   type AudioInteractionSession} from '../../core';
@@ -418,11 +418,8 @@ export class AudioClipViewElement extends HTMLElementBase {
   private mountWaiting(message: string): void {
     this.mount({clip: emptyClip()});
     if (!this.surface) return;
-    const layer = this.ownerDocument.createElement('div');
-    layer.setAttribute('part', 'waiting');
-    layer.style.cssText = 'position: absolute; inset: 0; display: grid; pointer-events: none;';
-    this.append(layer);
-    this.status = mountStatus(layer, {snapshot: () => ({kind: 'waiting', message})}, {classNames: {root: 'wui-status--embedded'}});
+    // UI Kit's one helper for a status over a surface (DEC-094).
+    this.status = mountStatusOver(this, {snapshot: () => ({kind: 'waiting', message})});
   }
 
   private mount(content: {clip: AudioClip} | {editing: AudioViewEditing}): void {

@@ -4934,6 +4934,12 @@ width given to it was ignored.
    made without the option; the Bridge's `keepComponentSessionPreloaded`
    is that with the Score document's wait, and `mountComponent` uses the
    option.
+9. **One helper puts a status over a surface.** UI Kit `mountStatusOver`
+   lays an embedded status over what a host draws, in a layer that takes no
+   pointer input and is removed with it. The Score views, `<audio-clip-view>`
+   and `<audio-view>` use it for their waiting state. `<score-player>`
+   without a score shows its transport, disabled, under it, as DEC-082 asks
+   of every component.
 
 **Alternatives considered:** each host listening for both events and
 comparing modules itself, which is what every host was doing; polling an
@@ -4957,7 +4963,8 @@ that a player is a block by one rule per document; an Audio test of
 one refused, in both domains; Kernel tests that a preloader preloads as
 members join, follows a rebuilt Session, retries a transient failure twenty
 times before reporting it, and that a runtime made with `preload` preloads
-and one without does not; an Audio test of a view following the owner of an assigned module
+and one without does not; a UI Kit test of `mountStatusOver` and a Score
+test of a player without a score; an Audio test of a view following the owner of an assigned module
 behind a relay, found when it announces it, and nothing for `null`; the
 Bridge suite, whose `eq` is wired without polling and whose `wave` follows its
 track through `.inputModule`.

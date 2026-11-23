@@ -31,6 +31,17 @@ const handle = mountStatus(host, {
 });
 ```
 
+### Over a surface
+
+`mountStatusOver(host, binding, options?)` puts the status over a surface
+already drawn in `host`, which must be its positioning context (DEC-094): a
+layer that covers the host, takes no pointer input and holds an embedded
+status (`wui-status--embedded`), so what the surface shows stays in view under
+it. The layer's `part` is `options.layerPart`, or the kind the binding reports
+when it is mounted. The handle adds `layer`; `destroy()` removes the layer with
+its status. A component that draws its empty surface while it waits for data
+(DEC-082) shows its waiting indicator this way.
+
 ## State ownership
 
 The binding stays authoritative: notification and `handle.update()` both re-read `snapshot()`.

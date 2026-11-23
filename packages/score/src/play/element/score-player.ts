@@ -38,7 +38,8 @@ import {mountModuleTransport, setModuleTransportVisibility} from './internal/mod
 import {createModuleSoundfont} from './internal/lazy-module-soundfont';
 
 let nextElementModuleId = 0;
-import {mountStatus, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
+import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
+import {mountTransport} from '@webmusic/ui/transport';
 
 /**
  * Detail payload for the DOM events a `<score-player>` dispatches. View
@@ -1060,6 +1061,24 @@ export class ScorePlayerElement extends WebMusicElement {
     this.status = undefined;
   }
 
+  /**
+   * No score yet, but the player has its interface (DEC-082, DEC-094): its
+   * transport, disabled, with the waiting indicator over it — not a status in
+   * its place. `.score` stays `undefined`.
+   */
+  private showWaiting(message: string): void {
+    this.clearStatus();
+    const host = this.ensureTransportHost();
+    host.style.position = 'relative';
+    const transport = mountTransport(host, {
+      snapshot: () => ({playing: false, seconds: 0, progress: 0, disabled: true}),
+      play: () => {}, pause: () => {}, seekFraction: () => {}, subscribe: () => () => {},
+    }, {label: this.getAttribute('aria-label') ?? 'Score player', onError: (error) => this.reportPlaybackError(error)});
+    const over = mountStatusOver(host, {snapshot: () => ({kind: 'waiting', message})});
+    this.status = {...over, destroy: () => { over.destroy(); transport.destroy(); }};
+    this.syncPreparationStatus();
+  }
+
   private showStatus(kind: StatusKind, message: string): void {
     this.clearStatus();
     this.status = mountStatus(this.ensureTransportHost(), {snapshot: () => ({kind, message})});
@@ -1173,7 +1192,7 @@ export class ScorePlayerElement extends WebMusicElement {
       this.playbackReadiness = 'empty';
       // Status uses the owned transport host too, preserving authored desks
       // and parts while this player waits for its next source.
-      this.showStatus('waiting', 'Waiting for a score');
+      this.showWaiting('Waiting for a score');
       this.playbackPublisher.notify();
       return;
     }
