@@ -29,6 +29,7 @@
     "packages/score/test/**/*.tsx",
     "bridges/score-audio/test/**/*.ts",
     "bridges/score-audio/test/**/*.tsx",
+    "test-support/**/*.ts",
     "doc/test/**/*.ts",
     "packages/audio/src/analyze/shims.d.ts"
   ],

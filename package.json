@@ -11,7 +11,8 @@
   ],
   "scripts": {
     "build": "npm run build:packages",
-    "build:packages": "npm run build -w @webmusic/kernel && npm run build -w @webmusic/ui && npm run build -w @webmusic/score && npm run build -w @webmusic/audio && npm run build -w @webmusic/bridge && node scripts/package-artifacts.mjs --all --write",
+    "build:packages": "node scripts/with-build-lock.mjs npm run build:packages:unlocked",
+    "build:packages:unlocked": "npm run build -w @webmusic/kernel && npm run build -w @webmusic/ui && npm run build -w @webmusic/score && npm run build -w @webmusic/audio && npm run build -w @webmusic/bridge && node scripts/package-artifacts.mjs --all --write",
     "build:kernel": "npm run build -w @webmusic/kernel",
     "dev": "node scripts/docs-dev.mjs --build",
     "lint": "eslint .",
@@ -32,14 +33,15 @@
     "check:packages": "node --test scripts/package-artifacts.test.mjs && node scripts/check-package-exports.mjs && node scripts/package-artifacts.mjs --all && node --test scripts/bundle-notices.test.mjs && node scripts/bundle-notices.mjs --check && node scripts/bundle-notices.mjs --package-dir packages/audio --check",
     "check:external-install": "node scripts/check-external-install.mjs",
     "check:release-manifests": "node --test scripts/release-version.test.mjs scripts/release-manifests.test.mjs && node scripts/release-manifests.mjs",
-    "check": "npm run check:source && npm run check:licenses && npm run check:packages && npm run check:release-manifests",
+    "check": "node scripts/with-build-lock.mjs npm run check:gate",
+    "check:gate": "npm run check:source && npm run check:licenses && npm run check:packages && npm run check:release-manifests",
     "release:prepare": "node scripts/release-manifests.mjs --write",
     "docs:dev": "npm run dev -w webmusic-doc --",
     "docs:build": "npm run build:packages && npm run check:demo-music && npm run build -w webmusic-doc",
     "pages:build": "npm run build:packages && npm run check:demo-music && DOCS_SITE=https://koperative-lab.github.io DOCS_BASE=/WebMusic/ npm run build -w webmusic-doc && node scripts/prefix-docs-base.mjs doc/dist /WebMusic && node scripts/site-notices.mjs --check",
     "check:site-notices": "node --test scripts/site-notices.test.mjs",
     "dev:restart": "node scripts/docs-dev.mjs --build restart",
-    "check:dev-server": "node --test scripts/docs-dev.test.mjs",
+    "check:dev-server": "node --test scripts/docs-dev.test.mjs scripts/with-build-lock.test.mjs",
     "check:demo-music": "node --test scripts/check-demo-music.test.mjs && node scripts/check-demo-music.mjs"
   },
   "engines": {

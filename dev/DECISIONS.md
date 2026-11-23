@@ -4940,11 +4940,28 @@ width given to it was ignored.
    and `<audio-view>` use it for their waiting state. `<score-player>`
    without a score shows its transport, disabled, under it, as DEC-082 asks
    of every component.
+10. **One checkout builds one way at a time.** `npm run build:packages` and
+    `npm run check` take a lock for the checkout
+    ([with-build-lock.mjs](../scripts/with-build-lock.mjs)); a second one
+    waits rather than reading a `dist/` the first is cleaning, and the
+    gate's own build inherits its lock. The export maps keep pointing at
+    built files only, with no source or development condition: a consumer,
+    a test and the private applications then resolve what is published,
+    including the worker facades and bundled notices the build makes.
+11. **The tests share one stand-in Web Audio graph.**
+    [test-support/web-audio.ts](../test-support/web-audio.ts) is a context
+    whose factories are spies making nodes that remember their
+    connections and parameters; a test that only builds, cables and tears
+    down a graph uses it instead of its own. A test that records something
+    the shared one does not, such as a parameter's scheduled events, keeps
+    its own.
 
 **Alternatives considered:** each host listening for both events and
 comparing modules itself, which is what every host was doing; polling an
 insert, which costs a frame loop per placed panel; an inline `display` on the
-player, which a page's stylesheet could not override.
+player, which a page's stylesheet could not override; a `development` export
+condition pointing at source, which would let a dev server skip the build
+but resolve files the packages do not ship and skip what the build adds.
 
 **Consequences:** the Bridge follows Elements through `observeElementModule`
 and wires inserts on `webscore:chainchange`; a component's manifest no longer

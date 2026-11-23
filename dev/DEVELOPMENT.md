@@ -124,7 +124,7 @@ helps select commands; it does not define another execution chain.
 | --- | --- |
 | `npm run build` | Build publishable packages in dependency order and record source/output receipts. |
 | `npm run build -w @webmusic/audio` | Build one package; choose the workspace affected by the change. |
-| `npm run check` | Complete local source, license, built-export and release-manifest gate. |
+| `npm run check` | Complete local source, license, built-export and release-manifest gate, run under the checkout's build lock (`check:gate` without it). |
 | `npm run check:source` | Format, lockfile, dev-server startup tests, lint, architecture, docs, dev-docs, site notices, package builds, demo assets, doc snippets, source/test typechecks and workspace tests. |
 | `npm run check:format` | Check supported text files for LF, final newline, trailing whitespace and JSON validity. Includes tracked and non-ignored untracked files via `git ls-files -co --exclude-standard`; deleted files are skipped. |
 | `npm run check:lockfile` | Verify that declared optional dependencies have lockfile records, including other platforms' native packages. |
@@ -145,7 +145,7 @@ helps select commands; it does not define another execution chain.
 | `npm run dev` | Reuse the running site, or build packages and start it. |
 | `npm run dev:restart` | Explicitly stop this checkout's server, rebuild packages and start it again. |
 | `npm run docs:dev` | Reuse or start this checkout's documentation server without rebuilding packages. |
-| `npm run check:dev-server` | Test startup reuse, explicit restart, build failure, and concurrent starts. |
+| `npm run check:dev-server` | Test startup reuse, explicit restart, build failure, concurrent starts and the build lock. |
 | `npm run docs:dev -- status` | Inspect the documentation server without restarting it or rebuilding packages. |
 | `npm run docs:dev -- stop` | Stop this checkout's documentation server without rebuilding packages. |
 | `npm run docs:build` | Build packages, verify demo assets and build the documentation site. |
@@ -279,6 +279,15 @@ of a remote run. Archived release automation is documented separately in
 - **Declaration worker out of memory:** use the heap setting from the active
   CI workflow. A successful JavaScript build does not imply the declaration
   worker also succeeded.
+- **Two sessions build or check at once:** `npm run build:packages` and
+  `npm run check` take one lock for the checkout
+  ([with-build-lock.mjs](../scripts/with-build-lock.mjs),
+  `node_modules/.cache/webmusic-build-lock`), so a second one waits instead of
+  reading a `dist/` the first is rebuilding; the gate's own package build
+  inherits the gate's lock. A lock whose process has exited is reclaimed. Other
+  commands that read `dist/` (tests, typechecks, a site build) are not locked:
+  run them when no build is in progress, or through the script
+  (`node scripts/with-build-lock.mjs npm test`).
 - **Missing output after concurrent tsup configs:** Score and Audio clean
   their shared `dist/` once before tsup. Preserve that sequencing when
   adjusting their build; a per-config clean can delete a sibling's output.

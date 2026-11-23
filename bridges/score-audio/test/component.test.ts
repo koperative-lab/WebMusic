@@ -14,41 +14,9 @@ import {componentPlugin} from '@webmusic/kernel/objects';
 import {createAudioClip} from '@webmusic/audio';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
+import {FakeAudioContext} from '../../../test-support/web-audio';
 
-class Node {
-  readonly connections = new Set<Node>();
-  gain = {value: 1, setValueAtTime: vi.fn(), cancelScheduledValues: vi.fn(), linearRampToValueAtTime: vi.fn(), setTargetAtTime: vi.fn()};
-  offset = this.gain;
-  fftSize = 2048; frequencyBinCount = 1024;
-  constructor(readonly context: Context) {}
-  connect(destination: Node) { this.connections.add(destination); return destination; }
-  disconnect() { this.connections.clear(); }
-  start() {} stop() {}
-  getFloatTimeDomainData(values: Float32Array) { values.fill(0); }
-  getByteFrequencyData(values: Uint8Array) { values.fill(0); }
-  getFloatFrequencyData(values: Float32Array) { values.fill(-100); }
-}
-class Context {
-  currentTime = 0; state = 'running'; sampleRate = 48000;
-  destination = new Node(this);
-  resume = vi.fn(async () => {}); close = vi.fn(async () => {});
-  createGain() { return new Node(this); }
-  createAnalyser() { return new Node(this); }
-  createConstantSource() { return new Node(this); }
-  createDelay() { return Object.assign(new Node(this), {delayTime: new Node(this).gain}); }
-  createConvolver() { return Object.assign(new Node(this), {buffer: null as unknown}); }
-  createWaveShaper() { return Object.assign(new Node(this), {curve: null as unknown, oversample: 'none'}); }
-  createStereoPanner() { return Object.assign(new Node(this), {pan: new Node(this).gain}); }
-  createBiquadFilter() { const node = new Node(this); return Object.assign(node, {type: 'lowpass', frequency: new Node(this).gain, Q: new Node(this).gain, detune: new Node(this).gain}); }
-  createOscillator() { const node = new Node(this); return Object.assign(node, {type: 'sine', frequency: new Node(this).gain, detune: new Node(this).gain}); }
-  createDynamicsCompressor() { return new Node(this); }
-  createBuffer(numberOfChannels: number, length: number, sampleRate: number) {
-    const channels = Array.from({length: numberOfChannels}, () => new Float32Array(length));
-    return {numberOfChannels, length, sampleRate, duration: length / sampleRate, getChannelData: (index: number) => channels[index]!,
-      copyFromChannel: (target: Float32Array, index: number) => target.set(channels[index]!.subarray(0, target.length)),
-      copyToChannel: (source: Float32Array, index: number) => channels[index]!.set(source)};
-  }
-}
+const Context = FakeAudioContext;
 
 const object = (id: string, name: string, args = '', contextId = 'root') => ({id, contextId, label: `${name} ${args}`.trim(), plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args}});
 const project = () => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'arabesque-controls', contexts: [{id: 'root'}],

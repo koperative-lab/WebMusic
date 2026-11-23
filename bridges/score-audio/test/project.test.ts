@@ -9,38 +9,9 @@ import {
 } from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {createWebMusicProjectPlugins} from '../src/project';
+import {FakeAudioContext} from '../../../test-support/web-audio';
 
-class Param {
-  value = 1;
-  defaultValue = 1;
-  minValue = -3.4e38;
-  maxValue = 3.4e38;
-  automationRate = 'a-rate';
-  cancelScheduledValues() { return this; }
-  setValueAtTime(value: number) { this.value = value; return this; }
-  linearRampToValueAtTime(value: number) { this.value = value; return this; }
-}
-class Node {
-  gain = new Param();
-  edges = new Set<unknown>();
-  constructor(readonly context: Context) {}
-  connect(node: unknown) { this.edges.add(node); return node; }
-  disconnect(node?: unknown) { if (node) this.edges.delete(node); else this.edges.clear(); }
-}
-class Context {
-  state = 'running';
-  currentTime = 0;
-  sampleRate = 48000;
-  destination = new Node(this);
-  nodes: Node[] = [];
-  createGain = vi.fn(() => { const node = new Node(this); this.nodes.push(node); return node; });
-  createBuffer(_channels: number, length: number, sampleRate: number) {
-    const data = new Float32Array(length);
-    return {duration: length / sampleRate, getChannelData: () => data} as unknown as AudioBuffer;
-  }
-  close = vi.fn();
-  get native() { return this as unknown as AudioContext; }
-}
+const Context = FakeAudioContext;
 const cleanups: Array<() => void> = [];
 afterEach(() => { for (const dispose of cleanups.splice(0).reverse()) dispose(); vi.restoreAllMocks(); });
 
