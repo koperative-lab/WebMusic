@@ -7,8 +7,8 @@
 // manifest here, beside the Elements it names. Each port is bound through a
 // public member the Element already has: an audio input through `analyser`,
 // a source input through `inputModule`, a note output through `module`
-// (DEC-063). A graph-authored component's manifest is derived from its edge
-// objects by `projectManifest`.
+// (DEC-063). A graph-authored component's manifest is derived from its inlet
+// and outlet modules by `projectManifest`.
 //
 // Pure data and functions: no DOM is touched until an Element is defined.
 
@@ -17,8 +17,8 @@ import {defineAudioLevelAnalyzerElement, defineAudioMeterElement, defineAudioOsc
 import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMixerElement, defineAudioPlayerElement, defineAudioPlaylistElement, defineAudioRecorderElement} from '@webmusic/audio/play/element';
 import {defineAudioClipViewElement, defineAudioLiveViewElement, defineAudioViewElement} from '@webmusic/audio/view/element';
 import type {ElementHeightFit} from '@webmusic/kernel/element';
-import {parseModuleProject, type ModuleProject, type ProjectAssetReference} from '@webmusic/kernel/module';
-import {OBJECT_PLUGIN_PREFIX, inletId, outletId, parseArgs} from '@webmusic/kernel/objects';
+import {BufferModule} from '@webmusic/audio/play/headless';
+import {InletModule, NestedComponent, OutletModule, numberedPort, parseModuleProject, type ModuleProject, type ProjectAssetReference} from '@webmusic/kernel/module';
 import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmAnalysisElement,
   defineScaleAnalysisElement} from '@webmusic/score/analyze/element';
 import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScorePlayerElement, defineScoreRecorderElement,
@@ -432,7 +432,7 @@ const PORT_FAMILIES: readonly ComponentPort['family'][] = ['message', 'audio', '
 /**
  * The ports of a component placed in a project, by what it is (DEC-081 rule 3,
  * DEC-089): an official component's from its manifest, a graph-authored one's
- * — a `component` object — from the channel kinds its config lists, as `in<n>`
+ * — a `NestedComponent` — from the channel kinds its options list, as `in<n>`
  * and `out<n>`. Undefined for a module that is not a component. A host that
  * connects components, such as an app's inspector (DEC-092), reads both the
  * same way.
@@ -441,10 +441,10 @@ export function componentPorts(record: {readonly plugin: {readonly id: string}; 
   const found = componentManifestOf(record.plugin.id);
   const manifest = found && manifestFor(found, record.config);
   if (manifest) return Object.freeze(manifest.ports.map(({id, family, direction}) => Object.freeze({id, family, direction})));
-  if (record.plugin.id !== `${OBJECT_PLUGIN_PREFIX}component`) return undefined;
+  if (record.plugin.id !== NestedComponent.type) return undefined;
   const side = (value: unknown, direction: ComponentPort['direction']): ComponentPort[] => Array.isArray(value)
     ? value.flatMap((kind, index) => PORT_FAMILIES.includes(kind as ComponentPort['family'])
-      ? [Object.freeze({id: direction === 'input' ? inletId(index) : outletId(index), family: kind as ComponentPort['family'], direction})] : [])
+      ? [Object.freeze({id: numberedPort(direction === 'input' ? 'in' : 'out', index), family: kind as ComponentPort['family'], direction})] : [])
     : [];
   return Object.freeze([...side(record.config.inlets, 'input'), ...side(record.config.outlets, 'output')]);
 }
@@ -507,24 +507,19 @@ export function componentUsage(manifest: ComponentManifest): string {
   return [manifest.name, ...manifest.parameters.map(parameter => parameter.fallback === '' ? `[${parameter.label}]` : `[${parameter.label}=${parameter.fallback}]`)].join(' ');
 }
 
-/** What a graph-authored component offers a host: the ports of its edge objects and the resources it loads. */
+/** What a graph-authored component offers a host: the ports its inlet and outlet modules make and the resources it loads. */
 export interface ProjectManifest {
   readonly ports: readonly ComponentPort[];
   readonly assets: readonly ProjectAssetReference[];
 }
 
-const EDGES: Readonly<Record<string, Pick<ComponentPort, 'family' | 'direction'>>> = Object.freeze({
-  inlet: {family: 'message', direction: 'input'}, 'inlet~': {family: 'audio', direction: 'input'},
-  outlet: {family: 'message', direction: 'output'}, 'outlet~': {family: 'audio', direction: 'output'},
-  // Notes and sources cross a component's edge as well (DEC-089).
-  'inlet.note': {family: 'note', direction: 'input'}, 'outlet.note': {family: 'note', direction: 'output'},
-  'inlet.source': {family: 'source', direction: 'input'}, 'outlet.source': {family: 'source', direction: 'output'},
-});
+// Messages, audio, notes and sources cross a component's edge (DEC-076, DEC-089).
+const EDGE_FAMILIES: readonly ComponentPort['family'][] = ['message', 'audio', 'note', 'source'];
 
 /**
- * The manifest of a graph-authored component: the ports its edge objects make
- * (`inlet n` is `in<n>`, `outlet~ n` is `out<n>`, as the `component` object
- * names them) and its assets. `contextId` picks the component's context; by
+ * The manifest of a graph-authored component: the ports its inlet and outlet
+ * modules make (an inlet of index n is `in<n>`, an outlet `out<n>`, as a
+ * `NestedComponent` names them) and its assets. `contextId` picks the component's context; by
  * default the project's top-level contexts.
  */
 export function projectManifest(input: unknown, contextId?: string): ProjectManifest {
@@ -532,13 +527,14 @@ export function projectManifest(input: unknown, contextId?: string): ProjectMani
   const top = new Set(contextId !== undefined ? [contextId] : project.contexts.filter(context => context.parentId === undefined).map(context => context.id));
   const ports = new Map<string, ComponentPort>();
   for (const record of project.modules) {
-    if (!top.has(record.contextId) || !record.plugin.id.startsWith(OBJECT_PLUGIN_PREFIX)) continue;
-    const edge = EDGES[record.plugin.id.slice(OBJECT_PLUGIN_PREFIX.length)];
-    if (!edge) continue;
-    const index = parseArgs(record.config)[0];
-    const number = index?.type === 'int' || index?.type === 'float' ? Math.trunc(index.value) : 0;
-    const id = edge.direction === 'input' ? inletId(number) : outletId(number);
-    if (!ports.has(id)) ports.set(id, Object.freeze({id, ...edge}));
+    const direction = record.plugin.id === InletModule.type ? 'input' : record.plugin.id === OutletModule.type ? 'output' : undefined;
+    if (!top.has(record.contextId) || !direction) continue;
+    const family = record.config.kind === undefined ? 'message' : record.config.kind as ComponentPort['family'];
+    if (!EDGE_FAMILIES.includes(family)) continue;
+    const index = record.config.index;
+    const number = typeof index === 'number' && Number.isFinite(index) ? Math.max(0, Math.trunc(index)) : 0;
+    const id = numberedPort(direction === 'input' ? 'in' : 'out', number);
+    if (!ports.has(id)) ports.set(id, Object.freeze({id, family, direction}));
   }
   const order = (port: ComponentPort) => (port.direction === 'input' ? 0 : 1e6) + Number(port.id.replace(/\D+/g, ''));
   return Object.freeze({
@@ -547,15 +543,15 @@ export function projectManifest(input: unknown, contextId?: string): ProjectMani
   });
 }
 
-const BUFFER_PLUGIN = `${OBJECT_PLUGIN_PREFIX}buffer`;
+const BUFFER_PLUGIN = BufferModule.type;
 /** Plugin version of the components' modules. */
 export const COMPONENT_PLUGIN_VERSION = '1.0.0';
 
 /**
  * Move a buffer's waveform out of its box (DEC-081). Before the split a
- * `buffer` placed in the presentation showed its samples; each such buffer
+ * buffer placed in the presentation showed its samples; each such buffer
  * gets a `clip` bound to its name, beside it on the canvas and in its place
- * in the presentation. A project with no presented `buffer` is returned as
+ * in the presentation. A project with no presented buffer is returned as
  * it is, so running this again changes nothing.
  */
 export function migrateBufferViews(input: unknown): ModuleProject {
@@ -571,13 +567,13 @@ export function migrateBufferViews(input: unknown): ModuleProject {
   for (const item of presentation) {
     const record = byId.get(item.moduleId);
     if (record?.plugin.id !== BUFFER_PLUGIN || clips.has(record.id)) continue;
-    const name = parseArgs(record.config)[0];
-    if (name?.type !== 'symbol') continue;
+    const name = record.config.name;
+    if (typeof name !== 'string' || !name) continue;
     let id = `${record.id}-clip`;
     while (ids.has(id)) id = `${id}_`;
     ids.add(id);
     clips.set(record.id, id);
-    modules.push({id, contextId: record.contextId, plugin: {id: CLIP_PLUGIN, version: COMPONENT_PLUGIN_VERSION}, label: `clip ${name.value}`, config: {buffer: name.value}});
+    modules.push({id, contextId: record.contextId, plugin: {id: CLIP_PLUGIN, version: COMPONENT_PLUGIN_VERSION}, label: `clip ${name}`, config: {buffer: name}});
     const at = positions.get(record.id);
     layout.push({moduleId: id, x: at?.x ?? 0, y: (at?.y ?? 0) + (at?.height ?? 32) + 16});
   }

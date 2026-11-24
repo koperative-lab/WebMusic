@@ -110,6 +110,21 @@ const ENTRIES: Record<string, Entry> = {
   'inlet.source': boundary('webmusic.inlet', 'source', 'outputs'), 'outlet.source': boundary('webmusic.outlet', 'source', 'inputs'),
   'mc.pack': {type: 'webmusic.mc.pack', outputs: ['output']},
   'mc.unpack': {type: 'webmusic.mc.unpack', inputs: ['input']},
+  // Audio: a named buffer and its users.
+  buffer: {type: 'webmusic.buffer', inputs: ['control'], outputs: ['info'],
+    options: words => defined({name: typeof words[0]?.value === 'string' ? words[0].value : undefined, seconds: number(words[1])})},
+  groove: {type: 'webmusic.buffer-player', inputs: ['control'], outputs: ['done'], options: words => defined({name: typeof words[0]?.value === 'string' ? words[0].value : undefined})},
+  record: {type: 'webmusic.buffer-recorder', inputs: ['control'], outputs: ['done'], options: words => defined({name: typeof words[0]?.value === 'string' ? words[0].value : undefined})},
+  adc: {type: 'webmusic.microphone', inputs: [], outputs: ['output']},
+  // Score: MIDI devices and a Sound as an instrument.
+  notein: {type: 'webmusic.midi-note-source', inputs: [], outputs: ['notes'],
+    options: words => defined({channel: words.map(number).find(value => value !== undefined), mpe: words.some(word => word.value === 'mpe') || undefined})},
+  ctlin: {type: 'webmusic.midi-control-source', inputs: [], outputs: ['controls'], options: words => defined({channel: number(words[0])})},
+  midiclock: {type: 'webmusic.midi-clock-source', inputs: [], outputs: ['clock']},
+  noteout: {type: 'webmusic.midi-note-sink', inputs: ['notes'], outputs: [], options: words => defined({channel: number(words[0])})},
+  midiout: {type: 'webmusic.midi-message-sink', inputs: ['midi'], outputs: []},
+  midiclockout: {type: 'webmusic.midi-clock-sink', inputs: [], outputs: []},
+  wavetable: {type: 'webmusic.sound', inputs: ['notes'], outputs: ['output'], options: () => ({sound: 'wavetable'})},
 };
 
 /** More short words, for the module types of other packages. */

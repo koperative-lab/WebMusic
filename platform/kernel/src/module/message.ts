@@ -3,7 +3,7 @@ import {PortListeners, type PortMultiplicity, type PortReadiness} from './port';
 import type {ParamHandle} from './parameter';
 
 // ============================================================================
-// The `message` port family (DEC-075): discrete values between objects, as in
+// The `message` port family (DEC-075): discrete values between modules, as in
 // Max. A message is a selector and typed atoms with an optional logical time.
 // Delivery is synchronous and depth first, inputs in connection order.
 // ============================================================================

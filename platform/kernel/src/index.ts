@@ -11,6 +11,5 @@ export * from './tick';
 export * from './session';
 export * from './processor';
 export * from './processor-worklet';
-export * from './objects';
 export * from './message';
 export * from './sequence';

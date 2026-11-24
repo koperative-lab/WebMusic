@@ -1,13 +1,17 @@
-// The UI Kit control of an interface object (DEC-078), bound to the object's
-// interface from the Kernel (`objectInterfaceOf`). A rebuild of the graph
-// creates a new object instance; `refresh` moves the binding to it without
-// remounting the control, so a value being dragged is never replaced.
+// The UI Kit control of a module that shows one (DEC-078, DEC-097), bound to
+// the control the module offers through Kernel's `moduleControlOf`. A rebuild
+// of the graph creates a new module instance; `refresh` moves the binding to
+// it without remounting the control, so a value being dragged is never
+// replaced.
 //
 // A control fills its host (DEC-080): the host is a box of the size the
 // author gave it, or of the control's natural size from `controlSize`.
 
-import {bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage, type Message} from '@webmusic/kernel/module';
-import type {ObjectInterface} from '@webmusic/kernel/objects';
+import {Button, Choice, Matrix, MessageBox, NumberValue, Toggle, ValueList} from '@webmusic/kernel/message';
+import {
+  NodesModule, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
+  type Message, type ModuleControl,
+} from '@webmusic/kernel/module';
 import {
   mountButton, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNodes, mountNumber, mountPresetGrid, mountSlider,
   mountTabs, mountToggle,
@@ -16,9 +20,9 @@ import {
 
 type Snapshot = Record<string, unknown>;
 
-export interface ObjectControl {
-  /** Bind to the object's current interface (or none, while it is unresolved). */
-  refresh(next: ObjectInterface | undefined): void;
+export interface ModuleControlView {
+  /** Bind to the module's current control (or none, while it is unresolved). */
+  refresh(next: ModuleControl | undefined): void;
   destroy(): void;
 }
 
@@ -26,43 +30,60 @@ const number = (value: unknown, fallback = 0) => typeof value === 'number' && Nu
 const bound = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 const numberMessage = (value: number, float: boolean): Message => float ? floatMessage(value) : intMessage(Math.round(value));
 
-/** The interface objects that have a control. */
-export const CONTROL_OBJECTS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes']);
+/** The kinds of control a module may show; each is a UI Kit `/controls` presenter. */
+export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes']);
+
+type Config = Readonly<Record<string, unknown>>;
+const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string)>> = Object.freeze({
+  [Button.type]: 'button',
+  [Toggle.type]: 'toggle',
+  [NumberValue.type]: (config: Config) => config.control === 'slider' || config.control === 'dial' ? config.control : 'number',
+  [Choice.type]: (config: Config) => config.control === 'tab' ? 'tab' : 'menu',
+  [MessageBox.type]: 'message',
+  [ValueList.type]: 'multislider',
+  [Matrix.type]: 'matrix',
+  [PresetModule.type]: 'preset',
+  [NodesModule.type]: 'nodes',
+});
+
+/** Which control shows a module record, from its type and options; undefined for a module that shows none. */
+export function controlKindOf(record: {readonly plugin: {readonly id: string}; readonly config: Config}): string | undefined {
+  const kind = KIND_OF_TYPE[record.plugin.id];
+  return typeof kind === 'function' ? kind(record.config) : kind;
+}
 
 /** One cell of a control's natural size, in CSS pixels. */
 const CELL = 32;
 
 /**
- * The natural size of the control of object `name`, in CSS pixels: the size
- * of its box until the author resizes it. `text` is the box text, whose
- * arguments decide how many cells a matrix, a preset grid or tabs have.
+ * The natural size of a control of `kind`, in CSS pixels: the size of its
+ * box until the author resizes it. The module's options decide how many
+ * cells a matrix, a preset grid or tabs have, and how wide a message is.
  */
-export function controlSize(name: string, text: string = name): {width: number; height: number} {
-  const words = text.trim().split(/\s+/).slice(1);
-  const count = (index: number, fallback: number, most: number) => {
-    const value = Number(words[index]);
-    return Number.isInteger(value) && value >= 1 ? Math.min(most, value) : fallback;
-  };
+export function controlSize(kind: string, config: Config = {}): {width: number; height: number} {
+  const count = (value: unknown, fallback: number, most: number) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 1 ? Math.min(most, value) : fallback;
+  const items = Array.isArray(config.items) ? config.items.map(String) : [];
   // The controls draw text in a small monospace face: about 7.5 px a character.
   const wide = (characters: number) => Math.ceil(characters * 7.5) + 18;
   const within = (value: number, least: number, most: number) => Math.min(most, Math.max(least, value));
-  switch (name) {
+  switch (kind) {
     case 'number': return {width: 96, height: CELL};
     case 'slider': case 'menu': return {width: 128, height: CELL};
     case 'dial': return {width: 48, height: 64};
-    case 'message': return {width: within(wide(words.join(' ').length), 48, 320), height: CELL};
-    case 'tab': return {width: within(words.reduce((sum, word) => sum + wide(word.length), 0), 64, 480), height: CELL};
+    case 'message': return {width: within(wide(typeof config.text === 'string' ? config.text.length : 0), 48, 320), height: CELL};
+    case 'tab': return {width: within(items.reduce((sum, item) => sum + wide(item.length), 0), 64, 480), height: CELL};
     case 'multislider': return {width: 128, height: 96};
-    case 'matrix': return {width: count(0, 4, 32) * CELL, height: count(1, 4, 32) * CELL};
-    case 'preset': { const slots = count(0, 16, 64); return {width: Math.min(8, slots) * CELL, height: Math.ceil(slots / 8) * CELL}; }
+    case 'matrix': return {width: count(config.columns, 4, 32) * CELL, height: count(config.rows, 4, 32) * CELL};
+    case 'preset': { const slots = count(config.count, 16, 64); return {width: Math.min(8, slots) * CELL, height: Math.ceil(slots / 8) * CELL}; }
     case 'nodes': return {width: 160, height: 160};
     default: return {width: CELL, height: CELL};
   }
 }
 
-/** Mount the control for object `name` into `host`; the control fills the host. */
-export function mountObjectControl(host: HTMLElement, name: string, options: {cardHost?: HTMLElement; label: string; onError?: (error: unknown) => void}): ObjectControl {
-  let iface: ObjectInterface | undefined;
+/** Mount the control of `kind` into `host`; the control fills the host. */
+export function mountModuleControl(host: HTMLElement, kind: string, options: {cardHost?: HTMLElement; label: string; onError?: (error: unknown) => void}): ModuleControlView {
+  let iface: ModuleControl | undefined;
   let release: (() => void) | undefined;
   const listeners = new Set<() => void>();
   const snapshot = (): Snapshot => {
@@ -77,7 +98,7 @@ export function mountObjectControl(host: HTMLElement, name: string, options: {ca
   let flashes = 0;
   let handle: ControlHandle;
 
-  switch (name) {
+  switch (kind) {
     case 'button':
       handle = mountButton(host, {snapshot: () => ({disabled: disabled()}), press: () => send(bang()), subscribe}, common);
       break;
@@ -97,7 +118,7 @@ export function mountObjectControl(host: HTMLElement, name: string, options: {ca
         return {value: number(state.value), min: number(state.min), max: number(state.max, 127), float: state.float === true, disabled: disabled()};
       }, setValue: (value: number) => send(numberMessage(value, snapshot().float === true)), subscribe};
       // A slider stands upright in a box taller than it is wide.
-      handle = name === 'slider' ? mountSlider(host, binding, {...common, orientation: 'auto'}) : mountDial(host, binding, common);
+      handle = kind === 'slider' ? mountSlider(host, binding, {...common, orientation: 'auto'}) : mountDial(host, binding, common);
       break;
     }
     case 'message':
@@ -109,7 +130,7 @@ export function mountObjectControl(host: HTMLElement, name: string, options: {ca
         const state = snapshot();
         return {items: Array.isArray(state.items) ? state.items.map(String) : [], index: number(state.index), disabled: disabled()};
       }, select: (index: number) => send(intMessage(index)), subscribe};
-      handle = name === 'menu' ? mountMenu(host, binding, {...common, cardHost: options.cardHost}) : mountTabs(host, binding, common);
+      handle = kind === 'menu' ? mountMenu(host, binding, {...common, cardHost: options.cardHost}) : mountTabs(host, binding, common);
       break;
     }
     case 'multislider':
@@ -143,11 +164,11 @@ export function mountObjectControl(host: HTMLElement, name: string, options: {ca
       moveNode: (index, x, y) => send(parseMessage(`node ${index} ${x.toFixed(4)} ${y.toFixed(4)}`)), subscribe}, common);
       break;
     default:
-      throw new Error(`No control for ${name}.`);
+      throw new Error(`No control for ${kind}.`);
   }
 
   const changed = () => {
-    // A button flashes whenever its object counts another bang.
+    // A button flashes whenever its module counts another bang.
     const count = number(snapshot().flashes, flashes);
     if (count > flashes && 'flash' in handle) (handle as ButtonHandle).flash();
     flashes = count;

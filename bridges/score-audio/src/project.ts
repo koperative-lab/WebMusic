@@ -1,22 +1,38 @@
 import {registerAudioParticipant} from './audio-participant';
 import {Score} from '@webmusic/score';
-import {Effect, ScorePlayerModule, ScoreRackModule, Sound} from '@webmusic/score/play/headless';
+import {Effect, MidiAccessSource, ScorePlayerModule, ScoreRackModule, Sound, createMidiPlugins, soundModulePlugin} from '@webmusic/score/play/headless';
 import {AudioClip} from '@webmusic/audio';
-import {AudioClipPlayer} from '@webmusic/audio/play/headless';
+import {AudioClipPlayer, createBufferPlugins} from '@webmusic/audio/play/headless';
 import {InsertChain} from '@webmusic/kernel/effect';
+import {createMessagePlugins} from '@webmusic/kernel/message';
 import {
-  AudioOutputPort, ParamHandle, ParamSurface, routeModuleOutput,
-  type ConnectionLease, type ModuleHandle, type ProjectFactoryRequest,
+  AudioOutputPort, ParamHandle, ParamSurface, createStructurePlugins, routeModuleOutput,
+  type ConnectionLease, type ModuleEnvironment, type ModuleHandle, type ProjectFactoryRequest,
   type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory,
 } from '@webmusic/kernel/module';
+import {sequencerPlugin} from '@webmusic/kernel/sequence';
 import {SessionLFO} from '@webmusic/kernel/session';
 
 const version = '1.0.0';
 const audioOutput = Object.freeze([{id: 'output', direction: 'output' as const, kind: 'audio' as const}]);
 const audioInsert = Object.freeze([{id: 'input', direction: 'input' as const, kind: 'audio' as const}, ...audioOutput]);
 
-/** Trusted, explicit factories; asset resolution and storage remain application responsibilities. */
-export function createWebMusicProjectPlugins(): readonly ProjectPluginFactory[] {
+export interface WebMusicProjectPluginOptions {
+  /** Where printing, script output and module failures go, and the clock for timed messages; see Kernel's `ModuleEnvironment`. */
+  readonly modules?: ModuleEnvironment;
+  /** Web MIDI for the MIDI modules; one is made when omitted, and asks for access only when a module needs a device. */
+  readonly midi?: MidiAccessSource;
+}
+
+/**
+ * The standard set (DEC-097): the Bridge's own players, rack, bus, effect and
+ * LFO, which need both domains, with the module types each package registers
+ * — Kernel's message, structure and sequence modules, Score's MIDI and sound
+ * modules, and Audio's buffer modules. Trusted, explicit factories; asset
+ * resolution and storage remain application responsibilities.
+ */
+export function createWebMusicProjectPlugins(options: WebMusicProjectPluginOptions = {}): readonly ProjectPluginFactory[] {
+  const environment = options.modules ?? {};
   return Object.freeze([
     {id: 'webmusic.score-player', version, create: createScore},
     {id: 'webmusic.audio-player', version, create: createAudio},
@@ -24,6 +40,12 @@ export function createWebMusicProjectPlugins(): readonly ProjectPluginFactory[] 
     {id: 'webmusic.audio-bus', version, create: (request: ProjectFactoryRequest) => createInsert(request, Effect.gain(number(request.record.config, 'gain', 1)))},
     {id: 'webmusic.effect', version, create: (request: ProjectFactoryRequest) => createInsert(request, effectRecipe(request.record.config))},
     {id: 'webmusic.lfo', version, create: createLfo},
+    ...createMessagePlugins(environment),
+    ...createStructurePlugins(environment),
+    sequencerPlugin(environment),
+    ...createMidiPlugins(options.midi ?? new MidiAccessSource()),
+    soundModulePlugin(),
+    ...createBufferPlugins(environment),
   ]);
 }
 

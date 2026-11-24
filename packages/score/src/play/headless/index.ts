@@ -241,4 +241,8 @@ import type {PlayerLikeKernelContract} from './playerlike-contract';
 // Keep the compile-time kernel contract reachable without emitting a bare
 // runtime import into otherwise side-effect-free bundles.
 type _PlayerLikeKernelContractAnchor = PlayerLikeKernelContract;
-export {MidiAccessSource, createMidiPlugins, type MidiAccessLike, type MidiDeviceInfo, type MidiDeviceInput, type MidiDeviceOutput, type MidiPortLike} from './midi-objects';
+export {
+  MIDI_MODULE_TYPES, MidiAccessSource, createMidiPlugins,
+  type MidiAccessLike, type MidiDeviceInfo, type MidiDeviceInput, type MidiDeviceOutput, type MidiPortLike,
+} from './midi-plugins';
+export {SOUND_MODULE_TYPE, SoundModule, soundModulePlugin, type SoundModuleOptions} from './sound-module';

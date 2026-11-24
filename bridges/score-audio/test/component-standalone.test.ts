@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {parseModuleProject} from '@webmusic/kernel/module';
+import {moduleRecord} from '../../../test-support/module-text';
 import {Duration, Pitch, Rational, Score, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {serializeMIDI} from '@webmusic/score/io/formats';
 import {
@@ -8,7 +9,7 @@ import {
   resolveComponentAsset,
 } from '../src/component';
 
-const object = (id: string, name: string, args = '') => ({id, contextId: 'root', plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args}});
+const object = (id: string, name: string, args = '') => moduleRecord(id, `${name} ${args}`);
 const project = (extra: object = {}) => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'arabesque-controls', contexts: [{id: 'root'}],
   assets: [{id: 'midi', uri: 'midi/Arabesque%20No.1.mid'}, {id: 'wav', uri: 'wav/Arabesque%20No.1.wav'}],
   session: {positionSeconds: 12, rate: 1},

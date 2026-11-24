@@ -36,7 +36,6 @@ export const expectedPublicEntries = Object.freeze({
     "./session",
     "./processor",
     "./processor-worklet",
-    "./objects",
     "./sequence",
     "./message",
     "./package.json",

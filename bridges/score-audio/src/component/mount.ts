@@ -1,6 +1,6 @@
 // A component as a page element (DEC-078, Max's standalone): a project made
-// of objects runs in a ModuleProjectRuntime over the standard plugins and
-// shows its presentation — the interface objects and the components placed
+// of modules runs in a ModuleProjectRuntime over the standard plugins and
+// shows its presentation — the modules that show a control and the components placed
 // where the author put them — under a UI Kit transport.
 //
 // Ownership: `mountComponent` creates and disposes the runtime, its audio
@@ -11,11 +11,10 @@
 // members join (DEC-069).
 
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
-import {ModuleAudioEnvironment, ModuleProjectRuntime, keepProjectSessionPreloaded, ProjectPluginRegistry, parseModuleProject,
+import {ModuleAudioEnvironment, ModuleProjectRuntime, NestedComponent, PolyComponent, keepProjectSessionPreloaded, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
   type ModuleProject, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
-import {COMPONENT_PLUGIN, POLY_PLUGIN, objectInterfaceOf, OBJECT_PLUGIN_PREFIX} from '@webmusic/kernel/objects';
 import {mountTransport, type TransportHandle} from '@webmusic/ui/transport';
-import {CONTROL_OBJECTS, controlSize, mountObjectControl, type ObjectControl} from './controls';
+import {controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './controls';
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, migrateBufferViews} from './manifest';
 import {ComponentSurfaces} from './surfaces';
@@ -24,7 +23,7 @@ import {applyComponentStyle, ownStyle, styleDeclarations} from './theme';
 import {bindComponentElement, configureComponentElement, createComponentElement, defineComponentElements, fitComponentElement} from './views';
 
 export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'surfaces'> {
-  /** Replace the standard plugins entirely; `extra`, `midi`, `wam` and `objects` are then ignored. */
+  /** Replace the standard plugins entirely; `extra`, `midi`, `wam` and `modules` are then ignored. */
   readonly plugins?: readonly ProjectPluginFactory[];
   /** Load an asset; defaults to `resolveComponentAsset` relative to `base`. */
   readonly resolveAsset?: (asset: ProjectAssetReference, signal: AbortSignal) => unknown | Promise<unknown>;
@@ -53,7 +52,7 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
    * given, the component draws no frame, transport or stage of its own, and
    * each box's Element is put in the element this returns for its record. A
    * box given none is not shown. An official component fills the width of
-   * its place; an interface object keeps its own size. The theme is written
+   * its place; a control keeps its own size. The theme is written
    * on `host`.
    */
   readonly place?: (record: ProjectModuleRecord) => HTMLElement | null | undefined;
@@ -157,22 +156,21 @@ export interface ComponentContent {
   readonly y: number;
   readonly width?: number;
   readonly height?: number;
-  /** An interface object, an official component, or a nested component set to show what it holds. */
+  /** A module that shows a control, an official component, or a nested component set to show what it holds. */
   readonly kind: 'control' | 'component' | 'nested';
 }
 
-const nameOf = (record: ProjectModuleRecord) => record.plugin.id.startsWith(OBJECT_PLUGIN_PREFIX) ? record.plugin.id.slice(OBJECT_PLUGIN_PREFIX.length) : '';
-const isShell = (record: ProjectModuleRecord | undefined) => record?.plugin.id === COMPONENT_PLUGIN || record?.plugin.id === POLY_PLUGIN;
+const isShell = (record: ProjectModuleRecord | undefined) => record?.plugin.id === NestedComponent.type || record?.plugin.id === PolyComponent.type;
 
 /** What a module shows in a presentation, if anything. */
 function contentKind(record: ProjectModuleRecord): ComponentContent['kind'] | undefined {
   if (componentManifestOf(record.plugin.id)) return 'component';
-  if (CONTROL_OBJECTS.includes(nameOf(record))) return 'control';
+  if (controlKindOf(record)) return 'control';
   return isShell(record) && record.config.embed === true ? 'nested' : undefined;
 }
 
 /**
- * What one level of a component shows (DEC-089): its interface objects, its
+ * What one level of a component shows (DEC-089): its controls, its
  * official components and the nested components set to show what they hold,
  * each where the presentation puts it — or, when nothing of that level is
  * placed, where it sits on the canvas. `shell` names a nested component; by
@@ -233,7 +231,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const surfaces = new ComponentSurfaces();
   const audio = options.audio ?? new ModuleAudioEnvironment();
   const registry = new ProjectPluginRegistry();
-  const registrations = (options.plugins ?? createComponentPlugins({...options, surfaces, objects: {onError: report, ...options.objects}}))
+  const registrations = (options.plugins ?? createComponentPlugins({...options, surfaces, modules: {onError: report, ...options.modules}}))
     .map(plugin => registry.register(plugin));
   const runtime = new ModuleProjectRuntime({
     audio, plugins: registry, connect: surfaces.connect, onCleanupError: report,
@@ -295,7 +293,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   }, {label: options.label ?? project.id, onError: report});
 
   // One element per shown module, made once; a rebuild rebinds controls in place.
-  const controls = new Map<string, ObjectControl>();
+  const controls = new Map<string, ModuleControlView>();
   const releases: (() => void)[] = [];
   const buffers = () => { const context = audio.prepare(); return {store: sharedBuffersFor(context), context}; };
   const shown = componentContents(project);
@@ -390,18 +388,18 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       // In a resized box the component draws as tall as the box.
       if (sized) releases.push(fitComponentElement(element, manifest, cell));
     } else {
-      const name = nameOf(record);
-      const label = record.label ?? name;
-      // A control fills its cell: the size Studio gave it, or its natural one.
-      const natural = controlSize(name, label);
+      const kind = controlKindOf(record)!;
+      const label = record.label ?? kind;
+      // A control fills its cell: the size its author gave it, or its natural one.
+      const natural = controlSize(kind, record.config);
       stage.append(cell);
       if (!sized) { cell.style.width = `${natural.width}px`; cell.style.height = `${natural.height}px`; }
       keep({cell, ...at, width: sizedWidth ?? natural.width, height: sizedHeight ?? natural.height});
-      // An interface object takes its own style as a component does (DEC-088).
+      // A control takes its own style as a component does (DEC-088).
       const restyle = () => applyComponentStyle(cell, ownStyle(configOf(record)));
       restyle();
       styled.push(restyle);
-      controls.set(record.id, mountObjectControl(cell, name, {label, cardHost: place ? cell : root, onError: report}));
+      controls.set(record.id, mountModuleControl(cell, kind, {label, cardHost: place ? cell : root, onError: report}));
     }
   }
   };
@@ -411,7 +409,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   for (const {cell} of cells) resized?.observe(cell);
 
   const refresh = () => {
-    for (const [id, control] of controls) control.refresh(objectInterfaceOf(runtime.getModule(id)));
+    for (const [id, control] of controls) control.refresh(moduleControlOf(runtime.getModule(id)));
     for (const notify of [...transportListeners]) notify();
   };
   let watchSession: (() => void) | undefined;

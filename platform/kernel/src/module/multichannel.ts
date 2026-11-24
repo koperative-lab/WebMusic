@@ -10,7 +10,7 @@ import {
 
 // ============================================================================
 // Multichannel (DEC-077), as Max's MC: one cord carries N channels, and an
-// `mc.` object runs one instance of an audio plugin per channel. Web Audio
+// `mc.` module runs one instance of an audio plugin per channel. Web Audio
 // connections already carry several channels; this splits them, runs each
 // channel through its own instance and merges them again.
 // ============================================================================
@@ -19,7 +19,7 @@ export const MAX_MC_CHANNELS = 32;
 
 function channelCount(value: unknown): number {
   const channels = Math.trunc(Number(value ?? 2));
-  if (!(channels >= 1 && channels <= MAX_MC_CHANNELS)) throw new ProjectModuleUnavailableError(`Multichannel objects take 1 to ${MAX_MC_CHANNELS} channels.`);
+  if (!(channels >= 1 && channels <= MAX_MC_CHANNELS)) throw new ProjectModuleUnavailableError(`A multichannel module takes 1 to ${MAX_MC_CHANNELS} channels.`);
   return channels;
 }
 
@@ -161,53 +161,4 @@ export class ChannelUnpack extends GraphModule {
   getInput(name: string): AudioNode | undefined { return name === 'input' ? this.#splitter : undefined; }
   exportOptions(): ModuleOptionsJson { return {channels: this.channels}; }
   protected override onDispose(): void { for (const port of this.#ports) port.dispose(); for (const node of [this.#splitter, ...this.#outputs]) node.disconnect(); }
-}
-
-// Removed with the earlier form (DEC-097): ChannelPack and ChannelUnpack replace it.
-/**
- * `mc.pack` and `mc.unpack`: N single-channel inlets into one N-channel
- * outlet, and back. Neither follows the default route: a cord sends them on.
- */
-export function multichannelPackPlugins(prefix = 'webmusic.object.'): readonly ProjectPluginFactory[] {
-  const pack: ProjectPluginFactory = {
-    id: `${prefix}mc.pack`, version: '1.0.0',
-    create({record, context}) {
-      const channels = channelCount(record.config.channels);
-      const audio = context.audio.prepare();
-      const merger = audio.createChannelMerger(channels);
-      const inputs = Array.from({length: channels}, (_, channel) => { const gain = audio.createGain(); gain.channelCount = 1; gain.channelCountMode = 'explicit'; gain.connect(merger, 0, channel); return gain; });
-      const port = new AudioOutputPort(merger, {id: 'out0'});
-      const module: ModuleHandle = {id: record.id, getPort: name => name === 'out0' ? port : undefined};
-      const registration = context.registry.register(module);
-      return {
-        module,
-        ports: [...inputs.map((_, channel) => ({id: `in${channel}`, label: `channel ${channel + 1}`, kind: 'audio' as const, direction: 'input' as const})),
-          {id: 'out0', label: `${channels} channels`, kind: 'audio', direction: 'output'}],
-        getInput: name => inputs[Number(name.slice(2))],
-        exportConfig: () => record.config,
-        dispose: () => { registration.release(); port.dispose(); for (const node of [merger, ...inputs]) node.disconnect(); },
-      };
-    },
-  };
-  const unpack: ProjectPluginFactory = {
-    id: `${prefix}mc.unpack`, version: '1.0.0',
-    create({record, context}) {
-      const channels = channelCount(record.config.channels);
-      const audio = context.audio.prepare();
-      const splitter = audio.createChannelSplitter(channels);
-      const outputs = Array.from({length: channels}, (_, channel) => { const gain = audio.createGain(); splitter.connect(gain, channel, 0); return gain; });
-      const ports = outputs.map((gain, channel) => new AudioOutputPort(gain, {id: `out${channel}`}));
-      const module: ModuleHandle = {id: record.id, getPort: name => ports.find(port => port.id === name)};
-      const registration = context.registry.register(module);
-      return {
-        module,
-        ports: [{id: 'in0', label: `${channels} channels`, kind: 'audio', direction: 'input'},
-          ...ports.map((_, channel) => ({id: `out${channel}`, label: `channel ${channel + 1}`, kind: 'audio' as const, direction: 'output' as const}))],
-        getInput: name => name === 'in0' ? splitter : undefined,
-        exportConfig: () => record.config,
-        dispose: () => { registration.release(); for (const port of ports) port.dispose(); for (const node of [splitter, ...outputs]) node.disconnect(); },
-      };
-    },
-  };
-  return Object.freeze([pack, unpack]);
 }

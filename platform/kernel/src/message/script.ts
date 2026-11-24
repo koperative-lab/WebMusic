@@ -1,4 +1,4 @@
-// User scripts in a Worker (DEC-078), as Max's js object and its patcher
+// User scripts in a Worker (DEC-078), as Max's js and its patcher
 // scripting: code runs on its own thread with no DOM and no page state, and
 // reaches the host only through messages and the functions the host offers.
 //
@@ -13,8 +13,6 @@
 // `terminate()`. Pending calls reject then.
 
 import {floatAtom, intAtom, message, symbolAtom, type Atom, type Message} from '../module/message';
-import type {ObjectDefinition, PortSpec} from '../objects/core';
-import type {JsonValue} from '../module/message';
 
 /** The part of a Worker a sandbox uses; injectable for tests. */
 export interface ScriptWorkerLike {
@@ -148,7 +146,7 @@ export class ScriptSandbox {
 
   get terminated(): boolean { return this.#terminated; }
 
-  /** Compile `code` as an object script; rejects with its syntax or top-level error. */
+  /** Compile `code` as a module script; rejects with its syntax or top-level error. */
   async load(code: string): Promise<void> { await this.#request({type: 'load', code}); }
 
   /** Run REPL input in the script's global scope; resolves with the value and its printed form. `await` makes it async. */
@@ -157,7 +155,7 @@ export class ScriptSandbox {
     return {value: result.value, text: result.text ?? 'undefined'};
   }
 
-  /** Hand a message to the loaded object script's handler; fire and forget. */
+  /** Hand a message to the loaded script's handler; fire and forget. */
   deliver(inlet: number, value: Message): void {
     if (this.#terminated) return;
     this.#worker.postMessage({type: 'message', inlet, selector: value.selector, values: value.atoms.map(atom => atom.value)});
@@ -230,43 +228,3 @@ export function scriptMessage(values: readonly unknown[]): Message {
   if (first!.type === 'symbol') return message((first as {value: string}).value, rest);
   return message('list', atoms);
 }
-
-const count = (atom: Atom | undefined, fallback: number) => atom && (atom.type === 'int') && atom.value >= 1 && atom.value <= 16 ? atom.value : fallback;
-const ports = (n: number, label: string): PortSpec[] => Array.from({length: n}, (_, index) => ({label: `${label} ${index}`}));
-
-/**
- * `js [inlets=1] [outlets=1]`: the code in `config.state.code` runs in a
- * ScriptSandbox. A message at inlet i calls the function named by its
- * selector (`bang`, `msg_int`, `msg_float`, `list`, or any word), else
- * `anything(selector, …values)`, with `inlet` and `messagename` set. The
- * script sends with `outlet(index, …values)` and writes to the console with
- * `post(…)`. Outputs arrive asynchronously and untimed.
- */
-export const JS_DEFINITION: ObjectDefinition = Object.freeze<ObjectDefinition>({
-    name: 'js',
-    inlets: args => ports(count(args[0], 1), 'messages to the script, inlet'),
-    outlets: args => ports(count(args[1], 1), 'outlet'),
-    create(context) {
-      const state = context.state as {code?: unknown} | undefined;
-      const code = typeof state?.code === 'string' ? state.code : 'function bang() { outlet(0, "bang"); }';
-      const outlets = count(context.args[1], 1);
-      let sandbox: ScriptSandbox | undefined;
-      try {
-        sandbox = new ScriptSandbox({
-          createWorker: context.environment.createScriptWorker,
-          onPost: text => { if (context.environment.print) context.environment.print('js', text, context.id); else console.log(`js: ${text}`); },
-          onOutlet: (index, values) => { if (Number.isInteger(index) && index >= 0 && index < outlets) context.out(index, scriptMessage(values)); },
-          onError: error => context.fail(error),
-        });
-        sandbox.load(code).catch(error => context.fail(error));
-      } catch (error) { context.fail(error); }
-      return {
-        receive: (index, value) => sandbox?.deliver(index, value),
-        state: () => ({code}),
-        dispose: () => sandbox?.terminate(),
-      };
-    },
-});
-
-/** The `js` object's state, for editors that change its code. */
-export function scriptState(code: string): JsonValue { return {code}; }

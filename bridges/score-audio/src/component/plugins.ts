@@ -3,24 +3,23 @@
 // that installs the packages.
 
 import {loadClipFromUrl} from '@webmusic/audio/play';
-import {createSamplerPlugins} from '@webmusic/audio/play/headless';
 import {
   multichannelPlugin, wamPlugin,
-  type ProjectAssetReference, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory, type WamPluginOptions,
+  type ModuleEnvironment, type ProjectAssetReference, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
+  type WamPluginOptions,
 } from '@webmusic/kernel/module';
-import {createObjectPlugins, type ObjectEnvironment} from '@webmusic/kernel/objects';
 import {loadScoreFromUrl} from '@webmusic/score/io';
-import {MidiAccessSource, createMidiPlugins, type ScorePlayerModule} from '@webmusic/score/play/headless';
+import type {MidiAccessSource, ScorePlayerModule} from '@webmusic/score/play/headless';
 import type {ScoreEditor} from '@webmusic/score/view/headless';
 import {createWebMusicProjectPlugins} from '../project';
 import type {ComponentSurfaces} from './surfaces';
 
 export interface ComponentPluginOptions {
-  /** Where `print`, `js` output and object failures go; see `ObjectEnvironment`. */
-  readonly objects?: ObjectEnvironment;
+  /** Where printing, script output and module failures go; see Kernel's `ModuleEnvironment`. */
+  readonly modules?: ModuleEnvironment;
   /** The slots of the official components placed in a graph; omit for a component without them. */
   readonly surfaces?: ComponentSurfaces;
-  /** Web MIDI for the MIDI objects; one is made when omitted. */
+  /** Web MIDI for the MIDI modules; one is made when omitted. */
   readonly midi?: MidiAccessSource;
   /** Web Audio Modules: the host group and which URLs to load. Without it, `webmusic.wam` modules stay unresolved. */
   readonly wam?: WamPluginOptions;
@@ -29,20 +28,19 @@ export interface ComponentPluginOptions {
 }
 
 /**
- * Every plugin a component may use: the Bridge's players, racks, effects and
- * LFO; `mc.` effects; the Kernel's objects; the sampler and MIDI objects;
- * the official components (DEC-081); Web Audio Modules when configured; and `extra`.
+ * Every plugin a component may use: the standard set of
+ * `createWebMusicProjectPlugins` — the Bridge's players, racks, effects and
+ * LFO with the module types Kernel, Score and Audio register — `mc.` effects,
+ * the official components (DEC-081), Web Audio Modules when configured, and
+ * `extra`.
  */
 export function createComponentPlugins(options: ComponentPluginOptions = {}): readonly ProjectPluginFactory[] {
   // A score player also offers its playback source, for a roll that follows it.
-  const bridge = createWebMusicProjectPlugins().map(factory => factory.id === 'webmusic.score-player' ? withSourceOutlet(factory, options.surfaces) : factory);
+  const bridge = createWebMusicProjectPlugins({modules: options.modules, midi: options.midi}).map(factory => factory.id === 'webmusic.score-player' ? withSourceOutlet(factory, options.surfaces) : factory);
   const effect = bridge.find(factory => factory.id === 'webmusic.effect')!;
   return Object.freeze([
     ...bridge,
     multichannelPlugin(effect),
-    ...createObjectPlugins(options.objects),
-    ...createSamplerPlugins(),
-    ...createMidiPlugins(options.midi ?? new MidiAccessSource()),
     ...(options.surfaces ? options.surfaces.plugins() : []),
     ...(options.wam ? [wamPlugin(options.wam)] : []),
     ...(options.extra ?? []),

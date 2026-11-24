@@ -1,27 +1,28 @@
-// Shared buffers and the sampler objects (DEC-077), as Max's buffer~,
-// groove~ and record~, and a microphone input as adc~. A buffer is named
-// within one AudioContext; every object that names it reads the same
+// Shared buffers and the modules that use them (DEC-077, DEC-097): a named
+// buffer, a player and a recorder of it, and a microphone input. A buffer is
+// named within one AudioContext; every module that names it reads the same
 // samples and hears when they change.
 //
-// Ownership: a `buffer` object owns its entry and removes it on dispose
-// unless a newer buffer of the same name replaced it. `groove` owns the
-// source nodes it starts; `record` owns its capture nodes; `adc` borrows a
-// microphone stream shared per AudioContext and stops it with its last user.
+// Ownership: a BufferModule owns its entry and removes it on dispose unless
+// another module of the same name still owns it. A BufferPlayer owns the
+// source nodes it starts; a BufferRecorder owns its capture nodes; a
+// MicrophoneInput borrows a microphone stream shared per AudioContext and
+// stops it with its last user. Each borrows its context.
 
 import {
-  AudioOutputPort, MessageInputPort, MessageOutputPort, ProjectModuleUnavailableError, atomsOf, bang, floatAtom, intAtom,
-  isNumberAtom, message, routeModuleOutput, symbolAtom,
-  type ConnectionLease, type Message, type ModuleHandle, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
+  AudioOutputPort, ControlModule, GraphModule, MODULE_PLUGIN_VERSION, ProjectModuleUnavailableError, assertStructuredOptions, atomsOf, bang,
+  floatAtom, intAtom, isNumberAtom, message, modulePlugin, moduleBaseOptions, routeModuleOutput, symbolAtom,
+  type ConnectionLease, type GraphModuleOptions, type JsonValue, type Message, type MessageInputPort, type MessageOutputPort,
+  type ModuleEnvironment, type ModuleOptionsJson,
+  type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
 } from '@webmusic/kernel/module';
-import {ModuleCapabilities} from '@webmusic/kernel/module';
-import {OBJECT_INTERFACE, OBJECT_PLUGIN_PREFIX, OBJECT_PLUGIN_VERSION, parseArgs, type ObjectInterface} from '@webmusic/kernel/objects';
 import {AudioClip} from '../../core';
 
 /**
- * Named AudioBuffers of one AudioContext. An entry has owners, the `buffer`
- * objects that declare it, and a key describing how it was made; writes by
+ * Named AudioBuffers of one AudioContext. An entry has owners, the BufferModule
+ * instances that declare it, and a key describing how it was made; writes by
  * anyone else (a recording, an edit) keep both. While a graph is rebuilt the
- * old and the new `buffer` object both own it, so a discarded rebuild or the
+ * old and the new module both own it, so a discarded rebuild or the
  * old graph's disposal never removes what the other still uses.
  */
 export class SharedBuffers {
@@ -90,270 +91,378 @@ export function clipOfBuffer(buffer: AudioBuffer): AudioClip {
   return new AudioClip({sampleRate: buffer.sampleRate, channelData: Array.from({length: buffer.numberOfChannels}, (_, channel) => buffer.getChannelData(channel).slice())});
 }
 
-const words = (record: {config: Record<string, unknown>}) => parseArgs(record.config as never);
-const nameOf = (request: ProjectFactoryRequest) => {
-  const first = words(request.record)[0];
-  if (first?.type !== 'symbol') throw new ProjectModuleUnavailableError('Name the buffer: for example buffer drums.');
-  return first.value;
-};
+function bufferName(what: string, name: unknown): string {
+  if (typeof name !== 'string' || !name.trim()) throw new TypeError(`${what} needs the name of its buffer.`);
+  return name;
+}
+function contextOf(what: string, context: GraphModuleOptions['context']): NonNullable<GraphModuleOptions['context']> {
+  if (!context) throw new Error(`${what} needs a module context.`);
+  return context;
+}
 
-function interfaceOf(kind: string, snapshot: () => Record<string, unknown>, interact: (value: Message) => void, listeners: Set<() => void>): ObjectInterface {
-  return Object.freeze({
-    kind,
-    snapshot: () => snapshot() as never,
-    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    interact,
-  });
+export interface BufferModuleOptions extends GraphModuleOptions {
+  /** The buffer's name within its AudioContext. */
+  readonly name: string;
+  /** How long it starts, silent, when no clip is given. Default 1. */
+  readonly seconds?: number;
+  /** The recording it starts with. */
+  readonly clip?: AudioClip;
+  /**
+   * Says how the content was made. A module made with the same key as the one
+   * that already holds the name keeps those samples, so a rebuilt graph keeps
+   * what was recorded. Defaults to the length and whether a clip was given.
+   */
+  readonly contentKey?: string;
 }
 
 /**
- * `buffer name [seconds]`: holds the named buffer. With a `source` asset it
- * loads that recording; otherwise it starts silent and `seconds` long (1 s by
- * default). `size seconds` and `clear` replace it; bang outputs `name seconds
- * channels`.
+ * Holds a named buffer for the modules that play, record or show it. `size
+ * seconds` and `clear` at its `control` input replace it; a bang sends `name
+ * seconds channels` from `info`. Needs a context.
  */
-function bufferPlugin(): ProjectPluginFactory {
-  return Object.freeze({
-    id: `${OBJECT_PLUGIN_PREFIX}buffer`, version: OBJECT_PLUGIN_VERSION,
-    async create(request: ProjectFactoryRequest): Promise<ProjectModuleInstance> {
-      const {record, context} = request;
-      const name = nameOf(request);
-      const audio = context.audio.prepare();
-      const store = sharedBuffersFor(audio);
-      const seconds = (() => { const atom = words(record)[1]; return isNumberAtom(atom) && atom.value > 0 ? atom.value : 1; })();
-      const owner = {};
-      const key = JSON.stringify([record.config.args ?? '', record.assets?.source ?? '']);
-      const clip = record.assets?.source && !store.madeAs(name, key) ? await request.resolveAsset('source') : undefined;
-      if (clip !== undefined && !(clip instanceof AudioClip)) throw new TypeError('A buffer source asset must resolve to an AudioClip.');
-      store.claim(name, owner, key, () => clip ? clip.toAudioBuffer(audio) : audio.createBuffer(2, Math.max(1, Math.round(seconds * audio.sampleRate)), audio.sampleRate));
-      const listeners = new Set<() => void>();
-      const outlet = new MessageOutputPort({id: 'out0'});
-      const notify = () => { for (const listener of [...listeners]) listener(); };
-      const release = store.subscribe(name, notify);
-      const current = () => store.get(name);
-      const replace = (length: number) => {
-        store.set(name, audio.createBuffer(current()?.numberOfChannels ?? 2, Math.max(1, Math.round(length * audio.sampleRate)), audio.sampleRate));
-      };
-      const receive = (value: Message) => {
-        const number = atomsOf(value).find(isNumberAtom)?.value;
-        if (value.selector === 'size' && number && number > 0) replace(number);
-        else if (value.selector === 'clear') replace(current()?.duration ?? seconds);
-        else if (value.selector === 'bang') {
-          const buffer = current();
-          outlet.send(message('list', [symbolAtom(name), floatAtom(buffer?.duration ?? 0), intAtom(buffer?.numberOfChannels ?? 0)], value.time));
-        }
-      };
-      const inlet = new MessageInputPort(receive, {id: 'in0'});
-      const iface = interfaceOf('buffer', () => ({name, seconds: current()?.duration ?? 0, channels: current()?.numberOfChannels ?? 0, revision: store.revision(name)}), receive, listeners);
-      const module: ModuleHandle = {id: record.id, ports: () => [inlet, outlet], capabilities: new ModuleCapabilities().with(OBJECT_INTERFACE, iface)};
-      const registration = context.registry.register(module);
-      return {
-        module,
-        ports: [{id: 'in0', label: 'size seconds, clear, bang', kind: 'message', direction: 'input'}, {id: 'out0', label: 'name seconds channels', kind: 'message', direction: 'output'}],
-        exportConfig: () => record.config,
-        dispose: () => { release(); store.release(name, owner); inlet.dispose(); outlet.dispose(); registration.release(); listeners.clear(); },
-      };
-    },
-  });
+export class BufferModule extends ControlModule {
+  static readonly type = 'webmusic.buffer';
+  readonly kind = 'buffer';
+  readonly inputs = {control: this.input('control', 'size seconds, clear, bang', value => this.receive(value))};
+  readonly outputs = {info: this.output('info', 'name seconds channels')};
+  readonly name: string;
+  readonly seconds: number;
+  readonly #store: SharedBuffers;
+  readonly #audio: BaseAudioContext;
+  readonly #owner = {};
+  readonly #release: () => void;
+
+  constructor(options: BufferModuleOptions) {
+    super(BufferModule.type, options);
+    this.name = bufferName('A buffer', options?.name);
+    contextOf(BufferModule.type, this.context);
+    if (options.clip !== undefined && !(options.clip instanceof AudioClip)) throw new TypeError('A buffer starts with an AudioClip.');
+    this.seconds = typeof options.seconds === 'number' && options.seconds > 0 ? options.seconds : 1;
+    const audio = this.#audio = this.audio();
+    this.#store = sharedBuffersFor(audio);
+    const clip = options.clip;
+    this.#store.claim(this.name, this.#owner, options.contentKey ?? JSON.stringify([this.seconds, clip ? 'clip' : '']),
+      () => clip ? clip.toAudioBuffer(audio) : audio.createBuffer(2, Math.max(1, Math.round(this.seconds * audio.sampleRate)), audio.sampleRate));
+    this.#release = this.#store.subscribe(this.name, () => this.changed());
+  }
+
+  /** The samples the name holds now. */
+  get buffer(): AudioBuffer | undefined { return this.#store.get(this.name); }
+  /** Replace the buffer with silence of `seconds`. */
+  resize(seconds: number): void {
+    const audio = this.#audio;
+    this.#store.set(this.name, audio.createBuffer(this.buffer?.numberOfChannels ?? 2, Math.max(1, Math.round(seconds * audio.sampleRate)), audio.sampleRate));
+  }
+  /** Replace the buffer with silence of its own length. */
+  clear(): void { this.resize(this.buffer?.duration ?? this.seconds); }
+
+  snapshot(): JsonValue {
+    const buffer = this.buffer;
+    return {name: this.name, seconds: buffer?.duration ?? 0, channels: buffer?.numberOfChannels ?? 0, revision: this.#store.revision(this.name)};
+  }
+  exportOptions(): ModuleOptionsJson { return {name: this.name, seconds: this.seconds}; }
+  protected receive(value: Message): void {
+    const number = atomsOf(value).find(isNumberAtom)?.value;
+    if (value.selector === 'size' && number && number > 0) this.resize(number);
+    else if (value.selector === 'clear') this.clear();
+    else if (value.selector === 'bang') {
+      const buffer = this.buffer;
+      this.outputs.info.send(message('list', [symbolAtom(this.name), floatAtom(buffer?.duration ?? 0), intAtom(buffer?.numberOfChannels ?? 0)], value.time));
+    }
+  }
+  protected override onDispose(): void { this.#release(); this.#store.release(this.name, this.#owner); }
+}
+
+export interface BufferUserOptions extends GraphModuleOptions {
+  /** The name of the buffer it uses. */
+  readonly name: string;
 }
 
 /**
- * `groove name`: plays the named buffer. A number starts at that many seconds;
- * bang or `play` starts at the loop start; `stop` stops; `loop start end`
- * sets the loop in seconds (end 0 is the buffer's end); `looping 0/1` and
- * `rate r` change how it plays. Starts and stops happen at the message's time.
- * It bangs when a sound that does not loop ends.
+ * Plays a named buffer. At its `control` input a number starts at that many
+ * seconds; a bang or `play` starts at the loop start; `stop` stops; `loop
+ * start end` sets the loop in seconds (end 0 is the buffer's end); `looping
+ * 0/1` and `rate r` change how it plays. Starts and stops happen at the
+ * message's time, and `done` bangs when a sound that does not loop ends.
+ * Needs a context.
  */
-function groovePlugin(): ProjectPluginFactory {
-  return Object.freeze({
-    id: `${OBJECT_PLUGIN_PREFIX}groove`, version: OBJECT_PLUGIN_VERSION,
-    create(request: ProjectFactoryRequest): ProjectModuleInstance {
-      const {record, context} = request;
-      const name = nameOf(request);
-      const audio = context.audio.prepare();
-      const store = sharedBuffersFor(audio);
-      const output = audio.createGain();
-      const port = new AudioOutputPort(output, {id: 'output'});
-      const done = new MessageOutputPort({id: 'out0'});
-      let source: AudioBufferSourceNode | undefined;
-      let loop = {start: 0, end: 0, on: false};
-      let rate = 1;
-      let route: ConnectionLease | undefined;
-      const stop = (time = audio.currentTime) => {
-        if (!source) return;
-        const playing = source;
-        source = undefined;
-        playing.onended = null;
-        try { playing.stop(Math.max(audio.currentTime, time)); } catch { /* Already stopped. */ }
-        setTimeout(() => playing.disconnect(), Math.max(0, (time - audio.currentTime) * 1000) + 50);
-      };
-      const play = (offset: number, time: number) => {
-        const buffer = store.get(name);
-        if (!buffer) return;
-        stop(time);
-        const node = audio.createBufferSource();
-        node.buffer = buffer;
-        node.playbackRate.value = rate;
-        node.loop = loop.on;
-        node.loopStart = loop.start;
-        node.loopEnd = loop.end > loop.start ? loop.end : 0;
-        node.connect(output);
-        node.onended = () => { if (source === node) { source = undefined; done.send(bang()); } node.disconnect(); };
-        node.start(Math.max(audio.currentTime, time), Math.max(0, Math.min(buffer.duration, offset)));
-        source = node;
-      };
-      const inlet = new MessageInputPort(value => {
-        const numbers = atomsOf(value).filter(isNumberAtom).map(atom => atom.value);
-        const time = value.time ?? audio.currentTime;
-        switch (value.selector) {
-          case 'int': case 'float': play(numbers[0]!, time); return;
-          case 'bang': case 'play': case 'start': play(loop.start, time); return;
-          case 'stop': stop(time); return;
-          case 'loop':
-            loop = {...loop, start: Math.max(0, numbers[0] ?? 0), end: Math.max(0, numbers[1] ?? 0), on: true};
-            if (source) { source.loop = true; source.loopStart = loop.start; source.loopEnd = loop.end > loop.start ? loop.end : 0; }
-            return;
-          case 'looping': loop = {...loop, on: (numbers[0] ?? 1) !== 0}; if (source) source.loop = loop.on; return;
-          case 'rate': rate = numbers[0] ?? 1; source?.playbackRate.setValueAtTime(rate, Math.max(audio.currentTime, time)); return;
-        }
-      }, {id: 'in0'});
-      let disposed = false;
-      const module: ModuleHandle = {
-        id: record.id,
-        ports: () => [inlet, done],
-        getPort: id => id === 'output' ? port : undefined,
-        prepare: () => { if (!disposed && !route) route = routeModuleOutput(context, module, port); },
-      };
-      const registration = context.registry.register(module);
-      return {
-        module,
-        ports: [{id: 'in0', label: 'seconds to start, play, stop, loop start end, looping, rate', kind: 'message', direction: 'input'},
-          {id: 'output', label: 'audio', kind: 'audio', direction: 'output'}, {id: 'out0', label: 'bang at the end', kind: 'message', direction: 'output'}],
-        exportConfig: () => record.config,
-        dispose: () => { disposed = true; stop(); route?.release(); port.dispose(); inlet.dispose(); done.dispose(); registration.release(); output.disconnect(); },
-      };
-    },
-  });
+export class BufferPlayer extends GraphModule {
+  static readonly type = 'webmusic.buffer-player';
+  readonly inputs = {control: this.input('control', 'seconds to start, play, stop, loop start end, looping, rate', value => this.#receive(value))};
+  readonly outputs: {readonly done: MessageOutputPort};
+  readonly name: string;
+  readonly #audio: BaseAudioContext;
+  readonly #store: SharedBuffers;
+  readonly #output: GainNode;
+  readonly #port: AudioOutputPort;
+  #source?: AudioBufferSourceNode;
+  #loop = {start: 0, end: 0, on: false};
+  #rate = 1;
+  #route?: ConnectionLease;
+
+  constructor(options: BufferUserOptions) {
+    super(BufferPlayer.type, options);
+    this.name = bufferName('A buffer player', options?.name);
+    contextOf(BufferPlayer.type, this.context);
+    const audio = this.#audio = this.audio();
+    this.#store = sharedBuffersFor(audio);
+    this.#output = audio.createGain();
+    this.#port = new AudioOutputPort(this.#output, {id: 'output'});
+    this.addPort(undefined, {id: 'output', label: 'audio', kind: 'audio', direction: 'output'});
+    this.outputs = {done: this.output('done', 'bang at the end')};
+  }
+
+  getPort(id: string): AudioOutputPort | undefined { return id === 'output' ? this.#port : undefined; }
+  /** Follow the context's default route until a cord replaces it. */
+  prepare(): void { if (!this.disposed && !this.#route) this.#route = routeModuleOutput(contextOf(this.type, this.context), this, this.#port); }
+
+  /** Start at `offset` seconds into the buffer, at `time` (now by default). */
+  play(offset = this.#loop.start, time: number = this.#audio.currentTime): void {
+    const audio = this.#audio;
+    const buffer = this.#store.get(this.name);
+    if (!buffer) return;
+    this.stop(time);
+    const node = audio.createBufferSource();
+    node.buffer = buffer;
+    node.playbackRate.value = this.#rate;
+    node.loop = this.#loop.on;
+    node.loopStart = this.#loop.start;
+    node.loopEnd = this.#loop.end > this.#loop.start ? this.#loop.end : 0;
+    node.connect(this.#output);
+    node.onended = () => { if (this.#source === node) { this.#source = undefined; this.outputs.done.send(bang()); } node.disconnect(); };
+    node.start(Math.max(audio.currentTime, time), Math.max(0, Math.min(buffer.duration, offset)));
+    this.#source = node;
+  }
+  /** Stop at `time` (now by default). */
+  stop(time: number = this.#audio.currentTime): void {
+    const audio = this.#audio;
+    const playing = this.#source;
+    if (!playing) return;
+    this.#source = undefined;
+    playing.onended = null;
+    try { playing.stop(Math.max(audio.currentTime, time)); } catch { /* Already stopped. */ }
+    setTimeout(() => playing.disconnect(), Math.max(0, (time - audio.currentTime) * 1000) + 50);
+  }
+  /** Loop between `start` and `end` seconds; an end of 0 is the buffer's end. */
+  setLoop(start: number, end = 0): void {
+    this.#loop = {start: Math.max(0, start), end: Math.max(0, end), on: true};
+    const source = this.#source;
+    if (source) { source.loop = true; source.loopStart = this.#loop.start; source.loopEnd = this.#loop.end > this.#loop.start ? this.#loop.end : 0; }
+  }
+  set looping(on: boolean) { this.#loop = {...this.#loop, on}; if (this.#source) this.#source.loop = on; }
+  get looping(): boolean { return this.#loop.on; }
+  /** Playback rate; 1 is the recorded speed. */
+  setRate(rate: number, time: number = this.#audio.currentTime): void {
+    this.#rate = rate;
+    this.#source?.playbackRate.setValueAtTime(rate, Math.max(this.#audio.currentTime, time));
+  }
+
+  exportOptions(): ModuleOptionsJson { return {name: this.name}; }
+  protected override onDispose(): void { this.stop(); this.#route?.release(); this.#port.dispose(); this.#output.disconnect(); }
+
+  #receive(value: Message): void {
+    const numbers = atomsOf(value).filter(isNumberAtom).map(atom => atom.value);
+    const time = value.time ?? this.#audio.currentTime;
+    switch (value.selector) {
+      case 'int': case 'float': this.play(numbers[0]!, time); return;
+      case 'bang': case 'play': case 'start': this.play(this.#loop.start, time); return;
+      case 'stop': this.stop(time); return;
+      case 'loop': this.setLoop(numbers[0] ?? 0, numbers[1] ?? 0); return;
+      case 'looping': this.looping = (numbers[0] ?? 1) !== 0; return;
+      case 'rate': this.setRate(numbers[0] ?? 1, time); return;
+    }
+  }
 }
 
 /**
- * `record name`: `start` (or 1) records its audio input into the named
- * buffer from the beginning; `stop` (or 0) ends it and replaces the buffer
- * with what was recorded, then bangs. Capture runs on a ScriptProcessor, as
- * the Audio recorder does, so no worklet file is needed.
+ * Records its audio `input` into a named buffer. `start` (or 1) at its
+ * `control` input records from the beginning; `stop` (or 0) ends it, replaces
+ * the buffer with what was recorded and bangs from `done`. Capture runs on a
+ * ScriptProcessor, as the Audio recorder does, so no worklet file is needed.
+ * Needs a context.
  */
-function recordPlugin(): ProjectPluginFactory {
-  return Object.freeze({
-    id: `${OBJECT_PLUGIN_PREFIX}record`, version: OBJECT_PLUGIN_VERSION,
-    create(request: ProjectFactoryRequest): ProjectModuleInstance {
-      const {record, context} = request;
-      const name = nameOf(request);
-      const audio = context.audio.prepare();
-      const store = sharedBuffersFor(audio);
-      const input = audio.createGain();
-      const done = new MessageOutputPort({id: 'out0'});
-      let capture: {processor: ScriptProcessorNode; silent: GainNode; chunks: Float32Array[][]; frames: number} | undefined;
-      const start = () => {
-        if (capture) return;
-        const processor = audio.createScriptProcessor(4096, 2, 2);
-        const silent = audio.createGain();
-        silent.gain.value = 0;
-        const chunks: Float32Array[][] = [[], []];
-        const state = {processor, silent, chunks, frames: 0};
-        processor.onaudioprocess = event => {
-          for (let channel = 0; channel < 2; channel++) chunks[channel]!.push(Float32Array.from(event.inputBuffer.getChannelData(Math.min(channel, event.inputBuffer.numberOfChannels - 1))));
-          state.frames += event.inputBuffer.length;
-        };
-        input.connect(processor);
-        // A ScriptProcessor runs only while its output is connected.
-        processor.connect(silent).connect(audio.destination);
-        capture = state;
-      };
-      const stop = (time?: number) => {
-        if (!capture) return;
-        const {processor, silent, chunks, frames} = capture;
-        capture = undefined;
-        processor.onaudioprocess = null;
-        input.disconnect(processor); processor.disconnect(); silent.disconnect();
-        if (!frames) return;
-        const buffer = audio.createBuffer(2, frames, audio.sampleRate);
-        for (let channel = 0; channel < 2; channel++) {
-          let offset = 0;
-          for (const chunk of chunks[channel]!) { buffer.copyToChannel(chunk as Float32Array<ArrayBuffer>, channel, offset); offset += chunk.length; }
-        }
-        store.set(name, buffer);
-        done.send(bang(time));
-      };
-      const inlet = new MessageInputPort(value => {
-        const number = atomsOf(value).find(isNumberAtom)?.value;
-        if (value.selector === 'start' || (number !== undefined && number !== 0 && value.selector !== 'stop')) start();
-        else if (value.selector === 'stop' || number === 0) stop(value.time);
-      }, {id: 'in0'});
-      const module: ModuleHandle = {id: record.id, ports: () => [inlet, done]};
-      const registration = context.registry.register(module);
-      return {
-        module,
-        ports: [{id: 'input', label: 'audio to record', kind: 'audio', direction: 'input'},
-          {id: 'in0', label: 'start or 1, stop or 0', kind: 'message', direction: 'input'}, {id: 'out0', label: 'bang when recorded', kind: 'message', direction: 'output'}],
-        getInput: id => id === 'input' ? input : undefined,
-        exportConfig: () => record.config,
-        dispose: () => { stop(); inlet.dispose(); done.dispose(); registration.release(); input.disconnect(); },
-      };
-    },
-  });
+export class BufferRecorder extends GraphModule {
+  static readonly type = 'webmusic.buffer-recorder';
+  readonly inputs: {readonly control: MessageInputPort};
+  readonly outputs: {readonly done: MessageOutputPort};
+  readonly name: string;
+  readonly #audio: BaseAudioContext;
+  readonly #input: GainNode;
+  #capture?: {processor: ScriptProcessorNode; silent: GainNode; chunks: Float32Array[][]; frames: number};
+
+  constructor(options: BufferUserOptions) {
+    super(BufferRecorder.type, options);
+    this.name = bufferName('A buffer recorder', options?.name);
+    contextOf(BufferRecorder.type, this.context);
+    this.#audio = this.audio();
+    this.#input = this.#audio.createGain();
+    this.addPort(undefined, {id: 'input', label: 'audio to record', kind: 'audio', direction: 'input'});
+    this.inputs = {control: this.input('control', 'start or 1, stop or 0', value => {
+      const number = atomsOf(value).find(isNumberAtom)?.value;
+      if (value.selector === 'start' || (number !== undefined && number !== 0 && value.selector !== 'stop')) this.start();
+      else if (value.selector === 'stop' || number === 0) this.stop(value.time);
+    })};
+    this.outputs = {done: this.output('done', 'bang when recorded')};
+  }
+
+  /** True while it captures. */
+  get recording(): boolean { return !!this.#capture; }
+  getInput(id: string): AudioNode | undefined { return id === 'input' ? this.#input : undefined; }
+
+  start(): void {
+    if (this.#capture) return;
+    const audio = this.#audio as AudioContext;
+    const processor = audio.createScriptProcessor(4096, 2, 2);
+    const silent = audio.createGain();
+    silent.gain.value = 0;
+    const chunks: Float32Array[][] = [[], []];
+    const state = {processor, silent, chunks, frames: 0};
+    processor.onaudioprocess = event => {
+      for (let channel = 0; channel < 2; channel++) chunks[channel]!.push(Float32Array.from(event.inputBuffer.getChannelData(Math.min(channel, event.inputBuffer.numberOfChannels - 1))));
+      state.frames += event.inputBuffer.length;
+    };
+    this.#input.connect(processor);
+    // A ScriptProcessor runs only while its output is connected.
+    processor.connect(silent).connect(audio.destination);
+    this.#capture = state;
+  }
+  /** End the recording; the buffer takes what was captured and `done` bangs at `time`. */
+  stop(time?: number): void {
+    const capture = this.#capture;
+    if (!capture) return;
+    const audio = this.#audio;
+    const {processor, silent, chunks, frames} = capture;
+    this.#capture = undefined;
+    processor.onaudioprocess = null;
+    this.#input.disconnect(processor); processor.disconnect(); silent.disconnect();
+    if (!frames) return;
+    const buffer = audio.createBuffer(2, frames, audio.sampleRate);
+    for (let channel = 0; channel < 2; channel++) {
+      let offset = 0;
+      for (const chunk of chunks[channel]!) { buffer.copyToChannel(chunk as Float32Array<ArrayBuffer>, channel, offset); offset += chunk.length; }
+    }
+    sharedBuffersFor(audio).set(this.name, buffer);
+    this.outputs.done.send(bang(time));
+  }
+
+  exportOptions(): ModuleOptionsJson { return {name: this.name}; }
+  protected override onDispose(): void { this.stop(); this.#input.disconnect(); }
 }
 
 const microphones = new WeakMap<BaseAudioContext, {stream: Promise<MediaStream>; users: number}>();
 
 /**
- * `adc`: the microphone, asked for once per AudioContext and shared. It never
- * follows the default route — wire it on, or it would feed back through the
- * speakers. A refused or missing microphone leaves the object unresolved with
- * the reason.
+ * The microphone, asked for once per AudioContext and shared, at the audio
+ * port `output`. It never follows the default route — wire it on, or it would
+ * feed back through the speakers. Construct it, then `await open()`. Needs a
+ * context.
  */
-function adcPlugin(): ProjectPluginFactory {
-  return Object.freeze({
-    id: `${OBJECT_PLUGIN_PREFIX}adc`, version: OBJECT_PLUGIN_VERSION,
+export class MicrophoneInput extends GraphModule {
+  static readonly type = 'webmusic.microphone';
+  readonly #audio: AudioContext;
+  readonly #output: GainNode;
+  readonly #port: AudioOutputPort;
+  #source?: MediaStreamAudioSourceNode;
+  #stream?: MediaStream;
+
+  constructor(options: GraphModuleOptions = {}) {
+    super(MicrophoneInput.type, options);
+    contextOf(MicrophoneInput.type, this.context);
+    const audio = this.#audio = this.audio() as AudioContext;
+    if (typeof audio.createMediaStreamSource !== 'function') throw new TypeError('This audio context cannot take a microphone.');
+    this.#output = audio.createGain();
+    this.#port = new AudioOutputPort(this.#output, {id: 'output'});
+    this.addPort(undefined, {id: 'output', label: 'microphone', kind: 'audio', direction: 'output'});
+  }
+
+  /** True once the microphone feeds the output. */
+  get open(): boolean { return !!this.#source; }
+  getPort(id: string): AudioOutputPort | undefined { return id === 'output' ? this.#port : undefined; }
+
+  /** Ask for the microphone and connect it. Rejects when the browser gives none or the user refuses. */
+  async connect(): Promise<void> {
+    if (this.#source || this.disposed) return;
+    const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!media?.getUserMedia) throw new Error('This browser gives no microphone access.');
+    const audio = this.#audio;
+    let entry = microphones.get(audio);
+    if (!entry) {
+      entry = {stream: media.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}), users: 0};
+      microphones.set(audio, entry);
+    }
+    let stream: MediaStream;
+    try { stream = await entry.stream; }
+    catch (error) { microphones.delete(audio); throw error; }
+    entry.users++;
+    this.#stream = stream;
+    if (this.disposed) { this.#releaseStream(); return; }
+    this.#source = audio.createMediaStreamSource(stream);
+    this.#source.connect(this.#output);
+  }
+
+  exportOptions(): ModuleOptionsJson { return {}; }
+  protected override onDispose(): void {
+    this.#port.dispose(); this.#source?.disconnect(); this.#output.disconnect();
+    this.#source = undefined;
+    this.#releaseStream();
+  }
+  #releaseStream(): void {
+    const stream = this.#stream;
+    if (!stream) return;
+    this.#stream = undefined;
+    const shared = microphones.get(this.#audio);
+    if (shared && --shared.users <= 0) { microphones.delete(this.#audio); for (const track of stream.getTracks()) track.stop(); }
+  }
+}
+
+/**
+ * Project plugins that restore `BufferModule`, `BufferPlayer`,
+ * `BufferRecorder` and `MicrophoneInput`. A buffer record names its buffer,
+ * and loads the recording of its `source` asset when it has one. A refused or
+ * missing microphone leaves its module unresolved with the reason.
+ */
+export function createBufferPlugins(environment: ModuleEnvironment = {}): readonly ProjectPluginFactory[] {
+  const unavailable = (error: unknown) => new ProjectModuleUnavailableError(error instanceof Error ? error.message : String(error), {cause: error});
+  const buffer: ProjectPluginFactory = Object.freeze({
+    id: BufferModule.type, version: MODULE_PLUGIN_VERSION,
     async create(request: ProjectFactoryRequest): Promise<ProjectModuleInstance> {
       const {record, context} = request;
-      const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
-      if (!media?.getUserMedia) throw new ProjectModuleUnavailableError('This browser gives no microphone access.');
-      const audio = context.audio.prepare() as AudioContext;
-      if (typeof audio.createMediaStreamSource !== 'function') throw new ProjectModuleUnavailableError('This audio context cannot take a microphone.');
-      let entry = microphones.get(audio);
-      if (!entry) {
-        entry = {stream: media.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}), users: 0};
-        microphones.set(audio, entry);
-      }
-      let stream: MediaStream;
-      try { stream = await entry.stream; }
-      catch (error) {
-        microphones.delete(audio);
-        throw new ProjectModuleUnavailableError(`The microphone is unavailable: ${error instanceof Error ? error.message : String(error)}`, {cause: error});
-      }
-      entry.users++;
-      const source = audio.createMediaStreamSource(stream);
-      const output = audio.createGain();
-      source.connect(output);
-      const port = new AudioOutputPort(output, {id: 'output'});
-      const module: ModuleHandle = {id: record.id, getPort: id => id === 'output' ? port : undefined};
-      const registration = context.registry.register(module);
-      return {
-        module,
-        ports: [{id: 'output', label: 'microphone', kind: 'audio', direction: 'output'}],
-        exportConfig: () => record.config,
-        dispose: () => {
-          registration.release(); port.dispose(); source.disconnect(); output.disconnect();
-          const shared = microphones.get(audio);
-          if (shared && --shared.users <= 0) { microphones.delete(audio); for (const track of stream.getTracks()) track.stop(); }
-        },
-      };
+      assertStructuredOptions(record.config);
+      let name: string;
+      try { name = bufferName('A buffer', record.config.name); } catch (error) { throw unavailable(error); }
+      const seconds = typeof record.config.seconds === 'number' && record.config.seconds > 0 ? record.config.seconds : 1;
+      const contentKey = JSON.stringify([seconds, record.assets?.source ?? '']);
+      // A rebuilt graph keeps what the name already holds; the asset is read only for new content.
+      const clip = record.assets?.source && !sharedBuffersFor(context.audio.prepare()).madeAs(name, contentKey) ? await request.resolveAsset('source') : undefined;
+      if (clip !== undefined && !(clip instanceof AudioClip)) throw new TypeError('A buffer source asset must resolve to an AudioClip.');
+      const module = new BufferModule({...moduleBaseOptions(request, environment), name, seconds, contentKey, ...(clip ? {clip} : {})});
+      return {module, ports: module.describePorts(), exportConfig: () => ({...record.config, ...module.exportOptions()}),
+        activate: () => module.activate(), dispose: () => module.dispose()};
     },
   });
+  const microphone: ProjectPluginFactory = Object.freeze({
+    id: MicrophoneInput.type, version: MODULE_PLUGIN_VERSION,
+    async create(request: ProjectFactoryRequest): Promise<ProjectModuleInstance> {
+      assertStructuredOptions(request.record.config);
+      let module: MicrophoneInput | undefined;
+      try {
+        if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) throw new Error('This browser gives no microphone access.');
+        module = new MicrophoneInput(moduleBaseOptions(request, environment));
+      } catch (error) { throw unavailable(error); }
+      try { await module.connect(); }
+      catch (error) {
+        module.dispose();
+        throw new ProjectModuleUnavailableError(`The microphone is unavailable: ${error instanceof Error ? error.message : String(error)}`, {cause: error});
+      }
+      const created = module;
+      return {module: created, ports: created.describePorts(), exportConfig: () => ({...request.record.config}),
+        activate: () => created.activate(), dispose: () => created.dispose()};
+    },
+  });
+  return Object.freeze([
+    buffer,
+    modulePlugin<BufferUserOptions>(BufferPlayer.type, options => new BufferPlayer(options), environment),
+    modulePlugin<BufferUserOptions>(BufferRecorder.type, options => new BufferRecorder(options), environment),
+    microphone,
+  ]);
 }
-
-/** Project plugins for `buffer`, `groove`, `record` and `adc`. */
-export function createSamplerPlugins(): readonly ProjectPluginFactory[] {
-  return Object.freeze([bufferPlugin(), groovePlugin(), recordPlugin(), adcPlugin()]);
-}
-

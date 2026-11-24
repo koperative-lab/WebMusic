@@ -17,4 +17,4 @@ export {
   scoreFromTranscription,
   type ScoreFromTranscriptionOptions,
 } from './transcription';
-export {createWebMusicProjectPlugins} from './project';
+export {createWebMusicProjectPlugins, type WebMusicProjectPluginOptions} from './project';

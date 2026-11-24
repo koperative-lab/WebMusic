@@ -188,7 +188,7 @@ export interface ProjectModuleInstance {
   /**
    * Called once after the graph holding this instance commits, before
    * observers hear of it; a candidate graph that never commits is disposed
-   * without activation. Message objects start timers and fire `loadbang` here.
+   * without activation. Message modules start timers and send load-time output here.
    */
   activate?(): void;
   dispose(): void;

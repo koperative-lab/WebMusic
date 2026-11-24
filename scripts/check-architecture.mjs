@@ -20,6 +20,7 @@ import {elementCompositionPolicy, standaloneUiPresenters, sourceWithoutOwnedFocu
 import {releasePackageNames} from './release-packages.mjs';
 import {manifestBoundaryProblems, unpublishedWorkspacePackage} from './release-surface.mjs';
 import {isIdentifierReference, isRuntimeIdentifierReference} from './architecture-identifiers.mjs';
+import {packageFormProblems} from './package-forms-policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
@@ -86,6 +87,7 @@ for (const [name, pkg] of packages) {
   checkKernelPrimitiveOwnership(name, pkg);
   checkRetiredCompositionSurfaces(name, pkg);
   checkDomainEventNames(name, pkg);
+  checkPackageForms(name, pkg);
   checkWuiInternalNamespace(name, pkg);
   checkLayerBoundary(name, pkg);
   checkInternalSourceReachability(name, pkg);
@@ -864,6 +866,14 @@ function checkDomainEventNames(name, pkg) {
       if (type.startsWith(prefix) || type.startsWith('webmusic:')) continue;
       errors.push(`${relativeToRoot(file)} dispatches \`${type}\` without the \`${prefix}\` prefix (DEC-096).`);
     }
+  }
+}
+
+/** DEC-097: no package has an objects entry, an object-prefixed module type, a list of object names or argument-text parsing. */
+function checkPackageForms(name, pkg) {
+  const files = pkg.files.map((file) => ({path: relativeToRoot(file), text: readFileSync(file, 'utf8')}));
+  for (const problem of packageFormProblems({entries: Object.keys(pkg.manifest.exports ?? {}), files})) {
+    errors.push(problem.startsWith('exports ') ? `${name} ${problem}` : problem);
   }
 }
 

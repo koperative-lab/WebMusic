@@ -1,8 +1,10 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseMessage, parseModuleProject, type Message} from '@webmusic/kernel/module';
-import {createObjectPlugins} from '@webmusic/kernel/objects';
+import {ModuleContext, moduleControlOf} from '@webmusic/kernel/module';
+import {createMessagePlugins} from '@webmusic/kernel/message';
 import {createAudioClip} from '../../src/core';
-import {clipOfBuffer, createSamplerPlugins, sharedBuffersFor} from '../../src/play/headless/buffers';
+import {BufferModule, BufferPlayer, clipOfBuffer, createBufferPlugins, sharedBuffersFor} from '../../src/play/headless/buffers';
+import {moduleRecord, portOf} from '../../../../test-support/module-text';
 
 class Node {
   readonly connections = new Set<Node>();
@@ -43,18 +45,18 @@ function setup() {
   const clock = new ManualMessageClock(0);
   const printed: string[] = [];
   const plugins = new ProjectPluginRegistry();
-  for (const plugin of [...createObjectPlugins({clock: () => clock, print: (name, text) => printed.push(text)}), ...createSamplerPlugins()]) plugins.register(plugin);
+  for (const plugin of [...createMessagePlugins({clock: () => clock, print: (_name, text) => printed.push(text)}), ...createBufferPlugins()]) plugins.register(plugin);
   const source = createAudioClip({sampleRate: 100, channelData: [Float32Array.from({length: 200}, (_, i) => i / 200)]});
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins, resolveAsset: async () => source});
   runtimes.push(runtime);
-  const send = (id: string, text: string, time?: number) => (runtime.getModule(id)!.ports!().find(port => port.id === 'in0') as unknown as {receive(value: Message): void}).receive(parseMessage(text, time));
+  const send = (id: string, text: string, time?: number) => (runtime.getModule(id)!.ports!().find(port => port.id === portOf(id, 'in0')) as unknown as {receive(value: Message): void}).receive(parseMessage(text, time));
   return {audio, runtime, printed, send};
 }
-const object = (id: string, name: string, args: string, extra: object = {}) => ({id, contextId: 'root', plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args}, ...extra});
-const cord = (id: string, from: string, to: string) => ({id, kind: 'message', from: {moduleId: from, port: 'out0'}, to: {moduleId: to, port: 'in0'}});
+const object = (id: string, name: string, args: string, extra: object = {}) => ({...moduleRecord(id, `${name} ${args}`), ...extra});
+const cord = (id: string, from: string, to: string) => ({id, kind: 'message', from: {moduleId: from, port: portOf(from, 'out0')}, to: {moduleId: to, port: portOf(to, 'in0')}});
 
 describe('shared buffers', () => {
-  it('loads a named buffer from its asset and shares it with groove', async () => {
+  it('loads a named buffer from its asset and shares it with a player', async () => {
     const {audio, runtime, printed, send} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'b', contexts: [{id: 'root'}],
       assets: [{id: 'a', uri: 'Arabesque%20No.1.wav'}],
@@ -145,5 +147,31 @@ describe('overlapping rebuilds', () => {
     runtime.cancelRestore();
     expect((await pending).status).toBe('cancelled');
     expect(store.get('keep')).toBe(kept);
+  });
+});
+
+describe('buffer classes without a project runtime (FORM-A2)', () => {
+  it('a buffer and its player are constructed with typed options and share samples by name', () => {
+    const audio = new Context();
+    const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext})});
+    const buffer = new BufferModule({name: 'loop', seconds: 0.5, context});
+    const player = new BufferPlayer({name: 'loop', context, id: 'play'});
+    expect(buffer.buffer?.length).toBe(50);
+    expect(moduleControlOf(buffer)!.snapshot()).toMatchObject({name: 'loop', seconds: 0.5, channels: 2});
+    const seen = vi.fn();
+    buffer.watch(seen);
+    buffer.resize(2);
+    expect(seen).toHaveBeenCalledTimes(1);
+    player.setLoop(0.5, 1.5);
+    player.play(undefined, 0.25);
+    const source = audio.nodes.find(node => node.kind === 'source')!;
+    expect(source.start).toHaveBeenCalledWith(0.25, 0.5);
+    expect(player.describePorts().map(port => `${port.kind}/${port.direction}/${port.id}`)).toEqual(['message/input/control', 'audio/output/output', 'message/output/done']);
+    expect(buffer.exportOptions()).toEqual({name: 'loop', seconds: 0.5});
+    expect(player.exportOptions()).toEqual({name: 'loop'});
+    player.dispose(); player.dispose();
+    buffer.dispose(); buffer.dispose();
+    expect(sharedBuffersFor(audio as unknown as BaseAudioContext).get('loop')).toBeUndefined();
+    expect(() => new BufferModule({name: '', context})).toThrow(/needs the name of its buffer/);
   });
 });

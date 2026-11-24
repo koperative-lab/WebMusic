@@ -4,14 +4,15 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, sourceOrigin} from '@webmusic/kernel/module';
 import {
   CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN,
-  componentManifestOf, componentModuleSource, componentPageSource, componentResources, configOfArguments, controlSize, defineComponentElement,
+  componentManifestOf, componentModuleSource, componentPageSource, componentResources, configOfArguments, controlKindOf, controlSize, defineComponentElement,
   COMPONENT_FRAME, componentContents, componentFrame, componentPorts, componentUsage, findComponentManifest, fitComponentElement, isListener, manifestFor, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
   componentSettings, configureComponentElement, createComponentElement, isStyleSetting, settableAttributes, withComponentSetting,
   SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins, decodeScore, encodeScore,
   keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
 } from '../src/component';
 import manifest from '../package.json';
-import {componentPlugin} from '@webmusic/kernel/objects';
+import {NestedComponent, createStructurePlugins} from '@webmusic/kernel/module';
+import {moduleRecord, portOf} from '../../../test-support/module-text';
 import {elementFitOf} from '@webmusic/kernel/element';
 import {createAudioClip} from '@webmusic/audio';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
@@ -20,12 +21,13 @@ import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const Context = FakeAudioContext;
 
-const object = (id: string, name: string, args = '', contextId = 'root') => ({id, contextId, label: `${name} ${args}`.trim(), plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args}});
+/** A module in test notation; its label is the text a host shows on its box. */
+const object = (id: string, name: string, args = '', contextId = 'root') => ({label: `${name} ${args}`.trim(), ...moduleRecord(id, `${name} ${args}`, undefined, {}, contextId)});
 const project = () => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'arabesque-controls', contexts: [{id: 'root'}],
   assets: [{id: 'midi', uri: 'midi/Arabesque%20No.1.mid', mediaType: 'audio/midi'}],
   modules: [object('on', 'toggle'), object('size', 'dial', '0 100'), object('log', 'print'), object('hidden', 'metro', '4n'),
     {id: 'synth', contextId: 'root', plugin: {id: 'webmusic.reference.poly-synth', version: '1.0.0'}, config: {}}],
-  connections: [{id: 'c', kind: 'message', from: {moduleId: 'size', port: 'out0'}, to: {moduleId: 'log', port: 'in0'}}],
+  connections: [{id: 'c', kind: 'message', from: {moduleId: 'size', port: portOf('size', 'out0')}, to: {moduleId: 'log', port: portOf('log', 'in0')}}],
   layout: {modules: [{moduleId: 'on', x: 40, y: 40}, {moduleId: 'size', x: 120, y: 40}], presentation: [{moduleId: 'size', x: 0, y: 0}]}});
 
 const handles: ComponentHandle[] = [];
@@ -115,7 +117,7 @@ describe('mountComponent', () => {
     const host = document.createElement('div');
     document.body.append(host);
     const handle = mountComponent(host, project(), {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}),
-      objects: {print: (_name, text) => printed.push(text)}, onError: () => {}});
+      modules: {print: (_name, text) => printed.push(text)}, onError: () => {}});
     handles.push(handle);
     await handle.ready;
     const items = host.querySelectorAll('.wmc__item');
@@ -123,7 +125,7 @@ describe('mountComponent', () => {
     expect(items).toHaveLength(1);
     expect(host.querySelector('[role="region"]')!.getAttribute('aria-label')).toBe('arabesque-controls');
     expect(handle.runtime.snapshot().modules.find(module => module.record.id === 'synth')!.status).toBe('unresolved');
-    // The dial drives its object, whose output reaches print.
+    // The dial drives its module, whose output reaches print.
     const slider = items[0]!.querySelector('[role="slider"]') as HTMLElement;
     slider.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
     expect(printed).toHaveLength(1);
@@ -165,21 +167,25 @@ describe('mountComponent', () => {
     expect(declared('level')).toEqual({own: undefined, element: undefined});
   });
 
-  it('gives each control a natural size from its text', () => {
+  it('gives each control a natural size from its kind and its module\'s options', () => {
     expect(controlSize('toggle')).toEqual({width: 32, height: 32});
-    expect(controlSize('button', 'button')).toEqual({width: 32, height: 32});
-    expect(controlSize('dial', 'dial 200. 4000.')).toEqual({width: 48, height: 64});
-    expect(controlSize('slider', 'slider')).toEqual({width: 128, height: 32});
-    // A matrix and a preset grid have one cell per column and row; arguments that are not counts fall back.
-    expect(controlSize('matrix', 'matrix 3 2')).toEqual({width: 96, height: 64});
-    expect(controlSize('matrix', 'matrix')).toEqual({width: 128, height: 128});
-    expect(controlSize('preset', 'preset 20')).toEqual({width: 256, height: 96});
-    expect(controlSize('preset', 'preset 4')).toEqual({width: 128, height: 32});
+    expect(controlSize('button', {})).toEqual({width: 32, height: 32});
+    expect(controlSize('dial', {min: 200, max: 4000, float: true})).toEqual({width: 48, height: 64});
+    expect(controlSize('slider', {})).toEqual({width: 128, height: 32});
+    // A matrix and a preset grid have one cell per column and row; options that are not counts fall back.
+    expect(controlSize('matrix', {columns: 3, rows: 2})).toEqual({width: 96, height: 64});
+    expect(controlSize('matrix', {columns: 'x'})).toEqual({width: 128, height: 128});
+    expect(controlSize('preset', {count: 20})).toEqual({width: 256, height: 96});
+    expect(controlSize('preset', {count: 4})).toEqual({width: 128, height: 32});
     // Text decides how wide a message box and tabs are, within limits.
-    expect(controlSize('message', 'message 42').width).toBe(48);
-    expect(controlSize('message', 'message loop 2 4').width).toBeGreaterThan(48);
-    expect(controlSize('tab', 'tab one two three').width).toBeGreaterThan(controlSize('tab', 'tab one two').width);
-    expect(controlSize('message', `message ${'x'.repeat(400)}`).width).toBe(320);
+    expect(controlSize('message', {text: '42'}).width).toBe(48);
+    expect(controlSize('message', {text: 'loop 2 4'}).width).toBeGreaterThan(48);
+    expect(controlSize('tab', {items: ['one', 'two', 'three']}).width).toBeGreaterThan(controlSize('tab', {items: ['one', 'two']}).width);
+    expect(controlSize('message', {text: 'x'.repeat(400)}).width).toBe(320);
+    // Which control a record shows comes from its module type and options, not from its label.
+    expect([object('a', 'dial', '0 100'), object('b', 'slider'), object('c', 'number'), object('d', 'tab', 'one two'), object('e', 'menu', 'one'),
+      object('f', 'message', 'go'), object('g', 'multislider'), object('h', 'metro', '4n')].map(controlKindOf))
+      .toEqual(['dial', 'slider', 'number', 'tab', 'menu', 'message', 'multislider', undefined]);
     expect(findComponentManifest('keys')!.width).toBe(320);
     expect(findComponentManifest('meter')!.width).toBeLessThan(findComponentManifest('scope')!.width);
   });
@@ -289,13 +295,13 @@ const request = (id: string, plugin: string, config: Record<string, unknown> = {
 };
 
 describe('component manifests (DEC-081)', () => {
-  it('derives a graph-authored component\'s ports from its edge objects, as the component object names them (LAYER-A1)', async () => {
+  it('derives a graph-authored component\'s ports from its inlet and outlet modules, as a nested component names them (LAYER-A1)', async () => {
     const input = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'edges', contexts: [{id: 'root'}, {id: 'inner', parentId: 'root'}],
       assets: [{id: 'midi', uri: 'midi/Arabesque%20No.1.mid', mediaType: 'audio/midi'}],
       modules: [
-        {id: 'shell', contextId: 'root', plugin: {id: 'webmusic.object.component', version: '1.0.0'}, config: {inlets: ['message', 'audio'], outlets: ['audio']}},
+        {id: 'shell', contextId: 'root', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {inlets: ['message', 'audio'], outlets: ['audio']}},
         object('a', 'inlet', '0', 'inner'), object('b', 'inlet~', '1', 'inner'), object('c', 'outlet~', '0', 'inner'),
-        // Edge objects at the top describe the exported component itself.
+        // Inlets and outlets at the top describe the exported component itself.
         object('top', 'outlet', '0'),
       ],
       connections: [], layout: {modules: []}});
@@ -303,8 +309,9 @@ describe('component manifests (DEC-081)', () => {
     expect(inner.ports).toEqual([
       {id: 'in0', family: 'message', direction: 'input'}, {id: 'in1', family: 'audio', direction: 'input'}, {id: 'out0', family: 'audio', direction: 'output'},
     ]);
-    // The component object's own ports for the same config.
-    const instance = await componentPlugin().create(request('shell', 'webmusic.object.component', {inlets: ['message', 'audio'], outlets: ['audio']}).value);
+    // The nested component's own ports for the same options.
+    const instance = await createStructurePlugins().find(plugin => plugin.id === NestedComponent.type)!
+      .create(request('shell', NestedComponent.type, {inlets: ['message', 'audio'], outlets: ['audio']}).value);
     expect((instance.ports ?? []).map(port => ({id: port.id, family: port.kind, direction: port.direction})).sort((a, b) => a.id.localeCompare(b.id)))
       .toEqual([...inner.ports].sort((a, b) => a.id.localeCompare(b.id)));
     instance.dispose?.();
@@ -790,21 +797,21 @@ describe('players and desks in a graph (DEC-084)', () => {
     const host = document.createElement('div');
     document.body.append(host);
     const inner = (record: ReturnType<typeof placed>) => ({...record, contextId: 'inside'});
-    const edge = (id: string, name: string) => ({id, contextId: 'inside', label: `${name} 0`, plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args: '0'}});
+    const edge = (id: string, name: string, index = 0) => ({label: `${name} ${index}`, ...moduleRecord(id, `${name} ${index}`, undefined, {}, 'inside')});
     const cord = (id: string, kind: string, from: [string, string], to: [string, string]) => ({id, kind, from: {moduleId: from[0], port: from[1]}, to: {moduleId: to[0], port: to[1]}});
     const input = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'nested', contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'mine'}],
       assets: [{id: 'music', uri: 'midi/Arabesque%20No.1.mid', mediaType: 'audio/midi'}, {id: 'recording', uri: 'wav/Arabesque%20No.1.wav', mediaType: 'audio/wav'}],
       modules: [
         placed('player'), placed('keys'), {...placed('track'), assets: {source: 'recording'}},
-        {id: 'mine', contextId: 'root', label: 'component mine', plugin: {id: 'webmusic.object.component', version: '1.0.0'}, config: {inlets: ['source', 'note', 'source'], outlets: ['source'], embed: true}},
+        {id: 'mine', contextId: 'root', label: 'component mine', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {inlets: ['source', 'note', 'source'], outlets: ['source'], embed: true}},
         inner(placed('roll')), inner(placed('recorder')), inner(placed('take')),
-        {...edge('score-in', 'inlet.source'), config: {args: '0'}}, {...edge('notes-in', 'inlet.note'), config: {args: '1'}}, {...edge('track-in', 'inlet.source'), config: {args: '2'}},
+        edge('score-in', 'inlet.source', 0), edge('notes-in', 'inlet.note', 1), edge('track-in', 'inlet.source', 2),
         edge('score-out', 'outlet.source'), placed('sheet'),
       ],
       connections: [
         cord('a', 'source', ['player', 'source'], ['mine', 'in0']), cord('b', 'note', ['keys', 'notes'], ['mine', 'in1']), cord('c', 'source', ['track', 'source'], ['mine', 'in2']),
-        cord('d', 'source', ['score-in', 'out0'], ['roll', 'source']), cord('e', 'note', ['notes-in', 'out0'], ['recorder', 'notes']),
-        cord('f', 'source', ['track-in', 'out0'], ['take', 'player']), cord('g', 'source', ['score-in', 'out0'], ['score-out', 'in0']),
+        cord('d', 'source', ['score-in', 'output'], ['roll', 'source']), cord('e', 'note', ['notes-in', 'output'], ['recorder', 'notes']),
+        cord('f', 'source', ['track-in', 'output'], ['take', 'player']), cord('g', 'source', ['score-in', 'output'], ['score-out', 'input']),
         cord('h', 'source', ['mine', 'out0'], ['sheet', 'source']),
       ],
       layout: {modules: []}});

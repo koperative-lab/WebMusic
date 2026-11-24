@@ -1,7 +1,8 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, NoteOutputPort, ProjectPluginRegistry, parseMessage, parseModuleProject, type Message, type NoteEvent} from '@webmusic/kernel/module';
-import {createObjectPlugins} from '@webmusic/kernel/objects';
-import {MidiAccessSource, createMidiPlugins, type MidiAccessLike, type MidiDeviceInput, type MidiDeviceOutput} from '../src/play/headless';
+import {createMessagePlugins} from '@webmusic/kernel/message';
+import {MIDI_MODULE_TYPES, MidiAccessSource, createMidiPlugins, type MidiAccessLike, type MidiDeviceInput, type MidiDeviceOutput} from '../src/play/headless';
+import {moduleRecord} from '../../../test-support/module-text';
 
 class Device implements MidiDeviceInput {
   onmidimessage: MidiDeviceInput['onmidimessage'] = null;
@@ -31,21 +32,26 @@ function setup() {
   const source = new MidiAccessSource(async () => access);
   const printed: string[] = [];
   const plugins = new ProjectPluginRegistry();
-  for (const plugin of [...createObjectPlugins({print: (_, text) => printed.push(text)}), ...createMidiPlugins(source)]) plugins.register(plugin);
+  for (const plugin of [...createMessagePlugins({print: (_, text) => printed.push(text)}), ...createMidiPlugins(source)]) plugins.register(plugin);
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: new FakeContext() as unknown as BaseAudioContext}), plugins});
   runtimes.push(runtime);
   return {keys, pads, synth, source, runtime, printed};
 }
-const object = (id: string, name: string, args = '', device?: string) => ({id, contextId: 'root', plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args, ...(device ? {device} : {})}});
+const TYPES: Record<string, string> = {notein: MIDI_MODULE_TYPES.noteSource, ctlin: MIDI_MODULE_TYPES.controlSource, midiclock: MIDI_MODULE_TYPES.clockSource,
+  noteout: MIDI_MODULE_TYPES.noteSink, midiout: MIDI_MODULE_TYPES.messageSink, midiclockout: MIDI_MODULE_TYPES.clockSink};
+/** A MIDI module record by a short word, or any Kernel module in test notation. */
+const object = (id: string, name: string, channel?: number, device?: string) => TYPES[name]
+  ? {id, contextId: 'root', plugin: {id: TYPES[name], version: '1.0.0'}, config: {...(channel === undefined ? {} : {channel}), ...(device ? {device} : {})}}
+  : moduleRecord(id, name);
 
-describe('MIDI objects', () => {
-  it('lets several objects listen to one device and restores its handler', async () => {
+describe('MIDI modules in a project', () => {
+  it('lets several modules listen to one device and restores its handler', async () => {
     const {keys, pads, runtime, printed} = setup();
     const previous = () => {};
     keys.onmidimessage = previous;
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'm', contexts: [{id: 'root'}],
-      modules: [object('notes', 'notein', '', 'Keys'), object('cc', 'ctlin', '', 'Keys'), object('pad', 'ctlin', '', 'Pads'), object('log', 'print')],
-      connections: [{id: 'c', kind: 'message', from: {moduleId: 'cc', port: 'controls'}, to: {moduleId: 'log', port: 'in0'}}]}));
+      modules: [object('notes', 'notein', undefined, 'Keys'), object('cc', 'ctlin', undefined, 'Keys'), object('pad', 'ctlin', undefined, 'Pads'), object('log', 'print')],
+      connections: [{id: 'c', kind: 'message', from: {moduleId: 'cc', port: 'controls'}, to: {moduleId: 'log', port: 'value'}}]}));
     const heard: NoteEvent[] = [];
     new NoteInputPort({accept: event => heard.push(event)}).connect(runtime.getModule('notes')!.ports!().find(port => port.id === 'notes') as NoteOutputPort);
     keys.play(0x90, 60, 100);
@@ -61,7 +67,7 @@ describe('MIDI objects', () => {
   it('sends messages and notes to the chosen output, and lists devices', async () => {
     const {synth, source, runtime} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'o', contexts: [{id: 'root'}],
-      modules: [object('raw', 'midiout', '', 'Synth'), object('play', 'noteout', '2')]}));
+      modules: [object('raw', 'midiout', undefined, 'Synth'), object('play', 'noteout', 2)]}));
     (runtime.getModule('raw')!.ports!().find(port => port.id === 'midi') as unknown as {receive(value: Message): void}).receive(parseMessage('cc 7 100 1'));
     const notes = new NoteOutputPort();
     (runtime.getModule('play')!.ports!().find(port => port.id === 'notes') as NoteInputPort).connect(notes);
@@ -83,7 +89,7 @@ describe('MIDI objects', () => {
   it('leaves an object unresolved when its device is missing', async () => {
     const {runtime} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'x', contexts: [{id: 'root'}],
-      modules: [object('notes', 'notein', '', 'Nowhere'), object('bad', 'notein', '16')]}));
+      modules: [object('notes', 'notein', undefined, 'Nowhere'), object('bad', 'notein', 16)]}));
     expect(runtime.snapshot().modules.map(module => module.status)).toEqual(['unresolved', 'unresolved']);
   });
 });

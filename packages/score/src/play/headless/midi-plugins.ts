@@ -1,27 +1,27 @@
-// MIDI objects (DEC-077): Web MIDI devices as project plugins, so a component
-// can take notes, controls and clock from a device and send them back out.
+// MIDI devices in a project (DEC-077, DEC-097): the restore registrations of
+// Score's MIDI classes, so a component can take notes, controls and clock
+// from a device and send them back out.
 //
-// One device input can feed several objects: a hub installs one handler on
-// the real input and fans each message out to every object's own input. The
-// objects never touch the device's handler themselves, so removing one leaves
+// One device input can feed several modules: a hub installs one handler on
+// the real input and fans each message out to every module's own input. The
+// modules never touch the device's handler themselves, so removing one leaves
 // the others listening.
 //
 // Ownership: the access request is shared per `MidiAccessSource`; a hub lives
-// while an object uses its input and restores the device's previous handler
-// with its last user. Each object owns the Score class it wraps.
+// while a module uses its input and restores the device's previous handler
+// with its last user. Each registration owns the Score class it constructs.
 
 import {
-  MUSICAL_TIME, ProjectModuleUnavailableError, isNumberAtom,
+  MODULE_PLUGIN_VERSION, MUSICAL_TIME, ProjectModuleUnavailableError, assertStructuredOptions,
   type ModuleHandle, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
 } from '@webmusic/kernel/module';
-import {OBJECT_PLUGIN_PREFIX, OBJECT_PLUGIN_VERSION, parseArgs} from '@webmusic/kernel/objects';
 import {MidiControlSource} from './control-source';
 import {MidiClockSink, MidiClockSource, MidiMessageSink} from './midi-clock';
 import {MidiNoteSink, MidiNoteSource} from './note-modules';
 import type {MidiInputLike} from './inputs';
 import type {MidiOutputLike} from './sounds/contracts';
 
-/** A Web MIDI port as Studio and objects see it. */
+/** A Web MIDI port as a host and the MIDI modules see it. */
 export interface MidiPortLike {
   readonly id: string;
   readonly name?: string | null;
@@ -122,14 +122,13 @@ export class MidiAccessSource {
   }
 }
 
-const words = (request: ProjectFactoryRequest) => parseArgs(request.record.config as never);
 const deviceOf = (request: ProjectFactoryRequest) => typeof request.record.config.device === 'string' && request.record.config.device ? request.record.config.device : undefined;
 function channelOf(request: ProjectFactoryRequest): number | undefined {
-  const atom = words(request).find(isNumberAtom);
-  if (atom === undefined) return undefined;
-  // Channels count from 0, as in the messages ctlin sends and midiout reads.
-  if (!(Number.isInteger(atom.value) && atom.value >= 0 && atom.value <= 15)) throw new ProjectModuleUnavailableError('A MIDI channel is 0 to 15.');
-  return atom.value;
+  const channel = request.record.config.channel;
+  if (channel === undefined) return undefined;
+  // Channels count from 0, as in the messages a control source sends and a message sink reads.
+  if (!(typeof channel === 'number' && Number.isInteger(channel) && channel >= 0 && channel <= 15)) throw new ProjectModuleUnavailableError('A MIDI channel is 0 to 15.');
+  return channel;
 }
 
 type Wrapped = ModuleHandle & {dispose(): void};
@@ -142,56 +141,70 @@ function instance(request: ProjectFactoryRequest, module: Wrapped, ports: Projec
   };
 }
 
+/** The module types of the MIDI classes, as a project saves them. */
+export const MIDI_MODULE_TYPES = Object.freeze({
+  noteSource: 'webmusic.midi-note-source',
+  controlSource: 'webmusic.midi-control-source',
+  clockSource: 'webmusic.midi-clock-source',
+  noteSink: 'webmusic.midi-note-sink',
+  messageSink: 'webmusic.midi-message-sink',
+  clockSink: 'webmusic.midi-clock-sink',
+});
+
 /**
- * Project plugins for the MIDI objects. Each takes `config.device` (a device
- * name; the first device when absent) and `config.args`:
+ * Project plugins that restore the MIDI classes. Each record names a `device`
+ * (a device name; the first device when absent):
  *
- * - `notein [channel] [mpe]` — notes from a device, MPE detuned with `mpe`.
- * - `ctlin [channel]` — `cc`, `bend`, `program`, `pressure`, `polypressure`
- *   and `sysex` messages.
- * - `midiclock` — `start`, `stop`, `continue`, `position`, `beat` and `tempo`
- *   from a device's clock.
- * - `noteout [channel]` — notes to a device.
- * - `midiout` — `cc`, `bend`, `program`, `note`, `sysex` and raw byte lists
- *   to a device.
- * - `midiclockout` — the component's musical time as MIDI clock.
+ * - `webmusic.midi-note-source` — `MidiNoteSource`: notes from a device, on
+ *   `channel` when given, MPE detuned with `mpe: true`.
+ * - `webmusic.midi-control-source` — `MidiControlSource`: `cc`, `bend`,
+ *   `program`, `pressure`, `polypressure` and `sysex` messages, on `channel`
+ *   when given.
+ * - `webmusic.midi-clock-source` — `MidiClockSource`: `start`, `stop`,
+ *   `continue`, `position`, `beat` and `tempo` from a device's clock.
+ * - `webmusic.midi-note-sink` — `MidiNoteSink`: notes to a device, on
+ *   `channel` (0 by default).
+ * - `webmusic.midi-message-sink` — `MidiMessageSink`: `cc`, `bend`,
+ *   `program`, `note`, `sysex` and raw byte lists to a device.
+ * - `webmusic.midi-clock-sink` — `MidiClockSink`: the Session's musical time
+ *   as MIDI clock.
  */
 export function createMidiPlugins(access: MidiAccessSource = new MidiAccessSource()): readonly ProjectPluginFactory[] {
-  const plugin = (name: string, create: (request: ProjectFactoryRequest) => Promise<ProjectModuleInstance>): ProjectPluginFactory =>
-    Object.freeze({id: `${OBJECT_PLUGIN_PREFIX}${name}`, version: OBJECT_PLUGIN_VERSION, create});
+  const plugin = (id: string, create: (request: ProjectFactoryRequest) => Promise<ProjectModuleInstance>): ProjectPluginFactory =>
+    Object.freeze({id, version: MODULE_PLUGIN_VERSION, create: async (request: ProjectFactoryRequest) => { assertStructuredOptions(request.record.config); return create(request); }});
   const listening = async (request: ProjectFactoryRequest) => access.listen(await access.input(deviceOf(request)));
   return Object.freeze([
-    plugin('notein', async request => {
+    plugin(MIDI_MODULE_TYPES.noteSource, async request => {
       const channel = channelOf(request);
-      const mpe = words(request).some(atom => atom.type === 'symbol' && atom.value === 'mpe');
+      const mpe = request.record.config.mpe === true;
       const lease = await listening(request);
       const module = new MidiNoteSource(lease.input, {id: request.record.id, ...(channel === undefined ? {} : {channel}), ...(mpe ? {mpe: {}} : {})});
       return instance(request, module, [{id: 'notes', label: 'notes', kind: 'note', direction: 'output'}], lease.release);
     }),
-    plugin('ctlin', async request => {
+    plugin(MIDI_MODULE_TYPES.controlSource, async request => {
       const channel = channelOf(request);
       const lease = await listening(request);
       const module = new MidiControlSource(lease.input, {id: request.record.id, ...(channel === undefined ? {} : {channel})});
       return instance(request, module, [{id: 'controls', label: 'cc, bend, program, pressure, sysex', kind: 'message', direction: 'output'}], lease.release);
     }),
-    plugin('midiclock', async request => {
+    plugin(MIDI_MODULE_TYPES.clockSource, async request => {
       const lease = await listening(request);
       const module = new MidiClockSource(lease.input, {id: request.record.id});
       return instance(request, module, [{id: 'clock', label: 'start, stop, continue, position, beat, tempo', kind: 'message', direction: 'output'}], lease.release);
     }),
-    plugin('noteout', async request => {
+    plugin(MIDI_MODULE_TYPES.noteSink, async request => {
       const channel = channelOf(request) ?? 0;
       const module = new MidiNoteSink(await access.output(deviceOf(request)), {id: request.record.id, channel});
       return instance(request, module, [{id: 'notes', label: 'notes', kind: 'note', direction: 'input'}]);
     }),
-    plugin('midiout', async request => {
+    plugin(MIDI_MODULE_TYPES.messageSink, async request => {
       const module = new MidiMessageSink(await access.output(deviceOf(request)), {id: request.record.id});
       return instance(request, module, [{id: 'midi', label: 'cc, bend, program, note, sysex or bytes', kind: 'message', direction: 'input'}]);
     }),
-    plugin('midiclockout', async request => {
+    plugin(MIDI_MODULE_TYPES.clockSink, async request => {
       const output = await access.output(deviceOf(request));
       const musical = request.context.capabilities.get(MUSICAL_TIME);
-      if (!musical) throw new ProjectModuleUnavailableError('MIDI clock out needs the component\'s musical time.');
+      if (!musical) throw new ProjectModuleUnavailableError('A MIDI clock sink needs the musical time of a Session.');
       const sink = new MidiClockSink(output, musical);
       const module: Wrapped = {id: request.record.id, dispose: () => sink.dispose()};
       return instance(request, module, []);
