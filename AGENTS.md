@@ -73,7 +73,7 @@ review; only the owner's explicit request in the current conversation changes it
 ## Product layers: object, component, app
 
 This vocabulary is fixed by the repository owner (DEC-074, refined by
-DEC-081). Use it in code
+DEC-081 and DEC-097). Use it in code
 comments, documentation, Studio and Library; do not substitute Max's or
 another tool's names for the layers.
 
@@ -86,6 +86,17 @@ another tool's names for the layers.
 - A layer is the contract a thing meets, not its origin or size. The test
   between an object and a component is whether it is useful alone on a page:
   interface objects such as `slider` and `dial` are objects.
+- The packages hold no objects (DEC-097). They ship Components, Headless
+  classes and API with UI Kit presenters; a member belongs in a package only
+  if a developer writing code, with no graph editor, has a use for it. What a
+  graph places is a module: a Headless class with typed ports, or an API
+  function given ports, saved in a project as a module type with structured
+  options. Object names, typed argument text, palette order and help are
+  Studio's. Do not add an entry, export, plugin identifier, saved setting or
+  reference page that presents a package member as an object; read
+  [Package forms](dev/design/PACKAGE-FORMS.md) before adding anything a graph
+  places. The tree is being moved to this rule (STATUS FORM-01), so existing
+  object code is not a pattern to copy.
 - Only components run in an app: its page also holds boxes, text and images,
   which play nothing (DEC-092). A graph-authored component is made of objects
   and other components; a code-authored component of public package entries.
@@ -169,6 +180,7 @@ another tool's names for the layers.
 | Analyze/View attachment to Play | [PLAYER-BINDING.md](dev/design/PLAYER-BINDING.md) | Accepted data/state/time binding direction, target companion syntax, open contract choices and acceptance scenarios; STATUS owns delivery gaps |
 | Modular players, Racks, effects and Session composition | [MODULAR-COMPOSITION.md](dev/design/MODULAR-COMPOSITION.md) | DEC-063's opt-in contract, ownership/default-routing rules, compatibility and acceptance; consult STATUS for delivery evidence and later stages |
 | Authored DSP processors and their delivery steps | [PROCESSOR-MODULES.md](dev/design/PROCESSOR-MODULES.md) | DEC-073's processor definition, preparation and worklet-kit contract, and the development sequence; STATUS DSP-01 owns delivery |
+| What a graph places, and the form it takes in the packages | [PACKAGE-FORMS.md](dev/design/PACKAGE-FORMS.md) | DEC-097's three forms, the test for a package member, modules as Headless classes and API, structured project options and what stays Studio's; STATUS FORM-01 owns delivery |
 | Timed events on tracks, and what belongs in an editor | [SEQUENCES.md](dev/design/SEQUENCES.md) | DEC-095's sequence data, document, player and `seq` object; the packages ship no editor; STATUS SEQ-01 owns delivery |
 | Analyze component boundaries | [ANALYZE-COMPONENTS.md](dev/design/ANALYZE-COMPONENTS.md) | Live analysis surfaces, retained roles and API/Headless report ownership |
 | View component families | [VIEW-COMPONENTS.md](dev/design/VIEW-COMPONENTS.md), [Audio View](dev/design/AUDIO-VIEW-COMPONENTS.md) | Type-selected representations, independent views and notation boundaries |

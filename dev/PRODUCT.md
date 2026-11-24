@@ -73,7 +73,7 @@ meets, not where it came from or how large it is (DEC-081).
 
 | Layer | Max counterpart | Contract | Package counterpart | Who makes it | Where it runs |
 |---|---|---|---|---|---|
-| Object | Object | A typed box with inlets and outlets that runs only inside a graph, backed by one Kernel module from a project plugin | API functions, Headless classes and UI Kit presenters | The packages and Studio | Inside a component |
+| Object | Object | A typed box with inlets and outlets that runs only inside a graph, backed by one Kernel module from a project plugin | A module: a Headless class with ports, or an API function given ports, with a UI Kit presenter when the box shows a control (DEC-097) | Studio, which names a module of the packages and reads its typed arguments | Inside a component |
 | Component | Patch, or a hosted plugin | Self-contained, portable code with its own interface: copy it into a web project, install the WebMusic packages, and it runs alone on a page | Components | The packages (official components), Studio users and the community | Any web project; inside a graph, as a box with ports |
 | App | — | A web page of boxes, text, images and components chosen in the Library; its components share one Session and are connected by choice (DEC-092) | — | Users | The browser, as a page or an installation |
 
@@ -83,6 +83,18 @@ are objects; a keyboard, an oscilloscope or a piano roll is, so each is a
 component. `score` and `sample` are Headless players with no interface and
 are objects. A `buffer` holds named samples and shows nothing; its waveform is
 the official component `<audio-clip-view>`, bound to the buffer by name.
+
+The packages hold no objects (DEC-097). They ship Components, Headless classes
+and API with UI Kit presenters, and a member belongs in a package only if a
+developer writing code, with no graph editor, has a use for it. What a graph
+places is a module — a Headless instance with typed ports — and a project
+saves it as a module type with structured options, restored through public
+entries alone. An object is Studio's name for such a module in a graph: its
+name, its typed argument text, its place in the palette and its help are
+Studio's, and no saved project holds argument text. This is what lets a
+component built from objects run on the packages alone.
+[Package forms](design/PACKAGE-FORMS.md) owns the contract;
+[STATUS](STATUS.md) FORM-01 records how far the tree has moved to it.
 
 A component is authored in one of two ways under the same contract. The
 packages' Components are written in code from a Headless class and

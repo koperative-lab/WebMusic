@@ -122,6 +122,14 @@ Core/API/Headless do not create, accept or manipulate DOM/canvas/SVG UI or carry
 markup and visual styles. Serializable color or dimension options are not a
 packaged visual implementation.
 
+These are the only forms a package has (DEC-097). A thing a graph places is a
+module: a Headless class with typed ports, or an API function that a Headless
+adapter gives ports, restored from a project's structured options by a
+registration its own package supplies. No entry, export, identifier or saved
+setting presents a package member as an object; object names and typed
+argument text are Studio's. [Package forms](design/PACKAGE-FORMS.md) owns the
+contract, and STATUS FORM-01 records the entries still to be moved to it.
+
 Technical adapters are separate; imperative code is not automatically Headless:
 
 - `/render`: DOM/canvas/SVG view renderers.

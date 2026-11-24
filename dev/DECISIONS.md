@@ -5335,6 +5335,92 @@ test listen for the new names; the architecture check fails on an unprefixed
 event in Score or Audio source; both packages typecheck without the removed
 code.
 
+## DEC-097 — The packages hold modules as Headless classes and API; an object is Studio's name for a module in a graph
+
+**Date / status:** 2026-11-23; accepted by the repository owner while reviewing
+the `0.4.0` candidate, with the instruction to apply it before that release
+is published. It refines DEC-074, DEC-075, DEC-077, DEC-078, DEC-081 and
+DEC-095, and replaces the form in which DEC-075 placed the object library in
+Kernel.
+
+**Problem:** the packages promise three forms — Components, Headless classes
+and API with UI Kit presenters — and [Product](PRODUCT.md#objects-components-and-apps)
+already names those as an object's counterpart in the packages. The tree had
+grown a fourth form beside them. Kernel has an entry named `/objects` whose
+members describe themselves as Max-style objects; an object's settings are a
+line of argument text (`config.args`) that Kernel parses; most behaviors live
+only inside a plugin factory, so a developer writing code cannot construct or
+call them; Score and Audio add device and sampler objects the same way, and an
+unfinished `webmusic.wavetable` plugin followed the pattern in Bridge. None
+of it had been published. The reason it sat in the packages is sound and
+stays: a component built in Studio must run on the public packages alone
+(DEC-074, DEC-095). What was wrong is the form, not the place.
+
+**Decision:**
+
+1. **Three forms, no fourth.** Everything a package exports is a Component, a
+   Headless class, or API (functions, data and types), with UI Kit presenters
+   beside them. No entry, export, identifier, saved setting or reference page
+   of the packages presents a thing as an object.
+2. **One test places a member.** It belongs in a package only if a developer
+   writing code, with no graph editor, has a use for it. This is the package
+   counterpart of the test that separates an object from a component.
+3. **A box is a module.** What a graph places is a module: a Headless instance
+   with typed ports. Behavior that keeps time, state, resources or a lifetime
+   is a Headless class a developer constructs with typed options and uses
+   through its members as well as its ports. A pure computation is an API
+   function on values; one Headless adapter gives any such function ports. A
+   box that shows a control is a Headless value with a UI Kit presenter.
+4. **Saving modules is API.** A project stores each module as a module type
+   and structured options — the options its class or function takes — plus the
+   state it exports. Each package registers how its own modules are restored.
+   Restoring a project needs only public entries, so the component contract of
+   DEC-074 and DEC-095 holds unchanged.
+5. **The object language is Studio's.** Object names, typed argument text such
+   as `metro 4n`, palette families and order, help text and the translation
+   from that text to a module type and its options belong to Studio. A saved
+   project holds no argument text, and the packages do not parse it. Messages
+   remain a Kernel port family (DEC-075), and their text form remains an API
+   codec.
+6. **A module lives where its behavior belongs.** Each module sits in the
+   package and capability that owns what it does, at an entry named for that
+   capability. Kernel's `/objects` entry is retired, and module type
+   identifiers name the module, not a layer.
+7. **Before `0.4.0`.** None of this was published, so the packages carry no
+   compatibility names for it. Studio migrates the files it saved in the
+   earlier form.
+
+**Alternatives considered:** keeping the object library public and describing
+it as a runtime rather than a product form, which leaves a fourth form in
+every entry list and reference; a separate public package for objects, which
+moves the fourth form without removing it; moving object code into Studio,
+which makes an exported component depend on Studio or requires an exporter
+that compiles a graph into code; renaming `/objects` without changing its
+shape, which keeps behaviors a developer cannot construct and settings only a
+Max user can read.
+
+**Consequences:** Kernel's object library, Score's MIDI device objects,
+Audio's sampler objects and the Bridge's standard plugin set are rewritten as
+Headless classes, API functions and restore registrations, with reference
+pages in the Headless and API templates. The unfinished wavetable plugin
+becomes a Score Headless module over any `Sound`. Studio gains the
+translation from its object text to module options and a migration of saved
+files. The `0.4.0` release waits for this (STATUS FORM-01, RELEASE-01), and
+the owner's manual acceptance is taken after it. Design documents written for
+DEC-075 to DEC-078 and DEC-095 describe the delivered tree until their
+sections are rewritten.
+
+**Owner:** [Package forms](design/PACKAGE-FORMS.md) for the contract, the
+mapping of each module and the acceptance scenarios;
+[Product](PRODUCT.md#objects-components-and-apps) for the layers; the
+[dated plan](plans/2026-11-23-modules-in-package-forms.md) for the sequence.
+
+**Verification:** an architecture check that fails on an `objects` entry, an
+object-prefixed module type or argument-text parsing in package source; unit
+tests that construct each module in code without a project; a project saved
+with structured options restored through public entries alone; Studio's
+migration of files saved in the earlier form; then the release gates.
+
 ## Recording the next decision
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.

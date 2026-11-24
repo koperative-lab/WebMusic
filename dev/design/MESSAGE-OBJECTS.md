@@ -1,5 +1,12 @@
 # Messages, objects and controls
 
+> **2026-11-23, DEC-097.** The packages are to hold no objects: what this
+> document calls an object in Kernel `/objects` becomes a Headless class or an
+> API function with structured options, and object names and argument text
+> become Studio's. [Package forms](PACKAGE-FORMS.md) owns that contract. Until
+> STATUS FORM-01 closes, the text below describes the delivered tree, not the
+> target form.
+
 Status: accepted direction, in delivery
 ([DEC-075](../DECISIONS.md#dec-075--messages-are-a-kernel-port-family-objects-and-controls-build-on-them)).
 Layers and public entries: Kernel `/module` (the `message` port family and
