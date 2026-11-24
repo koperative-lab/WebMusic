@@ -377,7 +377,8 @@ An exported module imports `@webmusic/bridge/component`, so a project that
 installs `@webmusic/kernel`, `@webmusic/ui`, `@webmusic/score`, `@webmusic/audio`
 and `@webmusic/bridge` imports it and writes the element. An exported page
 imports the published entry from jsDelivr's ESM build (`version` defaults to
-0.3.0, or pass `moduleUrl`), so it works once that version is published. Both
+the version of the `@webmusic/bridge` that writes the page, or pass
+`moduleUrl`), so it works once that version is published. Both
 list, as comments, the asset URIs and the plugins outside the standard set
 (such as a DSP processor) that must be supplied through `extra`.
 

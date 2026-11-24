@@ -10,6 +10,7 @@ import {
   SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins, decodeScore, encodeScore,
   keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
 } from '../src/component';
+import manifest from '../package.json';
 import {componentPlugin} from '@webmusic/kernel/objects';
 import {elementFitOf} from '@webmusic/kernel/element';
 import {createAudioClip} from '@webmusic/audio';
@@ -43,7 +44,9 @@ describe('component export', () => {
     expect(module).toContain('//   webmusic.reference.poly-synth');
     const page = componentPageSource({...project(), id: 'x</script><b>'}, {tag: 'arabesque-controls', title: 'A <b>', assetBase: 'https://example.org/'});
     expect(page).toContain('<arabesque-controls></arabesque-controls>');
-    expect(page).toContain('https://cdn.jsdelivr.net/npm/@webmusic/bridge@0.3.0/component/+esm');
+    // The default CDN build is the release that wrote the page, read from the manifest.
+    expect(page).toContain(`https://cdn.jsdelivr.net/npm/@webmusic/bridge@${manifest.version}/component/+esm`);
+    expect(componentPageSource(project(), {tag: 'arabesque-controls', version: '9.9.9'})).toContain('@webmusic/bridge@9.9.9/component/+esm');
     expect(page).toContain('<title>A &lt;b></title>');
     expect(page).not.toContain('</script><b>');
     expect(page).toContain('{base: "https://example.org/"}');

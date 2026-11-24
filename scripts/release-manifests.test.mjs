@@ -26,6 +26,8 @@ function checkout(t, origin) {
       publishConfig: {access: 'public'},
     }));
   }
+  mkdirSync(path.join(root, 'bridges/score-audio/src'), {recursive: true});
+  writeFileSync(path.join(root, 'bridges/score-audio/src/version.ts'), "export const BRIDGE_VERSION = '0.1.0';\n");
   mkdirSync(path.join(root, 'doc'), {recursive: true});
   writeFileSync(path.join(root, 'doc/package.json'), JSON.stringify({name: 'webmusic-doc', private: true}));
   if (origin !== undefined) {
@@ -120,4 +122,25 @@ test('ordinary local checks still reject inconsistent package repository URLs', 
   const result = check(root);
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /Published package repository.url values differ/);
+});
+
+test('a version named in source is checked against the manifests and written with them', (t) => {
+  const root = checkout(t, 'git@github.com:contributor/WebMusic.git');
+  const source = path.join(root, 'bridges/score-audio/src/version.ts');
+  writeFileSync(source, "export const BRIDGE_VERSION = '0.0.9';\n");
+  const stale = check(root);
+  assert.equal(stale.status, 1, stale.output);
+  assert.match(stale.output, /version\.ts names version 0\.0\.9, expected 0\.1\.0/);
+
+  const prepared = check(root, ['--write', '0.2.0']);
+  assert.equal(prepared.status, 0, prepared.output);
+  assert.equal(readFileSync(source, 'utf8'), "export const BRIDGE_VERSION = '0.2.0';\n");
+  assert.equal(JSON.parse(readFileSync(path.join(root, packageDirectories[0], 'package.json'), 'utf8')).version, '0.2.0');
+  const consistent = check(root);
+  assert.equal(consistent.status, 0, consistent.output);
+
+  rmSync(source);
+  const missing = check(root);
+  assert.equal(missing.status, 1, missing.output);
+  assert.match(missing.output, /version\.ts is missing/);
 });

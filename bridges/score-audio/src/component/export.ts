@@ -8,6 +8,7 @@
 
 import {parseModuleProject, type ModuleProject, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {processorPlugin, type ProcessorDefinition} from '@webmusic/kernel/processor';
+import {BRIDGE_VERSION} from '../version';
 import {createComponentPlugins} from './plugins';
 import {ComponentSurfaces} from './surfaces';
 
@@ -22,7 +23,7 @@ export interface ComponentPageOptions extends ComponentExportOptions {
   readonly title?: string;
   /** Where `@webmusic/bridge/component` loads from. Defaults to jsDelivr's ESM build of `version`. */
   readonly moduleUrl?: string;
-  /** Package version for the default module URL. Defaults to 0.3.0. */
+  /** Package version for the default module URL. Defaults to the version of the `@webmusic/bridge` that writes the page. */
   readonly version?: string;
   /** Base URL that asset URIs resolve against in the page. Defaults to the page itself. */
   readonly assetBase?: string;
@@ -88,7 +89,7 @@ export function componentPageSource(input: unknown, options: ComponentPageOption
   checkTag(options.tag);
   const project = parseModuleProject(input);
   const title = (options.title ?? project.id).replace(/[<&]/g, character => character === '<' ? '&lt;' : '&amp;');
-  const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? '0.3.0'}/component/+esm`;
+  const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? BRIDGE_VERSION}/component/+esm`;
   const resources = componentResources(project, options.provided);
   const base = options.assetBase === undefined ? '' : `, {base: ${JSON.stringify(options.assetBase)}}`;
   return `<!doctype html>
