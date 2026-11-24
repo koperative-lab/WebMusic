@@ -3,7 +3,8 @@ import {
   ManualMessageClock, MessageDebugger, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, formatMessage, parseMessage, parseModuleProject,
   type Message, type ProbeEvent,
 } from '../src/module';
-import {createObjectPlugins} from '../src/objects';
+import {moduleRecord, portOf} from '../../../test-support/module-text';
+import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext, FakeNode} from './processor-fakes';
 
 class ProbeContext extends FakeContext {
@@ -21,15 +22,15 @@ function setup() {
   const clock = new ManualMessageClock(0);
   const printed: string[] = [];
   const plugins = new ProjectPluginRegistry();
-  for (const plugin of createObjectPlugins({clock: () => clock, print: (_name, text) => printed.push(text)})) plugins.register(plugin);
+  for (const plugin of createKernelPlugins({clock: () => clock, print: (_name, text) => printed.push(text)})) plugins.register(plugin);
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
   runtimes.push(runtime);
-  const send = (id: string, text: string) => (runtime.getModule(id)!.ports!().find(port => port.id === 'in0') as unknown as {receive(value: Message): void}).receive(parseMessage(text));
+  const send = (id: string, text: string) => (runtime.getModule(id)!.ports!().find(port => port.id === portOf(id, 'in0')) as unknown as {receive(value: Message): void}).receive(parseMessage(text));
   const advance = (seconds: number) => { audio.currentTime = seconds; clock.advance(seconds); };
   return {audio, clock, runtime, printed, send, advance};
 }
-const object = (id: string, name: string, args = '') => ({id, contextId: 'root', plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args}});
-const cord = (id: string, from: string, to: string, fromPort = 'out0', toPort = 'in0') => ({id, kind: 'message', from: {moduleId: from, port: fromPort}, to: {moduleId: to, port: toPort}});
+const object = (id: string, name: string, args = '') => moduleRecord(id, `${name} ${args}`);
+const cord = (id: string, from: string, to: string, fromPort = 'out0', toPort = 'in0') => ({id, kind: 'message', from: {moduleId: from, port: portOf(from, fromPort)}, to: {moduleId: to, port: portOf(to, toPort)}});
 const project = (modules: object[], connections: object[]) => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'o', contexts: [{id: 'root'}], modules, connections});
 
 describe('runtime observation', () => {

@@ -38,6 +38,7 @@ export const expectedPublicEntries = Object.freeze({
     "./processor-worklet",
     "./objects",
     "./sequence",
+    "./message",
     "./package.json",
   ],
   "@webmusic/ui": [

@@ -13,3 +13,4 @@ export {
   SequencePlayer, createMessageSink, createNoteSink,
   type NoteSinkOptions, type SequenceClock, type SequencePlayedEvent, type SequencePlayerOptions, type SequenceSink, type SequenceTimeSource,
 } from './sequence/player';
+export {SEQUENCE_DOCUMENT, Sequencer, sequenceDocumentOf, sequencerPlugin, type SequencerOptions} from './sequence/sequencer';

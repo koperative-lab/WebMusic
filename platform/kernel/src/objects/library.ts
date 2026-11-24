@@ -7,7 +7,7 @@ import {
   parseMessage, symbolAtom,
   type Atom, type JsonValue, type Message,
 } from '../module/message';
-import {compileExpr} from './expr';
+import {compileExpr} from '../message/expr';
 import {MUSICAL_TIME} from '../module/musical-time';
 import {nextGridTime, timeValueSeconds, timeValueTicks} from '../transport';
 import type {ObjectBehavior, ObjectContext, ObjectDefinition, PortSpec} from './core';

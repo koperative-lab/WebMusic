@@ -13,7 +13,7 @@
 // `terminate()`. Pending calls reject then.
 
 import {floatAtom, intAtom, message, symbolAtom, type Atom, type Message} from '../module/message';
-import type {ObjectDefinition, PortSpec} from './core';
+import type {ObjectDefinition, PortSpec} from '../objects/core';
 import type {JsonValue} from '../module/message';
 
 /** The part of a Worker a sandbox uses; injectable for tests. */

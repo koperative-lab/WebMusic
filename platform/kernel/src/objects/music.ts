@@ -12,12 +12,13 @@ import {
   symbolAtom, type Atom, type Message,
 } from '../module/message';
 import {MUSICAL_TIME} from '../module/musical-time';
-import {decodeOsc, encodeOsc, isOscBundle, type OscArgument, type OscPacket} from '../module/osc';
+import {decodeOsc, encodeOsc, isOscBundle, type OscPacket} from '../module/osc';
 import {ProjectModuleUnavailableError, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory} from '../module/project-types';
 import type {ModuleHandle} from '../module/registry';
 import {messageClockFor, type MessageClock} from '../module/message';
 import {NoteOutputPort} from '../module/note-port';
 import {timeValueSeconds} from '../transport';
+import {toOsc} from '../message/sources';
 import {OBJECT_PLUGIN_PREFIX, OBJECT_PLUGIN_VERSION, parseArgs, type ObjectDefinition, type ObjectEnvironment} from './core';
 
 const ports = (...labels: string[]) => labels.map(label => ({label}));
@@ -213,17 +214,7 @@ function fromOsc(packet: OscPacket, out: (value: Message) => void): void {
   out(message(packet.address, atoms));
 }
 
-/** An OSC message from a Max message whose selector is an address. */
-export function toOsc(value: Message): OscPacket | undefined {
-  if (!value.selector.startsWith('/')) return undefined;
-  const args = value.atoms.flatMap((atom): OscArgument[] => {
-    if (atom.type === 'int') return [{type: 'i', value: atom.value}];
-    if (atom.type === 'float') return [{type: 'f', value: atom.value}];
-    if (atom.type === 'symbol') return [{type: 's', value: atom.value}];
-    return [];
-  });
-  return {address: value.selector, args};
-}
+export {toOsc};
 
 /** A WebSocket carrying binary OSC packets, shared by the oscin and oscout objects. */
 function oscSocket(url: string, onPacket: ((packet: OscPacket) => void) | undefined, onStatus: (status: string) => void, fail: (error: unknown) => void) {

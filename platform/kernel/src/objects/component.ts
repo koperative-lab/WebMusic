@@ -10,7 +10,6 @@
 // Ownership: the shell owns its ports, relay nodes and the boundary; inner
 // objects borrow a channel and release their own connection to it.
 
-import {createCapabilityKey, type CapabilityKey} from '../module/capability';
 import {AudioOutputPort} from '../module/audio-port';
 import {createConnectionLease, type ConnectionLease} from '../module/lease';
 import {MessageInputPort, MessageOutputPort, isNumberAtom, type Atom, type Message} from '../module/message';
@@ -25,50 +24,14 @@ import {
 } from '../module/project-types';
 import {OBJECT_PLUGIN_PREFIX, OBJECT_PLUGIN_VERSION, inletId, outletId, objectPlugin, parseArgs, type ObjectDefinition, type ObjectEnvironment} from './core';
 
-export type BoundaryKind = 'message' | 'audio' | 'note' | 'source';
+import {
+  COMPONENT_BOUNDARY, POLY_VOICE,
+  type BoundaryInlet, type BoundaryKind, type BoundaryOutlet, type ComponentBoundary, type PolyVoice,
+} from '../module/nested';
+export {COMPONENT_BOUNDARY, POLY_VOICE, type BoundaryInlet, type BoundaryKind, type BoundaryOutlet, type ComponentBoundary, type PolyVoice};
 const BOUNDARY_KINDS: readonly BoundaryKind[] = ['message', 'audio', 'note', 'source'];
-
-/** One inlet channel, seen from inside the component. */
-export interface BoundaryInlet {
-  readonly kind: BoundaryKind;
-  /** Messages arriving at the component's inlet. */
-  readonly messages?: MessageOutputPort;
-  /** Audio arriving at the component's inlet. */
-  readonly audio?: AudioOutputPort;
-  /** Notes arriving at the component's inlet. */
-  readonly notes?: NoteOutputPort;
-  /** The module cabled into the component's source inlet, as a relay. */
-  readonly source?: SourceRelay;
-}
-/** One outlet channel, seen from inside the component. */
-export interface BoundaryOutlet {
-  readonly kind: BoundaryKind;
-  /** Send a message out of the component's outlet. */
-  send?(message: Message): void;
-  /** Connect audio here to leave through the component's outlet. */
-  readonly input?: AudioNode;
-  /** Play notes out of the component's outlet. */
-  readonly notes?: NoteInputPort;
-  /** The relay a source outlet carries: it follows whatever is cabled to `outlet.source` inside. */
-  readonly source?: SourceRelay;
-}
-/** What a component lends its child context. */
-export interface ComponentBoundary {
-  inlet(index: number): BoundaryInlet | undefined;
-  outlet(index: number): BoundaryOutlet | undefined;
-}
-
-export const COMPONENT_BOUNDARY: CapabilityKey<ComponentBoundary> = createCapabilityKey<ComponentBoundary>('webmusic.component-boundary');
 export const COMPONENT_PLUGIN = `${OBJECT_PLUGIN_PREFIX}component`;
 export const POLY_PLUGIN = `${OBJECT_PLUGIN_PREFIX}poly`;
-
-/** What a `poly` lends each voice's context (DEC-077): its index and the notes allocated to it. */
-export interface PolyVoice {
-  readonly index: number;
-  readonly voices: number;
-  readonly notes: NoteOutputPort;
-}
-export const POLY_VOICE: CapabilityKey<PolyVoice> = createCapabilityKey<PolyVoice>('webmusic.poly-voice');
 
 function kinds(value: unknown, name: string): BoundaryKind[] {
   if (value === undefined) return [];

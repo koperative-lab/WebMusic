@@ -10,6 +10,7 @@ import {
 } from '../module/message';
 import {PresetBank, applyParameters, captureParameters, type PresetValues} from '../module/preset';
 import type {ModuleHandle} from '../module/registry';
+import {nodeWeights} from '../module/preset-modules';
 import {OBJECT_INTERFACE, type ObjectContext, type ObjectDefinition} from './core';
 
 const numberArg = (args: readonly Atom[], index: number, fallback: number) => {
@@ -114,12 +115,7 @@ const preset: ObjectDefinition = {
 
 interface Node { x: number; y: number; radius: number }
 
-/** Each node's weight: how far the cursor reaches inside it, normalized to sum to 1. */
-export function nodeWeights(nodes: readonly Node[], cursor: {x: number; y: number}): number[] {
-  const raw = nodes.map(node => Math.max(0, 1 - Math.hypot(cursor.x - node.x, cursor.y - node.y) / node.radius));
-  const total = raw.reduce((sum, weight) => sum + weight, 0);
-  return total > 0 ? raw.map(weight => weight / total) : raw;
-}
+export {nodeWeights};
 
 const nodes: ObjectDefinition = {
   name: 'nodes',

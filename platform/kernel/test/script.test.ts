@@ -1,7 +1,9 @@
 import vm from 'node:vm';
 import {afterEach, describe, expect, it} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, formatMessage, parseMessage, parseModuleProject, type Message} from '../src/module';
-import {ScriptSandbox, createObjectPlugins, scriptMessage, type ScriptWorkerLike} from '../src/objects';
+import {ScriptSandbox, scriptMessage, type ScriptWorkerLike} from '../src/message';
+import {moduleRecord} from '../../../test-support/module-text';
+import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
 
 /** Runs the prelude in a fresh VM context, as a Worker would, with cloned messages between threads. */
@@ -43,7 +45,7 @@ describe('ScriptSandbox', () => {
   });
 });
 
-describe('js object', () => {
+describe('script module', () => {
   const runtimes: ModuleProjectRuntime[] = [];
   afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); });
 
@@ -52,7 +54,7 @@ describe('js object', () => {
     const printed: string[] = [];
     const failures: unknown[] = [];
     const plugins = new ProjectPluginRegistry();
-    for (const plugin of createObjectPlugins({clock: () => new ManualMessageClock(0), createScriptWorker: vmWorker, print: (name, text) => printed.push(`${name}: ${text}`), onError: error => failures.push(error)})) plugins.register(plugin);
+    for (const plugin of createKernelPlugins({clock: () => new ManualMessageClock(0), createScriptWorker: vmWorker, print: (name, text) => printed.push(`${name}: ${text}`), onError: error => failures.push(error)})) plugins.register(plugin);
     const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
     runtimes.push(runtime);
     const code = `
@@ -62,13 +64,13 @@ describe('js object', () => {
       function anything(name, ...values) { post(name, messagename, values.length); }`;
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 's', contexts: [{id: 'root'}],
       modules: [
-        {id: 'js', contextId: 'root', plugin: {id: 'webmusic.object.js', version: '1.0.0'}, config: {args: '2 2', state: {code}}},
-        {id: 'sum', contextId: 'root', plugin: {id: 'webmusic.object.print', version: '1.0.0'}, config: {args: 'sum'}},
-        {id: 'other', contextId: 'root', plugin: {id: 'webmusic.object.print', version: '1.0.0'}, config: {args: 'other'}},
+        moduleRecord('js', 'js 2 2', {code}),
+        moduleRecord('sum', 'print sum'),
+        moduleRecord('other', 'print other'),
       ],
       connections: [
-        {id: 'a', kind: 'message', from: {moduleId: 'js', port: 'out0'}, to: {moduleId: 'sum', port: 'in0'}},
-        {id: 'b', kind: 'message', from: {moduleId: 'js', port: 'out1'}, to: {moduleId: 'other', port: 'in0'}},
+        {id: 'a', kind: 'message', from: {moduleId: 'js', port: 'out0'}, to: {moduleId: 'sum', port: 'value'}},
+        {id: 'b', kind: 'message', from: {moduleId: 'js', port: 'out1'}, to: {moduleId: 'other', port: 'value'}},
       ]}));
     const inlet = (index: number) => runtime.getModule('js')!.ports!().find(port => port.id === `in${index}`) as unknown as {receive(value: Message): void};
     await settle();
@@ -78,18 +80,18 @@ describe('js object', () => {
     inlet(0).receive(parseMessage('color red 3'));
     await settle(); await settle();
     expect(printed).toEqual(['sum: 2', 'sum: 7', 'other: reset 1', 'js: color color 2']);
-    expect(runtime.exportProject().modules[0]!.config).toMatchObject({state: {code}});
+    expect(runtime.exportProject().modules[0]!.config).toEqual({inputs: 2, outputs: 2, code});
     expect(failures).toEqual([]);
   });
 
   it('reports a script that does not compile', async () => {
     const failures: unknown[] = [];
     const plugins = new ProjectPluginRegistry();
-    for (const plugin of createObjectPlugins({createScriptWorker: vmWorker, onError: error => failures.push(error)})) plugins.register(plugin);
+    for (const plugin of createKernelPlugins({createScriptWorker: vmWorker, onError: error => failures.push(error)})) plugins.register(plugin);
     const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: new FakeContext() as unknown as BaseAudioContext}), plugins});
     runtimes.push(runtime);
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'e', contexts: [{id: 'root'}],
-      modules: [{id: 'js', contextId: 'root', plugin: {id: 'webmusic.object.js', version: '1.0.0'}, config: {args: '', state: {code: 'function ('}}}]}));
+      modules: [moduleRecord('js', 'js', {code: 'function ('})]}));
     await settle(); await settle();
     expect(String(failures[0])).toMatch(/SyntaxError/);
   });

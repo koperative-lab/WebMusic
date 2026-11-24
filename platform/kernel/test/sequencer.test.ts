@@ -4,8 +4,9 @@ import {
   parseMessage, parseModuleProject,
   type Message, type NoteEvent,
 } from '../src/module';
-import {OBJECT_NAMES, SEQ_PLUGIN, createObjectPlugins, sequenceDocumentOf} from '../src/objects';
-import {createSequence, insertEvents, parseSequence} from '../src/sequence';
+import {Sequencer, createSequence, insertEvents, parseSequence, sequenceDocumentOf} from '../src/sequence';
+import {moduleRecord, portOf} from '../../../test-support/module-text';
+import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
 
 const runtimes: ModuleProjectRuntime[] = [];
@@ -19,13 +20,13 @@ function setup() {
   const printed: string[] = [];
   const errors: string[] = [];
   const plugins = new ProjectPluginRegistry();
-  for (const plugin of createObjectPlugins({
+  for (const plugin of createKernelPlugins({
     clock: () => clock, print: (name, text) => printed.push(`${name}: ${text}`), onError: error => errors.push((error as Error).message),
   })) plugins.register(plugin);
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
   runtimes.push(runtime);
   const port = <T>(id: string, name: string) => runtime.getModule(id)!.ports!().find(item => item.id === name) as T;
-  const send = (id: string, text: string) => port<{receive(value: Message): void}>(id, 'in0').receive(parseMessage(text));
+  const send = (id: string, text: string) => port<{receive(value: Message): void}>(id, 'control').receive(parseMessage(text));
   /** Advance audio time and the message clock together, in 5 ms steps. */
   const run = (to: number) => {
     for (let at = clock.now(); at < to - 1e-9;) { at = Math.min(to, at + 0.005); audio.currentTime = at; clock.advance(at); }
@@ -41,20 +42,31 @@ const lead = createSequence({length: 960, tracks: [
 const project = (config: object, extra: object[] = [], connections: object[] = []) => parseModuleProject({
   schema: 'webmusic.module-project', version: 1, id: 'p', contexts: [{id: 'root'}],
   session: {positionSeconds: 0, rate: 1, tempo: {bpm: 120, beatsPerBar: 4, beatUnit: 4}},
-  modules: [{id: 's', contextId: 'root', plugin: {id: SEQ_PLUGIN, version: '1.0.0'}, config}, ...extra],
+  modules: [{id: 's', contextId: 'root', plugin: {id: Sequencer.type, version: '1.0.0'}, config}, ...extra],
   connections,
 });
-const print = (id: string) => ({id, contextId: 'root', plugin: {id: 'webmusic.object.print', version: '1.0.0'}, config: {args: id}});
-const cord = (id: string, port: string, to: string) => ({id, kind: 'message', from: {moduleId: 's', port}, to: {moduleId: to, port: 'in0'}});
+const print = (id: string) => moduleRecord(id, `print ${id}`);
+const cord = (id: string, port: string, to: string) => ({id, kind: 'message', from: {moduleId: 's', port}, to: {moduleId: to, port: portOf(to, 'in0')}});
 
-describe('seq', () => {
-  it('is listed with the objects', () => {
-    expect(OBJECT_NAMES).toContain('seq');
+describe('sequencer', () => {
+  it('is a class a program constructs, with its document and typed ports (FORM-A2)', () => {
+    const clock = new ManualMessageClock(0);
+    const time = {tempo: () => ({bpm: 120, beatsPerBar: 4, beatUnit: 4}), playing: () => false, position: () => 0,
+      barsBeatsTicks: () => ({bar: 1, beat: 1, tick: 0}), timeAt: () => undefined, subscribe: () => () => {}};
+    const sequencer = new Sequencer({sequence: lead, loop: true, clock, musicalTime: time as never});
+    expect(sequencer.describePorts().map(port => `${port.kind}/${port.direction}/${port.id}`)).toEqual(
+      ['message/input/control', 'note/output/notes', 'message/output/events', 'message/output/done']);
+    expect(sequencer.document.snapshot.sequence.tracks.map(track => track.id)).toEqual(['lead', 'fx']);
+    expect(sequenceDocumentOf(sequencer)).toBe(sequencer.document);
+    expect(sequencer.exportOptions()).toMatchObject({running: true, loop: true});
+    sequencer.dispose();
+    sequencer.dispose();
+    expect(() => new Sequencer({clock})).toThrow(/needs the musical time of a Session/);
   });
 
   it('plays its note and message tracks on the Session and bangs at the end', async () => {
     const {runtime, printed, port, run} = setup();
-    await runtime.restore(project({sequence: lead}, [print('events'), print('done')], [cord('a', 'out0', 'events'), cord('b', 'out1', 'done')]));
+    await runtime.restore(project({sequence: lead}, [print('events'), print('done')], [cord('a', 'events', 'events'), cord('b', 'done', 'done')]));
     const heard: NoteEvent[] = [];
     new NoteInputPort({accept: event => heard.push(event)}).connect(port<NoteOutputPort>('s', 'notes'));
     run(0.2);
@@ -72,7 +84,7 @@ describe('seq', () => {
 
   it('loops, stops on a message and releases a held note when the Session pauses', async () => {
     const {runtime, port, send, run} = setup();
-    await runtime.restore(project({args: 'loop', sequence: lead}));
+    await runtime.restore(project({loop: true, sequence: lead}));
     const heard: NoteEvent[] = [];
     new NoteInputPort({accept: event => heard.push(event)}).connect(port<NoteOutputPort>('s', 'notes'));
     await runtime.session!.play();
@@ -87,7 +99,7 @@ describe('seq', () => {
     await runtime.session!.play();
     run(start + 3);
     expect(heard).toEqual([]);
-    expect(runtime.exportProject().modules[0]!.config.state).toEqual({running: false, loop: true});
+    expect(runtime.exportProject().modules[0]!.config).toMatchObject({running: false, loop: true});
   });
 
   it('builds a sequence from messages, lends its document and saves both in the project', async () => {
@@ -99,7 +111,7 @@ describe('seq', () => {
     send('s', 'length 960');
     send('s', 'note fx 0 1 60');
     send('s', 'tempo 90');
-    expect(errors).toEqual(['Track fx holds message events, not note.', 'seq does not understand tempo.']);
+    expect(errors).toEqual(['Track fx holds message events, not note.', 'A sequencer does not understand tempo.']);
     const document = sequenceDocumentOf(runtime.getModule('s'))!;
     document.commit(current => insertEvents(current, 'lead', [{time: 720, duration: 120, value: 67}]));
     const saved = parseSequence(runtime.exportProject().modules[0]!.config.sequence);

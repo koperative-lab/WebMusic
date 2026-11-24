@@ -4,7 +4,9 @@ import {
   formatMessage, multichannelPlugin, parseMessage, parseModuleProject,
   type Message, type NoteEvent, type ProjectPluginFactory,
 } from '../src/module';
-import {createObjectPlugins, toOsc} from '../src/objects';
+import {toOsc} from '../src/message';
+import {moduleRecord, portOf} from '../../../test-support/module-text';
+import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext, FakeNode} from './processor-fakes';
 
 class MusicContext extends FakeContext {
@@ -22,21 +24,21 @@ function setup(extra: ProjectPluginFactory[] = []) {
   const clock = new ManualMessageClock(0);
   const printed: string[] = [];
   const plugins = new ProjectPluginRegistry();
-  for (const plugin of [...createObjectPlugins({clock: () => clock, print: (name, text) => printed.push(`${name}: ${text}`)}), ...extra]) plugins.register(plugin);
+  for (const plugin of [...createKernelPlugins({clock: () => clock, print: (name, text) => printed.push(`${name}: ${text}`)}), ...extra]) plugins.register(plugin);
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
   runtimes.push(runtime);
-  const port = <T>(id: string, name: string) => runtime.getModule(id)!.ports!().find(item => item.id === name) as T;
+  const port = <T>(id: string, name: string) => runtime.getModule(id)!.ports!().find(item => item.id === portOf(id, name)) as T;
   const send = (id: string, text: string, inlet = 'in0') => port<{receive(value: Message): void}>(id, inlet).receive(parseMessage(text));
   const advance = (seconds: number) => { audio.currentTime = seconds; clock.advance(seconds); };
   return {audio, runtime, printed, port, send, advance};
 }
 
 const object = (id: string, name: string, args = '', contextId = 'root', extra: object = {}) =>
-  ({id, contextId, plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args, ...extra}});
+  moduleRecord(id, `${name} ${args}`, undefined, extra as Record<string, unknown>, contextId);
 const cord = (id: string, from: string, to: string, kind = 'message', fromPort = 'out0', toPort = 'in0') =>
-  ({id, kind, from: {moduleId: from, port: fromPort}, to: {moduleId: to, port: toPort}});
+  ({id, kind, from: {moduleId: from, port: portOf(from, fromPort)}, to: {moduleId: to, port: portOf(to, toPort)}});
 
-describe('musical time in objects', () => {
+describe('musical time in modules', () => {
   it('reports the transport and locks a metro to the beat while it plays', async () => {
     const {runtime, printed, send, advance} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'm', contexts: [{id: 'root'}],
@@ -54,7 +56,7 @@ describe('musical time in objects', () => {
   });
 });
 
-describe('makenote', () => {
+describe('note maker', () => {
   it('plays a note at the message time and releases it after the duration', async () => {
     const {runtime, port, advance} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'n', contexts: [{id: 'root'}],
@@ -79,7 +81,7 @@ describe('poly', () => {
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'p',
       contexts: [{id: 'root'}, {id: 'v1', parentId: 'root', ownerModuleId: 'poly'}, {id: 'v2', parentId: 'root', ownerModuleId: 'poly'}],
       modules: [
-        {id: 'poly', contextId: 'root', plugin: {id: 'webmusic.object.poly', version: '1.0.0'}, config: {voices: 2, inlets: ['message'], outlets: ['message']}},
+        {id: 'poly', contextId: 'root', plugin: {id: 'webmusic.poly', version: '1.0.0'}, config: {voices: 2, inlets: ['message'], outlets: ['message']}},
         object('log', 'print'),
         object('voice1', 'voice', '', 'v1'), object('in1', 'inlet', '0', 'v1'), object('out1', 'outlet', '0', 'v1'),
         object('voice2', 'voice', '', 'v2'), object('in2', 'inlet', '0', 'v2'), object('out2', 'outlet', '0', 'v2'),
@@ -114,7 +116,7 @@ describe('multichannel', () => {
   });
 });
 
-describe('OSC objects', () => {
+describe('OSC messages', () => {
   it('turns address messages into OSC packets', () => {
     expect(toOsc(parseMessage('/synth/cutoff 0.5 3 saw'))).toEqual({address: '/synth/cutoff', args: [{type: 'f', value: 0.5}, {type: 'i', value: 3}, {type: 's', value: 'saw'}]});
     expect(toOsc(parseMessage('cutoff 1'))).toBeUndefined();

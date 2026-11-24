@@ -2,10 +2,11 @@ import {afterEach, describe, expect, it} from 'vitest';
 import {
   ControlMappings, ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ParamHandle, ParamSurface, PresetBank,
   ProjectPluginRegistry, applyParameters, captureParameters, describeSource, parseMessage, parseModuleProject,
-  NoteInputPort, NoteOutputPort, createConnectionLease, sourceOrigin,
+  NoteInputPort, NoteOutputPort, createConnectionLease, moduleControlOf, nodeWeights, sourceOrigin,
   type Message, type ModuleHandle, type ModuleProject, type ProjectPluginFactory,
 } from '../src/module';
-import {createObjectPlugins, nodeWeights, objectInterfaceOf} from '../src/objects';
+import {moduleRecord, portOf} from '../../../test-support/module-text';
+import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
 
 const runtimes: ModuleProjectRuntime[] = [];
@@ -17,19 +18,19 @@ function setup(extra: ProjectPluginFactory[] = []) {
   const clock = new ManualMessageClock(0);
   const printed: string[] = [];
   const plugins = new ProjectPluginRegistry();
-  for (const plugin of createObjectPlugins({clock: () => clock, print: (name, text) => printed.push(`${name}: ${text}`)})) plugins.register(plugin);
+  for (const plugin of createKernelPlugins({clock: () => clock, print: (name, text) => printed.push(`${name}: ${text}`)})) plugins.register(plugin);
   for (const plugin of extra) plugins.register(plugin);
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
   runtimes.push(runtime);
   const send = (id: string, text: string, port = 'in0') =>
-    (runtime.getModule(id)!.ports!().find(item => item.id === port) as {receive(value: Message): void}).receive(parseMessage(text));
+    (runtime.getModule(id)!.ports!().find(item => item.id === portOf(id, port)) as {receive(value: Message): void}).receive(parseMessage(text));
   return {audio, runtime, printed, send};
 }
 
 const object = (id: string, contextId: string, name: string, args = '', extra: object = {}) =>
-  ({id, contextId, plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args, ...extra}});
+  moduleRecord(id, `${name} ${args}`, (extra as {state?: unknown}).state, Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'state')), contextId);
 const cord = (id: string, from: string, to: string, fromPort = 'out0', toPort = 'in0', kind = 'message') =>
-  ({id, kind, from: {moduleId: from, port: fromPort}, to: {moduleId: to, port: toPort}, ...(kind === 'audio' ? {mode: 'replace'} : {})});
+  ({id, kind, from: {moduleId: from, port: portOf(from, fromPort)}, to: {moduleId: to, port: portOf(to, toPort)}, ...(kind === 'audio' ? {mode: 'replace'} : {})});
 
 describe('nested components', () => {
   it('passes messages in through an inlet and out through an outlet', async () => {
@@ -38,7 +39,7 @@ describe('nested components', () => {
       contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'sub'}],
       modules: [
         object('number', 'root', 'number'),
-        {id: 'sub', contextId: 'root', plugin: {id: 'webmusic.object.component', version: '1.0.0'}, config: {inlets: ['message'], outlets: ['message']}},
+        {id: 'sub', contextId: 'root', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {inlets: ['message'], outlets: ['message']}},
         object('log', 'root', 'print', 'out'),
         object('in', 'inside', 'inlet', '0'), object('double', 'inside', 'expr', '$i1 * 2'), object('out', 'inside', 'outlet', '0'),
       ],
@@ -57,7 +58,7 @@ describe('nested components', () => {
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'audio',
       contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'sub'}],
       modules: [
-        {id: 'sub', contextId: 'root', plugin: {id: 'webmusic.object.component', version: '1.0.0'}, config: {inlets: ['audio'], outlets: ['audio']}},
+        {id: 'sub', contextId: 'root', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {inlets: ['audio'], outlets: ['audio']}},
         object('in', 'inside', 'inlet~', '0'), object('out', 'inside', 'outlet~', '0'),
       ],
       connections: [cord('a', 'in', 'out', 'out0', 'in0', 'audio')],
@@ -84,7 +85,7 @@ describe('nested components', () => {
       contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'sub'}],
       modules: [
         {id: 'keys', contextId: 'root', plugin: {id: 'test.keys', version: '1.0.0'}, config: {}},
-        {id: 'sub', contextId: 'root', plugin: {id: 'webmusic.object.component', version: '1.0.0'}, config: {inlets: ['note'], outlets: ['note']}},
+        {id: 'sub', contextId: 'root', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {inlets: ['note'], outlets: ['note']}},
         {id: 'sink', contextId: 'root', plugin: {id: 'test.sink', version: '1.0.0'}, config: {}},
         object('in', 'inside', 'inlet.note', '0'), object('out', 'inside', 'outlet.note', '0'),
       ],
@@ -118,7 +119,7 @@ describe('nested components', () => {
       contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'sub'}],
       modules: [
         {id: playerId, contextId: 'root', plugin: {id: 'test.player', version: '1.0.0'}, config: {}},
-        {id: 'sub', contextId: 'root', plugin: {id: 'webmusic.object.component', version: '1.0.0'}, config: {inlets: ['source'], outlets: ['source']}},
+        {id: 'sub', contextId: 'root', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {inlets: ['source'], outlets: ['source']}},
         {id: 'view', contextId: 'root', plugin: {id: 'test.view', version: '1.0.0'}, config: {}},
         object('in', 'inside', 'inlet.source', '0'), object('out', 'inside', 'outlet.source', '0'),
       ],
@@ -161,12 +162,12 @@ describe('presets', () => {
     expect(gain.snapshot.baseValue).toBe(1);
   });
 
-  it('a preset object stores its component, recalls with output and interpolates', async () => {
+  it('a preset module stores its component, recalls with output and interpolates', async () => {
     const {runtime, printed, send} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'presets', contexts: [{id: 'root'}],
       modules: [object('p', 'root', 'preset', '8'), object('n', 'root', 'number', '0 100'), object('t', 'root', 'toggle'), object('log', 'root', 'print')],
       connections: [cord('a', 'n', 'log'), cord('b', 't', 'log')]}));
-    const view = (id: string) => objectInterfaceOf(runtime.getModule(id))!;
+    const view = (id: string) => moduleControlOf(runtime.getModule(id))!;
     view('n').interact(parseMessage('10'));
     send('p', 'store 1');
     view('n').interact(parseMessage('50'));
@@ -178,7 +179,7 @@ describe('presets', () => {
     expect(view('p').snapshot()).toEqual({count: 8, stored: [1, 2], current: 1});
     send('p', 'interp 1 2 0.5');
     expect(view('n').snapshot()).toMatchObject({value: 30});
-    const saved = runtime.exportProject().modules.find(module => module.id === 'p')!.config.state as {slots: Record<string, unknown>};
+    const saved = runtime.exportProject().modules.find(module => module.id === 'p')!.config as {slots: Record<string, unknown>};
     expect(Object.keys(saved.slots)).toEqual(['1', '2']);
   });
 
@@ -187,7 +188,7 @@ describe('presets', () => {
     const {runtime, printed} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'nodes', contexts: [{id: 'root'}],
       modules: [object('pad', 'root', 'nodes', '2'), object('log', 'root', 'print')], connections: [cord('a', 'pad', 'log')]}));
-    objectInterfaceOf(runtime.getModule('pad'))!.interact(parseMessage('cursor 0.5 0.2'));
+    moduleControlOf(runtime.getModule('pad'))!.interact(parseMessage('cursor 0.5 0.2'));
     expect(printed).toEqual(['print: 1. 0.']);
   });
 });

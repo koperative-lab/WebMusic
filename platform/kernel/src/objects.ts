@@ -12,15 +12,15 @@ export {
   type BoundaryInlet, type BoundaryKind, type BoundaryOutlet, type ComponentBoundary,
 } from './objects/component';
 export {SEQ_PLUGIN, SEQUENCE_DOCUMENT, seqPlugin, sequenceDocumentOf} from './objects/sequence';
-export {compileExpr, type CompiledExpr, type ExprValue} from './objects/expr';
-export {JS_DEFINITION, SCRIPT_PRELUDE, ScriptSandbox, scriptAtom, scriptMessage, scriptState, type ScriptSandboxOptions, type ScriptWorkerLike} from './objects/script';
+export {compileExpr, type CompiledExpr, type ExprValue} from './message/expr';
+export {JS_DEFINITION, SCRIPT_PRELUDE, ScriptSandbox, scriptAtom, scriptMessage, scriptState, type ScriptSandboxOptions, type ScriptWorkerLike} from './message/script';
 
 import {objectPlugin, type ObjectDefinition, type ObjectEnvironment} from './objects/core';
 import {OBJECT_DEFINITIONS as LIBRARY} from './objects/library';
 import {PRESET_DEFINITIONS as PRESETS} from './objects/presets';
 import {MUSIC_DEFINITIONS as MUSIC, createMusicPlugins as musicPlugins} from './objects/music';
 import {multichannelPackPlugins} from './module/multichannel';
-import {JS_DEFINITION} from './objects/script';
+import {JS_DEFINITION} from './message/script';
 import {seqPlugin} from './objects/sequence';
 import {createComponentPlugins as componentPlugins} from './objects/component';
 import type {ProjectPluginFactory} from './module/project-types';

@@ -1,4 +1,5 @@
 import {AudioOutputPort} from './audio-port';
+import {GraphModule, numberedPort, type GraphModuleOptions, type ModuleOptionsJson} from './graph-module';
 import {routeModuleOutput} from './context';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {ModuleRegistry, type ModuleHandle} from './registry';
@@ -104,6 +105,65 @@ export function multichannelPlugin(inner: ProjectPluginFactory, id = `${inner.id
   });
 }
 
+export interface ChannelOptions extends GraphModuleOptions {
+  /** How many channels, 1 to 32. Default 2. */
+  readonly channels?: number;
+}
+
+/** Mono inputs `in0`, `in1`… joined into one multichannel output, `output`. Needs a context. */
+export class ChannelPack extends GraphModule {
+  static readonly type = 'webmusic.mc.pack';
+  readonly channels: number;
+  readonly #inputs: GainNode[];
+  readonly #merger: ChannelMergerNode;
+  readonly #port: AudioOutputPort;
+
+  constructor(options: ChannelOptions = {}) {
+    super(ChannelPack.type, options);
+    const channels = this.channels = channelCount(options.channels);
+    const audio = this.audio();
+    const merger = this.#merger = audio.createChannelMerger(channels);
+    this.#inputs = Array.from({length: channels}, (_, channel) => {
+      const gain = audio.createGain(); gain.channelCount = 1; gain.channelCountMode = 'explicit'; gain.connect(merger, 0, channel);
+      this.addPort(undefined, {id: numberedPort('in', channel), label: `channel ${channel + 1}`, kind: 'audio', direction: 'input'});
+      return gain;
+    });
+    this.#port = new AudioOutputPort(merger, {id: 'output'});
+    this.addPort(undefined, {id: 'output', label: `${channels} channels`, kind: 'audio', direction: 'output'});
+  }
+  getPort(name: string): AudioOutputPort | undefined { return name === 'output' ? this.#port : undefined; }
+  getInput(name: string): AudioNode | undefined { return /^in\d+$/.test(name) ? this.#inputs[Number(name.slice(2))] : undefined; }
+  exportOptions(): ModuleOptionsJson { return {channels: this.channels}; }
+  protected override onDispose(): void { this.#port.dispose(); for (const node of [this.#merger, ...this.#inputs]) node.disconnect(); }
+}
+
+/** One multichannel input, `input`, split into mono outputs `out0`, `out1`…. Needs a context. */
+export class ChannelUnpack extends GraphModule {
+  static readonly type = 'webmusic.mc.unpack';
+  readonly channels: number;
+  readonly #splitter: ChannelSplitterNode;
+  readonly #outputs: GainNode[];
+  readonly #ports: AudioOutputPort[];
+
+  constructor(options: ChannelOptions = {}) {
+    super(ChannelUnpack.type, options);
+    const channels = this.channels = channelCount(options.channels);
+    const audio = this.audio();
+    const splitter = this.#splitter = audio.createChannelSplitter(channels);
+    this.addPort(undefined, {id: 'input', label: `${channels} channels`, kind: 'audio', direction: 'input'});
+    this.#outputs = Array.from({length: channels}, (_, channel) => { const gain = audio.createGain(); splitter.connect(gain, channel, 0); return gain; });
+    this.#ports = this.#outputs.map((gain, channel) => {
+      this.addPort(undefined, {id: numberedPort('out', channel), label: `channel ${channel + 1}`, kind: 'audio', direction: 'output'});
+      return new AudioOutputPort(gain, {id: numberedPort('out', channel)});
+    });
+  }
+  getPort(name: string): AudioOutputPort | undefined { return this.#ports.find(port => port.id === name); }
+  getInput(name: string): AudioNode | undefined { return name === 'input' ? this.#splitter : undefined; }
+  exportOptions(): ModuleOptionsJson { return {channels: this.channels}; }
+  protected override onDispose(): void { for (const port of this.#ports) port.dispose(); for (const node of [this.#splitter, ...this.#outputs]) node.disconnect(); }
+}
+
+// Removed with the earlier form (DEC-097): ChannelPack and ChannelUnpack replace it.
 /**
  * `mc.pack` and `mc.unpack`: N single-channel inlets into one N-channel
  * outlet, and back. Neither follows the default route: a cord sends them on.

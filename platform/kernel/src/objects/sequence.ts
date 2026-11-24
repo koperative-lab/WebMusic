@@ -7,7 +7,8 @@
 // releases them on dispose. The Session's musical time and the message clock
 // are borrowed.
 
-import {createCapabilityKey, ModuleCapabilities, type CapabilityKey} from '../module/capability';
+import {ModuleCapabilities} from '../module/capability';
+import {SEQUENCE_DOCUMENT, sequenceDocumentOf} from '../sequence/sequencer';
 import {
   MessageInputPort, MessageOutputPort, atomsOf, bang, formatMessage, isNumberAtom, message, messageClockFor, messageFromAtoms,
   type Atom, type Message, type MessageClock,
@@ -22,13 +23,7 @@ import {SequenceDocument} from '../sequence/document';
 import {SequencePlayer, createMessageSink, createNoteSink} from '../sequence/player';
 import {OBJECT_PLUGIN_PREFIX, OBJECT_PLUGIN_VERSION, parseArgs, type ObjectEnvironment} from './core';
 
-/** The capability under which a `seq` module lends the document it plays. */
-export const SEQUENCE_DOCUMENT: CapabilityKey<SequenceDocument> = createCapabilityKey<SequenceDocument>('webmusic.sequence-document');
-
-/** The sequence document of a `seq` module, to read, edit and subscribe to. */
-export function sequenceDocumentOf(module: ModuleHandle | undefined): SequenceDocument | undefined {
-  return module?.capabilities?.get(SEQUENCE_DOCUMENT);
-}
+export {SEQUENCE_DOCUMENT, sequenceDocumentOf};
 
 export const SEQ_PLUGIN = `${OBJECT_PLUGIN_PREFIX}seq`;
 
