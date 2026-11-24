@@ -14,9 +14,11 @@ together, and so did steps 4 to 6, since Score, Audio and the Bridge build
 against one Kernel. `gate` and `switch` became classes. The full
 `npm run check` was run at the end of the public work rather than after each
 step, because its documentation gate requires the reference of every new
-entry. Step 7 is written and verified in a private worktree, on top of
-uncommitted work another agent left in the shared private checkout, so it is
-not committed; step 9 remains. [STATUS](../STATUS.md) FORM-01 is current.
+entry. The public work was merged into `dev` on the owner's instruction. Step
+7 is deferred by the owner while Studio is being changed, so the two
+repositories did not merge together as the risks below proposed: Studio runs
+only against packages built before the merge until it is moved. Step 9
+remains. [STATUS](../STATUS.md) FORM-01 is current.
 
 ## Baseline
 
