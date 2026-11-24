@@ -420,8 +420,8 @@ This manifest-derived map includes worker, driver, render, registration, framewo
 | `@webmusic/kernel/session` | [Manifest](<../platform/kernel/package.json>) | [Reference](<../doc/src/content/docs/kernel/api.mdx>) |
 | `@webmusic/kernel/processor` | [Manifest](<../platform/kernel/package.json>) | [Reference](<../doc/src/content/docs/kernel/api.mdx>) |
 | `@webmusic/kernel/processor-worklet` | [Manifest](<../platform/kernel/package.json>) | [Reference](<../doc/src/content/docs/kernel/api.mdx>) |
-| `@webmusic/kernel/objects` | [Manifest](<../platform/kernel/package.json>) | [Reference](<../doc/src/content/docs/kernel/api.mdx>) |
 | `@webmusic/kernel/sequence` | [Manifest](<../platform/kernel/package.json>) | [Reference](<../doc/src/content/docs/kernel/api.mdx>) |
+| `@webmusic/kernel/message` | [Manifest](<../platform/kernel/package.json>) | [Reference](<../doc/src/content/docs/kernel/api.mdx>) |
 | `@webmusic/kernel/package.json` | [Manifest](<../platform/kernel/package.json>) | [Metadata](<../platform/kernel/package.json>) |
 | `@webmusic/ui` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx>) |
 | `@webmusic/ui/envelope` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/parameters-gestures/envelope.mdx>) |

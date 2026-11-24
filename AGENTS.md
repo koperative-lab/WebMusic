@@ -95,8 +95,9 @@ another tool's names for the layers.
   Studio's. Do not add an entry, export, plugin identifier, saved setting or
   reference page that presents a package member as an object; read
   [Package forms](dev/design/PACKAGE-FORMS.md) before adding anything a graph
-  places. The tree is being moved to this rule (STATUS FORM-01), so existing
-  object code is not a pattern to copy.
+  places. The five packages follow this rule (STATUS FORM-01 records what
+  remains outside them); `GraphModule`, `functionModule` and `modulePlugin`
+  in Kernel are the pattern to copy.
 - Only components run in an app: its page also holds boxes, text and images,
   which play nothing (DEC-092). A graph-authored component is made of objects
   and other components; a code-authored component of public package entries.

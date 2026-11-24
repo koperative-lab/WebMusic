@@ -1,11 +1,13 @@
 # Messages, objects and controls
 
-> **2026-11-23, DEC-097.** The packages are to hold no objects: what this
-> document calls an object in Kernel `/objects` becomes a Headless class or an
-> API function with structured options, and object names and argument text
-> become Studio's. [Package forms](PACKAGE-FORMS.md) owns that contract. Until
-> STATUS FORM-01 closes, the text below describes the delivered tree, not the
-> target form.
+> **2026-11-24, DEC-097.** The packages hold no objects. What this document
+> calls an object is, in the packages, a Headless class or an API function
+> with options by name; Kernel `/objects` and argument text in `config.args`
+> are gone, and object names and their typed text are Studio's.
+> [Package forms](PACKAGE-FORMS.md) owns that contract and lists each module's
+> name and home. The text below keeps the design reasoning and the object
+> vocabulary it was written in; read an object's name there as Studio's word
+> for the module, and the Kernel, Score and Audio references for members.
 
 Status: accepted direction, in delivery
 ([DEC-075](../DECISIONS.md#dec-075--messages-are-a-kernel-port-family-objects-and-controls-build-on-them)).
@@ -13,7 +15,7 @@ Layers and public entries: Kernel `/module` (the `message` port family and
 message clocks), Kernel `/objects` (the object library as project plugins) and
 UI Kit `/controls` (single-value controls).
 Source: [platform/kernel/src/module/message.ts](../../platform/kernel/src/module/message.ts),
-[platform/kernel/src/objects/](../../platform/kernel/src/objects/) and
+[platform/kernel/src/message/](../../platform/kernel/src/message/) and
 [packages/ui/src/controls.ts](../../packages/ui/src/controls.ts).
 Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
 [UI Kit controls](../../doc/src/content/docs/uikit/parameters-gestures/controls.mdx).

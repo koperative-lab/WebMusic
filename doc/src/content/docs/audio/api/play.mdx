@@ -317,30 +317,52 @@ functions are data operations whose clips feed those modules. `AudioEffectElemen
 `defineAudioEffectElement` belong to the Element entry and declare
 [one realized insert](/audio/element/play/audio-effect/).
 
-### Shared buffers and sampler objects
+### Shared buffers and buffer modules
 
 DEC-077 adds named sample memory. `sharedBuffersFor(context)` returns the
 `SharedBuffers` of an AudioContext: `get(name)`, `set(name, buffer)`,
 `revision(name)`, `names()` and `subscribe(name, listener)`; `claim` and
-`release` are what `buffer` objects use to own an entry, which goes with its
+`release` are what a `BufferModule` uses to own an entry, which goes with its
 last owner. `clipOfBuffer(buffer)` copies one into an `AudioClip` for a
 waveform view.
 
-`createSamplerPlugins()` (from `@webmusic/audio/play/headless`) returns project
-plugins for four objects:
+Four Headless classes (from `@webmusic/audio/play/headless`, DEC-097) hold,
+play and fill a named buffer. Each extends Kernel's
+[`GraphModule`](/kernel/api/#graph-modules-and-restore-registrations), takes a
+borrowed `context` and is used through its members or its ports:
 
-| Object | Arguments | Messages and ports |
-| --- | --- | --- |
-| `buffer` | name, seconds (1), or a `source` asset | `size seconds`, `clear`, bang → `name seconds channels` |
-| `groove` | name | number (start seconds), `play`, `stop`, `loop start end`, `looping 0/1`, `rate r`; `output` audio; bang at the end |
-| `record` | name | `start` or 1, `stop` or 0 into its `input` audio; bang when the buffer is replaced |
-| `adc` | — | the microphone on `output`, shared per AudioContext; never on the default route |
+| Class | Module type and options | Ports | Members |
+| --- | --- | --- | --- |
+| `BufferModule` | `webmusic.buffer`: `name` (required), `seconds` (1), `clip` — an `AudioClip` to start with, `contentKey` | `control` (`size seconds`, `clear`, bang) → `info`: `name seconds channels` | `buffer`, `resize(seconds)`, `clear()`; a control of kind `buffer`: `{name, seconds, channels, revision}` |
+| `BufferPlayer` | `webmusic.buffer-player`: `name` | `control` (a number starts at that many seconds; `play`, `stop`, `loop start end`, `looping 0/1`, `rate r`) → audio `output`, `done` | `play(offset?, time?)`, `stop(time?)`, `setLoop(start, end?)`, `looping`, `setRate(rate, time?)`, `prepare()` for the default route |
+| `BufferRecorder` | `webmusic.buffer-recorder`: `name` | audio `input`; `control` (`start` or 1, `stop` or 0) → `done` | `start()`, `stop(time?)`, `recording`; the buffer is replaced when it stops |
+| `MicrophoneInput` | `webmusic.microphone` | audio `output` | `connect()` asks for the microphone, shared per AudioContext; `open`. Never on the default route |
 
-A `buffer` declared the same way across a rebuild keeps its samples, so a
-recording survives graph edits. `groove` starts and stops at the message's
-time. `record` captures with a ScriptProcessor, as the recorder does; `adc`
-asks for the microphone without echo cancellation, noise suppression or gain
-control and leaves the object unresolved if it is refused.
+```ts
+import {BufferModule, BufferPlayer} from '@webmusic/audio/play/headless';
+import type {AudioClip} from '@webmusic/audio';
+import type {ModuleContext} from '@webmusic/kernel/module';
+
+declare const context: ModuleContext;
+declare const clip: AudioClip; // the Arabesque recording, decoded
+
+const buffer = new BufferModule({name: 'arabesque', clip, context});
+const player = new BufferPlayer({name: 'arabesque', context, id: 'player'});
+player.prepare();
+player.setLoop(2, 6);
+player.play();
+
+// On teardown.
+player.dispose(); buffer.dispose();
+```
+
+`createBufferPlugins(environment?)` returns their restore registrations. A
+buffer record loads the recording of its `source` asset when it has one; one
+made the same way across a rebuild keeps its samples, so a recording survives
+graph edits. A player starts and stops at the message's time. A recorder
+captures with a ScriptProcessor, as the recorder Element does. A microphone is
+asked for without echo cancellation, noise suppression or gain control, and a
+refused one leaves its module unresolved with the reason.
 
 `renderAudioClipEditor(editor)` (from `@webmusic/audio/view/headless`) renders
 an `AudioClipEditor`'s current sound to a new clip, so an edit made in

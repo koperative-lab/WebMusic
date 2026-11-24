@@ -523,13 +523,16 @@ its pulses come from a main-thread timer and jitter by about its period.
 `sysex` and byte-list messages from its `midi` port; `midiBytes(message)` and
 `sendSysex(output, bytes)` are its parts. Channels are 0–15 throughout.
 
-`createMidiPlugins(access?)` returns project plugins for the objects `notein
-[channel] [mpe]`, `ctlin [channel]`, `midiclock`, `noteout [channel]`, `midiout`
-and `midiclockout`, each choosing a device by `config.device` (a name or ID; the
-first device when absent). One `MidiAccessSource` asks for Web MIDI once,
-lists `devices()` for a picker and fans each device input out to every object
-using it, restoring the device's own handler with the last one. A refused
-permission or a missing device leaves the object unresolved with the reason.
+`createMidiPlugins(access?)` returns the restore registrations of these
+classes (DEC-097), named in `MIDI_MODULE_TYPES`: `webmusic.midi-note-source`
+(`channel`, `mpe`), `webmusic.midi-control-source` (`channel`),
+`webmusic.midi-clock-source`, `webmusic.midi-note-sink` (`channel`, 0 by
+default), `webmusic.midi-message-sink` and `webmusic.midi-clock-sink`. Each
+record chooses a device by `config.device` (a name or ID; the first device
+when absent). One `MidiAccessSource` asks for Web MIDI once, lists `devices()`
+for a picker and fans each device input out to every module using it,
+restoring the device's own handler with the last one. A refused permission or
+a missing device leaves the module unresolved with the reason.
 
 ```ts
 import {MidiAccessSource, createMidiPlugins} from '@webmusic/score/play/headless';
@@ -539,6 +542,42 @@ const midi = new MidiAccessSource();
 const plugins = new ProjectPluginRegistry();
 for (const plugin of createMidiPlugins(midi)) plugins.register(plugin);
 const inputs = (await midi.devices()).filter(device => device.direction === 'input');
-// A record such as {plugin: {id: 'webmusic.object.notein', version: '1.0.0'},
-// config: {args: '0 mpe', device: inputs[0]?.name}} now plays that keyboard.
+// A record such as {plugin: {id: 'webmusic.midi-note-source', version: '1.0.0'},
+// config: {channel: 0, mpe: true, device: inputs[0]?.name}} now plays that keyboard.
 ```
+
+`new SoundModule(sound, {context, id?, soundOwnership?, signal?})` is any
+`Sound` as an instrument in a graph (DEC-097), with a note input `notes` and
+an audio `output`. It owns no player and no timeline: notes on the
+`performance-seconds` axis play now, and notes on `audio-context-seconds` or
+`session-seconds` are scheduled through the context's Session — ignored when
+their epoch is stale or the Session is paused, and withdrawn when a seek, a
+rate change or a pause invalidates the schedule. A producer that disconnects
+or is disposed takes its own voices with it, including release tails already
+scheduled; two producers that use the same labels stay apart. `prepare()`
+creates the output and its default route, which a cord replaces; nothing is
+allocated before it or the first note. `params` is the Sound's surface, and
+`dispose()` is repeatable. The Sound is borrowed and only disconnected
+unless `soundOwnership` is `owned`.
+
+```ts
+import {Sound, SoundModule} from '@webmusic/score/play/headless';
+import type {ModuleContext, NoteOutputPort} from '@webmusic/kernel/module';
+
+declare const context: ModuleContext;
+declare const keyboard: NoteOutputPort; // any note producer
+
+const voice = new SoundModule(Sound.wavetable({real: [0, 1, 0.5, 0.25], releaseSeconds: 0.4}), {context, soundOwnership: 'owned'});
+const cable = voice.notes.connect(keyboard);
+
+// On teardown.
+cable.release();
+voice.dispose();
+```
+
+`soundModulePlugin()` restores one as `webmusic.sound` (`SOUND_MODULE_TYPE`).
+A record's `sound` names what it plays: `wavetable` (the default) with `real`
+and `imag` coefficients (2 to 4096 each, equal in length), `gain`,
+`attackSeconds`, `decaySeconds`, `sustainLevel` and `releaseSeconds`; or
+`oscillator` with a `waveform`. Parameters are saved as the record's
+`params`, and invalid options are refused before anything is allocated.

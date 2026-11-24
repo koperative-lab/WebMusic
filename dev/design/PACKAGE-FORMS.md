@@ -2,12 +2,13 @@
 
 Status: accepted contract
 ([DEC-097](../DECISIONS.md#dec-097--the-packages-hold-modules-as-headless-classes-and-api-an-object-is-studios-name-for-a-module-in-a-graph)),
-not yet delivered. The tree still holds the earlier form — Kernel `/objects`,
-argument text in `config.args`, behaviors inside plugin factories.
-[STATUS](../STATUS.md) FORM-01 owns delivery, and the
-[dated plan](../plans/2026-11-23-modules-in-package-forms.md) owns the
-sequence. Member names in this document are targets until their step lands;
-verify implemented members in source before using one in a demo or reference.
+delivered in the five packages on 2026-11-24. [STATUS](../STATUS.md) FORM-01
+records what remains, and the
+[dated plan](../plans/2026-11-23-modules-in-package-forms.md) the sequence
+that was followed. The [Kernel](../../doc/src/content/docs/kernel/api.mdx),
+[Score](../../doc/src/content/docs/score/api/play.mdx) and
+[Audio](../../doc/src/content/docs/audio/api/play.mdx) references own exact
+members.
 
 ## User task and boundary
 
@@ -45,13 +46,13 @@ A box in a graph is a module: a Headless instance with typed ports
 | API function | A pure computation on values | Called with values | The function behind the one Headless adapter that gives a function ports |
 | Headless value with a presenter | A box that shows a control | A value a program reads, writes and observes | One module, with a UI Kit `/controls` presenter bound to it |
 
-Target shape, for a timer, a computation and an instrument:
+For a timer, a computation and an instrument:
 
 ```ts
 // Headless class: a developer constructs it and reads its ticks.
 const metro = new Metro({interval: '4n', context});
+metro.outputs.ticks.subscribe((message) => { /* a bang with its exact time */ });
 metro.start();
-metro.ticks.subscribe((message) => { /* a bang with its exact time */ });
 
 // API function: called on values.
 const cutoff = scale(0.5, {inLow: 0, inHigh: 1, outLow: 200, outHigh: 4000});
@@ -61,8 +62,13 @@ const module = functionModule(scale, {options: {inLow: 0, inHigh: 1, outLow: 200
 
 // An instrument: any Score Sound with a note input and an audio output.
 const voice = new SoundModule(Sound.wavetable({real: [0, 1, 0.5]}), {context});
-voice.getPort('notes'); voice.getPort('output');
+voice.notes; voice.getPort('output');
 ```
+
+Kernel's classes share one base, `GraphModule`: an ID, a module type, ports,
+`activate()`, `exportOptions()` and a repeatable `dispose()`. A module's
+message ports are on `inputs` and `outputs` by ID; ports of other families are
+members or, for audio outputs, `getPort`.
 
 Every Headless class here follows the existing module rules: it declares who
 creates, borrows and releases its context, clock, Session and ports; it joins a
@@ -80,7 +86,15 @@ A project stores a module as a module type and structured options.
 
 - `config` holds the options the class or function takes, by name and type,
   and the state the module exports. It holds no argument text: a restore
-  registration rejects a record that carries one.
+  registration leaves a record that carries one unresolved, with a reason
+  that says so (`assertStructuredOptions`).
+- What is saved is what was authored and what the module keeps: a metronome's
+  interval and whether it runs, a counter's next value, a toggle's value. An
+  operand an input merely stored for the next output — a delay's time set
+  through its `time` input, a `scale` bound — is not saved, so a host that
+  shows a module's options as text shows what its author typed.
+- A host may keep keys of its own beside a module's options, such as a
+  control's style; an export keeps them.
 - Each package registers how its own modules are restored, as project plugin
   factories it exports as API. Bridge assembles the standard set from those
   registrations and adds what needs both domains.
@@ -106,25 +120,33 @@ which a program uses for a console or a message box as Studio does.
 ## Where modules live
 
 A module sits in the package and capability that owns its behavior. Kernel's
-`/objects` entry is retired. The homes below are the plan's starting point; its
-first step fixes each member's name and options against source.
+`/objects` entry is retired. The first column is the word Studio's object
+language uses; the packages do not know it.
 
-| Today | Target form | Home |
-| --- | --- | --- |
-| `select`, `route`, `gate`, `switch`, `trigger`, `pack`, `unpack`, `scale`, `random`, `expr`, `print` | API functions, with the one function adapter | Kernel `/message` (new) |
-| `metro`, `delay`, `pipe`, `line`, `counter`, `loadbang` | Headless classes | Kernel `/message` |
-| `sig`, `ramp` | Headless control sources | Kernel `/message` |
-| `button`, `toggle`, `message`, `multislider`, `matrix`, and the Bridge's slider and dial | Headless values; presenters stay in UI Kit `/controls` | Kernel `/message` |
-| `js` | Headless script module over `ScriptSandbox` | Kernel `/message` |
-| `gamepad`, `hid`, `oscin`, `oscout`, `transport` | Headless sources, sinks and a Session readout | Kernel `/message` |
-| `makenote`, `poly`, `voice`, `mc.pack`, `mc.unpack`, `preset`, `nodes` | Headless classes over `VoiceAllocator`, `PresetBank` and the note and audio ports | Kernel `/module` |
-| `component`, `inlet`, `outlet` and their signal, note and source forms | Project structure: nested contexts and their boundary ports | Kernel `/module` |
-| `seq` | Headless sequence module over `SequenceDocument` and `SequencePlayer` | Kernel `/sequence` |
-| MIDI device objects | Restore registrations for the existing `MidiNoteSource`, `MidiNoteSink`, `MidiControlSource`, `MidiClockSource` and `MidiMessageSink` | Score `/play/headless` |
-| `buffer`, `groove`, `record`, `adc` | Headless classes beside `SharedBuffers` | Audio `/play/headless` |
-| The unfinished `webmusic.wavetable` plugin | `SoundModule`: any `Sound` with `notes` in and `output` out | Score `/play/headless` |
-| The Bridge's standard plugin set | The packages' registrations, assembled | Bridge root |
-| Bridge `/component` | Unchanged in role: a saved project as an element, manifests and export | Bridge `/component` |
+| Studio's word | In the packages | Module type | Home |
+| --- | --- | --- | --- |
+| `select`, `route`, `trigger`, `pack`, `unpack`, `expr`, `scale`, `random`, `print` | Functions of the same names, placed through `functionModule` | `webmusic.select` … `webmusic.print` | Kernel `/message` |
+| `loadbang`, `metro`, `delay`, `pipe`, `line`, `counter`, `gate`, `switch` | `LoadBang`, `Metro`, `Delay`, `Pipe`, `Line`, `Counter`, `Gate`, `Switch` | `webmusic.load-bang`, `webmusic.metro`, `webmusic.delay`, `webmusic.pipe`, `webmusic.line`, `webmusic.counter`, `webmusic.gate`, `webmusic.switch` | Kernel `/message` |
+| `sig`, `ramp` | `ControlSource`, `ControlRamp` | `webmusic.control-source`, `webmusic.control-ramp` | Kernel `/message` |
+| `button`, `toggle`, `message`, `multislider`, `matrix` | `Button`, `Toggle`, `MessageBox`, `ValueList`, `Matrix` | `webmusic.button`, `webmusic.toggle`, `webmusic.message-box`, `webmusic.value-list`, `webmusic.matrix` | Kernel `/message` |
+| `number`, `slider`, `dial` | `NumberValue`, whose `control` option names the presenter | `webmusic.number` | Kernel `/message` |
+| `menu`, `tab` | `Choice`, whose `control` option names the presenter | `webmusic.choice` | Kernel `/message` |
+| `js` | `ScriptModule` over `ScriptSandbox` | `webmusic.script` | Kernel `/message` |
+| `transport`, `gamepad`, `hid`, `oscin`, `oscout` | `TransportReadout`, `GamepadSource`, `HidSource`, `OscSource`, `OscSink` | `webmusic.transport-readout`, `webmusic.gamepad`, `webmusic.hid`, `webmusic.osc-in`, `webmusic.osc-out` | Kernel `/message` |
+| `makenote` | `NoteMaker` | `webmusic.note-maker` | Kernel `/module` |
+| `component`, `poly`, `voice` | `NestedComponent`, `PolyComponent`, `VoiceNotes` | `webmusic.nested`, `webmusic.poly`, `webmusic.voice` | Kernel `/module` |
+| `inlet`, `inlet~`, `inlet.note`, `inlet.source` and the four `outlet` forms | `InletModule` and `OutletModule`, whose `kind` option is `message`, `audio`, `note` or `source` | `webmusic.inlet`, `webmusic.outlet` | Kernel `/module` |
+| `preset`, `nodes` | `PresetModule`, `NodesModule` | `webmusic.preset`, `webmusic.nodes` | Kernel `/module` |
+| `mc.pack`, `mc.unpack` | `ChannelPack`, `ChannelUnpack` | `webmusic.mc.pack`, `webmusic.mc.unpack` | Kernel `/module` |
+| `seq` | `Sequencer` over `SequenceDocument` and `SequencePlayer` | `webmusic.sequencer` | Kernel `/sequence` |
+| `notein`, `ctlin`, `midiclock`, `noteout`, `midiout`, `midiclockout` | Restore registrations of `MidiNoteSource`, `MidiControlSource`, `MidiClockSource`, `MidiNoteSink`, `MidiMessageSink`, `MidiClockSink` | `webmusic.midi-note-source` … `webmusic.midi-clock-sink` | Score `/play/headless` |
+| `wavetable`, and any other instrument | `SoundModule`: any `Sound` with `notes` in and `output` out | `webmusic.sound` | Score `/play/headless` |
+| `buffer`, `groove`, `record`, `adc` | `BufferModule`, `BufferPlayer`, `BufferRecorder`, `MicrophoneInput` | `webmusic.buffer`, `webmusic.buffer-player`, `webmusic.buffer-recorder`, `webmusic.microphone` | Audio `/play/headless` |
+| — | The standard set: the Bridge's players, rack, bus, effect and LFO with every registration above | — | Bridge root, `createWebMusicProjectPlugins` |
+| — | A saved project as an element, manifests, controls by kind (`controlKindOf`) and export | — | Bridge `/component` |
+
+`gate` and `switch` were first planned as functions. They keep which path is
+open as saved state, so they are classes.
 
 ## Ownership and lifetime
 
@@ -134,23 +156,22 @@ subscriptions and device leases, and releases them in `dispose()`, which is
 repeatable. A restore registration owns nothing the module does not: it
 constructs the class from options and returns it.
 
-## Open choices
+## Settled choices
 
-These need the owner's answer before the step that depends on them.
+The owner settled these on 2026-11-24, before the first step that depended on
+them.
 
-1. **The entry for message modules.** A new Kernel `/message` entry
-   (recommended: a capability name, like `/sequence`), or more members in
-   `/module`.
-2. **Port names.** Role names where a module's ports are fixed (`interval`,
-   `ticks`) and positional names only where their number varies with options
-   (`pack`, `route`) — recommended, since a developer reads them — or the
-   positional `in0`/`out0` kept everywhere.
-3. **Component manifest names.** `keys`, `roll` and the rest stay as each
-   official component's type in a graph (recommended: they name a Component,
-   not an object), or become Studio's.
-4. **Where the work happens.** Separate worktrees and one branch in each
-   repository (recommended while other agents edit the shared checkouts), or
-   the shared checkouts.
+1. **The entry for message modules** is a new Kernel `/message`, a capability
+   name like `/sequence`. Modules that shape a graph or carry notes and audio
+   are in `/module`, and the sequencer is in `/sequence`.
+2. **Port names** are role names where a module's ports are fixed
+   (`interval`, `ticks`, `value`), which a developer reads. A side whose count
+   follows the options is numbered whole: `in0`, `in1`… or `out0`, `out1`….
+3. **Component manifest names** — `keys`, `roll` and the rest — stay in the
+   Bridge as each official component's type in a graph. They name a Component,
+   not an object.
+4. **The work was done** on one branch in each repository, in worktrees apart
+   from the checkouts other agents share.
 
 ## Acceptance
 
@@ -162,5 +183,5 @@ These need the owner's answer before the step that depends on them.
 | FORM-A4 | A project with structured options is restored through public entries alone, and a component exported complete in one file plays in a browser with nothing installed |
 | FORM-A5 | A record that carries argument text is refused with a readable error, and no saved project contains one |
 | FORM-A6 | In Studio, typed object text makes a module with the matching options and reads back as the same text after a reopen; files saved in the earlier form open after a migration that keeps a copy |
-| FORM-A7 | Each Headless class has a reference page in the Headless template and each function is in its API reference; no public page presents a package member as an object |
+| FORM-A7 | Each class and function is in the reference of its entry — Kernel's in the Kernel API page, Score's and Audio's in their Play API pages and Headless inventories; no public page presents a package member as an object |
 | FORM-A8 | The release gates pass on the resulting commit, and the owner accepts the runner's checks on it |

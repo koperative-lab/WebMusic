@@ -94,7 +94,7 @@ Common mechanisms do not make distinct domain policies interchangeable.
 | `@webmusic/kernel/session` | Source-free SessionTransport, shared scheduling bindings, relative automation and phase |
 | `@webmusic/kernel/processor` | Authored DSP definitions, per-context `AudioWorklet` preparation, processor modules, insert effects, instruments and project plugins, and the main/audio thread protocol |
 | `@webmusic/kernel/processor-worklet` | Audio-thread authoring kit: `defineProcessor` over a reused render block |
-| `@webmusic/kernel/objects` | Max-style message objects (time, logic, message-to-sound and interface objects) as project plugins, and the object framework |
+| `@webmusic/kernel/message` | Message functions on values with the adapter that gives one ports, and Headless classes for timers, counters, values with a control, control sources, scripts and device input |
 | `@webmusic/kernel/sequence` | Timed events on tracks: immutable data with pure edits, `SequenceDocument`, and `SequencePlayer` over a borrowed transport |
 
 Pure time math remains in `/transport` and wakeups in `/tick`. The modular

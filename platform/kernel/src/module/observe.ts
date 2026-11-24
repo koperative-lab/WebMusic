@@ -70,7 +70,7 @@ export interface WatchpointHit {
 
 /**
  * Watchpoints over a runtime's cords. A `break` hit holds the message clock
- * after the delivery in progress, so timed objects stop while audio keeps
+ * after the delivery in progress, so timed modules stop while audio keeps
  * running; `continue()` resumes and `step()` delivers one held event. Ownership:
  * the debugger observes the runtime and borrows the clock; `dispose` releases
  * the observation and resumes a clock it held.

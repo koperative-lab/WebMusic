@@ -22,7 +22,7 @@ take exactly what they use.
 | [`/session`](#session--webmusickernelsession) | Source-free Session conductor, shared scheduling anchors and participant leases |
 | [`/processor`](#processor--webmusickernelprocessor) | Authored DSP definitions, per-context worklet preparation, processor modules, insert effects, instruments, project plugins, WebAssembly handoff, the shared ring and capabilities, and the thread protocol |
 | [`/processor-worklet`](#processor-worklet--webmusickernelprocessor-worklet) | Audio-thread kit: `defineProcessor` over a reused render block |
-| [`/objects`](#objects--webmusickernelobjects) | Max-style message objects as project plugins, the object framework and the `expr` language |
+| [`/message`](#message--webmusickernelmessage) | Message functions on values with the adapter that gives one ports, and Headless classes for timers, counters, values with a control, control sources, scripts and device input |
 | [`/sequence`](#sequence--webmusickernelsequence) | Timed events on tracks: immutable data with pure edits, a document with history, and a player over a borrowed transport |
 
 ## events — @webmusic/kernel/events
@@ -371,7 +371,7 @@ to its inputs in connection order; nesting deeper than `MAX_MESSAGE_DEPTH`
 MessageInputPort(handler, {id?, multiplicity?})` takes `connect(output)`, whose
 lease stops delivery on release, and `receive(message)` for direct input.
 
-Timed message objects schedule on a `MessageClock` (`now()`,
+Timed message modules schedule on a `MessageClock` (`now()`,
 `schedule(time, callback)` returning a cancel function). `messageClockFor(context)`
 returns the shared `AudioMessageClock` of an AudioContext, which delivers
 events in time order up to `lookahead` (50 ms) early while it has any;
@@ -745,7 +745,7 @@ creates no UI, storage service, network fetch or device permission request.
 | `updatePresentation({modules?, layout?})` | Update module labels/order and optional layout. A supplied module list must retain every stable ID. |
 | `observe(listener)` | Report each message and note about to cross a cord of the active graph as a `ProbeEvent` (`kind`, `connectionId`, `from`, `to`, `message` with `depth` or note `event`, `sequence`), before the receiver and in delivery order; returns unsubscribe. Delivery is unchanged; observers survive rebuilds (DEC-078). |
 | `probeSignal({moduleId, port}, {fftSize?}?)` | A `SignalProbe`: an owned `analyser` that listens to an audio output (as a send) or a control output, reconnected after each rebuild; `connected` and `release()`. |
-| `updateTempo(partial)` | Change `session.tempo` (BPM and meter) without recreating anything; objects locked to the beat re-arm at once (DEC-077). |
+| `updateTempo(partial)` | Change `session.tempo` (BPM and meter) without recreating anything; modules locked to the beat re-arm at once (DEC-077). |
 | `dispose()` | Cancel pending work and release owned graphs, Sessions, mappings and leases; never close the borrowed audio environment. |
 
 Live connection edits hold their edit guard during plugin topology and export
@@ -809,8 +809,11 @@ rejects malformed packets.
 `output` as `mc.<id>`: `config.channels` (1–`MAX_MC_CHANNELS`, 32) instances,
 each given `config.config`, process one channel each between a splitter and a
 merger; the first instance's parameters are the module's and setting one sets
-it on every channel. `multichannelPackPlugins()` returns `mc.pack` and
-`mc.unpack`.
+it on every channel. `new ChannelPack({channels?, context})`
+(`webmusic.mc.pack`) joins mono audio inputs `in0`, `in1`… into one
+multichannel `output`, and `new ChannelUnpack({channels?, context})`
+(`webmusic.mc.unpack`) splits one `input` into `out0`, `out1`…; neither
+follows the default route.
 
 ```ts
 import {VoiceAllocator, decodeOsc, encodeOsc} from '@webmusic/kernel/module';
@@ -821,13 +824,69 @@ voices.noteOn('c'); // {voice: 0, stolen: 'a'}
 decodeOsc(encodeOsc({address: '/gain', args: [{type: 'f', value: 0.5}]}));
 ```
 
+### Graph modules and restore registrations
+
+`GraphModule` is the Headless base of the modules a graph places (DEC-097):
+the classes of [`/message`](#message--webmusickernelmessage) and the ones
+below. A subclass declares its ports and holds its state; a program uses its
+members, a graph reaches the same instance through `ports()`, and a project
+saves its `type` and `exportOptions()`.
+
+| Member | Contract |
+| --- | --- |
+| `id`, `type` | The module ID (by default the short name of the type) and the module type, such as `webmusic.metro` |
+| `ports()`, `describePorts()` | The port objects, inputs first, and each port's `{id, label, kind, direction}` in the same order |
+| `activate()` | Start: timers begin and load-time output is sent. Called once the ports are connected; repeatable |
+| `active`, `disposed` | State |
+| `watch(listener)` | Told after each change of the displayed state; returns the cleanup |
+| `exportOptions()` | The options the module was made with and the state it keeps, so `new Type(module.exportOptions())` restores it |
+| `capabilities`, `control` | What it lends, when it lends any: a `ModuleCapabilities`, a `ControlSignal` |
+| `dispose()` | Cancel what it scheduled and release its ports and resources; repeatable. The context, clock and Session are borrowed |
+
+`GraphModuleOptions`: `id`, `context`, `clock`, `musicalTime`, `onError`.
+`numberedPort('in' | 'out', index)` names a port of a side whose count follows
+the options: `in0`, `out1`.
+
+A module that shows a control offers a `ModuleControl` under the
+`MODULE_CONTROL` capability, read with `moduleControlOf(module)`: `kind` (such
+as `toggle`, `slider` or `matrix`), `snapshot()`, `subscribe(listener)` and
+`interact(message)`, an untimed message into the module's first input.
+`ControlModule` is the base that offers it from a subclass's `kind`,
+`snapshot()` and `receive(message)`.
+
+| Class | Module type and options | Ports | Notes |
+| --- | --- | --- | --- |
+| `NoteMaker` | `webmusic.note-maker`: `velocity` 0–127 (100), `duration` — ms or a time value such as `8n` (250) | `pitch` (a pitch, or pitch velocity duration), `velocity`, `duration` → note output `notes` | `play(pitch, time?)`; a note sounds at the message's time and is released a duration later, stamped with the Session's scheduling epoch. Velocity 0 plays nothing |
+| `NestedComponent` | `webmusic.nested`: `inlets`, `outlets` — each channel's kind: `message`, `audio`, `note` or `source` | `in0`…, `out0`…, one per channel | Owns a child context whose modules are its contents and lends it a `ComponentBoundary` under `COMPONENT_BOUNDARY` (DEC-076, DEC-089). Its first audio outlet follows the default route |
+| `PolyComponent` | `webmusic.poly`: `voices` 1–64 (4), `inlets`, `outlets` | note input `notes`, then the channels | Owns one child context per voice and gives each note to one voice, stealing the oldest; lends each context a `PolyVoice` under `POLY_VOICE` (DEC-077) |
+| `InletModule`, `OutletModule` | `webmusic.inlet`, `webmusic.outlet`: `kind` (`message`), `index` (0) | `output`; `input` | Inside a component: what crosses channel `index` of the enclosing component's boundary. A source inlet carries a `SourceRelay` |
+| `VoiceNotes` | `webmusic.voice` | note output `notes` | Inside a `PolyComponent`'s voice: the notes allocated to that voice |
+| `PresetModule` | `webmusic.preset`: `count` 1–64 (16), `slots` | `control` (a slot recalls; `store n`, `clear n`, `interp a b f`, `weights …`) → `slot` | Captures every parameter and every value-holding control of the other modules in its context's registry into a `PresetBank`; `store(slot)`, `recall(slot, time?)`, `blend(values)`, `bank`. A control: `{count, stored, current}` |
+| `NodesModule` | `webmusic.nodes`: `count` 2–12 (4), `nodes`, `cursor` | `control` (`cursor x y`, `node i x y [radius]`) → `weights` | An interpolation pad; `moveCursor`, `moveNode`, `weights`, and `nodeWeights(nodes, cursor)` as a function. A control: `{nodes, cursor, weights}` |
+
+`modulePlugin(type, create, environment?)` makes the restore registration of
+one module type: it gives `create` the record's `config` merged with
+`moduleBaseOptions(request, environment)` (`id`, `context`, a lazily made
+clock and `onError`), returns the instance's ports, `exportOptions()` merged
+over the record's other keys, `activate` and `dispose`, and leaves the module
+unresolved with the reason when `create` throws a `TypeError`, `RangeError`
+or `SyntaxError`. `assertStructuredOptions(config)` refuses a record that
+carries object argument text (`args`). A `ModuleEnvironment` shares services
+among the modules of one plugin set: `clock(context)` (defaults to
+`messageClockFor`), `print(name, text, moduleId)` (defaults to
+`console.log`), `random()` (defaults to `Math.random`), `onError(error,
+moduleId)` and `createScriptWorker(source)`. `MODULE_PLUGIN_VERSION` is the
+version every package registers its module types with, and
+`createStructurePlugins(environment?)` returns the registrations of the
+classes in this section and the channel pair.
+
 ### Watchpoints and Web Audio Modules
 
 `new MessageDebugger(runtime, clock)` observes a runtime and borrows the
-message clock its objects use (`messageClockFor(context)` by default). `set({id,
+message clock its modules use (`messageClockFor(context)` by default). `set({id,
 connectionId, mode, condition?})` adds a watchpoint: `trace` reports each hit
 to `onHit(listener)`, `break` also holds the clock after the delivery in
-progress, so timed objects stop while audio plays on. `paused`, `continue()`,
+progress, so timed modules stop while audio plays on. `paused`, `continue()`,
 `step()`, `lastHit`, `remove(id)` and `dispose()` (which resumes a held clock)
 drive a debugger view.
 
@@ -1698,149 +1757,202 @@ defineProcessor(brickwall, {
 });
 ```
 
-## objects — @webmusic/kernel/objects
+## message — @webmusic/kernel/message
 
-Max-style message objects as project plugins (DEC-075). Each object is the
-plugin `webmusic.object.<name>@1.0.0`; its record's `config.args` holds the
-arguments as message text and `config.state` the live state it exported, so a
-rebuilt graph keeps a running `metro`, a `counter`'s count or a `toggle`'s
-value, and a saved component reopens as it was. Inlets are message ports
-`in0`, `in1`…, outlets `out0`, `out1`…; the left inlet is hot and the others
-store a value for the next trigger. Every output carries the time of the
-message that caused it. An object acts only after its graph commits: the
-project runtime calls each instance's optional `activate()` then, so `loadbang`
-fires and timers start in a committed graph only.
+Message modules (DEC-097): pure functions on values with the one adapter that
+gives a function ports, and Headless classes for timers, counters, values
+with a control, control sources, scripts and device, network and Session
+sources. A program calls the functions and constructs the classes directly; a
+graph places the same instances as modules and a project saves each as its
+module type and its options by name. The message port family itself —
+`Message`, the ports, the clocks and the text codec — is in
+[`/module`](#port-families).
 
 ```ts
-import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry} from '@webmusic/kernel/module';
-import {createObjectPlugins, objectInterfaceOf} from '@webmusic/kernel/objects';
+import {Counter, Metro, functionModule, scale} from '@webmusic/kernel/message';
+import {messageClockFor} from '@webmusic/kernel/module';
 
-const plugins = new ProjectPluginRegistry();
-for (const plugin of createObjectPlugins({print: (name, text) => console.log(name, text)})) plugins.register(plugin);
-const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment(), plugins});
-const object = (id: string, name: string, args = '') =>
-  ({id, contextId: 'root', plugin: {id: `webmusic.object.${name}`, version: '1.0.0'}, config: {args}});
-const cord = (id: string, from: string, to: string) =>
-  ({id, kind: 'message', from: {moduleId: from, port: 'out0'}, to: {moduleId: to, port: 'in0'}});
-await runtime.restore({schema: 'webmusic.module-project', version: 1, id: 'eight', contexts: [{id: 'root'}],
-  modules: [object('go', 'loadbang'), object('tick', 'metro', '250'), object('count', 'counter', '7'), object('log', 'print')],
-  connections: [cord('a', 'go', 'tick'), cord('b', 'tick', 'count'), cord('c', 'count', 'log')]});
-// Prints 0 to 7 every two seconds until the runtime is disposed.
-objectInterfaceOf(runtime.getModule('tick')); // undefined: metro shows no control
+declare const audioContext: AudioContext;
+const clock = messageClockFor(audioContext);
+
+// A function on values.
+scale(0.5, {inLow: 0, inHigh: 1, outLow: 200, outHigh: 4000}); // 2100
+
+// Headless classes, wired through their ports.
+const metro = new Metro({interval: 250, clock});
+const counter = new Counter({maximum: 7, clock});
+counter.inputs.trigger.connect(metro.outputs.ticks);
+counter.outputs.count.subscribe(message => console.log(message.atoms[0]?.value, message.time));
+metro.start(); // 0 to 7 every two seconds, each with its exact time
+
+// The same function as a module with ports.
+const cutoff = functionModule(scale, {options: {inLow: 0, inHigh: 127, outLow: 200, outHigh: 4000, float: true}});
+cutoff.outputs.result?.subscribe(message => console.log(message.atoms[0]?.value));
+cutoff.inputs.value?.receive({selector: 'int', atoms: [{type: 'int', value: 64}]});
+
+// On teardown.
+metro.dispose(); counter.dispose(); cutoff.dispose();
 ```
 
-| Group | Object | Arguments | Inlets → outlets |
+Every class extends `GraphModule` ([`/module`](#graph-modules-and-restore-registrations)):
+`id`, `type`, `ports()`, `describePorts()`, `activate()`, `watch(listener)`,
+`exportOptions()` and a repeatable `dispose()`. Shared options: `id`,
+`context` (a borrowed `ModuleContext` that lends the audio clock, the
+Session's musical time and the registry), `clock` (a borrowed `MessageClock`;
+by default the shared clock of the context's AudioContext), `musicalTime` and
+`onError(error)`. A module needs a `clock` or a `context` once it schedules,
+and a `context` when it makes audio. Message ports are on `inputs` and
+`outputs` by ID. A hot input produces output; the others store a value for
+the next output, and every output carries the time of the message that caused
+it. Timers start and load-time output is sent in `activate()`, which a
+project runtime calls when its graph commits; `Metro.start()` and
+`Sequencer.start()` activate a module that is not yet active.
+
+### Message functions
+
+Each function is called on plain values and carries a `module` binding
+(`FunctionBinding`: `type`, `options(input)`, `inputs(options)`,
+`outputs(options)` and `bind(options, host)`), which is how
+`functionModule(fn, {options?, random?, print?, …shared})` or `new
+FunctionModule(fn, init)` gives it ports. A `MessageValue` is a number or a
+word; `atomOf(value, float?)` makes its atom and `numberMessage(value, float,
+time?)` an `int` or `float` message. `MESSAGE_FUNCTIONS` holds the nine.
+
+| Function | On values | Module type and options | Ports in a graph |
 | --- | --- | --- | --- |
-| Time | `loadbang` | — | bang → bang when the graph commits |
-| | `metro` | interval: ms (500) or a note value such as `4n` | on/off, bang, `stop`; interval → bang every interval; a note value locks to the beat while the Session plays |
-| | `transport` | — | bang → `bar beat tick`, BPM, seconds, playing (0 or 1) |
-| | `delay` | ms (0) | bang, `stop`, ms to start; ms → bang after the delay |
-| | `pipe` | ms (0) | any value, `clear`; ms → the value after the delay |
-| | `line` | start (`0.` for floats), grain ms (20) | target or target and ms, `stop`, `set`; ms; grain → values, bang at the end |
-| Logic | `counter` | max, or min max | bang, `reset`, `set`, `min`, `max`, a number jumps; next value → count, bang when it wraps |
-| | `select` | values to match | value; match → one bang per value, anything else |
-| | `route` | values to match | message → the rest of a matching message per value, anything else |
-| | `gate` | outlets (1), open (0) | outlet to open (0 closes); message → one outlet per number |
-| | `switch` | inputs (2), open (0) | input to pass; one inlet per input → the open input |
-| | `trigger` | `b`, `i`, `f`, `s`, `l`, `a` or constants | any → one outlet per argument, right to left |
-| | `pack` | `i`, `f`, `s` or initial values | first element outputs; one inlet per element → list |
-| | `unpack` | `i`, `f`, `s` or initial values | list → one outlet per element, right to left |
-| | `expr` | an expression with `$i1`…`$i9`, `$f1`…`$f9` | one inlet per variable, the first evaluates → result |
-| | `scale` | in low, in high, out low, out high, exponent (1) | value; the four bounds → scaled value |
-| | `random` | range (2), seed | bang, `seed`; range → int from 0 |
-| | `print` | name (`print`) | any → nothing; writes `name: message` |
-| Notes | `makenote` | velocity (100), duration (ms or a time value, 250) | pitch, or pitch velocity duration; velocity; duration → `notes` (note output) |
-| | `poly` | config `voices` (1–64), `inlets`, `outlets` | `notes` input allocates a voice per note; owns one child context per voice |
-| | `voice` | — | inside a `poly` voice → `notes`, that voice's notes |
-| | `seq` | `loop`; the sequence in `config.sequence` | `start`/1, `stop`/0, `loop 0/1`, `note track time duration pitch [velocity]`, `event track time message…`, `length n`, `clear` → `notes`; `<track> message…`; bang at the end |
-| Sound | `sig` | initial value (0) | number → control output `output` set on the message's sample |
-| | `ramp` | initial value (0) | target, or target and ms pairs, `stop` → control output; bang at the end |
-| Interface | `button` | — | any → bang; flashes |
-| | `toggle` | — | bang flips, a number sets, `set` → 0 or 1 |
-| | `number`, `slider`, `dial` | min, max (`0.` for floats) | number sets and outputs, bang, `set` → value |
-| | `message` | the message text, `$1`…`$9`, commas | bang outputs, any message fills `$n`, `set` → each comma-separated message |
-| | `menu`, `tab` | items | index chooses and outputs, bang, `set` → index, item |
-| | `multislider` | count (8), min, max | list sets and outputs, bang, `set` → list |
-| | `matrix` | columns (4), rows (4) | column row value, `clear`, bang, `set` → column row value |
-| Organize | `component` | config `inlets`, `outlets` (channel kinds) | owns a child context; one port per channel (DEC-076) |
-| | `inlet`, `outlet`, `inlet~`, `outlet~` | channel index | messages or audio crossing the enclosing component's boundary |
-| | `inlet.note`, `outlet.note`, `inlet.source`, `outlet.source` | channel index | notes, or a source as a `SourceRelay`, crossing the enclosing component's boundary (DEC-089) |
-| | `preset` | slots (16) | slot recalls, `store n`, `clear n`, `interp a b f`, `weights …` → slot |
-| | `nodes` | nodes (4) | `cursor x y`, `node i x y` → one weight per node |
-| Script | `js` | inlets (1), outlets (1); code in `config.state.code` | each message calls the script's function of its selector (`bang`, `msg_int`, `msg_float`, `list`, any word) or `anything`; `outlet(i, …)` sends, untimed (DEC-078) |
-| Channels | `mc.pack`, `mc.unpack` | config `channels` (2) | N single-channel audio inlets → one N-channel outlet, and back |
-| Input | `gamepad` | index (0) | → `button i value`, `axis i value` on change |
-| | `hid` | — | `open` (in a gesture) → `report id bytes…`; device name |
-| | `oscin` | `ws://` bridge address | → `/address args…`; `open`, `closed`, `error` |
-| | `oscout` | `ws://` bridge address | `/address args…` → sent as OSC; `open`, `closed`, `error` |
+| `scale(value, range)` | The value mapped from `inLow`–`inHigh` onto `outLow`–`outHigh`, shaped by `exponent` (1) | `webmusic.scale`: the four bounds (required), `exponent`, `float` | `value`; `inLow`, `inHigh`, `outLow`, `outHigh` store a bound → `result`, a float when `float` or the input is one |
+| `select(value, matches)` | The index of the first match, or −1; numbers compare by value | `webmusic.select`: `matches` (at least one) | `in0`, and `in1` to replace a single match → one bang output per match (`out0`…), then anything else |
+| `route(message, keys)` | `{index, message}`: the key the message starts with and the rest of it, or −1 and the message | `webmusic.route`: `keys` (at least one) | `message` → one output per key (`out0`…), then anything else |
+| `trigger(message, outputs)` | One message per output: `bang`, `int`, `float`, `symbol`, `list`, `any` or `{value, float?}` | `webmusic.trigger`: `outputs` (two bangs) | `message` → `out0`…, sent right to left |
+| `pack(slots, values?, time?)` | A list with each value made the type of its slot: `int`, `float`, `symbol` or `{type, value?}` | `webmusic.pack`: `slots` (two ints) | `in0` stores from the first slot and sends; `in1`… store one → `list`; `set` stores silently, a bang sends |
+| `unpack(message, slots)` | One message per slot, undefined where the list is shorter | `webmusic.unpack`: `slots` | `list` → `out0`…, right to left |
+| `expr(expression, inputs?, random?)` | The value of an expression with `$i1`…`$i9`, `$f1`…`$f9` | `webmusic.expr`: `expression` | one input per variable (`in0`…), the first evaluates → `result` |
+| `random(range, next?)` | An integer from 0 to `range` − 1 | `webmusic.random`: `range` (2), `seed` | `trigger` (bang, `seed n`), `range` → `value` |
+| `print(message, name?, write?)` | Writes and returns `name: text` | `webmusic.print`: `name` (`print`) | `value` → nothing |
 
-One unquoted word of message text is a message with that selector: typed
-`stop` is `stop`, as in Max, and `"stop"` or `symbol stop` is a `symbol`.
-`set` changes an interface object's value without output, as in Max.
-`sig` and `ramp` drive a `ConstantSourceNode` with `setValueAtTime` and
-`linearRampToValueAtTime`, so their control output changes on the scheduled
-sample; connect it to a parameter as a modulation. A message cord to a
+`compileExpr(source)` parses the expression language once — numbers, inlet
+variables, `+ - * / % **`, comparisons, `&& || !`, bit operators, `? :` and
+`abs`, `min`, `max`, `pow`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`,
+`atan2`, `floor`, `ceil`, `round`, `int`, `float`, `random` and `pi` — without
+`eval`, and returns `{inlets, evaluate(inputs, random?)}`; an operation on two
+ints is an int and division of ints truncates. `seededRandom(seed)` returns a
+repeatable generator of numbers in [0, 1). A module's `exportOptions()` is the
+options it was made with: an operand stored through an input is not saved.
+
+### Timers, counters and switches
+
+| Class | Module type and options | Ports | Members |
+| --- | --- | --- | --- |
+| `LoadBang` | `webmusic.load-bang` | `trigger` → `bang` | Sends a bang in `activate()`, and for anything at its input |
+| `Metro` | `webmusic.metro`: `interval` — milliseconds (500), or a time value such as `4n` that follows the Session's beat while it plays; `running` (false) | `control` (on/off, bang, `stop`), `interval` → `ticks` | `start(time?)`, `stop()`, `running`, `interval`. A millisecond interval of 0 or less throws a `RangeError` |
+| `Delay` | `webmusic.delay`: `time` ms (0) | `trigger` (bang, `stop`, ms to start), `time` → `bang` | `trigger(from?)`, `cancel()`, `time` |
+| `Pipe` | `webmusic.pipe`: `time` ms (0) | `value` (any value, `clear`), `time` → `value` | `send(message)`, `clear()`, `time` |
+| `Line` | `webmusic.line`: `value` (0), `grain` ms (20), `float` (false) | `target` (target, or target and ms; `stop`; `set`), `time`, `grain` → `value`, `done` | `ramp(target, duration?, start?)`, `stop()`, `value` |
+| `Counter` | `webmusic.counter`: `minimum` (0), `maximum` (none), `next` | `trigger` (bang, `reset`, `set`, `min`, `max`; a number jumps and counts), `next` → `count`, `wrap` | `count(time?)`, `reset()`, `next` |
+| `Gate` | `webmusic.gate`: `count` outputs (1), `open` (0) | `open` (0 closes), `message` → `out0`… | `open` |
+| `Switch` | `webmusic.switch`: `count` inputs (2), `open` (0) | `in0` chooses; `in1`… are the inputs → `message` | `open` |
+
+A project saves what each module keeps: a `Metro`'s `interval` and `running`,
+a `Line`'s `value`, a `Counter`'s `next`, a `Gate`'s and a `Switch`'s `open`.
+A time set through a `Delay`'s or `Pipe`'s `time` input is not saved.
+
+### Values with a control
+
+Each holds a value a program reads, sets and watches, and offers a
+`ModuleControl` ([`/module`](#graph-modules-and-restore-registrations)) so a
+[`@webmusic/ui/controls`](/uikit/parameters-gestures/controls/) presenter can
+show it. A value sent to the input is stored and sent on; `set` stores it
+silently; a bang sends what is held.
+
+| Class | Module type and options | Ports | Members and `snapshot()` |
+| --- | --- | --- | --- |
+| `Button` | `webmusic.button` | `trigger` → `bang` | `press(time?)`, `flashes`; `{flashes}` |
+| `Toggle` | `webmusic.toggle`: `value` (false) | `value` (bang flips, a number sets) → `value`, 0 or 1 | `value`, `set(on, {silent?, time?})`; `{on}` |
+| `NumberValue` | `webmusic.number`: `control` — `number`, `slider` or `dial`; `min`, `max` (none for a number box, 0–127 otherwise), `float`, `value` | `value` → `value` | `value`, `set(value, {silent?, time?})`, `min`, `max`, `float`; `{value, min, max, float}` |
+| `Choice` | `webmusic.choice`: `control` — `menu` or `tab`; `items` (at least one), `value`, the index | `index` → `index`, `item` | `value`, `set(index, …)`, `items`; `{items, index}` |
+| `MessageBox` | `webmusic.message-box`: `text`, with `$1`…`$9` and commas between messages | `trigger` (bang sends, any message fills `$n`) → `message` | `text`, `send(values?, time?)`; `{text}` |
+| `ValueList` | `webmusic.value-list`: `count` (8), `min` (0), `max` (1), `float` (true), `values` | `values` → `values` | `values`, `set(values, …)`; `{values, min, max, float}` |
+| `Matrix` | `webmusic.matrix`: `columns` (4), `rows` (4), `cells` | `cell` (`column row value`, `clear`, bang) → `cell` | `cells`, `set(column, row, on, …)`, `clear()`; `{columns, rows, cells}` |
+
+### Control sources, Session time and devices
+
+| Class | Module type and options | Ports | Notes |
+| --- | --- | --- | --- |
+| `ControlSource` | `webmusic.control-source`: `value` (0) | `value` → control output `output` | Drives a `ConstantSourceNode` with `setValueAtTime`, so the output changes on the message's sample; `set(value, time?)`, `value`, `control`. Needs a context |
+| `ControlRamp` | `webmusic.control-ramp`: `value` (0) | `target` (a target, or target and ms pairs; `stop`) → `done`, control output `output` | `ramp(pairs, time?)`, `stop(time?)`, `value`, `control`. Needs a context |
+| `TransportReadout` | `webmusic.transport-readout` | `trigger` → `position` (`bar beat tick`), `tempo`, `seconds`, `playing` | `report(time?)`; silent without a Session's musical time |
+| `GamepadSource` | `webmusic.gamepad`: `index` (0) | `trigger` (bang reports all) → `events`: `button i value`, `axis i value` | Polls every 16 ms while active; `report(all?)` |
+| `HidSource` | `webmusic.hid` | `control` (`open`, `close`) → `reports` (`report id bytes…`), `device` | `open()` asks the browser for a device, from a user gesture; `close()` |
+| `OscSource` | `webmusic.osc-in`: `url`, a `ws://` or `wss://` bridge | → `messages` (`/address args…`), `status` | Connects in `activate()` and reconnects every 2 s; a page cannot open UDP, so the application runs the bridge |
+| `OscSink` | `webmusic.osc-out`: `url` | `messages` → `status` | `send(message)` |
+
+Connect a control output to a parameter as a modulation. A message cord to a
 parameter applies on the main thread, accurate to a scheduler period.
+`fromOsc(packet)` and `toOsc(message)` convert between OSC packets and
+messages whose selector is an address.
 
-`gamepad` polls every 16 ms; `hid` and `oscin`/`oscout` need the browser's
-WebHID and a WebSocket bridge the application runs (a page cannot open UDP).
-They reconnect every 2 s.
+### Scripts
+
+`new ScriptModule({inputs?, outputs?, code?, createWorker?, print?})`
+(`webmusic.script`; 1 to 16 ports each side, `in0`… and `out0`…) runs user code
+in a `ScriptSandbox`. A message at input i calls the script's function named
+by its selector (`bang`, `msg_int`, `msg_float`, `list`, or any word), else
+`anything(selector, …values)`, with `inlet` and `messagename` set; the script
+sends with `outlet(index, …values)` and writes with `post(…)`. Outputs arrive
+asynchronously and untimed (DEC-078). `deliver(index, message)` hands it a
+message and `code` reads its source.
 
 `ScriptSandbox` runs user code in a Worker made from a Blob URL. Options:
 `api` (host functions the script calls as `<namespace>.<name>(…)`, answered with
 promises), `namespace` (`host`), `onPost`, `onOutlet`, `onError` and
-`createWorker`. `load(code)` compiles an object script, `deliver(inlet,
-message)` hands it a message, `evaluate(code)` runs REPL input in the Worker's
-global scope (with `await`, as a browser console runs it) and resolves with
-`{value, text}`, and `terminate()` stops the thread. A script cannot reach the
-page except through `api`, and a loop stalls only its thread; `fetch`,
+`createWorker`. `load(code)` compiles a script, `deliver(inlet, message)`
+hands it a message, `evaluate(code)` runs REPL input in the Worker's global
+scope (with `await`, as a browser console runs it) and resolves with `{value,
+text}`, and `terminate()` stops the thread. A script cannot reach the page
+except through `api`, and a loop stalls only its thread; `fetch`,
 `XMLHttpRequest`, `WebSocket`, `EventSource` and `importScripts` are removed,
 but a dynamic `import()` still reaches the network, so it is not a security
 boundary for untrusted code. `scriptMessage(values)` turns `outlet` values into
-a message.
+a message and `scriptAtom(value)` one value into an atom; `SCRIPT_PRELUDE` is
+the source the Worker runs first.
 
 ```ts
-import {ScriptSandbox} from '@webmusic/kernel/objects';
+import {ScriptSandbox} from '@webmusic/kernel/message';
 
 const sandbox = new ScriptSandbox({namespace: 'app', api: {tempo: () => 96}, onPost: text => console.log(text)});
 await sandbox.evaluate('const bpm = await app.tempo(); post("quarter is", 60 / bpm, "s")');
 sandbox.terminate();
 ```
 
-`createObjectPlugins(environment?)` returns every plugin; `environment` may
-supply `createScriptWorker(source)` for `js` objects, `clock(context)` (defaults to `messageClockFor`), `print(name, text,
-moduleId)` (defaults to `console.log`), `random()` (defaults to `Math.random`)
-and `onError(error, moduleId)`. `OBJECT_NAMES` lists the names in palette order
-and `OBJECT_DEFINITIONS` the definitions. An interface object offers an
-`ObjectInterface` under the `OBJECT_INTERFACE` capability, read with
-`objectInterfaceOf(module)`: `kind`, `snapshot()` (for example `{on}` for a
-toggle, `{value, min, max, float}` for a number, `{items, index}` for a menu,
-`{columns, rows, cells}` for a matrix, `{flashes}` for a button, `{text}` for a
-message), `subscribe(listener)` and `interact(message)`, an untimed message into
-the left inlet. [`@webmusic/ui/controls`](/uikit/parameters-gestures/controls/)
-draws them.
+### Message modules in a project
 
-`objectPlugin(definition, environment?)` turns an `ObjectDefinition` — `name`,
-`inlets(args)`, `outlets(args)`, optional `interface` and `check(args)`, and
-`create(context)` returning an `ObjectBehavior` (`receive(index, message)`,
-optional `activate`, `state`, `snapshot`, `control` and `dispose`) — into a
-plugin. The `ObjectContext` lends `args`, the saved `state`, a `clock` whose
-events are cancelled when the object is disposed, `audio()`, `out(index,
-message)`, `changed()`, `active` and `fail(error)`. `compileExpr(source)` parses
-the `expr` language — numbers, inlet variables, `+ - * / % **`, comparisons,
-`&& || !`, bit operators, `? :` and `abs`, `min`, `max`, `pow`, `sqrt`, `exp`,
-`log`, `log10`, `sin`, `cos`, `tan`, `atan2`, `floor`, `ceil`, `round`, `int`,
-`float`, `random` and `pi` — without `eval`; an operation on two ints is an int
-and division of ints truncates.
+`createMessagePlugins(environment?)` returns the restore registration of every
+module type above. A record's `config` holds the options by name and the
+state the module exports:
 
-`seq` plays a [sequence](#sequence--webmusickernelsequence) on the graph's
-Session (DEC-095). It keeps the sequence in `config.sequence` and whether it
-is on and looping in `config.state`, and lends its `SequenceDocument` under
-the `SEQUENCE_DOCUMENT` capability: `sequenceDocumentOf(module)` returns the
-document to read, edit and subscribe to, and every commit is played and saved
-with the project. `seqPlugin(environment?)` is its factory and `SEQ_PLUGIN`
-its plugin ID. Without a Session's musical time, or with a saved sequence
-that does not read, the object stays unresolved with the reason.
+```ts
+import {createMessagePlugins} from '@webmusic/kernel/message';
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, moduleControlOf} from '@webmusic/kernel/module';
+
+const plugins = new ProjectPluginRegistry();
+for (const plugin of createMessagePlugins({print: (name, text) => console.log(name, text)})) plugins.register(plugin);
+const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment(), plugins});
+const module = (id: string, type: string, config = {}) => ({id, contextId: 'root', plugin: {id: type, version: '1.0.0'}, config});
+const cord = (id: string, from: [string, string], to: [string, string]) =>
+  ({id, kind: 'message', from: {moduleId: from[0], port: from[1]}, to: {moduleId: to[0], port: to[1]}});
+await runtime.restore({schema: 'webmusic.module-project', version: 1, id: 'eight', contexts: [{id: 'root'}],
+  modules: [module('go', 'webmusic.load-bang'), module('tick', 'webmusic.metro', {interval: 250}),
+    module('count', 'webmusic.counter', {maximum: 7}), module('log', 'webmusic.print')],
+  connections: [cord('a', ['go', 'bang'], ['tick', 'control']), cord('b', ['tick', 'ticks'], ['count', 'trigger']),
+    cord('c', ['count', 'count'], ['log', 'value'])]});
+// Prints 0 to 7 every two seconds until the runtime is disposed.
+moduleControlOf(runtime.getModule('tick')); // undefined: a metronome shows no control
+```
+
+The packages name no objects and read no object arguments: `metro 250` in a
+box is a graph editor's text, which the editor translates to
+`webmusic.metro` and `{interval: 250}`. A record that carries argument text
+(`config.args`) is left unresolved with a reason that says so.
 
 ## sequence — @webmusic/kernel/sequence
 
@@ -1981,10 +2093,33 @@ message, or a number as a `float`, stamped with the event's time.
 `NoteSinkOptions` is the note sink's options type. Optional `epoch()` supplies
 the scheduling generation at each attack (default 0); its later note-off keeps
 that attack's epoch. A sink connected to Session-scheduled instruments should
-read that Session's `scheduling.epoch`. The `seq` and `makenote` objects do this
+read that Session's `scheduling.epoch`. `Sequencer` and `NoteMaker` do this
 automatically, so notes remain current after play, seek and rate changes.
 
 Timing is as exact as the clock and the consumer allow: a note on a native
 instrument is scheduled on its sample, while a message cord to a parameter
 applies on the main thread when it falls due. Tempo and meter that change
 along a sequence and ramps between values are not implemented.
+
+### Sequencer
+
+`new Sequencer({sequence?, loop?, running?, …shared})` (`webmusic.sequencer`,
+DEC-095) is a sequence as a module: it holds a `SequenceDocument`, plays it
+on its context's Session through a `SequencePlayer`, and lends the document
+under the `SEQUENCE_DOCUMENT` capability — `sequenceDocumentOf(module)`
+returns it to read, edit and subscribe to, and every commit is played and
+saved with the project. It needs the musical time of a Session, from its
+context or the `musicalTime` option, and throws a `TypeError` without one.
+
+| Port | Carries |
+| --- | --- |
+| `control` (message input) | `start`/1 and `stop`/0; `loop 0/1`; `note track time duration pitch [velocity 0–127]` and `event track time message…` add an event; `length n` sets where it ends; `clear` empties every track |
+| `notes` (note output) | The `note` tracks, on the audio clock, each attack stamped with the Session's scheduling epoch |
+| `events` (message output) | Each `message` track's events as `<track> message…` |
+| `done` (message output) | A bang when a sequence that does not loop ends |
+
+Members: `document`, `running`, `loop`, `start()`, `stop()`, and the
+`GraphModule` members. `exportOptions()` is `{sequence, running, loop}`.
+`sequencerPlugin(environment?)` is its restore registration: without a
+Session's musical time, or with a saved sequence that does not read, the
+module stays unresolved with the reason.

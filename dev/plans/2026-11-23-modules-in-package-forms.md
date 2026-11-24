@@ -6,6 +6,16 @@ Implementation plan for
 acceptance scenarios (FORM-A1 to FORM-A8); [STATUS](../STATUS.md) FORM-01
 records delivery. This plan owns only the order of work.
 
+## Progress
+
+2026-11-24: steps 1 to 6 and the public half of step 8 are done on the public
+branch `package-forms`. Step 2's functions and step 3's classes landed
+together, and so did steps 4 to 6, since Score, Audio and the Bridge build
+against one Kernel. `gate` and `switch` became classes. The full
+`npm run check` was run at the end of the public work rather than after each
+step, because its documentation gate requires the reference of every new
+entry. Steps 7 and 9 remain; [STATUS](../STATUS.md) FORM-01 is current.
+
 ## Baseline
 
 Public `dev` at `0388167`, prepared as `0.4.0` and not published; private

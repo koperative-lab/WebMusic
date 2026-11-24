@@ -1,11 +1,13 @@
 # Developer tools: observing, scripting, plugins and export
 
-> **2026-11-23, DEC-097.** The packages are to hold no objects: what this
-> document calls an object in Kernel `/objects` becomes a Headless class or an
-> API function with structured options, and object names and argument text
-> become Studio's. [Package forms](PACKAGE-FORMS.md) owns that contract. Until
-> STATUS FORM-01 closes, the text below describes the delivered tree, not the
-> target form.
+> **2026-11-24, DEC-097.** The packages hold no objects. What this document
+> calls an object is, in the packages, a Headless class or an API function
+> with options by name; Kernel `/objects` and argument text in `config.args`
+> are gone, and object names and their typed text are Studio's.
+> [Package forms](PACKAGE-FORMS.md) owns that contract and lists each module's
+> name and home. The text below keeps the design reasoning and the object
+> vocabulary it was written in; read an object's name there as Studio's word
+> for the module, and the Kernel, Score and Audio references for members.
 
 Status: accepted direction, in delivery
 ([DEC-078](../DECISIONS.md#dec-078--observing-scripting-plugins-and-exporting-components)).
@@ -15,7 +17,7 @@ Layers and public entries: Kernel `/module` (`observe`, `probeSignal`,
 Source: [observe.ts](../../platform/kernel/src/module/observe.ts),
 [project-runtime.ts](../../platform/kernel/src/module/project-runtime.ts),
 [message.ts](../../platform/kernel/src/module/message.ts),
-[script.ts](../../platform/kernel/src/objects/script.ts),
+[script.ts](../../platform/kernel/src/message/script.ts),
 [wam.ts](../../platform/kernel/src/module/wam.ts) and
 [bridges/score-audio/src/component/](../../bridges/score-audio/src/component/).
 Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and

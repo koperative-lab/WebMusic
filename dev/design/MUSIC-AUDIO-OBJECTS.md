@@ -1,11 +1,13 @@
 # Music and audio objects: time, devices, voices, buffers and channels
 
-> **2026-11-23, DEC-097.** The packages are to hold no objects: what this
-> document calls an object in Kernel `/objects` becomes a Headless class or an
-> API function with structured options, and object names and argument text
-> become Studio's. [Package forms](PACKAGE-FORMS.md) owns that contract. Until
-> STATUS FORM-01 closes, the text below describes the delivered tree, not the
-> target form.
+> **2026-11-24, DEC-097.** The packages hold no objects. What this document
+> calls an object is, in the packages, a Headless class or an API function
+> with options by name; Kernel `/objects` and argument text in `config.args`
+> are gone, and object names and their typed text are Studio's.
+> [Package forms](PACKAGE-FORMS.md) owns that contract and lists each module's
+> name and home. The text below keeps the design reasoning and the object
+> vocabulary it was written in; read an object's name there as Studio's word
+> for the module, and the Kernel, Score and Audio references for members.
 
 Status: accepted direction, in delivery
 ([DEC-077](../DECISIONS.md#dec-077--musical-time-devices-voices-buffers-and-channels-in-components)).
@@ -20,9 +22,10 @@ Source: [musical-time.ts](../../platform/kernel/src/module/musical-time.ts),
 [voices.ts](../../platform/kernel/src/module/voices.ts),
 [osc.ts](../../platform/kernel/src/module/osc.ts),
 [multichannel.ts](../../platform/kernel/src/module/multichannel.ts),
-[music.ts](../../platform/kernel/src/objects/music.ts),
+[sources.ts](../../platform/kernel/src/message/sources.ts),
+[note-maker.ts](../../platform/kernel/src/module/note-maker.ts),
 [spectral.ts](../../platform/kernel/src/processor/spectral.ts),
-[midi-objects.ts](../../packages/score/src/play/headless/midi-objects.ts),
+[midi-plugins.ts](../../packages/score/src/play/headless/midi-plugins.ts),
 [midi-clock.ts](../../packages/score/src/play/headless/midi-clock.ts) and
 [buffers.ts](../../packages/audio/src/play/headless/buffers.ts).
 Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx),

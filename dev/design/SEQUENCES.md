@@ -1,11 +1,13 @@
 # Sequences: timed events on tracks
 
-> **2026-11-23, DEC-097.** The packages are to hold no objects: what this
-> document calls an object in Kernel `/objects` becomes a Headless class or an
-> API function with structured options, and object names and argument text
-> become Studio's. [Package forms](PACKAGE-FORMS.md) owns that contract. Until
-> STATUS FORM-01 closes, the text below describes the delivered tree, not the
-> target form.
+> **2026-11-24, DEC-097.** The packages hold no objects. What this document
+> calls an object is, in the packages, a Headless class or an API function
+> with options by name; Kernel `/objects` and argument text in `config.args`
+> are gone, and object names and their typed text are Studio's.
+> [Package forms](PACKAGE-FORMS.md) owns that contract and lists each module's
+> name and home. The text below keeps the design reasoning and the object
+> vocabulary it was written in; read an object's name there as Studio's word
+> for the module, and the Kernel, Score and Audio references for members.
 
 Status: accepted under
 [DEC-095](../DECISIONS.md#dec-095--the-packages-are-what-a-component-runs-on-editors-are-tools-built-on-them);
@@ -140,7 +142,7 @@ with the reason and keeps its record.
 | SEQ-A3 | Events are handed out at their exact clock time, with durations in clock seconds, once | Same |
 | SEQ-A4 | Pause and resume repeat nothing; a seek restarts and plays an event that began a moment before it; sinks are invalidated at each break | Same |
 | SEQ-A5 | A loop repeats by its length and counts passes; a clock that fell behind rejoins instead of bursting | Same |
-| SEQ-A6 | `seq` plays note and message tracks on a project's Session, bangs at the end, loops, stops by message and releases a held note on pause | `platform/kernel/test/sequence-object.test.ts` |
+| SEQ-A6 | `seq` plays note and message tracks on a project's Session, bangs at the end, loops, stops by message and releases a held note on pause | `platform/kernel/test/sequencer.test.ts` |
 | SEQ-A7 | `seq` is built by messages, lends its document, saves both in the project and stays unresolved with a reason when its saved sequence does not read | Same |
 | SEQ-A8 | A component with a `seq` and an embedded processor, exported complete in one page and in one module, plays its notes on the grid in a browser with nothing installed | Dated browser check in [STATUS](../STATUS.md), SEQ-01 |
 

@@ -128,7 +128,8 @@ adapter gives ports, restored from a project's structured options by a
 registration its own package supplies. No entry, export, identifier or saved
 setting presents a package member as an object; object names and typed
 argument text are Studio's. [Package forms](design/PACKAGE-FORMS.md) owns the
-contract, and STATUS FORM-01 records the entries still to be moved to it.
+contract, [scripts/package-forms-policy.mjs](../scripts/package-forms-policy.mjs)
+enforces it in package source, and STATUS FORM-01 records what remains.
 
 Technical adapters are separate; imperative code is not automatically Headless:
 
@@ -469,6 +470,7 @@ without changing `package-policy.mjs`.
 |---|---|
 | Packages, entries, dependencies, layers, side effects, DOM-free/optional-peer reachability | [scripts/package-policy.mjs](../scripts/package-policy.mjs) |
 | Element-to-presenter composition and behavior-only exceptions | [scripts/element-composition-policy.mjs](../scripts/element-composition-policy.mjs) |
+| No objects in the packages: no objects entry, object-prefixed module type, list of object names or argument-text parsing (DEC-097) | [scripts/package-forms-policy.mjs](../scripts/package-forms-policy.mjs), run by the architecture checker |
 | Element/catalog membership, UI information classes and AST rules | Composition policy and [architecture checker](../scripts/check-architecture.mjs); reviewed membership determines the catalog |
 | Installed API and type/runtime paths | Each package's `exports`, dependencies/peers and `sideEffects` in `package.json` |
 | Output layout and source mapping | Package tsup configurations / build scripts; family `moduleEntries` |

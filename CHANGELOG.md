@@ -9,6 +9,40 @@ These entries are prepared for the shared `0.4.0` release, the first after
 `0.2.0`: `0.3.0` was prepared and never published. The
 [0.4.0 notes](dev/release/0.4.0.md) summarize the upgrade.
 
+- Keep objects out of the packages (DEC-097): what a graph places is a
+  Headless class or an API function, saved as a module type and options by
+  name. None of the earlier form was published. **Added:** Kernel `/message`
+  — the functions `scale`, `select`, `route`, `trigger`, `pack`, `unpack`,
+  `expr`, `random` and `print` with `functionModule`, the adapter that gives
+  a function ports, and the classes `LoadBang`, `Metro`, `Delay`, `Pipe`,
+  `Line`, `Counter`, `Gate`, `Switch`, `Button`, `Toggle`, `NumberValue`,
+  `Choice`, `MessageBox`, `ValueList`, `Matrix`, `ControlSource`,
+  `ControlRamp`, `TransportReadout`, `GamepadSource`, `HidSource`,
+  `OscSource`, `OscSink` and `ScriptModule`, with `createMessagePlugins`;
+  Kernel `/module` `GraphModule`, `modulePlugin`, `ModuleControl` with
+  `moduleControlOf`, `NoteMaker`, `NestedComponent`, `PolyComponent`,
+  `InletModule`, `OutletModule`, `VoiceNotes`, `PresetModule`, `NodesModule`,
+  `ChannelPack`, `ChannelUnpack` and `createStructurePlugins`; Kernel
+  `/sequence` `Sequencer` and `sequencerPlugin`; Score `SoundModule` — any
+  `Sound` with a note input and an audio output — with `soundModulePlugin`,
+  and `MIDI_MODULE_TYPES`; Audio `BufferModule`, `BufferPlayer`,
+  `BufferRecorder`, `MicrophoneInput` and `createBufferPlugins`; Bridge
+  `controlKindOf` and `WebMusicProjectPluginOptions`. **Changed:**
+  `createWebMusicProjectPlugins(options?)` returns the whole standard set,
+  the Bridge's own factories with the module types Kernel, Score and Audio
+  register; `createMidiPlugins` registers `webmusic.midi-*` module types that
+  read `channel`, `mpe` and `device` by name; Bridge `controlSize(kind,
+  config)` takes a control kind and a module's options. **Renamed** (none of
+  these was published): Bridge `mountObjectControl`, `ObjectControl` and
+  `CONTROL_OBJECTS` are `mountModuleControl`, `ModuleControlView` and
+  `CONTROL_KINDS`; `createComponentPlugins`' and `mountComponent`'s `objects`
+  option is `modules`; Audio `createSamplerPlugins` is `createBufferPlugins`.
+  **Removed** (never published): `@webmusic/kernel/objects` with
+  `createObjectPlugins`, `objectPlugin`, `parseArgs`, `OBJECT_NAMES`,
+  `OBJECT_INTERFACE`, `objectInterfaceOf` and every `webmusic.object.*`
+  plugin ID, and argument text in `config.args`, which a restore registration
+  now refuses with the reason.
+
 - Let a note connection withdraw what its producer scheduled. **Added:**
   Kernel `NoteOutputPort.subscribe(listener, onDispose?)`, whose terminal
   callback runs after held notes are cancelled, so disposing an output

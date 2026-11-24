@@ -94,7 +94,7 @@ name, its typed argument text, its place in the palette and its help are
 Studio's, and no saved project holds argument text. This is what lets a
 component built from objects run on the packages alone.
 [Package forms](design/PACKAGE-FORMS.md) owns the contract;
-[STATUS](STATUS.md) FORM-01 records how far the tree has moved to it.
+[STATUS](STATUS.md) FORM-01 records what remains.
 
 A component is authored in one of two ways under the same contract. The
 packages' Components are written in code from a Headless class and

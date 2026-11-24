@@ -5410,6 +5410,16 @@ the owner's manual acceptance is taken after it. Design documents written for
 DEC-075 to DEC-078 and DEC-095 describe the delivered tree until their
 sections are rewritten.
 
+**Settled on delivery (2026-11-24):** the owner chose a new Kernel `/message`
+entry for message modules; role names for a module's fixed ports and numbered
+names only for a side whose count follows the options; the official
+components' manifest names kept in the Bridge; and one branch in each
+repository, apart from the shared checkouts. `gate` and `switch` keep saved
+state and became classes, not functions. A module exports the options it was
+authored with and the state it keeps, not an operand an input stored. Kernel
+documents its classes in its one API page; the acceptance scenario for
+reference pages follows that.
+
 **Owner:** [Package forms](design/PACKAGE-FORMS.md) for the contract, the
 mapping of each module and the acceptance scenarios;
 [Product](PRODUCT.md#objects-components-and-apps) for the layers; the

@@ -31,8 +31,11 @@ compose that expanded Score.
 
 ## Modular projects
 
-`createWebMusicProjectPlugins()` returns exact-version trusted factories for
-Score players, Audio players, Rack, bus, effects and Session-relative LFO modules.
+`createWebMusicProjectPlugins()` returns the standard set of exact-version
+trusted factories: the Bridge's Score players, Audio players, Rack, bus,
+effects and Session-relative LFO, with the module types Kernel, Score and
+Audio register — message functions and classes, nested components, the
+sequencer, MIDI and sound modules and named buffers.
 Register them in Kernel's `ProjectPluginRegistry` and supply an application asset
 resolver to `ModuleProjectRuntime`. The runtime owns a staged graph and Session,
 borrows the audio environment, preserves missing-plugin specifications and
@@ -49,8 +52,8 @@ shows save/load, missing-plugin recovery and keyboard-accessible patch editing.
 
 ## Components as page elements
 
-`@webmusic/bridge/component` (DEC-078) runs a component made of objects outside
-Studio: `createComponentPlugins` registers everything such a project may use,
+`@webmusic/bridge/component` (DEC-078) runs a graph-authored component outside
+the editor that made it: `createComponentPlugins` registers everything such a project may use,
 including the official Components a graph can hold, placed by their
 manifests (DEC-081); `mountComponent` shows its
 presentation under a transport; `defineComponentElement` makes it a custom

@@ -14,8 +14,8 @@ toggle, a number box, a slider, a dial, a clickable message box, a menu, tabs,
 a multislider and a routing matrix, with a preset grid, an interpolation pad
 (nodes) and a mapping-mode overlay. Each mounts against a structural binding —
 a `snapshot()`, one command and an optional `subscribe` — and imports no
-domain or Kernel type, so the same control drives a Kernel object's interface
-(`@webmusic/kernel/objects`), an application store or a framework state.
+domain or Kernel type, so the same control drives a Kernel value module
+(`@webmusic/kernel/message`), an application store or a framework state.
 
 <UiPresenterLiveDemo presenter="controls" />
 
@@ -41,9 +41,10 @@ const wave = mountMenu(menuHost, {
 toggle.destroy(); tempo.destroy(); wave.destroy();
 ```
 
-To show a Kernel object, read its interface with
-`objectInterfaceOf(runtime.getModule(id))`, map `snapshot()` to the control's
-state and send each command back as a message through `interact()`.
+To show a Kernel module that offers a control, such as a `Toggle` or a
+`NumberValue`, read it with `moduleControlOf(runtime.getModule(id))` from
+`@webmusic/kernel/module`, map `snapshot()` to the control's state and send
+each command back as a message through `interact()`.
 
 ## Interaction and ownership
 
