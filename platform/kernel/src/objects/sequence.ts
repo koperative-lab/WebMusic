@@ -85,7 +85,7 @@ export function seqPlugin(environment: ObjectEnvironment = {}): ProjectPluginFac
       const notes = new NoteOutputPort({id: 'notes', onListenerError: fail});
       const events = new MessageOutputPort({id: 'out0', onListenerError: fail});
       const done = new MessageOutputPort({id: 'out1', onListenerError: fail});
-      const noteSink = createNoteSink({port: notes, clock, sourceId: record.id});
+      const noteSink = createNoteSink({port: notes, clock, sourceId: record.id, epoch: () => context.session?.scheduling.epoch ?? 0});
       const player = new SequencePlayer({
         read: () => document.snapshot.sequence,
         time: musical,

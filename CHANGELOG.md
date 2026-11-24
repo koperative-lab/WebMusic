@@ -9,6 +9,16 @@ These entries are prepared for the shared `0.4.0` release, the first after
 `0.2.0`: `0.3.0` was prepared and never published. The
 [0.4.0 notes](dev/release/0.4.0.md) summarize the upgrade.
 
+- Let a note connection withdraw what its producer scheduled. **Added:**
+  Kernel `NoteOutputPort.subscribe(listener, onDispose?)`, whose terminal
+  callback runs after held notes are cancelled, so disposing an output
+  releases its input connections; `NoteInputHandler.accept(event, producer?)`
+  and the optional `disconnect(producer)`, called once when a connection is
+  released; `createNoteSink`'s `epoch()` option, which stamps each attack with
+  the Session's scheduling generation. **Changed:** `Sound.wavetable`'s
+  `cancelScheduledNote` stops the exact voice without a release phase,
+  including a voice whose note-off was already scheduled.
+
 - Give every Score and Audio event its domain prefix and settle editing's
   open names before publication (DEC-096). **Renamed** (none of these was
   published): the Score editing views' `editpreview`, `editcommit` and

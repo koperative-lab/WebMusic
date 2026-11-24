@@ -75,7 +75,7 @@ function makenotePlugin(environment: ObjectEnvironment): ProjectPluginFactory {
         const time = value.time ?? clockOf().now();
         const seconds = timeValueSeconds(duration, musical?.tempo());
         const occurrenceId = `${record.id}-${++sequence}`;
-        const base = {occurrenceId, sourceId: record.id, pitch: {midi: Math.round(pitch)}, axis: 'audio-context-seconds', epoch: 0} as const;
+        const base = {occurrenceId, sourceId: record.id, pitch: {midi: Math.round(pitch)}, axis: 'audio-context-seconds', epoch: context.session?.scheduling.epoch ?? 0} as const;
         notes.emit({...base, velocity: Math.min(1, velocity / 127), gate: 'on', time});
         const cancel = clockOf().schedule(time + Math.max(0.001, seconds), when => {
           pending.delete(cancel);

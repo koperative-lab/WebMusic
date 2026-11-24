@@ -16,6 +16,8 @@ interface ExactSynthesisVoice {
 /** Exact per-attack ownership, retaining release tails until all sources end. */
 class ExactSynthesisVoices {
   private readonly byId = new Map<number, ExactSynthesisVoice>();
+  /** Includes release tails, which an exact cancellation must still withdraw. */
+  private readonly byHandle = new Map<number, ExactSynthesisVoice>();
   private readonly sources = new Set<ExactSynthesisVoice>();
   private nextId = 1;
   constructor(private readonly context: AudioContext) {}
@@ -23,11 +25,13 @@ class ExactSynthesisVoices {
   register(voice: ExactSynthesisVoice): number {
     const id = this.nextId++;
     this.byId.set(id, voice);
+    this.byHandle.set(id, voice);
     this.sources.add(voice);
     let remaining = voice.sources.length;
     for (const source of voice.sources) source.onended = () => {
       if (--remaining !== 0) return;
       this.byId.delete(id);
+      this.byHandle.delete(id);
       this.sources.delete(voice);
       for (const owned of voice.sources) owned.disconnect();
       voice.envelope.disconnect();
@@ -51,6 +55,23 @@ class ExactSynthesisVoices {
     const cancel = time <= voice.startTime;
     try { this.releaseVoice(voice, time, cancel); } finally {
       if (cancel) {
+        this.byHandle.delete(handle as number);
+        this.sources.delete(voice);
+        for (const source of voice.sources) source.disconnect();
+        voice.envelope.disconnect();
+      }
+    }
+  }
+
+  cancelById(handle: unknown, time: number): void {
+    const voice = typeof handle === 'number' ? this.byHandle.get(handle) : undefined;
+    if (!voice) return;
+    this.byId.delete(handle as number);
+    try { this.releaseVoice(voice, time, true); } finally {
+      // Future cancellation keeps the route alive until its source ends, and
+      // retains the handle so a later invalidation can stop it sooner.
+      if (time <= this.context.currentTime || time <= voice.startTime) {
+        this.byHandle.delete(handle as number);
         this.sources.delete(voice);
         for (const source of voice.sources) source.disconnect();
         voice.envelope.disconnect();
@@ -71,8 +92,13 @@ class ExactSynthesisVoices {
     let firstError: unknown;
     for (const voice of this.sources) {
       try { this.releaseVoice(voice, time, true); } catch (error) { firstError ??= error; }
+      for (const source of voice.sources) {
+        try { source.disconnect(); } catch (error) { firstError ??= error; }
+      }
+      try { voice.envelope.disconnect(); } catch (error) { firstError ??= error; }
     }
     this.byId.clear();
+    this.byHandle.clear();
     this.sources.clear();
     if (firstError !== undefined) throw firstError;
   }
@@ -254,7 +280,7 @@ export class WavetableBackend implements HeadlessSynth {
   }
 
   cancelScheduledNote(handle: unknown, time: number): void {
-    this.voices.releaseById(handle, time);
+    this.voices.cancelById(handle, time);
   }
 
   retimeScheduledNote(handle: unknown, time: number): void {

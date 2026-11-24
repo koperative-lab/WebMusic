@@ -130,6 +130,11 @@ describe('note ports', () => {
     const output = new NoteOutputPort();
     input.connect(output);
     output.emit(note());
+    for (const time of [NaN, Infinity]) {
+      expect(() => output.dispose(time)).toThrow(/time must be finite/);
+      expect(output.disposed).toBe(false);
+      expect(output.held).toHaveLength(1);
+    }
     output.dispose(5);
     output.dispose();
     expect(accepted.at(-1)).toMatchObject({gate: 'cancel', time: 5});
@@ -141,6 +146,119 @@ describe('note ports', () => {
     const input = new NoteInputPort({accept: () => {}}, {multiplicity: 'single'});
     input.connect(new NoteOutputPort());
     expect(() => input.connect(new NoteOutputPort())).toThrow(/single producer/);
+  });
+
+  it.each(['disconnect', 'dispose'] as const)('withdraws a producer\'s future releases on %s without affecting another producer', action => {
+    // A native instrument still owns voices after scheduling their future off.
+    const scheduled = new Map<NoteOutputPort, Set<string>>();
+    const accepted = vi.fn((event: NoteEvent, producer?: NoteOutputPort) => {
+      if (!producer || event.gate !== 'on') return;
+      const voices = scheduled.get(producer) ?? new Set<string>();
+      voices.add(event.occurrenceId);
+      scheduled.set(producer, voices);
+    });
+    const disconnected = vi.fn((producer: NoteOutputPort) => { scheduled.delete(producer); });
+    const input = new NoteInputPort({accept: accepted, disconnect: disconnected});
+    const one = new NoteOutputPort(), two = new NoteOutputPort();
+    const first = input.connect(one), second = input.connect(two);
+    for (const output of [one, two]) {
+      output.emit(note({time: 10}));
+      output.emit(note({gate: 'off', time: 11}));
+    }
+    expect(scheduled.size).toBe(2);
+    expect(accepted).toHaveBeenCalledWith(expect.objectContaining({gate: 'off', time: 11}), one);
+    if (action === 'disconnect') first.release();
+    else one.dispose();
+    expect(first.active).toBe(false);
+    expect(input.producers).toEqual([two]);
+    expect(scheduled.has(one)).toBe(false);
+    expect(scheduled.get(two)).toEqual(new Set(['n1']));
+    expect(disconnected).toHaveBeenCalledExactlyOnceWith(one);
+    first.release(); one.dispose();
+    expect(disconnected).toHaveBeenCalledOnce();
+    second.release(); input.dispose(); two.dispose();
+  });
+
+  it('finishes producer cleanup after cancel failures and reentrant input disposal', () => {
+    const accepted: string[] = [];
+    const failure = new Error('cancel failed');
+    const output = new NoteOutputPort();
+    const disconnected = vi.fn(() => { input.dispose(); throw new Error('disconnect failed'); });
+    const input = new NoteInputPort({
+      accept(event, producer) {
+        expect(producer).toBe(output);
+        accepted.push(`${event.occurrenceId}:${event.gate}`);
+        if (event.gate === 'cancel') throw failure;
+      },
+      disconnect: disconnected,
+    });
+    const lease = input.connect(output);
+    output.emit(note()); output.emit(note({occurrenceId: 'n2'}));
+    expect(() => lease.release()).toThrow(failure);
+    expect(accepted).toEqual(['n1:on', 'n2:on', 'n1:cancel', 'n2:cancel']);
+    expect(disconnected).toHaveBeenCalledExactlyOnceWith(output);
+    expect(lease.active).toBe(false);
+    expect(input.producers).toEqual([]);
+    expect(() => lease.release()).not.toThrow();
+    output.dispose();
+  });
+
+  it('marks a disposing output terminal before callbacks and releases every connection despite failures', () => {
+    const errors: unknown[] = [];
+    const output = new NoteOutputPort({onListenerError: error => errors.push(error)});
+    const failure = new Error('disconnect failed');
+    const first = new NoteInputPort({
+      accept(event) {
+        if (event.gate !== 'cancel') return;
+        output.dispose();
+        expect(output.disposed).toBe(true);
+        expect(() => output.emit(note({occurrenceId: 'late'}))).toThrow(/disposed/);
+      },
+      disconnect: () => { throw failure; },
+    });
+    const disconnected = vi.fn();
+    const second = new NoteInputPort({accept: () => {}, disconnect: disconnected});
+    const firstLease = first.connect(output), secondLease = second.connect(output);
+    output.emit(note());
+    output.dispose(); output.dispose();
+    expect(firstLease.active).toBe(false);
+    expect(secondLease.active).toBe(false);
+    expect(first.producers).toEqual([]);
+    expect(second.producers).toEqual([]);
+    expect(output.held).toEqual([]);
+    expect(disconnected).toHaveBeenCalledExactlyOnceWith(output);
+    expect(errors).toEqual([failure]);
+    first.dispose(); second.dispose();
+  });
+
+  it('unsubscribes disposal callbacks together with event callbacks and keeps direct input compatible', () => {
+    const output = new NoteOutputPort();
+    const event = vi.fn(), disposed = vi.fn();
+    const unsubscribe = output.subscribe(event, disposed);
+    unsubscribe(); unsubscribe();
+    output.emit(note()); output.dispose();
+    expect(event).not.toHaveBeenCalled();
+    expect(disposed).not.toHaveBeenCalled();
+    const accept = vi.fn();
+    const input = new NoteInputPort({accept});
+    input.accept(note());
+    expect(accept).toHaveBeenCalledExactlyOnceWith(note());
+    input.dispose();
+  });
+
+  it('does not let a new connection inherit cleanup from a reentrant release', () => {
+    const output = new NoteOutputPort();
+    const disconnected = vi.fn(() => {
+      expect(input.producers).toEqual([]);
+      expect(() => input.connect(output)).toThrow(/disconnecting/);
+    });
+    const input = new NoteInputPort({accept: () => {}, disconnect: disconnected});
+    input.connect(output).release();
+    const next = input.connect(output);
+    expect(next.active).toBe(true);
+    next.release();
+    expect(disconnected).toHaveBeenCalledTimes(2);
+    input.dispose(); output.dispose();
   });
 });
 

@@ -62,12 +62,14 @@ export class NoteOutputPort {
   readonly multiplicity = 'sum' as const;
   readonly schemaVersion = 1 as const;
   readonly #listeners: PortListeners<NoteEvent>;
+  readonly #disposeListeners: PortListeners<void>;
   readonly #held = new Map<string, NoteEvent>();
   #disposed = false;
 
   constructor(options: NoteOutputPortOptions = {}) {
     this.id = options.id ?? 'notes';
     this.#listeners = new PortListeners(options.onListenerError);
+    this.#disposeListeners = new PortListeners(options.onListenerError);
     Object.freeze(this);
   }
 
@@ -90,25 +92,40 @@ export class NoteOutputPort {
     this.#listeners.emit(frozen);
   }
 
-  subscribe(listener: (event: NoteEvent) => void): () => void {
+  /** The optional terminal callback runs after held notes are cancelled. */
+  subscribe(listener: (event: NoteEvent) => void, onDispose?: () => void): () => void {
     if (this.#disposed) throw new Error('NoteOutputPort is disposed');
-    return this.#listeners.add(listener);
+    const unsubscribe = this.#listeners.add(listener);
+    let unsubscribeDispose: (() => void) | undefined;
+    try { if (onDispose) unsubscribeDispose = this.#disposeListeners.add(onDispose); }
+    catch (error) { unsubscribe(); throw error; }
+    return () => { unsubscribe(); unsubscribeDispose?.(); };
   }
 
   /** Cancel every held occurrence at `time` on its own axis, then detach all consumers. */
   dispose(time?: number): void {
     if (this.#disposed) return;
-    for (const event of [...this.#held.values()]) {
-      this.emit({...event, gate: 'cancel', time: time ?? event.time});
-    }
+    if (time !== undefined && !Number.isFinite(time)) throw new RangeError('time must be finite');
+    const held = [...this.#held.values()];
+    this.#held.clear();
+    // Terminal before callbacks: a listener cannot add another held note or
+    // recursively dispose while this output is releasing its consumers.
     this.#disposed = true;
-    this.#listeners.clear();
+    try {
+      for (const event of held) {
+        this.#listeners.emit(Object.freeze({...event, gate: 'cancel', time: time ?? event.time}));
+      }
+      this.#disposeListeners.emit();
+    } finally { this.#listeners.clear(); this.#disposeListeners.clear(); }
   }
 }
 
 /** What an instrument or note sink does with admitted events. */
 export interface NoteInputHandler {
-  accept(event: NoteEvent): void;
+  /** The producer is supplied for connected outputs, absent for direct accept(). */
+  accept(event: NoteEvent, producer?: NoteOutputPort): void;
+  /** Withdraw any producer-owned work, including a previously scheduled off. */
+  disconnect?(producer: NoteOutputPort): void;
 }
 
 export interface NoteInputPortOptions {
@@ -128,6 +145,7 @@ export class NoteInputPort {
   readonly schemaVersion = 1 as const;
   readonly #handler: NoteInputHandler;
   readonly #connections = new Map<NoteOutputPort, ConnectionLease>();
+  readonly #disconnecting = new Set<NoteOutputPort>();
   #disposed = false;
 
   constructor(handler: NoteInputHandler, options: NoteInputPortOptions = {}) {
@@ -154,6 +172,7 @@ export class NoteInputPort {
   connect(output: NoteOutputPort): ConnectionLease {
     if (this.#disposed) throw new Error('NoteInputPort is disposed');
     if (output.disposed) throw new Error('NoteOutputPort is disposed');
+    if (this.#disconnecting.has(output)) throw new Error('Note output is disconnecting from this input');
     if (this.#connections.has(output)) throw new Error(`Note output is already connected to input: ${this.id}`);
     if (this.multiplicity === 'single' && this.#connections.size > 0) {
       throw new Error(`Note input accepts a single producer: ${this.id}`);
@@ -163,17 +182,21 @@ export class NoteInputPort {
       if (!lease.active) return;
       if (event.gate === 'on') delivered.set(event.occurrenceId, event);
       else if (!delivered.delete(event.occurrenceId)) return;
-      this.#handler.accept(event);
-    });
+      this.#handler.accept(event, output);
+    }, () => lease.release());
     const lease = createConnectionLease(() => {
       if (this.#connections.get(output) === lease) this.#connections.delete(output);
       unsubscribe();
-      let failure: unknown;
-      for (const event of [...delivered.values()]) {
-        try { this.#handler.accept({...event, gate: 'cancel'}); } catch (error) { failure ??= error; }
-      }
-      delivered.clear();
-      if (failure !== undefined) throw failure;
+      this.#disconnecting.add(output);
+      try {
+        let failure: unknown;
+        for (const event of [...delivered.values()]) {
+          try { this.#handler.accept({...event, gate: 'cancel'}, output); } catch (error) { failure ??= error; }
+        }
+        delivered.clear();
+        try { this.#handler.disconnect?.(output); } catch (error) { failure ??= error; }
+        if (failure !== undefined) throw failure;
+      } finally { this.#disconnecting.delete(output); }
     });
     this.#connections.set(output, lease);
     return lease;

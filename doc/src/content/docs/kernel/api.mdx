@@ -332,10 +332,22 @@ A `NoteEvent` carries `occurrenceId`, `sourceId`, `pitch` (`midi` 0–127 and
 optional `cents`), `velocity` 0–1, `gate` (`on`, `off`, `cancel`), a named
 `axis`, `time` and scheduling `epoch`. `NoteOutputPort.emit(event)` validates it,
 tracks held occurrences and rejects `off`/`cancel` for an occurrence that is not
-held; `dispose(time?)` cancels what is still held. `new NoteInputPort({accept},
-{multiplicity?})` delivers events to its handler; each `connect(output)` lease
-remembers the occurrences it delivered and cancels exactly those on release, so
-the same pitch from another source keeps sounding.
+held. `subscribe(listener, onDispose?)` returns one cleanup for both callbacks;
+the optional terminal callback runs after held notes are cancelled.
+`dispose(time?)` marks the output terminal, cancels what is still held, and
+releases its input connections. Listener failures reach `onListenerError` and
+do not prevent other consumers from being released.
+
+`new NoteInputPort({accept, disconnect?}, {id?, multiplicity?})` delivers
+`accept(event, producer?)` with the connected `NoteOutputPort`; direct
+`input.accept(event)` has no producer. Each `connect(output)` lease cancels its
+still-held occurrences on release, then calls `disconnect(producer)` once even
+if cancellation fails. An instrument that schedules native audio must use this
+callback to withdraw that producer's remaining voices, including attacks or
+release tails whose future `off` was already delivered. The handler owns their
+completion tracking; the port retains only held occurrences. Cleanup leaves
+other producers intact, finishes before reporting its first error, and rejects
+reconnecting the same producer from inside its release callbacks.
 
 `new SourcePublisher(schemaId, {id?, schemaVersion?})` is the owner side of a
 source port. `loading()`, `ready(value)`, `fail(error)` and `clear()` each commit
@@ -1740,6 +1752,7 @@ objectInterfaceOf(runtime.getModule('tick')); // undefined: metro shows no contr
 | Notes | `makenote` | velocity (100), duration (ms or a time value, 250) | pitch, or pitch velocity duration; velocity; duration → `notes` (note output) |
 | | `poly` | config `voices` (1–64), `inlets`, `outlets` | `notes` input allocates a voice per note; owns one child context per voice |
 | | `voice` | — | inside a `poly` voice → `notes`, that voice's notes |
+| | `seq` | `loop`; the sequence in `config.sequence` | `start`/1, `stop`/0, `loop 0/1`, `note track time duration pitch [velocity]`, `event track time message…`, `length n`, `clear` → `notes`; `<track> message…`; bang at the end |
 | Sound | `sig` | initial value (0) | number → control output `output` set on the message's sample |
 | | `ramp` | initial value (0) | target, or target and ms pairs, `stop` → control output; bang at the end |
 | Interface | `button` | — | any → bang; flashes |
@@ -1752,7 +1765,6 @@ objectInterfaceOf(runtime.getModule('tick')); // undefined: metro shows no contr
 | Organize | `component` | config `inlets`, `outlets` (channel kinds) | owns a child context; one port per channel (DEC-076) |
 | | `inlet`, `outlet`, `inlet~`, `outlet~` | channel index | messages or audio crossing the enclosing component's boundary |
 | | `inlet.note`, `outlet.note`, `inlet.source`, `outlet.source` | channel index | notes, or a source as a `SourceRelay`, crossing the enclosing component's boundary (DEC-089) |
-| | `seq` | `loop`; the sequence in `config.sequence` | `start`/1, `stop`/0, `loop 0/1`, `note track time duration pitch [velocity]`, `event track time message…`, `length n`, `clear` → `notes`; `<track> message…`; bang at the end |
 | | `preset` | slots (16) | slot recalls, `store n`, `clear n`, `interp a b f`, `weights …` → slot |
 | | `nodes` | nodes (4) | `cursor x y`, `node i x y` → one weight per node |
 | Script | `js` | inlets (1), outlets (1); code in `config.state.code` | each message calls the script's function of its selector (`bang`, `msg_int`, `msg_float`, `list`, any word) or `anything`; `outlet(i, …)` sends, untimed (DEC-078) |
@@ -1958,7 +1970,7 @@ it paused repeats nothing. When the clock falls more than 0.1 s behind, the
 player rejoins the transport instead of playing the backlog at once. A loop
 shorter than a millisecond does not loop.
 
-`createNoteSink({port, clock, sourceId?, defaultDuration?, defaultVelocity?})`
+`createNoteSink({port, clock, sourceId?, epoch?, defaultDuration?, defaultVelocity?})`
 plays `note` tracks on a borrowed `NoteOutputPort`: a note at each event's
 time, released after its duration (`defaultDuration`, 0.1 s, when it has
 none) with `defaultVelocity` (0.8) when the value names none. Invalidating
@@ -1966,7 +1978,11 @@ releases every note the sink still holds and no other producer's; its
 `dispose()` does the same and stops it. `createMessageSink(send)` plays
 `message` tracks: `send(track, message, played)` receives text parsed as a
 message, or a number as a `float`, stamped with the event's time.
-`NoteSinkOptions` is the note sink's options type.
+`NoteSinkOptions` is the note sink's options type. Optional `epoch()` supplies
+the scheduling generation at each attack (default 0); its later note-off keeps
+that attack's epoch. A sink connected to Session-scheduled instruments should
+read that Session's `scheduling.epoch`. The `seq` and `makenote` objects do this
+automatically, so notes remain current after play, seek and rate changes.
 
 Timing is as exact as the clock and the consumer allow: a note on a native
 instrument is scheduled on its sample, while a message cord to a parameter

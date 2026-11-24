@@ -44,6 +44,27 @@ const factories = [
 ] as const;
 
 describe('native Sound note occurrences and ADSR', () => {
+  it('cancels exact wavetable voices immediately, including a voice with a scheduled future release', () => {
+    const {context, destination, voices} = audioFixture();
+    const sound = Sound.wavetable({releaseSeconds: 2});
+    try {
+      sound.connect(destination);
+      const first = sound.noteOn(60, 127, 0, Infinity);
+      const second = sound.noteOn(60, 127, 0, Infinity);
+      sound.noteOffById(first, 10);
+      Object.assign(context, {currentTime: 1});
+      sound.cancelScheduledNote(first, 1);
+      expect(voices[0].stop).toHaveBeenLastCalledWith(1);
+      expect(voices[1].stop).not.toHaveBeenCalled();
+      sound.cancelScheduledNote(second, 1);
+      expect(voices[1].stop).toHaveBeenLastCalledWith(1);
+      expect(voices.every(voice => voice.disconnect.mock.calls.length > 0)).toBe(true);
+      sound.noteOn(64, 127, 1, Infinity);
+      sound.dispose();
+      expect(voices[2].disconnect).toHaveBeenCalledOnce();
+    } finally { sound.dispose(); }
+  });
+
   it.each(factories)('%s holds same-pitch occurrences independently and captures envelope settings at onset', (_name, create) => {
     const {destination, voices} = audioFixture();
     const sound = create();

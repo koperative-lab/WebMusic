@@ -233,7 +233,7 @@ selection helpers are documented with `RangeSampler`.
 | `noteOff(midi, time)` | command | Forwards pitch release when available. |
 | `noteOffById(handle, time)` | command | Forwards exact-voice release when available. |
 | `supportsScheduledCancellation` | state | True only when the connected backend opts in and supplies cancellation and exact release. False before connection. |
-| `cancelScheduledNote(handle, time)` | command | Forwards cancellation of a scheduled attack when supported. |
+| `cancelScheduledNote(handle, time)` | command | Forwards exact cancellation when supported. Wavetable voices stop without a release phase, including active voices and tails with an already scheduled note-off. |
 | `retimeScheduledNote(handle, time)` | command | Forwards the new logical note-off time when supported. |
 | `disconnect()` | lifecycle | Releases the route and invokes backend-wide disconnection when provided. |
 | `dispose()` | lifecycle | Releases the route and calls backend `dispose()`, falling back to `disconnect()`. Custom cleanup errors can propagate. |

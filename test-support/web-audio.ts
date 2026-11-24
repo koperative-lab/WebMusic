@@ -42,6 +42,8 @@ export class FakeAudioNode {
   frequencyBinCount = 1024;
   readonly start = vi.fn();
   readonly stop = vi.fn();
+  readonly setPeriodicWave = vi.fn();
+  onended: (() => void) | null = null;
   constructor(readonly context: FakeAudioContext) {}
   /** The same set as `connections`, under the name some tests use. */
   get edges(): Set<unknown> { return this.connections; }
@@ -85,6 +87,7 @@ export class FakeAudioContext {
   readonly createAnalyser = vi.fn(() => this.node());
   readonly createConstantSource = vi.fn(() => this.node());
   readonly createOscillator = vi.fn(() => this.node('sine'));
+  readonly createPeriodicWave = vi.fn((real: Float32Array, imag: Float32Array) => ({real: Array.from(real), imag: Array.from(imag)}));
   readonly createBiquadFilter = vi.fn(() => this.node('lowpass'));
   readonly createDelay = vi.fn(() => this.node());
   readonly createConvolver = vi.fn(() => this.node());

@@ -287,6 +287,8 @@ export interface NoteSinkOptions {
   clock: SequenceClock;
   /** The `sourceId` of every note. Defaults to the port's ID. */
   sourceId?: string;
+  /** Scheduling generation at attack; defaults to 0 without a Session. */
+  epoch?(): number;
   /** Seconds a note without a duration sounds. Default 0.1. */
   defaultDuration?: number;
   /** Velocity of a note that names none, 0 to 1. Default 0.8. */
@@ -320,7 +322,7 @@ export function createNoteSink(options: NoteSinkOptions): SequenceSink & {dispos
       const occurrenceId = `${sourceId}-${played.track.id}-${++count}`;
       const on: NoteEvent = {
         occurrenceId, sourceId, pitch: {midi: note.pitch}, velocity: note.velocity ?? defaultVelocity,
-        gate: 'on', axis: 'audio-context-seconds', time: played.time, epoch: 0,
+        gate: 'on', axis: 'audio-context-seconds', time: played.time, epoch: options.epoch?.() ?? 0,
       };
       port.emit(on);
       const end = played.time + Math.max(0.001, played.duration ?? defaultDuration);
