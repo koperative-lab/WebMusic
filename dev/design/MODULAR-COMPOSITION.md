@@ -514,7 +514,7 @@ change rebinds. Rounds 3–6.
 | Bridge `ScoreAudioSync`, `createSyncedPlayback`, `createAudioMasteredPlayback`, `clipAsMaster`, `scoreAsFollower` | One Session with Score and Audio modules; Bridge supplies axis mappings, for example from a beat grid |
 | Separate render graphs as the only offline path (`renderScoreToBuffer`, `renderClipWithEffect`, `renderAudioSequence`) | Kernel `renderModuleGraph()` realizes a whole graph offline with its own Session (round 15); the three functions stay as single-source data renders |
 
-The [0.3.0 release notes](../release/0.3.0.md#breaking-changes-from-02-dec-068-mod-15) list every removal with its replacement. Elements keep
+The [0.4.0 release notes](../release/0.4.0.md#breaking-changes-from-020) list every removal with its replacement. Elements keep
 their tag names. `score-player`'s `.rack` (an explicit Rack) and `.controller` (a
 borrowed controller) stay, implemented on the module path (round 5 choice in
 DEC-068); the Headless `Rack`, `createRack` and `PlayerController` therefore

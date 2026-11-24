@@ -19,7 +19,7 @@ engine on the shared `clip-seconds` axis.
 
 The former `ScoreAudioSync` master/follower family (`createSyncedPlayback`,
 `createAudioMasteredPlayback`, `clipAsMaster`, `scoreAsFollower`) is removed in
-0.3.0. Native buffer participants schedule from the Session's shared anchor;
+0.4.0. Native buffer participants schedule from the Session's shared anchor;
 other engines follow its commands with explicit timing limits.
 
 `renderScoreToClip(score)` includes a short tail by default, or a longer effect

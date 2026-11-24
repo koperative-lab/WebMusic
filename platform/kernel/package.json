@@ -1,6 +1,6 @@
 {
   "name": "@webmusic/kernel",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Domain-neutral WebMusic contracts and utilities for events, elements, workers, metering and synchronized playback.",
   "type": "module",
   "sideEffects": false,

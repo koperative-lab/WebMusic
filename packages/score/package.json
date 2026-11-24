@@ -1,6 +1,6 @@
 {
   "name": "@webmusic/score",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Symbolic music for the web: immutable score model, MIDI/MusicXML/MXL/ABC I/O, playback, analysis, views, Components and React bindings.",
   "type": "module",
   "sideEffects": [
@@ -285,8 +285,8 @@
     "vexflow": "4.2.5"
   },
   "peerDependencies": {
-    "@webmusic/kernel": "^0.3.0",
-    "@webmusic/ui": "^0.3.0",
+    "@webmusic/kernel": "^0.4.0",
+    "@webmusic/ui": "^0.4.0",
     "react": ">=18",
     "spessasynth_lib": "^4.0.0",
     "tone": ">=14.0.0"

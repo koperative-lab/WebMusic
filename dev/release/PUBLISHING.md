@@ -156,7 +156,8 @@ worker/facade and declaration targets. The intended content is `dist/`,
 references must be the reviewed registry semver ranges, not local `file:`
 links. The UI package has no dependency on the domain packages or kernel;
 Score and Audio declare Kernel as a required peer and UI as an optional visual
-peer; Bridge declares Kernel, Score and Audio as required peers. The package and
+peer; Bridge declares Kernel, Score and Audio as required peers and UI as an
+optional peer for its `/component` entry. The package and
 release-manifest checks verify the corresponding policy and metadata.
 
 Publish the validated package:

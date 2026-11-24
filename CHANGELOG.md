@@ -5,6 +5,10 @@ work and does not establish npm publication, a release tag or a deployment.
 
 ## Unreleased
 
+These entries are prepared for the shared `0.4.0` release, the first after
+`0.2.0`: `0.3.0` was prepared and never published. The
+[0.4.0 notes](dev/release/0.4.0.md) summarize the upgrade.
+
 - Give every Score and Audio event its domain prefix and settle editing's
   open names before publication (DEC-096). **Renamed** (none of these was
   published): the Score editing views' `editpreview`, `editcommit` and

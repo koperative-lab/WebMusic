@@ -167,7 +167,7 @@ caller-supplied `secondsPerBeat` remains authoritative for live pulse timing.
 ### Tone.js integration
 
 Play a Tone.js instrument as a synth with `Sound.from(toneInstrument)`. The
-former `TonePlayer` adapter over Tone's own Transport is removed in 0.3.0
+former `TonePlayer` adapter over Tone's own Transport is removed in 0.4.0
 (DEC-068): transport time belongs to the Session.
 
 ## Transport surface + input drivers
