@@ -238,10 +238,10 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
       {name: 'currentTime', note: 'Read-only nominal score position in seconds.'},
     ],
     events: [
-      {name: 'editpreview', note: 'A gesture’s successful draft: {status: "preview", snapshot}; bubbling and composed.'},
-      {name: 'editcommit', note: 'A committed edit: {status: "committed", snapshot, change}; bubbling and composed.'},
-      {name: 'editerror', note: 'An editing failure, detail {error}; bubbling and composed.'},
-      {name: 'gridsettingschange', note: 'A toolbar, wheel or keyboard change to tool, snap, lane or zoom: {settings, changed}; bubbling and composed.'},
+      {name: 'webscore:editpreview', note: 'A gesture’s successful draft: {status: "preview", snapshot}; bubbling and composed.'},
+      {name: 'webscore:editcommit', note: 'A committed edit: {status: "committed", snapshot, change}; bubbling and composed.'},
+      {name: 'webscore:editerror', note: 'An editing failure, detail {error}; bubbling and composed.'},
+      {name: 'webscore:gridsettingschange', note: 'A toolbar, wheel or keyboard change to tool, snap, lane or zoom: {settings, changed}; bubbling and composed.'},
     ],
   },
 
@@ -285,10 +285,10 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
       {name: 'currentTime', note: 'Read-only nominal score position in seconds.'},
     ],
     events: [
-      {name: 'editpreview', note: 'A notehead drag’s successful draft: {status: "preview", snapshot}; bubbling and composed.'},
-      {name: 'editcommit', note: 'A committed edit: {status: "committed", snapshot, change}; bubbling and composed.'},
-      {name: 'editerror', note: 'An edit the score cannot take, detail {error}; bubbling and composed.'},
-      {name: 'sheetsettingschange', note: 'A toolbar or keyboard change to layout, zoom, input mode or note value: {settings, changed}; bubbling and composed.'},
+      {name: 'webscore:editpreview', note: 'A notehead drag’s successful draft: {status: "preview", snapshot}; bubbling and composed.'},
+      {name: 'webscore:editcommit', note: 'A committed edit: {status: "committed", snapshot, change}; bubbling and composed.'},
+      {name: 'webscore:editerror', note: 'An edit the score cannot take, detail {error}; bubbling and composed.'},
+      {name: 'webscore:sheetsettingschange', note: 'A toolbar or keyboard change to layout, zoom, input mode or note value: {settings, changed}; bubbling and composed.'},
     ],
   },
 

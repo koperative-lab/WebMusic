@@ -5270,6 +5270,71 @@ the processor's output carried a signal (2026-11-23; STATUS SEQ-01).
 Audible output on a device, opening the file from `file://` and Studio's own
 export sheet are not covered by these.
 
+## DEC-096 — Score and Audio events carry their domain prefix; editing's open names are settled before 0.4.0
+
+**Date / status:** 2026-11-23; made while preparing the shared `0.4.0`
+release, when the repository owner asked for the choices STATUS EDIT-01 held
+open "before the release commit" to be settled. The owner reviews it with the
+release candidate. It refines DEC-053 and DEC-055.
+
+**Problem:** editing was written after `0.2.0` and has never been published,
+so its names can still change freely; after publication each becomes a
+contract. Five events on the editing Elements had no domain prefix
+(`editpreview`, `editcommit`, `editerror` on the two Score editing views,
+`gridsettingschange`, `sheetsettingschange` and Audio's
+`clipsettingschange`), while Audio's own edit events and every other Score
+and Audio event had one. Both domains' document application errors declared a
+`document-disposed` code that nothing raised. The 2026-10-21 review left
+these, and three behavior questions, for a decision before release.
+
+**Decision:**
+
+1. **One rule for event names.** Every DOM event a Score or Audio source file
+   dispatches is named `webscore:…` or `webaudio:…`; Kernel's shared events
+   stay `webmusic:…`. The Score editing views dispatch
+   `webscore:editpreview`, `webscore:editcommit` and `webscore:editerror`;
+   the view settings events are `webscore:gridsettingschange`,
+   `webscore:sheetsettingschange` and `webaudio:clipsettingschange`. Details
+   are unchanged. `scripts/check-architecture.mjs` rejects an unprefixed name.
+2. **An undeclared failure is not declared.** `document-disposed` leaves
+   `ScoreDocumentApplicationError` and `AudioDocumentApplicationError`. A
+   disposed editor is not an error: the binding returns to `empty` and the
+   player reports `not-ready`, as before.
+3. **Document state events stay.** `webscore:documentstatechange` and
+   `webaudio:documentstatechange` each carry their player's
+   `.documentBinding`; the two binding types differ because the documents
+   do, and the event names and details are kept.
+4. **A commit consumes its draft.** `commitDraft` keeps clearing the draft
+   before it submits, in both domains; a rejected commit returns its failure
+   and leaves no draft, so a surface never holds a draft whose base the
+   failure has already invalidated.
+5. **What publication does not fix stays open.** One slur-pairing rule shared
+   by Score editing and the staff renderer, keyboard-accessible read-only
+   piano-roll selection, an ID probe on `AudioAssetStore` and the choice
+   between neutral UI presenters and the domain-owned editing renderers can
+   each change after `0.4.0` without renaming or removing a published
+   member. They remain in STATUS EDIT-01 and do not block the release.
+
+**Alternatives considered:** leaving the Score edit events unprefixed, which
+gives a page that hosts both editors two spellings of one idea; prefixing only
+the three edit events, which keeps a second rule for settings events; raising
+`document-disposed`, which would turn an ordinary lifetime step into an error
+every borrower must handle; keeping the draft on a rejected commit, which
+needs a joint Score/Audio recovery contract that no surface asks for.
+
+**Consequences:** listeners written against the unpublished names change the
+event type only. No published `0.2.0` member is renamed by this decision.
+The Element pages, the parameter catalogs and
+[Editing contracts](design/EDIT-COMPONENTS.md) use the new names.
+
+**Owner:** [Editing contracts](design/EDIT-COMPONENTS.md); the owning Element
+pages for each event's detail.
+
+**Verification:** the Score grid and editing tests and the Audio clip view
+test listen for the new names; the architecture check fails on an unprefixed
+event in Score or Audio source; both packages typecheck without the removed
+code.
+
 ## Recording the next decision
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.

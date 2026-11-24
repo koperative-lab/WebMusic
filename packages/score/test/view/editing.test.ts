@@ -762,7 +762,7 @@ describe('score-grid-view editor composition', () => {
     const editor = createScoreEditor(fixture()); const view = gridView();
     view.editor = editor; view.editable = true; document.body.append(view);
     expect(view.getAttribute('data-editor-state')).toBe('ready'); expect(editingSurface(view)).toBeTruthy();
-    const session = view.interactionSession!; const commit = vi.fn(); view.addEventListener('editcommit', commit);
+    const session = view.interactionSession!; const commit = vi.fn(); view.addEventListener('webscore:editcommit', commit);
     session.setSelection([a]); view.querySelector('[part="surface"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
     expect(commit).toHaveBeenCalledOnce();
     expect(() => { view.score = fixture(); }).toThrow(/source-conflict/);
@@ -872,7 +872,7 @@ describe('read-only score-view with an editor', () => {
     expect(ScoreViewElement.observedAttributes).not.toContain('editable');
     const editor = createScoreEditor(fixture()); const view = document.createElement('editing-score-view') as ScoreViewElement;
     const edits = vi.fn();
-    for (const type of ['editpreview', 'editcommit', 'editerror']) view.addEventListener(type, edits);
+    for (const type of ['webscore:editpreview', 'webscore:editcommit', 'webscore:editerror']) view.addEventListener(type, edits);
     view.setAttribute('editable', ''); view.editor = editor; document.body.append(view);
     expect(view.getAttribute('data-editor-state')).toBe('ready');
     expect(view.hasAttribute('data-editable-state')).toBe(false);

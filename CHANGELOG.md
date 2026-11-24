@@ -5,6 +5,18 @@ work and does not establish npm publication, a release tag or a deployment.
 
 ## Unreleased
 
+- Give every Score and Audio event its domain prefix and settle editing's
+  open names before publication (DEC-096). **Renamed** (none of these was
+  published): the Score editing views' `editpreview`, `editcommit` and
+  `editerror` are `webscore:editpreview`, `webscore:editcommit` and
+  `webscore:editerror`; `gridsettingschange` and `sheetsettingschange` are
+  `webscore:gridsettingschange` and `webscore:sheetsettingschange`;
+  `clipsettingschange` is `webaudio:clipsettingschange`. **Removed:** the
+  `document-disposed` code of `ScoreDocumentApplicationError` and
+  `AudioDocumentApplicationError`, which nothing raised. An exported
+  component page now loads the `@webmusic/bridge` version that wrote it,
+  where it named a fixed one.
+
 - Keep editors out of the packages, add sequences, and let a component leave
   complete in one file (DEC-095). **Removed:** `@webmusic/ui/patch-editor`
   and `mountPatchEditor`; Kernel `createProjectEditorBinding` stays as plain

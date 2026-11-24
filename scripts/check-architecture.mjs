@@ -85,6 +85,7 @@ for (const [name, pkg] of packages) {
   checkUiDomainVocabulary(name, pkg);
   checkKernelPrimitiveOwnership(name, pkg);
   checkRetiredCompositionSurfaces(name, pkg);
+  checkDomainEventNames(name, pkg);
   checkWuiInternalNamespace(name, pkg);
   checkLayerBoundary(name, pkg);
   checkInternalSourceReachability(name, pkg);
@@ -843,6 +844,25 @@ function checkRetiredCompositionSurfaces(name, pkg) {
     }
     for (const match of text.matchAll(exported)) {
       errors.push(`${relativeToRoot(file)} exports the retired ${match[1]}; DEC-068 removed it with the single composition model (MC-27).`);
+    }
+  }
+}
+
+/**
+ * DEC-096: every DOM event a Score or Audio source file dispatches carries its
+ * domain prefix (`webscore:`, `webaudio:`) or Kernel's `webmusic:`, so a
+ * listener on a shared ancestor can tell whose event it received.
+ */
+function checkDomainEventNames(name, pkg) {
+  const prefix = {'@webmusic/score': 'webscore:', '@webmusic/audio': 'webaudio:'}[name];
+  if (!prefix) return;
+  const constructed = /\bnew\s+(?:Custom)?Event\s*(?:<[^>()]*>)?\(\s*(['"`])([^'"`]*)\1/g;
+  for (const file of pkg.files) {
+    const text = readFileSync(file, 'utf8');
+    for (const match of text.matchAll(constructed)) {
+      const type = match[2];
+      if (type.startsWith(prefix) || type.startsWith('webmusic:')) continue;
+      errors.push(`${relativeToRoot(file)} dispatches \`${type}\` without the \`${prefix}\` prefix (DEC-096).`);
     }
   }
 }

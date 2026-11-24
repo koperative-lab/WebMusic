@@ -37,7 +37,7 @@ export type ScoreDocumentApplicationResult =
   | {readonly status: 'failed'; readonly target?: ScoreDocumentRevision; readonly attempt: number; readonly error: unknown};
 
 export class ScoreDocumentApplicationError extends Error {
-  constructor(readonly code: 'unknown-revision' | 'not-ready' | 'disposed' | 'invalid-source' | 'invalid-snapshot' | 'document-disposed' | 'source-conflict', message: string) {
+  constructor(readonly code: 'unknown-revision' | 'not-ready' | 'disposed' | 'invalid-source' | 'invalid-snapshot' | 'source-conflict', message: string) {
     super(message);
     this.name = 'ScoreDocumentApplicationError';
   }

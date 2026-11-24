@@ -144,9 +144,8 @@ with optional `target`, `attempt` and `error`. These outcomes belong to the
 | `invalid-snapshot` | A published snapshot is malformed, changes content without a new revision, or its sequence length disagrees with its segments. |
 | `source-conflict` | A document source is combined with an independent clip, transport, `src` or player. |
 
-The union also declares `document-disposed`; the current implementation does not
-raise it. A disposed editor returns the binding to `empty` without an error, and
-the Element reports `not-ready`.
+A disposed editor is not an error: it returns the binding to `empty`, and the
+Element reports `not-ready`.
 
 ## Export — render to WAV (and offline effects)
 

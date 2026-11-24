@@ -158,7 +158,7 @@ A DAW-style piano-roll grid that follows a player and, with a borrowed editor, e
 - Reviewed UI composition: `@webmusic/ui/status`.
 - Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `editable`, `tools`, `tool`, `snap`, `velocity-lane`, `pixels-per-quarter`, `note-height`, `min-pitch`, `max-pitch`, `note-color`, `active-note-color`
 - Properties and methods: `score`, `editor`, `interactionSession`, `editable`, `tools`, `tool / snap / velocityLane`, `pixelsPerQuarter / noteHeight`, `currentTime`
-- Events: `editpreview`, `editcommit`, `editerror`, `gridsettingschange`
+- Events: `webscore:editpreview`, `webscore:editcommit`, `webscore:editerror`, `webscore:gridsettingschange`
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-grid-view.mdx>) · [Element source](<../packages/score/src/view/element/score-grid-view.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)
 
 #### `<score-pitch-view>`
@@ -180,7 +180,7 @@ Engraved sheet music in pages or a continuous column, editable like a notation p
 - Reviewed UI composition: `@webmusic/ui/status`.
 - Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `editable`, `tools`, `layout`, `zoom`, `follow-cursor`, `note-color`, `active-note-color`
 - Properties and methods: `score`, `editor`, `interactionSession`, `editable`, `tools`, `layout / zoom / followCursor`, `currentTime`
-- Events: `editpreview`, `editcommit`, `editerror`, `sheetsettingschange`
+- Events: `webscore:editpreview`, `webscore:editcommit`, `webscore:editerror`, `webscore:sheetsettingschange`
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-sheet-view.mdx>) · [Element source](<../packages/score/src/view/element/score-sheet-view.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)
 
 ### Audio / Play
@@ -318,7 +318,7 @@ A waveform clip editor modeled on audio editors such as Adobe Audition: range ed
 - Reviewed UI composition: `@webmusic/ui/status`.
 - Attribute controls: `src`, `format`, `input`, `width`, `height`, `editable`, `tools`, `tool`, `snap`, `show-envelopes`, `pixels-per-second`, `amplitude`, `fade-curve`, `follow`, `grid`, `quantize`, `grid-edit`
 - Properties and methods: `editor`, `clip`, `interactionSession`, `editable / tools / tool / snap / showEnvelopes / pixelsPerSecond / amplitude / fadeCurve / follow / grid / quantize / gridEdit`, `visibleRange()`
-- Events: `webaudio:editpreview`, `webaudio:editcommit`, `webaudio:editerror`, `clipsettingschange`
+- Events: `webaudio:editpreview`, `webaudio:editcommit`, `webaudio:editerror`, `webaudio:clipsettingschange`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/view/audio-clip-view.mdx>) · [Element source](<../packages/audio/src/view/element/audio-clip-view.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-view.ts>)
 
 #### `<audio-live-view>`

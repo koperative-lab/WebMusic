@@ -284,7 +284,7 @@ describe('<audio-clip-view>', () => {
     document.body.append(view);
     expect(view.getAttribute('data-editable-state')).toBe('ready');
     const changes = vi.fn();
-    view.addEventListener('clipsettingschange', changes);
+    view.addEventListener('webaudio:clipsettingschange', changes);
     view.querySelector<HTMLButtonElement>('[data-clip-action="split"]')!.click();
     expect(view.getAttribute('tool')).toBe('split');
     expect(changes.mock.calls[0][0].detail.changed).toBe('tool');

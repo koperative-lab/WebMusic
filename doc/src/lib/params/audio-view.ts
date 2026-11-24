@@ -338,7 +338,7 @@ export const AUDIO_VIEW_PARAMS: ElementParamCatalog = {
       {name: 'webaudio:editpreview', note: 'A handle, gain line, envelope point, marker or HUD drag produced a draft: AudioDraftResult with status preview.'},
       {name: 'webaudio:editcommit', note: 'AudioEditResult with status committed: one edit, undo, redo or processing result.'},
       {name: 'webaudio:editerror', note: '{error} from an edit the document cannot take; nothing changes.'},
-      {name: 'clipsettingschange', note: '{settings, changed} after a toolbar, keyboard or wheel change to tool, snap, envelopes, zoom, amplitude, fade curve, grid, quantize or Grid Edit.'},
+      {name: 'webaudio:clipsettingschange', note: '{settings, changed} after a toolbar, keyboard or wheel change to tool, snap, envelopes, zoom, amplitude, fade curve, grid, quantize or Grid Edit.'},
     ],
   },
 

@@ -11,7 +11,7 @@ import {parseColorAttr} from './score-view';
 
 export type {ScoreGridFeature, ScoreGridSettings, ScoreGridSnap, ScoreGridTool} from '../render/score-grid';
 
-/** `detail` of the `gridsettingschange` event. */
+/** `detail` of the `webscore:gridsettingschange` event. */
 export interface ScoreGridSettingsChangeDetail {
   readonly settings: ScoreGridSettings;
   readonly changed: keyof ScoreGridSettings;
@@ -38,7 +38,7 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'tool', 'snap', 'velocity-lane', 'p
  * (default: all), and every edit is an atomic, undoable editor command.
  * Toolbar, wheel and keyboard changes to `tool`, `snap`, `velocity-lane`,
  * `pixels-per-quarter` and `note-height` are reflected to those attributes
- * and announced with `gridsettingschange`.
+ * and announced with `webscore:gridsettingschange`.
  */
 export class ScoreGridViewElement extends ScoreViewElementBase {
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the grid's. */
@@ -213,9 +213,9 @@ export class ScoreGridViewElement extends ScoreViewElementBase {
     const options: ScoreGridOptions = {...this.attributeSettings(), features: this.tools,
       noteColor: 'var(--wm-score-view-note, var(--wm-foreground, light-dark(#333, #ddd)))',
       activeNoteColor: 'var(--wm-score-view-active-note, var(--wm-accent, rgb(240, 84, 119)))',
-      onPreview: (result) => this.dispatchEvent(new CustomEvent('editpreview', {detail: result, bubbles: true, composed: true})),
-      onCommit: (result) => this.dispatchEvent(new CustomEvent('editcommit', {detail: result, bubbles: true, composed: true})),
-      onError: (error) => this.dispatchEvent(new CustomEvent('editerror', {detail: {error}, bubbles: true, composed: true})),
+      onPreview: (result) => this.dispatchEvent(new CustomEvent('webscore:editpreview', {detail: result, bubbles: true, composed: true})),
+      onCommit: (result) => this.dispatchEvent(new CustomEvent('webscore:editcommit', {detail: result, bubbles: true, composed: true})),
+      onError: (error) => this.dispatchEvent(new CustomEvent('webscore:editerror', {detail: {error}, bubbles: true, composed: true})),
       onSettingsChange: (settings, changed) => this.reflectSettings(settings, changed),
     };
     for (const [attribute, key] of [['min-pitch', 'minPitch'], ['max-pitch', 'maxPitch']] as const) {
@@ -238,7 +238,7 @@ export class ScoreGridViewElement extends ScoreViewElementBase {
       else if (changed === 'pixelsPerQuarter') this.setAttribute('pixels-per-quarter', String(settings.pixelsPerQuarter));
       else this.setAttribute('note-height', String(settings.noteHeight));
     } finally { this.reflecting = false; }
-    this.dispatchEvent(new CustomEvent<ScoreGridSettingsChangeDetail>('gridsettingschange', {detail: {settings, changed}, bubbles: true, composed: true}));
+    this.dispatchEvent(new CustomEvent<ScoreGridSettingsChangeDetail>('webscore:gridsettingschange', {detail: {settings, changed}, bubbles: true, composed: true}));
   }
 }
 

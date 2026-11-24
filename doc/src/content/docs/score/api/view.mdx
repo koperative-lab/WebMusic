@@ -981,8 +981,8 @@ Output:
 | `defineScoreGridViewElement(tag?)` | Component | Register `<score-grid-view>`, the piano-roll grid with an editing toolbar. |
 | `defineAllViewElements()` | Component | Register the four default View tags. |
 | `ScoreViewElement`, `ScoreGridViewElement`, `PitchViewElement`, `SheetViewElement` | Component | Classes from `@webmusic/score/view/element`; owning [Element references](/score/element/#view) describe properties, attributes and lifecycle. |
-| `ScoreGridFeature`, `ScoreGridTool`, `ScoreGridSnap`, `ScoreGridSettings`, `ScoreGridSettingsChangeDetail` | Element types | [Grid features, settings and the `gridsettingschange` detail](/score/element/view/score-grid-view/). |
-| `SHEET_VIEW_FEATURES`, `ScoreSheetFeature`, `ScoreSheetLayout`, `ScoreSheetDuration`, `ScoreSheetSettings`, `ScoreSheetSettingsChangeDetail` | Element exports | [Sheet features, settings and the `sheetsettingschange` detail](/score/element/view/score-sheet-view/). |
+| `ScoreGridFeature`, `ScoreGridTool`, `ScoreGridSnap`, `ScoreGridSettings`, `ScoreGridSettingsChangeDetail` | Element types | [Grid features, settings and the `webscore:gridsettingschange` detail](/score/element/view/score-grid-view/). |
+| `SHEET_VIEW_FEATURES`, `ScoreSheetFeature`, `ScoreSheetLayout`, `ScoreSheetDuration`, `ScoreSheetSettings`, `ScoreSheetSettingsChangeDetail` | Element exports | [Sheet features, settings and the `webscore:sheetsettingschange` detail](/score/element/view/score-sheet-view/). |
 | `ScoreViewDirection` | Type | `up`, `down`, `left` or `right`; exported by the View API and Element entries. Piano-roll uses increasing-time direction; waterfall uses note-travel direction. |
 | `PitchViewDirection` | Type | Keyboard key-front direction, exported by the Element entry; the same four string values. |
 | `ScoreViewElementType` | Type | Alias of `ScoreViewType`: `piano-roll`, `staff` or `waterfall`. |

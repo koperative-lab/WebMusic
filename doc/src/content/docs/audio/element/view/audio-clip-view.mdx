@@ -268,7 +268,7 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 | `webaudio:editpreview` | `AudioDraftResult` with `status: "preview"` | A fade, gain, envelope, marker or HUD drag produced a draft. |
 | `webaudio:editcommit` | `AudioEditResult` with `status: "committed"`; its change `label` names the edit | An edit, process, undo or redo committed. |
 | `webaudio:editerror` | `{error}` | An edit, processing run or frame field failed; nothing changed. |
-| `clipsettingschange` | `{settings, changed}`: the complete `AudioClipSettings` and the changed key | The toolbar, a key or the wheel changed `tool`, `snap`, `envelopes`, `pixelsPerSecond`, `amplitude`, `fadeCurve`, `grid`, `quantize` or `gridEdit`. |
+| `webaudio:clipsettingschange` | `{settings, changed}`: the complete `AudioClipSettings` and the changed key | The toolbar, a key or the wheel changed `tool`, `snap`, `envelopes`, `pixelsPerSecond`, `amplitude`, `fadeCurve`, `grid`, `quantize` or `gridEdit`. |
 
 ```ts
 import {defineAudioClipViewElement, type AudioClipViewElement} from '@webmusic/audio/view/element';
@@ -282,7 +282,7 @@ view.addEventListener('webaudio:editcommit', (event) => {
 ```
 
 `AudioClipViewElement`, `defineAudioClipViewElement(tag?)`,
-`AUDIO_CLIP_VIEW_FEATURES` and the `clipsettingschange` detail type
+`AUDIO_CLIP_VIEW_FEATURES` and the `webaudio:clipsettingschange` detail type
 `AudioClipSettingsChangeDetail` are exported from `@webmusic/audio/view/element`.
 Registration is idempotent and SSR-safe. The element mounts
 [`mountAudioClip`](/audio/api/view/#clip-renderer--webmusicaudioviewrender)

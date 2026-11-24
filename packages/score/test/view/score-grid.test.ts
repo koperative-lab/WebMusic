@@ -45,7 +45,7 @@ function grid(setup: (view: ScoreGridViewElement) => void = () => {}) {
   const editor = editorFor();
   const view = document.createElement('grid-test-view') as ScoreGridViewElement;
   view.editor = editor; view.editable = true; setup(view); document.body.append(view);
-  const commits = vi.fn(); view.addEventListener('editcommit', commits);
+  const commits = vi.fn(); view.addEventListener('webscore:editcommit', commits);
   const surface = () => view.querySelector('[part="surface"]')!;
   const part = (name: string) => view.querySelector<HTMLElement>(`[part="${name}"]`)!;
   const groupOf = (control: Element) => control.closest<HTMLElement>('[role="group"]:not([part="toolbar"])')!;
@@ -299,7 +299,7 @@ describe('score grid settings', () => {
   it('reflects snap in the toolbar and sets it from the in-card snap options', () => {
     const {view, part} = grid((value) => { value.snap = '1/8t'; });
     const events: ScoreGridSettingsChangeDetail[] = [];
-    view.addEventListener('gridsettingschange', (event) => events.push((event as CustomEvent<ScoreGridSettingsChangeDetail>).detail));
+    view.addEventListener('webscore:gridsettingschange', (event) => events.push((event as CustomEvent<ScoreGridSettingsChangeDetail>).detail));
     const trigger = part('snap') as HTMLButtonElement;
     const value = () => trigger.querySelector('[data-grid-value]')!.textContent;
     const pressed = () => [...view.querySelectorAll<HTMLButtonElement>('[part="snap-option"][aria-pressed="true"]')].map((option) => option.dataset.value);
@@ -329,7 +329,7 @@ describe('score grid settings', () => {
   it('zooms with the toolbar and modified wheel within bounds, reflecting attributes', async () => {
     const {view, surface} = grid();
     const changed: string[] = [];
-    view.addEventListener('gridsettingschange', (event) => changed.push((event as CustomEvent<ScoreGridSettingsChangeDetail>).detail.changed));
+    view.addEventListener('webscore:gridsettingschange', (event) => changed.push((event as CustomEvent<ScoreGridSettingsChangeDetail>).detail.changed));
     const button = (label: string) => view.querySelector<HTMLButtonElement>(`[part="zoom-button"][aria-label="${label}"]`)!;
     button('Zoom in horizontally').click();
     expect(view.getAttribute('pixels-per-quarter')).toBe('80'); expect(view.pixelsPerQuarter).toBe(80);

@@ -134,7 +134,7 @@ clears the selection.
 
 Rewriting a rhythm needs a measure at the cursor and stays inside it. Tuplet
 rhythms, grace notes and notes crossing a barline cannot be rewritten yet; such
-an edit is refused with a short message in the toolbar and an `editerror`
+an edit is refused with a short message in the toolbar and an `webscore:editerror`
 event, and the score is unchanged. Pitch changes, accidentals and deletion
 work on tuplet notes too. Chords, additional voices and tuplet entry are not
 offered.
@@ -175,10 +175,10 @@ while its applied document matches the editor's committed revision, as for
 
 | Event | `detail` | When |
 | --- | --- | --- |
-| `editpreview` | `ScoreDraftResult` with `status: 'preview'` | A notehead drag produced a valid draft. |
-| `editcommit` | `ScoreEditResult` with `status: 'committed'` | An edit committed. |
-| `editerror` | `{error}` | An edit the score cannot take, such as a tuplet rhythm. |
-| `sheetsettingschange` | `{settings, changed}`: the `ScoreSheetSettings` (`layout`, `zoom`, `inputMode`, `duration`, `dotted`) and the changed key | The toolbar or keyboard changed a setting; `layout` and `zoom` are also reflected to their attributes. |
+| `webscore:editpreview` | `ScoreDraftResult` with `status: 'preview'` | A notehead drag produced a valid draft. |
+| `webscore:editcommit` | `ScoreEditResult` with `status: 'committed'` | An edit committed. |
+| `webscore:editerror` | `{error}` | An edit the score cannot take, such as a tuplet rhythm. |
+| `webscore:sheetsettingschange` | `{settings, changed}`: the `ScoreSheetSettings` (`layout`, `zoom`, `inputMode`, `duration`, `dotted`) and the changed key | The toolbar or keyboard changed a setting; `layout` and `zoom` are also reflected to their attributes. |
 
 ```ts
 import {defineSheetViewElement, type ScoreSheetSettingsChangeDetail, type SheetViewElement} from '@webmusic/score/view/element';
@@ -186,7 +186,7 @@ import {defineSheetViewElement, type ScoreSheetSettingsChangeDetail, type SheetV
 defineSheetViewElement();
 const sheet = document.querySelector<SheetViewElement>('score-sheet-view')!;
 sheet.tools = ['pitch', 'delete', 'history'];
-sheet.addEventListener('sheetsettingschange', (event) => {
+sheet.addEventListener('webscore:sheetsettingschange', (event) => {
   const {settings, changed} = (event as CustomEvent<ScoreSheetSettingsChangeDetail>).detail;
   console.log(changed, settings[changed]);
 });

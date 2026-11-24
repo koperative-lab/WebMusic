@@ -416,8 +416,11 @@ editor.
 
 ## Interaction and presentation
 
-Pointer interaction emits `editpreview` for a revision-bound draft; completion
-submits one semantic command and emits `editcommit` only for a successful commit.
+Pointer interaction emits the domain's edit preview event (`webscore:editpreview`,
+`webaudio:editpreview`) for a revision-bound draft; completion submits one
+semantic command and emits `webscore:editcommit` or `webaudio:editcommit` only
+for a successful commit; a refused edit emits the domain's `editerror` event
+(DEC-096).
 Playback acknowledgement is separate. Escape, pointer cancellation, lost capture,
 blur, tool changes, detach or a changed base revision cancel the draft. External
 replacement during a drag never applies the old geometry to new content.
@@ -449,7 +452,7 @@ or `draw`), snap (`off`, `1/4`, `1/8`, `1/8t`, `1/16`, `1/16t`, `1/32`; a
 note value, default `1/16`), the velocity lane and horizontal/row zoom. These
 settings are also `tool`, `snap`, `velocity-lane`, `pixels-per-quarter` and
 `note-height` attributes; a user change is reflected and announced with
-`gridsettingschange`, and an attribute change applies without remounting.
+`webscore:gridsettingschange`, and an attribute change applies without remounting.
 
 | Gesture | Feature | Command |
 |---|---|---|
@@ -503,7 +506,7 @@ measure, so editing works inside scores with beams, slurs, chords, several
 voices and tuplets elsewhere. Pitch and delete work on tuplet notes. Rewriting
 a tuplet or grace rhythm, writing across a barline or starting inside a
 sounding note is refused with `unsupported-structure`; the sheet shows the
-reason in its toolbar and emits `editerror`. Chord entry, voice selection,
+reason in its toolbar and emits `webscore:editerror`. Chord entry, voice selection,
 tuplet entry and ties drawn across system breaks are not offered yet.
 
 ### Audio clip editing

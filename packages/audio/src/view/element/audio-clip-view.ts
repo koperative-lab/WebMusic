@@ -15,7 +15,7 @@ import {HTMLElementBase, boolAttr, cssSizeAttr, defineOnce, numAttr, upgradeProp
 
 export type {AudioClipFeature, AudioClipSettings, AudioClipSnap, AudioClipTool} from '../render/audio-clip';
 
-/** `detail` of the `clipsettingschange` event. */
+/** `detail` of the `webaudio:clipsettingschange` event. */
 export interface AudioClipSettingsChangeDetail {
   readonly settings: AudioClipSettings;
   readonly changed: keyof AudioClipSettings;
@@ -494,7 +494,7 @@ export class AudioClipViewElement extends HTMLElementBase {
       }
       else this.setAttribute('amplitude', String(settings.amplitude));
     } finally { this.reflecting = false; }
-    this.dispatchEvent(new CustomEvent<AudioClipSettingsChangeDetail>('clipsettingschange', {detail: {settings, changed}, bubbles: true, composed: true}));
+    this.dispatchEvent(new CustomEvent<AudioClipSettingsChangeDetail>('webaudio:clipsettingschange', {detail: {settings, changed}, bubbles: true, composed: true}));
   }
 
   private applyHostSize(): void {

@@ -106,10 +106,10 @@ the toolbar, instructions and note-value fields are hidden and pointer and key
 input does nothing.
 
 Every edit is an editor command. A drag previews a revision-bound draft,
-announced with `editpreview`. Releasing the pointer commits it as one undo
-history item, announced with `editcommit`. Keys, toolbar buttons and the
+announced with `webscore:editpreview`. Releasing the pointer commits it as one undo
+history item, announced with `webscore:editcommit`. Keys, toolbar buttons and the
 note-value form commit directly. Failures leave the document unchanged and
-dispatch `editerror`. The editor owns content and history, so another surface
+dispatch `webscore:editerror`. The editor owns content and history, so another surface
 borrowing the same editor shares undo/redo.
 
 Each grid owns an interaction session (selection and draft) by default. Assign
@@ -147,7 +147,7 @@ grid too. Two settings depend on a feature: `tool="draw"` falls back to
 `velocity`.
 
 When the toolbar, the wheel or the B key changes a setting, the grid writes the
-matching attribute and dispatches `gridsettingschange`. Changing an attribute
+matching attribute and dispatches `webscore:gridsettingschange`. Changing an attribute
 yourself reconfigures the mounted grid without an event. Removing a feature
 cancels an active gesture but keeps the selection.
 
@@ -229,7 +229,7 @@ and revision match the editor's committed document and its coordinates are
 authored. Use [`<score-player>`](/score/element/play/score-player/#play-an-editable-document)
 with the same `.editor`. While playback prepares a newer revision, or plays
 expanded repeats, the playhead and sounding notes are hidden and the status
-reports that playback is pending. `editcommit` reports a document commit, not
+reports that playback is pending. `webscore:editcommit` reports a document commit, not
 playback readiness.
 
 <details class="component-section">
@@ -267,10 +267,10 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 
 | Event | `detail` | When |
 | --- | --- | --- |
-| `editpreview` | `ScoreDraftResult` with `status: 'preview'` and the interaction snapshot | A drag produced a valid draft. |
-| `editcommit` | `ScoreEditResult` with `status: 'committed'`, `snapshot` and `change` (its `label` names the edit) | An edit, undo or redo committed. Not dispatched for cancellation, failure or no change. |
-| `editerror` | `{error}` | A command, preview or note-value input failed. |
-| `gridsettingschange` | `{settings, changed}`: the complete `ScoreGridSettings` and the changed key (`tool`, `snap`, `velocityLane`, `pixelsPerQuarter` or `noteHeight`) | The toolbar, the wheel or the B key changed a setting. |
+| `webscore:editpreview` | `ScoreDraftResult` with `status: 'preview'` and the interaction snapshot | A drag produced a valid draft. |
+| `webscore:editcommit` | `ScoreEditResult` with `status: 'committed'`, `snapshot` and `change` (its `label` names the edit) | An edit, undo or redo committed. Not dispatched for cancellation, failure or no change. |
+| `webscore:editerror` | `{error}` | A command, preview or note-value input failed. |
+| `webscore:gridsettingschange` | `{settings, changed}`: the complete `ScoreGridSettings` and the changed key (`tool`, `snap`, `velocityLane`, `pixelsPerQuarter` or `noteHeight`) | The toolbar, the wheel or the B key changed a setting. |
 
 ```ts
 import {defineScoreGridViewElement, type ScoreGridSettingsChangeDetail, type ScoreGridViewElement} from '@webmusic/score/view/element';
@@ -278,7 +278,7 @@ import {defineScoreGridViewElement, type ScoreGridSettingsChangeDetail, type Sco
 defineScoreGridViewElement();
 const grid = document.querySelector<ScoreGridViewElement>('score-grid-view')!;
 grid.tools = ['move', 'resize', 'history'];
-grid.addEventListener('gridsettingschange', (event) => {
+grid.addEventListener('webscore:gridsettingschange', (event) => {
   const {settings, changed} = (event as CustomEvent<ScoreGridSettingsChangeDetail>).detail;
   console.log(changed, settings[changed]);
 });

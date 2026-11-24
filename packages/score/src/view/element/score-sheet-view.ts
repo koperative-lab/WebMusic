@@ -11,7 +11,7 @@ import {parseColorAttr} from './score-view';
 
 export type {ScoreSheetDuration, ScoreSheetFeature, ScoreSheetLayout, ScoreSheetSettings} from '../render/score-sheet';
 
-/** `detail` of the `sheetsettingschange` event. */
+/** `detail` of the `webscore:sheetsettingschange` event. */
 export interface ScoreSheetSettingsChangeDetail {
   readonly settings: ScoreSheetSettings;
   readonly changed: keyof ScoreSheetSettings;
@@ -37,7 +37,7 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'layout', 'zoom', 'follow-cursor'])
  * edit is one atomic, undoable editor command. `tools` lists the offered
  * features (default: all). Toolbar and keyboard changes to `layout` and
  * `zoom` are reflected to those attributes; every settings change is
- * announced with `sheetsettingschange`.
+ * announced with `webscore:sheetsettingschange`.
  */
 export class SheetViewElement extends ScoreViewElementBase {
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the sheet's viewport. */
@@ -186,9 +186,9 @@ export class SheetViewElement extends ScoreViewElementBase {
       layout: this.layout, zoom: this.zoom, features: this.tools, followPlayback: this.followCursor,
       noteColor: note ? `rgb(${note})` : 'var(--wm-score-sheet-note, var(--wm-foreground, light-dark(#111, #eee)))',
       activeNoteColor: active ? `rgb(${active})` : 'var(--wm-score-sheet-active-note, var(--wm-score-view-active-note, var(--wm-accent, rgb(240, 84, 119))))',
-      onPreview: (result) => this.dispatchEvent(new CustomEvent('editpreview', {detail: result, bubbles: true, composed: true})),
-      onCommit: (result) => this.dispatchEvent(new CustomEvent('editcommit', {detail: result, bubbles: true, composed: true})),
-      onError: (error) => this.dispatchEvent(new CustomEvent('editerror', {detail: {error}, bubbles: true, composed: true})),
+      onPreview: (result) => this.dispatchEvent(new CustomEvent('webscore:editpreview', {detail: result, bubbles: true, composed: true})),
+      onCommit: (result) => this.dispatchEvent(new CustomEvent('webscore:editcommit', {detail: result, bubbles: true, composed: true})),
+      onError: (error) => this.dispatchEvent(new CustomEvent('webscore:editerror', {detail: {error}, bubbles: true, composed: true})),
       onSettingsChange: (settings, changed) => this.reflectSettings(settings, changed),
     };
   }
@@ -199,7 +199,7 @@ export class SheetViewElement extends ScoreViewElementBase {
       if (changed === 'layout') this.setAttribute('layout', settings.layout);
       else if (changed === 'zoom') { if (settings.zoom > 0) this.setAttribute('zoom', String(settings.zoom)); else this.removeAttribute('zoom'); }
     } finally { this.reflecting = false; }
-    this.dispatchEvent(new CustomEvent<ScoreSheetSettingsChangeDetail>('sheetsettingschange', {detail: {settings, changed}, bubbles: true, composed: true}));
+    this.dispatchEvent(new CustomEvent<ScoreSheetSettingsChangeDetail>('webscore:sheetsettingschange', {detail: {settings, changed}, bubbles: true, composed: true}));
   }
 }
 
