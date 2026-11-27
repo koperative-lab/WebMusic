@@ -328,7 +328,10 @@ and exported code carries position 0. `COMPONENT_FRAME` names the frame it
 draws, in CSS pixels — `barHeight` 32, `rule` 1, `gutter` 8, `minWidth` 320
 and `maxStageHeight` 640 — and `componentFrame(boxes)` returns the `frame`,
 `bar` and `stage` rectangles and the `contentHeight` it gives boxes at those
-rectangles, in the presentation's coordinates. Options: `extra` (more factories, such
+rectangles, in the presentation's coordinates. The transport fills the bar: the
+frame is its surface, so it draws no card of its own there. Each cell of the
+stage carries `data-kind` — `control`, `component` or `nested` — and a
+control lays out its own cells to fill its box. Options: `extra` (more factories, such
 as a prepared `processorPlugin`), `midi`, `wam`, `modules` (Kernel's
 `ModuleEnvironment`), `plugins` (replace the set), `resolveAsset` and `base` (assets,
 by default `resolveComponentAsset` relative to the page), `audio` (lend an

@@ -90,6 +90,18 @@ describe('a component\'s frame (DEC-094)', () => {
     expect(stage.style.height).toBe(`${layout.stage.height}px`);
     expect((stage.querySelector('.wmc__extent') as HTMLElement).style.height).toBe(`${layout.contentHeight}px`);
     expect(host.querySelector('style')!.textContent).toContain(`.wmc__bar { display: flex; height: ${COMPONENT_FRAME.barHeight}px;`);
+    // The frame is the transport's surface: no card of its own inside the bar, and as high as the bar,
+    // or its controls hang below the bar over the stage's first row.
+    const frameStyle = host.querySelector('style')!.textContent!;
+    const barRules = [...frameStyle.matchAll(/\.wmc__bar \{([^}]*)\}/g)].map(match => match[1]).join(' ');
+    for (const declaration of ['box-sizing: content-box', '--wm-transport-surface-padding: 0', '--wm-transport-surface-border: 0', `--wm-transport-height: ${COMPONENT_FRAME.barHeight}px`]) {
+      expect(barRules).toContain(declaration);
+    }
+    // A control lays out its own cells: the rule that makes an Element a block leaves a control's cell alone,
+    // or a button, a switch and a grid shrink to nothing inside their boxes.
+    expect(item.dataset.kind).toBe('control');
+    expect(frameStyle).toContain('.wmc__item:not([data-kind="control"]) > :not(style) { display: block; }');
+    expect(frameStyle).not.toMatch(/\.wmc__(item|placed) > :not\(style\) \{[^}]*display: block/);
   });
 });
 

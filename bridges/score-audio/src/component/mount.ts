@@ -129,21 +129,27 @@ const STYLE = `
 :host { display: block; max-width: 100%; }
 .wmc { box-sizing: border-box; display: flex; flex-direction: column; width: max-content; min-width: min(100%, ${MIN_WIDTH}px); max-width: 100%; color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-background, var(--wm-surface, light-dark(#fff, #111))); border: var(--wm-component-border, ${RULE}px solid var(--wm-border, light-dark(#111, #eee))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0)); font: 12px/1.4 var(--wm-font-family, ui-monospace, monospace); }
 .wmc__bar { display: flex; height: ${BAR}px; border-bottom: ${RULE}px solid var(--wm-border, light-dark(#111, #eee)); }
+/* The frame is the transport's surface (Visual design: an inner part draws no second card). Left as a card of its own,
+   the transport is taller than the bar and its controls hang over the stage's first row. */
+.wmc__bar { box-sizing: content-box; --wm-transport-surface-padding: 0; --wm-transport-surface-border: 0; --wm-transport-surface-radius: 0; --wm-transport-surface-background: transparent; --wm-transport-height: ${BAR}px; }
 .wmc__bar > * { flex: 1; min-width: 0; }
+.wmc__bar [part~="time"] { padding-inline-end: ${GUTTER}px; }
 .wmc__stage { position: relative; overflow: auto; scrollbar-width: none; }
 .wmc__extent { pointer-events: none; }
 .wmc__stage::-webkit-scrollbar { display: none; }
 .wmc__item { position: absolute; box-sizing: border-box; }
 /* A nested component's contents sit inside its cell, framed as Studio frames them. */
 .wmc__nested { border: 1px solid var(--wm-border, light-dark(#111, #eee)); }
-/* Each Element is a block, as in Studio's boxes, so the width it is given holds. */
-.wmc__item > :not(style) { display: block; }
+/* Each Element is a block, as in Studio's boxes, so the width it is given holds. A control lays out
+   its own cells to fill its box: made a block, its button, switch or grid shrinks to nothing. */
+.wmc__item:not([data-kind="control"]) > :not(style) { display: block; }
 /* The box carries the width, natural or resized, and the Element fills it: an Element may own its inline width. */
 .wmc__item > :not(style) { box-sizing: border-box; width: 100%; }
 .wmc__item[data-sized] { overflow: hidden; }
 /* Placed by the host in a page of its own (DEC-092): in the flow, a component as wide as its place. */
 .wmc__placed { position: relative; box-sizing: border-box; max-width: 100%; }
-.wmc__placed > :not(style) { display: block; box-sizing: border-box; width: 100%; }
+.wmc__placed > :not(style) { box-sizing: border-box; width: 100%; }
+.wmc__placed:not([data-kind="control"]) > :not(style) { display: block; }
 .wmc__placed[data-kind="component"] { width: 100% !important; }
 /* A drawing in a resized box may be shorter than it would choose to be. */
 .wmc__item[data-sized] [part~="plot"] { min-height: 32px; }
@@ -325,6 +331,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   for (const {record, x, y, width: sizedWidth, height: sizedHeight, kind} of contents) {
     const cell = document.createElement('div');
     cell.className = 'wmc__item';
+    // What the cell holds decides how it is laid out: an Element is a block, a control fills its cell.
+    cell.dataset.kind = kind;
     cell.style.left = `${x - left}px`;
     cell.style.top = `${y - top}px`;
     // Placed by the host: in the element it gives, in its flow, or not shown at all.
@@ -333,7 +341,6 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     if (place) {
       cell.className = 'wmc__placed';
       cell.style.left = cell.style.top = '';
-      cell.dataset.kind = componentManifestOf(record.plugin.id) ? 'component' : kind;
       releases.push(() => cell.remove());
     }
     const stage = place ?? container;

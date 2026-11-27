@@ -9,6 +9,14 @@ These entries are prepared for the shared `0.4.0` release, the first after
 `0.2.0`: `0.3.0` was prepared and never published. The
 [0.4.0 notes](dev/release/0.4.0.md) summarize the upgrade.
 
+- Fix the frame `mountComponent` draws. **Fixed:** the transport fills the
+  32-pixel bar instead of sitting in it as a card of its own, whose controls
+  hung over the first row of the stage; a control placed in a component —
+  button, toggle, number box, matrix, multislider — lays out its own cells
+  again instead of shrinking to nothing, as it had since Elements in a
+  component were made blocks. Each cell of a mounted component now carries
+  `data-kind` (`control`, `component` or `nested`).
+
 - Keep objects out of the packages (DEC-097): what a graph places is a
   Headless class or an API function, saved as a module type and options by
   name. None of the earlier form was published. **Added:** Kernel `/message`
