@@ -339,7 +339,8 @@ rules apply to every version an agent develops:
   without the change; their run in CI through `npm run check`; and manual
   checks in the [private acceptance runner](dev/DEVELOPMENT.md#private-manual-acceptance-runner) for anything audible,
   visible, device-dependent or assistive — English entries in
-  `WebMusic-studio/apps/test/src/checks.ts`, each with a live canvas of the packages' own
+  `WebMusic-studio/apps/test/src/checks.ts`, each with its Chinese reading in
+  `checks.zh.ts` beside it and a live canvas of the packages' own
   components. Mount the changed checks in a browser yourself before handing off.
 - **Hand off** the commit, the commands run and their results, and the manual
   checks the owner should run on that commit.

@@ -96,7 +96,8 @@ later:
    timing by ear, real devices, background tabs, touch, screen readers. Add or
    update the check in the [private manual acceptance runner](#private-manual-acceptance-runner):
    an English entry in `WebMusic-studio/apps/test/src/checks.ts` with steps and expected
-   results, and a live canvas built from the packages' own Elements and
+   results, the same entry in Chinese in `checks.zh.ts` beside it (the owner
+   reads the runner in Chinese), and a live canvas built from the packages' own Elements and
    Headless classes with Arabesque No. 1. Before handing off, mount the changed
    checks yourself in a browser against the built packages and fix what you
    find; then tell the owner which checks to run.
