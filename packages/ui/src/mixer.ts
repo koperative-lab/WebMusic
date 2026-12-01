@@ -5,7 +5,7 @@ import {installStyle} from './internal/style';
 import {addClassNames, clamp01, setParts} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
 import {controlHeight} from './internal/control';
-import {ICON_PATHS, hiddenScrollbarCss, iconButtonCss, setIconButton} from './internal/icons';
+import {ICON_PATHS, iconButtonCss, setIconButton} from './internal/icons';
 import {neutralColor} from './internal/palette';
 
 export interface MixerChannel {
@@ -106,16 +106,17 @@ ${componentSurfaceCss('mixer', {
 })}
 inline-size:100%; min-inline-size:0; max-inline-size:100%; color:var(--wui-mixer-text,var(--wm-mixer-text,${ink})); font:.8rem/1.35 var(--wm-font-family,var(--wm-font,system-ui,sans-serif)); }
 :where(.wui-mixer__board) { display:flex; gap:0; align-items:stretch; min-inline-size:0; }
-:where(.wui-mixer__channels) { box-sizing:border-box; display:flex; gap:0; align-items:stretch; flex:1 1 auto; min-inline-size:0; overflow-x:auto; }
+/* Every strip is shown (DEC-099): strips narrow to what a fader needs before anything is cut off, and nothing scrolls. */
+:where(.wui-mixer__channels) { box-sizing:border-box; display:flex; gap:0; align-items:stretch; flex:1 1 auto; min-inline-size:0; }
 :where(.wui-mixer__status .wui-status) { min-height:3rem; height:auto; }
-:where(.wui-mixer__transport) { display:flex; flex-wrap:nowrap; align-items:stretch; gap:0; min-inline-size:0; block-size:${controlHeight('mixer')}; overflow-x:auto; border-block-end:1px solid ${line}; }
-${hiddenScrollbarCss('.wui-mixer__transport')}${hiddenScrollbarCss('.wui-mixer__channels')}/* Strip padding leaves room inside the scroller for the shared fader's focus outline. */
-:where(.wui-mixer__strip) { display:flex; flex-direction:column; align-items:center; gap:.45rem; flex:0 0 auto; min-inline-size:4.5rem; padding:.6rem .5rem .5rem; }
+:where(.wui-mixer__transport) { display:flex; flex-wrap:wrap; align-items:stretch; gap:0; min-inline-size:0; min-block-size:${controlHeight('mixer')}; border-block-end:1px solid ${line}; }
+/* Strip padding leaves room for the shared fader's focus outline. */
+:where(.wui-mixer__strip) { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; gap:.45rem; flex:0 1 auto; min-inline-size:min-content; padding:.6rem .5rem .5rem; }
 :where(.wui-mixer__channels > .wui-mixer__strip + .wui-mixer__strip) { border-inline-start:1px solid ${line}; }
 :where(.wui-mixer__master) { border-inline-end:1px solid ${line}; }
 :where(.wui-mixer__master .wui-mixer__label) { color:${ink}; }
 :where(.wui-mixer__label) { max-inline-size:7rem; min-block-size:2.4em; overflow-wrap:anywhere; text-align:center; color:${muted}; font:500 .625rem/1.2 var(--wm-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace); text-transform:uppercase; letter-spacing:.08em; }
-:where(.wui-mixer__actions) { display:flex; gap:0; }
+:where(.wui-mixer__actions) { display:flex; flex-wrap:wrap; justify-content:center; gap:0; }
 ${iconButtonCss('.wui-mixer__button', 'mixer')}
 :where(.wui-mixer__button[aria-pressed="true"]) { background:var(--wui-mixer-active-background,${ink}); color:var(--wm-mixer-active-text,var(--wm-accent-foreground,light-dark(#fff, #111))); }
 :where(.wui-mixer__channels:focus-visible) { outline:var(--wm-focus-ring,2px solid ${ink}); outline-offset:-2px; }

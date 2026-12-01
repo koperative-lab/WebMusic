@@ -1,7 +1,7 @@
 import {createFader} from '../fader';
 import {mountSurfaceSlider} from '../stage';
 import {controlHeight} from './control';
-import {hiddenScrollbarCss, iconButtonCss, visuallyHiddenCss} from './icons';
+import {iconButtonCss, visuallyHiddenCss} from './icons';
 import {neutralColor} from './palette';
 
 const SIZE = controlHeight('analysis-control');
@@ -18,22 +18,26 @@ export const analysisMono = MONO;
 
 /**
  * Shared controls for signal inspectors (Visual design → Controls, Toolbars):
- * one non-wrapping row of control height that scrolls sideways without a
- * visible scrollbar, square icon buttons edge to edge inside a group, groups
- * and faders separated by full-height hairlines, and quiet status text that
- * stays in the live region but is visually hidden. Rules use `:where()`.
+ * rows of control height that show every control (DEC-099) — where one row
+ * is too narrow the controls wrap onto the next, and nothing scrolls —
+ * square icon buttons edge to edge inside a group, groups and faders
+ * separated by hairlines, and quiet status text that stays in the live
+ * region but is visually hidden. Each cell of a row draws the hairline
+ * before and above it and overlaps its neighbour by that pixel, so the lines
+ * hold however the row wraps; the row clips those of its first column and
+ * first row. Rules use `:where()`.
  */
 export const analysisControlStyle = `
 :where(.wui-analysis-row) {
-  display: flex; flex-wrap: nowrap; align-items: stretch; min-width: 0; max-width: 100%;
-  overflow-x: auto; overflow-y: hidden; border-block: 1px solid ${LINE};
+  display: flex; flex-wrap: wrap; align-items: stretch; min-width: 0; max-width: 100%;
+  overflow: clip; border-block: 1px solid ${LINE};
 }
-${hiddenScrollbarCss('.wui-analysis-row')}:where(.wui-analysis-row > * + *) { border-left: 1px solid ${LINE}; }
+:where(.wui-analysis-row > *) { box-sizing: content-box; margin: -1px 0 0 -1px; border: solid ${LINE}; border-width: 1px 0 0 1px; }
 :where(.wui-analysis-group) { display: flex; flex: none; align-items: stretch; }
 ${iconButtonCss('.wui-analysis-button', 'analysis-control')}
 :where(.wui-analysis-fader) {
-  display: grid; grid-template-columns: max-content minmax(4rem, 1fr) max-content; align-items: center; gap: .5rem;
-  flex: 1 0 14rem; min-width: 14rem; height: ${SIZE}; padding: 0 0 0 .5rem;
+  display: grid; grid-template-columns: max-content minmax(2rem, 1fr) max-content; align-items: center; gap: .5rem;
+  flex: 1 1 10.5rem; min-width: min-content; height: ${SIZE}; padding: 0 0 0 .5rem;
 }
 :where(.wui-analysis-fader__label) {
   white-space: nowrap; color: ${MUTED};

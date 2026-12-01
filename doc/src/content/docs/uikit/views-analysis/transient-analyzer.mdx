@@ -80,9 +80,9 @@ drawn. Loading and waiting use square indicators with accessible descriptions.
 The plot's axis captions are visually hidden; the plot's text alternative and
 the readouts carry the values. Freeze and Clear are icon buttons named in
 `aria-label` and `title`; Freeze uses its pressed state to show the hold. The
-buttons and the Sensitivity fader share one non-wrapping row, one control height
-tall, separated by hairlines; on a narrow host it scrolls sideways without a
-visible scrollbar.
+buttons and the Sensitivity fader share a row one control height tall, separated
+by hairlines; on a host too narrow for one row they wrap onto another, so
+every control stays in view and nothing scrolls (DEC-099).
 
 <details class="component-section">
 <summary>API</summary>

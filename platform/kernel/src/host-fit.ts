@@ -19,6 +19,18 @@ export interface ElementFitOptions {
    * `initial` is what it was when fitting began, which is the default.
    */
   readonly restore?: (initial: string | null) => string | null;
+  /**
+   * Show all of the Element in a box too small for it (DEC-099). When the
+   * Element cannot be laid out as small as its box — its drawing is at its
+   * least height, it declares no fit and is taller than the box, or what it
+   * holds is wider than the box — it is laid out as large as it needs, in the
+   * box's proportions, and scaled down to the box, so nothing is cut off and
+   * nothing has to be scrolled into view. The fit then owns the Element's
+   * inline `width`, `height`, `transform` and `transform-origin` as well, and
+   * gives them back when released. With it, an Element that declares no fit
+   * is fitted too. Default false: the Element is left to its box's overflow.
+   */
+  readonly contain?: boolean;
 }
 
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
@@ -64,8 +76,9 @@ function fittingOf(fit: ElementHeightFit): Fitting {
  * the height its tools and readouts leave, and follows the box when it is
  * resized. The Element must already be inside `box`, by default its parent,
  * which sets its width and has a height of its own. An Element that declares
- * no fit, and is given none, keeps its own height. Returns the release
- * function, which gives the Element its own height back.
+ * no fit, and is given none, keeps its own height. With `contain`, an
+ * Element that cannot be as small as its box is scaled down to it (DEC-099).
+ * Returns the release function, which gives the Element its own height back.
  *
  * The caller owns the release; the fit owns the Element's `height` attribute
  * or height token until then, so nothing else should write it meanwhile.
@@ -73,54 +86,123 @@ function fittingOf(fit: ElementHeightFit): Fitting {
 export function fitElementHeight(element: HTMLElement, box: HTMLElement | null = element.parentElement, options: ElementFitOptions = {}): () => void {
   const fit = options.fit ?? elementFitOf(element);
   const view = element.ownerDocument?.defaultView;
-  if (!fit || !box || !view || typeof view.ResizeObserver !== 'function') return () => {};
-  const fitting = fittingOf(fit);
-  const initial = fitting.read(element);
+  const contain = options.contain === true;
+  if ((!fit && !contain) || !box || !view || typeof view.ResizeObserver !== 'function') return () => {};
+  const fitting = fit ? fittingOf(fit) : undefined;
+  const initial = fitting ? fitting.read(element) : null;
+  // What the Element's inline style had before a scale was written over it.
+  const SCALED = ['width', 'height', 'transform', 'transform-origin'] as const;
+  const own = SCALED.map(property => element.style.getPropertyValue(property));
   let written: number | undefined;
   let watched: HTMLElement | undefined;
   let frame = 0;
   let tries = 0;
+  let scale = 1;
   let released = false;
+  /**
+   * Lay the Element out for a box `1 / next` times as wide and draw it `next` times as large: the box itself at 1.
+   * Its height stays its own meanwhile, so that what it needs can be measured; {@link fill} sets it afterwards.
+   */
+  const setScale = (next: number, width: number) => {
+    scale = next;
+    SCALED.forEach((property, index) => { if (own[index]) element.style.setProperty(property, own[index]!); else element.style.removeProperty(property); });
+    if (next >= 1) return;
+    element.style.setProperty('width', `${width / next}px`);
+    element.style.setProperty('transform-origin', '0 0');
+    element.style.setProperty('transform', `scale(${next})`);
+  };
+  /** A scaled Element is as tall as the box it is drawn into, whatever height its own style gave it. */
+  const fill = (height: number) => { if (scale < 1) element.style.setProperty('height', `${height / scale}px`); };
+  /** What surrounds the drawing, and the least height the Element can be laid out at; `undefined` until it has drawn itself. */
+  const measure = (): {content: HTMLElement | null; chrome: number; least: number} | undefined => {
+    if (!fitting) return {content: null, chrome: 0, least: Math.max(element.offsetHeight, element.scrollHeight)};
+    if (!fitting.parts) {
+      // The Element's own height is the height it is given and whatever it draws round that: a frame, a row of tools.
+      const chrome = written === undefined ? 0 : Math.max(0, Math.max(element.offsetHeight, element.scrollHeight) - written);
+      return {content: null, chrome, least: chrome + fitting.least};
+    }
+    const {content, surface} = fitting.parts(element.shadowRoot ?? element);
+    if (!content || (!surface && written === undefined)) return undefined;
+    const chrome = content.offsetHeight - (surface ? surface.offsetHeight : written!);
+    return {content, chrome, least: chrome + fitting.least};
+  };
   const apply = () => {
     frame = 0;
     if (released) return;
-    const available = box.clientHeight;
-    if (available <= 0) return;
-    let next = available;
-    if (fitting.parts) {
-      const {content, surface} = fitting.parts(element.shadowRoot ?? element);
+    const boxWidth = box.clientWidth, boxHeight = box.clientHeight;
+    if (boxHeight <= 0) return;
+    if (contain && boxWidth > 0) {
+      // Read in one turn, so nothing is painted in between. All of it shows at `at` when it is no wider than
+      // the layout that scale gives it and no taller, at its least, than the box is in that layout.
+      const shows = (at: number): boolean => {
+        setScale(at, boxWidth);
+        const needs = measure();
+        return element.scrollWidth <= element.clientWidth + 1 && !(needs && needs.least > boxHeight / at + 0.5);
+      };
+      if (!shows(1)) {
+        // Down to a scale that shows all of it: a wider layout needs less height, never more, so a few rounds reach one.
+        let high = 1;
+        for (let round = 0; round < 4; round++) {
+          const needs = measure();
+          let next = scale;
+          if (needs && needs.least > boxHeight / scale + 0.5) next = Math.min(next, boxHeight / needs.least);
+          if (element.scrollWidth > element.clientWidth + 1) next = Math.min(next, boxWidth / element.scrollWidth);
+          if (!(next > 0) || next >= scale) break;
+          high = scale;
+          setScale(next, boxWidth);
+        }
+        // Then back up towards the largest that still does: rows that unwrapped in the wider layout left room.
+        let low = scale;
+        for (let round = 0; round < 4 && high - low > 0.01; round++) {
+          const middle = (low + high) / 2;
+          if (shows(middle)) low = middle; else high = middle;
+        }
+        if (scale !== low) setScale(low, boxWidth);
+      }
+    }
+    if (!fitting) { fill(boxHeight); return; }
+    const available = boxHeight / scale;
+    let next: number;
+    if (!fitting.parts) next = available - (measure()?.chrome ?? 0);
+    else {
+      const needs = measure();
       // The Element draws itself after it is connected, some only once they have data.
-      if (!content || (!surface && written === undefined)) {
-        if (written === undefined) { written = Math.max(fitting.least, available); fitting.write(element, written); }
+      if (!needs) {
+        if (written === undefined) { written = Math.max(fitting.least, Math.round(available)); fitting.write(element, written); }
         if (tries++ < 120) schedule();
+        fill(boxHeight);
         return;
       }
       // A readout that wraps or a tool row that appears changes what is left for the drawing.
-      if (content !== watched) {
+      if (needs.content && needs.content !== watched) {
         if (watched) observer.unobserve(watched);
-        observer.observe(content);
-        watched = content;
+        observer.observe(needs.content);
+        watched = needs.content;
       }
-      const drawn = surface ? surface.offsetHeight : written!;
-      next = drawn + available - content.offsetHeight;
+      next = available - needs.chrome;
     }
     next = Math.max(fitting.least, Math.round(next));
+    fill(boxHeight);
     if (next === written) return;
     written = next;
     fitting.write(element, next);
-    // What surrounds the drawing can change with its size: measure once more.
-    if (fitting.parts && tries++ < 120) schedule();
+    // What surrounds the drawing can change with its size, and an Element may draw a new height a moment later: measure once more.
+    if (tries++ < 120) schedule();
   };
   const schedule = () => { if (!frame && !released) frame = view.requestAnimationFrame(apply); };
   const observer = new view.ResizeObserver(() => { tries = 0; schedule(); });
   observer.observe(box);
+  // An Element with no fit is measured itself: what it holds may arrive after it is connected.
+  if (!fitting) observer.observe(element);
   schedule();
   return () => {
     if (released) return;
     released = true;
     observer.disconnect();
     if (frame) view.cancelAnimationFrame(frame);
-    const own = options.restore ? options.restore(initial) : initial;
-    if (written !== undefined || fit.kind === 'token' || own !== fitting.read(element)) fitting.clear(element, own);
+    if (scale < 1) setScale(1, 0);
+    if (!fitting || !fit) return;
+    const restored = options.restore ? options.restore(initial) : initial;
+    if (written !== undefined || fit.kind === 'token' || restored !== fitting.read(element)) fitting.clear(element, restored);
   };
 }

@@ -13,10 +13,10 @@ import UiPresenterRelated from '../../../../components/UiPresenterRelated.astro'
 `MixerState`, exposes mute and solo only when their binding commands exist, and adds Play, Pause,
 and Stop only for the corresponding optional commands.
 
-The board fits its container. Transport icon buttons sit in one non-wrapping row along the
-top edge, with a hairline under it. The master remains beside a horizontally scrollable
-channel bank whose scrollbar is hidden; strips are separated by hairlines, with padding
-inside each strip for focus outlines. Channel names are uppercase mono captions that wrap
+The board fits its container and shows every strip (DEC-099). Transport icon buttons sit in a row along the
+top edge, with a hairline under it, and wrap when one row is too narrow. The master remains beside the
+channel bank; strips are separated by hairlines, with padding
+inside each strip for focus outlines, and narrow to what a fader needs, their mute and solo buttons stacking, before any is cut off. Nothing scrolls. Channel names are uppercase mono captions that wrap
 instead of being truncated; unusually long words also wrap within the label. No
 viewport breakpoint, resize subscription or playback restart is involved.
 
@@ -119,7 +119,7 @@ Mute and solo are native buttons showing `M` and `S`, named `Mute <label>` and `
 in `aria-label` and `title`, with `aria-pressed`; transport buttons are icon buttons named Play,
 Pause, and Stop in `aria-label` and `title`, with the icon hidden from assistive technology. Global and per-channel disabled state is
 reflected on the applicable controls. A nonempty channel bank is focusable and named
-`Mixer channels`, allowing native keyboard scrolling; an empty bank leaves the tab order.
+`Mixer channels`; an empty bank leaves the tab order.
 Labels retain their full value in `title`. The presenter does not create a live region or rewrite caller-owned nodes elsewhere in
 the host.
 
@@ -184,7 +184,7 @@ it never replaces either.
 | Root | `.wui-mixer` | Always; also `.mixer` | `root` |
 | Transport row | `.wui-mixer__transport` | Any transport command exists; also `.transport` | `transport` |
 | Board | `.wui-mixer__board` | Always; also `.board` | `board` |
-| Channel scroller | `.wui-mixer__channels` | Always; also `.strips` | `channels` |
+| Channel bank | `.wui-mixer__channels` | Always; also `.strips` | `channels` |
 | Strip | `.wui-mixer__strip` | Master and every channel; also `.strip` | `strip` |
 | Master modifier | `.wui-mixer__master` | Master strip; also `.master` | `master` |
 | Fader | `.wui-mixer__fader .wui-mixer__input .wui-fader` | Every strip; also `.fader` | `fader` and `input` both land here |
@@ -208,7 +208,7 @@ marks the root busy. `disabled` continues to own control availability.
 | Root | `root` | Always | `root` |
 | Transport row | `transport` | Any transport command exists | `transport` |
 | Board | `board` | Always | `board` |
-| Channel scroller | `channels` | Always | `channels` |
+| Channel bank | `channels` | Always | `channels` |
 | Master strip | `strip master` | `master !== false` | `strip`, `master` |
 | Channel strip | `strip channel` | Per channel | `strip` (`channel` is canonical-only) |
 | Fader box | `fader` | Every strip | `fader` |

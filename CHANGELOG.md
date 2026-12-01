@@ -9,6 +9,29 @@ These entries are prepared for the shared `0.4.0` release, the first after
 `0.2.0`: `0.3.0` was prepared and never published. The
 [0.4.0 notes](dev/release/0.4.0.md) summarize the upgrade.
 
+- A component shows all of itself in its box, and a seek handle is muted
+  (DEC-099). **Changed:** the keyboard presenter and `<score-note-input>`
+  show their whole range in the width they are given, with narrower keys and
+  pads on a narrow host, instead of holding each to a least width and
+  scrolling: `--wm-note-key-min-width` and `--wm-note-cell-min-width` default
+  to `0px`, and setting one brings the scrolling viewport back. Rows of
+  controls that scrolled sideways without a scrollbar now wrap onto another
+  row — the signal inspectors' control rows, the recorder, the playlist bar,
+  the desk's transport, the keyboard bar and the chord row — and a desk's
+  strips narrow, with mute and solo stacking, before any is cut off; a narrow
+  inspector is therefore taller, and the oscilloscope shows two rows of
+  controls at its natural width. The transport's seek handle and volume
+  handle fall back to `--wm-foreground-muted` instead of ink, so the handle
+  reads apart from the play button it now sits against;
+  `--wm-transport-thumb` still sets it. **Added:** `contain` in Kernel's
+  `fitElementHeight` options, which shows all of an Element in a box too
+  small for it by laying it out as large as it needs and scaling it down;
+  Bridge's `fitComponentElement` applies it, to components with no declared
+  fit as well, so a resized box no longer cuts a component off. A fit that
+  names no `content` accounts for the frame an Element draws round the
+  height it is given. `ComponentManifest.scrolls` marks the components that
+  scroll their music inside their own frame: `roll`, `sheet`, `view`, `clip`
+  and the four analysis lanes.
 - A component draws no transport of its own, and strips run edge to edge
   (DEC-098). **Breaking:** `mountComponent` shows a project's presentation
   and nothing else — no transport bar, no 8-pixel gutter and no 320-pixel

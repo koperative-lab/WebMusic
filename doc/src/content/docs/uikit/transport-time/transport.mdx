@@ -206,10 +206,9 @@ compatibility mappings are `--cp-height`, `--cp-button-bg`, `--cp-button-color`,
 | `--wm-transport-track` | `--wm-surface-muted` → `--wui-inset` | `#f3f3f3` | Track background. |
 | `--wm-surface-muted` | `--wui-inset` | `#f3f3f3` | Shared track-background fallback. |
 | `--wm-transport-fill` | `--wm-accent` → `--wui-fill` | `#999` | Native gradient and surface fill. |
-| `--wm-transport-thumb` | `--wm-foreground` → `--wui-pointer` | `#111` | Native range thumb. |
-| `--wm-foreground` | `--wui-pointer` | `#111` | Shared thumb-color fallback. |
+| `--wm-transport-thumb` | `--wm-foreground-muted` → `--wui-pointer` | `light-dark(#777, #aaa)` | Seek handle, native or surface, and the volume handle. Muted, so that at the start it reads apart from the ink play button beside it (DEC-099). |
 | `--wm-transport-foreground` | `--wm-foreground-muted` → `--wui-ink-soft` | `#444` | Root and clock text. |
-| `--wm-foreground-muted` | `--wui-ink-soft` | `#444` | Shared transport-text fallback. |
+| `--wm-foreground-muted` | `--wui-ink-soft` or `--wui-pointer` | `#444` text / `#777` handle | Shared fallback for transport text and the seek handle. |
 | `--wm-transport-radius` | `--wm-control-radius` | `0` | Button and track corners. |
 | `--wm-control-radius` | literal fallback | `0` | Shared corner fallback for track, button, and thumb. |
 | `--wm-transport-thumb-radius` | `--wm-control-radius` | `0` | Native range thumb corners. |

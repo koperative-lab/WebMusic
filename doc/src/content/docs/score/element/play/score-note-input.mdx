@@ -148,18 +148,19 @@ payload. Reconnecting mounts fresh interaction state with no held notes.
 <details class="component-section">
 <summary>Styling</summary>
 
-The host follows its available width and respects native `hidden`. Piano and grid layouts keep
-readable key sizes in an internal horizontal viewport; chord buttons sit in one row that scrolls
-sideways. These scrolling regions hide their scrollbars. Grid pads and chord buttons form a
+The host follows its available width and respects native `hidden`. Piano and grid layouts show
+every key and pad in that width, and chord buttons wrap onto further rows, so nothing scrolls
+(DEC-099); set `--wm-note-key-min-width` or `--wm-note-cell-min-width` to hold keys or pads to a
+least width and scroll a wider board inside its viewport instead. Grid pads and chord buttons form a
 hairline grid, unfilled until pressed. With `keyboard`, a one-row bar along the top holds the
 Musical typing toggle (`aria-pressed` while the surface has focus) and the octave readout; the
 typing instructions are visually hidden. In
-`keyboard` mode, Left/Right scroll that viewport without releasing held notes. Without it,
+`keyboard` mode, Left/Right scroll a viewport that was given a least key width, without releasing held notes. Without it,
 focus the viewport for native keyboard scrolling. Changing container width does not remount
 the surface.
 
 The element uses the [UIKit Note tokens and parts](/uikit/notes/note/), including
-`--wm-note-key-min-width` (default `2.25rem`), `--wm-note-cell-min-width` (default `2.5rem`),
+`--wm-note-key-min-width` and `--wm-note-cell-min-width` (default `0px`: fit the width),
 and `::part(viewport)`. Inherited `--wm-note-*` and shared theme tokens remain available;
 explicit legacy `--note-input-*` values below take precedence over their UIKit equivalents.
 

@@ -66,7 +66,7 @@ ${analysisControlStyle}
   font: 400 .78rem/1.4 var(--wm-font-family, system-ui, sans-serif);
 }
 :where(.wui-spectrum-analyzer__toolbar) { border-color: var(--wm-spectrum-border, ${analysisLine}); }
-:where(.wui-spectrum-analyzer__toolbar > * + *) { border-left-color: var(--wm-spectrum-border, ${analysisLine}); }
+:where(.wui-spectrum-analyzer__toolbar > *) { border-color: var(--wm-spectrum-border, ${analysisLine}); }
 :where(.wui-spectrum-analyzer__button[aria-pressed="true"]) {
   background: var(--wm-spectrum-selected-background, var(--wm-foreground, ${neutralColor('foreground')}));
 }

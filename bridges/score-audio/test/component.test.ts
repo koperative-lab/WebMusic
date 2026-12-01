@@ -203,6 +203,11 @@ describe('mountComponent', () => {
     expect(declared('level')).toEqual({own: undefined, element: undefined});
   });
 
+  it('declares which components scroll their music; every other shows all of itself in its box (DEC-099)', () => {
+    expect(OFFICIAL_COMPONENTS.filter(manifest => manifest.scrolls).map(manifest => manifest.name))
+      .toEqual(['roll', 'clip', 'sheet', 'view', 'chords', 'intervals', 'rhythm', 'degrees']);
+  });
+
   it('gives each control a natural size from its kind and its module\'s options', () => {
     expect(controlSize('toggle')).toEqual({width: 32, height: 32});
     expect(controlSize('button', {})).toEqual({width: 32, height: 32});
@@ -302,6 +307,15 @@ describe('mountComponent', () => {
       fitComponentElement(level, findComponentManifest('level')!)();
       run();
       expect(level.getAttribute('height')).toBeNull();
+      // In a box too small for it, it is shown whole at a smaller scale instead of being cut off (DEC-099).
+      Object.defineProperty(frame, 'clientWidth', {configurable: true, get: () => 240});
+      Object.defineProperty(frame, 'clientHeight', {configurable: true, get: () => 111});
+      sized(level, 'offsetHeight', () => 222);
+      const releaseLevel = fitComponentElement(level, findComponentManifest('level')!);
+      run();
+      expect([level.style.width, level.style.height, level.style.transform, level.getAttribute('height')]).toEqual(['480px', '222px', 'scale(0.5)', null]);
+      releaseLevel();
+      expect([level.style.width, level.style.transform]).toEqual(['', '']);
     } finally { vi.unstubAllGlobals(); }
   });
 

@@ -776,11 +776,12 @@ describe("recorder visual contract", () => {
     expect(record.querySelector("[data-readout]")).toBeNull();
   });
 
-  it("keeps controls on one row and gives recording its own token", () => {
+  it("wraps its controls instead of scrolling and gives recording its own token", () => {
     expect(recorderStyle).toContain("--wm-recording, light-dark(");
     expect(recorderStyle).not.toContain("--wm-accent,");
-    expect(recorderStyle).toContain("flex-wrap: nowrap");
-    expect(recorderStyle).toContain("scrollbar-width: none");
+    // DEC-099: a recorder narrower than its controls shows them on another row.
+    expect(recorderStyle).toMatch(/max-width: 100%; display: flex; flex-wrap: wrap;/);
+    expect(recorderStyle).not.toMatch(/overflow(-x|-y)?:\s*(auto|scroll)/);
     expect(recorderStyle).toMatch(/:where\(\.wui-recorder__status:not\(\[data-kind="error"\]\)\) \{ position: absolute;/);
   });
 });

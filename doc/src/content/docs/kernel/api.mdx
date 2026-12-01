@@ -109,9 +109,17 @@ token so that `surface` takes what `content` leaves. `least` is the smallest
 height written. `elementFitOf(element)` reads a well-formed declaration.
 `options.fit` applies another fit, and `options.restore(initial)` returns the
 height the Element goes back to on release, `null` to remove it; by default
-that is what it had when fitting began. The call returns the release
-function; without a fit, a box or `ResizeObserver` it does nothing. The fit
-owns the attribute or token until released.
+that is what it had when fitting began. A fit that names no `content`
+accounts for the frame and tools the Element draws round the height it is
+given. With `options.contain`, all of the Element is shown in a box too small
+for it (DEC-099): when its drawing is at `least`, when it declares no fit and
+is taller than the box, or when what it holds is wider than the box, it is
+laid out as large as it needs, in the box's proportions, and scaled down to
+the box, so nothing is cut off; an Element with no fit is then fitted too,
+and the fit also owns its inline `width`, `height`, `transform` and
+`transform-origin`. The call returns the release function; without a box or
+`ResizeObserver`, or with neither a fit nor `contain`, it does nothing. The
+fit owns the attribute or token until released.
 
 ## worker — @webmusic/kernel/worker
 

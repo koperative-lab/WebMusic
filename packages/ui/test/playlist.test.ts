@@ -751,9 +751,10 @@ describe('playlist visual contract', () => {
     handle.destroy();
   });
 
-  it('styles an unwrapped icon row, inverted current entry and mono durations', () => {
-    expect(playlistStyle).toContain('flex-wrap: nowrap');
-    expect(playlistStyle).toContain('scrollbar-width: none');
+  it('styles an icon row that wraps instead of scrolling, inverted current entry and mono durations', () => {
+    // DEC-099: a bar narrower than its controls shows them on another row.
+    expect(playlistStyle).toMatch(/:where\(\.wui-playlist__bar\) \{[^}]*flex-wrap: wrap;/);
+    expect(playlistStyle).not.toMatch(/overflow(-x|-y)?:\s*(auto|scroll)/);
     expect(playlistStyle).toMatch(/:where\(\.wui-playlist__bar\) \{[^}]*border-bottom: 1px solid/);
     expect(playlistStyle).toMatch(/:where\(\.wui-playlist__item\[aria-current="true"\]\) \{[^}]*var\(--wm-foreground/);
     expect(playlistStyle).not.toContain('rgba(17, 17, 17, .08)');

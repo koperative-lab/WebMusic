@@ -51,8 +51,9 @@ export const transportTokens: Declarations = {
     'var(--cp-track, var(--wm-transport-track, var(--wm-surface-muted, var(--wui-inset, light-dark(#f3f3f3, #1c1c1c)))))',
   '--wui-transport-fill':
     'var(--cp-fill, var(--wm-transport-fill, var(--wm-accent, var(--wui-fill, light-dark(#999, #777)))))',
+  // Muted, not ink: at the start the handle sits against the play button, whose fill is ink (DEC-099).
   '--wui-transport-thumb':
-    'var(--cp-thumb, var(--wm-transport-thumb, var(--wm-foreground, var(--wui-pointer, light-dark(#111, #eee)))))',
+    'var(--cp-thumb, var(--wm-transport-thumb, var(--wm-foreground-muted, var(--wui-pointer, light-dark(#777, #aaa)))))',
   '--wui-transport-text':
     'var(--cp-text, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, var(--wui-ink-soft, light-dark(#444, #ccc))))))',
   '--wui-transport-radius': `var(--cp-radius, ${controlRadius('transport')})`,

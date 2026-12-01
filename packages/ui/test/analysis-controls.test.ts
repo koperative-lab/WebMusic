@@ -92,11 +92,13 @@ it('keeps a pending region for the shared indicator and hides an informational o
   expect(region.hidden).toBe(true);
 });
 
-it('lays analysis controls out as one hairline-separated row at the shared control height', () => {
-  expect(analysisControlStyle).toContain('flex-wrap: nowrap');
-  expect(analysisControlStyle).toContain('overflow-x: auto');
-  expect(analysisControlStyle).toContain('scrollbar-width: none');
-  expect(analysisControlStyle).toContain(':where(.wui-analysis-row > * + *) { border-left: 1px solid');
+it('lays analysis controls out as hairline-separated rows at the shared control height that wrap instead of scrolling', () => {
+  // DEC-099: a row too narrow for its controls takes another row; nothing is reached by scrolling.
+  expect(analysisControlStyle).toContain('flex-wrap: wrap');
+  expect(analysisControlStyle).not.toMatch(/overflow(-x|-y)?: (auto|scroll)/);
+  expect(analysisControlStyle).not.toContain('scrollbar-width');
+  expect(analysisControlStyle).toContain(':where(.wui-analysis-row > *) { box-sizing: content-box; margin: -1px 0 0 -1px;');
+  expect(analysisControlStyle).toMatch(/:where\(\.wui-analysis-fader\) \{[^}]*flex: 1 1 10\.5rem; min-width: min-content;/);
   expect(analysisControlStyle).toContain('var(--wm-analysis-control-height, var(--wm-control-size');
   expect(analysisControlStyle).not.toMatch(/1\.5rem|var\(--wm-accent, #444\)/);
   // Every rule keeps zero specificity so application CSS wins.

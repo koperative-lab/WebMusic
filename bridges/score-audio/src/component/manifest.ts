@@ -186,9 +186,17 @@ export interface ComponentManifest {
   /**
    * How it follows a resized box, in place of the fit its Element declares
    * (DEC-094): given when the manifest holds the Element to one layout, as
-   * `keys` does. With neither, a resized box clips it.
+   * `keys` does. With neither it keeps its own height, and a box too small
+   * for it shows it scaled down (DEC-099).
    */
   readonly fit?: ComponentFit;
+  /**
+   * The Element shows music longer or wider than itself and scrolls it
+   * inside its own frame (DEC-099): notation, a piano roll, lanes of analysis
+   * over a score, a recording zoomed into. Every other component shows all
+   * of itself in whatever box it is given, and nothing in it scrolls.
+   */
+  readonly scrolls?: true;
   /**
    * Set when the Element edits a Score through `.editor` and `editable`
    * (DEC-086): while its `editable` attribute is on, its box lends it the
@@ -247,7 +255,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [{id: 'source', family: 'source', direction: 'input', bind: 'inputModule'}],
     parameters: [], attributes: {height: '176', 'note-height': '6'},
     edits: 'score',
-    width: 320,
+    scrolls: true, width: 320,
     define: () => defineScoreGridViewElement()},
   {name: 'scope', summary: 'Oscilloscope of the incoming audio', tag: 'audio-oscilloscope', plugin: SCOPE_PLUGIN,
     ports: [audioIn(2048)],
@@ -272,20 +280,20 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [],
     parameters: [{name: 'buffer', label: 'name', kind: 'word', fallback: '', buffer: true}],
     attributes: {height: '120'},
-    width: 320,
+    scrolls: true, width: 320,
     define: () => defineAudioClipViewElement()},
   // Placed after the first seven: the packages' other Components that take
   // their data from a cord.
   {name: 'sheet', summary: 'Engraved sheet music following a score', tag: 'score-sheet-view', plugin: pluginOf('score-sheet-view'),
     ports: [sourceIn], parameters: [], attributes: {layout: 'flow', height: '160'},
     edits: 'score',
-    width: 320,
+    scrolls: true, width: 320,
     define: () => defineSheetViewElement()},
   {name: 'view', summary: 'Staff, piano roll or waterfall of a score', tag: 'score-view', plugin: pluginOf('score-view'),
     ports: [sourceIn],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'staff', choices: ['staff', 'piano-roll', 'waterfall'], attribute: 'type'}],
     attributes: {height: '120'},
-    width: 320,
+    scrolls: true, width: 320,
     define: () => defineScoreViewElement()},
   {name: 'pitch', summary: 'The pitches sounding now, on keys, a staff or frets', tag: 'score-pitch-view', plugin: pluginOf('score-pitch-view'),
     ports: [sourceIn],
@@ -293,13 +301,13 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     width: 320,
     define: () => definePitchViewElement()},
   {name: 'chords', summary: 'Chords of a score as it plays', tag: 'score-chord-analysis', plugin: pluginOf('score-chord-analysis'),
-    ports: [sourceIn], parameters: [], width: 320,
+    ports: [sourceIn], parameters: [], scrolls: true, width: 320,
     define: () => defineChordAnalysisElement()},
   {name: 'intervals', summary: 'Intervals of a score as it plays', tag: 'score-interval-analysis', plugin: pluginOf('score-interval-analysis'),
-    ports: [sourceIn], parameters: [], width: 320,
+    ports: [sourceIn], parameters: [], scrolls: true, width: 320,
     define: () => defineIntervalAnalysisElement()},
   {name: 'rhythm', summary: 'Rhythm of a score against its beats', tag: 'score-rhythm-analysis', plugin: pluginOf('score-rhythm-analysis'),
-    ports: [sourceIn], parameters: [], width: 320,
+    ports: [sourceIn], parameters: [], scrolls: true, width: 320,
     define: () => defineRhythmAnalysisElement()},
   {name: 'degrees', summary: 'Pitches of a score as degrees of a scale', tag: 'score-scale-analysis', plugin: pluginOf('score-scale-analysis'),
     ports: [sourceIn],
@@ -308,7 +316,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
         choices: ['major', 'natural-minor', 'harmonic-minor', 'melodic-minor-ascending', 'melodic-minor-descending'], attribute: 'scale'},
       {name: 'tonic', label: 'tonic', kind: 'word', fallback: '', attribute: 'tonic'},
     ],
-    width: 320,
+    scrolls: true, width: 320,
     define: () => defineScaleAnalysisElement()},
   {name: 'transients', summary: 'Onsets in the incoming audio', tag: 'audio-transient-analyzer', plugin: pluginOf('audio-transient-analyzer'),
     ports: [audioIn(2048)], parameters: [], width: 288,

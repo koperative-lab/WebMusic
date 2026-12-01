@@ -47,6 +47,11 @@ describe('surface seek handle', () => {
     expect(transportStateStyle).toMatch(/\.wui-transport__surface > \.wui-transport__fill::after \{[^}]*right: 0;[^}]*width: var\(--wui-transport-handle\);[^}]*background: var\(--wui-transport-thumb\);/);
     expect(transportStateStyle).toMatch(/\.wui-transport__surface > \.wui-transport__fill \{[^}]*min-width: var\(--wui-transport-handle\);/);
   });
+
+  it('is muted, so that at the start it reads apart from the ink play button beside it (DEC-099)', () => {
+    expect(transportTokens['--wui-transport-thumb']).toBe('var(--cp-thumb, var(--wm-transport-thumb, var(--wm-foreground-muted, var(--wui-pointer, light-dark(#777, #aaa)))))');
+    expect(transportTokens['--wui-transport-button-bg']).toContain('light-dark(#111, #eee)');
+  });
 });
 
 describe('mountTransport', () => {

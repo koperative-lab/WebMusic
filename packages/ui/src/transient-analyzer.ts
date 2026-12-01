@@ -51,7 +51,7 @@ ${analysisControlStyle}
   padding: var(--wm-transient-analyzer-padding, .85rem); }
 :where(.wui-transient-analyzer, .wui-transient-analyzer *) { box-sizing: border-box; }
 :where(.wui-transient-analyzer__controls) { border-color: var(--wm-transient-analyzer-border, ${analysisLine}); }
-:where(.wui-transient-analyzer__controls > * + *) { border-left-color: var(--wm-transient-analyzer-border, ${analysisLine}); }
+:where(.wui-transient-analyzer__controls > *) { border-color: var(--wm-transient-analyzer-border, ${analysisLine}); }
 :where(.wui-transient-analyzer__status) { font: 400 .6875rem/1.4 ${analysisMono}; color: var(--wm-muted, ${analysisMuted}); }
 :where(.wui-transient-analyzer__values) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: 0; }
 :where(.wui-transient-analyzer__values > div) { min-width: 0; }

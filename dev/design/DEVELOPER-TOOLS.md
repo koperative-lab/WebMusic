@@ -177,7 +177,8 @@ Kit:
 | `parameters` | The box's arguments by position: config key, kind, fallback, range, and the attribute it is written to or the shared buffer it names |
 | `asset` | For a player: the project asset role its box loads (a Score or an AudioClip) and the Element property it is given to |
 | `attributes`, `locked` | Attributes the Element starts with in a graph, which a setting may replace; and those a setting never writes |
-| `width`, `fit` | Its natural width, and how it follows a resized box in place of the fit its Element declares as `hostFit` (DEC-094): a height token measured against a part, or its `height` attribute. Only `keys` gives one, for the piano layout its box is held to |
+| `width`, `fit` | Its natural width, and how it follows a resized box in place of the fit its Element declares as `hostFit` (DEC-094): a height token measured against a part, or its `height` attribute. Only `keys` gives one, for the piano layout its box is held to. A box too small for a component shows it scaled down (DEC-099) |
+| `scrolls` | Set when the Element shows music longer or wider than itself and scrolls it inside its own frame (DEC-099): `roll`, `sheet`, `view`, `clip` and the four analysis lanes. Every other component shows all of itself in its box and nothing in it scrolls |
 | `edits` | Set to `score` when the Element edits a Score through `.editor` and `editable`: its box is lent the document of the box its `source` cord comes from (DEC-086) |
 
 A port is carried by a public member the Element already has. An audio input
@@ -215,7 +216,7 @@ is.
 | `scope` | `<audio-oscilloscope>` | `input` audio in, to `analyser` | `--wm-oscilloscope-height` |
 | `meter` | `<audio-meter>` | `input` audio in, to `analyser` | `height` |
 | `spectrum` | `<audio-spectrum-analyzer>` | `input` audio in, to `analyser` | `--wm-spectrum-height` |
-| `level` | `<audio-level-analyzer>` | `input` audio in, to `analyser` | none: a resized box clips it |
+| `level` | `<audio-level-analyzer>` | `input` audio in, to `analyser` | none: it keeps its height, and a box too small shows it scaled down |
 | `clip` | `<audio-clip-view>` | — (its optional `buffer` parameter names a shared buffer; unnamed, it binds nothing) | `height`, measured |
 | `sheet` | `<score-sheet-view>`, `layout="flow"` | `source` source in, to `inputModule` | `height` |
 | `view` | `<score-view>`; `type` staff, piano-roll or waterfall | `source` source in, to `inputModule` | `height` |

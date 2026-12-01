@@ -72,7 +72,7 @@ ${analysisControlStyle}
   border: 0; background: var(--wm-oscilloscope-plot-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))); cursor: crosshair; touch-action: none; }
 :where(.wui-oscilloscope .wui-analysis-fader) { --wm-fader-fill: var(--wm-oscilloscope-accent, var(--wui-oscilloscope-fader-fill)); }
 :where(.wui-oscilloscope__controls) { border-color: var(--wm-oscilloscope-border, ${analysisLine}); }
-:where(.wui-oscilloscope__controls > * + *) { border-left-color: var(--wm-oscilloscope-border, ${analysisLine}); }
+:where(.wui-oscilloscope__controls > *) { border-color: var(--wm-oscilloscope-border, ${analysisLine}); }
 :where(.wui-oscilloscope__button[aria-pressed='true']) { background: var(--wm-oscilloscope-selected-background, var(--wm-foreground, ${neutralColor('foreground')})); }
 :where(.wui-oscilloscope__edge > button + button) { border-left: 1px solid var(--wm-oscilloscope-border, ${analysisLine}); }
 :where(.wui-oscilloscope__status) { color: var(--wm-oscilloscope-muted, ${analysisMuted}); }

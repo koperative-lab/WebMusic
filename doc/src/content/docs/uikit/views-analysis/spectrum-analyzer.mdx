@@ -38,9 +38,10 @@ The caller supplies `host`, `state`, a notification store and commands. The pres
 
 Frequency and Level occupy fixed readout slots, with `—` for a missing value.
 Freeze, Peak hold and Reset peaks are icon buttons whose stable names are in
-`aria-label` and `title`. They share one non-wrapping toolbar row, one control
-height tall, with Freeze and the two peak buttons in hairline-separated groups;
-on a narrow host the row scrolls sideways without a visible scrollbar. Routine
+`aria-label` and `title`. They share a toolbar row one control height tall,
+with Freeze and the two peak buttons in hairline-separated groups; on a host
+too narrow for one row the groups wrap onto another and nothing scrolls
+(DEC-099). Routine
 live, paused and frozen messages are cleared. Loading and waiting use square indicators
 with accessible descriptions; unavailable feedback retains visible text.
 

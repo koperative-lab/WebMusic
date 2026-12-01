@@ -143,9 +143,9 @@ and supply the exported stylesheet or your own CSS from the host. Canonical clas
 compatibility classes, and canonical parts are always installed beside any `classNames` and
 `parts` options. Rules use `:where()`, so application CSS wins.
 
-The controls form one row, one control height tall, that never wraps: record, playback, the
+The controls form a row one control height tall: record, playback, the
 level bar and the export group sit edge to edge, with hairlines before the level bar and the
-export group. On a narrow host the row scrolls sideways without a visible scrollbar. Icon buttons
+export group. On a host too narrow for one row they wrap onto another, so every control stays in view and nothing scrolls (DEC-099). Icon buttons
 are muted and unframed when idle, ink on a raised fill on hover, inverted when pressed, and 30%
 opaque when disabled; focus is a 2px ink outline drawn inside the button. A pressed Record button
 and the level fill while recording use the recording colour; otherwise the level fill is muted.

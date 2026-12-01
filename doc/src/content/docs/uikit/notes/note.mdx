@@ -195,15 +195,16 @@ fallbacks shown below and then literals. The mount installs `noteStyle` by defau
 Note has no `classNames` or `parts` option; canonical classes, fixed compatibility classes, and the
 root and viewport parts are always installed.
 
-Piano and grid boards scroll horizontally inside the available host width instead of compressing
-their keys and labels; their viewports, the keyboard bar and the chord row hide their scrollbars.
-The piano keeps its percentage geometry with a minimum white-key width; the grid keeps the supplied
-column count with a minimum cell width. The keyboard bar is one non-wrapping row, one control
-height tall, with a hairline under it; the octave readout is uppercase mono text and is removed
+Piano and grid boards show every key and cell in the width the host gives them (DEC-099): the
+piano keeps its percentage geometry and the grid its supplied column count, and both narrow with
+the host. Nothing scrolls unless the application sets a least width with
+`--wm-note-key-min-width` or `--wm-note-cell-min-width`; a board wider than its host then scrolls
+inside its viewport, whose scrollbar is hidden. The keyboard bar is one control
+height tall, with a hairline under it, and wraps when its controls do not fit one row; the octave readout is uppercase mono text and is removed
 when empty. Grid cells and chord buttons form a hairline grid: square cells separated by a 1px
 gap over the line colour. Idle cells and chords are unfilled (surface colour) with a raised hover
-fill; a pressed cell, key or chord inverts to ink. Chord buttons sit in one non-wrapping row of
-mono labels. Cells without MIDI drop to 30% opacity. Container resizing does not
+fill; a pressed cell, key or chord inverts to ink. Chord buttons share a row of
+mono labels and wrap onto further rows when one is too narrow. Cells without MIDI drop to 30% opacity. Container resizing does not
 rebuild the board or release held notes. Long custom piano labels are ellipsized inside their
 key, with the full label retained as its tooltip.
 
@@ -229,8 +230,8 @@ Unpressed black-key labels use `--wm-note-label-alt` →
 | `--wm-note-height` | `--wm-surface-md` | `144px` | Piano board height, on the shared drawing-surface scale. |
 | `--wm-note-control-height` | `--wm-control-size` → `--wui-row-h` | `2rem` | Height of the keyboard bar and its typing toggle, independent of the board height. |
 | `--wm-note-surface-padding` | `--wm-component-padding` | `.6rem` | Root inset; the keyboard bar extends over it to run edge to edge. |
-| `--wm-note-key-min-width` | literal fallback | `2.25rem` | Minimum white-key width before the piano scrolls. |
-| `--wm-note-cell-min-width` | literal fallback | `2.5rem` | Minimum grid-cell width before the grid scrolls. |
+| `--wm-note-key-min-width` | literal fallback | `0px` | Least white-key width. Unset, the keys share the host's width and nothing scrolls; set, a piano wider than its host scrolls inside its viewport. |
+| `--wm-note-cell-min-width` | literal fallback | `0px` | Least grid-cell width, with the same choice between fitting and scrolling. |
 | `--wm-note-border` | `--wm-control-border` → `--wm-border` | `#d8d8d8`; `light-dark(#d8d8d8, #333)` for hairlines | Piano-key borders, the hairline under the keyboard bar and before the octave readout, and the grid and chord hairlines. |
 | `--wm-control-border` | `--wm-border` | `#d8d8d8` | Shared non-primary control border fallback. |
 | `--wm-note-key` | `--wm-surface` | `#fff` | White-key background. |

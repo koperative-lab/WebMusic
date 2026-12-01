@@ -192,9 +192,9 @@ declare members, and `.rack` can supply an existing Rack. Transport remains on
 <summary>Styling</summary>
 
 The host fits its container and respects native `hidden`. The master stays beside
-an internally scrollable channel bank whose scrollbar is hidden; strips are separated by
-hairlines, names are uppercase mono captions that wrap within their strips, and a
-nonempty bank can receive keyboard focus for horizontal scrolling. Resizing does
+the channel bank, which shows every strip and does not scroll (DEC-099); strips are separated by
+hairlines and narrow before any is cut off, names are uppercase mono captions that wrap within their strips, and a
+nonempty bank is a named group that can receive keyboard focus. Resizing does
 not rebuild controls or alter the Rack.
 
 The `--rc-*` aliases override this desk only. Without them, controls keep their

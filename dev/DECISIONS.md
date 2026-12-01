@@ -5522,6 +5522,81 @@ beside a waiting player, and for the transport's default inset and gap in UI
 Kit, Score, Audio and React; then the owner's manual acceptance of the
 rendered strips and of components in the runner.
 
+## DEC-099 — A component shows all of itself in its box; only a declared scrolling surface scrolls, and a seek handle is muted
+
+**Date / status:** 2026-12-01; accepted by the repository owner during manual
+acceptance of the `0.4.0` candidate, with the instruction to fix it in the
+packages and not in one application's styles. It refines the scrolling rule
+of DEC-059, the box fit of DEC-080 and DEC-094, and the strips of DEC-098.
+
+**Problem:** once strips ran edge to edge (DEC-098), a transport at its start
+showed the ink seek handle against the ink play button as one black block.
+And a component in a box could hide part of itself: a keyboard held each key
+to a least width and scrolled sideways, the control rows of the signal
+inspectors, the recorder, the playlist and the desk scrolled sideways without
+a scrollbar, so that half an oscilloscope's controls were never seen at its
+natural width, and a box resized below a component's least size cut it off.
+A reader could not tell that anything was missing.
+
+**Decision:**
+
+1. A component shows all of itself in whatever box it is given. Nothing in
+   it is reached by scrolling and nothing is cut off or drawn over another
+   part. Its parts adapt inside it: keys and cells share the width, strips
+   narrow, a row of controls too narrow for one row takes another.
+2. The exception is declared, not incidental: a surface whose music is
+   longer or wider than itself — notation, a piano roll, lanes of analysis
+   over a score, a recording zoomed into — scrolls inside its own frame, as
+   Scrolling surfaces in Visual design describes. A component of that kind
+   says so in its manifest (`scrolls`). An application may still choose a
+   least key or cell width for the keyboard (`--wm-note-key-min-width`,
+   `--wm-note-cell-min-width`), which is then its own declaration; the
+   default is none.
+3. A host that gives a component a box applies Kernel's
+   `fitElementHeight` with `contain`, as Bridge's `fitComponentElement`
+   does: the part that draws follows the box (DEC-094), and a component that
+   cannot be laid out as small as the box — its drawing is at its least
+   height, it declares no fit and is taller, or what it holds is wider — is
+   laid out as large as it needs, in the box's proportions, and scaled down
+   to the box. A fit that names no part to measure accounts for the frame
+   and tools the Element draws round the height it is given.
+4. A seek handle is muted, not ink (`--wm-transport-thumb` falls back to
+   `--wm-foreground-muted`), and the score player's volume handle follows
+   it. A play button is the only ink fill in a transport at rest.
+
+**Alternatives considered:** keeping sideways scrolling with a visible cue
+needs a scrollbar or a fade the visual language excludes, and still hides
+controls by default. Refusing a box smaller than a component's least size
+moves the problem to the host, where a saved size could no longer be shown
+and neighbours would be overlapped. Scaling every component instead of
+adapting its parts makes text and targets small in boxes the parts could
+have filled; scaling is the last step, after the parts have adapted. An
+outline round the handle keeps two inks side by side.
+
+**Consequences:** a keyboard shows its whole range at any width, with
+narrower keys on a narrow host; an application that wants the earlier
+behaviour sets `--wm-note-key-min-width: 2.25rem`. Control rows that
+scrolled now wrap, so a narrow inspector, recorder, playlist or desk is
+taller than before: the oscilloscope at its natural width shows two rows of
+controls. Application CSS that relied on `flex-wrap: nowrap` in those rows,
+or on a hairline drawn as the `border-left` of `.wui-analysis-row > * + *`,
+follows the new rules. A theme that sets `--wm-foreground-muted` now colours
+the seek handle; `--wm-transport-thumb` sets it alone. The change lands
+before `0.4.0` is published.
+
+**Owner:** [Visual design](design/VISUAL-DESIGN.md) for the rule and the
+handle; the [Kernel API](../doc/src/content/docs/kernel/api.mdx) for
+`fitElementHeight`; the [Bridge reference](../doc/src/content/docs/bridge/api.mdx)
+for `fitComponentElement` and the manifest's `scrolls`; the presenter pages
+for their tokens.
+
+**Verification:** unit tests for the scale a fit writes and gives back, with
+and without a declared fit; style tests that the keyboard, the control rows
+and the desk declare no scrolling overflow; a manifest test of which
+components declare `scrolls`; then a measurement in a browser of every
+official component at its natural size and in small boxes, kept in the
+private acceptance runner, and the owner's manual acceptance.
+
 ## Recording the next decision
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.

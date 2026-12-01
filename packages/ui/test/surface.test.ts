@@ -105,10 +105,9 @@ describe('component surfaces', () => {
     expect(macroRackStyle).toContain('.wui-macro-rack__item > .wui-macro');
   });
 
-  it('scrolls the mixer strips without a visible scrollbar', () => {
-    expectRuleToContain(mixerStyle, '.wui-mixer__channels', 'overflow-x:auto');
-    expectRuleToContain(mixerStyle, '.wui-mixer__channels', 'scrollbar-width: none');
-    expect(mixerStyle).toMatch(/\.wui-mixer__channels\)::-webkit-scrollbar\s*\{\s*display: none/);
+  it('narrows the mixer strips to fit instead of scrolling them', () => {
+    expectRuleToContain(mixerStyle, '.wui-mixer__strip', 'min-inline-size:min-content');
+    expect(mixerStyle).not.toMatch(/\.wui-mixer__channels\) \{[^}]*overflow/);
     expect(mixerStyle).not.toContain('margin-block-start:-4px');
   });
 });
@@ -149,7 +148,7 @@ describe('internal control borders', () => {
     expectRuleToContain(parameterRackStyle, '.wui-parameter-rack__group + .wui-parameter-rack__group', 'border-inline-start: 1px solid var(--wm-parameter-item-border');
     expectRuleToContain(parameterRackStyle, ".wui-parameter-rack[data-layout='flat'] > .wui-parameter-rack__item", 'border: 0');
     expectRuleToContain(noteStyle, '.wui-note__chords', 'gap:var(--wm-note-gap,1px)');
-    expectRuleToContain(noteStyle, '.wui-note__chords', 'scrollbar-width: none');
+    expectRuleToContain(noteStyle, '.wui-note__chords', 'flex-wrap:wrap');
     expectRuleToContain(mixerStyle, '.wui-mixer__input', '--wm-mixer-track-border');
   });
 

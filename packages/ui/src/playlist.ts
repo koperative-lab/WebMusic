@@ -2,7 +2,7 @@ import {mountStatus, statusStyle, type StatusHandle, type StatusState} from './s
 import {installStyle} from './internal/style';
 import {componentSurfaceCss} from './internal/surface';
 import {controlHeight, controlRadius, controlThumbRadius} from './internal/control';
-import {ICON_PATHS, hiddenScrollbarCss, iconButtonCss, setIconButton} from './internal/icons';
+import {ICON_PATHS, iconButtonCss, setIconButton} from './internal/icons';
 import {neutralColor} from './internal/palette';
 // ============================================================================
 // Domain-neutral queue presenter: a transport bar over an ordered list of
@@ -172,15 +172,14 @@ ${componentSurfaceCss('playlist', {
 .wui-playlist__status[hidden], .wui-playlist__item-status[hidden], .wui-playlist__duration[hidden], .wui-playlist__bar[hidden], .wui-playlist__items[hidden] { display:none; }
 :where(.wui-playlist__bar) {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 0;
   min-width: 0;
-  height: ${controlHeight('playlist')};
-  overflow-x: auto;
+  min-height: ${controlHeight('playlist')};
   border-bottom: 1px solid ${line};
 }
-${hiddenScrollbarCss('.wui-playlist__bar')}${iconButtonCss('.wui-playlist__button', 'playlist')}
+${iconButtonCss('.wui-playlist__button', 'playlist')}
 :where(.wui-playlist__seek:focus-visible) {
   outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, ${neutralColor('foreground')}));
   outline-offset: -2px;

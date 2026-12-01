@@ -2,7 +2,7 @@ import {mountStatus, statusStyle, type StatusState} from './status';
 import {installStyle} from './internal/style';
 import {componentSurfaceCss} from './internal/surface';
 import {controlHeight} from './internal/control';
-import {ICON_PATHS, hiddenScrollbarCss, iconButtonCss, setIconButton, visuallyHiddenCss} from './internal/icons';
+import {ICON_PATHS, iconButtonCss, setIconButton, visuallyHiddenCss} from './internal/icons';
 import {neutralColor} from './internal/palette';
 // ============================================================================
 // Domain-neutral recorder presenter.
@@ -140,10 +140,10 @@ ${componentSurfaceCss('recorder', {
   radius: 'var(--wm-recorder-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-recorder-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
-position: relative; min-width: 0; max-width: 100%; display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; overflow-x: auto;
+position: relative; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; align-items: stretch; gap: 0;
 color: var(--wm-recorder-text, var(--wm-foreground, ${neutralColor('foreground')})); font: .8rem var(--wm-font-family, var(--wm-font, system-ui, sans-serif));
 }
-${hiddenScrollbarCss('.wui-recorder')}${iconButtonCss('.wui-recorder__button', 'recorder')}
+${iconButtonCss('.wui-recorder__button', 'recorder')}
 :where(.wui-recorder__record[aria-pressed="true"]) {
   background: ${recording};
   color: var(--wm-recorder-accent-text, var(--wm-accent-foreground, light-dark(#fff, #111)));

@@ -191,8 +191,8 @@ meter.
 <summary>Styling</summary>
 
 The host follows its available width and respects native `hidden`. The
-[UIKit Recorder](/uikit/mixing-capture/recorder/) draws one non-wrapping row of icon buttons
-with no inner padding; on a narrow host it scrolls sideways without a visible scrollbar. Resizing does not change
+[UIKit Recorder](/uikit/mixing-capture/recorder/) draws a row of icon buttons
+with no inner padding; on a host too narrow for one row they wrap onto another and nothing scrolls. Resizing does not change
 the take or playback state. Use its public `--wm-recorder-*` tokens and
 `::part(root)`, `::part(record)`, `::part(play)`, `::part(exports)`,
 `::part(export)` and `::part(status)`.

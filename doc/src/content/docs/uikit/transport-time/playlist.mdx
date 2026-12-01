@@ -146,8 +146,8 @@ Presenter-specific tokens below take precedence within their documented roles.
 
 The installed stylesheet resolves presenter-specific playlist tokens through shared `--wm-*`
 values and then literals. The root has no inset: the transport row runs edge to edge, one control
-height tall, with a hairline under it, and scrolls sideways without a visible scrollbar on a
-narrow host. Icon buttons are muted and unframed when idle, ink on a raised fill on hover,
+height tall, with a hairline under it, and wraps onto another row on a host too narrow for
+one, so nothing scrolls (DEC-099). Icon buttons are muted and unframed when idle, ink on a raised fill on hover,
 inverted while pressed, and 30% opaque when disabled. Rows highlight with the raised fill on
 hover; the current row is inverted ink. Numbers and durations use mono type. A disabled
 playlist drops its rows to 30% opacity.

@@ -74,6 +74,12 @@ is ink, not colour.
   room is kept round them and nothing is drawn over them. Boxes placed edge
   to edge stay edge to edge; a transport is there only when the author
   placed one.
+- A component shows all of itself in the box it is given (DEC-099). Its
+  parts adapt inside it — keys and cells share the width, strips narrow, a
+  row of controls too narrow for one row takes another — and nothing is
+  reached by scrolling, cut off or drawn over another part. A host that
+  gives a component a box smaller than it can be laid out in shows it scaled
+  down to the box. Only a [scrolling surface](#scrolling-surfaces) scrolls.
 
 ## Type
 
@@ -99,6 +105,9 @@ is ink, not colour.
 - Native select arrows, rounded native controls and platform popups are
   replaced by square equivalents.
 - A pressed state never relies on colour alone: it inverts fill and content.
+- A seek handle is muted, not ink (DEC-099): at the start of a transport it
+  sits against the play button, the strip's one ink fill, and must read
+  apart from it.
 
 ## Icons
 
@@ -123,8 +132,10 @@ is ink, not colour.
 ## Toolbars
 
 - A single row along the top edge of the component window, one control height
-  tall, with a hairline under it. It never wraps; on narrow hosts it scrolls
-  sideways without a visible scrollbar.
+  tall, with a hairline under it. On a [scrolling surface](#scrolling-surfaces)
+  it never wraps: on a narrow host it scrolls sideways without a visible
+  scrollbar. In every other component a row too narrow for its controls
+  takes another row (DEC-099), with the same hairlines between rows.
 - Square icon buttons sit edge to edge; groups are separated by full-height
   hairline dividers. A spacer pushes secondary panels to the right end.
 - A feature the application did not enable is absent, not disabled.
@@ -150,6 +161,11 @@ window:
 
 ## Scrolling surfaces
 
+- A surface scrolls only when its music is longer or wider than the surface
+  can be (DEC-099): notation, a piano roll, lanes of analysis over a score,
+  a recording zoomed into, and the tools of those editors. A component of
+  that kind declares it (`scrolls` in its manifest). No other component
+  scrolls: it fits its box.
 - Scrolling regions inside a component hide their scrollbars
   (`scrollbar-width: none` and the WebKit equivalent) and stay operable by
   wheel, trackpad, keyboard and gestures.
@@ -216,6 +232,9 @@ inversion.
       site each name shows at once in the ink tooltip.
 - [ ] Pressed and selected states invert ink; focus outlines are visible.
 - [ ] Adjustments open as an in-component card over a scrim, with modal focus.
+- [ ] All of the component shows at its natural size and in a small box:
+      nothing scrolls outside a declared scrolling surface, nothing is cut
+      off and nothing overlaps.
 - [ ] No scrollbars are visible; labels of scrolling content are sticky.
 - [ ] No explanatory text inside the component or the demo canvas.
 - [ ] Element demos show the default composition without Parameters, plus a type switch when the element has several drawings, surfaces or recipes; Headless demos show the object with its defaults and no Parameters; presenter demo configuration is in Parameters.

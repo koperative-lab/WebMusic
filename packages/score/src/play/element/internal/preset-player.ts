@@ -245,7 +245,7 @@ function mountCompatibilityTransport(
       '--cp-volume-height': 'var(--webscore-play-volume-height, var(--cp-track-height))',
       '--cp-volume-size': 'var(--webscore-play-volume-size, var(--cp-track-height))',
       '--cp-volume-thumb':
-        'var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground, light-dark(#111, #eee))))',
+        'var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground-muted, light-dark(#777, #aaa))))',
     };
     for (const [name, value] of Object.entries(bridge)) {
       element.style.setProperty(name, value);

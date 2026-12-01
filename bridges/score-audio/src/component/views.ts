@@ -396,17 +396,23 @@ function bindSpectrogram(view: Bound, slot: SurfaceSlot, report: (error: unknown
  * draws takes the height its tools and readouts leave, and follows the box
  * when it is resized. The fit is the one the Element declares (DEC-094), or
  * the manifest's in its place; Kernel's `fitElementHeight` applies it. The
- * element must already be inside the box, which sets its width. A component
- * without a fit keeps its own height. Returns the release function, which
- * gives the element its own height back.
+ * element must already be inside the box, which sets its width.
+ *
+ * All of the component is shown whatever the box (DEC-099): one that cannot
+ * be laid out as small as its box — its drawing is at its least height, it
+ * has no fit and is taller, or what it holds is wider — is scaled down to
+ * it, so a box never cuts a component off and never has to be scrolled.
+ * Returns the release function, which gives the element its own size back.
  */
 export function fitComponentElement(element: HTMLElement, manifest: ComponentManifest, box: HTMLElement | null = element.parentElement): () => void {
   const fit = manifest.fit ?? elementFitOf(element);
-  if (!fit || !box || typeof element.ownerDocument.defaultView?.ResizeObserver !== 'function') return () => {};
+  if (!box || typeof element.ownerDocument.defaultView?.ResizeObserver !== 'function') return () => {};
+  // No fit: its height is its own, and only the scale follows the box.
+  if (!fit) return fitElementHeight(element, box, {contain: true});
   // While the box is resized the fit owns the height: a setting for it waits (DEC-085).
   const setAtStart = applied.get(element)?.attributes.height;
   held.set(element, fit.kind === 'token' ? {property: fit.property} : {attribute: 'height'});
-  const release = fitElementHeight(element, box, {fit, restore: initial => fit.kind === 'token'
+  const release = fitElementHeight(element, box, {fit, contain: true, restore: initial => fit.kind === 'token'
     // The height a setting gave the token comes back with the natural size.
     ? applied.get(element)?.style[fit.property] ?? null
     // The height comes back to its setting as it is now, or to what the Element had before any setting.

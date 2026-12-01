@@ -52,7 +52,7 @@ ${analysisControlStyle}
   padding: var(--wm-level-analyzer-padding, .85rem); }
 :where(.wui-level-analyzer, .wui-level-analyzer *) { box-sizing: border-box; }
 :where(.wui-level-analyzer__controls) { border-color: var(--wm-level-analyzer-border, ${analysisLine}); }
-:where(.wui-level-analyzer__controls > * + *) { border-left-color: var(--wm-level-analyzer-border, ${analysisLine}); }
+:where(.wui-level-analyzer__controls > *) { border-color: var(--wm-level-analyzer-border, ${analysisLine}); }
 :where(.wui-level-analyzer__status) { font: 400 .6875rem/1.4 ${analysisMono}; color: var(--wm-muted, ${analysisMuted}); }
 :where(.wui-level-analyzer__values) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: 0; }
 :where(.wui-level-analyzer__readout) { min-width: 0; }

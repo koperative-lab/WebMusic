@@ -65,8 +65,9 @@ are cleared. No signal and No matching edge stay in the status region but are
 visually hidden; only a failure such as Analyser unavailable is drawn. Loading
 and waiting use square indicators with accessible descriptions.
 
-The controls form one non-wrapping row, one control height tall, separated by
-hairlines; on a narrow host it scrolls sideways without a visible scrollbar.
+The controls form rows one control height tall, separated by hairlines. A
+fader takes what the buttons leave, and controls that do not fit one row wrap
+onto the next, so all of them stay in view and nothing scrolls (DEC-099).
 Freeze is an icon button named in `aria-label` and `title` that reflects its
 state with `aria-pressed`. The trigger edge is a `role="group"` of three square
 icon cells (Rising edge, Falling edge, Trigger off); the current edge has

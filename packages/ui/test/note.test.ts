@@ -581,12 +581,16 @@ describe('note surface visual contract', () => {
     handle.destroy();
   });
 
-  it('hides hints and scrollbars, keeps chords on one row and draws hairline cells', () => {
+  it('hides hints, shows every key, chord and bar control without scrolling and draws hairline cells', () => {
     expect(noteStyle).toMatch(/:where\(\.wui-note__hint\) \{ position: absolute;/);
     expect(noteStyle).toContain(':where(.wui-note__viewport) { scrollbar-width: none; }');
-    expect(noteStyle).toContain(':where(.wui-note__chords) { scrollbar-width: none; }');
-    expect(noteStyle).toMatch(/:where\(\.wui-note__chords\) \{[^}]*flex-wrap:nowrap/);
-    expect(noteStyle).toMatch(/:where\(\.wui-note__bar\) \{[^}]*flex-wrap:nowrap/);
+    // DEC-099: the keys share the width they are given; a key is only held to a least width, and the
+    // viewport only scrolls, when the application sets one.
+    expect(noteStyle).toContain('min-width:calc(var(--wui-note-white-keys,1) * var(--wm-note-key-min-width,0px))');
+    expect(noteStyle).toContain('minmax(var(--wm-note-cell-min-width,0px),1fr)');
+    expect(noteStyle).toMatch(/:where\(\.wui-note__chords\) \{[^}]*flex-wrap:wrap/);
+    expect(noteStyle).toMatch(/:where\(\.wui-note__bar\) \{[^}]*flex-wrap:wrap/);
+    expect(noteStyle).not.toMatch(/:where\(\.wui-note__(chords|bar)\) \{[^}]*overflow/);
     expect(noteStyle).not.toContain('rgba(255,255,255');
     expect(noteStyle).not.toMatch(/\.wui-note__chord \{[^}]*--wm-surface-inverse/);
     expect(noteStyle).toMatch(/:where\(\.wui-note__chord\.down, \.wui-note__chord\[aria-pressed="true"\]\) \{[^}]*--wm-note-active/);
