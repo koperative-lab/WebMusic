@@ -177,6 +177,12 @@ Use the shared [surface and palette tokens](/uikit/#theme-with-css-custom-proper
 background (including `transparent`), foreground, accent, outer border and corner radius.
 Presenter-specific tokens below take precedence within their documented roles.
 
+The transport is a strip: the play button meets the frame and the track, and the
+track meets the clock. It has no inset round its controls and no gap between
+them unless a token asks for one, and it is one control high plus its frame. The
+clock is a cell with its own inline inset, so its text touches neither the track
+nor the frame.
+
 The installed stylesheet resolves compatibility values first, then presenter-specific semantic
 tokens, shared `--wm-*` tokens, internal `--wui-*` fallbacks, and finally literals. The
 compatibility mappings are `--cp-height`, `--cp-button-bg`, `--cp-button-color`,
@@ -208,7 +214,9 @@ compatibility mappings are `--cp-height`, `--cp-button-bg`, `--cp-button-color`,
 | `--wm-control-radius` | literal fallback | `0` | Shared corner fallback for track, button, and thumb. |
 | `--wm-transport-thumb-radius` | `--wm-control-radius` | `0` | Native range thumb corners. |
 | `--wm-transport-handle-size` | literal fallback | `0.9rem` | Native range thumb width. |
-| `--wm-control-gap` | `--wui-gap` | `0.6rem` | Gap between button, track, and clock. |
+| `--wm-transport-surface-padding` | `--wm-component-padding` | `0` | Inset between the frame and the controls. |
+| `--wm-transport-gap` | `--wm-control-gap` | `0` | Gap between button, track, and clock. |
+| `--wm-transport-time-padding` | literal fallback | `.6rem` | Inline inset of the clock cell. |
 | `--wm-font-family` | literal fallback | `system-ui, sans-serif` | Root UI font. |
 | `--wm-focus` | `--wui-focus` → `--wui-ink` | `#111` | Visible keyboard focus outline. |
 | `--wm-font-mono` | `--wui-font-mono` | `ui-monospace, monospace` | Clock font. |

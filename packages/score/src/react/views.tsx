@@ -12,7 +12,8 @@ import {useCursor, usePlayer, useScore} from './context';
 import {componentSurfaceStyle} from './surface';
 
 const stageSurfaceStyle = componentSurfaceStyle('stage');
-const transportSurfaceStyle = componentSurfaceStyle('transport');
+// A strip: the button and the track run edge to edge inside the frame, as the UI Kit transport does.
+const transportSurfaceStyle = componentSurfaceStyle('transport', '0');
 
 /**
  * Wire a `@webmusic/score/play` Player's noteOn/end events to a rendered visualizer
@@ -324,12 +325,15 @@ function PlayerIcon({playing}: {playing: boolean}) {
   );
 }
 
+/** One control height (Visual design), shared by the button and the track. */
+const CONTROL_SIZE = 'var(--wm-control-size, 2rem)';
+
 const controlStyles = {
   root: {
     ...transportSurfaceStyle,
     display: 'flex',
     alignItems: 'center',
-    gap: 'var(--webscore-react-control-gap, 0.75rem)',
+    gap: 'var(--webscore-react-control-gap, 0)',
     width: '100%',
   } satisfies React.CSSProperties,
   button: {
@@ -337,10 +341,10 @@ const controlStyles = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 'var(--webscore-react-button-width, 3.25rem)',
-    height: 'var(--webscore-react-control-height, 3rem)',
-    minWidth: 'var(--webscore-react-button-width, 3.25rem)',
-    minHeight: 'var(--webscore-react-control-height, 3rem)',
+    width: `var(--webscore-react-button-width, ${CONTROL_SIZE})`,
+    height: `var(--webscore-react-control-height, ${CONTROL_SIZE})`,
+    minWidth: `var(--webscore-react-button-width, ${CONTROL_SIZE})`,
+    minHeight: `var(--webscore-react-control-height, ${CONTROL_SIZE})`,
     border: '1px solid var(--webscore-react-button-border, light-dark(#111, #eee))',
     background: 'var(--webscore-react-button-bg, light-dark(#111, #eee))',
     color: 'var(--webscore-react-button-color, light-dark(#fff, #111))',
@@ -350,7 +354,8 @@ const controlStyles = {
   } satisfies React.CSSProperties,
   progress: {
     flex: '1 1 auto',
-    height: 'var(--webscore-react-progress-height, 0.7rem)',
+    boxSizing: 'border-box',
+    height: `var(--webscore-react-progress-height, ${CONTROL_SIZE})`,
     border:
       '1px solid var(--webscore-react-progress-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))))',
     background: 'var(--webscore-react-progress-bg, light-dark(#f3f3f3, #1c1c1c))',

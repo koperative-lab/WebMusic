@@ -236,8 +236,10 @@ no code for its kind.
 
 A player or desk plays inside the graph (DEC-084). Its box lends the Element a
 module context with the graph's Session and audio environment, whose default
-destination is the box's `output`, so the player's own transport and the
-graph's command one Session. A desk admits each audio input as a numbered
+destination is the box's `output`, so every player's transport commands the
+graph's one Session. A `playbar` is that Session's transport and nothing
+else: a `<score-player>` told to conduct with `session="conduct"`, with no
+score and no ports, enabled whatever the graph holds (DEC-098). A desk admits each audio input as a numbered
 channel through its `module`, and a player's `source` output carries its own
 `module` to a companion. The music is the project asset the manifest's
 `asset` names, loaded by the box and given to the Element's `score` or
@@ -280,6 +282,7 @@ and out of its `output`, in the graph's AudioContext.
 | `live` | `<audio-live-view>` | `input` audio in | type: `waveform` or `spectrogram` (waveform) |
 | `player` | `<score-player>` with its transport | `output` audio out, `source` source out | — (asset `source`: a Score) |
 | `track` | `<audio-player>` with its transport | `output` audio out | — (asset `source`: an AudioClip) |
+| `playbar` | `<score-player session="conduct" time-control="full">`: play, pause and seek the graph's Session, with its clock | — | — |
 | `rack` | `<score-rack-control>` | `in1`–`in4` audio in, one channel each; `output` audio out | — |
 | `mixer` | `<audio-mixer>` | `in1`–`in4` audio in, one channel each; `output` audio out | — |
 | `recorder` | `<score-recorder>` | `notes` note in; `output` audio out | — |
@@ -312,10 +315,13 @@ shows its contents as a framed cell of that level.
 
 `mountComponent(host, project, options?)` runs the project in a
 `ModuleProjectRuntime` over `createComponentPlugins` and shows its
-presentation under a UI Kit transport: the modules placed in
+presentation and nothing else (DEC-098): the modules placed in
 `layout.presentation`, or every component and control at its editing
-position when nothing is placed. It returns `{runtime, ready, save(),
-setStyling(), play(), pause(), destroy()}`; a `place(record)` option puts each shown box in an element of a page the host lays out itself, with no frame, transport or stage (DEC-092); `save()` resolves to the project as it stands,
+position when nothing is placed. It draws no transport of its own — a
+component that is played by hand places a `player`, a `track` or a
+`playbar`, and a host can call `play()` and `pause()` — and keeps no room
+round the contents. It returns `{runtime, ready, save(),
+setStyling(), play(), pause(), destroy()}`; a `place(record)` option puts each shown box in an element of a page the host lays out itself, with no frame or stage (DEC-092); `save()` resolves to the project as it stands,
 with live parameter values and every score as its views edited it (DEC-087),
 and mounting that project gives the same component again; `destroy` releases
 the runtime, the audio environment it made, the elements and their bindings. Each placed Element is bound before it
@@ -325,11 +331,17 @@ and preloads it as members join, so a placed player's parameters and inserts
 exist before the first play. A component starts at the beginning (DEC-094):
 the position a project was saved at is restored only with `keepPosition`,
 and exported code carries position 0. `COMPONENT_FRAME` names the frame it
-draws, in CSS pixels — `barHeight` 32, `rule` 1, `gutter` 8, `minWidth` 320
-and `maxStageHeight` 640 — and `componentFrame(boxes)` returns the `frame`,
-`bar` and `stage` rectangles and the `contentHeight` it gives boxes at those
-rectangles, in the presentation's coordinates. The transport fills the bar: the
-frame is its surface, so it draws no card of its own there. Each cell of the
+draws, in CSS pixels — `rule` 1, `maxStageHeight` 640 and `controlSize` 32 — and
+`componentFrame(boxes)` returns the `frame` and `stage` rectangles and the
+`contentHeight` it gives boxes at those rectangles, in the presentation's
+coordinates. The stage is the boxes' bounds, from the box furthest up and
+left to the one furthest down and right, with the rule round it: two boxes
+placed edge to edge stay edge to edge, a box at the edge of the presentation
+meets the rule, and the frame is as narrow as what it holds. Boxes are placed
+in pixels, so the frame sets `--wm-control-size` to `controlSize` pixels under
+the component's theme: a strip is as high on a page with another root font
+size as it was where a box was placed under it. A theme may set another size,
+and a component that inherits its style takes the page's. Each cell of the
 stage carries `data-kind` — `control`, `component` or `nested` — and a
 control lays out its own cells to fill its box. Options: `extra` (more factories, such
 as a prepared `processorPlugin`), `midi`, `wam`, `modules` (Kernel's
@@ -366,7 +378,7 @@ defineComponentElement('arabesque-filter', project);
 | Export | Kind | Use it for |
 | --- | --- | --- |
 | `mountComponent` · `defineComponentElement` | function · element factory | Run a project in a host or as a custom element. |
-| `COMPONENT_FRAME` · `componentFrame` · `ComponentFrameLayout` · `ComponentFrameRect` | constant · function · types | The frame `mountComponent` draws: its measures, and the frame, transport and stage around boxes at given rectangles (DEC-094). |
+| `COMPONENT_FRAME` · `componentFrame` · `ComponentFrameLayout` · `ComponentFrameRect` | constant · function · types | The frame `mountComponent` draws: its measures, and the frame and stage around boxes at given rectangles (DEC-094, DEC-098). |
 | `keepComponentSessionPreloaded` | function | `keepComponentSessionPreloaded(runtime, onError?)` preloads a runtime's Session as members join and follows a rebuilt Session; a host with its own runtime calls it. It is Kernel's `keepProjectSessionPreloaded` with the Score document's wait; `mountComponent` makes its runtime with `preload` instead (DEC-094). A member whose score is a document still being applied cannot prepare yet: the preload is asked again shortly, up to twenty times, before that is reported. It returns the function that stops it. |
 | `createComponentPlugins` | function | Every plugin a component may use: the standard set of `createWebMusicProjectPlugins` (the score player with a `source` outlet), `webmusic.mc.effect`, the official components, `webmusic.wam` when `wam` is given, and `extra`. |
 | `resolveComponentAsset` | function | Load an asset by URI: MIDI and MusicXML as a Score, audio files as an AudioClip. |

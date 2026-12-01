@@ -94,6 +94,32 @@ describe('Score modular scope and source lifecycle', () => {
     expect(root.sessionTransport).toBe(requestModuleContext(probe)!.session);
   });
 
+  it('conducts the Session it is lent with session="conduct", and waits for a score without it (DEC-098)', async () => {
+    const f = fixture();
+    const box = document.createElement('div');
+    cleanups.push(provideModuleContext(box, () => f.scope));
+    const waiting = document.createElement('score-player') as ScorePlayerElement;
+    const conducting = document.createElement('score-player') as ScorePlayerElement;
+    conducting.setAttribute('session', 'conduct');
+    box.append(waiting, conducting); document.body.append(box); await settle();
+    // Neither has a score, and nothing else is in the Session.
+    expect([waiting.sessionTransport, conducting.sessionTransport, f.session.participantCount]).toEqual([f.session, f.session, 0]);
+    const button = (player: Element) => player.querySelector('.wui-transport__play') as HTMLButtonElement;
+    // Without the attribute a source-free player waits: its transport is there, disabled, under the indicator.
+    expect([button(waiting).disabled, waiting.querySelector('.wui-status') !== null]).toEqual([true, true]);
+    // Told to conduct, it is the borrowed Session's transport at once and registers no participant of its own.
+    expect([button(conducting).disabled, conducting.querySelector('.wui-status')]).toEqual([false, null]);
+    button(conducting).click(); await settle();
+    expect([f.session.snapshot.paused, f.session.participantCount]).toEqual([false, 0]);
+    // A Session with nothing timed on it has no length: a drag on the track seeks nowhere and reports nothing.
+    const failed = vi.fn();
+    conducting.addEventListener('webscore:error', failed);
+    conducting.seekFraction(0.5); await settle();
+    expect(failed).not.toHaveBeenCalled();
+    button(conducting).click(); await settle();
+    expect(f.session.snapshot.paused).toBe(true);
+  });
+
   it('transfers pending-source ownership when an unresolved rack part moves Sessions', async () => {
     const {loadScoreFromUrl} = await import('../../src/io/load');
     const load = deferred<Score>(); vi.mocked(loadScoreFromUrl).mockReturnValueOnce(load.promise);

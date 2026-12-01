@@ -1173,8 +1173,9 @@ export class ScorePlayerElement extends WebMusicElement {
       pending.reject(error);
       throw error;
     }
-    if (!score && this.isAggregateRoot(context)) {
-      // A source-free Session root conducts its nested members (DEC-063).
+    if (!score && (this.conductsSession || this.isAggregateRoot(context))) {
+      // A source-free Session root conducts its nested members (DEC-063); with `session="conduct"` it conducts the
+      // Session it is in whatever that holds (DEC-098).
       const handle = mountModuleTransport(this.ensureTransportHost(), context.session, undefined, {
         visible: this.moduleControlsVisible,
         time: this.timeControl, volume: this.volumeControl, onError: (error) => this.reportPlaybackError(error),
@@ -1324,6 +1325,14 @@ export class ScorePlayerElement extends WebMusicElement {
     const engine = this.moduleSource?.player;
     if (engine && !engine.followsSession) void engine.seekNominal(seconds).catch(() => undefined);
     return session.seek(seconds).then(() => undefined);
+  }
+
+  /**
+   * `session="conduct"` (DEC-098): with no score of its own, the player is the transport of the Session it borrows
+   * or owns from the start, instead of waiting for a score or for members to join.
+   */
+  private get conductsSession(): boolean {
+    return this.getAttribute('session') === 'conduct';
   }
 
   /** A source-free player with nested Session members, or that owns a Session others joined. */

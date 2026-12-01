@@ -306,9 +306,13 @@ scratch route, clock and resources. For everything else (stop, `scrub`, `setPan`
 
 The host fills its container width by default, can shrink inside flex/grid
 layouts, and respects `hidden`. Set host width in your application for a narrower
-control; spacing between components belongs to their composition. The default
-transport gap is `0.75rem`, matching Score; override `--wm-transport-gap` or the
-shared `--wm-control-gap` token to change it.
+control; spacing between components belongs to their composition. The transport
+is a strip, as Score's is: the button meets the frame and the seek bar, with no
+inset and no gap by default, and the element is one control high plus its frame.
+Set `--wm-transport-gap` or the shared `--wm-control-gap` for a gap,
+`--wm-audio-player-surface-padding` (then `--wm-transport-surface-padding`,
+`--wm-component-padding`) for an inset, and the legacy `--wap-height` for a
+taller bar.
 
 Feedback uses the shared [Status tokens](/uikit/layout-feedback/status/) and exposes
 `status`, `status-message` and `status-indicator` parts.

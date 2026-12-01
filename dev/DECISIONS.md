@@ -5431,6 +5431,97 @@ tests that construct each module in code without a project; a project saved
 with structured options restored through public entries alone; Studio's
 migration of files saved in the earlier form; then the release gates.
 
+## DEC-098 — A component draws no transport of its own and keeps no room round its contents; a strip of controls runs edge to edge
+
+**Date / status:** 2026-11-30; accepted by the repository owner during manual
+acceptance of the `0.4.0` candidate, with the instruction to apply it in the
+packages, Studio and the website. It refines the frame of DEC-094 and the
+visual language of DEC-059.
+
+**Problem:** `mountComponent` drew a UI Kit transport over every component
+and kept an 8 px gutter round its contents and a least width of 320 px. A
+component that plays nothing by itself — a dial and a keyboard, a meter —
+still carried a play button and a seek track; a component that held a player
+showed two transports; and nothing its author placed could meet the frame or,
+past the gutter, fill it. The transport presenter itself was a padded card:
+0.6 rem round its controls and between its button, track and clock, where the
+recorder and the desk's transport beside it run edge to edge. The gaps read as
+layout errors in every strip that used it, in the documentation, in Studio
+and on the website.
+
+**Decision:**
+
+1. `mountComponent` shows a project's presentation and nothing else. It draws
+   no transport. `ComponentHandle.play()` and `pause()` stay for a host that
+   starts a component in code.
+2. A component that is played by hand places a player: `player` for a score,
+   `track` for a recording, or the new `playbar`, which is the graph's
+   Session transport alone — no score, no ports — and is enabled whatever the
+   graph holds, a clock with nothing timed on it included.
+3. `playbar` is `<score-player session="conduct">`; `transport` stays the
+   word an editor gives the object that reads musical time. `conduct` is a new
+   value of the player's `session` attribute: with no score of its own the
+   player is, from the start, the transport of the Session it borrows or
+   owns, instead of waiting for a score or for members to join. It registers
+   no participant. A seek on a Session with no length does nothing. Without
+   the attribute a source-free player behaves as before (DEC-063, DEC-082).
+4. The frame keeps no room round its contents and has no least width. Its
+   stage is the bounds of the placed boxes, from the box furthest up and left
+   to the one furthest down and right, with the 1 px rule round it; a nested
+   component's cell is laid out the same way. Two boxes placed edge to edge
+   stay edge to edge, and a box at the edge of the presentation meets the
+   rule. `COMPONENT_FRAME` is `{rule, maxStageHeight, controlSize}`;
+   `barHeight`, `gutter` and `minWidth` are gone, and `componentFrame`
+   returns no `bar`. Boxes are placed in pixels, so the frame sets
+   `--wm-control-size` to `controlSize` (32) pixels under the component's
+   theme: a strip is as high on a page with another root font size as where
+   its author placed a box under it. A component that inherits its style
+   takes the page's size.
+5. A strip of controls runs edge to edge inside its frame. The transport
+   presenter has no inset and no gap by default: the play button meets the
+   frame and the track, and the clock is a cell with its own inline inset
+   (`--wm-transport-time-padding`). `--wm-transport-surface-padding`,
+   `--wm-component-padding`, `--wm-transport-gap`, `--wm-control-gap` and the
+   legacy aliases still set an inset or a gap for an application that wants
+   one. `<score-player>`, `<audio-player>` and the React `PlayerControls`
+   follow; the audio player is one control high unless `--wap-height` asks
+   for more, and the React controls take the shared control size.
+6. An editor that shows a component as it will be exported draws the same
+   frame, and lets its author bring boxes together: Studio's interface view
+   snaps a dragged or resized box to the edges of the boxes beside it.
+
+**Alternatives considered:** keeping the transport and hiding it with an
+option leaves every exported component carrying a control most do not use,
+and two transports wherever a player is placed. A new neutral transport
+Element in the Bridge would be a second way to conduct a Session beside the
+source-free player DEC-063 already defines, with its own tag, reference page
+and policy entries. Letting a source-free player conduct whenever it borrows
+a Session would change what a `player` box without an asset shows (DEC-082).
+Keeping the gutter as an option keeps a gap no author asked for as the
+default.
+
+**Consequences:** a project saved before this decision that relied on the
+frame's transport shows no play button until its author places one; Studio
+adds a `playbar` to its templates and tutorials that need one. Exported
+components are as large as their contents: a page that relied on the 320 px
+least width sets a width itself. Application CSS that positioned a
+transport's children by the old inset or gap sets the tokens above. The
+change lands before `0.4.0` is published, so no published release carries
+the earlier frame.
+
+**Owner:** [Visual design](design/VISUAL-DESIGN.md) for strips and frames;
+the [Bridge reference](../doc/src/content/docs/bridge/api.mdx) for
+`mountComponent`, `COMPONENT_FRAME` and the `playbar` component; the
+[`<score-player>` reference](../doc/src/content/docs/score/element/play/score-player.mdx)
+for `session="conduct"`.
+
+**Verification:** unit tests for the frame's measures and a mounted
+component's stage, for boxes placed edge to edge, for a `playbar` box that
+plays and pauses a Session with nothing timed on it, for `session="conduct"`
+beside a waiting player, and for the transport's default inset and gap in UI
+Kit, Score, Audio and React; then the owner's manual acceptance of the
+rendered strips and of components in the runner.
+
 ## Recording the next decision
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.

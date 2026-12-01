@@ -722,7 +722,8 @@ function checkDocumentedCssVariables(files) {
     for (const name of readdirSync(abs(dir))) {
       const path = `${dir}/${name}`;
       if (statSync(abs(path)).isDirectory()) collect(path);
-      else if (name.endsWith('.ts')) sources.push(read(path));
+      // React components read their variables in `.tsx`.
+      else if (name.endsWith('.ts') || name.endsWith('.tsx')) sources.push(read(path));
     }
   };
   for (const pkg of ['packages/score/src', 'packages/audio/src', 'packages/ui/src']) collect(pkg);

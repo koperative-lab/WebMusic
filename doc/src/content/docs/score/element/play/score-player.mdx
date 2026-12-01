@@ -72,7 +72,12 @@ player borrows the nearest Session, including through layout wrappers and mixer
 scopes. A player with a source registers its actual engine once as a
 participant; its transport bar sends play, pause, stop and seek to the Session.
 A source-free outer player conducts its nested members. `session="local"`
-creates an independent boundary. A borrowed `.controller`, an explicit `.rack`
+creates an independent boundary. `session="conduct"` makes a player with no
+score the transport of the Session it borrows or owns from the start: its
+controls are enabled at once, whatever that Session holds, instead of waiting
+for a score or for members to join. It registers no participant, and a seek
+does nothing while the Session has no length. Given a score, it plays it as
+any player does. A borrowed `.controller`, an explicit `.rack`
 and a custom `mountScore()` handle whose engine is not a native `ScorePlayer`
 keep their own transport and do not join the Session. Removing the element
 releases its engine and Session after the current task, so a synchronous move
@@ -296,7 +301,7 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `.resolvedScore` | read-only property | `undefined` | Current mounted `Score`, including one loaded from `src`; undefined during source replacement and in Rack/controller modes. `.score` still returns only explicit assignment. |
 | `.sessionTransport` | read-only property | `undefined` | Current borrowed/owned modular Session; undefined outside module mode, while its provider is pending, or after teardown. |
 | `.module` | read-only property | `undefined` until scoped | This player's `ModuleHandle`: its ports, inserts, parameters and note-input capability. See [Ports and composition](#ports-and-composition). |
-| `session` | attribute | borrow | `local` starts an independent Session boundary instead of borrowing the nearest one. |
+| `session` | attribute | borrow | `local` starts an independent Session boundary instead of borrowing the nearest one. `conduct` makes a player with no score the transport of its Session at once. |
 | `preload` | attribute | on | A player that owns its Session prepares every member as it joins — the AudioContext (created suspended; the first play resumes it from its gesture), engines, samples, desk channels and inserts — so nested desks, effect panels and analysers show their real surface before the first play. Nothing plays. `preload="none"` defers preparation to the first play. A page without Web Audio skips it. |
 | `controls` | attribute | `auto` | `auto` hides the transport of an inherited leaf, `show` displays it, `hide` suppresses local chrome. |
 | `.rack` | property | — | A borrowed [`Rack`](/score/headless/play/rack/) whose members share these transport commands. Overrides the nested desk, `.score` and `src`. |
@@ -384,6 +389,8 @@ must release those while respecting the selected mode's borrowed resources.
 
 The transport is light DOM, so the host is styleable like any block element. The controls themselves read one custom property each, and each falls back through the shared `@webmusic/ui` transport tokens before reaching its built-in default — so setting `--wm-accent` once re-skins this element along with every other WebMusic control, while a `--webscore-play-*` value overrides it here only.
 
+The transport is a strip: the button meets the frame and the seek bar, with no
+inset round them and no gap between them unless a token asks for one.
 UIKit owns the wrapping layout and inline control geometry. The facade also
 mounts UIKit's shared `transportStateStyle` for keyboard focus and disabled
 feedback, including volume faders and knobs. That style node survives chrome
@@ -402,7 +409,7 @@ For structural overrides, select public light-DOM parts such as
 
 ```css
 score-player {
-  --webscore-play-gap: 0.75rem;
+  --webscore-play-gap: 0;
   --webscore-play-height: 2rem;
   --webscore-play-button-bg: #111;
   --webscore-play-progress-fill: #999;
@@ -411,7 +418,7 @@ score-player {
 
 | Property | Falls back to | Default | Controls |
 | --- | --- | --- | --- |
-| `--webscore-play-gap` | `--wm-control-gap` | `0.75rem` | Gap between the button and the seek bar |
+| `--webscore-play-gap` | `--wm-transport-gap` → `--wm-control-gap` | `0` | Gap between the button and the seek bar |
 | `--webscore-play-height` | `--wm-transport-height` → `--wm-control-size` | `2rem` | Control height |
 | `--webscore-play-button-width` | `--webscore-play-height` → `--wm-transport-height` → `--wm-control-size` | `2rem` | Button width |
 | `--webscore-play-button-height` | `--webscore-play-height` → `--wm-transport-height` → `--wm-control-size` | `2rem` | Button height |

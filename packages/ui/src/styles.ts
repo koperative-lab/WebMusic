@@ -39,7 +39,8 @@ export const transportTokens: Declarations = {
   '--wui-transport-button-width': 'var(--cp-button-width, var(--wui-transport-height))',
   '--wui-transport-button-height': 'var(--cp-button-height, var(--wui-transport-height))',
   '--wui-transport-track-height': 'var(--cp-track-height, var(--wui-transport-height))',
-  '--wui-transport-gap': 'var(--cp-gap, var(--wm-control-gap, var(--wui-gap, 0.6rem)))',
+  // A strip: the button, the track and the readouts sit edge to edge (Visual design, Toolbars).
+  '--wui-transport-gap': 'var(--cp-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)))',
   '--wui-transport-button-bg':
     'var(--cp-button-bg, var(--wm-transport-button-background, var(--wm-accent, var(--wui-ink, light-dark(#111, #eee)))))',
   '--wui-transport-button-color':
@@ -69,7 +70,8 @@ export const transportTokens: Declarations = {
  */
 export const transportParts = {
   root: {
-    ...componentSurfaceDeclarations('transport'),
+    // No inset: the frame is the strip's own edge, as it is for the recorder and the desk's transport.
+    ...componentSurfaceDeclarations('transport', {padding: '0'}),
     display: 'flex',
     'flex-wrap': 'wrap',
     'align-items': 'center',
@@ -158,10 +160,13 @@ export const transportParts = {
     cursor: 'pointer',
   },
   time: {
+    'box-sizing': 'border-box',
     display: 'flex',
     'flex-wrap': 'wrap',
     'justify-content': 'flex-end',
     flex: '0 1 auto',
+    // A readout cell: the inset is its own, so the text never touches the track or the frame.
+    padding: '0 var(--wm-transport-time-padding, .6rem)',
     'min-width': '0',
     'max-width': '100%',
     color: 'var(--wui-transport-text)',

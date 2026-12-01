@@ -331,6 +331,14 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     asset: {role: 'source', kind: 'clip', property: 'clip'},
     attributes: {controls: 'show', 'aria-label': 'Audio player'}, width: 320,
     define: () => defineAudioPlayerElement()},
+  // A transport alone (DEC-098), named `playbar` because `transport` is the word editors give the object that
+  // reads musical time: a player told to conduct the Session it is lent, so the box plays, pauses and
+  // seeks whatever the graph holds, a clock with nothing timed on it included. A component draws no transport of
+  // its own; one that is played by hand places this, a `player` or a `track`.
+  {name: 'playbar', summary: 'Play, pause and seek the graph\'s Session', tag: 'score-player', plugin: pluginOf('score-player-conduct'),
+    ports: [], parameters: [], scope: true,
+    attributes: {controls: 'show', session: 'conduct', 'time-control': 'full', 'aria-label': 'Transport'}, locked: ['session'], width: 320,
+    define: () => defineScorePlayerElement()},
   {name: 'rack', summary: 'Mixing desk: a fader, mute and solo for each cord in, and a master', tag: 'score-rack-control', plugin: pluginOf('score-rack-control'),
     ports: deskPorts({}), portsFor: deskPorts, parameters: [DESK_INPUTS], attributes: {'aria-label': 'Rack'}, width: 424,
     define: () => defineRackControlElement()},

@@ -220,7 +220,7 @@ function mountCompatibilityTransport(
     // alongside it. Re-declaring geometry here is what put a border on
     // the seek bar in two packages at once.
     const bridge: Record<string, string> = {
-      '--cp-gap': 'var(--webscore-play-gap, var(--wm-control-gap, 0.75rem))',
+      '--cp-gap': 'var(--webscore-play-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)))',
       '--cp-height':
         'var(--webscore-play-height, var(--wm-transport-height, var(--wm-control-size, 2rem)))',
       '--cp-button-width': 'var(--webscore-play-button-width, var(--cp-height))',

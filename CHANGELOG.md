@@ -9,6 +9,27 @@ These entries are prepared for the shared `0.4.0` release, the first after
 `0.2.0`: `0.3.0` was prepared and never published. The
 [0.4.0 notes](dev/release/0.4.0.md) summarize the upgrade.
 
+- A component draws no transport of its own, and strips run edge to edge
+  (DEC-098). **Breaking:** `mountComponent` shows a project's presentation
+  and nothing else — no transport bar, no 8-pixel gutter and no 320-pixel
+  least width; `COMPONENT_FRAME` is `{rule, maxStageHeight, controlSize}` and
+  `componentFrame` returns no `bar`. A mounted component sets
+  `--wm-control-size` to 32 pixels under its theme, so its strips keep their
+  height on a page with another root font size. The stage is the bounds of the placed
+  boxes, so boxes placed edge to edge stay edge to edge and a box at the edge
+  meets the frame. **Added:** the official component `playbar`, the graph's
+  Session transport alone, for a component that is played by hand and holds
+  no `player` or `track`; and `session="conduct"` on `<score-player>`, which
+  makes a player with no score the transport of its Session at once.
+  **Changed:** the UI Kit transport, `<score-player>`, `<audio-player>` and
+  React `PlayerControls` have no inset round their controls and no gap
+  between them by default: the play button meets the frame and the seek
+  track. `--wm-transport-surface-padding`, `--wm-component-padding`,
+  `--wm-transport-gap`, `--wm-control-gap`, the legacy aliases and the new
+  `--wm-transport-time-padding` set them. `<audio-player>` is one control
+  high unless `--wap-height` asks for more; React controls take
+  `--wm-control-size`. A seek on a Session transport with no length does
+  nothing instead of reporting an error.
 - Fix the frame `mountComponent` draws. **Fixed:** the transport fills the
   32-pixel bar instead of sitting in it as a card of its own, whose controls
   hung over the first row of the stage; a control placed in a component —

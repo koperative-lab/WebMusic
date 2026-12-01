@@ -15,4 +15,8 @@ describe('React component surfaces', () => {
         'var(--wm-transport-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111))))',
     });
   });
+
+  it('gives a strip of controls no inset unless a token asks for one', () => {
+    expect(componentSurfaceStyle('transport', '0').padding).toBe('var(--wm-transport-surface-padding, var(--wm-component-padding, 0))');
+  });
 });

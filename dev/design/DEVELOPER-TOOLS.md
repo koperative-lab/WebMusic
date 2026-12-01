@@ -120,7 +120,7 @@ you trust.
 | `migrateBufferViews` | An older project's presented `buffer` moved into a `clip` |
 | `mountObjectControl`, `controlSize` | The UI Kit control of an interface object, filling its host, and its natural size |
 | `resolveComponentAsset` | MIDI and MusicXML as a Score, audio files as an AudioClip, by URI |
-| `mountComponent(host, project, options)` | Run a project and show its presentation under a UI Kit transport |
+| `mountComponent(host, project, options)` | Run a project and show its presentation, with no transport or room of its own round it (DEC-098) |
 | `defineComponentElement(tag, project, options)` | A custom element that mounts the project in its shadow root while connected |
 | `componentModuleSource`, `componentPageSource`, `componentResources` | Exported code: a module defining the element, a standalone page, and what either needs beyond the packages |
 | `componentStandalonePageSource`, `componentStandaloneModuleSource` | A component complete in one file (DEC-095): the runtime, the project, embedded assets and processors |
@@ -192,7 +192,9 @@ A player or desk plays inside the graph (DEC-084). Its audio output is bound
 through `context`: the box lends the Element, on the box itself, a module
 context with the graph's audio environment, Session and registry whose
 default destination is the box's output bus, so a player's engine joins the
-graph's Session and its own transport commands it. A desk's audio inputs are
+graph's Session and its own transport commands it. A `playbar` box is that
+Session's transport alone (DEC-098): `mountComponent` draws none, so a
+component that is played by hand places one, a `player` or a `track`. A desk's audio inputs are
 bound through `admit`: each is one numbered channel, admitted through the
 Element's `module`. A player's `source` output carries its own `module` to a
 companion's `inputModule`. A host binds such an Element on its box before the
@@ -431,7 +433,7 @@ and runs the result as the exported element. Under DEC-092 the app is
 designed as a web page instead of a graph: boxes lay out text, images and
 components, the tree is the project's `layout.page`, and a component's
 connections are chosen in its inspector. `mountComponent` takes `place` for
-such a host: it then draws no frame, transport or stage, puts each shown
+such a host: it then draws no frame or stage, puts each shown
 box's Element in the element `place(record)` returns, shows nothing for a
 box given none, and writes the theme on the host; the exported app is its
 page as HTML and one call with `place`. The Library's own pages still

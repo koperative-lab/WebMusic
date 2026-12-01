@@ -70,7 +70,8 @@ export function mountModuleTransport(
   const seek = async (seconds: number) => { await session.seek(seconds); };
   const seekFraction = async (value: number) => {
     const duration = session.snapshot.durationSeconds;
-    if (duration === null) throw new Error('Session duration is not available.');
+    // A Session that has no length yet, or never will (a clock with nothing timed on it), has nowhere to seek to.
+    if (duration === null) return;
     await seek(Math.max(0, Math.min(1, value)) * duration);
   };
   const binding: TransportBinding = {

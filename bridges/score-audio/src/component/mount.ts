@@ -1,19 +1,19 @@
 // A component as a page element (DEC-078, Max's standalone): a project made
 // of modules runs in a ModuleProjectRuntime over the standard plugins and
 // shows its presentation — the modules that show a control and the components placed
-// where the author put them — under a UI Kit transport.
+// where the author put them — and nothing else (DEC-098): no transport of its
+// own and no room kept round the contents. A component that is played places
+// a `player`, a `track` or a `playbar`; a host may also call `play()`.
 //
 // Ownership: `mountComponent` creates and disposes the runtime, its audio
 // environment (unless one is lent), the view slots, the elements and their
-// bindings. `destroy()` releases everything it made. A player or desk placed
-// in the project borrows the runtime's Session (DEC-084); the transport here
-// and the player's own command the same Session, which this host preloads as
-// members join (DEC-069).
+// bindings. `destroy()` releases everything it made. A player, playbar or
+// desk placed in the project borrows the runtime's Session (DEC-084), which
+// this host preloads as members join (DEC-069).
 
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, NestedComponent, PolyComponent, keepProjectSessionPreloaded, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
   type ModuleProject, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
-import {mountTransport, type TransportHandle} from '@webmusic/ui/transport';
 import {controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './controls';
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, migrateBufferViews} from './manifest';
@@ -39,7 +39,7 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
   readonly audio?: ModuleAudioEnvironment;
   /** Let buffers shown by `clip` components be edited and written back. Default false. */
   readonly editableBuffers?: boolean;
-  /** Label of the transport and the region. Defaults to the project ID. */
+  /** Label of the region. Defaults to the project ID. */
   readonly label?: string;
   /**
    * Whose style the component shows (DEC-090): its `own` theme and its boxes'
@@ -49,7 +49,7 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
   readonly styling?: StyleSource;
   /**
    * Where each shown box goes in a page the host lays out itself (DEC-092):
-   * given, the component draws no frame, transport or stage of its own, and
+   * given, the component draws no frame or stage of its own, and
    * each box's Element is put in the element this returns for its record. A
    * box given none is not shown. An official component fills the width of
    * its place; a control keeps its own size. The theme is written
@@ -77,29 +77,33 @@ export interface ComponentHandle {
   save(): Promise<ModuleProject>;
   /** Choose whose style the component shows (DEC-090), in place: nothing is rebuilt. */
   setStyling(source: StyleSource): void;
-  /** Start the transport; call it from a user gesture so audio may start. */
+  /** Start the component's Session; call it from a user gesture so audio may start. */
   play(): Promise<void>;
   pause(): Promise<void>;
   destroy(): void;
 }
 
 /**
- * The frame `mountComponent` draws around a presentation (DEC-094), in CSS
- * pixels: the transport's height, the rule under it and around the frame,
- * the room kept around the contents, the least width of the frame and the
- * height past which its stage scrolls. An editor that shows the component as
- * it will be exported reads them here, or asks {@link componentFrame}.
+ * The frame `mountComponent` draws around a presentation (DEC-094, DEC-098),
+ * in CSS pixels: the rule around the contents, the height past which its
+ * stage scrolls, and the control height its contents are drawn with. The
+ * frame holds nothing but the contents — no transport and no room round them
+ * — so two boxes placed edge to edge stay edge to edge, and a box at the edge
+ * of the presentation meets the rule. Boxes are placed in pixels, so the
+ * frame sets `--wm-control-size` in pixels too: a strip is as high in a page
+ * with another root font size as it was where its author placed a box under
+ * it. A theme may set another size; a component that inherits its style
+ * takes the page's. An editor that shows the component as it will be exported
+ * reads them here, or asks {@link componentFrame}.
  */
-export const COMPONENT_FRAME = Object.freeze({barHeight: 32, rule: 1, gutter: 8, minWidth: 320, maxStageHeight: 640});
-const {barHeight: BAR, rule: RULE, gutter: GUTTER, minWidth: MIN_WIDTH, maxStageHeight: MAX_STAGE} = COMPONENT_FRAME;
+export const COMPONENT_FRAME = Object.freeze({rule: 1, maxStageHeight: 640, controlSize: 32});
+const {rule: RULE, maxStageHeight: MAX_STAGE, controlSize: CONTROL_SIZE} = COMPONENT_FRAME;
 
 /** A rectangle in a presentation's coordinates. */
 export interface ComponentFrameRect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 export interface ComponentFrameLayout {
-  /** The whole frame: its rule, the transport and the stage. */
+  /** The whole frame: the stage and the rule round it. */
   readonly frame: ComponentFrameRect;
-  /** The transport, inside the rule. */
-  readonly bar: ComponentFrameRect;
   /** The stage as it is shown: at most `COMPONENT_FRAME.maxStageHeight` high. */
   readonly stage: ComponentFrameRect;
   /** How high the stage's contents are; more than `stage.height` when it scrolls. */
@@ -108,32 +112,24 @@ export interface ComponentFrameLayout {
 
 /**
  * Where `mountComponent` draws its frame around boxes placed at these
- * rectangles (DEC-094), in the same coordinates: the stage starts a gutter
- * before the least of 0 and the boxes, ends a gutter after them, and sits
- * under the transport. Give each box the size it is drawn at — the size its
- * presentation gives it, or its rendered one. In a host narrower than the
- * frame, the frame is as wide as the host instead.
+ * rectangles (DEC-098), in the same coordinates: the stage is the boxes'
+ * bounds, from the box furthest up and left to the one furthest down and
+ * right, and the rule runs round it. Give each box the size it is drawn at —
+ * the size its presentation gives it, or its rendered one. With no boxes the
+ * stage is empty at the origin. In a host narrower than the frame, the frame
+ * is as wide as the host instead.
  */
 export function componentFrame(boxes: readonly ComponentFrameRect[]): ComponentFrameLayout {
-  const left = Math.min(0, ...boxes.map(box => box.x)) - GUTTER, top = Math.min(0, ...boxes.map(box => box.y)) - GUTTER;
-  const right = Math.max(left, ...boxes.map(box => box.x + box.width)), bottom = Math.max(top, ...boxes.map(box => box.y + box.height));
-  const contentWidth = right - left + GUTTER, contentHeight = bottom - top + GUTTER;
-  const width = Math.max(contentWidth, MIN_WIDTH - 2 * RULE), height = Math.min(contentHeight, MAX_STAGE);
-  const stage = Object.freeze({x: left, y: top, width, height});
-  const bar = Object.freeze({x: left, y: top - RULE - BAR, width, height: BAR});
-  return Object.freeze({stage, bar, contentHeight,
-    frame: Object.freeze({x: left - RULE, y: bar.y - RULE, width: width + 2 * RULE, height: BAR + RULE + height + 2 * RULE})});
+  const left = boxes.length ? Math.min(...boxes.map(box => box.x)) : 0, top = boxes.length ? Math.min(...boxes.map(box => box.y)) : 0;
+  const width = Math.max(0, ...boxes.map(box => box.x + box.width - left)), contentHeight = Math.max(0, ...boxes.map(box => box.y + box.height - top));
+  const height = Math.min(contentHeight, MAX_STAGE);
+  return Object.freeze({contentHeight, stage: Object.freeze({x: left, y: top, width, height}),
+    frame: Object.freeze({x: left - RULE, y: top - RULE, width: width + 2 * RULE, height: height + 2 * RULE})});
 }
 
 const STYLE = `
 :host { display: block; max-width: 100%; }
-.wmc { box-sizing: border-box; display: flex; flex-direction: column; width: max-content; min-width: min(100%, ${MIN_WIDTH}px); max-width: 100%; color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-background, var(--wm-surface, light-dark(#fff, #111))); border: var(--wm-component-border, ${RULE}px solid var(--wm-border, light-dark(#111, #eee))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0)); font: 12px/1.4 var(--wm-font-family, ui-monospace, monospace); }
-.wmc__bar { display: flex; height: ${BAR}px; border-bottom: ${RULE}px solid var(--wm-border, light-dark(#111, #eee)); }
-/* The frame is the transport's surface (Visual design: an inner part draws no second card). Left as a card of its own,
-   the transport is taller than the bar and its controls hang over the stage's first row. */
-.wmc__bar { box-sizing: content-box; --wm-transport-surface-padding: 0; --wm-transport-surface-border: 0; --wm-transport-surface-radius: 0; --wm-transport-surface-background: transparent; --wm-transport-height: ${BAR}px; }
-.wmc__bar > * { flex: 1; min-width: 0; }
-.wmc__bar [part~="time"] { padding-inline-end: ${GUTTER}px; }
+.wmc { box-sizing: border-box; display: flex; flex-direction: column; width: max-content; max-width: 100%; color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-background, var(--wm-surface, light-dark(#fff, #111))); border: var(--wm-component-border, ${RULE}px solid var(--wm-border, light-dark(#111, #eee))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0)); font: 12px/1.4 var(--wm-font-family, ui-monospace, monospace); }
 .wmc__stage { position: relative; overflow: auto; scrollbar-width: none; }
 .wmc__extent { pointer-events: none; }
 .wmc__stage::-webkit-scrollbar { display: none; }
@@ -263,16 +259,18 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   // A host that places the boxes itself (DEC-092) is given no frame: the root stays off the page.
   const placing = typeof options.place === 'function';
   const themeHost = placing && typeof (host as HTMLElement).style === 'object' ? host as HTMLElement : root;
+  // The control size in pixels (DEC-098), under the theme: written where the theme is, before it. Not for a
+  // component that inherits its style, nor for boxes a host lays out in its own flow.
+  const sized = `${shadowed ? ':host' : '.wmc'} { --wm-control-size: ${CONTROL_SIZE}px; }\n`;
   const applyTheme = () => {
-    style.textContent = shadowed && themed && styling === 'own' ? `${STYLE}:host { ${themed} }\n` : STYLE;
+    const own = styling === 'own';
+    style.textContent = `${STYLE}${own && !placing ? sized : ''}${shadowed && themed && own ? `:host { ${themed} }\n` : ''}`;
     if (!shadowed) applyComponentStyle(themeHost, styling === 'own' ? project.layout.style : undefined);
   };
   applyTheme();
-  const bar = document.createElement('div');
-  bar.className = 'wmc__bar';
   const stage = document.createElement('div');
   stage.className = 'wmc__stage';
-  root.append(bar, stage);
+  root.append(stage);
   host.append(style);
   if (!placing) host.append(root);
 
@@ -284,30 +282,16 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   gestures.addEventListener('pointerdown', resume);
   gestures.addEventListener('keydown', resume);
 
-  const transportListeners = new Set<() => void>();
-  const transport: TransportHandle = mountTransport(bar, {
-    snapshot: () => {
-      const session = runtime.session, snapshot = session?.snapshot;
-      const duration = snapshot?.durationSeconds ?? undefined;
-      const seconds = session ? session.position : 0;
-      return {playing: !!snapshot && !snapshot.paused, seconds, duration: duration ?? undefined, progress: duration ? seconds / duration : 0, disabled: !session};
-    },
-    play: () => handle.play(),
-    pause: () => { void handle.pause(); },
-    seekFraction: fraction => { const duration = runtime.session?.snapshot.durationSeconds; if (duration) return runtime.session!.seek(fraction * duration).then(() => undefined); },
-    subscribe: notify => { transportListeners.add(notify); return () => { transportListeners.delete(notify); }; },
-  }, {label: options.label ?? project.id, onError: report});
-
   // One element per shown module, made once; a rebuild rebinds controls in place.
   const controls = new Map<string, ModuleControlView>();
   const releases: (() => void)[] = [];
   const buffers = () => { const context = audio.prepare(); return {store: sharedBuffersFor(context), context}; };
   const shown = componentContents(project);
-  // The stage's corner, as componentFrame places it: sizes do not move it.
+  // The stage's corner, as componentFrame places it: the box furthest up and left. Sizes do not move it.
   const {x: minX, y: minY} = componentFrame(shown.map(item => ({x: item.x, y: item.y, width: 0, height: 0}))).stage;
-  // The stage is as large as what it holds, up to its host's width and 640 px
-  // high, and scrolls beyond that. Sizes start from each element's nominal
-  // size and follow the rendered ones.
+  // The stage is exactly as large as what it holds (DEC-098), up to its host's
+  // width and 640 px high, and scrolls beyond that. Sizes start from each
+  // element's nominal size and follow the rendered ones.
   const extent = document.createElement('div');
   extent.className = 'wmc__extent';
   stage.append(extent);
@@ -318,9 +302,9 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       width = Math.max(width, item.x + (item.cell.offsetWidth || item.width));
       height = Math.max(height, item.y + (item.cell.offsetHeight || item.height));
     }
-    extent.style.width = `${width + GUTTER}px`;
-    extent.style.height = `${height + GUTTER}px`;
-    stage.style.height = `${Math.min(height + GUTTER, MAX_STAGE)}px`;
+    extent.style.width = `${width}px`;
+    extent.style.height = `${height}px`;
+    stage.style.height = `${Math.min(height, MAX_STAGE)}px`;
   };
   /**
    * Show one level's contents in `container`, offset by `left` and `top`. A
@@ -349,7 +333,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     if (kind === 'nested') {
       // What a nested component holds, laid out by its own presentation (DEC-089).
       const inner = componentContents(project, record.id);
-      const innerLeft = Math.min(...inner.map(item => item.x), 0), innerTop = Math.min(...inner.map(item => item.y), 0);
+      // As the component itself (DEC-098): from the box furthest up and left, with no room kept before it.
+      const {x: innerLeft, y: innerTop} = componentFrame(inner.map(item => ({x: item.x, y: item.y, width: 0, height: 0}))).stage;
       cell.classList.add('wmc__nested');
       cell.setAttribute('role', 'group');
       cell.setAttribute('aria-label', record.label ?? record.id);
@@ -417,20 +402,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
 
   const refresh = () => {
     for (const [id, control] of controls) control.refresh(moduleControlOf(runtime.getModule(id)));
-    for (const notify of [...transportListeners]) notify();
   };
-  let watchSession: (() => void) | undefined;
-  const stopRuntime = runtime.subscribe(() => {
-    refresh();
-    watchSession?.();
-    watchSession = runtime.session?.subscribe(() => { for (const notify of [...transportListeners]) notify(); });
-  });
-  let frame = 0;
-  const tick = () => {
-    if (runtime.session && !runtime.session.snapshot.paused) transport.update();
-    frame = requestAnimationFrame(tick);
-  };
-  frame = requestAnimationFrame(tick);
+  const stopRuntime = runtime.subscribe(refresh);
 
   let destroyed = false;
   // A component starts at the beginning unless its host keeps the saved position (DEC-094).
@@ -464,17 +437,14 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      cancelAnimationFrame(frame);
       resized?.disconnect();
       stopRuntime();
-      watchSession?.();
       for (const control of controls.values()) control.destroy();
       // Off the page first: a player that loses its lent Session then is
       // leaving, and does not start a Session of its own.
       root.remove();
       style.remove();
       for (const release of releases) { try { release(); } catch (error) { report(error); } }
-      transport.destroy();
       runtime.dispose();
       for (const registration of registrations) registration.release();
       if (!options.audio) audio.dispose();

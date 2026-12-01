@@ -62,22 +62,24 @@ describe('component export', () => {
   });
 });
 
-describe('a component\'s frame (DEC-094)', () => {
-  it('names the frame mountComponent draws around boxes', () => {
-    const {barHeight, rule, gutter, minWidth, maxStageHeight} = COMPONENT_FRAME;
+describe('a component\'s frame (DEC-094, DEC-098)', () => {
+  it('names the frame mountComponent draws around boxes: their bounds and a rule, nothing else', () => {
+    const {rule, maxStageHeight} = COMPONENT_FRAME;
+    // No transport of its own and no room round the contents.
+    expect(Object.keys(COMPONENT_FRAME).sort()).toEqual(['controlSize', 'maxStageHeight', 'rule']);
     const layout = componentFrame([{x: 40, y: 24, width: 400, height: 100}, {x: -16, y: 200, width: 96, height: 68}]);
-    // The stage starts a gutter before the least of 0 and the boxes, and ends a gutter after them.
-    expect(layout.stage).toEqual({x: -16 - gutter, y: -gutter, width: 440 + 16 + 2 * gutter, height: 268 + 2 * gutter});
-    expect(layout.bar).toEqual({x: layout.stage.x, y: layout.stage.y - rule - barHeight, width: layout.stage.width, height: barHeight});
-    expect(layout.frame).toEqual({x: layout.stage.x - rule, y: layout.bar.y - rule, width: layout.stage.width + 2 * rule, height: barHeight + rule + layout.stage.height + 2 * rule});
-    // A frame is never narrower than its least width, and its stage scrolls past its greatest height.
-    expect(componentFrame([{x: 0, y: 0, width: 48, height: 64}]).frame.width).toBe(minWidth);
+    // The stage is the boxes' bounds: from the box furthest up and left to the one furthest down and right.
+    expect(layout.stage).toEqual({x: -16, y: 24, width: 440 + 16, height: 268 - 24});
+    expect(layout.frame).toEqual({x: layout.stage.x - rule, y: layout.stage.y - rule, width: layout.stage.width + 2 * rule, height: layout.stage.height + 2 * rule});
+    expect('bar' in layout).toBe(false);
+    // A frame is as narrow as what it holds, and its stage scrolls past its greatest height.
+    expect(componentFrame([{x: 32, y: 16, width: 48, height: 64}]).frame).toEqual({x: 32 - rule, y: 16 - rule, width: 48 + 2 * rule, height: 64 + 2 * rule});
     const tall = componentFrame([{x: 0, y: 0, width: 48, height: 2000}]);
-    expect([tall.stage.height, tall.contentHeight]).toEqual([maxStageHeight, 2000 + 2 * gutter]);
-    expect(componentFrame([]).stage).toEqual({x: -gutter, y: -gutter, width: minWidth - 2 * rule, height: gutter});
+    expect([tall.stage.height, tall.contentHeight]).toEqual([maxStageHeight, 2000]);
+    expect(componentFrame([]).stage).toEqual({x: 0, y: 0, width: 0, height: 0});
   });
 
-  it('is the frame a mounted component has', async () => {
+  it('is the frame a mounted component has, with no transport and no room round its contents', async () => {
     const host = document.createElement('div');
     document.body.append(host);
     const handle = mountComponent(host, project(), {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
@@ -85,23 +87,45 @@ describe('a component\'s frame (DEC-094)', () => {
     await handle.ready;
     // The placed dial is 48 by 64 at the presentation's origin.
     const layout = componentFrame([{x: 0, y: 0, width: 48, height: 64}]);
-    const stage = host.querySelector('.wmc__stage') as HTMLElement, item = host.querySelector('.wmc__item') as HTMLElement;
-    expect(item.getAttribute('style')).toContain(`left: ${-layout.stage.x}px; top: ${-layout.stage.y}px`);
+    const root = host.querySelector('.wmc') as HTMLElement, stage = host.querySelector('.wmc__stage') as HTMLElement, item = host.querySelector('.wmc__item') as HTMLElement;
+    expect(item.getAttribute('style')).toContain('left: 0px; top: 0px');
     expect(stage.style.height).toBe(`${layout.stage.height}px`);
-    expect((stage.querySelector('.wmc__extent') as HTMLElement).style.height).toBe(`${layout.contentHeight}px`);
-    expect(host.querySelector('style')!.textContent).toContain(`.wmc__bar { display: flex; height: ${COMPONENT_FRAME.barHeight}px;`);
-    // The frame is the transport's surface: no card of its own inside the bar, and as high as the bar,
-    // or its controls hang below the bar over the stage's first row.
+    const extent = stage.querySelector('.wmc__extent') as HTMLElement;
+    expect([extent.style.width, extent.style.height]).toEqual(['48px', `${layout.contentHeight}px`]);
+    // The frame holds the stage alone: a component that is played places a player or a playbar (DEC-098).
+    expect([...root.children]).toEqual([stage]);
+    expect(host.querySelector('.wui-transport')).toBeNull();
     const frameStyle = host.querySelector('style')!.textContent!;
-    const barRules = [...frameStyle.matchAll(/\.wmc__bar \{([^}]*)\}/g)].map(match => match[1]).join(' ');
-    for (const declaration of ['box-sizing: content-box', '--wm-transport-surface-padding: 0', '--wm-transport-surface-border: 0', `--wm-transport-height: ${COMPONENT_FRAME.barHeight}px`]) {
-      expect(barRules).toContain(declaration);
-    }
+    expect(frameStyle).not.toContain('wmc__bar');
+    expect(frameStyle).not.toMatch(/\.wmc \{[^}]*min-width/);
+    // Boxes are placed in pixels, so its controls are sized in pixels: a strip is as high on any page as where
+    // a box was placed under it. A component that inherits its style takes the page's size instead.
+    expect(frameStyle).toContain(`.wmc { --wm-control-size: ${COMPONENT_FRAME.controlSize}px; }`);
+    handle.setStyling('inherit');
+    expect(host.querySelector('style')!.textContent).not.toContain('--wm-control-size');
+    handle.setStyling('own');
+    expect(host.querySelector('style')!.textContent).toContain(`--wm-control-size: ${COMPONENT_FRAME.controlSize}px`);
     // A control lays out its own cells: the rule that makes an Element a block leaves a control's cell alone,
     // or a button, a switch and a grid shrink to nothing inside their boxes.
     expect(item.dataset.kind).toBe('control');
     expect(frameStyle).toContain('.wmc__item:not([data-kind="control"]) > :not(style) { display: block; }');
     expect(frameStyle).not.toMatch(/\.wmc__(item|placed) > :not\(style\) \{[^}]*display: block/);
+  });
+
+  it('keeps boxes placed edge to edge as they are, wherever the presentation starts', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    // A toggle and a dial side by side, away from the presentation's origin.
+    const base = project();
+    const toggle = controlSize(controlKindOf(base.modules.find(module => module.id === 'on')!)!, {});
+    const input = {...base, layout: {...base.layout, presentation: [{moduleId: 'on', x: 160, y: 96}, {moduleId: 'size', x: 160 + toggle.width, y: 96}]}};
+    const handle = mountComponent(host, input, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
+    handles.push(handle);
+    await handle.ready;
+    const items = [...host.querySelectorAll<HTMLElement>('.wmc__item')];
+    // The first box is at the stage's corner and the second begins where it ends.
+    expect(items.map(item => [item.style.left, item.style.top])).toEqual([['0px', '0px'], [`${toggle.width}px`, '0px']]);
+    expect((host.querySelector('.wmc__extent') as HTMLElement).style.width).toBe(`${toggle.width + 48}px`);
   });
 });
 
@@ -146,8 +170,8 @@ describe('mountComponent', () => {
     const stage = host.querySelector('.wmc__stage') as HTMLElement;
     expect(stage.style.minWidth).toBe('');
     // An unsized control has its natural size, and fills it.
-    expect((stage.querySelector('.wmc__extent') as HTMLElement).style.width).toBe(`${8 + 48 + 8}px`);
-    expect(items[0]!.getAttribute('style')).toContain('left: 8px; top: 8px');
+    expect((stage.querySelector('.wmc__extent') as HTMLElement).style.width).toBe('48px');
+    expect(items[0]!.getAttribute('style')).toContain('left: 0px; top: 0px');
     expect([(items[0] as HTMLElement).style.width, (items[0] as HTMLElement).style.height]).toEqual(['48px', '64px']);
     expect((items[0]!.querySelector('.wui-control') as HTMLElement).dataset.fill).toBe('true');
     handle.destroy();
@@ -164,7 +188,7 @@ describe('mountComponent', () => {
     const item = host.querySelector('.wmc__item') as HTMLElement;
     expect(item.style.width).toBe('240px');
     expect(item.style.height).toBe('96px');
-    expect((host.querySelector('.wmc__extent') as HTMLElement).style.width).toBe(`${8 + 240 + 8}px`);
+    expect((host.querySelector('.wmc__extent') as HTMLElement).style.width).toBe('240px');
   });
 
   it('takes each view\'s fit from its Element, and keeps one only for a box held to one layout (DEC-094)', () => {
@@ -623,6 +647,28 @@ describe('players and desks in a graph (DEC-084)', () => {
     expect(player.sessionTransport).toBe(handle.runtime.session);
     expect(handle.runtime.getModule('player')?.getPort?.('output')).toBeDefined();
     expect(player.module).toBeDefined();
+  });
+
+  it('places a playbar that conducts the graph\'s Session with nothing timed on it (DEC-098)', async () => {
+    const manifest = findComponentManifest('playbar')!;
+    expect(manifest.plugin).toBe('webmusic.component.score-player-conduct');
+    // A box of its own: no ports, no asset, and a player told to conduct, which no setting may change.
+    expect([manifest.tag, manifest.ports, manifest.asset, manifest.attributes?.session, manifest.locked]).toEqual(['score-player', [], undefined, 'conduct', ['session']]);
+    const {host, handle, errors} = await mount([placed('playbar')]);
+    expect(errors).toEqual([]);
+    const player = host.querySelector('score-player') as HTMLElement & {sessionTransport?: unknown};
+    expect(player.sessionTransport).toBe(handle.runtime.session);
+    // Its transport is there and enabled at once: it waits for no score and for no member.
+    // It shows the Session's clock unless a setting turns it off.
+    expect(player.getAttribute('time-control')).toBe('full');
+    const play = player.querySelector('.wui-transport__play') as HTMLButtonElement;
+    expect([play.disabled, player.querySelector('.wui-status')]).toEqual([false, null]);
+    play.click();
+    await vi.waitFor(() => expect(handle.runtime.session!.snapshot.paused).toBe(false));
+    play.click();
+    await vi.waitFor(() => expect(handle.runtime.session!.snapshot.paused).toBe(true));
+    // The component drew no transport of its own: the only one is the box's.
+    expect(host.querySelectorAll('.wui-transport')).toHaveLength(1);
   });
 
   it('hands a player\'s own module to the companion its source cord reaches', async () => {

@@ -66,6 +66,14 @@ is ink, not colour.
   `--wm-control-border`, which is for controls inside the frame, so every
   component edge has the same colour. Inner parts do not draw a second card.
 - No shadows, gradients or blur, except the single shadow under a floating card.
+- A strip of controls — a transport, a recorder, a desk's transport row — has
+  no inset and no gap (DEC-098): its first control meets the frame, each
+  control meets the next, and a readout is a cell with its own inline inset.
+  A gap between a play button and its track is a layout error, not spacing.
+- A component made of placed boxes is framed at their bounds (DEC-098): no
+  room is kept round them and nothing is drawn over them. Boxes placed edge
+  to edge stay edge to edge; a transport is there only when the author
+  placed one.
 
 ## Type
 
@@ -202,6 +210,8 @@ inversion.
 
 - [ ] Only neutral tokens are used; colour appears only for meaning.
 - [ ] Corners are square, controls share one height and lines are hairlines.
+- [ ] Strips run edge to edge: no inset round their controls and no gap between
+      them; a component's frame sits at the bounds of what it holds.
 - [ ] Toolbars are one icon row with names in `aria-label` and `title`; on the
       site each name shows at once in the ink tooltip.
 - [ ] Pressed and selected states invert ink; focus outlines are visible.

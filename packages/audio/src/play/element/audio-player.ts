@@ -1577,11 +1577,11 @@ export class AudioPlayerElement extends WebMusicElement {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
         ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-transport.wrap{' +
-        'min-height:var(--wap-height,44px);height:auto;box-sizing:border-box;' +
-        '--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,.75rem));' +
+        'min-height:var(--wap-height,0);height:auto;box-sizing:border-box;' +
+        '--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,0));' +
         'background:var(--wm-audio-player-surface-background,var(--wm-transport-surface-background,var(--wm-component-background,var(--wap-bg,var(--wm-surface,light-dark(#fff,#111))))));' +
         'border:var(--wm-audio-player-surface-border,var(--wm-transport-surface-border,var(--wm-component-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
-        'padding:var(--wm-audio-player-surface-padding,var(--wm-transport-surface-padding,var(--wm-component-padding,.6rem)));' +
+        'padding:var(--wm-audio-player-surface-padding,var(--wm-transport-surface-padding,var(--wm-component-padding,0)));' +
         'border-radius:var(--wm-audio-player-surface-radius,var(--wm-transport-surface-radius,var(--wm-component-radius,var(--wap-radius,var(--wm-control-radius,0)))));' +
         // A bridge has to feed the presenter's TOKENS. `color` alone reaches
         // only the root: the kit gives the clock and the button glyph their own

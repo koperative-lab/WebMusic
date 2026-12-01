@@ -8,6 +8,7 @@ import {
   type TransportBinding,
   type TransportState,
 } from '../src/transport';
+import {transportParts, transportTokens} from '../src/styles';
 
 class FakeTransport implements TransportBinding {
   state: TransportState = {playing: false, progress: 0, seconds: 0, duration: 60};
@@ -396,5 +397,18 @@ describe('mountTransport', () => {
 
     expect(seek.value).toBe('750');
     expect(seek.getAttribute('aria-valuetext')).toBe('0:45 of 1:00');
+  });
+});
+
+describe('the transport is a strip (DEC-098)', () => {
+  it('sets its button, track and readout edge to edge inside its frame', () => {
+    // No inset round the controls and none between them unless a token asks for one.
+    const root: Readonly<Record<string, string>> = transportParts.root;
+    expect(root.padding).toBe('var(--wm-transport-surface-padding, var(--wm-component-padding, 0))');
+    expect(transportTokens['--wui-transport-gap']).toBe('var(--cp-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)))');
+    expect(transportParts.root.gap).toBe('var(--wui-transport-gap)');
+    // The readout keeps its text off the track and the frame with an inset of its own.
+    expect(transportParts.time.padding).toBe('0 var(--wm-transport-time-padding, .6rem)');
+    expect(transportParts.time['box-sizing']).toBe('border-box');
   });
 });

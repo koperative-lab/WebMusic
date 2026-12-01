@@ -518,9 +518,11 @@ describe('mountRackPlayer lifecycle', () => {
     // records its stylesheet is generated from. Both halves are asserted here,
     // because a facade that starts re-declaring properties is exactly how the
     // two drifted apart before.
+    // A strip: with no token set, the button and the track sit edge to edge.
     expect(root.style.props['--cp-gap']).toBe(
-      'var(--webscore-play-gap, var(--wm-control-gap, 0.75rem))',
+      'var(--webscore-play-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)))',
     );
+    expect(root.style.props.padding).toBe('var(--wm-transport-surface-padding, var(--wm-component-padding, 0))');
     expect(root.style.props.gap).toBe('var(--wui-transport-gap)');
     expect(root.style.props['--cp-track-height']).toContain('--webscore-play-progress-height');
     expect(progress.style.props.height).toBe('var(--wui-transport-track-height)');

@@ -342,7 +342,10 @@ to follow its compact natural drawing height.
 
 Preset and low-level components accept `className` props and render normal DOM nodes. Every visible
 component already owns the same outer surface: a white background, `1px solid #d8d8d8` border,
-`.6rem` padding, and square corners. Override the shared tokens when an application needs a different
+`.6rem` padding, and square corners. `PlayerControls` is a strip instead: no padding and no gap, with
+the button and the seek track one control high (`--wm-control-size`, `2rem`) and edge to edge;
+`--webscore-react-control-gap`, `--webscore-react-control-height`, `--webscore-react-button-width` and
+`--webscore-react-progress-height` change them. Override the shared tokens when an application needs a different
 theme; no documentation wrapper or page rule is required. The seek track's line follows the shared
 `--wm-control-border` → `--wm-border` → `#d8d8d8` chain, while the primary play button keeps its
 black fill and border.
