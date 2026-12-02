@@ -1695,6 +1695,55 @@ await runtime.restore(saved);
 runtime.snapshot().unresolved; // empty unless the worklet failed to load
 ```
 
+`projectProcessorPlugin(options?)` is the plugin of `webmusic.processor`
+(`PROCESSOR_MODULE_TYPE`, DEC-100): a processor a project carries itself, so
+authored DSP is saved, shared and exported with the component that uses it
+and needs no plugin written for it.
+
+| In the module record | Holds |
+| --- | --- |
+| `config.definition` | The `ProcessorDefinition`, as plain data |
+| `config.options` | What the processor's `create` receives as its config; `{}` when absent |
+| `assets.worklet` (`PROCESSOR_WORKLET_ROLE`) | The worklet module: one script that imports nothing and calls `defineProcessor` with the same definition |
+| `assets.wasm` (`PROCESSOR_WASM_ROLE`) | The WebAssembly binary, when the definition declares `wasm` |
+
+The code is an asset because a project string holds 65,536 characters. The
+host's asset resolver gives the worklet as its source text, a `Blob` of it or
+a `URL` to load, and the binary as anything `ProcessorSource.wasm` accepts;
+text becomes a Blob URL, made once for one text (`options.moduleUrl` replaces
+that). The module's ports, parameters, saved values and routing are a
+processor module's. A record whose definition does not read, whose asset is
+missing or fails to load, or whose worklet registers another name than
+`id@version` stays unresolved with the reason and keeps everything it holds,
+so `retryMissing()` recovers it. `processorSourceVersion(text)` gives a
+version from a source text — the same text the same version, any change
+another — because a processor is registered once in an audio context and
+cannot be replaced there: an editor that reloads authored code gives each
+text its own version, in the definition it saves and in the worklet module it
+builds. Processor code runs on the audio thread of the page that opens the
+project, so a host opens only code it trusts.
+
+```ts
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry} from '@webmusic/kernel/module';
+import {PROCESSOR_MODULE_TYPE, processorSourceVersion, projectProcessorPlugin, type ProcessorDefinition} from '@webmusic/kernel/processor';
+
+declare const audio: AudioContext;
+declare const source: string;  // the author's DSP, before it is bundled
+declare const worklet: string; // the worklet module built from it: one script that imports nothing
+const definition: ProcessorDefinition = {id: 'user.fold', version: processorSourceVersion(source), audioInputs: [{id: 'input', channels: 2}],
+  params: [{id: 'drive', unit: 'ratio', range: {min: 1, max: 20}, defaultValue: 2}]};
+
+const plugins = new ProjectPluginRegistry();
+plugins.register(projectProcessorPlugin());
+const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio}), plugins,
+  // The host loads assets; here the one worklet this project names.
+  resolveAsset: () => worklet});
+await runtime.restore({schema: 'webmusic.module-project', version: 1, id: 'authored', contexts: [{id: 'root'}],
+  assets: [{id: 'fold-code', uri: 'processors/fold.js', mediaType: 'text/javascript'}],
+  modules: [{id: 'fold', contextId: 'root', plugin: {id: PROCESSOR_MODULE_TYPE, version: '1.0.0'},
+    config: {definition: {...definition}, options: {stages: 3}}, assets: {worklet: 'fold-code'}}]});
+```
+
 ### WebAssembly and shared memory
 
 A source may add `wasm`: a URL, the bytes, or a compiled `WebAssembly.Module`.
@@ -1988,7 +2037,7 @@ messages whose selector is an address.
 
 ### Scripts
 
-`new ScriptModule({inputs?, outputs?, code?, createWorker?, print?})`
+`new ScriptModule({inputs?, outputs?, code?, parameters?, createWorker?, print?})`
 (`webmusic.script`; 1 to 16 ports each side, `in0`… and `out0`…) runs user code
 in a `ScriptSandbox`. A message at input i calls the script's function named
 by its selector (`bang`, `msg_int`, `msg_float`, `list`, or any word), else
@@ -1997,17 +2046,46 @@ sends with `outlet(index, …values)` and writes with `post(…)`. Outputs arriv
 asynchronously and untimed (DEC-078). `deliver(index, message)` hands it a
 message and `code` reads its source.
 
+A script declares parameters and sends timed output (DEC-100). `parameters`
+is a list of `PublishedParameterSpec` — a name, a range, a unit, a first
+value, a scale and a type — and the module holds a `ParamHandle` for each as
+its `params`, made with the module, so a project's saved values, cords,
+controls and bindings reach them as any module's. The script reads
+`params.<name>`, which holds every value from the start, and its
+`param(name, value)` function, when it has one, is called for each change of
+a base value, a value restored from a project among them. `messagetime` is
+the logical time, in AudioContext seconds, of the message or the change
+being handled: the message's own, or the clock's for an untimed one.
+`outletAt(time, index, …values)` sends at a time: the module schedules it on
+its clock, so the message leaves ahead of its time and carries it, as a
+timer's does, and a time already past leaves at once. What a script computes
+off the audio thread therefore still lands on the clock, to the accuracy of
+the clock's lookahead. `outlet` stays untimed.
+
+```ts
+import {ScriptModule} from '@webmusic/kernel/message';
+import type {ModuleContext} from '@webmusic/kernel/module';
+
+declare const context: ModuleContext;
+const echo = new ScriptModule({context, parameters: [{name: 'delay', unit: 's', min: 0, max: 2, value: 0.25}],
+  // Each bang is answered now and once more, `delay` seconds later on the clock.
+  code: 'function bang() { outlet(0, "bang"); outletAt(messagetime + params.delay, 0, "bang"); }'});
+echo.params?.get('delay')?.setBaseValue(0.5);
+```
+
 `ScriptSandbox` runs user code in a Worker made from a Blob URL. Options:
 `api` (host functions the script calls as `<namespace>.<name>(…)`, answered with
 promises), `namespace` (`host`), `onPost`, `onOutlet`, `onError` and
-`createWorker`. `load(code)` compiles a script, `deliver(inlet, message)`
-hands it a message, `evaluate(code)` runs REPL input in the Worker's global
+`createWorker`. `load(code)` compiles a script, `deliver(inlet, message, now?)`
+hands it a message with its time, `setParameters(values, {silent?, time?})`
+gives it parameter values, `onOutlet(index, values, time?)` receives timed
+output with its time, `evaluate(code)` runs REPL input in the Worker's global
 scope (with `await`, as a browser console runs it) and resolves with `{value,
 text}`, and `terminate()` stops the thread. A script cannot reach the page
 except through `api`, and a loop stalls only its thread; `fetch`,
 `XMLHttpRequest`, `WebSocket`, `EventSource` and `importScripts` are removed,
 but a dynamic `import()` still reaches the network, so it is not a security
-boundary for untrusted code. `scriptMessage(values)` turns `outlet` values into
+boundary for untrusted code. `scriptMessage(values, time?)` turns `outlet` values into
 a message and `scriptAtom(value)` one value into an atom; `SCRIPT_PRELUDE` is
 the source the Worker runs first.
 

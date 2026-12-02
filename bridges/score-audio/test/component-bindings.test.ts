@@ -106,3 +106,40 @@ describe('bindings in a mounted component (DEC-100, PARAM-A10)', () => {
     expect(value('bright', 'bright')).toBe(0);
   });
 });
+
+describe('a processor a project carries, in a component (DEC-100, PARAM-A11)', () => {
+  it('is among the standard plugins, and its worklet and binary are assets the component loads', async () => {
+    const {componentAssetDataUri, componentAssetMediaType, componentResources, resolveComponentAsset, standardPluginIds} = await import('../src/component');
+    expect(standardPluginIds().has('webmusic.processor')).toBe(true);
+    expect([componentAssetMediaType('processors/fold.js'), componentAssetMediaType('dsp/core.wasm')]).toEqual(['text/javascript', 'application/wasm']);
+    const authored = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'authored', contexts: [{id: 'root'}],
+      assets: [{id: 'code', uri: 'processors/fold.js'}],
+      modules: [{id: 'fold', contextId: 'root', plugin: {id: 'webmusic.processor', version: '1.0.0'}, config: {definition: {id: 'user.fold', version: 'h1'}}, assets: {worklet: 'code'}}]});
+    // Nothing to supply through `extra`: only the file to ship beside the page, or to carry inside it.
+    expect(componentResources(authored)).toEqual({assets: ['processors/fold.js'], plugins: []});
+    const text = 'defineProcessor({id: "user.fold", version: "h1"}, {create() {}, process() {}});';
+    const carried = {'processors/fold.js': componentAssetDataUri('processors/fold.js', new TextEncoder().encode(text))};
+    const signal = new AbortController().signal;
+    // Carried inside a complete file, the worklet is read back as its source text.
+    expect(await resolveComponentAsset(authored.assets[0]!, signal, undefined, carried)).toBe(text);
+    const bytes = await resolveComponentAsset({id: 'bin', uri: 'dsp/core.wasm'}, signal, undefined, {'dsp/core.wasm': componentAssetDataUri('dsp/core.wasm', new Uint8Array([0, 97, 115, 109]))});
+    expect([...new Uint8Array(bytes as ArrayBuffer)]).toEqual([0, 97, 115, 109]);
+  });
+
+  it('leaves the module unresolved, with the reason, where the page has no AudioWorklet', async () => {
+    const authored = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'authored', contexts: [{id: 'root'}],
+      assets: [{id: 'code', uri: 'processors/fold.js'}],
+      modules: [{id: 'fold', contextId: 'root', plugin: {id: 'webmusic.processor', version: '1.0.0'}, config: {definition: {id: 'user.fold', version: 'h2'}}, assets: {worklet: 'code'}}]});
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountComponent(host, authored, {audio: new ModuleAudioEnvironment({context: new FakeAudioContext() as unknown as BaseAudioContext}), onError: () => {},
+      resolveAsset: () => 'defineProcessor({id: "user.fold", version: "h2"}, {create() {}, process() {}});'});
+    handles.push(handle);
+    await handle.ready;
+    const [module] = handle.runtime.snapshot().modules;
+    expect(module!.status).toBe('unresolved');
+    expect(module!.diagnostic).toContain('could not be prepared');
+    // The record is kept as it was written.
+    expect((await handle.save()).modules[0]).toMatchObject({config: {definition: {id: 'user.fold', version: 'h2'}}, assets: {worklet: 'code'}});
+  });
+});

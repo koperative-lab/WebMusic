@@ -4,7 +4,16 @@ import {
 } from '../module/project-types';
 import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProcessorDefinition} from './definition';
 import {createProcessorModule, type ProcessorNodeFactory} from './module';
-import {isProcessorPrepared, prepareProcessor, type ProcessorSource} from './prepare';
+import {isProcessorPrepared, prepareProcessor, type ProcessorSource, type ProcessorWasmSource} from './prepare';
+
+/** The ports a project sees on a processor's module: its audio inputs, its note input and its audio outputs. */
+function portsOf(resolved: ResolvedProcessorDefinition): readonly ProjectPortDescriptor[] {
+  return Object.freeze([
+    ...resolved.audioInputs.map(port => Object.freeze({id: port.id, kind: 'audio' as const, direction: 'input' as const})),
+    ...(resolved.noteInput ? [Object.freeze({id: 'notes', kind: 'note' as const, direction: 'input' as const})] : []),
+    ...resolved.audioOutputs.map(port => Object.freeze({id: port.id, kind: 'audio' as const, direction: 'output' as const})),
+  ]);
+}
 
 export interface ProcessorPluginOptions {
   /**
@@ -37,11 +46,7 @@ export function processorPlugin(
   options: ProcessorPluginOptions = {},
 ): ProjectPluginFactory {
   const resolved = resolveProcessorDefinition(definition);
-  const ports: readonly ProjectPortDescriptor[] = Object.freeze([
-    ...resolved.audioInputs.map(port => Object.freeze({id: port.id, kind: 'audio' as const, direction: 'input' as const})),
-    ...(resolved.noteInput ? [Object.freeze({id: 'notes', kind: 'note' as const, direction: 'input' as const})] : []),
-    ...resolved.audioOutputs.map(port => Object.freeze({id: port.id, kind: 'audio' as const, direction: 'output' as const})),
-  ]);
+  const ports = portsOf(resolved);
   return Object.freeze({
     id: resolved.id,
     version: resolved.version,
@@ -69,6 +74,136 @@ export function processorPlugin(
       return {
         module,
         ports,
+        getInput: name => module.getInput(name)?.node,
+        dispose: () => module.dispose(),
+      };
+    },
+  });
+}
+
+// --- a processor a project carries ------------------------------------------------
+
+/** The module type of a processor restored from a project's own options and asset (DEC-100). */
+export const PROCESSOR_MODULE_TYPE = 'webmusic.processor';
+/** The asset role of its worklet module, and of its WebAssembly binary when its definition declares one. */
+export const PROCESSOR_WORKLET_ROLE = 'worklet';
+export const PROCESSOR_WASM_ROLE = 'wasm';
+const PROCESSOR_MODULE_VERSION = '1.0.0';
+
+export interface ProjectProcessorPluginOptions {
+  readonly createNode?: ProcessorNodeFactory;
+  /** Author-defined observations from any instance, with its module ID. */
+  readonly onReport?: (moduleId: string, data: unknown) => void;
+  /**
+   * Turn a worklet module's source text into a URL `audioWorklet.addModule`
+   * can load. Defaults to a Blob URL, kept for the page's life: a registered
+   * worklet module cannot be unloaded.
+   */
+  readonly moduleUrl?: (text: string) => string;
+}
+
+/**
+ * A stable version for a processor from its source text: the same text gives
+ * the same version, and any change another. A processor is registered once in
+ * an audio context under `id@version` and cannot be replaced there, so an
+ * editor that reloads authored code gives each text its own version, in the
+ * definition it saves and in the worklet module it builds.
+ */
+export function processorSourceVersion(text: string): string {
+  if (typeof text !== 'string') throw new TypeError('A processor source is text.');
+  // Two FNV-1a passes with different offsets: 64 bits, enough to tell one edit of a file from the next.
+  let low = 0x811c9dc5, high = 0xcbf29ce4;
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    low = Math.imul(low ^ code, 0x01000193) >>> 0;
+    high = Math.imul(high ^ (code + index), 0x01000193) >>> 0;
+  }
+  return `h${high.toString(16).padStart(8, '0')}${low.toString(16).padStart(8, '0')}`;
+}
+
+const blobUrls = new Map<string, string>();
+function blobUrl(text: string): string {
+  if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    throw new Error('A worklet module given as text needs Blob URLs, or a `moduleUrl` option.');
+  }
+  return URL.createObjectURL(new Blob([text], {type: 'text/javascript'}));
+}
+
+/**
+ * The project plugin of `webmusic.processor` (DEC-100): a processor a project
+ * carries itself, so authored DSP is saved, shared and exported with the
+ * component that uses it and needs no plugin written for it.
+ *
+ * | In the module record | Holds |
+ * | --- | --- |
+ * | `config.definition` | The `ProcessorDefinition`, as plain data |
+ * | `config.options` | What the processor's `create` receives as its config; `{}` when absent |
+ * | `assets.worklet` | The worklet module: a script that imports nothing and calls `defineProcessor` with the same definition |
+ * | `assets.wasm` | The WebAssembly binary, when the definition declares `wasm` |
+ *
+ * The host's asset resolver gives the worklet as its source text, a `Blob` of
+ * it, or a `URL` to load; a project string holds 65,536 characters, which is
+ * why the code is an asset and not an option. The binary is whatever
+ * `ProcessorSource.wasm` accepts. The module's ports, parameters, saved
+ * values and routing are a processor module's.
+ *
+ * A record whose definition does not read, whose asset is missing or does
+ * not load, or whose worklet registers another name than `id@version` stays
+ * unresolved with the reason, and keeps its config, parameters and cords for
+ * the next restore. Processor code runs on the audio thread of the page that
+ * opens the project: a host opens only code it trusts.
+ */
+export function projectProcessorPlugin(options: ProjectProcessorPluginOptions = {}): ProjectPluginFactory {
+  const unavailable = (record: {readonly id: string}, reason: string, cause?: unknown) =>
+    new ProjectModuleUnavailableError(`Processor ${record.id} ${reason}`, cause === undefined ? undefined : {cause});
+  const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+  return Object.freeze({
+    id: PROCESSOR_MODULE_TYPE,
+    version: PROCESSOR_MODULE_VERSION,
+    async create({record, context, signal, asset, resolveAsset}: ProjectFactoryRequest): Promise<ProjectModuleInstance> {
+      let resolved: ResolvedProcessorDefinition;
+      try { resolved = resolveProcessorDefinition(record.config.definition as unknown as ProcessorDefinition); }
+      catch (error) { throw unavailable(record, `has a definition that does not read: ${message(error)}`, error); }
+      const audio = context.audio.prepare();
+      if (!isProcessorPrepared(audio, resolved)) {
+        if (!asset(PROCESSOR_WORKLET_ROLE)) throw unavailable(record, `names no ${PROCESSOR_WORKLET_ROLE} asset.`);
+        if (resolved.wasm && !asset(PROCESSOR_WASM_ROLE)) throw unavailable(record, `declares wasm and names no ${PROCESSOR_WASM_ROLE} asset.`);
+        try {
+          const loaded = await resolveAsset(PROCESSOR_WORKLET_ROLE);
+          const text = typeof loaded === 'string' ? loaded : typeof Blob !== 'undefined' && loaded instanceof Blob ? await loaded.text() : undefined;
+          let module: string | URL;
+          if (text !== undefined) {
+            if (!text.trim()) throw new TypeError('its worklet module is empty.');
+            // One URL for one text: another text under the same name is another file to load.
+            const key = `${resolved.name}:${processorSourceVersion(text)}`;
+            module = blobUrls.get(key) ?? (options.moduleUrl ?? blobUrl)(text);
+            blobUrls.set(key, String(module));
+          } else if (typeof URL !== 'undefined' && loaded instanceof URL) module = loaded;
+          else throw new TypeError('its worklet asset must resolve to source text, a Blob or a URL.');
+          const wasm = resolved.wasm ? await resolveAsset(PROCESSOR_WASM_ROLE) as ProcessorWasmSource : undefined;
+          await prepareProcessor(audio, resolved, {module, ...(wasm !== undefined ? {wasm} : {})});
+        } catch (error) {
+          if (signal.aborted) throw error;
+          throw unavailable(record, `could not be prepared: ${message(error)}`, error);
+        }
+      }
+      if (signal.aborted) throw signal.reason ?? new Error('Project restoration was aborted.');
+      const config = record.config.options;
+      let module: ReturnType<typeof createProcessorModule>;
+      try {
+        module = createProcessorModule(context, resolved, {
+          id: record.id,
+          config: config !== null && typeof config === 'object' && !Array.isArray(config) ? config : {},
+          createNode: options.createNode,
+          onReport: options.onReport ? data => options.onReport!(record.id, data) : undefined,
+        });
+      } catch (error) {
+        // The worklet loaded and registered something else, or nothing: the name a node is made by is not there.
+        throw unavailable(record, `could not be made as ${resolved.name}; its worklet module must register that name: ${message(error)}`, error);
+      }
+      return {
+        module,
+        ports: portsOf(resolved),
         getInput: name => module.getInput(name)?.node,
         dispose: () => module.dispose(),
       };

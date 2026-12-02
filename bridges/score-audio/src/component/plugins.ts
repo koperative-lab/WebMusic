@@ -8,6 +8,7 @@ import {
   type ModuleEnvironment, type ProjectAssetReference, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
   type WamPluginOptions,
 } from '@webmusic/kernel/module';
+import {projectProcessorPlugin} from '@webmusic/kernel/processor';
 import {loadScoreFromUrl} from '@webmusic/score/io';
 import type {MidiAccessSource, ScorePlayerModule} from '@webmusic/score/play/headless';
 import type {ScoreEditor} from '@webmusic/score/view/headless';
@@ -31,7 +32,8 @@ export interface ComponentPluginOptions {
  * Every plugin a component may use: the standard set of
  * `createWebMusicProjectPlugins` — the Bridge's players, racks, effects and
  * LFO with the module types Kernel, Score and Audio register — `mc.` effects,
- * the official components (DEC-081), Web Audio Modules when configured, and
+ * the official components (DEC-081), a processor the project carries itself
+ * (`webmusic.processor`, DEC-100), Web Audio Modules when configured, and
  * `extra`.
  */
 export function createComponentPlugins(options: ComponentPluginOptions = {}): readonly ProjectPluginFactory[] {
@@ -42,6 +44,8 @@ export function createComponentPlugins(options: ComponentPluginOptions = {}): re
     ...bridge,
     multichannelPlugin(effect),
     ...(options.surfaces ? options.surfaces.plugins() : []),
+    // Authored DSP saved with the project: its definition in the module's options, its worklet in an asset.
+    projectProcessorPlugin(),
     ...(options.wam ? [wamPlugin(options.wam)] : []),
     ...(options.extra ?? []),
   ]);
@@ -97,10 +101,15 @@ function withSourceOutlet(factory: ProjectPluginFactory, surfaces?: ComponentSur
 
 const SCORE = /\.(mid|midi|mxl|musicxml|xml)$/i;
 const AUDIO = /\.(wav|mp3|ogg|oga|flac|m4a|aac|webm)$/i;
+/** A processor's worklet module (DEC-100), read as its source text; and its WebAssembly binary, as bytes. */
+const SCRIPT = /\.(js|mjs)$/i;
+const WASM = /\.wasm$/i;
 
 /**
  * Load a project asset by its URI, relative to `base` (the page by default):
- * MIDI and MusicXML as a Score, audio files as an AudioClip. The media type
+ * MIDI and MusicXML as a Score, audio files as an AudioClip, a script as its
+ * source text and a WebAssembly binary as its bytes, which are what a
+ * `webmusic.processor` module asks for (DEC-100). The media type
  * decides when the file name does not. `embedded` maps an asset URI to a
  * `data:` URI of its bytes, read in its place and by its media type alone.
  * A project's own asset URIs stay short: its schema refuses long ones.
@@ -118,5 +127,11 @@ export async function resolveComponentAsset(
   const type = asset.mediaType ?? (inline ? /^data:([^;,]+)/.exec(url)?.[1] ?? '' : '');
   if (SCORE.test(path) || /midi|musicxml/.test(type)) return loadScoreFromUrl(url);
   if (AUDIO.test(path) || type.startsWith('audio/')) return loadClipFromUrl(url, {signal});
+  if (SCRIPT.test(path) || /javascript|ecmascript/.test(type) || WASM.test(path) || type === 'application/wasm') {
+    const binary = WASM.test(path) || type === 'application/wasm';
+    const response = await fetch(url, {signal});
+    if (!response.ok) throw new Error(`The asset ${asset.uri} failed to load (${response.status}).`);
+    return binary ? response.arrayBuffer() : response.text();
+  }
   throw new Error(`No loader for the asset ${inline ? `${carried === undefined ? '' : `${asset.uri}, `}embedded as ${type || 'an unknown type'}` : asset.uri}.`);
 }

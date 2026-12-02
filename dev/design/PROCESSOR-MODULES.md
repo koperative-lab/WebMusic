@@ -358,6 +358,11 @@ types it touches. Step 1 starts from
 [`ParamHandle.bindAudioParam`](../../platform/kernel/src/module/parameter.ts)
 and [`checkModuleConformance`](../../platform/kernel/src/module/conformance.ts).
 
+After this sequence, under DEC-100: `projectProcessorPlugin()` restores a
+processor a project carries itself — its definition in a `webmusic.processor`
+record's options and its worklet module in a project asset — so authored DSP
+needs no plugin written for it ([Parameters](PARAMETERS.md#authored-code)).
+
 Outside this sequence, each needing its own proposal: saving a patched
 subgraph as a module, latency compensation across parallel routes, a beat-based
 Session axis, isolated loading of untrusted processors, and off-main-thread

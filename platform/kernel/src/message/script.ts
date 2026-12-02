@@ -9,6 +9,13 @@
 // still reaches the network: this is not a security boundary for code you do
 // not trust.
 //
+// A script may be given parameters and time (DEC-100): `params` holds the
+// value of each parameter its host declares, `param(name, value)` is called
+// when one changes, `messagetime` is the logical time of the message being
+// handled, and `outletAt(time, index, …values)` sends from an outlet at a
+// time, so what a script computes off the audio thread still lands on the
+// clock.
+//
 // Ownership: a sandbox owns its Worker and Blob URL and terminates both on
 // `terminate()`. Pending calls reject then.
 
@@ -29,8 +36,8 @@ export interface ScriptSandboxOptions {
   readonly namespace?: string;
   /** Receives `post(...)` output from the script. */
   readonly onPost?: (text: string) => void;
-  /** Receives `outlet(index, ...values)` from the script. */
-  readonly onOutlet?: (index: number, values: readonly unknown[]) => void;
+  /** Receives `outlet(index, ...values)` from the script, and `outletAt(time, index, ...values)` with its time. */
+  readonly onOutlet?: (index: number, values: readonly unknown[], time?: number) => void;
   /** Receives errors thrown by the script outside a call. */
   readonly onError?: (error: Error) => void;
   /** Create the worker from the prelude's source text. Defaults to a module-less Worker from a Blob URL. */
@@ -51,6 +58,9 @@ const format = value => {
 };
 const post = (...values) => postMessage({type: 'post', text: values.map(format).join(' ')});
 const outlet = (index, ...values) => postMessage({type: 'outlet', index, values: JSON.parse(JSON.stringify(values))});
+const outletAt = (time, index, ...values) => postMessage({type: 'outlet', index, time: Number(time), values: JSON.parse(JSON.stringify(values))});
+// The values of the parameters the host declares, by name; replaced as a whole when one changes.
+let parameters = Object.freeze({});
 const hostCall = (name, args) => new Promise((resolve, reject) => {
   const id = ++nextCall;
   pending.set(id, {resolve, reject});
@@ -73,6 +83,10 @@ const evaluateAsync = code => {
 };
 self.post = post;
 self.outlet = outlet;
+// Globals, not arguments of the script's function: a script that names its own variable so is not broken.
+self.outletAt = outletAt;
+self.params = parameters;
+self.messagetime = 0;
 const fail = (id, error) => postMessage({type: 'result', id, error: {name: error && error.name || 'Error', message: error && error.message || String(error)}});
 self.onmessage = async ({data}) => {
   if (data.type === 'setup') {
@@ -89,6 +103,17 @@ self.onmessage = async ({data}) => {
     else call.resolve(data.value);
     return;
   }
+  if (data.type === 'params') {
+    parameters = Object.freeze({...parameters, ...data.values});
+    self.params = parameters;
+    if (!program || data.silent) return;
+    try {
+      self.messagetime = typeof data.time === 'number' ? data.time : 0;
+      const changed = program.find('param');
+      if (changed) for (const name of Object.keys(data.values)) await changed(name, data.values[name]);
+    } catch (error) { postMessage({type: 'error', error: {name: error && error.name || 'Error', message: error && error.message || String(error)}}); }
+    return;
+  }
   try {
     if (data.type === 'load') {
       program = new Function('outlet', 'post', 'let inlet = 0, messagename = "";\n' + data.code +
@@ -100,6 +125,7 @@ self.onmessage = async ({data}) => {
       const {inlet, selector, values} = data;
       const named = selector === 'int' ? 'msg_int' : selector === 'float' ? 'msg_float' : selector;
       program.enter(inlet, selector);
+      self.messagetime = typeof data.time === 'number' ? data.time : 0;
       const direct = program.find(named);
       if (direct) { await direct(...values); return; }
       const anything = program.find('anything');
@@ -155,10 +181,26 @@ export class ScriptSandbox {
     return {value: result.value, text: result.text ?? 'undefined'};
   }
 
-  /** Hand a message to the loaded script's handler; fire and forget. */
-  deliver(inlet: number, value: Message): void {
+  /**
+   * Hand a message to the loaded script's handler; fire and forget. The
+   * script reads its logical time as `messagetime`: the message's own, or
+   * `now` for an untimed one, or 0 when neither is known.
+   */
+  deliver(inlet: number, value: Message, now?: number): void {
     if (this.#terminated) return;
-    this.#worker.postMessage({type: 'message', inlet, selector: value.selector, values: value.atoms.map(atom => atom.value)});
+    const time = value.time ?? now;
+    this.#worker.postMessage({type: 'message', inlet, selector: value.selector, values: value.atoms.map(atom => atom.value), ...(time === undefined ? {} : {time})});
+  }
+
+  /**
+   * Give the script parameter values (DEC-100): `params` holds them, and
+   * its `param(name, value)` function, when it has one, is called for each
+   * once it is loaded. `silent` only updates `params`, as for the values a
+   * script starts with.
+   */
+  setParameters(values: Readonly<Record<string, number>>, options: {readonly silent?: boolean; readonly time?: number} = {}): void {
+    if (this.#terminated) return;
+    this.#worker.postMessage({type: 'params', values: {...values}, ...(options.silent ? {silent: true} : {}), ...(options.time === undefined ? {} : {time: options.time})});
   }
 
   terminate(): void {
@@ -184,7 +226,8 @@ export class ScriptSandbox {
     if (this.#terminated || !data || typeof data !== 'object') return;
     switch (data.type) {
       case 'post': this.#options.onPost?.(String(data.text)); return;
-      case 'outlet': this.#options.onOutlet?.(Number(data.index), Array.isArray(data.values) ? data.values : []); return;
+      case 'outlet': this.#options.onOutlet?.(Number(data.index), Array.isArray(data.values) ? data.values : [],
+        typeof data.time === 'number' && Number.isFinite(data.time) ? data.time : undefined); return;
       case 'error': this.#options.onError?.(toError(data.error as never)); return;
       case 'result': {
         const call = this.#calls.get(Number(data.id));
@@ -219,12 +262,12 @@ export function scriptAtom(value: unknown): Atom {
   return {type: 'dict', value: (value ?? null) as never} as Atom;
 }
 
-/** Values from `outlet(...)` as a message: one number or symbol, a leading word as selector, else a list. */
-export function scriptMessage(values: readonly unknown[]): Message {
-  if (!values.length) return message('bang');
+/** Values from `outlet(...)` as a message: one number or symbol, a leading word as selector, else a list; at `time` when one is given. */
+export function scriptMessage(values: readonly unknown[], time?: number): Message {
+  if (!values.length) return message('bang', [], time);
   const atoms = values.map(scriptAtom);
   const [first, ...rest] = atoms;
-  if (atoms.length === 1) return message(first!.type === 'int' ? 'int' : first!.type === 'float' ? 'float' : first!.type === 'symbol' ? 'symbol' : 'list', atoms);
-  if (first!.type === 'symbol') return message((first as {value: string}).value, rest);
-  return message('list', atoms);
+  if (atoms.length === 1) return message(first!.type === 'int' ? 'int' : first!.type === 'float' ? 'float' : first!.type === 'symbol' ? 'symbol' : 'list', atoms, time);
+  if (first!.type === 'symbol') return message((first as {value: string}).value, rest, time);
+  return message('list', atoms, time);
 }

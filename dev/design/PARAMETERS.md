@@ -2,7 +2,7 @@
 
 Status: accepted direction, in delivery
 ([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
-Rounds 1–9 below are done; later rounds are targets, not current API.
+Rounds 1–10 below are done; later rounds are targets, not current API.
 Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,
 `createProjectEditorBinding`, `ParameterControl`, `PublishedParameter`,
 `ParameterBindings` and `ModuleProjectRuntime`), Kernel `/processor`, and
@@ -269,20 +269,42 @@ parameters.
 
 ## Authored code
 
-Target; not implemented.
+An author writes code at three levels. Each is project data, so it is saved,
+shared and exported with the component.
 
 | Level | Form | Runs | Accuracy |
 |---|---|---|---|
-| A parameter | An expression in a binding | Main thread, no `eval` | A message |
-| A module of messages | `ScriptModule` with declared parameters and timed output | A Worker (`ScriptSandbox`) | The scheduler's period |
-| A module of samples | A processor restored from a definition in its options and worklet text in a project asset | The audio thread | A sample |
+| A parameter | An expression in a [binding](#bindings) | Main thread, no `eval` | A message |
+| A module of messages | `ScriptModule` (`webmusic.script`) with declared parameters and timed output | A Worker (`ScriptSandbox`) | The clock's lookahead |
+| A module of samples | `webmusic.processor`: a definition in the module's options and a worklet module in a project asset | The audio thread | A sample |
 
-A processor's worklet text is an asset, not an option: a project string holds
-65 536 characters. Its version is a hash of the text, because a registered
-processor cannot be replaced. Processor code is trusted
-([Processor modules](PROCESSOR-MODULES.md#contract)); an editor that opens
-other people's files opens only those their owner made public, and asks
-nothing more (DEC-100).
+A script's `parameters` option lists what it declares, as a component's
+published parameters are described. The module holds a handle for each, made
+with the module and not by the script, because the runtime restores values
+and connects cords before the Worker has loaded. The script reads
+`params.<name>` and hears each change in `param(name, value)`. `messagetime`
+is the time of what it handles, and `outletAt(time, index, …values)` sends on
+the module's clock: the message leaves ahead of its time and carries it, so
+what follows it is scheduled exactly although the script ran late. `params`
+and `outletAt` are globals, not arguments of the script, so a script that
+names a variable so is not broken.
+
+`projectProcessorPlugin()` restores a `webmusic.processor` record: `config`
+holds the `ProcessorDefinition` and the options its `create` receives, and
+the `worklet` asset role the worklet module — one script that imports nothing
+and registers `id@version` — with a `wasm` role beside it when the definition
+declares one. The code is an asset, not an option: a project string holds
+65,536 characters. `processorSourceVersion(text)` gives a version from a
+source text, because a processor is registered once in an audio context and
+cannot be replaced there. A record that cannot be made stays unresolved with
+the reason and keeps what it holds. `createComponentPlugins` includes the
+plugin and `resolveComponentAsset` reads a script as text, so a mounted and a
+complete exported component restore it with nothing supplied in code.
+Building the worklet module from an author's source — the kit and their
+implementation in one script — is the editor's, in round 11. Processor code
+is trusted ([Processor modules](PROCESSOR-MODULES.md#contract)); an editor
+that opens other people's files opens only those their owner made public,
+and asks nothing more (DEC-100).
 
 ## Plugins
 
@@ -360,5 +382,7 @@ so.
 | PARAM-A11 | A script declares parameters and sends timed output; a processor restored from a project's options and asset plays in a complete export |
 | PARAM-A12 | A component written as a Web Audio Module loads in a WAM host with its published parameters |
 
-Kernel tests cover PARAM-A1–A6, A8 and A10, and Bridge tests A7, A9 and A10
-in a mounted component. A11 and A12 wait for their rounds.
+Kernel tests cover PARAM-A1–A6, A8, A10 and A11, and Bridge tests A7, A9, A10
+in a mounted component and the assets of A11. A11's processor is restored
+over a stand-in for the audio thread: no test loads a worklet in a browser
+until an editor builds one, in round 11. A12 waits for its round.
