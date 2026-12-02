@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '../../src/core';
 import {AudioPlayer, type AudioPlayerTransport} from '../../src/play/headless/audio-player';
+import {AudioPlaylist} from '../../src/play/headless/playlist';
 
 const clip = (seconds = 2) => createAudioClip({sampleRate: 1000, channelData: [new Float32Array(seconds * 1000)]});
 const node = () => ({connect: vi.fn(), disconnect: vi.fn()});
@@ -38,6 +39,103 @@ function transport() {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('AudioPlayer stable source ownership', () => {
+  it('changes source-local effects without replacing playback, and retains inserts when the clip changes', async () => {
+    const ctx = context();
+    const firstDispose = vi.fn();
+    const secondDispose = vi.fn();
+    const first = {createAudioNodes: vi.fn(() => ({input: ctx.createGain(), output: ctx.createGain(), dispose: firstDispose}))};
+    const second = {createAudioNodes: vi.fn(() => ({input: ctx.createGain(), output: ctx.createGain(), dispose: secondDispose}))};
+    const player = new AudioPlayer(clip(), {audioContext: ctx, effect: first});
+    await player.play();
+    player.seek(0.5);
+    const clock = player.clock;
+    const output = player.analyser;
+    const chain = player.insertChain!;
+    const starts = vi.mocked(ctx.createBufferSource).mock.results.length;
+    player.setEffect(second);
+    expect(player.playing).toBe(true);
+    expect(player.seconds).toBe(0.5);
+    expect(player.clock).toBe(clock);
+    expect(player.analyser).toBe(output);
+    expect(player.insertChain).toBe(chain);
+    expect(vi.mocked(ctx.createBufferSource).mock.results).toHaveLength(starts);
+    expect(firstDispose).toHaveBeenCalledOnce();
+    expect(second.createAudioNodes).toHaveBeenCalledOnce();
+    player.setClip(clip(3));
+    await player.play();
+    expect(player.insertChain).toBe(chain);
+    expect(second.createAudioNodes).toHaveBeenCalledOnce();
+    player.dispose();
+    expect(secondDispose).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a working effect and playing source when a replacement recipe fails', async () => {
+    const ctx = context();
+    const released = vi.fn();
+    const effect = {createAudioNodes: () => ({input: ctx.createGain(), output: ctx.createGain(), dispose: released})};
+    const player = new AudioPlayer(clip(), {audioContext: ctx, effect});
+    await player.play();
+    const chain = player.insertChain!;
+    const instance = chain.instances[0];
+    expect(() => player.setEffect({createAudioNodes() { throw new Error('invalid effect'); }})).toThrow('invalid effect');
+    expect(player.playing).toBe(true);
+    expect(player.insertChain!.instances[0]).toBe(instance);
+    expect(released).not.toHaveBeenCalled();
+    player.dispose();
+  });
+
+  it('publishes current borrowed readiness without waiting for playback or changing source identity', () => {
+    const fixture = transport();
+    const source = Object.assign(fixture.source, {loading: true, loadError: undefined as Error | undefined});
+    const player = new AudioPlayer();
+    const states: unknown[] = [];
+    player.on('loadstatechange', (state) => states.push(state));
+    player.setTransport(source);
+    expect(player.loading).toBe(true);
+    expect(states).toEqual([{loading: true, error: undefined}]);
+    source.loading = false;
+    source.loadError = new Error('Selected entry failed');
+    fixture.notify();
+    expect(player.loading).toBe(false);
+    expect(player.loadError).toBe(source.loadError);
+    expect(states.at(-1)).toEqual({loading: false, error: source.loadError});
+    fixture.notify();
+    expect(states).toHaveLength(2);
+    player.setClip(clip());
+    expect(player.loadError).toBeUndefined();
+    expect(states.at(-1)).toEqual({loading: false, error: undefined});
+    expect(fixture.listeners.size).toBe(0);
+    source.loading = true;
+    fixture.notify();
+    expect(player.loading).toBe(false);
+    player.dispose();
+    expect(source.dispose).not.toHaveBeenCalled();
+  });
+
+  it('honors source replacement during a readiness callback and releases pending readiness on disposal', () => {
+    const fixture = transport();
+    const source = Object.assign(fixture.source, {loading: true});
+    const player = new AudioPlayer();
+    const replacement = clip(7);
+    const states: boolean[] = [];
+    player.on('loadstatechange', ({loading}) => {
+      states.push(loading);
+      if (loading) player.setClip(replacement);
+    });
+    player.setTransport(source);
+    expect(player.clip).toBe(replacement);
+    expect(player.loading).toBe(false);
+    expect(states).toEqual([true, false]);
+    player.dispose();
+    const second = new AudioPlayer();
+    const terminal = vi.fn();
+    second.setTransport(source);
+    second.on('loadstatechange', terminal);
+    second.dispose();
+    expect(terminal).toHaveBeenCalledExactlyOnceWith({loading: false, error: undefined});
+    expect(source.dispose).not.toHaveBeenCalled();
+  });
+
   it('keeps an empty owner free of audio resources and publishes sources before playback', () => {
     const ctx = context();
     const player = new AudioPlayer(undefined, {audioContext: ctx});
@@ -51,7 +149,7 @@ describe('AudioPlayer stable source ownership', () => {
     expect(player.clock).toBeUndefined();
     expect(ctx.createAnalyser).not.toHaveBeenCalled();
     player.setClip(first);
-    expect(changes).toEqual([{clip: first, revision: 1}]);
+    expect(changes).toEqual([{kind: 'clip', clip: first, revision: 1}]);
     player.dispose();
     expect(ctx.close).not.toHaveBeenCalled();
   });
@@ -108,6 +206,94 @@ describe('AudioPlayer stable source ownership', () => {
   });
 });
 
+describe('AudioPlayer lazy preparation reentry', () => {
+  it.each(['stop', 'dispose'] as const)('retains and releases playback started by an output observer through %s', async (command) => {
+    vi.useFakeTimers();
+    const ctx = context();
+    const player = new AudioPlayer(clip(), {audioContext: ctx, loop: true});
+    let start: Promise<void> | undefined;
+    const unsubscribe = player.module.subscribe!(() => {
+      if (player.module.getPort!('output') && !start) start = player.play();
+    });
+    try {
+      await player.preload();
+      await start;
+      expect(player.playing).toBe(true);
+      const sources = vi.mocked(ctx.createBufferSource).mock.results.map(result => result.value);
+      expect(sources).toHaveLength(1);
+      player[command]();
+      expect(sources[0].stop).toHaveBeenCalledOnce();
+      expect(player.playing).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+      player.dispose();
+      expect(sources[0].stop).toHaveBeenCalledOnce();
+    } finally { unsubscribe(); player.dispose(); }
+  });
+
+  it.each(['clip', 'transport', 'clear', 'dispose'] as const)('cancels stale preparation after an output observer requests %s', async (replacement) => {
+    const ctx = context();
+    const player = new AudioPlayer(clip(), {audioContext: ctx});
+    const next = clip(3);
+    const borrowed = transport().source;
+    let handled = false;
+    const unsubscribe = player.module.subscribe!(() => {
+      if (handled || !player.module.getPort!('output')) return;
+      handled = true;
+      if (replacement === 'clip') player.setClip(next);
+      else if (replacement === 'transport') player.setTransport(borrowed);
+      else if (replacement === 'clear') player.setClip(undefined);
+      else player.dispose();
+    });
+    try {
+      await expect(player.preload()).resolves.toBeUndefined();
+      expect(handled).toBe(true);
+      expect(ctx.createBuffer).not.toHaveBeenCalled();
+      expect(player.clock).toBeUndefined();
+      if (replacement === 'clip') {
+        expect(player.clip).toBe(next);
+        await player.preload();
+        expect(player.duration).toBe(3);
+        expect(ctx.createBuffer).toHaveBeenCalledOnce();
+      } else if (replacement === 'transport') expect(player.transport).toBe(borrowed);
+      else expect(player.clip).toBeUndefined();
+    } finally { unsubscribe(); player.dispose(); }
+  });
+
+  it('releases an uncommitted output exactly once when its effect factory disposes the owner', async () => {
+    const ctx = context();
+    const releaseEffect = vi.fn();
+    const player = new AudioPlayer(clip(), {audioContext: ctx, effect: {
+      createAudioNodes: () => {
+        const effect = ctx.createGain();
+        player.dispose();
+        return {input: effect, output: effect, dispose: releaseEffect};
+      },
+    }});
+    await expect(player.preload()).resolves.toBeUndefined();
+    expect(releaseEffect).toHaveBeenCalledOnce();
+    expect(ctx.createBuffer).not.toHaveBeenCalled();
+    expect(player.analyser).toBeUndefined();
+    player.dispose();
+    expect(releaseEffect).toHaveBeenCalledOnce();
+  });
+
+  it('rejects recursive output acquisition without replacing the outer candidate', async () => {
+    const ctx = context();
+    const released = vi.fn();
+    const create = vi.fn(() => {
+      expect(() => player.outputPort).toThrow('AudioPlayer output preparation cannot re-enter');
+      const effect = ctx.createGain();
+      return {input: effect, output: effect, dispose: released};
+    });
+    const player = new AudioPlayer(clip(), {audioContext: ctx, effect: {createAudioNodes: create}});
+    await player.preload();
+    expect(create).toHaveBeenCalledOnce();
+    expect(player.outputPort?.disposed).toBe(false);
+    player.dispose();
+    expect(released).toHaveBeenCalledOnce();
+  });
+});
+
 describe('AudioPlayer terminal observations', () => {
   it('publishes terminal emptiness to all followers before removing subscriptions', async () => {
     const ctx = context();
@@ -132,7 +318,7 @@ describe('AudioPlayer terminal observations', () => {
     player.dispose();
     player.dispose();
     expect(source).toHaveBeenCalledOnce();
-    expect(source).toHaveBeenCalledWith({clip: undefined, revision: 1});
+    expect(source).toHaveBeenCalledWith({kind: 'empty', clip: undefined, revision: 1});
     expect(states).toEqual([false]);
     expect(times).toEqual([{seconds: 0, duration: 0, progress: 0}]);
     expect(player.clip).toBeUndefined();
@@ -151,7 +337,7 @@ describe('AudioPlayer terminal observations', () => {
     player.on('sourcechange', followingSource);
     player.on('timeupdate', finalTime);
     expect(() => player.dispose()).toThrow(failure);
-    expect(followingSource).toHaveBeenCalledWith({clip: undefined, revision: 1});
+    expect(followingSource).toHaveBeenCalledWith({kind: 'empty', clip: undefined, revision: 1});
     expect(finalTime).toHaveBeenCalledWith({seconds: 0, duration: 0, progress: 0});
     expect(output.disconnect).toHaveBeenCalledOnce();
     expect(player.analyser).toBeUndefined();
@@ -178,7 +364,7 @@ describe('AudioPlayer borrowed transport authority', () => {
     const changes = vi.fn();
     player.on('sourcechange', changes);
     notify();
-    expect(changes).toHaveBeenCalledWith({clip: source.clip, revision: 2});
+    expect(changes).toHaveBeenCalledWith({kind: 'clip', clip: source.clip, revision: 2});
     player.dispose();
     expect(source.playing).toBe(true);
     expect(source.pause).not.toHaveBeenCalled();
@@ -225,6 +411,15 @@ describe('AudioPlayer borrowed transport authority', () => {
     expect(player.pan).toBe(0);
     expect(() => player.setLoop(true)).toThrow(/setLoop/);
     player.dispose();
+  });
+
+  it('never turns a configured clip loop into a borrowed queue list loop', () => {
+    const queue = new AudioPlaylist({entries: [{id: 'entry', clip: clip()}], loop: false}); const setLoop = vi.spyOn(queue, 'setLoop');
+    const player = new AudioPlayer(undefined, {loop: {start: 0, end: 0.5}});
+    player.setTransport(queue); expect(setLoop).not.toHaveBeenCalled();
+    expect(() => player.setLoop(true)).toThrow(/does not support setLoop/); expect(setLoop).not.toHaveBeenCalled();
+    player.setTransport(undefined); player.setLoop(true); expect(setLoop).not.toHaveBeenCalled();
+    player.dispose(); queue.dispose();
   });
 
   it('rejects nested central owners before changing the selected source', () => {

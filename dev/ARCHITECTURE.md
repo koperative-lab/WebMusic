@@ -1,5 +1,7 @@
 # WebMusic architecture
 
+> **2026-11-06, [DEC-068](DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** modular composition becomes the only composition model. Kernel owns all five port families (`audio`, `note`, `control`, `transport`, `source`) and the neutral Rack; Kernel's `/sync` entry becomes a Session internal. Package and layer rules below are unchanged. The [modular composition contract](design/MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+
 This document defines package dependencies, source layers, time models, resource
 ownership and enforcement boundaries. Product scope belongs in
 [PRODUCT.md](PRODUCT.md), component design in
@@ -16,8 +18,8 @@ status or a second task list. The complete documentation routing map lives in
 DEC-021 records the original three-package first release. DEC-046 accepts
 Kernel, UI Kit, Score, Audio and Bridge in the integrated `main` source tree.
 The Score and Agent Toolkit baseline incorporates the approved Recorder and
-Analyze demo composition (DEC-032/033), component framing (DEC-034), two-tool
-Analyze inventory (DEC-043), and domain-prefixed tags (DEC-045). Shared
+Analyze demo composition (DEC-032/033), component framing (DEC-034), four elementary
+Analyze tools (DEC-047), and domain-prefixed tags (DEC-045). Shared
 Kernel/UI changes have explicit consumers and regression coverage.
 
 The five-package source tree and site routes describe implementation, not npm
@@ -40,9 +42,19 @@ boundary is not necessarily a separate npm package.
 | `packages/score` | `@webmusic/score`: immutable Score model, MIDI/MusicXML/MXL/ABC I/O, playback, analysis, views and React composition. |
 | `packages/audio` | `@webmusic/audio`: AudioClip, decoding, playback, recording, analysis, views and React composition; format support depends on the selected decoder. |
 | `bridges/score-audio` | `@webmusic/bridge`: Score/Audio synchronization, rendering and model conversion. |
-| `apps/doc/webmusic` | Astro Starlight documentation app; content is organized under `kernel/`, `uikit/`, `bridge/`, `score/` and `audio/`. |
-| `apps/doc/shared` | Shared documentation `ui.css`, `ui.ts` and `ui-catalog.ts`; not a separate workspace package. |
+| `doc` | Astro documentation app with its own page shell (`src/site/`, DEC-070); content is organized under `kernel/`, `uikit/`, `bridge/`, `score/` and `audio/`. |
+| `doc/shared` | Shared documentation `ui.css`, `ui.ts` and `ui-catalog.ts`; not a separate workspace package. |
 | `scripts/` | Package, source, component, documentation and release-manifest checks; `release-pipeline/` preserves historical release machinery. |
+
+Under DEC-072, `doc/` is the only application in this public repository.
+Website, Library, Studio and Test (the manual acceptance runner) belong to the
+separate closed-source `WebMusic-studio` repository. Private applications use
+public package exports; they may read documentation catalogs, references and
+approved media through their configured link to this checkout. The public
+repository does not import private application source or include its workspaces
+in the public build, TypeScript solution, lockfile or CI. Package unit tests and
+documentation tests stay with their public owners. Manual device acceptance
+retains its release gate and runs from the private repository.
 
 The following table lists **workspace edges only**. Third-party dependencies are
 specified by each package manifest.
@@ -87,7 +99,7 @@ their domain owners.
 
 ## Three usage levels and source layers
 
-Consumers choose Web Components, Headless, or API + UI. These paths share domain
+Consumers choose Components, Headless, or API + UI. These paths share domain
 behavior; they are not three independent playback implementations or mandatory
 wrapper stages. Their composition rules are defined in
 [COMPONENT-DESIGN.md](design/COMPONENT-DESIGN.md).
@@ -110,6 +122,15 @@ Core/API/Headless do not create, accept or manipulate DOM/canvas/SVG UI or carry
 markup and visual styles. Serializable color or dimension options are not a
 packaged visual implementation.
 
+These are the only forms a package has (DEC-097). A thing a graph places is a
+module: a Headless class with typed ports, or an API function that a Headless
+adapter gives ports, restored from a project's structured options by a
+registration its own package supplies. No entry, export, identifier or saved
+setting presents a package member as an object; object names and typed
+argument text are Studio's. [Package forms](design/PACKAGE-FORMS.md) owns the
+contract, [scripts/package-forms-policy.mjs](../scripts/package-forms-policy.mjs)
+enforces it in package source, and STATUS FORM-01 records what remains.
+
 Technical adapters are separate; imperative code is not automatically Headless:
 
 - `/render`: DOM/canvas/SVG view renderers.
@@ -128,17 +149,17 @@ The capability DAG is enforced by `capabilityDependencies` in
 | `core` | None |
 | `io` | `core` |
 | `view`, `play`, `analyze` | `core`, `io`; the three siblings do not import one another |
-| `react` | All Score capabilities |
+| `react` | `core`, `io`, `view`, `play`, `analyze`; editing has no React adapter yet |
 
 | Audio capability | May depend on |
 |---|---|
 | `core` | None |
 | `play` | `core` |
 | `view`, `analyze` | `core`, `play` |
-| `react` | All Audio capabilities |
+| `react` | `core`, `view`, `play`, `analyze`; editing has no React adapter yet |
 
 Audio Play exposes a stable `AudioPlayer` command facade over its selected clip,
-queue or mix backend. Linked playlist/mixer/recorder Elements compose with that
+queue, mix or document sequence backend. Linked playlist/mixer/recorder Elements compose with that
 owner; they do not add another transport presenter or clock. View retains the
 nonvisual `AudioMeterController` and the `audio-view type="meter"` projection.
 The independent `audio-meter` tag is a compact Analyze monitor beside sampled
@@ -150,6 +171,69 @@ compatibility adapter; legacy View Element imports may still register the same
 tag. This is not a blanket Analyze-to-View dependency or permission for other
 Analyze layers to import View. See [Audio Play](design/AUDIO-PLAY-COMPONENTS.md),
 [Audio Analyze](design/AUDIO-ANALYZE-COMPONENTS.md), DEC-029 and DEC-037.
+
+### Document editing in View
+
+Editing is part of View in both domains (DEC-055); there is no separate Edit
+capability. The View API root exports semantic operations, position maps,
+document contracts and Audio range-processor recipes. `/view/headless` exports
+`ScoreEditor` and `AudioClipEditor` with their URL loaders `loadScoreEditor`
+and `loadAudioClipEditor`. There is no document Element (DEC-057): applications
+own the editor and lend it through each Element's `.editor` property. Rendering and WAV export
+of an edited Audio sequence belong to the Play export API. Native Score Play,
+Audio sequence Play and the editable Views borrow the Core document ports.
+Score grid editing (`<score-grid-view>`, DEC-058) and Audio waveform editing
+share this ownership; `<score-view>` borrows an editor only to display it. The detailed contract belongs to
+[Editing components](design/EDIT-COMPONENTS.md), and [STATUS](STATUS.md), EDIT-01,
+tracks implementation.
+
+`ScoreEditor` and `AudioClipEditor` live in their domain's `view/headless` layer.
+Each is the only owner that commits its document content, identity and monotonic
+revision. Domain Core owns immutable snapshots, read/command ports and position
+maps. Play consumes these Core contracts without importing View; View surfaces
+borrow an editor through the same ports. An editor owns no player, transport or
+visual surface. Retained history roots and a player's last applied snapshot can
+coexist without creating additional commit authorities.
+
+| Editing dependency | Boundary |
+|---|---|
+| Score `view` → `core`, `io` | Editors and semantic commands reuse the domain model; `loadScoreEditor` imports the I/O loader on demand. |
+| Audio `view/headless` → `core` | Asset readers and processing services are injected through nonvisual ports. |
+| Audio `view/headless` → `play` | `loadAudioClipEditor` loads a URL with Play's `loadClipFromUrl` over the existing View-to-Play edge. |
+| Play → Core document ports | Play prepares content for sound without importing View or a concrete editor. |
+
+The default `loadAudioClipEditor` loader fixes `streaming: false`, forwards
+AbortSignal/resource limits and creates no implicit AudioContext. Native decoding
+requires an injected loader closure that borrows the caller's context.
+`forbiddenEntryReachability` keeps the View API root and Headless entries from
+reaching the Element layer. The shared pure WAV codec resides in Audio Core;
+public Play codec exports remain compatible, and sequence rendering in Play
+depends only on Core.
+
+Local history is optional and bounded to one document. Applications retain
+project-wide commands, cross-document history and persistence. Audio documents
+use shared immutable assets and contiguous segment/silence references from the
+first editor. Undo retains structural roots rather than a complete PCM copy per
+edit. Segment playback belongs to Play. Its binding owns one lazy engine/clock and
+leases; revisions adopt references without PCM reads or context creation. Bounded
+chunks are prepared only by explicit playback/preload, with a shared active/inactive
+allocation budget. The facade's source snapshot distinguishes empty/clip/sequence,
+including same-transport document revisions; a sequence exposes no fake clip.
+Local processing creates explicit
+new assets through a processing port. Export materializes output deliberately.
+Existing `Region` semantics remain cues or spans rather than clip placement.
+
+Document identity and revision are distinct from playback publication `revision`
+and source-replacement `sourceRevision`. A Play binding observes a requested
+document revision, pauses, prepares a candidate, then atomically installs it with
+the mapped transport position and remains paused. It separately acknowledges the
+applied revision; pending or failed application gates playback of stale content.
+Preparation failure preserves the committed edit, while cancellation or a newer
+transport command prevents stale asynchronous work from restoring old state.
+Position maps compose from the last applied revision to the target revision,
+including intervening undo or skipped applications; the design specifies the
+reset policy when that mapping is unavailable. No editor allocates another clock
+to hide this transition.
 
 ## Time: one authority per session
 
@@ -174,15 +258,19 @@ Implemented shared contracts are `TransportClock`, its read-only reader,
 authority, and coordinates starts, rates, seeks and drift. Both Score-mastered
 and Audio-mastered pairings exist.
 
-**Players currently retain separate `TransportClock` instances.** The
-[Score scheduler](../packages/score/src/play/headless/score-player-scheduler.ts) and
-[Audio buffer engine](../packages/audio/src/play/headless/engines/buffer-engine.ts)
-each construct one. A reader provides neither shared write ownership nor
-invalidation notification or same-instance injection. These implemented contracts
-support the accepted direction; they do not mean the complete shared-session-clock
-design has shipped. Injection and rescheduling requirements are specified in
-[platform/shared-clock-injection.md](../platform/shared-clock-injection.md), with
-delivery status in [STATUS.md](STATUS.md).
+Native modular participants borrow `SessionSchedulingBinding` from one
+`SessionTransport` authority. The
+[Score scheduler](../packages/score/src/play/headless/internal/session-score-scheduler.ts)
+and [Audio buffer engine](../packages/audio/src/play/headless/engines/buffer-engine.ts)
+consume mapped, read-only anchors and future loop segments; synchronous epoch
+invalidation retracts their owned scheduled work. Session-relative automation
+and LFO phase use that same coordinate. Standalone players retain their private
+clocks, while legacy Bridge/TransportGroup and media transports retain their
+declared coordination limits. Shared scheduling does not eliminate lookahead
+starvation or compensate device/plugin latency. The detailed consumption,
+cancellation and fallback contracts live in
+[platform/shared-clock-injection.md](../platform/shared-clock-injection.md);
+[STATUS.md](STATUS.md) links current delivery evidence.
 
 A running `TransportClock` uses:
 
@@ -207,11 +295,12 @@ is not an implemented guarantee.
 
 Bridge owns domain adaptation; Kernel owns domain-neutral roles and coordination:
 
-- `TransportGroup` provides revisioned commands, command FIFO, generations,
-  intent recovery, multiple followers, affine offset/scale mapping, native-loop
-  phase mapping and drift correction.
-- `ScoreAudioSync` selects domain axes and restricts the shared rate; reverse
-  adapters translate clip offsets and Score nominal seconds.
+- `SessionTransport` owns the one timeline; its internal follower group provides
+  revisioned commands, command FIFO, generations, intent recovery, affine
+  offset/scale mapping, native-loop phase mapping and drift correction.
+- `createScoreAudioSession` and `registerAudioParticipant` register Score and
+  Audio engines as Session participants on their named axes (Score nominal
+  seconds, clip seconds) with explicit offset/scale mappings (DEC-068).
 - Domain adapters `timeMapMapping` / `beatGridMapping` implement `TimelineMapping`;
   Bridge pair adapters expose constant offsets. Kernel follower mappings do not
   implement arbitrary nonlinear score-to-recording alignment.
@@ -260,6 +349,16 @@ bindings and missing contracts. A companion owns its projection and subscription
 Play retains playback mutation and resource ownership. Data-only analysis and
 static views remain usable without a player.
 
+For an edit-enabled composition, the editor owns committed content and Play
+borrows it through the document source. View Elements gain an optional editor
+binding; on the editing Views (`<score-grid-view>`, `<score-sheet-view>`,
+`<audio-clip-view>`) `editable` enables mutation gestures against it, and
+`<score-view>` and `<audio-view>` display it read-only.
+The application creates and owns the editor (DEC-057); Elements borrow it only
+through `.editor`, with no selector attribute. The View owns neither an implicit editor
+nor the lifetime of a borrowed editor. These bindings preserve passive usage and
+report explicit content-source conflicts instead of silently switching owners.
+
 Implement the binding within the capability DAG: Score's View and Analyze must
 not import Play implementation or types. The shared Score playback-source
 contract belongs in Score core and its existing model export; Play implements it
@@ -271,9 +370,9 @@ player's state does not create another clock and is separate from the multi-engi
 shared-clock injection protocol.
 
 ```text
-domain Headless object + @webmusic/ui presenter
+domain Headless instance + @webmusic/ui presenter
                composed directly by the Element class
-                         = Web Component
+                         = Component
 ```
 
 The Element maps public attributes/properties/events, selects ownership and builds
@@ -291,14 +390,49 @@ Timeline uses a domain-neutral numeric axis whose binding supplies the meaning.
 The presenter inventory belongs in [COMPONENTS.md](COMPONENTS.md) and the
 [UI README](../packages/ui/README.md).
 
+### Modular composition
+
+[DEC-063](DECISIONS.md#dec-063--modular-composition-separates-resources-routing-and-session-authority)
+introduced modular composition;
+[DEC-068](DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model)
+makes it the only model: every Element and Headless runtime is a module with
+typed audio, note, control, transport and source ports; DEC-075 adds message
+ports for discrete values between objects. Kernel `/module`, `/session` and
+`/effect` supply the shared runtime, `/objects` the message object library, and
+`/element` scoped browser discovery.
+[Modular composition](design/MODULAR-COMPOSITION.md) owns the context, typed-port,
+route-lease, effect/parameter and Session invariants. DOM layout, resource
+ownership, audio routing and Session membership remain separate relationships.
+The outer player can provide Session authority while a Rack owns the audio
+master; nested players can own their sources while borrowing that Session.
+
+Neutral audio/control ports may interoperate without either domain importing
+the other. Bridge still owns domain-aware time/data adaptation, and UI still
+consumes structural bindings without Kernel imports. Headless owns graphs and
+commands; Elements add scoped discovery and presentation. Sharing a context or
+controlling a group does not imply shared-clock injection. A standalone
+player is a Session of one; there is no separate non-modular path.
+[STATUS](STATUS.md) owns delivery and verification; full ADSR, modulation,
+persistence and precision remain later stages.
+
 ## Public entries and build contracts
 
 Each package exports `.` and `/package.json`. Score/Audio capability roots are
-APIs; `/element` is the only element spelling. `/elements`, `/api` and `/session`
-are not public aliases. Kernel exports `/events`, `/element`, `/worker`,
-`/audio-context`, `/player`, `/effect`, `/meter`, `/transport`, `/tick` and `/sync`.
-Bridge currently exports its capabilities from its package root. Exact entry sets
+APIs; `/element` is the only element spelling. `/elements` and `/api` are not
+public aliases. Kernel exports `/events`, `/element`, `/worker`,
+`/audio-context`, `/player`, `/effect`, `/module`, `/session`, `/meter`,
+`/transport`, `/tick`, `/processor`, `/processor-worklet`, `/objects` and
+`/sequence`. Domain packages have no `/session` alias. Bridge exports its
+capabilities from its package root, components as page elements and code from
+`/component`, and `/component/global`, that entry as one browser bundle
+(DEC-095). Exact entry sets
 are reconciled between manifests and `expectedPublicEntries`.
+
+Editing adds no entries of its own: its API, Headless and Element pieces ship
+through the existing View entries, and Audio sequence export through Play.
+Do not publish empty entries or require an unimplemented Element layer for
+symmetry. Each increment updates manifests, tsup mappings, entry and layer
+policy, composition membership, catalogs and owning references together.
 
 Non-IIFE entries use nested conditions:
 
@@ -308,7 +442,10 @@ require: { types: *.d.cts, default: *.cjs }
 ```
 
 `/global` is a browser IIFE of `/auto`, with `types` + `default` only, not ESM/CJS
-conditions. Score play exposes `WebMusicScorePlay`; Audio exposes
+conditions. Bridge's `/component/global` is the IIFE of `/component`: it
+exposes `WebMusicComponent`, carries Kernel, UI Kit, Score and Audio from
+source, and registers no element until a page calls
+`defineComponentElement`. Score play exposes `WebMusicScorePlay`; Audio exposes
 `WebMusicAudioPlay`, `WebMusicAudioAnalyze` and `WebMusicAudioView`. These entries
 register elements on evaluation and declare side effects. Worker runtimes also
 declare registration effects, guarded by `dedicatedWorkerScope()` so SSR and
@@ -317,10 +454,10 @@ of import-time side effects.
 
 Packages use composite TypeScript projects, with root solution references matching
 workspace dependencies. tsup builds the artifacts; family `moduleEntries` map
-source to output, with split ESM and unsplit CJS passes. CJS worker clients use the
-defined fallback without `import.meta.url`. Kernel explicitly splits both formats
-so its root and capability entries share runtime class identity within each
-module format. Build entries and exports must match
+source to output. Kernel, Score and Audio split both their ESM and CJS passes so
+root and capability entries share one Core implementation, and therefore runtime
+class identity and error codes, within each module format. CJS worker clients use
+the defined fallback without `import.meta.url`. Build entries and exports must match
 in both directions. Relative source imports stay inside their package; cross-package
 imports use public subpaths.
 
@@ -333,6 +470,7 @@ without changing `package-policy.mjs`.
 |---|---|
 | Packages, entries, dependencies, layers, side effects, DOM-free/optional-peer reachability | [scripts/package-policy.mjs](../scripts/package-policy.mjs) |
 | Element-to-presenter composition and behavior-only exceptions | [scripts/element-composition-policy.mjs](../scripts/element-composition-policy.mjs) |
+| No objects in the packages: no objects entry, object-prefixed module type, list of object names or argument-text parsing (DEC-097) | [scripts/package-forms-policy.mjs](../scripts/package-forms-policy.mjs), run by the architecture checker |
 | Element/catalog membership, UI information classes and AST rules | Composition policy and [architecture checker](../scripts/check-architecture.mjs); reviewed membership determines the catalog |
 | Installed API and type/runtime paths | Each package's `exports`, dependencies/peers and `sideEffects` in `package.json` |
 | Output layout and source mapping | Package tsup configurations / build scripts; family `moduleEntries` |

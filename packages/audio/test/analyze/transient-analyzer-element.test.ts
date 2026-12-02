@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
+vi.mock('@webmusic/ui/transient-analyzer', () => import('../../../ui/src/transient-analyzer'));
 import {defineAudioTransientAnalyzerElement, type AudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient-analyzer';
+import {modulePlayerElement} from './module-player-fixture';
 
 interface FakeRunner {
   source: AnalyserNode;
@@ -34,14 +36,7 @@ function analyser(): AnalyserNode {
   return {fftSize: 32, context: {sampleRate: 48_000}} as AnalyserNode;
 }
 
-function player(node: AnalyserNode, playing = true) {
-  const element = Object.assign(document.createElement('div'), {
-    analyser: node, playing, currentTime: 0, duration: 2,
-  });
-  element.id = 'source';
-  document.body.append(element);
-  return element;
-}
+const player = (node: AnalyserNode, playing = true) => modulePlayerElement(node, playing);
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -55,7 +50,7 @@ describe('<audio-transient-analyzer>', () => {
     const tap = analyser();
     const owner = player(tap);
     const element = document.createElement('audio-transient-analyzer') as AudioTransientAnalyzerElement;
-    element.setAttribute('player', '#source');
+    element.setAttribute('input', '#source');
     document.body.append(element);
     expect(realtime.runners).toHaveLength(1);
     expect(realtime.runners[0]!.source).toBe(tap);
@@ -79,24 +74,28 @@ describe('<audio-transient-analyzer>', () => {
     freeze.click();
     expect(element.frozen).toBe(false);
     expect(realtime.runners).toHaveLength(2);
-    const sensitivity = element.querySelector<HTMLInputElement>('[part="sensitivity"]')!;
-    sensitivity.value = '80';
-    sensitivity.dispatchEvent(new Event('input', {bubbles: true}));
+    const sensitivity = element.querySelector<HTMLElement>('[role="slider"][part~="sensitivity"]')!;
+    sensitivity.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
+    for (let step = 0; step < 20; step += 1) {
+      sensitivity.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}));
+    }
     expect(element.sensitivity).toBe(.8);
+    expect(sensitivity.getAttribute('aria-valuetext')).toBe('80%');
     element.querySelector<HTMLButtonElement>('[part="clear"]')!.click();
     expect(element.hitCount).toBe(0);
     expect(element.sample).toBeUndefined();
     owner.playing = false;
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: false}}));
     expect(realtime.runners[1]!.stop).toHaveBeenCalledOnce();
-    expect(element.textContent).toContain('Paused');
+    expect(element.querySelector<HTMLElement>('[role="status"]')!.hidden).toBe(true);
+    expect(element.textContent).not.toContain('Paused');
     expect(tap.fftSize).toBe(32);
   });
 
   it('invalidates stale source frames and keeps explicit input independent of player pauses', () => {
     const owner = player(analyser());
     const element = document.createElement('audio-transient-analyzer') as AudioTransientAnalyzerElement;
-    element.setAttribute('player', '#source');
+    element.setAttribute('input', '#source');
     document.body.append(element);
     realtime.runners[0]!.emit(0, 10);
     realtime.runners[0]!.emit(50, 150);

@@ -1,3 +1,4 @@
+import type {ModuleHandle} from '@webmusic/kernel/module';
 import {mountLevelAnalyzer, type LevelAnalyzerHandle, type LevelAnalyzerSample} from '@webmusic/ui/level-analyzer';
 import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from '../headless/realtime';
 import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
@@ -21,7 +22,14 @@ function toDbfs(linear: number): number {
 
 /** Sampled dynamics inspector over a borrowed audio graph. */
 export class AudioLevelAnalyzerElement extends WebMusicElement {
-  static get observedAttributes(): string[] { return ['player', 'threshold-dbfs']; }
+  static get observedAttributes(): string[] { return ['input', 'port', 'threshold-dbfs']; }
+
+  #inputModule?: ModuleHandle | null;
+  get inputModule(): ModuleHandle | null | undefined { return this.#inputModule; }
+  set inputModule(value: ModuleHandle | null | undefined) {
+    this.#inputModule = value;
+    if (this.isConnected) this.#bind();
+  }
 
   #explicitAnalyser?: AnalyserNode;
   #player?: AnalysisPlayerTarget;
@@ -30,6 +38,7 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
   #analyser?: AnalyserNode;
   #runner?: RealtimeAnalyzer;
   #unbind?: () => void;
+  #bindingRevision = 0;
   #stallTimer?: ReturnType<typeof setTimeout>;
   #revision = 0;
   #stalled = false;
@@ -41,6 +50,10 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
   #history: LevelAnalyzerSample[] = [];
   #frozen = false;
   #status = 'Waiting for playback';
+  #waiting = true;
+  #loading = false;
+  #emptySource = false;
+  #loadError?: Error;
   #lastTime?: {seconds: number; at: number};
 
   protected override onMount(): void {
@@ -61,7 +74,7 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
     };
     this.ownerDocument.addEventListener('visibilitychange', onVisibility);
     this.own(() => this.ownerDocument.removeEventListener('visibilitychange', onVisibility));
-    upgradeProperties(this, ['analyser']);
+    upgradeProperties(this, ['inputModule', 'analyser']);
     this.#handle = mountLevelAnalyzer(this, {
       onThresholdChange: (value) => { this.thresholdDbfs = value; },
       onFreezeChange: (frozen) => { this.#frozen = frozen; this.#render(); },
@@ -74,7 +87,7 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
 
   attributeChangedCallback(name?: string, previous?: string | null, next?: string | null): void {
     if (!this.isConnected || previous === next) return;
-    if (name === 'player') this.#bind();
+    if (name === 'input' || name === 'port') this.#bind();
     else this.#render();
   }
 
@@ -84,7 +97,7 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
     this.#explicitAnalyser = value;
     this.#reportedStall = false;
     this.#readFailed = false;
-    if (this.isConnected) this.#reconcile(true);
+    if (this.isConnected) this.#bind();
   }
 
   get analyser(): AnalyserNode | undefined { return this.#explicitAnalyser; }
@@ -104,19 +117,34 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
   }
 
   #bind(): void {
-    this.#unbind?.();
+    const revision = ++this.#bindingRevision;
+    const current = () => this.isConnected && this.#bindingRevision === revision;
+    const previous = this.#unbind;
     this.#unbind = undefined;
+    previous?.();
+    if (!current()) return;
     this.#player = undefined;
     this.#playerState = 'unbound';
+    this.#loading = false;
+    this.#emptySource = false;
+    this.#loadError = undefined;
     this.#playing = false;
     this.#reportedStall = false;
     this.#readFailed = false;
     this.#lastTime = undefined;
     this.#reconcile(true);
-    this.#unbind = bindAnalysisPlayer(this, (kind, reading) => this.#onPlayer(kind, reading));
+    if (!current()) return;
+    const unbind = bindAnalysisPlayer(this, (kind, reading) => {
+      if (current()) this.#onPlayer(kind, reading);
+    }, this.#explicitAnalyser ? null : this.#inputModule, current);
+    if (current()) this.#unbind = unbind;
+    else unbind();
   }
 
   #onPlayer(kind: AnalysisPlayerUpdate, reading: AnalysisPlayerSnapshot): void {
+    this.#loading = reading.loading;
+    this.#emptySource = reading.empty;
+    this.#loadError = reading.loadError;
     if (kind === 'target' || kind === 'source') {
       this.#player = reading.target;
       this.#playerState = reading.state;
@@ -164,8 +192,15 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
       this.#history = [];
     }
     if (this.#stalled) return;
+    this.#waiting = false;
     if (this.ownerDocument.hidden) {
       this.#status = 'Paused';
+      this.#render();
+      return;
+    }
+    if (!this.#explicitAnalyser && (this.#loading || this.#loadError)) {
+      this.#stop();
+      this.#status = this.#loading ? 'Loading audio' : this.#loadError!.message;
       this.#render();
       return;
     }
@@ -183,10 +218,11 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
     }
     if (!analyser) {
       this.#stop();
+      this.#waiting = this.#playerState !== 'invalid' && this.#playerState !== 'ambiguous' && !this.#playing && (!this.#player || this.#emptySource);
       this.#status = this.#playerState === 'invalid' ? 'Invalid player selector'
         : this.#playerState === 'ambiguous' ? 'Player selector matches multiple elements'
         : this.#playing ? 'Live analyser unavailable'
-        : this.#player ? 'Paused' : 'Waiting for playback';
+        : this.#player && !this.#emptySource ? 'Paused' : 'Waiting for playback';
       this.#render();
       return;
     }
@@ -242,6 +278,8 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
       thresholdDbfs: this.thresholdDbfs,
       frozen: this.#frozen,
       status: this.#frozen ? 'Frozen' : this.#status,
+      waiting: this.#waiting && !this.#frozen,
+      loading: this.#loading && !this.#explicitAnalyser && !this.#frozen && !this.ownerDocument.hidden,
     });
   }
 
@@ -285,11 +323,15 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
   }
 
   #teardown(): void {
-    this.#unbind?.();
+    const revision = ++this.#bindingRevision;
+    const unbind = this.#unbind;
     this.#unbind = undefined;
     this.#stop();
-    this.#handle?.destroy();
+    const handle = this.#handle;
     this.#handle = undefined;
+    handle?.destroy();
+    unbind?.();
+    if (this.#bindingRevision !== revision) return;
     this.#player = undefined;
     this.#sample = undefined;
     this.#heldPeakDbfs = undefined;

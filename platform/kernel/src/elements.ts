@@ -10,9 +10,31 @@
 // browser, and the class is never instantiated without a DOM.
 // ============================================================================
 
+import {observeElementTarget, type ElementTargetState} from './element-target';
+
 export const HTMLElementBase = (
   typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown)
 ) as typeof HTMLElement;
+
+export {
+  provideModuleContext,
+  requestModuleContext,
+  observeModuleContext,
+  getModuleContextState,
+  hasModuleContextBoundary,
+  notifyModuleContext,
+  observeModuleTarget,
+  observeModuleInput,
+  observeCompanionInput,
+  notifyModuleChange,
+  observeElementModule,
+  moduleOwner,
+  type ModuleContextState,
+  type ModuleInputState,
+  type ObserveModuleInputOptions,
+  type CompanionInput,
+  type ObserveCompanionInputOptions,
+} from './element-module';
 
 /** Cleanup owned by one connected lifetime of a {@link WebMusicElement}. */
 export type ElementCleanup = () => void;
@@ -247,88 +269,61 @@ export function defineOnce(tag: string, ctor: CustomElementConstructor): void {
     customElements.define(tag, ctor);
 }
 
-export type ElementTargetState = 'ready' | 'missing' | 'invalid' | 'ambiguous';
+export {observeElementTarget, type ElementTargetState} from './element-target';
+export {adoptHostRule} from './host-rule';
+export {elementFitOf, fitElementHeight, type ElementFitOptions, type ElementHeightFit} from './host-fit';
 
-/** Release the host callback even if an unknown custom element is never defined. */
-function observeDefinition(registry: CustomElementRegistry, name: string, onReady: () => void): () => void {
-  let callback: (() => void) | undefined = onReady;
-  void registry.whenDefined(name).then(
-    () => {
-      const ready = callback;
-      callback = undefined;
-      ready?.();
-    },
-    () => { callback = undefined; },
-  );
-  return () => { callback = undefined; };
+/** A selected element may exist before its non-reflected source is available. */
+export type ElementSourceState = ElementTargetState | 'unavailable';
+
+export interface ElementSourceOptions<T> {
+  /** An explicit value takes precedence. Only undefined enables selector lookup. */
+  readonly source?: unknown;
+  readonly selector?: string;
+  readonly property: string;
+  /** Domain validation belongs to the consumer; Kernel has no domain types. */
+  readonly accepts: (value: unknown) => value is T;
+}
+
+export interface ElementSourceResolution<T> {
+  readonly state: ElementSourceState;
+  readonly source?: T;
+  readonly target?: Element;
+  readonly error?: unknown;
 }
 
 /**
- * Observe one unique selector match in the host's own Document/ShadowRoot.
- * The callback runs immediately and after target replacement or late upgrade.
- * The caller owns the returned cleanup for the host's connected lifetime.
- * A custom target replacing a non-reflected object property can dispatch
- * `webmusic:sourcechange` to request a fresh connection to the same element.
+ * Resolve an explicit source or a selected element's public object property.
+ * Captures one configuration; dispose and rebind when that configuration changes.
+ * Does not subscribe to, own, or dispose the borrowed domain source. Source
+ * changes on the same target use the existing webmusic:sourcechange protocol.
  */
-export function observeElementTarget(
+export function observeElementSource<T>(
   host: Element,
-  selector: string,
-  listener: (target: Element | undefined, state: ElementTargetState) => void,
+  options: ElementSourceOptions<T>,
+  listener: (resolution: ElementSourceResolution<T>) => void,
 ): () => void {
-  const root = host.getRootNode() as ParentNode & Node;
-  let active = true;
-  let previous: Element | undefined;
-  let previousState: ElementTargetState | undefined;
-  const waiting = new Set<string>();
-  const upgradeCleanups: Array<() => void> = [];
-  const registry = host.ownerDocument?.defaultView?.customElements;
-  const resolve = (force = false): void => {
-    if (!active) return;
-    let target: Element | undefined;
-    let state: ElementTargetState;
+  const read = (value: unknown, target?: Element): ElementSourceResolution<T> => {
+    if (value === undefined) return {state: 'unavailable', target};
     try {
-      const matches = typeof root.querySelectorAll === 'function'
-        ? root.querySelectorAll(selector)
-        : [root.querySelector(selector)].filter(Boolean);
-      state = matches.length > 1 ? 'ambiguous' : matches.length === 1 ? 'ready' : 'missing';
-      if (state === 'ready') target = matches[0] ?? undefined;
-    } catch {
-      state = 'invalid';
-    }
-    if (target && registry && target.localName.includes('-') && !registry.get(target.localName) && !waiting.has(target.localName)) {
-      const name = target.localName;
-      waiting.add(name);
-      upgradeCleanups.push(observeDefinition(registry, name, () => {
-        if (active) resolve(previous?.localName === name);
-      }));
-    }
-    if (!force && target === previous && state === previousState) return;
-    previous = target;
-    previousState = state;
-    listener(target, state);
+      return options.accepts(value)
+        ? {state: 'ready', source: value, target}
+        : {state: 'invalid', target, error: new TypeError(`Invalid ${options.property} source`)};
+    } catch (error) { return {state: 'invalid', target, error}; }
   };
-  // Source replacement is local to the selected element. A different player
-  // in the same root must not reset this target's subscribers. Still resolve
-  // the selector so a replacement announced before mutation delivery is seen.
-  const onSourceChange = (event: Event): void => resolve(event.target === previous);
-  const Observer = host.ownerDocument?.defaultView?.MutationObserver;
-  const observer = Observer ? new Observer(() => resolve()) : undefined;
-  observer?.observe(root, {childList: true, subtree: true, attributes: true});
-  root.addEventListener?.('webmusic:sourcechange', onSourceChange);
-  try {
-    resolve();
-  } catch (error) {
-    active = false;
-    observer?.disconnect();
-    for (const cleanup of upgradeCleanups.splice(0)) cleanup();
-    root.removeEventListener?.('webmusic:sourcechange', onSourceChange);
-    throw error;
+  if (options.source !== undefined) {
+    listener(read(options.source));
+    return () => {};
   }
-  return () => {
-    if (!active) return;
-    active = false;
-    observer?.disconnect();
-    for (const cleanup of upgradeCleanups.splice(0)) cleanup();
-    root.removeEventListener?.('webmusic:sourcechange', onSourceChange);
-  };
+  if (!options.selector) {
+    listener({state: 'missing'});
+    return () => {};
+  }
+  return observeElementTarget(host, options.selector, (target, state) => {
+    if (!target || state !== 'ready') { listener({state, target}); return; }
+    let resolution: ElementSourceResolution<T>;
+    try { resolution = read((target as unknown as Record<string, unknown>)[options.property], target); }
+    catch (error) { resolution = {state: 'invalid', target, error}; }
+    listener(resolution);
+  });
 }

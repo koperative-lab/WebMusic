@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   mountParameterRack,
+  parameterRackStyle,
   type ParameterRackBinding,
   type ParameterRackState,
 } from "../src/parameter";
@@ -70,6 +71,55 @@ class FakeParameters implements ParameterRackBinding {
 }
 
 describe("mountParameterRack", () => {
+  it("divides groups with a hairline inside one frame and sets values and captions in mono", () => {
+    const rule = (selector: string): string => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return parameterRackStyle.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+    };
+    expect(rule(":where(.wui-parameter-rack__group)")).toContain("border: 0");
+    expect(rule(":where(.wui-parameter-rack[data-layout='flat'] > .wui-parameter-rack__item)")).toContain("border: 0");
+    expect(rule(":where(.wui-parameter-rack__group + .wui-parameter-rack__group)")).toContain("border-inline-start: 1px solid var(--wm-parameter-item-border");
+    for (const caption of [":where(.wui-parameter-rack__label)", ":where(.wui-parameter-rack__group-label)"]) {
+      expect(rule(caption)).toContain("var(--wm-font-mono");
+      expect(rule(caption)).toContain("text-transform: uppercase");
+      expect(rule(caption)).toContain("--wm-foreground-muted");
+    }
+    expect(rule(":where(.wui-parameter-rack__value)")).toContain("var(--wm-font-mono");
+    expect(rule(":where(.wui-parameter-rack__control:focus-within)")).toContain("outline-offset: -2px");
+    expect(rule(".wui-parameter-rack__control")).toContain("var(--wm-parameter-size, calc(1.5 * var(--wm-control-size, 2rem)))");
+  });
+
+  it("keeps each readout one length and shows only physical units", () => {
+    const host = document.createElement("div");
+    let wet = 1;
+    const binding: ParameterRackBinding = {
+      snapshot: () => ({
+        parameters: [
+          { id: "wet", label: "Wet", value: wet, min: 0, max: 1, step: 0.01, unit: "linear-gain" },
+          { id: "q", label: "Q", value: 0.7, min: 0.1, max: 20, step: 0.1, unit: "ratio" },
+          { id: "cutoff", label: "Cutoff", value: 6000, min: 20, max: 12000, unit: "Hz" },
+          { id: "time", label: "Time", value: 0.5, min: 0, max: 1, step: 0.01, unit: "s" },
+          { id: "pan", label: "Pan", value: -0, min: -1, max: 1, step: 0.01, unit: "pan" },
+        ],
+      }),
+      setValue: () => {},
+    };
+    const handle = mountParameterRack(host, binding);
+    const readouts = (): string[] => [...host.querySelectorAll(".wui-parameter-rack__value")].map((node) => node.textContent ?? "");
+    // Multipliers and positions read as the number; decimals follow the step,
+    // capped by the range, so 1 reads 1.00 beside 0.15 and Hz stays whole.
+    expect(readouts()).toEqual(["1.00", "0.7", "6000 Hz", "0.50 s", "0.00"]);
+    wet = 0.15;
+    handle.update();
+    expect(readouts()[0]).toBe("0.15");
+    expect(readouts()[0]!.length).toBe("1.00".length);
+    // Every item is one fixed width, so a changing readout never moves its dial.
+    const item = parameterRackStyle.match(/\.wui-parameter-rack__item \{([^}]*)\}/)?.[1] ?? "";
+    expect(item).toContain("width: var(--wm-parameter-item-width, 5rem)");
+    expect(item).toContain("flex: none");
+    handle.destroy();
+  });
+
   it("renders an accessible flat rack and applies live values", () => {
     const host = document.createElement("div");
     const binding = new FakeParameters();
@@ -89,7 +139,7 @@ describe("mountParameterRack", () => {
     expect(handle.element.getAttribute("part")).toContain("panel");
     expect(host.querySelectorAll(".param")).toHaveLength(2);
     expect(inputs[0]?.getAttribute("aria-label")).toBe("Rate");
-    expect(inputs[0]?.getAttribute("aria-valuetext")).toBe("1 ×");
+    expect(inputs[0]?.getAttribute("aria-valuetext")).toBe("1.0");
     expect(inputs[0]?.getAttribute("value")).toBe("1");
     expect(inputs[1]?.getAttribute("aria-valuetext")).toBe("Clean");
     expect(inputs[1]?.getAttribute("part")).toContain("native-control");
@@ -108,8 +158,35 @@ describe("mountParameterRack", () => {
     inputs[0]!.dispatchEvent(new Event("input", { bubbles: true }));
 
     expect(binding.values).toEqual([["rate", 1.5]]);
-    expect(host.querySelectorAll(".val")[0]?.textContent).toBe("1.5 ×");
-    expect(inputs[0]?.getAttribute("aria-valuetext")).toBe("1.5 ×");
+    expect(host.querySelectorAll(".val")[0]?.textContent).toBe("1.5");
+    expect(inputs[0]?.getAttribute("aria-valuetext")).toBe("1.5");
+  });
+
+  it("shows declared modulation range without replacing base value or claiming measured output", () => {
+    const host = document.createElement("div");
+    const binding = new FakeParameters();
+    binding.state = {parameters: [{
+      id: "cutoff", label: "Cutoff", value: 400, min: 20, max: 2000, unit: "Hz",
+      modulationRange: {min: 200, max: 600},
+    }]};
+    const handle = mountParameterRack(host, binding);
+    const input = handle.inputElement("cutoff")!;
+    const range = host.querySelector('[part="modulation"]')!;
+    expect(input.value).toBe("400");
+    expect(input.getAttribute("aria-valuetext")).toBe("400 Hz");
+    expect(input.getAttribute("aria-description")).toBe("Modulation range 200 Hz to 600 Hz; effective value is not measured.");
+    expect(range.getAttribute("d")).toContain(" A 19 19 ");
+    const path = range.getAttribute("d");
+    binding.state.parameters[0].modulationRange = {min: 50, max: 1000};
+    binding.emit();
+    expect(handle.inputElement("cutoff")).toBe(input);
+    expect(range.getAttribute("d")).not.toBe(path);
+    expect(binding.values).toEqual([]);
+    binding.state.parameters[0].modulationRange = undefined;
+    binding.emit();
+    expect(range.getAttribute("d")).toBe("");
+    expect(input.hasAttribute("aria-description")).toBe(false);
+    handle.destroy();
   });
 
   it("exposes item, input and empty nodes through stable accessors", () => {
@@ -589,7 +666,7 @@ describe("mountParameterRack", () => {
     await Promise.resolve();
 
     expect(input.value).toBe("1.8");
-    expect(input.getAttribute("aria-valuetext")).toBe("1.8 ×");
+    expect(input.getAttribute("aria-valuetext")).toBe("1.8");
   });
 
   it("ignores command settlements from a destroyed mount", async () => {
@@ -672,7 +749,7 @@ describe("mountParameterRack", () => {
 
     expect(onError).toHaveBeenCalledWith(failure);
     expect(host.querySelector("input")?.getAttribute("aria-valuetext")).toBe(
-      "1 ×",
+      "1.0",
     );
   });
 

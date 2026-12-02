@@ -18,8 +18,8 @@
 //                   engine, whose playbackRate transposes by construction —
 //                   this package ships no time-stretcher.
 //   pan             -1..1, applied live.
-//   preload         warm the first-play path on mount (`preload="none"` opts
-//                   out, as on <audio>).
+//   preload         warm the first-play path on mount; on by default, and
+//                   `preload="none"` opts out, as on <audio>.
 // Properties: .clip .player .effect .clock .analyser .currentTime .seconds
 //             .duration .playing
 // Methods: play(when?) pause() stop() seek(s) seekFraction(f) scrub(ds)
@@ -36,7 +36,8 @@
 // CSS vars: --wap-bg --wap-fg --wap-accent --wap-track --wap-radius --wap-height
 // ============================================================================
 
-import type {AudioClip, Region} from '../../core';
+import {AudioDocumentApplicationError, isAudioDocumentSource, type AudioDocumentSource, type AudioDocumentPlaybackBinding, type AudioDocumentRevision, type AudioDocumentApplicationResult, type AudioPlaybackSourceSnapshot, type AudioClip, type Region} from '../../core';
+import {observeElementSource} from '@webmusic/kernel/element';
 import {AudioPlayer, type AudioPlayerOptions, type AudioPlayerTransport} from '../headless/audio-player';
 import type {AudioScratchSession, PlayerEngineKind} from '../headless/player';
 import type {Effect} from '../core/effect';
@@ -51,14 +52,20 @@ import {
 import {parseLoopAttr} from '../core/format';
 import {browserMediaAdapterFactory} from './internal/browser-media-adapter';
 import {getAudioContextConstructor} from '@webmusic/kernel/audio-context';
-import type {TransportClockReader} from '@webmusic/kernel/transport';
+import type {TempoClock, TempoGrid, TransportClockReader} from '@webmusic/kernel/transport';
+import {mountStatus, type StatusHandle, type StatusState} from '@webmusic/ui/status';
+import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeChange, routeModuleOutput, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
+import {AUDIO_PLAYER_OWNER} from './internal/player-connection';
+import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease} from '@webmusic/kernel/session';
+import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {
   mountTransport,
   type TransportBinding,
   type TransportHandle,
 } from '@webmusic/ui/transport';
 
-const PROPS = ['clip', 'player', 'effect', 'audioContext'] as const;
+const PROPS = ['loading', 'clip', 'player', 'effect', 'audioContext', 'editor'] as const;
+let audioElementSequence = 0;
 
 /** Attributes that reach a live player through a setter — owned or borrowed. */
 const LIVE_ATTRIBUTES = ['volume', 'rate', 'pan', 'loop', 'preserves-pitch'] as const;
@@ -74,15 +81,13 @@ export interface AudioPlayerSeekDetail {
 }
 
 /** Resolved source replacement; independent of lazy audio-graph readiness. */
-export interface AudioPlayerElementSourceDetail {
-  clip: AudioClip | undefined;
-  revision: number;
-}
+export type AudioPlayerElementSourceDetail = AudioPlaybackSourceSnapshot;
 
 export class AudioPlayerElement extends WebMusicElement {
   static get observedAttributes(): string[] {
     return [
       'src',
+      'loading',
       'format',
       'controls',
       'loop',
@@ -92,10 +97,23 @@ export class AudioPlayerElement extends WebMusicElement {
       'rate',
       'pan',
       'preload',
+      'session',
     ];
   }
 
   protected root?: ShadowRoot;
+  private explicitEditor?: AudioDocumentSource;
+  private selectedEditor?: AudioDocumentSource;
+  private releaseEditorDiscovery?: () => void;
+  private editorGeneration = 0;
+  private documentError?: Error;
+  /** False while a declaration is pending (missing target, still loading): playback stays blocked without an error report. */
+  private documentFault = false;
+  /** The owned player rejected the resolved editor (pitch preservation); its setting change retries. */
+  private attachFailed = false;
+  /** `preload` waits for a new attachment's first applied revision. */
+  private documentPreloadPending = false;
+  private announcedNativeRevision = -1;
   private _clip?: AudioClip;
   private _player?: AudioPlayer;
   private _effect?: Effect;
@@ -105,10 +123,16 @@ export class AudioPlayerElement extends WebMusicElement {
   private loadedSrc?: string;
   private offFns: Array<() => void> = [];
   private rafScheduled = false;
+  private defaultPreloadQueued = false;
   private renderRafId: number | null = null;
   /** Latest-wins generation for async loads (see score-source.ts precedent). */
   private loadToken = 0;
   private loadController: AbortController | null = null;
+  private loadingSrc?: string;
+  private pendingLoad?: SessionPendingSourceLease;
+  private pendingLoadCommitted = false;
+  private pendingLoadRequested = false;
+  private pendingLoadFailure?: {error: unknown};
   /** Created lazily, shared by decoding and playback, closed on unmount. */
   private ownedContext?: AudioContext;
   /** A context handed in by the page. Never closed here — it is not ours. */
@@ -122,17 +146,49 @@ export class AudioPlayerElement extends WebMusicElement {
   private sourceCommit?: {clip: AudioClip | undefined};
 
   private transportHandle?: TransportHandle;
+  private statusHandle?: StatusHandle;
+  private statusHost?: HTMLElement;
+  private _loadError?: Error;
+  private announcedLoading = false;
+  private announcedLoadError?: Error;
   private compatibilityStyle?: HTMLStyleElement;
   private readonly uiSubscribers = new Set<() => void>();
+  private modular = false;
+  private moduleContext?: ModuleContext;
+  private parentModuleContext?: ModuleContext;
+  private moduleEnvironment?: ModuleAudioEnvironment;
+  private ownedSession?: SessionTransport;
+  /** Entry-change and queue-end observation of a borrowed queue source. */
+  private queueRelease?: () => void;
+  private moduleReleases: Array<() => void> = [];
+  private participant?: SessionParticipantLease;
+  private readonly retiringParticipants = new Set<SessionParticipantLease>();
+  private registration?: ConnectionLease;
+  private moduleRoute?: ConnectionLease;
+  /** Identity of the registered source: a clip or an attached document. */
+  private moduleSource?: object;
+  private moduleSourcePlayer?: AudioPlayer;
+  private moduleGeneration = 0;
+  private moduleHandle?: ModuleHandle;
+  private releaseSessionObservation?: () => void;
+  private moduleLoopKey?: string;
+
+  get module(): ModuleHandle | undefined { return this.modular ? this.moduleHandle : undefined; }
+  get sessionTransport(): ModuleSession | undefined { return this.moduleContext?.session; }
 
   protected override onMount(): void {
     // Register rollback before lazy-property setters can rebuild resources.
     this.own(() => this.teardown());
     this.mounted = true;
+    // Every player is a module provider (DEC-068): the outermost one owns the
+    // Session, nested ones borrow it.
+    this.modular = true;
     upgradeProperties(this, PROPS);
+    this.mountModules();
     if (!this.root) this.root = this.attachShadow({mode: 'open'});
     this.render();
-    if (!this._player) this.rebuildPlayer();
+    if (!this._player && (!this.modular || this.moduleContext)) this.rebuildPlayer();
+    if (this.hasEditorSource()) this.bindEditor();
     this.applySource();
     this.applyAttributes();
   }
@@ -154,7 +210,25 @@ export class AudioPlayerElement extends WebMusicElement {
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
     // Nothing is lost while disconnected: applySource() and applyAttributes()
     // reconcile every attribute on the next mount.
-    if (!this.isConnected) return;
+    // During custom-element upgrade, existing attributes are delivered before
+    // connectedCallback even though isConnected is already true. Wait until
+    // onMount resolves the composition scope before loading or allocating.
+    if (!this.isConnected || !this.mounted || _old === value) return;
+    if (name === 'session') {
+      super.disconnectedCallback();
+      super.connectedCallback();
+      notifyModuleContext(this);
+      return;
+    }
+    if (name === 'loading') {
+      this.updateLoadFeedback();
+      return;
+    }
+    if (name === 'src' && this.hasEditorSource()) {
+      // A removed src no longer conflicts once its loaded clip is released.
+      if (name === 'src' && !value && this.clipOrigin === 'src') this.clearLoadedClip();
+      this.bindEditor(); return;
+    }
     if (name === 'src') {
       if (value) {
         void this.loadFromSrc(value);
@@ -168,6 +242,7 @@ export class AudioPlayerElement extends WebMusicElement {
       return;
     }
     if (name === 'format' || name === 'engine') {
+      if (this.hasEditorSource()) { this.bindEditor(); return; }
       // Both decide how bytes become a clip, so they can only land via a reload.
       const src = this.getAttribute('src');
       if (src) void this.loadFromSrc(src);
@@ -182,18 +257,22 @@ export class AudioPlayerElement extends WebMusicElement {
       return;
     }
     this.applyPlayerAttribute(name);
+    if (name === 'preserves-pitch' && this.attachFailed) this.bindEditor();
   }
 
   // --- public properties ---
 
   set clip(clip: AudioClip | undefined) {
+    if (clip !== undefined && this.hasEditorSource()) throw this.sourceConflict();
     this.cancelLoad();
     this._clip = clip;
     this.clipOrigin = clip ? 'property' : null;
     this.loadedSrc = undefined;
-    if (this._player) { this._player.setClip(clip); this.applyPreload(); }
+    if (this._player) { if (!this.boundToDocument()) this._player.setClip(clip); this.applyPreload(); }
     else if (this.isConnected) this.rebuildPlayer();
     this.announceSource();
+    this.syncModuleSource();
+    this.recoverEditor();
   }
   get clip(): AudioClip | undefined {
     return this._player ? this._player.clip : this._clip;
@@ -203,17 +282,21 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /** Connect a borrowed queue or mix without transferring its lifecycle. */
   setTransport(transport: AudioPlayerTransport | undefined): void {
+    if (transport && this.hasEditorSource()) throw this.sourceConflict();
     this.cancelLoad();
     if (!this._player) this.rebuildPlayer();
     this._clip = undefined;
     this.clipOrigin = null;
     this.loadedSrc = undefined;
-    this._player?.setTransport(transport);
+    // The document's own sequence transport follows `editor`; only a borrowed backend is detached here.
+    if (!this.boundToDocument()) this._player?.setTransport(transport);
     this.announceSource();
+    this.recoverEditor();
   }
   get transport(): AudioPlayerTransport | undefined { return this._player?.transport; }
 
   set player(player: AudioPlayer | undefined) {
+    if (player && this.hasEditorSource()) throw this.sourceConflict();
     if (player === this._player && (player !== undefined || this._clip === undefined)) return;
     this.cancelLoad();
     this.releasePlayer();
@@ -222,6 +305,15 @@ export class AudioPlayerElement extends WebMusicElement {
     this.clipOrigin = player ? 'property' : null;
     this.loadedSrc = undefined;
     this.ownsPlayer = false;
+    // A Session root adopts the borrowed player's context: remount so the
+    // scope's audio environment is that context (DEC-068).
+    const borrowedContext = player?.peekAudioContext();
+    if (this.isConnected && player && !this.parentModuleContext && this.moduleEnvironment &&
+      borrowedContext && this.moduleEnvironment.peek() !== borrowedContext) {
+      super.disconnectedCallback();
+      super.connectedCallback();
+      return;
+    }
     if (this.isConnected && player) {
       this.attachPlayer();
       // A borrowed player never saw the constructor options an owned one gets.
@@ -231,18 +323,132 @@ export class AudioPlayerElement extends WebMusicElement {
     this.notifyUI();
     this.announceSource();
     this.dispatch('playerchange', {player: this._player});
+    this.syncModuleSource();
+    // Clearing the player keeps a configured editor bound through a fresh owned player.
+    if (!player && this.isConnected && this.hasEditorSource()) this.bindEditor();
   }
   get player(): AudioPlayer | undefined {
     return this._player;
   }
 
+  /**
+   * Source-local recipe for this element's owned clip insert. A borrowed
+   * player keeps its caller's configuration. While the owned facade drives a
+   * borrowed queue or mix, the recipe waits for the next owned clip; the group
+   * keeps its own effects.
+   */
   set effect(effect: Effect | undefined) {
+    if (this._player && this.ownsPlayer && !this._player.transport) this._player.setEffect(effect);
     this._effect = effect;
-    if (this.isConnected && (this.ownsPlayer || !this._player)) this.rebuildPlayer(true);
   }
   get effect(): Effect | undefined {
     return this._effect;
   }
+
+  /** Borrow a read-only document port; the caller keeps it. Undefined detaches it. */
+  set editor(source: AudioDocumentSource | undefined) {
+    if (source !== undefined && !isAudioDocumentSource(source)) throw new AudioDocumentApplicationError('invalid-source', 'Expected an AudioDocumentSource');
+    if (source && this.hasIndependentSource()) throw this.sourceConflict();
+    this.explicitEditor = source;
+    if (this.isConnected) this.bindEditor();
+  }
+  get editor(): AudioDocumentSource | undefined { return this.explicitEditor ?? this.selectedEditor; }
+  get documentBinding(): AudioDocumentPlaybackBinding {
+    const state = this._player?.documentBinding ?? {status: 'empty' as const, attempt: 0, documentCoordinates: false};
+    if (!this.documentError) return state;
+    return this.documentFault ? {...state, status: 'error', documentCoordinates: false, error: this.documentError}
+      : {status: 'empty', attempt: state.attempt, documentCoordinates: false};
+  }
+  get source(): AudioPlaybackSourceSnapshot {
+    if (this._player) return {...this._player.source, revision: this.sourceRevision};
+    // Without a player (disconnected, or before mount) the retained `.clip` is still the selected data.
+    return this._clip ? {kind: 'clip', clip: this._clip, revision: this.sourceRevision} : {kind: 'empty', clip: undefined, revision: this.sourceRevision};
+  }
+  waitForDocumentRevision(target: AudioDocumentRevision): Promise<AudioDocumentApplicationResult> {
+    if (this.documentError || !this._player) return Promise.resolve({status: 'failed', target, attempt: this.documentBinding.attempt,
+      error: this.documentError ?? new AudioDocumentApplicationError('not-ready', 'Player unavailable')});
+    return this._player.waitForDocumentRevision(target);
+  }
+  retryDocumentApplication(): Promise<AudioDocumentApplicationResult> {
+    if (this.documentError || !this._player) return Promise.resolve({status: 'failed', attempt: this.documentBinding.attempt,
+      error: this.documentError ?? new AudioDocumentApplicationError('not-ready', 'Player unavailable')});
+    return this._player.retryDocumentApplication();
+  }
+  private hasEditorSource(): boolean { return this.explicitEditor !== undefined; }
+  private hasIndependentSource(): boolean {
+    return this.hasAttribute('src') || this._clip !== undefined || Boolean(this._player && !this.ownsPlayer) ||
+      Boolean(this._player?.transport && !this._player.documentSource);
+  }
+  private sourceConflict(): AudioDocumentApplicationError {
+    return new AudioDocumentApplicationError('source-conflict', 'An editor cannot be combined with src, clip, player or transport');
+  }
+  /** Source-clearing calls must not detach this element's own document binding. */
+  private boundToDocument(): boolean { return this.hasEditorSource() && this.ownsPlayer && this._player?.documentSource !== undefined; }
+  /** Re-resolve the editor once the independent source that caused a conflict is gone. */
+  private recoverEditor(): void {
+    const error = this.documentError;
+    if (this.isConnected && this.hasEditorSource() && error instanceof AudioDocumentApplicationError &&
+        error.code === 'source-conflict' && !this.hasIndependentSource()) this.bindEditor();
+  }
+  /** Attach the resolved editor to the owned player; a rejection stays unavailable until reconfigured. */
+  private attachDocument(source: AudioDocumentSource): void {
+    const player = this._player;
+    if (!player || !this.ownsPlayer) return;
+    if (player.documentSource !== source) this.documentPreloadPending = true;
+    try { player.setDocumentSource(source); }
+    catch (error) {
+      if (this._player !== player) return;
+      this.documentError = error instanceof Error ? error : new Error(String(error)); this.documentFault = true; this.attachFailed = true;
+      this.setAttribute('data-editor-state', 'error');
+      this.dispatch('documentstatechange', this.documentBinding);
+      this.onPlayerError(error); this.notifyUI();
+    }
+  }
+  private bindEditor(): void {
+    const generation = ++this.editorGeneration;
+    this.releaseEditorDiscovery?.(); this.releaseEditorDiscovery = undefined;
+    this.selectedEditor = undefined; this.attachFailed = false;
+    if (!this.hasEditorSource()) {
+      this.documentError = undefined; this.documentFault = false;
+      if (this.ownsPlayer) this._player?.setDocumentSource(undefined);
+      this.removeAttribute('data-editor-state');
+      this.applySource(); this.notifyUI(); return;
+    }
+    this.cancelLoad();
+    // Editors are assigned through `.editor` only; there is no selector attribute.
+    const cleanup = observeElementSource(this, {source: this.explicitEditor,
+      property: 'editor', accepts: isAudioDocumentSource}, (resolution) => {
+      if (!this.isConnected || generation !== this.editorGeneration) return;
+      this.selectedEditor = resolution.source;
+      // A target not inserted yet and a declaration still loading are pending;
+      // only a conflict or an unusable (empty, invalid, ambiguous) selection is an error.
+      const conflict = this.hasIndependentSource();
+      const state = resolution.state === 'missing' && !this.explicitEditor ? 'invalid' : resolution.state;
+      const error = conflict ? this.sourceConflict() :
+        state !== 'ready' ? new AudioDocumentApplicationError('not-ready', `Audio editor is ${state}`) : undefined;
+      this.documentError = error;
+      this.documentFault = conflict || state === 'invalid' || state === 'ambiguous';
+      if (error) {
+        // A caller-owned player keeps its own source and playback state.
+        if (this.ownsPlayer) { this._player?.pause(); this._player?.setDocumentSource(undefined); }
+        if (generation !== this.editorGeneration) return;
+        this.setAttribute('data-editor-state', conflict ? 'source-conflict' : state);
+        this.dispatch('documentstatechange', this.documentBinding);
+        if (this.documentFault) this.onPlayerError(error);
+        this.notifyUI(); return;
+      }
+      // A rebuilt player attaches the selected editor itself.
+      if (!this._player) this.rebuildPlayer();
+      else if (resolution.source) this.attachDocument(resolution.source);
+      if (generation !== this.editorGeneration || this.documentError) return;
+      this.setAttribute('data-editor-state', this.documentBinding.status);
+      this.dispatch('documentstatechange', this.documentBinding);
+      this.notifyUI(); this.announceSource();
+    });
+    if (generation === this.editorGeneration && this.isConnected) this.releaseEditorDiscovery = cleanup;
+    else cleanup();
+  }
+  private assertSourceAvailable(): void { if (this.documentError) throw this.documentError; }
 
   // --- transport passthroughs ---
 
@@ -252,17 +458,29 @@ export class AudioPlayerElement extends WebMusicElement {
    * (or a player and a score) line up on one downbeat. Omitted starts now.
    */
   async play(when?: number): Promise<void> {
-    await this._player?.play(when);
+    this.assertSourceAvailable();
+    if (this.sessionDriven) {
+      try { await this.moduleContext!.session!.play(when); } catch (error) {
+        // A queue entry that failed to load is shown as the player's load
+        // error, as a direct queue start reports it; the Session stays paused.
+        const queue = this._player?.transport;
+        if (!queue?.onTrackChange || !queue.loadError) throw error;
+      }
+    } else await this._player?.play(when);
     this.notifyUI();
   }
 
   pause(): void {
-    this._player?.pause();
+    if (this.sessionDriven) this.sessionCommand(this.moduleContext?.session, (session) => session.pause());
+    else this._player?.pause();
     this.notifyUI();
   }
 
   stop(): void {
-    this._player?.stop();
+    if (this.sessionDriven) {
+      if (this.participant?.active && this._player && !this._player.followsSession) this._player.stop();
+      this.sessionCommand(this.moduleContext?.session, (session) => session.stop());
+    } else this._player?.stop();
     this.notifyUI();
   }
 
@@ -273,32 +491,53 @@ export class AudioPlayerElement extends WebMusicElement {
    * second time would echo the view's own event back at it.
    */
   seek(seconds: number): void {
-    this._player?.seek(seconds);
+    this.assertSourceAvailable();
+    if (this.sessionDriven) {
+      // A paused player that does not follow Session scheduling yet shows the
+      // new position at once; the Session commit applies it as well.
+      if (this.participant?.active && this._player && !this._player.followsSession && !this._player.playing) {
+        // Fold into the Session loop exactly as the Session will.
+        const loop = this.moduleContext?.session?.snapshot.loop;
+        const folded = loop && seconds >= loop.endSeconds
+          ? loop.startSeconds + ((seconds - loop.startSeconds) % (loop.endSeconds - loop.startSeconds)) : seconds;
+        this._player.seek(folded);
+      }
+      this.sessionCommand(this.moduleContext?.session, (session) => session.seek(seconds));
+    } else this._player?.seek(seconds);
     this.notifyUI();
   }
 
   seekFraction(fraction: number): void {
-    this._player?.seekFraction(fraction);
+    this.assertSourceAvailable();
+    if (this.sessionDriven) this.seek(Math.max(0, Math.min(1, fraction)) * this.duration);
+    else this._player?.seekFraction(fraction);
     this.notifyUI();
   }
 
   /** Begin audible scrubbing when the current player owns decoded PCM. */
   beginScratch(): AudioScratchSession | undefined {
+    this.assertSourceAvailable();
+    if (this.sessionDriven) return undefined;
     return this._player?.beginScratch();
   }
 
   scrub(deltaSeconds: number): void {
-    this._player?.scrub(deltaSeconds);
+    this.assertSourceAvailable();
+    if (this.sessionDriven) this.seek(this.seconds + deltaSeconds);
+    else this._player?.scrub(deltaSeconds);
     this.notifyUI();
   }
 
   /** Warm the context, the graph and the decoded buffer / media element. */
   async preload(): Promise<void> {
-    await this._player?.preload();
+    this.assertSourceAvailable();
+    if (this.sessionDriven) await this.moduleContext!.session!.preload();
+    else await this._player?.preload();
   }
 
   /** Allow imperative `el.load(buffer)` for non-URL inputs. */
   async load(input: ArrayBuffer | Blob): Promise<void> {
+    if (this.hasEditorSource()) throw this.sourceConflict();
     const {token, controller} = this.beginLoad();
     try {
       const context = this.decodeContext();
@@ -312,9 +551,15 @@ export class AudioPlayerElement extends WebMusicElement {
       this.clipOrigin = 'input';
       this.loadedSrc = undefined;
       this.rebuildPlayer();
+      this.pendingLoadCommitted = true;
+      this.resolvePendingLoad();
     } catch (err) {
       if (token !== this.loadToken) return;
       this.loadController = null;
+      this.pendingLoadFailure = {error: err};
+      this.pendingLoad?.reject(err);
+      this._loadError = err instanceof Error ? err : new Error(String(err));
+      this.updateLoadFeedback();
       this.onPlayerError(err);
     }
   }
@@ -322,7 +567,31 @@ export class AudioPlayerElement extends WebMusicElement {
   // --- getters ---
 
   get currentTime(): number {
-    return this._player?.seconds ?? 0;
+    return this.aggregate ? this.moduleContext?.session?.snapshot.position ?? 0 : this._player?.seconds ?? 0;
+  }
+
+  /**
+   * Whether transport commands go to the Session: this element's player (owned
+   * or borrowed) is a Session participant, or a source-free owner conducts
+   * nested members. A borrowed queue is a Session participant too, so its
+   * commands also go through the Session; a borrowed mix keeps its own
+   * commands (DEC-068).
+   */
+  private get sessionDriven(): boolean {
+    const session = this.moduleContext?.session;
+    // An attached document's sequence engine is this player's own source, a
+    // Session participant like a clip, not a borrowed group (MOD-14).
+    const transport = this._player?.documentSource ? undefined : this._player?.transport;
+    if (!session || (transport && !(transport.onTrackChange && this.participant?.active))) return false;
+    // A nested player always commands the shared Session it borrows.
+    return !this.ownedSession || !!this.participant?.active || this.aggregate;
+  }
+
+  /** A Session owner without a source of its own whose Session has members. */
+  private get aggregate(): boolean {
+    const session = this.ownedSession;
+    return !!session && !this.participant?.active && !this._player?.clip && !this._player?.transport &&
+      (session.participantCount > 0 || session.snapshot.pendingSourceCount > 0);
   }
 
   get seconds(): number {
@@ -330,6 +599,7 @@ export class AudioPlayerElement extends WebMusicElement {
   }
 
   get duration(): number {
+    if (this.aggregate) return this.moduleContext?.session?.snapshot.durationSeconds ?? 0;
     return this._player?.duration ?? this._clip?.duration ?? 0;
   }
 
@@ -337,8 +607,17 @@ export class AudioPlayerElement extends WebMusicElement {
     return this._player?.scratching ?? false;
   }
 
+  /** Aggregate source readiness; writing only changes caller-owned preparation. */
+  get loading(): boolean {
+    return boolAttr(this, 'loading', false) || this.loadController !== null || (this._player?.loading ?? false);
+  }
+  set loading(value: boolean) { this.setAttribute('loading', String(value)); }
+
+  /** Current source-load failure, cleared by a new load or explicit source assignment. */
+  get loadError(): Error | undefined { return this._loadError ?? this._player?.loadError; }
+
   get playing(): boolean {
-    return this._player?.playing ?? false;
+    return this.sessionDriven ? this.moduleContext?.session?.snapshot.paused === false : this._player?.playing ?? false;
   }
 
   /**
@@ -347,7 +626,17 @@ export class AudioPlayerElement extends WebMusicElement {
    * first play) and on the media engine, which owns no clock.
    */
   get clock(): TransportClockReader | undefined {
-    return this._player?.clock;
+    return this.aggregate ? this.moduleContext?.session?.clock : this._player?.clock;
+  }
+
+  /** Constant-tempo grid of the playing content (the document's beat grid or the clip's), on the clock's axis. */
+  get tempoGrid(): TempoGrid | undefined {
+    return this._player?.tempoGrid;
+  }
+
+  /** {@link clock} read in beats of {@link tempoGrid}; undefined without either. */
+  get tempoClock(): TempoClock | undefined {
+    return this._player?.tempoClock;
   }
 
   /** The player's analyser, for `<audio-meter>`. Reading it builds the graph. */
@@ -369,11 +658,12 @@ export class AudioPlayerElement extends WebMusicElement {
   protected createTransportBinding(): TransportBinding {
     return {
       snapshot: () => ({
-        playing: this._player?.playing ?? false,
-        progress: this._player?.progress ?? 0,
-        seconds: this._player?.seconds ?? 0,
-        duration: this._player?.duration ?? this._clip?.duration ?? 0,
-        disabled: !this._player || (!this._player.clip && !this._player.transport),
+        playing: this.playing,
+        progress: this.duration > 0 && Number.isFinite(this.duration) ? this.seconds / this.duration : 0,
+        seconds: this.seconds,
+        duration: Number.isFinite(this.duration) ? this.duration : 0,
+        disabled: Boolean(this.documentError) || (this.hasEditorSource() && this.documentBinding.status !== 'ready') ||
+          (this.aggregate ? false : !this._player || (!this._player.clip && !this._player.transport)),
       }),
       play: () => this.play(),
       pause: () => this.pause(),
@@ -403,10 +693,283 @@ export class AudioPlayerElement extends WebMusicElement {
     this.dispatch('error', error instanceof Error ? error : new Error(String(error)));
   }
 
+  /**
+   * Fire-and-forget Session command; its failure reaches the element's error
+   * channel. The target Session is explicit: an absent owned Session must not
+   * fall back to a borrowed provider's authority.
+   */
+  private sessionCommand(
+    session: ModuleSession | undefined,
+    command: (session: ModuleSession) => Promise<unknown>,
+  ): void {
+    if (!session) return;
+    try {
+      void command(session).catch((error: unknown) => this.onPlayerError(error));
+    } catch (error) {
+      this.onPlayerError(error);
+    }
+  }
+
+  private mountModules(): void {
+    this.moduleReleases.push(provideModuleContext(this, () => this.moduleContext));
+    this.moduleReleases.push(observeModuleContext(this, (parent, state) => {
+      if (!this.isConnected || parent === this.parentModuleContext && this.moduleContext) return;
+      // A republished target keeps this scope, and a new destination resolver
+      // re-routes it in place. A new admission, Session or environment revokes
+      // the old route and membership.
+      const change = moduleScopeChange(this.parentModuleContext, parent);
+      if (this.moduleContext && parent && change !== 'scope') {
+        this.parentModuleContext = parent;
+        if (change === 'destination') this.followProviderDestination(parent);
+        return;
+      }
+      this.detachModuleSource();
+      const clean = (release: (() => void) | undefined) => {
+        try { release?.(); } catch (error) { this.onPlayerError(error); }
+      };
+      clean(this.releaseSessionObservation);
+      this.releaseSessionObservation = undefined;
+      this.pendingLoad?.release(); this.pendingLoad = undefined;
+      clean(() => this.ownedSession?.dispose());
+      this.ownedSession = undefined;
+      clean(() => this.moduleEnvironment?.dispose());
+      this.moduleEnvironment = undefined;
+      this.moduleContext = undefined;
+      this.parentModuleContext = parent;
+      if (state === 'pending') { notifyModuleContext(this); return; }
+      const borrowed = !this.ownsPlayer ? this._player : undefined;
+      const audio = parent?.audio ?? (this.moduleEnvironment = new ModuleAudioEnvironment({
+        context: this.suppliedContext ?? borrowed?.peekAudioContext(),
+        ...(borrowed ? {create: () => borrowed.audioContext, owned: false} : {}),
+      }));
+      const session = parent?.session && this.getAttribute('session') !== 'local'
+        ? parent.session
+        : (this.ownedSession = new SessionTransport(() => audio.peek()?.currentTime ?? 0, {
+          onOperationError: (_operation, error) => this.onPlayerError(error),
+        }));
+      if (this.pendingLoadRequested) {
+        this.pendingLoad = session.holdPendingSource();
+        if (this.pendingLoadFailure) this.pendingLoad.reject(this.pendingLoadFailure.error);
+      }
+      // Nested companions (playlist queue, recorder audition) find this player
+      // through the scope's capability instead of a tag lookup.
+      const capabilities = (parent?.capabilities ?? new ModuleCapabilities()).with(AUDIO_PLAYER_OWNER, this);
+      this.moduleContext = parent
+        ? parent.derive({id: `audio-element-${++audioElementSequence}`, session, target: null, capabilities})
+        : new ModuleContext({id: `audio-element-${++audioElementSequence}`, audio, session, capabilities});
+      this.moduleLoopKey = undefined;
+      // Only an owning boundary maps its declarative rate/loop to Session
+      // commands; an inherited leaf never rewrites its provider's transport.
+      if (this.ownedSession && this.hasAttribute('rate')) this.applyModuleRate();
+      this.releaseSessionObservation = session.subscribe(() => {
+        if (this.hasAttribute('loop')) this.applyModuleLoop();
+        this.notifyUI(); this.scheduleRender();
+      });
+      if (this._player && this.ownsPlayer) this.rebuildPlayer(true);
+      else if (!this._player) this.rebuildPlayer();
+      this.syncModuleSource();
+      this.applyControls();
+      this.applySource();
+      notifyModuleContext(this);
+    }));
+  }
+
+  private syncModuleSource(): void {
+    if (!this.modular || !this.moduleContext || !this.isConnected) return;
+    const player = this._player;
+    // An attached document is a source like a clip (MOD-14): it registers
+    // with the Session and plays through the module output.
+    // A borrowed queue is one stable source across its entries (DEC-068):
+    // keying on the current clip would re-register at every entry change.
+    const queue = player?.transport?.onTrackChange ? player.transport : undefined;
+    const clip: object | undefined = queue ?? player?.clip ?? player?.documentSource;
+    if (player === this.moduleSourcePlayer && clip === this.moduleSource) return;
+    const pending = this.detachModuleSource();
+    const generation = this.moduleGeneration;
+    this.moduleSource = clip;
+    this.moduleSourcePlayer = player;
+    const context = this.moduleContext;
+    if (!player) return;
+    const module: ModuleHandle = {
+      // The DOM id is the module and Rack channel ID when present (DEC-068).
+      id: this.id || player.module.id,
+      get inserts() { return player.module.inserts; },
+      getPort: (name) => player.module.getPort?.(name),
+      // The player's own audio and source ports, and the transport of the
+      // Session this element plays in, so an `input` link can follow it.
+      ports: () => {
+        const own = (player.module.ports?.() ?? []).filter(port => port.family !== 'transport');
+        return Object.freeze(context.transport ? [...own, context.transport] : own);
+      },
+      prepare: () => this.prepareModuleSource(player, context, generation),
+      subscribe: (listener) => player.module.subscribe?.(listener) ?? (() => {}),
+    };
+    this.moduleHandle = module;
+    this.registration = context.registry.register(module);
+    this.moduleContext = context.derive({id: context.id, target: module});
+    const register = () => {
+      if (generation !== this.moduleGeneration || !this.isConnected || !clip || !context.session) return;
+      const session = context.session;
+      // Queue source: Session time is the selected entry's time. An entry
+      // change re-anchors the Session at 0 (one committed seek every member
+      // follows) without seeking the queue, which already starts there.
+      let reanchoring = false;
+      let queueEnded = false;
+      if (queue) {
+        const offTrack = queue.onTrackChange!(() => {
+          if (generation !== this.moduleGeneration) return;
+          queueEnded = false;
+          // The new entry's length is the Session duration now.
+          this.participant?.refresh();
+          // The first entry's start is already the Session origin.
+          if (session.position < 0.05) return;
+          reanchoring = true;
+          void session.seek(0).catch((error) => this.onPlayerError(error)).finally(() => { reanchoring = false; });
+        });
+        const offEnd = queue.onEnd?.(() => { if (generation === this.moduleGeneration) queueEnded = true; });
+        this.queueRelease = () => { offTrack(); offEnd?.(); };
+      }
+      const transport = {
+        play: (when?: number) => { queueEnded = false; return player.play(when); },
+        pause: () => player.pause(), stop: () => player.stop(),
+        seek: (seconds: number) => {
+          if (reanchoring) { reanchoring = false; return; }
+          player.seek(seconds);
+        },
+        setRate: (rate: number) => player.setRate(rate),
+        get position() { return player.seconds; }, get running() { return player.playing; },
+        get clock() { return player.clock; },
+      };
+      // Report every failed attempt where it happens. A retried preparation
+      // gets a fresh readiness promise, so observing only the first misses
+      // later failures; the same error reached twice is reported once.
+      let reported: unknown;
+      const report = (error: unknown): void => {
+        if (generation !== this.moduleGeneration || error === reported) return;
+        reported = error;
+        this.onPlayerError(error);
+      };
+      const observed = async (operation: () => Promise<void>): Promise<void> => {
+        try { await operation(); } catch (error) { report(error); throw error; }
+      };
+      try {
+        this.participant = context.session.register(transport, queue ? {
+          // Each entry is one pass of the Session timeline; the queue, not the
+          // entry length, decides when the Session ends.
+          axis: 'queue-entry-seconds', identity: queue,
+          durationSeconds: () => player.duration > 0 ? player.duration : null,
+          endPolicy: 'participant', ended: () => queueEnded,
+          prepare: () => observed(() => this.prepareModuleSource(player, context, generation)),
+        } : {
+          axis: 'clip-seconds', identity: player,
+          durationSeconds: () => player.clip || player.documentSource ? player.duration : null,
+          endPolicy: 'position',
+          prepare: () => observed(() => this.prepareModuleSource(player, context, generation)),
+          ...(player.timingCapabilities.sharedSessionClock ? {
+            activate: () => observed(() => player.activateScheduling()),
+            attachScheduling: (binding) => {
+              try { return player.attachScheduling(binding); } catch (error) { report(error); throw error; }
+            },
+          } : {}),
+        });
+        void this.participant.ready.catch(report);
+        this.resolvePendingLoad();
+      } catch (error) { this.pendingLoad?.reject(error); this.onPlayerError(error); }
+    };
+    if (pending) void pending.then(register); else register();
+    notifyModuleChange(this);
+    notifyModuleContext(this);
+    this.notifyUI();
+  }
+
+  private async prepareModuleSource(player: AudioPlayer, context: ModuleContext, generation: number): Promise<void> {
+    await player.preload();
+    if (generation !== this.moduleGeneration || !this.isConnected) return;
+    const port = player.outputPort;
+    if (!port) return;
+    if (port.context && port.context !== context.audio.prepare()) throw new Error('A borrowed player must share the module AudioContext');
+    // Route through the current scope: its destination can change in place.
+    if (!this.moduleRoute?.active) this.moduleRoute = routeModuleOutput(this.moduleContext ?? context, this.moduleHandle!, port);
+    notifyModuleChange(this);
+  }
+
+  /**
+   * Adopt a provider's new default destination without rebuilding the engine
+   * or its Session membership. An admitted route belongs to the provider's
+   * desk and is unaffected; a default route is replaced in the same task.
+   */
+  private followProviderDestination(parent: ModuleContext): void {
+    const current = this.moduleContext!;
+    this.moduleContext = parent.derive({id: current.id, session: current.session ?? null, target: current.target ?? null,
+      capabilities: parent.capabilities.with(AUDIO_PLAYER_OWNER, this)});
+    const previous = this.moduleRoute;
+    const port = this.moduleSourcePlayer?.peekOutputPort();
+    if (!parent.admit && previous?.active && port && this.moduleHandle) {
+      this.moduleRoute = undefined;
+      try {
+        previous.release();
+        this.moduleRoute = routeModuleOutput(this.moduleContext, this.moduleHandle, port);
+      } catch (error) { this.onPlayerError(error); }
+    }
+    notifyModuleContext(this);
+  }
+
+  private detachModuleSource(): Promise<void> | undefined {
+    this.moduleGeneration++;
+    const queue = this.queueRelease;
+    this.queueRelease = undefined;
+    try { queue?.(); } catch (error) { this.onPlayerError(error); }
+    const participant = this.participant;
+    this.participant = undefined;
+    if (participant) {
+      this.retiringParticipants.add(participant);
+      void participant.settled.then(() => this.retiringParticipants.delete(participant));
+    }
+    // A borrowed engine may fail to cancel. Keep its lease for a later retry,
+    // while always withdrawing this scope's route and registration now.
+    const retiring = [...this.retiringParticipants];
+    for (const lease of retiring) {
+      try { lease.release(); } catch (error) { this.onPlayerError(error); }
+    }
+    try { this.moduleRoute?.release(); } catch (error) { this.onPlayerError(error); }
+    this.moduleRoute = undefined;
+    try { this.registration?.release(); } catch (error) { this.onPlayerError(error); }
+    this.registration = undefined;
+    this.moduleHandle = undefined;
+    this.moduleSource = undefined;
+    this.moduleSourcePlayer = undefined;
+    return retiring.length ? Promise.all(retiring.map((lease) => lease.settled)).then(() => {}) : undefined;
+  }
+
+  private unmountModules(): void {
+    this.detachModuleSource();
+    const clean = (release: (() => void) | undefined) => {
+      try { release?.(); } catch (error) { this.onPlayerError(error); }
+    };
+    for (const release of this.moduleReleases.splice(0).reverse()) clean(release);
+    clean(this.releaseSessionObservation);
+    this.releaseSessionObservation = undefined;
+    clean(() => this.ownedSession?.dispose());
+    this.ownedSession = undefined;
+    clean(() => this.moduleEnvironment?.dispose());
+    this.moduleEnvironment = undefined;
+    this.moduleContext = undefined;
+    this.parentModuleContext = undefined;
+    this.modular = false;
+  }
+
   protected teardown(): void {
+    this.unmountModules();
+    this.editorGeneration++;
+    this.releaseEditorDiscovery?.(); this.releaseEditorDiscovery = undefined;
+    this.selectedEditor = undefined; this.documentError = undefined; this.documentFault = false; this.attachFailed = false; this.documentPreloadPending = false;
     this.cancelLoad();
     this.cancelScheduledRender();
     this.releasePlayer();
+    this.statusHandle?.destroy();
+    this.statusHandle = undefined;
+    this.statusHost?.remove();
+    this.statusHost = undefined;
     this.transportHandle?.destroy();
     this.transportHandle = undefined;
     this.closeOwnedContext();
@@ -417,9 +980,11 @@ export class AudioPlayerElement extends WebMusicElement {
   // --- loading ---
 
   private async loadFromSrc(src: string): Promise<void> {
+    if (this.modular && !this.moduleContext) return;
     // Latest-wins: rapid src changes fire one load each; only the newest
     // generation may commit its clip (or report its failure).
     const {token, controller} = this.beginLoad();
+    this.loadingSrc = src;
     try {
       const format = this.getAttribute('format') || undefined;
       const streaming = (this.getAttribute('engine') as PlayerEngineKind | null) === 'media';
@@ -434,35 +999,68 @@ export class AudioPlayerElement extends WebMusicElement {
       });
       if (token !== this.loadToken) return; // superseded by a newer load
       this.loadController = null;
+      this.loadingSrc = undefined;
       this._clip = clip;
       this.clipOrigin = 'src';
       this.loadedSrc = src;
       this.rebuildPlayer();
+      this.pendingLoadCommitted = true;
+      this.resolvePendingLoad();
     } catch (err) {
       if (token !== this.loadToken) return; // a stale failure is not ours to report
       this.loadController = null;
+      this.loadingSrc = undefined;
+      this.pendingLoadFailure = {error: err};
+      this.pendingLoad?.reject(err);
+      this._loadError = err instanceof Error ? err : new Error(String(err));
+      this.updateLoadFeedback();
       this.onPlayerError(err);
     }
   }
 
   private beginLoad(): {token: number; controller: AbortController} {
     this.loadController?.abort();
+    this.pendingLoad?.release();
+    this.pendingLoad = this.moduleContext?.session?.holdPendingSource();
+    this.pendingLoadCommitted = false;
+    this.pendingLoadRequested = true;
+    this.pendingLoadFailure = undefined;
     const controller = new AbortController();
     this.loadController = controller;
-    return {token: ++this.loadToken, controller};
+    this.loadingSrc = undefined;
+    this._loadError = undefined;
+    const token = ++this.loadToken;
+    this.updateLoadFeedback();
+    return {token, controller};
   }
 
   private cancelLoad(): void {
     this.loadToken++;
     this.loadController?.abort();
     this.loadController = null;
+    this.loadingSrc = undefined;
+    this.pendingLoad?.release();
+    this.pendingLoad = undefined;
+    this.pendingLoadCommitted = false;
+    this.pendingLoadRequested = false;
+    this.pendingLoadFailure = undefined;
+    this._loadError = undefined;
+    this.updateLoadFeedback();
+  }
+
+  private resolvePendingLoad(): void {
+    if (!this.pendingLoadCommitted || this.modular && !this.participant?.active) return;
+    this.pendingLoad?.resolve();
+    this.pendingLoad = undefined;
+    this.pendingLoadRequested = false;
+    this.pendingLoadFailure = undefined;
   }
 
   private clearLoadedClip(): void {
     this._clip = undefined;
     this.clipOrigin = null;
     this.loadedSrc = undefined;
-    this._player?.setClip(undefined);
+    if (!this.boundToDocument()) this._player?.setClip(undefined);
     this.announceSource();
   }
 
@@ -476,6 +1074,12 @@ export class AudioPlayerElement extends WebMusicElement {
    * preferred over minting a second one: a page is allowed only a handful.
    */
   private decodeContext(): BaseAudioContext | undefined {
+    // A borrowed player decodes on its own context; the scope must share it.
+    if (!this.ownsPlayer) {
+      const borrowed = this.borrowedContext();
+      if (borrowed) return borrowed;
+    }
+    if (this.modular) return this.moduleContext?.audio.prepare();
     return (
       this.suppliedContext ??
       this.ownedContext ??
@@ -508,11 +1112,21 @@ export class AudioPlayerElement extends WebMusicElement {
     if (context === this.suppliedContext) return;
     this.suppliedContext = context;
     if (context) this.closeOwnedContext();
+    // A Session root's own audio environment was made with the context the
+    // element had when it connected: remount so the scope uses the supplied
+    // one, as a borrowed player's context does. Otherwise preparation would
+    // mint a second context the player's output cannot join.
+    if (this.isConnected && context && !this.parentModuleContext && this.moduleEnvironment &&
+      this.moduleEnvironment.peek() !== context) {
+      super.disconnectedCallback();
+      super.connectedCallback();
+      return;
+    }
     if (this.isConnected && this.ownsPlayer) this.rebuildPlayer(true);
   }
 
   get audioContext(): AudioContext | undefined {
-    return this.suppliedContext ?? this.ownedContext;
+    return this.suppliedContext ?? this.ownedContext ?? this.moduleContext?.audio.peek() as AudioContext | undefined;
   }
 
   /**
@@ -522,6 +1136,7 @@ export class AudioPlayerElement extends WebMusicElement {
    * gesture would only sit suspended.
    */
   private ensureAudioContext(): AudioContext | undefined {
+    if (this.modular) return this.moduleContext?.audio.prepare() as AudioContext | undefined;
     if (this.suppliedContext) return this.suppliedContext;
     if (this.ownedContext) return this.ownedContext;
     if (this._player) return this._player.audioContext;
@@ -552,17 +1167,19 @@ export class AudioPlayerElement extends WebMusicElement {
   // --- player wiring ---
 
   private rebuildPlayer(force = false): void {
+    if (this.modular && !this.moduleContext) return;
     const engine = (this.getAttribute('engine') as PlayerEngineKind | null) ?? 'auto';
     force ||= this.ownsPlayer && engine !== this.playerEngine;
     if (!force && this._player) {
       const previousCommit = this.sourceCommit;
       this.sourceCommit = {clip: this._clip};
-      try { this._player.setClip(this._clip); }
+      try { if (!this.hasEditorSource()) this._player.setClip(this._clip); }
       finally { this.sourceCommit = previousCommit; }
       this.applyPreload();
       this.paint();
       this.notifyUI();
       this.announceSource();
+      this.syncModuleSource();
       return;
     }
     this.releasePlayer();
@@ -572,20 +1189,23 @@ export class AudioPlayerElement extends WebMusicElement {
     const options: AudioPlayerOptions = {
       engine,
       mediaAdapterFactory: browserMediaAdapterFactory,
-      ...(this.hasAttribute('loop') ? {loop: parseLoopAttr(this.getAttribute('loop'))} : {}),
+      ...(!this.modular && this.hasAttribute('loop') ? {loop: parseLoopAttr(this.getAttribute('loop'))} : {}),
       ...(this.hasAttribute('preserves-pitch') ? {preservesPitch: boolAttr(this, 'preserves-pitch')} : {}),
       ...(this.hasAttribute('volume') ? {volume: numAttr(this, 'volume', 1, 0, 4)} : {}),
-      ...(this.hasAttribute('rate') ? {rate: numAttr(this, 'rate', 1, 0.25, 4)} : {}),
+      ...(!this.modular && this.hasAttribute('rate') ? {rate: numAttr(this, 'rate', 1, 0.25, 4)} : {}),
       ...(this.hasAttribute('pan') ? {pan: numAttr(this, 'pan', 0, -1, 1)} : {}),
       ...(context ? {audioContext: context} : {}),
+      ...(this.modular && this.moduleContext ? {moduleContext: this.moduleContext} : {}),
       ...(this._effect ? {effect: this._effect} : {}),
     };
     this._player = this.createPlayer(clip, options);
     this.playerEngine = engine;
     this.ownsPlayer = true;
     this.attachPlayer();
+    if (this.selectedEditor && !this.documentError) this.attachDocument(this.selectedEditor);
     this.announceSource();
     this.dispatch('playerchange', {player: this._player});
+    this.syncModuleSource();
   }
 
   private attachPlayer(): void {
@@ -595,6 +1215,13 @@ export class AudioPlayerElement extends WebMusicElement {
     // before the mount pass reaches it.
     this.releaseListeners();
     this.selectedTransport = player.transport;
+    this.offFns.push(player.on('documentstatechange', (detail) => {
+      if (this._player !== player) return;
+      if (!this.documentError) this.setAttribute('data-editor-state', detail.status);
+      this.dispatch('documentstatechange', this.documentBinding); this.notifyUI();
+      // Sequence preload needs applied content, so it waits for the attachment's first ready revision.
+      if (this._player === player && detail.status === 'ready' && this.documentPreloadPending) { this.documentPreloadPending = false; this.applyPreload(); }
+    }));
     this.offFns.push(player.on('sourcechange', () => {
       if (this._player !== player) return;
       const transport = player.transport;
@@ -608,15 +1235,25 @@ export class AudioPlayerElement extends WebMusicElement {
         this.clipOrigin = player.clip ? 'property' : null;
         this.loadedSrc = undefined;
       }
+      const ownsSourceAgain = this.ownsPlayer && this.selectedTransport !== undefined && transport === undefined;
       this.selectedTransport = transport;
+      // A recipe assigned while the owned facade drove a borrowed group
+      // belongs to the clip insert it owns again now.
+      if (ownsSourceAgain) {
+        try { player.setEffect(this._effect); } catch (error) { this.onPlayerError(error); }
+      }
       this._clip = player.clip;
       this.announceSource();
+      this.syncModuleSource();
       this.paint();
       this.notifyUI();
     }));
     this.offFns.push(player.on('statechange', (detail) => {
       this.dispatch('statechange', detail);
       this.notifyUI();
+    }));
+    this.offFns.push(player.on('loadstatechange', () => {
+      if (this._player === player) this.updateLoadFeedback();
     }));
     this.offFns.push(
       player.on('timeupdate', (d) => {
@@ -651,6 +1288,7 @@ export class AudioPlayerElement extends WebMusicElement {
   }
 
   private releasePlayer(): void {
+    if (this.modular) this.detachModuleSource();
     this.releaseListeners();
     if (this.ownsPlayer) {
       this._player?.dispose();
@@ -667,8 +1305,11 @@ export class AudioPlayerElement extends WebMusicElement {
    * src that changed and one that was removed.
    */
   private applySource(): void {
+    if (this.modular && !this.moduleContext) return;
+    if (this.hasEditorSource()) return;
     const src = this.getAttribute('src');
     if (src) {
+      if (this.loadController && this.loadingSrc === src) return;
       const stale = this.clipOrigin === 'src' && this.loadedSrc !== src;
       if (stale || (!this._clip && !this._player?.transport)) {
         void this.loadFromSrc(src);
@@ -690,14 +1331,20 @@ export class AudioPlayerElement extends WebMusicElement {
   private applyAttributes(): void {
     this.applyControls();
     // A present attribute wins; an absent one leaves a borrowed player's own
-    // value alone.
+    // value alone. Module rate/loop are Session state, applied when the
+    // Session is bound rather than on every player reconciliation.
     for (const name of LIVE_ATTRIBUTES) {
+      if ((name === 'rate' || name === 'loop') && !this._player?.transport) continue;
       if (this.hasAttribute(name)) this.applyPlayerAttribute(name);
     }
   }
 
   /** One live knob, applied to whatever player is current — owned or borrowed. */
   private applyPlayerAttribute(name: string): void {
+    // Rate and loop are Session state, except over an external transport
+    // (a queue or mix the player borrows), which keeps its own.
+    if (name === 'rate' && !this._player?.transport) { this.applyModuleRate(); return; }
+    if (name === 'loop' && !this._player?.transport) { this.applyModuleLoop(); return; }
     const player = this._player;
     if (!player) return;
     try {
@@ -709,6 +1356,31 @@ export class AudioPlayerElement extends WebMusicElement {
     } catch (error) {
       this.onPlayerError(error);
     }
+  }
+
+  private applyModuleRate(): void {
+    this.sessionCommand(this.ownedSession, (session) => session.setRate(numAttr(this, 'rate', 1, 0.25, 4)));
+  }
+
+  private applyModuleLoop(): void {
+    const session = this.ownedSession;
+    if (!session) return;
+    const loop = parseLoopAttr(this.getAttribute('loop'));
+    const duration = session.snapshot.durationSeconds;
+    if (loop === true && !(duration !== null && Number.isFinite(duration) && duration > 0)) return;
+    const region = !loop ? null : loop === true
+      ? {startSeconds: 0, endSeconds: duration!}
+      : {startSeconds: loop.start, endSeconds: loop.end};
+    // A region outside the known source is rejected and the accepted loop kept.
+    if (region && duration !== null && Number.isFinite(duration) &&
+      (region.startSeconds < 0 || region.endSeconds > duration || region.endSeconds <= region.startSeconds)) {
+      this.onPlayerError(new RangeError(`Loop ${region.startSeconds}–${region.endSeconds} s lies outside the ${duration} s source.`));
+      return;
+    }
+    const key = JSON.stringify(region);
+    if (this.moduleLoopKey === key) return;
+    this.moduleLoopKey = key;
+    this.sessionCommand(session, (owned) => owned.setLoop(region));
   }
 
   /**
@@ -725,19 +1397,48 @@ export class AudioPlayerElement extends WebMusicElement {
     // Without a mounted transport there is nothing to show or hide (SSR, or a
     // DOM-free lifecycle harness).
     if (!this.transportHandle) return;
-    if (boolAttr(this, 'controls', true)) this.removeAttribute('data-controls');
+    const controls = this.getAttribute('controls');
+    const visible = this.modular
+      ? controls === 'show' || (controls !== 'hide' && controls !== 'false' && (!this.parentModuleContext?.session || this.getAttribute('session') === 'local'))
+      : boolAttr(this, 'controls', true);
+    if (visible) this.removeAttribute('data-controls');
     else this.setAttribute('data-controls', 'hidden');
   }
 
   /**
-   * `preload` warms the whole first-play path — context, graph and the decoded
-   * buffer or the media element — so the first play does not hitch. It follows
-   * <audio>: `preload="none"` (like the other false spellings) opts out.
+   * Preload warms the whole first-play path — context (created suspended; the
+   * first play resumes it), graph and the decoded buffer or the media element
+   * — on mount, so the first play does not hitch and companions such as a
+   * meter or an analyser bind before it (DEC-069). It is on by default;
+   * `preload="none"` (like the other false spellings) opts out, as on <audio>.
+   * A page without Web Audio skips the default preload.
    */
   private applyPreload(): void {
     const raw = this.getAttribute('preload');
-    if (raw === null || raw.trim().toLowerCase() === 'none') return;
-    if (!boolAttr(this, 'preload')) return;
+    if (raw !== null && (raw.trim().toLowerCase() === 'none' || !boolAttr(this, 'preload'))) return;
+    if (raw === null) { this.scheduleDefaultPreload(); return; }
+    this.runPreload();
+  }
+
+  /**
+   * The default preload waits one microtask, so a context, clip or player
+   * assigned in the same script that connected the element is the one it
+   * prepares — it never mints a context of its own first.
+   */
+  private scheduleDefaultPreload(): void {
+    if (this.defaultPreloadQueued) return;
+    this.defaultPreloadQueued = true;
+    queueMicrotask(() => {
+      this.defaultPreloadQueued = false;
+      if (!this.isConnected || this.getAttribute('preload') !== null) return;
+      if (!this.suppliedContext && !getAudioContextConstructor()) return;
+      this.runPreload();
+    });
+  }
+
+  private runPreload(): void {
+    // A blocked editor binding preloads after its first applied revision instead.
+    if (this.documentError) return;
     void this.preload().catch((error: unknown) => this.onPlayerError(error));
   }
 
@@ -751,6 +1452,7 @@ export class AudioPlayerElement extends WebMusicElement {
       this.renderRafId = null;
       if (!this.isConnected) return;
       this.paint();
+      if (this.modular && this.playing && this.getAttribute('data-controls') !== 'hidden' && typeof requestAnimationFrame !== 'undefined') this.scheduleRender();
     };
     if (typeof requestAnimationFrame !== 'undefined') this.renderRafId = requestAnimationFrame(run);
     else run();
@@ -770,14 +1472,52 @@ export class AudioPlayerElement extends WebMusicElement {
   private render(): void {
     if (!this.root) return;
     if (!this.root.ownerDocument) return;
+    this.statusHandle?.destroy();
+    this.statusHost?.remove();
     this.transportHandle?.destroy();
     this.transportHandle = this.mountTransportUI(this.root);
+    this.statusHost = this.root.ownerDocument.createElement('div');
+    this.statusHost.className = 'audio-player-status-host';
+    this.transportHandle.element.append(this.statusHost);
+    this.statusHandle = mountStatus(this.statusHost, {snapshot: () => this.loadFeedback()}, {
+      classNames: {root: 'wui-status--embedded'},
+      parts: {root: 'status', message: 'status-message', indicator: 'status-indicator'},
+      onError: (error) => this.onPlayerError(error),
+    });
+    this.updateLoadFeedback();
     this.appendCompatibilityStyle();
+    if (this.modular && !this.root.querySelector('slot')) this.root.append(this.ownerDocument.createElement('slot'));
     this.applyControls();
   }
 
   private paint(): void {
     this.transportHandle?.update();
+    this.updateLoadFeedback();
+  }
+
+  private loadFeedback(): StatusState {
+    if (this.loading) return {kind: 'loading', message: 'Loading audio'};
+    if (this.loadError) return {kind: 'error', message: this.loadError.message};
+    return this.clip || this._player?.transport
+      ? {kind: 'ready'}
+      : {kind: 'waiting', message: 'Waiting for an audio source'};
+  }
+
+  private updateLoadFeedback(): void {
+    const loading = this.loading;
+    const error = this.loadError;
+    if (loading) this.setAttribute('aria-busy', 'true');
+    else this.removeAttribute('aria-busy');
+    if (loading !== this.announcedLoading || error !== this.announcedLoadError) {
+      this.announcedLoading = loading;
+      this.announcedLoadError = error;
+      this.dispatch('loadstatechange', {loading, error});
+    }
+    if (!this.statusHost) return;
+    const state = this.loadFeedback();
+    this.statusHost.hidden = state.kind === 'ready';
+    this.statusHost.dataset.kind = state.kind;
+    this.statusHandle?.update();
   }
 
   /**
@@ -785,11 +1525,12 @@ export class AudioPlayerElement extends WebMusicElement {
    * mirror the playhead (a bound <audio-view>, an analytics listener).
    */
   private commitUserSeek(fraction: number): void {
+    this.assertSourceAvailable();
     const player = this._player;
     if (!player) return;
-    player.seekFraction(fraction);
+    this.seekFraction(fraction);
     this.notifyUI();
-    const seconds = player.seconds;
+    const seconds = this.seconds;
     const region = this.regionAt(seconds);
     const detail: AudioPlayerSeekDetail = {
       seconds,
@@ -811,11 +1552,14 @@ export class AudioPlayerElement extends WebMusicElement {
   private announceSource(): void {
     const clip = this.clip;
     const player = this._player;
-    if (clip === this.announcedClip && player === this.announcedPlayer) return;
+    const nativeRevision = player?.source.revision ?? -1;
+    if (clip === this.announcedClip && player === this.announcedPlayer && nativeRevision === this.announcedNativeRevision) return;
+    this.announcedNativeRevision = nativeRevision;
     // Commit before notifying: a listener can select a newer source immediately.
     this.announcedClip = clip;
     this.announcedPlayer = player;
-    const detail: AudioPlayerElementSourceDetail = {clip, revision: ++this.sourceRevision};
+    this.sourceRevision++;
+    const detail: AudioPlayerElementSourceDetail = this.source;
     this.dispatch('sourcechange', detail);
   }
 
@@ -833,22 +1577,24 @@ export class AudioPlayerElement extends WebMusicElement {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
         ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-transport.wrap{' +
-        'min-height:var(--wap-height,44px);height:auto;box-sizing:border-box;' +
-        '--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,.75rem));' +
-        'background:var(--wm-audio-player-surface-background,var(--wm-transport-surface-background,var(--wm-component-background,var(--wap-bg,var(--wm-surface,#fff)))));' +
-        'border:var(--wm-audio-player-surface-border,var(--wm-transport-surface-border,var(--wm-component-border,1px solid var(--wm-border,#d8d8d8))));' +
-        'padding:var(--wm-audio-player-surface-padding,var(--wm-transport-surface-padding,var(--wm-component-padding,.6rem)));' +
+        'min-height:var(--wap-height,0);height:auto;box-sizing:border-box;' +
+        '--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,0));' +
+        'background:var(--wm-audio-player-surface-background,var(--wm-transport-surface-background,var(--wm-component-background,var(--wap-bg,var(--wm-surface,light-dark(#fff,#111))))));' +
+        'border:var(--wm-audio-player-surface-border,var(--wm-transport-surface-border,var(--wm-component-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+        'padding:var(--wm-audio-player-surface-padding,var(--wm-transport-surface-padding,var(--wm-component-padding,0)));' +
         'border-radius:var(--wm-audio-player-surface-radius,var(--wm-transport-surface-radius,var(--wm-component-radius,var(--wap-radius,var(--wm-control-radius,0)))));' +
         // A bridge has to feed the presenter's TOKENS. `color` alone reaches
         // only the root: the kit gives the clock and the button glyph their own
         // colour rules, and `--wm-transport-accent` has no reader at all — the
         // fill token is `--wm-transport-fill`. Feed the private compatibility
         // seam so inherited public tokens still work when no legacy alias is set.
-        '--cp-text:var(--wap-fg,var(--wm-transport-foreground,var(--wm-component-foreground,var(--wm-foreground-muted,#444))));' +
-        '--cp-button-color:var(--wap-fg,var(--wm-transport-button-foreground,var(--wm-accent-foreground,#fff)));' +
-        '--cp-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,#999)));' +
-        '--cp-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,#f3f3f3)))}' +
-        ':host([data-controls="hidden"]) .wui-transport{display:none}';
+        '--cp-text:var(--wap-fg,var(--wm-transport-foreground,var(--wm-component-foreground,var(--wm-foreground-muted,light-dark(#444,#ccc)))));' +
+        '--cp-button-color:var(--wap-fg,var(--wm-transport-button-foreground,var(--wm-accent-foreground,light-dark(#fff,#111))));' +
+        '--cp-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#999,#777))));' +
+        '--cp-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))))}' +
+        ':host([data-controls="hidden"]) .wui-transport{display:none}' +
+        '.audio-player-status-host{flex:0 0 auto;inline-size:var(--wm-status-indicator-size,1.25rem);min-inline-size:0;max-inline-size:100%}' +
+        '.audio-player-status-host[data-kind="error"]{flex-basis:100%;inline-size:auto}';
     }
     this.root.append(this.compatibilityStyle);
   }

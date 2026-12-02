@@ -1,7 +1,14 @@
-/** Keep the custom-element host layout-neutral around its framed presenter. */
+import {adoptHostRule} from '@webmusic/kernel/element';
+
+/**
+ * Keep the custom-element host layout-neutral around its framed presenter:
+ * a block that may shrink, as a zero-specificity rule for its tag (DEC-094),
+ * not an inline style, so `hidden`, a page's rule and a host's own inline
+ * style still win. Its width is `--webmusic-audio-view-width`, which the `width`
+ * attribute sets; without one it fills its container.
+ */
 export function prepareAudioViewHost(host: HTMLElement): void {
-  host.style.setProperty('display', 'block');
-  host.style.setProperty('min-width', '0');
+  adoptHostRule(host, 'view', (tag) => `:where(${tag}:not([hidden])) { display: block; min-width: 0; width: var(--webmusic-audio-view-width, auto); }`);
 }
 
 /**
@@ -20,11 +27,11 @@ export function applyAudioPresenterSurface(
   root.style.setProperty('box-sizing', 'border-box');
   root.style.setProperty(
     'background',
-    `var(--wm-${purpose}-surface-background, var(--wm-${presenter}-surface-background, var(--wm-component-background, var(--wm-surface, #fff))))`,
+    `var(--wm-${purpose}-surface-background, var(--wm-${presenter}-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111)))))`,
   );
   root.style.setProperty(
     'border',
-    `var(--wm-${purpose}-surface-border, var(--wm-${presenter}-surface-border, var(--wm-component-border, 1px solid var(--wm-border, #d8d8d8))))`,
+    `var(--wm-${purpose}-surface-border, var(--wm-${presenter}-surface-border, var(--wm-component-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333)))))`,
   );
   root.style.setProperty(
     'padding',
@@ -36,6 +43,6 @@ export function applyAudioPresenterSurface(
   );
   root.style.setProperty(
     'color',
-    `var(--wm-${purpose}-surface-foreground, var(--wm-${foreground}, var(--wm-component-foreground, var(--wm-foreground, #444))))`,
+    `var(--wm-${purpose}-surface-foreground, var(--wm-${foreground}, var(--wm-component-foreground, var(--wm-foreground, light-dark(#444, #ccc)))))`,
   );
 }

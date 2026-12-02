@@ -1,3 +1,6 @@
+import {createConnectionLease, type ConnectionLease} from '@webmusic/kernel/module';
+import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
+import {SessionScoreScheduler, scoreSchedulingCapabilities} from './internal/session-score-scheduler';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import {TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
 import {type Note, type Score} from '../../core';
@@ -94,7 +97,7 @@ export interface ScorePlayerSchedulerOptions {
  * looping, rate changes and exact per-voice release.
  */
 export class ScorePlayerScheduler {
-  private readonly timeline: ScoreTimeline;
+  private timeline: ScoreTimeline;
   /**
    * The transport anchor. Position axis is NOMINAL score seconds; `rate` is
    * the tempo scale, so transport (wall-clock) seconds are `nominal / rate`.
@@ -102,6 +105,8 @@ export class ScorePlayerScheduler {
    * `state.originPosition` is the nominal resume position.
    */
   private readonly transport = new TransportClock();
+  private sessionScheduler?: SessionScoreScheduler;
+  private sessionLease?: ConnectionLease;
   private playing = false;
   private nextIndex = 0;
   /** Steady scheduling cadence; survives background-tab timer throttling. */
@@ -135,16 +140,85 @@ export class ScorePlayerScheduler {
   }
 
   constructor(
-    private readonly score: Score,
+    private score: Score,
     private readonly host: ScorePlayerSchedulerHost,
     private readonly options: ScorePlayerSchedulerOptions,
   ) {
     this.timeline = new ScoreTimeline(score);
   }
 
+  /** Borrow a Session scheduling authority after preload; its lease never owns the context. */
+  attachScheduling(binding: SessionSchedulingBinding): ConnectionLease {
+    if (this.sessionScheduler) throw new Error('ScorePlayer already has a Session scheduling authority.');
+    if (!this.host.getContext() || !this.host.getSynth()) throw new Error('Preload ScorePlayer before attaching Session scheduling.');
+    this.pause();
+    if (this.sessionScheduler || !this.host.getContext() || !this.host.getSynth()) throw new Error('Session scheduling attachment was superseded.');
+    const scheduler = new SessionScoreScheduler(binding, this.timeline, this.host, this.options, () => { ++this.transportRevision; });
+    this.sessionScheduler = scheduler;
+    const lease = createConnectionLease(() => {
+      if (this.sessionScheduler !== scheduler) return;
+      const position = scheduler.position;
+      scheduler.dispose();
+      const now = this.host.getContext()?.currentTime ?? 0;
+      this.transport.pause(now);
+      this.transport.setRate(binding.clock.rate, now);
+      this.transport.seekTo(position, now);
+      this.sessionScheduler = undefined;
+      this.sessionLease = undefined;
+      this.emitCursor();
+    });
+    this.sessionLease = lease;
+    try { scheduler.connect(); } catch (error) { lease.release(); throw error; }
+    return lease;
+  }
+
+  get followsSession(): boolean { return this.sessionScheduler !== undefined; }
+
+  get schedulingCapabilities() { return scoreSchedulingCapabilities(this.host.getSynth()); }
+
+  private assertOwnTransport(): void {
+    if (this.sessionScheduler) throw new Error('ScorePlayer transport is owned by its Session; send commands to SessionTransport.');
+  }
+
   /** Build and cache the immutable score snapshot before the first play. */
   prepare(): readonly Note[] {
     return this.timeline.preloadNotes;
+  }
+
+  /** Read-only nominal loop coordinates, retained across rate changes. */
+  get nominalLoop(): readonly [number, number] | undefined {
+    return this.loopStartNominal === undefined || this.loopEndNominal === undefined
+      ? undefined : [this.loopStartNominal, this.loopEndNominal];
+  }
+
+  /** Adopt prepared data while paused without replacing the borrowed clock. No callbacks run here. */
+  adoptTimeline(score: Score, timeline: ScoreTimeline, nominalSeconds: number, loop?: readonly [number, number]): void {
+    if (this.playing || this.records.size) throw new Error('Timeline adoption requires a paused scheduler');
+    const duration = timeline.duration;
+    if (!Number.isFinite(nominalSeconds) || nominalSeconds < 0 || !Number.isFinite(duration)) {
+      throw new RangeError('Invalid prepared timeline position');
+    }
+    this.cancelPendingStart();
+    this.stopTicking();
+    this.score = score;
+    this.timeline = timeline;
+    this.committedEntries.clear();
+    this.nextIndex = 0;
+    this.loopStartNominal = loop && loop[1] > loop[0] ? Math.max(0, loop[0]) : undefined;
+    this.loopEndNominal = this.loopStartNominal === undefined ? undefined : Math.min(duration, loop![1]);
+    if (this.loopEndNominal !== undefined && this.loopEndNominal <= this.loopStartNominal!) {
+      this.loopStartNominal = this.loopEndNominal = undefined;
+    }
+    const now = this.host.getContext()?.currentTime ?? 0;
+    this.transport.pause(now);
+    this.transport.seekTo(Math.min(duration, nominalSeconds), now);
+    // A Session keeps its own position: its scheduler takes the timeline where the Session is (DEC-086).
+    this.sessionScheduler?.adoptTimeline(timeline);
+  }
+
+  /** Publish the current position once, e.g. after an adoption moved it without a transport command. */
+  publishCursor(): void {
+    this.emitCursor();
   }
 
   /**
@@ -161,6 +235,7 @@ export class ScorePlayerScheduler {
    * first pending start, including its `when`.
    */
   play(when?: number): Promise<void> {
+    if (this.sessionScheduler) return Promise.reject(new Error('ScorePlayer transport is owned by its Session; send commands to SessionTransport.'));
     if (this.playing) return Promise.resolve();
     if (this.startPromise) return this.startPromise;
 
@@ -180,6 +255,7 @@ export class ScorePlayerScheduler {
   }
 
   pause(): void {
+    this.assertOwnTransport();
     this.cancelPendingStart();
     if (!this.playing) return;
     // Capture the position before pausing the clock: with no live context the
@@ -197,6 +273,7 @@ export class ScorePlayerScheduler {
   }
 
   stop(): void {
+    this.assertOwnTransport();
     this.cancelPendingStart();
     this.stopTicking();
     this.playing = false;
@@ -221,6 +298,7 @@ export class ScorePlayerScheduler {
    * starts playback — and an expired `when` resumes immediately.
    */
   seek(seconds: number, when?: number, rejectRestartFailure = false): Promise<void> {
+    if (this.sessionScheduler) return Promise.reject(new Error('ScorePlayer transport is owned by its Session; send commands to SessionTransport.'));
     const wasPlaying = this.playing;
     const generation = this.startGeneration + 1;
     this.pause();
@@ -258,16 +336,18 @@ export class ScorePlayerScheduler {
   }
 
   setTempo(bpm: number): void {
+    this.assertOwnTransport();
     const baseTempo = this.score.timeMap.tempi[0]?.bpm ?? 120;
     this.applyTempoScale(bpm / baseTempo);
   }
 
   setRate(rate: number): void {
+    this.assertOwnTransport();
     this.applyTempoScale(rate > 0 ? rate : 1);
   }
 
   get rate(): number {
-    return this.transport.rate;
+    return this.sessionScheduler?.binding.clock.rate ?? this.transport.rate;
   }
 
   /**
@@ -276,7 +356,7 @@ export class ScorePlayerScheduler {
    * Consumers can anchor against it but never re-anchor it.
    */
   get clock(): TransportClockReader {
-    return this.transport;
+    return this.sessionScheduler?.binding.clock ?? this.transport;
   }
 
   get seconds(): number {
@@ -288,7 +368,7 @@ export class ScorePlayerScheduler {
   }
 
   get duration(): number {
-    return this.timeline.duration / this.transport.rate;
+    return this.timeline.duration / this.rate;
   }
 
   get progress(): number {
@@ -297,7 +377,7 @@ export class ScorePlayerScheduler {
   }
 
   get isPlaying(): boolean {
-    return this.playing;
+    return this.sessionScheduler?.running ?? this.playing;
   }
 
   /**
@@ -306,6 +386,7 @@ export class ScorePlayerScheduler {
    * stored, so a playback-rate change preserves the musical loop region.
    */
   setLoop(startSeconds: number, endSeconds: number): void {
+    this.assertOwnTransport();
     const duration = this.duration;
     const rawStart = Math.min(startSeconds, endSeconds);
     const rawEnd = Math.max(startSeconds, endSeconds);
@@ -322,6 +403,7 @@ export class ScorePlayerScheduler {
   }
 
   clearLoop(): void {
+    this.assertOwnTransport();
     const changed = this.loopStartNominal != null || this.loopEndNominal != null;
     this.loopStartNominal = undefined;
     this.loopEndNominal = undefined;
@@ -332,6 +414,7 @@ export class ScorePlayerScheduler {
   }
 
   dispose(): void {
+    this.sessionLease?.release();
     this.cancelPendingStart();
     this.stopTicking();
     this.playing = false;
@@ -348,6 +431,9 @@ export class ScorePlayerScheduler {
     // non-running, non-closed live state as resumable, matching Rack and
     // InteractivePlayer rather than rejecting a recoverable user gesture.
     if (context.state !== 'running') await context.resume();
+    // A pause, stop or document revision during the resume supersedes this
+    // start; never report the newer transport state as this start's failure.
+    if (generation !== this.startGeneration || this.playing) return;
     assertLiveAudioContext(context);
     if (context.state !== 'running') {
       throw new Error(`AudioContext is ${context.state} and cannot start live playback.`);
@@ -483,7 +569,7 @@ export class ScorePlayerScheduler {
    * {@link retune}: only the commitments the edit actually invalidates are
    * dropped. Releasing every voice would retrigger each sounding note's
    * envelope and churn a spurious noteOff/noteOn pair through the public
-   * events — and LoopPlayer's loopIn/loopOut setters land here on every drag.
+   * events — and a loop editor's in/out handles land here on every drag.
    */
   private rebuildAfterLoopChange(): void {
     if (!this.playing) return;
@@ -927,11 +1013,12 @@ export class ScorePlayerScheduler {
 
   /** Current rate-scaled transport position, in real seconds. */
   private currentSeconds(): number {
-    return this.nominalNow() / this.transport.rate;
+    return this.nominalNow() / this.rate;
   }
 
   /** Current nominal score position, clamped to the timeline duration. */
   private nominalNow(): number {
+    if (this.sessionScheduler) return this.sessionScheduler.position;
     const context = this.host.getContext();
     const nominal = this.playing && context
       ? this.transport.positionAt(context.currentTime)

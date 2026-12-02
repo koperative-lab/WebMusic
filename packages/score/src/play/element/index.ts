@@ -1,5 +1,5 @@
 // ============================================================================
-// @webmusic/score/play/element — Web Components: every custom element @webmusic/score/play
+// @webmusic/score/play/element — Components: every custom element @webmusic/score/play
 // ships, as ONE flat set. Imported via `@webmusic/score/play/element`, kept separate
 // from the package's main entry so the data API tree-shakes free of any DOM /
 // custom-element code for code-only consumers.
@@ -15,6 +15,8 @@
 // `defineAllElements()` registers every element below; the drop-in
 // `@webmusic/score/play/auto` entry just calls it for you.
 // ============================================================================
+
+export type {ParameterMacroTarget, ParameterMacroConfig, ParameterMacroState} from '../headless/param-controls';
 
 export {
   ScoreRecorderElement,
@@ -70,6 +72,7 @@ export {
   type SynthPanelEnvelopeErrorDetail,
   type SynthPanelLfoConfig,
   type SynthPanelLfoEventDetail,
+  type SynthPanelChainDetail,
   type SynthPanelLfoErrorDetail,
   type SynthPanelLfoState,
 } from "./score-synth-panel";
@@ -91,10 +94,12 @@ export {
   type RackControlErrorDetail,
 } from "./score-rack-control";
 export {
+  RACK_PART_SOUNDS,
   RackPartElement,
   defineRackPartElement,
   type RackPartErrorDetail,
 } from "./score-rack-part";
+export {SCORE_EFFECT_TYPES, ScoreEffectElement, defineScoreEffectElement, type ScoreEffectType} from './score-effect';
 
 // Note input — `<score-note-input layout="…">` covers every discrete-note layout.
 
@@ -123,6 +128,7 @@ import {
 } from "./score-player";
 import { defineRackControlElement } from "./score-rack-control";
 import { defineRackPartElement } from "./score-rack-part";
+import {defineScoreEffectElement} from './score-effect';
 
 /**
  * Register every `@webmusic/score/play` custom element at its default tag — the
@@ -137,4 +143,5 @@ export function defineAllElements(): void {
   defineScorePlayerElement();
   defineRackControlElement();
   defineRackPartElement();
+  defineScoreEffectElement();
 }

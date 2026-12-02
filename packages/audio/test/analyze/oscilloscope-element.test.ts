@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {modulePlayerElement} from './module-player-fixture';
 import {
   defineAudioOscilloscopeElement,
   selectOscilloscopeTrace,
@@ -37,18 +38,11 @@ function analyser(sampleRate = 1_000): AnalyserNode {
   return {fftSize: 8, context: {sampleRate}} as AnalyserNode;
 }
 
-function player(node: AnalyserNode, playing = false) {
-  const element = Object.assign(document.createElement('div'), {
-    analyser: node, playing, currentTime: 0, duration: 2,
-  });
-  element.id = 'source';
-  document.body.append(element);
-  return element;
-}
+const player = (node: AnalyserNode, playing = false) => modulePlayerElement(node, playing);
 
 function panel(selector = '#source'): AudioOscilloscopeElement {
   const element = document.createElement('audio-oscilloscope') as AudioOscilloscopeElement;
-  element.setAttribute('player', selector);
+  element.setAttribute('input', selector);
   document.body.append(element);
   return element;
 }
@@ -113,16 +107,17 @@ describe('<audio-oscilloscope>', () => {
     expect(scope.trace?.triggered).toBe(false);
     scope.timebaseMs = 2;
     expect(scope.trace?.triggered).toBe(true);
-    expect(scope.textContent).toContain('Live, triggered');
+    expect(scope.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(true);
     const probes: Array<{timeMs: number; amplitude?: number}> = [];
     scope.addEventListener('webaudio:oscilloscopeprobe', (event) => probes.push((event as CustomEvent).detail));
     scope.querySelector<HTMLCanvasElement>('[part="plot"]')!
       .dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
     expect(probes.at(-1)?.timeMs).toBe(scope.trace?.timebaseMs);
     expect(probes.at(-1)?.amplitude).toBe(1);
-    const edge = scope.querySelector<HTMLSelectElement>('[part="trigger-edge"]')!;
-    edge.value = 'off';
-    edge.dispatchEvent(new Event('change', {bubbles: true}));
+    // The trigger edge is a segmented group of square cells, not a native select.
+    const off = scope.querySelector<HTMLButtonElement>('[part="trigger-edge"] button[data-value="off"]')!;
+    off.click();
+    expect(off.getAttribute('aria-pressed')).toBe('true');
     expect(scope.triggerEdge).toBe('off');
     expect(scope.trace?.triggered).toBe(false);
     const freeze = scope.querySelector<HTMLButtonElement>('[part="freeze"]')!;
@@ -139,14 +134,14 @@ describe('<audio-oscilloscope>', () => {
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: false}}));
     expect(realtime.runners[1]!.stop).toHaveBeenCalledOnce();
     expect(scope.trace).toBeUndefined();
-    expect(scope.textContent).toContain('Playback paused');
+    expect(scope.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(true);
     expect(tap.fftSize).toBe(8);
   });
 
   it('treats explicit false-valued demo attributes as off and constrains scope controls', () => {
     player(analyser(), true);
     const scope = document.createElement('audio-oscilloscope') as AudioOscilloscopeElement;
-    scope.setAttribute('player', '#source');
+    scope.setAttribute('input', '#source');
     scope.setAttribute('frozen', 'false');
     scope.setAttribute('timebase-ms', '999');
     scope.setAttribute('trigger-level', '5');

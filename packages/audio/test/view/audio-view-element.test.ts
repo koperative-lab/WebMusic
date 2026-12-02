@@ -25,7 +25,7 @@ vi.mock('../../src/view/render/meter', () => ({renderLoudnessMeter: mocks.meter}
 vi.mock('../../src/play/api', () => ({loadClipFromUrl: mocks.loadClip}));
 
 import {AudioViewElement, defineAudioViewElement} from '../../src/view/element/audio-view';
-import {computeClipPeaks} from '../../src/view/headless/peaks';
+import {computeClipPeaks, peaksDuration} from '../../src/view/headless/peaks';
 
 beforeAll(() => defineAudioViewElement('probe-audio-view'));
 
@@ -57,7 +57,7 @@ describe('<audio-view> empty states', () => {
     expect(view.style.padding).toBe('');
     expect(stage.style.background).toContain('--wm-audio-view-surface-background');
     expect(stage.style.background).toContain('--wm-stage-surface-background');
-    expect(stage.style.border).toContain('1px solid var(--wm-border, #d8d8d8)');
+    expect(stage.style.border).toContain('1px solid var(--wm-border, light-dark(#d8d8d8, #333))');
     expect(stage.style.padding).toContain('--wm-component-padding, .6rem');
   });
 
@@ -67,11 +67,17 @@ describe('<audio-view> empty states', () => {
     const empty = view.querySelector<HTMLElement>('[role="status"]');
     expect(empty?.textContent).toContain('assign .clip or .peaks');
     expect(empty?.classList.contains('wui-status--embedded')).toBe(true);
-    expect(mocks.waveform).not.toHaveBeenCalled();
+    // The view is there before its audio (DEC-082): an empty waveform under the waiting layer.
+    expect(view.querySelector('[part="waiting"] [role="status"]')).toBe(empty);
+    expect(mocks.waveform).toHaveBeenCalledOnce();
+    expect(peaksDuration(mocks.waveform.mock.calls[0]![1] as AudioPeaks)).toBe(0);
+    expect(view.clip).toBeUndefined();
 
     view.clip = toneClip(4);
-    expect(mocks.waveform).toHaveBeenCalledOnce();
+    expect(mocks.waveform).toHaveBeenCalledTimes(2);
+    expect(peaksDuration(mocks.waveform.mock.calls[1]![1] as AudioPeaks)).toBeGreaterThan(0);
     expect(view.querySelector('[role="status"]')).toBeNull();
+    expect(view.querySelector('[part="waiting"]')).toBeNull();
   });
 
   it('says a spectrogram needs data and still renders once it arrives', () => {
@@ -101,12 +107,76 @@ describe('<audio-view> empty states', () => {
 
     // A meter is not seekable, but it is still a named thing on the page.
     const player = playerStub('meter-player', {analyser: {} as AnalyserNode});
-    view.setAttribute('player', '#meter-player');
+    view.setAttribute('input', '#meter-player');
     expect(mocks.meter).toHaveBeenCalledOnce();
     expect(view.getAttribute('role')).toBe('group');
     expect(view.getAttribute('aria-label')).toBe('Audio level meter');
     expect(view.hasAttribute('tabindex')).toBe(false);
     player.remove();
+  });
+});
+
+describe('<audio-view> inputModule (DEC-094)', () => {
+  it('follows the Element that owns an assigned module, found when it announces it, and nothing for null', async () => {
+    const {notifyModuleChange} = await import('@webmusic/kernel/element');
+    const {SourceRelay} = await import('@webmusic/kernel/module');
+    const module = {id: 'track'};
+    const owner = Object.assign(document.createElement('div'), {module: undefined as unknown, clip: toneClip(3)});
+    document.body.append(owner);
+    // Behind a relay, as a cord across a component's edge carries it.
+    const relay = new SourceRelay('edge');
+    relay.follow(module);
+    const view = mount();
+    view.inputModule = relay;
+    expect(view.resolvedClip).toBeUndefined();
+    // The owner announces its module later: the view finds it then.
+    owner.module = module;
+    notifyModuleChange(owner);
+    expect(view.resolvedClip).toBe(owner.clip);
+    // Explicitly nothing.
+    view.inputModule = null;
+    expect(view.resolvedClip).toBeUndefined();
+    owner.remove();
+  });
+});
+
+describe('<audio-view> resolvedClip (DEC-094)', () => {
+  it('reports the clip it draws, where .clip reports only the one given to it', () => {
+    const view = mount();
+    expect(view.resolvedClip).toBeUndefined();
+    const clip = toneClip(2);
+    view.clip = clip;
+    expect(view.clip).toBe(clip);
+    expect(view.resolvedClip).toBe(clip);
+    view.clip = undefined;
+    expect(view.resolvedClip).toBeUndefined();
+  });
+});
+
+describe('<audio-view> host layout (DEC-094)', () => {
+  it('is a block by a default rule, so hidden, a page rule and a host width still win', () => {
+    const view = mount();
+    expect(view.style.display).toBe('');
+    expect(getComputedStyle(view).display).toBe('block');
+    view.hidden = true;
+    expect(getComputedStyle(view).display).toBe('none');
+    view.hidden = false;
+    expect(document.head.querySelectorAll('style[data-webmusic-host="probe-audio-view:view"]')).toHaveLength(1);
+    mount();
+    expect(document.head.querySelectorAll('style[data-webmusic-host="probe-audio-view:view"]')).toHaveLength(1);
+  });
+
+  it('reads its width attribute as a default and never clears a host width', () => {
+    const view = mount();
+    view.style.width = '320px';
+    view.setAttribute('width', '200');
+    expect(view.style.getPropertyValue('--webmusic-audio-view-width')).toBe('200px');
+    expect(view.style.width).toBe('320px');
+    view.setAttribute('width', '80%');
+    expect(view.style.getPropertyValue('--webmusic-audio-view-width')).toBe('80%');
+    view.removeAttribute('width');
+    expect(view.style.getPropertyValue('--webmusic-audio-view-width')).toBe('');
+    expect(view.style.width).toBe('320px');
   });
 });
 
@@ -354,11 +424,25 @@ describe('<audio-view> viewport', () => {
     expect(view.visibleRange()).toEqual({startSeconds: 7, endSeconds: 9});
     expect(events).toHaveLength(2);
 
-    // Zooming in halves the window and is announced too.
+    // Zooming in halves the window around its centre (the playhead at 0 is
+    // out of view) and is announced too.
     view.setZoom(200);
     expect(view.zoom).toBe(200);
-    expect(view.visibleRange()).toEqual({startSeconds: 7, endSeconds: 8});
-    expect(events.at(-1)).toEqual({startSeconds: 7, endSeconds: 8});
+    expect(view.visibleRange()).toEqual({startSeconds: 7.5, endSeconds: 8.5});
+    expect(events.at(-1)).toEqual({startSeconds: 7.5, endSeconds: 8.5});
+    expect(lastVisualizer().setZoom).toHaveBeenLastCalledWith(200, 7.5);
+  });
+
+  it('keeps the zoom anchor through the renderer report instead of drifting to the old pixel offset', () => {
+    const view = mount({clip: toneClip(10)});
+    view.panTo(4);
+    const visualizer = lastVisualizer();
+    // The renderer publishes what it painted; it must paint the anchored window.
+    view.setZoom(50);
+    expect(view.visibleRange()).toEqual({startSeconds: 3, endSeconds: 7});
+    view.setZoom(100);
+    expect(view.visibleRange()).toEqual({startSeconds: 4, endSeconds: 6});
+    expect(visualizer.setZoom.mock.calls).toEqual([[50, 3], [100, 4]]);
   });
 
   it('has no window to report before anything is drawn', () => {
@@ -424,7 +508,7 @@ describe('<audio-view> live player frame projection', () => {
     const {frames, flush} = installFrames();
     const player = {clip: toneClip(10), seconds: 2, duration: 10, playing: true, scratching: false};
     const source = playerStub('live-clock', player);
-    const view = mount({attributes: {player: '#live-clock', interactive: '', follow: ''}});
+    const view = mount({attributes: {input: '#live-clock', interactive: '', follow: ''}});
     const renderer = lastVisualizer();
     renderer.redrawFrame.mockImplementation((seconds?: number, follow?: boolean) => {
       if (follow && seconds !== undefined) renderer.setOffset(seconds - 1);
@@ -448,9 +532,9 @@ describe('<audio-view> live player frame projection', () => {
     const second = {...first, seconds: 7};
     const oldSource = playerStub('old-clock', first);
     playerStub('new-clock', second);
-    const view = mount({attributes: {player: '#old-clock', interactive: ''}});
+    const view = mount({attributes: {input: '#old-clock', interactive: ''}});
     const stale = [...frames.values()];
-    view.setAttribute('player', '#new-clock');
+    view.setAttribute('input', '#new-clock');
     first.seconds = 4;
     oldSource.dispatchEvent(new CustomEvent('webaudio:timeupdate', {detail: {seconds: 4}}));
     for (const callback of stale) callback(0);
@@ -474,11 +558,11 @@ describe('<audio-view> live player frame projection', () => {
       renderer.redrawFrame.mockImplementation(() => {
         if (replaced) return;
         replaced = true;
-        document.querySelector('probe-audio-view')!.setAttribute('player', '#replacement-clock');
+        document.querySelector('probe-audio-view')!.setAttribute('input', '#replacement-clock');
       });
       return renderer;
     });
-    const view = mount({attributes: {player: '#initial-clock', interactive: ''}});
+    const view = mount({attributes: {input: '#initial-clock', interactive: ''}});
     expect(view.getAttribute('aria-valuenow')).toBe('7');
     expect(frames.size).toBe(1);
     second.seconds = 7.5;
@@ -491,7 +575,7 @@ describe('<audio-view> live player frame projection', () => {
   it('keeps event-only targets event-driven even if they expose activity without a live position', () => {
     const {frames, flush} = installFrames();
     const source = playerStub('legacy-clock', {clip: toneClip(10), playing: true} as {clip: AudioClip});
-    const view = mount({attributes: {player: '#legacy-clock', interactive: ''}});
+    const view = mount({attributes: {input: '#legacy-clock', interactive: ''}});
     source.dispatchEvent(new CustomEvent('webaudio:timeupdate', {detail: {seconds: 3.5}}));
     flush();
     expect(view.getAttribute('aria-valuenow')).toBe('3.5');
@@ -581,9 +665,9 @@ function fakeVisualizer(options: WaveformRenderOptions) {
   return {
     redraw: vi.fn(),
     redrawFrame: vi.fn(),
-    setZoom: vi.fn((next: number) => {
+    setZoom: vi.fn((next: number, start?: number) => {
       pixelsPerSecond = next;
-      moveTo(startSeconds);
+      moveTo(start ?? startSeconds);
     }),
     setRegions: vi.fn(),
     hitTest: vi.fn(() => ({seconds: 0})),

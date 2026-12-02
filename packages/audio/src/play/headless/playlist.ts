@@ -24,6 +24,7 @@ import {EventEmitter, type AudioClip, type AudioFormat} from '../../core';
 import {AudioClipPlayer, type PlayerEngineKind} from './player';
 import type {MediaPlaybackAdapterFactory} from './engines/media-engine';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
+import {AudioOutputPort} from '@webmusic/kernel/module';
 
 /** One queue entry: an already-decoded clip, or a URL to resolve on demand. */
 export interface AudioPlaylistEntry {
@@ -86,6 +87,7 @@ interface EntryState {
   status: AudioPlaylistEntryStatus;
   clip?: AudioClip;
   loading?: Promise<AudioClip | undefined>;
+  error?: Error;
 }
 
 /**
@@ -102,6 +104,9 @@ export class AudioPlaylist {
   private ownsContext = false;
   private player: AudioClipPlayer | null = null;
   private playerOff: Array<() => void> = [];
+  /** Queue bus every entry plays into; its port is the queue's one stable output. */
+  private bus: GainNode | null = null;
+  private busPort: AudioOutputPort | null = null;
   private currentIndex = -1;
   private wantsPlayback = false;
   private volume: number;
@@ -194,9 +199,23 @@ export class AudioPlaylist {
     return this.states[this.currentIndex]?.clip;
   }
 
+  /** Only the selected entry blocks the owner; speculative prefetch does not. */
+  get loading(): boolean {
+    return !this.disposed && this.states[this.currentIndex]?.status === 'loading';
+  }
+
+  /** Failure of the selected entry, cleared when that entry is retried or replaced. */
+  get loadError(): Error | undefined {
+    return this.disposed ? undefined : this.states[this.currentIndex]?.error;
+  }
+
   // --- transport ---
 
-  play(): Promise<void> {
+  /**
+   * Start the selected entry. `when` is an AudioContext time for a scheduled
+   * start, the shared instant a Session arms its members for; omitted starts now.
+   */
+  play(when?: number): Promise<void> {
     if (this.disposed || this.states.length === 0) return Promise.resolve();
     this.wantsPlayback = true;
     if (this.currentIndex < 0) this.currentIndex = 0;
@@ -210,7 +229,7 @@ export class AudioPlaylist {
     const request = {generation: this.generation, promise};
     this.playRequest = request;
     // Publish before loaders or event listeners can reenter play.
-    void this.playCurrent(request.generation).then(
+    void this.playCurrent(request.generation, when).then(
       () => {
         if (this.playRequest === request) this.playRequest = null;
         resolve();
@@ -221,6 +240,37 @@ export class AudioPlaylist {
       },
     );
     return request.promise;
+  }
+
+  /**
+   * Play in a borrowed AudioContext (a module scope's), so the queue and the
+   * Session clock share one reference time. Accepted before the queue has
+   * built audio; an unused owned context is released. A queue already playing
+   * in another context cannot migrate and throws.
+   */
+  adoptAudioContext(context: AudioContext): void {
+    if (this.disposed || this.context === context) return;
+    if (this.context && (this.player || this.bus || !this.ownsContext)) {
+      throw new Error('The playlist already plays in another AudioContext.');
+    }
+    const previous = this.context;
+    this.context = context;
+    this.ownsContext = false;
+    if (previous) void previous.close().catch(() => {});
+  }
+
+  /**
+   * Load the selected entry and build its player without starting it, the
+   * preparation a Session runs before a shared start. A failed entry keeps its
+   * error; the next play request may retry it.
+   */
+  async preload(): Promise<void> {
+    if (this.disposed || this.states.length === 0) return;
+    if (this.currentIndex < 0) this.currentIndex = 0;
+    await this.ensurePlayer();
+    // A Session must not start over an entry that failed to load.
+    const error = this.loadError;
+    if (error && !this.player) throw error;
   }
 
   pause(): void {
@@ -342,6 +392,17 @@ export class AudioPlaylist {
   get analyser(): AnalyserNode | undefined { return this.player?.analyser; }
   get clock() { return this.player?.clock; }
 
+  /**
+   * The queue's stable output (DEC-068): one bus every entry plays into, so a
+   * tap or a route survives entry changes. Reading it prepares the bus.
+   */
+  get outputPort(): AudioOutputPort { return this.ensureBus().port; }
+  /** The output port once an entry has played or {@link outputPort} was read; never prepares. */
+  peekOutputPort(): AudioOutputPort | undefined { return this.busPort ?? undefined; }
+
+  /** Queue capability for a borrowing player: the selected entry changed. */
+  onTrackChange(notify: () => void): () => void { return this.on('trackchange', notify); }
+
   /** Observe existing queue state without creating another player or timer. */
   subscribe(notify: () => void): () => void {
     if (this.disposed) return () => {};
@@ -373,6 +434,11 @@ export class AudioPlaylist {
     this.generation++;
     this.wantsPlayback = false;
     this.teardownPlayer();
+    const port = this.busPort;
+    const bus = this.bus;
+    this.busPort = this.bus = null;
+    try { port?.dispose(); } catch { /* Teardown continues. */ }
+    try { bus?.disconnect(); } catch { /* Teardown continues. */ }
     this.notify();
     this.subscribers.clear();
     this.emitter.removeAllListeners();
@@ -387,6 +453,25 @@ export class AudioPlaylist {
   }
 
   // --- internals ---
+
+  private ensureBus(): {bus: GainNode; port: AudioOutputPort} {
+    if (this.disposed) throw new Error('AudioPlaylist is disposed');
+    if (this.bus && this.busPort) return {bus: this.bus, port: this.busPort};
+    const context = this.ensureContext();
+    const bus = context.createGain();
+    let port: AudioOutputPort;
+    try {
+      port = new AudioOutputPort(bus, {id: 'output', defaultDestination: this.options.destination ?? context.destination});
+    } catch (error) {
+      try { bus.disconnect(); } catch { /* Preserve the construction failure. */ }
+      throw error;
+    }
+    this.bus = bus;
+    this.busPort = port;
+    // A borrowing player re-lists its ports when the queue's output appears.
+    this.notify();
+    return {bus, port};
+  }
 
   private ensureContext(): AudioContext {
     if (this.context) return this.context;
@@ -430,6 +515,7 @@ export class AudioPlaylist {
         return clip;
       } catch (error) {
         if (this.isActiveState(state)) {
+          state.error = error instanceof Error ? error : new Error(String(error));
           this.setStatus(state, 'error');
           if (this.isActiveState(state)) this.emitError(error);
         }
@@ -438,6 +524,7 @@ export class AudioPlaylist {
         if (state.loading === pending) state.loading = undefined;
       }
     });
+    state.error = undefined;
     state.loading = pending;
     this.setStatus(state, 'loading');
     return pending;
@@ -451,7 +538,7 @@ export class AudioPlaylist {
     return !this.disposed && generation === this.generation && this.wantsPlayback;
   }
 
-  private async playCurrent(generation: number): Promise<void> {
+  private async playCurrent(generation: number, when?: number): Promise<void> {
     // A failed pass is bounded even for a looping queue. Retrying is an
     // explicit new play request, rather than an endless microtask chain.
     let remaining = this.states.length;
@@ -459,7 +546,8 @@ export class AudioPlaylist {
       const player = await this.ensurePlayer();
       if (!this.isCurrentPlayback(generation)) return;
       if (player && player === this.player) {
-        await this.guard(() => player.play());
+        // A skipped failed entry ends the scheduled start: a later entry starts now.
+        await this.guard(() => player.play(when));
         this.notify();
         if (this.isCurrentPlayback(generation) && this.player === player) this.schedulePrefetch();
         return;
@@ -493,7 +581,7 @@ export class AudioPlaylist {
       audioContext: this.ensureContext(),
       volume: this.volume,
       rate: this.rate,
-      ...(this.options.destination ? {destination: this.options.destination} : {}),
+      destination: this.ensureBus().bus,
       ...(this.options.engine ? {engine: this.options.engine} : {}),
       ...(this.options.mediaAdapterFactory
         ? {mediaAdapterFactory: this.options.mediaAdapterFactory}

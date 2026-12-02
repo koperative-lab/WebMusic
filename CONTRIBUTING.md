@@ -94,8 +94,8 @@ flows, keyboard and focus behavior in the target environment.
 ## Documentation
 
 Maintain documentation in English, preserving API identifiers. Public site
-pages live in [apps/doc/webmusic/src/content/docs/](apps/doc/webmusic/src/content/docs/);
-[apps/README.md](apps/README.md) explains routes and local development. Update the
+pages live in [doc/src/content/docs/](doc/src/content/docs/);
+[doc/README.md](doc/README.md) explains routes and local development. Update the
 owning component, Headless, presenter or API page instead of copying a complete
 contract into another guide. Use repository-relative links in repository guides
 and site routes in published pages. Every public reading path must resolve
@@ -151,7 +151,7 @@ with `npm ci`, then runs `npm run check`, `npm run check:external-install` and
 main's collector for the actual bundled modules.
 
 Only a `main` push or a manual run selected from `main` in
-`koperative-lab/WebMusic` uploads `apps/doc/webmusic/dist/` as the Pages artifact
+`koperative-lab/WebMusic` uploads `doc/dist/` as the Pages artifact
 and deploys it. Deployment waits for every quality matrix entry and the
 documentation job to succeed. Pull requests, other branches and forks run the
 checks without publishing a site. In-progress runs on `main` are not cancelled
@@ -206,8 +206,27 @@ remain separate operations.
 
 ## Contribution rights and resources
 
-Submit only work you have the right to contribute under the project's
-[MIT License](LICENSE). Retain applicable third-party notices. For demo music,
+WebMusic is licensed under the [Apache License 2.0](LICENSE); Koperative LLC
+holds the project copyright recorded in [NOTICE](NOTICE). Contributions are
+accepted under that same license, as its section 5 states, and you keep the
+copyright in your own work.
+
+Every commit must be signed off under the
+[Developer Certificate of Origin 1.1](DCO). The sign-off certifies that you
+wrote the change or otherwise have the right to submit it under the project
+license. Add it with `git commit -s`, which appends this trailer using your
+Git name and email:
+
+```text
+Signed-off-by: Your Name <you@example.com>
+```
+
+Use your real name and an email address you can be reached at. Amend a commit
+that lacks the trailer with `git commit --amend -s`, or a series with
+`git rebase --signoff <base>`. A pull request with an unsigned commit is not
+merged.
+
+Retain applicable third-party notices. For demo music,
 fonts, images, recordings or sound banks, record the source and redistribution
 terms beside the owning demo asset or reference and include required
 notices. Being downloadable or publicly playable does not establish permission

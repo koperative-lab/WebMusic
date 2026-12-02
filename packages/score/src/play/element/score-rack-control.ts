@@ -1,5 +1,5 @@
 import {mountMixer, type MixerBinding, type MixerHandle} from "@webmusic/ui/mixer";
-import {createRack, type Rack} from "../headless/rack";
+import type {Rack} from "../headless/rack";
 import type {Effect} from "../headless/effects";
 import {
   RACK_PART_EVENT,
@@ -10,23 +10,31 @@ import {
   type RackShareDetail,
 } from "./internal/rack-part";
 import {boolAttr, WebMusicElement, upgradeProperties} from "./internal/base";
+import {observeModuleContext, provideModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
+import {ModuleAudioEnvironment, ModuleContext, moduleScopeChange, sameModuleScope, type ModuleHandle} from '@webmusic/kernel/module';
+import {SessionTransport, type ModuleSession} from '@webmusic/kernel/session';
+import {audioAvailable, keepSessionPreloaded, preloadEnabled} from './internal/session-preload';
+import {ScoreRackModule} from '../headless/score-rack-module';
+import {ScorePlayerModule} from '../headless/score-module';
 
 const STYLE = `
 :host { display:block; box-sizing:border-box; inline-size:100%; min-inline-size:0; max-inline-size:100%; }
 :host([hidden]) { display:none; }
 [part~="rack-control-root"] {
   box-sizing:border-box;
-  background:var(--wm-rack-control-surface-background,var(--wm-mixer-surface-background,var(--wm-component-background,var(--wm-mixer-background,var(--wm-surface,#fff)))));
-  border:var(--wm-rack-control-surface-border,var(--wm-mixer-surface-border,var(--wm-component-border,1px solid var(--rc-border,var(--wm-mixer-border,var(--wm-border,#d8d8d8))))));
-  padding:var(--wm-rack-control-surface-padding,var(--wm-mixer-surface-padding,var(--wm-component-padding,var(--wm-mixer-padding,.6rem))));
+  background:var(--wm-rack-control-surface-background,var(--wm-mixer-surface-background,var(--wm-component-background,var(--wm-mixer-background,var(--wm-surface,light-dark(#fff,#111))))));
+  border:var(--wm-rack-control-surface-border,var(--wm-mixer-surface-border,var(--wm-component-border,1px solid var(--rc-border,var(--wm-mixer-border,var(--wm-border,light-dark(#d8d8d8,#333)))))));
+  /* The desk's rows run edge to edge inside the frame; strips carry their own inset. */
+  padding:var(--wm-rack-control-surface-padding,var(--wm-mixer-surface-padding,var(--wm-component-padding,var(--wm-mixer-padding,0))));
   border-radius:var(--wm-rack-control-surface-radius,var(--wm-mixer-surface-radius,var(--wm-component-radius,var(--wm-mixer-radius,var(--wm-control-radius,0)))));
 }
 /* Feed the strip's own tokens rather than setting properties on it: the shared
    fader paints its track with inline geometry so it is correct in a light-DOM
    host, and an inline style beats any rule here. */
-[part~="rack-control-fader"] { --wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width,2rem)); --wm-fader-height:var(--rc-fader-height,var(--wm-mixer-fader-height,96px)); --wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,#d8d8d8)))); --wm-fader-track:var(--rc-track,var(--wm-mixer-track,var(--wm-surface-muted,#f3f3f3))); --wm-fader-radius:var(--rc-radius,var(--wm-mixer-radius,var(--wm-control-radius,0))); }
-[part~="rack-control-input"] { --wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-accent,#999))); --wm-fader-thumb:var(--rc-thumb,var(--wm-mixer-thumb,var(--wm-foreground,#111))); --wm-fader-handle:var(--rc-handle,var(--wm-mixer-handle,.7rem)); }
-[part~="rack-control-label"] { color:var(--rc-text,var(--wm-mixer-text,var(--wm-foreground,#444))); }
+[part~="rack-control-fader"] { --wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width,2rem)); --wm-fader-height:var(--rc-fader-height,var(--wm-mixer-fader-height,96px)); --wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))))); --wm-fader-track:var(--rc-track,var(--wm-mixer-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c)))); --wm-fader-radius:var(--rc-radius,var(--wm-mixer-radius,var(--wm-control-radius,0))); }
+/* A level is neutral ink, not an accent colour (Visual design → Palette). */
+[part~="rack-control-input"] { --wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa)))); --wm-fader-thumb:var(--rc-thumb,var(--wm-mixer-thumb,var(--wm-foreground,light-dark(#111,#eee)))); --wm-fader-handle:var(--rc-handle,var(--wm-mixer-handle,.7rem)); }
+[part~="rack-control-label"] { color:var(--rc-text,var(--wm-mixer-text,var(--wm-foreground-muted,light-dark(#777,#aaa)))); }
 `;
 
 export interface RackControlErrorDetail { operation: "rack-control"; error: unknown; }
@@ -60,7 +68,7 @@ export interface RackControlErrorDetail { operation: "rack-control"; error: unkn
  */
 export class RackControlElement extends WebMusicElement {
   static get observedAttributes(): string[] {
-    return ["master", "mute", "solo"];
+    return ["master", "mute", "solo", "preload"];
   }
 
   private root?: ShadowRoot;
@@ -68,7 +76,6 @@ export class RackControlElement extends WebMusicElement {
   private compatibilityStyle?: HTMLStyleElement;
   private observer?: MutationObserver;
   private assignedRack?: Rack;
-  private ownedRack?: Rack;
   private assignedEffect?: Effect;
   /** Distinguish "never assigned" from an explicit `.effect = undefined`. */
   private effectAssigned = false;
@@ -81,13 +88,46 @@ export class RackControlElement extends WebMusicElement {
    */
   private readonly declared = new Map<RackPartElementLike, RackPartDeclaration>();
 
+  private moduleRack?: ScoreRackModule;
+  private modularContext?: ModuleContext;
+  private modularUpstream?: ModuleContext;
+  private fallbackAudio?: ModuleAudioEnvironment;
+  /** The Session an outermost desk owns for its parts (DEC-068 MC-23). */
+  private ownedSession?: SessionTransport;
+  private sessionPreloadRelease?: () => void;
+  private unsubscribeModule?: () => void;
+  private readonly moduleParts = new Map<RackPartElementLike, {declaration: RackPartDeclaration; module: ScorePlayerModule}>();
+
+  get module(): ModuleHandle | undefined { return this.moduleRack; }
+
+  /**
+   * The Session the desk's parts play in: its own when the desk is outermost,
+   * otherwise the enclosing provider's. Commands sent here reach every part.
+   */
+  get sessionTransport(): ModuleSession | undefined { return this.modularContext?.session; }
+
+  /** Borrow the real engine module represented by a direct child declaration. */
+  rackPartModule(part: RackPartElementLike): ModuleHandle | undefined {
+    return this.moduleParts.get(part)?.module;
+  }
+
+  override disconnectedCallback(): void {
+    queueMicrotask(() => { if (!this.isConnected) super.disconnectedCallback(); });
+  }
+
   protected override onMount(): void {
+
+    // One path (DEC-068): the desk is a module Rack, unless a script assigned a
+    // Headless Rack, which then backs the same mixer surface.
+    this.own(() => this.releaseModuleRack());
     this.own(() => { this.handle?.destroy(); this.handle = undefined; });
     this.own(() => { this.unsubscribeMembers?.(); this.unsubscribeMembers = undefined; });
     this.own(() => { this.observer?.disconnect(); this.observer = undefined; });
     this.own(() => this.releaseRack());
     upgradeProperties(this, ["rack", "effect"]);
     if (!this.root) this.root = this.attachShadow({mode: "open"});
+    this.own(provideModuleContext(this, () => this.assignedRack ? undefined : this.modularContext));
+    this.own(observeModuleContext(this, (upstream, state) => this.bindModuleRack(upstream, state)));
 
     // Parts arrive and leave as markup, and each nudges upward when its own
     // score resolves — which happens long after it was appended.
@@ -103,7 +143,7 @@ export class RackControlElement extends WebMusicElement {
     this.subscribeMembers();
     this.mountUI();
     this.reconcile();
-    this.announce();
+    if (this.assignedRack) this.announce();
   }
 
   /**
@@ -114,23 +154,30 @@ export class RackControlElement extends WebMusicElement {
 
   set rack(rack: Rack | undefined) {
     if (rack === this.assignedRack) return;
+    const backingChanged = !rack !== !this.assignedRack;
     this.assignedRack = rack;
     this.declared.clear();
-    if (rack && this.ownedRack) { this.ownedRack.dispose(); this.ownedRack = undefined; }
     if (rack && this.effectAssigned) {
       try { rack.setEffect(this.assignedEffect); }
       catch (error) { this.reportError(error); }
     }
-    if (this.isConnected) {
-      this.subscribeMembers();
-      this.reconcile();
-      this.announce();
-      this.notifyMembers?.();
+    if (!this.isConnected) return;
+    if (backingChanged) {
+      // Switching between a module Rack and a borrowed Headless Rack swaps the
+      // backing of this desk; remount so members and scope follow it.
+      if (!rack) this.announce();
+      super.disconnectedCallback();
+      super.connectedCallback();
+      return;
     }
+    this.subscribeMembers();
+    this.reconcile();
+    this.announce();
+    this.notifyMembers?.();
   }
 
   get rack(): Rack | undefined {
-    return this.assignedRack ?? this.ownedRack;
+    return this.assignedRack;
   }
 
   /**
@@ -141,6 +188,12 @@ export class RackControlElement extends WebMusicElement {
    * property deliberately updates that rack's master effect in place.
    */
   set effect(effect: Effect | undefined) {
+    if (this.moduleRack && !this.assignedRack) {
+      this.moduleRack.setEffect(effect);
+      this.effectAssigned = true;
+      this.assignedEffect = effect;
+      return;
+    }
     const rack = this.rack;
     if (rack) {
       try { rack.setEffect(effect); }
@@ -157,31 +210,18 @@ export class RackControlElement extends WebMusicElement {
   }
 
   get effect(): Effect | undefined {
+    if (this.moduleRack && !this.assignedRack) return this.moduleRack.effect;
     const rack = this.rack;
     return rack ? rack.effect : this.assignedEffect;
   }
 
-  /** The rack to build into: whatever was assigned, else one of our own. */
+  /** The borrowed Headless Rack this desk builds into, if one was assigned. */
   private ensureRack(): Rack | undefined {
-    if (this.assignedRack) return this.assignedRack;
-    if (!this.ownedRack) {
-      try {
-        this.ownedRack = createRack(
-          this.effectAssigned ? {effect: this.assignedEffect} : {},
-        );
-      }
-      catch (error) { this.reportError(error); return undefined; }
-      this.subscribeMembers();
-      this.announce();
-    }
-    return this.ownedRack;
+    return this.assignedRack;
   }
 
   private releaseRack(): void {
     this.declared.clear();
-    const owned = this.ownedRack;
-    this.ownedRack = undefined;
-    try { owned?.dispose(); } catch (error) { this.reportError(error); }
   }
 
   private subscribeMembers(): void {
@@ -218,6 +258,7 @@ export class RackControlElement extends WebMusicElement {
    * sound actually changed.
    */
   private reconcile(): void {
+    if (!this.assignedRack) { this.reconcileModuleParts(); return; }
     const declarations: Array<{part: RackPartElementLike; declaration: RackPartDeclaration}> = [];
     for (const part of Array.from(this.children).filter(isRackPart)) {
       try {
@@ -225,10 +266,10 @@ export class RackControlElement extends WebMusicElement {
         if (declaration) declarations.push({part, declaration});
       } catch (error) { this.reportError(error); }
     }
-    if (declarations.length === 0 && this.declared.size === 0) return;
+    if (declarations.length === 0 && this.declared.size === 0) { this.notifyMembers?.(); return; }
 
     const rack = this.ensureRack();
-    if (!rack) return;
+    if (!rack) { this.notifyMembers?.(); return; }
 
     // A part that no longer resolves a declaration (or left the desk) no
     // longer owns a member. Remove these first so their ids are available to
@@ -296,6 +337,7 @@ export class RackControlElement extends WebMusicElement {
         this.declared.set(part, declaration);
       } catch (error) { this.reportError(error); }
     }
+    this.notifyMembers?.();
   }
 
   /**
@@ -312,6 +354,11 @@ export class RackControlElement extends WebMusicElement {
     const written = new Map<string, number>();
     for (const child of Array.from(this.children)) {
       if (!isRackPart(child)) continue;
+      if (!this.assignedRack) {
+        const record = this.moduleParts.get(child);
+        if (record) written.set(record.module.id, written.size);
+        continue;
+      }
       const declaration = child.rackPartDeclaration();
       if (declaration) written.set(declaration.id, written.size);
     }
@@ -328,13 +375,19 @@ export class RackControlElement extends WebMusicElement {
       // Rendered FROM the rack, not from a copy: a member's level is readable
       // now, so nothing here can drift from the gain node it controls.
       snapshot: () => {
-        const rack = this.rack;
-        const members = this.inWrittenOrder(rack?.list() ?? []);
+        const rack = this.assignedRack ?? this.moduleRack;
+        const members = this.inWrittenOrder<{id: string; volume: number; muted: boolean; solo: boolean}>(rack?.list() ?? []);
+        const labels = new Map([...this.moduleParts.values()].map(({declaration, module}) => [module.id, declaration.id]));
+        const partStates = Array.from(this.children).filter(isRackPart).map((part) => part.rackPartStatus?.());
+        const status = partStates.find((state) => state?.kind === 'error')
+          ?? partStates.find((state) => state?.kind === 'loading')
+          ?? (members.length === 0 ? {kind: 'waiting' as const, message: 'Waiting for rack parts…'} : undefined);
         return {
+          status,
           master: rack?.masterVolume ?? 1,
           channels: members.map((member) => ({
             id: member.id,
-            label: member.id,
+            label: labels.get(member.id) ?? member.id,
             value: member.volume,
             muted: member.muted,
             solo: member.solo,
@@ -342,9 +395,9 @@ export class RackControlElement extends WebMusicElement {
           disabled: !rack,
         };
       },
-      setMaster: (value) => { this.rack?.setMasterVolume(value); },
-      setChannel: (id, value) => { this.rack?.setVolume(id, value); },
-      ...(boolAttr(this, "mute", true) ? {setMuted: (id: string, muted: boolean) => { this.rack?.mute(id, muted); }} : {}),
+      setMaster: (value) => { (this.assignedRack ?? this.moduleRack)?.setMasterVolume(value); },
+      setChannel: (id, value) => { (this.assignedRack ?? this.moduleRack)?.setVolume(id, value); },
+      ...(boolAttr(this, "mute", true) ? {setMuted: (id: string, muted: boolean) => { (this.assignedRack ?? this.moduleRack)?.mute(id, muted); }} : {}),
       // Mute and solo appear only when the binding can act on them, so the
       // attributes that show them are spelled as the commands being present.
       // The presenter's solo is EXCLUSIVE and clears with `null`, while the
@@ -353,7 +406,7 @@ export class RackControlElement extends WebMusicElement {
       ...(boolAttr(this, "solo", true)
         ? {
             setSolo: (id: string | null) => {
-              const rack = this.rack;
+              const rack = this.assignedRack ?? this.moduleRack;
               if (!rack) return;
               for (const member of rack.list()) rack.solo(member.id, member.id === id);
             },
@@ -385,7 +438,11 @@ export class RackControlElement extends WebMusicElement {
     this.dispatchEvent(new CustomEvent<RackControlErrorDetail>("webscore:error", {detail: {operation: "rack-control", error}, bubbles: true, composed: true}));
   }
 
-  attributeChangedCallback(): void {
+  attributeChangedCallback(name?: string): void {
+    if (name === 'preload') {
+      if (this.isConnected) this.syncSessionPreload();
+      return;
+    }
     // Each of these decides whether a control EXISTS, which the presenter
     // settles at mount — so the surface is rebuilt rather than repainted.
     if (this.isConnected) this.mountUI();
@@ -405,6 +462,125 @@ export class RackControlElement extends WebMusicElement {
   private appendStyle(root: ShadowRoot): void {
     if (!this.compatibilityStyle) { this.compatibilityStyle = root.ownerDocument.createElement("style"); this.compatibilityStyle.textContent = STYLE; }
     root.append(this.compatibilityStyle);
+  }
+
+  /** Build the module Rack in the borrowed scope; a borrowed Headless Rack needs none. */
+  private bindModuleRack(upstream: ModuleContext | undefined, state: 'ready' | 'pending' | 'missing'): void {
+    if (!upstream && state === 'missing' && this.fallbackAudio && this.modularUpstream) return;
+    if (sameModuleScope(upstream, this.modularUpstream) && (this.moduleRack || this.assignedRack)) { this.modularUpstream = upstream; return; }
+    // A destination-only change re-routes the desk master in place (DEC-065):
+    // channels, levels, mute/solo and members stay.
+    if (upstream && this.moduleRack && this.modularUpstream && moduleScopeChange(this.modularUpstream, upstream) === 'destination' &&
+      this.moduleRack.retarget(this.ownedSession && !upstream.session ? upstream.derive({id: upstream.id, session: this.ownedSession}) : upstream)) {
+      this.modularUpstream = upstream;
+      return;
+    }
+    this.releaseModuleRack();
+    if (this.assignedRack) { notifyModuleContext(this); return; }
+    let scope = upstream;
+    if (!upstream && state === 'missing') {
+      const audio = this.fallbackAudio = new ModuleAudioEnvironment();
+      scope = upstream = new ModuleContext({id: 'score-rack-root', audio, session: this.ownSession(audio)});
+    } else if (upstream && !upstream.session) {
+      // A desk below a provider without a Session is still the outermost Session root.
+      scope = upstream.derive({id: upstream.id, session: this.ownSession(upstream.audio)});
+    }
+    // The borrowed scope is what later notifications compare against.
+    this.modularUpstream = upstream;
+    if (scope) {
+      this.moduleRack = new ScoreRackModule(scope, {effect: this.assignedEffect, onError: (error) => this.reportError(error)});
+      this.modularContext = this.moduleRack.context;
+      this.unsubscribeModule = this.moduleRack.subscribe(() => {
+        this.notifyMembers?.();
+        notifyModuleChange(this);
+      });
+      this.reconcileModuleParts();
+      this.syncSessionPreload();
+    }
+    notifyModuleContext(this);
+    notifyModuleChange(this);
+    this.notifyMembers?.();
+  }
+
+  private reconcileModuleParts(): void {
+    const context = this.modularContext;
+    if (!context) return;
+    const parts = Array.from(this.children).filter(isRackPart);
+    for (const [part, record] of [...this.moduleParts]) {
+      if (parts.includes(part)) continue;
+      this.moduleParts.delete(part);
+      record.module.dispose();
+      notifyModuleChange(part);
+    }
+    for (const part of parts) {
+      try {
+        const declaration = part.rackPartDeclaration();
+        const previous = this.moduleParts.get(part);
+        if (!declaration) {
+          previous?.module.dispose();
+          this.moduleParts.delete(part);
+          notifyModuleChange(part);
+          continue;
+        }
+        if (previous?.declaration.score === declaration.score && previous.declaration.sound === declaration.sound) {
+          previous.declaration = declaration;
+          continue;
+        }
+        previous?.module.dispose();
+        this.moduleParts.delete(part);
+        // The declared part id is the module and channel ID (DEC-068).
+        const module = new ScorePlayerModule(declaration.score, {
+          id: declaration.id, context, synth: declaration.sound, onError: (error) => this.reportError(error),
+        });
+        this.moduleParts.set(part, {declaration, module});
+        notifyModuleChange(part);
+      } catch (error) { this.reportError(error); }
+    }
+    this.notifyMembers?.();
+  }
+
+  private ownSession(audio: {peek(): BaseAudioContext | undefined}): SessionTransport {
+    this.ownedSession = new SessionTransport(() => audio.peek()?.currentTime ?? 0, {
+      onOperationError: (_operation, error) => this.reportError(error),
+    });
+    return this.ownedSession;
+  }
+
+  /**
+   * An outermost desk owns its Session and preloads every part as it joins
+   * (DEC-069): channels, faders and the inserts on them exist before the
+   * first play. A desk inside a player borrows that player's preload.
+   */
+  private syncSessionPreload(): void {
+    this.sessionPreloadRelease?.();
+    this.sessionPreloadRelease = undefined;
+    const session = this.ownedSession;
+    const audio = this.modularContext?.audio;
+    if (!session || !audio || !preloadEnabled(this)) return;
+    this.sessionPreloadRelease = keepSessionPreloaded(session, () => !audio.disposed && audioAvailable(() => audio.peek()),
+      (error) => this.reportError(error));
+  }
+
+  private releaseModuleRack(): void {
+    this.sessionPreloadRelease?.();
+    this.sessionPreloadRelease = undefined;
+    this.unsubscribeModule?.();
+    this.unsubscribeModule = undefined;
+    const parts = [...this.moduleParts.values()];
+    const rack = this.moduleRack;
+    const audio = this.fallbackAudio;
+    const session = this.ownedSession;
+    this.ownedSession = undefined;
+    this.moduleParts.clear();
+    this.moduleRack = undefined;
+    this.modularContext = undefined;
+    this.modularUpstream = undefined;
+    this.fallbackAudio = undefined;
+    const clean = (callback: () => void) => { try { callback(); } catch (error) { this.reportError(error); } };
+    for (const record of parts) clean(() => record.module.dispose());
+    clean(() => rack?.dispose());
+    clean(() => session?.dispose());
+    clean(() => audio?.dispose());
   }
 }
 

@@ -3,15 +3,15 @@
 **Digital audio for the web.** One package: an immutable `AudioClip` model,
 WAV decoding in JavaScript and compressed-audio decoding through a supplied
 context's native decoder with optional WASM fallbacks, playback and mixing,
-waveform / spectrogram views, MIR analysis and
-transcription, Web Components, and React bindings.
+reference-based document editing and local history, waveform / spectrogram views, MIR analysis and
+transcription, Components, and React bindings.
 
 ```bash
 npm install @webmusic/audio
 ```
 
 That installation keeps the model, API and Headless paths UI-free. Install the
-optional presenter peer for Web Components and the default meter renderer:
+optional presenter peer for Components and the default meter renderer:
 
 ```bash
 npm install @webmusic/audio @webmusic/ui
@@ -35,7 +35,7 @@ context is supplied, decoding falls back to an installed decoder for the
 format. Browser format support varies; WAV uses the pure-JavaScript path.
 Retain players for the interaction lifetime and dispose them during teardown.
 
-…or draw a waveform with a Web Component:
+…or draw a waveform with a Component:
 
 ```ts
 import '@webmusic/audio/view/auto';        // registers <audio-view> et al.
@@ -52,10 +52,10 @@ render, and analyze the same immutable object — or ship it to a Worker.
 
 Current usage and reference pages are maintained in the documentation site:
 
-- [Getting started](../../apps/doc/webmusic/src/content/docs/audio/index.mdx)
-- [Web Components](../../apps/doc/webmusic/src/content/docs/audio/element/index.mdx)
-- [Headless](../../apps/doc/webmusic/src/content/docs/audio/headless/index.mdx)
-- [API entries](../../apps/doc/webmusic/src/content/docs/audio/api/index.mdx)
+- [Getting started](../../doc/src/content/docs/audio/index.mdx)
+- [Components](../../doc/src/content/docs/audio/element/index.mdx)
+- [Headless](../../doc/src/content/docs/audio/headless/index.mdx)
+- [API entries](../../doc/src/content/docs/audio/api/index.mdx)
 
 [Historical package notes](docs/README.md) retain earlier technical material;
 they are not the current runnable reference. For development, start at the
@@ -78,21 +78,22 @@ registers all elements as an import side effect; **`global`** is the CDN
 IIFE bundle; and **`worker`** / **`worker-client`** / **`worker-protocol`**
 are the Worker trio — the self-registering Worker runtime, the main-thread
 client, and the pure wire types. Each capability's *root*
-(`@webmusic/audio/play`, `…/view`, `…/analyze`) is its stateless API: data
-in, data out, no DOM, no engine state.
+(`@webmusic/audio/play`, `…/view`, `…/analyze`) is its supported API.
+Data helpers and explicit controller factories remain free of UI DOM. Document
+editing is part of View, and sequence rendering/WAV export part of Play.
 
 | Entry | What it is |
 |---|---|
 | `@webmusic/audio` | The core model: immutable `AudioClip`, regions, edit sessions, `BeatGrid`, peaks, events, JSON. Zero DOM. |
-| `@webmusic/audio/play` | Stateless loading, decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), export and worker controls. |
+| `@webmusic/audio/play` | Stateless loading, decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), export (including `exportAudioSequenceWav` for edited sequences) and worker controls. |
 | `@webmusic/audio/play/headless` | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, effects and playback engines — code-only. |
 | `@webmusic/audio/play/element` | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`. |
 | `@webmusic/audio/play/worker-client` | Main-thread client for worker-offloaded decoding (`createDecoderWorker`). |
 | `@webmusic/audio/play/worker-protocol` | The decode-worker wire types, engine-free. |
 | `@webmusic/audio/play/worker` | The self-registering decode Worker runtime. |
-| `@webmusic/audio/view` | Layout and view models for waveform / spectrogram views. |
-| `@webmusic/audio/view/headless` | Stateful code-only views, `AudioMeterController` and PCM metering helpers. |
-| `@webmusic/audio/view/render` | Imperative browser visualizers. |
+| `@webmusic/audio/view` | Layout and view models for waveform / spectrogram views, plus sequence operations, document contracts and range-processor recipes for editing. |
+| `@webmusic/audio/view/headless` | Stateful code-only views, `AudioMeterController`, the `AudioMeterDisplay` reductions behind the seven meter displays and PCM metering helpers, and `AudioClipEditor` (one document, transactions/history and interaction sessions). |
+| `@webmusic/audio/view/render` | Imperative browser visualizers and the meter display painters. |
 | `@webmusic/audio/view/element` | `<audio-view>` and `<audio-live-view>`; retains a legacy `<audio-meter>` import/registration alias. |
 | `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries. |
 | `@webmusic/audio/analyze/headless` | Stateful analysis sessions and live trackers. |
@@ -137,7 +138,8 @@ linked from the contributor index.
 
 ### The one idea: decode once, share the object
 
-Every capability in this package consumes the same immutable `AudioClip`.
+Static playback and analysis consume immutable `AudioClip` data; editable documents
+retain those samples as assets behind an immutable `AudioSequence`.
 Decoding is the expensive, format-specific step, so it happens once and its
 result becomes plain data that playback, rendering, analysis and Workers all
 read without re-deriving anything:
@@ -164,6 +166,28 @@ single flag is what lets a 3-hour podcast and a 2-second drum hit travel
 through the same API — the playback layer picks an engine from it rather than
 the caller picking a code path.
 
+### One editable document, borrowed playback and views
+
+`AudioClipEditor` owns a contiguous sequence of immutable asset references and
+silence segments, monotonic document revisions and optional bounded local
+history. Structural commands, clipboard and undo retain references rather than
+copying complete PCM. Gain/envelopes are segment parameters; explicit range
+processing commits a new asset. Asset readers copy bounded ranges and expose
+leases for retained roots, history, clipboard, checkpoints, views and playback.
+
+Play borrows `AudioDocumentSource`; View borrows `AudioClipEditorPort`. They
+import only Core contracts; the editor lives in View Headless. The native `AudioPlayer` prepares bounded
+sequence playback, reports requested/applied revisions, maps surviving frame
+positions and stays paused after application. A waveform hides incompatible
+playback paint/seek while displaying the newer edit. Its extrema cache reads
+visible ranges without rendering a complete sequence for every commit.
+
+`loadAudioClipEditor(url)` loads a file into a new editor that the application
+owns; assign it to `<audio-player>` and `<audio-clip-view editable>` (and any
+read-only `<audio-view>`) through `.editor` and dispose it when done. See the
+[View API](../../doc/src/content/docs/audio/api/view.mdx) and the
+[clip editor](../../doc/src/content/docs/audio/element/view/audio-clip-view.mdx).
+
 ### Four layers, one direction
 
 Each capability directory (`play`, `view`, `analyze`) repeats the same
@@ -180,7 +204,7 @@ core ──▶ headless ──▶ api ──▶ element
 | `core/` | Stateless algorithms, contracts, data transforms. Internal — never a published entry, so helpers do not become permanent semver surface. | No |
 | `headless/` | Stateful, code-only components: engines, sessions, controllers, view models. | No |
 | `api/` | The supported code-facing facade the capability root re-exports. **The capability root is the API**; `api/` is its implementation. | No |
-| `element/` | Styled Web Components. Each class composes a Headless object with a `@webmusic/ui` presenter. | Yes — it is the only layer that may |
+| `element/` | Styled Components. Each class composes a Headless instance with a `@webmusic/ui` presenter. | Yes — it is the only layer that may |
 
 `core`, `headless` and `api` are **code-only**: they cannot reference DOM,
 canvas or SVG types, cannot create or mutate nodes, and cannot carry markup or
@@ -203,7 +227,9 @@ core ◀── play ◀── view
 ```
 
 `view` and `analyze` may depend on `core` and `play`; `play` never depends on
-either. The existing meter's `view/headless/meter.ts` and
+either. The editing API and `AudioClipEditor` depend only on Core and injected
+ports; `loadAudioClipEditor` loads URLs through Play's loader over View's
+existing Play dependency. The existing meter's `view/headless/meter.ts` and
 `view/render/meter.ts` reuse the play-side `AudioMeterController` rather than
 growing a second one. The canonical Analyze Element meter facade has one
 reviewed compatibility adapter to the existing View meter implementation;
@@ -267,14 +293,15 @@ every later read.
 
 `BufferEngine` owns one and exposes it read-only as a `TransportClockReader`.
 That reader gives a coordinator the engine's reference mapping. The kernel's
-`TransportGroup` — which `@webmusic/bridge` drives to run a score and a clip
-as one transport — anchors the follower by *reading* the exact affine map the
-engine plays by and handing the result to a sample-accurate
-`source.start(when)`, rather than sampling `player.seconds` and chasing the
-difference. Each engine still owns its own transport clock; a common context
+`SessionTransport` — the one timeline every participant joins, including a
+score and a clip composed by `@webmusic/bridge` — anchors a participant by
+*reading* the exact affine map the engine plays by and handing the result to a
+sample-accurate `source.start(when)`, rather than sampling `player.seconds` and
+chasing the difference. Each engine still owns its own transport clock; a common context
 and scheduled start alone do not prove audible synchronization. This package
-neither knows nor cares that the group exists; it only has to expose an honest
-clock.
+neither knows nor cares which Session it joins; it only has to expose an honest
+clock and report its real timing mode (`shared-anchor` for the buffer engine,
+`media-follower` for the media-element engine).
 
 Two invariants are worth knowing because they are load-bearing:
 
@@ -325,7 +352,7 @@ The `view` capability splits in two, and the split is the point:
   geometry, playhead position — and returns values. No canvas, no DOM.
 - **`/view/render`** is an explicit imperative adapter that paints onto a
   caller-owned surface. It is a `/render` entry precisely so it can never be
-  mistaken for a headless component.
+  mistaken for a Headless class.
 
 Both time-axis renderers share the same two constraints. **The canvas is
 viewport-sized and static**: scrolling redraws its contents at a new offset
@@ -380,21 +407,21 @@ transferred rather than cloned, and responses clone any array the incremental
 session still caches *before* transferring it, so offloading analysis does not
 detach the cache it depends on.
 
-### Web Components: composition, not inheritance
+### Components: composition, not inheritance
 
-A domain Web Component here is one equation:
+A domain Component here is one equation:
 
 ```
-Headless object + @webmusic/ui presenter, composed by the Element class
+Headless instance + @webmusic/ui presenter, composed by the Element class
 ```
 
 The Element class is the browser composition root. It translates attributes,
 properties and events, decides resource ownership, and supplies the small
 structural binding the presenter needs — and that mapping stays *in the
 class*, not in a separate adapter layer. `<audio-meter>` is the reference
-shape: `createMeterController`, `createMeterBinding`, `mountMeterUI` and
-`onMeterError` are `protected`, so an application can subclass, override one
-hook and register its own tag. Analyze is its canonical Element entry; the
+shape: `createMeterController`, `createMeterDisplay`, `createMeterPainter`,
+`mountMeterUI`, `paintMeterFrame` and `onMeterError` are `protected`, so an
+application can subclass, override one hook and register its own tag. Analyze is its canonical Element entry; the
 former View import remains a compatibility alias for the same implementation.
 
 This is why there are three independent consumer paths rather than one blessed
@@ -407,15 +434,39 @@ and `/headless` never reach it. One documented exception: `view/render/meter.ts`
 imports it statically, so a `/view/render` consumer resolves the presenter peer
 even when only the canvas waveform or spectrogram is wanted.
 
+### Modules and ports
+
+Every Element and Headless runtime is a module (DEC-068). `AudioPlayer.module`
+exposes the player's `audio` output; the player Element provides the Session
+`transport` and its clip to nested companions; `<audio-mixer>` is a Rack whose
+master and channels are audio ports; analysers, the meter and views consume an
+audio port, the transport and the clip. Containment connects a child to the nearest
+provider; `input="#id"` and `port="name"` name an explicit input instead. The
+outermost player or mixer owns the Session; a standalone player is a Session of
+one.
+
+```html
+<audio-player id="deck" src="/mp3/Arabesque%20No.1.mp3" controls="show">
+  <audio-effect type="filter" frequency="6000"></audio-effect>
+  <audio-view type="waveform"></audio-view>
+</audio-player>
+<audio-spectrum-analyzer input="#deck"></audio-spectrum-analyzer>
+```
+
 ### Optional engines stay out of the graph
 
 Everything heavy — WASM decoders, ML transcription, analysis engines — is an
-optional peer reached through a **guarded dynamic import** written as
-``await import('pkg' as string)``. The `as string` is deliberate: it defeats
-bundler static analysis so an uninstalled optional peer is never a build
-error, and the architecture gate additionally forbids any entry from
-*statically* reaching an optional peer. Types come from `analyze/shims.d.ts`
-rather than from the packages themselves.
+optional peer reached through a **guarded dynamic import** of its literal
+name, written ``await import('pkg' as string)``. The `as string` only spares
+TypeScript the peer's types (they come from `analyze/shims.d.ts`); the built
+files keep `import('pkg')`, so a consumer's bundler includes an engine that is
+installed. One that is not installed is the bundler's to leave out: Vite does
+so from this package's `peerDependenciesMeta` with no configuration, and the
+import then rejects and the feature falls back; with another bundler, mark the
+optional peers you have not installed as external. The architecture gate
+forbids any entry from *statically* reaching an optional peer, and
+`test/optional-peers.test.ts` holds every dynamic import to a literal name the
+manifest declares optional.
 
 The decoding ladder is explicit in `src/play/core/decode.ts`: WAV uses the
 pure-JavaScript parser, including in Node and Workers. For compressed formats,
@@ -435,7 +486,7 @@ becomes a hard dependency.
   package manifest, build configuration and applicable policies described in
   [ARCHITECTURE.md](../../dev/ARCHITECTURE.md).
 - **`sideEffects` is an explicit list**, not `false` and not absent: exactly
-  the two Worker runtimes and the three `/auto` bundles. Everything else must
+  the two Worker runtimes and four capability `/auto` entries. Everything else must
   be pure, so a bundler can drop what an app does not import.
 - **Every export maps to a build entry and back** — no orphan builds, no
   exported target that does not exist on disk or in the `npm pack` file list.
@@ -452,10 +503,10 @@ The design buys its properties with real costs. The honest list:
   incremental analysis session used to retain exactly such a copy for the
   lifetime of the session and now diffs against the clip it already holds;
   callers doing the same should follow suit.
-- **`AudioClip` immutability makes edits allocate.** `slice` and the `with*`
-  mutators build new instances. `ClipEditSession` exists for edit-heavy flows
-  so a sequence of edits is described rather than materialized one clip at a
-  time.
+- **Explicit sample processing allocates.** `ClipEditSession` remains a
+  materializing clip-transform API. `AudioClipEditor` uses reference sequences
+  for structural edits/history and bounds explicit processing/export buffers.
+  Its history-only asset budget does not cap current content or total browser memory.
 - **`engine: 'auto'` guesses.** Decoded and ≤10 minutes takes the buffer
   engine; anything else streams. The threshold is a heuristic about memory,
   not a statement about your clip — pass `engine` explicitly when you know
@@ -491,9 +542,9 @@ The design buys its properties with real costs. The honest list:
 | Package | What it is |
 |---|---|
 | [`@webmusic/kernel`](https://github.com/koperative-lab/WebMusic) | The zero-domain contracts every package shares. |
-| `@webmusic/ui` | Optional domain-neutral presenters used by Audio Web Components and the meter renderer. |
+| `@webmusic/ui` | Optional domain-neutral presenters used by Audio Components and the meter renderer. |
 | [`@webmusic/score`](https://github.com/koperative-lab/WebMusic) | Symbolic music: MIDI / MusicXML / MXL / ABC scores. |
 | `@webmusic/audio` | This package. |
 | [`@webmusic/bridge`](https://github.com/koperative-lab/WebMusic) | Score ↔ audio: synchronized playback, score→clip rendering, transcription assembly. |
 
-MIT.
+Apache-2.0

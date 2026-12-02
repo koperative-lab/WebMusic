@@ -6,7 +6,7 @@
 // The stateful and visual layers live in the companion subpaths:
 //   @webmusic/audio/play/headless   — runtime objects (players, mixer, recorder,
 //                               engines, effect factories)
-//   @webmusic/audio/play/element    — styled Web Components
+//   @webmusic/audio/play/element    — styled Components
 // ============================================================================
 
 // ---- WAV (pure-JS, the testable byte-level core) ----
@@ -40,11 +40,19 @@ export type {Effect, EffectNodes} from '../core/effect';
 // ---- Headless component configuration/result contracts (type-only) ----
 // Runtime constructors and factories remain exclusive to `/headless`.
 export type {
+  AudioPlayerOptions,
+  AudioPlayerEvents,
+  AudioPlayerSourceDetail,
+  AudioPlayerTransport,
+} from '../headless/audio-player';
+export type {
   AudioClipPlayerOptions,
   AudioScratchSession,
   AudioClipPlayerEvents,
   PlayerTimeUpdate,
   PlayerEngineKind,
+  PlaybackTimingCapabilities,
+  PlaybackSchedulingMode,
   PlayerLike,
 } from '../headless/player';
 export type {
@@ -99,3 +107,6 @@ export {
 
 // ---- Pure transport helpers (shared with custom UIs) ----
 export {formatTime, parseLoopAttr} from '../core/format';
+
+export {renderAudioSequence, exportAudioSequenceWav, type AudioSequenceRenderOptions,
+  type AudioSequenceWavOptions, type RenderedAudioSequence} from './render-sequence';

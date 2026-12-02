@@ -21,15 +21,15 @@ export function applyAnalysisTheme(
   root.style.setProperty('box-sizing', 'border-box');
   root.style.setProperty(
     'background',
-    `var(--wm-${purpose}-surface-background, var(--wm-analysis-surface-background, var(--wm-component-background, var(--wm-analysis-background, var(--wm-surface, #fff)))))`,
+    `var(--wm-${purpose}-surface-background, var(--wm-analysis-surface-background, var(--wm-component-background, var(--wm-analysis-background, var(--wm-surface, light-dark(#fff, #111))))))`,
   );
   root.style.setProperty(
     'color',
-    `var(--wm-${purpose}-surface-foreground, var(--wm-analysis-foreground, var(--wm-component-foreground, var(--wm-foreground, #444))))`,
+    `var(--wm-${purpose}-surface-foreground, var(--wm-analysis-foreground, var(--wm-component-foreground, var(--wm-foreground, light-dark(#444, #ccc)))))`,
   );
   root.style.setProperty(
     'border',
-    `var(--wm-${purpose}-surface-border, var(--wm-analysis-surface-border, var(--wm-component-border, var(--wm-analysis-border, 1px solid var(--wm-border, #d8d8d8)))))`,
+    `var(--wm-${purpose}-surface-border, var(--wm-analysis-surface-border, var(--wm-component-border, var(--wm-analysis-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))))`,
   );
   root.style.setProperty(
     'border-radius',

@@ -17,6 +17,8 @@ import {
 export const MIN_NOTE_LENGTH = 1;
 export const MIN_MIDI_PITCH = 0;
 export const MAX_MIDI_PITCH = 127;
+/** The pitches a renderer shows for a score with no notes: the octave from middle C. */
+export const EMPTY_PITCH_RANGE = Object.freeze({min: 60, max: 72});
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export type DataAttribute = [string, unknown];
@@ -38,17 +40,17 @@ export interface RectPosition {
   h: number;
 }
 
-export function setExplicitSize(element: HTMLElement | SVGElement, width: number, height: number, options: {fractionalWidth?: boolean} = {}): void {
+export function setExplicitSize(element: HTMLElement | SVGElement, width: number, height: number, options: {fractionalWidth?: boolean; fractionalHeight?: boolean} = {}): void {
   const roundedWidth = Math.max(1, options.fractionalWidth ? width : Math.ceil(width));
-  const roundedHeight = Math.max(1, Math.ceil(height));
+  const roundedHeight = Math.max(1, options.fractionalHeight ? height : Math.ceil(height));
   element.setAttribute('width', `${roundedWidth}`);
   element.setAttribute('height', `${roundedHeight}`);
   setExplicitStyleSize(element, roundedWidth, roundedHeight, options);
 }
 
-export function setExplicitStyleSize(element: HTMLElement | SVGElement, width: number, height: number, options: {fractionalWidth?: boolean} = {}): void {
+export function setExplicitStyleSize(element: HTMLElement | SVGElement, width: number, height: number, options: {fractionalWidth?: boolean; fractionalHeight?: boolean} = {}): void {
   const roundedWidth = Math.max(1, options.fractionalWidth ? width : Math.ceil(width));
-  const roundedHeight = Math.max(1, Math.ceil(height));
+  const roundedHeight = Math.max(1, options.fractionalHeight ? height : Math.ceil(height));
   element.style.setProperty('width', `${roundedWidth}px`, 'important');
   element.style.setProperty('height', `${roundedHeight}px`, 'important');
   element.style.setProperty('max-width', 'none', 'important');
@@ -58,6 +60,39 @@ export function setExplicitStyleSize(element: HTMLElement | SVGElement, width: n
   element.style.setProperty('flex', '0 0 auto');
 }
 
+/** Marks a renderer scroll container whose scrollbar the scoped rule hides. */
+export const HIDDEN_SCROLLBAR_ATTRIBUTE = 'data-webscore-scrollbar';
+const HIDDEN_SCROLLBAR_RULE_ATTRIBUTE = 'data-webscore-scrollbar-rule';
+/**
+ * Visual design → Scrolling surfaces: a renderer's scroll container stays
+ * operable by wheel, trackpad, keyboard and gestures without a visible
+ * scrollbar. Zero specificity, so application CSS can bring the bar back.
+ */
+export const HIDDEN_SCROLLBAR_CSS = `:where([${HIDDEN_SCROLLBAR_ATTRIBUTE}="hidden"]) { scrollbar-width: none; }
+:where([${HIDDEN_SCROLLBAR_ATTRIBUTE}="hidden"])::-webkit-scrollbar { display: none; }`;
+
+/**
+ * Hide a scroll container's scrollbar through one scoped stylesheet per
+ * document or shadow root. The WebKit pseudo-element cannot be written inline,
+ * and an inline `scrollbar-width` would out-rank application CSS.
+ */
+export function hideScrollbar(element: HTMLElement): void {
+  if (typeof element.setAttribute !== 'function') return;
+  element.setAttribute(HIDDEN_SCROLLBAR_ATTRIBUTE, 'hidden');
+  const owner = element.ownerDocument;
+  if (!owner || typeof owner.createElement !== 'function') return;
+  const root = typeof element.getRootNode === 'function' ? element.getRootNode() : undefined;
+  const scope: ParentNode | null | undefined = typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot
+    ? root
+    : owner.head ?? owner.documentElement;
+  if (!scope || typeof scope.querySelector !== 'function') return;
+  if (scope.querySelector(`style[${HIDDEN_SCROLLBAR_RULE_ATTRIBUTE}]`)) return;
+  const style = owner.createElement('style');
+  style.setAttribute(HIDDEN_SCROLLBAR_RULE_ATTRIBUTE, '');
+  style.textContent = HIDDEN_SCROLLBAR_CSS;
+  scope.append(style);
+}
+
 export function makeScrollable(element: HTMLElement, axis: 'x' | 'y' | 'both' = 'both'): void {
   if (axis === 'x' || axis === 'both') {
     element.style.setProperty('overflow-x', 'auto', 'important');
@@ -65,6 +100,7 @@ export function makeScrollable(element: HTMLElement, axis: 'x' | 'y' | 'both' = 
   if (axis === 'y' || axis === 'both') {
     element.style.setProperty('overflow-y', 'auto', 'important');
   }
+  hideScrollbar(element);
 }
 
 export function makeClipped(element: HTMLElement, axis: 'x' | 'y' | 'both' = 'both'): void {
@@ -118,13 +154,14 @@ export function ensureScrollViewport<T extends HTMLElement | SVGElement>(
   viewport.style.setProperty('margin', '0', 'important');
   viewport.style.setProperty('overflow-x', 'auto', 'important');
   viewport.style.setProperty('overflow-y', 'hidden', 'important');
+  hideScrollbar(viewport);
   return {viewport, created};
 }
 
 export type ResolvedVisualizerConfig = Required<
   Pick<VisualizerRenderOptions, 'noteHeight' | 'noteSpacing' | 'pixelsPerSecond' | 'noteRGB' | 'activeNoteRGB'>
 > &
-  Pick<VisualizerRenderOptions, 'minPitch' | 'maxPitch' | 'noteColor' | 'activeNoteColor'>;
+  Pick<VisualizerRenderOptions, 'minPitch' | 'maxPitch' | 'noteColor' | 'activeNoteColor' | 'direction'>;
 
 export type VisualizerConfig = VisualizerRenderOptions;
 export type INoteSequence = ScoreNoteSequence;
@@ -160,13 +197,14 @@ export abstract class BaseVisualizer {
       noteSpacing: typeof config.noteSpacing === 'number' && Number.isFinite(config.noteSpacing) && config.noteSpacing >= 0 ? config.noteSpacing : 1,
       pixelsPerSecond: config.pixelsPerSecond || 30,
       // Headless renderers use deliberately neutral functional defaults. The
-      // styled Web Component supplies the WebScore palette from /element.
+      // styled Component supplies the WebScore palette from /element.
       noteRGB: config.noteRGB || '96, 96, 96',
       activeNoteRGB: config.activeNoteRGB || '32, 32, 32',
       noteColor: config.noteColor,
       activeNoteColor: config.activeNoteColor,
       minPitch: config.minPitch,
       maxPitch: config.maxPitch,
+      direction: config.direction,
     };
 
     const size = this.getSize();
@@ -207,8 +245,11 @@ export abstract class BaseVisualizer {
 
   protected updateMinMaxPitches(noExtraPadding = false): void {
     if (this.config.minPitch !== undefined && this.config.maxPitch !== undefined) return;
-    if (this.config.minPitch === undefined) this.config.minPitch = MAX_MIDI_PITCH;
-    if (this.config.maxPitch === undefined) this.config.maxPitch = MIN_MIDI_PITCH;
+    // With no notes to measure, an unset end falls back to the octave from
+    // middle C, so an empty score still draws its rows (DEC-082).
+    const empty = this.noteSequence.notes.length === 0;
+    if (this.config.minPitch === undefined) this.config.minPitch = empty ? EMPTY_PITCH_RANGE.min : MAX_MIDI_PITCH;
+    if (this.config.maxPitch === undefined) this.config.maxPitch = empty ? EMPTY_PITCH_RANGE.max : MIN_MIDI_PITCH;
 
     for (const note of this.noteSequence.notes) {
       this.config.minPitch = Math.min(note.pitch, this.config.minPitch);
@@ -268,8 +309,20 @@ export abstract class BaseVisualizer {
     this.pendingScrollTarget = undefined;
     if (target === undefined || !this.parentElement) return;
     const containerWidth = this.parentElement.clientWidth || this.parentElement.getBoundingClientRect().width;
-    if (target > this.parentElement.scrollLeft + containerWidth) this.parentElement.scrollLeft = target - 20;
+    if (target > this.parentElement.scrollLeft + containerWidth) {
+      this.parentElement.scrollLeft = target - 20;
+      // Paint the new window in this frame; waiting for the scroll event's
+      // own frame would show the jump one frame before its content.
+      this.paintScrolledViewport();
+    }
   }
+
+  /**
+   * Repaint whatever depends on the scroll position, synchronously, right
+   * after a follow-scroll wrote `scrollLeft`. Renderers that draw a window of
+   * the timeline override it; the default has nothing to repaint.
+   */
+  protected paintScrolledViewport(): void {}
 
   protected getNoteStartTime(note: ScoreSequenceNote): number {
     return Math.round(note.startTime * 100000000) / 100000000;

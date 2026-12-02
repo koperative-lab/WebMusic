@@ -2,7 +2,6 @@
 // are split by responsibility; existing imports keep the same surface.
 export {
   ScorePlayer,
-  ScorePlayer as Player,
   createScorePlayer,
   createScorePlayerFromUrl,
   playScore,
@@ -20,6 +19,8 @@ export type {
   ReverbOptions,
   ScorePlayerEvents,
   ScorePlayerOptions,
+  ScoreSessionRequests,
+  ScoreSchedulingCapabilities,
   PreloadableHeadlessSynth,
   SoundfontSample,
   SoundfontSynthOptions,

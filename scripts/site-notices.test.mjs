@@ -8,11 +8,11 @@ import {pathToFileURL, fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import test from 'node:test';
 import {attachSiteNotice, createSiteNoticeCollector, readSitePackageNotice, readSiteSupplement, verifySiteNotices} from './site-notices.mjs';
-import {browserSandboxAlias} from '../apps/doc/webmusic/scripts/browser-sandbox.mjs';
-import {Nodebox} from '../apps/doc/webmusic/src/runtime/unsupported-nodebox.mjs';
+import {browserSandboxAlias} from '../doc/scripts/browser-sandbox.mjs';
+import {Nodebox} from '../doc/src/runtime/unsupported-nodebox.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const appRequire = createRequire(path.join(root, 'apps/doc/webmusic/package.json'));
+const appRequire = createRequire(path.join(root, 'doc/package.json'));
 const astroRequire = createRequire(appRequire.resolve('astro'));
 const {build} = await import(pathToFileURL(astroRequire.resolve('vite')).href);
 
@@ -96,14 +96,13 @@ test('actual Vite chunks include CSS ownership, exclude tree-shaken dependencies
   await assert.rejects(collector.write(dist), /license identifier and license text/);
 });
 
-test('real React, Sandpack, Bravura, OSMD and SpessaSynth ship complete site notices', async (t) => {
+test('real React, Sandpack, Bravura and SpessaSynth ship complete site notices', async (t) => {
   const directory = await fixture(t);
   const scoreRequire = createRequire(path.join(root, 'packages/score/package.json'));
   const imports = [
     ['React', appRequire.resolve('react')],
     ['Sandpack', appRequire.resolve('@codesandbox/sandpack-react')],
     ['VexFlow', scoreRequire.resolve('vexflow/bravura').replace('/build/cjs/vexflow-bravura.js', '/build/esm/entry/vexflow-bravura.js')],
-    ['OSMD', appRequire.resolve('opensheetmusicdisplay')],
     ['SpessaSynth', appRequire.resolve('spessasynth_lib')],
   ];
   const source = imports.map(([name, file]) => `import * as ${name} from ${JSON.stringify(file)};`).join('\n')
@@ -112,12 +111,11 @@ test('real React, Sandpack, Bravura, OSMD and SpessaSynth ship complete site not
   const dist = await compile(directory, source, collector, [browserSandboxAlias]);
   await collector.write(dist);
   const text = await readFile(path.join(dist, 'licenses/THIRD_PARTY_NOTICES.txt'), 'utf8');
-  for (const required of ['Meta Platforms, Inc. and affiliates.', 'Apache License', 'CodeSandbox', 'Steinberg Media Technologies', 'SIL OPEN FONT LICENSE', 'Copyright 2019 PhonicScore', 'Stuart Knightley', 'Jean-loup Gailly', 'Basarat Ali Syed', 'Copyright (c) 2023 Arjun Barrett', 'Copyright (C) 2021 Nobuaki Tanaka', 'Emscripten 6.0.6', 'musl C runtime']) {
+  for (const required of ['Meta Platforms, Inc. and affiliates.', 'Apache License', 'CodeSandbox', 'Steinberg Media Technologies', 'SIL OPEN FONT LICENSE', 'Copyright (c) 2023 Arjun Barrett', 'Copyright (C) 2021 Nobuaki Tanaka', 'Emscripten 6.0.6', 'musl C runtime']) {
     assert.ok(text.includes(required), `Missing upstream notice: ${required}`);
   }
   const inventory = JSON.parse(await readFile(path.join(dist, 'licenses/BUNDLED_ASSETS.json'), 'utf8'));
   assert.ok(inventory.modules.some((id) => id.includes('bravura_glyphs.js')));
-  assert.ok(inventory.packages.some(({key}) => key === 'opensheetmusicdisplay@2.1.3 bundled assets'));
   assert.ok(inventory.packages.some(({key}) => key === 'spessasynth_core@4.3.20 bundled assets'));
   assert.ok(inventory.packages.some(({key}) => key === 'stb-vorbis@0.0.6 bundled assets'));
   assert.ok(!inventory.packages.some(({key}) => key.startsWith('@codesandbox/nodebox@')));
@@ -187,9 +185,8 @@ import('lazy-runtime').then(({value}) => { document.body.dataset.lazyRuntime = v
   // Astro intentionally places prerender output within cwd. A child process
   // keeps all of its caches and generated files inside the temporary fixture.
   const script = `import {build} from ${JSON.stringify(pathToFileURL(appRequire.resolve('astro')).href)};
-import expressiveCode from ${JSON.stringify(pathToFileURL(appRequire.resolve('astro-expressive-code')).href)};
 import notices from ${JSON.stringify(new URL('./site-notices.mjs', import.meta.url).href)};
-await build({...${JSON.stringify(config)}, integrations: [expressiveCode(), notices(${JSON.stringify({root: directory, appDirectory: path.join(root, 'apps/doc/webmusic')})})]});`;
+await build({...${JSON.stringify(config)}, integrations: [notices(${JSON.stringify({root: directory, appDirectory: path.join(root, 'doc')})})]});`;
   await writeFile(path.join(directory, 'build.mjs'), script);
   await promisify(execFile)(process.execPath, ['build.mjs'], {cwd: directory});
   const dist = path.join(directory, 'dist');
@@ -198,11 +195,9 @@ await build({...${JSON.stringify(config)}, integrations: [expressiveCode(), noti
   assert.match(notices, /Copyright browser-runtime/);
   assert.match(notices, /Copyright lazy-runtime/);
   assert.match(notices, /Copyright page-styles/);
-  assert.match(notices, /Copyright \(c\) 2023 Tibor Schiemann/);
   assert.doesNotMatch(notices, /server-only@/);
   assert.ok(inventory.artifacts.some((filename) => filename.endsWith('.css')));
   assert.ok(inventory.artifacts.some((filename) => filename.endsWith('.js')));
-  assert.ok(inventory.artifacts.some((filename) => /\/ec\.[^.]+\.js$/.test(filename)));
   assert.ok(inventory.modules.some((id) => id === 'page-styles@1.0.0/style.css'));
   assert.match(await readFile(path.join(dist, 'index.html'), 'utf8'), /browser-runtime/);
   assert.match(await readFile(path.join(dist, 'old/index.html'), 'utf8'), /<link rel="license" href="\.\.\/licenses\/THIRD_PARTY_NOTICES.txt">/);

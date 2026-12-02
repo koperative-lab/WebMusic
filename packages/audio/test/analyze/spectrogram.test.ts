@@ -68,4 +68,18 @@ describe('computeSpectrogram', () => {
     for (const m of spec.magnitudes) total += m;
     expect(total).toBeCloseTo(0, 4);
   });
+  it('bounds the frame count with maxFrames by widening the hop, never narrowing it', () => {
+    const sr = 16000;
+    const channel = silence(10, sr);
+    const unbounded = computeSpectrogram(channel, sr, {fftSize: 512});
+    expect(unbounded.times.length).toBeGreaterThan(1000);
+    for (const maxFrames of [1, 2, 7, 100, 1000]) {
+      const spec = computeSpectrogram(channel, sr, {fftSize: 512, maxFrames});
+      expect(spec.times.length).toBeLessThanOrEqual(maxFrames);
+      expect(spec.times.length).toBeGreaterThanOrEqual(Math.min(maxFrames, Math.floor(maxFrames / 2)));
+    }
+    // A short signal keeps its own hop.
+    const short = computeSpectrogram(silence(0.2, sr), sr, {fftSize: 512, hopSize: 128, maxFrames: 1000});
+    expect(short.times.length).toBe(computeSpectrogram(silence(0.2, sr), sr, {fftSize: 512, hopSize: 128}).times.length);
+  });
 });

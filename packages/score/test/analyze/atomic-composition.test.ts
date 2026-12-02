@@ -7,7 +7,7 @@ import {defineAllViewElements, type PitchViewElement} from '../../src/view/eleme
 defineAllAnalysisElements();
 defineAllViewElements();
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-const panels = ['score-chord-analysis', 'score-live-chord-analysis'];
+const panels = ['score-chord-analysis', 'score-interval-analysis', 'score-scale-analysis', 'score-rhythm-analysis'];
 
 function source() {
   const builder = new ScoreBuilder();
@@ -28,7 +28,7 @@ function source() {
 
 function panel(tag: string, type?: string) {
   const element = document.createElement(tag);
-  element.setAttribute('player', '#performance');
+  element.setAttribute('input', '#performance');
   if (type) element.setAttribute('type', type);
   element.setAttribute('motion', 'stepped');
   document.body.append(element);

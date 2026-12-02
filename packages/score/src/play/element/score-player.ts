@@ -1,4 +1,8 @@
-import {noteMidi, noteOnsetSeconds, type Note, type Score, type ScorePlaybackReadiness, type ScorePlaybackSource} from '../../core';
+import {adoptHostRule, observeElementSource, type ElementSourceResolution} from '@webmusic/kernel/element';
+import {isScoreDocumentSource, ScoreDocumentApplicationError, noteMidi, noteOnsetSeconds,
+  type Note, type Score, type ScoreDocumentSource, type ScoreDocumentRevision,
+  type ScoreDocumentApplicationResult, type ScoreDocumentPlaybackBinding,
+  type ScorePlaybackReadiness, type ScorePlaybackSource, SCORE_PLAYBACK_OWNER} from '../../core';
 import {PlaybackPublisher} from '../headless/playback-source';
 // Type-only: the four-format parser stack (and its XML / zip / MIDI / ABC
 // dependencies) is pulled in on demand from resolveScore(), the way every
@@ -24,6 +28,18 @@ import type {Rack} from '../headless/rack';
 import type {Effect} from '../headless/effects';
 import {boolAttr, numAttr, WebMusicElement, upgradeProperties} from './internal/base';
 import {RACK_DESK_TAG, RACK_SHARE_EVENT} from './internal/rack-part';
+import {observeModuleContext, provideModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
+import {ModuleAudioEnvironment, ModuleContext, moduleScopeChange, type ModuleHandle} from '@webmusic/kernel/module';
+import {SessionTransport, type ModuleSession} from '@webmusic/kernel/session';
+import {audioAvailable, keepSessionPreloaded, preloadEnabled} from './internal/session-preload';
+import {ScorePlayerModule} from '../headless/score-module';
+import {ScorePlayer} from '../headless/score-player';
+import {mountModuleTransport, setModuleTransportVisibility} from './internal/module-transport';
+import {createModuleSoundfont} from './internal/lazy-module-soundfont';
+
+let nextElementModuleId = 0;
+import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
+import {mountTransport} from '@webmusic/ui/transport';
 
 /**
  * Detail payload for the DOM events a `<score-player>` dispatches. View
@@ -67,6 +83,8 @@ export interface ScorePlayerTimeUpdateEventDetail {
   duration: number;
 }
 
+const EMPTY_DOCUMENT_BINDING: ScoreDocumentPlaybackBinding = Object.freeze({status: 'empty', attempt: 0, documentCoordinates: false});
+
 /** Snapshot of the native single-score engine; borrowed Rack/controller modes omit it. */
 export interface ScorePlayerPlaybackSnapshot extends ScorePlayerTimeUpdateEventDetail {
   rate: number;
@@ -109,6 +127,7 @@ export class ScorePlayerElement extends WebMusicElement {
     return [
       'src',
       'format',
+      'loading',
       'sound-font',
       'volume',
       'rate',
@@ -116,11 +135,27 @@ export class ScorePlayerElement extends WebMusicElement {
       'loop',
       'time-control',
       'volume-control',
+      'session',
+      'preload',
+      'controls',
     ];
   }
 
   private handle?: PresetPlayerHandle;
+  private status?: StatusHandle;
+  private preparationStatus?: StatusHandle;
   private explicitScore?: Score;
+  private explicitEditor?: ScoreDocumentSource;
+  private selectedEditor?: ScoreDocumentSource;
+  private editorResolution?: ElementSourceResolution<ScoreDocumentSource>;
+  private stopEditorDiscovery?: () => void;
+  private editorGeneration = 0;
+  private mountedDocument = false;
+  private documentBlocked?: Error;
+  /** A blocked declaration is an error (conflict, invalid, ambiguous) rather than a pending editor. */
+  private documentFault = false;
+  private documentStateKey = '';
+  private renderPending: Promise<void> = Promise.resolve();
   private mountedScore?: Score;
   private readonly activeNotes = new Map<Note, ScorePlayerNoteEventDetail>();
   private explicitRack?: Rack;
@@ -152,18 +187,52 @@ export class ScorePlayerElement extends WebMusicElement {
   // Sound-font synth cache: one AudioContext per element, reused across renders
   // instead of leaking a fresh context every attribute change.
   private ownedContext?: AudioContext;
+  private ownedScope?: ModuleAudioEnvironment;
+  /** The Session transport of a source-free aggregate root, when that is what is mounted. */
+  private aggregateHandle?: PresetPlayerHandle;
   private ownedSynth?: HeadlessSynth;
   private ownedSynthContext?: AudioContext;
   private ownedTemplate?: string;
   private playbackReadiness: ScorePlaybackReadiness = 'empty';
   private sourceRevision = 0;
   private playbackError?: unknown;
+  private readonly moduleId = `score-player-module-${++nextElementModuleId}`;
+  private moduleContext?: ModuleContext;
+  private moduleUpstream?: ModuleContext;
+  private moduleSource?: ScorePlayerModule;
+  private moduleAudio?: ModuleAudioEnvironment;
+  private ownedSession?: SessionTransport;
+  private sessionPreloadRelease?: () => void;
+  private moduleUnsubscribe?: () => void;
+  private moduleSessionUnsubscribe?: () => void;
+  private modulePendingSource?: ReturnType<SessionTransport['holdPendingSource']>;
+  private readonly moduleListeners = new Set<() => void>();
+  private readonly moduleFacade: ModuleHandle = (() => {
+    const source = () => this.moduleSource;
+    // The module ID is the DOM id when present (DEC-068), fixed per engine.
+    const id = () => this.moduleSource?.id ?? (this.id || this.moduleId);
+    return {
+    get id() { return id(); },
+    get params() { return source()?.params; },
+    get inserts() { return source()?.inserts; },
+    get capabilities() { return source()?.capabilities; },
+    getPort: (name) => this.moduleSource?.getPort(name),
+    ports: () => this.moduleSource?.ports() ?? [],
+    prepare: () => this.moduleSource?.prepare(),
+    subscribe: (listener) => {
+      this.moduleListeners.add(listener);
+      return () => this.moduleListeners.delete(listener);
+    },
+    };
+  })();
   private unbindPlayback?: () => void;
   private readonly playbackPublisher = new PlaybackPublisher(() => {
     const native = this.handle?.player?.playback?.snapshot();
     return {
       sourceRevision: this.sourceRevision,
-      readiness: this.playbackReadiness,
+      readiness: this.documentBlocked ? (this.documentFault ? 'error' : 'unavailable')
+        : this.isConnected && boolAttr(this, 'loading', false) ? 'loading'
+          : this.mountedDocument ? native?.readiness ?? this.playbackReadiness : this.playbackReadiness,
       state: native?.state ?? 'stopped',
       score: native?.score,
       nominalSeconds: native?.nominalSeconds ?? null,
@@ -171,12 +240,19 @@ export class ScorePlayerElement extends WebMusicElement {
       transportSeconds: native?.transportSeconds ?? null,
       transportDurationSeconds: native?.transportDurationSeconds ?? null,
       rate: native?.rate ?? null,
-      activeNotes: native?.activeNotes ?? Object.freeze([]),
-      error: this.playbackError,
+      activeNotes: this.documentBlocked ? Object.freeze([]) : native?.activeNotes ?? Object.freeze([]),
+      error: this.documentBlocked ? this.documentError : native?.error ?? this.playbackError,
+      documentId: native?.documentId,
+      documentRevision: native?.documentRevision,
+      documentBinding: this.documentBinding,
     };
   }, (seconds) => {
+    if (this.documentBlocked) return Promise.reject(this.documentBlocked);
+    // A companion's seek goes straight to the Session on the nominal axis.
+    if (this.moduleSource && this.moduleContext?.session) return this.sessionSeekNominal(seconds);
     const source = this.handle?.player?.playback;
-    if (!source?.seekNominal) return Promise.reject(new Error('Native score playback is unavailable.'));
+    // A custom mount without a native source still takes nominal seeks.
+    if (!source?.seekNominal) return this.seekNominal(seconds);
     return source.seekNominal(seconds);
   });
 
@@ -185,9 +261,25 @@ export class ScorePlayerElement extends WebMusicElement {
     return this.playbackPublisher;
   }
 
+  get module(): ModuleHandle | undefined {
+    return this.moduleContext ? this.moduleFacade : undefined;
+  }
+
+  /** Borrow the current command authority without preparing audio. */
+  get sessionTransport(): ModuleSession | undefined {
+    return this.moduleContext?.session;
+  }
+
+  override disconnectedCallback(): void {
+    // A synchronous layout move keeps the engine and Session registration.
+    queueMicrotask(() => { if (!this.isConnected) super.disconnectedCallback(); });
+  }
+
   protected override onMount(): void {
+    blockDisplay(this);
     // Register lifetime teardown before property upgrades or mounts: an
     // inherited setter/hook may fail, but a partial player/load must not leak.
+    this.own(() => this.releaseModularComposition());
     this.own(() => this.teardown());
     // A `<score-rack-control>` written inside this element announces its rack upward;
     // this is also PULLED below, because whichever of the two upgraded first
@@ -203,10 +295,9 @@ export class ScorePlayerElement extends WebMusicElement {
       this.rackObserver.observe(this, {childList: true, subtree: true});
       this.own(() => { this.rackObserver?.disconnect(); this.rackObserver = undefined; });
     }
+    this.upgradeSourceProperties();
     upgradeProperties(this, [
-      'score',
-      'rack',
-      'controller',
+      'loading',
       'sound',
       'effect',
       'audioContext',
@@ -219,11 +310,43 @@ export class ScorePlayerElement extends WebMusicElement {
     // After the upgrade, so a property assigned before this element upgraded
     // still wins over the markup.
     this.syncKnobAttributes();
-    this.requestRender();
+    // Bind the editor first so the render the scope binding requests sees it.
+    this.bindEditorSource(false);
+    // Every player is a module provider (DEC-068): the outermost one owns the
+    // Session, nested ones borrow it. Binding the scope requests the render.
+    this.own(provideModuleContext(this, () => this.moduleContext));
+    this.own(observeModuleContext(this, (upstream, state) => {
+      const change = moduleScopeChange(this.moduleUpstream, upstream);
+      if (change === 'none') { this.moduleUpstream = upstream; return; }
+      if (!upstream && state === 'missing' && this.moduleAudio && this.moduleContext) return;
+      // A new default destination re-routes in place (DEC-065): the engine,
+      // its Session membership and nested members keep sounding.
+      if (change === 'destination' && upstream && this.moduleContext && this.followDestination(upstream)) return;
+      this.bindModularContext(upstream, state);
+    }));
   }
 
   attributeChangedCallback(name?: string): void {
     if (!this.isConnected) return;
+    if (name && !ScorePlayerElement.observedAttributes.includes(name)) return;
+    if (name === 'session') {
+      super.disconnectedCallback();
+      super.connectedCallback();
+      return;
+    }
+    if (name === 'controls') {
+      if (this.handle?.element) setModuleTransportVisibility(this.handle.element, this.moduleControlsVisible);
+      return;
+    }
+    if (name === 'preload') {
+      this.syncSessionPreload();
+      return;
+    }
+    if (name === 'loading') {
+      this.syncPreparationStatus();
+      this.playbackPublisher.notify();
+      return;
+    }
     // The live knobs apply in place. Re-rendering for them would tear the
     // player down and restart the piece just to change a volume.
     if (name === 'rate' || name === 'volume' || name === 'pan' || name === 'loop') {
@@ -240,17 +363,112 @@ export class ScorePlayerElement extends WebMusicElement {
       this.handle?.setChrome({volume: this.volumeControl});
       return;
     }
-    this.requestRender();
+    this.requestRender(name === 'src' || name === 'format');
   }
 
   /** Assign a pre-loaded score programmatically (overrides `src`). */
   set score(score: Score | undefined) {
+    if (score !== undefined && this.hasEditorSource()) throw this.sourceConflict();
     this.explicitScore = score;
-    if (this.isConnected) this.requestRender();
+    if (!this.isConnected) return;
+    // A mounted engine plays the new score in place (DEC-068): its route,
+    // Session membership, synth and inserts stay.
+    if (score && this.replaceScoreInPlace(score)) return;
+    this.requestRender();
+  }
+
+  private scoreReplacement = 0;
+
+  /** The native engine this element mounted, while nothing else owns its source. */
+  private get replaceableEngine(): ScorePlayerModule | undefined {
+    const module = this.moduleSource;
+    if (!module || this.handle?.player !== module.player || this.loadController || this.mountedDocument
+      || this.hasEditorSource() || this.externalController || this.explicitRack || this.composedRack) return undefined;
+    return module;
+  }
+
+  private replaceScoreInPlace(score: Score): boolean {
+    const module = this.replaceableEngine;
+    if (!module) return false;
+    const serial = ++this.scoreReplacement;
+    const token = this.loadToken;
+    const current = () => serial === this.scoreReplacement && token === this.loadToken && this.moduleSource === module && this.isConnected;
+    this.activeNotes.clear();
+    void module.replaceScore(score).then(() => {
+      if (!current()) return;
+      this.setResolvedScore(score);
+      if (!current()) return;
+      this.sourceRevision += 1;
+      this.playbackPublisher.notify();
+      this.applyLoop();
+      this.publishModuleChange();
+      if (current()) this.emitState();
+    }, (error) => { if (current()) this.reportPlaybackError(error); });
+    return true;
   }
 
   get score(): Score | undefined {
     return this.explicitScore;
+  }
+
+  /** Current preparation; writes declare caller-owned work without canceling native loading. */
+  get loading(): boolean {
+    return boolAttr(this, 'loading', false) || this.playbackReadiness === 'loading';
+  }
+
+  set loading(value: boolean) {
+    this.setAttribute('loading', value ? 'true' : 'false');
+  }
+
+  /** Borrow an editor's read-only document port; the caller keeps it. Undefined detaches it. */
+  set editor(source: ScoreDocumentSource | undefined) {
+    if (source !== undefined) {
+      if (!isScoreDocumentSource(source)) throw new ScoreDocumentApplicationError('invalid-source', 'Expected a Score document source.');
+      if (this.hasIndependentSource()) throw this.sourceConflict();
+    }
+    if (source === this.explicitEditor) return;
+    this.explicitEditor = source;
+    if (this.isConnected) this.bindEditorSource();
+  }
+  get editor(): ScoreDocumentSource | undefined { return this.explicitEditor ?? this.selectedEditor; }
+
+  /**
+   * Requested and applied revisions; independent sources omit this state. In
+   * editor mode it is `empty` until a native player mounts, and `error` for a
+   * conflicting/invalid/ambiguous declaration or a failed mount.
+   */
+  get documentBinding(): ScoreDocumentPlaybackBinding | undefined {
+    if (!this.hasEditorSource() && !this.mountedDocument) return undefined;
+    const binding = this.handle?.player?.documentBinding;
+    const error = this.documentBlocked ? this.documentError : !binding && this.playbackReadiness === 'error' ? this.playbackError : undefined;
+    if (error !== undefined) return Object.freeze({...binding, status: 'error', attempt: binding?.attempt ?? 0, documentCoordinates: false, error});
+    return binding ?? EMPTY_DOCUMENT_BINDING;
+  }
+
+  async waitForDocumentRevision(target: ScoreDocumentRevision): Promise<ScoreDocumentApplicationResult> {
+    const generation = this.editorGeneration;
+    await this.renderPending;
+    if (generation !== this.editorGeneration || !this.isConnected) {
+      return Object.freeze({status: 'superseded', target, attempt: this.documentBinding?.attempt ?? 0});
+    }
+    if (!this.isConnected || this.documentBlocked || !this.handle?.player || !this.mountedDocument) {
+      return Object.freeze({status: 'failed', target, attempt: this.documentBinding?.attempt ?? 0,
+        error: this.documentBlocked ?? new ScoreDocumentApplicationError('not-ready', 'No ready native document player is attached.')});
+    }
+    return this.handle.player.waitForDocumentRevision(target);
+  }
+
+  async retryDocumentApplication(): Promise<ScoreDocumentApplicationResult> {
+    const generation = this.editorGeneration;
+    await this.renderPending;
+    if (generation !== this.editorGeneration || !this.isConnected) {
+      return Object.freeze({status: 'superseded', attempt: this.documentBinding?.attempt ?? 0});
+    }
+    if (!this.isConnected || this.documentBlocked || !this.handle?.player || !this.mountedDocument) {
+      return Object.freeze({status: 'failed', attempt: this.documentBinding?.attempt ?? 0,
+        error: this.documentBlocked ?? new ScoreDocumentApplicationError('not-ready', 'No native document player is attached.')});
+    }
+    return this.handle.player.retryDocumentApplication();
   }
 
   /** The resolved score currently mounted for playback, including a loaded `src`. */
@@ -284,6 +502,7 @@ export class ScorePlayerElement extends WebMusicElement {
    * elements stay in sync through the shared rack. Overrides `score` / `src`.
    */
   set rack(rack: Rack | undefined) {
+    if (rack !== undefined && this.hasEditorSource()) throw this.sourceConflict();
     this.explicitRack = rack;
     if (this.isConnected) this.requestRender();
   }
@@ -303,6 +522,7 @@ export class ScorePlayerElement extends WebMusicElement {
    * `controller.setRate()`, the others are inert in this mode).
    */
   set controller(controller: PlayerController | undefined) {
+    if (controller !== undefined && this.hasEditorSource()) throw this.sourceConflict();
     this.externalController = controller;
     if (this.isConnected) this.requestRender();
   }
@@ -313,8 +533,14 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /** Assign a timbre (Sound / HeadlessSynth) — overrides the `sound-font` attribute. */
   set sound(sound: HeadlessSynth | undefined) {
+    if (sound === this.explicitSound) return;
     this.explicitSound = sound;
-    if (this.isConnected) this.requestRender();
+    if (!this.isConnected) return;
+    // Swap the instrument of a mounted engine in place when its Session
+    // timing class stays the same; otherwise rebuild.
+    const module = sound ? this.replaceableEngine : undefined;
+    if (module && module.replaceSynth(sound)) return;
+    this.requestRender();
   }
 
   get sound(): HeadlessSynth | undefined {
@@ -323,8 +549,8 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /** Assign a post-processing effect chain. */
   set effect(effect: Effect | undefined) {
+    (this.moduleSource?.player ?? this.handle?.player)?.setEffect(effect);
     this.explicitEffect = effect;
-    if (this.isConnected) this.requestRender();
   }
 
   get effect(): Effect | undefined {
@@ -333,8 +559,7 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /** Share an existing AudioContext (e.g. so the player and an analyser agree on one). */
   set audioContext(context: AudioContext | undefined) {
-    this.explicitContext = context;
-    if (this.isConnected) this.requestRender();
+    this.setAudioConfiguration(context, this.explicitDestination);
   }
 
   get audioContext(): AudioContext | undefined {
@@ -343,12 +568,50 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /** Route the player's output into this node (e.g. an analyser or effect input). */
   set destination(node: AudioNode | undefined) {
-    this.explicitDestination = node;
-    if (this.isConnected) this.requestRender();
+    this.setAudioConfiguration(this.explicitContext, node);
   }
 
   get destination(): AudioNode | undefined {
     return this.explicitDestination;
+  }
+
+  private setAudioConfiguration(context: AudioContext | undefined, destination: AudioNode | undefined): void {
+    const modular = true;
+    const selected = context ?? destination?.context;
+    if (modular) {
+      if (context && destination && destination.context !== context) throw new Error('Destination must use the same AudioContext.');
+      if (selected?.state === 'closed') throw new Error('Module audio context is closed.');
+      const borrowed = !this.moduleAudio ? this.moduleContext?.audio.peek() : undefined;
+      if (selected && borrowed && selected !== borrowed) throw new Error('A module must use its provider AudioContext.');
+    }
+    const previous = this.explicitContext ?? this.explicitDestination?.context;
+    const routeChanged = destination !== this.explicitDestination;
+    this.explicitContext = context;
+    this.explicitDestination = destination;
+    if (!this.isConnected) return;
+    if (this.moduleAudio && this.moduleContext) {
+      if (selected !== this.moduleAudio.peek() && (selected || previous)) {
+        // A new reference clock requires a fresh, paused Session and scope.
+        // Validation above happens before releasing the working owner.
+        this.bindModularContext(undefined, 'missing');
+        return;
+      }
+      if (routeChanged) {
+        // A new resolver identity re-routes this player and its descendants in
+        // place (DEC-065); the engine and Session membership stay.
+        const next = new ModuleContext({
+          id: `${this.moduleId}:context`, audio: this.moduleAudio,
+          registry: this.moduleContext.registry, session: this.moduleContext.session,
+          destination: () => this.explicitDestination, target: this.moduleFacade,
+          capabilities: this.moduleContext.capabilities,
+        });
+        const kept = this.moduleSource ? this.moduleSource.retarget(next) : false;
+        this.moduleContext = next;
+        notifyModuleContext(this);
+        if (kept) { this.publishModuleChange(); return; }
+      }
+    }
+    this.requestRender();
   }
 
   /** Playback rate (1 = normal). Applies live. */
@@ -357,7 +620,10 @@ export class ScorePlayerElement extends WebMusicElement {
     this.setRateValue(rate, true);
   }
   get rate(): number {
-    return this.externalController?.rate ?? this.handle?.player?.rate ?? this.rateValue;
+    if (this.externalController) return this.externalController.rate;
+    if (this.explicitRack || this.composedRack) return this.rateValue;
+    if (!this.moduleSource && this.handle?.player) return this.handle.player.rate;
+    return this.moduleContext?.session?.snapshot.rate ?? this.rateValue;
   }
 
   /** Master volume (linear, 1 = unchanged). Applies live. */
@@ -425,12 +691,12 @@ export class ScorePlayerElement extends WebMusicElement {
 
   private setVolumeValue(volume: number): void {
     this.volumeValue = Math.max(0, volume);
-    this.handle?.player?.setVolume(this.volumeValue);
+    (this.moduleSource?.player ?? this.handle?.player)?.setVolume(this.volumeValue);
   }
 
   private setPanValue(pan: number): void {
     this.panValue = Math.max(-1, Math.min(1, pan));
-    this.handle?.player?.setPan(this.panValue);
+    (this.moduleSource?.player ?? this.handle?.player)?.setPan(this.panValue);
   }
 
   private setLoopValue(on: boolean): void {
@@ -445,25 +711,59 @@ export class ScorePlayerElement extends WebMusicElement {
       if (explicit) this.externalController.setRate(this.rateValue);
       return;
     }
-    this.handle?.player?.setRate(this.rateValue);
+    // A Rack keeps its own member clocks; it has no single player rate.
+    if (this.explicitRack || this.composedRack) { this.emitState(); return; }
+    // A custom mount's engine is outside the Session and takes its own rate.
+    if (!this.moduleSource && this.handle?.player) {
+      this.handle.player.setRate(this.rateValue);
+      this.emitState();
+      return;
+    }
+    // Only the Session owner maps its declarative rate; an inherited leaf never
+    // rewrites its provider's transport unless the rate is set explicitly.
+    const session = this.moduleContext?.session;
+    if (session && (explicit || this.ownedSession)) {
+      const player = this.moduleSource?.player;
+      // Before the engine joins Session scheduling it reports its own rate.
+      if (player && !player.followsSession) player.setRate(this.rateValue);
+      void session.setRate(this.rateValue).catch((error) => this.reportPlaybackError(error));
+    }
     this.emitState();
   }
 
   private applyLoop(): void {
-    const player = this.handle?.player;
-    if (!player) return;
-    if (this.loopOn) player.setLoop(0, player.durationSeconds);
-    else player.clearLoop();
+    if (this.explicitRack || this.composedRack || this.externalController) return;
+    const custom = !this.moduleSource ? this.handle?.player : undefined;
+    if (custom) {
+      if (this.loopOn) custom.setLoop(0, custom.durationSeconds);
+      else custom.clearLoop();
+      return;
+    }
+    {
+      if (!this.isConnected) return;
+      const session = this.moduleContext?.session;
+      if (!session || (!this.ownedSession && !this.pinnedLoop)) return;
+      const duration = session.snapshot.durationSeconds;
+      const loop = this.loopOn && duration !== null && Number.isFinite(duration) && duration > 0
+        ? {startSeconds: 0, endSeconds: duration} : null;
+      const current = session.snapshot.loop;
+      if (current?.startSeconds === loop?.startSeconds && current?.endSeconds === loop?.endSeconds) return;
+      void session.setLoop(loop).catch((error) => this.reportPlaybackError(error));
+    }
   }
 
   play(): Promise<void> {
+    if (this.documentBlocked) return Promise.reject(this.documentBlocked);
+    if (this.hasEditorSource() && !this.handle?.player) {
+      return Promise.reject(new ScoreDocumentApplicationError('not-ready', 'Document playback is not ready.'));
+    }
     // A borrowed controller reports play() failures via its own 'error'
     // channel, so this resolves like any controller-initiated play.
     if (this.externalController) {
       this.externalController.play();
       return Promise.resolve();
     }
-    return this.handle?.play() ?? Promise.resolve();
+    return this.handle?.play() ?? this.moduleContext?.session?.play().then(() => undefined) ?? Promise.resolve();
   }
 
   pause(): void {
@@ -471,7 +771,8 @@ export class ScorePlayerElement extends WebMusicElement {
       this.externalController.pause();
       return;
     }
-    this.handle?.pause();
+    if (this.handle) this.handle.pause();
+    else void this.moduleContext?.session?.pause().catch((error) => this.reportPlaybackError(error));
     this.emitState();
   }
 
@@ -481,7 +782,8 @@ export class ScorePlayerElement extends WebMusicElement {
       this.externalController.stop();
       return;
     }
-    this.handle?.stop();
+    if (this.handle) this.handle.stop();
+    else void this.moduleContext?.session?.stop().catch((error) => this.reportPlaybackError(error));
     this.activeNotes.clear();
     this.dispatchEvent(new CustomEvent('webscore:stop', {bubbles: true}));
     this.emitState();
@@ -489,14 +791,13 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /** Jump to a position in seconds (clamped to `[0, duration]`). */
   seek(seconds: number): void {
+    if (this.documentBlocked) { this.reportPlaybackError(this.documentBlocked, 'seek'); return; }
     if (this.externalController) {
       this.externalController.seek(seconds);
       return;
     }
     const handle = this.handle;
-    const player = handle?.player;
-    if (player) this.reportSeekFailure(player.seek(seconds), handle);
-    else if (handle?.seek) this.reportSeekFailure(handle.seek(seconds), handle);
+    if (handle?.seek) this.reportSeekFailure(handle.seek(seconds), handle);
     else if (handle?.seekFraction) {
       this.reportSeekFailure(handle.seekFraction(this.duration > 0 ? seconds / this.duration : 0), handle);
     }
@@ -507,6 +808,7 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /** Seek in nominal score seconds; delegates to the existing transport. */
   seekNominal(seconds: number): Promise<void> {
+    if (this.documentBlocked) return Promise.reject(this.documentBlocked);
     if (this.externalController) {
       this.externalController.seek(seconds / this.externalController.rate);
       return Promise.resolve();
@@ -515,8 +817,11 @@ export class ScorePlayerElement extends WebMusicElement {
       return Promise.reject(new Error('Rack has no single nominal score axis; use seek() or seekFraction().'));
     }
     const handle = this.handle;
-    const pending = handle?.player ? handle.player.seekNominal(seconds)
-      : Promise.resolve(handle?.seek?.(seconds / this.rateValue));
+    if (handle && handle === this.aggregateHandle) return Promise.reject(new Error('This aggregate Session has no nominal score axis.'));
+    const session = this.moduleContext?.session;
+    const pending = this.moduleSource && session ? this.sessionSeekNominal(seconds)
+      : handle?.player ? handle.player.seekNominal(seconds)
+        : Promise.resolve(handle?.seek?.(seconds / this.rateValue));
     if (handle !== this.handle || !this.isConnected) return pending;
     this.dispatchEvent(new CustomEvent('webscore:seek', {bubbles: true}));
     if (handle === this.handle && this.isConnected) this.emitState();
@@ -525,14 +830,15 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /** Jump to a fraction of the piece (`0` = start, `1` = end). */
   seekFraction(fraction: number): void {
+    if (this.documentBlocked) { this.reportPlaybackError(this.documentBlocked, 'seek'); return; }
     if (this.externalController) {
       this.externalController.seekFraction(fraction);
       return;
     }
+    // The native source seeks through seek() so one public call emits one event.
+    if (this.moduleSource) { this.seek(Math.max(0, Math.min(1, fraction)) * this.duration); return; }
     const handle = this.handle;
-    const player = handle?.player;
-    if (player) this.reportSeekFailure(player.seekFraction(fraction), handle);
-    else this.reportSeekFailure(handle?.seekFraction?.(fraction), handle);
+    this.reportSeekFailure(handle?.seekFraction?.(fraction), handle);
     if (handle !== this.handle || !this.isConnected) return;
     this.dispatchEvent(new CustomEvent('webscore:seek', {bubbles: true}));
     if (handle === this.handle && this.isConnected) this.emitState();
@@ -569,24 +875,126 @@ export class ScorePlayerElement extends WebMusicElement {
    * Rack mount throw into a rejected promise, so every caller must pass through
    * this helper rather than fire-and-forget {@link render} directly.
    */
-  private requestRender(): void {
+  private requestRender(reuseDocument = false): void {
     const request = ++this.renderRequest;
-    void this.render().catch((error: unknown) => {
+    const pending = this.render(reuseDocument).catch((error: unknown) => {
       if (request !== this.renderRequest || !this.isConnected) return;
       this.rollbackFailedRender(error);
     });
+    if (request === this.renderRequest) this.renderPending = pending;
+  }
+
+  private get documentError(): Error | undefined {
+    return this.documentFault ? this.documentBlocked : undefined;
+  }
+
+  /**
+   * Re-run pre-upgrade source writes. A write that conflicts with markup can no
+   * longer be rejected atomically, so it keeps its value and exposes the same
+   * observable conflict as a conflicting attribute instead of aborting the mount.
+   */
+  private upgradeSourceProperties(): void {
+    const own = this as unknown as Record<string, unknown>;
+    for (const property of ['score', 'editor', 'rack', 'controller'] as const) {
+      if (!Object.prototype.hasOwnProperty.call(this, property)) continue;
+      const value = own[property];
+      delete own[property];
+      try { own[property] = value; } catch (error) {
+        if (!(error instanceof ScoreDocumentApplicationError) || error.code !== 'source-conflict') throw error;
+        if (property === 'score') this.explicitScore = value as Score;
+        else if (property === 'editor') this.explicitEditor = value as ScoreDocumentSource;
+        else if (property === 'rack') this.explicitRack = value as Rack;
+        else this.externalController = value as PlayerController;
+      }
+    }
+  }
+
+  private hasEditorSource(): boolean {
+    return this.explicitEditor !== undefined;
+  }
+
+  private hasIndependentSource(): boolean {
+    return this.explicitScore !== undefined || this.getAttribute('src') !== null ||
+      this.explicitRack !== undefined || this.externalController !== undefined || this.composedRack !== undefined;
+  }
+
+  private sourceConflict(): ScoreDocumentApplicationError {
+    return new ScoreDocumentApplicationError('source-conflict', 'An editor cannot be combined with score, src, Rack or controller sources.');
+  }
+
+  /** `render: false` resumes discovery after a failed mount without retrying the current resolution. */
+  private bindEditorSource(render = true): void {
+    const generation = ++this.editorGeneration;
+    this.stopEditorDiscovery?.();
+    this.stopEditorDiscovery = undefined;
+    this.selectedEditor = undefined;
+    this.editorResolution = undefined;
+    if (!this.isConnected) return;
+    if (!this.hasEditorSource()) {
+      this.documentStateKey = '';
+      this.removeAttribute('data-editor-state');
+      if (render) this.requestRender();
+      return;
+    }
+    let initial = !render;
+    // Editors are assigned through `.editor` only; there is no selector attribute.
+    const cleanup = observeElementSource(this, {source: this.explicitEditor,
+      property: 'editor', accepts: isScoreDocumentSource}, (resolution) => {
+      if (generation !== this.editorGeneration || !this.isConnected) return;
+      this.editorResolution = resolution;
+      this.selectedEditor = resolution.source;
+      if (!initial) this.requestRender(true);
+    });
+    initial = false;
+    if (generation === this.editorGeneration && this.isConnected) this.stopEditorDiscovery = cleanup;
+    else cleanup();
+  }
+
+  /**
+   * Disable playback for the current declaration. A `fault` (conflict, invalid
+   * or ambiguous selection) is an error; otherwise the editor is pending and
+   * joins when it becomes ready, without an error report.
+   */
+  private blockDocument(error: Error, state: string, fault: boolean): void {
+    const request = this.renderRequest;
+    const handle = this.handle;
+    const current = () => request === this.renderRequest && handle === this.handle && this.isConnected;
+    if (!handle) this.cancelLoad();
+    this.documentBlocked = error;
+    this.documentFault = fault;
+    handle?.setUnavailable?.(error);
+    if (!current()) return;
+    handle?.pause();
+    if (!current()) return;
+    if (state !== 'source-conflict') handle?.player?.setDocumentSource(undefined);
+    if (!current()) return;
+    this.activeNotes.clear();
+    if (this.getAttribute('data-editor-state') !== state) this.setAttribute('data-editor-state', state);
+    if (!current()) return;
+    this.reflectDocumentState();
+    if (!current()) return;
+    this.playbackPublisher.notify();
+    if (fault && current()) this.reportPlaybackError(error);
   }
 
   /** Roll back the active partial mount, then report every contained failure. */
   private rollbackFailedRender(error: unknown): void {
     const failures: unknown[] = [error];
     try {
-      this.teardown();
+      this.teardown(!!this.modulePendingSource);
+      this.releaseModuleSource();
     } catch (cleanupError) {
       failures.push(cleanupError);
     }
     this.playbackReadiness = 'error';
     this.playbackError = error;
+    this.showStatus('error', error instanceof Error ? error.message : String(error));
+    // Teardown released the partial mount and its editor discovery. Keep
+    // observing the declaration so a later editor or target change recovers.
+    if (this.isConnected && this.hasEditorSource()) {
+      this.setAttribute('data-editor-state', 'error');
+      this.bindEditorSource(false);
+    }
     this.playbackPublisher.notify();
 
     for (const failure of failures) {
@@ -607,6 +1015,8 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /** Reconcile both additions and removals against the currently attached desk. */
   private adoptComposedRack(): boolean {
+    // Only a desk backed by a borrowed Headless Rack is adopted; a module desk
+    // joins this player's Session through the module scope instead.
     const desk = this.querySelector(RACK_DESK_TAG);
     const rack = (desk as {rack?: Rack} | null)?.rack;
     if (rack === this.composedRack) return false;
@@ -628,17 +1038,93 @@ export class ScorePlayerElement extends WebMusicElement {
       this.insertBefore(host, this.firstChild);
       this.rackHost = host;
     }
+    this.rackHost.hidden = boolAttr(this, 'loading', false);
     return this.rackHost;
   }
 
-  protected async render(): Promise<void> {
+  /** Hide only the owned chrome, retaining its engine, position and authored children. */
+  private syncPreparationStatus(): void {
+    const preparing = this.isConnected && boolAttr(this, 'loading', false);
+    if (this.rackHost) this.rackHost.hidden = preparing;
+    if (preparing) {
+      this.preparationStatus ??= mountStatus(this, {
+        snapshot: () => ({kind: 'loading', message: 'Preparing score playback'}),
+      });
+    } else {
+      this.preparationStatus?.destroy();
+      this.preparationStatus = undefined;
+    }
+  }
+
+  private clearStatus(): void {
+    this.status?.destroy();
+    this.status = undefined;
+  }
+
+  /**
+   * No score yet, but the player has its interface (DEC-082, DEC-094): its
+   * transport, disabled, with the waiting indicator over it — not a status in
+   * its place. `.score` stays `undefined`.
+   */
+  private showWaiting(message: string): void {
+    this.clearStatus();
+    const host = this.ensureTransportHost();
+    host.style.position = 'relative';
+    const transport = mountTransport(host, {
+      snapshot: () => ({playing: false, seconds: 0, progress: 0, disabled: true}),
+      play: () => {}, pause: () => {}, seekFraction: () => {}, subscribe: () => () => {},
+    }, {label: this.getAttribute('aria-label') ?? 'Score player', onError: (error) => this.reportPlaybackError(error)});
+    const over = mountStatusOver(host, {snapshot: () => ({kind: 'waiting', message})});
+    this.status = {...over, destroy: () => { over.destroy(); transport.destroy(); }};
+    this.syncPreparationStatus();
+  }
+
+  private showStatus(kind: StatusKind, message: string): void {
+    this.clearStatus();
+    this.status = mountStatus(this.ensureTransportHost(), {snapshot: () => ({kind, message})});
+    this.syncPreparationStatus();
+  }
+
+  protected async render(reuseDocument = false): Promise<void> {
+    this.syncPreparationStatus();
+    // The module scope arrives synchronously on mount; a pending provider
+    // boundary re-requests the render once it resolves.
+    const context = this.moduleContext;
+    if (!context?.session) return;
     // A caller can remove the desk and assign a score before the observer's
     // microtask. Never mount the removed desk's now-disposed Rack in that gap.
     this.adoptComposedRack();
+    const editor = this.hasEditorSource() ? this.selectedEditor : undefined;
+    if (this.hasEditorSource()) {
+      if (this.hasIndependentSource()) { this.blockDocument(this.sourceConflict(), 'source-conflict', true); return; }
+      if (!editor || editor.getSnapshot().status !== 'ready') {
+        // A declaration still loading, a target not inserted yet and a disposed
+        // editor are pending; only an unusable selection is an error.
+        const resolved = this.editorResolution?.state ?? 'unavailable';
+        const state = resolved === 'ready' ? 'disposed' : resolved === 'missing' && !this.explicitEditor ? 'invalid' : resolved;
+        this.blockDocument(new ScoreDocumentApplicationError('not-ready', `Score editor is ${state}.`), state, state === 'invalid' || state === 'ambiguous');
+        return;
+      }
+      if (reuseDocument && this.mountedDocument && this.handle?.player) {
+        const handle = this.handle;
+        this.documentBlocked = undefined;
+        handle.setUnavailable?.();
+        if (handle !== this.handle || !this.isConnected) return;
+        if (this.moduleSource) this.moduleSource.setDocumentSource(editor);
+        else handle.player!.setDocumentSource(editor);
+        if (handle !== this.handle || !this.isConnected) return;
+        this.reflectDocumentState();
+        this.playbackPublisher.notify();
+        return;
+      }
+    }
+    this.documentBlocked = undefined;
     this.cancelLoad();
     const token = this.loadToken;
     this.replaceHandle(undefined);
+    this.releaseModuleSource();
     if (token !== this.loadToken || !this.isConnected) return;
+    this.clearStatus();
     this.playbackError = undefined;
     this.playbackReadiness = 'loading';
     this.playbackPublisher.notify();
@@ -667,26 +1153,66 @@ export class ScorePlayerElement extends WebMusicElement {
 
     const controller = new AbortController();
     this.loadController = controller;
+    // A declared source holds the Session's start until this player registers.
+    const pending = !editor && !this.explicitScore && this.getAttribute('src') ? context.session.holdPendingSource() : undefined;
+    this.modulePendingSource = pending;
+    this.showStatus('loading', 'Loading score');
     let score: Score | undefined;
     try {
-      score = await this.resolveScore(controller.signal);
+      score = editor ? editor.getSnapshot().content : await this.resolveScore(controller.signal);
+    } catch (error) {
+      pending?.reject(error);
+      throw error;
     } finally {
       if (this.loadController === controller) this.loadController = undefined;
     }
-    if (token !== this.loadToken || !this.isConnected) return; // superseded or detached
+    if (token !== this.loadToken || !this.isConnected || context !== this.moduleContext) return; // superseded or detached
 
+    if (!score && pending) {
+      const error = new Error('The declared score source did not produce a score.');
+      pending.reject(error);
+      throw error;
+    }
+    if (!score && (this.conductsSession || this.isAggregateRoot(context))) {
+      // A source-free Session root conducts its nested members (DEC-063); with `session="conduct"` it conducts the
+      // Session it is in whatever that holds (DEC-098).
+      const handle = mountModuleTransport(this.ensureTransportHost(), context.session, undefined, {
+        visible: this.moduleControlsVisible,
+        time: this.timeControl, volume: this.volumeControl, onError: (error) => this.reportPlaybackError(error),
+        getVolume: () => this.volumeValue, onVolumeChange: (value) => this.setVolumeValue(value),
+      });
+      if (!this.commitHandle(handle, token)) return;
+      this.aggregateHandle = handle;
+      this.playbackReadiness = 'unavailable';
+      this.playbackPublisher.notify();
+      this.applyLoop();
+      this.publishModuleChange();
+      return;
+    }
     if (!score) {
-      // Only what this element mounted: light-DOM children may be a desk and
-      // its parts, which nothing here put there and nothing here may remove.
-      this.rackHost?.remove();
-      this.rackHost = undefined;
       this.playbackReadiness = 'empty';
+      // Status uses the owned transport host too, preserving authored desks
+      // and parts while this player waits for its next source.
+      this.showWaiting('Waiting for a score');
       this.playbackPublisher.notify();
       return;
     }
     const audio = this.buildSynth();
     if (token !== this.loadToken || !this.isConnected) return;
+    const session = context.session;
     const candidate = this.mountScore(score, {
+      transport: {
+        play: () => session.play().then(() => undefined),
+        pause: () => { void session.pause().catch((error) => this.reportPlaybackError(error)); },
+        stop: () => {
+          // As with seeks, a paused engine outside Session scheduling rewinds at once.
+          const engine = this.moduleSource?.player;
+          if (engine && !engine.followsSession) engine.stop();
+          void session.stop().catch((error) => this.reportPlaybackError(error));
+        },
+        seekNominal: (seconds) => this.sessionSeekNominal(seconds),
+      },
+      documentSource: editor,
       ...audio,
       synth: this.explicitSound ?? audio.synth,
       effect: this.explicitEffect,
@@ -703,19 +1229,20 @@ export class ScorePlayerElement extends WebMusicElement {
         this.volumeValue = volume;
       },
       onNoteOn: (note) => {
-        if (token === this.loadToken) this.emitNote('webscore:noteon', note, score);
+        if (token === this.loadToken) this.emitNote('webscore:noteon', note, this.mountedScore ?? score);
       },
       onNoteOff: (note) => {
-        if (token === this.loadToken) this.emitNote('webscore:noteoff', note, score);
+        if (token === this.loadToken) this.emitNote('webscore:noteoff', note, this.mountedScore ?? score);
       },
       onPause: () => {
         if (token === this.loadToken) this.emitState();
       },
       onSeek: () => {
         if (token !== this.loadToken || !this.isConnected) return;
+        const replacement = this.scoreReplacement;
         this.dispatchEvent(new CustomEvent('webscore:seek', {bubbles: true}));
-        // A seek listener may replace the source or detach the element.
-        if (token === this.loadToken && this.isConnected) this.emitState();
+        // A seek listener may replace the source (in place or not) or detach the element.
+        if (token === this.loadToken && replacement === this.scoreReplacement && this.isConnected) this.emitState();
       },
       // Fired on every cursor tick (and once per seek). Keep nominal score
       // time and rate-scaled transport time explicit; the older `seconds` /
@@ -749,11 +1276,31 @@ export class ScorePlayerElement extends WebMusicElement {
         this.dispatchEvent(new CustomEvent('webscore:end', {bubbles: true}));
       },
     });
-    if (!this.commitHandle(candidate, token)) return;
+    if (!this.commitHandle(candidate, token)) { pending?.release(); return; }
+    this.mountedDocument = Boolean(editor);
     const current = () => token === this.loadToken && this.isConnected && this.handle === candidate;
+    if (candidate.player instanceof ScorePlayer) {
+      // The mounted native engine is this player's module and Session
+      // participant. A custom mount's engine stays outside the Session and
+      // keeps receiving its own commands.
+      try {
+        const source = new ScorePlayerModule(score, {id: this.id || this.moduleId, context, player: candidate.player,
+          onError: (error) => this.reportPlaybackError(error)});
+        this.moduleSource = source;
+        this.moduleUnsubscribe = source.subscribe(() => this.publishModuleChange());
+        pending?.resolve();
+      } catch (error) {
+        pending?.reject(error);
+        throw error;
+      } finally {
+        if (this.modulePendingSource === pending) this.modulePendingSource = undefined;
+      }
+    } else pending?.release();
+    if (candidate.element) setModuleTransportVisibility(candidate.element, this.moduleControlsVisible);
+    if (!current()) return;
     // Player setters can synchronously dispatch events whose listeners replace
     // this mount. Do not continue configuring or publish data for that old pass.
-    candidate.player?.setRate(this.rateValue);
+    this.applyRate(false);
     if (!current()) return;
     candidate.player?.setVolume(this.volumeValue);
     if (!current()) return;
@@ -761,9 +1308,37 @@ export class ScorePlayerElement extends WebMusicElement {
     if (!current()) return;
     this.applyLoop();
     if (!current()) return;
-    this.setResolvedScore(score);
+    if (!editor) this.setResolvedScore(score);
     if (current()) this.publishMountedPlayback();
+    if (current()) this.publishModuleChange();
     if (current()) this.emitState();
+  }
+
+  /**
+   * Seek this player's Session in nominal score seconds. A paused engine that
+   * does not follow the Session yet shows the new position at once; the
+   * Session commit applies (and reports) it too.
+   */
+  private sessionSeekNominal(seconds: number): Promise<void> {
+    const session = this.moduleContext?.session;
+    if (!session) return Promise.resolve();
+    const engine = this.moduleSource?.player;
+    if (engine && !engine.followsSession) void engine.seekNominal(seconds).catch(() => undefined);
+    return session.seek(seconds).then(() => undefined);
+  }
+
+  /**
+   * `session="conduct"` (DEC-098): with no score of its own, the player is the transport of the Session it borrows
+   * or owns from the start, instead of waiting for a score or for members to join.
+   */
+  private get conductsSession(): boolean {
+    return this.getAttribute('session') === 'conduct';
+  }
+
+  /** A source-free player with nested Session members, or that owns a Session others joined. */
+  private isAggregateRoot(context: ModuleContext): boolean {
+    const session = context.session;
+    return !!session && (session.participantCount > 0 || session.snapshot.pendingSourceCount > 0 || context.registry.snapshot().length > 0);
   }
 
   /**
@@ -799,6 +1374,7 @@ export class ScorePlayerElement extends WebMusicElement {
       candidate?.destroy();
       return false;
     }
+    this.clearStatus();
     this.handle = candidate;
     return true;
   }
@@ -809,6 +1385,7 @@ export class ScorePlayerElement extends WebMusicElement {
     this.unbindPlayback = undefined;
     const previous = this.handle;
     this.handle = next;
+    this.mountedDocument = false;
     if (previous !== next) this.sourceRevision += 1;
     this.activeNotes.clear();
     try {
@@ -823,17 +1400,56 @@ export class ScorePlayerElement extends WebMusicElement {
     this.playbackReadiness = this.handle?.player?.playback ? 'ready' : 'unavailable';
     const source = this.handle?.player?.playback;
     const revision = this.sourceRevision;
-    const unsubscribe = source?.subscribe(() => this.playbackPublisher.notify());
-    if (this.isConnected && revision === this.sourceRevision && source === this.handle?.player?.playback) this.unbindPlayback = unsubscribe;
+    let nativeRevision: number | undefined;
+    let loopAttempt: number | undefined;
+    const unsubscribe = source?.subscribe((snapshot) => {
+      const current = () => source === this.handle?.player?.playback && this.isConnected && source.snapshot().revision === snapshot.revision;
+      if (!current()) return;
+      if (nativeRevision !== undefined && nativeRevision !== snapshot.sourceRevision) this.sourceRevision += 1;
+      nativeRevision = snapshot.sourceRevision;
+      const binding = snapshot.documentBinding;
+      if (this.mountedDocument && binding?.status === 'ready' && binding.attempt !== loopAttempt) {
+        loopAttempt = binding.attempt;
+        // Adoption maps or clears a loop by position; the whole-piece loop
+        // instead follows each applied revision's extent.
+        if (this.loopOn) this.applyLoop();
+        if (!current()) return;
+      }
+      if (this.mountedDocument) {
+        this.playbackReadiness = snapshot.readiness;
+        this.playbackError = snapshot.error;
+        this.setResolvedScore(snapshot.documentBinding?.applied ? snapshot.score : undefined);
+        if (!current()) return;
+        this.reflectDocumentState();
+        if (!current()) return;
+      }
+      this.playbackPublisher.notify();
+    });
+    if (this.isConnected && revision <= this.sourceRevision && source === this.handle?.player?.playback) this.unbindPlayback = unsubscribe;
     else unsubscribe?.();
     if (!source) this.playbackPublisher.notify();
   }
 
-  private cancelLoad(): void {
+  private reflectDocumentState(): void {
+    const binding = this.documentBinding;
+    const state = this.documentBlocked ? this.getAttribute('data-editor-state') : binding?.status ?? 'empty';
+    if (state && this.getAttribute('data-editor-state') !== state) this.setAttribute('data-editor-state', state);
+    const key = `${binding?.attempt}:${binding?.status}:${binding?.applied?.documentId}:${binding?.applied?.documentRevision}`;
+    if (key !== this.documentStateKey) {
+      this.documentStateKey = key;
+      this.dispatchEvent(new CustomEvent('webscore:documentstatechange', {detail: binding, bubbles: true, composed: true}));
+    }
+  }
+
+  private cancelLoad(preservePendingSource = false): void {
     this.loadToken += 1;
     const controller = this.loadController;
     this.loadController = undefined;
     controller?.abort();
+    if (!preservePendingSource) {
+      this.modulePendingSource?.release();
+      this.modulePendingSource = undefined;
+    }
   }
 
   /**
@@ -892,6 +1508,19 @@ export class ScorePlayerElement extends WebMusicElement {
       return {};
     }
     const externalContext = this.explicitContext ?? (this.explicitDestination?.context as AudioContext | undefined);
+    // Without an explicit context the sampler borrows the module scope's audio
+    // environment and allocates nothing until preparation (DEC-068).
+    if (!externalContext && this.moduleContext) {
+      if (this.ownedSynth && !this.ownedSynthContext && this.ownedTemplate === template && this.ownedScope === this.moduleContext.audio) {
+        return {synth: this.ownedSynth};
+      }
+      this.clearSoundfontSynth();
+      const synth = createModuleSoundfont(this.moduleContext, template);
+      this.ownedSynth = synth;
+      this.ownedTemplate = template;
+      this.ownedScope = this.moduleContext.audio;
+      return {synth};
+    }
     // Reuse the context + synth built for this template — re-rendering (attribute
     // changes, score swaps) must not stack up AudioContexts.
     if (
@@ -932,19 +1561,32 @@ export class ScorePlayerElement extends WebMusicElement {
     this.ownedSynth = undefined;
     this.ownedSynthContext = undefined;
     this.ownedTemplate = undefined;
+    this.ownedScope = undefined;
     this.ownedContext = undefined;
     if (context && context.state !== 'closed') void context.close().catch(() => undefined);
   }
 
   /** Release one connected lifetime. Borrowed score/rack/audio objects survive. */
-  protected teardown(): void {
+  protected teardown(preservePendingSource = false): void {
     this.renderRequest += 1;
-    this.cancelLoad();
+    this.cancelLoad(preservePendingSource);
+    this.editorGeneration += 1;
+    this.stopEditorDiscovery?.();
+    this.stopEditorDiscovery = undefined;
+    this.selectedEditor = undefined;
+    this.editorResolution = undefined;
+    this.documentBlocked = undefined;
+    this.documentStateKey = '';
+    this.removeAttribute('data-editor-state');
+    this.clearStatus();
+    this.preparationStatus?.destroy();
+    this.preparationStatus = undefined;
     this.composedRack = undefined;
     this.unbindPlayback?.();
     this.unbindPlayback = undefined;
     const handle = this.handle;
     this.handle = undefined;
+    this.mountedDocument = false;
     this.activeNotes.clear();
     this.setResolvedScore(undefined);
     this.sourceRevision += 1;
@@ -963,6 +1605,126 @@ export class ScorePlayerElement extends WebMusicElement {
     }
     if (cleanupError !== undefined) throw cleanupError;
   }
+
+  private bindModularContext(upstream: ModuleContext | undefined, state: 'ready' | 'pending' | 'missing'): void {
+    this.releaseModularComposition();
+    if (state === 'pending') {
+      notifyModuleContext(this);
+      this.publishModuleChange();
+      return;
+    }
+    this.moduleUpstream = upstream;
+    if (!upstream) {
+      this.moduleAudio = new ModuleAudioEnvironment({context: this.explicitContext ?? this.explicitDestination?.context});
+      upstream = new ModuleContext({id: `${this.moduleId}:root`, audio: this.moduleAudio,
+        destination: () => this.explicitDestination});
+    }
+    let session = upstream.session;
+    if (!session || this.getAttribute('session') === 'local') {
+      const audio = upstream.audio;
+      this.ownedSession = new SessionTransport(() => audio.peek()?.currentTime ?? 0, {
+        onOperationError: (_operation, error) => this.reportPlaybackError(error),
+      });
+      session = this.ownedSession;
+    }
+    // Nested views and analysis borrow this player's playback by containment.
+    this.moduleContext = upstream.derive({id: `${this.moduleId}:context`, session, target: this.moduleFacade,
+      capabilities: upstream.capabilities.with(SCORE_PLAYBACK_OWNER, this)});
+    this.moduleSessionUnsubscribe = session.subscribe((event) => {
+      if (event.type === 'snapshot' || event.type === 'participants' || event.type === 'source-error') this.applyLoop();
+      // A source-free player waiting for a score becomes the aggregate root
+      // once nested members join its Session.
+      if (event.type === 'participants' && !this.handle && !this.loadController && this.moduleContext &&
+        !this.explicitScore && !this.getAttribute('src') && !this.hasEditorSource() && this.isAggregateRoot(this.moduleContext)) this.requestRender();
+    });
+    if (this.ownedSession) this.applyRate(false);
+    this.syncSessionPreload();
+    notifyModuleContext(this);
+    this.requestRender();
+  }
+
+  /**
+   * A player that owns its Session preloads every member as it joins
+   * (DEC-069), so the transport, a nested desk's channels and the inserts on
+   * them are real before the first play. `preload="none"` opts out.
+   */
+  private syncSessionPreload(): void {
+    this.sessionPreloadRelease?.();
+    this.sessionPreloadRelease = undefined;
+    const session = this.ownedSession;
+    const audio = this.moduleContext?.audio;
+    if (!session || !audio || !preloadEnabled(this)) return;
+    this.sessionPreloadRelease = keepSessionPreloaded(session, () => !audio.disposed && audioAvailable(() => audio.peek()),
+      (error) => this.reportPlaybackError(error));
+  }
+
+  /** Re-derive this scope for a new upstream destination and re-route this player's output. */
+  private followDestination(upstream: ModuleContext): boolean {
+    const current = this.moduleContext!;
+    const next = upstream.derive({id: current.id, session: current.session, target: this.moduleFacade,
+      capabilities: upstream.capabilities.with(SCORE_PLAYBACK_OWNER, this)});
+    if (this.moduleSource && !this.moduleSource.retarget(next)) return false;
+    this.moduleUpstream = upstream;
+    this.moduleContext = next;
+    // Nested providers see the same destination-only change and follow it too.
+    notifyModuleContext(this);
+    this.publishModuleChange();
+    return true;
+  }
+
+  private get moduleControlsVisible(): boolean {
+    return this.getAttribute('controls') === 'show' || (!!this.ownedSession && this.getAttribute('controls') !== 'hide');
+  }
+
+  private publishModuleChange(): void {
+    for (const listener of [...this.moduleListeners]) {
+      try { listener(); } catch (error) { this.reportPlaybackError(error); }
+    }
+    notifyModuleChange(this);
+  }
+
+  private releaseModuleSource(): void {
+    this.moduleUnsubscribe?.();
+    this.moduleUnsubscribe = undefined;
+    const source = this.moduleSource;
+    this.moduleSource = undefined;
+    source?.dispose();
+    this.publishModuleChange();
+  }
+
+  private releaseModularComposition(): void {
+    this.renderRequest += 1;
+    this.sessionPreloadRelease?.();
+    this.sessionPreloadRelease = undefined;
+    this.moduleSessionUnsubscribe?.();
+    this.moduleSessionUnsubscribe = undefined;
+    this.cancelLoad();
+    const session = this.ownedSession;
+    const audio = this.moduleAudio;
+    this.ownedSession = undefined;
+    this.moduleAudio = undefined;
+    this.moduleContext = undefined;
+    this.moduleUpstream = undefined;
+    const clean = (callback: () => void) => { try { callback(); } catch (error) { this.reportPlaybackError(error); } };
+    clean(() => this.replaceHandle(undefined));
+    this.playbackReadiness = this.isConnected ? 'unavailable' : 'disposed';
+    this.playbackError = undefined;
+    this.playbackPublisher.notify();
+    clean(() => this.releaseModuleSource());
+    clean(() => session?.dispose());
+    clean(() => audio?.dispose());
+  }
+}
+
+
+/** The roots (a document or a shadow root) given each tag's block rule already. */
+/**
+ * Make a player a block, as every view is (DEC-094), so a width given to it
+ * holds: a zero-specificity rule in the root it is in, which a page's own
+ * rule overrides. Its light DOM, where authored desks and parts live, is left alone.
+ */
+function blockDisplay(element: Element): void {
+  adoptHostRule(element, 'block', (tag) => `:where(${tag}:not([hidden])) { display: block; }`);
 }
 
 /** Register `<score-player>` without creating a global side effect on import. */

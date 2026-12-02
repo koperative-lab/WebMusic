@@ -375,7 +375,7 @@ describe('the analysis root', () => {
     expect(root.style.color).toContain('inherit');
     expect(root.style.fontFamily).toContain('inherit');
     expect(root.style.padding).toContain('.75rem');
-    expect(root.style.border).toContain('1px solid var(--wm-border, #d8d8d8)');
+    expect(root.style.border).toContain('1px solid var(--wm-border, light-dark(#d8d8d8, #333))');
   });
 });
 

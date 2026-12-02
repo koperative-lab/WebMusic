@@ -1,3 +1,5 @@
+import type {ModuleHandle} from '@webmusic/kernel/module';
+import {observeCompanionTarget} from '../../play/element/internal/companion-target';
 // ============================================================================
 // <audio-live-view> — a scrolling projection of a live AnalyserNode. The
 // newest column is at the right edge and history slides left.
@@ -12,9 +14,9 @@
 // spectrogram under one `type`: both are "append one column per frame and
 // scroll", differing only in how a column is painted.
 //
-// Attributes: type source window-seconds height wave-color color-map
+// Attributes: type input window-seconds height wave-color color-map
 // Properties: .analyser
-// Events: none — this element only draws what it is given.
+// Events: webaudio:error — source access or drawing failed.
 //
 // There is deliberately no dB-range attribute: the window a byte frequency
 // frame is scaled into belongs to the analyser's own minDecibels/maxDecibels,
@@ -46,6 +48,8 @@ const TYPES: ReadonlySet<string> = new Set(['waveform', 'spectrogram'] satisfies
 
 /** Anything that can hand over a live analyser. */
 interface AnalyserSource extends Element {
+  loading?: boolean;
+  loadError?: Error;
   analyser?: AnalyserNode;
   inputAnalyser?: AnalyserNode;
   recorder?: {inputAnalyser?: AnalyserNode};
@@ -57,41 +61,61 @@ interface AnalyserSource extends Element {
  *
  * ```html
  * <audio-recorder id="rec"></audio-recorder>
- * <audio-live-view source="#rec" type="waveform" window-seconds="4"></audio-live-view>
+ * <audio-live-view input="#rec" type="waveform" window-seconds="4"></audio-live-view>
  * ```
  *
- * Point `source` at anything exposing an `AnalyserNode` — the recorder, a
+ * Point `input` at anything exposing an `AnalyserNode` — the recorder, a
  * player, an `<audio-meter>` — or assign `.analyser` directly. The node is
  * **borrowed**: this element never creates, mutates or disposes it, so several
  * views can read the same tap.
  */
 export class AudioLiveViewElement extends HTMLElementBase {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the drawing's. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   static get observedAttributes(): string[] {
-    return ['type', 'source', 'window-seconds', 'height', 'wave-color', 'color-map'];
+    return ['type', 'input', 'window-seconds', 'height', 'wave-color', 'color-map'];
   }
 
   private explicitAnalyser?: AnalyserNode;
   private boundAnalyser?: AnalyserNode;
   private readonly controller: LiveViewController = createLiveViewController();
   private presenter?: CanvasStageHandle;
+  /** Whether the mounted stage runs its frame loop: only while a source exists. */
+  private presenterAnimates = false;
+  private sourceTarget?: AnalyserSource;
+  private sourceLoading = false;
+  private sourceError?: Error;
+  private frameError?: Error;
+  private stopSourceObservation?: () => void;
+  private detachSource?: () => void;
 
   connectedCallback(): void {
-    upgradeProperties(this, ['analyser', 'source']);
+    upgradeProperties(this, ['inputModule', 'analyser']);
     this.controller.setType(this.type);
     this.controller.setWindowSeconds(this.windowSeconds);
-    this.mountPresenter();
+    // Resolve first so the stage mounts once, already knowing whether it animates.
     this.resolveSource();
+    if (!this.presenter) this.mountPresenter();
   }
 
   disconnectedCallback(): void {
+    this.stopSourceObservation?.();
+    this.stopSourceObservation = undefined;
+    this.detachSource?.();
+    this.detachSource = undefined;
+    this.sourceTarget = undefined;
+    this.boundAnalyser = undefined;
+    this.sourceLoading = false;
+    this.sourceError = undefined;
+    this.frameError = undefined;
     this.presenter?.destroy();
     this.presenter = undefined;
-    this.controller.clear();
+    this.controller.setAnalyser(undefined);
   }
 
   attributeChangedCallback(name?: string, previous?: string | null, next?: string | null): void {
     if (!this.isConnected || previous === next) return;
-    if (name === 'source') {
+    if (name === 'input') {
       this.resolveSource();
     } else if (name === 'type') {
       this.controller.setType(this.type);
@@ -122,11 +146,25 @@ export class AudioLiveViewElement extends HTMLElementBase {
     return Math.max(0.5, numAttr(this, 'window-seconds', 5));
   }
 
-  /** Borrow an analyser directly (overrides `source`). Never disposed here. */
+  /**
+   * The module whose player this view taps (DEC-094), as a Score view's
+   * `.inputModule` names its source: `null` follows nothing, a module follows
+   * the Element that owns it (through any relays), and `undefined` falls back
+   * to the `input` selector, then the enclosing player. A host that cables
+   * views hands them the module a cord carries.
+   */
+  set inputModule(module: ModuleHandle | null | undefined) {
+    if (module === this.assignedModule) return;
+    this.assignedModule = module;
+    if (this.isConnected) this.resolveSource();
+  }
+  get inputModule(): ModuleHandle | null | undefined { return this.assignedModule; }
+  private assignedModule?: ModuleHandle | null;
+
+  /** Borrow an analyser directly (overrides `input`). Never disposed here. */
   set analyser(analyser: AnalyserNode | undefined) {
     this.explicitAnalyser = analyser;
-    this.controller.setAnalyser(this.analyser);
-    this.presenter?.update();
+    this.refreshSource();
   }
 
   get analyser(): AnalyserNode | undefined {
@@ -141,23 +179,53 @@ export class AudioLiveViewElement extends HTMLElementBase {
   // --- wiring ---
 
   private resolveSource(): void {
-    this.boundAnalyser = undefined;
-    const selector = this.getAttribute('source');
-    if (selector) {
-      const target = (this.getRootNode() as ParentNode).querySelector(selector) as AnalyserSource | null;
+    this.stopSourceObservation?.();
+    this.stopSourceObservation = undefined;
+    this.detachSource?.();
+    this.detachSource = undefined;
+    this.sourceTarget = undefined;
+    this.sourceError = undefined;
+    // `.inputModule`, then `input`, names the player; without either, the enclosing player scope is followed.
+    this.stopSourceObservation = observeCompanionTarget(this, (element, state) => {
+      this.detachSource?.();
+      this.detachSource = undefined;
+      this.sourceTarget = element as AnalyserSource | undefined;
+      this.sourceError = state === 'invalid' ? new Error('Invalid input selector')
+        : state === 'ambiguous' ? new Error('Source selector matches multiple elements') : undefined;
+      const target = this.sourceTarget;
       if (target) {
-        // Several shapes in this family expose a tap: the meter and player publish
-        // `.analyser`, the recorder publishes `.inputAnalyser` (and `.recorder`
-        // for the element wrapper). Try each rather than demanding one spelling.
-        this.boundAnalyser =
-          target.analyser ??
-          target.inputAnalyser ??
-          target.recorder?.inputAnalyser ??
-          target.player?.analyser;
+        const refresh = (event: Event) => { if (event.target === target) this.refreshSource(); };
+        const events = ['webaudio:loadstatechange', 'webaudio:sourcechange', 'webaudio:playerchange',
+          'webaudio:loaded', 'webaudio:statechange', 'webaudio:recordingstart', 'webaudio:recorded'];
+        for (const name of events) target.addEventListener(name, refresh);
+        this.detachSource = () => { for (const name of events) target.removeEventListener(name, refresh); };
+      }
+      this.refreshSource();
+    }, this.assignedModule);
+  }
+
+  private refreshSource(): void {
+    this.boundAnalyser = undefined;
+    this.sourceLoading = false;
+    const target = this.sourceTarget;
+    if (target && !this.explicitAnalyser) {
+      try {
+        this.sourceLoading = target.loading === true;
+        this.sourceError = target.loadError;
+        if (!this.sourceLoading && !this.sourceError) {
+          this.boundAnalyser = target.analyser ?? target.inputAnalyser ??
+            target.recorder?.inputAnalyser ?? target.player?.analyser;
+        }
+      } catch (error) {
+        this.sourceError = error instanceof Error ? error : new Error(String(error));
+        this.dispatchError(this.sourceError);
       }
     }
     this.controller.setAnalyser(this.analyser);
-    this.presenter?.update();
+    // Waiting for a source is idle: the stage only runs its frame loop while
+    // there is an analyser to sample, so the stage is remounted when that flips.
+    if (this.presenter && this.presenterAnimates !== (this.analyser !== undefined)) this.mountPresenter();
+    else this.presenter?.update();
   }
 
   private applySize(): void {
@@ -169,6 +237,7 @@ export class AudioLiveViewElement extends HTMLElementBase {
   private mountPresenter(): void {
     this.applySize();
     this.presenter?.destroy();
+    this.presenterAnimates = this.analyser !== undefined;
     this.presenter = mountCanvasStage(
       this,
       {
@@ -178,15 +247,19 @@ export class AudioLiveViewElement extends HTMLElementBase {
             waveColor: this.getAttribute('wave-color') ?? 'currentColor',
             colorMap: this.getAttribute('color-map') ?? undefined,
           });
+          this.frameError = undefined;
         },
         status: () => this.status(),
       },
       {
         label: this.getAttribute('aria-label') ?? 'Live audio',
-        animate: true,
+        animate: this.presenterAnimates,
         fallbackWidth: 320,
         fallbackHeight: numericSize(this.getAttribute('height'), 64),
-        onError: (error) => this.dispatchError(error),
+        onError: (error) => {
+          this.frameError = error instanceof Error ? error : new Error(String(error));
+          this.dispatchError(this.frameError);
+        },
       },
     );
     applyAudioPresenterSurface(
@@ -198,12 +271,15 @@ export class AudioLiveViewElement extends HTMLElementBase {
   }
 
   private status(): StatusState {
+    if (!this.explicitAnalyser && this.sourceLoading) return {kind: 'loading', message: 'Loading audio source'};
+    if (!this.explicitAnalyser && this.sourceError) return {kind: 'error', message: this.sourceError.message};
     if (!this.analyser) {
-      return {kind: 'empty', message: 'No live source — set source or .analyser'};
+      return {kind: 'waiting', message: 'Waiting for a live audio source'};
     }
+    if (this.frameError) return {kind: 'error', message: this.frameError.message};
     return this.controller.buffer?.length
       ? {kind: 'ready'}
-      : {kind: 'loading', message: 'Waiting for signal…'};
+      : {kind: 'waiting', message: 'Waiting for a live audio frame'};
   }
 
   private dispatchError(error: unknown): void {

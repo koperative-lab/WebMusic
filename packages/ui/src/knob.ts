@@ -1,5 +1,7 @@
 import {addClassNames, clamp01, setParts} from './internal/dom';
 import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
+import {controlHeight} from './internal/control';
+import {neutralColor} from './internal/palette';
 
 /**
  * The kit's shared rotary control: a painted arc with a pointer, running on a
@@ -9,6 +11,10 @@ import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
  * same reason: plain nodes with inline geometry, so a light-DOM host that
  * installs no stylesheet still gets a correct, themeable control. Pointer,
  * keyboard and ARIA come from {@link mountSurfaceSlider}.
+ *
+ * The pointer reads the dial one of two ways ({@link KnobOptions.gesture}):
+ * by the angle from its centre, or by how far a drag has travelled. Angle
+ * suits a dial large enough to aim at; a small dial is turned by dragging.
  *
  * `mountParameterRack` draws its own knobs and keeps doing so. Theirs is a
  * different mechanism — an invisible native `<input type="range">` under an
@@ -36,10 +42,21 @@ export interface KnobOptions {
   disabled?: boolean;
   /** Arrow-key step, as a fraction of the range. Defaults to `0.05`. */
   keyboardStep?: number;
+  /**
+   * How the pointer turns the dial. `'angle'` (the default) sets the value
+   * under the pointer, measured round the centre. `'drag'` changes the value
+   * by the distance dragged from where the press began: up or right raises
+   * it, down or left lowers it, and a press without a drag changes nothing.
+   */
+  gesture?: 'angle' | 'drag';
+  /** With `gesture: 'drag'`, the pixels a drag travels for the whole range. Defaults to `160`. */
+  dragDistance?: number;
   /** Compatibility classes added alongside the canonical `wui-knob*` names. */
   classNames?: KnobClassNames;
   /** Additional CSS part tokens added alongside the canonical part names. */
   parts?: KnobParts;
+  /** Spoken value for a `0…1` level. Defaults to a percentage. */
+  formatValue?: (value: number) => string;
   /** Receives the clamped `0…1` level on every move of the control. */
   onInput?: (value: number) => void;
   /** Receives pointer, keyboard and cleanup failures. */
@@ -67,20 +84,21 @@ export interface KnobHandle {
  * What inline geometry cannot express: focus and disabled affordances.
  */
 export const knobStyle = String.raw`
-.wui-knob:focus-visible {
-  outline: 2px solid var(--wm-focus, var(--wm-foreground, #111));
-  outline-offset: 2px;
+:where(.wui-knob:focus-visible) {
+  outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, ${neutralColor('foreground')}));
+  outline-offset: -2px;
 }
 
-.wui-knob[aria-disabled='true'] {
-  opacity: 0.45;
+/* Matches the fader and transport it sits beside (styles.ts), which still use .45. */
+:where(.wui-knob[aria-disabled='true']) {
+  opacity: .45;
   cursor: default;
 }
 `;
 
-const TRACK = 'var(--wm-knob-track, var(--wm-surface-muted, #f3f3f3))';
-const ARC = 'var(--wm-knob-arc, var(--wm-accent, #999))';
-const POINTER = 'var(--wm-knob-pointer, var(--wm-foreground, #111))';
+const TRACK = 'var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))';
+const ARC = 'var(--wm-knob-arc, var(--wm-accent, light-dark(#999, #777)))';
+const POINTER = 'var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)))';
 
 /** Degrees of dead zone at the bottom, split either side of six o'clock. */
 const GAP = 90;
@@ -131,8 +149,11 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
   element.style.position = 'relative';
   element.style.boxSizing = 'border-box';
   element.style.flex = '0 0 auto';
-  element.style.width = 'var(--wm-knob-size, 2.25rem)';
-  element.style.height = 'var(--wm-knob-size, 2.25rem)';
+  // The shared control height, not a private literal. Neither gesture reads
+  // the dial's size: an angle has none and a drag is measured in pixels.
+  const size = `var(--wm-knob-size, ${controlHeight('knob')})`;
+  element.style.width = size;
+  element.style.height = size;
   element.style.cursor = 'pointer';
   element.style.touchAction = 'none';
 
@@ -195,23 +216,35 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
     slider?.update();
   };
 
+  const dragged = options.gesture === 'drag';
+  const distance = Math.max(1, options.dragDistance ?? 160);
+  if (dragged) element.style.cursor = 'ns-resize';
   paintPixels();
   slider = mountSurfaceSlider(
     element,
     {
       snapshot: () => ({minimum: 0, maximum: 1, value: level, disabled}),
-      // A dial is read by ANGLE, not by how far down the box the pointer is:
-      // over a 36px control an absolute vertical mapping gives the whole range
-      // in a couple of finger-widths. Angle needs no relative-drag mode in
-      // `mountSurfaceSlider`, which has no concept of one.
       valueAt: (point) => {
+        // A drag is relative: the value the press began at, moved by the
+        // distance travelled. Up and right raise it.
+        const travel = point.gesture;
+        if (dragged && travel) return travel.startValue + (travel.deltaX - travel.deltaY) / distance;
+        // Otherwise the dial is read by ANGLE, not by how far down the box the
+        // pointer is: over a 36px control an absolute vertical mapping gives
+        // the whole range in a couple of finger-widths.
         const cx = point.rect.width / 2;
         const cy = point.rect.height / 2;
         const degrees = (Math.atan2(point.x - cx, cy - point.y) * 180) / Math.PI;
-        return (degrees + SWEEP / 2) / SWEEP;
+        const fraction = (degrees + SWEEP / 2) / SWEEP;
+        // Inside the bottom dead zone the angle wraps from +180° to -180°; hold
+        // the end the dial was last nearest instead of flipping across it.
+        if (fraction < 0 || fraction > 1) return level >= 0.5 ? 1 : 0;
+        return fraction;
       },
       commit: (value) => {
         const next = clamp01(value);
+        // A press that never became a drag leaves the value, and its owner, alone.
+        if (dragged && next === level) return;
         paint(next);
         options.onInput?.(next);
       },
@@ -219,8 +252,9 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
     {
       label: options.label,
       orientation: 'vertical',
+      ...(dragged ? {pointerMode: 'drag' as const} : {}),
       keyboardStep: options.keyboardStep ?? 0.05,
-      formatValue: (value) => `${Math.round(value * 100)}%`,
+      formatValue: options.formatValue ?? ((value) => `${Math.round(value * 100)}%`),
       onError: options.onError,
     },
   );

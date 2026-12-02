@@ -1,0 +1,273 @@
+// Export a component as code (DEC-078): a JavaScript module that defines a
+// custom element, for projects that install the packages, and a standalone
+// HTML page that loads the published packages from a CDN. Under DEC-095 a
+// component can also leave complete in one file: the page or module carries
+// the runtime (`@webmusic/bridge/component/global`), its assets as data URIs
+// and its DSP processors as text, so it runs with nothing installed and
+// nothing published. Pure: strings in, strings out.
+
+import {parseModuleProject, type ModuleProject, type ProjectPluginFactory} from '@webmusic/kernel/module';
+import {processorPlugin, type ProcessorDefinition} from '@webmusic/kernel/processor';
+import {BRIDGE_VERSION} from '../version';
+import {createComponentPlugins} from './plugins';
+import {ComponentSurfaces} from './surfaces';
+
+export interface ComponentExportOptions {
+  /** The custom element's tag: lowercase, with a hyphen. */
+  readonly tag: string;
+  /** Plugin IDs the code supplies through `extra`; others not in the standard set are listed as resources to provide. */
+  readonly provided?: readonly string[];
+}
+
+export interface ComponentPageOptions extends ComponentExportOptions {
+  readonly title?: string;
+  /** Where `@webmusic/bridge/component` loads from. Defaults to jsDelivr's ESM build of `version`. */
+  readonly moduleUrl?: string;
+  /** Package version for the default module URL. Defaults to the version of the `@webmusic/bridge` that writes the page. */
+  readonly version?: string;
+  /** Base URL that asset URIs resolve against in the page. Defaults to the page itself. */
+  readonly assetBase?: string;
+}
+
+const TAG = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
+const RESERVED = new Set(['annotation-xml', 'color-profile', 'font-face', 'font-face-src', 'font-face-uri', 'font-face-format', 'font-face-name', 'missing-glyph']);
+
+function checkTag(tag: string): void {
+  if (!TAG.test(tag) || RESERVED.has(tag)) throw new TypeError(`${tag} is not a custom element name: use lowercase letters with a hyphen, such as arabesque-player.`);
+}
+
+/** Plugin IDs the standard component plugins provide. */
+export function standardPluginIds(): ReadonlySet<string> {
+  return new Set(createComponentPlugins({surfaces: new ComponentSurfaces(), midi: undefined}).map(plugin => plugin.id));
+}
+
+/**
+ * What a project needs beyond the packages: asset URIs it loads and plugin
+ * IDs the standard set does not provide (a prepared DSP processor, a WAM host).
+ */
+export function componentResources(input: unknown, provided: readonly string[] = []): {assets: readonly string[]; plugins: readonly string[]} {
+  const project = parseModuleProject(input);
+  const known = standardPluginIds();
+  const plugins = [...new Set(project.modules.map(module => module.plugin.id))].filter(id => !known.has(id) && !provided.includes(id)).sort();
+  return Object.freeze({assets: Object.freeze(project.assets.map(asset => asset.uri)), plugins: Object.freeze(plugins)});
+}
+
+/** The project as a component ships it (DEC-094): from the beginning, not where its author last stopped. */
+const json = (project: ModuleProject) => JSON.stringify({...project, session: {...project.session, positionSeconds: 0}}, null, 2);
+/** JSON is valid JavaScript, but not inside a `<script>`: a `</script>` in a string would end it. */
+const scriptSafe = (text: string) => text.replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, character => character === '\u2028' ? '\\u2028' : '\\u2029');
+
+function resourceComment(resources: {assets: readonly string[]; plugins: readonly string[]}): string {
+  const lines = [
+    ...(resources.assets.length ? ['// Assets it loads, relative to the page:', ...resources.assets.map(uri => `//   ${uri}`)] : []),
+    ...(resources.plugins.length ? ['// Plugins to supply through `extra` (they stay unresolved until you do):', ...resources.plugins.map(id => `//   ${id}`)] : []),
+  ];
+  return lines.length ? `${lines.join('\n')}\n` : '';
+}
+
+/**
+ * A JavaScript module that defines `<tag>` for a project that installs the
+ * packages: `npm install @webmusic/kernel @webmusic/ui @webmusic/score
+ * @webmusic/audio @webmusic/bridge`, import the module, and write `<tag>`.
+ */
+export function componentModuleSource(input: unknown, options: ComponentExportOptions): string {
+  checkTag(options.tag);
+  const project = parseModuleProject(input);
+  return `// <${options.tag}> — a WebMusic component.
+// Needs @webmusic/kernel, @webmusic/ui, @webmusic/score, @webmusic/audio and
+// @webmusic/bridge. Import this module once, then write <${options.tag}></${options.tag}>.
+${resourceComment(componentResources(project, options.provided))}import {defineComponentElement} from '@webmusic/bridge/component';
+
+export const project = ${json(project)};
+
+export default defineComponentElement(${JSON.stringify(options.tag)}, project);
+`;
+}
+
+/** A standalone HTML page that runs the component from the published packages. */
+export function componentPageSource(input: unknown, options: ComponentPageOptions): string {
+  checkTag(options.tag);
+  const project = parseModuleProject(input);
+  const title = (options.title ?? project.id).replace(/[<&]/g, character => character === '<' ? '&lt;' : '&amp;');
+  const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? BRIDGE_VERSION}/component/+esm`;
+  const resources = componentResources(project, options.provided);
+  const base = options.assetBase === undefined ? '' : `, {base: ${JSON.stringify(options.assetBase)}}`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 16px; background: light-dark(#fff, #111); color: light-dark(#111, #eee); }
+</style>
+</head>
+<body>
+<${options.tag}></${options.tag}>
+<script type="module">
+${scriptSafe(resourceComment(resources))}import {defineComponentElement} from ${JSON.stringify(moduleUrl)};
+const project = ${scriptSafe(json(project))};
+defineComponentElement(${JSON.stringify(options.tag)}, project${base});
+</script>
+</body>
+</html>
+`;
+}
+
+// --- complete in one file (DEC-095) ----------------------------------------------
+
+/** A DSP processor carried inside an exported file: its definition and its worklet module as text. */
+export interface EmbeddedProcessor {
+  readonly definition: ProcessorDefinition;
+  /** The worklet module, bundled into one script that imports nothing. */
+  readonly worklet: string;
+}
+
+export interface ComponentStandaloneOptions extends ComponentExportOptions {
+  /**
+   * The text of `@webmusic/bridge/component/global`: the file
+   * `dist/component.global.js` of the installed `@webmusic/bridge`.
+   */
+  readonly runtime: string;
+  /** The page's title; the project's ID when omitted. Ignored by the module. */
+  readonly title?: string;
+  /**
+   * Assets to carry inside the file: a project asset URI mapped to a `data:`
+   * URI of its bytes (see {@link componentAssetDataUri}). The file hands them
+   * to the element as `embedded`; the project keeps its own URIs. An asset
+   * left out is loaded from its URI, relative to the page.
+   */
+  readonly assets?: Readonly<Record<string, string>>;
+  /** DSP processors to carry inside the file. Their plugins need no `extra`. */
+  readonly processors?: readonly EmbeddedProcessor[];
+}
+
+const MEDIA_TYPES: Readonly<Record<string, string>> = Object.freeze({
+  mid: 'audio/midi', midi: 'audio/midi', mxl: 'application/vnd.recordare.musicxml', musicxml: 'application/vnd.recordare.musicxml+xml',
+  xml: 'application/vnd.recordare.musicxml+xml', wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg',
+  flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm',
+});
+
+/** The media type an asset's file name implies, for the loaders `resolveComponentAsset` chooses between. */
+export function componentAssetMediaType(uri: string): string | undefined {
+  const extension = /\.([a-z0-9]+)(?:[?#].*)?$/i.exec(uri)?.[1]?.toLowerCase();
+  return extension ? MEDIA_TYPES[extension] : undefined;
+}
+
+/**
+ * An asset's bytes as a `data:` URI to embed in an exported file. The media
+ * type is `type`, else what the URI's file name implies, so the right loader
+ * reads it back.
+ */
+export function componentAssetDataUri(uri: string, bytes: Uint8Array, type?: string): string {
+  const mediaType = type || componentAssetMediaType(uri) || 'application/octet-stream';
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return `data:${mediaType};base64,${btoa(binary)}`;
+}
+
+const blobUrls = new Map<string, string>();
+
+/**
+ * The project plugin of a processor whose worklet module is text: the text
+ * becomes a Blob URL, made once per processor version and kept for the
+ * page's life, since a registered worklet module cannot be unloaded.
+ */
+export function embeddedProcessorPlugin(definition: ProcessorDefinition, worklet: string): ProjectPluginFactory {
+  if (typeof worklet !== 'string' || !worklet.trim()) throw new TypeError('An embedded processor needs its worklet module as text.');
+  const key = `${definition.id}@${definition.version}`;
+  return processorPlugin(definition, {source: {
+    get module() {
+      let url = blobUrls.get(key);
+      if (!url) { url = URL.createObjectURL(new Blob([worklet], {type: 'text/javascript'})); blobUrls.set(key, url); }
+      return url;
+    },
+  }});
+}
+
+/** Inside a classic `<script>`, `</script` ends the element and `<!--` opens a comment state. */
+const inlineScript = (text: string) => text.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+
+function standalone(input: unknown, options: ComponentStandaloneOptions) {
+  checkTag(options.tag);
+  if (typeof options.runtime !== 'string' || !options.runtime.includes('WebMusicComponent')) {
+    throw new TypeError('A complete export needs the text of @webmusic/bridge/component/global as `runtime`.');
+  }
+  const project = parseModuleProject(input);
+  // The bundle's source map stays with the package: a file that carries the runtime names no file beside it.
+  const runtime = options.runtime.replace(/\n?\/\/# sourceMappingURL=\S*\s*$/, '\n');
+  // The project keeps its own asset URIs (its schema refuses long ones); the bytes travel beside it.
+  const embedded: Record<string, string> = {};
+  for (const [uri, data] of Object.entries(options.assets ?? {})) {
+    if (typeof data !== 'string' || !data.startsWith('data:')) throw new TypeError(`The embedded asset ${uri} must be a data: URI.`);
+    if (project.assets.some(asset => asset.uri === uri)) embedded[uri] = data;
+  }
+  const processors = options.processors ?? [];
+  const provided = [...(options.provided ?? []), ...processors.map(processor => processor.definition.id)];
+  // What the file still does not hold: assets left as URIs and plugins nobody supplies.
+  const resources = componentResources(project, provided);
+  const outside = {assets: resources.assets.filter(uri => !(uri in embedded)), plugins: resources.plugins};
+  const carriesAssets = Object.keys(embedded).length > 0;
+  const settings = [
+    ...(carriesAssets ? ['embedded: assets'] : []),
+    ...(processors.length ? ['extra: processors.map(processor => WebMusicComponent.embeddedProcessorPlugin(processor.definition, processor.worklet))'] : []),
+  ];
+  const extra = settings.length ? `, {${settings.join(', ')}}` : '';
+  const carried = `${carriesAssets ? `const assets = ${JSON.stringify(embedded)};\n` : ''}${processors.length
+    ? `const processors = ${JSON.stringify(processors.map(processor => ({definition: processor.definition, worklet: processor.worklet})))};\n`
+    : ''}`;
+  return {project, outside, extra, carried, runtime};
+}
+
+/**
+ * A component complete in one HTML page: the runtime, the project, its
+ * embedded assets and processors. Open the file, or serve it from anywhere;
+ * it installs nothing and loads nothing it does not carry, apart from assets
+ * left out of `assets` and optional engines a feature may ask for.
+ */
+export function componentStandalonePageSource(input: unknown, options: ComponentStandaloneOptions): string {
+  const {project, outside, extra, carried, runtime} = standalone(input, options);
+  const title = (options.title ?? project.id).replace(/[<&]/g, character => character === '<' ? '&lt;' : '&amp;');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 16px; background: light-dark(#fff, #111); color: light-dark(#111, #eee); }
+</style>
+</head>
+<body>
+<${options.tag}></${options.tag}>
+<script>
+${inlineScript(runtime)}
+</script>
+<script>
+${scriptSafe(resourceComment(outside))}(() => {
+const project = ${scriptSafe(json(project))};
+${scriptSafe(carried)}WebMusicComponent.defineComponentElement(${JSON.stringify(options.tag)}, project${extra});
+})();
+</script>
+</body>
+</html>
+`;
+}
+
+/**
+ * A component complete in one JavaScript module: import the file, with a
+ * `<script type="module">` or a bundler, and write `<tag>`. It carries the
+ * runtime, so the project that uses it installs no package.
+ */
+export function componentStandaloneModuleSource(input: unknown, options: ComponentStandaloneOptions): string {
+  const {project, outside, extra, carried, runtime} = standalone(input, options);
+  return `// <${options.tag}> — a WebMusic component, complete in this file.
+// Import this module once, then write <${options.tag}></${options.tag}>. Nothing else is installed.
+${resourceComment(outside)}${runtime}
+export const project = ${json(project)};
+${carried}
+export default WebMusicComponent.defineComponentElement(${JSON.stringify(options.tag)}, project${extra});
+`;
+}

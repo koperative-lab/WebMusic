@@ -137,6 +137,8 @@ class StubNode {
     this.tagName = tag.toUpperCase();
   }
 
+  getRootNode(): StubNode { return this; }
+
   get ownerDocument(): Document {
     return document;
   }
@@ -166,9 +168,16 @@ class StubNode {
     this.capturedPointers.push(pointerId);
   }
 
-  set innerHTML(_html: string) {
+  set innerHTML(html: string) {
     this.children.forEach((c) => (c.parentNode = null));
     this.children = [];
+    // The kit's icon factory parses one inline <svg>; stand in its root node.
+    const tag = /^\s*<([a-z][\w-]*)/i.exec(html)?.[1];
+    if (tag) this.appendChild(new StubNode(tag));
+  }
+
+  get firstElementChild(): StubNode | null {
+    return this.children[0] ?? null;
   }
 
   appendChild(child: StubNode): StubNode {
@@ -315,6 +324,7 @@ function createHost<T>(Ctor: new () => T, attrs: Record<string, string> = {}): H
   const target = el as unknown as Record<string, unknown>;
   target.isConnected = false;
   target.children = [];
+  target.getRootNode = () => el;
   target.getAttribute = (name: string) => attributes[name] ?? null;
   target.hasAttribute = (name: string) => name in attributes;
   target.setAttribute = (name: string, value: string) => {
@@ -508,9 +518,11 @@ describe('mountRackPlayer lifecycle', () => {
     // records its stylesheet is generated from. Both halves are asserted here,
     // because a facade that starts re-declaring properties is exactly how the
     // two drifted apart before.
+    // A strip: with no token set, the button and the track sit edge to edge.
     expect(root.style.props['--cp-gap']).toBe(
-      'var(--webscore-play-gap, var(--wm-control-gap, 0.75rem))',
+      'var(--webscore-play-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)))',
     );
+    expect(root.style.props.padding).toBe('var(--wm-transport-surface-padding, var(--wm-component-padding, 0))');
     expect(root.style.props.gap).toBe('var(--wui-transport-gap)');
     expect(root.style.props['--cp-track-height']).toContain('--webscore-play-progress-height');
     expect(progress.style.props.height).toBe('var(--wui-transport-track-height)');
@@ -1487,7 +1499,7 @@ describe('<score-rack-control>', () => {
     host.disconnect();
   });
 
-  it('seeds an owned rack with an effect assigned before connection', () => {
+  it('seeds its module Rack with an effect assigned before connection', () => {
     const effect = Effect.chain(Effect.delay({wet: 0.25}), Effect.compressor());
     const part = {
       rackPartDeclaration: () => ({id: 'lead', score: buildScore('lead')}),
@@ -1497,7 +1509,10 @@ describe('<score-rack-control>', () => {
     (host.el as RackControlElement).effect = effect;
 
     host.connect();
-    expect((host.el as RackControlElement).rack?.effect).toBe(effect);
+    // Without an assigned Headless Rack the desk is a module Rack (DEC-068).
+    expect((host.el as RackControlElement).rack).toBeUndefined();
+    expect((host.el as RackControlElement).module).toBeDefined();
+    expect((host.el as RackControlElement).effect).toBe(effect);
     host.disconnect();
   });
 
@@ -1515,7 +1530,10 @@ describe('<score-rack-control>', () => {
     // setting `width`/`background` here would be silently dead.
     expect(sheet).toContain('--wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width');
     expect(sheet).toContain('--wm-fader-track:var(--rc-track,var(--wm-mixer-track');
-    expect(sheet).toContain('--wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,#d8d8d8))))');
+    expect(sheet).toContain('--wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))');
+    // The level fill is neutral ink, never the accent's grey stand-in.
+    expect(sheet).toContain('--wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa))))');
+    expect(sheet).not.toContain('--rc-fill,var(--wm-mixer-fill,var(--wm-accent');
     expect(sheet).toContain('var(--rc-text,var(--wm-mixer-text,var(--wm-foreground');
     // Compatibility aliases must not replace inherited UIKit theme inputs.
     expect(sheet).not.toContain('--wm-mixer-track:');
@@ -1591,9 +1609,7 @@ describe('<score-rack-part>', () => {
       sound: 'triangle',
     });
     (host.el as {id: string}).id = 'lead';
-    (host.el as unknown as {parentElement: {tagName: string}}).parentElement = {
-      tagName: 'score-rack-control',
-    };
+    (host.el as unknown as {parentElement: StubNode}).parentElement = new StubNode('score-rack-control');
     host.connect();
     await flush();
 
@@ -1786,10 +1802,12 @@ describe('<score-recorder>', () => {
       (node) => node.tagName === 'STYLE' && node.dataset.webmusicCompatibility === 'score-recorder',
     )[0]?.textContent;
     expect(css).toContain(
-      '--wui-recorder-host-button-border:var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,#d8d8d8)))',
+      '--wui-recorder-host-button-border:var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))))',
     );
     expect(css).toContain('--wm-recorder-button-border:var(--rec-btn-border,var(--wui-recorder-host-button-border))');
     expect(css).not.toContain('--wm-recorder-button-border:var(--rec-btn-border,#111)');
+    expect(css).toContain('--wui-recorder-host-accent:var(--wm-recorder-accent,var(--wm-recording,light-dark(#c62828,#ef5350)))');
+    expect(css).not.toContain('--wm-accent,');
   });
 
   it('hands a single-route Sound from live monitoring to take playback', async () => {
@@ -1859,7 +1877,7 @@ describe('<score-recorder>', () => {
     await flush();
 
     expect(play.classList.contains('on')).toBe(false);
-    expect(play.textContent).toBe('▶ Play');
+    expect(play.getAttribute('aria-pressed')).toBe('false');
     const errors = host.events.filter((event) => event.type === 'webscore:error');
     expect(errors).toHaveLength(1);
     expect(errors[0].detail).toEqual({operation: 'play', error: failure});

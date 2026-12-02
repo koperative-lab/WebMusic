@@ -1,4 +1,5 @@
-import type {Score} from '../../core';
+import {SCORE_PLAYBACK_OWNER, type Score, type ScorePlaybackSource} from '../../core';
+import type {ModuleContext} from '@webmusic/kernel/module';
 import type {ScoreFormat} from '../../io/load';
 import type {HeadlessSynth} from '../headless/audio-contracts';
 import {Sound} from '../headless/sound';
@@ -6,8 +7,12 @@ import {
   RACK_PART_EVENT,
   isRackDesk,
   type RackPartDeclaration,
+  type ModuleRackPartHost,
 } from './internal/rack-part';
 import {WebMusicElement, upgradeProperties} from './internal/base';
+import {notifyModuleContext, observeModuleContext, provideModuleContext, requestModuleContext} from '@webmusic/kernel/element';
+import type {ModuleHandle} from '@webmusic/kernel/module';
+import type {ModuleSession} from '@webmusic/kernel/session';
 
 export interface RackPartErrorDetail {
   operation: 'rack-part';
@@ -15,7 +20,9 @@ export interface RackPartErrorDetail {
 }
 
 /** Oscillator names `sound` accepts, so a part can be voiced from markup. */
-const OSCILLATORS = new Set<OscillatorType>(['sine', 'square', 'sawtooth', 'triangle']);
+/** The oscillator `sound` values `<score-rack-part>` accepts (DEC-094); a host that offers a choice reads them here. */
+export const RACK_PART_SOUNDS = Object.freeze(['sine', 'square', 'sawtooth', 'triangle'] as const);
+const OSCILLATORS = new Set<OscillatorType>(RACK_PART_SOUNDS);
 
 /**
  * One voice of a {@link RackControlElement} desk, declared in markup.
@@ -47,14 +54,75 @@ export class RackPartElement extends WebMusicElement {
   private voiced?: {name: string; synth: HeadlessSynth};
   private loadToken = 0;
   private loadController?: AbortController;
+  private pendingSource?: ReturnType<ModuleSession['holdPendingSource']>;
+  private pendingSession?: ModuleSession;
+  private sourceLoadFailed = false;
+  private sourceLoadError?: unknown;
+  private modularDesk?: Element;
+
+  override disconnectedCallback(): void {
+    queueMicrotask(() => { if (!this.isConnected) super.disconnectedCallback(); });
+  }
+
+  /** The part's playback source, once the desk has built its engine. */
+  get playback(): ScorePlaybackSource | undefined {
+    return (this.module as {player?: {playback?: ScorePlaybackSource}} | undefined)?.player?.playback;
+  }
+
+  /** Borrow the desk-owned runtime without creating another source or route. */
+  get module(): ModuleHandle | undefined {
+    const desk = this.parentElement as Partial<ModuleRackPartHost> | null;
+    return desk?.rackPartModule?.(this);
+  }
+  private loadFailure?: {error: unknown};
 
   protected override onMount(): void {
-    // This tag is a declaration, not a visual control. Keep that contract in
-    // the component itself so a page never needs a docs-only `display:none`.
-    (this as unknown as HTMLElement).style?.setProperty('display', 'none');
+    this.modularDesk = this.parentElement ?? undefined;
+    // This tag is a declaration, not a visual control: it draws no box of its
+    // own, while companions written inside it still render (DEC-068).
+    (this as unknown as HTMLElement).style?.setProperty('display', 'contents');
     upgradeProperties(this, ['score', 'sound']);
     this.own(() => this.cancelLoad());
-    void this.resolve();
+    // Views and analysis inside this part borrow its playback by containment;
+    // effects and inputs still resolve against the desk.
+    let lent: {desk: ModuleContext; module: ModuleHandle | undefined; context: ModuleContext} | undefined;
+    this.own(provideModuleContext(this, () => {
+      const desk = requestModuleContext(this);
+      if (!desk) return undefined;
+      const module = this.module;
+      // One lent scope per desk scope and engine, so companions see a change
+      // only when the playback they borrow changes.
+      if (lent?.desk !== desk || lent.module !== module) {
+        lent = {desk, module, context: desk.derive({id: `${desk.id}:part`, capabilities: desk.capabilities.with(SCORE_PLAYBACK_OWNER, this)})};
+      }
+      return lent.context;
+    }));
+    // The desk announces a new engine for this part; companions re-borrow.
+    const onModuleChange = (event: Event) => { if (event.target === this) notifyModuleContext(this); };
+    this.addEventListener?.('webmusic:modulechange', onModuleChange);
+    this.own(() => this.removeEventListener?.('webmusic:modulechange', onModuleChange));
+    {
+      let firstReady = true;
+      this.own(observeModuleContext(this, (context, state) => {
+        this.reservePendingSource(context?.session);
+        // A pending provider boundary decides later; outside any desk the
+        // declaration still resolves, it just has nobody to play it.
+        if (state === 'pending') return;
+        if (this.modularDesk !== this.parentElement) {
+          const previous = this.modularDesk;
+          this.modularDesk = this.parentElement ?? undefined;
+          // Retire the previous owned declaration before a running new desk
+          // can prepare the same borrowed Sound backend.
+          previous?.dispatchEvent(new CustomEvent(RACK_PART_EVENT));
+        }
+        const needsResolution = firstReady || (!this.resolved && !this.loadController);
+        firstReady = false;
+        if (needsResolution && !this.sourceLoadFailed) {
+          void this.resolve();
+        }
+        else this.announce();
+      }));
+    }
   }
 
   attributeChangedCallback(name?: string): void {
@@ -86,6 +154,16 @@ export class RackPartElement extends WebMusicElement {
 
   get sound(): HeadlessSynth | undefined {
     return this.explicitSound;
+  }
+
+  /** Loading feedback belongs to the desk; this declaration remains nonvisual. */
+  rackPartStatus(): {kind: 'ready' | 'loading' | 'waiting' | 'error'; message?: string} {
+    if (this.loadFailure) {
+      const {error} = this.loadFailure;
+      return {kind: 'error', message: error instanceof Error ? error.message : 'Unable to load rack part.'};
+    }
+    if (this.loadController) return {kind: 'loading', message: 'Loading rack parts…'};
+    return {kind: this.resolved ? 'ready' : 'waiting', message: 'Waiting for rack part scores…'};
   }
 
   /**
@@ -138,6 +216,7 @@ export class RackPartElement extends WebMusicElement {
 
   private async resolve(): Promise<void> {
     this.cancelLoad();
+    this.loadFailure = undefined;
     const token = this.loadToken;
     if (this.explicitScore) {
       this.resolved = this.explicitScore;
@@ -153,6 +232,8 @@ export class RackPartElement extends WebMusicElement {
     if (!this.parentElement || !isRackDesk(this.parentElement)) return;
     const controller = new AbortController();
     this.loadController = controller;
+    this.reservePendingSource(requestModuleContext(this)?.session);
+    this.announce();
     try {
       const {loadScoreFromUrl} = await import('../../io/load');
       if (controller.signal.aborted) return;
@@ -160,12 +241,27 @@ export class RackPartElement extends WebMusicElement {
       const score = await loadScoreFromUrl(src, {...(format ? {format} : {}), signal: controller.signal});
       if (token !== this.loadToken || !this.isConnected) return;
       this.resolved = score;
+      // A modular desk accepts the declaration on this announcement; its
+      // readiness settles the Session's pending source before `finally`
+      // reports the finished load to the desk's status.
       this.announce();
+      if (token !== this.loadToken || !this.isConnected) return;
+      if (this.pendingSource && !this.module) throw new Error('The Rack did not accept the loaded score declaration.');
+      this.pendingSource?.resolve();
+      this.pendingSource = undefined;
+      this.pendingSession = undefined;
     } catch (error) {
       if (token !== this.loadToken || controller.signal.aborted) return;
+      this.loadFailure = {error};
+      this.sourceLoadFailed = true;
+      this.sourceLoadError = error;
+      this.pendingSource?.reject(error);
       this.reportError(error);
     } finally {
-      if (this.loadController === controller) this.loadController = undefined;
+      if (this.loadController === controller) {
+        this.loadController = undefined;
+        this.announce();
+      }
     }
   }
 
@@ -174,6 +270,24 @@ export class RackPartElement extends WebMusicElement {
     const controller = this.loadController;
     this.loadController = undefined;
     controller?.abort();
+    this.pendingSource?.release();
+    this.pendingSource = undefined;
+    this.pendingSession = undefined;
+    this.sourceLoadFailed = false;
+    this.sourceLoadError = undefined;
+  }
+
+  /** A fetch can survive a layout move, but its readiness belongs to the current Session. */
+  private reservePendingSource(session: ModuleSession | undefined): void {
+    if (session === this.pendingSession && this.pendingSource?.active) return;
+    this.pendingSource?.release();
+    this.pendingSource = undefined;
+    this.pendingSession = undefined;
+    if (!session || (!this.loadController && !this.sourceLoadFailed)) return;
+    const pending = session.holdPendingSource();
+    this.pendingSession = session;
+    this.pendingSource = pending;
+    if (this.sourceLoadFailed) pending.reject(this.sourceLoadError);
   }
 
   /** Nudge the desk to pull again. It reconciles; this only says "now". */

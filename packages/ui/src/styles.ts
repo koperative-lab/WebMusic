@@ -39,21 +39,23 @@ export const transportTokens: Declarations = {
   '--wui-transport-button-width': 'var(--cp-button-width, var(--wui-transport-height))',
   '--wui-transport-button-height': 'var(--cp-button-height, var(--wui-transport-height))',
   '--wui-transport-track-height': 'var(--cp-track-height, var(--wui-transport-height))',
-  '--wui-transport-gap': 'var(--cp-gap, var(--wm-control-gap, var(--wui-gap, 0.6rem)))',
+  // A strip: the button, the track and the readouts sit edge to edge (Visual design, Toolbars).
+  '--wui-transport-gap': 'var(--cp-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)))',
   '--wui-transport-button-bg':
-    'var(--cp-button-bg, var(--wm-transport-button-background, var(--wm-accent, var(--wui-ink, #111))))',
+    'var(--cp-button-bg, var(--wm-transport-button-background, var(--wm-accent, var(--wui-ink, light-dark(#111, #eee)))))',
   '--wui-transport-button-color':
-    'var(--cp-button-color, var(--wm-transport-button-foreground, var(--wm-accent-foreground, var(--wui-on-ink, #fff))))',
+    'var(--cp-button-color, var(--wm-transport-button-foreground, var(--wm-accent-foreground, var(--wui-on-ink, light-dark(#fff, #111)))))',
   '--wui-transport-button-border':
-    'var(--cp-button-border, var(--wm-transport-border, var(--wm-border, var(--wui-line-control, #111))))',
+    'var(--cp-button-border, var(--wm-transport-border, var(--wm-border, var(--wui-line-control, light-dark(#111, #eee)))))',
   '--wui-transport-track':
-    'var(--cp-track, var(--wm-transport-track, var(--wm-surface-muted, var(--wui-inset, #f3f3f3))))',
+    'var(--cp-track, var(--wm-transport-track, var(--wm-surface-muted, var(--wui-inset, light-dark(#f3f3f3, #1c1c1c)))))',
   '--wui-transport-fill':
-    'var(--cp-fill, var(--wm-transport-fill, var(--wm-accent, var(--wui-fill, #999))))',
+    'var(--cp-fill, var(--wm-transport-fill, var(--wm-accent, var(--wui-fill, light-dark(#999, #777)))))',
+  // Muted, not ink: at the start the handle sits against the play button, whose fill is ink (DEC-099).
   '--wui-transport-thumb':
-    'var(--cp-thumb, var(--wm-transport-thumb, var(--wm-foreground, var(--wui-pointer, #111))))',
+    'var(--cp-thumb, var(--wm-transport-thumb, var(--wm-foreground-muted, var(--wui-pointer, light-dark(#777, #aaa)))))',
   '--wui-transport-text':
-    'var(--cp-text, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, var(--wui-ink-soft, #444)))))',
+    'var(--cp-text, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, var(--wui-ink-soft, light-dark(#444, #ccc))))))',
   '--wui-transport-radius': `var(--cp-radius, ${controlRadius('transport')})`,
   '--wui-transport-thumb-radius': `var(--cp-thumb-radius, ${controlThumbRadius('transport')})`,
   '--wui-transport-handle': 'var(--cp-seek-handle, var(--wm-transport-handle-size, 0.9rem))',
@@ -69,7 +71,8 @@ export const transportTokens: Declarations = {
  */
 export const transportParts = {
   root: {
-    ...componentSurfaceDeclarations('transport'),
+    // No inset: the frame is the strip's own edge, as it is for the recorder and the desk's transport.
+    ...componentSurfaceDeclarations('transport', {padding: '0'}),
     display: 'flex',
     'flex-wrap': 'wrap',
     'align-items': 'center',
@@ -158,10 +161,13 @@ export const transportParts = {
     cursor: 'pointer',
   },
   time: {
+    'box-sizing': 'border-box',
     display: 'flex',
     'flex-wrap': 'wrap',
     'justify-content': 'flex-end',
     flex: '0 1 auto',
+    // A readout cell: the inset is its own, so the text never touches the track or the frame.
+    padding: '0 var(--wm-transport-time-padding, .6rem)',
     'min-width': '0',
     'max-width': '100%',
     color: 'var(--wui-transport-text)',
@@ -239,7 +245,7 @@ export const transportStateStyle = [faderStyle, knobStyle, String.raw`
 .wui-transport__track[role="slider"]:focus-visible {
   position: relative;
   z-index: 1;
-  outline: 2px solid var(--wm-focus, var(--wui-focus, var(--wui-ink, #111)));
+  outline: 2px solid var(--wm-focus, var(--wui-focus, var(--wui-ink, light-dark(#111, #eee))));
   outline-offset: 2px;
 }
 
@@ -254,6 +260,23 @@ export const transportStateStyle = [faderStyle, knobStyle, String.raw`
 }
 
 .wui-transport__track[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+
+/* The surface seek draws the same square handle as the native range thumb,
+   at the leading edge of its fill, so both seek forms look alike. */
+.wui-transport__surface > .wui-transport__fill {
+  position: relative;
+  min-width: var(--wui-transport-handle);
+}
+.wui-transport__surface > .wui-transport__fill::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--wui-transport-handle);
+  height: 100%;
+  border-radius: var(--wui-transport-thumb-radius);
+  background: var(--wui-transport-thumb);
+}
 `].join('\n\n');
 
 export const transportStyle = [

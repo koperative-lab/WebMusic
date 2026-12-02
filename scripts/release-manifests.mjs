@@ -14,12 +14,18 @@ const requestedVersion = process.argv.slice(2).find((argument) => !argument.star
 const packageDirs = packageDirectories.map((dir) => path.join(root, ...dir.split('/')));
 const manifestPaths = [
   ...packageDirs.map((directory) => path.join(directory, 'package.json')),
-  path.join(root, 'apps', 'doc', 'webmusic', 'package.json'),
+  path.join(root, 'doc', 'package.json'),
 ];
 const manifests = await Promise.all(manifestPaths.map(async (manifestPath) => ({
   manifestPath,
   value: JSON.parse(await readFile(manifestPath, 'utf8')),
 })));
+// Source that names the release in code. A manifest change that leaves one
+// of these behind ships code pointing at another version, so they are checked
+// and written with the manifests.
+const versionSources = [
+  {file: path.join(root, 'bridges', 'score-audio', 'src', 'version.ts'), pattern: /(export const BRIDGE_VERSION = ')([^']*)(';)/},
+];
 const publishedDirectories = new Set(packageDirs);
 const published = manifests.filter(({manifestPath}) => publishedDirectories.has(path.dirname(manifestPath)));
 const workspaceNames = new Set(published.map(({value}) => value.name));
@@ -86,6 +92,24 @@ for (const entry of manifests) {
   }
 }
 
+const sourceWrites = [];
+for (const {file, pattern} of versionSources) {
+  let text;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch {
+    errors.push(`${relative(file)} is missing; it names the release version in source.`);
+    continue;
+  }
+  const match = pattern.exec(text);
+  if (!match) {
+    errors.push(`${relative(file)} does not declare its version in the expected form.`);
+  } else if (match[2] !== version) {
+    if (write) sourceWrites.push({file, text: text.replace(pattern, `$1${version}$3`)});
+    else errors.push(`${relative(file)} names version ${match[2]}, expected ${version}.`);
+  }
+}
+
 if (repositoryUrls.size > 1) {
   errors.push(`Published package repository.url values differ: ${[...repositoryUrls].join(', ')}.`);
 }
@@ -99,6 +123,7 @@ if (write) {
   for (const {manifestPath, value} of manifests) {
     await writeFile(manifestPath, `${JSON.stringify(value, null, 2)}\n`);
   }
+  for (const {file, text} of sourceWrites) await writeFile(file, text);
   console.log(`Updated ${published.length} publishable packages and workspace dependency ranges to ${version}.`);
   console.log('Run npm install --package-lock-only before committing the release preparation.');
   process.exit(0);

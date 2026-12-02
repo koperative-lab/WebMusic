@@ -1,0 +1,983 @@
+import type {NoteInputPort, NoteOutputPort} from './note-port';
+import {connectMessageToParameter, currentMessageDepth, type MessageInputPort, type MessageOutputPort} from './message';
+import type {ProbeEvent, SignalProbe} from './observe';
+import {attachSessionAutomation, SessionTransport, type SessionAutomationLease} from '../session';
+import type {TransportCommit} from '../sync';
+import type {AudioOutputPort} from './audio-port';
+import {ModuleContext} from './context';
+import {ModuleCapabilities} from './capability';
+import {MUSICAL_TIME, createMusicalTimeSource} from './musical-time';
+import {createMusicalTempo, type MusicalTempo} from '../transport';
+import {createConnectionLease, type ConnectionLease} from './lease';
+import {ParamMacro} from './param-macro';
+import type {ParamMapping} from './param-audio';
+import type {ParamHandle} from './parameter';
+import {createModuleHandle, getModulePort, ModuleRegistry, type ModuleHandle} from './registry';
+import {parseModuleProject} from './project-schema';
+import type {
+  ModuleProject, ProjectAssetReference, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectModuleRecord,
+  ProjectLayout, ProjectModuleInstance, ProjectModulationRecord, ProjectPreloadOptions, ProjectRestoreOptions,
+  ProjectRestoreResult, ProjectRuntimeOptions, ProjectRuntimeResources, ProjectRuntimeSnapshot,
+  ProjectMappingRecord,
+} from './project-types';
+import {isProjectModuleUnavailable} from './project-types';
+
+interface Graph {
+  project: ModuleProject;
+  readonly controller: AbortController;
+  readonly gate: GainNode;
+  readonly session: SessionTransport;
+  readonly context: ModuleContext;
+  readonly contexts: Map<string, ModuleContext>;
+  readonly defaultOwners: Map<string, string | undefined>;
+  readonly instances: Map<string, ProjectModuleInstance>;
+  readonly handles: Map<string, ModuleHandle>;
+  readonly macros: Map<string, ParamMacro>;
+  readonly leases: ConnectionLease[];
+  /** The leases each module's creation took, so one module can leave without the rest (DEC-094). */
+  readonly moduleLeases: Map<string, ConnectionLease[]>;
+  readonly connectionLeases: Map<string, ConnectionLease>;
+  readonly modulationLeases: Map<string, ParamMapping>;
+  readonly automationLeases: Map<string, SessionAutomationLease>;
+  readonly diagnostics: ProjectDiagnostic[];
+  disposed: boolean;
+  musicalListeners?: Set<() => void>;
+}
+interface Pending { readonly controller: AbortController; readonly generation: number }
+
+/** A connection lease that also removes its observation tap. */
+function tapped(untap: () => void, connect: () => ConnectionLease): ConnectionLease {
+  let lease: ConnectionLease;
+  try { lease = connect(); } catch (error) { untap(); throw error; }
+  return createConnectionLease(() => { try { lease.release(); } finally { untap(); } });
+}
+
+function aborted(): Error { const error = new Error('Project restoration was cancelled.'); error.name = 'AbortError'; return error; }
+function assertSignal(signal: AbortSignal): void { if (signal.aborted) throw aborted(); }
+async function abortable<T>(value: T | Promise<T>, signal: AbortSignal, retireLate?: (value: T) => void): Promise<T> {
+  if (signal.aborted) {
+    void Promise.resolve(value).then(result => retireLate?.(result), () => {});
+    throw aborted();
+  }
+  let finished = false;
+  let acquired: {value: T} | undefined;
+  let retired = false;
+  const retire = (result: T) => { if (!retired) { retired = true; retireLate?.(result); } };
+  let rejectAbort!: (error: unknown) => void;
+  const cancellation = new Promise<never>((_resolve, reject) => { rejectAbort = reject; });
+  const onAbort = () => rejectAbort(aborted());
+  signal.addEventListener('abort', onAbort, {once: true});
+  const task = Promise.resolve(value);
+  void task.then(result => { acquired = {value: result}; if (signal.aborted && !finished) retire(result); }, () => {});
+  try {
+    const result = await Promise.race([task, cancellation]);
+    assertSignal(signal);
+    finished = true;
+    return result;
+  } catch (error) {
+    if (!finished && acquired) retire(acquired.value);
+    throw error;
+  } finally { signal.removeEventListener('abort', onAbort); }
+}
+
+/**
+ * Owns one active graph and at most one muted candidate. It borrows its audio
+ * environment; applications own file access, persistence, undo and user gestures.
+ */
+export class ModuleProjectRuntime {
+  readonly #options: ProjectRuntimeOptions;
+  readonly #listeners = new Set<(snapshot: ProjectRuntimeSnapshot) => void>();
+  readonly #ownedInstances = new WeakSet<ProjectModuleInstance>();
+  #graph?: Graph;
+  #pending?: Pending;
+  #generation = 0;
+  #revision = 0;
+  #disposed = false;
+  #editing = false;
+  #editObserved = false;
+  #preparedEdit?: {graph: Graph; project: ModuleProject};
+  #committing = false;
+  readonly #observers = new Set<(event: ProbeEvent) => void>();
+  #sequence = 0;
+  readonly #signalProbes = new Set<{endpoint: {moduleId: string; port: string}; analyser: AnalyserNode; lease?: ConnectionLease; graph?: Graph}>();
+
+  #stopPreload?: () => void;
+
+  constructor(options: ProjectRuntimeOptions) {
+    this.#options = options;
+    const preload = options.preload;
+    if (preload) {
+      const given = typeof preload === 'object' ? preload : {};
+      this.#stopPreload = keepProjectSessionPreloaded(this, {...given, onError: given.onError ?? options.onCleanupError});
+    }
+  }
+
+  /**
+   * Observe every message and note as it is about to cross a cord of the
+   * active graph (DEC-078). Delivery is unchanged: listeners run first, in
+   * delivery order, and cannot stop or alter it; a throwing listener is
+   * reported, not propagated. Returns an unsubscribe function.
+   */
+  observe(listener: (event: ProbeEvent) => void): () => void {
+    this.#assertActive();
+    if (typeof listener !== 'function') throw new TypeError('An observer must be a function.');
+    this.#observers.add(listener);
+    return () => { this.#observers.delete(listener); };
+  }
+
+  /**
+   * Listen to an audio or control output with an analyser that follows the
+   * endpoint across rebuilds; it never changes the output's routes. The probe
+   * owns the analyser; release it to disconnect.
+   */
+  probeSignal(endpoint: {moduleId: string; port: string}, options: {fftSize?: number} = {}): SignalProbe {
+    this.#assertActive();
+    const analyser = this.#options.audio.prepare().createAnalyser();
+    analyser.fftSize = options.fftSize ?? 2048;
+    const entry: {endpoint: {moduleId: string; port: string}; analyser: AnalyserNode; lease?: ConnectionLease; graph?: Graph} = {endpoint: {...endpoint}, analyser};
+    this.#signalProbes.add(entry);
+    this.#wireProbe(entry);
+    let released = false;
+    return Object.freeze({
+      analyser,
+      get connected() { return !released && entry.lease !== undefined; },
+      release: () => {
+        if (released) return;
+        released = true;
+        this.#signalProbes.delete(entry);
+        if (entry.lease) this.#retire(entry.lease);
+        entry.lease = undefined;
+        this.#cleanup(() => analyser.disconnect());
+      },
+    });
+  }
+
+  #wireProbe(entry: {endpoint: {moduleId: string; port: string}; analyser: AnalyserNode; lease?: ConnectionLease; graph?: Graph}): void {
+    const graph = this.#graph;
+    if (entry.lease && entry.graph === graph) return;
+    if (entry.lease) { this.#retire(entry.lease); entry.lease = undefined; }
+    entry.graph = graph;
+    const instance = graph?.instances.get(entry.endpoint.moduleId);
+    if (!instance) return;
+    const port = instance.module.getPort?.(entry.endpoint.port) as AudioOutputPort | undefined;
+    if (port && typeof port.send === 'function') { this.#cleanup(() => { entry.lease = port.send(entry.analyser); }); return; }
+    const control = instance.getControl?.(entry.endpoint.port);
+    if (control) {
+      this.#cleanup(() => {
+        control.output.connect(entry.analyser);
+        entry.lease = createConnectionLease(() => { try { control.output.disconnect(entry.analyser); } catch { /* Already gone. */ } });
+      });
+    }
+  }
+
+  /** A tap that reports a delivery along `connection` before it happens. */
+  #tap(connection: ProjectConnectionRecord, kind: 'message' | 'note'): (value: unknown) => void {
+    return value => {
+      if (!this.#observers.size) return;
+      const base = {connectionId: connection.id, from: connection.from, to: connection.to, sequence: ++this.#sequence};
+      const event: ProbeEvent = kind === 'message'
+        ? Object.freeze({...base, kind, message: value as never, depth: currentMessageDepth()})
+        : Object.freeze({...base, kind, event: value as never});
+      for (const observer of [...this.#observers]) { try { observer(event); } catch (error) { this.#report(error); } }
+    };
+  }
+  get context(): ModuleContext | undefined { return this.#graph?.context; }
+  get session(): SessionTransport | undefined { return this.#graph?.session; }
+  get resources(): ProjectRuntimeResources | undefined {
+    const graph = this.#graph;
+    return graph && Object.freeze({context: graph.context, session: graph.session, module: (id: string) => graph.handles.get(id)});
+  }
+  getModule(id: string): ModuleHandle | undefined { return this.#graph?.handles.get(id); }
+  getMacro(id: string): ParamMacro | undefined { return this.#graph?.macros.get(id); }
+
+  snapshot(): ProjectRuntimeSnapshot {
+    const graph = this.#graph;
+    return this.#captureSnapshot(graph, graph ? this.#exportGraph(graph) : undefined);
+  }
+
+  #captureSnapshot(graph: Graph | undefined, project: ModuleProject | undefined): ProjectRuntimeSnapshot {
+    return Object.freeze({
+      project, revision: this.#revision,
+      restoring: this.#pending !== undefined, disposed: this.#disposed,
+      modules: Object.freeze((graph?.project.modules ?? []).map(record => {
+        const instance = graph?.instances.get(record.id);
+        const diagnostic = graph?.diagnostics.find(item => item.kind === 'module' && item.id === record.id)?.reason;
+        const defaultOwnerModuleId = graph?.defaultOwners.get(record.contextId);
+        return Object.freeze({record, status: instance ? 'ready' as const : 'unresolved' as const,
+          ports: Object.freeze((instance?.ports ?? []).map(port => Object.freeze({...port}))),
+          ...(defaultOwnerModuleId ? {defaultOwnerModuleId} : {}), ...(diagnostic ? {diagnostic} : {})});
+      })),
+      unresolved: Object.freeze([...(graph?.diagnostics ?? [])]),
+    });
+  }
+
+  exportProject(): ModuleProject {
+    return this.#exportGraph(this.#requireGraph());
+  }
+
+  #exportGraph(graph: Graph): ModuleProject {
+    const transport = graph.session.snapshot;
+    return parseModuleProject({...graph.project,
+      modules: graph.project.modules.map(record => {
+        const instance = graph.instances.get(record.id);
+        if (!instance) return record;
+        const params: Record<string, number> = {...record.params};
+        for (const handle of instance.module.params ?? []) params[handle.descriptor.id] = handle.snapshot.baseValue;
+        return {...record, config: instance.exportConfig?.() ?? record.config, params};
+      }),
+      macros: graph.project.macros.map(record => ({...record, value: graph.macros.get(record.id)?.value ?? record.value})),
+      modulations: graph.project.modulations.map(record => ({...record, depth: graph.modulationLeases.get(record.id)?.depth ?? record.depth})),
+      automation: graph.project.automation.map(record => ({...record, ...(graph.automationLeases.has(record.id) ? {enabled: graph.automationLeases.get(record.id)!.active, initialValue: graph.automationLeases.get(record.id)!.initialValue} : {})})),
+      session: {positionSeconds: graph.session.clock.positionAt(transport.referenceTime), rate: transport.rate, loop: transport.loop,
+        ...(graph.project.session.tempo ? {tempo: graph.project.session.tempo} : {})},
+    });
+  }
+
+  /** Build/prepare a private candidate. A failed factory, asset, parameter or route leaves the active graph intact. */
+  async restore(input: unknown, options: ProjectRestoreOptions = {}): Promise<ProjectRestoreResult> {
+    this.#assertActive();
+    if (this.#committing) throw new Error('Project restoration cannot re-enter activation.');
+    const project = parseModuleProject(input);
+    if (options.signal?.aborted) return {status: 'cancelled', snapshot: this.snapshot()};
+    const previousPending = this.#pending;
+    const pending = {controller: new AbortController(), generation: ++this.#generation};
+    this.#pending = pending;
+    previousPending?.controller.abort();
+    const cancel = () => { if (this.#pending === pending) this.cancelRestore(); };
+    options.signal?.addEventListener('abort', cancel, {once: true});
+    this.#changed();
+    let candidate: Graph | undefined;
+    try {
+      this.#assertPending(pending);
+      candidate = await this.#build(project, pending.controller);
+      this.#assertPending(pending);
+      if (options.play) await this.#command(candidate.session.play(), pending.controller.signal);
+      this.#assertPending(pending);
+      // Plugin exports, parameter reads and port descriptors may fail or re-enter.
+      // Validate the complete result before making the candidate audible.
+      const prepared = this.#captureSnapshot(candidate, this.#exportGraph(candidate));
+      this.#assertPending(pending);
+      const snapshot = this.#activate(candidate, pending, prepared);
+      candidate = undefined;
+      return {status: 'committed', snapshot};
+    } catch (error) {
+      if (candidate) this.#disposeGraph(candidate);
+      if (this.#pending !== pending || this.#disposed) return {status: 'cancelled', snapshot: this.snapshot()};
+      throw error;
+    } finally {
+      options.signal?.removeEventListener('abort', cancel);
+      if (this.#pending === pending) { this.#pending = undefined; this.#changed(); }
+    }
+  }
+
+  retryMissing(options: ProjectRestoreOptions = {}): Promise<ProjectRestoreResult> {
+    return this.restore(this.exportProject(), options);
+  }
+  cancelRestore(): void {
+    const pending = this.#pending;
+    if (!pending) return;
+    this.#pending = undefined;
+    ++this.#generation;
+    pending.controller.abort();
+    this.#changed();
+  }
+
+  /** Presentation-only mutations preserve all instances, routes, voices and Session state. */
+  updateLayout(layout: ProjectLayout): void {
+    const graph = this.#requireEditable();
+    graph.project = parseModuleProject({...graph.project, layout});
+    this.#changed();
+  }
+  /** Change the Session's tempo and meter (DEC-077) without rebuilding; timers that follow musical time adjust. */
+  updateTempo(tempo: Partial<MusicalTempo>): void {
+    const graph = this.#requireEditable();
+    const next = createMusicalTempo({...this.#graphTempo(graph), ...tempo});
+    graph.project = parseModuleProject({...graph.project, session: {...graph.project.session, tempo: {...next}}});
+    graph.musicalListeners?.forEach(listener => { try { listener(); } catch (error) { this.#report(error); } });
+    this.#changed();
+  }
+  #graphTempo(graph: Graph): MusicalTempo {
+    return createMusicalTempo(graph.project.session.tempo ?? {});
+  }
+
+  /** Replace the control mappings (DEC-076); mappings are data and rebuild nothing. */
+  updateMappings(mappings: readonly ProjectMappingRecord[]): void {
+    const graph = this.#requireEditable();
+    graph.project = parseModuleProject({...graph.project, mappings});
+    this.#changed();
+  }
+  updatePresentation(options: {modules?: readonly {id: string; label?: string}[]; layout?: ProjectLayout}): void {
+    const graph = this.#requireEditable();
+    const records = new Map(graph.project.modules.map(record => [record.id, record]));
+    const modules = options.modules?.map(item => {
+      const record = records.get(item.id);
+      if (!record) throw new Error(`Unknown presentation module ${item.id}.`);
+      records.delete(item.id);
+      const {label: _previousLabel, ...rest} = record;
+      return {...rest, ...(item.label !== undefined ? {label: item.label} : {})};
+    });
+    if (modules && records.size) throw new Error('Presentation updates must retain every module ID.');
+    graph.project = parseModuleProject({...graph.project, ...(modules ? {modules} : {}), ...(options.layout ? {layout: options.layout} : {})});
+    this.#changed();
+  }
+
+  /** Add one explicit edge without recreating playing modules. The backend still validates context/routing. */
+  async connect(connection: ProjectConnectionRecord): Promise<ProjectRuntimeSnapshot> {
+    const graph = this.#requireEditable();
+    const generation = this.#generation;
+    this.#editing = true;
+    let lease: ConnectionLease | undefined;
+    let committed: ProjectRuntimeSnapshot | undefined;
+    try {
+      const next = parseModuleProject({...graph.project, connections: [...graph.project.connections, connection]});
+      this.#validateAudioTopology(graph, next);
+      this.#assertEdit(graph, generation);
+      const record = next.connections[next.connections.length - 1]!;
+      const diagnostics = [...graph.diagnostics];
+      lease = await this.#connect(graph, record, diagnostics);
+      this.#assertEdit(graph, generation);
+      const prepared = this.#prepareEdit(graph, next, diagnostics);
+      this.#assertEdit(graph, generation);
+      if (lease) graph.connectionLeases.set(record.id, lease);
+      committed = this.#commitEdit(graph, next, diagnostics, prepared);
+      return committed;
+    } catch (error) { this.#retire(lease); throw error; }
+    finally { this.#finishEdit(committed); }
+  }
+  disconnect(id: string): ProjectRuntimeSnapshot {
+    const graph = this.#requireEditable();
+    const generation = this.#generation;
+    this.#editing = true;
+    let committed: ProjectRuntimeSnapshot | undefined;
+    try {
+      if (!graph.project.connections.some(connection => connection.id === id)) throw new Error(`Unknown project connection ${id}.`);
+      const next = parseModuleProject({...graph.project, connections: graph.project.connections.filter(connection => connection.id !== id)});
+      this.#validateAudioTopology(graph, next);
+      this.#assertEdit(graph, generation);
+      const diagnostics = graph.diagnostics.filter(item => !(item.kind === 'connection' && item.id === id));
+      const prepared = this.#prepareEdit(graph, next, diagnostics);
+      this.#assertEdit(graph, generation);
+      const lease = graph.connectionLeases.get(id);
+      graph.connectionLeases.delete(id);
+      committed = this.#commitEdit(graph, next, diagnostics, prepared);
+      this.#retire(lease);
+      return committed;
+    } finally { this.#finishEdit(committed); }
+  }
+
+  async connectModulation(record: ProjectModulationRecord): Promise<ProjectRuntimeSnapshot> {
+    const graph = this.#requireEditable();
+    const generation = this.#generation;
+    this.#editing = true;
+    let lease: ParamMapping | undefined;
+    let committed: ProjectRuntimeSnapshot | undefined;
+    try {
+      const next = parseModuleProject({...graph.project, modulations: [...graph.project.modulations, record]});
+      const modulation = next.modulations[next.modulations.length - 1]!;
+      const diagnostics = [...graph.diagnostics];
+      lease = this.#connectModulation(graph, modulation, diagnostics);
+      this.#assertEdit(graph, generation);
+      const mappings = new Map(graph.modulationLeases);
+      if (lease) mappings.set(modulation.id, lease);
+      const prepared = this.#prepareEdit(graph, next, diagnostics, mappings);
+      this.#assertEdit(graph, generation);
+      if (lease) graph.modulationLeases.set(modulation.id, lease);
+      committed = this.#commitEdit(graph, next, diagnostics, prepared);
+      return committed;
+    } catch (error) { this.#retire(lease); throw error; }
+    finally { this.#finishEdit(committed); }
+  }
+  disconnectModulation(id: string): ProjectRuntimeSnapshot {
+    const graph = this.#requireEditable();
+    const generation = this.#generation;
+    this.#editing = true;
+    let committed: ProjectRuntimeSnapshot | undefined;
+    try {
+      if (!graph.project.modulations.some(record => record.id === id)) throw new Error(`Unknown project modulation ${id}.`);
+      const next = parseModuleProject({...graph.project, modulations: graph.project.modulations.filter(record => record.id !== id)});
+      const diagnostics = graph.diagnostics.filter(item => !(item.kind === 'modulation' && item.id === id));
+      const prepared = this.#prepareEdit(graph, next, diagnostics);
+      this.#assertEdit(graph, generation);
+      const lease = graph.modulationLeases.get(id);
+      graph.modulationLeases.delete(id);
+      committed = this.#commitEdit(graph, next, diagnostics, prepared);
+      this.#retire(lease);
+      return committed;
+    } finally { this.#finishEdit(committed); }
+  }
+
+  /**
+   * Add one module without rebuilding (DEC-094): every other instance, route
+   * and voice, and the Session's state, stay as they are. The record joins a
+   * context the project already has; `assets` adds the references it names,
+   * and `layout` replaces the layout in the same edit, so the new box has its
+   * place. A missing plugin leaves the record unresolved, as a restore does.
+   * A failure leaves the graph as it was.
+   */
+  async addModule(record: ProjectModuleRecord, options: {readonly assets?: readonly ProjectAssetReference[]; readonly layout?: ProjectLayout} = {}): Promise<ProjectRuntimeSnapshot> {
+    const graph = this.#requireEditable();
+    const generation = this.#generation;
+    this.#editing = true;
+    let committed: ProjectRuntimeSnapshot | undefined;
+    let added: string | undefined;
+    try {
+      const next = parseModuleProject({...graph.project, modules: [...graph.project.modules, record],
+        ...(options.assets ? {assets: [...graph.project.assets, ...options.assets]} : {}), ...(options.layout ? {layout: options.layout} : {})});
+      const parsed = next.modules[next.modules.length - 1]!;
+      const diagnostics = [...graph.diagnostics];
+      added = parsed.id;
+      await this.#createModule(graph, parsed, graph.contexts.get(parsed.contextId), graph.controller.signal, new Map(next.assets.map(asset => [asset.id, asset])), diagnostics);
+      this.#assertEdit(graph, generation);
+      this.#validateAudioTopology(graph, next);
+      const prepared = this.#prepareEdit(graph, next, diagnostics);
+      this.#assertEdit(graph, generation);
+      committed = this.#commitEdit(graph, next, diagnostics, prepared);
+      added = undefined;
+      for (const probe of this.#signalProbes) this.#wireProbe(probe);
+      // Only a committed module acts: its timers start and its loadbang fires now.
+      const instance = graph.instances.get(parsed.id);
+      if (instance?.activate) this.#cleanup(() => instance.activate!());
+      return committed;
+    } catch (error) {
+      // A graph disposed meanwhile has already retired what it held.
+      if (added !== undefined && !graph.disposed) this.#discardModule(graph, added);
+      throw error;
+    } finally { this.#finishEdit(committed); }
+  }
+  /**
+   * Remove one module without rebuilding (DEC-094), with the cords,
+   * modulations, automation and mappings that touch it and its place in the
+   * layout (a group left with one member is dissolved); `layout` replaces the layout instead. Everything else keeps
+   * playing. A module that owns a context, or that a macro targets, is not
+   * removed this way: restore the edited project.
+   */
+  removeModule(id: string, options: {readonly layout?: ProjectLayout} = {}): ProjectRuntimeSnapshot {
+    const graph = this.#requireEditable();
+    const generation = this.#generation;
+    this.#editing = true;
+    let committed: ProjectRuntimeSnapshot | undefined;
+    try {
+      const current = graph.project;
+      if (!current.modules.some(record => record.id === id)) throw new Error(`Unknown project module ${id}.`);
+      if (current.contexts.some(context => context.ownerModuleId === id)) throw new Error(`Module ${id} owns a context: restore the edited project to remove it.`);
+      if (current.macros.some(macro => macro.targets.some(target => target.moduleId === id))) throw new Error(`A macro targets module ${id}: restore the edited project to remove it.`);
+      const connections = new Set(current.connections.filter(item => item.from.moduleId === id || item.to.moduleId === id).map(item => item.id));
+      const modulations = new Set(current.modulations.filter(item => item.source.moduleId === id || item.target.moduleId === id).map(item => item.id));
+      const automation = new Set(current.automation.filter(item => item.target.moduleId === id).map(item => item.id));
+      const layout = options.layout ?? {...current.layout,
+        modules: current.layout.modules.filter(item => item.moduleId !== id),
+        ...(current.layout.presentation ? {presentation: current.layout.presentation.filter(item => item.moduleId !== id)} : {}),
+        // A group is at least two modules: one that would hold fewer is dissolved.
+        ...(current.layout.groups ? {groups: current.layout.groups.map(group => ({...group, moduleIds: group.moduleIds.filter(member => member !== id)})).filter(group => group.moduleIds.length > 1)} : {})};
+      const next = parseModuleProject({...current, layout,
+        modules: current.modules.filter(record => record.id !== id),
+        connections: current.connections.filter(item => !connections.has(item.id)),
+        modulations: current.modulations.filter(item => !modulations.has(item.id)),
+        automation: current.automation.filter(item => !automation.has(item.id)),
+        ...(current.mappings ? {mappings: current.mappings.filter(item => item.target.moduleId !== id)} : {})});
+      // Releasing its cords gives each source its default route back: check the graph without the module.
+      const remaining = new Map(graph.instances);
+      remaining.delete(id);
+      this.#validateAudioTopology({...graph, instances: remaining}, next);
+      this.#assertEdit(graph, generation);
+      const diagnostics = graph.diagnostics.filter(item => !(item.kind === 'module' && item.id === id) && !(item.kind === 'connection' && connections.has(item.id))
+        && !(item.kind === 'modulation' && modulations.has(item.id)) && !(item.kind === 'automation' && automation.has(item.id)));
+      const mappings = new Map([...graph.modulationLeases].filter(([key]) => !modulations.has(key)));
+      const prepared = this.#prepareEdit(graph, next, diagnostics, mappings);
+      this.#assertEdit(graph, generation);
+      const retired: (ConnectionLease | undefined)[] = [];
+      for (const key of connections) { retired.push(graph.connectionLeases.get(key)); graph.connectionLeases.delete(key); }
+      for (const key of modulations) { retired.push(graph.modulationLeases.get(key)); graph.modulationLeases.delete(key); }
+      for (const key of automation) { retired.push(graph.automationLeases.get(key)); graph.automationLeases.delete(key); }
+      committed = this.#commitEdit(graph, next, diagnostics, prepared);
+      for (const lease of retired.reverse()) this.#retire(lease);
+      for (const probe of this.#signalProbes) {
+        if (probe.endpoint.moduleId !== id || !probe.lease) continue;
+        this.#retire(probe.lease);
+        probe.lease = undefined;
+      }
+      this.#discardModule(graph, id);
+      return committed;
+    } finally { this.#finishEdit(committed); }
+  }
+
+  #prepareEdit(graph: Graph, project: ModuleProject, diagnostics: ProjectDiagnostic[], modulationLeases = graph.modulationLeases): ProjectRuntimeSnapshot {
+    // Exporters and port getters are plugin code. Validate their result before
+    // publishing the document or retiring a route that cannot be reacquired.
+    const candidate = {...graph, project, diagnostics, modulationLeases};
+    const observed = this.#editObserved;
+    this.#editObserved = false;
+    try {
+      const project = this.#exportGraph(candidate);
+      const snapshot = this.#captureSnapshot(candidate, project);
+      this.#preparedEdit = {graph, project};
+      return snapshot;
+    } catch (error) { this.#editObserved ||= observed; throw error; }
+  }
+  #assertEdit(graph: Graph, generation: number): void {
+    if (this.#graph !== graph || this.#generation !== generation || graph.disposed) throw aborted();
+  }
+  #commitEdit(graph: Graph, project: ModuleProject, diagnostics: ProjectDiagnostic[], prepared: ProjectRuntimeSnapshot): ProjectRuntimeSnapshot {
+    graph.project = project;
+    graph.diagnostics.splice(0, graph.diagnostics.length, ...diagnostics);
+    return Object.freeze({...prepared, revision: ++this.#revision});
+  }
+  #finishEdit(committed?: ProjectRuntimeSnapshot): void {
+    this.#editing = false;
+    const observed = this.#editObserved;
+    this.#editObserved = false;
+    this.#preparedEdit = undefined;
+    // Reuse the validated snapshot: a committed edit must not fail a second read.
+    if (committed) {
+      this.#notify(committed.revision, committed);
+      // Retirement may write parameters after capture. Publish that later state
+      // separately; observer/export failures cannot undo the committed command.
+      if (observed && this.#graph) this.#observe(this.#graph);
+    } else if (observed) this.#changed();
+  }
+
+  subscribe(listener: (snapshot: ProjectRuntimeSnapshot) => void): () => void {
+    this.#assertActive();
+    this.#listeners.add(listener);
+    this.#call(listener);
+    return () => { this.#listeners.delete(listener); };
+  }
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#stopPreload?.();
+    this.#stopPreload = undefined;
+    const pending = this.#pending, graph = this.#graph;
+    this.#pending = undefined; this.#graph = undefined; ++this.#generation;
+    pending?.controller.abort();
+    if (graph) this.#disposeGraph(graph);
+    for (const probe of this.#signalProbes) { if (probe.lease) this.#retire(probe.lease); probe.lease = undefined; this.#cleanup(() => probe.analyser.disconnect()); }
+    this.#signalProbes.clear(); this.#observers.clear();
+    this.#changed(); this.#listeners.clear();
+  }
+
+  async #build(project: ModuleProject, controller: AbortController): Promise<Graph> {
+    const signal = controller.signal;
+    assertSignal(signal);
+    const audio = this.#options.audio.prepare();
+    assertSignal(signal);
+    const gate = audio.createGain();
+    gate.gain.value = 0;
+    const root = project.contexts.find(context => !context.parentId)!;
+    const session = new SessionTransport(() => audio.currentTime);
+    // Every module may read the Session's musical time (DEC-077); it follows updateTempo.
+    const musical = createMusicalTimeSource(session, () => this.#graphTempo(graph));
+    const context = new ModuleContext({id: root.id, audio: this.#options.audio, session, destination: () => gate,
+      capabilities: new ModuleCapabilities().with(MUSICAL_TIME, musical)});
+    const graph: Graph = {project, controller, gate, session, context, contexts: new Map([[root.id, context]]), defaultOwners: new Map([[root.id, undefined]]),
+      instances: new Map(), handles: new Map(), macros: new Map(), leases: [], moduleLeases: new Map(), connectionLeases: new Map(), modulationLeases: new Map(), automationLeases: new Map(), diagnostics: [], disposed: false};
+    graph.musicalListeners = new Set([() => musical.notify()]);
+    try {
+      const destination = this.#options.destination?.() ?? audio.destination;
+      if (destination.context !== audio || destination === gate) throw new Error('Project output destination must belong to its AudioContext.');
+      gate.connect(destination);
+      const assets = new Map(project.assets.map(asset => [asset.id, asset]));
+      const prepareContext = async (record: ProjectContextRecord): Promise<void> => {
+        assertSignal(signal);
+        const parent = record.parentId ? graph.contexts.get(record.parentId) : context;
+        let scope: ModuleContext | undefined = record.parentId ? undefined : context;
+        if (record.parentId && parent) {
+          const fresh = parent.derive({id: record.id, registry: new ModuleRegistry()});
+          try {
+            let defaultOwner = graph.defaultOwners.get(record.parentId);
+            if (!record.ownerModuleId) scope = fresh;
+            else {
+              const owner = graph.instances.get(record.ownerModuleId);
+              if (owner?.childContext) {
+                scope = owner.childContext(fresh);
+                if (scope && (scope.admit !== fresh.admit || scope.destination !== fresh.destination)) {
+                  defaultOwner = owner.ports?.some(port => port.kind === 'audio' && port.direction === 'input') ? record.ownerModuleId : undefined;
+                }
+              }
+            }
+            if (scope && (scope.id !== fresh.id || scope.registry !== fresh.registry || scope.audio !== fresh.audio || scope.session !== fresh.session)) throw new Error('A project child context must preserve its ID, registry, audio and Session ownership.');
+            if (scope) { graph.contexts.set(record.id, scope); graph.defaultOwners.set(record.id, defaultOwner); }
+            else this.#cleanup(() => fresh.registry.dispose());
+          } catch (error) { this.#cleanup(() => fresh.registry.dispose()); throw error; }
+        }
+        if (!scope) graph.diagnostics.push({kind: 'context', id: record.id, reason: 'Parent context or owner plugin is unresolved.'});
+        for (const moduleRecord of project.modules.filter(module => module.contextId === record.id)) {
+          await this.#createModule(graph, moduleRecord, scope, signal, assets, graph.diagnostics);
+        }
+        for (const child of project.contexts.filter(child => child.parentId === record.id)) await prepareContext(child);
+      };
+      await prepareContext(root);
+      this.#validateAudioTopology(graph, project);
+      // Replacement intentions break their normal routes together, so document
+      // ordering cannot create an intermediate cycle in an otherwise valid graph.
+      const normalRoutes = new Map<AudioOutputPort, AudioNode | undefined>();
+      for (const connection of project.connections) {
+        if (connection.kind !== 'audio' || (connection.mode ?? 'replace') !== 'replace') continue;
+        const source = graph.instances.get(connection.from.moduleId)?.module.getPort?.(connection.from.port);
+        if (!source) continue;
+        if (normalRoutes.has(source)) throw new Error('Aliased audio output ports cannot have multiple replacement claims.');
+        normalRoutes.set(source, source.defaultDestination);
+        source.setDefault(undefined);
+      }
+      for (const connection of project.connections) {
+        const lease = await this.#connect(graph, connection, graph.diagnostics);
+        if (lease) graph.connectionLeases.set(connection.id, lease);
+        assertSignal(signal);
+      }
+      for (const [source, normal] of normalRoutes) source.setDefault(normal);
+      for (const record of project.modulations) {
+        const lease = this.#connectModulation(graph, record, graph.diagnostics);
+        if (lease) graph.modulationLeases.set(record.id, lease);
+        assertSignal(signal);
+      }
+      for (const record of project.macros) {
+        const targets = record.targets.map(target => ({target: this.#parameter(graph, target), min: target.min, max: target.max}));
+        if (targets.some(target => !target.target)) { graph.diagnostics.push({kind: 'macro', id: record.id, reason: 'Macro parameter is unresolved.'}); continue; }
+        const macro = new ParamMacro(targets as {target: ParamHandle; min: number; max: number}[], {value: record.value});
+        graph.macros.set(record.id, macro);
+        graph.leases.push(createConnectionLease(macro.subscribe(() => this.#observe(graph))));
+      }
+      await this.#command(session.setRate(project.session.rate), signal);
+      if (project.session.loop) await this.#command(session.setLoop(project.session.loop), signal);
+      await this.#command(session.seek(project.session.positionSeconds), signal);
+      for (const record of project.automation) {
+        if (record.enabled === false) continue;
+        const target = this.#parameter(graph, record.target);
+        if (!target) { graph.diagnostics.push({kind: 'automation', id: record.id, reason: 'Automation parameter is unresolved.'}); continue; }
+        const lease = attachSessionAutomation(session.scheduling, audio, target, record.points, {loop: record.loop, initialValue: record.initialValue,
+          onRelease: () => this.#observe(graph), onError: error => {
+          graph.diagnostics.push({kind: 'automation', id: record.id, reason: `Automation stopped: ${String(error)}`});
+          this.#observe(graph);
+        }});
+        graph.automationLeases.set(record.id, lease);
+        assertSignal(signal);
+      }
+      graph.leases.push(createConnectionLease(session.subscribe(() => this.#observe(graph))));
+      return graph;
+    } catch (error) { this.#disposeGraph(graph); throw error; }
+  }
+
+  /**
+   * Create, register and prepare one module in `scope`, with its saved
+   * parameters. An absent scope, a missing plugin or an unavailable module
+   * leaves the record unresolved, with a diagnostic. A failure after the
+   * instance exists leaves it in the graph for the caller to dispose.
+   */
+  async #createModule(graph: Graph, moduleRecord: ProjectModuleRecord, scope: ModuleContext | undefined, signal: AbortSignal,
+    assets: ReadonlyMap<string, ProjectAssetReference>, diagnostics: ProjectDiagnostic[]): Promise<void> {
+    assertSignal(signal);
+    const factory = this.#options.plugins.get(moduleRecord.plugin.id, moduleRecord.plugin.version);
+    if (!scope || !factory) {
+      diagnostics.push({kind: 'module', id: moduleRecord.id, reason: !scope ? 'Module context is unresolved.' : `Missing plugin ${moduleRecord.plugin.id}@${moduleRecord.plugin.version}.`});
+      return;
+    }
+    const asset = (role: string) => { const id = moduleRecord.assets?.[role]; return id === undefined ? undefined : assets.get(id); };
+    let instance: ProjectModuleInstance;
+    try {
+      instance = await abortable(factory.create({record: moduleRecord, context: scope, signal, asset,
+        resolveAsset: async (role) => {
+          assertSignal(signal);
+          const reference = asset(role);
+          if (!reference) throw new Error(`Missing asset role ${role} for ${moduleRecord.id}.`);
+          if (!this.#options.resolveAsset) throw new Error('No project asset resolver was supplied.');
+          return abortable(Promise.resolve(this.#options.resolveAsset(reference, signal)), signal);
+        },
+      }), signal, value => { if (!this.#ownedInstances.has(value)) this.#disposeInstance(value); });
+    } catch (error) {
+      // An unavailable module stays a retained, unresolved record, like a missing plugin.
+      if (signal.aborted || !isProjectModuleUnavailable(error)) throw error;
+      diagnostics.push({kind: 'module', id: moduleRecord.id, reason: error.message});
+      return;
+    }
+    if (this.#ownedInstances.has(instance)) throw new Error('Project factories must return fresh owned instances.');
+    this.#ownedInstances.add(instance);
+    graph.instances.set(moduleRecord.id, instance);
+    const own: ConnectionLease[] = [];
+    graph.moduleLeases.set(moduleRecord.id, own);
+    const keep = (lease: ConnectionLease): void => { own.push(lease); graph.leases.push(lease); };
+    if (instance.module.id !== moduleRecord.id || typeof instance.dispose !== 'function') throw new Error('Plugin instance must preserve its stable module ID and provide disposal.');
+    graph.handles.set(moduleRecord.id, createModuleHandle(instance.module));
+    const registered = scope.registry.get(moduleRecord.id);
+    if (registered && registered !== instance.module) throw new Error(`Different module is already registered: ${moduleRecord.id}.`);
+    if (!registered) keep(scope.registry.register(instance.module));
+    await abortable(instance.module.prepare?.(), signal);
+    for (const [id, value] of Object.entries(moduleRecord.params ?? {})) {
+      const parameter = instance.module.params?.get(id);
+      if (!parameter) throw new Error(`Unknown saved parameter ${moduleRecord.id}.${id}.`);
+      parameter.setBaseValue(value);
+      assertSignal(signal);
+    }
+    for (const parameter of instance.module.params ?? []) {
+      let baseRevision = parameter.snapshot.baseRevision;
+      keep(createConnectionLease(parameter.subscribe(snapshot => {
+        const baseChanged = snapshot.baseRevision !== baseRevision;
+        baseRevision = snapshot.baseRevision;
+        this.#observe(graph, baseChanged || snapshot.disposed || this.#uncapturedParameterState(graph, moduleRecord.id, parameter.descriptor.id, snapshot.baseValue));
+      })));
+    }
+    if (instance.module.subscribe) keep(createConnectionLease(instance.module.subscribe(() => this.#observe(graph))));
+  }
+
+  /** Take one module out of a graph: the leases its creation took, then the instance. */
+  #discardModule(graph: Graph, id: string): void {
+    const own = graph.moduleLeases.get(id) ?? [];
+    graph.moduleLeases.delete(id);
+    for (const lease of [...own].reverse()) this.#retire(lease);
+    if (own.length) {
+      const gone = new Set(own);
+      graph.leases.splice(0, graph.leases.length, ...graph.leases.filter(lease => !gone.has(lease)));
+    }
+    const instance = graph.instances.get(id);
+    graph.instances.delete(id);
+    graph.handles.delete(id);
+    if (instance) this.#disposeInstance(instance);
+  }
+
+  async #connect(graph: Graph, connection: ProjectConnectionRecord, diagnostics: ProjectDiagnostic[]): Promise<ConnectionLease | undefined> {
+    assertSignal(graph.controller.signal);
+    const from = graph.instances.get(connection.from.moduleId), to = graph.instances.get(connection.to.moduleId);
+    if (connection.kind === 'audio') {
+      const source = from?.module.getPort?.(connection.from.port), target = to?.getInput?.(connection.to.port);
+      if (source && target) return source[connection.mode ?? 'replace'](target);
+      diagnostics.push({kind: 'connection', id: connection.id, reason: 'Audio source or destination is unresolved.'});
+      if (source && (connection.mode ?? 'replace') === 'replace') {
+        const silence = source.context.createGain();
+        let replacement: ConnectionLease;
+        try { replacement = source.replace(silence); }
+        catch (error) { this.#cleanup(() => silence.disconnect()); throw error; }
+        return createConnectionLease(() => { try { replacement.release(); } finally { silence.disconnect(); } });
+      }
+      return undefined;
+    }
+    if (connection.kind === 'note' && from && to) {
+      // Note edges are native Kernel ports (DEC-068); a released lease cancels
+      // only the occurrences it delivered.
+      const source = getModulePort(from.module, connection.from.port, 'note', 'output') as NoteOutputPort | undefined;
+      const target = getModulePort(to.module, connection.to.port, 'note', 'input') as NoteInputPort | undefined;
+      if (source && target) return tapped(source.subscribe(this.#tap(connection, 'note')), () => target.connect(source));
+    }
+    if (connection.kind === 'message' && from && to) {
+      // Message edges are native Kernel ports (DEC-075). A `param:<id>` target
+      // sets that parameter's base value from each message's first number.
+      const source = getModulePort(from.module, connection.from.port, 'message', 'output') as MessageOutputPort | undefined;
+      if (source && connection.to.port.startsWith('param:')) {
+        const handle = this.#parameter(graph, {moduleId: connection.to.moduleId, param: connection.to.port.slice('param:'.length)});
+        if (handle) return connectMessageToParameter(source, handle, graph.gate.context);
+      }
+      const target = getModulePort(to.module, connection.to.port, 'message', 'input') as MessageInputPort | undefined;
+      // The tap subscribes just before the cord, so it reports each delivery
+      // first and in order, even among several cords from one outlet.
+      if (source && target) return tapped(source.subscribe(this.#tap(connection, 'message')), () => target.connect(source));
+    }
+    // A source cord carries the module its outlet names, and a box that accepts sources follows it itself (DEC-089).
+    let source = from;
+    if (connection.kind === 'source' && from && to) {
+      const carried = from.sourceOutput?.(connection.from.port) ?? from.module;
+      if (carried !== from.module) source = {...from, module: carried};
+      const accepted = to.connectSource?.(connection.to.port, carried);
+      if (accepted) return accepted;
+    }
+    if (source && to && this.#options.connect) {
+      const lease = await abortable(this.#options.connect({connection, from: source, to, context: graph.context, signal: graph.controller.signal}), graph.controller.signal, value => this.#retire(value));
+      if (lease !== undefined) {
+        if (!lease || lease.active !== true || typeof lease.release !== 'function') {
+          this.#retire(lease);
+          throw new Error('A project connector must return an active connection lease.');
+        }
+        return lease;
+      }
+    }
+    diagnostics.push({kind: 'connection', id: connection.id, reason: 'Signal endpoints or a matching connector are unavailable.'});
+    return undefined;
+  }
+  #connectModulation(graph: Graph, record: ProjectModulationRecord, diagnostics: ProjectDiagnostic[]): ParamMapping | undefined {
+    const source = graph.instances.get(record.source.moduleId)?.getControl?.(record.source.port);
+    const target = this.#parameter(graph, record.target);
+    if (!source || !target) { diagnostics.push({kind: 'modulation', id: record.id, reason: 'Control source or parameter is unresolved.'}); return undefined; }
+    return target.connectModulation(source, {depth: record.depth, polarity: record.polarity});
+  }
+  #validateAudioTopology(graph: Graph, project: ModuleProject): void {
+    const routes = new Map<string, Set<string>>();
+    const replaced = new Set(project.connections.filter(connection => connection.kind === 'audio' && (connection.mode ?? 'replace') === 'replace').map(connection => JSON.stringify(connection.from)));
+    const add = (from: string, to: string) => { const targets = routes.get(from) ?? new Set<string>(); targets.add(to); routes.set(from, targets); };
+    for (const record of project.modules) {
+      const owner = graph.defaultOwners.get(record.contextId), instance = graph.instances.get(record.id);
+      if (!owner || !instance) continue;
+      for (const descriptor of instance.ports ?? []) {
+        if (descriptor.kind !== 'audio' || descriptor.direction !== 'output') continue;
+        if (replaced.has(JSON.stringify({moduleId: record.id, port: descriptor.id}))) continue;
+        if (instance.module.getPort?.(descriptor.id)?.defaultDestination) add(record.id, owner);
+      }
+    }
+    for (const connection of project.connections) {
+      if (connection.kind !== 'audio') continue;
+      if (graph.instances.get(connection.from.moduleId)?.module.getPort?.(connection.from.port)
+        && graph.instances.get(connection.to.moduleId)?.getInput?.(connection.to.port)) add(connection.from.moduleId, connection.to.moduleId);
+    }
+    const degrees = new Map<string, number>();
+    for (const [source, targets] of routes) {
+      if (!degrees.has(source)) degrees.set(source, 0);
+      for (const target of targets) degrees.set(target, (degrees.get(target) ?? 0) + 1);
+    }
+    const ready = [...degrees.keys()].filter(id => degrees.get(id) === 0);
+    for (let index = 0; index < ready.length; index++) for (const target of routes.get(ready[index]!) ?? []) {
+      const remaining = degrees.get(target)! - 1;
+      degrees.set(target, remaining);
+      if (remaining === 0) ready.push(target);
+    }
+    if (ready.length !== degrees.size) throw new Error('Project routes would create feedback through a nested default bus.');
+  }
+  #parameter(graph: Graph, target: {moduleId: string; param: string}): ParamHandle | undefined { return graph.instances.get(target.moduleId)?.module.params?.get(target.param); }
+  async #command(command: Promise<TransportCommit>, signal: AbortSignal): Promise<void> {
+    const result = await abortable(command, signal);
+    if (result.status !== 'committed') throw new Error('Project Session preparation was superseded.');
+  }
+  #activate(candidate: Graph, pending: Pending, prepared: ProjectRuntimeSnapshot): ProjectRuntimeSnapshot {
+    this.#assertPending(pending);
+    const previous = this.#graph;
+    const time = candidate.gate.context.currentTime;
+    let committed!: ProjectRuntimeSnapshot;
+    this.#committing = true;
+    try {
+      candidate.gate.gain.setValueAtTime(1, time);
+      this.#assertPending(pending);
+      previous?.gate.gain.setValueAtTime(0, time);
+      this.#assertPending(pending);
+      committed = Object.freeze({...prepared, revision: this.#revision + 1, restoring: false, disposed: false});
+      this.#graph = candidate;
+      this.#pending = undefined;
+      this.#revision = committed.revision;
+    } catch (error) {
+      try { candidate.gate.gain.setValueAtTime(0, time); } catch (cleanup) { this.#report(cleanup); }
+      try { previous?.gate.gain.setValueAtTime(1, time); } catch (cleanup) { this.#report(cleanup); }
+      throw error;
+    } finally { this.#committing = false; }
+    if (previous) this.#disposeGraph(previous);
+    for (const probe of this.#signalProbes) this.#wireProbe(probe);
+    // Only a committed graph acts: timers start and loadbangs fire after the
+    // previous graph has stopped, in creation order.
+    for (const instance of candidate.instances.values()) {
+      if (instance.activate) this.#cleanup(() => instance.activate!());
+    }
+    this.#notify(committed.revision, committed);
+    return committed;
+  }
+  #disposeGraph(graph: Graph): void {
+    if (graph.disposed) return;
+    graph.disposed = true;
+    this.#cleanup(() => { graph.gate.gain.value = 0; });
+    this.#cleanup(() => graph.controller.abort());
+    this.#cleanup(() => graph.session.dispose());
+    for (const lease of [...graph.connectionLeases.values()].reverse()) this.#retire(lease);
+    for (const lease of graph.modulationLeases.values()) this.#retire(lease);
+    for (const lease of graph.automationLeases.values()) this.#retire(lease);
+    for (const lease of graph.leases.reverse()) this.#retire(lease);
+    for (const macro of graph.macros.values()) this.#cleanup(() => macro.dispose());
+    for (const instance of [...graph.instances.values()].reverse()) this.#disposeInstance(instance);
+    for (const context of [...graph.contexts.values()].reverse()) this.#cleanup(() => context.registry.dispose());
+    this.#cleanup(() => graph.gate.disconnect());
+  }
+  #disposeInstance(instance: ProjectModuleInstance): void { this.#cleanup(() => instance?.dispose?.()); }
+  #retire(lease?: ConnectionLease): void { this.#cleanup(() => lease?.release()); }
+  #cleanup(callback: () => void): void { try { callback(); } catch (error) { this.#report(error); } }
+  #report(error: unknown): void {
+    try {
+      const result: unknown = this.#options.onCleanupError?.(error);
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function') void Promise.resolve(result).catch(() => {});
+    } catch { /* Diagnostics do not own resources. */ }
+  }
+  #assertActive(): void { if (this.#disposed) throw new Error('ModuleProjectRuntime is disposed.'); }
+  #requireGraph(): Graph { this.#assertActive(); if (!this.#graph) throw new Error('No module project is active.'); return this.#graph; }
+  #requireEditable(): Graph {
+    const graph = this.#requireGraph();
+    if (this.#pending || this.#editing || this.#committing) throw new Error('Project edits cannot overlap restore or another edit.');
+    return graph;
+  }
+  #assertPending(pending: Pending): void {
+    if (this.#disposed || this.#pending !== pending || pending.generation !== this.#generation) throw aborted();
+    assertSignal(pending.controller.signal);
+  }
+  #uncapturedParameterState(graph: Graph, moduleId: string, parameterId: string, baseValue: number): boolean {
+    const captured = this.#preparedEdit;
+    if (!captured || captured.graph !== graph) return true;
+    // Immediate automation can change the modeled base without a manual base
+    // write, so its value also needs comparison with the saved capture.
+    return captured.project.modules.find(record => record.id === moduleId)?.params?.[parameterId] !== baseValue || captured.project.modulations.some(record => {
+      const mapping = graph.modulationLeases.get(record.id);
+      return mapping !== undefined && mapping.depth !== record.depth;
+    }) || captured.project.automation.some(record => {
+      const automation = graph.automationLeases.get(record.id);
+      return automation !== undefined && automation.active !== (record.enabled !== false);
+    });
+  }
+  #observe(graph: Graph, affectsSavedState = true): void {
+    if (this.#graph !== graph || graph.disposed) return;
+    // The prepared project already captures this edit's CV metadata changes;
+    // actual base writes still need delivery if they occur after that capture.
+    if (this.#editing) { if (affectsSavedState) this.#editObserved = true; }
+    else this.#changed();
+  }
+  #changed(): void {
+    this.#notify(++this.#revision);
+  }
+  #notify(revision: number, snapshot?: ProjectRuntimeSnapshot): void {
+    for (const listener of [...this.#listeners]) {
+      if (revision !== this.#revision) break;
+      if (this.#listeners.has(listener)) this.#call(listener, snapshot);
+    }
+  }
+  #call(listener: (snapshot: ProjectRuntimeSnapshot) => void, snapshot?: ProjectRuntimeSnapshot): void {
+    try {
+      const result: unknown = listener(snapshot ?? this.snapshot());
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function') void Promise.resolve(result).catch(error => this.#report(error));
+    } catch (error) { this.#report(error); }
+  }
+}
+
+/**
+ * Preload a runtime's Session as members join it, and the Session that
+ * replaces it after a rebuild (DEC-069, DEC-094). A failure `transient` names
+ * is asked again 100 ms later, twenty times at most, before it is reported.
+ * It creates no AudioContext of its own and resumes none. The runtime does
+ * this itself when it is given `preload`; a host whose runtime was not calls
+ * it. Returns the release function.
+ */
+export function keepProjectSessionPreloaded(runtime: ModuleProjectRuntime, options: ProjectPreloadOptions = {}): () => void {
+  const onError = options.onError ?? (() => {});
+  let released = false, scheduled = false;
+  let session = runtime.session;
+  let unwatch: (() => void) | undefined;
+  let waits = 0;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  const failed = (error: unknown, current: unknown): void => {
+    if (released || runtime.session !== current) return;
+    if (!options.transient?.(error) || waits >= 20) { onError(error); return; }
+    waits += 1;
+    waiting = setTimeout(() => { waiting = undefined; schedule(); }, 100);
+  };
+  const run = (): void => {
+    scheduled = false;
+    const current = runtime.session;
+    if (released || !current) return;
+    let pending: Promise<void>;
+    try { pending = current.preload(); } catch (error) { failed(error, current); return; }
+    void pending.then(() => { waits = 0; }, error => failed(error, current));
+  };
+  const schedule = (): void => { if (!scheduled && !released) { scheduled = true; queueMicrotask(run); } };
+  const watch = (): void => {
+    unwatch?.();
+    session = runtime.session;
+    unwatch = session?.subscribe(event => { if (event.type === 'participants') schedule(); });
+    if (session) schedule();
+  };
+  watch();
+  // A rebuild replaces the Session; follow the new one.
+  const stop = runtime.subscribe(() => { if (runtime.session !== session) watch(); });
+  return () => {
+    released = true;
+    if (waiting !== undefined) clearTimeout(waiting);
+    stop();
+    unwatch?.();
+    unwatch = undefined;
+  };
+}

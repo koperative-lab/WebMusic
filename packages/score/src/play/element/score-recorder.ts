@@ -19,6 +19,19 @@ import {
   type ScoreRecorderRecordedDetail,
 } from '../headless/recorder';
 import {mountRecorder, type RecorderHandle} from '@webmusic/ui/recorder';
+import {observeModuleContext, observeModuleInput} from '@webmusic/kernel/element';
+import {
+  AudioOutputPort,
+  NoteInputPort,
+  routeModuleOutput,
+  type ConnectionLease,
+  type ModuleContext,
+  type ModuleHandle,
+  type ModulePort,
+  type NoteEvent,
+  type NoteOutputPort,
+} from '@webmusic/kernel/module';
+import {ScorePlayerModule} from '../headless/score-module';
 
 export type {ScoreRecorderRecordedDetail} from '../headless/recorder';
 
@@ -34,14 +47,16 @@ interface NoteEventDetail {
 }
 
 const RECORDER_THEME = [
-  ['background', 'bg', 'var(--wm-surface,#fff)'],
-  ['border', 'border', 'var(--wm-border,#d8d8d8)'],
-  ['text', 'text', 'var(--wm-foreground,#444)'],
-  ['accent', 'rec', 'var(--wm-accent,#c0392b)'],
-  ['accent-text', 'rec-color', 'var(--wm-accent-foreground,#fff)'],
-  ['button', 'btn', 'var(--wm-surface,#fff)'],
-  ['button-border', 'btn-border', 'var(--wm-control-border,var(--wm-border,#d8d8d8))'],
-  ['muted', 'label', 'var(--wm-foreground-muted,var(--wm-foreground,#666))'],
+  ['background', 'bg', 'var(--wm-surface,light-dark(#fff,#111))'],
+  ['border', 'border', 'var(--wm-border,light-dark(#d8d8d8,#333))'],
+  ['text', 'text', 'var(--wm-foreground,light-dark(#111,#eee))'],
+  // Recording is a listed colour meaning, so it has its own token rather than
+  // borrowing an accent (Visual design → Palette).
+  ['accent', 'rec', 'var(--wm-recording,light-dark(#c62828,#ef5350))'],
+  ['accent-text', 'rec-color', 'var(--wm-accent-foreground,light-dark(#fff,#111))'],
+  ['button', 'btn', 'var(--wm-surface,light-dark(#fff,#111))'],
+  ['button-border', 'btn-border', 'var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))'],
+  ['muted', 'label', 'var(--wm-foreground-muted,light-dark(#777,#aaa))'],
   ['radius', 'radius', 'var(--wm-control-radius,0)'],
 ];
 // Preserve inherited public tokens before mapping the legacy --rec-* names.
@@ -49,17 +64,39 @@ const RECORDER_COMPATIBILITY_STYLE = `
 :host{min-width:0;max-width:100%;box-sizing:border-box;${RECORDER_THEME.map(([name, , fallback]) => `--wui-recorder-host-${name}:var(--wm-recorder-${name},${fallback});`).join('')}}
 :host(:not([hidden])){display:block}
 :host([hidden]){display:none}
-[part~="root"]{background:var(--wm-score-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--wm-recorder-background,var(--wm-surface,#fff)))));border:var(--wm-score-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,1px solid var(--wm-recorder-border,var(--wm-border,#d8d8d8)))));${RECORDER_THEME.map(([name, legacy]) => `--wm-recorder-${name}:var(--rec-${legacy},var(--wui-recorder-host-${name}));`).join('')}}
+[part~="root"]{background:var(--wm-score-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--wm-recorder-background,var(--wm-surface,light-dark(#fff,#111))))));border:var(--wm-score-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,1px solid var(--wm-recorder-border,var(--wm-border,light-dark(#d8d8d8,#333))))));${RECORDER_THEME.map(([name, legacy]) => `--wm-recorder-${name}:var(--rec-${legacy},var(--wui-recorder-host-${name}));`).join('')}}
 `;
 
 /**
  * `<score-recorder>` attributes: `bpm` (default 120) and `quantize` (grid in
- * quarters; 0 preserves performed timing). Both values are NaN-safe.
+ * quarters; 0 preserves performed timing). Both values are NaN-safe. `input`
+ * and `port` select a note output port to record (DEC-068).
  */
 export class ScoreRecorderElement extends HTMLElementBase {
   static get observedAttributes(): string[] {
-    return ['bpm', 'quantize'];
+    return ['bpm', 'quantize', 'input', 'port'];
   }
+
+  private static nextModuleId = 0;
+  private readonly moduleId = `score-recorder-${++ScoreRecorderElement.nextModuleId}`;
+  /** Note sink: events delivered to this port are captured while armed. */
+  private readonly noteInput = new NoteInputPort({accept: (event) => this.captureNote(event)}, {id: 'notes', multiplicity: 'sum'});
+  private readonly recorderModule: ModuleHandle = createModuleFacade(() => this.id || this.moduleId, () => this.output
+    ? Object.freeze([this.noteInput, this.output.port]) : Object.freeze([this.noteInput]));
+  /**
+   * In a module scope, live monitoring and take auditions share one `output`
+   * bus routed once under the recorder's module ID, so inside a Rack part both
+   * land on one Rack channel (DEC-068).
+   */
+  private output?: {bus: GainNode; port: AudioOutputPort; route: ConnectionLease};
+  private readonly portNotes = new Map<string, number>();
+  private scope?: ModuleContext;
+  private stopScope?: () => void;
+  private stopInput?: () => void;
+  private stopInputNotes?: () => void;
+  private assignedInput?: ModuleHandle | null;
+  private auditionModule?: ScorePlayerModule;
+  private auditionSequence = 0;
 
   private root?: ShadowRoot;
   private ui?: RecorderHandle;
@@ -76,6 +113,8 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private playbackOff?: () => void;
   private playbackGeneration = 0;
   private playing = false;
+  private playbackPending = false;
+  private playbackFailure?: string;
   private selfListening = false;
 
   private readonly onNoteEvent = (event: Event): void => {
@@ -102,7 +141,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   };
 
   connectedCallback(): void {
-    upgradeProperties(this, ['sound', 'source', 'audioContext', 'bpm', 'quantize']);
+    upgradeProperties(this, ['sound', 'source', 'audioContext', 'inputModule', 'bpm', 'quantize']);
     if (!this.root) this.root = this.attachShadow({mode: 'open'});
     this.render();
     if (!this.selfListening) {
@@ -111,9 +150,15 @@ export class ScoreRecorderElement extends HTMLElementBase {
       this.selfListening = true;
     }
     this.attachSource();
+    this.bindScope();
+    this.bindInput();
   }
 
   disconnectedCallback(): void {
+    this.releaseInput();
+    this.stopScope?.();
+    this.stopScope = undefined;
+    this.scope = undefined;
     if (this.selfListening) {
       this.removeEventListener('webscore:noteon', this.onNoteEvent);
       this.removeEventListener('webscore:noteoff', this.onNoteEvent);
@@ -123,13 +168,126 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.stopPlayback();
     this.live?.dispose();
     this.live = undefined;
+    this.releaseOutput();
     this.session.cancel();
     this.ui?.destroy();
     this.ui = undefined;
   }
 
-  attributeChangedCallback(): void {
+  attributeChangedCallback(name: string): void {
     // bpm / quantize are read lazily when the current take stops.
+    if ((name === 'input' || name === 'port') && this.isConnected) this.bindInput();
+  }
+
+  /**
+   * This recorder as a note **Sink** module (DEC-068): its `notes` input port
+   * captures delivered events while a take is armed.
+   */
+  get module(): ModuleHandle { return this.recorderModule; }
+
+  /**
+   * Explicit module input: record this module's note output port (`notes`,
+   * or the one `port` names) instead of the `input` selector or the
+   * enclosing scope's target. `null` disables module input.
+   */
+  get inputModule(): ModuleHandle | null | undefined { return this.assignedInput; }
+  set inputModule(value: ModuleHandle | null | undefined) {
+    if (value === this.assignedInput) return;
+    this.assignedInput = value;
+    if (this.isConnected) this.bindInput();
+  }
+
+  private bindScope(): void {
+    this.stopScope?.();
+    this.stopScope = observeModuleContext(this, (context) => {
+      if (context === this.scope) return;
+      this.scope = context;
+      // The monitor and audition follow the new scope's AudioContext and route.
+      if (this.explicitContext) return;
+      this.stopPlayback();
+      this.live?.dispose();
+      this.live = undefined;
+      this.releaseOutput();
+    });
+  }
+
+  /** Create (once per scope) the bus monitoring and auditions play into. */
+  private ensureOutput(scope: ModuleContext): GainNode {
+    if (this.output) return this.output.bus;
+    const context = scope.audio.prepare() as AudioContext;
+    const bus = context.createGain();
+    const port = new AudioOutputPort(bus, {id: 'output'});
+    try {
+      this.output = {bus, port, route: routeModuleOutput(scope, this.recorderModule, port)};
+    } catch (error) {
+      port.dispose();
+      bus.disconnect();
+      throw error;
+    }
+    return bus;
+  }
+
+  private releaseOutput(): void {
+    const output = this.output;
+    if (!output) return;
+    this.output = undefined;
+    try { output.route.release(); } finally {
+      output.port.dispose();
+      output.bus.disconnect();
+    }
+  }
+
+  private bindInput(): void {
+    this.releaseInput();
+    const assigned = this.assignedInput;
+    // Without an explicit object or selector there is no note source to find
+    // by containment: an enclosing player's notes port is an input.
+    if (assigned === undefined && !this.hasAttribute('input') && !this.hasAttribute('port')) return;
+    this.stopInput = observeModuleInput(this, {family: 'note', direction: 'output', port: 'notes', assigned}, (state) => {
+      this.stopInputNotes?.();
+      this.stopInputNotes = undefined;
+      this.releasePortNotes();
+      const port = state.port as NoteOutputPort | undefined;
+      if (port) this.stopInputNotes = port.subscribe((event) => this.captureNote(event));
+    });
+  }
+
+  private releaseInput(): void {
+    const notes = this.stopInputNotes;
+    const input = this.stopInput;
+    this.stopInputNotes = this.stopInput = undefined;
+    try { notes?.(); } finally { input?.(); }
+    this.releasePortNotes();
+  }
+
+  private releasePortNotes(): void {
+    // An input that goes away mid-take must not leave a press open.
+    if (this.portNotes.size === 0) return;
+    this.portNotes.clear();
+    this.session.discardPending();
+  }
+
+  private captureNote(event: NoteEvent): void {
+    const midi = Math.round(event.pitch.midi);
+    if (event.gate === 'on') {
+      this.portNotes.set(event.occurrenceId, midi);
+      if (this.session.capture(midi, Math.max(1, Math.round(event.velocity * 127)), true)) this.refresh();
+      return;
+    }
+    if (!this.portNotes.has(event.occurrenceId)) return;
+    this.portNotes.delete(event.occurrenceId);
+    if (event.gate === 'cancel') {
+      this.session.discardPending();
+      return;
+    }
+    if (this.session.capture(midi, 0, false)) this.refresh();
+  }
+
+  /** The AudioContext and route monitoring uses: explicit, else the scope's output bus. */
+  private audioRoute(): {context?: AudioContext; destination?: AudioNode} {
+    if (this.explicitContext || !this.scope) return {context: this.explicitContext};
+    const bus = this.ensureOutput(this.scope);
+    return {context: bus.context as AudioContext, destination: bus};
   }
 
   get bpm(): number {
@@ -163,6 +321,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.explicitContext = context;
     this.live?.dispose();
     this.live = undefined;
+    this.releaseOutput();
   }
   get audioContext(): AudioContext | undefined {
     return this.explicitContext;
@@ -234,7 +393,8 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private ensureLive(): InteractivePlayer {
     if (this.playback) this.stopPlayback();
     if (!this.live) {
-      this.live = new InteractivePlayer({audioContext: this.explicitContext});
+      const route = this.audioRoute();
+      this.live = new InteractivePlayer({audioContext: route.context, ...(route.destination ? {destination: route.destination} : {})});
       const sound = this.soundRef ??
         Sound.oscillator({type: 'triangle', gain: 0.2, releaseSeconds: 0.05});
       this.live.addVoice(
@@ -274,10 +434,35 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.live = undefined;
 
     const generation = ++this.playbackGeneration;
-    const playback = new ScorePlayer(this.takeScore, {
-      synth: this.soundRef,
-      audioContext: this.explicitContext,
-    });
+    this.playbackFailure = undefined;
+    let playback: ScorePlayer;
+    const scope = this.explicitContext ? undefined : this.scope;
+    let bus: GainNode | undefined;
+    if (scope) {
+      try { bus = this.ensureOutput(scope); } catch (error) {
+        this.reportPlaybackFailure(error);
+        return;
+      }
+    }
+    if (scope && bus) {
+      // In a module scope the take auditions as a Session-free member of that
+      // scope through the recorder's output bus, so it lands on the
+      // recorder's route (a Rack channel, a desk or the device) without
+      // moving the scope's transport.
+      const id = `${this.recorderModule.id}:take-${++this.auditionSequence}`;
+      const destination = bus;
+      const module = new ScorePlayerModule(this.takeScore, {
+        synth: this.soundRef, id,
+        context: scope.derive({id: `${id}:context`, session: null, transport: null, target: null, admit: null, destination: () => destination}),
+      });
+      this.auditionModule = module;
+      playback = module.player;
+    } else {
+      playback = new ScorePlayer(this.takeScore, {
+        synth: this.soundRef,
+        audioContext: this.explicitContext,
+      });
+    }
     this.playback = playback;
     this.playbackOff = playback.on('end', () => {
       if (this.playback === playback && generation === this.playbackGeneration) {
@@ -285,25 +470,42 @@ export class ScoreRecorderElement extends HTMLElementBase {
       }
     });
     this.playing = true;
+    this.playbackPending = true;
     this.refresh();
-    void playback.play().catch((error: unknown) => {
+    const audition = this.auditionModule;
+    void (audition ? audition.prepare().then(() => playback.play()) : playback.play()).then(() => {
+      if (this.playback !== playback || generation !== this.playbackGeneration) return;
+      this.playbackPending = false;
+      this.refresh();
+    }).catch((error: unknown) => {
       if (this.playback !== playback || generation !== this.playbackGeneration) return;
       this.stopPlayback();
-      this.dispatchEvent(new CustomEvent<ScoreRecorderErrorDetail>('webscore:error', {
-        detail: {operation: 'play', error},
-        bubbles: true,
-        composed: true,
-      }));
+      this.reportPlaybackFailure(error);
     });
   }
 
+  private reportPlaybackFailure(error: unknown): void {
+    this.playbackFailure = error instanceof Error ? error.message : String(error);
+    this.refresh();
+    this.dispatchEvent(new CustomEvent<ScoreRecorderErrorDetail>('webscore:error', {
+      detail: {operation: 'play', error},
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
   private stopPlayback(): void {
+    this.playbackFailure = undefined;
     this.playbackGeneration += 1;
     this.playbackOff?.();
     this.playbackOff = undefined;
-    this.playback?.dispose();
+    const audition = this.auditionModule;
+    this.auditionModule = undefined;
+    if (audition) audition.dispose();
+    else this.playback?.dispose();
     this.playback = undefined;
     this.playing = false;
+    this.playbackPending = false;
     this.refresh();
   }
 
@@ -314,6 +516,9 @@ export class ScoreRecorderElement extends HTMLElementBase {
       snapshot: () => ({
         recording: this.session.active,
         playing: this.playing,
+        busy: this.playbackPending,
+        ...(this.playbackPending ? {status: 'Preparing take playback…'}
+          : this.playbackFailure ? {status: this.playbackFailure, statusKind: 'error' as const} : {}),
         recordedCount: this.session.noteCount,
         takeCount: this.takeScore
           ? this.takeScore.parts.reduce((sum, part) => sum + part.notes.length, 0)
@@ -351,4 +556,12 @@ export function defineScoreRecorderElement(tag = 'score-recorder'): void {
   if (typeof customElements !== 'undefined' && !customElements.get(tag)) {
     customElements.define(tag, ScoreRecorderElement);
   }
+}
+
+/** A frozen module handle whose ID follows the element's DOM id (DEC-068). */
+function createModuleFacade(id: () => string, ports: () => readonly ModulePort[]): ModuleHandle {
+  return Object.freeze({
+    get id() { return id(); },
+    ports,
+  });
 }

@@ -16,9 +16,11 @@ import {
   requiredFeatureLayers,
   staticOptionalPeerEntries,
 } from './package-policy.mjs';
-import {elementCompositionPolicy, standaloneUiPresenters} from './element-composition-policy.mjs';
+import {elementCompositionPolicy, standaloneUiPresenters, sourceWithoutOwnedFocusWrite} from './element-composition-policy.mjs';
 import {releasePackageNames} from './release-packages.mjs';
 import {manifestBoundaryProblems, unpublishedWorkspacePackage} from './release-surface.mjs';
+import {isIdentifierReference, isRuntimeIdentifierReference} from './architecture-identifiers.mjs';
+import {packageFormProblems} from './package-forms-policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
@@ -30,7 +32,7 @@ const rootManifest = JSON.parse(await readFile(path.join(root, 'package.json'), 
 // presenter between classes remains a reviewed information-architecture change.
 const uiPresenterClassPolicy = Object.freeze({
   'transport-time': ['transport', 'timeline', 'minimap', 'playlist', 'track-list'],
-  'parameters-gestures': ['parameter', 'macro', 'envelope', 'lfo', 'eq'],
+  'parameters-gestures': ['parameter', 'macro', 'envelope', 'lfo', 'eq', 'controls'],
   'mixing-capture': ['mixer', 'meter', 'recorder'],
   notes: ['note'],
   'views-analysis': ['analysis', 'pitch', 'harmony', 'level-analyzer', 'oscilloscope', 'spectrum-analyzer', 'transient-analyzer'],
@@ -53,13 +55,13 @@ for (const directory of packageDirs) {
 
 compareExactSet('Root workspace', 'workspace directory', rootManifest.workspaces ?? [], [
   ...packageDirectories,
-  'apps/doc/webmusic',
+  'doc',
 ]);
 compareExactSet('Package policy', 'published package', [...packages.keys()], Object.keys(expectedPublicEntries));
 if ([...packages.keys()].join() !== releasePackageNames.join()) {
   errors.push('Package order must match packageDirectories and package manifests.');
 }
-for (const directory of ['', ...packageDirectories, 'apps/doc/webmusic']) {
+for (const directory of ['', ...packageDirectories, 'doc']) {
   const file = path.join(root, directory, 'package.json');
   const manifest = JSON.parse(await readFile(file, 'utf8'));
   errors.push(...manifestBoundaryProblems(manifest, packages.keys()).map((problem) => `${relativeToRoot(file)} ${problem}`));
@@ -80,9 +82,12 @@ for (const [name, pkg] of packages) {
   checkCapabilityBoundaries(name, pkg);
   checkSideEffectPolicy(name, pkg);
   checkImports(name, pkg);
-  checkUiWebComponentFreedom(name, pkg);
+  checkUiCustomElementFreedom(name, pkg);
   checkUiDomainVocabulary(name, pkg);
   checkKernelPrimitiveOwnership(name, pkg);
+  checkRetiredCompositionSurfaces(name, pkg);
+  checkDomainEventNames(name, pkg);
+  checkPackageForms(name, pkg);
   checkWuiInternalNamespace(name, pkg);
   checkLayerBoundary(name, pkg);
   checkInternalSourceReachability(name, pkg);
@@ -272,6 +277,13 @@ async function inspectModule(file) {
           specifier: node.moduleSpecifier.text,
           dynamic: false,
           runtime: !isTypeOnlyDeclaration(node),
+          symbols: ts.isImportDeclaration(node) && node.importClause
+            ? [
+              ...(node.importClause.name ? ['default'] : []),
+              ...(node.importClause.namedBindings && ts.isNamedImports(node.importClause.namedBindings)
+                ? node.importClause.namedBindings.elements.map((item) => (item.propertyName ?? item.name).text)
+                : node.importClause.namedBindings ? ['*'] : []),
+            ] : [],
         });
       }
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
@@ -419,35 +431,6 @@ function uiMethodFeature(name) {
   return undefined;
 }
 
-function isIdentifierReference(node) {
-  const parent = node.parent;
-  if (!parent) return false;
-  if (
-    (ts.isVariableDeclaration(parent) || ts.isParameter(parent) ||
-      ts.isFunctionDeclaration(parent) || ts.isClassDeclaration(parent) ||
-      ts.isInterfaceDeclaration(parent) || ts.isTypeAliasDeclaration(parent) ||
-      ts.isPropertyDeclaration(parent) || ts.isPropertySignature(parent) ||
-      ts.isMethodDeclaration(parent) || ts.isMethodSignature(parent) ||
-      ts.isImportClause(parent) || ts.isImportSpecifier(parent) ||
-      ts.isBindingElement(parent)) && parent.name === node
-  ) return false;
-  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
-  if (ts.isPropertyAssignment(parent) && parent.name === node && !ts.isComputedPropertyName(parent.name)) return false;
-  return true;
-}
-
-function isRuntimeIdentifierReference(node) {
-  for (let current = node.parent; current; current = current.parent) {
-    if (ts.isTypeNode(current)) return false;
-    if (ts.isExpressionStatement(current) || ts.isStatement(current) || ts.isSourceFile(current)) break;
-  }
-  const parent = node.parent;
-  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
-  if (ts.isPropertyAssignment(parent) && parent.name === node && !ts.isComputedPropertyName(parent.name)) return false;
-  if (ts.isMethodDeclaration(parent) && parent.name === node) return false;
-  return true;
-}
-
 function isTypeOnlyDeclaration(node) {
   if (ts.isImportDeclaration(node)) {
     const clause = node.importClause;
@@ -520,13 +503,14 @@ function checkFeatureLayers(name, pkg) {
       }
     }
 
-    // The capability root export maps to <capability>/index.ts; headless and
-    // element layers keep their own public subpaths.
+    // Require each declared public layer. Exact export policy separately
+    // rejects subpaths outside the reviewed allowlist.
     for (const [layer, subpath] of Object.entries({
       api: `./${capability}`,
       headless: `./${capability}/headless`,
       element: `./${capability}/element`,
     })) {
+      if (!sources[layer]) continue;
       const target = pkg.manifest.exports?.[subpath];
       if (!target || typeof target !== 'object') {
         errors.push(`${name} is missing public ${layer} layer export ${subpath}.`);
@@ -758,7 +742,7 @@ function checkImports(name, pkg) {
   }
 }
 
-// The ui kit publishes presenters, not Web Components: registration and
+// The ui kit publishes presenters, not custom elements: registration and
 // HTMLElement subclassing live in the domain families' element layers. The
 // dependency policy keeps ui import-clean and the entry checks prove imports
 // are DOM-safe, but a registration inside a mount function evaluates nothing
@@ -832,7 +816,68 @@ function checkKernelPrimitiveOwnership(name, pkg) {
   }
 }
 
-function checkUiWebComponentFreedom(name, pkg) {
+/**
+ * MC-27 (DEC-068): modular composition is the only model. No package reads the
+ * retired `composition` boundary or the `player=`/`source=` companion
+ * selectors (an explicit input is `input`), and no package exports a retired
+ * composition API again.
+ */
+function checkRetiredCompositionSurfaces(name, pkg) {
+  // Inside the function: the package loop above runs before later top-level consts initialize.
+  const retiredCompositionApis = Object.freeze([
+    'LoopPlayer', 'AbPlayer', 'TonePlayer', 'bindClock', 'MidiPlayerController',
+    'ScoreAudioSync', 'createSyncedPlayback', 'createAudioMasteredPlayback', 'clipAsMaster', 'scoreAsFollower',
+    'MirrorClockMaster', 'isModularComposition',
+  ]);
+  const attribute = /\b(?:get|has|set|remove)Attribute\(\s*['"](composition|player|source)['"]/g;
+  const observed = /observedAttributes[\s\S]{0,200}?\[([^\]]*)\]/g;
+  const exported = new RegExp(`^export\\s+(?:declare\\s+)?(?:abstract\\s+)?(?:class|function|const|let|interface|type|enum)\\s+(${retiredCompositionApis.join('|')})\\b`, 'gm');
+  for (const file of pkg.files) {
+    const text = readFileSync(file, 'utf8');
+    for (const match of text.matchAll(attribute)) {
+      errors.push(`${relativeToRoot(file)} reads the retired \`${match[1]}\` attribute; DEC-068 composes by containment and \`input\` (MC-27).`);
+    }
+    for (const match of text.matchAll(observed)) {
+      for (const retired of ['composition', 'player', 'source']) {
+        if (new RegExp(`['"]${retired}['"]`).test(match[1])) {
+          errors.push(`${relativeToRoot(file)} observes the retired \`${retired}\` attribute; DEC-068 composes by containment and \`input\` (MC-27).`);
+        }
+      }
+    }
+    for (const match of text.matchAll(exported)) {
+      errors.push(`${relativeToRoot(file)} exports the retired ${match[1]}; DEC-068 removed it with the single composition model (MC-27).`);
+    }
+  }
+}
+
+/**
+ * DEC-096: every DOM event a Score or Audio source file dispatches carries its
+ * domain prefix (`webscore:`, `webaudio:`) or Kernel's `webmusic:`, so a
+ * listener on a shared ancestor can tell whose event it received.
+ */
+function checkDomainEventNames(name, pkg) {
+  const prefix = {'@webmusic/score': 'webscore:', '@webmusic/audio': 'webaudio:'}[name];
+  if (!prefix) return;
+  const constructed = /\bnew\s+(?:Custom)?Event\s*(?:<[^>()]*>)?\(\s*(['"`])([^'"`]*)\1/g;
+  for (const file of pkg.files) {
+    const text = readFileSync(file, 'utf8');
+    for (const match of text.matchAll(constructed)) {
+      const type = match[2];
+      if (type.startsWith(prefix) || type.startsWith('webmusic:')) continue;
+      errors.push(`${relativeToRoot(file)} dispatches \`${type}\` without the \`${prefix}\` prefix (DEC-096).`);
+    }
+  }
+}
+
+/** DEC-097: no package has an objects entry, an object-prefixed module type, a list of object names or argument-text parsing. */
+function checkPackageForms(name, pkg) {
+  const files = pkg.files.map((file) => ({path: relativeToRoot(file), text: readFileSync(file, 'utf8')}));
+  for (const problem of packageFormProblems({entries: Object.keys(pkg.manifest.exports ?? {}), files})) {
+    errors.push(problem.startsWith('exports ') ? `${name} ${problem}` : problem);
+  }
+}
+
+function checkUiCustomElementFreedom(name, pkg) {
   if (name !== '@webmusic/ui') return;
   for (const file of pkg.files) {
     const inspected = modules.get(file);
@@ -843,7 +888,7 @@ function checkUiWebComponentFreedom(name, pkg) {
     }
     for (const heritage of inspected.classExtends) {
       if (/^(globalThis\.)?(HTML[A-Za-z0-9]*Element|Element|ShadowRoot)$/.test(heritage)) {
-        errors.push(`${relativeToRoot(file)} declares a class extending ${heritage}; @webmusic/ui must not define Web Components.`);
+        errors.push(`${relativeToRoot(file)} declares a class extending ${heritage}; @webmusic/ui must not define custom elements.`);
       }
     }
   }
@@ -1004,11 +1049,16 @@ function checkInternalCycles(name, pkg) {
 }
 
 async function checkApplicationImports() {
-  const applicationRoots = [path.join(root, 'app'), path.join(root, 'apps')].filter((dir) => existsSync(dir));
+  const applicationRoots = [path.join(root, 'doc')].filter((dir) => existsSync(dir));
   const files = (await Promise.all(applicationRoots.map(applicationTextFiles))).flat();
   const pattern = /(?:from\s+|import\s*(?:\(\s*)?)["'](@(?:webscore|webaudio|webmusic)\/[a-z-]+(?:\/[a-z0-9._/-]+)?)["']/g;
+  // MC-27: documentation, demos and snippets write `input`, never the retired selectors.
+  const retiredMarkup = /<[a-z]+-[a-z-]+\b[^>]*?\s(player|source)="[#.[]|\scomposition="modules"/g;
   for (const file of files) {
     const content = await readFile(file, 'utf8');
+    for (const match of content.matchAll(retiredMarkup)) {
+      errors.push(`${relativeToRoot(file)} uses retired markup ${JSON.stringify(match[0].trim().slice(-40))}; write input="#id" or nest the element (DEC-068 MC-27).`);
+    }
     for (const match of content.matchAll(pattern)) {
       const specifier = match[1];
       const dependency = packageName(specifier);
@@ -1146,7 +1196,7 @@ async function checkElementComposition() {
     for (const file of staticallyReachable) {
       const relative = relativeToRoot(file);
       if (!relative.startsWith(`packages/${entry.family.toLowerCase()}/src/`)) continue;
-      const text = await readFile(file, 'utf8');
+      const text = sourceWithoutOwnedFocusWrite(entry.tag, relative, await readFile(file, 'utf8'));
       for (const [pattern, description] of sliderAriaBans) {
         if (pattern.test(text)) {
           errors.push(
@@ -1274,7 +1324,7 @@ async function checkElementComposition() {
     }
   }
 
-  const catalogPath = path.join(root, 'apps/doc/shared/ui-catalog.ts');
+  const catalogPath = path.join(root, 'doc/shared/ui-catalog.ts');
   const catalog = await readFile(catalogPath, 'utf8');
   const catalogTags = [...catalog.matchAll(/\btag:\s*'([^']+)'/g)].map((match) => match[1]);
   compareExactSet('UI composition catalog', 'element tags', catalogTags, [...seenTags]);
@@ -1313,7 +1363,7 @@ async function checkElementComposition() {
     publishedUiSubpaths,
   );
 
-  const presenterCatalogPath = path.join(root, 'apps/doc/shared/ui-presenter-catalog.ts');
+  const presenterCatalogPath = path.join(root, 'doc/shared/ui-presenter-catalog.ts');
   const presenterCatalog = await readFile(presenterCatalogPath, 'utf8');
   const catalogPresenterPairs = [...presenterCatalog.matchAll(
     /\bpresenter:\s*'([^']+)'[\s\S]*?\bclassSlug:\s*'([^']+)'/g,
@@ -1331,28 +1381,28 @@ async function checkElementComposition() {
     expectedPresenterPairs,
   );
 
-  const uikitDocsRoot = path.join(root, 'apps/doc/webmusic/src/content/docs/uikit');
-  const docsAstroConfig = await readFile(
-    path.join(root, 'apps/doc/webmusic/astro.config.mjs'),
+  const uikitDocsRoot = path.join(root, 'doc/src/content/docs/uikit');
+  const docsNavigation = await readFile(
+    path.join(root, 'doc/src/site/navigation.ts'),
     'utf8',
   );
-  const uiKitNavigationStart = docsAstroConfig.indexOf("label: 'UI Kit'");
-  const uiKitNavigationEnd = docsAstroConfig.indexOf("label: 'Kernel'", uiKitNavigationStart);
-  const uiKitNavigation = docsAstroConfig.slice(uiKitNavigationStart, uiKitNavigationEnd);
+  const uiKitNavigationStart = docsNavigation.indexOf("group('UI Kit'");
+  const uiKitNavigationEnd = docsNavigation.indexOf("group('Kernel'", uiKitNavigationStart);
+  const uiKitNavigation = docsNavigation.slice(uiKitNavigationStart, uiKitNavigationEnd);
   // DOCS-SITE-PLAN.md §"UI Kit": Overview at /uikit/, Catalog at
   // /uikit/catalog/, the six presenter classes, then the root API page
   // labelled by its entry. This assertion used to forbid the Overview item,
   // from when /uikit/ was the catalog and the overview lived at /ui/.
   if (uiKitNavigationStart < 0) {
-    errors.push('UI Kit navigation group is missing from the docs sidebar.');
+    errors.push('UI Kit navigation group is missing from the docs navigation.');
   } else {
     for (const [label, link] of [
-      ['Overview', "link: '/uikit/'"],
-      ['Catalog', "link: '/uikit/catalog/'"],
-      ['@webmusic/ui', "link: '/uikit/api/'"],
+      ['Overview', '/uikit/'],
+      ['Catalog', '/uikit/catalog/'],
+      ['@webmusic/ui', '/uikit/api/'],
     ]) {
-      if (!uiKitNavigation.includes(`label: '${label}'`) || !uiKitNavigation.includes(link)) {
-        errors.push(`UI Kit navigation must carry a '${label}' item linking ${link.slice(7, -1)}.`);
+      if (!uiKitNavigation.includes(`link('${label}', '${link}')`)) {
+        errors.push(`UI Kit navigation must carry a '${label}' item linking ${link}.`);
       }
     }
     if (uiKitNavigation.includes("'/ui/")) {
@@ -1362,7 +1412,7 @@ async function checkElementComposition() {
 
   const liveDemoDirectory = path.join(
     root,
-    'apps/doc/webmusic/src/lib/ui-presenter-demos',
+    'doc/src/lib/ui-presenter-demos',
   );
   const liveDemoSources = await Promise.all(
     ['transport-time.ts', 'parameters-gestures.ts', 'mixing-notes.ts', 'views-analysis.ts'].map(
@@ -1389,7 +1439,7 @@ async function checkElementComposition() {
       expectedUikitPages.push(relativePage);
       const pagePath = path.join(uikitDocsRoot, relativePage);
       if (!existsSync(pagePath)) {
-        errors.push(`@webmusic/ui/${presenter} is missing its classified UI Kit page: apps/doc/webmusic/src/content/docs/uikit/${relativePage}.`);
+        errors.push(`@webmusic/ui/${presenter} is missing its classified UI Kit page: doc/src/content/docs/uikit/${relativePage}.`);
         continue;
       }
       const page = await readFile(pagePath, 'utf8');

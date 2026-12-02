@@ -1,4 +1,17 @@
+import {readFileSync} from 'node:fs';
 import {defineConfig} from 'tsup';
+
+const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+/**
+ * The optional engines: every optional peer but the two the package composes
+ * with (the UI Kit, which the browser bundles carry, and React). Each is
+ * imported by its literal name only when its feature runs, so a browser
+ * bundle leaves that import in place for the page to satisfy, with an import
+ * map, or to fail as a missing engine does.
+ */
+export const optionalEngines = Object.entries(manifest.peerDependenciesMeta ?? {})
+  .filter(([name, meta]) => meta.optional && name !== '@webmusic/ui' && name !== 'react')
+  .map(([name]) => name);
 
 /**
  * Every published module entry. This list is the single source of truth for
@@ -43,6 +56,10 @@ const iife = (capability, globalName) => ({
   minify: true,
   sourcemap: true,
   define: {'import.meta.url': 'undefined'},
+  // tsup applies `external` to module formats only; a browser bundle takes it through esbuild.
+  esbuildOptions(options) {
+    options.external = [...(options.external ?? []), ...optionalEngines];
+  },
 });
 
 export default defineConfig([
@@ -50,7 +67,7 @@ export default defineConfig([
   // chunk — subpath entries must share class identity, not carry copies.
   // No `clean: true` here: tsup runs these configs concurrently against one
   // dist, and a per-config clean sweep deletes the other configs' fresh
-  // output. `scripts/clean-dist.mjs` clears dist once, before tsup starts.
+  // output. `scripts/clean-dist.mjs` prunes dist once, after every step has written.
   {
     entry: moduleEntries,
     format: ['esm'],
@@ -58,14 +75,16 @@ export default defineConfig([
     dts: true,
     sourcemap: true,
   },
-  // CJS: no code splitting (esbuild limitation), so shared modules are
-  // inlined per entry — the same tradeoff the pre-merge per-package builds
-  // made. `import.meta.url` is compiled away so the worker clients fall back
+  // tsup also splits CJS through Rollup. Keep one Core implementation per
+  // format so clips, sequences and error classes created through one entry
+  // remain the same objects and classes in every other entry.
+  // `import.meta.url` is compiled away so the worker clients fall back
   // to configured/explicit workers.
   {
     entry: moduleEntries,
     format: ['cjs'],
     tsconfig: 'tsconfig.build.json',
+    splitting: true,
     dts: true,
     sourcemap: true,
     define: {'import.meta.url': 'undefined'},

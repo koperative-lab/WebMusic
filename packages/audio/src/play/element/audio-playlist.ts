@@ -19,7 +19,8 @@ import {
 } from '../headless/playlist';
 import type {AudioClipPlayer, PlayerEngineKind} from '../headless/player';
 import type {AudioPlayer} from '../headless/audio-player';
-import {AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
+import {AUDIO_PLAYER_OWNER, AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
+import {observeModuleContext} from '@webmusic/kernel/element';
 import {loadClipFromUrl} from '../api/load';
 import {formatTime} from '../core/format';
 import {browserMediaAdapterFactory} from './internal/browser-media-adapter';
@@ -95,7 +96,7 @@ function labelFor(entry: AudioPlaylistEntry): string {
 
 export class AudioPlaylistElement extends WebMusicElement {
   static get observedAttributes(): string[] {
-    return ['player', 'src', 'loop', 'autoplay', 'volume', 'rate', 'prefetch', 'engine', 'skip-failed'];
+    return ['input', 'src', 'loop', 'autoplay', 'volume', 'rate', 'prefetch', 'engine', 'skip-failed'];
   }
 
   protected root?: ShadowRoot;
@@ -109,11 +110,30 @@ export class AudioPlaylistElement extends WebMusicElement {
   private compatibilityStyle?: HTMLStyleElement;
   private readonly subscribers = new Set<() => void>();
   private offFns: Array<() => void> = [];
+  private announcedLoading = false;
+  private announcedLoadError?: Error;
+  private announcedClip?: AudioClip;
+  private announcedPlayer?: AudioClipPlayer;
+  private sourceRevision = 0;
+  /**
+   * The context and node a lent scope gives the queue to play into: a scope
+   * that is not a player's and names a default destination, as a graph's box
+   * lends (DEC-084). Nested in a player, or alone, the queue keeps its own.
+   */
+  private lent?: {context: AudioContext; destination: AudioNode};
 
   protected override onMount(): void {
     this.own(() => { this.connection.disconnect(); this.teardown(); });
     upgradeProperties(this, ['entries', 'player']);
     if (!this.root) this.root = this.attachShadow({mode: 'open'});
+    this.own(observeModuleContext(this, (scope) => {
+      const destination = scope && !scope.capabilities.get(AUDIO_PLAYER_OWNER) ? scope.destination?.() : undefined;
+      const next = destination ? {context: destination.context as AudioContext, destination} : undefined;
+      if (next?.destination === this.lent?.destination) return;
+      this.lent = next;
+      // The queue is built on its context: a new one rebuilds it, stopped.
+      if (this.queue) this.build();
+    }));
     this.build();
     this.connection.connect();
     if (boolAttr(this, 'autoplay')) this.startAutoplay();
@@ -121,7 +141,7 @@ export class AudioPlaylistElement extends WebMusicElement {
 
   attributeChangedCallback(name?: string): void {
     if (!this.isConnected) return;
-    if (name === 'player') { this.connection.refresh(); this.render(); return; }
+    if (name === 'input') { this.connection.refresh(); this.render(); return; }
     const queue = this.queue;
     if (!queue) return;
     // Only the inputs that define the queue itself rebuild it; the live knobs
@@ -169,6 +189,9 @@ export class AudioPlaylistElement extends WebMusicElement {
   get clip(): AudioClip | undefined {
     return this.queue?.currentClip;
   }
+
+  get loading(): boolean { return this.queue?.loading ?? false; }
+  get loadError(): Error | undefined { return this.queue?.loadError; }
 
   get analyser(): AnalyserNode | undefined {
     const player = this.queue?.activePlayer;
@@ -253,6 +276,7 @@ export class AudioPlaylistElement extends WebMusicElement {
       rate: numAttr(this, 'rate', 1),
       ...(engineAttr && ENGINES.has(engineAttr) ? {engine: engineAttr as PlayerEngineKind} : {}),
       mediaAdapterFactory: browserMediaAdapterFactory,
+      ...(this.lent ? {audioContext: this.lent.context, destination: this.lent.destination} : {}),
       // The controller may not reach `play/api`, so the element supplies the
       // loader — and threads the queue's own context into it, which is what
       // keeps native decodeAudioData available to every entry.
@@ -290,6 +314,7 @@ export class AudioPlaylistElement extends WebMusicElement {
 
     this.activateQueue();
     this.render();
+    this.notifyUI();
   }
 
   private attachPlayer(player: AudioPlayer | undefined): void {
@@ -363,6 +388,9 @@ export class AudioPlaylistElement extends WebMusicElement {
       playing: queue?.playing ?? false,
       disabled: this.connection.requested && !this.owner,
       progress: queue?.progress ?? 0,
+      status: this.connection.requested && !this.owner
+        ? {kind: 'waiting' as const, message: 'Waiting for the playback owner.'}
+        : {kind: items.length ? 'ready' as const : 'waiting' as const, message: 'Waiting for playlist entries.'},
       items,
     };
   }
@@ -387,18 +415,17 @@ export class AudioPlaylistElement extends WebMusicElement {
       this.compatibilityStyle.textContent =
         ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-playlist{' +
         'box-sizing:border-box;' +
-        'background:var(--wm-audio-playlist-surface-background,var(--wm-playlist-surface-background,var(--wm-component-background,var(--wapl-bg,var(--wm-playlist-background,var(--wm-surface,#fff))))));' +
-        'border:var(--wm-audio-playlist-surface-border,var(--wm-playlist-surface-border,var(--wm-component-border,var(--wapl-border,1px solid var(--wm-border,#d8d8d8)))));' +
-        'padding:var(--wm-audio-playlist-surface-padding,var(--wm-playlist-surface-padding,var(--wm-component-padding,.6rem)));' +
+        'background:var(--wm-audio-playlist-surface-background,var(--wm-playlist-surface-background,var(--wm-component-background,var(--wapl-bg,var(--wm-playlist-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
+        'border:var(--wm-audio-playlist-surface-border,var(--wm-playlist-surface-border,var(--wm-component-border,var(--wapl-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333))))));' +
+        'padding:var(--wm-audio-playlist-surface-padding,var(--wm-playlist-surface-padding,var(--wm-component-padding,0)));' +
         'border-radius:var(--wm-audio-playlist-surface-radius,var(--wm-playlist-surface-radius,var(--wm-component-radius,var(--wapl-radius,var(--wm-control-radius,0)))));' +
-        'color:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,#444))));' +
-        '--wui-playlist-text:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,#444))));' +
-        '--wui-playlist-primary-background:var(--wapl-accent,var(--wm-playlist-primary-background,var(--wm-playlist-button,var(--wm-accent,#111))));' +
-        '--wui-playlist-primary-border:var(--wapl-accent,var(--wm-playlist-primary-border,var(--wm-playlist-button-border,var(--wm-accent,#111))));' +
-        '--wui-playlist-primary-foreground:var(--wapl-bg,var(--wm-playlist-primary-foreground,var(--wm-playlist-button-text,var(--wm-accent-foreground,#fff))));' +
-        '--wui-playlist-accent:var(--wapl-accent,var(--wm-playlist-accent,var(--wm-accent,#999)));' +
-        '--wui-playlist-active:var(--wapl-active,var(--wm-playlist-active,rgba(17,17,17,.08)));' +
-        '--wui-playlist-muted:var(--wapl-muted,var(--wm-playlist-muted,var(--wm-component-foreground-muted,var(--wm-foreground-muted,#666))));' +
+        'color:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
+        '--wui-playlist-text:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
+        '--wui-playlist-primary-background:var(--wapl-accent,var(--wm-playlist-primary-background,var(--wm-playlist-button,var(--wm-accent,light-dark(#111,#eee)))));' +
+        '--wui-playlist-primary-border:var(--wapl-accent,var(--wm-playlist-primary-border,var(--wm-playlist-button-border,var(--wm-accent,light-dark(#111,#eee)))));' +
+        '--wui-playlist-primary-foreground:var(--wapl-bg,var(--wm-playlist-primary-foreground,var(--wm-playlist-button-text,var(--wm-accent-foreground,light-dark(#fff,#111)))));' +
+        '--wui-playlist-accent:var(--wapl-accent,var(--wm-playlist-accent,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
+                '--wui-playlist-muted:var(--wapl-muted,var(--wm-playlist-muted,var(--wm-component-foreground-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)))));' +
         '--wui-playlist-radius:var(--wapl-radius,var(--wm-playlist-radius,var(--wm-control-radius,0)))}';
     }
     this.root.append(this.compatibilityStyle);
@@ -425,6 +452,23 @@ export class AudioPlaylistElement extends WebMusicElement {
   }
 
   private notifyUI(): void {
+    const clip = this.clip;
+    if (clip !== this.announcedClip) {
+      this.announcedClip = clip;
+      this.dispatch('sourcechange', {clip, revision: ++this.sourceRevision});
+    }
+    const player = this.activePlayer;
+    if (player !== this.announcedPlayer) {
+      this.announcedPlayer = player;
+      this.dispatch('playerchange', {player});
+    }
+    const loading = this.loading;
+    const error = this.loadError;
+    if (loading !== this.announcedLoading || error !== this.announcedLoadError) {
+      this.announcedLoading = loading;
+      this.announcedLoadError = error;
+      this.dispatch('loadstatechange', {loading, error});
+    }
     for (const notify of this.subscribers) notify();
   }
 

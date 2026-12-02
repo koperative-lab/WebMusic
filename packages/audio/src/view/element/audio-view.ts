@@ -1,3 +1,4 @@
+import {observeCompanionTarget} from '../../play/element/internal/companion-target';
 // ============================================================================
 // <audio-view> — the single @webmusic/audio/view visualization element.
 //
@@ -39,13 +40,23 @@
 
 import {
   Region,
+  createAudioClip,
   createRegion,
   peaksFromWaveformData,
   type AudioClip,
   type AudioFormat,
   type AudioPeaks,
   type WaveformDataJSON,
+  isAudioClipEditorPort,
+  type AudioClipEditorPort,
+  type AudioInteractionSession,
+  type AudioDocumentPlaybackBinding,
+  type AudioPlaybackSourceSnapshot,
 } from '../../core';
+import {observeElementSource} from '@webmusic/kernel/element';
+import type {ModuleHandle} from '@webmusic/kernel/module';
+import {createAudioViewEditing, audioDocumentPlaybackCompatible, type AudioViewEditing} from '../headless/audio-editing';
+import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 import {renderWaveformVisualizer} from '../render/waveform';
 import {renderSpectrogramVisualizer} from '../render/spectrogram-view';
 import {renderLoudnessMeter} from '../render/meter';
@@ -75,7 +86,7 @@ import {
   type StageHandle,
   type SurfaceSliderHandle,
 } from '@webmusic/ui/stage';
-import {mountStatus, type StatusHandle} from '@webmusic/ui/status';
+import {mountStatus, mountStatusOver, type StatusHandle, type StatusState} from '@webmusic/ui/status';
 
 /** The union of option bags `<audio-view>` accepts across its three types. */
 export type AudioViewOptions = WaveformRenderOptions & SpectrogramRenderOptions & MeterRenderOptions;
@@ -109,15 +120,25 @@ interface BoundPlayerFacade {
   readonly duration?: number;
   readonly playing?: boolean;
   readonly scratching?: boolean;
+  readonly documentBinding?: AudioDocumentPlaybackBinding;
+  readonly source?: AudioPlaybackSourceSnapshot;
   seek?(seconds: number): void;
   beginScratch?(): BoundScratchSession | undefined;
 }
+
+/**
+ * The renderers' zoom accepts the window start the element anchored, so the
+ * one paint at the new scale already shows the anchored window. Visualizers
+ * typed without the second parameter simply ignore it.
+ */
 
 /** Scale the renderers draw at when nothing asks for another one. */
 const DEFAULT_PIXELS_PER_SECOND = 100;
 
 /** Public properties that may have been assigned before the upgrade. */
 const PROPS = [
+  'loading',
+  'inputModule',
   'clip',
   'peaks',
   'spectrogram',
@@ -131,6 +152,8 @@ const PROPS = [
   'annotate',
   'follow',
   'scrollable',
+  'editor',
+  'interactionSession',
 ] as const;
 
 // Numeric attributes mirrored onto the renderer options bag (all NaN-safe).
@@ -182,6 +205,12 @@ const EMPTY_STATE_MESSAGES: Readonly<Record<AudioViewType, string>> = {
   meter: 'No analyser to meter — bind a player with an analyser',
 };
 
+// What a waveform view draws before its audio arrives (DEC-082): no samples at all.
+let noPeaks: AudioPeaks | undefined;
+function emptyPeaks(): AudioPeaks | undefined {
+  return noPeaks ??= computeClipPeaks(createAudioClip({sampleRate: 48_000, channelData: [new Float32Array(0)]}));
+}
+
 /** Accessible names for a view that is displayed rather than operated. */
 const DISPLAY_LABELS: Readonly<Record<AudioViewType, string>> = {
   waveform: 'Audio waveform',
@@ -193,6 +222,12 @@ const DISPLAY_LABELS: Readonly<Record<AudioViewType, string>> = {
 const SEEK_LABEL = 'Audio position';
 
 const NO_REGIONS: readonly Region[] = Object.freeze([]);
+
+/** Announced but not drawn: instructions and explanations (Visual design → Type). */
+const VISUALLY_HIDDEN: Readonly<Partial<CSSStyleDeclaration>> = Object.freeze({
+  position: 'absolute', width: '1px', height: '1px', margin: '-1px', padding: '0', border: '0',
+  overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap',
+});
 
 const AUDIO_FORMATS = new Set<AudioFormat>([
   'wav',
@@ -218,13 +253,16 @@ function audioFormatAttr(raw: string | null): AudioFormat | undefined {
  * `peaks-src` view has: nothing decoded the audio, so there is no clip to ask.
  */
 export class AudioViewElement extends WebMusicElement {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the surface's. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   static get observedAttributes(): string[] {
     return [
       'src',
       'peaks-src',
       'format',
       'type',
-      'player',
+      'loading',
+      'input',
       'interactive',
       'drag-mode',
       'annotate',
@@ -245,6 +283,16 @@ export class AudioViewElement extends WebMusicElement {
   private explicitFrequencyData?: SpectrogramData | readonly SpectrogramData[];
   private explicitRegions?: readonly Region[];
   private explicitOptions?: AudioViewOptions;
+  private explicitEditor?: AudioClipEditorPort;
+  private explicitInteractionSession?: AudioInteractionSession;
+  private editing?: AudioViewEditing;
+  /** The waveform source drawing a borrowed editor's visible content. */
+  private editorWaveform?: AudioSequenceWaveform;
+  private editorDrawnContent?: unknown;
+  private editorCleanup?: () => void;
+  private editorStateCleanup?: () => void;
+  private editorGeneration = 0;
+  private editorResolutionRevision = 0;
 
   private rendered?: RenderedAudioVisualizer;
   private renderedClip?: AudioClip;
@@ -261,20 +309,33 @@ export class AudioViewElement extends WebMusicElement {
   };
   /** A released gesture remains borrowed until playback-owned inertia settles. */
   private releasedScratch?: {session: BoundScratchSession; cleanup(): void};
+  /**
+   * An absolute (`drag-mode="seek"`) pointer drag: the press seeks at once,
+   * moves are coalesced to one seek per animation frame and release flushes
+   * the exact final position.
+   */
+  private seekDrag?: {pressed: boolean; pending?: {seconds: number; region?: Region}; last?: number};
   private dragFrame = 0;
+  /** True while a drag frame callback runs: renderers then paint synchronously. */
+  private inFrame = false;
   private seekRevision = 0;
   private viewportUnsubscribe?: () => void;
   private boundPlayer?: EventTarget;
   private playerUnbind?: () => void;
+  private playerTargetCleanup?: () => void;
+  private playerTargetGeneration = 0;
+  private playerSelectionError?: Error;
   private vizBinding?: {unsubscribe(): void};
   private bindingRevision = 0;
+  private presentationRevision = 0;
   private derivedClip?: AudioClip;
   private derivedPeaks?: AudioPeaks;
   private sourceToken = 0;
   private sourceAbort?: AbortController;
+  private sourceError?: Error;
   private peaksToken = 0;
   private peaksAbort?: AbortController;
-  private pendingLoads = 0;
+  private peaksError?: Error;
   private assignedRole?: string;
   private assignedAriaLabel?: string;
   private stage?: StageHandle;
@@ -290,8 +351,10 @@ export class AudioViewElement extends WebMusicElement {
     this.own(() => this.teardown());
     prepareAudioViewHost(this);
     upgradeProperties(this, PROPS);
+    this.syncBusyState();
     this.applyWidth();
     this.bindPlayer();
+    if (this.hasEditorIntent()) { this.bindEditor(); return; }
     if (this.hasAttribute('peaks-src') && !this.explicitPeaks) void this.loadPeaksSource();
     if (this.hasAttribute('src') && !this.explicitClip) void this.loadSource();
     else this.refresh();
@@ -301,16 +364,23 @@ export class AudioViewElement extends WebMusicElement {
     // A write that changes nothing — a framework re-applying its props, or
     // `setAttribute(name, getAttribute(name))` — must not cost a rebuild.
     if (!this.isConnected || previous === next) return;
-    if (name === 'player') {
+    if (name === 'loading') {
+      this.syncBusyState();
+      this.refresh();
+      return;
+    }
+    if (name === 'input') {
       this.bindPlayer();
       this.refresh();
       return;
     }
     if (name === 'src' || name === 'format') {
+      if (this.hasEditorIntent()) { this.bindEditor(); return; }
       void this.loadSource();
       return;
     }
     if (name === 'peaks-src') {
+      if (this.hasEditorIntent()) { this.bindEditor(); return; }
       void this.loadPeaksSource();
       return;
     }
@@ -340,16 +410,50 @@ export class AudioViewElement extends WebMusicElement {
     this.refresh();
   }
 
-  /** Reflect the `width` attribute onto the element's own inline width. */
+  /**
+   * Reflect the `width` attribute as `--webmusic-audio-view-width`, which the
+   * tag's default rule reads (DEC-094): like an `<img>`'s `width`, it is a
+   * default a page's rule or a host's inline `width` overrides, never
+   * something that clears them.
+   */
   private applyWidth(): void {
     const raw = this.getAttribute('width')?.trim();
-    this.style.width = !raw ? '' : /^\d+(\.\d+)?$/.test(raw) ? `${raw}px` : raw;
+    if (!raw) this.style.removeProperty('--webmusic-audio-view-width');
+    else this.style.setProperty('--webmusic-audio-view-width', /^\d+(\.\d+)?$/.test(raw) ? `${raw}px` : raw);
   }
 
   // ---- Public properties ----
 
+  /** Caller-owned asynchronous preparation; independent of this view's source loaders. */
+  get loading(): boolean {
+    return boolAttr(this, 'loading', false);
+  }
+  set loading(loading: boolean) {
+    this.setAttribute('loading', loading ? 'true' : 'false');
+  }
+
+  /** Borrowed document owner; the caller keeps it. Undefined detaches it. */
+  set editor(value: AudioClipEditorPort | undefined) {
+    if (value !== undefined && !isAudioClipEditorPort(value)) throw new TypeError('editor must implement AudioClipEditorPort');
+    if (value !== undefined && this.hasIndependentSource()) throw new Error('source-conflict: An editor cannot be combined with independent audio sources');
+    if (value && this.explicitInteractionSession && this.explicitInteractionSession.getSnapshot().documentId !== value.getSnapshot().documentId) throw new Error('The interaction session belongs to another document');
+    if (this.explicitEditor === value) return;
+    this.explicitEditor = value;
+    if (this.isConnected) this.bindEditor();
+  }
+  get editor(): AudioClipEditorPort | undefined { return this.editing?.editor ?? this.explicitEditor; }
+  set interactionSession(value: AudioInteractionSession | undefined) {
+    if (value && this.editor && value.getSnapshot().documentId !== this.editor.getSnapshot().documentId) throw new Error('The interaction session belongs to another document');
+    if (value === this.explicitInteractionSession) return;
+    this.explicitInteractionSession = value;
+    if (this.isConnected) this.bindEditor();
+  }
+  get interactionSession(): AudioInteractionSession | undefined { return this.editing?.session ?? this.explicitInteractionSession; }
+
   set clip(clip: AudioClip | undefined) {
-    if (clip && clip === this.explicitClip) return;
+    this.assertIndependentSource(clip);
+    // Clearing an empty source must not rebind a document view and discard its session.
+    if (clip === this.explicitClip && (clip || this.hasEditorIntent())) return;
     if (clip) {
       this.cancelClipLoad();
       this.sourceClip = undefined;
@@ -357,25 +461,63 @@ export class AudioViewElement extends WebMusicElement {
     this.explicitClip = clip;
     this.invalidateDerivedPeaks();
     if (this.isConnected) {
+      if (this.hasEditorIntent()) { this.bindEditor(); return; }
       if (!clip && this.hasAttribute('src')) void this.loadSource();
       else this.refresh();
     }
   }
+  /**
+   * The module whose player this view follows (DEC-094), as a Score view's
+   * `.inputModule` names its source: `null` follows nothing, a module follows
+   * the Element that owns it (through any relays), and `undefined` falls back
+   * to the `input` selector, then the enclosing player. A host that cables
+   * views hands them the module a cord carries.
+   */
+  set inputModule(module: ModuleHandle | null | undefined) {
+    if (module === this.assignedModule) return;
+    this.assignedModule = module;
+    if (this.isConnected) { this.bindPlayer(); this.refresh(); };
+  }
+  get inputModule(): ModuleHandle | null | undefined { return this.assignedModule; }
+  private assignedModule?: ModuleHandle | null;
+
   get clip(): AudioClip | undefined {
     return this.explicitClip;
   }
 
+  /**
+   * The clip this view draws now (DEC-094): its own `.clip`, then what `src`
+   * loaded, then its player's. `.clip` reports only a clip given to the view;
+   * this reports what it shows. Undefined while it shows an editor's document
+   * or nothing.
+   */
+  get resolvedClip(): AudioClip | undefined {
+    return this.resolveClip();
+  }
+
   set peaks(peaks: AudioPeaks | undefined) {
+    this.assertIndependentSource(peaks);
+    if (peaks === this.explicitPeaks && (peaks || this.hasEditorIntent())) return;
+    if (peaks) {
+      this.cancelPeaksLoad();
+      this.sourcePeaks = undefined;
+    }
     this.explicitPeaks = peaks;
-    if (this.isConnected) this.refresh();
+    if (this.isConnected) {
+      if (this.hasEditorIntent()) this.bindEditor();
+      else if (!peaks && this.hasAttribute('peaks-src')) void this.loadPeaksSource();
+      else this.refresh();
+    }
   }
   get peaks(): AudioPeaks | undefined {
     return this.explicitPeaks ?? this.sourcePeaks;
   }
 
   set spectrogram(spectrogram: SpectrogramData | undefined) {
+    this.assertIndependentSource(spectrogram);
+    if (spectrogram === this.explicitSpectrogram && this.hasEditorIntent()) return;
     this.explicitSpectrogram = spectrogram;
-    if (this.isConnected) this.refresh();
+    if (this.isConnected) { if (this.hasEditorIntent()) this.bindEditor(); else this.refresh(); }
   }
   get spectrogram(): SpectrogramData | undefined {
     return this.explicitSpectrogram;
@@ -388,8 +530,10 @@ export class AudioViewElement extends WebMusicElement {
    * same payload seen from the other type's point of view.
    */
   set frequencyData(data: SpectrogramData | readonly SpectrogramData[] | undefined) {
+    this.assertIndependentSource(data);
+    if (data === this.explicitFrequencyData && this.hasEditorIntent()) return;
     this.explicitFrequencyData = data;
-    if (this.isConnected) this.refresh();
+    if (this.isConnected) { if (this.hasEditorIntent()) this.bindEditor(); else this.refresh(); }
   }
   get frequencyData(): SpectrogramData | readonly SpectrogramData[] | undefined {
     return this.explicitFrequencyData;
@@ -564,13 +708,28 @@ export class AudioViewElement extends WebMusicElement {
     if (this.dragMode === 'pan') this.surfaceSlider?.update();
   }
 
-  /** Live re-scale: the renderer keeps its DOM, the timeline keeps the window. */
+  /**
+   * Live re-scale: the renderer keeps its DOM, the timeline keeps the window.
+   * The timeline anchors the zoom (the playhead while it is in view, else the
+   * window centre) and the renderer paints that anchored window directly, so
+   * its report back cannot replace the anchor with the old pixel offset.
+   */
   private applyZoom(pixelsPerSecond: number): void {
     this.surfaceSlider?.cancelGesture();
     // Final-release callbacks can reenter after UIKit released its pointer.
     this.cancelTrackGesture();
-    this.timeline.setZoom(pixelsPerSecond);
-    this.rendered?.setZoom(pixelsPerSecond);
+    const rendered = this.rendered;
+    const range = rendered && this.type !== 'meter' ? this.visibleRange() : undefined;
+    const {playheadSeconds} = this.timeline.snapshot;
+    const anchor = !range || (playheadSeconds >= range.startSeconds && playheadSeconds <= range.endSeconds)
+      ? playheadSeconds
+      : (range.startSeconds + range.endSeconds) / 2;
+    this.timeline.setZoom(pixelsPerSecond, anchor);
+    if (rendered) {
+      // A centered playhead anchors itself; the renderer ignores a start there.
+      const startSeconds = range && !this.centeredPlayhead() ? this.timeline.visibleRange().startSeconds : undefined;
+      rendered.setZoom(pixelsPerSecond, startSeconds);
+    }
     this.announceViewport();
   }
 
@@ -634,28 +793,43 @@ export class AudioViewElement extends WebMusicElement {
   private teardown(): void {
     this.cancelClipLoad();
     this.cancelPeaksLoad();
+    this.playerTargetGeneration++; this.playerTargetCleanup?.(); this.playerTargetCleanup = undefined;
     this.unbindPlayer();
-    this.teardownRendered();
+    const generation = this.unbindEditor();
+    if (generation !== this.editorGeneration) return;
+    const revision = this.teardownRendered();
+    if (generation !== this.editorGeneration || revision !== this.presentationRevision) return;
     this.stage?.destroy();
     this.stage = undefined;
   }
 
-  private teardownRendered(): void {
+  private teardownRendered(): number {
+    const revision = ++this.presentationRevision;
     this.bindingRevision++;
-    this.surfaceSlider?.destroy();
+    const slider = this.surfaceSlider, viewport = this.viewportUnsubscribe;
+    const binding = this.vizBinding, rendered = this.rendered, status = this.status;
     this.surfaceSlider = undefined;
-    this.viewportUnsubscribe?.();
     this.viewportUnsubscribe = undefined;
-    this.vizBinding?.unsubscribe();
     this.vizBinding = undefined;
-    this.rendered?.dispose();
     this.rendered = undefined;
+    const editorWaveform = this.editorWaveform;
+    this.editorWaveform = undefined;
+    this.editorDrawnContent = undefined;
     this.renderedClip = undefined;
     this.renderedDuration = 0;
-    this.status?.destroy();
     this.status = undefined;
     this.host = undefined;
-    this.configureAccessibility();
+    // Cancellation can synchronously attach a newer editor or presentation.
+    // Release only the captured lifetime, never fields installed by callbacks.
+    const failures: unknown[] = [];
+    for (const cleanup of [() => slider?.destroy(), () => viewport?.(), () => binding?.unsubscribe(),
+      () => rendered?.dispose(), () => editorWaveform?.dispose(), () => status?.destroy()]) {
+      try { cleanup(); } catch (error) { failures.push(error); }
+    }
+    if (revision === this.presentationRevision) this.configureAccessibility();
+    for (const error of failures.slice(1)) console.error('[WebAudio] Audio View presentation cleanup failed', error);
+    if (failures.length) throw failures[0];
+    return revision;
   }
 
   private invalidateDerivedPeaks(): void {
@@ -664,6 +838,7 @@ export class AudioViewElement extends WebMusicElement {
   }
 
   private resolveClip(): AudioClip | undefined {
+    if (this.hasEditorIntent()) return undefined;
     if (this.explicitClip) return this.explicitClip;
     if (this.sourceClip) return this.sourceClip;
     // A wrapped player's resolved data takes precedence over a wrapper's old
@@ -683,6 +858,13 @@ export class AudioViewElement extends WebMusicElement {
       this.derivedPeaks = computeClipPeaks(clip);
     }
     return this.derivedPeaks;
+  }
+
+  /** Only data drawable in the selected mode makes the view independent of its owner. */
+  private hasIndependentData(): boolean {
+    if (this.type === 'spectrogram') return this.explicitSpectrogram !== undefined;
+    if (this.type === 'meter') return false;
+    return !!(this.explicitPeaks || this.sourcePeaks || (this.explicitClip ?? this.sourceClip)?.hasSamples);
   }
 
   /**
@@ -727,11 +909,11 @@ export class AudioViewElement extends WebMusicElement {
     // Meter fill/background stay with its neutral presenter defaults.
     const skin: Partial<AudioViewOptions> =
       this.type === 'meter'
-        ? {peakColor: 'var(--wm-meter-peak, var(--wm-danger, #c0392b))'}
+        ? {peakColor: 'var(--wm-meter-peak, var(--wm-danger, light-dark(#c0392b, #f87171)))'}
         : this.type === 'waveform'
           ? {
-              waveColor: 'var(--wm-waveform, #999)',
-              progressColor: 'var(--wm-waveform-progress, var(--wm-foreground, #444))',
+              waveColor: 'var(--wm-waveform, var(--wm-foreground-muted, light-dark(#999, #777)))',
+              progressColor: 'var(--wm-waveform-progress, var(--wm-foreground, light-dark(#444, #ccc)))',
               playheadColor: 'var(--wm-playhead, #c0392b)',
             }
           : {playheadColor: 'var(--wm-playhead, #c0392b)'};
@@ -778,9 +960,33 @@ export class AudioViewElement extends WebMusicElement {
    * visualization while keeping the element's stage, binding and accessibility.
    */
   protected renderStage(host: HTMLElement): void {
-    this.teardownRendered();
+    const generation = this.editorGeneration;
+    const revision = this.teardownRendered();
+    if (generation !== this.editorGeneration || revision !== this.presentationRevision) return;
     host.style.width = '100%';
     this.host = host;
+
+    if (this.hasEditorIntent()) {
+      if (!this.editing?.state.available) return this.renderUnavailable(host, this.getAttribute('data-editor-state') === 'source-conflict' ? 'Editor conflicts with an independent audio source' : 'Audio editor unavailable');
+      if (this.type !== 'waveform') return this.renderUnavailable(host, 'Waveform only', 'Sequence documents support waveform views. Render explicit audio before using a clip-only view.');
+      // A read-only follow: draw the editor's visible content (including a shared draft).
+      const state = this.editing.state;
+      const content = state.interaction.draft?.content ?? state.document.content;
+      this.editorWaveform = createAudioSequenceWaveform(content, state.document.assets);
+      this.editorDrawnContent = content;
+      this.rendered = renderWaveformVisualizer(host, this.editorWaveform, {...this.renderOptions(),
+        durationSeconds: content.length / content.sampleRate});
+      this.renderedDuration = this.resolveDuration();
+      this.syncTimeline(); this.configureAccessibility(); this.updateDocumentPlayback(); this.bindVisualizer();
+      return;
+    }
+    const owner = this.boundPlayer as {loading?: boolean; loadError?: Error} | undefined;
+    if (this.loading || (!this.hasIndependentData() && (owner?.loading || owner?.loadError || this.playerSelectionError))) {
+      return this.renderEmpty(host);
+    }
+    if (this.playerFacade()?.source?.kind === 'sequence' && !this.explicitClip && !this.sourceClip && !this.explicitPeaks && !this.sourcePeaks && this.type !== 'meter') {
+      return this.renderUnavailable(host, 'No rendered audio', 'This player contains a sequence. Bind the same editor for its waveform, or supply explicitly rendered audio.');
+    }
 
     const options = this.renderOptions();
     this.renderedClip = this.resolveClip();
@@ -792,7 +998,15 @@ export class AudioViewElement extends WebMusicElement {
         break;
       }
       case 'meter': {
-        const analyser = this.resolveAnalyser();
+        let analyser: AnalyserNode | undefined;
+        try {
+          analyser = this.resolveAnalyser();
+        } catch (cause) {
+          const error = cause instanceof Error ? cause : new Error(String(cause));
+          this.renderEmpty(host, error);
+          this.onViewError(error);
+          return;
+        }
         if (!analyser) return this.renderEmpty(host);
         this.rendered = renderLoudnessMeter(host, analyser, options);
         // A meter has no time axis — no playhead, no seek, no viewport — but it
@@ -802,7 +1016,10 @@ export class AudioViewElement extends WebMusicElement {
       }
       default: {
         const peaks = this.resolvePeaks();
-        if (!peaks) return this.renderEmpty(host);
+        if (!peaks) {
+          const blank = this.waitsForAudio() ? emptyPeaks() : undefined;
+          return blank ? this.renderEmptyWaveform(host, blank, options) : this.renderEmpty(host);
+        }
         // The waveform tints by frequency (color-mode multiband/colormap) from
         // `.frequencyData`, computed from the same channel as `.peaks`.
         this.rendered = renderWaveformVisualizer(host, peaks, {
@@ -821,16 +1038,61 @@ export class AudioViewElement extends WebMusicElement {
     this.bindVisualizer();
   }
 
+  /** True when no audio has been given and none is loading or has failed: the data is missing, nothing else. */
+  private waitsForAudio(): boolean {
+    const owner = this.boundPlayer as {loading?: boolean; loadError?: Error} | undefined;
+    return !this.loading && !this.sourceAbort && !this.peaksAbort && !owner?.loading
+      && !this.peaksError && !this.sourceError && !owner?.loadError && !this.playerSelectionError;
+  }
+
+  /**
+   * The audio has not arrived, but the view has (DEC-082): draw an empty
+   * waveform lane with the waiting indicator over it (DEC-052). The layer
+   * takes no pointer input and goes with the presentation; `.clip` and
+   * `.peaks` stay `undefined`.
+   */
+  private renderEmptyWaveform(host: HTMLElement, blank: AudioPeaks, options: ReturnType<AudioViewElement['renderOptions']>): void {
+    this.rendered = renderWaveformVisualizer(host, blank, options);
+    host.style.position = 'relative';
+    // UI Kit's one helper for a status over a surface (DEC-094).
+    this.status = mountStatusOver(host, {snapshot: (): StatusState => ({kind: 'waiting', message: EMPTY_STATE_MESSAGES.waveform})});
+    this.configureAccessibility();
+  }
+
   /**
    * Say what is missing instead of leaving a blank box. Nothing is disposed or
    * latched here, so assigning the missing data and refreshing draws normally.
    */
-  private renderEmpty(host: HTMLElement): void {
+  private renderEmpty(host: HTMLElement, failure?: Error): void {
     this.status = mountStatus(
       host,
-      {snapshot: () => ({kind: 'empty', message: EMPTY_STATE_MESSAGES[this.type]})},
+      {snapshot: (): StatusState => {
+        if (this.loading || this.sourceAbort || this.peaksAbort) return {kind: 'loading', message: 'Loading audio visualization'};
+        const owner = this.boundPlayer as {loading?: boolean; loadError?: Error} | undefined;
+        if (owner?.loading) return {kind: 'loading', message: 'Loading audio source'};
+        const error = failure ?? this.peaksError ?? this.sourceError ?? owner?.loadError ?? this.playerSelectionError;
+        return error ? {kind: 'error', message: error.message}
+          : {kind: 'waiting', message: EMPTY_STATE_MESSAGES[this.type]};
+      }},
       {classNames: {root: 'wui-status--embedded'}},
     );
+    this.configureAccessibility();
+  }
+
+  /**
+   * A view that cannot draw this source. The surface shows one short line;
+   * the explanation is announced with it but visually hidden (Visual design:
+   * a component surface carries no explanatory prose).
+   */
+  private renderUnavailable(host: HTMLElement, message: string, explanation?: string): void {
+    const status = this.status = mountStatus(host, {snapshot: () => ({kind: 'empty', message})}, {classNames: {root: 'wui-status--embedded'}});
+    if (explanation) {
+      const detail = host.ownerDocument.createElement('span');
+      detail.dataset.statusDetail = '';
+      Object.assign(detail.style, VISUALLY_HIDDEN);
+      detail.textContent = ` ${explanation}`;
+      status.element.append(detail);
+    }
     this.configureAccessibility();
   }
 
@@ -865,7 +1127,9 @@ export class AudioViewElement extends WebMusicElement {
           const range = this.visibleRange();
           const {playheadSeconds} = this.timeline.snapshot;
           const announced = this.announcedRange;
+          const generation = this.editorGeneration, revision = this.presentationRevision + 1;
           this.renderStage(host);
+          if (generation !== this.editorGeneration || revision !== this.presentationRevision || this.host !== host) return;
           // Only the paint changed, so restore what was already announced:
           // putting the window back must not look like an external pan.
           this.announcedRange = announced;
@@ -904,21 +1168,55 @@ export class AudioViewElement extends WebMusicElement {
   // ---- Player binding (player="#id"), structural live observation + events ----
 
   private bindPlayer(): void {
-    const selector = this.getAttribute('player');
-    const target = selector
-      ? ((this.getRootNode() as ParentNode).querySelector(selector) as EventTarget | null) ?? undefined
-      : undefined;
+    const generation = ++this.playerTargetGeneration;
+    this.playerTargetCleanup?.(); this.playerTargetCleanup = undefined;
+    this.playerSelectionError = undefined;
+    const selector = this.getAttribute('input');
+    const current = (): boolean => this.isConnected &&
+      generation === this.playerTargetGeneration && this.getAttribute('input') === selector;
+    let initial = true;
+    // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is followed.
+    const cleanup = observeCompanionTarget(this, (target, state) => {
+      if (!current()) return;
+      const changed = target !== this.boundPlayer;
+      const previousError = this.playerSelectionError?.message;
+      this.playerSelectionError = state === 'invalid' ? new Error('Invalid player selector')
+        : state === 'ambiguous' ? new Error('Player selector matches multiple elements') : undefined;
+      this.connectPlayer(state === 'ready' ? target : undefined);
+      this.updateDocumentPlayback();
+      if (state === 'invalid') this.onViewError(this.playerSelectionError!);
+      if (!initial && (changed || previousError !== this.playerSelectionError?.message) && !this.hasEditorIntent()) this.refresh();
+    }, this.assignedModule);
+    initial = false;
+    if (generation === this.playerTargetGeneration) this.playerTargetCleanup = cleanup; else cleanup();
+  }
+
+  private connectPlayer(target: Element | undefined): void {
     if (target === this.boundPlayer) return;
     this.unbindPlayer();
     this.boundPlayer = target;
     if (target) {
-      const onSourceChange = (): void => {
+      const active = (event: Event): boolean => {
+        if (!this.isConnected || this.boundPlayer !== target || event.target !== target) return false;
+        // Owners can announce disposal before mutation delivery. Release the
+        // removed owner now instead of rebuilding from its retained clip.
+        if (target.getRootNode() !== this.getRootNode()) {
+          this.bindPlayer();
+          this.refresh();
+          return false;
+        }
+        return true;
+      };
+      const onSourceChange = (event: Event): void => {
+        if (!active(event)) return;
+        if (this.hasEditorIntent()) { this.updateDocumentPlayback(); this.bindVisualizer(); return; }
         // Immutable clip identity invalidates the derived cache in resolvePeaks.
         // A new player using the same clip must not copy/rescan all PCM again.
-        if (this.isConnected) this.refresh();
+        this.refresh();
       };
-      const onLoaded = (): void => {
-        if (!this.isConnected) return;
+      const onLoaded = (event: Event): void => {
+        if (!active(event)) return;
+        if (this.hasEditorIntent()) { this.updateDocumentPlayback(); this.bindVisualizer(); return; }
         if (!this.rendered || this.type === 'meter' ||
             this.resolveClip() !== this.renderedClip ||
             this.resolveDuration() !== this.renderedDuration) {
@@ -933,12 +1231,25 @@ export class AudioViewElement extends WebMusicElement {
           this.surfaceSlider?.update();
         }
       };
-      target.addEventListener('webaudio:loaded', onLoaded);
-      target.addEventListener('webaudio:sourcechange', onSourceChange);
-      this.playerUnbind = () => {
-        target.removeEventListener('webaudio:loaded', onLoaded);
-        target.removeEventListener('webaudio:sourcechange', onSourceChange);
+      const onLoadStateChange = (event: Event): void => {
+        // An editor-bound view draws document content; player loading never rebuilds its editor.
+        if (active(event) && !this.hasEditorIntent() && !this.hasIndependentData()) this.refresh();
       };
+      const listeners: Array<[string, EventListener]> = [
+        ['webaudio:loadstatechange', onLoadStateChange],
+        ['webaudio:loaded', onLoaded],
+        ['webaudio:sourcechange', onSourceChange],
+        ['webaudio:playerchange', onSourceChange],
+        ['webaudio:documentstatechange', onSourceChange],
+      ];
+      // Register rollback before a custom target's subscription can throw.
+      this.playerUnbind = () => {
+        for (const [name, listener] of listeners) target.removeEventListener(name, listener);
+      };
+      for (const [name, listener] of listeners) {
+        if (this.boundPlayer !== target) break;
+        target.addEventListener(name, listener);
+      }
     }
     this.bindVisualizer();
   }
@@ -964,11 +1275,16 @@ export class AudioViewElement extends WebMusicElement {
     this.vizBinding = undefined;
     const rendered = this.rendered;
     if (!rendered || this.type === 'meter') return;
+    if (this.hasEditorIntent() && !this.documentPlaybackCompatible() && !this.annotate) {
+      this.updateDocumentPlayback();
+      return;
+    }
     const annotate = this.annotate;
     if (!this.boundPlayer && !annotate) return;
 
     const redraw = (seconds: number | undefined, follow: boolean | undefined, currentFrame: boolean): void => {
       if (this.rendered !== rendered || revision !== this.bindingRevision) return;
+      if (this.hasEditorIntent() && !this.documentPlaybackCompatible()) return;
       if (seconds !== undefined) this.timeline.setPlayhead(seconds);
       if (this.rendered !== rendered || revision !== this.bindingRevision) return;
       const follows = !!follow && this.shouldFollow();
@@ -1005,31 +1321,34 @@ export class AudioViewElement extends WebMusicElement {
   private playerAdapter(): ViewPlayerBinding {
     const target = this.boundPlayer;
     const playerView = this.playerFacade();
+    const revision = this.bindingRevision;
+    const current = (): boolean => this.isConnected && revision === this.bindingRevision &&
+      target === this.boundPlayer && playerView === this.playerFacade();
     const position = playerView?.seconds ?? playerView?.currentTime;
     const hasLivePosition = typeof position === 'number' && Number.isFinite(position);
     const timeline = this.timeline;
     return {
       on: (event, listener) => {
-        if (!target) return () => {};
+        if (!target || !current()) return () => {};
         const handler = (domEvent: Event): void => {
-          listener((domEvent as CustomEvent<TimeUpdateDetail>).detail);
+          if (current() && domEvent.target === target) listener((domEvent as CustomEvent<TimeUpdateDetail>).detail);
         };
         const domName = `webaudio:${event}`;
         target.addEventListener(domName, handler);
         return () => target.removeEventListener(domName, handler);
       },
-      seek: (seconds) => playerView?.seek?.(seconds),
+      seek: (seconds) => current() ? playerView?.seek?.(seconds) : undefined,
       get seconds() {
-        return playerView?.seconds ?? playerView?.currentTime ?? timeline.snapshot.playheadSeconds;
+        return current() ? playerView?.seconds ?? playerView?.currentTime ?? timeline.snapshot.playheadSeconds : timeline.snapshot.playheadSeconds;
       },
       get duration() {
-        return playerView?.duration ?? 0;
+        return current() ? playerView?.duration ?? 0 : 0;
       },
       get playing() {
-        return hasLivePosition ? playerView?.playing : undefined;
+        return current() && hasLivePosition ? playerView?.playing : undefined;
       },
       get scratching() {
-        return hasLivePosition ? playerView?.scratching : undefined;
+        return current() && hasLivePosition ? playerView?.scratching : undefined;
       },
     };
   }
@@ -1056,6 +1375,7 @@ export class AudioViewElement extends WebMusicElement {
 
   /** New track scrubs read back accepted time; legacy request events stay compatible. */
   private commitSeek(seconds: number, region?: Region, readback = false, scratch?: BoundScratchSession, audible = true): number | undefined {
+    if (this.hasEditorIntent() && !this.documentPlaybackCompatible()) return;
     if (!scratch) this.cancelReleasedScratch();
     const revision = ++this.seekRevision;
     const rendered = this.rendered;
@@ -1073,7 +1393,7 @@ export class AudioViewElement extends WebMusicElement {
       if (revision !== this.seekRevision || rendered !== this.rendered || player !== this.playerFacade()) return;
       player?.seek?.(requested);
       if (revision !== this.seekRevision || rendered !== this.rendered || player !== this.playerFacade()) return;
-      this.rendered?.redraw(requested, this.shouldFollow());
+      this.paintSeek(requested);
       this.surfaceSlider?.update();
       return requested;
     }
@@ -1087,12 +1407,24 @@ export class AudioViewElement extends WebMusicElement {
     const reported = player?.seconds ?? player?.currentTime;
     const accepted = typeof reported === 'number' && Number.isFinite(reported) ? reported : requested;
     this.timeline.setPlayhead(accepted);
-    this.rendered?.redraw(accepted, this.shouldFollow());
+    this.paintSeek(accepted);
     this.surfaceSlider?.update();
     this.dispatchEvent(
       new CustomEvent('webaudio:seek', {detail: {seconds: accepted, region}, bubbles: true, composed: true}),
     );
     return revision === this.seekRevision && rendered === this.rendered ? accepted : undefined;
+  }
+
+  /**
+   * Paint a committed seek. Inside a drag frame callback an ordinary redraw
+   * would queue yet another frame, so the offset and scroll would move this
+   * frame and the pixels the next; paint synchronously there instead.
+   */
+  private paintSeek(seconds: number): void {
+    const rendered = this.rendered;
+    if (!rendered) return;
+    if (this.inFrame && rendered.redrawFrame) rendered.redrawFrame(seconds, this.shouldFollow());
+    else rendered.redraw(seconds, this.shouldFollow());
   }
 
   private centeredPlayhead(): boolean {
@@ -1108,6 +1440,7 @@ export class AudioViewElement extends WebMusicElement {
     if (this.dragFrame) this.ownerDocument.defaultView?.cancelAnimationFrame(this.dragFrame);
     this.dragFrame = 0;
     this.trackGesture = undefined;
+    this.seekDrag = undefined;
     if (!resume) this.cancelReleasedScratch();
     if (scratch) this.finishScratch(scratch, resume);
   }
@@ -1175,8 +1508,40 @@ export class AudioViewElement extends WebMusicElement {
     if (!window) return;
     this.dragFrame = window.requestAnimationFrame(() => {
       this.dragFrame = 0;
-      try { this.flushTrackValue(mode); } catch (error) { this.reportInPlaceError(error); }
+      this.runInFrame(() => this.flushTrackValue(mode));
     });
+  }
+
+  /** Run drag work as part of the current frame; see {@link paintSeek}. */
+  private runInFrame(work: () => void): void {
+    const outer = this.inFrame;
+    this.inFrame = true;
+    try { work(); } catch (error) { this.reportInPlaceError(error); } finally { this.inFrame = outer; }
+  }
+
+  /** Coalesce absolute drag seeks: one command per frame, the latest position wins. */
+  private queueSeekValue(seconds: number, region: Region | undefined): void {
+    const drag = this.seekDrag;
+    if (!drag) return;
+    drag.pending = {seconds, region};
+    if (this.dragFrame) return;
+    const window = this.ownerDocument.defaultView;
+    if (!window) { this.flushSeekDrag(); return; }
+    this.dragFrame = window.requestAnimationFrame(() => {
+      this.dragFrame = 0;
+      this.runInFrame(() => this.flushSeekDrag());
+    });
+  }
+
+  /** Commit the pending absolute drag position, never the same one twice. */
+  private flushSeekDrag(): void {
+    const drag = this.seekDrag;
+    const pending = drag?.pending;
+    if (!drag || !pending) return;
+    drag.pending = undefined;
+    if (pending.seconds === drag.last) return;
+    drag.last = pending.seconds;
+    this.commitSeek(pending.seconds, pending.region);
   }
 
   private flushTrackValue(mode: 'scrub' | 'pan'): void {
@@ -1203,6 +1568,10 @@ export class AudioViewElement extends WebMusicElement {
   }
 
   private resolveDuration(): number {
+    if (this.hasEditorIntent()) {
+      const content = this.editing?.state.document.content;
+      return content ? content.length / content.sampleRate : 0;
+    }
     const facade = this.playerFacade();
     if (facade?.duration) return facade.duration;
     const clip = this.resolveClip();
@@ -1218,6 +1587,7 @@ export class AudioViewElement extends WebMusicElement {
 
   /** Where the playhead is: the bound player if there is one, else our own. */
   private currentSeconds(): number {
+    if (this.hasEditorIntent() && !this.documentPlaybackCompatible()) return 0;
     const facade = this.playerFacade();
     return facade?.seconds ?? facade?.currentTime ?? this.timeline.snapshot.playheadSeconds;
   }
@@ -1249,6 +1619,7 @@ export class AudioViewElement extends WebMusicElement {
       let moved = false;
       let gestureRevision = 0;
       const trackMode = mode === 'scrub' || mode === 'pan' ? mode : undefined;
+      const absoluteSeek = !annotating && mode === 'seek';
       this.surfaceSlider = mountSurfaceSlider(
         this,
         {
@@ -1284,6 +1655,7 @@ export class AudioViewElement extends WebMusicElement {
               // re-grab before terminating the previous released session.
               const coasting = trackMode === 'scrub' ? this.takeReleasedScratch() : undefined;
               this.cancelTrackGesture();
+              if (absoluteSeek) this.seekDrag = {pressed: false};
               if (trackMode) {
                 const player = this.playerFacade();
                 const gesture = this.trackGesture = {
@@ -1313,7 +1685,10 @@ export class AudioViewElement extends WebMusicElement {
             const revision = gestureRevision;
             const ending = this.trackGesture;
             try {
+              // Release commits the exact final position before the gesture
+              // ends; a cancel drops whatever was still pending.
               if (phase === 'end' && trackMode) this.flushTrackValue(trackMode);
+              else if (phase === 'end' && absoluteSeek) this.flushSeekDrag();
             } finally {
               if (revision === gestureRevision && this.trackGesture === ending) {
                 this.cancelTrackGesture(phase === 'end');
@@ -1338,6 +1713,17 @@ export class AudioViewElement extends WebMusicElement {
             const from = dragFrom;
             pendingRegion = undefined;
             dragFrom = undefined;
+            const seekDrag = absoluteSeek ? this.seekDrag : undefined;
+            if (seekDrag) {
+              // The press seeks at once (a click is still one immediate seek);
+              // every later pointer position waits for the next frame.
+              if (seekDrag.pressed) {
+                this.queueSeekValue(seconds, region);
+                return;
+              }
+              seekDrag.pressed = true;
+              seekDrag.last = seconds;
+            }
             if (annotating && from !== undefined && Math.abs(seconds - from) > 1e-3) {
               this.commitDragRegions([createRegion({
                 label: '', startSeconds: Math.min(from, seconds), endSeconds: Math.max(from, seconds),
@@ -1412,30 +1798,40 @@ export class AudioViewElement extends WebMusicElement {
 
   // ---- Sources ----
 
-  /** aria-busy is shared by both loaders, so it is counted, not toggled. */
+  private syncBusyState(): void {
+    if (this.loading || this.sourceAbort || this.peaksAbort) this.setAttribute('aria-busy', 'true');
+    else this.removeAttribute('aria-busy');
+  }
+
+  /** Only current loaders own busy state; superseded requests may settle later. */
   private beginLoad(): void {
-    this.pendingLoads++;
-    this.setAttribute('aria-busy', 'true');
+    this.syncBusyState();
+    if (this.isConnected) this.refresh();
   }
 
   private endLoad(): void {
-    this.pendingLoads = Math.max(0, this.pendingLoads - 1);
-    if (this.pendingLoads === 0) this.removeAttribute('aria-busy');
+    this.syncBusyState();
+    this.status?.update();
   }
 
   private cancelClipLoad(): void {
     this.sourceToken++;
     this.sourceAbort?.abort();
     this.sourceAbort = undefined;
+    this.sourceError = undefined;
+    this.endLoad();
   }
 
   private cancelPeaksLoad(): void {
     this.peaksToken++;
     this.peaksAbort?.abort();
     this.peaksAbort = undefined;
+    this.peaksError = undefined;
+    this.endLoad();
   }
 
   private async loadSource(): Promise<void> {
+    if (this.hasEditorIntent()) { this.bindEditor(); return; }
     this.surfaceSlider?.cancelGesture();
     this.cancelTrackGesture();
     this.cancelClipLoad();
@@ -1465,7 +1861,8 @@ export class AudioViewElement extends WebMusicElement {
       this.refresh();
     } catch (cause) {
       if (token !== this.sourceToken || !this.isConnected) return;
-      this.onViewError(cause);
+      this.sourceError = cause instanceof Error ? cause : new Error(String(cause));
+      this.onViewError(this.sourceError);
     } finally {
       if (token === this.sourceToken) this.sourceAbort = undefined;
       this.endLoad();
@@ -1478,6 +1875,7 @@ export class AudioViewElement extends WebMusicElement {
    * AudioContext, no samples, no @webmusic/audio/play import.
    */
   private async loadPeaksSource(): Promise<void> {
+    if (this.hasEditorIntent()) { this.bindEditor(); return; }
     this.surfaceSlider?.cancelGesture();
     this.cancelTrackGesture();
     this.cancelPeaksLoad();
@@ -1501,11 +1899,116 @@ export class AudioViewElement extends WebMusicElement {
       this.refresh();
     } catch (cause) {
       if (token !== this.peaksToken || !this.isConnected) return;
-      this.onViewError(cause);
+      this.peaksError = cause instanceof Error ? cause : new Error(String(cause));
+      this.onViewError(this.peaksError);
     } finally {
       if (token === this.peaksToken) this.peaksAbort = undefined;
       this.endLoad();
     }
+  }
+
+  private hasEditorIntent(): boolean { return this.explicitEditor !== undefined; }
+
+  private hasIndependentSource(): boolean {
+    return this.explicitClip !== undefined || this.explicitPeaks !== undefined || this.explicitSpectrogram !== undefined ||
+      this.explicitFrequencyData !== undefined || this.hasAttribute('src') || this.hasAttribute('peaks-src');
+  }
+
+  private assertIndependentSource(value: unknown): void {
+    if (value !== undefined && this.hasEditorIntent()) throw new Error('source-conflict: An editor cannot be combined with independent audio sources');
+  }
+
+  /** Detach the old attachment before releasing anything that can publish. */
+  private detachEditor(): () => void {
+    const unsubscribe = this.editorStateCleanup;
+    const editing = this.editing;
+    this.editorStateCleanup = undefined;
+    this.editing = undefined;
+    return () => {
+      try { unsubscribe?.(); } finally {
+        editing?.dispose();
+      }
+    };
+  }
+
+  private unbindEditor(): number {
+    const generation = ++this.editorGeneration;
+    const discovery = this.editorCleanup;
+    this.editorCleanup = undefined;
+    const release = this.detachEditor();
+    try { discovery?.(); } finally { release(); }
+    return generation;
+  }
+
+  private bindEditor(): void {
+    const generation = this.unbindEditor();
+    const current = () => generation === this.editorGeneration && this.isConnected;
+    if (!current()) return;
+    if (!this.hasEditorIntent()) {
+      this.removeAttribute('data-editor-state'); this.removeAttribute('data-playback-state');
+      if (!current()) return;
+      if (this.hasAttribute('src') && !this.explicitClip) void this.loadSource();
+      if (!current()) return;
+      if (this.hasAttribute('peaks-src') && !this.explicitPeaks) void this.loadPeaksSource();
+      if (current()) this.refresh(); return;
+    }
+    this.cancelClipLoad();
+    if (!current()) return;
+    this.cancelPeaksLoad();
+    if (!current()) return;
+    if (this.hasIndependentSource()) {
+      this.setAttribute('data-editor-state', 'source-conflict'); if (current()) this.refresh(); return;
+    }
+    // Editors are assigned through `.editor` only; there is no selector attribute.
+    const cleanup = observeElementSource<AudioClipEditorPort>(this, {source: this.explicitEditor,
+      property: 'editor', accepts: isAudioClipEditorPort}, (resolution) => {
+      if (!current()) return;
+      // A nested sourcechange can supersede this attachment while the same
+      // discovery subscription remains active.
+      const revision = ++this.editorResolutionRevision;
+      const attached = () => current() && revision === this.editorResolutionRevision;
+      this.detachEditor()();
+      if (!attached()) return;
+      this.setAttribute('data-editor-state', resolution.state);
+      if (resolution.state === 'ready' && resolution.source) {
+        try {
+          const editing = createAudioViewEditing(resolution.source, {editable: false, interactionSession: this.explicitInteractionSession});
+          if (!attached()) { editing.dispose(); return; }
+          this.editing = editing;
+          const unsubscribe = editing.subscribe((state) => {
+            if (!attached() || editing !== this.editing) return;
+            this.setAttribute('data-editor-state', state.available ? 'ready' : 'unavailable');
+            this.timeline.setDuration(state.document.content.length / state.document.content.sampleRate);
+            if (!attached() || editing !== this.editing) return;
+            this.updateDocumentPlayback();
+            // Redraw when the visible content (an edit, undo or shared draft) or availability changes.
+            const visible = state.available ? state.interaction.draft?.content ?? state.document.content : undefined;
+            if (attached() && editing === this.editing && (!state.available || (this.editorWaveform && visible !== this.editorDrawnContent))) this.refresh();
+          });
+          if (attached() && editing === this.editing) this.editorStateCleanup = unsubscribe;
+          else { unsubscribe(); editing.dispose(); return; }
+        } catch (error) {
+          if (!attached()) return;
+          this.setAttribute('data-editor-state', 'invalid'); this.onViewError(error);
+        }
+      }
+      if (!attached()) return;
+      if (attached()) this.refresh();
+    });
+    if (current()) this.editorCleanup = cleanup; else cleanup();
+  }
+
+  private documentPlaybackCompatible(): boolean {
+    return !!this.editing && audioDocumentPlaybackCompatible(this.editing.state.document, this.playerFacade()?.documentBinding);
+  }
+
+  private updateDocumentPlayback(): void {
+    // The playback gate describes a document binding only.
+    if (!this.hasEditorIntent()) { this.removeAttribute('data-playback-state'); return; }
+    const compatible = this.documentPlaybackCompatible();
+    this.setAttribute('data-playback-state', !this.boundPlayer ? 'unbound' : compatible ? 'ready' : 'pending');
+    this.rendered?.setPlayheadVisible?.(compatible);
+    if (!compatible) this.timeline.setPlayhead(0);
   }
 }
 

@@ -39,7 +39,7 @@ function emit(node: Element, type: string, detail?: unknown) {
   node.dispatchEvent(new CustomEvent(`webscore:${type}`, {detail, bubbles: true}));
 }
 
-function keyboard(attributes: Record<string, string> = {player: '#source'}) {
+function keyboard(attributes: Record<string, string> = {input: '#source'}) {
   const node = document.createElement('follower-keyboard') as PitchViewElement;
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   document.body.append(node);
@@ -55,7 +55,7 @@ async function nativePlayer(score = music()) {
   return node;
 }
 
-async function scoreView(attributes: Record<string, string> = {player: '#source'}) {
+async function scoreView(attributes: Record<string, string> = {input: '#source'}) {
   const node = document.createElement('follower-score') as ScoreViewElement;
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   document.body.append(node);
@@ -69,11 +69,11 @@ afterEach(() => {
 });
 
 describe('composable View player followers', () => {
-  it('hydrates duplicate held pitches, prioritizes player over source and reconciles pause snapshots', () => {
+  it('hydrates duplicate held pitches, ignores the retired source attribute and reconciles pause snapshots', () => {
     const selected = noteSource();
     const legacy = noteSource('legacy');
     selected.state.activeNotes = [{midi: 60, startTime: 0}, {midi: 60, startTime: 1}, {midi: 64, startTime: 1}];
-    const view = keyboard({player: '#source', source: '#legacy'});
+    const view = keyboard({input: '#source', source: '#legacy'});
     expect(view.active).toEqual([60, 64]);
     selected.state.activeNotes.splice(0, 1);
     emit(selected.node, 'noteoff', {midi: 60, startTime: 0});
@@ -105,20 +105,20 @@ describe('composable View player followers', () => {
     ambiguous.node.remove();
     await flush();
     expect(view.active).toEqual([64]);
-    view.setAttribute('player', '[');
+    view.setAttribute('input', '[');
     expect(view.active).toEqual([]);
-    view.setAttribute('player', '#source');
+    view.setAttribute('input', '#source');
     expect(view.active).toEqual([64]);
     view.remove();
     emit(second.node, 'noteon', {midi: 67});
     expect(view.active).toEqual([]);
   });
 
-  it('keeps legacy source and follows a late custom element upgrade without requiring another event', async () => {
+  it('follows a late custom element upgrade through input without requiring another event', async () => {
     const target = document.createElement('late-view-source');
     target.id = 'source';
     document.body.append(target);
-    const view = keyboard({source: '#source'});
+    const view = keyboard({input: '#source'});
     customElements.define('late-view-source', class extends HTMLElement {
       getPlaybackSnapshot() {
         return {nominalSeconds: 0, rate: 1, playing: true, activeNotes: [{midi: 67}]};
@@ -180,7 +180,7 @@ describe('composable View player followers', () => {
     const source = await nativePlayer();
     const own = music(['D4', 'F4']);
     io.load.mockResolvedValueOnce(own);
-    const view = await scoreView({player: '#source', src: 'own.mid'});
+    const view = await scoreView({input: '#source', src: 'own.mid'});
     expect(view.score).toBe(own);
     const explicit = music(['A4']);
     view.score = explicit;
@@ -195,7 +195,9 @@ describe('composable View player followers', () => {
     await flush();
     expect(view.score).toBeUndefined();
     expect(view.currentTime).toBe(0);
-    expect(view.querySelector('svg')).toBeNull();
+    // The borrowed notes are gone; the blank staff stays under the waiting layer (DEC-082).
+    expect(view.querySelectorAll('[data-note-id], [data-index]')).toHaveLength(0);
+    expect(view.querySelector('[part="waiting"] .wui-status')?.getAttribute('data-kind')).toBe('waiting');
   });
 
   it('clears and rebinds a score view when a uniquely selected owner is replaced', async () => {
@@ -213,5 +215,55 @@ describe('composable View player followers', () => {
     view.remove();
     await replacement.seekNominal(0);
     expect(view.currentTime).toBe(0);
+  });
+});
+
+describe('a player\'s box (DEC-094)', () => {
+  it('without a score shows its transport, disabled, under the waiting indicator (DEC-082)', async () => {
+    const player = document.createElement('follower-player') as ScorePlayerElement;
+    document.body.append(player);
+    await flush();
+    const host = player.querySelector(':scope > [data-rack-transport]')!;
+    const play = host.querySelector<HTMLButtonElement>('.wui-transport button');
+    expect(play).not.toBeNull();
+    expect(play!.disabled).toBe(true);
+    const layer = host.querySelector('[part="waiting"]')!;
+    expect(layer.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('waiting');
+    expect(player.score).toBeUndefined();
+    // A score replaces both.
+    player.score = music();
+    await flush(); await flush();
+    expect(host.querySelector('[part="waiting"]')).toBeNull();
+  });
+
+  it('is a block, by a rule a page overrides, so a width given to it holds', async () => {
+    const player = await nativePlayer();
+    const rules = [...document.head.querySelectorAll('style[data-webmusic-host="follower-player:block"]')];
+    expect(rules).toHaveLength(1);
+    expect(rules[0]!.textContent).toBe(':where(follower-player:not([hidden])) { display: block; }');
+    // A second player in the same document adds no second rule.
+    await nativePlayer();
+    expect(document.head.querySelectorAll('style[data-webmusic-host="follower-player:block"]')).toHaveLength(1);
+    expect(getComputedStyle(player).display).toBe('block');
+  });
+});
+
+describe('View companions by containment and input (DEC-068)', () => {
+  it('borrows the enclosing player without a selector and follows input= like player=', async () => {
+    const owner = document.createElement('follower-player') as ScorePlayerElement;
+    owner.id = 'source';
+    const score = music();
+    owner.score = score;
+    const nested = document.createElement('follower-score') as ScoreViewElement;
+    owner.append(nested);
+    document.body.append(owner);
+    await flush(); await flush();
+    expect(nested.getAttribute('data-player-state')).toBe('ready');
+    expect((nested as unknown as {resolvedScore?: Score}).resolvedScore).toBe(score);
+    const linked = await scoreView({input: '#source'});
+    expect(linked.getAttribute('data-player-state')).toBe('ready');
+    expect((linked as unknown as {resolvedScore?: Score}).resolvedScore).toBe(score);
+    const unrelated = await scoreView({});
+    expect(unrelated.getAttribute('data-player-state')).toBe('missing');
   });
 });

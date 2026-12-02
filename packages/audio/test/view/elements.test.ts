@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import {createAudioClip, type AudioClip} from '../../src/core';
+import {createAudioClip, type AudioClip, type AudioPeaks} from '../../src/core';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +18,7 @@ vi.mock('../../src/view/render/binding', () => ({bindPlayerToWaveform: mocks.bin
 vi.mock('../../src/play/api', () => ({loadClipFromUrl: mocks.loadClip}));
 
 import {AudioViewElement, defineAudioViewElement} from '../../src/view/element/audio-view';
+import type {SpectrogramData} from '../../src/view/core/types';
 import {computeClipPeaks} from '../../src/view/headless/peaks';
 import * as peakHelpers from '../../src/view/headless/peaks';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
@@ -60,6 +61,82 @@ describe('computeClipPeaks', () => {
 });
 
 describe('<audio-view> player integration', () => {
+  it('joins a late native player, follows caller preparation, and releases replaced owners', async () => {
+    mocks.waveform.mockImplementation(() => visualizerHarness(0));
+    mocks.bind.mockReturnValue({unsubscribe: vi.fn()});
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    view.setAttribute('input', '#late-native-owner');
+    document.body.append(view);
+    expect(view.querySelector('[data-kind="waiting"]')).not.toBeNull();
+
+    const owner = document.createElement('test-audio-player') as AudioPlayerElement;
+    owner.id = 'late-native-owner';
+    owner.loading = true;
+    document.body.append(owner);
+    await Promise.resolve();
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    owner.clip = toneClip(2);
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    owner.loading = false;
+    expect(view.querySelector('.wui-status')).toBeNull();
+    expect(mocks.waveform).toHaveBeenCalled();
+
+    const replacement = document.createElement('test-audio-player') as AudioPlayerElement;
+    replacement.id = owner.id;
+    replacement.loading = true;
+    owner.replaceWith(replacement);
+    await Promise.resolve();
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    owner.loading = true;
+    owner.loading = false;
+    owner.dispatchEvent(new CustomEvent('webaudio:loaded'));
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    replacement.remove();
+    await Promise.resolve();
+    expect(view.querySelector('[data-kind="waiting"]')).not.toBeNull();
+    view.remove();
+    document.body.append(replacement);
+    await Promise.resolve();
+    expect(view.querySelector('.wui-stage')).toBeNull();
+  });
+
+  it('shows invalid and ambiguous player selection until a unique source is available', async () => {
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    view.setAttribute('input', '[');
+    document.body.append(view);
+    expect(view.querySelector('[role="alert"]')?.textContent).toBe('Invalid player selector');
+    const owners = Array.from({length: 2}, () => Object.assign(document.createElement('div'), {loading: true}));
+    for (const owner of owners) owner.className = 'candidate-owner';
+    document.body.append(...owners);
+    view.setAttribute('input', '.candidate-owner');
+    expect(view.querySelector('[role="alert"]')?.textContent).toBe('Player selector matches multiple elements');
+    owners[0].remove();
+    await Promise.resolve();
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+  });
+
+  it('replaces meter loading with a visible tap failure and recovers when the owner provides a valid graph', () => {
+    const owner = document.createElement('test-audio-player') as AudioPlayerElement;
+    owner.id = 'meter-native-owner';
+    owner.loading = true;
+    document.body.append(owner);
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    view.type = 'meter';
+    view.setAttribute('input', '#meter-native-owner');
+    document.body.append(view);
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    owner.clip = toneClip(1);
+    const read = vi.spyOn(owner.player!, 'analyser', 'get').mockImplementation(() => { throw new Error('Tap unavailable'); });
+    owner.loading = false;
+    expect(view.querySelector('[role="alert"]')?.textContent).toBe('Tap unavailable');
+    const tap = {} as AnalyserNode;
+    read.mockReturnValue(tap);
+    mocks.meter.mockReturnValue(visualizerHarness(0));
+    owner.dispatchEvent(new CustomEvent('webaudio:playerchange'));
+    expect(view.querySelector('.wui-status')).toBeNull();
+    expect(mocks.meter.mock.calls.at(-1)![1]).toBe(tap);
+  });
+
   it('derives peaks from the player clip, delegates transport, and exposes keyboard seeking', () => {
     const visualizer = visualizerHarness(2);
     const unsubscribe = vi.fn();
@@ -80,7 +157,7 @@ describe('<audio-view> player integration', () => {
     document.body.appendChild(playerElement);
 
     const view = document.createElement('test-audio-view') as AudioViewElement;
-    view.setAttribute('player', '#player');
+    view.setAttribute('input', '#player');
     view.setAttribute('interactive', '');
     view.setAttribute('aria-label', 'Waveform seek position');
     document.body.appendChild(view);
@@ -128,7 +205,7 @@ describe('<audio-view> player integration', () => {
     document.body.append(playerElement);
 
     const view = document.createElement('test-audio-view') as AudioViewElement;
-    view.setAttribute('player', '#pointer-player');
+    view.setAttribute('input', '#pointer-player');
     view.setAttribute('interactive', '');
     document.body.append(view);
     const surface = view.querySelector<HTMLElement>('.wui-stage__surface')!;
@@ -161,7 +238,7 @@ describe('<audio-view> player integration', () => {
     player.player = first;
     document.body.append(player);
     const view = document.createElement('test-audio-view') as AudioViewElement;
-    view.setAttribute('player', '#borrowed-player');
+    view.setAttribute('input', '#borrowed-player');
     document.body.append(view);
     const firstPeaks = mocks.waveform.mock.calls.at(-1)![1];
 
@@ -195,7 +272,7 @@ describe('<audio-view> player integration', () => {
     const owned = player.player!;
     const seek = vi.spyOn(owned, 'seek').mockImplementation(() => {});
     const view = document.createElement('test-audio-view') as AudioViewElement;
-    view.setAttribute('player', '#removed-player');
+    view.setAttribute('input', '#removed-player');
     document.body.append(view);
     unsubscribe.mockClear();
     player.remove();
@@ -215,7 +292,7 @@ describe('<audio-view> player integration', () => {
     document.body.append(player);
     const view = document.createElement('test-audio-view') as AudioViewElement;
     view.clip = toneClip(1);
-    view.setAttribute('player', '#explicit-view-player');
+    view.setAttribute('input', '#explicit-view-player');
     document.body.append(view);
     const peaks = mocks.waveform.mock.calls.at(-1)![1];
     const external = new AudioPlayer(toneClip(6));
@@ -234,7 +311,7 @@ describe('<audio-view> player integration', () => {
     source.clip = toneClip(3);
     document.body.append(source);
     const view = document.createElement('test-audio-view') as AudioViewElement;
-    view.setAttribute('player', '#ready-source');
+    view.setAttribute('input', '#ready-source');
     document.body.append(view);
     expect(compute).toHaveBeenCalledOnce();
     expect(mocks.waveform).toHaveBeenCalledOnce();
@@ -274,7 +351,7 @@ describe('<audio-view> player integration', () => {
     document.body.appendChild(playerElement);
 
     const view = document.createElement('test-audio-view') as AudioViewElement;
-    view.setAttribute('player', '#late-player');
+    view.setAttribute('input', '#late-player');
     document.body.appendChild(view);
     const firstPeaks = mocks.waveform.mock.calls.at(-1)?.[1];
 
@@ -297,7 +374,7 @@ describe('<audio-view> player integration', () => {
 
     const view = document.createElement('test-audio-view') as AudioViewElement;
     view.setAttribute('type', 'meter');
-    view.setAttribute('player', '#meter-player');
+    view.setAttribute('input', '#meter-player');
     document.body.appendChild(view);
 
     expect(mocks.meter).toHaveBeenCalledWith(expect.any(HTMLElement), analyser, expect.any(Object));
@@ -305,6 +382,261 @@ describe('<audio-view> player integration', () => {
 });
 
 describe('<audio-view> src loading', () => {
+  it('reflects caller preparation and restores waiting when that preparation is cleared', () => {
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    document.body.append(view);
+    expect(view.loading).toBe(false);
+    view.loading = true;
+    expect(view.getAttribute('loading')).toBe('true');
+    expect(view.getAttribute('aria-busy')).toBe('true');
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    view.loading = false;
+    expect(view.getAttribute('loading')).toBe('false');
+    expect(view.querySelector('[data-kind="waiting"]')).not.toBeNull();
+    expect(view.hasAttribute('aria-busy')).toBe(false);
+    view.setAttribute('loading', '');
+    expect(view.loading).toBe(true);
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    for (const value of ['false', '0', 'no', 'off']) {
+      view.setAttribute('loading', value);
+      expect(view.loading).toBe(false);
+      expect(view.querySelector('[data-kind="waiting"]')).not.toBeNull();
+    }
+    view.setAttribute('loading', '');
+    view.removeAttribute('loading');
+    expect(view.loading).toBe(false);
+    expect(view.querySelector('[data-kind="waiting"]')).not.toBeNull();
+  });
+
+  it.each(['src', 'peaks-src'] as const)('keeps %s loading independent of caller preparation and retains its result', async (attribute) => {
+    const request = deferred<AudioClip & Response>();
+    const loader = attribute === 'src'
+      ? mocks.loadClip.mockReturnValue(request.promise)
+      : vi.spyOn(globalThis, 'fetch').mockReturnValue(request.promise);
+    mocks.waveform.mockReturnValue(visualizerHarness(0));
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    view.loading = true;
+    view.setAttribute(attribute, '/slow');
+    document.body.append(view);
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledOnce());
+    view.loading = false;
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    expect(view.getAttribute('aria-busy')).toBe('true');
+    view.loading = true;
+    const result = attribute === 'src' ? toneClip(1) : new Response(JSON.stringify({
+      version: 2, channels: 1, sample_rate: 100, samples_per_pixel: 10,
+      bits: 8, length: 2, data: [-10, 10, -20, 20],
+    }));
+    request.resolve(result as AudioClip & Response);
+    await request.promise;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    expect(view.getAttribute('aria-busy')).toBe('true');
+    expect(mocks.waveform).not.toHaveBeenCalled();
+    view.loading = false;
+    expect(view.querySelector('.wui-status')).toBeNull();
+    expect(view.hasAttribute('aria-busy')).toBe(false);
+    expect(mocks.waveform).toHaveBeenCalledOnce();
+  });
+
+  it('reveals a source failure after caller preparation finishes', async () => {
+    mocks.loadClip.mockRejectedValue(new Error('Unable to decode the file'));
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    const errors = vi.fn();
+    view.addEventListener('webaudio:error', errors);
+    view.loading = true;
+    view.setAttribute('src', '/invalid.wav');
+    document.body.append(view);
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledOnce());
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    view.loading = false;
+    expect(view.querySelector('[role="alert"]')?.textContent).toBe('Unable to decode the file');
+    expect(view.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it.each([
+    ['waveform', 'frequencyData'], ['waveform', 'spectrogram'], ['waveform', 'streamingClip'],
+    ['spectrogram', 'clip'], ['meter', 'clip'], ['meter', 'spectrogram'],
+  ] as const)('keeps %s owner readiness observable with auxiliary %s data', (type, input) => {
+    const source = Object.assign(document.createElement('div'), {
+      loading: false, loadError: undefined as Error | undefined,
+    });
+    source.id = 'auxiliary-owner';
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    view.type = type;
+    view.setAttribute('input', '#auxiliary-owner');
+    if (input === 'clip') view.clip = toneClip(1);
+    else if (input === 'streamingClip') view.clip = createAudioClip({sampleRate: 100, length: 100, numberOfChannels: 1});
+    else view[input] = spectrogramData();
+    document.body.append(source, view);
+    expect(view.querySelector('[data-kind="waiting"]')).not.toBeNull();
+    source.loading = true;
+    source.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    view.loading = true;
+    view.loading = false;
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    source.loading = false;
+    source.loadError = new Error('Source unavailable');
+    source.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
+    expect(view.querySelector('[role="alert"]')?.textContent).toBe('Source unavailable');
+    source.loadError = undefined;
+    source.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
+    expect(view.querySelector('[data-kind="waiting"]')).not.toBeNull();
+  });
+
+  it('keeps an independent spectrogram ready while its playback owner loads', () => {
+    mocks.spectrogram.mockReturnValue(visualizerHarness(0));
+    const source = Object.assign(document.createElement('div'), {loading: false});
+    source.id = 'spectrogram-owner';
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    view.type = 'spectrogram';
+    view.spectrogram = spectrogramData();
+    view.setAttribute('input', '#spectrogram-owner');
+    document.body.append(source, view);
+    source.loading = true;
+    source.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
+    expect(view.querySelector('.wui-status')).toBeNull();
+    expect(mocks.spectrogram).toHaveBeenCalledOnce();
+  });
+
+  it('follows bound player loading and errors while preserving independent explicit data', () => {
+    const clip = createAudioClip({sampleRate: 8, channelData: [new Float32Array(8)]});
+    const player = Object.assign(document.createElement('div'), {
+      loading: true, loadError: undefined as Error | undefined, clip,
+    });
+    player.id = 'loading-owner';
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    view.setAttribute('input', '#loading-owner');
+    document.body.append(player, view);
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    player.loading = false;
+    player.loadError = new Error('Decode unavailable');
+    player.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
+    expect(view.querySelector('[data-kind="error"]')?.textContent).toBe('Decode unavailable');
+    mocks.waveform.mockReturnValue(visualizerHarness(1));
+    view.clip = clip;
+    expect(view.querySelector('.wui-status')).toBeNull();
+    player.loading = true;
+    player.loadError = undefined;
+    player.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
+    expect(view.querySelector('.wui-status')).toBeNull();
+  });
+
+  it('distinguishes waiting, active loading and rendered audio', async () => {
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    document.body.appendChild(view);
+    expect(view.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('waiting');
+    const request = deferred<AudioClip>();
+    mocks.loadClip.mockReturnValue(request.promise);
+    mocks.waveform.mockReturnValue(visualizerHarness(0));
+    view.setAttribute('src', '/slow.wav');
+    expect(view.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('loading');
+    expect(view.getAttribute('aria-busy')).toBe('true');
+    await vi.waitFor(() => expect(mocks.loadClip).toHaveBeenCalledOnce());
+    request.resolve(toneClip(1));
+    await vi.waitFor(() => expect(mocks.waveform).toHaveBeenCalledOnce());
+    expect(view.querySelector('.wui-status')).toBeNull();
+    expect(view.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('stops showing loading when its source is removed before a late load settles', async () => {
+    const request = deferred<AudioClip>();
+    mocks.loadClip.mockReturnValue(request.promise);
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    view.setAttribute('src', '/slow.wav');
+    document.body.appendChild(view);
+    await vi.waitFor(() => expect(mocks.loadClip).toHaveBeenCalledOnce());
+    view.removeAttribute('src');
+    expect(view.hasAttribute('aria-busy')).toBe(false);
+    expect(view.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('waiting');
+    request.resolve(toneClip(1));
+    await vi.waitFor(() => expect(view.hasAttribute('aria-busy')).toBe(false));
+    expect(view.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('waiting');
+    // Only the empty waveform a waiting view draws (DEC-082); the late clip is never drawn.
+    for (const [, peaks] of mocks.waveform.mock.calls) expect(peakHelpers.peaksDuration(peaks as AudioPeaks)).toBe(0);
+  });
+
+  it.each(['src', 'peaks-src'] as const)('shows a failed %s load and recovers through removal and retry', async (attribute) => {
+    const first = deferred<AudioClip & Response>();
+    const second = deferred<AudioClip & Response>();
+    const loader = attribute === 'src'
+      ? mocks.loadClip.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+      : vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    mocks.waveform.mockReturnValue(visualizerHarness(0));
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    const errors: unknown[] = [];
+    view.addEventListener('webaudio:error', (event) => errors.push((event as CustomEvent).detail));
+    document.body.append(view);
+    view.setAttribute(attribute, '/missing');
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledOnce());
+    first.reject(new Error('Source unavailable'));
+    await vi.waitFor(() => expect(view.querySelector('[role="alert"]')?.textContent).toBe('Source unavailable'));
+    expect(errors).toHaveLength(1);
+    expect(view.hasAttribute('aria-busy')).toBe(false);
+    view.removeAttribute(attribute);
+    expect(view.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('waiting');
+    view.setAttribute(attribute, '/retry');
+    expect(view.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('loading');
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
+    const result = attribute === 'src' ? toneClip(1) : new Response(JSON.stringify({
+      version: 2, channels: 1, sample_rate: 100, samples_per_pixel: 10,
+      bits: 8, length: 2, data: [-10, 10, -20, 20],
+    }));
+    second.resolve(result as AudioClip & Response);
+    // The loaded audio replaces the empty waveform the waiting view drew (DEC-082).
+    await vi.waitFor(() => expect(peakHelpers.peaksDuration(mocks.waveform.mock.lastCall![1] as AudioPeaks)).toBeGreaterThan(0));
+    expect(view.querySelector('.wui-status')).toBeNull();
+    expect(view.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it.each(['src', 'peaks-src'] as const)('ignores a stale %s failure while the replacement remains pending', async (attribute) => {
+    const first = deferred<AudioClip & Response>();
+    const second = deferred<AudioClip & Response>();
+    const loader = attribute === 'src'
+      ? mocks.loadClip.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+      : vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    const errors: unknown[] = [];
+    view.addEventListener('webaudio:error', (event) => errors.push((event as CustomEvent).detail));
+    document.body.append(view);
+    view.setAttribute(attribute, '/old');
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledOnce());
+    view.setAttribute(attribute, '/new');
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
+    first.reject(new Error('Stale failure'));
+    await first.promise.catch(() => {});
+    await Promise.resolve();
+    expect(errors).toHaveLength(0);
+    expect(view.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('loading');
+    second.reject(new Error('Current failure'));
+    await vi.waitFor(() => expect(view.querySelector('[role="alert"]')?.textContent).toBe('Current failure'));
+    expect(errors).toHaveLength(1);
+  });
+
+  it('keeps the other source failure when cancelling a pending alternative, then accepts explicit peaks', async () => {
+    const pendingClip = deferred<AudioClip>();
+    mocks.loadClip.mockReturnValue(pendingClip.promise);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Peaks unavailable'));
+    mocks.waveform.mockReturnValue(visualizerHarness(0));
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    const errors: unknown[] = [];
+    view.addEventListener('webaudio:error', (event) => errors.push((event as CustomEvent).detail));
+    view.setAttribute('src', '/audio');
+    view.setAttribute('peaks-src', '/peaks');
+    document.body.append(view);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(view.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('loading');
+    view.removeAttribute('src');
+    expect(view.querySelector('[role="alert"]')?.textContent).toBe('Peaks unavailable');
+    view.peaks = computeClipPeaks(toneClip(1))!;
+    expect(view.querySelector('.wui-status')).toBeNull();
+    expect(mocks.waveform).toHaveBeenCalledOnce();
+    pendingClip.reject(new Error('Obsolete audio failure'));
+    await pendingClip.promise.catch(() => {});
+    expect(errors).toHaveLength(1);
+  });
+
   it('aborts its current load when disconnected', async () => {
     const request = deferred<AudioClip>();
     mocks.loadClip.mockReturnValue(request.promise);
@@ -325,6 +657,10 @@ function toneClip(seconds: number): AudioClip {
   const samples = new Float32Array(seconds * sampleRate);
   for (let index = 0; index < samples.length; index++) samples[index] = Math.sin(index / 5);
   return createAudioClip({sampleRate, channelData: [samples]});
+}
+
+function spectrogramData(): SpectrogramData {
+  return {times: [0, 1], frequencies: [100], magnitudes: new Float32Array([0, 0]), binsPerFrame: 1};
 }
 
 function visualizerHarness(hitSeconds: number) {

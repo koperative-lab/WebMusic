@@ -3,14 +3,14 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, lstatSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {packageDirectories} from './package-policy.mjs';
+import {packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {elementCompositionPolicy} from './element-composition-policy.mjs';
-import {UI_COMPOSITION_CATALOG} from '../apps/doc/shared/ui-catalog.ts';
-import {UI_PRESENTER_CATALOG} from '../apps/doc/shared/ui-presenter-catalog.ts';
+import {UI_COMPOSITION_CATALOG} from '../doc/shared/ui-catalog.ts';
+import {UI_PRESENTER_CATALOG} from '../doc/shared/ui-presenter-catalog.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DOCS = 'apps/doc/webmusic/src/content/docs';
-const OUTPUTS = ['dev/COMPONENTS.md', 'dev/DOCUMENTATION-MAP.md'];
+const DOCS = 'doc/src/content/docs';
+const OUTPUTS = ['dev/COMPONENTS.md', 'dev/DOCUMENTATION-MAP.md', 'dev/DECISION-INDEX.md'];
 const read = (file) => readFileSync(path.join(ROOT, file), 'utf8');
 const exists = (file) => existsSync(path.join(ROOT, file));
 const posix = (file) => file.split(path.sep).join('/');
@@ -90,8 +90,9 @@ async function componentIndex(files) {
   const output = OUTPUTS[0];
   const params = {};
   for (const family of ['score', 'audio']) {
-    for (const capability of ['play', 'analyze', 'view']) {
-      const file = path.join(ROOT, `apps/doc/webmusic/src/lib/params/${family}-${capability}.ts`);
+    for (const [capability, layers] of Object.entries(requiredFeatureLayers[`@webmusic/${family}`] ?? {})) {
+      if (!layers.element) continue;
+      const file = path.join(ROOT, `doc/src/lib/params/${family}-${capability}.ts`);
       const module = await import(pathToFileURL(file).href);
       Object.assign(params, Object.values(module)[0]);
     }
@@ -106,10 +107,11 @@ async function componentIndex(files) {
     '## How to use this index', '',
     'Every Element entry links its task, Headless collaboration, reviewed UI composition, source, and owning reference page. Attribute/property/event names below are derived from the documentation parameter catalog; they are navigation, not a second signature/default table. Source and the reference page own the complete contract. Presenter controls are demo catalog controls, not an assertion that every public binding or option is listed.', '',
     'Static data has no running clock. The component design contract requires each scheduling participant, follower, or interaction driver to declare its timing and resource ownership. Shared workflow pages are intentional for declarations and companions.', '',
-    '## Web Components', '',
+    '## Components', '',
   ];
   for (const family of ['Score', 'Audio']) {
     for (const capability of ['Play', 'Analyze', 'View']) {
+      if (!UI_COMPOSITION_CATALOG.some((entry) => entry.family === family && entry.capability === capability)) continue;
       lines.push(`### ${family} / ${capability}`, '');
       for (const entry of UI_COMPOSITION_CATALOG.filter((e) => e.family === family && e.capability === capability)) {
         const policy = elementCompositionPolicy.find((e) => e.tag === entry.tag);
@@ -122,7 +124,7 @@ async function componentIndex(files) {
           `- Attribute controls: ${list(spec.params.map((p) => p.name))}`,
           `- Properties and methods: ${list((spec.properties ?? []).map((p) => p.name))}`,
           `- Events: ${list((spec.events ?? []).map((p) => p.name))}`,
-          `- ${pageLink(output, entry.href, 'Owning workflow and contract')} · ${link(output, policy.source, 'Element source')} · ${link(output, `apps/doc/webmusic/src/lib/params/${family.toLowerCase()}-${capability.toLowerCase()}.ts`, 'Parameter catalog')}`, '');
+          `- ${pageLink(output, entry.href, 'Owning workflow and contract')} · ${link(output, policy.source, 'Element source')} · ${link(output, `doc/src/lib/params/${family.toLowerCase()}-${capability.toLowerCase()}.ts`, 'Parameter catalog')}`, '');
       }
     }
   }
@@ -131,7 +133,7 @@ async function componentIndex(files) {
     const page = `${DOCS}/uikit/${presenter.classSlug}/${presenter.presenter}.mdx`;
     lines.push(`| ${code(`@webmusic/ui/${presenter.presenter}`)} | ${clean(presenter.summary)} | State: ${list((presenter.state ?? []).map((p) => p.name))} Options: ${list((presenter.options ?? []).map((p) => p.name))} | ${link(output, page, 'Reference')} · ${link(output, `packages/ui/src/${presenter.presenter}.ts`, 'Source')} |`);
   }
-  lines.push('', '## Headless objects and related helpers', '', 'These are the currently documented ownership pages, not a proof that every exported member has complete reference coverage. See STATUS for catalog and template alignment work.', '', '| Reference owner | Task | Public source entry |', '|---|---|---|');
+  lines.push('', '## Headless classes and related helpers', '', 'These are the currently documented ownership pages, not a proof that every exported member has complete reference coverage. See STATUS for catalog and template alignment work.', '', '| Reference owner | Task | Public source entry |', '|---|---|---|');
   for (const file of headlessPages) {
     const source = read(file);
     const segments = file.slice(DOCS.length + 1).split('/');
@@ -178,7 +180,7 @@ function role(file) {
   if (file === 'SECURITY.md') return 'Security reporting process and supported-version policy';
   if (file === 'CHANGELOG.md') return 'Release notes; Unreleased does not establish publication';
   if (/TEMPLATE\.md$/.test(file)) return 'Current public-page authoring contract';
-  if (file === 'dev/DEVELOPMENT.md' || /(?:PUBLISHING|RELEASING)\.md$/.test(file) || file === 'apps/README.md') return 'Current contributor / operational reference';
+  if (file === 'dev/DEVELOPMENT.md' || /(?:PUBLISHING|RELEASING)\.md$/.test(file) || file === 'doc/README.md') return 'Current contributor / operational reference';
   if (file.startsWith('dev/') || /ARCHITECTURE\.md$/.test(file) || file.startsWith('platform/') && !file.startsWith('platform/kernel/')) return 'Current design / technical contract; proposals explicitly marked inside';
   return 'Package usage and technical reference';
 }
@@ -225,6 +227,102 @@ function documentationMap(files) {
   ].join('\n');
 }
 
+// Reading routes through the decision register. Every decision belongs to
+// exactly one topic; a new DEC entry fails the check until it is filed here.
+const DECISION_TOPICS = [
+  ['Foundations', [1, 2, 3, 4, 5, 6, 7, 8, 9, 74, 81, 94, 97]],
+  ['Playback binding and transport commands', [11, 17, 18]],
+  ['Modular composition and Session', [63, 64, 65, 68, 69, 73, 75, 76, 77, 78, 79, 80, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 95]],
+  ['Editing', [53, 55, 57, 58, 60, 61, 96]],
+  ['Score components', [12, 13, 14, 15, 16, 19, 24, 32, 34, 38, 39, 40, 41, 42, 43, 47, 48, 49, 50, 54, 56, 67]],
+  ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62]],
+  ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99]],
+  ['Documentation and demos', [10, 20, 22, 33, 66, 70, 71, 72]],
+  ['Packaging and release scope', [21, 45, 46]],
+];
+const decisionId = (number) => `DEC-${String(number).padStart(3, '0')}`;
+const headingSlug = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
+
+function decisionReferences(body) {
+  const found = new Set();
+  for (const match of body.matchAll(/DEC-(\d{3})((?:[–/-]\d{3})*)/g)) {
+    let previous = Number(match[1]);
+    found.add(previous);
+    for (const [, separator, digits] of match[2].matchAll(/([–/-])(\d{3})/g)) {
+      const next = Number(digits);
+      if (separator === '/') found.add(next);
+      else for (let number = previous + 1; number <= next; number++) found.add(number);
+      previous = next;
+    }
+  }
+  return found;
+}
+
+function parseDecisions(source) {
+  const decisions = [];
+  for (const section of source.split(/^(?=## )/m)) {
+    const heading = /^## (DEC-(\d{3}) — (.+))$/m.exec(section.split('\n', 1)[0]);
+    if (!heading) continue;
+    const lines = section.split('\n');
+    const ownerStart = lines.findIndex((line) => /^\*\*Owners?:\*\*/.test(line));
+    let owner = '';
+    for (let index = ownerStart; index >= 0 && index < lines.length && lines[index].trim(); index++) owner += ` ${lines[index].trim()}`;
+    decisions.push({
+      number: Number(heading[2]),
+      title: heading[3].trim(),
+      anchor: headingSlug(heading[1]),
+      date: /^\*\*Date \/ status:\*\*\s*(\d{4}-\d{2}-\d{2})/m.exec(section)?.[1] ?? '',
+      owner: owner.replace(/^\s*\*\*Owners?:\*\*\s*/, '').replace(/\]\(#/g, '](DECISIONS.md#').replace(/\|/g, '\\|'),
+      references: decisionReferences(lines.slice(1).join('\n')),
+    });
+  }
+  return decisions;
+}
+
+function decisionIndex(source = read('dev/DECISIONS.md'), topics = DECISION_TOPICS) {
+  const decisions = parseDecisions(source);
+  const filed = topics.flatMap(([, numbers]) => numbers);
+  const problems = [
+    ...decisions.filter(({number}) => filed.filter((value) => value === number).length !== 1)
+      .map(({number}) => `${decisionId(number)} must be filed under exactly one topic in DECISION_TOPICS (scripts/docs-catalog.mjs)`),
+    ...filed.filter((number) => !decisions.some((decision) => decision.number === number))
+      .map((number) => `DECISION_TOPICS lists ${decisionId(number)}, which dev/DECISIONS.md does not define`),
+  ];
+  assert.deepEqual(problems, [], problems.join('\n'));
+  const entry = (number) => decisions.find((decision) => decision.number === number);
+  const linked = ({number, anchor}) => `[${decisionId(number)}](DECISIONS.md#${anchor})`;
+  const citedBy = (number) => decisions.filter((later) => later.number > number && later.references.has(number)).map(linked).join(', ');
+  const sections = topics.flatMap(([topic, numbers]) => [
+    `## ${topic}`, '', '| Decision | Recorded | Owner | Cited by later decisions |', '|---|---|---|---|',
+    ...numbers.map(entry).map((decision) =>
+      `| ${linked(decision)} ${clean(decision.title)} | ${decision.date || '—'} | ${decision.owner || '—'} | ${citedBy(decision.number) || '—'} |`), '',
+  ]);
+  return [
+    '# Decision index', '',
+    '> Generated by npm run docs:sync from the headings, owner lines and cross-references in [DECISIONS.md](DECISIONS.md), grouped by the topic map in scripts/docs-catalog.mjs. Do not hand-edit.', '',
+    `**${decisions.length} decisions** are indexed. An entry keeps its dated wording, so a later decision may refine or supersede it without editing it. Before relying on an entry, read the later decisions listed in its last column; the owner column names the document that carries the current rule. A citation is not always a change: it can also be a reuse of the earlier rule.`, '',
+    ...sections,
+  ].join('\n');
+}
+
+function runDecisionIndexProbes() {
+  const sample = [
+    '# Register', '',
+    '## DEC-001 — First rule', '', '**Owner:** [Product](PRODUCT.md).', '',
+    '## DEC-002 — Second rule', '', '**Date / status:** 2026-01-02; accepted.', '', 'Refines DEC-001.', '',
+    '**Owners:** [Later](#dec-003--third-rule, with punctuation),', 'and Architecture.', '',
+    '## DEC-003 — Third rule, with punctuation', '', 'Supersedes DEC-001/002 and DEC-001–002.', '',
+    '## Recording the next decision', '', 'DEC-001 is not cited by this section.',
+  ].join('\n');
+  const index = decisionIndex(sample, [['Topic', [1, 2, 3]]]);
+  assert(index.includes('| [DEC-001](DECISIONS.md#dec-001--first-rule) First rule | — | [Product](PRODUCT.md). | [DEC-002](DECISIONS.md#dec-002--second-rule), [DEC-003](DECISIONS.md#dec-003--third-rule-with-punctuation) |'), 'owner, anchor and later citations are derived');
+  assert(index.includes('| 2026-01-02 | [Later](DECISIONS.md#dec-003--third-rule, with punctuation), and Architecture. | [DEC-003]'), 'date, multi-line owner and in-register anchors are derived');
+  assert.throws(() => decisionIndex(sample, [['Topic', [1, 2]]]), /DEC-003 must be filed/, 'an unfiled decision fails');
+  assert.throws(() => decisionIndex(sample, [['Topic', [1, 2, 3, 4]]]), /DEC-004, which/, 'an undefined decision fails');
+  assert.throws(() => decisionIndex(sample, [['A', [1, 2, 3]], ['B', [3]]]), /DEC-003 must be filed/, 'a decision filed twice fails');
+  return 5;
+}
+
 function withoutFences(source) {
   let fence = null;
   return source.split('\n').map((line) => {
@@ -266,7 +364,23 @@ function markdownFileTargets(source) {
   return targets;
 }
 
-function fileLinkProblems(files, {readFile = read, targetExists = exists} = {}) {
+let publishable;
+function publishableTarget(file) {
+  // A file only an ignored local copy provides passes existsSync but is absent
+  // from every clean checkout and CI run, so links must reach published files,
+  // or directories containing at least one.
+  if (!publishable) {
+    const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {cwd: ROOT, encoding: 'utf8'})
+      .split('\0').filter(Boolean);
+    const directories = new Set(['.']);
+    for (const name of files) for (let index = name.indexOf('/'); index > 0; index = name.indexOf('/', index + 1)) directories.add(name.slice(0, index));
+    publishable = {files: new Set(files), directories};
+  }
+  const target = file.replace(/\/+$/, '') || '.';
+  return (publishable.files.has(target) || publishable.directories.has(target)) && existsSync(path.join(ROOT, target));
+}
+
+function fileLinkProblems(files, {readFile = read, targetExists = publishableTarget} = {}) {
   const failures = [];
   for (const file of files) {
     const source = currentLinkSource(file, readFile(file));
@@ -442,19 +556,26 @@ function runFileLinkProbes() {
     });
     assert.deepEqual(result, probe.expected, probe.name);
   }
-  return probes.length;
+  // `.git` exists in every checkout and is never published, so it proves the
+  // default check rejects present-but-unpublished targets.
+  assert(existsSync(path.join(ROOT, '.git')) && !publishableTarget('.git'), 'a present unpublished path is not a publishable link target');
+  assert(publishableTarget('AGENTS.md') && publishableTarget('dev/audits/'), 'published files and their directories are link targets');
+  assert.deepEqual(fileLinkProblems(['AGENTS.md'], {readFile: () => '[Local](.git)'}), ['AGENTS.md: missing local target .git'],
+    'the documentation check applies the publishable-target rule by default');
+  return probes.length + 3;
 }
 
 const probeCount = runFileLinkProbes();
 const navigationProbeCount = runDevNavigationProbes();
+const decisionProbeCount = runDecisionIndexProbes();
 if (process.argv.includes('--self-test')) {
-  console.log(`Documentation probes passed: ${probeCount} file-link cases, ${navigationProbeCount} navigation cases.`);
+  console.log(`Documentation probes passed: ${probeCount} file-link cases, ${navigationProbeCount} navigation cases, ${decisionProbeCount} decision-index cases.`);
 } else {
   assert(lstatSync(path.join(ROOT, 'AGENTS.md'), {throwIfNoEntry: false})?.isFile(),
     'AGENTS.md must exist as the canonical instruction file.');
   const files = [...new Set([...documentationFiles(), ...OUTPUTS])].sort();
   assert(files.includes('AGENTS.md'), 'AGENTS.md must be included in the repository documentation inventory.');
-  const outputs = new Map([[OUTPUTS[0], await componentIndex(files)], [OUTPUTS[1], documentationMap(files)]]);
+  const outputs = new Map([[OUTPUTS[0], await componentIndex(files)], [OUTPUTS[1], documentationMap(files)], [OUTPUTS[2], decisionIndex()]]);
   if (process.argv.includes('--write')) {
     for (const [file, body] of outputs) writeFileSync(path.join(ROOT, file), body);
     console.log(`Documentation inventories generated: ${files.length} documents, ${UI_COMPOSITION_CATALOG.length} elements, ${UI_PRESENTER_CATALOG.length} presenters.`);

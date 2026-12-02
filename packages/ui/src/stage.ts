@@ -3,6 +3,7 @@ import {claimHost, createErrorSink} from './internal/lifecycle';
 import {finitePositive, addClassNames, setParts} from './internal/dom';
 import {mountStatus, type StatusHandle, type StatusState} from './status';
 import {componentSurfaceCss} from './internal/surface';
+import {hiddenScrollbarCss} from './internal/icons';
 
 export interface StageBinding {
   render(surface: HTMLElement): void | (() => void);
@@ -48,6 +49,19 @@ export interface StageHandle {
   element: HTMLElement;
   surface: HTMLElement;
   update(): void;
+  destroy(): void;
+}
+
+export interface ScrollRegionOptions {
+  /** Accessible region name. Existing authored role/name attributes are preserved. */
+  label?: string;
+  /** Hide native scrollbar chrome without changing scrolling or keyboard focus. Defaults to false. */
+  hideScrollbar?: boolean;
+}
+
+export interface ScrollRegionHandle {
+  readonly element: HTMLElement;
+  /** Restore only presenter-owned attributes/styles that the application has not changed. */
   destroy(): void;
 }
 
@@ -197,6 +211,45 @@ type StageHost = HTMLElement | ShadowRoot;
 const mountedStages = new WeakMap<StageHost, StageHandle>();
 const mountedCanvasStages = new WeakMap<StageHost, CanvasStageHandle>();
 const mountedSurfaceSliders = new WeakMap<HTMLElement, SurfaceSliderHandle>();
+const mountedScrollRegions = new WeakMap<HTMLElement, ScrollRegionHandle>();
+
+const scrollRegionStyle = `.wui-scroll-region--hidden-scrollbar { scrollbar-width: none; }
+.wui-scroll-region--hidden-scrollbar::-webkit-scrollbar { display: none; }`;
+
+/** Add keyboard access to an existing native scroll viewport without slider semantics. */
+export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOptions = {}): ScrollRegionHandle {
+  mountedScrollRegions.get(element)?.destroy();
+  const attributes = new Map<string, string>();
+  const assignMissing = (name: string, value: string): void => {
+    if (element.hasAttribute(name)) return;
+    element.setAttribute(name, value);
+    attributes.set(name, value);
+  };
+  assignMissing('tabindex', '0');
+  if (options.label) {
+    assignMissing('role', 'region');
+    if (!element.hasAttribute('aria-labelledby')) assignMissing('aria-label', options.label);
+  }
+  const className = 'wui-scroll-region--hidden-scrollbar';
+  const ownsClass = options.hideScrollbar === true && !element.classList.contains(className);
+  const style = options.hideScrollbar ? installStyle(element.ownerDocument, 'scroll-region', scrollRegionStyle) : undefined;
+  if (ownsClass) element.classList.add(className);
+  if (style) element.append(style);
+  let destroyed = false;
+  const handle: ScrollRegionHandle = {
+    element,
+    destroy(): void {
+      if (destroyed) return;
+      destroyed = true;
+      for (const [name, value] of attributes) if (element.getAttribute(name) === value) element.removeAttribute(name);
+      if (ownsClass) element.classList.remove(className);
+      style?.remove();
+      if (mountedScrollRegions.get(element) === handle) mountedScrollRegions.delete(element);
+    },
+  };
+  mountedScrollRegions.set(element, handle);
+  return handle;
+}
 
 export const stageStyle = String.raw`
 .wui-stage {
@@ -205,7 +258,7 @@ ${componentSurfaceCss('stage')}
   display: block;
   width: 100%;
   min-width: 0;
-  color: var(--wm-stage-foreground, var(--wm-foreground, #444));
+  color: var(--wm-stage-foreground, var(--wm-foreground, light-dark(#444, #ccc)));
 }
 .wui-stage__surface {
   box-sizing: border-box;
@@ -218,11 +271,13 @@ ${componentSurfaceCss('stage')}
   overflow: var(--wm-stage-overflow, hidden);
 }
 /* Retained renderers expose the root as their scroll viewport. The drawing
-   can be wider than it (for example a readable sheet on a narrow host). */
+   can be wider than it (for example a readable sheet on a narrow host). Its
+   scrollbar stays hidden; wheel, trackpad and keyboard scrolling remain. */
 .wui-stage:not(.wui-stage--canvas) {
   overflow: var(--wm-stage-overflow, hidden);
-  background: var(--wm-stage-background, var(--wm-stage-surface-background, var(--wm-component-background, var(--wm-surface, #fff))));
+  background: var(--wm-stage-background, var(--wm-stage-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111)))));
 }
+${hiddenScrollbarCss('.wui-stage:not(.wui-stage--canvas)')}
 .wui-stage:not(.wui-stage--canvas) > .wui-stage__surface { overflow: visible; }
 .wui-stage--fill { height: 100%; }
 .wui-stage--fill > .wui-stage__surface { height: 100%; }
@@ -804,27 +859,36 @@ export function mountCanvasStage(
       currentStatus = {kind: 'error', message: error instanceof Error ? error.message : String(error)};
       report(error);
     }
-    statusLayer!.hidden = currentStatus.kind === 'ready';
+    const hidden = currentStatus.kind === 'ready';
+    if (statusLayer!.hidden !== hidden) statusLayer!.hidden = hidden;
     statusHandle?.update();
   };
 
-  const frameSize = (): {width: number; height: number; pixelRatio: number} => {
+  /** Read the frame geometry. Only reads: callers measure before any write. */
+  const measureFrame = (): {width: number; height: number; pixelRatio: number} => {
     const width = finitePositive(canvas.clientWidth || surface.clientWidth || root.clientWidth, fallbackWidth);
     const height = finitePositive(canvas.clientHeight || surface.clientHeight || root.clientHeight, fallbackHeight);
     const pixelRatio = finitePositive(view?.devicePixelRatio, 1);
+    return {width, height, pixelRatio};
+  };
+
+  const sizeBacking = ({width, height, pixelRatio}: {width: number; height: number; pixelRatio: number}): void => {
     const pixelWidth = Math.max(1, Math.round(width * pixelRatio));
     const pixelHeight = Math.max(1, Math.round(height * pixelRatio));
     if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-    return {width, height, pixelRatio};
   };
 
   const redrawAt = (time: number): void => {
     if (destroyed) return;
+    // Layout is read once, before the status overlay and backing store are
+    // written; reading it after those writes forced a layout every frame.
+    const frame = measureFrame();
     readStatus();
     const context = canvas.getContext('2d');
     if (!context) return;
-    const {width, height, pixelRatio} = frameSize();
+    sizeBacking(frame);
+    const {width, height, pixelRatio} = frame;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     context.clearRect(0, 0, width, height);
     try {

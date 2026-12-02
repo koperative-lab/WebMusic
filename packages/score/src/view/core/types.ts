@@ -12,9 +12,12 @@ export interface ViewLayoutOptions {
 /** Domain-level score view mode shared by code and element layers. */
 export type ScoreViewType = 'piano-roll' | 'staff' | 'waterfall';
 
+/** Physical time direction for a piano roll, or landing edge for a waterfall. */
+export type ScoreViewDirection = 'up' | 'down' | 'left' | 'right';
+
 export interface VisualizerRenderOptions {
-  /** Show supported score expression directions; default true. False removes their layout space. */
-  showAnnotations?: boolean;
+  /** Piano-roll time advances in this direction (default right); waterfall notes travel toward it (default down). */
+  direction?: ScoreViewDirection;
   /** Piano-roll pitch-lane height or staff glyph scale, in pixels; default 6. */
   noteHeight?: number;
   /** Gap subtracted from duration rectangles, in pixels; default 1. Zero joins adjacent notes. */
@@ -58,7 +61,9 @@ export interface WaterfallRenderOptions extends VisualizerRenderOptions {
   showOnlyOctavesUsed?: boolean;
 }
 
-export interface StaffRenderOptions extends VisualizerRenderOptions {
+export interface StaffRenderOptions extends Omit<VisualizerRenderOptions, 'direction'> {
+  /** Show supported score expression directions; default true. False removes their layout space. Only the staff draws annotations. */
+  showAnnotations?: boolean;
   defaultKey?: number;
   instruments?: number[];
   scrollType?: number;
@@ -68,12 +73,13 @@ export interface StaffRenderOptions extends VisualizerRenderOptions {
 
 /** Renderer options selected by a concrete view mode. */
 export interface ScoreViewOptionsByType {
+  /** Editor-bound piano rolls also read written-quarter geometry; passive renderers ignore it. */
   'piano-roll': VisualizerRenderOptions;
   staff: StaffRenderOptions;
   waterfall: WaterfallRenderOptions;
 }
 
-type AllScoreViewOptionKeys = keyof WaterfallRenderOptions | keyof StaffRenderOptions;
+type AllScoreViewOptionKeys = keyof WaterfallRenderOptions | keyof StaffRenderOptions | keyof ScoreViewOptionsByType['piano-roll'];
 
 /**
  * An atomic mode/options change. Options belonging to another mode are rejected,

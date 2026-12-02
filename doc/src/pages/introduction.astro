@@ -1,0 +1,15 @@
+---
+import {getEntry, render} from 'astro:content';
+import DocPage from '../site/DocPage.astro';
+
+// Share the maintained homepage rather than reversing its former permanent
+// redirect. Existing bookmarks must terminate in a document, not another 301.
+const home = await getEntry('docs', 'index');
+if (!home) throw new Error('The Introduction homepage is missing.');
+const {Content, headings} = await render(home);
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<DocPage title={home.data.title} description={home.data.description} headings={headings} route="/" noindex>
+  <Content />
+</DocPage>

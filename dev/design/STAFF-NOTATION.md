@@ -9,7 +9,7 @@ browser and accessibility coverage remains open; this is not full MuseScore pari
 Layer and public entry: Score View core projection and browser `/render`
 adapter, composed by `<score-view type="staff">`.
 
-Related decisions: DEC-015, DEC-024.
+Related decisions: DEC-015, DEC-024, DEC-054.
 
 Source and public types: [notation projection](../../packages/score/src/view/core/staff-notation.ts),
 [beam grouping](../../packages/score/src/view/core/staff-beaming.ts),
@@ -19,9 +19,9 @@ Source and public types: [notation projection](../../packages/score/src/view/cor
 [SVG renderer](../../packages/score/src/view/render/renderers/staff.ts),
 [renderer options](../../packages/score/src/view/core/types.ts).
 
-Owning reference page and demo: [ScoreView](../../apps/doc/webmusic/src/content/docs/score/element/view/score-view.mdx),
-[View API](../../apps/doc/webmusic/src/content/docs/score/api/view.mdx),
-[MusicXML demo](../../apps/doc/webmusic/src/components/ScoreViewDemo.astro).
+Owning reference page and demo: [ScoreView](../../doc/src/content/docs/score/element/view/score-view.mdx),
+[View API](../../doc/src/content/docs/score/api/view.mdx),
+[MusicXML demo](../../doc/src/components/ScoreViewDemo.astro).
 
 ## User task and boundary
 
@@ -29,7 +29,13 @@ A developer supplies a Score or attaches a view to a player and obtains readable
 scrolling notation: written note values, beam groups, tuplets, rests, voices,
 timed clefs, supported expressions and measure boundaries. The existing `staff` type owns this result; no
 additional Element, renderer-selection option or embedded control is needed.
-`score-sheet-view` retains its separate optional OSMD page-engraving workflow.
+`score-sheet-view` engraves the same notation as justified systems on pages (DEC-060).
+
+Opt-in staff note entry reuses this renderer under DEC-054. Its local cursor,
+voice/duration controls and document-owned semantic transactions are specified
+in [Editing contracts](EDIT-COMPONENTS.md#staff-notation-entry). Drawing support
+for an imported structure does not imply editing support for that structure.
+Passive rendering and the dated evidence below retain their original scope.
 
 The previous renderer reduced notation to pitch and quantized note lengths.
 It could not reconstruct the source's written eighth-note triplets or clefs
@@ -178,13 +184,13 @@ width when glyphs need it. It is not an exact linear pixel/time ruler.
 
 The new path is conventional scrolling notation, not MuseScore page-layout
 parity or a notation editor. Cross-staff and cross-measure beams, nested tuplet
-layout, complete grace-note engraving, lyrics, the full expression vocabulary,
-font fidelity and page/system justification remain outside the supported staff
+layout, complete grace-note engraving, lyrics, the full expression vocabulary
+and font fidelity remain outside the supported staff
 surface. The PDF comparison below distinguishes missing data from drawing
 limits; supported articulations, bar styles, positioned rests and cross-staff
 slurs use the original notation metadata. Retaining metadata does not establish that every stored
-mark is drawn. OSMD remains available for page engraving; its import and
-conversion limits remain separately documented.
+mark is drawn. Page and system layout are provided by `score-sheet-view`
+through this engraver's system mode (DEC-060).
 
 ## Upstream comparison
 
@@ -211,11 +217,18 @@ independent fixtures and tests its own implemented behavior.
 ## PDF comparison
 
 On 2026-09-11, all ten pages of the maintainer-supplied `demo.pdf` were inspected
-against the repository's [107-measure compressed MusicXML demo](../../apps/doc/webmusic/public/mxl/Arabesque%20No.1.mxl)
+against the then-bundled 107-measure Arabesque compressed MusicXML demo
 and the model/import/render paths. The PDF was exported by MuseScore Studio
 4.7.4; the XML identifies MuseScore 3.5.2 and a 2020 encoding date. Its explicit
 page breaks at measures 21, 43, 69 and 91 differ from the PDF's reflow. This
 comparison verifies which notation is present, not pixel or page-layout parity.
+
+That resource was removed on 2026-10-16 and restored by the repository owner on
+2026-11-04 under DEC-066; its redistribution rights remain unverified (DEV-05).
+The comparison below remains historical evidence. Regression coverage also uses
+the independently authored
+[notation study fixture](../../packages/score/test/notation-study-fixture.ts);
+the public demos use [Arabesque No. 1](../../doc/ASSETS.md).
 
 | Present in the PDF | Source and implementation finding | Acceptance boundary |
 |---|---|---|

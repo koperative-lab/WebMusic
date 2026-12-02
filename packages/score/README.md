@@ -2,7 +2,7 @@
 
 **Symbolic music for the web.** One package: an immutable `Score` model,
 MIDI / MusicXML / MXL / ABC import and export, two playback engines, staff /
-piano-roll / waterfall views, musical analysis, Web Components, and React
+piano-roll / waterfall views, document editing, musical analysis, Components, and React
 bindings.
 
 ```bash
@@ -14,7 +14,7 @@ npm install @webmusic/score
 > reasoning behind them.
 
 The command above is enough for the model, IO, API and Headless entries. Add
-the optional presenter peer when using Web Components:
+the optional presenter peer when using Components:
 
 ```bash
 npm install @webmusic/score @webmusic/ui
@@ -26,7 +26,7 @@ Start playback:
 import {loadScoreFromUrl} from '@webmusic/score/io';
 import {playScore} from '@webmusic/score/play/headless';
 
-const score = await loadScoreFromUrl('song.musicxml'); // MIDI/MusicXML/MXL/ABC
+const score = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl'); // MIDI/MusicXML/MXL/ABC
 const player = await playScore(score);                 // create and start playback
 // Later, when playback is no longer needed: player.dispose();
 ```
@@ -49,10 +49,10 @@ analyze the same immutable object — or ship it to a Worker.
 
 Current usage and reference pages are maintained in the documentation site:
 
-- [Getting started](https://github.com/koperative-lab/WebMusic/blob/main/apps/doc/webmusic/src/content/docs/score/index.mdx)
-- [Web Components](https://github.com/koperative-lab/WebMusic/blob/main/apps/doc/webmusic/src/content/docs/score/element/index.mdx)
-- [Headless](https://github.com/koperative-lab/WebMusic/blob/main/apps/doc/webmusic/src/content/docs/score/headless/index.mdx)
-- [API entries](https://github.com/koperative-lab/WebMusic/blob/main/apps/doc/webmusic/src/content/docs/score/api/index.mdx)
+- [Getting started](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/index.mdx)
+- [Components](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/element/index.mdx)
+- [Headless](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/headless/index.mdx)
+- [API entries](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/api/index.mdx)
 
 [Historical package notes](https://github.com/koperative-lab/WebMusic/blob/main/packages/score/docs/README.md) retain earlier technical material;
 they are not the current runnable reference. For development, start at the
@@ -63,7 +63,7 @@ Use the owning public reference and exported types to establish implemented beha
 ## Which entry do I import?
 
 Subpaths follow a two-level grammar. The **first level is a capability** —
-`io`, `view`, `play`, `analyze`, `react`; the package root is the core model.
+`io`, `edit`, `view`, `play`, `analyze`, `react`; the package root is the core model.
 The **second level is a form** of that capability: **`headless`** is stateful
 code with no UI DOM (operations still have entry-specific environment and
 resource requirements); **`element`** is Web
@@ -72,9 +72,9 @@ browser input to a player; **`auto`** registers all elements as an import
 side effect; **`global`** is the CDN IIFE bundle; and **`worker`** /
 **`worker-client`** / **`worker-protocol`** are the Worker trio — the
 self-registering Worker runtime, the main-thread client, and the pure wire
-types. Each capability's *root* (`@webmusic/score/io`, `…/view`, `…/play`,
-`…/analyze`) is its stateless API: data in, data out, no DOM, no engine
-state.
+types. Each capability's *root* is its supported code API. They provide stateless
+functions; persistent owners such as `ScoreEditor` live in `/headless`. All
+these API entries are DOM-free.
 
 | Entry | What it is |
 |---|---|
@@ -85,20 +85,20 @@ state.
 | `@webmusic/score/io/worker-client` | Main-thread parser Worker client (`createParserWorker`). |
 | `@webmusic/score/io/worker-protocol` | Pure parser wire types and constants for custom hosts. |
 | `@webmusic/score/io/worker` | Self-registering parser Worker runtime. |
-| `@webmusic/score/view` | Stateless view API: layout geometry, note sequences, types. |
-| `@webmusic/score/view/headless` | Score windows, map navigation and held-pitch state with optional borrowed playback; no DOM. |
-| `@webmusic/score/view/render` | Imperative browser visualizers (SVG / canvas / OSMD). |
-| `@webmusic/score/view/element` | `<score-view>`, `<score-pitch-view>` and `<score-sheet-view>` Web Components. |
+| `@webmusic/score/view` | Stateless view API: layout geometry, note sequences, types, plus atomic note operations, document contracts and position maps for editing. |
+| `@webmusic/score/view/headless` | Score windows, map navigation and held-pitch state with optional borrowed playback, and the persistent `ScoreEditor` (bounded history, checkpoints, draft/selection sessions); no DOM. |
+| `@webmusic/score/view/render` | Imperative browser visualizers (SVG / canvas), the piano-roll grid and engraved sheet pages. |
+| `@webmusic/score/view/element` | `<score-view>`, `<score-grid-view>`, `<score-pitch-view>` and `<score-sheet-view>` Components. |
 | `@webmusic/score/play` | Stateless playback API: SFZ data helpers, offline render types. |
 | `@webmusic/score/play/headless` | Players, synths, `Sound`, `Effect`, `Rack`, `LfoController`, offline rendering. |
 | `@webmusic/score/play/drivers` | Pointer / scroll / orientation / value transport adapters. |
-| `@webmusic/score/play/element` | All playback Web Components (`<score-player>`, …). |
+| `@webmusic/score/play/element` | All playback Components (`<score-player>`, …). |
 | `@webmusic/score/play/auto` | Import for side effect: registers every play element. |
 | `@webmusic/score/play/global` | Browser IIFE bundle (`window.WebMusicScorePlay`). |
 | `@webmusic/score/play/demos` | Demo elements and sample scores. |
 | `@webmusic/score/analyze` | Stateless analysis: key, chords, Roman numerals, motifs, voice leading. |
 | `@webmusic/score/analyze/headless` | Sessions, playback followers, live trackers, worker clients and presentation prediction; no DOM. |
-| `@webmusic/score/analyze/element` | Interactive current-chord and chord-progression analysis components. |
+| `@webmusic/score/analyze/element` | Four elementary tools: chord (score/live), interval, explicit scale and grouped rhythm. |
 | `@webmusic/score/analyze/worker-client` | Main-thread analysis Worker client (`createAnalysisWorker`). |
 | `@webmusic/score/analyze/worker-protocol` | Pure analysis wire types and constants. |
 | `@webmusic/score/analyze/worker` | Self-registering analysis Worker runtime. |
@@ -156,7 +156,10 @@ const score = builder.build();
 Share the result between a player, a renderer, and an analyzer without one
 consumer mutating another's data. `score.withMetadata(...)` returns a
 modified copy; `scoreFromJSON(score.toJSON())` round-trips it, with a schema
-marker (`v0.1`), runtime validation, and coded `ScoreJSONError` rejections.
+marker (`v0.2`), runtime validation, and coded `ScoreJSONError` rejections. The
+reader also migrates `v0.1` and unmarked legacy input. Effective note velocity
+is `velocityOverride ?? performed?.velocity ?? 80`; an override never creates
+absolute performed timing.
 
 Time, queries, events:
 
@@ -200,7 +203,7 @@ import {
   serializeMusicXML,
 } from '@webmusic/score/io';
 
-const score = await loadScoreFromUrl('song.mid');                  // infers format
+const score = await loadScoreFromUrl('/midi/Arabesque%20No.1.mid');                  // infers format
 const score2 = await loadScore(bytesOrText, {format: 'musicxml'}); // from data
 ```
 
@@ -249,6 +252,44 @@ other structured remote failures reject with `ParserWorkerRemoteError`. Wire
 types live at `@webmusic/score/io/worker-protocol`; the self-registering
 runtime at `@webmusic/score/io/worker`.
 
+## Document editing (part of `@webmusic/score/view`)
+
+`createScoreEditor(score, options?)` owns one committed immutable Score and
+document revision. It supports atomic insert/delete/move/resize/transpose/velocity/
+quantize commands, bounded undo/redo (100 transactions by default), application
+checkpoints and separate interaction drafts. It allocates no player, clock or DOM.
+
+```ts
+import {createScoreEditor} from '@webmusic/score/view/headless';
+
+const editor = createScoreEditor(score);
+const note = editor.score.notes.find((candidate) => !candidate.rest);
+if (note) {
+  const result = editor.transaction('Move note', (tx) => {
+    tx.add({type: 'move-notes', noteIds: [note.id], deltaQuarters: [1, 4]});
+  });
+  if (result.status === 'failed') console.error(result.error.code);
+}
+const editedScore = editor.score;
+// Keep editedScore for serialization or an explicitly created consumer.
+editor.dispose();
+```
+
+Effective timing edits make written time authoritative for changed notes while
+preserving their effective velocity. Unchanged notes keep their performed timing.
+Native ScorePlayer borrows the editor through `setDocumentSource(editor)`.
+`loadScoreEditor(url)` loads a file into a new editor. Assign it to
+`score-player`, `score-grid-view` and `score-view` through `.editor`; the
+application owns and disposes it. `<score-grid-view editable>` is a DAW-style
+piano-roll grid with a toolbar: select, drag, resize, draw and delete notes,
+edit velocity in a lane, snap and zoom. Its `tools` attribute chooses which of
+those features exist. `<score-view>` is read-only and draws the editor's content.
+Playback applies revisions while paused and requires
+an explicit later Play action. See the
+[View API](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/api/view.mdx)
+and [ScoreEditor](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/headless/view/score-editor.mdx)
+for complete commands, failures and ownership.
+
 ## Views (`@webmusic/score/view`)
 
 Three views — **staff**, **piano roll**, **waterfall** — at four altitudes:
@@ -272,21 +313,21 @@ const viz = renderPianoRollVisualizer(score, svg, {pixelsPerSecond: 30, noteHeig
 viz.redraw(sequence.notes[0]); // highlight one currently-sounding note
 ```
 
-For application-owned navigation, [createScoreMapView](https://github.com/koperative-lab/WebMusic/blob/main/apps/doc/webmusic/src/content/docs/score/headless/view/score-map-view.mdx)
+For application-owned navigation, [createScoreMapView](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/headless/view/score-map-view.mdx)
 borrows a playback source and delegates quarter-note seeks with explicit command
-outcomes. [createPitchView](https://github.com/koperative-lab/WebMusic/blob/main/apps/doc/webmusic/src/content/docs/score/headless/view/pitch-view.mdx)
+outcomes. [createPitchView](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/headless/view/pitch-view.mdx)
 maintains held pitches for any representation; `currentStaffMarks` and
 `currentFretMarks` from `@webmusic/score/view` provide pure readout data.
-[createAnalysisFollower](https://github.com/koperative-lab/WebMusic/blob/main/apps/doc/webmusic/src/content/docs/score/headless/analyze/analysis-follower.mdx)
+[createAnalysisFollower](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/headless/analyze/analysis-follower.mdx)
 combines that source's score, position and activity with an analysis session.
 These objects release only their own subscriptions and never own playback.
 
 `@webmusic/score/view/render` also exports `renderStaffVisualizer`,
-`renderWaterfallVisualizer`, `bindPlayerToVisualizer`, and
-`renderOSMDStaffVisualizer` (engraving through the optional
-`opensheetmusicdisplay` peer).
+`renderWaterfallVisualizer`, `bindPlayerToVisualizer`, `mountScoreGrid`
+(the editable piano-roll grid) and `mountScoreSheet` (engraved pages with
+notation editing).
 
-The Web Component entry provides three composable tags:
+The Component entry provides three composable tags:
 
 ```ts
 import {defineAllViewElements} from '@webmusic/score/view/element';
@@ -294,22 +335,25 @@ defineAllViewElements();
 ```
 
 ```html
-<score-player id="p" src="song.mid"></score-player>
-<score-view type="piano-roll" player="#p"></score-view>
-<score-pitch-view type="keyboard" player="#p" low="48" high="84"></score-pitch-view>
+<score-player id="p" src="/midi/Arabesque%20No.1.mid"></score-player>
+<score-view type="piano-roll" input="#p"></score-view>
+<score-pitch-view type="keyboard" input="#p" low="48" high="84"></score-pitch-view>
 ```
 
-- **`<score-view>`** selects `piano-roll` (default), `staff`, `waterfall`,
-  `map` or `thumbnail`. It resolves explicit `.score`, then `src`, then the
-  selected player's score. Type changes reuse that data. Map provides density
-  cells and rate-aware seeking; thumbnail is a static preview without active
-  highlighting or interaction, even when borrowing a player's loaded score.
+- **`<score-view>`** selects `piano-roll` (default), `staff` or `waterfall`.
+  It resolves explicit `.score`, then `src`, then the selected player's score.
+  Type changes reuse that data. Only `staff` draws score annotations
+  (`show-annotations`, default true). For a navigation map or a static
+  preview, compose Headless `createScoreMapView` with `@webmusic/ui/timeline`,
+  or the `/view/render` thumbnail renderer.
 - **`<score-pitch-view>`** selects `keyboard` (default), current-pitch `staff` or
   `fretboard`. It borrows held notes through `player` (or legacy `source`), owns
   no Score, and sends no note or transport commands. Type changes retain activity.
-- **`<score-sheet-view>`** engraves an explicit `.score` or `src` through the optional
-  `opensheetmusicdisplay` peer. Its optional `player` connection follows note
-  events; it does not borrow the player's score or native snapshot.
+- **`<score-sheet-view>`** engraves the score in justified systems on pages
+  (`layout="page"`) or in a continuous column (`layout="flow"`) with the
+  package's own VexFlow engraver. With a borrowed `.editor` and `editable` it
+  edits like a notation program: select, move pitches, note input mode and
+  duration changes. It follows `player` like the other View Elements.
 
 Each instance renders one surface. Configuration belongs to attributes or
 application-owned controls; documentation demos put it in external Parameters.
@@ -370,7 +414,6 @@ the beat's notes, so the same pull signal can drive lights or robotics.
 | Multiple instruments, each its own score / sound / effect | `Rack` |
 | Progress bar / scrub / rate control | `ScorePlayer` + `@webmusic/score/play/drivers` |
 | Drop a player widget on the page | `<score-player>` |
-| A project that already owns a Tone.js clock | `TonePlayer` (optional `tone` peer) |
 
 ### Sounds
 
@@ -539,7 +582,7 @@ bindValue(player, {getValue: () => sensor()}); // any number → seek/rate
 Offline rendering is code-only too: `renderScoreToBuffer` /
 `renderScoreToWav` / `bufferToWav` from `@webmusic/score/play/headless`.
 
-### Playback Web Components
+### Playback Components
 
 Registration is explicit, so the headless entries stay DOM-free:
 
@@ -550,8 +593,8 @@ defineAllElements();              // …or the whole set (what './play/auto' cal
 ```
 
 ```html
-<score-player src="song.mid"></score-player>
-<score-player src="song.musicxml" sound-font="/samples/{midi}.m4a"></score-player>
+<score-player src="/midi/Arabesque%20No.1.mid"></score-player>
+<score-player src="/mxl/Arabesque%20No.1.mxl" sound-font="/samples/{midi}.m4a"></score-player>
 <score-rack-control></score-rack-control>
 <score-note-input layout="piano" keyboard start="48" end="71"></score-note-input>
 ```
@@ -566,6 +609,20 @@ defineAllElements();              // …or the whole set (what './play/auto' cal
 
 Assign `.score`, `.sound`, `.effect`, or `.rack` as properties to override
 attribute-driven defaults.
+
+Every Element and Headless runtime is a module (DEC-068). A player's module
+exposes `note`, `audio`, `transport` and `source` ports; views, analysis and
+panels nested inside it connect by containment, and `input="#id"` names an
+explicit input from elsewhere in the page. The outermost player owns the
+Session; nested players and Racks borrow it unless `session="local"`.
+
+```html
+<score-player id="piece" src="/midi/Arabesque%20No.1.mid">
+  <score-effect type="reverb" wet="0.2"></score-effect>
+  <score-view type="piano-roll"></score-view>
+</score-player>
+<score-chord-analysis input="#piece"></score-chord-analysis>
+```
 
 The former `<simple-score-player>` compatibility tag is retired; use
 `<score-player>` for transport.
@@ -615,7 +672,7 @@ const issues = voiceLeading(score);              // large leaps, parallel fifths
 `createAnalysisSession`, `createLiveChordTracker`, `createLiveKeyTracker`.
 The pure `createScoreReport` helper returns formatted summary rows. Whole-score
 summary, distribution and rhythm reports use these code-only inputs rather than
-Element wrappers; see the [report workflow](https://github.com/koperative-lab/WebMusic/blob/main/apps/doc/webmusic/src/content/docs/score/api/analyze.mdx#reports).
+Element wrappers; see the [report workflow](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/api/analyze.mdx#reports).
 
 Heavy analysis moves off the main thread with the Worker trio:
 
@@ -636,7 +693,7 @@ and terminated on `dispose()`. Structured remote failures reject with
 live at `@webmusic/score/analyze/worker-protocol`; the runtime at
 `@webmusic/score/analyze/worker`.
 
-Analysis Web Components expose two focused inspection tools:
+Analysis Components expose four elementary inspection tools:
 
 ```ts
 import {defineAllAnalysisElements} from '@webmusic/score/analyze/element';
@@ -644,10 +701,10 @@ defineAllAnalysisElements();
 ```
 
 ```html
-<score-player id="p" src="song.mid"></score-player>
-<score-chord-analysis player="#p"></score-chord-analysis>
-<score-pitch-view type="keyboard" player="#p" low="48" high="84"></score-pitch-view>
-<score-pitch-view type="staff" player="#p"></score-pitch-view>
+<score-player id="p" src="/midi/Arabesque%20No.1.mid"></score-player>
+<score-chord-analysis input="#p"></score-chord-analysis>
+<score-pitch-view type="keyboard" input="#p" low="48" high="84"></score-pitch-view>
+<score-pitch-view type="staff" input="#p"></score-pitch-view>
 ```
 
 The analysis tool and pitch views are explicit siblings. Register the View tags
@@ -657,14 +714,16 @@ attributes, and supporting keyboards, staffs or fretboards remain reusable View
 components. They borrow the player's existing data or held-note state and own no
 playback graph.
 
-The two tags cover current-chord interpretation and passage harmony. The
-[Analyze overview](../../apps/doc/webmusic/src/content/docs/score/element/index.mdx#analyze)
+The four tags inspect chord structure (score or live mode), spelled intervals,
+notes against an explicit tonic/scale, and written placement within grouped
+meter. They do not guess a key or judge harmonic function. The
+[Analyze overview](../../doc/src/content/docs/score/element/index.mdx#analyze)
 selects and documents them. Each live demo contains its player and the current
 tag, with external Parameters.
 
 Specialist Roman/voice-leading views and retained chord updates remain
 application-owned compositions using the API and
-[Headless trackers and projections](https://github.com/koperative-lab/WebMusic/blob/main/apps/doc/webmusic/src/content/docs/score/headless/analyze/live-trackers.mdx).
+[Headless trackers and projections](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/headless/analyze/live-trackers.mdx).
 Motif search remains an API/Headless result. Choose a fixed musical surface for
 live display; disconnecting it releases its resources and leaves playback with
 its owner.
@@ -730,7 +789,7 @@ registers every playback element and exposes the `WebMusicScorePlay` global:
 ```html
 <script src="https://unpkg.com/@webmusic/score/dist/play/auto.global.js"></script>
 
-<score-player src="song.mid"></score-player>
+<score-player src="/midi/Arabesque%20No.1.mid"></score-player>
 <score-note-input layout="piano" keyboard></score-note-input>
 
 <script>
@@ -773,11 +832,10 @@ The core install stays lean; each optional peer unlocks one capability:
 
 | Peer | Version | Unlocks |
 |---|---|---|
-| `opensheetmusicdisplay` | `>=1.8.0` | OSMD staff engraving in `./view/render` (`renderOSMDStaffVisualizer`). |
 | `spessasynth_lib` | `^4.0.0` | `Sound.soundfont2()` — `.sf2` / `.sf3` SoundFont playback (see the `workletUrl` recipe above). |
-| `tone` | `>=14.0.0` | `TonePlayer` — playback on an injected `Tone.Transport`, and `Sound.from(toneInstrument)`. |
+| `tone` | `>=14.0.0` | `Sound.from(toneInstrument)` — play a Tone.js instrument as a synth. |
 | `react` | `>=18` | `@webmusic/score/react` hooks and components. |
-| `@webmusic/ui` | `^0.2.0` | `/element`, `/auto`, visible analysis elements and default Web Component presenters. |
+| `@webmusic/ui` | `^0.4.0` | `/element`, `/auto`, visible analysis elements and default Component presenters. |
 
 Everything else — parsing, the built-in oscillator / FM / wavetable / sampler
 sounds, Headless views and analysis — works without optional peers.
@@ -789,13 +847,13 @@ sounds, Headless views and analysis — works without optional peers.
 - [`@webmusic/kernel`](https://www.npmjs.com/package/@webmusic/kernel) — the
   shared primitives this package builds on (a required peer).
 - `@webmusic/ui` — domain-neutral styles and presenters used by all visible
-  Score Web Components (an optional peer for browser UI entries).
+  Score Components (an optional peer for browser UI entries).
 - `@webmusic/audio` — audio-signal capabilities in the shared five-package release.
 - `@webmusic/bridge` — score ↔ audio interop in the shared five-package release.
 
 ## License
 
-MIT
+Apache-2.0
 
 For source contributions and release verification, see the
 [contribution guide](https://github.com/koperative-lab/WebMusic/blob/main/CONTRIBUTING.md).

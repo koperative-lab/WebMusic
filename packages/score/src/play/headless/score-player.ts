@@ -5,6 +5,9 @@
 // ============================================================================
 
 import type {TransportClockReader} from '@webmusic/kernel/transport';
+import {InsertChain} from '@webmusic/kernel/effect';
+import {AudioOutputPort, type ConnectionLease} from '@webmusic/kernel/module';
+import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import {
   EventEmitter,
   expandRepeats,
@@ -13,13 +16,18 @@ import {
   type ScorePlaybackSource,
   type ScorePlaybackState,
   type TimePosition,
+  type ScoreDocumentSource,
+  type ScoreDocumentRevision,
+  type ScoreDocumentPlaybackBinding,
+  type ScoreDocumentApplicationResult,
 } from '../../core';
 // Type-only import keeps file parsers out of the engine's static dependency
 // graph; URL loading remains lazy.
 import type {ScoreFormat as ImportedScoreFormat} from '../../io/load';
-import {insertEffect, resolveEffect} from './effects';
+import {resolveEffect, type Effect} from './effects';
 import {emitPlaybackEvent, emitPlaybackOperationError} from './playback-events';
 import type {
+  ScoreSessionRequests,
   HeadlessSynth,
   PreloadableHeadlessSynth,
   ScorePlayerEvents,
@@ -28,8 +36,13 @@ import type {
 } from './audio-contracts';
 import {locateSecondsCompat, resolveAudioGraphContext} from './audio-utils';
 import {OscillatorSynth} from './oscillator-synth';
+import {scoreSchedulingCapabilities} from './internal/session-score-scheduler';
 import {ScorePlayerScheduler} from './score-player-scheduler';
 import {PlaybackPublisher} from './playback-source';
+import {LiveNotes} from './internal/live-notes';
+import type {NoteInputOccurrence} from '../core/note-input-model';
+import {ScoreTimeline} from './score-timeline';
+import {ScoreDocumentBinding, type PreparedScoreDocument} from './score-document-binding';
 
 export function createScorePlayer(score: Score, options: ScorePlayerOptions = {}): ScorePlayer {
   return new ScorePlayer(score, options);
@@ -86,9 +99,12 @@ export async function playScoreFromUrl(
  */
 export class ScorePlayer {
   private readonly emitter = new EventEmitter<ScorePlayerEvents>();
-  private readonly score: Score;
+  private score: Score;
   private readonly options: ScorePlayerOptions;
   private readonly scheduler: ScorePlayerScheduler;
+  private readonly documents: ScoreDocumentBinding;
+  private sessionRequests?: ScoreSessionRequests;
+  private sourceRevision = 1;
   private _context?: AudioContext;
   private output?: GainNode;
   private panner?: StereoPannerNode;
@@ -100,19 +116,27 @@ export class ScorePlayer {
   private synthRouteCleanup?: () => void;
   private preloadPromise?: Promise<void>;
   private effectDispose?: () => void;
+  private insertChain?: InsertChain;
+  private effectValue?: Effect;
+  private audioPort?: AudioOutputPort;
+  private outputMuted = false;
   private disposed = false;
   private graphBuildSerial = 0;
   private activeGraphBuild?: number;
   private playbackState: ScorePlaybackState = 'stopped';
   private readonly activeNotes = new Map<number, ScorePlaybackNote>();
+  private readonly liveNotes = new LiveNotes(() => this.ensureAudio());
   private readonly playbackPublisher = new PlaybackPublisher(
     () => {
       const nominalSeconds = this.scheduler.nominalSeconds;
       const rate = this.scheduler.rate;
       const duration = this.scheduler.duration;
+      const documentBinding = this.documents?.getState();
+      const bound = !!this.documents?.getSource();
       return {
-      sourceRevision: 1,
-      readiness: this.disposed ? 'disposed' : 'ready',
+      sourceRevision: this.sourceRevision,
+      readiness: this.disposed ? 'disposed' : !bound ? 'ready' : documentBinding?.status === 'ready' ? 'ready'
+        : documentBinding?.status === 'preparing' ? 'loading' : documentBinding?.status === 'error' ? 'error' : 'unavailable',
       state: this.scheduler.isPlaying ? 'playing' : this.playbackState === 'playing' ? 'paused' : this.playbackState,
       score: this.score,
       nominalSeconds,
@@ -121,11 +145,16 @@ export class ScorePlayer {
       transportDurationSeconds: duration,
       rate,
       activeNotes: Object.freeze(this.scheduler.isPlaying ? [...this.activeNotes.values()] : []),
+      documentBinding,
+      documentId: bound ? documentBinding?.applied?.documentId : undefined,
+      documentRevision: bound ? documentBinding?.applied?.documentRevision : undefined,
+      error: bound ? documentBinding?.error : undefined,
       };
     },
     (seconds) => {
       if (this.disposed) return Promise.reject(new Error('ScorePlayer has been disposed.'));
       if (!Number.isFinite(seconds)) return Promise.reject(new RangeError('Seek position must be finite.'));
+      this.recordSeekIntent(seconds);
       const result = this.scheduler.seekNominal(seconds, undefined, true);
       void result.then(() => this.playbackPublisher.notify(), () => this.playbackPublisher.notify());
       return result;
@@ -139,7 +168,8 @@ export class ScorePlayer {
 
   constructor(score: Score, options: ScorePlayerOptions = {}) {
     this.score = options.expandRepeats ? expandRepeats(score) : score;
-    this.options = options;
+    this.options = {...options};
+    this.effectValue = resolveEffect(options.effect, options.reverb);
     this.scheduler = new ScorePlayerScheduler(
       this.score,
       {
@@ -151,6 +181,8 @@ export class ScorePlayer {
         getContext: () => this._context,
         getSynth: () => this.synth,
         onCursor: ({nominalSeconds, seconds: transportSeconds, duration: transportDurationSeconds, progress}) => {
+          if (this.scheduler.isPlaying) this.playbackState = 'playing';
+          else if (this.playbackState === 'playing') this.playbackState = 'paused';
           const revision = this.scheduler.revision;
           this.playbackPublisher.notify();
           if (revision !== this.scheduler.revision) return;
@@ -197,12 +229,154 @@ export class ScorePlayer {
         createTickSource: options.createTickSource,
       },
     );
+    this.documents = new ScoreDocumentBinding({
+      expanded: options.expandRepeats === true,
+      pause: () => {
+        // A Session owns the transport of a player that follows it (DEC-086): the
+        // player asks its member to pause the Session and writes no transport itself.
+        if (this.scheduler.followsSession) {
+          this.activeNotes.clear();
+          try { this.sessionRequests?.pause(); } catch (error) { this.reportOperationError('session pause request', error); }
+          return;
+        }
+        // A stopped or ended transport keeps that state: only a playing one pauses.
+        if (this.scheduler.isPlaying || this.playbackState === 'playing' || this.playbackState === 'starting') this.playbackState = 'paused';
+        this.scheduler.pause();
+        this.activeNotes.clear();
+      },
+      prepare: (content) => this.prepareDocument(content),
+      transport: () => ({score: this.score, nominalSeconds: this.scheduler.nominalSeconds, loop: this.scheduler.nominalLoop}),
+      adopt: (candidate, position, loop) => {
+        const followed = this.scheduler.followsSession;
+        this.scheduler.adoptTimeline(candidate.score, candidate.timeline, position, loop);
+        this.score = candidate.score;
+        this.preloadPromise = candidate.preload;
+        this.sourceRevision++;
+        this.activeNotes.clear();
+        // The Session reads this member's new length and end.
+        if (followed) { try { this.sessionRequests?.refresh(); } catch (error) { this.reportOperationError('session refresh request', error); } }
+      },
+      notify: () => this.playbackPublisher.notify(),
+      publishPosition: () => this.scheduler.publishCursor(),
+      onDetach: () => { this.sourceRevision++; },
+      report: (error) => this.reportOperationError('document subscription cleanup', error),
+    });
     if (options.tempo) this.scheduler.setTempo(options.tempo);
+  }
+
+  /**
+   * Real Session timing of the current synth (or the default oscillator):
+   * `shared-anchor` when it schedules and cancels attacks on the audio clock,
+   * otherwise `callback`.
+   */
+  get sessionTiming(): 'shared-anchor' | 'callback' {
+    const synth = this.synth ?? this.options.synth;
+    if (!synth) return 'shared-anchor';
+    return scoreSchedulingCapabilities(synth).attacks === 'audio-clock' ? 'shared-anchor' : 'callback';
+  }
+
+  /** Borrow one read-only Session anchor. Preload before attaching; release detaches only this player. */
+  attachScheduling(binding: SessionSchedulingBinding): ConnectionLease {
+    if (this.disposed) throw new Error('ScorePlayer has been disposed.');
+    const lease = this.scheduler.attachScheduling(binding);
+    if (!this.scheduler.isPlaying && this.playbackState !== 'ended') this.playbackState = 'paused';
+    this.playbackPublisher.notify();
+    return lease;
+  }
+
+  get followsSession(): boolean { return this.scheduler.followsSession; }
+
+  /** Honest native/callback precision; public note events remain callback observations. */
+  get schedulingCapabilities() { return this.scheduler.schedulingCapabilities; }
+
+  /** Borrow a document; revisions apply while paused, without replacing this player or clock. */
+  setDocumentSource(source: ScoreDocumentSource | undefined): void { this.documents.setSource(source); }
+  /**
+   * What this player may ask of the Session it follows (DEC-086); its Session
+   * member supplies it and takes it back. Without it a followed player applies
+   * a document revision without pausing the Session.
+   */
+  setSessionRequests(requests: ScoreSessionRequests | undefined): void { this.sessionRequests = requests; }
+  get documentSource(): ScoreDocumentSource | undefined { return this.documents.getSource(); }
+  get documentBinding(): ScoreDocumentPlaybackBinding { return this.documents.getState(); }
+  waitForDocumentRevision(target: ScoreDocumentRevision): Promise<ScoreDocumentApplicationResult> { return this.documents.wait(target); }
+  retryDocumentApplication(): Promise<ScoreDocumentApplicationResult> { return this.documents.retry(); }
+
+  private prepareDocument(content: Score): PreparedScoreDocument | Promise<PreparedScoreDocument> {
+    const score = this.options.expandRepeats ? expandRepeats(content) : content;
+    const timeline = new ScoreTimeline(score);
+    const notes = timeline.preloadNotes;
+    // Editing never constructs a graph or resumes a context. Only an already
+    // initialized synth participates in automatic preparation. Existing preload
+    // APIs cannot cancel work; the binding generation discards stale results.
+    const synth = this.synth as PreloadableHeadlessSynth | undefined;
+    const preload = synth?.preload;
+    if (!preload) return {score, timeline};
+    const pending = Promise.resolve(preload.call(synth, notes)).then(() => undefined);
+    return pending.then(() => ({score, timeline, preload: pending}));
   }
 
   /** Lazily created Web Audio context. */
   get context(): AudioContext {
     return this.ensureAudio().context;
+  }
+
+  /** Observe the prepared environment without allocating or resuming audio. */
+  get preparedContext(): AudioContext | undefined {
+    return this._context;
+  }
+
+  /** Actual backend parameters; absent when the synth has no such capability. */
+  get params() { return this.synth?.params ?? this.options.synth?.params; }
+
+  /** Start one held live occurrence without moving or starting the score transport. */
+  noteOnOccurrence(note: NoteInputOccurrence): void { this.liveNotes.noteOn(note); }
+
+  /** Release only this live occurrence; another input's same-pitch note is independent. */
+  noteOffOccurrence(id: string): void { this.liveNotes.noteOff(id); }
+
+  /** Live local inserts, available after explicit preparation or playback. */
+  get inserts(): InsertChain | undefined {
+    return this.insertChain;
+  }
+
+  /** Stable controlled output; observation never prepares the audio graph. */
+  get audioOutput(): AudioOutputPort | undefined {
+    return this.audioPort;
+  }
+
+  /** Inject a borrowed environment before preparation, without creating audio. */
+  configureAudio(context: AudioContext, destination?: AudioNode): void {
+    if (this.disposed) throw new Error('ScorePlayer has been disposed.');
+    if (this.activeGraphBuild !== undefined) throw new Error('Audio configuration cannot change during graph construction.');
+    if (destination && destination.context !== context) throw new Error('Destination must use the same AudioContext.');
+    if (this._context && this._context !== context) throw new Error('A prepared player cannot migrate between AudioContexts.');
+    if (this.options.audioContext && this.options.audioContext !== context) throw new Error('The player already declares another AudioContext.');
+    this.options.audioContext = context;
+    if (destination) this.setDestination(destination);
+  }
+
+  /** Switch one default output path; null leaves the prepared player unrouted. */
+  setDestination(destination: AudioNode | null): void {
+    if (this.disposed) throw new Error('ScorePlayer has been disposed.');
+    if (this.activeGraphBuild !== undefined) throw new Error('Routing cannot change during graph construction.');
+    if (this._context && destination && destination.context !== this._context) throw new Error('Destination must use the same AudioContext.');
+    if (this.audioPort) this.audioPort.setDefault(destination ?? undefined);
+    this.outputMuted = destination === null;
+    this.options.destination = destination ?? undefined;
+  }
+
+  get effect(): Effect | undefined {
+    return this.effectValue;
+  }
+
+  /** Replace only the post-pan compatibility slot; retain playback and ports. */
+  setEffect(effect: Effect | undefined): void {
+    if (this.disposed) throw new Error('ScorePlayer has been disposed.');
+    if (this.activeGraphBuild !== undefined) throw new Error('Effects cannot change during audio graph construction.');
+    if (effect === this.effectValue) return;
+    this.insertChain?.setCompatibility(effect);
+    this.effectValue = effect;
   }
 
   /** Master output volume (linear 0..1+). Applies live. */
@@ -219,6 +393,9 @@ export class ScorePlayer {
 
   /** Warm both the immutable scheduling snapshot and any synth samples. */
   async preload(): Promise<void> {
+    // A document revision being applied is waited for, not refused: preparing ahead has no gesture to lose.
+    // Without one, preparation starts in this turn, as it did.
+    if (this.documents.applying) await this.documents.settled();
     const preparation = this.prepareForPlayback();
     if (preparation) await preparation;
   }
@@ -230,6 +407,7 @@ export class ScorePlayer {
    * backends while still awaiting sampled/worklet-backed instruments.
    */
   private prepareForPlayback(): void | Promise<void> {
+    this.documents.assertPlayable();
     const notes = this.scheduler.prepare();
     const {synth} = this.ensureAudio();
     const preload = (synth as PreloadableHeadlessSynth).preload;
@@ -256,7 +434,18 @@ export class ScorePlayer {
    * `when` that has already passed starts immediately without skipping
    * material; omitting it preserves the classic immediate start.
    */
+  /** Throw the document's not-ready or conflict error when its current revision cannot play. */
+  assertDocumentPlayable(): void { this.documents.assertPlayable(); }
+
+  /**
+   * Resolves when no document revision is being applied, at once without
+   * one. It never rejects: read `documentBinding` or call
+   * `assertDocumentPlayable()` for the outcome.
+   */
+  documentSettled(): Promise<void> { return this.documents.settled(); }
+
   play(when?: number): Promise<void> {
+    try { this.documents.assertPlayable(); } catch (error) { return Promise.reject(error); }
     if (!this.scheduler.isPlaying) this.playbackState = 'starting';
     const result = this.scheduler.play(when);
     this.playbackPublisher.notify();
@@ -277,9 +466,104 @@ export class ScorePlayer {
   }
 
   stop(): void {
+    this.documents.recordPositionIntent(0);
     this.playbackState = 'stopped';
     this.scheduler.stop();
     this.playbackPublisher.notify();
+  }
+
+  private replacementSerial = 0;
+
+  /**
+   * Quiesce before adopting a new score. A Session-followed engine never takes
+   * a direct transport command: its Session (stopped by the module first) has
+   * already paused the scheduler, so only this player's own state resets.
+   */
+  private stopForReplacement(): void {
+    if (!this.scheduler.followsSession) {
+      this.stop();
+      return;
+    }
+    if (this.scheduler.isPlaying) throw new Error('Stop the Session before replacing the score of a Session-followed ScorePlayer.');
+    this.documents.recordPositionIntent(0);
+    this.playbackState = 'stopped';
+    this.playbackPublisher.notify();
+  }
+
+  /**
+   * Play another score in place (DEC-068): the engine keeps its AudioContext,
+   * synth, output, inserts and any Session scheduling attachment. Playback
+   * stops and the new timeline starts at its origin; a synth that preloads
+   * prepares the new notes first. A later replacement or disposal supersedes
+   * this one, which then resolves without effect.
+   */
+  async replaceScore(score: Score): Promise<void> {
+    if (this.disposed) throw new Error('ScorePlayer has been disposed.');
+    if (this.documents.getSource()) throw new Error('A bound document owns this player\u2019s score; detach it before replacing the score.');
+    const serial = ++this.replacementSerial;
+    this.stopForReplacement();
+    const candidate = await this.prepareDocument(score);
+    if (this.disposed || serial !== this.replacementSerial) return;
+    // A play request during preparation is stopped: adoption needs a paused timeline.
+    if (this.scheduler.isPlaying || this.playbackState !== 'stopped') this.stopForReplacement();
+    this.scheduler.adoptTimeline(candidate.score, candidate.timeline, 0);
+    this.score = candidate.score;
+    this.preloadPromise = candidate.preload;
+    this.sourceRevision++;
+    this.activeNotes.clear();
+    this.playbackPublisher.notify();
+    this.scheduler.publishCursor();
+  }
+
+  /**
+   * Replace the instrument in place, keeping the context, output, inserts and
+   * transport; the next scheduled attack plays on the new synth. Returns false
+   * (changing nothing) when the new synth would change this player's Session
+   * timing class, so the caller must rebuild the engine instead. A synth this
+   * player owned is released; a borrowed one is only disconnected. A supplied
+   * synth is borrowed unless `ownership` transfers it; `undefined` restores
+   * the owned default oscillator.
+   */
+  replaceSynth(synth: HeadlessSynth | undefined, ownership: SynthOwnership = 'borrowed'): boolean {
+    if (this.disposed) throw new Error('ScorePlayer has been disposed.');
+    if (this.activeGraphBuild !== undefined) throw new Error('The synth cannot change during graph construction.');
+    const current = this.synth ?? this.options.synth;
+    const attacks = (value: HeadlessSynth | undefined) => value ? scoreSchedulingCapabilities(value).attacks : 'audio-clock';
+    if (synth === this.options.synth && (synth !== undefined || this.synthOwnership === 'owned')) return true;
+    const output = this.output;
+    const context = this._context;
+    if (!output || !context || !this.synth) {
+      if (attacks(synth) !== attacks(current)) return false;
+      this.options.synth = synth;
+      this.options.synthOwnership = synth ? ownership : undefined;
+      this.preloadPromise = undefined;
+      return true;
+    }
+    const previous = this.synth;
+    const previousCleanup = this.synthRouteCleanup;
+    const previousOwnership = this.synthOwnership;
+    // A Sound reports its backend's capabilities only once connected, so the
+    // mounted engine compares the connected candidate, not its bare promise.
+    const next = synth ?? new OscillatorSynth(context);
+    const route = next.connect?.(output);
+    if (attacks(next) !== attacks(previous)) {
+      if (typeof route === 'function') this.tryCleanup('synth route cleanup', route);
+      else if (!synth && next.dispose) this.tryCleanup('synth.dispose', () => next.dispose!());
+      else if (next.disconnect) this.tryCleanup('synth.disconnect', () => next.disconnect!());
+      return false;
+    }
+    this.options.synth = synth;
+    this.options.synthOwnership = synth ? ownership : undefined;
+    this.preloadPromise = undefined;
+    this.synth = next;
+    this.synthRouteCleanup = typeof route === 'function' ? route : undefined;
+    this.synthOwnership = synth ? ownership : 'owned';
+    if (previousOwnership === 'owned') {
+      if (previous.dispose) this.tryCleanup('synth.dispose', () => previous.dispose!());
+      else if (previous.disconnect) this.tryCleanup('synth.disconnect', () => previous.disconnect!());
+    } else if (previousCleanup) this.tryCleanup('synth route cleanup', previousCleanup);
+    this.playbackPublisher.notify();
+    return true;
   }
 
   /**
@@ -290,13 +574,16 @@ export class ScorePlayer {
    * start. Ignored while paused; an expired `when` resumes immediately.
    */
   seek(seconds: number, when?: number): Promise<void> {
+    if (!Number.isFinite(seconds)) return Promise.reject(new RangeError('Seek position must be finite.'));
+    this.recordSeekIntent(seconds * this.scheduler.rate);
     const result = this.scheduler.seek(seconds, when);
     void result.then(() => this.playbackPublisher.notify(), () => this.playbackPublisher.notify());
     return result;
   }
 
   seekFraction(fraction: number, when?: number): Promise<void> {
-    return this.scheduler.seekFraction(fraction, when);
+    if (!Number.isFinite(fraction)) return Promise.reject(new RangeError('Seek fraction must be finite.'));
+    return this.seek(Math.max(0, Math.min(1, fraction)) * this.scheduler.duration, when);
   }
 
   /**
@@ -304,13 +591,22 @@ export class ScorePlayer {
    * the promise settles under the same contract as {@link seek}.
    */
   seekNominal(nominalSeconds: number, when?: number): Promise<void> {
+    if (!Number.isFinite(nominalSeconds)) return Promise.reject(new RangeError('Seek position must be finite.'));
+    this.recordSeekIntent(nominalSeconds);
     const result = this.scheduler.seekNominal(nominalSeconds, when);
     void result.then(() => this.playbackPublisher.notify(), () => this.playbackPublisher.notify());
     return result;
   }
 
   scrub(deltaSeconds: number): Promise<void> {
-    return this.scheduler.scrub(deltaSeconds);
+    return this.seek(this.scheduler.seconds + deltaSeconds);
+  }
+
+  private recordSeekIntent(seconds: number): void {
+    let nominal = Math.max(0, Math.min(this.scheduler.duration * this.scheduler.rate, seconds));
+    const loop = this.scheduler.nominalLoop;
+    if (loop) nominal = nominal < loop[0] ? loop[0] : loop[0] + ((nominal - loop[0]) % (loop[1] - loop[0]));
+    this.documents.recordPositionIntent(nominal);
   }
 
   setTempo(bpm: number): void {
@@ -394,7 +690,10 @@ export class ScorePlayer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.replacementSerial++;
+    this.documents.dispose();
     this.playbackState = 'stopped';
+    this.tryCleanup('live note input', () => this.liveNotes.dispose());
     this.scheduler.dispose();
     this.activeNotes.clear();
     this.playbackPublisher.notify();
@@ -410,6 +709,8 @@ export class ScorePlayer {
     // a voice into this player afterward.
     this.synthRouteCleanup = undefined;
     this.effectDispose = undefined;
+    this.insertChain = undefined;
+    this.audioPort = undefined;
     this.ownsContext = false;
     this._context = undefined;
     this.output = undefined;
@@ -470,6 +771,8 @@ export class ScorePlayer {
     let synth: HeadlessSynth | undefined;
     let synthRouteCleanup: (() => void) | undefined;
     let effectDispose: (() => void) | undefined;
+    let inserts: InsertChain | undefined;
+    let port: AudioOutputPort | undefined;
     try {
       const resolved = resolveAudioGraphContext(
         this.options.audioContext,
@@ -487,8 +790,21 @@ export class ScorePlayer {
       panner.pan.value = this.panValue;
       output.connect(panner);
       this.assertGraphBuildCurrent(build);
-      const effect = resolveEffect(this.options.effect, this.options.reverb);
-      effectDispose = insertEffect(context, panner, destination, effect).dispose;
+      inserts = new InsertChain(context, {
+        onCleanupError: (error) => this.reportOperationError('effect cleanup', error),
+      });
+      inserts.setCompatibility(this.effectValue);
+      const preparedInserts = inserts;
+      const preparedPanner = panner;
+      effectDispose = () => {
+        let failure: unknown;
+        try { preparedPanner.disconnect(preparedInserts.input); } catch (error) { failure = error; }
+        try { port?.dispose(); } catch (error) { failure ??= error; }
+        try { preparedInserts.dispose(); } catch (error) { failure ??= error; }
+        if (failure !== undefined) throw failure;
+      };
+      panner.connect(inserts.input);
+      port = new AudioOutputPort(inserts.output, {defaultDestination: this.outputMuted ? undefined : destination});
       this.assertGraphBuildCurrent(build);
       synth = suppliedSynth ?? new OscillatorSynth(context);
       const route = synth.connect?.(output);
@@ -504,6 +820,8 @@ export class ScorePlayer {
       this.synthOwnership = synthOwnership;
       this.synthRouteCleanup = synthRouteCleanup;
       this.effectDispose = effectDispose;
+      this.insertChain = inserts;
+      this.audioPort = port;
       this._context = context;
       this.output = output;
       this.panner = panner;
@@ -522,6 +840,7 @@ export class ScorePlayer {
         }
       }
       if (effectDispose) this.tryCleanup('failed effect.dispose', effectDispose);
+      else if (inserts) this.tryCleanup('failed inserts.dispose', () => inserts!.dispose());
       if (panner) this.tryCleanup('failed panner.disconnect', () => panner!.disconnect());
       if (output) this.tryCleanup('failed output.disconnect', () => output!.disconnect());
       if (ownsContext && context) this.closeContext(context, 'failed context.close');

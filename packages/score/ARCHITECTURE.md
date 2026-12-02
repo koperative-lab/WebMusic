@@ -4,18 +4,19 @@ This document defines Score's internal responsibilities, time axes, ownership an
 extension boundaries. The [README](README.md) is the package usage guide.
 The [contribution guide](../../CONTRIBUTING.md) owns setup and validation;
 [platform contracts](../../platform/README.md) and the [UI Kit](../ui/README.md)
-own their respective shared boundaries. The [public component reference](../../apps/doc/webmusic/src/content/docs/score/element/index.mdx)
+own their respective shared boundaries. The [public component reference](../../doc/src/content/docs/score/element/index.mdx)
 links to each Element's behavior and composition contract.
 
 ---
 
 ## 1. The shape in one paragraph
 
-Score is one npm package containing five **capabilities** — `io`, `view`,
+Score is one npm package containing six **capabilities** — `io`, `edit`, `view`,
 `play`, `analyze`, `react` — over one shared **`core`** model. Each
-capability has a source boundary and public subpaths. The concrete `play`, `view`
-and `analyze` capabilities have the four-layer stack (`@webmusic/score/play`,
-`/play/headless`, `/play/element`, …); `io` and `react` do not duplicate that stack.
+capability has a source boundary and public subpaths. The concrete `edit`,
+`play`, `view` and `analyze` capabilities have the four-layer stack
+(`@webmusic/score/play`, `/play/headless`, `/play/element`, …).
+`io` and `react` do not duplicate that stack.
 Nothing in the package depends on `@webmusic/audio`. Its workspace edges are the
 required `@webmusic/kernel` peer and the optional `@webmusic/ui` peer, reachable
 only from reviewed visual opt-in entries. Third-party dependencies remain listed
@@ -44,6 +45,21 @@ in the package manifest.
 That is the single most load-bearing constraint in the package, and §4
 explains what it buys.
 
+Document editing is part of View (DEC-055). `ScoreEditor` in `view/headless`
+is the single document commit owner. Shared read/command ports and position maps
+live in `core/editing.ts`; Play binds through those ports without importing View.
+`loadScoreEditor` loads a file into a new editor that the application owns and
+lends to Elements through `.editor` (DEC-057). Kernel's generic
+`observeElementSource` adapts that explicit object in the browser layer. The
+existing React adapters do not yet wrap editing.
+
+Staff input uses a separate View Headless controller over the same Core editor
+port. Its renderer adapts the existing scrolling staff geometry and owns local
+focus. The `enter-notation` command belongs to the editor's operations and completes a chosen
+voice/staff measure with real rests; it does not depend on renderer projections.
+Staff and piano roll share content/history while keeping cursor and input
+settings local. DEC-054 and the editing design own the supported notation subset.
+
 ---
 
 ## 2. `core` — the immutable model
@@ -56,6 +72,7 @@ Everything else is a function of `core`. It holds no I/O, no audio, no DOM.
 | `Pitch`, `Duration` | `core/primitives/` | Value objects, so equality and transposition are total and testable. |
 | `Score`, `Part`, `Measure`, `Note` | `core/model/` | Immutable, id-addressed. A `Score` is a value you can hold, share between a player and three views, and hash. |
 | `ScoreBuilder`, `ScoreEditSession` | `core/model/` | Supported construction/editing helpers producing a new immutable value; the public `Score` constructor also accepts model data. |
+| Document ports and position maps | `core/editing.ts` | Read-only snapshots, revision guards, semantic operation envelopes and composable rational-position maps, without a concrete editor dependency. |
 | `TimeMap` | `core/time/TimeMap.ts` | The one authority on musical time ⇄ seconds. Tempo and meter entries in quarters; conversions precompute float projections so every lookup is a binary search, not a scan. |
 
 **Immutability is the reason the rest of the design works.** Because a
@@ -76,7 +93,7 @@ in, or it will contradict the map's own beat spacing.
 
 ## 3. The four-layer contract inside each capability
 
-Every concrete capability (`play`, `view`, `analyze`) has the same four
+Every concrete capability (`edit`, `play`, `view`, `analyze`) has the same four
 source directories. Arrows below mean "imports", from higher to lower layers:
 
 ```
@@ -89,10 +106,14 @@ element → api → headless → core
 | `core/` | Stateless algorithms, contracts, data transforms owned by that capability. | **Nothing.** Deliberately internal — implementation helpers must not become permanent semver surface. |
 | `headless/` | Code-only domain components: engines, sessions, controllers, state machines. They **never** create, accept or manipulate DOM/canvas/SVG, and carry no visual styles. | `/…/headless` |
 | `api/` | The supported code-facing facade — functions, option bags, result types selected from `core` and, where useful, `headless`. | **The capability root.** `/play` *is* the API; there is no `/play/api` subpath. |
-| `element/` | Styled Web Components compose Headless with a UI presenter; reviewed declaration/behavior elements may render nothing. | `/…/element` (import-only, registers nothing) |
+| `element/` | Styled Components compose Headless with a UI presenter; reviewed declaration/behavior elements may render nothing. | `/…/element` (import-only, registers nothing) |
 
-Consumers can use Web Components, Headless, or API + UI. These reuse the same
+Consumers can use Components, Headless, or API + UI. These reuse the same
 domain resources; the four source directories are not four required usage stages.
+Editing adds no entries: operations and contracts ship from `/view`, the
+editor and `loadScoreEditor` from `/view/headless`. Note editing is the
+`mountScoreGrid` browser renderer behind `<score-grid-view>`; `<score-view>`
+and `<score-grid-view>` share one data, player and editor binding base.
 Prefer existing controllers and presenters before adding another engine or
 per-variant tag. Three consequences matter for implementation:
 
@@ -127,8 +148,9 @@ domain logic nor a component:
 core → io → { view, play, analyze } → react
 ```
 
-`react` may use everything. `view`, `play` and `analyze` may use `core` and
-`io`, and **may not use each other**.
+`react` composes the existing I/O, Play, View and Analyze surfaces. `edit`,
+`view`, `play` and `analyze` may use `core` and `io`, and **may not import one
+another**. The persistent editor stays independent from rendering and playback.
 
 The obvious question is: how does a view follow playback, then? Through a
 **DOM CustomEvent seam**, not an import. `<score-view>` listens for
@@ -158,7 +180,6 @@ musical positions and the player's reported seconds have different meanings.
 | Engine | Clock | Role |
 |---|---|---|
 | `ScorePlayer` (`play/headless/score-player.ts`) | Owns a kernel `TransportClock` over `AudioContext.currentTime`, exposed read-only as `TransportClockReader` | The primary engine |
-| `TonePlayer` (`play/headless/tone-player.ts`) | No Kernel clock reader — runs on the injected Tone transport | The documented **clockless fallback** for callers already living in Tone.js |
 
 `ScorePlayer` deliberately splits into three files, and the split is the
 design:
@@ -211,7 +232,7 @@ after the cursor emit, after each note commit and before arming the
 boundary timer, and a commit that lands on a frozen clock retires its record
 instead of throwing out of the tick callback.
 
-### 5.4 One session authority; separate clocks today
+### 5.4 One Session authority and borrowed scheduling anchors
 
 Score's scheduler clock is on the **nominal score-seconds** axis. `TimeMap` maps
 rational quarter positions to nominal seconds; playback rate maps those onto
@@ -222,17 +243,19 @@ alignment when the rate changes.
 
 The accepted architecture gives each music session one authority for transport
 commands and position. Multiple sessions may remain independent, including when
-they borrow one AudioContext. Current Bridge groups select a master reader and
-coordinate followers, but Score's scheduler and Audio's buffer engine still create
-private TransportClock instances. Clockless masters can use a mirror adapter.
-This is shared clock math and coordinated session authority, not completed
-same-instance injection.
+they borrow one AudioContext. Legacy Bridge groups select a master reader and
+coordinate followers. Standalone engines retain private clocks; modular native
+participants instead borrow a mapped `SessionSchedulingBinding` after preparation.
+It supplies authority identity, invalidation epoch, coherent anchors and future
+loop segments, without giving a participant the writable Session clock.
 
 [platform/shared-clock-injection.md](../../platform/shared-clock-injection.md)
-defines the missing writer/invalidation/rescheduling protocol. Injecting one object
-without retracting notes already scheduled against the old anchor would be unsafe.
-Group loops currently detect boundaries on ticks; they do not promise sample-accurate
-wrap. The source contracts and tests establish the implemented boundary.
+defines the implemented writer/invalidation/rescheduling protocol and its limits.
+Score retracts obsolete occurrences before consuming replacement anchors. Native
+lookahead schedules across loop segments; callback backends retain their timing
+capabilities, and long scheduling stalls can underrun. Legacy group loops still
+detect boundaries on ticks. Device latency and effect tails remain explicit
+backend concerns rather than consequences of a shared clock read.
 
 ### 5.5 Sound backends
 
@@ -321,9 +344,9 @@ importing the module on the main thread or during SSR is harmless.
 The target pattern, and what "no Element Adapter layer" means:
 
 ```
-domain Headless object  +  @webmusic/ui presenter
+domain Headless instance  +  @webmusic/ui presenter
               composed by the concrete Element class
-                    = the Web Component
+                    = the Component
 ```
 
 The Element class is the browser composition root: it translates attributes,
@@ -340,7 +363,7 @@ supports a native Score, a borrowed Rack or a borrowed Headless
 `PlayerController`; built-in facades share seek/readback without adding a clock.
 Borrowed controllers retain their rate and are not disposed on unmount.
 Input layout and Synth sections configure a role without multiplying tags.
-The [Play element reference](../../apps/doc/webmusic/src/content/docs/score/element/index.mdx#play)
+The [Play element reference](../../doc/src/content/docs/score/element/index.mdx#play)
 and composition policy define the supported roles.
 
 `WebMusicElement` provides a generation-guarded connected lifetime: a fresh
@@ -390,8 +413,7 @@ Current kernel surface Score consumes: `/element`, `/worker`, `/tick`,
 ## 10. Dependency discipline
 
 **Optional peers cost nothing until you opt in.** `tone`,
-`opensheetmusicdisplay`, `spessasynth_lib`, `react` and `@webmusic/ui` are
-all optional peers, and the gate's rule is that **no build entry may
+`spessasynth_lib`, `react` and `@webmusic/ui` are all optional peers, and the gate's rule is that **no build entry may
 *statically* reach one** except the entries explicitly allowlisted in
 `staticOptionalPeerEntries`. Three different mechanisms satisfy that, each
 picked for its dependency:
@@ -399,9 +421,8 @@ picked for its dependency:
 | Peer | Mechanism |
 |---|---|
 | `@webmusic/ui`, `react` | Statically imported, but only from the enumerated opt-in entries (`*/element/index.ts`, `play/element/auto.ts`, `play/demos/index.ts`, `react/index.tsx`). Importing `/headless` never reaches them. |
-| `opensheetmusicdisplay` | A literal, lazy `await import('opensheetmusicdisplay')` lets browser bundlers emit a dependency chunk. Loading occurs only when engraving is requested; callers may inject a constructor or instance. |
 | `spessasynth_lib` | A literal dynamic import loads the optional 4.x peer only when a SoundFont route connects. Consumer bundlers can resolve it into a lazy module; applications separately supply the AudioWorklet URL or registration callback. |
-| `tone` | Not imported at all. `TonePlayer` takes the Tone namespace as a constructor option — the caller who already has Tone hands it over. Injection, not loading. |
+| `tone` | Not imported at all. `Sound.from()` takes the Tone instrument — the caller who already has Tone hands it over. Injection, not loading. |
 
 The model, I/O and Headless paths do not require opt-in visual, React or external
 synth peers merely to import them. Actual bundle contents still depend on chosen
@@ -453,6 +474,23 @@ precision, conversion fidelity or cleanup correctness.
 
 ## 12. Implementation boundaries
 
+Score editing supplies atomic semantic note commands, document identity/revision,
+bounded local history, saved-content identity, same-owner in-memory checkpoints,
+and separate draft/selection sessions. It creates no loader, player or clock.
+The pure operation pipeline lives in `view/core/edit-operations.ts` and
+`edit-notation.ts`, the owner in `view/headless/score-editor.ts`, and selected
+exports in `view/api`. Timing edits remove performed timing only
+for changed notes and preserve effective velocity through `velocityOverride`;
+Score JSON v0.2 carries the field while reading v0.1 and legacy input.
+
+Native playback applies document revisions through Core ports while retaining
+its scheduler and clock. The application owns the editor; existing
+View adds written-quarter piano-roll gestures and exact-value alternatives.
+These implement P2 in the [current editing roadmap](../../dev/design/EDIT-COMPONENTS.md#implementation-and-reference-delivery).
+The [View API](../../doc/src/content/docs/score/api/view.mdx) owns
+the implemented public contract; [STATUS](../../dev/STATUS.md), EDIT-01, owns
+current verification.
+
 The current contract includes the shared nonvisual playback-source seam (with
 legacy event adapters), the injected Tone
 transport alternative, technical `/render` and `/drivers` entries, and explicit
@@ -460,7 +498,7 @@ transport alternative, technical `/render` and `/drivers` entries, and explicit
 by claims of universal bundle size.
 
 Same-instance session-clock injection and cross-boundary loop scheduling require
-the protocol described above. The [public component reference](../../apps/doc/webmusic/src/content/docs/score/element/index.mdx)
+the protocol described above. The [public component reference](../../doc/src/content/docs/score/element/index.mdx)
 and package export map identify delivered surfaces. Keep architectural rationale
 with the owning contract and describe unverified behavior in change reviews.
 
@@ -476,7 +514,7 @@ with the owning contract and describe unverified behavior in change reviews.
 | what a note sounds like | `play/headless/audio-contracts.ts`, `play/headless/sounds/`, `play/headless/synth.ts` |
 | what is drawn | `view/core/windowing.ts`, `view/render/renderers/` |
 | what is analysed | `analyze/core/`, `analyze/headless/session.ts` |
-| a Web Component's behaviour | `<capability>/element/`, plus the `@webmusic/ui` presenter it composes |
+| a Component's behaviour | `<capability>/element/`, plus the `@webmusic/ui` presenter it composes |
 | an architectural rule | the policy sources listed in §11 and the platform ledger |
 
 ### Shared playback-source contract
@@ -489,6 +527,6 @@ Element helper; it does not move musical models into Kernel.
 
 Native observations use nominal position independent of playback rate, resolved
 Score identity, source revisions and sounding occurrence IDs. Optional nominal
-seek commands report failure. The owning [public model reference](../../apps/doc/webmusic/src/content/docs/score/api/index.mdx)
-and [Headless reference](../../apps/doc/webmusic/src/content/docs/score/headless/index.mdx)
+seek commands report failure. The owning [public model reference](../../doc/src/content/docs/score/api/index.mdx)
+and [Headless reference](../../doc/src/content/docs/score/headless/index.mdx)
 define members and composition.

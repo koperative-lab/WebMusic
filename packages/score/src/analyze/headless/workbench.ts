@@ -3,7 +3,7 @@
 // can draw, without ever touching a surface.
 //
 // This module is the hinge the redesign turns on. Listing a result is data's
-// job; a Web Component's job is the performance. So every shape a workbench
+// job; a Component's job is the performance. So every shape a workbench
 // stage or dock renders is computed HERE, in plain objects, and the element
 // hands them straight to a presenter. Nothing below imports `@webmusic/ui` —
 // it is an optional peer, and this layer is checked for DOM-freedom down to
@@ -193,6 +193,10 @@ export interface FlowBandView {
   track?: number;
   primary?: string;
   secondary?: string;
+  /** Expanded current reading; compact labels remain on the timeline bands. */
+  readout?: {primary?: string; secondary?: string;
+    /** Stable named slots; when present, replace the secondary line in the current readout. */
+    fields?: readonly {id: string; label: string; value: string}[]};
   trailing?: string;
   glyph?: string;
   /** A normalised contour inside the band. `y` of 1 draws at the top. */
@@ -251,7 +255,7 @@ export interface FlowLaneView {
   now: number;
   playing?: boolean;
   future?: boolean;
-  pinned?: {primary?: string; secondary?: string};
+  pinned?: FlowBandView['readout'];
   focusGroup?: string;
   emptyLabel?: string;
   disabled?: boolean;

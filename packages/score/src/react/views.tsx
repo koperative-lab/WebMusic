@@ -1,27 +1,26 @@
 import React from 'react';
 import {noteMidi, noteOnsetSeconds, type Score} from '../core';
-import type {Player} from '../play/headless';
+import type {ScorePlayer} from '../play/headless';
 import {
   bindPlayerToVisualizer,
-  renderOSMDStaffVisualizer,
   renderPianoRollVisualizer,
   renderStaffVisualizer,
   renderWaterfallVisualizer,
-  type OSMDStaffOptions,
 } from '../view/render';
 import type {RenderedScoreVisualizer, ViewLayoutOptions} from '../view/api';
 import {useCursor, usePlayer, useScore} from './context';
 import {componentSurfaceStyle} from './surface';
 
 const stageSurfaceStyle = componentSurfaceStyle('stage');
-const transportSurfaceStyle = componentSurfaceStyle('transport');
+// A strip: the button and the track run edge to edge inside the frame, as the UI Kit transport does.
+const transportSurfaceStyle = componentSurfaceStyle('transport', '0');
 
 /**
  * Wire a `@webmusic/score/play` Player's noteOn/end events to a rendered visualizer
  * via the shared `bindPlayerToVisualizer` helper. Returns an unbind function
  * that also clears any remaining highlight.
  */
-function bindPlayer(rendered: RenderedScoreVisualizer, player: Player, score: Score): () => void {
+function bindPlayer(rendered: RenderedScoreVisualizer, player: ScorePlayer, score: Score): () => void {
   return bindPlayerToVisualizer(rendered, ({noteOn, end}) => {
     const offNoteOn = player.on('noteOn', (note) =>
       noteOn(noteMidi(note), noteOnsetSeconds(note, score)),
@@ -35,8 +34,6 @@ function bindPlayer(rendered: RenderedScoreVisualizer, player: Player, score: Sc
 }
 
 export interface ViewProps extends ViewLayoutOptions {
-  /** Show score expression directions in the scrolling renderers; default true. OSMD uses its own options. */
-  showAnnotations?: boolean;
   /** CSS width or numeric pixel width. Defaults to the containing block. */
   width?: number | string;
   /** CSS height or numeric pixel height. */
@@ -48,12 +45,8 @@ export interface ViewProps extends ViewLayoutOptions {
 }
 
 export interface StaffViewProps extends ViewProps {
-  /**
-   * Render page notation with OpenSheetMusicDisplay instead of the scrolling staff renderer.
-   * Pass `toMusicXML` (e.g. `serializeMusicXML` from `@webmusic/score/io`) and,
-   * if not installed as a peer, the `OpenSheetMusicDisplay` constructor.
-   */
-  osmd?: OSMDStaffOptions;
+  /** Show score expression directions on the scrolling staff; default true. Only the staff draws annotations. */
+  showAnnotations?: boolean;
 }
 
 export function PianoRollView({
@@ -73,7 +66,6 @@ export function PianoRollView({
     const rendered = renderPianoRollVisualizer(score, svgRef.current, {
       noteHeight: layoutOptions.laneHeight,
       pixelsPerSecond: layoutOptions.pixelsPerSecond,
-      showAnnotations: layoutOptions.showAnnotations,
     });
     const unbind = bindPlayer(rendered, player, score);
     return () => {
@@ -83,7 +75,7 @@ export function PianoRollView({
       // original parent and removes the wrapper + drawn notes.
       rendered.dispose?.();
     };
-  }, [score, player, layoutOptions.laneHeight, layoutOptions.pixelsPerSecond, layoutOptions.showAnnotations]);
+  }, [score, player, layoutOptions.laneHeight, layoutOptions.pixelsPerSecond]);
 
   // The renderer reparents the SVG into its horizontal scroll viewport. Keep
   // the public surface on this stable wrapper so the frame stays fixed around
@@ -114,87 +106,32 @@ export function StaffView({
   className,
   style,
   ariaLabel = 'Musical staff',
-  osmd,
   ...layoutOptions
 }: StaffViewProps) {
   const score = useScore();
   const player = usePlayer();
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  // `osmd` is an options object that callers usually write inline, so its
-  // identity changes every parent render. Using it directly in the effect deps
-  // would tear down and re-render OSMD constantly. Behavior: the latest `osmd`
-  // object is kept in a ref and only switching OSMD on/off re-renders the
-  // staff; changes *inside* an existing osmd options object are ignored until
-  // the view re-renders for another reason (remount with a `key` to force it).
-  const osmdRef = React.useRef(osmd);
-  osmdRef.current = osmd;
-  const osmdEnabled = Boolean(osmd);
-
   React.useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    // Every render generation owns an isolated staging root. Detach the old
-    // root before a replacement starts so a late async OSMD load can only
-    // render/clear detached DOM, never overwrite the current score.
     const staging = document.createElement('div');
     staging.style.width = '100%';
     staging.style.minHeight = '100%';
     container.replaceChildren(staging);
-
-    let disposed = false;
-    let unbind: (() => void) | undefined;
-    let renderedVisualizer: RenderedScoreVisualizer | undefined;
-    let cancelPendingRender: (() => void) | undefined;
-
-    const bind = (rendered: RenderedScoreVisualizer): void => {
-      renderedVisualizer = rendered;
-      unbind = bindPlayer(rendered, player, score);
-    };
-
-    const osmdOptions = osmdRef.current;
-    if (osmdEnabled && osmdOptions) {
-      const controller = new AbortController();
-      const externalSignal = osmdOptions.signal;
-      const abortFromCaller = (): void => controller.abort(externalSignal?.reason);
-      if (externalSignal?.aborted) abortFromCaller();
-      else externalSignal?.addEventListener('abort', abortFromCaller, {once: true});
-      cancelPendingRender = () => {
-        externalSignal?.removeEventListener('abort', abortFromCaller);
-        controller.abort();
-      };
-      // OSMD renders asynchronously (load + render); guard against unmount.
-      renderOSMDStaffVisualizer(score, staging, {...osmdOptions, signal: controller.signal})
-        .then((rendered) => (disposed ? rendered.dispose?.() : bind(rendered)))
-        .catch((error) => {
-          if (!disposed && !isAbortError(error)) {
-            console.error('[WebScore] OSMD staff render failed', error);
-          }
-        });
-    } else {
-      bind(
-        renderStaffVisualizer(score, staging, {
-          noteHeight: layoutOptions.laneHeight,
-          pixelsPerSecond: layoutOptions.pixelsPerSecond ?? 0,
-          showAnnotations: layoutOptions.showAnnotations,
-        }),
-      );
-    }
-
+    const rendered = renderStaffVisualizer(score, staging, {
+      noteHeight: layoutOptions.laneHeight,
+      pixelsPerSecond: layoutOptions.pixelsPerSecond ?? 0,
+      showAnnotations: layoutOptions.showAnnotations,
+    });
+    const unbind = bindPlayer(rendered, player, score);
     return () => {
-      disposed = true;
-      // Invalidate a pending shared/injected OSMD generation before the next
-      // renderer is installed. Its load cannot be force-cancelled, but its
-      // eventual render/clear is now stale and inert.
-      cancelPendingRender?.();
       if (staging.parentNode === container) staging.remove();
-      unbind?.();
-      // dispose() removes the OSMD resize listener / scrolling staff layers; the
-      // replaceChildren is a belt-and-braces sweep of anything left behind.
-      renderedVisualizer?.dispose?.();
+      unbind();
+      rendered.dispose?.();
       staging.replaceChildren();
     };
-  }, [score, player, osmdEnabled, layoutOptions.laneHeight, layoutOptions.pixelsPerSecond, layoutOptions.showAnnotations]);
+  }, [score, player, layoutOptions.laneHeight, layoutOptions.pixelsPerSecond, layoutOptions.showAnnotations]);
 
   return (
     <div
@@ -207,9 +144,6 @@ export function StaffView({
   );
 }
 
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError';
-}
 
 export function WaterfallView({
   width = '100%',
@@ -229,7 +163,6 @@ export function WaterfallView({
     const rendered = renderWaterfallVisualizer(score, container, {
       noteHeight: layoutOptions.laneHeight,
       pixelsPerSecond: layoutOptions.pixelsPerSecond,
-      showAnnotations: layoutOptions.showAnnotations,
     });
     const unbind = bindPlayer(rendered, player, score);
     return () => {
@@ -237,7 +170,7 @@ export function WaterfallView({
       rendered.dispose?.();
       container.replaceChildren();
     };
-  }, [score, player, layoutOptions.laneHeight, layoutOptions.pixelsPerSecond, layoutOptions.showAnnotations]);
+  }, [score, player, layoutOptions.laneHeight, layoutOptions.pixelsPerSecond]);
 
   return (
     <div
@@ -259,9 +192,9 @@ export function PlayerControls({className}: {className?: string}) {
   const [playbackState, setPlaybackState] = React.useState(() => ({player, playing: false}));
   const playerOwnership = React.useMemo(() => ({active: true, player}), [player]);
   const playRequestGeneration = React.useRef(0);
-  // During a Player replacement, old state can survive until the ownership
+  // During a ScorePlayer replacement, old state can survive until the ownership
   // effect runs. Render from the replacement immediately, and tag every
-  // asynchronous update with the Player that owns it.
+  // asynchronous update with the ScorePlayer that owns it.
   const playing =
     playbackState.player === player ? playbackState.playing : (player.isPlaying?.() ?? false);
   const transportDuration = Math.max(player.duration, 0.001);
@@ -392,12 +325,15 @@ function PlayerIcon({playing}: {playing: boolean}) {
   );
 }
 
+/** One control height (Visual design), shared by the button and the track. */
+const CONTROL_SIZE = 'var(--wm-control-size, 2rem)';
+
 const controlStyles = {
   root: {
     ...transportSurfaceStyle,
     display: 'flex',
     alignItems: 'center',
-    gap: 'var(--webscore-react-control-gap, 0.75rem)',
+    gap: 'var(--webscore-react-control-gap, 0)',
     width: '100%',
   } satisfies React.CSSProperties,
   button: {
@@ -405,29 +341,30 @@ const controlStyles = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 'var(--webscore-react-button-width, 3.25rem)',
-    height: 'var(--webscore-react-control-height, 3rem)',
-    minWidth: 'var(--webscore-react-button-width, 3.25rem)',
-    minHeight: 'var(--webscore-react-control-height, 3rem)',
-    border: '1px solid var(--webscore-react-button-border, #111)',
-    background: 'var(--webscore-react-button-bg, #111)',
-    color: 'var(--webscore-react-button-color, #fff)',
+    width: `var(--webscore-react-button-width, ${CONTROL_SIZE})`,
+    height: `var(--webscore-react-control-height, ${CONTROL_SIZE})`,
+    minWidth: `var(--webscore-react-button-width, ${CONTROL_SIZE})`,
+    minHeight: `var(--webscore-react-control-height, ${CONTROL_SIZE})`,
+    border: '1px solid var(--webscore-react-button-border, light-dark(#111, #eee))',
+    background: 'var(--webscore-react-button-bg, light-dark(#111, #eee))',
+    color: 'var(--webscore-react-button-color, light-dark(#fff, #111))',
     cursor: 'pointer',
     padding: 0,
     margin: 0,
   } satisfies React.CSSProperties,
   progress: {
     flex: '1 1 auto',
-    height: 'var(--webscore-react-progress-height, 0.7rem)',
+    boxSizing: 'border-box',
+    height: `var(--webscore-react-progress-height, ${CONTROL_SIZE})`,
     border:
-      '1px solid var(--webscore-react-progress-border, var(--wm-control-border, var(--wm-border, #d8d8d8)))',
-    background: 'var(--webscore-react-progress-bg, #f3f3f3)',
+      '1px solid var(--webscore-react-progress-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))))',
+    background: 'var(--webscore-react-progress-bg, light-dark(#f3f3f3, #1c1c1c))',
     cursor: 'pointer',
     overflow: 'hidden',
   } satisfies React.CSSProperties,
   progressFill: {
     display: 'block',
     height: '100%',
-    background: 'var(--webscore-react-progress-fill, #111)',
+    background: 'var(--webscore-react-progress-fill, light-dark(#111, #eee))',
   } satisfies React.CSSProperties,
 };

@@ -4,11 +4,14 @@
 // The custom element owns host lifecycle, headless mapping and event dispatch.
 // The UI presenter owns DOM, focus, pointer/key holding, pressed state and ARIA.
 // Every layout emits
-// `webscore:noteon` / `webscore:noteoff` with `{midi, velocity}`.
+// `webscore:noteon` / `webscore:noteoff` with `{id, midi, velocity, routed}`.
 // ============================================================================
 
 import {numAttr} from './internal/base';
 import {HTMLElementBase, upgradeProperties} from './internal/base';
+import {observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
+import {NoteOutputPort, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
+import {NoteInputController, SCORE_NOTE_INPUT} from '../headless/note-input';
 import {
   mountNoteSurface,
   type NoteGridCell,
@@ -36,6 +39,7 @@ import {
   type NoteInputDetail,
   type NoteInputLayout,
   type NoteInputPad,
+  type NoteInputTarget,
 } from '../core/note-input-model';
 import {noteName} from './internal/note-names';
 
@@ -70,22 +74,25 @@ export type {
 // the presenter's root. Defining --wm-* defaults on :host would mask the app's
 // inherited theme; referring to the same property on the root would cycle.
 const NOTE_INPUT_THEME = [
-  ['background', 'bg', 'var(--wm-surface,#fff)'],
-  ['surface', 'surface', 'var(--wm-surface-muted,var(--wm-surface,#f3f3f3))'],
-  ['key', 'key', 'var(--wm-surface,#fff)'],
-  ['key-alt', 'key-alt', 'var(--wm-surface-inverse,#222)'],
-  ['active', 'active', 'var(--wm-accent,#444)'],
-  ['border', 'border', 'var(--wm-control-border,var(--wm-border,#d8d8d8))'],
-  ['label', 'label', 'var(--wm-foreground-muted,var(--wm-foreground,#666))'],
-  ['label-active', 'label-active', 'var(--wm-accent-foreground,#fff)'],
+  ['background', 'bg', 'var(--wm-surface,light-dark(#fff,#111))'],
+  // Pads and chord cells are unfilled until pressed (Visual design → Controls).
+  ['surface', 'surface', 'var(--wm-surface,light-dark(#fff,#111))'],
+  ['key', 'key', 'var(--wm-surface,light-dark(#fff,#111))'],
+  ['key-alt', 'key-alt', 'var(--wm-surface-inverse,light-dark(#222,#ddd))'],
+  // A sounding key, pad or chord is the one place colour may appear.
+  ['active', 'active', 'var(--wm-accent,light-dark(#444,#bbb))'],
+  ['border', 'border', 'var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))'],
+  ['label', 'label', 'var(--wm-foreground-muted,light-dark(#777,#aaa))'],
+  ['label-active', 'label-active', 'var(--wm-accent-foreground,light-dark(#fff,#111))'],
   ['height', 'height', '120px'],
   ['cell-height', 'cell-height', '42px'],
-  ['gap', 'gap', '.4rem'],
+  // Pads and chords sit in a hairline grid: the gap is the line.
+  ['gap', 'gap', '1px'],
   ['radius', 'radius', 'var(--wm-control-radius,0)'],
-  ['focus', 'focus', 'var(--wm-focus,#444)'],
-  ['overlay', 'overlay', 'rgba(255,255,255,.82)'],
-  ['accent', 'accent', 'var(--wm-accent,#111)'],
-  ['accent-foreground', 'accent-color', 'var(--wm-accent-foreground,#fff)'],
+  ['focus', 'focus', 'var(--wm-focus,light-dark(#444,#ccc))'],
+  ['overlay', 'overlay', 'light-dark(rgb(255 255 255 / .82),rgb(17 17 17 / .82))'],
+  ['accent', 'accent', 'var(--wm-accent,light-dark(#111,#eee))'],
+  ['accent-foreground', 'accent-color', 'var(--wm-accent-foreground,light-dark(#fff,#111))'],
 ];
 const NOTE_INPUT_COMPATIBILITY_STYLE = `
 :host{min-width:0;max-width:100%;box-sizing:border-box;${NOTE_INPUT_THEME.map(([name, , fallback]) => `--wui-note-host-${name}:var(--wm-note-${name},${fallback});`).join('')}}
@@ -96,7 +103,7 @@ const NOTE_INPUT_COMPATIBILITY_STYLE = `
 
 export class NoteInputElement extends HTMLElementBase {
   static get observedAttributes(): string[] {
-    return ['layout', 'start', 'end', 'velocity', 'row-interval', 'keyboard', 'map'];
+    return ['layout', 'start', 'end', 'velocity', 'row-interval', 'keyboard', 'map', 'target', 'routing'];
   }
 
   /** Optional callback fired on every press/release. */
@@ -112,28 +119,120 @@ export class NoteInputElement extends HTMLElementBase {
   private octaveShift = 0;
   private renderRevision = 0;
   private dispatching = false;
-  private readonly noteQueue: Array<{detail: NoteInputDetail; on: boolean}> = [];
+  private readonly noteQueue: Array<{detail: NoteInputDetail & {id: string}; on: boolean}> = [];
+  private readonly held = new Map<number, NoteInputDetail & {id: string}>();
+  private readonly controller = new NoteInputController({onError: error => this.reportError(error)});
+  private explicitModuleTarget?: ModuleHandle | null;
+  private resolutionRelease?: () => void;
+  private targetRelease?: () => void;
+  private noteTarget?: NoteInputTarget;
+  private bindingGeneration = 0;
+  private static nextModuleId = 0;
+  private readonly moduleId = `score-note-input-${++NoteInputElement.nextModuleId}`;
+  /** Every press and release, as note events on the module's `notes` output port. */
+  private readonly noteOutput = new NoteOutputPort({id: 'notes'});
+  private readonly noteModule: ModuleHandle = createModuleFacade(() => this.id || this.moduleId, Object.freeze([this.noteOutput]));
+
+  /**
+   * This surface as a note **Source** module (DEC-068): its `notes` output
+   * port carries every press and release, so a recorder, a MIDI sink or a
+   * project edge can consume it without DOM events.
+   */
+  get module(): ModuleHandle { return this.noteModule; }
+
+  /** Explicit borrowed module; null deliberately disables automatic routing. */
+  get moduleTarget(): ModuleHandle | null | undefined { return this.explicitModuleTarget; }
+  set moduleTarget(target: ModuleHandle | null | undefined) {
+    if (target === this.explicitModuleTarget) return;
+    this.explicitModuleTarget = target;
+    if (this.isConnected) this.bind();
+  }
+
+  /** `manual` keeps events/callbacks while disabling the automatic instrument route. */
+  get routing(): 'auto' | 'manual' { return this.getAttribute('routing') === 'manual' ? 'manual' : 'auto'; }
+  set routing(value: 'auto' | 'manual') { this.setAttribute('routing', value); }
 
   connectedCallback(): void {
-    upgradeProperties(this, ['onNote', 'chords', 'pads']);
+    upgradeProperties(this, ['onNote', 'chords', 'pads', 'moduleTarget', 'routing']);
     if (!this.root) this.root = this.attachShadow({mode: 'open'});
     this.render();
+    this.bind();
   }
 
   disconnectedCallback(): void {
     this.renderRevision += 1;
     const handle = this.handle;
     this.handle = undefined;
-    handle?.destroy();
+    try { handle?.destroy(); } finally {
+      this.releaseBinding();
+      this.controller.releaseAll();
+    }
   }
 
-  attributeChangedCallback(): void {
-    if (this.isConnected) this.render();
+  attributeChangedCallback(name: string): void {
+    if (!this.isConnected) return;
+    if (name === 'target' || name === 'routing') this.bind();
+    else this.render();
   }
 
   /** Release every held note and forget pointer, chord, and keyboard state. */
   releaseHeld(): void {
     this.handle?.releaseAll();
+  }
+
+  private releaseBinding(): void {
+    this.bindingGeneration += 1;
+    const releases = [this.resolutionRelease, this.targetRelease];
+    this.resolutionRelease = this.targetRelease = undefined;
+    this.noteTarget = undefined;
+    this.controller.setTarget(undefined);
+    for (const release of releases) {
+      try { release?.(); } catch (error) { this.reportError(error); }
+    }
+  }
+
+  private bind(): void {
+    this.releaseHeld();
+    this.releaseBinding();
+    if (!this.isConnected || this.routing === 'manual') return;
+    const generation = this.bindingGeneration;
+    let previous: ModuleHandle | undefined;
+    const bind = (target: ModuleHandle | undefined): void => {
+      if (generation !== this.bindingGeneration || !this.isConnected) return;
+      if (target !== previous) this.releaseHeld();
+      previous = target;
+      this.targetRelease?.();
+      this.targetRelease = undefined;
+      const refresh = (): void => {
+        if (generation !== this.bindingGeneration || !this.isConnected) return;
+        const next = target?.capabilities?.get(SCORE_NOTE_INPUT);
+        if (next !== this.noteTarget) this.releaseHeld();
+        if (generation !== this.bindingGeneration || !this.isConnected) return;
+        this.noteTarget = next;
+        this.controller.setTarget(next);
+      };
+      refresh();
+      const release = target?.subscribe?.(refresh);
+      if (generation === this.bindingGeneration && this.isConnected) this.targetRelease = release;
+      else release?.();
+    };
+    let release: (() => void) | undefined;
+    try {
+      if (this.explicitModuleTarget !== undefined) bind(this.explicitModuleTarget ?? undefined);
+      else if (this.hasAttribute('target')) {
+        release = observeModuleTarget(this, this.getAttribute('target') ?? '', bind);
+      } else {
+        release = observeModuleContext(this, context => bind(context?.target));
+      }
+      if (generation === this.bindingGeneration && this.isConnected) this.resolutionRelease = release;
+      else release?.();
+    } catch (error) { this.reportError(error); }
+  }
+
+  private reportError(error: unknown): void {
+    this.dispatchEvent(new CustomEvent('webscore:error', {
+      detail: {operation: 'score-note-input', error}, bubbles: true, composed: true,
+    }));
   }
 
   get layout(): NoteInputLayout {
@@ -279,8 +378,40 @@ export class NoteInputElement extends HTMLElementBase {
     return next !== this.octaveShift;
   }
 
+  private emitNote(detail: NoteInputDetail & {id: string}, on: boolean): void {
+    const time = (globalThis.performance?.now() ?? Date.now()) / 1000;
+    this.noteOutput.emit({
+      occurrenceId: detail.id, sourceId: this.noteModule.id, pitch: {midi: detail.midi},
+      velocity: Math.max(0, Math.min(1, detail.velocity / 127)), gate: on ? 'on' : 'off',
+      axis: 'performance-seconds', time, epoch: 0,
+    });
+  }
+
   private fire(midi: number, on: boolean): void {
-    this.noteQueue.push({detail: {midi, velocity: this.velocity}, on});
+    const revision = this.renderRevision;
+    let detail: NoteInputDetail & {id: string};
+    if (on) {
+      if (this.held.has(midi)) return;
+      const routed = this.controller.connected;
+      detail = {...this.controller.press(midi, this.velocity), routed};
+      // Event consumers may decorate their payload; never expose the record
+      // whose identity determines which borrowed instrument gate we release.
+      this.held.set(midi, {...detail});
+    } else {
+      const held = this.held.get(midi);
+      if (!held) return;
+      this.held.delete(midi);
+      this.controller.release(held.id);
+      detail = {...held, velocity: this.velocity};
+    }
+    this.noteQueue.push({detail, on});
+    // A target's preparation or error observer can synchronously remove this
+    // surface before press() returns its id. Publish that attack/release pair
+    // in order and do not leave a phantom hold behind on reconnect.
+    if (on && (revision !== this.renderRevision || !this.isConnected)) {
+      this.fire(midi, false);
+      return;
+    }
     if (this.dispatching) return;
     this.dispatching = true;
     let failed = false;
@@ -291,6 +422,7 @@ export class NoteInputElement extends HTMLElementBase {
       for (let index = 0; index < this.noteQueue.length; index += 1) {
         const next = this.noteQueue[index];
         try {
+          this.emitNote(next.detail, next.on);
           this.dispatchEvent(new CustomEvent(next.on ? 'webscore:noteon' : 'webscore:noteoff', {
             detail: next.detail, bubbles: true, composed: true,
           }));
@@ -313,4 +445,12 @@ export function defineNoteInputElement(tag = 'score-note-input'): void {
   if (typeof customElements !== 'undefined' && !customElements.get(tag)) {
     customElements.define(tag, NoteInputElement);
   }
+}
+
+/** A frozen module handle whose ID follows the element's DOM id (DEC-068). */
+function createModuleFacade(id: () => string, ports: readonly ModulePort[]): ModuleHandle {
+  return Object.freeze({
+    get id() { return id(); },
+    ports: () => ports,
+  });
 }

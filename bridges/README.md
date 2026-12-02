@@ -1,5 +1,14 @@
 # Bridge integration contracts
 
+> **2026-11-07 (DEC-068, MOD-15 round 8):** Bridge's master/follower sync family
+> (`ScoreAudioSync`, `createSyncedPlayback`, `createAudioMasteredPlayback`,
+> `clipAsMaster`, `scoreAsFollower`, `transport-contracts.ts`), Score's `TonePlayer`
+> and Kernel's public `@webmusic/kernel/sync` entry are removed. Score and Audio now
+> play together under one Session — `createScoreAudioSession` in code, nested
+> players and Racks in markup. Sections below that describe `TransportGroup`,
+> `MirrorClockMaster` and the pair factories are a historical record of the 0.2
+> design; the [modular composition contract](../dev/design/MODULAR-COMPOSITION.md) is current.
+
 The reusable integration layer between `@webmusic/score` and `@webmusic/audio`.
 The package at [`score-audio`](score-audio/) is named **`@webmusic/bridge`**.
 Applications may also compose both domains through public entries; within the
@@ -56,6 +65,7 @@ The public capability families are:
 | Offline render | `renderScoreToClip` | symbolic → audio |
 | Timeline conversion | `beatGridFromTimeMap`, `timeMapFromBeatGrid` | either way |
 | Score assembly | `scoreFromTranscription` | estimated note events → symbolic |
+| Modular project factories | `createWebMusicProjectPlugins` | trusted Score/Audio modules for Kernel project restore |
 
 Source map:
 
@@ -65,11 +75,16 @@ Source map:
 | `src/audio-master.ts` | Axis-translating adapters for the reversed pairing |
 | `src/mapping.ts` | `TimeMap` ↔ `BeatGrid` conversion |
 | `src/transcription.ts` | Transcribed note events → a validated `Score` |
+| `src/project.ts` | Exact-version project factories; application-resolved domain assets and borrowed Session context |
 | `src/transport-contracts.ts` | Compile-time pins: the real players satisfy the role contracts |
 
 ---
 
 ## 3. The layering: choreography in the kernel, assembly in the bridge
+
+The modular project path uses Kernel's Session scheduling and staged project
+runtime. Bridge contributes domain-aware factories; the application resolves
+assets and owns storage. This path does not redefine the legacy pairing below.
 
 `TransportGroup` in [`@webmusic/kernel/sync`](../platform/kernel/src/sync.ts)
 owns domain-neutral coordination. Bridge adapts real domain players onto its

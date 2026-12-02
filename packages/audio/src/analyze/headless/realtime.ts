@@ -7,8 +7,13 @@
 // It is SSR-safe: constructing the analyzer touches no audio globals until
 // `start()` is called, and `start()` is what attaches the AnalyserNode. The
 // per-frame loop computes lightweight features itself (RMS, peak, spectral
-// centroid) and can optionally run `pitchy` for a live fundamental.
+// centroid) and can optionally run `pitchy` for a live fundamental. `pitchy`
+// is one of the package's own dependencies and is imported statically, as
+// `trackPitch` imports it: a second, dynamic import of the same module would
+// not split it out of a consumer's bundle.
 // ============================================================================
+
+import {PitchDetector} from 'pitchy';
 
 /** A source the realtime analyzer can read: an AnalyserNode, or anything that exposes one. */
 export interface RealtimeSource {
@@ -26,7 +31,7 @@ export interface RealtimeFrame {
   peak: number;
   /** Spectral centroid in Hz (brightness). */
   centroid: number;
-  /** Live fundamental in Hz (only when `pitch: true` and pitchy is available). */
+  /** Live fundamental in Hz (only when `pitch: true`). */
   pitch?: number;
   /** Pitch clarity in [0, 1] (paired with `pitch`). */
   clarity?: number;
@@ -39,7 +44,7 @@ export interface RealtimeFrame {
 export interface RealtimeAnalyzerOptions {
   /** Poll interval in ms. Default 50. */
   intervalMs?: number;
-  /** Compute a live fundamental via pitchy (dynamically imported). Default false. */
+  /** Compute a live fundamental with pitchy, from the first frame. Default false. */
   pitch?: boolean;
   /** Include the raw byte frequency spectrum on each frame. Default false. */
   includeSpectrum?: boolean;
@@ -100,15 +105,7 @@ export function createRealtimeAnalyzer(
   let freqData: Uint8Array<ArrayBuffer> | null = null;
   let pitchDetector: {findPitch(input: ArrayLike<number>, sr: number): [number, number]} | null = null;
 
-  async function maybeLoadPitch(size: number): Promise<void> {
-    if (!wantPitch || pitchDetector) return;
-    try {
-      const {PitchDetector} = await import('pitchy');
-      pitchDetector = PitchDetector.forFloat32Array(size);
-    } catch {
-      pitchDetector = null; // pitchy unavailable — frames simply omit pitch
-    }
-  }
+  let pitchSize = 0;
 
   function readFrame(analyser: AnalyserNode): RealtimeFrame {
     const size = analyser.fftSize;
@@ -140,6 +137,12 @@ export function createRealtimeAnalyzer(
     const centroid = total > 0 ? weighted / total : 0;
 
     const frame: RealtimeFrame = {time: now(), rms, peak, centroid};
+    if (wantPitch && pitchSize !== size) {
+      // The detector is sized to its window: build it for the first frame and
+      // again when the analyser's fftSize changes.
+      pitchDetector = PitchDetector.forFloat32Array(size);
+      pitchSize = size;
+    }
     if (pitchDetector) {
       const [pitch, clarity] = pitchDetector.findPitch(timeData, sampleRate);
       frame.pitch = pitch;
@@ -159,7 +162,6 @@ export function createRealtimeAnalyzer(
         analyser.fftSize = options.fftSize;
       }
       running = true;
-      void maybeLoadPitch(analyser.fftSize);
       timer = setInterval(() => {
         try {
           onFrame(readFrame(analyser));

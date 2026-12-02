@@ -3,6 +3,9 @@ import {installStyle} from "./internal/style";
 import {markEmptyState, addClassNames, clamp01, finite, setParts} from "./internal/dom";
 import {componentSurfaceCss} from "./internal/surface";
 import {mountParameterRack, type ParameterRackHandle} from "./parameter";
+import {neutralColor} from "./internal/palette";
+import {visuallyHiddenCss} from "./internal/icons";
+import {displayUnit} from './internal/display-unit';
 
 export interface MacroTargetState { label: string; value: number; unit?: string; }
 export interface MacroState { label: string; value: number; targets: readonly MacroTargetState[]; disabled?: boolean; }
@@ -47,18 +50,19 @@ export const macroStyle = `
 .wui-macro {
 ${componentSurfaceCss('macro', {
   padding: 'var(--wm-macro-padding, .6rem)',
-  border: '1px solid var(--wm-macro-border, var(--wm-border, #d8d8d8))',
+  border: '1px solid var(--wm-macro-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-macro-radius, var(--wm-control-radius, 0))',
-  background: 'var(--wm-macro-background, var(--wm-surface, #fff))',
+  background: 'var(--wm-macro-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
 display:flex; flex-wrap:wrap; min-width:0; max-width:100%; gap:.8rem; align-items:center; font:.8rem var(--wm-font-family,var(--wm-font,system-ui,sans-serif)); }
 .wui-macro__control { flex:0 1 auto; min-width:0; max-width:100%; }
 .wui-macro__control .wui-parameter-rack { border:0; padding:0; background:transparent; }
 .wui-macro__targets { flex:1 1 12rem; display:flex; flex-direction:column; gap:.2rem; min-width:0; max-width:100%; }
 .wui-macro__target { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.2rem .6rem; min-width:0; }
-.wui-macro__target-label { min-width:0; overflow-wrap:anywhere; color:var(--wm-macro-label,var(--wm-foreground-muted, var(--wm-foreground, #666))); font-size:.72rem; }
-.wui-macro__target-value { min-width:0; overflow-wrap:anywhere; color:var(--wm-macro-foreground,var(--wm-foreground,#444)); font-size:.72rem; font-variant-numeric:tabular-nums; }
-.wui-macro__empty { color:var(--wm-foreground-muted, var(--wm-foreground, #999)); font-size:.72rem; }
+.wui-macro__target-label { min-width:0; overflow-wrap:anywhere; color:var(--wm-macro-label,var(--wm-foreground-muted, ${neutralColor('muted')})); font-size:.72rem; }
+:where(.wui-macro__target-value) { min-width:0; overflow-wrap:anywhere; color:var(--wm-macro-foreground,var(--wm-foreground,${neutralColor('foreground')})); font:500 .6875rem/1.3 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-numeric:tabular-nums; }
+/* "Assign .targets" is an instruction, so it exists for assistive technology only. */
+.wui-macro__empty { ${visuallyHiddenCss} }
 `;
 
 export const macroRackStyle = `
@@ -71,7 +75,7 @@ display:flex; flex-direction:column; gap:var(--wm-macro-rack-gap,.55rem); min-wi
 
 function format(value: number, unit?: string): string {
   const text = Math.abs(value) >= 100 ? String(Math.round(value)) : value.toFixed(Math.abs(value) >= 10 ? 1 : 2);
-  return `${text}${unit ?? ""}`;
+  return `${text}${displayUnit(unit) ?? ""}`;
 }
 
 export function mountMacro(host: MacroHost, binding: MacroBinding, options: MacroOptions = {}): MacroHandle {

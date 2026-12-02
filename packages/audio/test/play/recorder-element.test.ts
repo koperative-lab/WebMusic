@@ -396,7 +396,7 @@ describe('recorder companion binding', () => {
   });
 
   it('does not create an audition player while an explicit target is unresolved', async () => {
-    const element = mount({player: '#missing-recorder-deck'});
+    const element = mount({input: '#missing-recorder-deck'});
     await element.start();
     feed(128);
     await element.stop();
@@ -420,5 +420,59 @@ describe('recorder companion binding', () => {
     expect(owner.transport).toBeUndefined();
     expect(owner.clip).toBe(element.take);
     element.remove(); owner.dispose();
+  });
+});
+
+describe('<audio-recorder> passive source feedback', () => {
+  it('keeps permission failure visible and replaces it with loading when retried', async () => {
+    getUserMedia.mockRejectedValueOnce(new Error('Microphone permission denied'));
+    const element = mount({input: '#missing-recorder-owner'});
+    const feedback = () => element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!;
+    await element.start();
+    expect(feedback().dataset.kind).toBe('error');
+    expect(feedback().textContent).toContain('Microphone permission denied');
+    expect(feedback().getAttribute('aria-busy')).not.toBe('true');
+    const retry = element.start();
+    expect(feedback().dataset.kind).toBe('loading');
+    await retry;
+    expect(feedback().hidden).toBe(true);
+    expect(element.recording).toBe(true);
+  });
+
+  it('returns to waiting on canceled startup and ignores a late permission result', async () => {
+    let grant!: (stream: MediaStream) => void;
+    getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    const stopTrack = vi.fn();
+    const element = mount({input: '#missing-recorder-owner'});
+    const pending = element.start();
+    await element.stop();
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!.dataset.kind).toBe('waiting');
+    grant({getTracks: () => [{stop: stopTrack}]} as unknown as MediaStream);
+    await pending;
+    expect(stopTrack).toHaveBeenCalledOnce();
+    expect(element.recording).toBe(false);
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!.dataset.kind).toBe('waiting');
+  });
+
+  it('animates pending microphone startup and retains independent capture with a missing owner', async () => {
+    let grant!: (stream: MediaStream) => void;
+    getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    const element = mount({input: '#missing-recorder-owner'});
+    const feedback = () => element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!;
+    const record = element.shadowRoot!.querySelector<HTMLButtonElement>('[part="record"]')!;
+    expect(feedback().dataset.kind).toBe('waiting');
+    expect(record.disabled).toBe(false);
+    const pending = element.start();
+    expect(feedback().dataset.kind).toBe('loading');
+    expect(record.disabled).toBe(true);
+    grant({getTracks: () => [{stop: vi.fn()}]} as unknown as MediaStream);
+    await pending;
+    expect(element.recording).toBe(true);
+    expect(feedback().hidden).toBe(true);
+    expect(record.disabled).toBe(false);
+    feed(64);
+    await element.stop();
+    expect(feedback().hidden).toBe(true);
+    expect(element.shadowRoot!.querySelector('[part="status"]')?.textContent).toContain('take 1');
   });
 });

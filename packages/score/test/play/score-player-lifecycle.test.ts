@@ -10,6 +10,9 @@ import {ScorePlayer} from '../../src/play/headless/score-player';
 import {Rack} from '../../src/play/headless/rack';
 import type {HeadlessSynth} from '../../src/play/headless/audio-contracts';
 
+const source = vi.hoisted(() => ({load: vi.fn()}));
+vi.mock('../../src/io/load', () => ({loadScoreFromUrl: source.load}));
+
 customElements.define('score-player-lifecycle', ScorePlayerElement);
 customElements.define('score-rack-control', RackControlElement);
 customElements.define('score-rack-part', RackPartElement);
@@ -47,9 +50,176 @@ function element(): ScorePlayerElement {
   return document.createElement('score-player-lifecycle') as ScorePlayerElement;
 }
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  source.load.mockReset();
+  vi.restoreAllMocks();
+});
 
 describe('score-player lifecycle with real transport owners', () => {
+  it('reflects caller preparation while retaining mounted playback and authored children', async () => {
+    const host = element();
+    const music = score();
+    const authored = document.createElement('span');
+    host.score = music;
+    host.append(authored);
+    document.body.append(host);
+    await flush();
+    await host.seekNominal(0.5);
+    const control = host.querySelector('[part~="play"]');
+    const chrome = host.querySelector<HTMLElement>('[data-rack-transport]')!;
+    expect(host.loading).toBe(false);
+    host.loading = true;
+    expect(host.getAttribute('loading')).toBe('true');
+    expect(host.loading).toBe(true);
+    expect(host.playback.snapshot()).toMatchObject({readiness: 'loading', score: music, nominalSeconds: 0.5});
+    expect(chrome.hidden).toBe(true);
+    expect(authored.hidden).toBe(false);
+    expect(host.querySelector('[data-kind="loading"]')?.getAttribute('aria-busy')).toBe('true');
+    host.loading = false;
+    expect(host.getAttribute('loading')).toBe('false');
+    expect(host.playback.snapshot()).toMatchObject({readiness: 'ready', score: music, nominalSeconds: 0.5});
+    expect(chrome.hidden).toBe(false);
+    expect(host.querySelector('[part~="play"]')).toBe(control);
+    expect(host.querySelector('[data-kind="loading"]')).toBeNull();
+    host.setAttribute('loading', '');
+    expect(host.loading).toBe(true);
+    for (const value of ['false', '0', 'no', 'off']) {
+      host.setAttribute('loading', value);
+      expect(host.loading).toBe(false);
+      expect(chrome.hidden).toBe(false);
+    }
+    host.setAttribute('loading', '');
+    host.removeAttribute('loading');
+    expect(host.loading).toBe(false);
+  });
+
+  it('does not clear native pending work when caller preparation ends, or expose early completion', async () => {
+    let finish!: (value: ReturnType<typeof score>) => void;
+    source.load.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const host = element();
+    host.loading = true;
+    host.setAttribute('src', 'pending.mid');
+    document.body.append(host);
+    await vi.waitFor(() => expect(source.load).toHaveBeenCalledOnce());
+    const signal = source.load.mock.calls[0]![1].signal as AbortSignal;
+    host.loading = false;
+    expect(host.loading).toBe(true);
+    expect(host.playback.snapshot().readiness).toBe('loading');
+    expect(signal.aborted).toBe(false);
+    host.loading = true;
+    const music = score();
+    finish(music);
+    await vi.waitFor(() => expect(host.resolvedScore).toBe(music));
+    expect(host.loading).toBe(true);
+    expect(host.querySelector<HTMLElement>('[data-rack-transport]')?.hidden).toBe(true);
+    host.loading = false;
+    expect(host.loading).toBe(false);
+    expect(host.playback.snapshot().readiness).toBe('ready');
+  });
+
+  it('restores a native error and clears detached preparation feedback', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    source.load.mockRejectedValue(new Error('Score unavailable'));
+    const host = element();
+    host.loading = true;
+    host.setAttribute('src', 'failed.mid');
+    document.body.append(host);
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe('Score unavailable'));
+    expect(host.playback.snapshot().readiness).toBe('loading');
+    expect(host.querySelector('[role="alert"]')?.closest('[hidden]')).not.toBeNull();
+    host.loading = false;
+    expect(host.loading).toBe(false);
+    expect(host.playback.snapshot().readiness).toBe('error');
+    expect(host.querySelector('[role="alert"]')?.closest('[hidden]')).toBeNull();
+    host.loading = true;
+    host.remove();
+    // Cleanup follows the layout-move microtask (DEC-068).
+    await Promise.resolve();
+    expect(host.playback.snapshot().readiness).toBe('disposed');
+    expect(host.querySelector('[data-kind="loading"]')).toBeNull();
+  });
+
+  it('upgrades a caller preparation property without shadowing its accessor', async () => {
+    const tag = 'score-player-preparing-upgrade';
+    const host = document.createElement(tag) as ScorePlayerElement;
+    Object.assign(host, {loading: true, score: score()});
+    document.body.append(host);
+    customElements.define(tag, class extends ScorePlayerElement {});
+    await flush();
+    expect(Object.hasOwn(host, 'loading')).toBe(false);
+    expect(host.getAttribute('loading')).toBe('true');
+    expect(host.playback.snapshot().readiness).toBe('loading');
+    host.loading = false;
+    expect(host.playback.snapshot().readiness).toBe('ready');
+  });
+
+  it('preserves authored children while waiting and keeps only the latest pending source status', async () => {
+    let finishFirst!: (value: ReturnType<typeof score>) => void;
+    let finishSecond!: (value: ReturnType<typeof score>) => void;
+    source.load.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishSecond = resolve; }));
+    const host = element();
+    const authored = document.createElement('span');
+    host.append(authored);
+    document.body.append(host);
+    await flush();
+    expect(host.querySelector('[data-kind="waiting"]')).not.toBeNull();
+    expect(authored.parentElement).toBe(host);
+    host.setAttribute('src', 'first.mid');
+    expect(host.querySelector('[data-kind="loading"]')?.getAttribute('aria-busy')).toBe('true');
+    await vi.waitFor(() => expect(source.load).toHaveBeenCalledOnce());
+    const firstSignal = source.load.mock.calls[0]![1].signal as AbortSignal;
+    host.setAttribute('src', 'second.mid');
+    await vi.waitFor(() => expect(source.load).toHaveBeenCalledTimes(2));
+    expect(firstSignal.aborted).toBe(true);
+    finishFirst(score());
+    await flush();
+    expect(host.querySelector('[data-kind="loading"]')).not.toBeNull();
+    finishSecond(score());
+    await vi.waitFor(() => expect(host.playback.snapshot().readiness).toBe('ready'));
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    expect(host.querySelector('[part~="play"]')).not.toBeNull();
+    expect(authored.parentElement).toBe(host);
+    host.remove();
+    await Promise.resolve();
+    expect(host.querySelector('[data-rack-transport]')).toBeNull();
+    expect(authored.parentElement).toBe(host);
+  });
+
+  it('shows source failure details and recovers from the error on a fresh score', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    source.load.mockRejectedValue(new Error('Player source unavailable'));
+    const host = element();
+    host.setAttribute('src', 'failed.mid');
+    document.body.append(host);
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe('Player source unavailable'));
+    expect(host.playback.snapshot().readiness).toBe('error');
+    expect(reported).toHaveBeenCalled();
+    host.score = score();
+    await flush();
+    expect(host.querySelector('[role="alert"], [role="status"]')).toBeNull();
+    expect(host.playback.snapshot().readiness).toBe('ready');
+  });
+
+  it('removes the loading indicator on disconnect and rejects late completion', async () => {
+    let finish!: (value: ReturnType<typeof score>) => void;
+    source.load.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const host = element();
+    host.setAttribute('src', 'pending.mid');
+    document.body.append(host);
+    await vi.waitFor(() => expect(source.load).toHaveBeenCalledOnce());
+    const signal = source.load.mock.calls[0]![1].signal as AbortSignal;
+    host.remove();
+    await Promise.resolve();
+    expect(signal.aborted).toBe(true);
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    finish(score());
+    await flush();
+    expect(host.playback.snapshot().readiness).toBe('disposed');
+    expect(host.querySelector('[part~="play"]')).toBeNull();
+  });
+
   it('keeps a borrowed controller rate across connection, reconnection and attribute initialization', async () => {
     const music = score();
     const player = new ScorePlayer(music);
@@ -61,6 +231,7 @@ describe('score-player lifecycle with real transport owners', () => {
     host.setAttribute('rate', '0.75');
     document.body.append(host);
     await flush();
+    expect(host.querySelector('[role="status"]')).toBeNull();
     expect(controller.rate).toBe(1.5);
     expect(setRate).not.toHaveBeenCalled();
     host.remove();
@@ -119,12 +290,13 @@ describe('score-player lifecycle with real transport owners', () => {
     host.append(desk);
     document.body.append(host);
     await flush();
-    const oldRack = desk.rack!;
-    expect(oldRack).toBeDefined();
+    // The owned desk is a module Rack, not a borrowed Headless Rack (DEC-068).
+    expect(desk.rack).toBeUndefined();
+    expect(desk.module).toBeDefined();
     desk.remove();
     if (assignImmediately) host.score = score();
     await flush();
-    await expect(oldRack.play()).rejects.toThrow('disposed');
+    expect(desk.module).toBeUndefined();
     expect(host.duration).toBe(2);
     host.seek(0.5);
     expect(host.currentTime).toBe(0.5);

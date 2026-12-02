@@ -5,10 +5,18 @@
 //
 // The package's other layers build on this one:
 //   @webmusic/score/analyze/headless  — incremental stateful analysis
-//   @webmusic/score/analyze/element  — Web Components (<live-chord>, …)
+//   @webmusic/score/analyze/element  — Components (<live-chord>, …)
 // ============================================================================
 
 export {identifyChord, identifyChordFromMidi, segmentChords} from '../core';
+export {
+  inspectChordPitches, inspectScoreChords,
+  type BasicChordQuality, type BasicChordCandidate, type ChordInspection,
+  type ScoreChordGrouping, type ScoreChordInspectionOptions, type ScoreChordSpan, type ScoreChordInspection,
+  inspectScale, type TheoryScale, type ScaleKind, type ScaleInspectionOptions,
+  type ScaleDegreePitch, type ScaleNoteInspection, type ScaleInspection,
+  type TheoryNoteEvidence,
+} from '../core';
 export {detectKey} from '../core';
 export {distributions, type DistributionBin, type Distributions} from '../core';
 export {findMotifs, rhythmPatterns} from '../core';
@@ -29,6 +37,7 @@ export {
 } from '../core';
 export {
   inspectScoreRhythm,
+  type BeatGroups,
   type RhythmBeat,
   type RhythmInspection,
   type RhythmInspectionOptions,

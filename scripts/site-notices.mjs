@@ -92,7 +92,7 @@ export async function readSitePackageNotice({directory, manifest}) {
 
 export async function readSiteSupplement(owner, {directory = snapshotDirectory} = {}) {
   const {manifest} = owner;
-  if (!['vexflow', 'opensheetmusicdisplay', 'static-browser-server', 'spessasynth_core', 'stb-vorbis'].includes(manifest.name)) return [];
+  if (!['vexflow', 'static-browser-server', 'spessasynth_core', 'stb-vorbis'].includes(manifest.name)) return [];
   const filename = path.join(directory, `${manifest.name}-${manifest.version}.json`);
   let supplement;
   try { supplement = JSON.parse(await readFile(filename, 'utf8')); } catch (cause) {
@@ -144,7 +144,7 @@ const noticeText = (records) => 'WebMusic documentation site: third-party notice
   + records.map((record) => record.text).join('\n\n' + '='.repeat(72) + '\n\n') + '\n';
 
 /** One collector is shared by Vite's client and worker builds, but excludes SSR bundles. */
-export function createSiteNoticeCollector({root = repository, appDirectory = path.join(root, 'apps/doc/webmusic'), includeGenerated = true} = {}) {
+export function createSiteNoticeCollector({root = repository, appDirectory = path.join(root, 'doc'), includeGenerated = true} = {}) {
   const modules = new Set();
   const outputNames = new Set();
   const require = createRequire(path.join(appDirectory, 'package.json'));
@@ -217,24 +217,11 @@ export function createSiteNoticeCollector({root = repository, appDirectory = pat
     }
     if (!modules.size) throw new Error('No client module inventory was captured for site notices.');
     if (includeGenerated) {
-      // These producers emit HTML and inline scripts outside chunk.modules.
-      for (const producer of ['astro', '@astrojs/starlight/components']) await addOwner(await sitePackageOwner(require.resolve(producer)));
-      if ([...outputNames].some((filename) => /(?:^|\/)ec\.[^/]+\.(?:js|css)$/.test(filename))) {
-        // Expressive Code emits JavaScript/CSS assets from string templates,
-        // outside chunk.modules. Follow the installed renderer's actual package
-        // resolution chain to its template owners, including nested versions.
-        const integration = require.resolve('astro-expressive-code');
-        const rehype = createRequire(integration).resolve('rehype-expressive-code');
-        const renderer = createRequire(rehype).resolve('expressive-code');
-        for (const entry of [integration, rehype, renderer]) await addOwner(await sitePackageOwner(entry));
-        const rendererRequire = createRequire(renderer);
-        for (const name of ['@expressive-code/core', '@expressive-code/plugin-frames', '@expressive-code/plugin-text-markers', '@expressive-code/plugin-shiki']) {
-          await addOwner(await sitePackageOwner(rendererRequire.resolve(name)));
-        }
-      }
+      // Astro emits HTML and inline scripts outside chunk.modules.
+      await addOwner(await sitePackageOwner(require.resolve('astro')));
     }
     const projectLicense = await readFile(path.join(root, 'LICENSE'), 'utf8');
-    records.set('WebMusic website', {key: 'WebMusic website', license: 'MIT', text: `WebMusic website\n\n${projectLicense.trim()}`});
+    records.set('WebMusic website', {key: 'WebMusic website', license: 'Apache-2.0', text: `WebMusic website\n\n${projectLicense.trim()}`});
     const ordered = [...records.values()].sort((a, b) => a.key.localeCompare(b.key));
     const text = noticeText(ordered);
     const artifacts = [];
@@ -323,6 +310,6 @@ export default function siteNoticeIntegration(options) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [flag, directory, ...rest] = process.argv.slice(2);
   if (flag !== '--check' || rest.length) throw new Error('Usage: node scripts/site-notices.mjs --check [site-dist]');
-  const result = await verifySiteNotices(path.resolve(directory ?? path.join(repository, 'apps/doc/webmusic/dist')));
+  const result = await verifySiteNotices(path.resolve(directory ?? path.join(repository, 'doc/dist')));
   console.log(`Site licenses verified: ${result.packages} records, ${result.artifacts} files.`);
 }

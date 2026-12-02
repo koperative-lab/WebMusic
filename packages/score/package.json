@@ -1,7 +1,7 @@
 {
   "name": "@webmusic/score",
-  "version": "0.2.0",
-  "description": "Symbolic music for the web: immutable score model, MIDI/MusicXML/MXL/ABC I/O, playback, analysis, views, Web Components and React bindings.",
+  "version": "0.4.0",
+  "description": "Symbolic music for the web: immutable score model, MIDI/MusicXML/MXL/ABC I/O, playback, analysis, views, Components and React bindings.",
   "type": "module",
   "sideEffects": [
     "./src/io/worker.ts",
@@ -269,10 +269,11 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
-    "build": "node ../../scripts/clean-dist.mjs dist && tsup && node scripts/postbuild-worker-facade.mjs && node scripts/check-cjs-worker-client.mjs && node ../../scripts/bundle-notices.mjs && node ../../scripts/package-artifacts.mjs --write",
+    "build": "node ../../scripts/clean-dist.mjs --begin dist && tsup && node scripts/postbuild-worker-facade.mjs && node scripts/check-cjs-worker-client.mjs && node ../../scripts/bundle-notices.mjs && node ../../scripts/clean-dist.mjs --prune dist && node ../../scripts/package-artifacts.mjs --write",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "prepack": "node ../../scripts/package-artifacts.mjs"
@@ -284,18 +285,14 @@
     "vexflow": "4.2.5"
   },
   "peerDependencies": {
-    "@webmusic/kernel": "^0.2.0",
-    "@webmusic/ui": "^0.2.0",
-    "opensheetmusicdisplay": ">=1.8.0",
+    "@webmusic/kernel": "^0.4.0",
+    "@webmusic/ui": "^0.4.0",
     "react": ">=18",
     "spessasynth_lib": "^4.0.0",
     "tone": ">=14.0.0"
   },
   "peerDependenciesMeta": {
     "@webmusic/ui": {
-      "optional": true
-    },
-    "opensheetmusicdisplay": {
       "optional": true
     },
     "react": {
@@ -317,7 +314,6 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "jsdom": "^30.1.3",
-    "opensheetmusicdisplay": "^2.1.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "spessasynth_lib": "^4.3.14",
@@ -325,7 +321,7 @@
     "typescript": "^5.4.0",
     "vitest": "^5.1.0"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "publishConfig": {
     "access": "public"
   },

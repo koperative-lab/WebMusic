@@ -1,10 +1,18 @@
 # Score Play component responsibilities
 
-Status: implemented, including responsive presenter changes; browser and real-device acceptance pending.
+> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** modular composition becomes the only model. The Score roles map to module roles; legacy Rack seek axes, descendant-Rack selection, `.rack`/`.controller`, `Rack`, `LoopPlayer`, `AbPlayer`, `TonePlayer` and `PlayerController` are retired. Sections below describe the current implementation until roadmap rounds 4–5 land. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+
+Status: existing Play surfaces implemented, including responsive presenter changes; browser and real-device acceptance pending. Document-bound playback below is implemented under DEC-053; STATUS EDIT-01 tracks its remaining verification.
 Layer and public entry: Score Play Headless, Elements and UI bindings.
-Related decisions: DEC-016 and DEC-045.
+Related decisions: DEC-016, DEC-045 and DEC-053.
 Source and public types: [Play source](../../packages/score/src/play/).
-Owning reference and demos: [Play Elements](../../apps/doc/webmusic/src/content/docs/score/element/index.mdx#play).
+Owning reference and demos: [Play Elements](../../doc/src/content/docs/score/element/index.mdx#play).
+
+DEC-063 introduced [modular composition](MODULAR-COMPOSITION.md): nested
+players, shared effect instances and Session membership. DEC-068 makes it the
+only model; the behavior below, including Rack seek axes and standalone Synth
+Panel sections, now runs on the module path. Current public signatures belong to
+the owning references; STATUS records verification.
 
 ## User task and boundary
 
@@ -46,6 +54,43 @@ Analyze/View borrow the native player's resolved Score and state through the
 [existing binding contract](PLAYER-BINDING.md). A Rack or arbitrary controller
 has no complete single-score snapshot in this checkout. Transport support is
 not a claim of uniform companion data support.
+
+## Document-bound playback
+
+[Editing contracts](EDIT-COMPONENTS.md) and
+[DEC-053](../DECISIONS.md#dec-053--document-owned-editing-and-borrowed-playback)
+define the editing integration. It is implemented; [STATUS](../STATUS.md),
+EDIT-01, tracks remaining verification. The owning public references list the
+shipped members.
+
+`ScoreEditor` owns committed document content. The native single-Score
+`ScorePlayer` borrows its Core read-only source and reports the document revision
+actually applied to playback, separately from the existing playback `revision`
+and `sourceRevision`. Play does not import the concrete editor, which lives in View.
+The `.editor` / `editor` selector binding rejects controller or Rack
+configuration before changing a working owner; those modes and other Headless
+engines are outside this first integration.
+
+Content updates retain the existing player, scheduler, clock reader and audio
+graph. They pause playback, prepare a candidate timeline, apply the revision and
+mapped transport state coherently, then remain paused. Preparation must not
+resume an AudioContext merely because content changed. Position maps compose
+from the last applied revision, including skipped revisions and undo/redo.
+Newer stop, seek, rate or loop commands supersede captured transport intent;
+completion cannot restore an old position or restart playback.
+
+Revision application reports applied, superseded or failed for the requested revision.
+Failure preserves edited content and the last applied revision for diagnosis,
+but gates playback until retry or explicit detachment resolves the mismatch.
+For repeat-expanded playback without an authored-to-occurrence mapping, revision
+application resets to origin and clears loops. Document-coordinate seeking and
+occurrence overlays remain unavailable without that mapping; passive
+followers can still use the actual playback projection.
+
+Acceptance must prove stable owner/clock identity, failed and superseded
+preparation, stop-to-origin during preparation, non-unit rate and variable tempo,
+and cleanup that releases only owned resources. Existing source replacement
+behavior does not establish these guarantees.
 
 ## Inputs, outputs and units
 
@@ -103,7 +148,7 @@ clock and DOM contract tests.
 
 Transport actions, mixer actions, live note gestures and recorder actions are
 each the primary interaction of their own component. Layout/section/display
-configuration belongs in external Parameters or application code. There is no
+configuration belongs in application code. There is no
 new all-in-one control panel or duplicate settings toolbar in this pass.
 UIKit owns presenter layout, focus and disabled feedback. Note keys and grid
 cells retain a minimum operating size inside a local scroll viewport; chord
@@ -119,12 +164,10 @@ feedback alongside its existing transport geometry. Synth Panel delegates its
 section structure to UIKit rather than duplicating panel layout. No new tag is
 needed for these shared presentation improvements.
 
-The docs use a neutral composition wrapper for separately reusable elements.
-Parameters track note layout applicability, Rack member edits retain a stable
-target after renaming, and Reset removes added members. The Synth Panel demo
-supplies real descriptors and routes for all selectable sections, with app-owned
-audio cleanup. Its oscillator backend applies attack/release; the envelope's
-decay/sustain controls remain editor state in this demo.
+The docs use a neutral composition wrapper for separately reusable elements and
+show each in its default composition (DEC-071). The Synth Panel demo nests the
+panel and a note input in a player, so its sound and envelope sections edit the
+player's instrument.
 
 The [frontend source audit](../audits/2026-09-09/SCORE-PLAY-FRONTEND.md) distinguishes
 DOM and source checks from rendered evidence. Browser screenshots, touch hit
@@ -134,7 +177,7 @@ testing and final visual acceptance remain pending.
 
 | Resource | Owner and release |
 |---|---|
-| Native score engine and default audio resources | Player facade; destroy on replacement/disconnect, close only owned resources |
+| Native score engine and default audio resources | Player facade; destroy on owner replacement/disconnect, close only owned resources |
 | Rack | Borrowed by transport; facade destruction stops its transport but does not dispose the Rack; desk disposes only a Rack it created |
 | PlayerController | Borrowed; unmount subscriptions/UI without stopping or disposing it |
 | Recorder source / MIDI port | Borrowed; remove only the current binding's listeners/handler; restore its predecessor when still owned |

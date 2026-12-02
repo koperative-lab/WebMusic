@@ -16,7 +16,8 @@ merge the runtime changes discussed in audit records.
 ## Choose the work and its owner
 
 1. Read [PRODUCT.md](PRODUCT.md) for the product direction and the three ways
-   to use the components: Web Component, Headless, and API + UI.
+   to use the packages — Components, Headless, and API + UI — and its three
+   product layers: object, component and app.
 2. Use [STATUS.md](STATUS.md) to understand gaps relevant to the user's task. Check
    [DECISIONS.md](DECISIONS.md) before reopening a design question.
 3. For a component change, use [COMPONENT-DESIGN.md](design/COMPONENT-DESIGN.md)
@@ -76,6 +77,45 @@ When behavior or an accepted design changes, update its owning document and
 for remaining work. Preserve dated audit findings and historical plans as
 evidence rather than turning them into competing live checklists.
 
+## Version workflow
+
+Every version an agent or contributor develops — a numbered round, a fix
+series or a release candidate — is delivered with its own three layers of
+verification, set up by whoever wrote the change. None of them is left for
+later:
+
+1. **Unit and regression tests** in the owning workspace's `test/` directory.
+   Each changed contract gets a test that fails without the change and passes
+   with it; run the test against the unfixed source once to prove that.
+2. **Automated CI coverage.** Tests run through the workspace `test` script, so
+   `npm test`, and therefore `npm run check`, runs them;
+   [CI](#continuous-integration) runs `npm run check` on every push. A new
+   workspace, script or gate joins `check` (or the workflow) in the same change;
+   a test that only runs locally does not count.
+3. **Manual acceptance checks** for what only a person can judge — sound,
+   timing by ear, real devices, background tabs, touch, screen readers. Add or
+   update the check in the [private manual acceptance runner](#private-manual-acceptance-runner):
+   an English entry in `WebMusic-studio/apps/test/src/checks.ts` with steps and expected
+   results, the same entry in Chinese in `checks.zh.ts` beside it (the owner
+   reads the runner in Chinese), and a live canvas built from the packages' own Elements and
+   Headless classes with Arabesque No. 1. Before handing off, mount the changed
+   checks yourself in a browser against the built packages and fix what you
+   find; then tell the owner which checks to run.
+
+Hand-off reports the commit, the commands run with their results, and the
+manual checks the owner should run. Manual acceptance produces no artifact:
+the owner tests that commit in the runner and reports what fails in the
+conversation; the agent fixes it as a new round and hands off the new commit.
+The loop repeats until the owner says the build is accepted. Manual results
+are never committed, and no report file is required.
+
+A merge into an integration branch such as `dev`, and a release, follow the
+three [gates](release/PUBLISHING.md#release-gates) in order: CI green on the
+exact commit, the local automated gate on that commit, then the owner's
+statement that manual acceptance is complete. Nothing is merged, published,
+tagged or deployed before all three pass, and only on the owner's explicit
+instruction.
+
 ## Commands
 
 The root [package.json](../package.json) owns command definitions. This table
@@ -85,8 +125,8 @@ helps select commands; it does not define another execution chain.
 | --- | --- |
 | `npm run build` | Build publishable packages in dependency order and record source/output receipts. |
 | `npm run build -w @webmusic/audio` | Build one package; choose the workspace affected by the change. |
-| `npm run check` | Complete local source, license, built-export and release-manifest gate. |
-| `npm run check:source` | Format, lockfile, dev-server startup tests, lint, architecture, docs, dev-docs, site notices, package builds, doc snippets, source/test typechecks and workspace tests. |
+| `npm run check` | Complete local source, license, built-export and release-manifest gate, run under the checkout's build lock (`check:gate` without it). |
+| `npm run check:source` | Format, lockfile, dev-server startup tests, lint, architecture, docs, dev-docs, site notices, package builds, demo assets, doc snippets, source/test typechecks and workspace tests. |
 | `npm run check:format` | Check supported text files for LF, final newline, trailing whitespace and JSON validity. Includes tracked and non-ignored untracked files via `git ls-files -co --exclude-standard`; deleted files are skipped. |
 | `npm run check:lockfile` | Verify that declared optional dependencies have lockfile records, including other platforms' native packages. |
 | `npm run lint` | Run repository ESLint. |
@@ -100,20 +140,47 @@ helps select commands; it does not define another execution chain.
 | `npm test` | Run workspace test scripts, including kernel and documentation tests. |
 | `npm run check:licenses` | Check the dependency license/optional-peer policy. |
 | `npm run check:site-notices` | Test the main site notice collector; the site build separately verifies the actual bundled module inventory. |
+| `npm run check:demo-music` | After package builds, verify that the owner-maintained `doc/public/` folder matches the owner's pin `doc/public.sha256` file for file and byte for byte, and that every media reference in the documentation source is one of its four Arabesque No. 1 files. It only reads the folder. After changing the folder themselves, the owner reviews `node scripts/check-demo-music.mjs --print-pin` and commits its output as the new pin. Included in source checks and both site build commands; the private runner validates its own media references. |
 | `npm run check:packages` | Validate built exports, source/output receipts and bundled third-party notices using the main checks, extended to this checkout's five packages. |
 | `npm run check:release-manifests` | Validate the shared version, cross-package ranges and publication metadata. |
 | `npm run dev` | Reuse the running site, or build packages and start it. |
 | `npm run dev:restart` | Explicitly stop this checkout's server, rebuild packages and start it again. |
 | `npm run docs:dev` | Reuse or start this checkout's documentation server without rebuilding packages. |
-| `npm run check:dev-server` | Test startup reuse, explicit restart, build failure, and concurrent starts. |
+| `npm run check:dev-server` | Test startup reuse, explicit restart, build failure, concurrent starts and the build lock. |
 | `npm run docs:dev -- status` | Inspect the documentation server without restarting it or rebuilding packages. |
 | `npm run docs:dev -- stop` | Stop this checkout's documentation server without rebuilding packages. |
-| `npm run docs:build` | Build packages and the documentation site. |
+| `npm run docs:build` | Build packages, verify demo assets and build the documentation site. |
 | `npm run pages:build` | Build the docs with the configured GitHub Pages site/base and validate the prefixed output; this command does not deploy it. |
 | `npm run audit:production` | Run the production dependency audit manually; it is outside `npm run check`. |
 | `npm run audit:dependencies` | Audit all dependencies, including development tools; CI runs this outside `npm run check`. |
 | `npm run check:external-install` | Pack and install packages into a fresh non-workspace consumer, then check imports and declarations; requires built outputs and network access. |
 | `npm run release:prepare -- <x.y.z>` | Prepare a shared release version; follow [RELEASING.md](release/RELEASING.md) and refresh the lockfile. |
+
+### Private manual acceptance runner
+
+The runner is the `webmusic-test` workspace at `apps/test/` in the separate
+closed-source `WebMusic-studio` repository. Website, Library and Studio are
+private applications there as well; `doc/` is the public repository's only
+application (DEC-072). Its `apps/test/README.md` owns the runner's setup and
+check inventory.
+
+Build the exact public package revision with `npm run build` here. In the
+private checkout, configure `webmusic` to point at that public checkout with
+`npm run setup`, then select `npm run use:linked` or the packed-package workflow
+documented there. Run these commands from the private repository root:
+
+```bash
+npm run check:acceptance  # compile the manual runner
+npm run dev:test          # serve it at http://localhost:4331
+```
+
+`npm run test:manual` is an alias for `dev:test`; `npm run check` checks all
+private application workspaces. These are private-repository commands, not
+public npm scripts. Keep the public package build stable while the runner
+uses it. Confirm the public version, commit and working-tree identity shown
+by the runner before the owner tests. The public CI does not build or import
+private application source; the manual acceptance and release gates above
+still apply to the exact public revision under test.
 
 ### Documentation server lifecycle
 
@@ -124,14 +191,26 @@ package output beneath a running consumer. An ordinary start does not apply new
 host/port flags when reusing an existing server.
 
 Use `npm run dev:restart` after changing package source: it explicitly stops the
-tracked server before package builds clean `dist/`, then starts the rebuilt site.
+tracked server before package builds rewrite `dist/`, then starts the rebuilt site.
 `npm run docs:dev -- restart` restarts without rebuilding packages. A failed build
 leaves the server stopped and reports the failure. A per-checkout startup lock
 serializes starts, stops and restarts; do not bypass it with raw Astro commands
-or run package builds concurrently with the running site. Interrupted startup releases its lock after child cleanup; on macOS/Linux the
-package build runs in an owned process group so descendants are stopped before
-a retry can rebuild. The next start also recovers a lock whose owner process
-has exited.
+or run package builds concurrently with the running site. Interrupted startup
+releases its lock after child cleanup; on macOS/Linux the package build runs in
+an owned process group so descendants are stopped before a retry can rebuild.
+Cleanup retries transient permission failures after the child exits, then
+escalates to `SIGKILL` after a bounded wait (five seconds by default). The next
+start also recovers an ordinary stale lock whose owner process has exited.
+
+If cleanup cannot be verified, startup fails with
+`ERR_DEV_PROCESS_GROUP_CLEANUP` and retains
+`doc/.astro/webmusic-dev-start/cleanup-failed.json`. The record
+names the process group and preserves the original command failure; subsequent
+starts remain blocked. For operator recovery, inspect that record and verify
+that the recorded build group and its descendants have stopped before manually
+removing the startup lock directory. Process IDs can be reused: do not blindly
+signal an old recorded PID or remove the lock while a builder may still be
+writing package output.
 
 Normal terminals retain Astro's foreground watch output and Ctrl+C behavior.
 Astro may automatically background a server launched by an agent, and
@@ -201,6 +280,15 @@ of a remote run. Archived release automation is documented separately in
 - **Declaration worker out of memory:** use the heap setting from the active
   CI workflow. A successful JavaScript build does not imply the declaration
   worker also succeeded.
+- **Two sessions build or check at once:** `npm run build:packages` and
+  `npm run check` take one lock for the checkout
+  ([with-build-lock.mjs](../scripts/with-build-lock.mjs),
+  `node_modules/.cache/webmusic-build-lock`), so a second one waits instead of
+  reading a `dist/` the first is rebuilding; the gate's own package build
+  inherits the gate's lock. A lock whose process has exited is reclaimed. Other
+  commands that read `dist/` (tests, typechecks, a site build) are not locked:
+  run them when no build is in progress, or through the script
+  (`node scripts/with-build-lock.mjs npm test`).
 - **Missing output after concurrent tsup configs:** Score and Audio clean
   their shared `dist/` once before tsup. Preserve that sequencing when
   adjusting their build; a per-config clean can delete a sibling's output.
@@ -213,7 +301,9 @@ of a remote run. Archived release automation is documented separately in
 - **Workspace install passes but consumer install fails:** use
   `npm run check:external-install -- --keep` to retain its temporary consumer
   for inspection. It installs all package tarballs together, avoiding local
-  directory links that can conceal export-map faults.
+  directory links that can conceal export-map faults. Runtime checks include
+  Kernel/UI entry identity and Audio loader-to-Bridge project composition in
+  both ESM and CommonJS, in addition to imports and strict declarations.
 
 Architecture decisions are broader than one policy file. Coordinate the
 accepted design, applicable policy tables, manifests, build configuration,

@@ -6,7 +6,7 @@ import {
   type TransportBinding,
   type TransportHandle,
 } from '@webmusic/ui/transport';
-import {type Note, type Score, type TimePosition} from '../../../core';
+import {type Note, type Score, type ScoreDocumentSource, type TimePosition} from '../../../core';
 import type {HeadlessSynth} from '../../headless/audio-contracts';
 import type {PlayerController} from '../../headless/controller';
 import type {Effect} from '../../headless/effects';
@@ -26,6 +26,8 @@ export type TimeControl = 'off' | 'simple' | 'full';
 export type VolumeControl = 'off' | 'fader' | 'knob';
 
 export interface PresetPlayerOptions {
+  /** Borrow a document before exposing this native player's transport. */
+  documentSource?: ScoreDocumentSource;
   className?: string;
   playLabel?: string;
   pauseLabel?: string;
@@ -53,6 +55,21 @@ export interface PresetPlayerOptions {
   onSeek?: () => void;
   onEnd?: () => void;
   onError?: (error: unknown) => void;
+  /**
+   * Route transport commands to the player's Session instead of the engine
+   * (DEC-068). The engine stays the source of displayed state; once it is a
+   * Session participant only the Session may command it.
+   */
+  transport?: PresetTransportCommands;
+}
+
+/** Session-backed commands in the engine's own coordinates. */
+export interface PresetTransportCommands {
+  play(): Promise<void>;
+  pause(): void;
+  stop(): void;
+  /** Nominal score seconds. */
+  seekNominal(seconds: number): Promise<void>;
 }
 
 export interface PresetPlayerHandle {
@@ -77,6 +94,8 @@ export interface PresetPlayerHandle {
    * only their visibility moves. A part the mount did not create is ignored.
    */
   setChrome(chrome: {time?: TimeControl; volume?: VolumeControl}): void;
+  /** Disable a retained native transport while its declaration has a source error. */
+  setUnavailable?(error?: unknown): void;
   /** The underlying engine (score path only; undefined for a rack-driven handle). */
   player?: ScorePlayer;
   /** Optional for compatibility with existing custom mount handles. */
@@ -201,31 +220,32 @@ function mountCompatibilityTransport(
     // alongside it. Re-declaring geometry here is what put a border on
     // the seek bar in two packages at once.
     const bridge: Record<string, string> = {
-      '--cp-gap': 'var(--webscore-play-gap, var(--wm-control-gap, 0.75rem))',
+      '--cp-gap': 'var(--webscore-play-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)))',
       '--cp-height':
         'var(--webscore-play-height, var(--wm-transport-height, var(--wm-control-size, 2rem)))',
       '--cp-button-width': 'var(--webscore-play-button-width, var(--cp-height))',
       '--cp-button-height': 'var(--webscore-play-button-height, var(--cp-height))',
       '--cp-track-height': 'var(--webscore-play-progress-height, var(--cp-height))',
       '--cp-button-bg':
-        'var(--webscore-play-button-bg, var(--wm-transport-button-background, var(--wm-accent, #111)))',
+        'var(--webscore-play-button-bg, var(--wm-transport-button-background, var(--wm-accent, light-dark(#111, #eee))))',
       '--cp-button-color':
-        'var(--webscore-play-button-color, var(--wm-transport-button-foreground, var(--wm-accent-foreground, #fff)))',
+        'var(--webscore-play-button-color, var(--wm-transport-button-foreground, var(--wm-accent-foreground, light-dark(#fff, #111))))',
       '--cp-button-border':
-        'var(--webscore-play-button-border, var(--wm-transport-border, var(--wm-border, #111)))',
+        'var(--webscore-play-button-border, var(--wm-transport-border, var(--wm-border, light-dark(#111, #eee))))',
       '--cp-track':
-        'var(--webscore-play-progress-bg, var(--wm-transport-track, var(--wm-surface-muted, #f3f3f3)))',
+        'var(--webscore-play-progress-bg, var(--wm-transport-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))))',
       '--cp-fill':
-        'var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, #999)))',
+        'var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, light-dark(#999, #777))))',
       '--cp-text':
-        'var(--webscore-play-time-color, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, #444))))',
+        'var(--webscore-play-time-color, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#444, #ccc)))))',
+      // The transport's own time face, so a score and an audio player read alike.
       '--cp-time-font':
-        'var(--webscore-play-time-font, 0.85rem/1.2 var(--wm-font-family, system-ui, sans-serif))',
+        'var(--webscore-play-time-font, 0.72rem/1.2 var(--wm-font-mono, ui-monospace, monospace))',
       '--cp-volume-width': 'var(--webscore-play-volume-width, var(--wm-transport-volume-width, 4.5rem))',
       '--cp-volume-height': 'var(--webscore-play-volume-height, var(--cp-track-height))',
       '--cp-volume-size': 'var(--webscore-play-volume-size, var(--cp-track-height))',
       '--cp-volume-thumb':
-        'var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground, #111)))',
+        'var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground-muted, light-dark(#777, #aaa))))',
     };
     for (const [name, value] of Object.entries(bridge)) {
       element.style.setProperty(name, value);
@@ -309,12 +329,25 @@ export function mountPresetPlayer(
     effect: options.effect,
     destination: options.destination,
   });
+  if (options.documentSource) {
+    try {
+      player.setDocumentSource(options.documentSource);
+    } catch (error) {
+      try {
+        player.dispose();
+      } catch (cleanupError) {
+        reportPlaybackOperationFailure('PresetPlayer', 'failed mount player.dispose', cleanupError);
+      }
+      throw error;
+    }
+  }
   const subscribers = new Set<() => void>();
   const playerUnsubscribes: Array<() => void> = [];
   let starting = false;
   let startingErrors: Set<unknown> | undefined;
   let playGeneration = 0;
   let destroyed = false;
+  let unavailableError: unknown;
   let displayProgress: number | undefined;
   let resetTimer: ReturnType<typeof setTimeout> | undefined;
   // The engine has no volume read-back, so the chrome's slider position is
@@ -338,6 +371,7 @@ export function mountPresetPlayer(
   playerUnsubscribes.push(
     player.on('operationError', ({error}) => {
       if (destroyed) return;
+      if (startingErrors?.has(error)) return;
       startingErrors?.add(error);
       notifyPlayError('PresetPlayer', options.onError, error);
     }),
@@ -369,8 +403,26 @@ export function mountPresetPlayer(
       }
     }),
   );
+  // Native publications include every note boundary; timeupdate already
+  // refreshes the position. Only readiness, adoption and settings repaint here.
+  let publishedState: string | undefined;
+  if (player.playback) playerUnsubscribes.push(player.playback.subscribe((snapshot) => {
+    if (destroyed) return;
+    const binding = snapshot.documentBinding;
+    const state = `${snapshot.readiness}|${snapshot.state}|${snapshot.sourceRevision}|${snapshot.rate}|${binding?.status}|${binding?.attempt}`;
+    if (state === publishedState) return;
+    publishedState = state;
+    if (player.documentSource && player.documentBinding.status !== 'ready') {
+      playGeneration += 1;
+      starting = false;
+      clearReset();
+    }
+    displayProgress = undefined;
+    notify();
+  }));
 
   const play = async () => {
+    if (unavailableError !== undefined) throw unavailableError;
     if (destroyed || starting || player.isPlaying()) return;
     clearReset();
     displayProgress = undefined;
@@ -386,7 +438,7 @@ export function mountPresetPlayer(
       if (generation !== playGeneration || destroyed || !starting) return;
       // ScorePlayer resumes the context before awaiting sample preparation,
       // preserving user activation from a presenter click.
-      await player.play();
+      await (options.transport ? options.transport.play() : player.play());
       if (generation !== playGeneration || destroyed) return;
     } catch (error) {
       if (generation !== playGeneration || destroyed) return;
@@ -406,7 +458,7 @@ export function mountPresetPlayer(
     if (!starting && !player.isPlaying()) return;
     playGeneration += 1;
     starting = false;
-    player.pause();
+    if (options.transport) options.transport.pause(); else player.pause();
     notify();
     options.onPause?.();
   };
@@ -415,14 +467,17 @@ export function mountPresetPlayer(
     starting = false;
     clearReset();
     displayProgress = 0;
-    player.stop();
+    if (options.transport) options.transport.stop(); else player.stop();
     notify();
   };
   const seekFraction = async (fraction: number): Promise<void> => {
+    if (unavailableError !== undefined) throw unavailableError;
     if (destroyed) return;
     clearReset();
     displayProgress = undefined;
-    const pending = player.seekFraction(fraction);
+    const pending = options.transport
+      ? options.transport.seekNominal(Math.max(0, Math.min(1, fraction)) * player.durationSeconds * player.rate)
+      : player.seekFraction(fraction);
     try {
       // Seeking publishes a cursor synchronously, and a cursor listener can
       // replace this facade before the command returns.
@@ -435,15 +490,17 @@ export function mountPresetPlayer(
     await pending;
   };
   const seek = (seconds: number) => {
+    if (unavailableError !== undefined) return Promise.reject(unavailableError);
     if (destroyed) return;
     clearReset();
     displayProgress = undefined;
-    return player.seek(seconds);
+    return options.transport ? options.transport.seekNominal(seconds * player.rate) : player.seek(seconds);
   };
 
   const binding: TransportBinding = {
     snapshot: () => ({
       playing: starting || player.isPlaying(),
+      disabled: unavailableError !== undefined || Boolean(player.documentSource && player.documentBinding.status !== 'ready'),
       progress: displayProgress ?? player.progress,
       seconds: player.seconds,
       duration: player.durationSeconds,
@@ -505,6 +562,11 @@ export function mountPresetPlayer(
     progress: transport.progress,
     progressFill: transport.progressFill,
     setChrome: (chrome) => transport.setChrome(chrome),
+    setUnavailable: (error) => {
+      unavailableError = error;
+      if (error !== undefined) pause();
+      notify();
+    },
     player,
     get currentTime() { return player.seconds; },
     get duration() { return player.durationSeconds; },

@@ -1,12 +1,15 @@
-import {neutralPalette} from './palette';
+import {neutralColor} from './palette';
 
 /**
  * Canonical outer surface shared by every visible UI presenter.
  *
  * Component-specific tokens remain the first override point, while the
  * `--wm-component-*` layer lets an application retheme every presenter with a
- * single set of properties. Literal fallbacks intentionally describe a light,
- * neutral component card so Web Components are complete without page CSS.
+ * single set of properties. Literal fallbacks describe a neutral component
+ * card so Components are complete without page CSS: each is a `light-dark()`
+ * pair, as the text and controls drawn on the card are, so the card follows
+ * the used `color-scheme` with them and stays light on a page that never
+ * opted into a dark one.
  */
 export interface ComponentSurfaceFallbacks {
   /** Compatibility chain used after the canonical component surface token. */
@@ -25,7 +28,7 @@ export interface ComponentSurfaceFallbacks {
  * keep their own higher-contrast tokens.
  */
 export const controlBorderFallback =
-  `var(--wm-control-border, var(--wm-border, ${neutralPalette.border[0]}))`;
+  `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
 
 export function componentSurfaceDeclarations(
   component: string,
@@ -34,9 +37,9 @@ export function componentSurfaceDeclarations(
   return {
     'box-sizing': 'border-box',
     padding: `var(--wm-${component}-surface-padding, var(--wm-component-padding, ${fallbacks.padding ?? '.6rem'}))`,
-    border: `var(--wm-${component}-surface-border, var(--wm-component-border, ${fallbacks.border ?? `1px solid var(--wm-border, ${neutralPalette.border[0]})`}))`,
+    border: `var(--wm-${component}-surface-border, var(--wm-component-border, ${fallbacks.border ?? `1px solid var(--wm-border, ${neutralColor('border')})`}))`,
     'border-radius': `var(--wm-${component}-surface-radius, var(--wm-component-radius, ${fallbacks.radius ?? 'var(--wm-control-radius, 0)'}))`,
-    background: `var(--wm-${component}-surface-background, var(--wm-component-background, ${fallbacks.background ?? 'var(--wm-surface, #fff)'}))`,
+    background: `var(--wm-${component}-surface-background, var(--wm-component-background, ${fallbacks.background ?? 'var(--wm-surface, light-dark(#fff, #111))'}))`,
   };
 }
 

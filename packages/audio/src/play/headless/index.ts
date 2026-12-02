@@ -1,11 +1,11 @@
 // ============================================================================
-// @webmusic/audio/play/headless — Headless Components: the stateful playback engines
+// @webmusic/audio/play/headless — Headless classes: the stateful playback engines
 // you instantiate and drive yourself. No DOM, no custom elements — pure audio
 // objects that work in any framework (or none).
 //
 // Pair with:
 //   @webmusic/audio/play            — the stateless data API (decode / load / export)
-//   @webmusic/audio/play/element     — styled Web Components built on these engines
+//   @webmusic/audio/play/element     — styled Components built on these engines
 // ============================================================================
 
 // ---- Stable central playback owner and compatibility clip engine ----
@@ -27,6 +27,8 @@ export {
   type AudioClipPlayerEvents,
   type PlayerTimeUpdate,
   type PlayerEngineKind,
+  type PlaybackTimingCapabilities,
+  type PlaybackSchedulingMode,
   type PlayerLike,
 } from './player';
 
@@ -90,3 +92,7 @@ import type {PlayerLikeKernelContract} from './playerlike-contract';
 // Keep the compile-time kernel contract reachable without emitting a bare
 // runtime import into otherwise side-effect-free bundles.
 type _PlayerLikeKernelContractAnchor = PlayerLikeKernelContract;
+export {
+  BufferModule, BufferPlayer, BufferRecorder, MicrophoneInput, SharedBuffers, clipOfBuffer, createBufferPlugins, sharedBuffersFor,
+  type BufferModuleOptions, type BufferUserOptions,
+} from './buffers';

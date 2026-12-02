@@ -46,9 +46,31 @@ If a version change is needed, follow the preparation steps in
 [RELEASING.md](RELEASING.md#version-policy). Use a clean reviewed release
 commit, including its lockfile, and record its SHA before validation.
 
-## Validate the release checkout
+## Release gates
 
-Run from the repository root:
+A release passes three gates, in this order, on one clean commit. Publication
+starts only after all three pass, and only on the owner's explicit instruction.
+A change to source, manifests or build outputs after a gate sends the release
+back to gate 1 with the new commit.
+
+### Gate 1: CI on the exact commit
+
+Push the release commit and wait for the [CI workflow](../../.github/workflows/ci.yml)
+to finish for that SHA. Every job must succeed: quality on both Node versions
+(`npm run check`, external install, dependency audit) and the website build.
+
+```sh
+release_commit="$(git rev-parse HEAD)"
+gh run list --commit "$release_commit" --workflow ci.yml
+gh run view <run-id> --json conclusion,jobs
+```
+
+A run for another commit, a cancelled run or a re-run that has not finished
+does not pass this gate.
+
+### Gate 2: the automated gate on the release checkout
+
+Run from the repository root, on the same commit with a clean tree:
 
 ```sh
 npm ci
@@ -59,8 +81,12 @@ npm run check:external-install
 ```
 
 `check` builds the packages and checks their source, tests, export maps,
-licenses and release metadata. `docs:build` validates the documentation
-build. Repeat the production audit and external install against the release
+licenses, original demo assets and release
+metadata. `docs:build` verifies the
+public asset inventory and validates the documentation build. Review changed
+media against the [asset provenance and regeneration rules](../../doc/ASSETS.md);
+changing manifest hashes alone does not approve replacement files.
+Repeat the production audit and external install against the release
 checkout. CI also runs external-install and a full dependency audit; the separate
 production audit command remains a manual release check.
 
@@ -71,14 +97,32 @@ under `node16` and `bundler` resolution. Optional React peers are installed
 for those entries. Kernel additionally checks ESM and CommonJS declarations
 under `node16` and `nodenext` with `skipLibCheck: false`, and its pure event/clock
 subpaths without DOM types. Both runtime formats check that Kernel's root and
-subpaths re-export identical values within that format. This catches packaging
+subpaths re-export identical values within that format. UI root and subpath
+entries must likewise share presenter identity. Audio WAV loading is exercised
+through the play entry and admitted by Bridge's project factory in both formats,
+including lazy allocation and registration cleanup. This catches packaging
 faults hidden by workspace links;
 it is not a registry-publication or provenance check. It requires network
 access. Add `-- --keep` to retain its temporary project for diagnosis.
 
-Review the result of the active CI run for the same commit separately. Do not
-modify source, manifests or build outputs between validation and publication;
-if they change, repeat the affected validation before publishing.
+### Gate 3: the owner's manual acceptance
+
+The owner runs the [private manual acceptance runner](../DEVELOPMENT.md#private-manual-acceptance-runner)
+against the public commit. In `WebMusic-studio`, compile it with
+`npm run check:acceptance` and start it with `npm run dev:test` (also available
+as `npm run test:manual`). The owner confirms on its first page that the build shows
+that version, commit and a clean working tree, and works through the checks on
+the minimum environments named in the current device acceptance record. What
+fails goes back to the agent in the conversation and is fixed as a new round —
+a new commit, which starts again at gate 1 — and the owner re-tests it.
+
+The gate passes when the owner says, in the conversation, that manual
+acceptance of that commit is complete. It produces no artifact: no report file
+is stored or verified, and no manual result is committed. A merge or a release
+then follows only on the owner's explicit instruction.
+
+Do not modify source, manifests or build outputs between the gates and
+publication; if they change, the release returns to gate 1.
 
 ## Publish order
 
@@ -93,8 +137,9 @@ Use the order owned by
 | 4 | `@webmusic/audio` | `packages/audio` |
 | 5 | `@webmusic/bridge` | `bridges/score-audio` |
 
-Score and Audio may publish in parallel once their prerequisites are
-available. Publish the bridge after its peer prerequisites. Check registry
+Publish only after all three [release gates](#release-gates) have passed for
+the commit being published. Score and Audio may publish in parallel once their
+prerequisites are available. Publish the bridge after its peer prerequisites. Check registry
 visibility of each prerequisite version before publishing its consumers.
 
 ## Per package
@@ -111,7 +156,8 @@ worker/facade and declaration targets. The intended content is `dist/`,
 references must be the reviewed registry semver ranges, not local `file:`
 links. The UI package has no dependency on the domain packages or kernel;
 Score and Audio declare Kernel as a required peer and UI as an optional visual
-peer; Bridge declares Kernel, Score and Audio as required peers. The package and
+peer; Bridge declares Kernel, Score and Audio as required peers and UI as an
+optional peer for its `/component` entry. The package and
 release-manifest checks verify the corresponding policy and metadata.
 
 Publish the validated package:

@@ -1,0 +1,343 @@
+// Values with a control (DEC-097): Headless values a program reads, writes
+// and watches, each offering `MODULE_CONTROL` so a UI Kit `/controls`
+// presenter can show it. The module holds the value; the presenter is the
+// host's. A value sent to the input is stored and sent on; `set` stores it
+// silently, and a bang sends what is held.
+
+import {
+  atomsOf, bang, floatAtom, formatMessage, intAtom, isNumberAtom, message, messageFromAtoms, numberOf, parseMessage, symbolAtom,
+  type Atom, type JsonValue, type Message,
+} from '../module/message';
+import {ControlModule} from '../module/module-control';
+import type {ProjectJson} from '../module/project-types';
+import {numberMessage} from './functions';
+import type {GraphModuleOptions, ModuleOptionsJson} from '../module/graph-module';
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const whole = (name: string, value: unknown, fallback: number, least: number, most: number): number => {
+  if (value === undefined) return fallback;
+  if (!finite(value)) throw new TypeError(`${name} must be a number.`);
+  return Math.max(least, Math.min(most, Math.trunc(value)));
+};
+
+// --- button and toggle -----------------------------------------------------------
+
+/** Sends a bang for anything it receives and counts its flashes. */
+export class Button extends ControlModule {
+  static readonly type = 'webmusic.button';
+  readonly kind = 'button';
+  readonly inputs = {trigger: this.input('trigger', 'anything flashes and outputs a bang', value => this.receive(value))};
+  readonly outputs = {bang: this.output('bang', 'bang')};
+  #flashes = 0;
+  constructor(options: GraphModuleOptions = {}) { super(Button.type, options); }
+  /** How many times it has fired. */
+  get flashes(): number { return this.#flashes; }
+  /** Fire: flash and send a bang at `time`. */
+  press(time?: number): void { this.#flashes++; this.changed(); this.outputs.bang.send(bang(time)); }
+  snapshot(): JsonValue { return {flashes: this.#flashes}; }
+  exportOptions(): ModuleOptionsJson { return {}; }
+  protected receive(value: Message): void { this.press(value.time); }
+}
+
+export interface ToggleOptions extends GraphModuleOptions {
+  /** Whether it starts on. Default false. */
+  readonly value?: boolean;
+}
+
+/** An on/off value: a bang flips it, a number sets it. */
+export class Toggle extends ControlModule {
+  static readonly type = 'webmusic.toggle';
+  readonly kind = 'toggle';
+  readonly inputs = {value: this.input('value', 'bang flips, a number sets, set', value => this.receive(value))};
+  readonly outputs = {value: this.output('value', '0 or 1')};
+  #on: boolean;
+  constructor(options: ToggleOptions = {}) { super(Toggle.type, options); this.#on = options.value === true; }
+  get value(): boolean { return this.#on; }
+  /** Set the value and send it; `silent` stores it without sending. */
+  set(on: boolean, options: {silent?: boolean; time?: number} = {}): void {
+    this.#on = on;
+    this.changed();
+    if (!options.silent) this.outputs.value.send(message('int', [intAtom(on ? 1 : 0)], options.time));
+  }
+  snapshot(): JsonValue { return {on: this.#on}; }
+  exportOptions(): ModuleOptionsJson { return {value: this.#on}; }
+  protected receive(value: Message): void {
+    const number = numberOf(value);
+    if (value.selector === 'set') { if (number !== undefined) this.set(number !== 0, {silent: true}); return; }
+    if (value.selector === 'bang') this.set(!this.#on, {time: value.time});
+    else if (number !== undefined) this.set(number !== 0, {time: value.time});
+  }
+}
+
+// --- number ------------------------------------------------------------------------
+
+export interface NumberValueOptions extends GraphModuleOptions {
+  /** Which control shows it. Default `number`, a number box. */
+  readonly control?: 'number' | 'slider' | 'dial';
+  /** Lowest value. Default: none for a number box, 0 for a slider or dial. */
+  readonly min?: number;
+  /** Highest value. Default: none for a number box, 127 for a slider or dial. */
+  readonly max?: number;
+  /** Hold and send floats; otherwise values are rounded to ints. Default false. */
+  readonly float?: boolean;
+  /** The value it starts with. Default 0, moved into the range. */
+  readonly value?: number;
+}
+
+const NUMBER_CONTROLS: readonly string[] = ['number', 'slider', 'dial'];
+
+/** A number within a range, shown as a number box, a slider or a dial. */
+export class NumberValue extends ControlModule {
+  static readonly type = 'webmusic.number';
+  readonly kind: 'number' | 'slider' | 'dial';
+  readonly inputs = {value: this.input('value', 'value to set and output, set, bang', value => this.receive(value))};
+  readonly outputs = {value: this.output('value', 'value')};
+  readonly min: number;
+  readonly max: number;
+  readonly float: boolean;
+  #value: number;
+
+  constructor(options: NumberValueOptions = {}) {
+    super(NumberValue.type, options);
+    if (options.control !== undefined && !NUMBER_CONTROLS.includes(options.control)) throw new TypeError('A number is shown as number, slider or dial.');
+    this.kind = options.control ?? 'number';
+    const box = this.kind === 'number';
+    this.min = finite(options.min) ? options.min : box ? -Infinity : 0;
+    this.max = finite(options.max) ? options.max : box ? Infinity : 127;
+    this.float = options.float === true;
+    this.#value = this.#clamp(finite(options.value) ? options.value : Math.min(Math.max(0, Math.min(this.min, this.max)), Math.max(this.min, this.max)));
+  }
+
+  get value(): number { return this.#value; }
+  /** Set the value, moved into the range, and send it; `silent` stores it without sending. */
+  set(value: number, options: {silent?: boolean; time?: number} = {}): void {
+    this.#value = this.#clamp(value);
+    this.changed();
+    if (!options.silent) this.outputs.value.send(numberMessage(this.#value, this.float, options.time));
+  }
+  snapshot(): JsonValue { return {value: this.#value, min: this.min, max: this.max, float: this.float}; }
+  exportOptions(): ModuleOptionsJson {
+    return {control: this.kind, ...(Number.isFinite(this.min) ? {min: this.min} : {}), ...(Number.isFinite(this.max) ? {max: this.max} : {}), float: this.float, value: this.#value};
+  }
+  protected receive(input: Message): void {
+    const number = numberOf(input);
+    if (input.selector === 'bang') { this.outputs.value.send(numberMessage(this.#value, this.float, input.time)); return; }
+    if (number === undefined) return;
+    this.set(number, {silent: input.selector === 'set', time: input.time});
+  }
+  #clamp(value: number): number {
+    const bounded = Math.min(Math.max(this.min, this.max), Math.max(Math.min(this.min, this.max), value));
+    return this.float ? bounded : Math.round(bounded);
+  }
+}
+
+// --- choice ------------------------------------------------------------------------
+
+export interface ChoiceOptions extends GraphModuleOptions {
+  /** Which control shows it. Default `menu`. */
+  readonly control?: 'menu' | 'tab';
+  /** The items to choose among; at least one. */
+  readonly items: readonly string[];
+  /** The index chosen at the start. Default 0. */
+  readonly value?: number;
+}
+
+/** One of several named items, shown as a menu or as tabs. */
+export class Choice extends ControlModule {
+  static readonly type = 'webmusic.choice';
+  readonly kind: 'menu' | 'tab';
+  readonly inputs = {index: this.input('index', 'index to choose and output, set, bang', value => this.receive(value))};
+  readonly outputs = {index: this.output('index', 'index'), item: this.output('item', 'item')};
+  readonly items: readonly string[];
+  #index: number;
+
+  constructor(options: ChoiceOptions) {
+    super(Choice.type, options);
+    if (options.control !== undefined && options.control !== 'menu' && options.control !== 'tab') throw new TypeError('A choice is shown as menu or tab.');
+    this.kind = options.control ?? 'menu';
+    if (!Array.isArray(options.items) || !options.items.length || !options.items.every(item => typeof item === 'string')) {
+      throw new TypeError(`${this.kind} needs at least one item.`);
+    }
+    this.items = Object.freeze([...options.items]);
+    this.#index = this.#clamp(finite(options.value) ? options.value : 0);
+  }
+
+  /** The chosen index. */
+  get value(): number { return this.#index; }
+  /** Choose an index and send it; `silent` stores it without sending. */
+  set(index: number, options: {silent?: boolean; time?: number} = {}): void {
+    this.#index = this.#clamp(index);
+    this.changed();
+    if (!options.silent) this.#send(options.time);
+  }
+  snapshot(): JsonValue { return {items: this.items, index: this.#index}; }
+  exportOptions(): ModuleOptionsJson { return {control: this.kind, items: this.items, value: this.#index}; }
+  protected receive(value: Message): void {
+    const number = numberOf(value);
+    if (value.selector === 'bang') { this.#send(value.time); return; }
+    if (number === undefined) return;
+    this.set(number, {silent: value.selector === 'set', time: value.time});
+  }
+  #send(time?: number): void {
+    // Right to left: the item, then the index.
+    this.outputs.item.send(messageFromAtoms([symbolAtom(this.items[this.#index]!)], time));
+    this.outputs.index.send(message('int', [intAtom(this.#index)], time));
+  }
+  #clamp(value: number): number { return Math.max(0, Math.min(this.items.length - 1, Math.trunc(value))); }
+}
+
+// --- message box ---------------------------------------------------------------------
+
+export interface MessageBoxOptions extends GraphModuleOptions {
+  /** The message text; commas separate messages sent one after another, and `$1`…`$9` take the input's values. */
+  readonly text?: string;
+}
+
+/** A message kept as text and sent when triggered. */
+export class MessageBox extends ControlModule {
+  static readonly type = 'webmusic.message-box';
+  readonly kind = 'message';
+  readonly inputs = {trigger: this.input('trigger', 'bang outputs, $1… fill from any message, set', value => this.receive(value))};
+  readonly outputs = {message: this.output('message', 'the message')};
+  #text: string;
+  constructor(options: MessageBoxOptions = {}) {
+    super(MessageBox.type, options);
+    if (options.text !== undefined && typeof options.text !== 'string') throw new TypeError('A message box holds text.');
+    this.#text = options.text ?? '';
+  }
+  get text(): string { return this.#text; }
+  set text(value: string) { this.#text = value; this.changed(); }
+  /** Send the text as messages, with `$1`… taken from `values`. */
+  send(values: readonly Atom[] = [], time?: number): void {
+    const text = (atom: Atom) => formatMessage(messageFromAtoms([atom]));
+    for (const part of this.#text.split(',')) {
+      const filled = part.replace(/\$([1-9])/g, (_, digit: string) => { const atom = values[Number(digit) - 1]; return atom ? text(atom) : '0'; }).trim();
+      if (filled) this.outputs.message.send(parseMessage(filled, time));
+    }
+  }
+  snapshot(): JsonValue { return {text: this.#text}; }
+  exportOptions(): ModuleOptionsJson { return {text: this.#text}; }
+  protected receive(value: Message): void {
+    if (value.selector === 'set') { this.text = value.atoms.map(atom => formatMessage(messageFromAtoms([atom]))).join(' '); return; }
+    this.send(value.selector === 'bang' ? [] : atomsOf(value), value.time);
+  }
+}
+
+// --- value list --------------------------------------------------------------------
+
+export interface ValueListOptions extends GraphModuleOptions {
+  /** How many values, 1 to 128. Default 8. */
+  readonly count?: number;
+  readonly min?: number;
+  readonly max?: number;
+  /** Hold floats. Default true. */
+  readonly float?: boolean;
+  /** The values it starts with; missing ones are `min`. */
+  readonly values?: readonly number[];
+}
+
+/** A list of numbers within one range, shown as a row of sliders. */
+export class ValueList extends ControlModule {
+  static readonly type = 'webmusic.value-list';
+  readonly kind = 'multislider';
+  readonly inputs = {values: this.input('values', 'list to set and output, set, bang', value => this.receive(value))};
+  readonly outputs = {values: this.output('values', 'list of values')};
+  readonly min: number;
+  readonly max: number;
+  readonly float: boolean;
+  readonly #values: number[];
+
+  constructor(options: ValueListOptions = {}) {
+    super(ValueList.type, options);
+    const count = whole('count', options.count, 8, 1, 128);
+    this.min = finite(options.min) ? options.min : 0;
+    this.max = finite(options.max) ? options.max : 1;
+    this.float = options.float !== false;
+    const saved = options.values;
+    this.#values = Array.from({length: count}, (_, index) => this.#clamp(Array.isArray(saved) && finite(saved[index]) ? saved[index] : this.min));
+  }
+
+  get values(): readonly number[] { return [...this.#values]; }
+  /** Set values from the first on and send the list; `silent` stores them without sending. */
+  set(values: readonly number[], options: {silent?: boolean; time?: number} = {}): void {
+    values.forEach((value, index) => { if (finite(value) && index < this.#values.length) this.#values[index] = this.#clamp(value); });
+    this.changed();
+    if (!options.silent) this.#send(options.time);
+  }
+  snapshot(): JsonValue { return {values: [...this.#values], min: this.min, max: this.max, float: this.float}; }
+  exportOptions(): ModuleOptionsJson { return {count: this.#values.length, min: this.min, max: this.max, float: this.float, values: [...this.#values]}; }
+  protected receive(value: Message): void {
+    const atoms = atomsOf(value);
+    if (value.selector === 'bang') { this.#send(value.time); return; }
+    const silent = value.selector === 'set';
+    const given = silent ? atoms.slice(1) : atoms;
+    if (!silent && !given.some(isNumberAtom)) return;
+    // A value that is not a number leaves its place as it is.
+    this.set(given.map(atom => isNumberAtom(atom) ? atom.value : NaN), {silent, time: value.time});
+  }
+  #send(time?: number): void {
+    this.outputs.values.send(message('list', this.#values.map(value => this.float ? floatAtom(value) : intAtom(value)), time));
+  }
+  #clamp(value: number): number {
+    const bounded = Math.min(Math.max(this.min, this.max), Math.max(Math.min(this.min, this.max), value));
+    return this.float ? bounded : Math.round(bounded);
+  }
+}
+
+// --- matrix ------------------------------------------------------------------------
+
+export interface MatrixOptions extends GraphModuleOptions {
+  /** 1 to 32. Default 4. */
+  readonly columns?: number;
+  /** 1 to 32. Default 4. */
+  readonly rows?: number;
+  /** The cells by row, 0 or 1 each. */
+  readonly cells?: readonly number[];
+}
+
+/** A grid of on/off cells. */
+export class Matrix extends ControlModule {
+  static readonly type = 'webmusic.matrix';
+  readonly kind = 'matrix';
+  readonly inputs = {cell: this.input('cell', 'column row value, clear, bang', value => this.receive(value))};
+  readonly outputs = {cell: this.output('cell', 'column row value')};
+  readonly columns: number;
+  readonly rows: number;
+  readonly #cells: number[];
+
+  constructor(options: MatrixOptions = {}) {
+    super(Matrix.type, options);
+    this.columns = whole('columns', options.columns, 4, 1, 32);
+    this.rows = whole('rows', options.rows, 4, 1, 32);
+    const saved = options.cells;
+    this.#cells = Array.from({length: this.columns * this.rows}, (_, index) => Array.isArray(saved) && saved[index] === 1 ? 1 : 0);
+  }
+
+  /** The cells by row, 0 or 1 each. */
+  get cells(): readonly number[] { return [...this.#cells]; }
+  /** Set one cell and send it; `silent` stores it without sending. Cells outside the grid are ignored. */
+  set(column: number, row: number, on: boolean, options: {silent?: boolean; time?: number} = {}): void {
+    if (column < 0 || column >= this.columns || row < 0 || row >= this.rows) return;
+    this.#cells[row * this.columns + column] = on ? 1 : 0;
+    this.changed();
+    if (!options.silent) this.#send(column, row, on ? 1 : 0, options.time);
+  }
+  clear(): void { this.#cells.fill(0); this.changed(); }
+  snapshot(): JsonValue { return {columns: this.columns, rows: this.rows, cells: [...this.#cells]}; }
+  exportOptions(): ModuleOptionsJson { return {columns: this.columns, rows: this.rows, cells: [...this.#cells] as ProjectJson}; }
+  protected receive(value: Message): void {
+    if (value.selector === 'clear') { this.clear(); return; }
+    if (value.selector === 'bang') {
+      for (let row = 0; row < this.rows; row++) for (let column = 0; column < this.columns; column++) if (this.#cells[row * this.columns + column]) this.#send(column, row, 1, value.time);
+      return;
+    }
+    const silent = value.selector === 'set';
+    const numbers = (silent ? value.atoms : atomsOf(value)).filter(isNumberAtom).map(atom => Math.trunc(atom.value));
+    if (numbers.length < 3) return;
+    const [column, row, on] = numbers as [number, number, number];
+    this.set(column, row, on !== 0, {silent, time: value.time});
+  }
+  #send(column: number, row: number, value: number, time?: number): void {
+    this.outputs.cell.send(message('list', [intAtom(column), intAtom(row), intAtom(value)], time));
+  }
+}

@@ -1,0 +1,191 @@
+// GraphModule: the Headless base of the modules a graph places (DEC-097). A
+// subclass names its ports, holds its own state and is used from code through
+// its members; a graph reaches the same instance through `ports()`, and a
+// project saves it as its type and `exportOptions()`.
+//
+// Ownership: a module owns its ports, the clock events it scheduled and
+// whatever its subclass creates, and releases them in `dispose()`, which is
+// repeatable. The context, its audio clock and its Session are borrowed and
+// never closed.
+
+import type {ModuleCapabilities} from './capability';
+import type {ModuleContext} from './context';
+import {
+  MessageInputPort, MessageOutputPort, messageClockFor,
+  type Message, type MessageClock,
+} from './message';
+import {MUSICAL_TIME, type MusicalTimeSource} from './musical-time';
+import type {ControlSignal} from './param-audio';
+import type {ProjectJsonObject, ProjectPortDescriptor, ProjectSignalKind} from './project-types';
+import {assertModuleId, type ModuleHandle, type ModulePort} from './registry';
+
+export interface GraphModuleOptions {
+  /** The module's ID. Defaults to the short name of its type, such as `metro`. */
+  readonly id?: string;
+  /** Borrowed. Lends the audio clock, the Session's musical time and the registry of the modules beside this one. */
+  readonly context?: ModuleContext;
+  /** Borrowed clock for timed output. Defaults to the shared clock of the context's AudioContext. */
+  readonly clock?: MessageClock;
+  /** Borrowed musical time. Defaults to the one the context lends, when it has a Session. */
+  readonly musicalTime?: MusicalTimeSource;
+  /** Receives a failure inside a handler. Without it the failure is rethrown in a microtask. */
+  readonly onError?: (error: unknown) => void;
+}
+
+/** A value saved for a module: its options and the state it exports, by name. */
+export type ModuleOptionsJson = ProjectJsonObject;
+
+export abstract class GraphModule implements ModuleHandle {
+  readonly id: string;
+  /** The module type this instance is saved as, such as `webmusic.metro`. */
+  readonly type: string;
+  readonly #options: GraphModuleOptions;
+  readonly #ports: ModulePort[] = [];
+  readonly #descriptors: ProjectPortDescriptor[] = [];
+  readonly #scheduled = new Set<() => void>();
+  readonly #watchers = new Set<() => void>();
+  #clock?: MessageClock;
+  #active = false;
+  #disposed = false;
+
+  protected constructor(type: string, options: GraphModuleOptions = {}) {
+    const id = options.id ?? type.slice(type.lastIndexOf('.') + 1);
+    assertModuleId(id);
+    this.id = id;
+    this.type = type;
+    this.#options = options;
+  }
+
+  /** True once `activate()` ran: timers run and load-time output has been sent. */
+  get active(): boolean { return this.#active; }
+  get disposed(): boolean { return this.#disposed; }
+  /** Capabilities this module lends, when it has any. */
+  get capabilities(): ModuleCapabilities | undefined { return undefined; }
+  /** A control output for modulation, when the module has one. */
+  get control(): ControlSignal | undefined { return undefined; }
+
+  /** Every port, inputs first, in the order the module declares them. */
+  ports(): readonly ModulePort[] { return this.#ports; }
+  /** Each port's ID, label, kind and direction, in the same order. */
+  describePorts(): readonly ProjectPortDescriptor[] { return this.#descriptors; }
+
+  /**
+   * Start the module: timers begin and load-time output is sent. Call it once
+   * the ports are connected; a project runtime calls it when its graph
+   * commits. Repeated calls do nothing.
+   */
+  activate(): void {
+    if (this.#disposed || this.#active) return;
+    this.#active = true;
+    this.guard(() => this.onActivate());
+  }
+
+  /** Be told after each change of the module's displayed state. Returns the cleanup. */
+  watch(listener: () => void): () => void {
+    this.#watchers.add(listener);
+    return () => { this.#watchers.delete(listener); };
+  }
+
+  /**
+   * The options a project saves: those the module was made with and the state
+   * it keeps, so that `new Type(module.exportOptions())` restores it. A value
+   * an input merely stored for the next output is not saved.
+   */
+  abstract exportOptions(): ModuleOptionsJson;
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    for (const cancel of [...this.#scheduled]) cancel();
+    this.#scheduled.clear();
+    this.guard(() => this.onDispose());
+    for (const port of this.#ports) (port as {dispose?(): void}).dispose?.();
+    this.#watchers.clear();
+  }
+
+  // --- for subclasses --------------------------------------------------------
+
+  /** Runs once, in `activate()`. */
+  protected onActivate(): void {}
+  /** Runs once, in `dispose()`, before the ports are released. */
+  protected onDispose(): void {}
+
+  /** The context this module borrows, when it was given one. */
+  protected get context(): ModuleContext | undefined { return this.#options.context; }
+  /** The Session's musical time, when the module was lent one. */
+  protected get musicalTime(): MusicalTimeSource | undefined {
+    return this.#options.musicalTime ?? this.#options.context?.capabilities.get(MUSICAL_TIME);
+  }
+
+  /** The context's AudioContext, created on first use. */
+  protected audio(): BaseAudioContext {
+    const context = this.#options.context;
+    if (!context) throw new Error(`${this.type} needs a module context for its audio.`);
+    return context.audio.prepare();
+  }
+
+  /** The module's clock. Everything scheduled through it is cancelled on dispose. */
+  protected get clock(): MessageClock {
+    if (this.#clock) return this.#clock;
+    const shared = (): MessageClock => {
+      if (this.#options.clock) return this.#options.clock;
+      if (!this.#options.context) throw new Error(`${this.type} needs a clock or a module context.`);
+      return messageClockFor(this.#options.context.audio.prepare());
+    };
+    let resolved: MessageClock | undefined;
+    const clock = () => resolved ??= shared();
+    return this.#clock = {
+      now: () => clock().now(),
+      schedule: (time, callback) => {
+        if (this.#disposed) return () => {};
+        const entry = {cancel: () => {}};
+        const stop = () => { entry.cancel(); this.#scheduled.delete(stop); };
+        entry.cancel = clock().schedule(time, at => { this.#scheduled.delete(stop); if (!this.#disposed) this.guard(() => callback(at)); });
+        this.#scheduled.add(stop);
+        return stop;
+      },
+    };
+  }
+
+  /** The time of a message, or now for an untimed one. */
+  protected timeOf(value: Message): number { return value.time ?? this.clock.now(); }
+
+  /** Declare a message input. Its handler runs guarded and never after dispose. */
+  protected input(id: string, label: string, handler: (value: Message) => void): MessageInputPort {
+    const port = new MessageInputPort(value => { if (!this.#disposed) this.guard(() => handler(value)); }, {id});
+    this.addPort(port, {id, label, kind: 'message', direction: 'input'});
+    return port;
+  }
+
+  /** Declare a message output. */
+  protected output(id: string, label: string): MessageOutputPort {
+    const port = new MessageOutputPort({id, onListenerError: error => this.fail(error)});
+    this.addPort(port, {id, label, kind: 'message', direction: 'output'});
+    return port;
+  }
+
+  /** Declare a port of another family that the subclass made, or one with no port object. */
+  protected addPort(port: ModulePort | undefined, descriptor: {id: string; label: string; kind: ProjectSignalKind; direction: 'input' | 'output'}): void {
+    if (port) this.#ports.push(port);
+    this.#descriptors.push(Object.freeze({...descriptor}));
+  }
+
+  /** Report a failure without stopping the graph. */
+  protected fail(error: unknown): void {
+    const report = this.#options.onError;
+    if (report) { try { report(error); } catch { /* Reporting never stops a module. */ } }
+    else queueMicrotask(() => { throw error; });
+  }
+
+  protected guard(work: () => void): void {
+    try { work(); } catch (error) { this.fail(error); }
+  }
+
+  /** Tell watchers that the displayed state changed. */
+  protected changed(): void {
+    for (const listener of [...this.#watchers]) this.guard(listener);
+  }
+}
+
+/** Ports `in0`, `in1`… or `out0`, `out1`… for a module whose port count follows its options. */
+export const numberedPort = (direction: 'in' | 'out', index: number): string => `${direction}${index}`;

@@ -30,7 +30,7 @@ const node = () => ({connect: vi.fn(), disconnect: vi.fn()});
 class StubAudioContext {
   state = 'running';
   currentTime = 0;
-  destination = node();
+  destination = {...node(), context: this};
   resume = vi.fn(async () => {});
   close = vi.fn(async () => {});
   decodeAudioData = vi.fn(async () => ({
@@ -40,8 +40,8 @@ class StubAudioContext {
     duration: 1,
     getChannelData: () => new Float32Array(1_000),
   }));
-  createGain = vi.fn(() => ({...node(), gain: {value: 1}}));
-  createStereoPanner = vi.fn(() => ({...node(), pan: {value: 0}}));
+  createGain = vi.fn(() => ({...node(), context: this, gain: {value: 1}}));
+  createStereoPanner = vi.fn(() => ({...node(), context: this, pan: {value: 0}}));
   // `context` is what lets a borrowed player hand its own context back.
   createAnalyser = vi.fn(() => ({...node(), context: this, fftSize: 0, smoothingTimeConstant: 0}));
   createBuffer = vi.fn((channels: number, length: number, sampleRate: number) => ({
@@ -53,6 +53,7 @@ class StubAudioContext {
   }));
   createBufferSource = vi.fn(() => ({
     ...node(),
+    context: this,
     buffer: null,
     playbackRate: {value: 1},
     loop: false,
@@ -108,9 +109,156 @@ afterEach(() => {
 });
 
 describe('<audio-player>', () => {
+  it('publishes caller preparation without replacing ready transport data or playback position', () => {
+    const element = mount();
+    const source = clip(4);
+    element.clip = source;
+    element.seek(1.5);
+    const player = element.player;
+    const transport = transportOf(element);
+    const button = transport.querySelector('button');
+    const states: boolean[] = [];
+    element.addEventListener('webaudio:loadstatechange', (event) => states.push((event as CustomEvent).detail.loading));
+    element.loading = true;
+    expect(element.getAttribute('loading')).toBe('true');
+    expect(element.getAttribute('aria-busy')).toBe('true');
+    expect(element.shadowRoot!.querySelector('[data-kind="loading"]')).not.toBeNull();
+    expect(element.player).toBe(player);
+    expect(element.clip).toBe(source);
+    expect(element.seconds).toBe(1.5);
+    expect(transportOf(element)).toBe(transport);
+    expect(transport.querySelector('button')).toBe(button);
+    element.loading = false;
+    expect(element.loading).toBe(false);
+    expect(element.shadowRoot!.querySelector<HTMLElement>('[part~="status"]')!.hidden).toBe(true);
+    expect(element.hasAttribute('aria-busy')).toBe(false);
+    expect(states).toEqual([true, false]);
+    element.clip = undefined;
+    element.setAttribute('loading', '');
+    expect(element.loading).toBe(true);
+    for (const value of ['false', '0', 'no', 'off']) {
+      element.setAttribute('loading', value);
+      expect(element.loading).toBe(false);
+      expect(element.shadowRoot!.querySelector('[data-kind="waiting"]')).not.toBeNull();
+    }
+  });
+
+  it('upgrades a pre-definition loading property and does not retain a shadowing expando', () => {
+    const tag = 'external-loading-audio-player';
+    const element = document.createElement(tag) as AudioPlayerElement;
+    Object.assign(element, {loading: true, clip: clip()});
+    document.body.append(element);
+    class UpgradedAudioPlayer extends AudioPlayerElement {}
+    customElements.define(tag, UpgradedAudioPlayer);
+    expect(Object.hasOwn(element, 'loading')).toBe(false);
+    expect(element.loading).toBe(true);
+    expect(element.shadowRoot!.querySelector('[data-kind="loading"]')).not.toBeNull();
+    element.loading = false;
+    expect(element.shadowRoot!.querySelector<HTMLElement>('[part~="status"]')!.hidden).toBe(true);
+  });
+
+  it('keeps caller and internal loading independent through success and failure', async () => {
+    let resolve!: (value: AudioClip) => void;
+    vi.spyOn(load, 'loadClip').mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    const element = mount();
+    element.loading = true;
+    const pending = element.load(new ArrayBuffer(8));
+    element.loading = false;
+    expect(element.loading).toBe(true);
+    expect(element.shadowRoot!.querySelector('[data-kind="loading"]')).not.toBeNull();
+    element.loading = true;
+    resolve(clip());
+    await pending;
+    expect(element.loading).toBe(true);
+    element.loading = false;
+    expect(element.loading).toBe(false);
+    vi.mocked(load.loadClip).mockRejectedValueOnce(new Error('Current decode failed'));
+    element.loading = true;
+    await element.load(new ArrayBuffer(8));
+    expect(element.shadowRoot!.querySelector('[data-kind="loading"]')).not.toBeNull();
+    element.loading = false;
+    expect(element.loadError?.message).toBe('Current decode failed');
+    expect(element.shadowRoot!.querySelector('[role="alert"]')?.textContent).toBe('Current decode failed');
+  });
+
   it('registers once and is idempotent', () => {
     defineAudioPlayerElement();
     expect(customElements.get('audio-player')).toBe(AudioPlayerElement);
+  });
+
+  it.each(['src', 'load'] as const)('shows waiting and %s loading without remounting transport controls', async (kind) => {
+    let resolve!: (value: AudioClip) => void;
+    const pending = new Promise<AudioClip>((done) => { resolve = done; });
+    vi.spyOn(load, 'loadClipFromUrl').mockReturnValue(pending);
+    vi.spyOn(load, 'loadClip').mockReturnValue(pending);
+    const element = mount();
+    const loadStates: boolean[] = [];
+    element.addEventListener('webaudio:loadstatechange', (event) => loadStates.push((event as CustomEvent).detail.loading));
+    const transport = transportOf(element);
+    const button = transport.querySelector('button');
+    const status = element.shadowRoot!.querySelector<HTMLElement>('[part~="status"]')!;
+    expect(status.dataset.kind).toBe('waiting');
+    expect(status.textContent).toBe('Waiting for an audio source');
+    if (kind === 'src') element.setAttribute('src', '/pending.wav');
+    const loading = kind === 'load' ? element.load(new ArrayBuffer(8)) : undefined;
+    expect(element.loading).toBe(true);
+    expect(status.dataset.kind).toBe('loading');
+    expect(status.getAttribute('aria-busy')).toBe('true');
+    resolve(clip(2));
+    await loading;
+    await flush();
+    expect(element.loading).toBe(false);
+    expect(element.loadError).toBeUndefined();
+    expect(status.hidden).toBe(true);
+    expect(status.hasAttribute('aria-busy')).toBe(false);
+    expect(transportOf(element)).toBe(transport);
+    expect(transport.querySelector('button')).toBe(button);
+    expect(element.duration).toBe(2);
+    expect(loadStates).toEqual([true, false]);
+  });
+
+  it('keeps replacement loading visible over the retained source and settles only the current request', async () => {
+    const requests: Array<{resolve(value: AudioClip): void}> = [];
+    vi.spyOn(load, 'loadClipFromUrl').mockImplementation(() => new Promise((resolve) => requests.push({resolve})));
+    const element = mount();
+    element.clip = clip(2);
+    const transport = transportOf(element);
+    element.setAttribute('src', '/old.wav');
+    element.setAttribute('src', '/new.wav');
+    const status = element.shadowRoot!.querySelector<HTMLElement>('[part~="status"]')!;
+    expect(status.dataset.kind).toBe('loading');
+    expect(element.duration).toBe(2);
+    expect(transport.querySelector('button')?.disabled).toBe(false);
+    requests[0]!.resolve(clip(3));
+    await flush();
+    expect(status.dataset.kind).toBe('loading');
+    expect(element.duration).toBe(2);
+    requests[1]!.resolve(clip(4));
+    await flush();
+    expect(status.hidden).toBe(true);
+    expect(element.duration).toBe(4);
+    expect(transportOf(element)).toBe(transport);
+  });
+
+  it('shows current load errors, clears them on source selection, and releases feedback on removal', async () => {
+    vi.spyOn(load, 'loadClip').mockRejectedValue(new Error('Cannot decode audio'));
+    const element = mount();
+    const errors: unknown[] = [];
+    element.addEventListener('webaudio:error', (event) => errors.push((event as CustomEvent).detail));
+    await element.load(new ArrayBuffer(8));
+    const status = element.shadowRoot!.querySelector<HTMLElement>('[part~="status"]')!;
+    expect(status.dataset.kind).toBe('error');
+    expect(status.getAttribute('role')).toBe('alert');
+    expect(status.textContent).toBe('Cannot decode audio');
+    expect(element.loading).toBe(false);
+    expect(element.loadError?.message).toBe('Cannot decode audio');
+    expect(errors).toHaveLength(1);
+    element.clip = clip();
+    expect(status.hidden).toBe(true);
+    element.clip = undefined;
+    expect(status.dataset.kind).toBe('waiting');
+    element.remove();
+    expect(element.shadowRoot!.querySelector('[part~="status"]')).toBeNull();
   });
 
   it.each([
@@ -133,6 +281,8 @@ describe('<audio-player>', () => {
     else owner.setTransport(group);
     const options = loadKind === 'src' ? loadFromUrl.mock.calls[0]?.[1] : loadInput.mock.calls[0]?.[1];
     expect(options?.signal?.aborted).toBe(true);
+    expect(element.loading).toBe(false);
+    expect(element.loadError).toBeUndefined();
     resolve(clip(9));
     await pending;
     await flush();
@@ -140,6 +290,23 @@ describe('<audio-player>', () => {
     expect(owner.transport).toBe(selection === 'transport' ? group : undefined);
     expect(element.clip).toBe(selection === 'clip' ? take : undefined);
     expect(element.duration).toBe(selection === 'clip' ? 3 : 7);
+  });
+
+  it('does not restore a load cancelled by a source choice inside its readiness event', async () => {
+    let resolve!: (value: AudioClip) => void;
+    vi.spyOn(load, 'loadClip').mockReturnValue(new Promise((done) => { resolve = done; }));
+    const element = mount();
+    const selected = clip(4);
+    element.addEventListener('webaudio:loadstatechange', (event) => {
+      if ((event as CustomEvent).detail.loading) element.clip = selected;
+    });
+    const pending = element.load(new ArrayBuffer(8));
+    expect(element.loading).toBe(false);
+    expect(element.clip).toBe(selected);
+    resolve(clip(9));
+    await pending;
+    expect(element.clip).toBe(selected);
+    expect(element.loadError).toBeUndefined();
   });
 
   it('hands the decoder a context so the native decodeAudioData path can run', async () => {
@@ -265,8 +432,10 @@ describe('<audio-player>', () => {
     element.setAttribute('loop', '9,10');
     expect(errors).toHaveLength(1);
     expect(errors[0]).toBeInstanceOf(RangeError);
+    // A seek reaches the playing engine through the Session, folded into the loop.
     element.seek(7);
-    expect(element.seconds).toBe(3);
+    await flush();
+    expect(element.seconds).toBeCloseTo(3, 1);
   });
 
   it('selects an explicit clip on a borrowed central owner before mount', () => {
@@ -295,11 +464,12 @@ describe('<audio-player>', () => {
     const before = element.currentTime;
     expect(before).toBeCloseTo(3, 6);
 
-    const setLoop = vi.spyOn(player!, 'setLoop');
     element.setAttribute('loop', '2,6');
+    await flush();
 
+    // The loop is the player's Session loop (DEC-068); the engine stays.
     expect(element.player).toBe(player);
-    expect(setLoop).toHaveBeenCalledWith({start: 2, end: 6});
+    expect(element.sessionTransport!.snapshot.loop).toEqual({startSeconds: 2, endSeconds: 6});
     expect(element.currentTime).toBeCloseTo(before, 6);
   });
 
@@ -335,6 +505,32 @@ describe('<audio-player>', () => {
     element.setAttribute('controls', '');
     expect(element.hasAttribute('data-controls')).toBe(false);
     expect(transportOf(element)).toBe(transport);
+  });
+
+  it('preloads by default once the connecting script has run, and stays lazy with preload="none"', async () => {
+    const eager = mount();
+    eager.clip = clip(4);
+    // Synchronous assignments after connecting still apply before preparation.
+    expect(eager.clock).toBeUndefined();
+    await flush();
+    expect(eager.clock).toBeDefined();
+    expect(eager.playing).toBe(false);
+    const lazy = mount({preload: 'none'});
+    lazy.clip = clip(4);
+    await flush();
+    expect(lazy.clock).toBeUndefined();
+  });
+
+  it('prepares a context assigned after connecting without minting a second one', async () => {
+    const shared = new StubAudioContext() as unknown as AudioContext;
+    const before = contexts.length;
+    const element = mount();
+    element.audioContext = shared;
+    element.clip = clip();
+    await flush();
+    await element.preload();
+    expect(element.audioContext).toBe(shared);
+    expect(contexts).toHaveLength(before);
   });
 
   it('uses a supplied context instead of minting its own', async () => {
@@ -384,11 +580,10 @@ describe('<audio-player>', () => {
   it('forwards a scheduled start time to the player', async () => {
     const element = mount();
     element.clip = clip();
-    const play = vi.spyOn(element.player!, 'play').mockResolvedValue();
-
+    // The start time defers the player's Session origin (DEC-068).
     await element.play(2.5);
 
-    expect(play).toHaveBeenCalledWith(2.5);
+    expect(element.sessionTransport!.clock.state.originTime).toBe(2.5);
   });
 
   it('warms the first-play path when preload is set', async () => {
@@ -401,7 +596,7 @@ describe('<audio-player>', () => {
     expect(contexts[0]!.createAnalyser).toHaveBeenCalled();
   });
 
-  it('reconciles attributes changed while disconnected on the next mount', () => {
+  it('reconciles attributes changed while disconnected on the next mount', async () => {
     const element = mount({}, 'probe-clip-player');
     element.clip = clip(4);
     element.remove();
@@ -413,8 +608,10 @@ describe('<audio-player>', () => {
 
     const options = built.at(-1);
     expect(options?.volume).toBe(0.25);
-    expect(options?.rate).toBe(1.5);
-    expect(options?.loop).toBe(true);
+    // Rate and loop are the player's Session state (DEC-068).
+    await flush();
+    expect(element.sessionTransport!.snapshot.rate).toBe(1.5);
+    expect(element.sessionTransport!.snapshot.loop).toEqual({startSeconds: 0, endSeconds: 4});
   });
 
   it('reloads a src that changed while disconnected', async () => {
@@ -446,16 +643,17 @@ describe('<audio-player>', () => {
     external.dispose();
   });
 
-  it('applies volume and rate to a borrowed player it does not own', () => {
+  it('applies volume and rate to a borrowed player it does not own', async () => {
     const element = mount({volume: '0.4', rate: '1.5'});
     const external = new AudioPlayer(clip());
     const setVolume = vi.spyOn(external, 'setVolume');
-    const setRate = vi.spyOn(external, 'setRate');
     const dispose = vi.spyOn(external, 'dispose');
 
     element.player = external;
     expect(setVolume).toHaveBeenCalledWith(0.4);
-    expect(setRate).toHaveBeenCalledWith(1.5);
+    // A borrowed player joins this element's Session, which carries the rate.
+    await flush();
+    expect(element.sessionTransport!.snapshot.rate).toBe(1.5);
 
     element.setAttribute('volume', '0.9');
     expect(setVolume).toHaveBeenLastCalledWith(0.9);

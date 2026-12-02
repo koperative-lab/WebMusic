@@ -5,11 +5,24 @@
 //
 // Pair with:
 //   @webmusic/score/play/api      — public data/configuration facade
-//   @webmusic/score/play/element  — styled Web Components built on these engines
+//   @webmusic/score/play/element  — styled Components built on these engines
 // ============================================================================
 
 // ---- Score Player (THE playback engine: scheduling + transport surface) ----
 export type {PlaybackListenerError, PlaybackOperationError} from './playback-events';
+
+export {SCORE_NOTE_INPUT, NoteInputController, type NoteInputControllerOptions} from './note-input';
+export {MidiNoteSource, MidiNoteSink, recordNoteOutput, type MidiNoteSourceOptions, type MidiNoteSinkOptions} from './note-modules';
+export {MidiControlSource, type MidiControlSourceOptions} from './control-source';
+export {MIDI_CLOCK_PPQ, MidiClockSink, MidiClockSource, MidiMessageSink, midiBytes, sendSysex, type MidiClockSinkOptions, type MidiClockSourceOptions, type MidiClockTransport} from './midi-clock';
+export type {NoteInputOccurrence, NoteInputTarget} from '../core/note-input-model';
+
+export {
+  ParamLfoController, getParamLfoController,
+  ParameterMacroController, getParameterMacroController,
+  type ParamLfoConfig, type ParamLfoState,
+  type ParameterMacroTarget, type ParameterMacroConfig, type ParameterMacroState,
+} from './param-controls';
 
 export {
   ScorePlayer,
@@ -17,8 +30,8 @@ export {
   createScorePlayerFromUrl,
   playScore,
   playScoreFromUrl,
-  Player,
   type ScorePlayerOptions,
+  type ScoreSessionRequests,
   type ScorePlayerEvents,
   type PlayerOptions,
   type PlayerEvents,
@@ -38,6 +51,7 @@ export {
   type WavetableOptions,
   type NoiseOptions,
   type MidiOutOptions,
+  type ProcessorSoundOptions,
   type MidiOutputLike,
   type SampleZone,
   type ToneInstrumentLike,
@@ -46,7 +60,6 @@ export {
 // ---- Live input drivers for the pull engine (clock + Web MIDI) ----
 export {
   Metronome,
-  bindClock,
   bindMidiInput,
   type ClockOptions,
   type MidiInputOptions,
@@ -61,6 +74,7 @@ export {
   OscillatorSynth,
   SoundfontSynth,
   type HeadlessSynth,
+  type ScoreSchedulingCapabilities,
   type PreloadableHeadlessSynth,
   type SynthBackend,
   type SynthOwnership,
@@ -75,19 +89,9 @@ export {
 // (`Sound.soundfont2` builds one from a source). ----
 export {SpessaSynthSynth} from './synth';
 
-// ---- Tone.js-backed player adapter ----
-export {
-  TonePlayer,
-  type ToneLike,
-  type ToneTransportLike,
-  type ToneTransportOwnership,
-  type TonePlayerEvents,
-  type TonePlayerOptions,
-} from './tone-player';
 
 // ---- Transport controllers driven by external input ----
 export {
-  MidiPlayerController,
   PlayerController,
   type ControllerEvent,
   type ControllerEvents,
@@ -221,11 +225,9 @@ export {
   type SynthPanelSection,
 } from './synth-panel-audio';
 
-// ---- Loop player (A–B loop region over a ScorePlayer) ----
-export {LoopPlayer, createLoopPlayer, type LoopPlayerOptions} from './loop-player';
-
-// ---- A/B player (live switching between named arrangements) ----
-export {AbPlayer, createAbPlayer, type AbPlayerOptions} from './ab-player';
+// ---- Modular composition over the same native engines and audio buses ----
+export {ScorePlayerModule, type ScorePlayerModuleOptions} from './score-module';
+export {ScoreRackModule, type ScoreRackModuleChannel} from './score-rack-module';
 
 // ---- Offline code-only rendering / encoding actions -----------------------
 export {
@@ -239,3 +241,8 @@ import type {PlayerLikeKernelContract} from './playerlike-contract';
 // Keep the compile-time kernel contract reachable without emitting a bare
 // runtime import into otherwise side-effect-free bundles.
 type _PlayerLikeKernelContractAnchor = PlayerLikeKernelContract;
+export {
+  MIDI_MODULE_TYPES, MidiAccessSource, createMidiPlugins,
+  type MidiAccessLike, type MidiDeviceInfo, type MidiDeviceInput, type MidiDeviceOutput, type MidiPortLike,
+} from './midi-plugins';
+export {SOUND_MODULE_TYPE, SoundModule, soundModulePlugin, type SoundModuleOptions} from './sound-module';

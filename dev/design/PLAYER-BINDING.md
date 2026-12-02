@@ -1,5 +1,7 @@
 # Player binding for Analyze and View
 
+> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** companions bind through the Kernel `source` and `transport` ports, by containment or `input`; `player=` in the target syntax below becomes `input=`. The data-authority, source-precedence and document rules here remain the payload contract. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+
 > Current design specification. The composition direction is accepted; the
 > complete target syntax below is broader than the implemented binding surface.
 > This document owns intended behavior and unresolved contract questions, not
@@ -31,7 +33,7 @@ supplied musical input remain useful without a player. A capability does not
 become a playback participant merely because another component on the page plays
 music. Multiple independent sessions must remain isolated.
 
-The same musical capabilities must be accessible through Web Components,
+The same musical capabilities must be accessible through Components,
 Headless composition and API + UI composition. The Element adds declarative
 target resolution and presentation; it must not be the only place that can
 obtain playback state or implement analysis behavior. Equivalent capability
@@ -144,6 +146,44 @@ Independent static usage retains its own declared input contract. Attaching and
 detaching must not silently change who owns that data or discard a caller's
 assignment. The precedence choice and migration rules must be shared by the
 Element and programmatic usage paths.
+
+## Document-bound editing extension
+
+[DEC-053](../DECISIONS.md#dec-053--document-owned-editing-and-borrowed-playback)
+accepts an additional source path, implemented for native Score playback, Score
+View, Audio sequence playback and Audio View. Remaining verification is tracked in
+[STATUS](../STATUS.md), EDIT-01. [Editing contracts](EDIT-COMPONENTS.md) own its
+full command, position-map and resource protocol. This extends the direction of
+data borrowing without changing the passive source precedence above.
+
+The editor owns committed document content. Play borrows a Core read-only source,
+retains the snapshot actually applied, and owns the same transport and clock.
+An editor-bound View renders the document and local drafts, taking only compatible
+time/active state from its optional player. It must not reload the editor's URL
+or borrow the player's older snapshot as the current editable document.
+
+`documentId` and `documentRevision` are separate from publication and playback
+source-replacement revisions. An edit can be committed before Play has adopted
+it. The first protocol pauses, prepares and atomically applies mapped content,
+then stays paused. Requested/applied identity and applied/superseded/failed
+completion are observable. Pending or failed application gates stale playback;
+new transport commands cannot be overwritten by delayed preparation. Maps compose
+from the last applied revision, even across undo and skipped requests.
+
+Editor binding with independent data or `src` is an explicit conflict. Editor
+binding plus a player is valid composition, but playback overlays/seeks require
+matching document identity/revision and a verified coordinate mapping. Identity
+alone does not establish repeated-occurrence compatibility. A mismatch leaves
+document editing usable and reports playback unavailable. The first Score
+integration supports the native single-Score engine, not controller/Rack sources.
+Audio sequence sources do not pretend to be a single AudioClip.
+
+Object injection through `.editor` reaches the Core contract; there is no
+`editor` selector (DEC-057). The application owns its editors; Views and Players
+borrow them and release only their own bindings. A
+View still owns no player/clock and a Player never gains edit authority merely by
+observing a document. Source conflicts and lifecycle details use the editing
+contract, not implicit precedence between new and old source kinds.
 
 ## Attachment and lifecycle
 
@@ -313,17 +353,17 @@ compatibility review; they do not independently define the target contract:
 
 | Area                                              | Source and public reference                                                                                                                                                                                                                                    |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Score player and its current data/events/commands | [Play Element sources](../../packages/score/src/play/element/), [Play references](../../apps/doc/webmusic/src/content/docs/score/element/index.mdx#play); use this branch's exported player tag and owning leaf page |
-| Analyze attachment and score loading              | [Player binding](../../packages/score/src/analyze/element/internal/player-binding.ts), [score source](../../packages/score/src/analyze/element/internal/score-source.ts), [Analyze reference](../../apps/doc/webmusic/src/content/docs/score/element/index.mdx#analyze) |
-| Interactive analysis position                     | [Analyze lane source](../../packages/score/src/analyze/element/internal/analysis-component.ts), [score-chord-analysis reference](../../apps/doc/webmusic/src/content/docs/score/element/analyze/score-chord-analysis.mdx)                                                                         |
-| Score and keyboard views                          | [View Elements](../../packages/score/src/view/element/), [View reference](../../apps/doc/webmusic/src/content/docs/score/element/index.mdx#view)                                                                                                                     |
-| Nonvisual behavior and custom composition         | [Play API](../../apps/doc/webmusic/src/content/docs/score/api/play.mdx), [Analyze API](../../apps/doc/webmusic/src/content/docs/score/api/analyze.mdx), [View API](../../apps/doc/webmusic/src/content/docs/score/api/view.mdx)                                         |
+| Score player and its current data/events/commands | [Play Element sources](../../packages/score/src/play/element/), [Play references](../../doc/src/content/docs/score/element/index.mdx#play); use this branch's exported player tag and owning leaf page |
+| Analyze attachment and score loading              | [Player binding](../../packages/score/src/analyze/element/internal/player-binding.ts), [score source](../../packages/score/src/analyze/element/internal/score-source.ts), [Analyze reference](../../doc/src/content/docs/score/element/index.mdx#analyze) |
+| Interactive analysis position                     | [Analyze lane source](../../packages/score/src/analyze/element/internal/analysis-component.ts), [score-chord-analysis reference](../../doc/src/content/docs/score/element/analyze/score-chord-analysis.mdx)                                                                         |
+| Score and keyboard views                          | [View Elements](../../packages/score/src/view/element/), [View reference](../../doc/src/content/docs/score/element/index.mdx#view)                                                                                                                     |
+| Nonvisual behavior and custom composition         | [Play API](../../doc/src/content/docs/score/api/play.mdx), [Analyze API](../../doc/src/content/docs/score/api/analyze.mdx), [View API](../../doc/src/content/docs/score/api/view.mdx)                                         |
 | Shared timing and cross-domain boundaries         | [Architecture](../ARCHITECTURE.md), [shared-clock design](../../platform/shared-clock-injection.md), [Bridge contracts](../../bridges/README.md)                                                                                                                     |
 
 For Audio counterparts, start with the
 [View Elements](../../packages/audio/src/view/element/),
-[View reference](../../apps/doc/webmusic/src/content/docs/audio/element/index.mdx#view)
-and [Analyze reference](../../apps/doc/webmusic/src/content/docs/audio/element/index.mdx#analyze).
+[View reference](../../doc/src/content/docs/audio/element/index.mdx#view)
+and [Analyze reference](../../doc/src/content/docs/audio/element/index.mdx#analyze).
 Those references own their current, component-specific connection contracts.
 
 When implementation changes a public contract, update its owning reference and

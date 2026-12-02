@@ -42,6 +42,8 @@ export interface FaderOptions {
   classNames?: FaderClassNames;
   /** Additional CSS part tokens added alongside the canonical part names. */
   parts?: FaderParts;
+  /** Spoken value for a `0…1` level. Defaults to a percentage. */
+  formatValue?: (value: number) => string;
   /** Receives the clamped `0…1` level on every move of the control. */
   onInput?: (value: number) => void;
   /** Receives pointer, keyboard and cleanup failures. */
@@ -70,7 +72,7 @@ export interface FaderHandle {
  */
 export const faderStyle = String.raw`
 .wui-fader:focus-visible {
-  outline: 2px solid var(--wm-focus, var(--wm-foreground, #111));
+  outline: 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)));
   outline-offset: 2px;
 }
 
@@ -80,15 +82,15 @@ export const faderStyle = String.raw`
 }
 `;
 
-const TRACK = 'var(--wm-fader-track, var(--wm-surface-muted, #f3f3f3))';
+const TRACK = 'var(--wm-fader-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))';
 /**
  * No outline by default: a fader is a filled track, the same as the transport's
  * seek bar it sits beside. A caller that wants one asks for it — the mixer's
  * strips do, through `--wm-mixer-track-border`.
  */
 const TRACK_BORDER = 'var(--wm-fader-track-border, transparent)';
-const FILL = 'var(--wm-fader-fill, var(--wm-accent, #999))';
-const THUMB = 'var(--wm-fader-thumb, var(--wm-foreground, #111))';
+const FILL = 'var(--wm-fader-fill, var(--wm-accent, light-dark(#999, #777)))';
+const THUMB = 'var(--wm-fader-thumb, var(--wm-foreground, light-dark(#111, #eee)))';
 const HANDLE = 'var(--wm-fader-handle, 10px)';
 const RADIUS = 'var(--wm-fader-radius, var(--wm-control-radius, 0))';
 
@@ -201,7 +203,7 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
       label: options.label,
       orientation: horizontal ? 'horizontal' : 'vertical',
       keyboardStep: options.keyboardStep ?? 0.05,
-      formatValue: (value) => `${Math.round(value * 100)}%`,
+      formatValue: options.formatValue ?? ((value) => `${Math.round(value * 100)}%`),
       onError: options.onError,
     },
   );

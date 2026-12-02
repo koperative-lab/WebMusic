@@ -44,10 +44,10 @@ describe('createKnob', () => {
     expect(knob.arc.getAttribute('d')).toMatch(/^M /);
     expect(knob.element.style.border).toBe('');
     expect(knob.track.getAttribute('stroke')).toBe(
-      'var(--wm-knob-track, var(--wm-surface-muted, #f3f3f3))',
+      'var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))',
     );
     expect(knob.pointer.getAttribute('stroke')).toBe(
-      'var(--wm-knob-pointer, var(--wm-foreground, #111))',
+      'var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)))',
     );
     // The pointer is a full radius: dead centre (18, 18) out to the rim.
     expect(knob.pointer.getAttribute('x1')).toBe('18');
@@ -80,6 +80,68 @@ describe('createKnob', () => {
     knob.element.dispatchEvent(pointerEvent('pointermove', 0, 20, 1));
     expect(onInput).toHaveBeenLastCalledWith(expect.closeTo(0.1667, 3));
 
+    knob.destroy();
+  });
+
+  it('holds the nearer end through the bottom dead zone instead of flipping across it', () => {
+    const onInput = vi.fn();
+    const knob = createKnob(document, {label: 'Volume', value: 0, onInput});
+    withRect(knob.element, 40);
+
+    // Three o'clock, then round past the end into the dead zone and across six o'clock.
+    knob.element.dispatchEvent(pointerEvent('pointerdown', 40, 20, 1));
+    knob.element.dispatchEvent(pointerEvent('pointermove', 30, 40, 1));
+    expect(onInput).toHaveBeenLastCalledWith(1);
+    knob.element.dispatchEvent(pointerEvent('pointermove', 10, 40, 1));
+    expect(onInput).toHaveBeenLastCalledWith(1);
+    knob.element.dispatchEvent(pointerEvent('pointerup', 10, 40, 1));
+
+    // From the low end the same zone holds zero.
+    knob.paint(0.1);
+    knob.element.dispatchEvent(pointerEvent('pointerdown', 10, 40, 2));
+    expect(onInput).toHaveBeenLastCalledWith(0);
+    knob.destroy();
+  });
+
+  it('turns by the distance dragged when asked to, and leaves the value alone on a press', () => {
+    const onInput = vi.fn();
+    const knob = createKnob(document, {label: 'Cutoff', value: 0.25, gesture: 'drag', dragDistance: 200, onInput});
+    withRect(knob.element, 24);
+
+    // A press alone changes nothing, wherever on the dial it lands.
+    knob.element.dispatchEvent(pointerEvent('pointerdown', 12, 2, 1));
+    knob.element.dispatchEvent(pointerEvent('pointerup', 12, 2, 1));
+    expect(onInput).not.toHaveBeenCalled();
+    expect(knob.value).toBe(0.25);
+
+    // Fifty pixels up is a quarter of a 200 px range; the pointer may leave the dial.
+    knob.element.dispatchEvent(pointerEvent('pointerdown', 12, 12, 2));
+    knob.element.dispatchEvent(pointerEvent('pointermove', 12, -38, 2));
+    expect(onInput).toHaveBeenLastCalledWith(0.5);
+    // Down again past where it began: lower than the start. Right raises as up does.
+    knob.element.dispatchEvent(pointerEvent('pointermove', 12, 32, 2));
+    expect(onInput).toHaveBeenLastCalledWith(expect.closeTo(0.15, 5));
+    knob.element.dispatchEvent(pointerEvent('pointermove', 52, 32, 2));
+    expect(onInput).toHaveBeenLastCalledWith(expect.closeTo(0.35, 5));
+    // The range ends at its ends.
+    knob.element.dispatchEvent(pointerEvent('pointermove', 12, 900, 2));
+    expect(onInput).toHaveBeenLastCalledWith(0);
+    knob.element.dispatchEvent(pointerEvent('pointerup', 12, 900, 2));
+    expect(knob.value).toBe(0);
+
+    // The next drag starts from the value it finds.
+    knob.paint(0.5);
+    knob.element.dispatchEvent(pointerEvent('pointerdown', 12, 12, 3));
+    knob.element.dispatchEvent(pointerEvent('pointermove', 12, -8, 3));
+    expect(onInput).toHaveBeenLastCalledWith(0.6);
+    knob.destroy();
+  });
+
+  it('sizes from the shared control height and focuses inside the dial', () => {
+    const knob = createKnob(document, {label: 'Volume'});
+    expect(knob.element.style.width).toBe('var(--wm-knob-size, var(--wm-knob-height, var(--wm-control-size, var(--wui-row-h, 2rem))))');
+    expect(knobStyle).toContain('outline-offset: -2px');
+    expect(knobStyle).toContain('var(--wm-focus-ring, 2px solid var(--wm-foreground, light-dark(#111, #eee)))');
     knob.destroy();
   });
 

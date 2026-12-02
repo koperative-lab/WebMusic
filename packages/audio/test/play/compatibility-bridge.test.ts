@@ -61,7 +61,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     expect(sheet(element)).toContain('--wui-mixer-text:var(--wam-fg');
     expect(sheet(element)).toContain('--wui-mixer-fill:var(--wam-accent');
     expect(sheet(element)).toContain(
-      '--wui-mixer-track-border:var(--wam-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,#d8d8d8))))',
+      '--wui-mixer-track-border:var(--wam-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))',
     );
 
     element.remove();
@@ -82,7 +82,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     element.remove();
   });
 
-  it('gives every visible play element one light canonical presenter surface', () => {
+  it('gives every visible play element one canonical presenter surface', () => {
     const cases = [
       [PLAYER_TAG, 'audio-player', 'transport'],
       [PLAYLIST_TAG, 'audio-playlist', 'playlist'],
@@ -99,11 +99,13 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
       expect(css).toContain(`--wm-${purpose}-surface-background`);
       expect(css).toContain(`--wm-${presenter}-surface-background`);
       expect(css).toContain('--wm-component-background');
-      expect(css).toContain('var(--wm-surface,#fff)');
+      // Transport, recorder, playlist and mixer are edge-to-edge strips; every surface is paired for both schemes.
+      const iconRow = presenter === 'transport' || presenter === 'recorder' || presenter === 'playlist' || presenter === 'mixer';
+      expect(css).toContain('var(--wm-surface,light-dark(#fff,#111))');
       expect(css).toContain(`--wm-${purpose}-surface-border`);
-      expect(css).toContain('1px solid var(--wm-border,#d8d8d8)');
+      expect(css).toContain('1px solid var(--wm-border,light-dark(#d8d8d8,#333))');
       expect(css).toContain(`--wm-${purpose}-surface-padding`);
-      expect(css).toContain('--wm-component-padding,.6rem');
+      expect(css).toContain(iconRow ? '--wm-component-padding,0)' : '--wm-component-padding,.6rem');
       expect(css).not.toContain('#15171c');
       expect(css).not.toContain('#2a2e37');
       const parsed = parsedSurfaceRule(element, purpose);
@@ -120,10 +122,12 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     const meter = document.createElement(METER_TAG);
     document.body.append(player, recorder, meter);
 
-    expect(sheet(player)).toContain('min-height:var(--wap-height,44px);height:auto');
+    // One control high unless the legacy alias asks for more, with the button flush against the track.
+    expect(sheet(player)).toContain('min-height:var(--wap-height,0);height:auto');
+    expect(sheet(player)).toContain('--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,0));');
     expect(sheet(recorder)).toContain('--wui-recorder-track:var(--war-track');
     expect(sheet(recorder)).toContain(
-      '--wui-recorder-button-border:var(--war-button-border,var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,#d8d8d8))))',
+      '--wui-recorder-button-border:var(--war-button-border,var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))',
     );
     expect(sheet(recorder)).not.toContain('--wm-recorder-border:var(--war-track');
     expect(sheet(recorder)).not.toContain('--wm-recorder-button:var(--war-track');

@@ -32,7 +32,7 @@ async function nativePlayer() {
   owner.rate = 2;
   document.body.append(owner);
   const follower = document.createElement('score-chord-analysis');
-  follower.setAttribute('player', '#native-seek-owner');
+  follower.setAttribute('input', '#native-seek-owner');
   follower.setAttribute('motion', 'stepped');
   document.body.append(follower);
   await flush();
@@ -167,5 +167,22 @@ describe('native preset seek controls', () => {
     expect(onSeek).toHaveBeenCalledOnce();
     expect(reported).toHaveBeenCalledWith('PresetPlayer', 'onSeek callback', callbackFailure);
     expect(reported).toHaveBeenCalledWith('PresetPlayer', 'transport presenter', operationFailure);
+  });
+});
+
+describe('native preset publications', () => {
+  it('repaints a static transport for settings changes, not for each native note publication', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const handle = mountPresetPlayer(music(), container);
+    handles.push(handle);
+    const reads = vi.spyOn(handle.player!, 'isPlaying');
+    // Note boundaries publish through the same native source.
+    const publisher = (handle.player as unknown as {playbackPublisher: {notify(): void}}).playbackPublisher;
+    publisher.notify();
+    publisher.notify();
+    expect(reads).not.toHaveBeenCalled();
+    handle.player!.setRate(2);
+    expect(reads).toHaveBeenCalled();
   });
 });

@@ -1,0 +1,34 @@
+---
+title: 'Headless'
+description: 'The code-only objects @webmusic/bridge exports, and the rules every one of them follows.'
+sidebar:
+  label: 'Overview'
+  order: 0
+---
+
+`@webmusic/bridge` has no `/headless` subpath — everything is a root export.
+This section documents the stateful composition you construct, drive and
+dispose, rather than a function you call. It has no DOM or styles; it owns the
+engines and Session it creates and leaves a supplied context open.
+
+## Exports documented here
+
+| Export | Kind | Page |
+| --- | --- | --- |
+| `createScoreAudioSession` | factory | [createScoreAudioSession](/bridge/headless/score-audio-session/) |
+| `registerAudioParticipant` | adapter | on the same page |
+
+## Type ownership
+
+`CreateScoreAudioSessionOptions`, `ScoreAudioSession`, `AudioParticipantOptions`
+and `AudioParticipantPlayer` are explained with
+[createScoreAudioSession](/bridge/headless/score-audio-session/).
+
+The remaining root values, constants and their options belong to the
+[Bridge API](/bridge/api/): timeline conversions, renderScoreToClip and
+scoreFromTranscription. Those operations have explicit data, resource and fidelity
+contracts; "function" does not necessarily mean allocation-free or reversible.
+
+The source barrel is `bridges/score-audio/src/index.ts`. This manual map routes
+values and types to their explanation owner. It is not proof that an automated
+symbol-name check has validated every signature, default or lifecycle behavior.

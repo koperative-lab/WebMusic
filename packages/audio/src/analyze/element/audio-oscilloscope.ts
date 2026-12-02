@@ -1,3 +1,4 @@
+import type {ModuleHandle} from '@webmusic/kernel/module';
 import {
   mountOscilloscope,
   type OscilloscopeHandle,
@@ -76,14 +77,26 @@ export function selectOscilloscopeTrace(
 
 /** Triggered inspection of one borrowed, mono AnalyserNode time-domain window. */
 export class AudioOscilloscopeElement extends WebMusicElement {
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its height token sizes the plot, under its readouts. */
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32} as const);
   static get observedAttributes(): string[] {
-    return ['player', 'frozen', 'timebase-ms', 'trigger-level', 'trigger-edge', 'aria-label'];
+    return ['input', 'port', 'frozen', 'timebase-ms', 'trigger-level', 'trigger-edge', 'aria-label'];
+  }
+
+  #inputModule?: ModuleHandle | null;
+  get inputModule(): ModuleHandle | null | undefined { return this.#inputModule; }
+  set inputModule(value: ModuleHandle | null | undefined) {
+    this.#inputModule = value;
+    if (this.isConnected) this.#bind();
   }
 
   #explicitAnalyser?: AnalyserNode;
   #player?: AnalysisPlayerTarget;
   #playerState: AnalysisPlayerSnapshot['state'] = 'unbound';
   #playing = false;
+  #loading = false;
+  #emptySource = false;
+  #loadError?: Error;
   #analyser?: AnalyserNode;
   #runner?: RealtimeAnalyzer;
   #stallTimer?: ReturnType<typeof setTimeout>;
@@ -91,6 +104,7 @@ export class AudioOscilloscopeElement extends WebMusicElement {
   #stalled = false;
   #stallReported = false;
   #unbind?: () => void;
+  #bindingRevision = 0;
   #revision = 0;
   #lastTime?: {seconds: number; at: number};
   #raw?: Float32Array;
@@ -116,13 +130,13 @@ export class AudioOscilloscopeElement extends WebMusicElement {
     };
     this.ownerDocument.addEventListener('visibilitychange', onVisibility);
     this.own(() => this.ownerDocument.removeEventListener('visibilitychange', onVisibility));
-    upgradeProperties(this, ['analyser', 'frozen', 'timebaseMs', 'triggerLevel', 'triggerEdge']);
+    upgradeProperties(this, ['inputModule', 'analyser', 'frozen', 'timebaseMs', 'triggerLevel', 'triggerEdge']);
     this.#bind();
   }
 
   attributeChangedCallback(name?: string, previous?: string | null, next?: string | null): void {
     if (!this.isConnected || previous === next) return;
-    if (name === 'player') this.#bind();
+    if (name === 'input' || name === 'port') this.#bind();
     else if (name === 'frozen') {
       if (this.frozen) {
         this.#stop();
@@ -142,7 +156,7 @@ export class AudioOscilloscopeElement extends WebMusicElement {
     this.#explicitAnalyser = value;
     this.#stalled = false;
     this.#stallReported = false;
-    if (this.isConnected) this.#resetForTransportChange();
+    if (this.isConnected) this.#bind();
   }
   get analyser(): AnalyserNode | undefined { return this.#explicitAnalyser ?? this.#analyser; }
 
@@ -215,19 +229,34 @@ export class AudioOscilloscopeElement extends WebMusicElement {
   }
 
   #bind(): void {
-    this.#unbind?.();
+    const revision = ++this.#bindingRevision;
+    const current = () => this.isConnected && this.#bindingRevision === revision;
+    const previous = this.#unbind;
     this.#unbind = undefined;
+    previous?.();
+    if (!current()) return;
     this.#player = undefined;
     this.#playerState = 'unbound';
+    this.#loading = false;
+    this.#emptySource = false;
+    this.#loadError = undefined;
     this.#playing = false;
     this.#lastTime = undefined;
     this.#stalled = false;
     this.#stallReported = false;
     this.#resetForTransportChange();
-    this.#unbind = bindAnalysisPlayer(this, (kind, reading) => this.#onPlayer(kind, reading));
+    if (!current()) return;
+    const unbind = bindAnalysisPlayer(this, (kind, reading) => {
+      if (current()) this.#onPlayer(kind, reading);
+    }, this.#explicitAnalyser ? null : this.#inputModule, current);
+    if (current()) this.#unbind = unbind;
+    else unbind();
   }
 
   #onPlayer(kind: AnalysisPlayerUpdate, reading: AnalysisPlayerSnapshot): void {
+    this.#loading = reading.loading;
+    this.#emptySource = reading.empty;
+    this.#loadError = reading.loadError;
     this.#player = reading.target;
     this.#playerState = reading.state;
     this.#playing = kind === 'end' ? false : reading.playing;
@@ -270,6 +299,11 @@ export class AudioOscilloscopeElement extends WebMusicElement {
       this.#clear('paused');
       return;
     }
+    if (!this.#explicitAnalyser && (this.#loading || this.#loadError)) {
+      this.#stop();
+      this.#clear(this.#loading ? 'loading' : 'unavailable');
+      return;
+    }
     let analyser: AnalyserNode | undefined;
     try {
       analyser = this.#explicitAnalyser ?? (this.#playing ? this.#player?.analyser : undefined);
@@ -282,7 +316,7 @@ export class AudioOscilloscopeElement extends WebMusicElement {
     if (!analyser) {
       this.#stop();
       this.#clear(this.#playing || this.#playerState === 'invalid' || this.#playerState === 'ambiguous'
-        ? 'unavailable' : this.#player ? 'paused' : 'waiting');
+        ? 'unavailable' : this.#player && !this.#emptySource ? 'paused' : 'waiting');
       return;
     }
     if (this.#analyser === analyser && this.#runner?.running) return;
@@ -372,14 +406,18 @@ export class AudioOscilloscopeElement extends WebMusicElement {
   }
 
   #teardown(): void {
-    this.#unbind?.();
+    const revision = ++this.#bindingRevision;
+    const unbind = this.#unbind;
     this.#unbind = undefined;
     this.#stop();
+    const presenter = this.#presenter;
+    this.#presenter = undefined;
+    presenter?.destroy();
+    unbind?.();
+    if (this.#bindingRevision !== revision) return;
     this.#player = undefined;
     this.#lastTime = undefined;
     this.#clear('waiting');
-    this.#presenter?.destroy();
-    this.#presenter = undefined;
   }
 
   #report(error: unknown): void {

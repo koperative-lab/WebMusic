@@ -1,4 +1,5 @@
 import type {Rack} from '../../headless/rack';
+import type {ModuleHandle} from '@webmusic/kernel/module';
 
 /**
  * How a mixing desk tells the player wrapping it which rack to drive.
@@ -43,6 +44,8 @@ export interface RackPartDeclaration {
 export interface RackPartElementLike extends Element {
   /** The declaration, or undefined until this part has resolved a score. */
   rackPartDeclaration(): RackPartDeclaration | undefined;
+  /** Visual readiness is rendered by the owning desk, never the declaration. */
+  rackPartStatus?(): {kind: 'ready' | 'loading' | 'waiting' | 'error'; message?: string};
 }
 
 export function isRackPart(node: Element): node is RackPartElementLike {
@@ -51,5 +54,11 @@ export function isRackPart(node: Element): node is RackPartElementLike {
 
 /** Whether this node is the desk a part belongs to. */
 export function isRackDesk(node: Element): boolean {
-  return node.tagName.toLowerCase() === RACK_DESK_TAG;
+  return node.tagName.toLowerCase() === RACK_DESK_TAG ||
+    (typeof (node as Partial<ModuleRackPartHost>).rackPartModule === 'function');
+}
+
+/** Public structural capability used by custom-tag modular desks and parts. */
+export interface ModuleRackPartHost extends Element {
+  rackPartModule(part: RackPartElementLike): ModuleHandle | undefined;
 }

@@ -23,13 +23,13 @@ const waveformSurfaceStyle: CSSProperties = {
   padding:
     'var(--wm-audio-view-surface-padding, var(--wm-component-padding, .6rem))',
   border:
-    'var(--wm-audio-view-surface-border, var(--wm-component-border, 1px solid var(--wm-border, #d8d8d8)))',
+    'var(--wm-audio-view-surface-border, var(--wm-component-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))',
   borderRadius:
     'var(--wm-audio-view-surface-radius, var(--wm-component-radius, var(--wm-control-radius, 0)))',
   background:
-    'var(--wm-audio-view-surface-background, var(--wm-component-background, var(--wm-surface, #fff)))',
+    'var(--wm-audio-view-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111))))',
   color:
-    'var(--wm-audio-view-surface-foreground, var(--wm-component-foreground, var(--wm-foreground, #444)))',
+    'var(--wm-audio-view-surface-foreground, var(--wm-component-foreground, var(--wm-foreground, light-dark(#444, #ccc))))',
 };
 
 // ---------------------------------------------------------------------------

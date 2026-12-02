@@ -1,5 +1,14 @@
 # @webmusic/kernel
 
+> **2026-11-07 (DEC-068, MOD-15 round 8):** Bridge's master/follower sync family
+> (`ScoreAudioSync`, `createSyncedPlayback`, `createAudioMasteredPlayback`,
+> `clipAsMaster`, `scoreAsFollower`, `transport-contracts.ts`), Score's `TonePlayer`
+> and Kernel's public `@webmusic/kernel/sync` entry are removed. Score and Audio now
+> play together under one Session — `createScoreAudioSession` in code, nested
+> players and Racks in markup. Sections below that describe `TransportGroup`,
+> the removed `MirrorClockMaster` and the pair factories are a historical record of the 0.2
+> design; the [modular composition contract](../../dev/design/MODULAR-COMPOSITION.md) is current.
+
 The zero-domain shared kernel of the WebMusic ecosystem: the contracts and
 pure logic that both `@webmusic/score` (symbolic music) and `@webmusic/audio`
 (digital audio) build on. It knows nothing about scores or clips —
@@ -28,7 +37,7 @@ npm install @webmusic/kernel
 ```
 
 Node.js 22 or later is supported. Import a subpath for the capability you need;
-the root re-exports all ten modules. CommonJS uses the same paths with `require()`.
+the root re-exports the public modules. CommonJS uses the same paths with `require()`.
 Importing the package creates no context, worker, timer or custom-element
 registration. Browser operations still require their corresponding Web APIs.
 
@@ -57,45 +66,80 @@ The admission rule, enforced by review against the ledger in
 
 Review new work against existing modules before adding another shared mechanism.
 The ledger records the extraction boundary, including the role-contract basis for
-`kernel/sync`. Decision reasons belong in [DECISIONS.md](../../dev/DECISIONS.md).
+the Session participant contracts. Decision reasons belong in [DECISIONS.md](../../dev/DECISIONS.md).
 
 The counterpart rule matters as much: **policy that legitimately differs
-between the families stays with the families.** The kernel carries the
-`AudioContext` constructor lookup but not ownership, liveness validation or
-close-on-dispose; the `Effect` shape but not chain/insert helpers, whose
-dispose and rollback semantics differ by design; the `WorkerLike` surface and
-request correlation but not protocol versioning, cancellation or restart
-policy. Pulling those in would not remove duplication — it would force one
-family's semantics onto the other.
+between the families stays with the families.** The `/audio-context` constructor
+helper does not decide ownership or resume playback. The modular audio environment
+adds an explicit create/borrow lifetime, while callers choose which policy to
+use. InsertChain supplies a common modular effect lifecycle; domain adapters
+retain legacy effect behavior and DSP catalogs. WorkerLike and request correlation
+still leave protocol versioning, cancellation and restart policy to callers.
+Common mechanisms do not make distinct domain policies interchangeable.
 
 ## Module map
 
 | Entry | Contract |
 |---|---|
 | `@webmusic/kernel/events` | Hardened typed `EventEmitter` |
-| `@webmusic/kernel/element` | `WebMusicElement` connected-lifetime cleanup plus SSR-safe attribute and registration helpers |
+| `@webmusic/kernel/element` | `WebMusicElement` connected-lifetime cleanup, SSR-safe helpers and scoped modular context/target discovery |
 | `@webmusic/kernel/worker` | `WorkerLike`, `RequestTracker` correlation plumbing, `dedicatedWorkerScope()` |
 | `@webmusic/kernel/audio-context` | SSR-safe AudioContext construction |
 | `@webmusic/kernel/player` | `PlayerLike` playback control contract, capability tiers + guards |
-| `@webmusic/kernel/effect` | `Effect`/`EffectNodes` over `BaseAudioContext` |
+| `@webmusic/kernel/effect` | `Effect`/`EffectNodes`, stable modular InsertChain and effect instances |
+| `@webmusic/kernel/module` | Module handles, context/environment, route/CV leases, parameters and versioned project/runtime/editor contracts |
 | `@webmusic/kernel/meter` | `AnalyserMeter` tap, RMS/peak with peak hold, `aggregateSpectrumBars` |
-| `@webmusic/kernel/transport` | `TransportClock` affine anchor math + `TimelineMapping` |
+| `@webmusic/kernel/transport` | `TransportClock` affine anchor math, `TimelineMapping`, constant-tempo `TempoGrid` helpers and the read-only `TempoClock` |
 | `@webmusic/kernel/tick` | Throttling-resistant tick delivery for lookahead schedulers |
-| `@webmusic/kernel/sync` | `TransportGroup` master/follower choreography + `MirrorClockMaster` |
+| `@webmusic/kernel/session` | Source-free SessionTransport, shared scheduling bindings, relative automation and phase |
+| `@webmusic/kernel/processor` | Authored DSP definitions, per-context `AudioWorklet` preparation, processor modules, insert effects, instruments and project plugins, and the main/audio thread protocol |
+| `@webmusic/kernel/processor-worklet` | Audio-thread authoring kit: `defineProcessor` over a reused render block |
+| `@webmusic/kernel/message` | Message functions on values with the adapter that gives one ports, and Headless classes for timers, counters, values with a control, control sources, scripts and device input |
+| `@webmusic/kernel/sequence` | Timed events on tracks: immutable data with pure edits, `SequenceDocument`, and `SequencePlayer` over a borrowed transport |
 
-Internally the kernel is almost entirely flat: every module is a leaf except
-`sync`, which composes `transport` and `tick`.
+Pure time math remains in `/transport` and wakeups in `/tick`. The modular
+entries build the one composition model (DEC-068) on those foundations:
+`/module` defines module handles, the six port families (audio, note, control,
+transport, source and, under DEC-075, message) with message clocks, Racks, provider scopes, sinks and the conformance kit;
+`/effect` manages effect instances; `/session` owns the single timeline every
+participant joins; and `/element` adds browser discovery and explicit `input`
+resolution. Consumers may implement the structural
+contracts without adopting an Element or a shared domain base class.
 
-```text
-transport ──┐
-            ├──→ sync          events   element   worker
-tick ───────┘                  audio-context   player   effect   meter
-```
+## Modular composition
 
-That shape is intentional. A module that imports a sibling has taken a
-position on how the sibling is used; nine independent leaves let a consumer
-adopt the parts it needs — and let a third party implement the contracts
-without inheriting the machinery.
+ModuleHandle is a borrowed structural view of an existing module. ModuleRegistry
+indexes handles by stable ID and returns precise registration leases; releasing
+a registration or disposing the registry does not dispose the registered player.
+ModuleContext explicitly lends audio, routing, registry, target and optional
+Session capabilities. Its browser discovery adapter does not prepare a graph,
+resume audio or transfer close/dispose permission.
+
+ModuleAudioEnvironment lazily creates an audio context only when prepared, or
+borrows one supplied by the caller. It closes only an owned real-time context.
+AudioOutputPort manages a default main route, one replacement claimant and
+separate send/tap branches. Leases release only managed edges; observing a signal
+does not replace its main route. Context identity and output admission remain
+necessary when attaching an already running player.
+
+ParamHandle owns a numeric base value, descriptor, revisioned snapshots and
+synchronous updates. ParamSurface exposes a named collection of those handles.
+Effective audio readback and audio-rate modulation are separate capabilities;
+the numeric value alone does not establish either. UI consumes structural
+projections of the handles and retains no Kernel dependency.
+
+InsertChain keeps stable same-context boundary ports while effect slots change.
+A recipe can create several independent instances; panels editing one sound
+must borrow the same instance and parameter handles. Compatibility adapters
+retain the original `.effect` stage. A Session provider is not an audio master:
+shared processing requires an explicit Rack/bus, and a source-free Session
+does not fabricate an aggregate audio output.
+
+The [modular composition contract](../../dev/design/MODULAR-COMPOSITION.md)
+defines the ownership, routing and migration invariants. Concrete public
+signatures belong in the [Kernel API reference](../../doc/src/content/docs/kernel/api.mdx);
+[STATUS](../../dev/STATUS.md) distinguishes delivered integration from the
+remaining sound, modulation and precision work.
 
 ## Design principles
 
@@ -157,9 +201,9 @@ nothing.
 
 ## The clock spine
 
-`transport` + `tick` + `sync` are the part of the kernel the rest of the
+`transport` + `tick` + `session` are the part of the kernel the rest of the
 project's alignment rests on. They are three separate concerns: what time
-*is*, how work gets *woken up*, and how several transports *agree*.
+*is*, how work gets *woken up*, and how several participants *agree*.
 
 ### TransportClock — one affine anchor
 
@@ -217,9 +261,13 @@ provides no anchor-change notification. Exact mapping reads do not confer audio
 scheduling precision on a backend, timer or UI callback.
 
 The accepted architecture is one timeline authority per session, with independent
-sessions. Today's `TransportGroup` supplies a master-based authority while each
-engine retains its private clock. Same-instance injection and invalidation of
-already committed audio are not implemented by this reader.
+sessions. TransportGroup supplies a master-based authority; modular
+SessionTransport provides a source-free conductor and a separate
+`SessionSchedulingBinding` with authority identity, epoch, invalidation and
+future loop segments. Native domain schedulers borrow this mapped anchor;
+independent engines and legacy groups retain their own clocks. The pure reader
+alone does not provide that scheduling protocol. See
+[the shared-clock design](../shared-clock-injection.md).
 
 ### TimelineMapping — the musical-axis seam
 
@@ -252,10 +300,16 @@ The surface is deliberately tiny: `start(onTick)` / `stop()` / `dispose()`,
 plus `running` and `workerBacked`. It delivers ticks; it holds no opinion
 about what the tick does.
 
-### TransportGroup — master, followers, and the join dance
+### Session internals — the join dance
 
-`sync` captures the domain-neutral choreography from cross-domain coordination
-work. Its implementation references only Kernel types. One **master** whose
+`SessionTransport` owns one timeline and registers each participant through
+`register(transport, options)`, which reports the participant's real
+`ParticipantTiming` (`shared-anchor`, `callback`, `media-follower` or
+`external`). Internally it delegates the follower choreography to a private
+`TransportGroup`, described here because its rules define how participants
+join; it is not a public entry.
+
+Its implementation references only Kernel types. One **master** whose
 clock is the group's timeline, N **followers** that join it, all positions on
 the master's axis against one shared reference clock.
 
@@ -276,9 +330,7 @@ master.clock (TransportClockReader)          ← the timeline, read never writte
 The role contracts encode the design:
 
 - The master **must** expose a `TransportClockReader`. There is no clockless
-  code path inside the group — a transport without a clock is wrapped in
-  `MirrorClockMaster` instead, so the fallback exists once as an adapter
-  rather than as a second branch through every method.
+  code path inside the group; the Session's own clock always satisfies it.
 - Scheduled-start support is **observed, not declared**. The group proposes
   `now + leadIn` to `master.play(when)`; a master that can arm does, and the
   group notices through `clock.holding`. A master that ignores the proposal
@@ -298,8 +350,7 @@ The role contracts encode the design:
 A join aligns the **slope before the intercept**: it hands the follower the
 clock's current rate and only then seeks and schedules. Seeking alone would
 leave a rate mismatch intact, so the drift just corrected starts growing back
-immediately — the same reasoning that makes `MirrorClockMaster` re-learn a
-rate rather than only a position.
+immediately.
 
 Two safeguards keep corrections from becoming pathologies. Drift checks hold
 off until a scheduled join's origin has passed, because a follower parked at
@@ -316,7 +367,7 @@ settlement, background reconciliation and errors. Existing controls remain
 migration surfaces. Strict dispatch checks observable failures and distinguishes
 superseded commands; the engines cancel and re-arm through their existing methods,
 retaining their private clocks. See the complete
-[command contract](../../apps/doc/webmusic/src/content/docs/kernel/api.mdx).
+[command contract](../../doc/src/content/docs/kernel/api.mdx).
 
 `FollowerOptions.positionScale` adds a positive constant local-axis scale to the
 offset, applied to both positions and rates. Optional `loop` metadata maps into
@@ -324,22 +375,6 @@ an already configured native loop; followers can retain independent periods whil
 the master continues. Drift compares local phase and reports master-axis seconds.
 The group does not configure native loops, consume nonlinear mappings or perform
 audio warping. Group-level loop re-entry still waits for a delivered watcher tick.
-
-### MirrorClockMaster — the sampled fallback, once
-
-A transport with no readable clock is adapted into the required-clock role by
-dead-reckoning a mirror `TransportClock` across the command surface and
-reconciling it against the transport's actual position on drift checks, or on
-periodic lifecycle samples when follower drift checks are disabled:
-
-- after observing forward motion, a stationary interval whose expected advance
-  exceeds the largest reported position step plus tolerance suggests the
-  transport stopped: pause the mirror and report `'stalled'`. Without a prior
-  moving sample, repeated positions alone cannot establish a stop;
-- a moving transport that diverged re-anchors the mirror — **slope as well as
-  intercept**. Correcting only the position leaves a transport that refused or
-  clamped the shared rate drifting away again before the next check, which is
-  precisely how a rate mismatch turns into an endless correction loop.
 
 ## Error and lifetime policy
 
@@ -378,9 +413,10 @@ Recorded so the boundaries are visible rather than discovered:
   Reverse playback is not represented by a negative rate. Pause holds position;
   applications can implement scrubbing through explicit seeks.
 - **No mutable-clock injection.** `TransportClock` remains pure time math with
-  no event surface. `TransportGroup` now publishes command invalidation and
-  settlement, but each engine still owns its clock; direct mutations outside
-  the group are not automatically versioned. See
+  no event surface. Native modular schedulers borrow `SessionSchedulingBinding`
+  with explicit invalidation and anchors; they never receive write authority.
+  Legacy groups publish their command outcomes while independent engines retain
+  private clocks. Direct local commands must not compete with an attached Session. See
   [`platform/shared-clock-injection.md`](../shared-clock-injection.md).
 - **No nonlinear mapped alignment.** `TimelineMapping` is published and both
   families ship adapters. The group consumes constant offset/scale and optional
@@ -403,14 +439,17 @@ you can honestly advertise (`TimedPlayerLike`, `StatefulPlayerLike`,
 exported `is*Player()` guards, never by poking optional members.
 
 To take part in synchronized playback, implement `SyncFollowerTransport`
-(honor `play(when)` sample-accurately) or `SyncMasterTransport` (expose a
-`TransportClockReader`; wrap a clockless transport in `MirrorClockMaster`).
+(honor `play(when)` sample-accurately when you can) and register it on a
+`SessionTransport` with the `ParticipantTiming` you honestly provide. To join a
+module graph, expose a `ModuleHandle` whose `ports()` enumerate its audio, note,
+control, transport and source ports, and run the Kernel conformance kit
+(`checkModuleConformance`) in your tests.
 
 ## Gates
 
 The multi-entry build enables code splitting for both module formats. Root and
 subpath re-exports therefore use the same constructor within ESM and within
-CommonJS, including the `TransportClock` used by `MirrorClockMaster`. ESM and
+CommonJS, including the `TransportClock` the Session reads. ESM and
 CommonJS remain separate module instances.
 
 The kernel is a first-class checked package: its policy declares zero
@@ -430,4 +469,4 @@ what deliberately stayed per-family — lives in
 
 ## License
 
-MIT
+Apache-2.0

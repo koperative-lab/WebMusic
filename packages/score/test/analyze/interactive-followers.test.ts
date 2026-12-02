@@ -26,7 +26,7 @@ async function mount(score?: Score): Promise<ChordAnalysisElement> {
   const name = `interactive-analysis-${serial++}`;
   customElements.define(name, class extends ChordAnalysisElement {});
   const element = document.createElement(name) as ChordAnalysisElement;
-  element.setAttribute('player', '#player');
+  element.setAttribute('input', '#player');
   element.setAttribute('motion', 'stepped');
   if (score) element.score = score;
   document.body.append(element);
@@ -82,7 +82,7 @@ describe('chord follower navigation lifecycle', () => {
     await flush();
     expect(element.querySelector('[role="slider"]')?.getAttribute('aria-disabled')).not.toBe('true');
     expect(element.querySelectorAll('.wui-harmony-flow__band').length).toBeGreaterThan(0);
-    element.removeAttribute('player');
+    element.removeAttribute('input');
     await flush();
     expect(element.querySelector('[role="slider"]')?.getAttribute('aria-disabled')).toBe('true');
     expect(element.querySelectorAll('.wui-harmony-flow__band')).toHaveLength(0);
@@ -119,7 +119,7 @@ describe('chord follower navigation lifecycle', () => {
     expect(element.children).toHaveLength(0);
   });
 
-  it('keeps the empty score state visible while a scoreless player reports playback', async () => {
+  it('keeps the waiting indicator visible while a scoreless player reports playback', async () => {
     const snapshot = {nominalSeconds: 0.5, rate: 1, playing: true};
     const target = Object.assign(document.createElement('div'), {
       resolvedScore: undefined as Score | undefined, getPlaybackSnapshot: () => snapshot,
@@ -128,12 +128,13 @@ describe('chord follower navigation lifecycle', () => {
     document.body.append(target);
     const element = await mount();
     target.dispatchEvent(new CustomEvent('webscore:timeupdate', {detail: snapshot}));
-    expect(element.querySelector('.wui-workbench')?.getAttribute('data-phase')).toBe('empty');
+    expect(element.querySelector('.wui-workbench')?.getAttribute('data-phase')).toBe('waiting');
     const waiting = [...element.querySelectorAll<HTMLElement>('[role="status"]')]
       .find((node) => node.textContent?.includes('Waiting for a score'));
     expect(waiting).toBeDefined();
     expect(waiting?.hidden).toBe(false);
     expect(waiting?.closest('[hidden]')).toBeNull();
+    expect(waiting?.querySelector('[part~="indicator"]')?.getAttribute('aria-hidden')).toBe('true');
     expect(element.querySelector('[role="slider"]')?.getAttribute('aria-disabled')).toBe('true');
     target.resolvedScore = melody();
     target.dispatchEvent(new CustomEvent('webscore:scorechange'));

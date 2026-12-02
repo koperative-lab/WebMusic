@@ -29,10 +29,15 @@ export const expectedPublicEntries = Object.freeze({
     "./audio-context",
     "./player",
     "./effect",
+    "./module",
     "./meter",
     "./transport",
     "./tick",
-    "./sync",
+    "./session",
+    "./processor",
+    "./processor-worklet",
+    "./sequence",
+    "./message",
     "./package.json",
   ],
   "@webmusic/ui": [
@@ -49,6 +54,7 @@ export const expectedPublicEntries = Object.freeze({
     "./mixer",
     "./note",
     "./oscilloscope",
+    "./controls",
     "./panel",
     "./parameter",
     "./pitch",
@@ -120,7 +126,7 @@ export const expectedPublicEntries = Object.freeze({
     "./react",
     "./package.json",
   ],
-  "@webmusic/bridge": [".", "./package.json"],
+  "@webmusic/bridge": [".", "./component", "./component/global", "./package.json"],
 });
 
 /**
@@ -165,8 +171,9 @@ export const domainFamilies = Object.freeze(
 );
 
 /**
- * Every concrete feature capability has the same four source
- * responsibilities. `core` is deliberately internal: it is the reusable
+ * Feature capabilities (Play, Analyze, View) have four source responsibilities.
+ * Document editing is part of View, not a separate capability.
+ * `core` is deliberately internal: it is the reusable
  * implementation floor, not an additional semver surface. The capability
  * ROOT is the API (`./api` is not published; `src/api/` stays as the
  * internal implementation the root barrel forwards).
@@ -206,6 +213,9 @@ export const expectedPublicEntryKinds = Object.freeze({
     "./play/global": "browser-iife",
     "./analyze/global": "browser-iife",
   }),
+  "@webmusic/bridge": Object.freeze({
+    "./component/global": "browser-iife",
+  }),
 });
 
 /** Browser-IIFE global contract per `./…/global` entry, keyed by subpath:
@@ -236,6 +246,15 @@ export const expectedBrowserGlobals = Object.freeze({
       elements: ["audio-view", "audio-meter"],
     },
   }),
+  // The component runtime in one file (DEC-095). It carries the five
+  // packages and registers no element until a page asks it to.
+  "@webmusic/bridge": Object.freeze({
+    "./component/global": {
+      globalName: "WebMusicComponent",
+      defineFunction: "defineComponentElement",
+      elements: [],
+    },
+  }),
 });
 
 /** Exact workspace dependency graph. External implementation dependencies
@@ -261,7 +280,7 @@ export const expectedWorkspaceDependencies = Object.freeze({
   },
   "@webmusic/bridge": {
     dependencies: [],
-    optionalPeers: [],
+    optionalPeers: ["@webmusic/ui"],
     requiredPeers: ["@webmusic/audio", "@webmusic/kernel", "@webmusic/score"],
   },
 });
@@ -281,7 +300,7 @@ export const expectedSideEffectEntries = Object.freeze({
     "./analyze/global",
     "./analyze/worker",
   ],
-  "@webmusic/bridge": [],
+  "@webmusic/bridge": ["./component/global"],
 });
 
 /** Build entries allowed to STATICALLY import an optional peer. The rule
@@ -307,6 +326,9 @@ export const staticOptionalPeerEntries = Object.freeze({
     "analyze/element/index.ts": ["@webmusic/ui"],
     "analyze/element/auto.ts": ["@webmusic/ui"],
     "react/index.tsx": ["react", "@webmusic/ui"],
+  }),
+  "@webmusic/bridge": Object.freeze({
+    "component.ts": ["@webmusic/ui"],
   }),
 });
 
@@ -346,6 +368,8 @@ export const domFreeEntrySources = Object.freeze({
     "view/headless/index.ts",
   ],
   "@webmusic/audio": [
+    "index.ts",
+    "core/index.ts",
     "view/index.ts",
     "view/core/index.ts",
     "view/api/index.ts",
@@ -382,9 +406,6 @@ export const forbiddenEntryReachability = Object.freeze({
       "play/headless/rack.ts",
       "play/headless/sound.ts",
       "play/headless/controller.ts",
-      "play/headless/loop-player.ts",
-      "play/headless/ab-player.ts",
-      "play/headless/tone-player.ts",
       "play/element/",
       "play/demos/",
     ],

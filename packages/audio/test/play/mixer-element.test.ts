@@ -361,10 +361,11 @@ describe('<audio-mixer>', () => {
     element.masterVolume = 0.6;
     element.members = [{id: 'stem', clip: clip()}];
 
-    expect(element.built).toHaveLength(1);
-    expect(element.built[0]!.audioContext).toBe(shared);
-    expect(element.built[0]!.destination).toBe(sink);
-    expect(element.built[0]!.masterVolume).toBe(0.6);
+    // Each configuration change rebuilds the module desk; the current one
+    // carries every setting.
+    expect(element.built.at(-1)!.audioContext).toBe(shared);
+    expect(element.built.at(-1)!.destination).toBe(sink);
+    expect(element.built.at(-1)!.masterVolume).toBe(0.6);
     // One page, one clock: the desk must not have minted a second context.
     expect(contexts).toHaveLength(1);
 
@@ -488,7 +489,7 @@ describe('mixer companion binding', () => {
 
   it('does not autoplay while its declared owner is missing', async () => {
     const element = document.createElement('audio-mixer') as AudioMixerElement;
-    element.setAttribute('player', '#missing-mix-deck');
+    element.setAttribute('input', '#missing-mix-deck');
     element.setAttribute('autoplay', '');
     const source = fakePlayer();
     element.members = [{id: 'stem', player: source}];
@@ -509,5 +510,64 @@ describe('mixer companion binding', () => {
     expect(owner.transport).toBeUndefined();
     expect(dispose).not.toHaveBeenCalled();
     mixer.dispose(); owner.dispose();
+  });
+});
+
+describe('<audio-mixer> passive source feedback', () => {
+  it('declares external loading without replacing members, the borrowed owner or playback', async () => {
+    const element = mount();
+    const owner = new AudioPlayer();
+    element.player = owner;
+    element.members = [{id: 'stem', clip: clip(4)}];
+    await owner.play();
+    owner.seek(1);
+    await flush();
+    const mixer = element.mixer;
+    element.loading = true;
+    expect(element.hasAttribute('loading')).toBe(true);
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!.dataset.kind).toBe('loading');
+    expect(element.mixer).toBe(mixer);
+    expect(owner.transport).toBe(mixer!.transport);
+    expect(owner.playing).toBe(true);
+    expect(owner.seconds).toBeCloseTo(1);
+    element.setAttribute('loading', 'false');
+    expect(element.loading).toBe(false);
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!.hidden).toBe(true);
+    element.loading = false;
+    expect(element.hasAttribute('loading')).toBe(false);
+    element.members = [];
+    element.loading = true;
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!.dataset.kind).toBe('loading');
+    element.loading = false;
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!.dataset.kind).toBe('waiting');
+    element.remove(); owner.dispose();
+  });
+
+  it('upgrades a loading property assigned before registration', () => {
+    const element = document.createElement('late-loading-audio-mixer') as AudioMixerElement;
+    element.loading = true;
+    document.body.append(element);
+    customElements.define('late-loading-audio-mixer', class extends AudioMixerElement {});
+    expect(element.loading).toBe(true);
+    expect(Object.hasOwn(element, 'loading')).toBe(false);
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!.dataset.kind).toBe('loading');
+    element.loading = false;
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!.dataset.kind).toBe('waiting');
+  });
+
+  it('waits for members and restores usable strips after attachment', () => {
+    const element = mount();
+    const feedback = () => element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!;
+    expect(feedback().dataset.kind).toBe('waiting');
+    element.members = [{id: 'one', player: fakePlayer()}];
+    expect(feedback().hidden).toBe(true);
+    expect(strips(element)).toEqual(['one']);
+    element.setAttribute('input', '#missing-mixer-owner');
+    expect(feedback().dataset.kind).toBe('waiting');
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-mixer__board')!.hidden).toBe(false);
+    element.removeAttribute('input');
+    expect(feedback().hidden).toBe(true);
+    element.members = [];
+    expect(feedback().dataset.kind).toBe('waiting');
   });
 });

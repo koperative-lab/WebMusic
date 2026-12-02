@@ -28,6 +28,8 @@ import {AudioRecorder, type AudioRecorderOptions} from '../headless/recorder';
 import {AudioClipPlayer} from '../headless/player';
 import type {AudioPlayer} from '../headless/audio-player';
 import {AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
+import {notifyModuleChange, observeModuleContext} from '@webmusic/kernel/element';
+import type {ModuleContext, ModuleHandle} from '@webmusic/kernel/module';
 import {clipToBlob, type ClipToWavOptions} from '../api/export';
 import {formatTime} from '../core/format';
 import {WebMusicElement, boolAttr, defineOnce, numAttr, upgradeProperties} from './internal/base';
@@ -71,7 +73,7 @@ interface AudioRecorderEventMap {
 
 export class AudioRecorderElement extends WebMusicElement {
   static get observedAttributes(): string[] {
-    return ['player', 'device-id', 'echo-cancellation', 'sample-rate', 'max-seconds', 'auto-export'];
+    return ['input', 'device-id', 'echo-cancellation', 'sample-rate', 'max-seconds', 'auto-export'];
   }
 
   protected root?: ShadowRoot;
@@ -80,6 +82,7 @@ export class AudioRecorderElement extends WebMusicElement {
   private offFns: Array<() => void> = [];
   private capturing = false;
   private starting = false;
+  private operationError?: Error;
   private currentLevel = 0;
   private lastTake?: AudioClip;
   private takes = 0;
@@ -95,17 +98,23 @@ export class AudioRecorderElement extends WebMusicElement {
   private compatibilityStyle?: HTMLStyleElement;
   private readonly subscribers = new Set<() => void>();
 
+  private moduleScope?: ModuleContext;
+
+  /** The current take's microphone as a module source (its `output` port exists while capturing). */
+  get module(): ModuleHandle | undefined { return this.engine?.module; }
+
   protected override onMount(): void {
     // Register rollback before anything can acquire a microphone or a context.
     this.own(() => { this.connection.disconnect(); this.teardown(); });
     upgradeProperties(this, ['player']);
     if (!this.root) this.root = this.attachShadow({mode: 'open'});
+    this.own(observeModuleContext(this, (context) => { this.moduleScope = context; notifyModuleChange(this); }));
     this.mountCurrentUI();
     this.connection.connect();
   }
 
   attributeChangedCallback(name?: string): void {
-    if (name === 'player') this.connection.refresh();
+    if (name === 'input') this.connection.refresh();
     // No attribute reconfigures a running take: the option bag is read when the
     // next one starts and `auto-export` when it stops. Only the status line,
     // which shows the pending limit, has to catch up.
@@ -154,6 +163,7 @@ export class AudioRecorderElement extends WebMusicElement {
    */
   async start(): Promise<void> {
     if (this.starting || this.capturing) return;
+    this.operationError = undefined;
     this.stopPlayback();
     // A host that stopped the borrowed engine itself leaves it assigned and
     // idle; it is finished either way, so release it before minting the next.
@@ -164,11 +174,12 @@ export class AudioRecorderElement extends WebMusicElement {
     } catch (error) {
       // Construction can reject invalid frame budgets before an engine exists.
       // State is already idle, so an error listener can repair options and retry.
-      this.onRecorderError(error);
+      this.reportOperationError(error);
       return;
     }
     this.engine = recorder;
     this.starting = true;
+    notifyModuleChange(this);
     this.notifyUI();
     try {
       this.subscribeToEngine(recorder);
@@ -181,7 +192,7 @@ export class AudioRecorderElement extends WebMusicElement {
     } catch (error) {
       if (this.engine === recorder) {
         this.releaseEngine();
-        this.onRecorderError(error);
+        this.reportOperationError(error);
       }
     } finally {
       if (this.engine === recorder) {
@@ -210,7 +221,7 @@ export class AudioRecorderElement extends WebMusicElement {
     } catch (error) {
       if (this.engine === recorder) {
         this.releaseEngine();
-        this.onRecorderError(error);
+        this.reportOperationError(error);
       }
       return undefined;
     } finally {
@@ -233,12 +244,15 @@ export class AudioRecorderElement extends WebMusicElement {
     if (!clip || this.capturing || this.playing) return;
     const owner = this.owner;
     if (!owner && this.connection.requested) return;
+    this.operationError = undefined;
     if (owner) {
       try {
         // The owner pauses a previous group when this explicit audition selects a take.
-        owner.setClip(clip);
-        await owner.play();
-      } catch (error) { if (this.owner === owner) this.onRecorderError(error); }
+        // Through a linked element the audition plays via its Session.
+        const adapter = this.connection.adapter;
+        if (adapter) { adapter.clip = clip; await adapter.play(); }
+        else { owner.setClip(clip); await owner.play(); }
+      } catch (error) { if (this.owner === owner) this.reportOperationError(error); }
       if (this.owner === owner) this.notifyUI();
       return;
     }
@@ -253,14 +267,17 @@ export class AudioRecorderElement extends WebMusicElement {
     } catch (error) {
       if (this.playback !== player) return;
       this.stopPlayback();
-      this.onRecorderError(error);
+      this.reportOperationError(error);
     }
   }
 
   /** Stop take playback and release its player. */
   stopPlayback(): void {
     if (this.owner) {
-      if (this.owner.clip === this.lastTake && !this.owner.transport) this.owner.stop();
+      if (this.owner.clip === this.lastTake && !this.owner.transport) {
+        const adapter = this.connection.adapter;
+        if (adapter) adapter.stop(); else this.owner.stop();
+      }
       this.notifyUI();
       return;
     }
@@ -344,6 +361,9 @@ export class AudioRecorderElement extends WebMusicElement {
         : {}),
       ...(requestedRate ? {sampleRate: requestedRate} : {}),
       ...(maxSeconds ? {maxRecordedFrames: Math.max(1, Math.ceil(maxSeconds * rate))} : {}),
+      // Inside a module scope the microphone borrows the scope's context, so
+      // it can be patched into that scope's effects and analysers (DEC-068).
+      ...(this.moduleScope && !requestedRate ? {audioContext: () => this.moduleScope!.audio.prepare() as AudioContext} : {}),
     };
   }
 
@@ -378,6 +398,14 @@ export class AudioRecorderElement extends WebMusicElement {
   /** The single error funnel: engine, take playback and presenter alike. */
   protected onRecorderError(error: unknown): void {
     this.dispatch('error', error instanceof Error ? error : new Error(String(error)));
+  }
+
+  /** Keep operational failures visible; presenter failures must not recursively repaint. */
+  private reportOperationError(error: unknown): void {
+    const failure = error instanceof Error ? error : new Error(String(error));
+    this.operationError = failure;
+    this.notifyUI();
+    this.onRecorderError(failure);
   }
 
   protected teardown(): void {
@@ -430,7 +458,7 @@ export class AudioRecorderElement extends WebMusicElement {
         // The engine already released the stream and the context (a breached
         // maxRecordedFrames/Bytes ends capture); mirror that state here.
         this.releaseEngine();
-        this.onRecorderError(error);
+        this.reportOperationError(error);
       }),
     );
   }
@@ -456,6 +484,7 @@ export class AudioRecorderElement extends WebMusicElement {
     const offFns = this.offFns;
     this.offFns = [];
     this.engine = undefined;
+    notifyModuleChange(this);
     this.capturing = false;
     this.starting = false;
     this.currentLevel = 0;
@@ -491,7 +520,13 @@ export class AudioRecorderElement extends WebMusicElement {
       // and takes captured since the element was upgraded.
       recordedCount: Math.floor(this.elapsedSeconds()),
       takeCount: this.takes,
-      status: this.statusText(),
+      // The one visible readout beside Stop; the status line is announced only.
+      ...(this.capturing ? {elapsed: formatTime(this.elapsedSeconds())} : {}),
+      status: this.operationError?.message ?? (this.connection.requested && !this.owner && idle && !this.lastTake
+        ? 'Waiting for the playback owner.' : this.statusText()),
+      ...(this.operationError ? {statusKind: 'error' as const}
+        : (this.connection.requested && !this.owner && idle && !this.lastTake)
+        ? {statusKind: 'waiting' as const} : {}),
       canPlay: take !== undefined && idle && (!this.connection.requested || !!this.owner),
       canExport: take !== undefined && idle,
     };
@@ -499,7 +534,7 @@ export class AudioRecorderElement extends WebMusicElement {
 
   private statusText(): string {
     if (this.starting) return 'opening microphone…';
-    if (this.capturing) return `● recording… ${formatTime(this.elapsedSeconds())}`;
+    if (this.capturing) return `recording… ${formatTime(this.elapsedSeconds())}`;
     if (this.playing) return 'playing take…';
     const take = this.lastTake;
     if (take) {
@@ -534,15 +569,17 @@ export class AudioRecorderElement extends WebMusicElement {
       this.compatibilityStyle.textContent =
         ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-recorder{' +
         'box-sizing:border-box;' +
-        'background:var(--wm-audio-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--war-bg,var(--wm-recorder-background,var(--wm-surface,#fff))))));' +
-        'border:var(--wm-audio-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,1px solid var(--wm-border,#d8d8d8))));' +
-        'padding:var(--wm-audio-recorder-surface-padding,var(--wm-recorder-surface-padding,var(--wm-component-padding,.6rem)));' +
+        'background:var(--wm-audio-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--war-bg,var(--wm-recorder-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
+        'border:var(--wm-audio-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+        // The presenter is one edge-to-edge icon row, so the frame has no inset.
+        'padding:var(--wm-audio-recorder-surface-padding,var(--wm-recorder-surface-padding,var(--wm-component-padding,0)));' +
         'border-radius:var(--wm-audio-recorder-surface-radius,var(--wm-recorder-surface-radius,var(--wm-component-radius,var(--wm-control-radius,0))));' +
-        'color:var(--war-fg,var(--wm-recorder-text,var(--wm-component-foreground,var(--wm-foreground,#222))));' +
-        '--wui-recorder-accent:var(--war-accent,var(--wm-recorder-accent,var(--wm-danger,#c0392b)));' +
-        '--wui-recorder-track:var(--war-track,var(--wm-recorder-track,var(--wm-surface-muted,#ddd)));' +
-        '--wui-recorder-button-border:var(--war-button-border,var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,#d8d8d8))));' +
-        '--wui-recorder-muted:var(--war-muted,var(--wm-recorder-muted,var(--wm-component-foreground-muted,var(--wm-foreground-muted,#666))))}';
+        'color:var(--war-fg,var(--wm-recorder-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
+        // Recording is a listed colour meaning with its own token, not an accent.
+        '--wui-recorder-accent:var(--war-accent,var(--wm-recorder-accent,var(--wm-recording,light-dark(#c62828,#ef5350))));' +
+        '--wui-recorder-track:var(--war-track,var(--wm-recorder-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))));' +
+        '--wui-recorder-button-border:var(--war-button-border,var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+        '--wui-recorder-muted:var(--war-muted,var(--wm-recorder-muted,var(--wm-component-foreground-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)))))}';
     }
     this.root.append(this.compatibilityStyle);
   }
