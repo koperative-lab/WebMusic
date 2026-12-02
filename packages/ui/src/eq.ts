@@ -115,7 +115,7 @@ ${componentSurfaceCss('eq')}
   overflow: visible;
   touch-action: none;
   border: 0;
-  border-bottom: 1px solid var(--wm-eq-border, ${lineFallback});
+  border-bottom: var(--wm-line-width, 1px) solid var(--wm-eq-border, ${lineFallback});
   border-radius: var(--wm-eq-radius, var(--wm-control-radius, 0));
   background: var(--wm-eq-background, var(--wm-surface, light-dark(#fff, #111)));
 }

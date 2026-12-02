@@ -12,6 +12,7 @@ import {
   type AudioClipFeature, type AudioClipHandle, type AudioClipOptions, type AudioClipSettings, type AudioClipSnap, type AudioClipTool,
 } from '../render/audio-clip';
 import {HTMLElementBase, boolAttr, cssSizeAttr, defineOnce, numAttr, upgradeProperties} from './internal/base';
+import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export type {AudioClipFeature, AudioClipSettings, AudioClipSnap, AudioClipTool} from '../render/audio-clip';
 
@@ -56,6 +57,8 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'tool', 'snap', 'show-envelopes', '
  * editor command.
  */
 export class AudioClipViewElement extends HTMLElementBase {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_VIEW_STYLE_CONTRACTS['audio-clip-view'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute counts its tools and ruler; what it draws is measured. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 96, content: 'section'} as const);
   static get observedAttributes(): string[] { return [...OBSERVED]; }

@@ -150,17 +150,18 @@ export function styleContract(name: string): StyleContract | undefined {
 }
 
 /**
- * `name`'s contract with those it is made of, the presenter's own first:
- * everything a rule for it may reach. Empty for an unknown name.
+ * A contract with those it is made of, its own first: everything a rule for
+ * it may reach. `of` is a presenter's name, or a contract that is not in
+ * `STYLE_CONTRACTS` — an Element's static `styleContract`, whose `uses` name
+ * the presenters it mounts. Empty for an unknown name.
  */
-export function styleContractsOf(name: string): readonly StyleContract[] {
+export function styleContractsOf(of: string | StyleContract): readonly StyleContract[] {
   const found: StyleContract[] = [];
-  const visit = (next: string) => {
-    const item = styleContract(next);
+  const visit = (item: StyleContract | undefined) => {
     if (!item || found.includes(item)) return;
     found.push(item);
-    for (const used of item.uses ?? []) visit(used);
+    for (const used of item.uses ?? []) visit(styleContract(used));
   };
-  visit(name);
+  visit(typeof of === 'string' ? styleContract(of) : of);
   return found;
 }

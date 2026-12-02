@@ -52,7 +52,7 @@ export const statusStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-status) {
 ${componentSurfaceCss('status', {
   padding: 'var(--wm-status-padding, .6rem)',
-  border: 'var(--wm-status-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333)))',
+  border: 'var(--wm-status-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-status-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-status-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -94,7 +94,7 @@ ${componentSurfaceCss('status', {
   animation-delay: calc(var(--wm-status-loading-duration, 1.2s) * -.5);
 }
 :where(.wui-status[data-kind="waiting"] .wui-status__indicator) {
-  border: 1px solid currentColor;
+  border: var(--wm-line-width, 1px) solid currentColor;
   animation: wui-status-waiting var(--wm-status-waiting-duration, 2.4s) ease-in-out infinite;
 }
 :where(.wui-status[data-kind="waiting"] .wui-status__indicator > span) { visibility: hidden; }
@@ -293,7 +293,7 @@ export interface StatusOverHandle extends StatusHandle {
 export function mountStatusOver(host: HTMLElement | ShadowRoot, binding: StatusBinding, options: StatusOverOptions = {}): StatusOverHandle {
   const document = host.ownerDocument;
   const layer = document.createElement('div');
-  layer.setAttribute('part', options.layerPart ?? binding.snapshot().kind);
+  layer.setAttribute('part', `${options.layerPart ?? binding.snapshot().kind} status-layer`);
   layer.style.cssText = 'position: absolute; inset: 0; display: grid; pointer-events: none;';
   host.append(layer);
   const classNames = {...options.classNames, root: ['wui-status--embedded', options.classNames?.root].filter(Boolean).join(' ')};

@@ -116,7 +116,7 @@ export const trackListStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-track-list {
 ${componentSurfaceCss('track-list', {
   padding: 'var(--wm-track-list-padding, .6rem)',
-  border: '1px solid var(--wm-track-list-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
+  border: 'var(--wm-line-width, 1px) solid var(--wm-track-list-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-track-list-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-track-list-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}

@@ -2,7 +2,7 @@
 
 Status: accepted direction, in delivery
 ([DEC-101](../DECISIONS.md#dec-101--every-display-part-is-declared-a-style-is-tokens-rules-and-skins-and-visual-design-is-the-default-theme)).
-Rounds 1 to 3 below are done; later rounds are targets, not current API.
+Rounds 1 to 4 below are done; later rounds are targets, not current API.
 Layers and public entries: the UI Kit's root entry, beside `THEME_TOKENS`,
 and each presenter entry; the Score and Audio `/element` entries; Kernel
 `/module` (the project schema); and Bridge `/component`.
@@ -116,9 +116,16 @@ interface StyleToken { readonly name: string; readonly kind: StyleValueKind; rea
   which they name in `uses`: `harmony` holds the palette, type scale and
   motion budget the harmony and pitch read-outs and the workbench share.
 - An Element's contract is its own parts and tokens plus the contracts in
-  `uses`. Its `attributes` name the attributes that give it a look (a note
-  colour, a meter's theme), so a box that inherits its style sets exactly
-  those aside in place of the name pattern of DEC-094.
+  `uses`, the presenters it mounts. Its name is its tag, and its own parts
+  are `<tag>-<role>` (`score-grid-view-toolbar`); a renderer more than one
+  Element of a package draws with names its boxes for the package
+  (`score-staff-playhead`). A token names the part that reads it, which may
+  be a part of a presenter it mounts, and names none where the Element
+  itself or its canvas reads it. Its `attributes` name the attributes that
+  give it a look (a note colour, a meter's theme), so a box that inherits
+  its style sets exactly those aside in place of the name pattern of
+  DEC-094; they are the ones the documentation site's catalog files as
+  style, and a test of the site holds the two together.
 
 The contracts are data exported from the UI Kit's root entry, as
 `THEME_TOKENS` is: the kit publishes a subpath only for a presenter, and the
@@ -135,6 +142,16 @@ it is; every `--wm-` token its stylesheet or inline declarations read is
 declared, with that chain and on the part that reads it; a property a rule
 may set is written inline only where the part declares it driven; and every
 stylesheet has zero specificity.
+
+**Elements, held the same way.** Score and Audio each test every Element
+against its contract with one shared reading of a mounted Element: bare, and
+with each card it can open. The presenters it renders are in reach of its
+`uses`; every node outside them is a part of its own; a property a rule may
+set is inline only where declared driven; and every token its stylesheets
+read on a rendered node, or its source reads at all, is a shared role, a
+token of a presenter in reach, or declared — which is how a colour a canvas
+takes from a token, named in script and in no stylesheet, comes to be in the
+contract. A declared part or token that the source never names fails too.
 
 **Zero specificity.** A presenter writes its stylesheet with ordinary
 selectors and passes it through one transform, which puts each selector
@@ -183,11 +200,15 @@ today, so nothing looks different until a role is set.
 `--wm-component-padding`, `--wm-control-gap`, `--wm-motion-duration`,
 `--wm-motion-easing`, and `--wm-focus`, the colour of a focus outline a
 presenter draws itself. A test holds every role to at least one reader in the
-kit's stylesheets. The controls, the knob and the fader read the new ones
-(round 2). The other presenters still write those values as literals inside
-their own token chains, so a role such as `--wm-line-width` does not reach
-them yet; they are given the roles with the Element contracts of round 4,
-where each change of a chain is checked against a rendered page.
+kit's stylesheets. The controls, the knob and the fader read all of them
+(round 2). Line width reaches everything (round 4): every border the UI Kit,
+Score and Audio draw reads `--wm-line-width`, and a source test in each
+package refuses a literal one. The component roles reach every presenter
+through its outer surface. The remaining roles — control fill and gap, the
+three depths, type size and weight, the caption's and motion — are read by
+the controls alone; the other presenters keep those values in their own
+tokens, and are given the roles when a theme editor needs them
+(STATUS STYLE-01).
 
 ## Rules
 
@@ -280,7 +301,12 @@ interface SkinView { paint(frame: SkinFrame): void; destroy(): void }
 
 Surfaces drawn on a canvas — meters, scopes, spectra, waveforms — take
 tokens through their paint roles and no skin in this delivery
-([Later](#later)).
+([Later](#later)). A paint role is a token the Element's contract lists and
+its painter resolves to a colour: a meter's fill, track, peak, muted and
+warning colours, a waveform's wave, progress, playhead and region. A
+spectrogram is drawn in its colour map, on which a region keeps a fixed
+light line. A renderer called as a function, with no Element, takes its
+colours as arguments and has plain defaults.
 
 ## Assets
 
@@ -342,7 +368,7 @@ Ten rounds. Each ends with its tests, references and `npm run check`.
 | 1 | Documents | This contract, DEC-101, STATUS STYLE-01 and Visual design as the default theme |
 | 2 | UI Kit root entry, `/controls`, knob, fader | Contract types, the style vocabulary and the added roles; contracts of the controls, the knob and the fader held by tests; their static declarations in stylesheets |
 | 3 | UI Kit | Contracts of every other presenter; every part named `<presenter>-<role>` beside its short token; every stylesheet at zero specificity through one transform; the coverage test over all of them |
-| 4 | Score, Audio, UI Kit | Each Element's `styleContract`; paint roles for canvas surfaces; no colour a canvas draws from a literal; the added roles read by the presenters beyond the controls |
+| 4 | Score, Audio, UI Kit | Each Element's `styleContract`, held by tests of what it renders and what its source reads; paint roles for canvas surfaces, listed as tokens; line width read by every border of the three packages |
 | 5 | Kernel `/module`, Bridge `/component` | `layout.rules` and a box's `rules`: validated, compiled, adopted in every root and carried by exported components; the frame's own parts |
 | 6 | UI Kit root entry, `/controls`, knob, fader | The skin port and layered skins |
 | 7 | Kernel `/module`, Bridge `/component` | `layout.skins`, a box's `skin`, `layout.fonts` and `asset()` resolved from declared assets; exported components embed them |

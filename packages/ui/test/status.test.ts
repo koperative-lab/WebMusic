@@ -252,7 +252,7 @@ describe('mountStatusOver (DEC-094)', () => {
     const handle = mountStatusOver(host, {snapshot: () => ({kind: 'waiting', message: 'Waiting for audio'})});
     expect(host.firstElementChild).toBe(surface);
     expect(handle.layer.parentElement).toBe(host);
-    expect(handle.layer.getAttribute('part')).toBe('waiting');
+    expect(handle.layer.getAttribute('part')).toBe('waiting status-layer');
     expect(handle.layer.style.pointerEvents).toBe('none');
     expect(handle.layer.style.inset).toBe('0px');
     expect(handle.element.classList.contains('wui-status--embedded')).toBe(true);
@@ -263,7 +263,7 @@ describe('mountStatusOver (DEC-094)', () => {
     expect([...host.children]).toEqual([surface]);
     // A named part, and the caller's own class beside the embedded one.
     const named = mountStatusOver(host, {snapshot: () => ({kind: 'empty', message: 'No notes'})}, {layerPart: 'empty-layer', classNames: {root: 'mine'}});
-    expect(named.layer.getAttribute('part')).toBe('empty-layer');
+    expect(named.layer.getAttribute('part')).toBe('empty-layer status-layer');
     expect([...named.element.classList]).toEqual(expect.arrayContaining(['wui-status--embedded', 'mine']));
     named.destroy();
     host.remove();

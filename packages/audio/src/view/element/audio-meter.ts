@@ -48,6 +48,7 @@ import {WebMusicElement, cssSizeAttr, numAttr, upgradeProperties} from './intern
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {bindModuleAudioInput} from '../../play/element/internal/module-input';
 import {observeCompanionTarget} from '../../play/element/internal/companion-target';
+import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** What a meter without a source reads: silence, so it is drawn at rest (DEC-082). */
 const SILENCE: AudioMeterDisplaySource = (() => {
@@ -133,6 +134,8 @@ const TYPE_ASPECT: Record<AudioMeterDisplayType, number> = {
 const PALETTE_REFRESH_MS = 500;
 
 export class AudioMeterElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_VIEW_STYLE_CONTRACTS['audio-meter'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the meter's. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   // Listed literally (plus the shared tuning spread) so the documentation
@@ -726,7 +729,7 @@ export class AudioMeterElement extends WebMusicElement {
         'max-height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-meter-max-height,none))));' +
         'min-height:var(--wm-audio-meter-min-height,var(--wm-meter-min-height,3rem));' +
         'background:var(--wm-audio-meter-surface-background,var(--wm-meter-surface-background,var(--wm-component-background,var(--wm-meter-background,var(--wameter-bg,var(--wm-surface,light-dark(#fff,#111)))))));' +
-        'border:var(--wm-audio-meter-surface-border,var(--wm-meter-surface-border,var(--wm-component-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+        'border:var(--wm-audio-meter-surface-border,var(--wm-meter-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
         'padding:var(--wm-audio-meter-surface-padding,var(--wm-meter-surface-padding,var(--wm-component-padding,.6rem)));' +
         // UIKit reads legacy meter aliases directly; do not shadow inherited
         // --wm-meter-* values with a second set of element-owned defaults.
@@ -747,9 +750,10 @@ export class AudioMeterElement extends WebMusicElement {
     if (!this.frame) {
       this.frame = document.createElement('div');
       this.frame.className = 'frame';
-      this.frame.setAttribute('part', 'frame');
+      this.frame.setAttribute('part', 'frame audio-meter-frame');
       this.probe = document.createElement('span');
       this.probe.className = 'palette';
+      this.probe.setAttribute('part', 'audio-meter-palette');
       this.probe.setAttribute('aria-hidden', 'true');
     }
     root.append(this.compatibilityStyle, this.frame);

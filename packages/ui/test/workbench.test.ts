@@ -678,7 +678,8 @@ describe('the docks and the status bar', () => {
     expect(getComputedStyle(feedback).alignItems).toBe('center');
     expect(getComputedStyle(feedback).justifyContent).toBe('center');
     expect(getComputedStyle(feedback.parentElement!).flexGrow).toBe('1');
-    expect(getComputedStyle(indicator).borderStyle).toBe('solid');
+    // The line reads the line width role, which jsdom does not resolve into a computed border.
+    expect(indicator.style.border).toBe('var(--wm-line-width, 1px) solid currentColor');
     expect(getComputedStyle(indicator).animation).toBe('none');
     expect(getComputedStyle(message).position).toBe('absolute');
     expect(getComputedStyle(message).clipPath).toBe('inset(50%)');

@@ -52,7 +52,7 @@ export const macroStyle = /* @__PURE__ */ zeroSpecificity(`
 .wui-macro {
 ${componentSurfaceCss('macro', {
   padding: 'var(--wm-macro-padding, .6rem)',
-  border: '1px solid var(--wm-macro-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
+  border: 'var(--wm-line-width, 1px) solid var(--wm-macro-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-macro-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-macro-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}

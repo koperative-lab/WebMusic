@@ -17,6 +17,7 @@ import type {
 } from '../core/types';
 import {boolAttr, defineOnce, numAttr, upgradeProperties} from './base';
 import {mountScrollRegion, mountStage, type ScrollRegionHandle, type StageHandle} from '@webmusic/ui/stage';
+import {SCORE_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 const ELEMENT_NOTE_RGB = '51, 51, 51';
 const ELEMENT_ACTIVE_NOTE_RGB = '240, 84, 119';
@@ -137,6 +138,8 @@ export function parseColorAttr(raw: string | null): string | undefined {
  * `<score-grid-view editable>` to edit notes.
  */
 export class ScoreViewElement extends ScoreViewElementBase {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-view'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the view's. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 48} as const);
   static get observedAttributes(): string[] {

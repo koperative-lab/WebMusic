@@ -51,7 +51,7 @@ export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze(([
   {name: '--wm-control-radius', kind: 'length', role: 'Corners of controls', fallback: '0'},
   {name: '--wm-control-size', kind: 'length', role: 'The height of buttons, fields and toolbar rows', fallback: '2rem'},
   {name: '--wm-component-radius', kind: 'length', role: 'Corners of a component\'s frame', fallback: 'var(--wm-control-radius)'},
-  {name: '--wm-component-border', kind: 'border', role: 'A component\'s outer frame', fallback: '1px solid var(--wm-border)'},
+  {name: '--wm-component-border', kind: 'border', role: 'A component\'s outer frame', fallback: 'var(--wm-line-width, 1px) solid var(--wm-border)'},
   {name: '--wm-font-family', kind: 'font', role: 'Interface text', fallback: 'system-ui, sans-serif'},
   {name: '--wm-font-mono', kind: 'font', role: 'Values, units and captions', fallback: 'ui-monospace, SFMono-Regular, Menlo, monospace'},
   // The roles below reach more than colour (DEC-101). Each falls back to the

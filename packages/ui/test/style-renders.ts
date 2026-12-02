@@ -8,7 +8,7 @@ import {
   mountLevelAnalyzer, mountLfo, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountMeter,
   mountMinimap, mountMixer, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
   mountParameterRack, mountPlaylist, mountPresetGrid, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
-  mountStage, mountStatus, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWheel,
+  mountStage, mountStatus, mountStatusOver, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWheel,
   mountWorkbench, pianoKeyLayout,
 } from '../src';
 import {createFader, faderStyle} from '../src/fader';
@@ -215,6 +215,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     (host) => mountStatus(host, {snapshot: () => ({kind: 'error', message: 'No source'})}),
     (host) => mountStatus(host, {snapshot: () => ({kind: 'loading', message: 'Loading'})}),
     (host) => mountStatus(host, {snapshot: () => ({kind: 'waiting', message: 'Waiting'})}),
+    (host) => mountStatusOver(host, {snapshot: () => ({kind: 'waiting', message: 'Waiting'})}),
   ),
   timeline: () => render((host) => mountTimeline(host, {
     snapshot: () => ({

@@ -13,6 +13,7 @@ import {WebMusicElement, upgradeProperties} from './internal/base';
 import {notifyModuleContext, observeModuleContext, provideModuleContext, requestModuleContext} from '@webmusic/kernel/element';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import type {ModuleSession} from '@webmusic/kernel/session';
+import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export interface RackPartErrorDetail {
   operation: 'rack-part';
@@ -44,6 +45,8 @@ const OSCILLATORS = new Set<OscillatorType>(RACK_PART_SOUNDS);
  * standalone meaning for one voice of a desk that is not there.
  */
 export class RackPartElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-rack-part'];
   static get observedAttributes(): string[] {
     return ['id', 'src', 'format', 'sound'];
   }

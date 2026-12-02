@@ -149,7 +149,7 @@ export const parameterRackStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-parameter-rack {
 ${componentSurfaceCss('parameter', {
   padding: 'var(--wm-parameter-padding, .6rem)',
-  border: `1px solid var(--wm-parameter-border, var(--wm-border, ${neutralColor('border')}))`,
+  border: `var(--wm-line-width, 1px) solid var(--wm-parameter-border, var(--wm-border, ${neutralColor('border')}))`,
   radius: 'var(--wm-parameter-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-parameter-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -177,7 +177,7 @@ ${componentSurfaceCss('parameter', {
 }
 :where(.wui-parameter-rack__group + .wui-parameter-rack__group) {
   padding-inline-start: var(--wm-parameter-gap, .6rem);
-  border-inline-start: 1px solid var(--wm-parameter-item-border, var(--wm-parameter-border, ${lineFallback}));
+  border-inline-start: var(--wm-line-width, 1px) solid var(--wm-parameter-item-border, var(--wm-parameter-border, ${lineFallback}));
 }
 :where(.wui-parameter-rack__group-label) {
   min-width: 0;

@@ -290,7 +290,7 @@ const pitchParts = {
     'justify-content': 'flex-end',
     gap: '1px',
     'padding-bottom': '.2rem',
-    border: `1px solid ${KEY_BORDER}`,
+    border: `var(--wm-line-width, 1px) solid ${KEY_BORDER}`,
     'border-radius': KEY_RADIUS,
     'background-image': 'var(--wui-pitch-key-wash, none)',
     transition: `background-color ${MOTION_TONE} ${EASE}, opacity ${MOTION_RELEASE} ${EASE}`,

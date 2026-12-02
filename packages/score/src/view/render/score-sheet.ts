@@ -182,14 +182,14 @@ const SHEET_STYLE = `
   --ss-mono: var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   color: var(--ss-ink); background: var(--ss-surface);
-  border: var(--wm-component-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0));
+  border: var(--wm-component-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0));
 }
 :where([data-score-sheet] [part~="toolbar"]) {
   display: flex; flex-wrap: nowrap; align-items: stretch; min-width: 0; height: var(--ss-control); flex: none;
-  overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ss-line);
+  overflow-x: auto; scrollbar-width: none; border-bottom: var(--wm-line-width, 1px) solid var(--ss-line);
 }
 :where([data-score-sheet] [part~="toolbar"])::-webkit-scrollbar, :where([data-score-sheet] [part~="viewport"])::-webkit-scrollbar { display: none; }
-:where([data-score-sheet] [part~="toolbar-group"]) { display: flex; flex: none; border-right: 1px solid var(--ss-line); }
+:where([data-score-sheet] [part~="toolbar-group"]) { display: flex; flex: none; border-right: var(--wm-line-width, 1px) solid var(--ss-line); }
 :where([data-score-sheet] [part~="toolbar-spacer"]) { flex: 1 1 auto; }
 :where([data-score-sheet] [part~="toolbar"] button) {
   display: inline-flex; align-items: center; justify-content: center; gap: .25rem; flex: none;
@@ -222,7 +222,7 @@ const SHEET_STYLE = `
 :where([height] > [data-score-sheet] [part~="toolbar"]) { flex: none; }
 :where([data-score-sheet] [part~="pages"]) { display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 1rem; width: max-content; min-width: 100%; box-sizing: border-box; }
 :where([data-score-sheet][data-layout="flow"] [part~="pages"]) { padding: .5rem 0; gap: 0; }
-:where([data-score-sheet] [part~="page"]) { position: relative; flex: none; background: var(--ss-paper); border: 1px solid var(--ss-line); box-sizing: content-box; }
+:where([data-score-sheet] [part~="page"]) { position: relative; flex: none; background: var(--ss-paper); border: var(--wm-line-width, 1px) solid var(--ss-line); box-sizing: content-box; }
 :where([data-score-sheet][data-layout="flow"] [part~="page"]) { border: 0; }
 :where([data-score-sheet] [part~="system"]) { position: absolute; }
 :where([data-score-sheet] [part~="title"]) {
@@ -234,7 +234,7 @@ const SHEET_STYLE = `
 }
 :where([data-score-sheet] [part~="selection"]) {
   position: absolute; pointer-events: none; box-sizing: border-box;
-  border: 1px solid var(--ss-ink); background: color-mix(in srgb, var(--ss-ink) 14%, transparent);
+  border: var(--wm-line-width, 1px) solid var(--ss-ink); background: color-mix(in srgb, var(--ss-ink) 14%, transparent);
 }
 :where([data-score-sheet] [data-note-id]) { cursor: default; }
 :where([data-score-sheet][data-editable] [data-note-id]) { cursor: pointer; }
@@ -243,11 +243,11 @@ const SHEET_STYLE = `
   padding: .75rem; background: var(--wm-score-sheet-scrim, var(--wm-scrim, rgb(0 0 0 / .45))); z-index: 2;
 }
 :where([data-score-sheet] [part~="card"]) {
-  width: min(100%, 20rem); background: var(--ss-surface); border: 1px solid var(--ss-line); box-shadow: 0 8px 24px rgb(0 0 0 / .18);
+  width: min(100%, 20rem); background: var(--ss-surface); border: var(--wm-line-width, 1px) solid var(--ss-line); box-shadow: 0 8px 24px rgb(0 0 0 / .18);
 }
 :where([data-score-sheet] [part~="card-header"]) {
   display: flex; align-items: center; justify-content: space-between; height: var(--ss-control); padding-left: .5rem;
-  border-bottom: 1px solid var(--ss-line);
+  border-bottom: var(--wm-line-width, 1px) solid var(--ss-line);
 }
 :where([data-score-sheet] [part~="card-header"] h2) {
   margin: 0; font: 500 .6875rem/1 var(--ss-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ss-muted);
@@ -366,27 +366,27 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
 
   const root = document.createElement('section');
   root.dataset.scoreSheet = '';
-  root.setAttribute('part', 'sheet');
+  root.setAttribute('part', 'sheet score-sheet-view-sheet');
   root.setAttribute('aria-label', 'Score sheet');
   const style = document.createElement('style');
   style.textContent = SHEET_STYLE;
   const toolbar = document.createElement('div');
-  toolbar.setAttribute('part', 'toolbar');
+  toolbar.setAttribute('part', 'toolbar score-sheet-view-toolbar');
   toolbar.setAttribute('role', 'toolbar');
   toolbar.setAttribute('aria-label', 'Notation editing');
   const viewport = document.createElement('div');
-  viewport.setAttribute('part', 'viewport');
+  viewport.setAttribute('part', 'viewport score-sheet-view-viewport');
   viewport.setAttribute('role', 'region');
   viewport.setAttribute('aria-label', 'Score pages');
   const pages = document.createElement('div');
-  pages.setAttribute('part', 'pages');
+  pages.setAttribute('part', 'pages score-sheet-view-pages');
   viewport.append(pages);
   const instructions = document.createElement('p');
   instructions.id = makeId('score-sheet-help');
-  instructions.setAttribute('part', 'offscreen');
+  instructions.setAttribute('part', 'offscreen score-sheet-view-offscreen');
   instructions.textContent = 'Click a note or rest to select it. Arrow keys move between notes and change pitch. Press N for note input, then A to G to write notes, 1 to 7 to choose a duration and 0 for a rest.';
   const live = document.createElement('p');
-  live.setAttribute('part', 'offscreen');
+  live.setAttribute('part', 'offscreen score-sheet-view-offscreen');
   live.setAttribute('role', 'status');
   root.append(style, toolbar, viewport, instructions, live);
   host.append(root);
@@ -397,7 +397,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   const button = (name: string, label: string, run: () => void, part = 'tool-button'): HTMLButtonElement => {
     const element = document.createElement('button');
     element.type = 'button';
-    element.setAttribute('part', part);
+    element.setAttribute('part', `${part} score-sheet-view-${part}`);
     element.dataset.sheetAction = name;
     element.setAttribute('aria-label', label);
     element.title = label;
@@ -408,7 +408,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   };
   const group = (...children: HTMLElement[]) => {
     const element = document.createElement('div');
-    element.setAttribute('part', 'toolbar-group');
+    element.setAttribute('part', 'toolbar-group score-sheet-view-toolbar-group');
     element.append(...children);
     return element;
   };
@@ -422,42 +422,43 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   const deleteGroup = group(button('delete', 'Delete (Del)', () => deleteSelection()));
   const historyGroup = group(button('undo', 'Undo', () => history('undo')), button('redo', 'Redo', () => history('redo')));
   const messageLine = document.createElement('div');
-  messageLine.setAttribute('part', 'message');
+  messageLine.setAttribute('part', 'message score-sheet-view-message');
   messageLine.setAttribute('role', 'status');
   const spacer = document.createElement('div');
-  spacer.setAttribute('part', 'toolbar-spacer');
+  spacer.setAttribute('part', 'toolbar-spacer score-sheet-view-toolbar-spacer');
   const zoomGroup = group(button('zoom-out', 'Zoom out', () => zoomBy(1 / ZOOM_STEP)), button('zoom-in', 'Zoom in', () => zoomBy(ZOOM_STEP)),
     button('page', 'Page view', () => setSetting('layout', 'page')), button('flow', 'Continuous view', () => setSetting('layout', 'flow')));
   toolbar.append(modeGroup, durationGroup, accidentalGroup, tieGroup, deleteGroup, historyGroup, messageLine, spacer, zoomGroup);
 
   // ---- duration card
   const overlay = document.createElement('div');
-  overlay.setAttribute('part', 'overlay');
+  overlay.setAttribute('part', 'overlay score-sheet-view-overlay');
   overlay.hidden = true;
   overlay.style.display = 'none';
   const card = document.createElement('div');
-  card.setAttribute('part', 'card');
+  card.setAttribute('part', 'card score-sheet-view-card');
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
   card.setAttribute('aria-labelledby', `${instructions.id}-duration`);
   const header = document.createElement('div');
-  header.setAttribute('part', 'card-header');
+  header.setAttribute('part', 'card-header score-sheet-view-card-header');
   const heading = document.createElement('h2');
+  heading.setAttribute('part', 'score-sheet-view-card-title');
   heading.id = `${instructions.id}-duration`;
   heading.textContent = 'Note value';
   const close = document.createElement('button');
   close.type = 'button';
-  close.setAttribute('part', 'card-close');
+  close.setAttribute('part', 'card-close score-sheet-view-card-close');
   close.setAttribute('aria-label', 'Close');
   close.innerHTML = icon('close');
   close.addEventListener('click', () => closeCard());
   header.append(heading, close);
   const options$ = document.createElement('div');
-  options$.setAttribute('part', 'duration-options');
+  options$.setAttribute('part', 'duration-options score-sheet-view-duration-options');
   const durationOptions = SCORE_SHEET_DURATIONS.map((value, index) => {
     const option = document.createElement('button');
     option.type = 'button';
-    option.setAttribute('part', 'duration-option');
+    option.setAttribute('part', 'duration-option score-sheet-view-duration-option');
     option.dataset.duration = value;
     option.setAttribute('aria-label', `${DURATION_LABELS[value]} (${7 - index})`);
     option.title = DURATION_LABELS[value];
@@ -583,7 +584,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const pageHeight = PAGE.height;
     const newPage = (first: boolean) => {
       page = document.createElement('div');
-      page.setAttribute('part', 'page');
+      page.setAttribute('part', 'page score-sheet-view-page');
       page.style.width = `${pageWidth * scale}px`;
       if (settings.layout === 'page') page.style.height = `${pageHeight * scale}px`;
       pages.append(page);
@@ -591,7 +592,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       if (first && settings.layout === 'page') {
         if (source.title) {
           const title = document.createElement('div');
-          title.setAttribute('part', 'title');
+          title.setAttribute('part', 'title score-sheet-view-title');
           title.textContent = source.title;
           title.style.top = `${margin * scale}px`;
           title.style.fontSize = `${scale * 22}px`;
@@ -599,7 +600,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
         }
         if (source.composer) {
           const composer = document.createElement('div');
-          composer.setAttribute('part', 'composer');
+          composer.setAttribute('part', 'composer score-sheet-view-composer');
           composer.textContent = source.composer;
           composer.style.top = `${(margin + 62) * scale}px`;
           composer.style.right = `${margin * scale}px`;
@@ -615,12 +616,13 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       const first = breaks[index][0];
       let last = breaks[index][1];
       const element = document.createElement('div');
-      element.setAttribute('part', 'system');
+      element.setAttribute('part', 'system score-sheet-view-system');
       element.dataset.systemStart = String(first);
       element.style.left = `${margin * scale}px`;
       element.style.setProperty('--webscore-staff-cursor', 'color-mix(in srgb, var(--ss-ink) 45%, transparent)');
       // The engraver owns its own box; the system frame positions it on the page.
       const surface = document.createElement('div');
+      surface.setAttribute('part', 'score-sheet-view-engraving');
       element.append(surface);
       // Engrave attached, so the ink of every system can be measured for stacking.
       page!.append(element);
@@ -690,6 +692,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       for (const system of stale) {
         system.visualizer.dispose();
         const surface = document.createElement('div');
+        surface.setAttribute('part', 'score-sheet-view-engraving');
         system.host.replaceChildren(surface);
         system.visualizer = new StaffSVGVisualizer(sequence, surface, config, next,
           {start: system.start, end: system.end, width: system.justify ? lineWidth - STAFF_SYSTEM_INDENT : undefined, projection: nextProjection});
@@ -735,7 +738,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
         const frame = system.page.getBoundingClientRect();
         if (!box.width && !box.height) continue;
         const mark = document.createElement('div');
-        mark.setAttribute('part', 'selection');
+        mark.setAttribute('part', 'selection score-sheet-view-selection');
         // Client boxes include the CSS zoom; the mark lives inside the zoomed pages.
         mark.style.left = `${(box.left - frame.left) / cssZoom - 2}px`;
         mark.style.top = `${(box.top - frame.top) / cssZoom - 2}px`;

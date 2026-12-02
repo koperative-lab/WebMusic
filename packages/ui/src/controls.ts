@@ -135,7 +135,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__cursor line) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
-  position: absolute; min-width: 0; padding: 0 .25rem; border: 1px dashed ${INK}; background: transparent; color: ${INK};
+  position: absolute; min-width: 0; padding: 0 .25rem; border: var(--wm-line-width, 1px) dashed ${INK}; background: transparent; color: ${INK};
   font-size: .625rem; align-items: flex-start; justify-content: flex-end; pointer-events: auto;
 }
 :where(.wui-control__target[data-mapped="true"]) { border-style: solid; }

@@ -49,7 +49,7 @@ ${analysisControlStyle}
 :where(.wui-transient-analyzer) { box-sizing: border-box; display: grid; gap: .75rem; width: 100%; min-width: 0;
   color: var(--wm-transient-analyzer-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
   background: var(--wm-transient-analyzer-background, var(--wm-surface, light-dark(#fff, #111)));
-  border: 1px solid var(--wm-transient-analyzer-border, var(--wm-border, ${neutralColor('border')}));
+  border: var(--wm-line-width, 1px) solid var(--wm-transient-analyzer-border, var(--wm-border, ${neutralColor('border')}));
   padding: var(--wm-transient-analyzer-padding, .85rem); }
 :where(.wui-transient-analyzer, .wui-transient-analyzer *) { box-sizing: border-box; }
 :where(.wui-transient-analyzer__controls) { border-color: var(--wm-transient-analyzer-border, ${analysisLine}); }
@@ -70,7 +70,7 @@ ${analysisControlStyle}
 :where(.wui-transient-analyzer__column[data-hit='true'] .wui-transient-analyzer__bar) {
   background: var(--wm-transient-analyzer-hit, var(--wm-foreground, ${neutralColor('foreground')})); }
 :where(.wui-transient-analyzer__threshold) { position: absolute; left: 0; right: 0; pointer-events: none;
-  border-top: 1px dashed var(--wm-transient-analyzer-threshold, var(--wm-foreground-muted, ${neutralColor('muted')})); }
+  border-top: var(--wm-line-width, 1px) dashed var(--wm-transient-analyzer-threshold, var(--wm-foreground-muted, ${neutralColor('muted')})); }
 :where(.wui-transient-analyzer__scale) { ${visuallyHiddenCss} }
 @media (max-width: 400px) { :where(.wui-transient-analyzer__values dd) { font-size: 1rem; } }
 @media (forced-colors: active) { :where(.wui-transient-analyzer__bar) { background: Highlight; }

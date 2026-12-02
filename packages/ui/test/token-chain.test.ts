@@ -193,7 +193,7 @@ describe('the token record', () => {
     }
     // The border is a shorthand, so it delegates its colour rather than
     // carrying one — that is what keeps `-border` and `-rule` distinguishable.
-    expect(harmonyTokens['--wui-harmony-border']).toContain('1px solid var(--wui-harmony-line)');
+    expect(harmonyTokens['--wui-harmony-border']).toContain('var(--wm-line-width, 1px) solid var(--wui-harmony-line)');
   });
 
   it('keeps selected text independent from a transparent background', () => {
@@ -375,7 +375,7 @@ describe('the analysis root', () => {
     expect(root.style.color).toContain('inherit');
     expect(root.style.fontFamily).toContain('inherit');
     expect(root.style.padding).toContain('.75rem');
-    expect(root.style.border).toContain('1px solid var(--wm-border, light-dark(#d8d8d8, #333))');
+    expect(root.style.border).toContain('var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))');
   });
 });
 

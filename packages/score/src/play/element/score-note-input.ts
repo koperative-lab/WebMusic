@@ -42,6 +42,7 @@ import {
   type NoteInputTarget,
 } from '../core/note-input-model';
 import {noteName} from './internal/note-names';
+import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export {
   DEFAULT_CHORDS,
@@ -102,6 +103,8 @@ const NOTE_INPUT_COMPATIBILITY_STYLE = `
 `;
 
 export class NoteInputElement extends HTMLElementBase {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-note-input'];
   static get observedAttributes(): string[] {
     return ['layout', 'start', 'end', 'velocity', 'row-interval', 'keyboard', 'map', 'target', 'routing'];
   }

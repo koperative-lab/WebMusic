@@ -101,7 +101,7 @@ export const mixerStyle = /* @__PURE__ */ zeroSpecificity(statusStyle + faderSty
 :where(.wui-mixer) {
 ${componentSurfaceCss('mixer', {
   padding: 'var(--wm-mixer-padding, 0)',
-  border: `1px solid var(--wm-mixer-border, var(--wm-border, ${neutralColor('border')}))`,
+  border: `var(--wm-line-width, 1px) solid var(--wm-mixer-border, var(--wm-border, ${neutralColor('border')}))`,
   radius: 'var(--wm-mixer-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-mixer-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -110,11 +110,11 @@ inline-size:100%; min-inline-size:0; max-inline-size:100%; color:var(--wui-mixer
 /* Every strip is shown (DEC-099): strips narrow to what a fader needs before anything is cut off, and nothing scrolls. */
 :where(.wui-mixer__channels) { box-sizing:border-box; display:flex; gap:0; align-items:stretch; flex:1 1 auto; min-inline-size:0; }
 :where(.wui-mixer__status .wui-status) { min-height:3rem; height:auto; }
-:where(.wui-mixer__transport) { display:flex; flex-wrap:wrap; align-items:stretch; gap:0; min-inline-size:0; min-block-size:${controlHeight('mixer')}; border-block-end:1px solid ${line}; }
+:where(.wui-mixer__transport) { display:flex; flex-wrap:wrap; align-items:stretch; gap:0; min-inline-size:0; min-block-size:${controlHeight('mixer')}; border-block-end:var(--wm-line-width, 1px) solid ${line}; }
 /* Strip padding leaves room for the shared fader's focus outline. */
 :where(.wui-mixer__strip) { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; gap:.45rem; flex:0 1 auto; min-inline-size:min-content; padding:.6rem .5rem .5rem; }
-:where(.wui-mixer__channels > .wui-mixer__strip + .wui-mixer__strip) { border-inline-start:1px solid ${line}; }
-:where(.wui-mixer__master) { border-inline-end:1px solid ${line}; }
+:where(.wui-mixer__channels > .wui-mixer__strip + .wui-mixer__strip) { border-inline-start:var(--wm-line-width, 1px) solid ${line}; }
+:where(.wui-mixer__master) { border-inline-end:var(--wm-line-width, 1px) solid ${line}; }
 :where(.wui-mixer__master .wui-mixer__label) { color:${ink}; }
 :where(.wui-mixer__label) { max-inline-size:7rem; min-block-size:2.4em; overflow-wrap:anywhere; text-align:center; color:${muted}; font:500 .625rem/1.2 var(--wm-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace); text-transform:uppercase; letter-spacing:.08em; }
 :where(.wui-mixer__actions) { display:flex; flex-wrap:wrap; justify-content:center; gap:0; }

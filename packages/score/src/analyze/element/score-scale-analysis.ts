@@ -1,9 +1,12 @@
 import type {ScaleKind} from '../core';
 import {AnalysisComponentElement, type AnalysisViewType} from './internal/analysis-component';
 import {defineOnce} from './base';
+import {SCORE_ANALYZE_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** Compare authored pitches with an explicitly chosen tonic and scale. */
 export class ScaleAnalysisElement extends AnalysisComponentElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_ANALYZE_STYLE_CONTRACTS['score-scale-analysis'];
   static get observedAttributes(): string[] {
     return ['src', 'format', 'input', 'port', 'density', 'scheme', 'motion', 'window', 'part', 'voice', 'tonic', 'scale', 'pitch-mode'];
   }

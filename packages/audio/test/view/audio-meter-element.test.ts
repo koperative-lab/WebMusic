@@ -143,7 +143,7 @@ describe('<audio-meter> shared UI composition', () => {
     expect(stage?.getAttribute('part')).toContain('wrap');
     expect(stage?.getAttribute('role')).toBe('img');
     expect(element.shadowRoot?.querySelector('canvas')).not.toBeNull();
-    expect(element.shadowRoot?.querySelector('.frame')?.getAttribute('part')).toBe('frame');
+    expect(element.shadowRoot?.querySelector('.frame')?.getAttribute('part')).toBe('frame audio-meter-frame');
     expect(fixture.context.createAnalyser).toHaveBeenCalledOnce();
     expect(element.type).toBe('vu');
     expect(element.snapshot?.type).toBe('vu');

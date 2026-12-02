@@ -126,7 +126,7 @@ ${componentSurfaceCss('envelope')}
   height: ${surfaceHeight('envelope', 'md')};
   overflow: visible;
   border: 0;
-  border-bottom: 1px solid var(--wm-envelope-border, ${lineFallback});
+  border-bottom: var(--wm-line-width, 1px) solid var(--wm-envelope-border, ${lineFallback});
   border-radius: var(--wm-envelope-radius, var(--wm-control-radius, 0));
   background: var(--wm-envelope-background, var(--wm-surface, light-dark(#fff, #111)));
   touch-action: none;

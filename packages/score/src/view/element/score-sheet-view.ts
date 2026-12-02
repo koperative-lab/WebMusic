@@ -8,6 +8,7 @@ import {
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {boolAttr, defineOnce, numAttr, upgradeProperties} from './base';
 import {parseColorAttr} from './score-view';
+import {SCORE_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export type {ScoreSheetDuration, ScoreSheetFeature, ScoreSheetLayout, ScoreSheetSettings} from '../render/score-sheet';
 
@@ -40,6 +41,8 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'layout', 'zoom', 'follow-cursor'])
  * announced with `webscore:sheetsettingschange`.
  */
 export class SheetViewElement extends ScoreViewElementBase {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-sheet-view'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the sheet's viewport. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 64} as const);
   static get observedAttributes(): string[] {

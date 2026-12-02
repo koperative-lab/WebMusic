@@ -36,6 +36,7 @@ import {
   type PlaylistHandle,
   type PlaylistItem,
 } from '@webmusic/ui/playlist';
+import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 const ENGINES: ReadonlySet<string> = new Set(['auto', 'buffer', 'media']);
 
@@ -95,6 +96,8 @@ function labelFor(entry: AudioPlaylistEntry): string {
 }
 
 export class AudioPlaylistElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_PLAY_STYLE_CONTRACTS['audio-playlist'];
   static get observedAttributes(): string[] {
     return ['input', 'src', 'loop', 'autoplay', 'volume', 'rate', 'prefetch', 'engine', 'skip-failed'];
   }
@@ -416,7 +419,7 @@ export class AudioPlaylistElement extends WebMusicElement {
         ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-playlist{' +
         'box-sizing:border-box;' +
         'background:var(--wm-audio-playlist-surface-background,var(--wm-playlist-surface-background,var(--wm-component-background,var(--wapl-bg,var(--wm-playlist-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
-        'border:var(--wm-audio-playlist-surface-border,var(--wm-playlist-surface-border,var(--wm-component-border,var(--wapl-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333))))));' +
+        'border:var(--wm-audio-playlist-surface-border,var(--wm-playlist-surface-border,var(--wm-component-border,var(--wapl-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))))));' +
         'padding:var(--wm-audio-playlist-surface-padding,var(--wm-playlist-surface-padding,var(--wm-component-padding,0)));' +
         'border-radius:var(--wm-audio-playlist-surface-radius,var(--wm-playlist-surface-radius,var(--wm-component-radius,var(--wapl-radius,var(--wm-control-radius,0)))));' +
         'color:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +

@@ -535,7 +535,7 @@ const workbenchParts = {
     height: CONTROL_HEIGHT,
     margin: '0',
     padding: '3px',
-    border: `1px solid ${LINE}`,
+    border: `var(--wm-line-width, 1px) solid ${LINE}`,
     'border-radius': controlRadius('workbench'),
     background: TRACK,
     cursor: 'pointer',
@@ -557,7 +557,7 @@ const workbenchParts = {
     gap: SPACE_2,
     'min-width': '0',
     'padding-top': SPACE_1,
-    'border-top': `1px solid ${LINE}`,
+    'border-top': `var(--wm-line-width, 1px) solid ${LINE}`,
     'font-size': SIZE_LABEL,
   },
   dot: {
@@ -1466,7 +1466,7 @@ export function mountWorkbench(
     }
     if (inline) {
       setStyleValue(feedback.element, 'display', pending ? 'flex' : 'none');
-      setStyleValue(feedback.indicator, 'border', phase === 'waiting' ? '1px solid currentColor' : '0');
+      setStyleValue(feedback.indicator, 'border', phase === 'waiting' ? 'var(--wm-line-width, 1px) solid currentColor' : '0');
       setStyleValue(feedback.indicator, 'background', phase === 'loading'
         ? ['0 0', '100% 0', '0 100%', '100% 100%']
           .map((position) => `linear-gradient(currentColor, currentColor) ${position} / 40% 40% no-repeat`).join(', ')

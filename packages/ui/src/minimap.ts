@@ -102,7 +102,7 @@ ${componentSurfaceCss('minimap')}
   inset-block: 0;
   box-sizing: border-box;
   min-width: 1px;
-  border: 1px solid var(--wm-minimap-brush-border, var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee))));
+  border: var(--wm-line-width, 1px) solid var(--wm-minimap-brush-border, var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee))));
   background: var(--wm-minimap-brush, var(--wm-selection-fill, rgba(127,127,127,.18)));
   cursor: grab;
   touch-action: none;

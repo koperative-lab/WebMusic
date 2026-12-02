@@ -127,7 +127,7 @@ ${componentSurfaceCss('timeline')}
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--wm-timeline-border, ${controlBorderFallback});
+  border: var(--wm-line-width, 1px) solid var(--wm-timeline-border, ${controlBorderFallback});
   border-bottom: 0;
   border-radius: var(--wm-timeline-radius, var(--wm-control-radius, 0)) var(--wm-timeline-radius, var(--wm-control-radius, 0)) 0 0;
   background: var(--wm-timeline-ruler-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));
@@ -139,7 +139,7 @@ ${componentSurfaceCss('timeline')}
   position: absolute;
   inset-block: 0;
   width: 0;
-  border-inline-start: 1px solid var(--wm-grid-major, var(--wm-border, light-dark(#c8c8c8, #444)));
+  border-inline-start: var(--wm-line-width, 1px) solid var(--wm-grid-major, var(--wm-border, light-dark(#c8c8c8, #444)));
 }
 
 .wui-timeline__tick[data-level="minor"] {
@@ -150,7 +150,7 @@ ${componentSurfaceCss('timeline')}
   content: '';
   position: absolute;
   inset-block: 50% 0;
-  border-inline-start: 1px solid var(--wm-grid-minor, var(--wm-border, light-dark(#dedede, #333)));
+  border-inline-start: var(--wm-line-width, 1px) solid var(--wm-grid-minor, var(--wm-border, light-dark(#dedede, #333)));
 }
 
 .wui-timeline__tick-label {
@@ -167,7 +167,7 @@ ${componentSurfaceCss('timeline')}
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--wm-timeline-border, ${controlBorderFallback});
+  border: var(--wm-line-width, 1px) solid var(--wm-timeline-border, ${controlBorderFallback});
   border-radius: 0 0 var(--wm-timeline-radius, var(--wm-control-radius, 0)) var(--wm-timeline-radius, var(--wm-control-radius, 0));
   background-color: var(--wm-timeline-background, var(--wm-surface, light-dark(#fff, #111)));
   background-image: linear-gradient(90deg, var(--wm-grid-minor, var(--wm-border, rgba(0, 0, 0, .06))) 1px, transparent 1px);
@@ -225,7 +225,7 @@ ${componentSurfaceCss('timeline')}
   position: absolute;
   z-index: 2;
   inset-block: 0;
-  border-inline: 1px solid var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee)));
+  border-inline: var(--wm-line-width, 1px) solid var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee)));
   background: var(--wm-selection-fill, rgba(127, 127, 127, .18));
   pointer-events: none;
 }

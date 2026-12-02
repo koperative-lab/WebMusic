@@ -29,7 +29,7 @@ export function applyAnalysisTheme(
   );
   root.style.setProperty(
     'border',
-    `var(--wm-${purpose}-surface-border, var(--wm-analysis-surface-border, var(--wm-component-border, var(--wm-analysis-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))))`,
+    `var(--wm-${purpose}-surface-border, var(--wm-analysis-surface-border, var(--wm-component-border, var(--wm-analysis-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))))))`,
   );
   root.style.setProperty(
     'border-radius',

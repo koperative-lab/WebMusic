@@ -78,7 +78,7 @@ describe("mountParameterRack", () => {
     };
     expect(rule(":where(.wui-parameter-rack__group)")).toContain("border: 0");
     expect(rule(":where(.wui-parameter-rack[data-layout='flat'] > .wui-parameter-rack__item)")).toContain("border: 0");
-    expect(rule(":where(.wui-parameter-rack__group + .wui-parameter-rack__group)")).toContain("border-inline-start: 1px solid var(--wm-parameter-item-border");
+    expect(rule(":where(.wui-parameter-rack__group + .wui-parameter-rack__group)")).toContain("border-inline-start: var(--wm-line-width, 1px) solid var(--wm-parameter-item-border");
     for (const caption of [":where(.wui-parameter-rack__label)", ":where(.wui-parameter-rack__group-label)"]) {
       expect(rule(caption)).toContain("var(--wm-font-mono");
       expect(rule(caption)).toContain("text-transform: uppercase");

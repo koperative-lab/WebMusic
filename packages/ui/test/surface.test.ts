@@ -42,7 +42,7 @@ describe('component surfaces', () => {
     expect(componentSurfaceDeclarations('example')).toEqual({
       'box-sizing': 'border-box',
       padding: 'var(--wm-example-surface-padding, var(--wm-component-padding, .6rem))',
-      border: 'var(--wm-example-surface-border, var(--wm-component-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))',
+      border: 'var(--wm-example-surface-border, var(--wm-component-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))))',
       'border-radius': 'var(--wm-example-surface-radius, var(--wm-component-radius, var(--wm-control-radius, 0)))',
       background: 'var(--wm-example-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111))))',
     });
@@ -140,7 +140,7 @@ describe('internal control borders', () => {
   });
 
   it('separates parameter groups and note cells with hairlines instead of boxes', () => {
-    expectRuleToContain(parameterRackStyle, '.wui-parameter-rack__group + .wui-parameter-rack__group', 'border-inline-start: 1px solid var(--wm-parameter-item-border');
+    expectRuleToContain(parameterRackStyle, '.wui-parameter-rack__group + .wui-parameter-rack__group', 'border-inline-start: var(--wm-line-width, 1px) solid var(--wm-parameter-item-border');
     expectRuleToContain(parameterRackStyle, ".wui-parameter-rack[data-layout='flat'] > .wui-parameter-rack__item", 'border: 0');
     expectRuleToContain(noteStyle, '.wui-note__chords', 'gap:var(--wm-note-gap,1px)');
     expectRuleToContain(noteStyle, '.wui-note__chords', 'flex-wrap:wrap');

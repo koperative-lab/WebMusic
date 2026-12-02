@@ -142,7 +142,7 @@ export const lfoStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-lfo {
 ${componentSurfaceCss('lfo', {
   padding: 'var(--wm-lfo-padding, .6rem)',
-  border: '1px solid var(--wm-lfo-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
+  border: 'var(--wm-line-width, 1px) solid var(--wm-lfo-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-lfo-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-lfo-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -197,7 +197,7 @@ ${componentSurfaceCss('lfo', {
 .wui-lfo__shapes { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; gap: var(--wm-lfo-shape-gap, .25rem); }
 .wui-lfo__shape {
   width: 1.9rem;
-  border: 1px solid var(--wm-lfo-chip-border, ${controlBorderFallback});
+  border: var(--wm-line-width, 1px) solid var(--wm-lfo-chip-border, ${controlBorderFallback});
   background: var(--wm-lfo-chip-background, var(--wm-surface, light-dark(#fff, #111)));
   color: var(--wm-lfo-chip-foreground, var(--wm-foreground, light-dark(#333, #ddd)));
 }
@@ -266,7 +266,7 @@ ${componentSurfaceCss('lfo', {
   height: ${surfaceHeight('lfo-wave', 'sm')};
   margin-top: .6rem;
   overflow: hidden;
-  border-top: 1px solid var(--wm-control-border, var(--wm-border, ${neutralColor('border')}));
+  border-top: var(--wm-line-width, 1px) solid var(--wm-control-border, var(--wm-border, ${neutralColor('border')}));
   background: var(--wm-lfo-wave-background, var(--wm-surface, light-dark(#fff, #111)));
 }
 :where(.wui-lfo__wave svg) { display: block; width: 100%; height: 100%; }

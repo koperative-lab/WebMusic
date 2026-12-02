@@ -345,7 +345,7 @@ const controlStyles = {
     height: `var(--webscore-react-control-height, ${CONTROL_SIZE})`,
     minWidth: `var(--webscore-react-button-width, ${CONTROL_SIZE})`,
     minHeight: `var(--webscore-react-control-height, ${CONTROL_SIZE})`,
-    border: '1px solid var(--webscore-react-button-border, light-dark(#111, #eee))',
+    border: 'var(--wm-line-width, 1px) solid var(--webscore-react-button-border, light-dark(#111, #eee))',
     background: 'var(--webscore-react-button-bg, light-dark(#111, #eee))',
     color: 'var(--webscore-react-button-color, light-dark(#fff, #111))',
     cursor: 'pointer',
@@ -357,7 +357,7 @@ const controlStyles = {
     boxSizing: 'border-box',
     height: `var(--webscore-react-progress-height, ${CONTROL_SIZE})`,
     border:
-      '1px solid var(--webscore-react-progress-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))))',
+      'var(--wm-line-width, 1px) solid var(--webscore-react-progress-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))))',
     background: 'var(--webscore-react-progress-bg, light-dark(#f3f3f3, #1c1c1c))',
     cursor: 'pointer',
     overflow: 'hidden',

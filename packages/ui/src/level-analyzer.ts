@@ -50,7 +50,7 @@ ${analysisControlStyle}
 :where(.wui-level-analyzer) { box-sizing: border-box; display: grid; gap: .75rem; width: 100%; min-width: 0;
   color: var(--wm-level-analyzer-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
   background: var(--wm-level-analyzer-background, var(--wm-surface, light-dark(#fff, #111)));
-  border: 1px solid var(--wm-level-analyzer-border, var(--wm-border, ${neutralColor('border')}));
+  border: var(--wm-line-width, 1px) solid var(--wm-level-analyzer-border, var(--wm-border, ${neutralColor('border')}));
   padding: var(--wm-level-analyzer-padding, .85rem); }
 :where(.wui-level-analyzer, .wui-level-analyzer *) { box-sizing: border-box; }
 :where(.wui-level-analyzer__controls) { border-color: var(--wm-level-analyzer-border, ${analysisLine}); }
@@ -70,7 +70,7 @@ ${analysisControlStyle}
 :where(.wui-level-analyzer__rms) { background: var(--wm-level-analyzer-rms, var(--wm-foreground-muted, light-dark(#999, #666))); }
 :where(.wui-level-analyzer__peak) { height: 2px; background: var(--wm-level-analyzer-peak, var(--wm-foreground, ${neutralColor('foreground')})); }
 :where(.wui-level-analyzer__threshold) { position: absolute; left: 0; right: 0; pointer-events: none;
-  border-top: 1px dashed var(--wm-level-analyzer-threshold, var(--wm-foreground-muted, ${neutralColor('muted')})); }
+  border-top: var(--wm-line-width, 1px) dashed var(--wm-level-analyzer-threshold, var(--wm-foreground-muted, ${neutralColor('muted')})); }
 :where(.wui-level-analyzer__plot[data-over='true']) { outline: 2px solid var(--wm-danger, var(--wm-foreground, ${neutralColor('foreground')})); outline-offset: -2px; }
 :where(.wui-level-analyzer__scale) { display: flex; justify-content: space-between; margin-top: -.5rem;
   font: .625rem/1.2 ${analysisMono}; color: var(--wm-muted, ${analysisMuted}); }

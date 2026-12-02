@@ -138,7 +138,7 @@ export const recorderStyle = /* @__PURE__ */ zeroSpecificity(statusStyle + `
 :where(.wui-recorder) {
 ${componentSurfaceCss('recorder', {
   padding: 'var(--wm-recorder-padding, 0)',
-  border: `1px solid var(--wm-recorder-border, var(--wm-border, ${neutralColor('border')}))`,
+  border: `var(--wm-line-width, 1px) solid var(--wm-recorder-border, var(--wm-border, ${neutralColor('border')}))`,
   radius: 'var(--wm-recorder-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-recorder-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -151,10 +151,10 @@ ${iconButtonCss('.wui-recorder__button', 'recorder')}
   color: var(--wm-recorder-accent-text, var(--wm-accent-foreground, light-dark(#fff, #111)));
 }
 :where(.wui-recorder__button [data-readout]) { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
-:where(.wui-recorder__exports) { display: flex; flex: none; flex-wrap: nowrap; border-inline-start: 1px solid ${line}; }
+:where(.wui-recorder__exports) { display: flex; flex: none; flex-wrap: nowrap; border-inline-start: var(--wm-line-width, 1px) solid ${line}; }
 :where(.wui-recorder__exports:empty) { display: none; }
 :where(.wui-recorder__meter) {
-  flex: 0 1 var(--wm-recorder-meter-width, 90px); min-width: 2rem; height: ${controlHeight('recorder')}; border-inline-start: 1px solid ${line};
+  flex: 0 1 var(--wm-recorder-meter-width, 90px); min-width: 2rem; height: ${controlHeight('recorder')}; border-inline-start: var(--wm-line-width, 1px) solid ${line};
   background: var(--wui-recorder-track, var(--wm-recorder-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))); overflow: hidden; border-radius: 0;
 }
 :where(.wui-recorder__meter[hidden]) { display: none; }

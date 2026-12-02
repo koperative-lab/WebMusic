@@ -103,7 +103,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
       const iconRow = presenter === 'transport' || presenter === 'recorder' || presenter === 'playlist' || presenter === 'mixer';
       expect(css).toContain('var(--wm-surface,light-dark(#fff,#111))');
       expect(css).toContain(`--wm-${purpose}-surface-border`);
-      expect(css).toContain('1px solid var(--wm-border,light-dark(#d8d8d8,#333))');
+      expect(css).toContain('var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))');
       expect(css).toContain(`--wm-${purpose}-surface-padding`);
       expect(css).toContain(iconRow ? '--wm-component-padding,0)' : '--wm-component-padding,.6rem');
       expect(css).not.toContain('#15171c');

@@ -47,7 +47,7 @@ function grid(setup: (view: ScoreGridViewElement) => void = () => {}) {
   view.editor = editor; view.editable = true; setup(view); document.body.append(view);
   const commits = vi.fn(); view.addEventListener('webscore:editcommit', commits);
   const surface = () => view.querySelector('[part~="surface"]')!;
-  const part = (name: string) => view.querySelector<HTMLElement>(`[part="${name}"]`)!;
+  const part = (name: string) => view.querySelector<HTMLElement>(`[part~="${name}"]`)!;
   const groupOf = (control: Element) => control.closest<HTMLElement>('[role="group"]:not([part~="toolbar"])')!;
   return {editor, view, commits, surface, part, groupOf};
 }
@@ -88,7 +88,7 @@ describe('score grid rendering', () => {
     expect(part('grid').dataset.editState).toBe('ready');
     expect(part('toolbar').hidden).toBe(false);
     for (const name of ['tool-button', 'snap', 'lane-toggle', 'zoom-button', 'delete-button', 'history-button']) {
-      expect(view.querySelector<HTMLElement>(`[part="${name}"]`)!.closest<HTMLElement>('[role="group"]')!.hidden).toBe(false);
+      expect(view.querySelector<HTMLElement>(`[part~="${name}"]`)!.closest<HTMLElement>('[role="group"]')!.hidden).toBe(false);
     }
     expect(part('surface').getAttribute('tabindex')).toBe('0');
     view.editable = false;

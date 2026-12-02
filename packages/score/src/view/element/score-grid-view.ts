@@ -8,6 +8,7 @@ import {
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {boolAttr, defineOnce, numAttr, upgradeProperties} from './base';
 import {parseColorAttr} from './score-view';
+import {SCORE_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export type {ScoreGridFeature, ScoreGridSettings, ScoreGridSnap, ScoreGridTool} from '../render/score-grid';
 
@@ -41,6 +42,8 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'tool', 'snap', 'velocity-lane', 'p
  * and announced with `webscore:gridsettingschange`.
  */
 export class ScoreGridViewElement extends ScoreViewElementBase {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-grid-view'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the grid's. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 48} as const);
   static get observedAttributes(): string[] {

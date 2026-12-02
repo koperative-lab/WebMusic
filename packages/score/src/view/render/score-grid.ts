@@ -139,11 +139,11 @@ const GRID_STYLE = `
   --sg-mono: var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   color: var(--sg-ink); background: var(--sg-surface);
-  border: var(--wm-component-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))); border-radius: var(--wm-component-radius, var(--sg-radius));
+  border: var(--wm-component-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))); border-radius: var(--wm-component-radius, var(--sg-radius));
 }
 :where([data-score-grid] [part~="toolbar"]) {
   display: flex; flex-wrap: nowrap; align-items: stretch; min-width: 0; height: var(--sg-control);
-  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; border-bottom: 1px solid var(--sg-line);
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; border-bottom: var(--wm-line-width, 1px) solid var(--sg-line);
 }
 :where([data-score-grid] [part~="viewport"]) {
   overflow: auto; max-height: var(--wm-score-grid-max-height, 32rem); min-width: 0; flex: 1 1 auto; scrollbar-width: none;
@@ -177,11 +177,11 @@ const GRID_STYLE = `
 }
 :where([data-score-grid] [part~="card"]) {
   box-sizing: border-box; width: min(100%, 20rem); max-height: 100%; overflow: auto; scrollbar-width: none;
-  background: var(--sg-surface); color: var(--sg-ink); border: 1px solid var(--sg-line); border-radius: var(--sg-radius);
+  background: var(--sg-surface); color: var(--sg-ink); border: var(--wm-line-width, 1px) solid var(--sg-line); border-radius: var(--sg-radius);
   box-shadow: 0 12px 32px rgb(0 0 0 / .22); outline: none;
 }
 :where([data-score-grid] [data-grid-card-header]) {
-  display: flex; align-items: center; justify-content: space-between; height: var(--sg-control); padding-left: 12px; border-bottom: 1px solid var(--sg-line);
+  display: flex; align-items: center; justify-content: space-between; height: var(--sg-control); padding-left: 12px; border-bottom: var(--wm-line-width, 1px) solid var(--sg-line);
 }
 :where([data-score-grid] [data-grid-card-header] h2) { margin: 0; font: 600 10px/1 var(--sg-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--sg-muted); }
 :where([data-score-grid] [part~="snap-options"]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; padding: 0; background: var(--sg-line); }
@@ -199,7 +199,7 @@ const GRID_STYLE = `
 :where([data-score-grid] [data-grid-form] label[data-span]) { grid-column: 1 / -1; }
 :where([data-score-grid] [data-grid-form] input, [data-score-grid] [data-grid-form] select) {
   appearance: none; box-sizing: border-box; width: 100%; min-width: 0; height: var(--sg-control); margin: 0; padding: 0 8px;
-  border: 1px solid var(--sg-line); border-radius: var(--sg-radius); background: var(--sg-surface); color: var(--sg-ink);
+  border: var(--wm-line-width, 1px) solid var(--sg-line); border-radius: var(--sg-radius); background: var(--sg-surface); color: var(--sg-ink);
   font: 400 12px/1 var(--sg-mono); letter-spacing: 0; text-transform: none;
 }
 :where([data-score-grid] [data-grid-form] select) {
@@ -209,7 +209,7 @@ const GRID_STYLE = `
 }
 :where([data-score-grid] [data-grid-actions]) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 :where([data-score-grid] [data-grid-action]) {
-  appearance: none; height: var(--sg-control); margin: 0; padding: 0 12px; border: 1px solid var(--sg-ink); border-radius: var(--sg-radius);
+  appearance: none; height: var(--sg-control); margin: 0; padding: 0 12px; border: var(--wm-line-width, 1px) solid var(--sg-ink); border-radius: var(--sg-radius);
   background: transparent; color: var(--sg-ink); font: 600 10px/1 var(--sg-mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
 }
 :where([data-score-grid] [data-grid-action="primary"]) { background: var(--sg-ink); color: var(--sg-on-ink); }
@@ -240,38 +240,39 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   // Instructions and status are read by assistive technology, not drawn in the window.
   const offscreen = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0';
   const element = owner.createElement('section');
-  element.setAttribute('part', 'grid');
+  element.setAttribute('part', 'grid score-grid-view-grid');
   element.dataset.scoreGrid = '';
   const style = owner.createElement('style');
   style.textContent = GRID_STYLE;
   const toolbar = owner.createElement('div');
-  toolbar.setAttribute('part', 'toolbar');
+  toolbar.setAttribute('part', 'toolbar score-grid-view-toolbar');
   toolbar.setAttribute('role', 'group');
   toolbar.setAttribute('aria-label', 'Grid editing tools');
   const instructions = owner.createElement('p');
   instructions.id = makeId('score-grid-help');
-  instructions.setAttribute('part', 'editing-instructions');
+  instructions.setAttribute('part', 'editing-instructions score-grid-view-editing-instructions');
   instructions.style.cssText = offscreen;
   const viewport = owner.createElement('div');
-  viewport.setAttribute('part', 'viewport');
+  viewport.setAttribute('part', 'viewport score-grid-view-viewport');
   // One scrolled canvas: the note surface underneath, then sticky ruler, keys and
   // velocity lane above it. The browser keeps sticky layers in place while scrolling.
   const canvas = owner.createElement('div');
-  canvas.setAttribute('part', 'canvas');
+  canvas.setAttribute('part', 'canvas score-grid-view-canvas');
   canvas.style.cssText = 'position:relative';
   const svg = owner.createElementNS(SVG, 'svg') as SVGSVGElement;
-  svg.setAttribute('part', 'surface');
+  svg.setAttribute('part', 'surface score-grid-view-surface');
   svg.setAttribute('aria-label', 'Piano roll grid, written pitch and quarter notes');
   svg.style.cssText = 'position:absolute;left:0;top:0;display:block;touch-action:none;outline-offset:-2px;user-select:none';
   const layer = (part: string, css: string): HTMLDivElement => {
     const node = owner.createElement('div');
-    node.setAttribute('part', part);
+    node.setAttribute('part', `${part} score-grid-view-${part}`);
     node.style.cssText = `pointer-events:none;${css}`;
     return node;
   };
   const corner = (css: string): HTMLDivElement => {
     const node = owner.createElement('div');
-    node.style.cssText = `position:sticky;left:0;z-index:1;flex:none;box-sizing:border-box;width:${KEY_WIDTH}px;background:${background};border-right:1px solid ${line};${css}`;
+    node.setAttribute('part', 'score-grid-view-corner');
+    node.style.cssText = `position:sticky;left:0;z-index:1;flex:none;box-sizing:border-box;width:${KEY_WIDTH}px;background:${background};border-right:var(--wm-line-width, 1px) solid ${line};${css}`;
     return node;
   };
   const overlaySvg = (): SVGSVGElement => {
@@ -280,15 +281,15 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     node.setAttribute('aria-hidden', 'true');
     return node;
   };
-  const ruler = layer('ruler', `position:sticky;top:0;z-index:4;display:flex;height:${RULER_HEIGHT}px;background:${background};border-bottom:1px solid ${line};box-sizing:border-box;color:var(--sg-muted)`);
+  const ruler = layer('ruler', `position:sticky;top:0;z-index:4;display:flex;height:${RULER_HEIGHT}px;background:${background};border-bottom:var(--wm-line-width, 1px) solid ${line};box-sizing:border-box;color:var(--sg-muted)`);
   ruler.dataset.ruler = '';
   const rulerSvg = overlaySvg();
   ruler.append(corner(''), rulerSvg);
   const keys = owner.createElementNS(SVG, 'svg') as SVGSVGElement;
-  keys.setAttribute('part', 'keys');
+  keys.setAttribute('part', 'keys score-grid-view-keys');
   keys.setAttribute('aria-hidden', 'true');
-  keys.style.cssText = `position:sticky;left:0;z-index:3;display:block;pointer-events:none;border-right:1px solid ${line};background:${background}`;
-  const lane = layer('velocity-lane', `position:sticky;bottom:0;z-index:4;display:flex;height:${LANE_HEIGHT}px;background:${background};border-top:1px solid ${line};box-sizing:border-box`);
+  keys.style.cssText = `position:sticky;left:0;z-index:3;display:block;pointer-events:none;border-right:var(--wm-line-width, 1px) solid ${line};background:${background}`;
+  const lane = layer('velocity-lane', `position:sticky;bottom:0;z-index:4;display:flex;height:${LANE_HEIGHT}px;background:${background};border-top:var(--wm-line-width, 1px) solid ${line};box-sizing:border-box`);
   lane.dataset.velocityLane = '';
   const laneLabel = corner('display:flex;align-items:flex-start;padding:5px 6px;font:600 9px/1 var(--sg-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--sg-muted)');
   laneLabel.textContent = 'Vel';
@@ -297,7 +298,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   canvas.append(svg, ruler, keys, lane);
   viewport.append(canvas);
   const feedback = owner.createElement('div');
-  feedback.setAttribute('part', 'editing-status');
+  feedback.setAttribute('part', 'editing-status score-grid-view-editing-status');
   feedback.setAttribute('role', 'status');
   feedback.setAttribute('aria-live', 'polite');
   feedback.style.cssText = offscreen;
@@ -314,19 +315,21 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const group = (label: string): HTMLElement => {
     const node = owner.createElement('span');
     node.setAttribute('role', 'group'); node.setAttribute('aria-label', label);
+    node.setAttribute('part', 'score-grid-view-group');
     node.dataset.gridGroup = '';
     toolbar.append(node); return node;
   };
   const divider = (): HTMLElement => {
     const node = owner.createElement('span');
     node.setAttribute('aria-hidden', 'true');
+    node.setAttribute('part', 'score-grid-view-divider');
     node.dataset.gridDivider = '';
     toolbar.append(node); return node;
   };
   const toolButton = (parent: HTMLElement, name: string, label: string, part: string, action: () => void): HTMLButtonElement => {
     const button = owner.createElement('button');
     button.type = 'button'; button.title = label;
-    button.setAttribute('aria-label', label); button.setAttribute('part', part); button.dataset.icon = name;
+    button.setAttribute('aria-label', label); button.setAttribute('part', `${part} score-grid-view-${part}`); button.dataset.icon = name;
     button.dataset.gridButton = '';
     button.append(icon(name));
     button.addEventListener('click', action);
@@ -344,6 +347,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   snapButton.setAttribute('aria-haspopup', 'dialog');
   const snapValue = owner.createElement('span');
   snapValue.dataset.gridValue = '';
+  snapValue.setAttribute('part', 'score-grid-view-snap-value');
   snapButton.append(snapValue);
   const laneGroup = group('Lanes');
   const laneToggle = toolButton(laneGroup, 'velocity', 'Show velocity lane', 'lane-toggle', () => change({velocityLane: !settings.velocityLane}, 'velocityLane'));
@@ -359,34 +363,36 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const historyGroup = group('History');
   const undoButton = toolButton(historyGroup, 'undo', 'Undo', 'history-button', () => travelHistory('undo'));
   const redoButton = toolButton(historyGroup, 'redo', 'Redo', 'history-button', () => travelHistory('redo'));
-  const spacer = owner.createElement('span'); spacer.dataset.gridSpacer = ''; toolbar.append(spacer);
+  const spacer = owner.createElement('span'); spacer.dataset.gridSpacer = ''; spacer.setAttribute('part', 'score-grid-view-spacer'); toolbar.append(spacer);
   const valuesGroup = group('Note values');
   const valuesToggle = toolButton(valuesGroup, 'values', 'Note values and keyboard alternatives', 'values-toggle', () => togglePanel('values', valuesToggle));
   valuesToggle.setAttribute('aria-haspopup', 'dialog');
 
   // ---- Adjustment card: opens inside the grid window over a dimmed scrim ----
   const overlay = owner.createElement('div');
-  overlay.setAttribute('part', 'overlay');
+  overlay.setAttribute('part', 'overlay score-grid-view-overlay');
   overlay.hidden = true;
   const card = owner.createElement('div');
-  card.setAttribute('part', 'card');
+  card.setAttribute('part', 'card score-grid-view-card');
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
   const cardHeader = owner.createElement('div');
   cardHeader.dataset.gridCardHeader = '';
+  cardHeader.setAttribute('part', 'score-grid-view-card-header');
   const cardTitle = owner.createElement('h2');
   cardTitle.id = makeId('score-grid-card');
+  cardTitle.setAttribute('part', 'score-grid-view-card-title');
   card.setAttribute('aria-labelledby', cardTitle.id);
   toolButton(cardHeader, 'close', 'Close', 'card-close', () => closePanel());
   cardHeader.prepend(cardTitle);
   const snapOptions = owner.createElement('div');
-  snapOptions.setAttribute('part', 'snap-options');
+  snapOptions.setAttribute('part', 'snap-options score-grid-view-snap-options');
   snapOptions.setAttribute('role', 'group');
   snapOptions.setAttribute('aria-label', 'Snap grid');
   const snapChoices = SCORE_GRID_SNAPS.map((value) => {
     const option = owner.createElement('button');
     option.type = 'button'; option.dataset.value = value; option.dataset.gridOption = '';
-    option.setAttribute('part', 'snap-option');
+    option.setAttribute('part', 'snap-option score-grid-view-snap-option');
     option.textContent = snapLabel(value);
     option.setAttribute('aria-label', value === 'off' ? 'Snap off' : `Snap to ${value.endsWith('t') ? `${value.slice(0, -1)} triplet` : value}`);
     option.addEventListener('click', () => { change({snap: value}, 'snap'); closePanel(); });
@@ -395,13 +401,13 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   });
   // Blank cells complete the last row so the hairline grid stays rectangular.
   for (let index = SCORE_GRID_SNAPS.length; index % 4; index++) {
-    const blank = owner.createElement('span'); blank.dataset.gridBlank = ''; blank.setAttribute('aria-hidden', 'true'); snapOptions.append(blank);
+    const blank = owner.createElement('span'); blank.dataset.gridBlank = ''; blank.setAttribute('part', 'score-grid-view-snap-blank'); blank.setAttribute('aria-hidden', 'true'); snapOptions.append(blank);
   }
 
   // ---- Numeric note values: the non-pointer path for every pointer edit ----
   const details = owner.createElement('div');
   details.id = makeId('score-grid-values');
-  details.setAttribute('part', 'note-properties');
+  details.setAttribute('part', 'note-properties score-grid-view-note-properties');
   details.setAttribute('role', 'group');
   details.setAttribute('aria-label', 'Note values');
   valuesToggle.setAttribute('aria-controls', details.id);
@@ -409,9 +415,11 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   let panelReturn: HTMLElement | undefined;
   const form = owner.createElement('form');
   form.dataset.gridForm = '';
+  form.setAttribute('part', 'score-grid-view-note-form');
   const existingLabel = owner.createElement('label'); existingLabel.textContent = 'Note';
   existingLabel.dataset.span = '';
-  const existing = owner.createElement('select'); existing.setAttribute('aria-label', 'Select existing note');
+  existingLabel.setAttribute('part', 'score-grid-view-field');
+  const existing = owner.createElement('select'); existing.setAttribute('aria-label', 'Select existing note'); existing.setAttribute('part', 'score-grid-view-select');
   existingLabel.append(existing); form.append(existingLabel);
   existing.addEventListener('change', () => {
     if (!editable() || !editing) return;
@@ -425,7 +433,9 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const input = (label: string, caption: string, type: string, value: string): HTMLInputElement => {
     const wrapper = owner.createElement('label');
     wrapper.textContent = caption;
+    wrapper.setAttribute('part', 'score-grid-view-field');
     const field = owner.createElement('input');
+    field.setAttribute('part', 'score-grid-view-input');
     field.type = type; field.value = value; field.setAttribute('aria-label', label);
     wrapper.append(field); form.append(wrapper); fields.push(wrapper);
     return field;
@@ -434,11 +444,11 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const duration = input('Duration (quarters)', 'Length', 'text', '1');
   const pitch = input('Written MIDI pitch', 'Pitch', 'number', '60'); pitch.min = '0'; pitch.max = '127'; pitch.step = '1';
   const velocity = input('Velocity', 'Velocity', 'number', '80'); velocity.min = '1'; velocity.max = '127'; velocity.step = '1';
-  const partLabel = owner.createElement('label'); partLabel.textContent = 'Part'; partLabel.dataset.span = '';
-  const part = owner.createElement('select'); part.setAttribute('aria-label', 'Insert into part'); partLabel.append(part); form.append(partLabel);
-  const actions = owner.createElement('div'); actions.dataset.gridActions = ''; form.append(actions);
+  const partLabel = owner.createElement('label'); partLabel.textContent = 'Part'; partLabel.dataset.span = ''; partLabel.setAttribute('part', 'score-grid-view-field');
+  const part = owner.createElement('select'); part.setAttribute('aria-label', 'Insert into part'); part.setAttribute('part', 'score-grid-view-select'); partLabel.append(part); form.append(partLabel);
+  const actions = owner.createElement('div'); actions.dataset.gridActions = ''; actions.setAttribute('part', 'score-grid-view-actions'); form.append(actions);
   const formButton = (label: string, caption: string, primary: boolean, action: () => void): HTMLButtonElement => {
-    const result = owner.createElement('button'); result.type = 'button'; result.textContent = caption;
+    const result = owner.createElement('button'); result.type = 'button'; result.textContent = caption; result.setAttribute('part', 'score-grid-view-action');
     result.setAttribute('aria-label', label); result.dataset.gridAction = primary ? 'primary' : '';
     result.addEventListener('click', action); actions.append(result); return result;
   };

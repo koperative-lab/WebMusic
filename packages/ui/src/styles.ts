@@ -95,7 +95,7 @@ export const transportParts = {
     height: 'var(--wui-transport-button-height)',
     padding: '0',
     margin: '0',
-    border: '1px solid var(--wui-transport-button-border)',
+    border: 'var(--wm-line-width, 1px) solid var(--wui-transport-button-border)',
     'border-radius': 'var(--wui-transport-radius)',
     background: 'var(--wui-transport-button-bg)',
     color: 'var(--wui-transport-button-color)',

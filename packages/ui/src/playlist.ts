@@ -159,7 +159,7 @@ export const playlistStyle = /* @__PURE__ */ zeroSpecificity(statusStyle + Strin
 :where(.wui-playlist) {
 ${componentSurfaceCss('playlist', {
   padding: '0',
-  border: `1px solid var(--wm-playlist-border, var(--wm-border, ${neutralColor('border')}))`,
+  border: `var(--wm-line-width, 1px) solid var(--wm-playlist-border, var(--wm-border, ${neutralColor('border')}))`,
   radius: 'var(--wui-playlist-radius, var(--wm-playlist-radius, var(--wm-control-radius, 0)))',
   background: 'var(--wm-playlist-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -179,7 +179,7 @@ ${componentSurfaceCss('playlist', {
   gap: 0;
   min-width: 0;
   min-height: ${controlHeight('playlist')};
-  border-bottom: 1px solid ${line};
+  border-bottom: var(--wm-line-width, 1px) solid ${line};
 }
 ${iconButtonCss('.wui-playlist__button', 'playlist')}
 :where(.wui-playlist__seek:focus-visible) {
@@ -196,7 +196,7 @@ ${iconButtonCss('.wui-playlist__button', 'playlist')}
   height: ${controlHeight('playlist')};
   margin: 0;
   border: 0;
-  border-inline-start: 1px solid ${line};
+  border-inline-start: var(--wm-line-width, 1px) solid ${line};
   border-radius: var(--wui-playlist-radius, ${controlRadius('playlist')});
   background: linear-gradient(
     to right,

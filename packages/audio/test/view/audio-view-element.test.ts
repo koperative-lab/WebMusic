@@ -57,7 +57,7 @@ describe('<audio-view> empty states', () => {
     expect(view.style.padding).toBe('');
     expect(stage.style.background).toContain('--wm-audio-view-surface-background');
     expect(stage.style.background).toContain('--wm-stage-surface-background');
-    expect(stage.style.border).toContain('1px solid var(--wm-border, light-dark(#d8d8d8, #333))');
+    expect(stage.style.border).toContain('var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))');
     expect(stage.style.padding).toContain('--wm-component-padding, .6rem');
   });
 

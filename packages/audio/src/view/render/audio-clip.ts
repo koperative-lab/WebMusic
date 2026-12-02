@@ -190,14 +190,14 @@ const STYLE = `
   --ac-mono: var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   color: var(--ac-ink); background: var(--ac-surface);
-  border: var(--wm-component-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0));
+  border: var(--wm-component-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0));
 }
 :where([data-audio-clip] [part~="toolbar"]) {
   display: flex; flex-wrap: nowrap; align-items: stretch; min-width: 0; height: var(--ac-control); flex: none;
-  overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ac-line);
+  overflow-x: auto; scrollbar-width: none; border-bottom: var(--wm-line-width, 1px) solid var(--ac-line);
 }
 :where([data-audio-clip] [part~="toolbar"])::-webkit-scrollbar, :where([data-audio-clip] [part~="viewport"])::-webkit-scrollbar { display: none; }
-:where([data-audio-clip] [part~="toolbar-group"]) { display: flex; flex: none; border-right: 1px solid var(--ac-line); }
+:where([data-audio-clip] [part~="toolbar-group"]) { display: flex; flex: none; border-right: var(--wm-line-width, 1px) solid var(--ac-line); }
 :where([data-audio-clip] [part~="toolbar-spacer"]) { flex: 1 1 auto; }
 :where([data-audio-clip] [part~="toolbar"] button) {
   display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: var(--ac-control); height: var(--ac-control);
@@ -233,15 +233,15 @@ const STYLE = `
 :where([data-audio-clip] [part~="toolbar"] button [data-readout]) { margin-left: .125rem; }
 :where([data-audio-clip] [part~="hud"]) {
   position: absolute; top: calc(${RULER}px + 6px); left: 6px; display: flex; align-items: center; gap: .375rem; height: 1.5rem; padding: 0 .5rem;
-  background: var(--ac-surface); border: 1px solid var(--ac-line); color: var(--ac-ink); font: .6875rem/1 var(--ac-mono); cursor: ns-resize; user-select: none; touch-action: none;
+  background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); color: var(--ac-ink); font: .6875rem/1 var(--ac-mono); cursor: ns-resize; user-select: none; touch-action: none;
 }
-:where([data-audio-clip] [part~="hud"]::before) { content: ""; width: .625rem; height: .625rem; border: 1px solid currentColor; border-radius: 50%; }
+:where([data-audio-clip] [part~="hud"]::before) { content: ""; width: .625rem; height: .625rem; border: var(--wm-line-width, 1px) solid currentColor; border-radius: 50%; }
 :where([data-audio-clip] [part~="overlay"]) {
   position: absolute; inset: var(--ac-control) 0 0 0; display: flex; justify-content: center; align-items: flex-start; padding: .75rem;
   background: var(--wm-audio-clip-scrim, var(--wm-scrim, rgb(0 0 0 / .45))); z-index: 2;
 }
-:where([data-audio-clip] [part~="card"]) { width: min(100%, 20rem); background: var(--ac-surface); border: 1px solid var(--ac-line); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
-:where([data-audio-clip] [part~="card-header"]) { display: flex; align-items: center; justify-content: space-between; height: var(--ac-control); padding-left: .5rem; border-bottom: 1px solid var(--ac-line); }
+:where([data-audio-clip] [part~="card"]) { width: min(100%, 20rem); background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+:where([data-audio-clip] [part~="card-header"]) { display: flex; align-items: center; justify-content: space-between; height: var(--ac-control); padding-left: .5rem; border-bottom: var(--wm-line-width, 1px) solid var(--ac-line); }
 :where([data-audio-clip] [part~="card-header"] h2) { margin: 0; font: 500 .6875rem/1 var(--ac-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ac-muted); }
 :where([data-audio-clip] [part~="card"] button) {
   display: inline-flex; align-items: center; justify-content: center; gap: .375rem; height: var(--ac-control); min-width: var(--ac-control); margin: 0; padding: 0 .5rem;
@@ -255,10 +255,10 @@ const STYLE = `
 :where([data-audio-clip] [part~="fields"]) { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; padding: .5rem; }
 :where([data-audio-clip] [part~="fields"] label) { display: grid; gap: .25rem; color: var(--ac-muted); font: .625rem/1 var(--ac-mono); text-transform: uppercase; letter-spacing: .06em; }
 :where([data-audio-clip] [part~="fields"] input) {
-  box-sizing: border-box; width: 100%; height: var(--ac-control); padding: 0 .375rem; border: 1px solid var(--ac-line); border-radius: 0;
+  box-sizing: border-box; width: 100%; height: var(--ac-control); padding: 0 .375rem; border: var(--wm-line-width, 1px) solid var(--ac-line); border-radius: 0;
   background: var(--ac-surface); color: var(--ac-ink); font: .75rem/1 var(--ac-mono);
 }
-:where([data-audio-clip] [part~="actions"]) { display: flex; justify-content: flex-end; gap: 1px; border-top: 1px solid var(--ac-line); }
+:where([data-audio-clip] [part~="actions"]) { display: flex; justify-content: flex-end; gap: 1px; border-top: var(--wm-line-width, 1px) solid var(--ac-line); }
 :where([data-audio-clip] [part~="actions"] [data-primary]) { background: var(--ac-ink); color: var(--ac-on-ink); }
 :where([data-audio-clip] [part~="offscreen"]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 `;
@@ -335,42 +335,42 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   // ---- DOM
   const root = document.createElement('section');
   root.dataset.audioClip = '';
-  root.setAttribute('part', 'clip');
+  root.setAttribute('part', 'clip audio-clip-view-clip');
   root.setAttribute('aria-label', 'Audio clip');
   const style = document.createElement('style');
   style.textContent = STYLE;
   const toolbar = document.createElement('div');
-  toolbar.setAttribute('part', 'toolbar');
+  toolbar.setAttribute('part', 'toolbar audio-clip-view-toolbar');
   toolbar.setAttribute('role', 'toolbar');
   toolbar.setAttribute('aria-label', 'Audio editing');
   const viewport = document.createElement('div');
-  viewport.setAttribute('part', 'viewport');
+  viewport.setAttribute('part', 'viewport audio-clip-view-viewport');
   viewport.setAttribute('role', 'region');
   viewport.setAttribute('aria-label', 'Waveform');
   const canvasBox = document.createElement('div');
-  canvasBox.setAttribute('part', 'canvas');
+  canvasBox.setAttribute('part', 'canvas audio-clip-view-canvas');
   const stage = document.createElement('div');
-  stage.setAttribute('part', 'stage');
+  stage.setAttribute('part', 'stage audio-clip-view-stage');
   const canvas = document.createElement('canvas');
-  canvas.setAttribute('part', 'waveform');
+  canvas.setAttribute('part', 'waveform audio-clip-view-waveform');
   canvas.setAttribute('aria-hidden', 'true');
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  overlay.setAttribute('part', 'marks');
+  overlay.setAttribute('part', 'marks audio-clip-view-marks');
   overlay.setAttribute('aria-hidden', 'true');
   // Audition-style gain HUD: drag up or down, or press Up/Down while focused.
   const hud = document.createElement('button');
   hud.type = 'button';
-  hud.setAttribute('part', 'hud');
+  hud.setAttribute('part', 'hud audio-clip-view-hud');
   hud.title = 'Amplify: drag up or down, or press Up and Down';
   stage.append(canvas, overlay, hud);
   canvasBox.append(stage);
   viewport.append(canvasBox);
   const instructions = document.createElement('p');
   instructions.id = makeId('audio-clip-help');
-  instructions.setAttribute('part', 'offscreen');
+  instructions.setAttribute('part', 'offscreen audio-clip-view-offscreen');
   instructions.textContent = 'Drag to select a range; click to place the cursor. Arrow keys move the cursor, Shift extends. Delete removes the range, Ctrl or Cmd with C, X, V copies, cuts and pastes, with T trims and with K splits. M adds a marker. Plus and minus zoom. G shows the beat grid; Page Up and Page Down jump by a bar. In Grid Edit, drag to move the grid, brackets nudge it, comma and period change the tempo, T taps the tempo and D sets the downbeat at the cursor.';
   const live = document.createElement('p');
-  live.setAttribute('part', 'offscreen');
+  live.setAttribute('part', 'offscreen audio-clip-view-offscreen');
   live.setAttribute('role', 'status');
   root.append(style, toolbar, viewport, instructions, live);
   host.append(root);
@@ -381,7 +381,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   const button = (name: string, label: string, run: (event: MouseEvent) => void): HTMLButtonElement => {
     const element = document.createElement('button');
     element.type = 'button';
-    element.setAttribute('part', 'tool-button');
+    element.setAttribute('part', 'tool-button audio-clip-view-tool-button');
     element.dataset.clipAction = name;
     element.setAttribute('aria-label', label);
     element.title = label;
@@ -392,7 +392,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   };
   const group = (name: string, ...children: HTMLElement[]) => {
     const element = document.createElement('div');
-    element.setAttribute('part', 'toolbar-group');
+    element.setAttribute('part', 'toolbar-group audio-clip-view-toolbar-group');
     element.dataset.group = name;
     element.append(...children);
     return element;
@@ -410,7 +410,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     button('grid-edit', 'Grid Edit', () => setSetting('gridEdit', !settings.gridEdit)));
   const bpm = document.createElement('input');
   bpm.type = 'number';
-  bpm.setAttribute('part', 'bpm');
+  bpm.setAttribute('part', 'bpm audio-clip-view-bpm');
   bpm.min = '1'; bpm.max = '999'; bpm.step = '0.01';
   bpm.setAttribute('aria-label', 'Tempo in beats per minute');
   bpm.title = 'Tempo (BPM)';
@@ -423,6 +423,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   const readout = (element: HTMLButtonElement, text: string): HTMLButtonElement => {
     const value = document.createElement('span');
     value.dataset.readout = '';
+    value.setAttribute('part', 'audio-clip-view-tool-readout');
     value.textContent = text;
     element.append(value);
     return element;
@@ -443,10 +444,10 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   const processGroup = group('process', button('process', 'Process range', () => toggleCard('process')));
   const viewGroup = group('view', button('snap', 'Snap to grid', () => setSetting('snap', settings.snap === 'off' ? 'grid' : 'off')), button('envelopes', 'Show envelopes', () => setSetting('envelopes', !settings.envelopes)));
   const message = document.createElement('div');
-  message.setAttribute('part', 'message');
+  message.setAttribute('part', 'message audio-clip-view-message');
   message.setAttribute('role', 'status');
   const spacer = document.createElement('div');
-  spacer.setAttribute('part', 'toolbar-spacer');
+  spacer.setAttribute('part', 'toolbar-spacer audio-clip-view-toolbar-spacer');
   const historyGroup = group('history', button('undo', 'Undo', () => history('undo')), button('redo', 'Redo', () => history('redo')));
   const zoomGroup = group('zoom', button('zoom-out', 'Zoom out (−)', () => zoomBy(1 / ZOOM_STEP)), button('zoom-in', 'Zoom in (+)', () => zoomBy(ZOOM_STEP)),
     button('fit', 'Fit the clip', () => setSetting('pixelsPerSecond', 0)));
@@ -457,9 +458,9 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
 
   // ---- cards
   const scrim = document.createElement('div');
-  scrim.setAttribute('part', 'overlay');
+  scrim.setAttribute('part', 'overlay audio-clip-view-overlay');
   const card = document.createElement('div');
-  card.setAttribute('part', 'card');
+  card.setAttribute('part', 'card audio-clip-view-card');
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
   scrim.append(card);
@@ -478,14 +479,15 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   function cardShell(title: string): HTMLElement {
     card.replaceChildren();
     const header = document.createElement('div');
-    header.setAttribute('part', 'card-header');
+    header.setAttribute('part', 'card-header audio-clip-view-card-header');
     const heading = document.createElement('h2');
+    heading.setAttribute('part', 'audio-clip-view-card-title');
     heading.id = `${instructions.id}-card`;
     heading.textContent = title;
     card.setAttribute('aria-labelledby', heading.id);
     const close = document.createElement('button');
     close.type = 'button';
-    close.setAttribute('part', 'card-close');
+    close.setAttribute('part', 'card-close audio-clip-view-card-close');
     close.setAttribute('aria-label', 'Close');
     close.innerHTML = icon('close');
     close.addEventListener('click', () => closeCard());
@@ -496,11 +498,11 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
 
   function choiceGrid<T extends string>(values: readonly T[], labels: Record<string, string>, current: T, choose: (value: T) => void): HTMLElement {
     const grid = document.createElement('div');
-    grid.setAttribute('part', 'choices');
+    grid.setAttribute('part', 'choices audio-clip-view-choices');
     for (const value of values) {
       const option = document.createElement('button');
       option.type = 'button';
-      option.setAttribute('part', 'choice');
+      option.setAttribute('part', 'choice audio-clip-view-choice');
       option.dataset.value = value;
       option.textContent = labels[value] ?? value;
       option.setAttribute('aria-pressed', String(value === current));
@@ -512,8 +514,10 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
 
   function field(parent: HTMLElement, label: string, value: string, name: string): HTMLInputElement {
     const wrapper = document.createElement('label');
+    wrapper.setAttribute('part', 'audio-clip-view-field');
     wrapper.textContent = label;
     const input = document.createElement('input');
+    input.setAttribute('part', 'audio-clip-view-input');
     input.type = 'number';
     input.value = value;
     input.name = name;
@@ -525,9 +529,10 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
 
   function actions(...items: Array<[string, () => void, boolean?]>): HTMLElement {
     const row = document.createElement('div');
-    row.setAttribute('part', 'actions');
+    row.setAttribute('part', 'actions audio-clip-view-actions');
     for (const [label, run, primary] of items) {
       const action = document.createElement('button');
+      action.setAttribute('part', 'audio-clip-view-action');
       action.type = 'button';
       action.textContent = label;
       if (primary) action.dataset.primary = '';
@@ -566,15 +571,15 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     const shell = cardShell('Process range');
     const available = processors();
     const fields = document.createElement('div');
-    fields.setAttribute('part', 'fields');
+    fields.setAttribute('part', 'fields audio-clip-view-fields');
     const target = field(fields, 'Normalize to dB', '-1', 'target');
     target.step = '0.1'; target.max = '0';
     const grid = document.createElement('div');
-    grid.setAttribute('part', 'choices');
+    grid.setAttribute('part', 'choices audio-clip-view-choices');
     for (const kind of AUDIO_CLIP_PROCESSES) {
       const option = document.createElement('button');
       option.type = 'button';
-      option.setAttribute('part', 'choice');
+      option.setAttribute('part', 'choice audio-clip-view-choice');
       option.dataset.value = kind;
       option.textContent = PROCESS_LABELS[kind];
       option.disabled = !available.some((item) => item.id === kind);
@@ -592,7 +597,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   function buildValuesCard(): void {
     const shell = cardShell('Frame values');
     const fields = document.createElement('div');
-    fields.setAttribute('part', 'fields');
+    fields.setAttribute('part', 'fields audio-clip-view-fields');
     const range = selection();
     const start = field(fields, 'Start frame', String(range.startFrame), 'start');
     const end = field(fields, 'End frame', String(range.endFrame), 'end');

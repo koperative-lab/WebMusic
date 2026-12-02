@@ -32,6 +32,7 @@ import {
   type NoteOutputPort,
 } from '@webmusic/kernel/module';
 import {ScorePlayerModule} from '../headless/score-module';
+import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export type {ScoreRecorderRecordedDetail} from '../headless/recorder';
 
@@ -64,7 +65,7 @@ const RECORDER_COMPATIBILITY_STYLE = `
 :host{min-width:0;max-width:100%;box-sizing:border-box;${RECORDER_THEME.map(([name, , fallback]) => `--wui-recorder-host-${name}:var(--wm-recorder-${name},${fallback});`).join('')}}
 :host(:not([hidden])){display:block}
 :host([hidden]){display:none}
-[part~="root"]{background:var(--wm-score-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--wm-recorder-background,var(--wm-surface,light-dark(#fff,#111))))));border:var(--wm-score-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,1px solid var(--wm-recorder-border,var(--wm-border,light-dark(#d8d8d8,#333))))));${RECORDER_THEME.map(([name, legacy]) => `--wm-recorder-${name}:var(--rec-${legacy},var(--wui-recorder-host-${name}));`).join('')}}
+[part~="root"]{background:var(--wm-score-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--wm-recorder-background,var(--wm-surface,light-dark(#fff,#111))))));border:var(--wm-score-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-recorder-border,var(--wm-border,light-dark(#d8d8d8,#333))))));${RECORDER_THEME.map(([name, legacy]) => `--wm-recorder-${name}:var(--rec-${legacy},var(--wui-recorder-host-${name}));`).join('')}}
 `;
 
 /**
@@ -73,6 +74,8 @@ const RECORDER_COMPATIBILITY_STYLE = `
  * and `port` select a note output port to record (DEC-068).
  */
 export class ScoreRecorderElement extends HTMLElementBase {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-recorder'];
   static get observedAttributes(): string[] {
     return ['bpm', 'quantize', 'input', 'port'];
   }

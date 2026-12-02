@@ -76,7 +76,7 @@ ${analysisControlStyle}
 :where(.wui-oscilloscope__controls) { border-color: var(--wm-oscilloscope-border, ${analysisLine}); }
 :where(.wui-oscilloscope__controls > *) { border-color: var(--wm-oscilloscope-border, ${analysisLine}); }
 :where(.wui-oscilloscope__button[aria-pressed='true']) { background: var(--wm-oscilloscope-selected-background, var(--wm-foreground, ${neutralColor('foreground')})); }
-:where(.wui-oscilloscope__edge > button + button) { border-left: 1px solid var(--wm-oscilloscope-border, ${analysisLine}); }
+:where(.wui-oscilloscope__edge > button + button) { border-left: var(--wm-line-width, 1px) solid var(--wm-oscilloscope-border, ${analysisLine}); }
 :where(.wui-oscilloscope__status) { color: var(--wm-oscilloscope-muted, ${analysisMuted}); }
 :where(.wui-oscilloscope__plot:focus-visible) {
   outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, ${neutralColor('foreground')})); outline-offset: -2px; }

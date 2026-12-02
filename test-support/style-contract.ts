@@ -139,8 +139,9 @@ function atRest(selector: string): string {
  * rule selects: the node whose part reads it. A token only rules for other
  * presenters read (one stylesheet often serves several) has no reader here.
  */
-export function tokenReaders(css: string, nodes: readonly Element[]): Map<string, Element> {
-  const document = nodes[0]!.ownerDocument;
+export function tokenReaders(css: string, nodes: readonly Element[], host?: Element): Map<string, Element> {
+  const document = (nodes[0] ?? host)?.ownerDocument;
+  if (!document) return new Map();
   const style = document.createElement('style');
   style.textContent = css;
   document.head.append(style);
@@ -152,7 +153,8 @@ export function tokenReaders(css: string, nodes: readonly Element[]): Map<string
       if (selector === undefined) { if (nested) visit(nested); continue; }
       const read = tokensRead((rule as CSSStyleRule).style.cssText);
       if (!read.size) continue;
-      let hit: Element | undefined;
+      // A rule for the shadow host is read by the Element itself, which no selector inside its root matches.
+      let hit: Element | undefined = host && /:host\b/.test(selector) ? host : undefined;
       for (const each of selector.split(/,(?![^()]*\))/)) {
         try { hit ??= nodes.find((node) => node.matches(atRest(each.trim()))); } catch { /* a selector jsdom cannot read selects nothing */ }
       }

@@ -183,7 +183,7 @@ function mount(
   Object.defineProperty(element, 'firstChild', {configurable: true, value: null});
   Object.defineProperty(element, 'ownerDocument', {
     configurable: true,
-    value: {createElement: () => ({dataset: {}, remove: vi.fn(), parentElement: element})},
+    value: {createElement: () => ({dataset: {}, setAttribute: vi.fn(), remove: vi.fn(), parentElement: element})},
   });
   element.score = score ?? undefined;
   if (options.audioContext) element.audioContext = options.audioContext;

@@ -8,7 +8,7 @@ describe('React component surfaces', () => {
       padding:
         'var(--wm-transport-surface-padding, var(--wm-component-padding, .6rem))',
       border:
-        'var(--wm-transport-surface-border, var(--wm-component-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))',
+        'var(--wm-transport-surface-border, var(--wm-component-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))))',
       borderRadius:
         'var(--wm-transport-surface-radius, var(--wm-component-radius, var(--wm-control-radius, 0)))',
       background:

@@ -97,7 +97,7 @@ tests hold each presenter to its contract.
 | --- | --- | --- |
 | `STYLE_CONTRACTS` | constant | One frozen entry per presenter: `name`, `parts`, `states`, `tokens`, and where they apply `uses` (the presenters it is made of, or a family of tokens it reads), `skin` (how a replaceable drawing is driven) and `attributes`. An entry with no parts is such a family: `harmony` holds the palette, type scale and motion budget the harmony and pitch read-outs and the workbench share. |
 | `styleContract(name)` | function | The entry named `name`, or `undefined`. |
-| `styleContractsOf(name)` | function | That entry with the ones it names in `uses`, its own first: a dial's and then its knob's, a macro rack's, its macro's and the parameter rack's. Empty for an unknown name. |
+| `styleContractsOf(of)` | function | A contract with the ones it names in `uses`, its own first: a dial's and then its knob's, a macro rack's, its macro's and the parameter rack's. `of` is a presenter's name or a contract that is not in the list, such as an [element's](#elements). Empty for an unknown name. |
 | `STYLE_PROPERTIES` | constant | The CSS properties a rule may set on a part, each with its `group` (`fill`, `stroke`, `shape`, `depth`, `type`, `space`, `size`, `motion`, `paint`) and the `kinds` of part it applies to. Properties that change what a part is or where it sits, such as `display` and `position`, are not in it. |
 | `styleProperty(name)` · `stylePropertiesOf(kind)` | functions | One property by name, or `undefined`; and the properties that apply to a part of `kind`. |
 | `StyleContract` · `StylePart` · `StyleState` · `StyleToken` · `StyleProperty` · `StylePartKind` · `StylePropertyGroup` · `StyleValueKind` · `SkinKind` | types | A part has a `name` (its `part` token), a `kind` (`'box'`, `'text'`, `'shape'`, `'icon'` or `'canvas'`), a `role` (what it shows), the `states` it can be styled in and the properties `driven` by the presenter's data, which a rule cannot change. A state is a `selector` the presenter already sets, `on` the root or the part. A token has its `kind`, the `part` that reads it, the tokens it falls back through (`via`) and the literal after them (`fallback`). |
@@ -139,6 +139,26 @@ in the order the cascade gave them. Any selector an application writes
 therefore wins, whatever the kit's selector was, and so does a later
 stylesheet of the kit: a presenter that holds another puts its own stylesheet
 after it.
+
+### Elements
+
+A Score or Audio element is not in `STYLE_CONTRACTS`: its class declares its
+own contract as the static `styleContract`, whose `uses` name the presenters
+it mounts. `styleContractsOf` takes that contract as it takes a name, and
+returns it with theirs:
+
+```ts
+import {AudioPlayerElement} from '@webmusic/audio/play/element';
+import {styleContractsOf} from '@webmusic/ui';
+
+styleContractsOf(AudioPlayerElement.styleContract).map((contract) => contract.name);
+// ['audio-player', 'status', 'transport', 'fader', 'knob']
+```
+
+An element's token names the part that reads it, which may be a part of a
+presenter it mounts (`transport-root` reads `--wm-audio-player-surface-border`),
+or no part where the element itself or its canvas reads it. Its `attributes`
+are the ones that give it a look and nothing else.
 
 ### Every contract
 

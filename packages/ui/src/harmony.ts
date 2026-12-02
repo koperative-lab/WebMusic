@@ -320,7 +320,7 @@ const flowParts = {
     left: '0',
     right: '0',
     height: LANE_HEIGHT,
-    'border-bottom': `1px solid ${LINE}`,
+    'border-bottom': `var(--wm-line-width, 1px) solid ${LINE}`,
   },
   band: {
     position: 'absolute',
@@ -482,7 +482,7 @@ const flowParts = {
     bottom: '0',
     right: '0',
     'pointer-events': 'none',
-    'border-left': `1px solid ${LINE}`,
+    'border-left': `var(--wm-line-width, 1px) solid ${LINE}`,
     background: `repeating-linear-gradient(135deg, ${LINE} 0 1px, transparent 1px 7px)`,
     opacity: '.4',
   },
@@ -526,7 +526,7 @@ const flowParts = {
   flag: {position: 'absolute', width: '2px', top: '0', bottom: '0'},
   bracket: {
     position: 'absolute',
-    border: `1px solid ${LINE}`,
+    border: `var(--wm-line-width, 1px) solid ${LINE}`,
     'border-bottom': 'none',
   },
   empty: {margin: '0', 'font-size': SIZE_LABEL, color: INK_MUTED},
@@ -635,7 +635,7 @@ const nameplateParts = {
   },
   /** Only where there is something to press. */
   alternateButton: {
-    border: `1px solid ${LINE}`,
+    border: `var(--wm-line-width, 1px) solid ${LINE}`,
     background: 'transparent',
     color: 'inherit',
     padding: '.15rem .45rem',
@@ -737,7 +737,7 @@ const chipParts = {
   stack: {'flex-direction': 'column', gap: '.3rem'},
   item: {
     'border-radius': 'var(--wm-harmony-radius, var(--wm-control-radius, 0))',
-    border: `1px solid ${LINE}`,
+    border: `var(--wm-line-width, 1px) solid ${LINE}`,
     padding: '.3rem .5rem',
     'min-width': '2.5rem',
     position: 'relative',

@@ -86,6 +86,7 @@ import {
   type SynthMacro,
   type SynthPanelSection,
 } from "./internal/synth-panel-model";
+import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** Structural UI projection. The handles retain all parameter authority. */
 function parameterSurfaceBinding(
@@ -154,7 +155,7 @@ const SYNTH_PANEL_COMPATIBILITY_STYLE = `
 }
 :host([hidden]) { display: none; }
 .panel {
-  border: var(--wm-synth-panel-surface-border, var(--wm-panel-surface-border, var(--wm-component-border, var(--wm-panel-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))));
+  border: var(--wm-synth-panel-surface-border, var(--wm-panel-surface-border, var(--wm-component-border, var(--wm-panel-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))))));
   padding: var(--wm-synth-panel-surface-padding, var(--wm-panel-surface-padding, var(--wm-component-padding, var(--wm-panel-padding, 0))));
   background: var(--wm-synth-panel-surface-background, var(--wm-panel-surface-background, var(--wm-component-background, var(--synth-bg, var(--wm-panel-background, ${SURFACE})))));
   border-radius: var(--wm-synth-panel-surface-radius, var(--wm-panel-surface-radius, var(--wm-component-radius, var(--synth-radius, var(--wm-control-radius, 0)))));
@@ -162,7 +163,7 @@ const SYNTH_PANEL_COMPATIBILITY_STYLE = `
   color: var(--synth-head, var(--wm-panel-foreground, ${INK}));
 }
 .panel > .sec { padding: .6rem; }
-.panel > .sec + .sec { border-top: 1px solid var(--synth-box-border, ${LINE}); }
+.panel > .sec + .sec { border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, ${LINE}); }
 .panel .wui-parameter-rack {
   padding: var(--wm-parameter-surface-padding, 0);
   border: var(--wm-parameter-surface-border, 0);
@@ -177,7 +178,7 @@ const SYNTH_PANEL_COMPATIBILITY_STYLE = `
 }
 .panel .wui-macro-rack > [part~="item"] + [part~="item"] {
   padding-top: var(--wm-macro-rack-gap, .55rem);
-  border-top: 1px solid var(--synth-box-border, ${LINE});
+  border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, ${LINE});
 }
 .panel [part~="synth-status"].wui-status {
   padding: 0;
@@ -334,6 +335,8 @@ export interface SynthPanelChainDetail {
 }
 
 export class SynthPanelElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-synth-panel'];
   static get observedAttributes(): string[] {
     return ["sections", "target", "mode", "lfo-parameter"];
   }

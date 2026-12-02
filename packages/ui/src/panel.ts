@@ -77,7 +77,7 @@ export const sectionPanelStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-section-panel {
 ${componentSurfaceCss('panel', {
   padding: 'var(--wm-panel-padding, .6rem)',
-  border: 'var(--wm-panel-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333)))',
+  border: 'var(--wm-panel-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-panel-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-panel-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}

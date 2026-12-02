@@ -1641,7 +1641,7 @@ describe('pitch surface frame', () => {
     for (const root of ['.wui-pitch-keyboard', '.wui-pitch-staff', '.wui-pitch-fretboard']) {
       const rule = ruleBodies(pitchStyle, root).find((body) => body.includes('surface-border'));
       expect(rule, root).toBeDefined();
-      expect(rule, root).toContain('border: var(--wm-pitch-surface-border, var(--wm-component-border, 1px solid var(--wm-border');
+      expect(rule, root).toContain('border: var(--wm-pitch-surface-border, var(--wm-component-border, var(--wm-line-width, 1px) solid var(--wm-border');
     }
   });
 });

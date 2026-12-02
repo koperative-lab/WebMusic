@@ -32,7 +32,7 @@ export const analysisMono = MONO;
 export const analysisControlStyle = /* @__PURE__ */ zeroSpecificity(`${faderStyle}
 :where(.wui-analysis-row) {
   display: flex; flex-wrap: wrap; align-items: stretch; min-width: 0; max-width: 100%;
-  overflow: clip; border-block: 1px solid ${LINE};
+  overflow: clip; border-block: var(--wm-line-width, 1px) solid ${LINE};
 }
 :where(.wui-analysis-row > *) { box-sizing: content-box; margin: -1px 0 0 -1px; border: solid ${LINE}; border-width: 1px 0 0 1px; }
 :where(.wui-analysis-group) { display: flex; flex: none; align-items: stretch; }

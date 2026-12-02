@@ -238,3 +238,28 @@ UIKit child classes. UIKit can also be mounted directly with the same variables,
 parts and named handle nodes; see [UIKit styling](/uikit/).
 `score-rack-part` is a nonvisual declaration. Demo wrapper elements inherit their
 theme into the components they compose.
+
+### Style contract
+
+Every element class declares what of it can be styled as a static
+`styleContract`, in the form the UI Kit's presenters use (see the
+[UI Kit API](/uikit/api/#elements)): the presenters it mounts (`uses`), the
+parts it renders itself, its own tokens with the chain each falls back
+through, and the attributes that give it a look.
+
+```ts
+import {ScoreGridViewElement} from '@webmusic/score/view/element';
+import {styleContractsOf} from '@webmusic/ui';
+
+// The editor's own parts, then every part of the presenters it mounts.
+for (const contract of styleContractsOf(ScoreGridViewElement.styleContract)) {
+  console.log(contract.name, contract.parts.map((part) => part.name));
+}
+ScoreGridViewElement.styleContract.attributes; // ['width', 'height', 'note-height', 'note-color', 'active-note-color']
+```
+
+An element's own parts are named `<tag>-<role>` — `score-grid-view-toolbar`,
+`score-sheet-view-page` — beside the short token each has always carried
+(`toolbar`, `page`); the boxes of the staff engraver, which more than one
+view draws with, are `score-staff-<role>`. A line an element draws reads
+`--wm-line-width`, as the presenters' lines do.

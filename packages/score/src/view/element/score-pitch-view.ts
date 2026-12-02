@@ -19,6 +19,7 @@ import {createPitchView} from '../headless/pitch-view';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {bindViewPlayer} from './internal/player-binding';
 import {HTMLElementBase, defineOnce, numAttr, boolAttr, upgradeProperty} from './base';
+import {SCORE_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export type PitchViewType = 'keyboard' | 'staff' | 'fretboard';
 export type PitchViewDirection = KeyboardDirection;
@@ -31,6 +32,8 @@ const FRETBOARD_GEOMETRY_ATTRIBUTES = ['fret-width', 'string-spacing', 'string-w
  * the presenter; one tracker and one borrowed player binding keep note identity.
  */
 export class PitchViewElement extends HTMLElementBase {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-pitch-view'];
   static get observedAttributes(): string[] {
     return ['type', 'direction', 'input', 'port', 'low', 'high', 'system', 'spelling', 'density', 'scheme', 'tuning', 'first-fret', 'frets', 'follow', 'scroll', 'fit-to-width', ...KEYBOARD_GEOMETRY_ATTRIBUTES, ...FRETBOARD_GEOMETRY_ATTRIBUTES];
   }
