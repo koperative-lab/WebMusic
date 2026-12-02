@@ -5597,6 +5597,122 @@ components declare `scrolls`; then a measurement in a browser of every
 official component at its natural size and in small boxes, kept in the
 private acceptance runner, and the owner's manual acceptance.
 
+## DEC-101 — Every display part is declared; a style is tokens, rules and skins; and Visual design is the default theme
+
+**Date / status:** 2026-12-02; accepted by the repository owner as one of the
+two development goals of `0.5.0`, beside the parameter framework developed on
+`parameter-framework`. The owner asked that every component and control be
+styled from the bottom up — a theme for the whole, one box's own style over
+it, and code under both — so that an author can give a synthesizer, an effect
+or a plugin a look of its own with their own materials; that the packages
+open the interfaces and ship no materials; and that an editor draw them. It
+extends DEC-085, DEC-088 and DEC-090, refines DEC-059 and DEC-094, and keeps
+DEC-095, DEC-097, DEC-098 and DEC-099.
+
+**Problem:** DEC-088 gave every colour a shared role and a component a
+theme, and stopped there. A theme is nineteen roles, twelve of them colours.
+A box takes `--wm-` custom properties and nothing else, so a border, a
+shadow, a gradient or the look of one state cannot be set. Which properties
+a box has is not declared anywhere: an editor reads the stylesheets a
+presenter installed, so what it lists follows how each presenter happens to
+be written, and a knob, painted through SVG attributes, lists nothing. A
+value may not load anything (DEC-085), so no image or font reaches a
+component. The drawing of a control is constants in code. And Visual design
+(DEC-059) was written as the rule for every visible UI, which read as a rule
+for what authors make as well.
+
+**Decision:**
+
+1. **Every display part is declared.** Each presenter and each Element has a
+   style contract, as data: its parts, their states, the tokens each reads
+   with its fallback chain, the presenters it is made of, and for an Element
+   the attributes that are style. Tests hold the rendered DOM to it: every
+   painted node is a declared part or inside one, and every token read is
+   declared. Hosts and editors read the contract and no longer read
+   stylesheets.
+2. **A style has three depths.** Tokens set a value wherever it is read;
+   rules set declared properties of one part in one state; skins replace how
+   a control is drawn. Code is a view of the same data: rules as CSS text, a
+   skin as JSON.
+3. **Tokens reach more than colour.** The shared roles gain line, shape,
+   depth, fill, type, space and motion. Each new role falls back to the
+   value in effect in `0.4.0`.
+4. **Rules name a part and a state of the contract** and take properties
+   from a declared vocabulary. The Bridge leaves out an unknown part, state
+   or property and a value that loads. Rules compile to `[part~="…"]`
+   selectors of zero specificity, adopted in the root that holds the part,
+   so one form serves light-DOM and shadow-DOM Elements.
+5. **The order is fixed and a page still wins.** The presenter's stylesheet,
+   the frame, the app's theme, the component's theme, the box's own; within
+   one source a rule with a state after one without. A page's own selector
+   wins over all of it (DEC-088 rule 5). `styling: 'inherit'` (DEC-090) sets
+   aside rules and skins with the tokens.
+6. **A skin replaces the drawing and nothing else.** The presenter keeps its
+   root, name, value, gestures, keyboard and focus ring, and gives the skin a
+   frame to paint. A skin in a project is layers of data — an image, a film
+   strip, a rotation, a slide, a fill, a shape, text — driven by the
+   control's value; a developer may write one in code. Controls with one
+   value or one switch take skins in this delivery. A skin fits its box
+   (DEC-099).
+7. **A style loads only what the project declares.** An image or a font is a
+   project asset, named by its ID; the Bridge resolves it and writes the
+   address. This replaces "a value loads nothing" of DEC-085 for declared
+   image and font assets and for nothing else.
+8. **The packages ship no materials.** No skin, texture or font is built in.
+   The default theme is the only look the packages carry.
+9. **Visual design is the default theme and the rule for our own surfaces.**
+   It governs what the packages draw while nothing is set, the documentation
+   site and an editor's own interface. It does not bind a style an author
+   gives a component or an app. Fitting the box (DEC-099) and keeping
+   keyboard, focus and state feedback hold under any style.
+10. **The knob and the fader keep static declarations in their
+    stylesheets,** as rule 1 needs: an inline declaration cannot be
+    overridden. A host that mounts either with `stylesheet: false` installs
+    the exported stylesheet.
+11. **Editors draw it.** A theme panel, a list of parts and states, a skin
+    editor, an asset list and a code view belong to an editor application
+    (DEC-095). A rule's target is a control kind or a component's name, not
+    an editor's object name (DEC-097).
+
+**Alternatives considered:** more tokens alone, which still cannot give one
+state of one part a border or replace a drawing; `::part()` rules written
+from outside, which do not pass through a nested shadow root and cannot name
+a state the part does not export; cascade layers, which lose to the
+presenters' unlayered stylesheets; arbitrary CSS text in a project, which
+needs a sanitizer in the packages and makes a selector for private nodes a
+contract; skins as code in a project, which runs an author's code in the
+page of whoever opens the file; built-in skeuomorphic controls, which make
+one taste part of the packages and add materials to every install; and
+letting Visual design bind authors' themes, which is the limit the owner
+asked to remove.
+
+**Consequences:** the UI Kit's root entry gains the contract types, the
+style vocabulary, every presenter's contract and layered skins, beside
+`THEME_TOKENS`; skinnable
+presenters gain a `skin` option; `THEME_TOKENS` and `ThemeTokenKind` grow.
+Score and Audio Elements gain a static `styleContract`, and canvas surfaces
+read paint roles and no literal colours. Kernel's `ProjectLayout` gains
+`rules`, `skins` and `fonts` as plain data. Bridge `/component` validates,
+compiles and applies them, resolves style assets and carries them in
+exported components; a box's config reserves `rules` and `skin` beside
+`attributes`, `style` and `styling`. A project that holds the new layout
+keys is refused by `0.4.0`. Two changes are not additive: the wider
+`ThemeTokenKind`, and a knob or fader mounted with `stylesheet: false`.
+Studio's stylesheet reading is removed for the contract. A painter port for
+canvas surfaces, CSS text accepted by the packages, a theme as its own file
+and the packages' attribute catalog are left for later.
+
+**Owner:** [Styling](design/STYLING.md) for the contract, the development
+sequence and the acceptance scenarios; [Visual design](design/VISUAL-DESIGN.md)
+for the default theme; the [UI contracts](../packages/ui/README.md#6-styling-model)
+for the token chain.
+
+**Verification:** UI Kit tests that hold each presenter to its contract and
+each new role to its `0.4.0` fallback; Score and Audio tests of each
+Element's contract; Kernel tests of the schema; Bridge tests of validation,
+order, inheritance, skins, assets and exported components; Studio's own
+checks; runner checks for what is seen; then the release gates.
+
 ## Recording the next decision
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.

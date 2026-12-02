@@ -15,7 +15,8 @@ its original phase sequence and alternatives.
 
 | Contract | Use |
 |---|---|
-| [VISUAL-DESIGN.md](VISUAL-DESIGN.md) | Required visual language for every UI: monochrome square controls, icon toolbars, in-component adjustment cards, hidden scrollbars and the acceptance checklist |
+| [VISUAL-DESIGN.md](VISUAL-DESIGN.md) | The default theme, required for every UI the packages, the documentation site and an editor draw themselves: monochrome square controls, icon toolbars, in-component adjustment cards, hidden scrollbars and the acceptance checklist |
+| [STYLING.md](STYLING.md) | Styling a presenter, an Element or a component with an author's own look: the style contract of every part, tokens, rules by part and state, skins for controls, declared image and font assets, where a project keeps them, and the development sequence (DEC-101) |
 | [COMPONENT-DESIGN.md](COMPONENT-DESIGN.md) | Design questions, a copyable contract template and acceptance scenarios for any component |
 | [EDIT-COMPONENTS.md](EDIT-COMPONENTS.md) | Document ownership, commands/history, editable Views, playback revision application and asset-backed audio editing |
 | [PLAYER-BINDING.md](PLAYER-BINDING.md) | Borrowing Play data, state and time, including ownership, standalone use and open binding choices |

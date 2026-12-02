@@ -8,6 +8,15 @@
 > chain; the [frontend workflow](../../.agent/workflows/frontend-review.md) owns
 > rendered acceptance.
 
+Under [DEC-101](../DECISIONS.md#dec-101--every-display-part-is-declared-a-style-is-tokens-rules-and-skins-and-visual-design-is-the-default-theme)
+this is the **default theme**: what the packages draw while nothing is set,
+and the rule for the documentation site and for an editor's own interface.
+It does not bind a style an author gives a component or an app through
+[tokens, rules and skins](STYLING.md); colour for ornament, round corners,
+shadows, gradients and images are theirs to use. Two rules here are
+behaviour and hold under any style: a component shows all of itself in its
+box (DEC-099), and keyboard, focus and state feedback survive.
+
 The language is monochrome, square, minimal and quiet. Musical content — notes,
 waveforms, notation, spectra — is the only thing that draws attention. Every
 component looks like part of one instrument, whichever domain it belongs to.
