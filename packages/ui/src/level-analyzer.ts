@@ -1,11 +1,13 @@
 import {mountStatus, statusStyle, type StatusState} from './status';
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost} from './internal/lifecycle';
 import {
   analysisControlStyle, analysisLine, analysisMono, analysisMuted, createAnalysisFader, setAnalysisStatusRegion,
 } from './internal/analysis-controls';
 import {ICON_PATHS, setIconButton} from './internal/icons';
 import {neutralColor} from './internal/palette';
+import {partTokens} from './internal/dom';
+const levelAnalyzerPart = partTokens('level-analyzer');
 
 /** A sampled window from a caller-owned signal graph, expressed in dBFS. */
 export interface LevelAnalyzerSample {
@@ -43,7 +45,7 @@ const MAX_DB = 0;
 const COLUMNS = 64;
 const mounted = new WeakMap<HTMLElement, LevelAnalyzerHandle>();
 
-const levelAnalyzerStyle = `${statusStyle}
+const levelAnalyzerStyle = /* @__PURE__ */ zeroSpecificity(`${statusStyle}
 ${analysisControlStyle}
 :where(.wui-level-analyzer) { box-sizing: border-box; display: grid; gap: .75rem; width: 100%; min-width: 0;
   color: var(--wm-level-analyzer-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
@@ -75,7 +77,7 @@ ${analysisControlStyle}
 @media (max-width: 400px) { :where(.wui-level-analyzer__readout dd) { font-size: 1.05rem; } }
 @media (forced-colors: active) { :where(.wui-level-analyzer__rms) { background: Highlight; }
   :where(.wui-level-analyzer__peak, .wui-level-analyzer__threshold) { background: CanvasText; } }
-`;
+`);
 
 function heightFor(db: number): number {
   return Math.max(0, Math.min(100, ((db - MIN_DB) / (MAX_DB - MIN_DB)) * 100));
@@ -92,16 +94,16 @@ export function mountLevelAnalyzer(host: HTMLElement, actions: LevelAnalyzerActi
   const style = installStyle(document, 'level-analyzer', levelAnalyzerStyle);
   const root = document.createElement('section');
   root.className = 'wui-level-analyzer';
-  root.setAttribute('part', 'root surface');
+  root.setAttribute('part', `${levelAnalyzerPart('root')} surface`);
   root.setAttribute('aria-label', 'Level analyzer');
 
   const status = document.createElement('div');
-  status.className = 'wui-level-analyzer__status';
+  status.className = 'wui-level-analyzer__status'; status.setAttribute('part', 'level-analyzer-status');
   status.hidden = true;
-  const statusMessage = document.createElement('span');
+  const statusMessage = document.createElement('span'); statusMessage.setAttribute('part', 'level-analyzer-status-message');
   statusMessage.setAttribute('role', 'status');
   statusMessage.hidden = true;
-  const waitingHost = document.createElement('div');
+  const waitingHost = document.createElement('div'); waitingHost.setAttribute('part', 'level-analyzer-status-feedback');
   let feedback: StatusState = {kind: 'ready'};
   const waiting = mountStatus(waitingHost, {snapshot: () => feedback}, {
     stylesheet: false, classNames: {root: 'wui-status--embedded'},
@@ -109,15 +111,15 @@ export function mountLevelAnalyzer(host: HTMLElement, actions: LevelAnalyzerActi
   status.append(statusMessage, waitingHost);
 
   const values = document.createElement('dl');
-  values.className = 'wui-level-analyzer__values';
+  values.className = 'wui-level-analyzer__values'; values.setAttribute('part', 'level-analyzer-values');
   function readout(label: string): HTMLElement {
     const container = document.createElement('div');
-    container.className = 'wui-level-analyzer__readout';
-    const term = document.createElement('dt');
+    container.className = 'wui-level-analyzer__readout'; container.setAttribute('part', 'level-analyzer-readout');
+    const term = document.createElement('dt'); term.setAttribute('part', 'level-analyzer-term');
     term.textContent = label;
-    const value = document.createElement('dd');
+    const value = document.createElement('dd'); value.setAttribute('part', 'level-analyzer-value');
     value.textContent = '--';
-    const unit = document.createElement('small');
+    const unit = document.createElement('small'); unit.setAttribute('part', 'level-analyzer-unit');
     unit.textContent = ' dB';
     value.append(unit);
     container.append(term, value);
@@ -129,48 +131,48 @@ export function mountLevelAnalyzer(host: HTMLElement, actions: LevelAnalyzerActi
   const crest = readout('Crest');
 
   const plot = document.createElement('div');
-  plot.className = 'wui-level-analyzer__plot';
+  plot.className = 'wui-level-analyzer__plot'; plot.setAttribute('part', 'level-analyzer-plot');
   plot.setAttribute('role', 'img');
   plot.setAttribute('aria-label', 'Recent RMS and sample peak');
   const columns = Array.from({length: COLUMNS}, () => {
     const column = document.createElement('div');
-    column.className = 'wui-level-analyzer__column';
+    column.className = 'wui-level-analyzer__column'; column.setAttribute('part', 'level-analyzer-column');
     const fill = document.createElement('div');
-    fill.className = 'wui-level-analyzer__rms';
+    fill.className = 'wui-level-analyzer__rms'; fill.setAttribute('part', 'level-analyzer-rms');
     const mark = document.createElement('div');
-    mark.className = 'wui-level-analyzer__peak';
+    mark.className = 'wui-level-analyzer__peak'; mark.setAttribute('part', 'level-analyzer-peak');
     column.append(fill, mark);
     plot.append(column);
     return {fill, mark};
   });
   const line = document.createElement('div');
-  line.className = 'wui-level-analyzer__threshold';
+  line.className = 'wui-level-analyzer__threshold'; line.setAttribute('part', 'level-analyzer-threshold-line');
   plot.append(line);
   const scale = document.createElement('div');
-  scale.className = 'wui-level-analyzer__scale';
+  scale.className = 'wui-level-analyzer__scale'; scale.setAttribute('part', 'level-analyzer-scale');
   for (const text of ['-60 dBFS', '-30', '0']) {
-    const label = document.createElement('span');
+    const label = document.createElement('span'); label.setAttribute('part', 'level-analyzer-scale-label');
     label.textContent = text;
     scale.append(label);
   }
 
   const controls = document.createElement('div');
-  controls.className = 'wui-level-analyzer__controls wui-analysis-row';
+  controls.className = 'wui-level-analyzer__controls wui-analysis-row'; controls.setAttribute('part', 'level-analyzer-controls');
   const buttons = document.createElement('div');
-  buttons.className = 'wui-analysis-group';
+  buttons.className = 'wui-analysis-group'; buttons.setAttribute('part', 'level-analyzer-group');
   const freeze = document.createElement('button');
   freeze.type = 'button';
   freeze.className = 'wui-level-analyzer__button wui-analysis-button';
-  freeze.setAttribute('part', 'freeze');
+  freeze.setAttribute('part', `level-analyzer-button ${levelAnalyzerPart('freeze')}`);
   setIconButton(freeze, ICON_PATHS.freeze, 'Freeze');
   freeze.setAttribute('aria-pressed', 'false');
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.className = 'wui-level-analyzer__button wui-analysis-button';
-  reset.setAttribute('part', 'reset');
+  reset.setAttribute('part', `level-analyzer-button ${levelAnalyzerPart('reset')}`);
   setIconButton(reset, ICON_PATHS.reset, 'Reset hold');
   const threshold = createAnalysisFader(document, {
-    label: 'Peak threshold', part: 'threshold', min: MIN_DB, max: MAX_DB, step: 1, value: -12,
+    label: 'Peak threshold', part: levelAnalyzerPart('threshold'), min: MIN_DB, max: MAX_DB, step: 1, value: -12,
     formatValue: (value) => `${value} dBFS`, onInput: (value) => actions.onThresholdChange(value),
   });
   buttons.append(freeze, reset);

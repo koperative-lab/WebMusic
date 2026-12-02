@@ -2,12 +2,13 @@
 
 Status: accepted direction, in delivery
 ([DEC-101](../DECISIONS.md#dec-101--every-display-part-is-declared-a-style-is-tokens-rules-and-skins-and-visual-design-is-the-default-theme)).
-Rounds 1 and 2 below are done; later rounds are targets, not current API.
+Rounds 1 to 3 below are done; later rounds are targets, not current API.
 Layers and public entries: the UI Kit's root entry, beside `THEME_TOKENS`,
 and each presenter entry; the Score and Audio `/element` entries; Kernel
 `/module` (the project schema); and Bridge `/component`.
 Source today: [theme.ts](../../packages/ui/src/theme.ts) and
-[style.ts](../../packages/ui/src/style.ts) in the UI Kit,
+[style.ts](../../packages/ui/src/style.ts) and
+[style-contracts.ts](../../packages/ui/src/style-contracts.ts) in the UI Kit,
 [settings.ts](../../bridges/score-audio/src/component/settings.ts),
 [theme.ts](../../bridges/score-audio/src/component/theme.ts) and
 [mount.ts](../../bridges/score-audio/src/component/mount.ts).
@@ -86,19 +87,34 @@ interface StyleContract {
   readonly skin?: 'range' | 'switch' | 'trigger';
   readonly attributes?: readonly string[];     // an Element's attributes that are style
 }
-interface StylePart { readonly name: string; readonly kind: 'box' | 'text' | 'shape' | 'icon' | 'canvas'; readonly role: string; readonly states?: readonly string[] }
+interface StylePart { readonly name: string; readonly kind: 'box' | 'text' | 'shape' | 'icon' | 'canvas'; readonly role: string; readonly states?: readonly string[]; readonly driven?: readonly string[] }
 interface StyleState { readonly name: string; readonly selector: string; readonly on: 'root' | 'part' }
 interface StyleToken { readonly name: string; readonly kind: StyleValueKind; readonly part?: string; readonly via: readonly string[]; readonly fallback: string }
 ```
 
-- A part's `name` is its `part` token, the same word `[part~="…"]` and
-  `::part()` select. Its `kind` says which property groups apply: a `shape`
-  takes SVG paint, a `canvas` takes only the tokens its painter reads.
+- A part's `name` is a `part` token, the same word `[part~="…"]` and
+  `::part()` select, and it is `<presenter>-<role>`: `mixer-label`,
+  `knob-arc`, and `<presenter>-root` for the presenter's own box, always the
+  first. No other presenter uses the name, so one selector reaches that part
+  and nothing else — not a label of another presenter on the page, and not
+  one inside a presenter this one holds, which a selector scoped by an
+  ancestor would reach. The node also carries the short token it has always
+  had (`root`, `label`, a control's name on its root), which presenters
+  share and `0.4.0` published; the contract does not list those.
+- Its `kind` says which property groups apply: a `shape` takes SVG paint, a
+  `canvas` takes only the tokens its painter reads. Its `driven` lists the
+  properties the presenter writes on it from its data — a fill's width, a
+  band's colour — which a rule therefore cannot change, so an editor does
+  not offer them.
 - A state is a selector the presenter already sets — `aria-pressed`,
   `aria-disabled`, `data-state`, `:hover`, `:focus-visible` — under one name.
 - A token entry is the presenter's own `--wm-<presenter>-<role>` with the
-  tokens it falls back through (`via`), ending in a shared role where one
-  says the same thing, and the literal after them (`fallback`).
+  part that reads it, the tokens it falls back through (`via`), ending in a
+  shared role where one says the same thing, and the literal after them
+  (`fallback`).
+- A contract with no parts is a family of tokens several presenters read,
+  which they name in `uses`: `harmony` holds the palette, type scale and
+  motion budget the harmony and pitch read-outs and the workbench share.
 - An Element's contract is its own parts and tokens plus the contracts in
   `uses`. Its `attributes` name the attributes that give it a look (a note
   colour, a meter's theme), so a box that inherits its style sets exactly
@@ -111,12 +127,29 @@ data reads no browser global. An Element exposes its own as a static `styleContr
 an official component, so a host that mounts components need not import the
 kit for it.
 
-**Held by tests.** For each contract: every `part` the presenter renders is
-declared and every declared part is rendered; every `--wm-` token its
-stylesheet or inline declarations read is declared with that chain; every
-node that paints (a fill, a stroke, text) is a declared part or lies inside
-one; and static declarations are in the stylesheet, at zero specificity,
-with inline styles left to geometry that changes with data.
+**Held by tests.** For each contract, against one rendering of the
+presenter in the states that show all of it: every declared part is
+rendered, and no part of a presenter it does not hold; every HTML node is a
+declared part, and every SVG node is one or lies inside one, whose drawing
+it is; every `--wm-` token its stylesheet or inline declarations read is
+declared, with that chain and on the part that reads it; a property a rule
+may set is written inline only where the part declares it driven; and every
+stylesheet has zero specificity.
+
+**Zero specificity.** A presenter writes its stylesheet with ordinary
+selectors and passes it through one transform, which puts each selector
+inside `:where()`, leaves only its pseudo-elements outside, and orders the
+rules as the cascade did — lower specificity first, source order within
+one. The stylesheet therefore resolves as it was written, and everything
+outside it wins over it: a page's selector, a rule of a theme, and a later
+stylesheet of the kit. That last one is new, and has two consequences. A
+presenter that holds another installs its own stylesheet after it, so its
+rule for what it holds is the later one. And a stylesheet composed of
+another's rules is composed from their source and ordered once, since a
+rule already inside `:where()` has lost the specificity that ordered it.
+An Element's or a page's rule that used to lose to the kit's on
+specificity now wins; one such rule in `<score-synth-panel>`, which had
+never applied, was removed so that the panel looks as it did.
 
 **Consequence for the knob and the fader.** Both carry their static
 declarations inline today, so that a host with no stylesheet still shows a
@@ -151,21 +184,23 @@ today, so nothing looks different until a role is set.
 `--wm-motion-easing`, and `--wm-focus`, the colour of a focus outline a
 presenter draws itself. A test holds every role to at least one reader in the
 kit's stylesheets. The controls, the knob and the fader read the new ones
-(round 2); the other presenters follow in round 3.
+(round 2). The other presenters still write those values as literals inside
+their own token chains, so a role such as `--wm-line-width` does not reach
+them yet; they are given the roles with the Element contracts of round 4,
+where each change of a chain is checked against a rendered page.
 
 ## Rules
 
 A rule sets declared properties of one part.
 
 ```json
-{"target": "dial", "part": "knob-arc", "state": "pressed", "declarations": {"stroke": "#e8b100", "stroke-width": "4"}}
+{"part": "knob-arc", "state": "hover", "declarations": {"stroke": "#e8b100", "stroke-width": "4"}}
 ```
 
 | Field | Meaning |
 |---|---|
-| `target` | In a theme: a control kind (`dial`, `toggle`) or an official component's name (`keys`, `meter`), or absent for every box. Absent in a box's own rules |
-| `part` | A part of the target's contract; absent for the box's root |
-| `state` | A state of the target's contract; absent for every state |
+| `part` | A part of a contract, by its name: `knob-arc`, `mixer-label`, `dial-root`. The name says which presenter it is a part of, so a theme's rule needs no target beside it: it reaches that part in every box that renders it. In a box's own rules it may be absent, for the box's root |
+| `state` | A state of that part's contract which the part declares; absent for every state |
 | `declarations` | CSS properties and values |
 
 A project file may come from anyone, so the Bridge decides what is written,
@@ -182,11 +217,14 @@ as for a setting (DEC-085):
   are refused as before; `asset(<id>)` names an asset of the project
   ([Assets](#assets)).
 
-Rules compile to `[part~="…"]` selectors of zero specificity, written after
-the presenter's own, and are adopted as one constructed stylesheet in the
-root that holds the part: the component's root, and the shadow root of an
-Element that has one. One selector form therefore serves light-DOM and
-shadow-DOM Elements, with no `::part()` chain through nested roots.
+A rule compiles to one selector of zero specificity,
+`:where([part~="<part>"]<state>)`, prefixed by the box it belongs to when it
+is a box's own, written after the presenter's own and adopted as one
+constructed stylesheet in the root that holds the part: the component's
+root, and the shadow root of an Element that has one. One selector form
+therefore serves light-DOM and shadow-DOM Elements, with no `::part()` chain
+through nested roots, and because a part's name belongs to one presenter the
+selector needs no ancestor to scope it.
 
 ## Cascade
 
@@ -303,8 +341,8 @@ Ten rounds. Each ends with its tests, references and `npm run check`.
 |---|---|---|
 | 1 | Documents | This contract, DEC-101, STATUS STYLE-01 and Visual design as the default theme |
 | 2 | UI Kit root entry, `/controls`, knob, fader | Contract types, the style vocabulary and the added roles; contracts of the controls, the knob and the fader held by tests; their static declarations in stylesheets |
-| 3 | UI Kit | Contracts of every other presenter; parts and states made uniform; the coverage test over all of them |
-| 4 | Score, Audio | Each Element's `styleContract`; paint roles for canvas surfaces; no colour a canvas draws from a literal |
+| 3 | UI Kit | Contracts of every other presenter; every part named `<presenter>-<role>` beside its short token; every stylesheet at zero specificity through one transform; the coverage test over all of them |
+| 4 | Score, Audio, UI Kit | Each Element's `styleContract`; paint roles for canvas surfaces; no colour a canvas draws from a literal; the added roles read by the presenters beyond the controls |
 | 5 | Kernel `/module`, Bridge `/component` | `layout.rules` and a box's `rules`: validated, compiled, adopted in every root and carried by exported components; the frame's own parts |
 | 6 | UI Kit root entry, `/controls`, knob, fader | The skin port and layered skins |
 | 7 | Kernel `/module`, Bridge `/component` | `layout.skins`, a box's `skin`, `layout.fonts` and `asset()` resolved from declared assets; exported components embed them |
@@ -314,7 +352,7 @@ Ten rounds. Each ends with its tests, references and `npm run check`.
 
 ## Compatibility
 
-`0.4.0` is published, so every change is additive but two. A project written
+`0.4.0` is published, so every change is additive but four. A project written
 by `0.4.0` opens unchanged and looks the same: `config.style` and
 `layout.style` are the tokens of this contract, `styling` chooses as before,
 and every new role falls back to today's value. `THEME_TOKENS` keeps its
@@ -324,6 +362,16 @@ nineteen entries and gains seventeen.
   exhaustively no longer compiles until it handles them.
 - A knob or a fader mounted with `stylesheet: false` needs `knobStyle` or
   `faderStyle` installed by its host.
+- Every stylesheet of the kit has zero specificity. In a page that mounts
+  presenters in its own document, a rule of the page that matched a
+  presenter's node and lost on specificity — a reset for `button` or
+  `input`, a class the page gave through `classNames` — now applies. Inside
+  an Element's shadow root the same holds for the Element's own rules. A
+  presenter that holds another appends its `<style>` after its root, where
+  it used to come first.
+- A `part` attribute carries `<presenter>-<role>` beside the short token.
+  `::part(label)` and `[part~="label"]` select as before; a selector for
+  the whole attribute (`[part="label"]`) does not.
 
 A project that carries `layout.rules`, `layout.skins` or `layout.fonts` is
 refused by `0.4.0`, whose schema names its fields; the `0.5.0` notes say so.
@@ -349,6 +397,13 @@ Package tests cover STYLE-A1 to A10; A11 and A12 are Studio's and the
 private runner's, where what is seen is checked by the owner.
 
 ## Later
+
+A presenter mounted with `stylesheet: false` that paints its boxes inline
+instead — the harmony and pitch read-outs, the workbench and the transport
+do, from the records their stylesheets are made of — is styled by tokens in
+that mode: an inline declaration is not one a rule can change. The read-outs
+of the `/analysis` entry (`renderKeyView` and its kind) always paint that
+way and have no contract; no Element mounts them.
 
 Not in this delivery, and recorded in STATUS: a painter port for canvas
 surfaces, so a meter or a scope can be drawn by an author's own code, which

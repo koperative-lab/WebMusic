@@ -1,78 +1,28 @@
 // @vitest-environment jsdom
 
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import * as kit from '../src';
 import {
-  STYLE_CONTRACTS, STYLE_PROPERTIES, THEME_TOKENS, controlsStyle, mountButton, mountDial, mountMappingOverlay, mountMatrix, mountMenu,
-  mountMessage, mountMultislider, mountNodes, mountNumber, mountPresetGrid, mountSlider, mountTabs, mountToggle, styleContract,
-  styleContractsOf, styleProperty, stylePropertiesOf, type StyleContract,
+  STYLE_CONTRACTS, STYLE_PROPERTIES, THEME_TOKENS, controlsStyle, styleContract, styleContractsOf, styleProperty, stylePropertiesOf,
+  type StyleContract, type StylePart,
 } from '../src';
-import {createFader, faderStyle} from '../src/fader';
-import {createKnob, knobStyle} from '../src/knob';
-import {declaredInline, readTokenChain, tokensRead} from '../../../test-support/style-contract';
+import {faderStyle} from '../src/fader';
+import {knobStyle} from '../src/knob';
+import {harmonyStyle} from '../src/harmony-style';
+import {zeroSpecificity} from '../src/internal/style';
+import {declaredInline, readTokenChain, tokenReaders, tokensRead} from '../../../test-support/style-contract';
+import {RENDER, clearRenders, stubCanvas} from './style-renders';
 
-/** What a contract is held to: the nodes it renders and the stylesheet that paints them. */
-interface Rendered { readonly roots: readonly Element[]; readonly css: string; destroy(): void }
-
-const hosts: HTMLElement[] = [];
-const host = (): HTMLElement => {
-  const element = document.createElement('div');
-  document.body.append(element);
-  hosts.push(element);
-  return element;
-};
-afterEach(() => { for (const element of hosts.splice(0)) element.remove(); });
-
-const range = {snapshot: () => ({value: 40, min: 0, max: 127}), setValue: () => {}};
-const choice = {snapshot: () => ({items: ['sine', 'saw', 'square'], index: 1}), select: () => {}};
-
-/** One mounted presenter per contract, in the state that shows every part it has. */
-const RENDER: Readonly<Record<string, () => Rendered>> = {
-  knob: () => {
-    const knob = createKnob(document, {label: 'Level', value: 0.4});
-    host().append(knob.element);
-    return {roots: [knob.element], css: knobStyle, destroy: knob.destroy};
-  },
-  fader: () => {
-    const fader = createFader(document, {label: 'Level', value: 0.4});
-    host().append(fader.element);
-    return {roots: [fader.element], css: faderStyle, destroy: fader.destroy};
-  },
-  button: () => control(mountButton(host(), {snapshot: () => ({}), press: () => {}})),
-  toggle: () => control(mountToggle(host(), {snapshot: () => ({on: true}), setOn: () => {}})),
-  number: () => control(mountNumber(host(), {snapshot: () => ({value: 3}), setValue: () => {}})),
-  slider: () => control(mountSlider(host(), range, {orientation: 'vertical'})),
-  dial: () => control(mountDial(host(), range)),
-  message: () => control(mountMessage(host(), {snapshot: () => ({text: 'bang'}), press: () => {}})),
-  menu: () => {
-    const cardHost = host();
-    const handle = mountMenu(host(), choice, {cardHost});
-    handle.element.querySelector('button')!.click();
-    return {roots: [handle.element, ...cardHost.children], css: controlsStyle, destroy: () => handle.destroy()};
-  },
-  tabs: () => control(mountTabs(host(), choice)),
-  multislider: () => control(mountMultislider(host(), {snapshot: () => ({values: [0.2, 0.8], min: 0, max: 1, float: true}), setValues: () => {}})),
-  matrix: () => control(mountMatrix(host(), {snapshot: () => ({columns: 2, rows: 2, cells: [1, 0, 0, 1]}), setCell: () => {}})),
-  preset: () => control(mountPresetGrid(host(), {snapshot: () => ({count: 4, stored: [1], current: 1}), recall: () => {}, store: () => {}})),
-  nodes: () => control(mountNodes(host(), {
-    snapshot: () => ({nodes: [{x: 0.2, y: 0.2, radius: 0.3}], cursor: {x: 0.5, y: 0.5}, weights: [1]}), setCursor: () => {}, moveNode: () => {},
-  })),
-  mapping: () => {
-    const target = document.createElement('div');
-    const over = host();
-    over.append(target);
-    return control(mountMappingOverlay(over, {snapshot: () => ({active: true, targets: [{id: 'a', label: 'Cutoff', element: target}]}), learn: () => {}, unmap: () => {}}));
-  },
-};
-function control(handle: {readonly element: HTMLElement; destroy(): void}): Rendered {
-  return {roots: [handle.element], css: controlsStyle, destroy: () => handle.destroy()};
-}
+beforeEach(stubCanvas);
+afterEach(clearRenders);
 
 const SHARED = new Set(THEME_TOKENS.map((token) => token.name));
-const CONTAINERS = new Set(['svg', 'g', 'defs']);
-/** Declarations that say how a part looks, which belong in a stylesheet a rule can override. */
-const STATIC = /^(?:color|background(?:-.+)?|border(?:-.+)?|font(?:-.+)?|box-shadow|stroke|stroke-width|fill|cursor|display|box-sizing|overflow)$/;
-const partsOf = (element: Element): string[] => (element.getAttribute('part') ?? '').split(/\s+/).filter(Boolean);
+/** Every part of every contract, with the contract that declares it. */
+const PARTS = new Map(STYLE_CONTRACTS.flatMap((item) => item.parts.map((part) => [part.name, {part, item}] as const)));
+const PRESENTERS = STYLE_CONTRACTS.filter((item) => item.parts.length > 0);
+const SVG = 'http://www.w3.org/2000/svg';
+const tokensOf = (element: Element): string[] => (element.getAttribute('part') ?? '').split(/\s+/).filter(Boolean);
+const declaredOn = (element: Element): StylePart[] => tokensOf(element).flatMap((name) => PARTS.has(name) ? [PARTS.get(name)!.part] : []);
 const within = (roots: readonly Element[]): Element[] => roots.flatMap((root) => [root, ...root.querySelectorAll('*')]).filter((element) => element.localName !== 'style');
 
 describe('the style vocabulary (DEC-101)', () => {
@@ -103,96 +53,220 @@ describe('the style contracts (DEC-101)', () => {
     expect(Object.isFrozen(STYLE_CONTRACTS)).toBe(true);
     for (const item of STYLE_CONTRACTS) {
       expect(Object.isFrozen(item)).toBe(true);
-      // The root is a part, and it is named after the presenter.
-      expect(item.parts[0]?.name, item.name).toBe(item.name);
-      expect(new Set(item.parts.map((part) => part.name)).size, item.name).toBe(item.parts.length);
       for (const used of item.uses ?? []) expect(styleContract(used), `${item.name} uses ${used}`).toBeDefined();
       const states = new Set(styleContractsOf(item.name).flatMap((each) => each.states.map((state) => state.name)));
-      for (const part of item.parts) for (const state of part.states ?? []) expect(states.has(state), `${item.name} ${part.name}:${state}`).toBe(true);
+      for (const part of item.parts) {
+        for (const state of part.states ?? []) expect(states.has(state), `${item.name} ${part.name}:${state}`).toBe(true);
+        for (const property of part.driven ?? []) expect(styleProperty(property)?.kinds, `${part.name} drives ${property}`).toContain(part.kind);
+        expect(part.role, part.name).toMatch(/^[A-Z]/);
+      }
+      expect(new Set(item.states.map((state) => state.name)).size, `${item.name} names a state once`).toBe(item.states.length);
       for (const state of item.states) expect(() => document.body.matches(`:is(${state.selector})`), `${item.name}:${state.name}`).not.toThrow();
       for (const token of item.tokens) {
         expect(token.name, item.name).toMatch(/^--wm-[a-z0-9-]+$/);
         expect(SHARED.has(token.name), `${token.name} is a shared role`).toBe(false);
-        expect(item.parts.some((part) => part.name === token.part), `${item.name} ${token.name} → ${token.part}`).toBe(true);
+        if (token.part) expect(item.parts.some((part) => part.name === token.part), `${item.name} ${token.name} → ${token.part}`).toBe(true);
+        else expect(item.parts, `${token.name} names no part`).toEqual([]);
       }
     }
     expect(styleContractsOf('dial').map((item) => item.name)).toEqual(['dial', 'knob']);
+    expect(styleContractsOf('macro-rack').map((item) => item.name)).toEqual(['macro-rack', 'macro', 'parameter-rack']);
     expect(styleContractsOf('nothing')).toEqual([]);
   });
 
-  it('has a rendering for every contract', () => {
-    expect(Object.keys(RENDER).sort()).toEqual(STYLE_CONTRACTS.map((item) => item.name).sort());
+  it('gives every part a name no other presenter uses: <presenter>-<role>, the root first', () => {
+    const names = STYLE_CONTRACTS.flatMap((item) => item.parts.map((part) => part.name));
+    expect(new Set(names).size).toBe(names.length);
+    for (const item of PRESENTERS) {
+      expect(item.parts[0]!.name, item.name).toBe(`${item.name}-root`);
+      for (const part of item.parts) expect(part.name.startsWith(`${item.name}-`), part.name).toBe(true);
+    }
   });
 
-  describe.each(STYLE_CONTRACTS.map((item) => [item.name, item] as const))('%s', (_name, item: StyleContract) => {
+  it('keeps a family of shared tokens as a contract with no parts, which presenters name in uses', () => {
+    const families = STYLE_CONTRACTS.filter((item) => item.parts.length === 0);
+    expect(families.map((item) => item.name)).toEqual(['harmony']);
+    for (const family of families) {
+      expect(family.tokens.length).toBeGreaterThan(0);
+      expect(STYLE_CONTRACTS.filter((item) => item.uses?.includes(family.name)).map((item) => item.name).sort())
+        .toEqual(['chip-strip', 'flow-lane', 'fretboard', 'keyboard', 'nameplate', 'staff', 'wheel', 'workbench']);
+    }
+  });
+
+  it('has a rendering for every presenter', () => {
+    expect(Object.keys(RENDER).sort()).toEqual(PRESENTERS.map((item) => item.name).sort());
+  });
+
+  describe.each(PRESENTERS.map((item) => [item.name, item] as const))('%s', (_name, item: StyleContract) => {
+    const reach = styleContractsOf(item.name);
+    const reached = new Set(reach.flatMap((each) => each.parts.map((part) => part.name)));
+    const tokens = new Set(reach.flatMap((each) => each.tokens.map((token) => token.name)));
+
     it('renders the parts it declares, and every node it paints is one of them', () => {
       const rendered = RENDER[item.name]!();
-      const reached = styleContractsOf(item.name);
-      const declared = new Map(reached.flatMap((each) => each.parts).map((part) => [part.name, part] as const));
       const nodes = within(rendered.roots);
-      const seen = new Set(nodes.flatMap(partsOf));
-      expect([...seen].sort(), 'parts rendered').toEqual([...declared.keys()].sort());
-      const drawnInside = (element: Element): boolean => {
-        for (let up = element.parentElement; up; up = up.parentElement) {
-          if (partsOf(up).some((name) => ['icon', 'shape'].includes(declared.get(name)?.kind ?? ''))) return true;
-        }
-        return false;
-      };
+      const seen = new Set(nodes.flatMap(tokensOf).filter((name) => PARTS.has(name)));
+      // Nothing it renders is a part of a presenter it does not hold: a rule for that one would reach in here.
+      for (const name of seen) expect(reached.has(name), `${item.name} renders ${name}, a part of ${PARTS.get(name)!.item.name}`).toBe(true);
+      expect(item.parts.map((part) => part.name).filter((name) => !seen.has(name)), 'declared and not rendered').toEqual([]);
       for (const node of nodes) {
-        if (partsOf(node).some((name) => declared.has(name))) continue;
-        // An SVG container paints nothing; what an icon or a shape holds is that part's drawing.
-        expect(node.namespaceURI === 'http://www.w3.org/2000/svg' && (CONTAINERS.has(node.localName) || drawnInside(node)), `<${node.localName}> in ${item.name} is no declared part`).toBe(true);
+        if (declaredOn(node).length) continue;
+        // What an SVG part holds is that part's drawing; every HTML node is a part of its own.
+        let inside = false;
+        for (let up = node.parentElement; up && !inside; up = up.parentElement) inside = declaredOn(up).length > 0;
+        expect(node.namespaceURI === SVG && inside, `<${node.localName} class="${node.getAttribute('class') ?? ''}"> in ${item.name} is no declared part`).toBe(true);
       }
+      rendered.destroy();
+    });
+
+    it('carries the short tokens beside the unique ones, and the root is named for the presenter', () => {
+      const rendered = RENDER[item.name]!();
+      const root = rendered.roots.find((node) => tokensOf(node).includes(`${item.name}-root`));
+      expect(root, `${item.name}-root`).toBeDefined();
       rendered.destroy();
     });
 
     it('names states by what the presenter sets on the node that carries them', () => {
       const rendered = RENDER[item.name]!();
       const nodes = within(rendered.roots);
-      const source = nodes.map((node) => [...node.attributes].map((attribute) => attribute.name).join(' ')).join(' ');
+      const written = new Set(nodes.flatMap((node) => [...node.attributes].map((attribute) => attribute.name)));
       for (const state of item.states) {
-        // A pseudo-class needs no attribute; an attribute selector names one the presenter writes, or a native one.
-        const attribute = /^\[([a-z-]+)[=\]]/.exec(state.selector)?.[1];
-        if (!attribute) { expect(state.selector, `${item.name}:${state.name}`).toMatch(/^:(?:hover|focus|focus-visible|disabled|active)$/); continue; }
-        const written = source.includes(attribute) || rendered.css.includes(`[${attribute}=`);
-        expect(written, `${item.name}:${state.name} uses ${attribute}`).toBe(true);
-        const carriers = state.on === 'root' ? [rendered.roots[0]!] : nodes.filter((node) => partsOf(node).some((name) => item.parts.some((part) => part.name === name && part.states?.includes(state.name))));
+        // A pseudo-class needs no attribute; an attribute selector names one the presenter writes, or a rule of its stylesheet reads.
+        const attributes = [...state.selector.matchAll(/\[([a-z-]+)[=\]]/g)].map((match) => match[1]!);
+        if (!attributes.length) expect(state.selector, `${item.name}:${state.name}`).toMatch(/^:(?:hover|focus|focus-visible|disabled|active)$/);
+        else expect(attributes.some((attribute) => written.has(attribute) || rendered.css.includes(`[${attribute}=`)), `${item.name}:${state.name} uses ${attributes.join(', ')}`).toBe(true);
+        const carriers = state.on === 'root'
+          ? nodes.filter((node) => tokensOf(node).includes(`${item.name}-root`))
+          : nodes.filter((node) => declaredOn(node).some((part) => part.name.startsWith(`${item.name}-`) && part.states?.includes(state.name)));
         expect(carriers.length, `${item.name}:${state.name} has a carrier`).toBeGreaterThan(0);
       }
       rendered.destroy();
     });
 
-    it('writes inline only what follows its data, and reads no token it does not declare', () => {
+    it('writes on a part only the properties it declares as driven, and reads no token it does not declare', () => {
       const rendered = RENDER[item.name]!();
-      const declared = new Set(styleContractsOf(item.name).flatMap((each) => each.tokens.map((token) => token.name)));
-      for (const node of within(rendered.roots)) {
-        // Geometry that follows the value may be measured against a declared token; nothing else reads one inline.
+      const nodes = within(rendered.roots);
+      for (const node of nodes) {
+        const parts = declaredOn(node);
+        const driven = new Set(parts.flatMap((part) => part.driven ?? []));
+        const settable = new Set(parts.flatMap((part) => stylePropertiesOf(part.kind).map((property) => property.name)));
+        // A rule may set these on this kind of part: one the presenter writes inline is one a rule cannot change, and the contract says so.
+        const fixed = declaredInline(node).filter((name) => settable.has(name) && !driven.has(name));
+        expect(fixed, `${item.name} <${node.localName} part="${node.getAttribute('part') ?? ''}"> writes inline`).toEqual([]);
         for (const attribute of node.attributes) {
-          for (const name of tokensRead(attribute.value)) expect(declared.has(name), `${item.name} <${node.localName} ${attribute.name}> reads ${name}`).toBe(true);
+          for (const name of tokensRead(attribute.value)) expect(SHARED.has(name) || tokens.has(name), `${item.name} <${node.localName} ${attribute.name}> reads ${name}`).toBe(true);
         }
-        expect(declaredInline(node).filter((name) => STATIC.test(name)), `${item.name} <${node.localName}>`).toEqual([]);
+      }
+      for (const [name, reader] of tokenReaders(rendered.css, nodes)) {
+        expect(SHARED.has(name) || tokens.has(name), `${item.name}: ${name} is read by <${reader.localName} part="${reader.getAttribute('part') ?? ''}"> and not declared`).toBe(true);
       }
       rendered.destroy();
     });
 
-    it('reads each token it declares through the chain it declares', () => {
+    it('reads each token it declares through the chain it declares, on the part it names', () => {
       const rendered = RENDER[item.name]!();
+      const nodes = within(rendered.roots);
+      const inline = nodes.flatMap((node) => [...node.attributes].map((attribute) => attribute.value)).join('\n');
+      const readers = tokenReaders(rendered.css, nodes);
       for (const token of item.tokens) {
-        const chain = readTokenChain(rendered.css, token.name);
+        const chain = readTokenChain(`${rendered.css}\n${inline}`, token.name);
         expect(chain, `${token.name} is read`).toBeDefined();
         expect(chain!.via, token.name).toEqual(token.via);
         expect(chain!.fallback, token.name).toBe(token.fallback);
+        const reader = readers.get(token.name) ?? nodes.find((node) => [...node.attributes].some((attribute) => tokensRead(attribute.value).has(token.name)));
+        // The part that reads it, or the nearest part of this presenter around a node that has none of its own.
+        const around: string[] = [];
+        for (let up: Element | null | undefined = reader; up; up = up.parentElement) around.push(...tokensOf(up));
+        expect(around, `${token.name} is read by ${token.part}`).toContain(token.part);
       }
       rendered.destroy();
     });
   });
 
-  it('declares every token the controls, the knob and the fader read', () => {
-    const declared = new Set(STYLE_CONTRACTS.flatMap((item) => item.tokens.map((token) => token.name)));
-    for (const name of tokensRead(controlsStyle)) expect(SHARED.has(name) || declared.has(name), `${name} is read and not declared`).toBe(true);
-    const own = (name: string) => new Set(styleContract(name)!.tokens.map((token) => token.name));
-    for (const name of tokensRead(knobStyle)) expect(SHARED.has(name) || own('knob').has(name), name).toBe(true);
-    for (const name of tokensRead(faderStyle)) expect(SHARED.has(name) || own('fader').has(name), name).toBe(true);
+  it('declares every token the harmony family shares', () => {
+    const family = styleContract('harmony')!;
+    const read = tokensRead(harmonyStyle);
+    for (const token of family.tokens) {
+      expect(read.has(token.name), token.name).toBe(true);
+      const chain = readTokenChain(harmonyStyle, token.name)!;
+      expect(chain.via, token.name).toEqual(token.via);
+      expect(chain.fallback, token.name).toBe(token.fallback);
+    }
+    for (const name of read) expect(SHARED.has(name) || family.tokens.some((token) => token.name === name), `${name} is read and not declared`).toBe(true);
+  });
+});
+
+/** A selector list split at the commas outside any bracket. */
+function topLevel(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < list.length; index += 1) {
+    if ('(['.includes(list[index]!)) depth += 1;
+    else if (')]'.includes(list[index]!)) depth -= 1;
+    else if (list[index] === ',' && depth === 0) { parts.push(list.slice(start, index).trim()); start = index + 1; }
+  }
+  return [...parts, list.slice(start).trim()];
+}
+
+describe('zero specificity (DEC-101)', () => {
+  const sheets = Object.entries(kit).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && /\{[^}]*:[^}]*\}/.test(entry[1]));
+
+  it('finds the kit\'s stylesheets', () => {
+    expect(sheets.map(([name]) => name)).toEqual(expect.arrayContaining(['controlsStyle', 'envelopeStyle', 'harmonyPresenterStyle', 'mixerStyle', 'pitchStyle', 'transportStyle', 'workbenchStyle']));
+    expect(sheets.length).toBeGreaterThan(25);
+  });
+
+  it.each(sheets)('%s is already in the form the transform gives', (_name, css) => {
+    expect(zeroSpecificity(css)).toBe(css);
+    // Every selector is `:where()`, with at most its pseudo-elements outside; a shadow host is the one exception.
+    for (const [, selectors] of css.matchAll(/(?:^|[{}])\s*([^{}@]+?)\s*\{/g)) {
+      if (/^(?:from|to|[\d.]+%)/.test(selectors!.trim())) continue;
+      for (const selector of topLevel(selectors!)) {
+        expect(selector, selector).toMatch(/^:where\(.*\)(?:::?[\w-]+(?:\([^()]*\))?)*$|:host/s);
+      }
+    }
+  });
+
+  it('orders rules as the cascade did, so the stylesheet resolves as before', () => {
+    const css = zeroSpecificity(`
+      .a.b { color: red; }
+      /* a comment */
+      .a { color: blue; }
+      :where(.a) { color: green; }
+      #x .a, .a:hover { color: black; }
+    `);
+    const order = [...css.matchAll(/color: (\w+)/g)].map((match) => match[1]);
+    // The list's two selectors differ in specificity and still end together, so they stay one rule.
+    expect(order).toEqual(['green', 'blue', 'red', 'black']);
+    expect(css).toContain(':where(.a.b) {');
+    expect(css).toContain(':where(.a:hover), :where(#x .a) {');
+    expect(css).not.toContain('comment');
+  });
+
+  it('leaves pseudo-elements outside, keeps one list from one rule, and never joins two rules', () => {
+    const css = zeroSpecificity(`
+      .r::-webkit-slider-thumb { width: 1px; }
+      .r::-moz-range-thumb { width: 1px; }
+      .x::before, .y::before { content: ""; }
+      :host(.q) .z { color: red; }
+    `);
+    expect(css).toContain(':where(.r)::-webkit-slider-thumb { width: 1px; }');
+    expect(css).toContain(':where(.r)::-moz-range-thumb { width: 1px; }');
+    expect(css).toContain(':where(.x)::before, :where(.y)::before {');
+    expect(css).toContain(':host(.q) .z { color: red; }');
+  });
+
+  it('keeps conditions around their rules and descriptors as written', () => {
+    const css = zeroSpecificity(`
+      @keyframes spin { from { opacity: 0; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .a .b { animation: none; } .a { transition: none; } }
+      .c { color: red; }
+    `);
+    expect(css).toContain('@keyframes spin { from { opacity: 0; } to { opacity: 1; } }');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce) { :where(.a) { transition: none; } }');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce) { :where(.a .b) { animation: none; } }');
+    expect(css.indexOf(':where(.c)')).toBeLessThan(css.indexOf(':where(.a .b)'));
   });
 });
 
@@ -216,5 +290,6 @@ describe('the added roles (DEC-101)', () => {
       'var(--wm-motion-duration, 0s) var(--wm-motion-easing, ease)',
     ]) expect(controlsStyle, text).toContain(text);
     expect(faderStyle).toContain('border-radius: var(--wm-fader-thumb-radius, var(--wm-mark-radius, 0));');
+    expect(knobStyle).toContain(':where(.wui-knob)');
   });
 });

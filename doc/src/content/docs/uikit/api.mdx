@@ -6,6 +6,8 @@ sidebar:
   order: 6
 ---
 
+import UiStyleContracts from '../../../components/UiStyleContracts.astro';
+
 `@webmusic/ui` is the domain-neutral presenter layer for Score and custom interfaces:
 DOM presenters and semantic styling hooks with **no** dependency on kernel,
 score or audio, and no custom-element registration. Every entry below is an
@@ -93,12 +95,12 @@ tests hold each presenter to its contract.
 
 | Export | Kind | Contract |
 | --- | --- | --- |
-| `STYLE_CONTRACTS` | constant | One frozen entry per presenter that has one: the knob, the fader and each control of [`/controls`](/uikit/parameters-gestures/controls/#styling). An entry has `name` (also its root part), `parts`, `states`, `tokens`, the contracts it `uses`, and `skin` when its drawing is of a kind a skin can replace (`'range'`, `'switch'` or `'trigger'`). |
+| `STYLE_CONTRACTS` | constant | One frozen entry per presenter: `name`, `parts`, `states`, `tokens`, and where they apply `uses` (the presenters it is made of, or a family of tokens it reads), `skin` (how a replaceable drawing is driven) and `attributes`. An entry with no parts is such a family: `harmony` holds the palette, type scale and motion budget the harmony and pitch read-outs and the workbench share. |
 | `styleContract(name)` | function | The entry named `name`, or `undefined`. |
-| `styleContractsOf(name)` | function | That entry with the ones it is made of, its own first: a dial's and then its knob's. Empty for an unknown name. |
+| `styleContractsOf(name)` | function | That entry with the ones it names in `uses`, its own first: a dial's and then its knob's, a macro rack's, its macro's and the parameter rack's. Empty for an unknown name. |
 | `STYLE_PROPERTIES` | constant | The CSS properties a rule may set on a part, each with its `group` (`fill`, `stroke`, `shape`, `depth`, `type`, `space`, `size`, `motion`, `paint`) and the `kinds` of part it applies to. Properties that change what a part is or where it sits, such as `display` and `position`, are not in it. |
 | `styleProperty(name)` · `stylePropertiesOf(kind)` | functions | One property by name, or `undefined`; and the properties that apply to a part of `kind`. |
-| `StyleContract` · `StylePart` · `StyleState` · `StyleToken` · `StyleProperty` · `StylePartKind` · `StylePropertyGroup` · `StyleValueKind` · `SkinKind` | types | A part has a `name` (its `part` token), a `kind` (`'box'`, `'text'`, `'shape'`, `'icon'` or `'canvas'`), a `role` and the `states` it can be styled in. A state has a `name`, the `selector` the presenter already sets, and whether the `'root'` or the `'part'` carries it. A token has a `name`, a `kind`, the `part` that reads it, the tokens it falls back through (`via`) and the literal after them (`fallback`). |
+| `StyleContract` · `StylePart` · `StyleState` · `StyleToken` · `StyleProperty` · `StylePartKind` · `StylePropertyGroup` · `StyleValueKind` · `SkinKind` | types | A part has a `name` (its `part` token), a `kind` (`'box'`, `'text'`, `'shape'`, `'icon'` or `'canvas'`), a `role` (what it shows), the `states` it can be styled in and the properties `driven` by the presenter's data, which a rule cannot change. A state is a `selector` the presenter already sets, `on` the root or the part. A token has its `kind`, the `part` that reads it, the tokens it falls back through (`via`) and the literal after them (`fallback`). |
 
 ```ts
 import {styleContractsOf, stylePropertiesOf} from '@webmusic/ui';
@@ -110,6 +112,39 @@ for (const contract of styleContractsOf('dial')) {
   }
 }
 ```
+
+### Part names
+
+A part's name is `<presenter>-<role>`, and its first part is
+`<presenter>-root`: `mixer-root`, `mixer-strip`, `mixer-label`. No other
+presenter uses the name, so a selector or a rule for `[part~="mixer-label"]`
+reaches a mixer's labels and nothing else, on the page or inside a presenter
+the mixer holds. The node also carries the short token it has always had —
+`root`, `strip`, `label`, and the control's own name on a control's root — so
+`::part(label)` and a caller's own tokens in a presenter's `parts` option
+select as before:
+
+```html
+<div class="wui-mixer__label" part="label mixer-label">Piano</div>
+```
+
+Match a part by token (`[part~="…"]`, `::part(…)`), not by the whole
+attribute: a node carries several.
+
+### Zero specificity
+
+Every stylesheet the kit installs has zero specificity: each selector is
+inside `:where()`, with only its pseudo-elements outside, and the rules stand
+in the order the cascade gave them. Any selector an application writes
+therefore wins, whatever the kit's selector was, and so does a later
+stylesheet of the kit: a presenter that holds another puts its own stylesheet
+after it.
+
+### Every contract
+
+Each entry below is read from `STYLE_CONTRACTS` when this page is built.
+
+<UiStyleContracts />
 
 ## The shared presenter shape
 

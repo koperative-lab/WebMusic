@@ -68,7 +68,7 @@ describe('<audio-view> empty states', () => {
     expect(empty?.textContent).toContain('assign .clip or .peaks');
     expect(empty?.classList.contains('wui-status--embedded')).toBe(true);
     // The view is there before its audio (DEC-082): an empty waveform under the waiting layer.
-    expect(view.querySelector('[part="waiting"] [role="status"]')).toBe(empty);
+    expect(view.querySelector('[part~="waiting"] [role="status"]')).toBe(empty);
     expect(mocks.waveform).toHaveBeenCalledOnce();
     expect(peaksDuration(mocks.waveform.mock.calls[0]![1] as AudioPeaks)).toBe(0);
     expect(view.clip).toBeUndefined();
@@ -77,7 +77,7 @@ describe('<audio-view> empty states', () => {
     expect(mocks.waveform).toHaveBeenCalledTimes(2);
     expect(peaksDuration(mocks.waveform.mock.calls[1]![1] as AudioPeaks)).toBeGreaterThan(0);
     expect(view.querySelector('[role="status"]')).toBeNull();
-    expect(view.querySelector('[part="waiting"]')).toBeNull();
+    expect(view.querySelector('[part~="waiting"]')).toBeNull();
   });
 
   it('says a spectrogram needs data and still renders once it arrives', () => {

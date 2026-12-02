@@ -42,7 +42,7 @@ describe('mountOscilloscope', () => {
     const indicator = host.querySelector<HTMLElement>('.wui-status')!;
     expect(indicator.dataset.kind).toBe('waiting');
     expect(indicator.textContent).toBe('Waiting for playback');
-    const plot = host.querySelector('[part="plot"]');
+    const plot = host.querySelector('[part~="plot"]');
     current.status = 'loading';
     handle.update();
     expect(indicator.dataset.kind).toBe('loading');
@@ -51,8 +51,8 @@ describe('mountOscilloscope', () => {
     handle.update();
     expect(indicator.hidden).toBe(true);
     expect(indicator.hasAttribute('aria-busy')).toBe(false);
-    expect(host.querySelector('[part="status"]')?.textContent).toBe('Analyser unavailable');
-    expect(host.querySelector('[part="plot"]')).toBe(plot);
+    expect(host.querySelector('[part~="status"]')?.textContent).toBe('Analyser unavailable');
+    expect(host.querySelector('[part~="plot"]')).toBe(plot);
     handle.destroy();
     expect(host.children).toHaveLength(0);
   });
@@ -68,12 +68,12 @@ describe('mountOscilloscope', () => {
       setFrozen: vi.fn(), setTimebaseMs: vi.fn(), setTriggerLevel: vi.fn(), setTriggerEdge: vi.fn(),
       probe: (timeMs, amplitude) => probes.push({timeMs, amplitude}),
     });
-    const plot = host.querySelector<HTMLCanvasElement>('[part="plot"]')!;
+    const plot = host.querySelector<HTMLCanvasElement>('[part~="plot"]')!;
     expect(plot.getAttribute('role')).toBe('slider');
     expect(plot.getAttribute('aria-valuemax')).toBe('10.00');
-    expect(host.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(true);
-    expect([...host.querySelectorAll('[part="readout"] dt')].map((node) => node.textContent)).toEqual(['Time', 'Amplitude']);
-    expect([...host.querySelectorAll('[part="readout"] output')].map((node) => node.textContent)).toEqual(['0.00 ms', '+0.00']);
+    expect(host.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);
+    expect([...host.querySelectorAll('[part~="readout"] dt')].map((node) => node.textContent)).toEqual(['Time', 'Amplitude']);
+    expect([...host.querySelectorAll('[part~="readout"] output')].map((node) => node.textContent)).toEqual(['0.00 ms', '+0.00']);
     expect(host.querySelector('.wui-oscilloscope__title')).toBeNull();
     expect(context.stroke).toHaveBeenCalled();
 
@@ -115,7 +115,7 @@ describe('mountOscilloscope', () => {
     const styles = vi.spyOn(document.defaultView!, 'getComputedStyle');
     const host = document.createElement('div'); document.body.append(host);
     const handle = mountOscilloscope(host, {snapshot: state, setFrozen: vi.fn(), setTimebaseMs: vi.fn(), setTriggerLevel: vi.fn(), setTriggerEdge: vi.fn()});
-    const plot = host.querySelector<HTMLCanvasElement>('[part="plot"]')!;
+    const plot = host.querySelector<HTMLCanvasElement>('[part~="plot"]')!;
     const reads = styles.mock.calls.length;
     expect(reads).toBeGreaterThan(0);
     handle.update();
@@ -135,7 +135,7 @@ describe('mountOscilloscope', () => {
     const setTriggerLevel = vi.fn((value: number) => { current.triggerLevel = value; });
     const setTriggerEdge = vi.fn((value: OscilloscopeTriggerEdge) => { current.triggerEdge = value; });
     const handle = mountOscilloscope(host, {snapshot: () => current, setFrozen, setTimebaseMs, setTriggerLevel, setTriggerEdge});
-    const freeze = host.querySelector<HTMLButtonElement>('[part="freeze"]')!;
+    const freeze = host.querySelector<HTMLButtonElement>('[part~="freeze"]')!;
     expect(freeze.getAttribute('aria-label')).toBe('Freeze');
     expect(freeze.title).toBe('Freeze');
     expect(freeze.querySelector('svg[data-icon]')?.getAttribute('aria-hidden')).toBe('true');
@@ -158,7 +158,7 @@ describe('mountOscilloscope', () => {
     expect(setTriggerLevel).toHaveBeenCalledWith(.25);
     expect(threshold.getAttribute('aria-valuetext')).toBe('0.25');
     expect(host.querySelector('select')).toBeNull();
-    const edge = host.querySelector<HTMLElement>('[part="trigger-edge"]')!;
+    const edge = host.querySelector<HTMLElement>('[part~="trigger-edge"]')!;
     expect(edge.getAttribute('role')).toBe('group');
     expect(edge.getAttribute('aria-label')).toBe('Trigger edge');
     const cells = [...edge.querySelectorAll<HTMLButtonElement>('button')];
@@ -172,7 +172,7 @@ describe('mountOscilloscope', () => {
     expect(cells.map((cell) => cell.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
     edge.click();
     expect(setTriggerEdge).toHaveBeenCalledOnce();
-    const status = host.querySelector<HTMLElement>('[part="status"]')!;
+    const status = host.querySelector<HTMLElement>('[part~="status"]')!;
     current.trace!.triggered = false;
     current.status = 'live';
     handle.update();
@@ -187,18 +187,18 @@ describe('mountOscilloscope', () => {
     current.trace!.silent = false;
     current.triggerEdge = 'off';
     handle.update();
-    expect(host.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(true);
+    expect(host.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);
     current.trace = undefined;
     current.status = 'paused';
     handle.update();
-    expect(host.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(true);
-    expect(host.querySelectorAll('[part="readout"] output')[1]?.textContent).toBe('—');
+    expect(host.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);
+    expect(host.querySelectorAll('[part~="readout"] output')[1]?.textContent).toBe('—');
     current.status = 'waiting'; handle.update();
-    expect(host.querySelector('[part="status"]')?.textContent).toBe('Waiting for playback');
+    expect(host.querySelector('[part~="status"]')?.textContent).toBe('Waiting for playback');
     current.status = 'unavailable'; handle.update();
-    expect(host.querySelector('[part="status"]')?.textContent).toBe('Analyser unavailable');
+    expect(host.querySelector('[part~="status"]')?.textContent).toBe('Analyser unavailable');
     expect(status.hasAttribute('data-analysis-quiet')).toBe(false);
-    expect(host.querySelector('[part="controls"]')?.classList.contains('wui-analysis-row')).toBe(true);
+    expect(host.querySelector('[part~="controls"]')?.classList.contains('wui-analysis-row')).toBe(true);
     handle.destroy();
   });
 
@@ -236,7 +236,7 @@ describe('mountOscilloscope', () => {
     expect(drawing.fillRect).not.toHaveBeenCalled();
     painted.length = 0;
     handle.element.style.color = 'rgb(22, 44, 66)';
-    host.querySelector<HTMLElement>('[part="readout"]')!.style.color = 'rgb(77, 88, 99)';
+    host.querySelector<HTMLElement>('[part~="readout"]')!.style.color = 'rgb(77, 88, 99)';
     handle.update();
     // Ink is cached between resizes, so a per-frame update never forces style resolution.
     expect(new Set(painted)).toEqual(new Set(['#444', '#666']));
@@ -340,7 +340,7 @@ describe('mountOscilloscope', () => {
       snapshot: () => { if (++calls === failAt) throw failure; return state(); },
       setFrozen: vi.fn(), setTimebaseMs: vi.fn(), setTriggerLevel: vi.fn(), setTriggerEdge: vi.fn(), probe,
     }, {onError});
-    const plot = host.querySelector<HTMLCanvasElement>('[part="plot"]')!;
+    const plot = host.querySelector<HTMLCanvasElement>('[part~="plot"]')!;
     vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue({left: 0, width: 360} as DOMRect);
     const pointer = () => plot.dispatchEvent(new PointerEvent('pointerdown', {clientX: 199, bubbles: true}));
 

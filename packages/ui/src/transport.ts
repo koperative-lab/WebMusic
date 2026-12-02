@@ -1,10 +1,11 @@
 import {claimHost} from './internal/lifecycle';
 import {installStyle, paint} from './internal/style';
-import {addClassNames, clamp01, finite, setParts} from './internal/dom';
+import {addClassNames, clamp01, finite, setParts, partTokens} from './internal/dom';
 import {createFader} from './fader';
 import {createKnob} from './knob';
 import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
 import {transportParts, transportStyle, transportTokens} from './styles';
+const transportPart = partTokens('transport');
 
 /**
  * The transport's own stylesheet, and the shared fader its volume control is
@@ -249,18 +250,18 @@ export function mountTransport(
   const root = document.createElement('div');
   root.className = 'wui-transport';
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, transportPart('root'), options.parts?.root);
 
   const play = document.createElement('button');
   play.type = 'button';
   play.className = 'wui-transport__play';
   addClassNames(play, options.classNames?.play);
-  setParts(play, 'play', options.parts?.play);
+  setParts(play, transportPart('play'), options.parts?.play);
 
   const track = document.createElement('div');
   track.className = 'wui-transport__track';
   addClassNames(track, options.classNames?.track);
-  setParts(track, 'track', options.parts?.track);
+  setParts(track, transportPart('track'), options.parts?.track);
 
   const seek = seekControl === 'native' ? document.createElement('input') : undefined;
   if (seek) {
@@ -272,7 +273,7 @@ export function mountTransport(
     seek.className = 'wui-transport__seek';
     seek.setAttribute('aria-label', `${options.label ?? 'Transport'} seek`);
     addClassNames(seek, options.classNames?.seek);
-    setParts(seek, 'seek', options.parts?.seek);
+    setParts(seek, transportPart('seek'), options.parts?.seek);
     track.append(seek);
   }
 
@@ -282,13 +283,13 @@ export function mountTransport(
     addClassNames(track, options.classNames?.seek);
     setParts(
       track,
-      'track seek',
+      `${transportPart('track')} seek`,
       [options.parts?.track, options.parts?.seek].filter(Boolean).join(' '),
     );
     fill = document.createElement('span');
     fill.className = 'wui-transport__fill';
     addClassNames(fill, options.classNames?.fill);
-    setParts(fill, 'fill', options.parts?.fill);
+    setParts(fill, transportPart('fill'), options.parts?.fill);
     track.append(fill);
   }
 
@@ -300,16 +301,16 @@ export function mountTransport(
     time.className = 'wui-transport__time';
     time.setAttribute('aria-live', 'off');
     addClassNames(time, options.classNames?.time);
-    setParts(time, 'time', options.parts?.time);
+    setParts(time, transportPart('time'), options.parts?.time);
     // Two nodes, not one string: `elapsed` and `full` differ only in whether
     // the second is visible, so switching between them is a style change
     // rather than a re-render. `textContent` still reads `0:00 / 3:20`.
     timeElapsed = document.createElement('span');
     timeElapsed.className = 'wui-transport__time-elapsed';
-    setParts(timeElapsed, 'time-elapsed');
+    setParts(timeElapsed, transportPart('time-elapsed'));
     timeTotal = document.createElement('span');
     timeTotal.className = 'wui-transport__time-total';
-    setParts(timeTotal, 'time-total');
+    setParts(timeTotal, transportPart('time-total'));
     if (options.showTime === 'elapsed') timeTotal.style.display = 'none';
     time.append(timeElapsed, timeTotal);
   }
@@ -333,7 +334,7 @@ export function mountTransport(
     const shared = {
       label: options.volumeLabel ?? 'Volume',
       classNames: {root: ['wui-transport__volume', options.classNames?.volume].filter(Boolean).join(' ')},
-      parts: {root: ['volume', options.parts?.volume].filter(Boolean).join(' ')},
+      parts: {root: [transportPart('volume'), options.parts?.volume].filter(Boolean).join(' ')},
       onError: (error: unknown) => reportError(error),
       onInput: (level: number) => {
         if (readState().disabled) return;

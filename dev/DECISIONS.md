@@ -5626,10 +5626,11 @@ for what authors make as well.
 1. **Every display part is declared.** Each presenter and each Element has a
    style contract, as data: its parts, their states, the tokens each reads
    with its fallback chain, the presenters it is made of, and for an Element
-   the attributes that are style. Tests hold the rendered DOM to it: every
-   painted node is a declared part or inside one, and every token read is
-   declared. Hosts and editors read the contract and no longer read
-   stylesheets.
+   the attributes that are style. A part's name is `<presenter>-<role>`,
+   which no other presenter uses, beside the short token the node has always
+   carried. Tests hold the rendered DOM to it: every painted node is a
+   declared part or inside one, and every token read is declared. Hosts and
+   editors read the contract and no longer read stylesheets.
 2. **A style has three depths.** Tokens set a value wherever it is read;
    rules set declared properties of one part in one state; skins replace how
    a control is drawn. Code is a view of the same data: rules as CSS text, a
@@ -5639,9 +5640,10 @@ for what authors make as well.
    value in effect in `0.4.0`.
 4. **Rules name a part and a state of the contract** and take properties
    from a declared vocabulary. The Bridge leaves out an unknown part, state
-   or property and a value that loads. Rules compile to `[part~="…"]`
-   selectors of zero specificity, adopted in the root that holds the part,
-   so one form serves light-DOM and shadow-DOM Elements.
+   or property and a value that loads. A rule compiles to one `[part~="…"]`
+   selector of zero specificity for the part's own name, adopted in the root
+   that holds the part, so one form serves light-DOM and shadow-DOM Elements
+   and needs no ancestor to scope it.
 5. **The order is fixed and a page still wins.** The presenter's stylesheet,
    the frame, the app's theme, the component's theme, the box's own; within
    one source a rule with a state after one without. A page's own selector
@@ -5665,14 +5667,17 @@ for what authors make as well.
    site and an editor's own interface. It does not bind a style an author
    gives a component or an app. Fitting the box (DEC-099) and keeping
    keyboard, focus and state feedback hold under any style.
-10. **The knob and the fader keep static declarations in their
-    stylesheets,** as rule 1 needs: an inline declaration cannot be
-    overridden. A host that mounts either with `stylesheet: false` installs
-    the exported stylesheet.
+10. **Every presenter's stylesheet has zero specificity and holds its
+    static declarations,** as rule 5 needs: a rule that follows it wins
+    whatever its selector was, and an inline declaration cannot be
+    overridden. A property a presenter writes from its data is declared on
+    the part as driven. The knob and the fader therefore keep static
+    declarations in their stylesheets, and a host that mounts either with
+    `stylesheet: false` installs the exported stylesheet.
 11. **Editors draw it.** A theme panel, a list of parts and states, a skin
     editor, an asset list and a code view belong to an editor application
-    (DEC-095). A rule's target is a control kind or a component's name, not
-    an editor's object name (DEC-097).
+    (DEC-095). A rule names a part of a contract, not an editor's object
+    name (DEC-097).
 
 **Alternatives considered:** more tokens alone, which still cannot give one
 state of one part a border or replace a drawing; `::part()` rules written
@@ -5696,8 +5701,13 @@ read paint roles and no literal colours. Kernel's `ProjectLayout` gains
 compiles and applies them, resolves style assets and carries them in
 exported components; a box's config reserves `rules` and `skin` beside
 `attributes`, `style` and `styling`. A project that holds the new layout
-keys is refused by `0.4.0`. Two changes are not additive: the wider
-`ThemeTokenKind`, and a knob or fader mounted with `stylesheet: false`.
+keys is refused by `0.4.0`. Four changes are not additive: the wider
+`ThemeTokenKind`; a knob or fader mounted with `stylesheet: false`; every
+kit stylesheet at zero specificity, so a rule of a host or an Element that
+lost to the kit's on specificity now applies, and a presenter that holds
+another installs its stylesheet after it; and `part` attributes that carry
+the unique name beside the short one, so a selector matches a token
+(`[part~="…"]`, `::part()`) and not the whole attribute.
 Studio's stylesheet reading is removed for the contract. A painter port for
 canvas surfaces, CSS text accepted by the packages, a theme as its own file
 and the packages' attribute catalog are left for later.

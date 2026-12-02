@@ -24,8 +24,8 @@ function expectBound(element: ScoreGridViewElement, target: ScoreEditor): void {
   expect(element.editor).toBe(target);
   expect(element.interactionSession!.getSnapshot().documentId).toBe(target.getSnapshot().documentId);
   expect(element.querySelector('[data-note-id="note"]')?.getAttribute('aria-label')).toContain(target.score.getNote(noteId)!.pitch.toString());
-  expect(element.querySelectorAll('[part="surface"]')).toHaveLength(1);
-  expect(element.querySelector('[part="grid"]')!.getAttribute('data-edit-state')).toBe('ready');
+  expect(element.querySelectorAll('[part~="surface"]')).toHaveLength(1);
+  expect(element.querySelector('[part~="grid"]')!.getAttribute('data-edit-state')).toBe('ready');
 }
 afterEach(() => {
   document.body.replaceChildren();
@@ -43,7 +43,7 @@ describe('Score View editor attachment cleanup', () => {
     vi.spyOn(c, 'subscribeState').mockImplementation(listener => {
       const unsubscribe = vi.fn(subscribe(listener)); subscriptions.push(unsubscribe); return unsubscribe;
     });
-    const surface = element.querySelector('[part="surface"]')!;
+    const surface = element.querySelector('[part~="surface"]')!;
     const pointer = (target: Element, type: string, x: number): void => {
       const event = new MouseEvent(type, {bubbles: true, button: 0, buttons: 1, clientX: x, clientY: 414}); // MIDI 60's row
       Object.defineProperty(event, 'pointerId', {value: 1}); target.dispatchEvent(event);
@@ -68,7 +68,7 @@ describe('Score View editor attachment cleanup', () => {
     element.editor = b;
     expectBound(element, c);
     element.interactionSession!.setSelection([noteId]);
-    element.querySelector('[part="surface"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
+    element.querySelector('[part~="surface"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
     expect(c.score.getNote(noteId)!.pitch.midi).toBe(68);
     expect(b.score.getNote(noteId)!.pitch.midi).toBe(64);
   });

@@ -1,5 +1,6 @@
 import {addClassNames, clamp01, setParts} from './internal/dom';
 import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
+import {zeroSpecificity} from './internal/style';
 
 /**
  * The kit's shared level control: a painted track with a fill and a block
@@ -85,7 +86,7 @@ const RADIUS = 'var(--wm-fader-radius, var(--wm-control-radius, 0))';
  * one itself. A horizontal fader sits in a control row, so its default
  * thickness is the row's own height.
  */
-export const faderStyle = String.raw`
+export const faderStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-fader) {
   position: relative;
   box-sizing: border-box;
@@ -120,7 +121,7 @@ export const faderStyle = String.raw`
   opacity: 0.45;
   cursor: default;
 }
-`;
+`);
 
 /**
  * Build one fader. The caller owns the returned nodes and must call
@@ -134,7 +135,7 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
   const element = document.createElement('div');
   element.className = `wui-fader${horizontal ? ' wui-fader--horizontal' : ''}`;
   addClassNames(element, options.classNames?.root);
-  setParts(element, 'fader', options.parts?.root);
+  setParts(element, 'fader fader-root', options.parts?.root);
 
   const fill = document.createElement('span');
   fill.className = 'wui-fader__fill';

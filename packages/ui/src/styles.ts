@@ -1,5 +1,6 @@
 import {faderStyle} from './fader';
 import {knobStyle} from './knob';
+import {zeroSpecificity} from './internal/style';
 import {componentSurfaceDeclarations} from './internal/surface';
 import {controlHeight, controlRadius, controlThumbRadius} from './internal/control';
 
@@ -239,7 +240,13 @@ const transportStructureStyle = String.raw`
 `;
 
 /** Focus and disabled feedback for transports using inline geometry. No host or layout rules. */
-export const transportStateStyle = [faderStyle, knobStyle, String.raw`
+/**
+ * The state rules as written. The transport's whole stylesheet is put in
+ * cascade order from this, not from the exported text: once a rule is inside
+ * `:where()` its specificity is gone, and a disabled control's rule would be
+ * ordered before the resting one it has to follow.
+ */
+const transportStateSource = [faderStyle, knobStyle, String.raw`
 .wui-transport__play:focus-visible,
 .wui-transport__track:focus-within,
 .wui-transport__track[role="slider"]:focus-visible {
@@ -279,9 +286,11 @@ export const transportStateStyle = [faderStyle, knobStyle, String.raw`
 }
 `].join('\n\n');
 
-export const transportStyle = [
+export const transportStateStyle = /* @__PURE__ */ zeroSpecificity(transportStateSource);
+
+export const transportStyle = /* @__PURE__ */ zeroSpecificity([
   transportStructureStyle,
-  transportStateStyle,
+  transportStateSource,
   rule('.wui-transport', transportTokens, transportParts.root),
   rule('.wui-transport__play', transportParts.play),
   rule('.wui-transport__volume', transportParts.volume),
@@ -291,4 +300,4 @@ export const transportStyle = [
   rule('.wui-transport__seek', transportParts.seek),
   rule('.wui-transport__time', transportParts.time),
   rule('.wui-transport__time-elapsed, .wui-transport__time-total', transportParts.timeSegment),
-].join('\n\n');
+].join('\n\n'));

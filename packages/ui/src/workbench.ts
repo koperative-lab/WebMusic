@@ -9,7 +9,7 @@ import {
   harmonyTokens,
   severityFill,
 } from './harmony-style';
-import {addClassNames, finite, setParts} from './internal/dom';
+import {addClassNames, finite, setParts, partTokens} from './internal/dom';
 import {controlHeight, controlRadius, controlThumbRadius} from './internal/control';
 import {
   joinFrameLoop,
@@ -20,11 +20,12 @@ import {
   type ResolvedMotion,
 } from './internal/frame';
 import {claimHost, createErrorSink, createUpdateLoop} from './internal/lifecycle';
-import {installStyle, paint} from './internal/style';
+import {installStyle, paint, zeroSpecificity} from './internal/style';
 import {componentSurfaceDeclarations} from './internal/surface';
 import {hiddenScrollbarCss, visuallyHiddenDeclarations} from './internal/icons';
 import type {Declarations} from './styles';
 import {mountStatus, statusStyle, type StatusState} from './status';
+const workbenchPart = partTokens('workbench');
 
 /**
  * The shell every analysis view sits in: a grid, a tablist, a stage, a rail of
@@ -482,6 +483,9 @@ const workbenchParts = {
   },
   stage: {position: 'relative', flex: '1 1 auto', 'min-width': '0', 'min-height': '0'},
   note: {margin: '0', 'font-size': SIZE_LABEL, color: INK_MUTED},
+  /** The box the pending signal fills in place of the stage, and the signal inside it. */
+  feedback: {flex: '1 1 auto', 'min-width': '0'},
+  feedbackStatus: {flex: '1 1 auto', height: 'auto', 'min-height': '5rem'},
   rail: {
     'grid-area': 'rail',
     display: 'flex',
@@ -679,7 +683,7 @@ function indent(rule: string): string {
  * that installs its own token root, such as a pitch surface, needs the caller
  * to forward density through that presenter's options when mounting it.
  */
-export const workbenchStyle = [
+export const workbenchStyle = /* @__PURE__ */ zeroSpecificity([
   statusStyle,
   harmonySheet('.wui-workbench'),
 
@@ -695,6 +699,8 @@ export const workbenchStyle = [
   harmonyRule('.wui-workbench__main', workbenchParts.main),
   harmonyRule('.wui-workbench__stage', workbenchParts.stage),
   harmonyRule('.wui-workbench__note', workbenchParts.note),
+  harmonyRule('.wui-workbench__feedback', workbenchParts.feedback),
+  harmonyRule('.wui-workbench__feedback > [part~="status-root"]', workbenchParts.feedbackStatus),
   harmonyRule('.wui-workbench__rail', workbenchParts.rail),
   harmonyRule('.wui-workbench__strip', workbenchParts.strip),
   harmonyRule('.wui-workbench__dock', workbenchParts.dock),
@@ -784,7 +790,7 @@ export const workbenchStyle = [
   ['@keyframes wui-workbench-breathe {', '  50% { opacity: .3; }', '}'].join('\n'),
 
   RESPONSIVE,
-].join('\n\n');
+].join('\n\n'));
 
 // ---------------------------------------------------------------------------
 // Small shared plumbing. The same guarded writers the other analysis surfaces
@@ -927,14 +933,14 @@ export function mountWorkbench(
     root.setAttribute('aria-label', options.label);
   }
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, workbenchPart('root'), options.parts?.root);
   // The token layer FIRST, so both styling paths provide the same defaults to
   // inheriting tenants. A tenant's own token declarations can override these.
   dress(root, harmonyTokens, harmonyParts.root, workbenchParts.root);
 
   const frame = document.createElement('div');
   frame.className = 'wui-workbench__frame';
-  setParts(frame, 'frame', options.parts?.frame);
+  setParts(frame, workbenchPart('frame'), options.parts?.frame);
   dress(frame, workbenchParts.frame);
   if (chrome === 'bare') dress(frame, BARE_FRAME);
   root.append(frame);
@@ -942,17 +948,17 @@ export function mountWorkbench(
   const header = document.createElement('div');
   header.className = 'wui-workbench__header';
   addClassNames(header, options.classNames?.header);
-  setParts(header, 'header', options.parts?.header);
+  setParts(header, workbenchPart('header'), options.parts?.header);
   dress(header, workbenchParts.header);
 
   const identity = document.createElement('div');
-  identity.className = 'wui-workbench__identity';
+  identity.className = 'wui-workbench__identity'; identity.setAttribute('part', 'workbench-identity');
   dress(identity, workbenchParts.identity);
   const title = document.createElement('p');
-  title.className = 'wui-workbench__title';
+  title.className = 'wui-workbench__title'; title.setAttribute('part', 'workbench-title');
   dress(title, workbenchParts.title);
   const subtitle = document.createElement('p');
-  subtitle.className = 'wui-workbench__subtitle';
+  subtitle.className = 'wui-workbench__subtitle'; subtitle.setAttribute('part', 'workbench-subtitle');
   dress(subtitle, workbenchParts.subtitle);
   identity.append(title, subtitle);
 
@@ -962,13 +968,13 @@ export function mountWorkbench(
   tablist.setAttribute('aria-orientation', 'horizontal');
   tablist.setAttribute('aria-label', options.label ?? 'Views');
   addClassNames(tablist, options.classNames?.tablist);
-  setParts(tablist, 'tablist', options.parts?.tablist);
+  setParts(tablist, workbenchPart('tablist'), options.parts?.tablist);
   dress(tablist, workbenchParts.tablist);
   header.append(identity);
   if (navigation) header.append(tablist);
 
   const main = document.createElement('div');
-  main.className = 'wui-workbench__main';
+  main.className = 'wui-workbench__main'; main.setAttribute('part', 'workbench-main');
   main.id = `${scope}-panel`;
   if (chrome === 'full') {
     main.setAttribute('role', navigation ? 'tabpanel' : 'region');
@@ -983,17 +989,20 @@ export function mountWorkbench(
   const stage = document.createElement('div');
   stage.className = 'wui-workbench__stage';
   addClassNames(stage, options.classNames?.stage);
-  setParts(stage, 'stage', options.parts?.stage);
+  setParts(stage, workbenchPart('stage'), options.parts?.stage);
   dress(stage, workbenchParts.stage);
 
   const note = document.createElement('p');
   note.className = 'wui-workbench__note';
-  setParts(note, 'note', options.parts?.note);
+  setParts(note, workbenchPart('note'), options.parts?.note);
   note.hidden = true;
   dress(note, workbenchParts.note);
   const feedbackHost = document.createElement('div');
+  feedbackHost.setAttribute('part', 'workbench-feedback');
+  feedbackHost.className = 'wui-workbench__feedback';
   feedbackHost.hidden = true;
-  paint(feedbackHost, {display: 'none', flex: '1 1 auto', 'min-width': '0'});
+  paint(feedbackHost, {display: 'none'});
+  dress(feedbackHost, workbenchParts.feedback);
   let feedbackState: StatusState = {kind: 'ready'};
   const feedback = mountStatus(feedbackHost, {snapshot: () => feedbackState}, {
     // workbenchStyle already includes the shared status rules.
@@ -1002,7 +1011,7 @@ export function mountWorkbench(
     parts: {root: 'feedback', indicator: 'feedback-indicator', message: 'feedback-message'},
     onError: report,
   });
-  paint(feedback.element, {flex: '1 1 auto', height: 'auto', 'min-height': '5rem'});
+  dress(feedback.element, workbenchParts.feedbackStatus);
   if (inline) {
     // No stylesheet means no keyframes. Keep a static square signal and the
     // same accessible copy using only the status presenter's public handles.
@@ -1034,28 +1043,28 @@ export function mountWorkbench(
   const rail = document.createElement('div');
   rail.className = 'wui-workbench__rail';
   addClassNames(rail, options.classNames?.rail);
-  setParts(rail, 'rail', options.parts?.rail);
+  setParts(rail, workbenchPart('rail'), options.parts?.rail);
   dress(rail, workbenchParts.rail);
 
   const strip = document.createElement('div');
   strip.className = 'wui-workbench__strip';
   addClassNames(strip, options.classNames?.strip);
-  setParts(strip, 'strip', options.parts?.strip);
+  setParts(strip, workbenchPart('strip'), options.parts?.strip);
   dress(strip, workbenchParts.strip);
 
   const status = document.createElement('div');
   status.className = 'wui-workbench__status';
   addClassNames(status, options.classNames?.status);
-  setParts(status, 'status', options.parts?.status);
+  setParts(status, workbenchPart('status'), options.parts?.status);
   dress(status, workbenchParts.status);
 
   const dot = document.createElement('span');
-  dot.className = 'wui-workbench__dot';
+  dot.className = 'wui-workbench__dot'; dot.setAttribute('part', 'workbench-dot');
   dot.setAttribute('aria-hidden', 'true');
   dress(dot, workbenchParts.dot);
 
   const message = document.createElement('p');
-  message.className = 'wui-workbench__message';
+  message.className = 'wui-workbench__message'; message.setAttribute('part', 'workbench-message');
   message.setAttribute('role', 'status');
   message.setAttribute('aria-live', 'polite');
   dress(message, workbenchParts.message);
@@ -1065,7 +1074,7 @@ export function mountWorkbench(
   // and a polite region that changed that often would talk over everything the
   // page has to say for as long as the piece lasts.
   const detail = document.createElement('p');
-  detail.className = 'wui-workbench__detail';
+  detail.className = 'wui-workbench__detail'; detail.setAttribute('part', 'workbench-detail');
   dress(detail, workbenchParts.detail);
   status.append(dot, message, detail);
 
@@ -1078,7 +1087,7 @@ export function mountWorkbench(
   const index = document.createElement('ol');
   index.className = 'wui-workbench__index';
   addClassNames(index, options.classNames?.index);
-  setParts(index, 'index', options.parts?.index);
+  setParts(index, workbenchPart('index'), options.parts?.index);
   dress(index, workbenchParts.index);
 
   // -------------------------------------------------------------------------
@@ -1191,7 +1200,7 @@ export function mountWorkbench(
     tab.setAttribute('aria-controls', main.id);
     tab.tabIndex = -1;
     addClassNames(tab, options.classNames?.tab);
-    setParts(tab, 'tab', options.parts?.tab);
+    setParts(tab, workbenchPart('tab'), options.parts?.tab);
     dress(tab, workbenchParts.tab);
     tab.addEventListener('click', onTabClick);
     tab.addEventListener('keydown', onTabKeyDown);
@@ -1200,22 +1209,22 @@ export function mountWorkbench(
 
   const buildDock = (dockId: string): DockNode => {
     const section = document.createElement('section');
-    section.className = 'wui-workbench__dock';
+    section.className = 'wui-workbench__dock'; section.setAttribute('part', 'workbench-dock');
     section.dataset.dock = dockId;
     dress(section, workbenchParts.dock);
 
     const head = document.createElement('div');
-    head.className = 'wui-workbench__dock-head';
+    head.className = 'wui-workbench__dock-head'; head.setAttribute('part', 'workbench-dock-head');
     dress(head, workbenchParts.dockHead);
 
     const label = document.createElement('span');
-    label.className = 'wui-workbench__dock-label';
+    label.className = 'wui-workbench__dock-label'; label.setAttribute('part', 'workbench-dock-label');
     label.id = `${scope}-dock-${(sequence += 1)}`;
     dress(label, workbenchParts.dockLabel);
 
     const toggle = document.createElement('button');
     toggle.type = 'button';
-    toggle.className = 'wui-workbench__dock-toggle';
+    toggle.className = 'wui-workbench__dock-toggle'; toggle.setAttribute('part', 'workbench-dock-toggle');
     toggle.dataset.dock = dockId;
     // `switch`, not a checkbox and not a pressed button: folding a dock away
     // takes effect at once and has no form to submit, which is exactly the
@@ -1227,14 +1236,14 @@ export function mountWorkbench(
     toggle.addEventListener('click', onDockToggle);
 
     const knob = document.createElement('span');
-    knob.className = 'wui-workbench__dock-knob';
+    knob.className = 'wui-workbench__dock-knob'; knob.setAttribute('part', 'workbench-dock-knob');
     knob.setAttribute('aria-hidden', 'true');
     dress(knob, workbenchParts.dockKnob);
     toggle.append(knob);
     head.append(label, toggle);
 
     const body = document.createElement('div');
-    body.className = 'wui-workbench__dock-body';
+    body.className = 'wui-workbench__dock-body'; body.setAttribute('part', 'workbench-dock-body');
     body.setAttribute('role', 'group');
     body.setAttribute('aria-labelledby', label.id);
     dress(body, workbenchParts.dockBody);

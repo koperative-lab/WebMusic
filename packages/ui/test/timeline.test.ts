@@ -66,14 +66,14 @@ describe('mountTimeline', () => {
     });
 
     expect(handle.element.getAttribute('aria-label')).toBe('Arrangement');
-    expect(handle.element.getAttribute('part')).toBe('root');
-    expect(handle.ruler.querySelectorAll('[part="tick"]')).toHaveLength(5);
-    expect(handle.lane.querySelectorAll('[part="region"]')).toHaveLength(2);
+    expect(handle.element.getAttribute('part')).toBe('root timeline-root');
+    expect(handle.ruler.querySelectorAll('[part~="tick"]')).toHaveLength(5);
+    expect(handle.lane.querySelectorAll('[part~="region"]')).toHaveLength(2);
     expect(handle.lane.querySelector('[data-region-id="intro"]')?.getAttribute('style')).toContain('width: 25%');
     expect(handle.lane.querySelector('[data-region-id="verse"]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(handle.lane.querySelector<HTMLElement>('[part="selection"]')?.style.left).toBe('25%');
-    expect(handle.lane.querySelector<HTMLElement>('[part="selection"]')?.style.width).toBe('50%');
-    expect(handle.lane.querySelector<HTMLElement>('[part="playhead"]')?.style.left).toBe('50%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="selection"]')?.style.left).toBe('25%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="selection"]')?.style.width).toBe('50%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="playhead"]')?.style.left).toBe('50%');
     expect(handle.seek.hidden).toBe(false);
     expect(handle.seek.value).toBe('8');
     expect(handle.seek.getAttribute('aria-valuetext')).toBe('8 beats');
@@ -127,7 +127,7 @@ describe('mountTimeline', () => {
     firstBinding.state = {...firstBinding.state, playhead: 10};
     firstBinding.notify();
     await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-    expect(first.lane.querySelector<HTMLElement>('[part="playhead"]')?.style.left).toBe('75%');
+    expect(first.lane.querySelector<HTMLElement>('[part~="playhead"]')?.style.left).toBe('75%');
 
     const secondBinding = new FakeTimeline();
     const second = mountTimeline(host, secondBinding);
@@ -170,7 +170,7 @@ describe('mountTimeline', () => {
     expect(tick?.getAttribute('data-level')).toBe('minor');
     expect(marker?.getAttribute('part')).toContain('marker');
     expect(marker?.style.width).toContain('--wm-timeline-marker-width');
-    expect(handle.lane.querySelector<HTMLElement>('[part="loop"]')?.style.left).toBe('12.5%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="loop"]')?.style.left).toBe('12.5%');
 
     binding.state = {...binding.state, playhead: 9};
     handle.update();
@@ -179,7 +179,7 @@ describe('mountTimeline', () => {
 
     binding.state = {...binding.state, playhead: 15};
     handle.update();
-    expect(handle.lane.querySelector('[part="playhead"]')).toBeNull();
+    expect(handle.lane.querySelector('[part~="playhead"]')).toBeNull();
     expect(handle.seek.value).toBe('12');
   });
 
@@ -251,7 +251,7 @@ describe('timeline ruler label layout', () => {
     let labelWidth = 64;
     const readWidth = vi.fn(() => width);
     Object.defineProperty(handle.ruler, 'clientWidth', {get: readWidth});
-    const labels = [...handle.ruler.querySelectorAll<HTMLElement>('[part="tick-label"]')];
+    const labels = [...handle.ruler.querySelectorAll<HTMLElement>('[part~="tick-label"]')];
     const measures = labels.map((label) => vi.spyOn(label, 'getBoundingClientRect').mockImplementation(() => ({width: labelWidth}) as DOMRect));
     const visible = () => labels.filter((label) => label.style.visibility === 'visible');
     const checkBounds = () => {
@@ -281,7 +281,7 @@ describe('timeline ruler label layout', () => {
     expect(test.labels[0]!.style.visibility).toBe('visible');
     expect(test.labels[test.labels.length - 1]!.style.visibility).toBe('visible');
     test.checkBounds();
-    expect(test.handle.ruler.querySelectorAll('[part="tick"]')).toHaveLength(21);
+    expect(test.handle.ruler.querySelectorAll('[part~="tick"]')).toHaveLength(21);
     expect(test.labels.map((label) => label.textContent)).toEqual(test.binding.state.ticks!.map((tick) => tick.label));
     expect(test.labels[10]!.parentElement!.title).toBe('Measure 11');
     expect(region?.getAttribute('aria-label')).toBe('Complete region label');
@@ -335,7 +335,7 @@ describe('timeline ruler label layout', () => {
       {id: 'major-end', position: 100, label: 'End', level: 'major'},
     ]})});
     Object.defineProperty(handle.ruler, 'clientWidth', {value: 200});
-    for (const label of handle.ruler.querySelectorAll<HTMLElement>('[part="tick-label"]')) {
+    for (const label of handle.ruler.querySelectorAll<HTMLElement>('[part~="tick-label"]')) {
       vi.spyOn(label, 'getBoundingClientRect').mockReturnValue({width: 60} as DOMRect);
     }
     window.dispatchEvent(new Event('resize'));

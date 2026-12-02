@@ -1,11 +1,13 @@
 import {mountStatus, statusStyle, type StatusState} from './status';
 import {claimHost} from './internal/lifecycle';
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {
   analysisControlStyle, analysisLine, analysisMono, analysisMuted, createAnalysisFader, setAnalysisStatusRegion,
 } from './internal/analysis-controls';
 import {ICON_PATHS, setIconButton, visuallyHiddenCss} from './internal/icons';
 import {neutralColor} from './internal/palette';
+import {partTokens} from './internal/dom';
+const transientAnalyzerPart = partTokens('transient-analyzer');
 
 export interface TransientAnalyzerSample {
   strength: number;
@@ -42,7 +44,7 @@ export interface TransientAnalyzerHandle {
 const COLUMNS = 64;
 const mounted = new WeakMap<HTMLElement, TransientAnalyzerHandle>();
 
-const transientAnalyzerStyle = `${statusStyle}
+const transientAnalyzerStyle = /* @__PURE__ */ zeroSpecificity(`${statusStyle}
 ${analysisControlStyle}
 :where(.wui-transient-analyzer) { box-sizing: border-box; display: grid; gap: .75rem; width: 100%; min-width: 0;
   color: var(--wm-transient-analyzer-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
@@ -73,7 +75,7 @@ ${analysisControlStyle}
 @media (max-width: 400px) { :where(.wui-transient-analyzer__values dd) { font-size: 1rem; } }
 @media (forced-colors: active) { :where(.wui-transient-analyzer__bar) { background: Highlight; }
   :where(.wui-transient-analyzer__threshold) { border-color: CanvasText; } }
-`;
+`);
 
 function percent(value: number): string {
   return `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`;
@@ -85,16 +87,16 @@ export function mountTransientAnalyzer(host: HTMLElement, actions: TransientAnal
   const style = installStyle(document, 'transient-analyzer', transientAnalyzerStyle);
   const root = document.createElement('section');
   root.className = 'wui-transient-analyzer';
-  root.setAttribute('part', 'root surface');
+  root.setAttribute('part', `${transientAnalyzerPart('root')} surface`);
   root.setAttribute('aria-label', 'Transient analyzer');
 
   const status = document.createElement('div');
-  status.className = 'wui-transient-analyzer__status';
+  status.className = 'wui-transient-analyzer__status'; status.setAttribute('part', 'transient-analyzer-status');
   status.hidden = true;
-  const statusMessage = document.createElement('span');
+  const statusMessage = document.createElement('span'); statusMessage.setAttribute('part', 'transient-analyzer-status-message');
   statusMessage.setAttribute('role', 'status');
   statusMessage.hidden = true;
-  const waitingHost = document.createElement('div');
+  const waitingHost = document.createElement('div'); waitingHost.setAttribute('part', 'transient-analyzer-status-feedback');
   let feedback: StatusState = {kind: 'ready'};
   const waiting = mountStatus(waitingHost, {snapshot: () => feedback}, {
     stylesheet: false, classNames: {root: 'wui-status--embedded'},
@@ -102,15 +104,15 @@ export function mountTransientAnalyzer(host: HTMLElement, actions: TransientAnal
   status.append(statusMessage, waitingHost);
 
   const values = document.createElement('dl');
-  values.className = 'wui-transient-analyzer__values';
+  values.className = 'wui-transient-analyzer__values'; values.setAttribute('part', 'transient-analyzer-values');
   const readout = (label: string, unit = ''): HTMLElement => {
-    const item = document.createElement('div');
-    const term = document.createElement('dt');
+    const item = document.createElement('div'); item.setAttribute('part', 'transient-analyzer-readout-item');
+    const term = document.createElement('dt'); term.setAttribute('part', 'transient-analyzer-term');
     term.textContent = label;
-    const value = document.createElement('dd');
+    const value = document.createElement('dd'); value.setAttribute('part', 'transient-analyzer-value');
     value.textContent = '--';
     if (unit) {
-      const small = document.createElement('small');
+      const small = document.createElement('small'); small.setAttribute('part', 'transient-analyzer-unit');
       small.textContent = ` ${unit}`;
       value.append(small);
     }
@@ -124,45 +126,45 @@ export function mountTransientAnalyzer(host: HTMLElement, actions: TransientAnal
 
   const plot = document.createElement('div');
   plot.className = 'wui-transient-analyzer__plot';
-  plot.setAttribute('part', 'plot');
+  plot.setAttribute('part', transientAnalyzerPart('plot'));
   plot.setAttribute('role', 'img');
   const columns = Array.from({length: COLUMNS}, () => {
     const column = document.createElement('div');
-    column.className = 'wui-transient-analyzer__column';
+    column.className = 'wui-transient-analyzer__column'; column.setAttribute('part', 'transient-analyzer-column');
     const bar = document.createElement('div');
-    bar.className = 'wui-transient-analyzer__bar';
+    bar.className = 'wui-transient-analyzer__bar'; bar.setAttribute('part', 'transient-analyzer-bar');
     column.append(bar);
     plot.append(column);
     return {column, bar};
   });
   const thresholdLine = document.createElement('div');
-  thresholdLine.className = 'wui-transient-analyzer__threshold';
+  thresholdLine.className = 'wui-transient-analyzer__threshold'; thresholdLine.setAttribute('part', 'transient-analyzer-threshold');
   plot.append(thresholdLine);
   const scale = document.createElement('div');
-  scale.className = 'wui-transient-analyzer__scale';
+  scale.className = 'wui-transient-analyzer__scale'; scale.setAttribute('part', 'transient-analyzer-scale');
   for (const label of ['Recent frames', 'Attack strength', 'Now']) {
-    const mark = document.createElement('span');
+    const mark = document.createElement('span'); mark.setAttribute('part', 'transient-analyzer-scale-label');
     mark.textContent = label;
     scale.append(mark);
   }
 
   const controls = document.createElement('div');
-  controls.className = 'wui-transient-analyzer__controls wui-analysis-row';
+  controls.className = 'wui-transient-analyzer__controls wui-analysis-row'; controls.setAttribute('part', 'transient-analyzer-controls');
   const buttons = document.createElement('div');
-  buttons.className = 'wui-analysis-group';
+  buttons.className = 'wui-analysis-group'; buttons.setAttribute('part', 'transient-analyzer-group');
   const freeze = document.createElement('button');
   freeze.type = 'button';
   freeze.className = 'wui-transient-analyzer__button wui-analysis-button';
-  freeze.setAttribute('part', 'freeze');
+  freeze.setAttribute('part', `transient-analyzer-button ${transientAnalyzerPart('freeze')}`);
   setIconButton(freeze, ICON_PATHS.freeze, 'Freeze');
   freeze.setAttribute('aria-pressed', 'false');
   const clear = document.createElement('button');
   clear.type = 'button';
   clear.className = 'wui-transient-analyzer__button wui-analysis-button';
-  clear.setAttribute('part', 'clear');
+  clear.setAttribute('part', `transient-analyzer-button ${transientAnalyzerPart('clear')}`);
   setIconButton(clear, ICON_PATHS.clear, 'Clear');
   const sensitivity = createAnalysisFader(document, {
-    label: 'Sensitivity', part: 'sensitivity', min: 0, max: 100, step: 1, value: 55,
+    label: 'Sensitivity', part: transientAnalyzerPart('sensitivity'), min: 0, max: 100, step: 1, value: 55,
     formatValue: (value) => `${Math.round(value)}%`, onInput: (value) => actions.onSensitivityChange(value / 100),
   });
   buttons.append(freeze, clear);

@@ -8,6 +8,7 @@ sidebar:
 
 import UiPresenterLiveDemo from '../../../../components/UiPresenterLiveDemo.astro';
 import UiPresenterRelated from '../../../../components/UiPresenterRelated.astro';
+import UiStyleContracts from '../../../../components/UiStyleContracts.astro';
 
 `@webmusic/ui/controls` draws one value per control: a bang button, an on/off
 toggle, a number box, a slider, a dial, a clickable message box, a menu, tabs,
@@ -83,21 +84,14 @@ is written inline: a rule for a part restyles it.
 Each control's parts, states and own tokens are its style contract, exported
 as data (`styleContractsOf('dial')`; see the [API](/uikit/api/)).
 
-| Control | Parts | States |
-| --- | --- | --- |
-| Button | `button`, `cell`, `icon` | `hover`, `focus`, `pressed`, `disabled`, `flash` |
-| Toggle | `toggle`, `cell`, `icon` | `hover`, `focus`, `pressed` (on), `disabled` |
-| Number | `number`, `field` | `hover`, `focus`, `disabled` |
-| Slider | `slider`, and the fader's `fader`, `fader-fill`, `fader-thumb` | `upright`; the fader's `hover`, `focus`, `disabled` |
-| Dial | `dial`, `readout`, and the knob's `knob`, `knob-track`, `knob-arc`, `knob-pointer` | The knob's `hover`, `focus`, `disabled` |
-| Message | `message`, `cell` | `hover`, `focus`, `disabled`, `flash` |
-| Menu | `menu`, `cell`, `value`, `icon`; in its card `scrim`, `card`, `card-head`, `caption`, `close`, `choices`, `choice` | `hover`, `focus`, `open`, `selected`, `disabled` |
-| Tabs | `tabs`, `cell` | `hover`, `focus`, `selected`, `disabled` |
-| Multislider | `multislider`, `bar`, `bar-fill` | `focus` (a bar), `disabled` |
-| Matrix | `matrix`, `cell` | `hover`, `focus`, `pressed`, `disabled` |
-| Preset grid | `preset`, `cell` | `hover`, `focus`, `pressed`, `stored`, `disabled` |
-| Nodes | `nodes`, `pad`, `node`, `cursor` | `focus`, `disabled` |
-| Mapping overlay | `mapping`, `target` | `pressed` (learning), `mapped` |
+A part is named `<control>-<role>`: `button-cell`, `menu-choice`,
+`dial-readout`, and `button-root` for a button's own box. Each node also
+carries the short token beside it (`cell`, `choice`, `readout`), and a
+control's root the control's name, which it has always had.
+
+<UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes mapping knob fader tooltip" />
+
+The tokens, by what each sets:
 
 | Token | Falls back to | Sets |
 | --- | --- | --- |
@@ -253,8 +247,9 @@ Canonical classes are `.wui-control` plus one modifier class per control —
 `.wui-control__bar`, `.wui-control__readout`, `.wui-control__card` and
 `.wui-control__scrim` inside. The tooltip is `[data-wm-tooltip]` (a `[data-help]`
 box carries a description), with `[data-part="name"]` and
-`[data-part="description"]` inside; `tooltipStyle` is its stylesheet. The root's part name is the
-control's name. A control mounted with `fill` carries `data-fill="true"` on
+`[data-part="description"]` inside, which are the parts `tooltip-root`,
+`tooltip-name` and `tooltip-description`; `tooltipStyle` is its stylesheet. A control's root carries the
+control's name and `<control>-root` as part tokens. A control mounted with `fill` carries `data-fill="true"` on
 its root.
 
 </details>

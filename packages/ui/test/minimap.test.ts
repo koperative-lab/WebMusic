@@ -62,7 +62,7 @@ describe('mountMinimap', () => {
     expect(handle.brush.style.width).toBe('20%');
     expect(handle.brush.getAttribute('aria-disabled')).toBe('true');
     expect(minimapStyle).toContain('.wui-minimap__brush:focus-visible');
-    expect(minimapStyle).toMatch(/\.wui-minimap\s*\{[\s\S]*height: 100%;/);
+    expect(minimapStyle).toMatch(/\.wui-minimap\)\s*\{[\s\S]*height: 100%;/);
   });
 
   it('moves the brush with arrows, Home and End', () => {

@@ -351,7 +351,7 @@ Three layers, with different contract strength:
 | Layer | Example | Contract |
 |---|---|---|
 | Block class | `.wui-transport`, `.wui-meter` | public hook, safe to select |
-| `part` token | `::part(play)`, `[part~="curve"]` | public, caller-extensible |
+| `part` token | `::part(play)`, `[part~="envelope-curve"]` | public, caller-extensible; `<presenter>-<role>` is unique to one presenter |
 | Element class | `.wui-transport__play` | **private**, may change any release |
 | Custom property | `--wm-transport-fill` | public, the intended styling surface |
 
@@ -362,16 +362,39 @@ literal, so setting `--wm-accent` once re-themes many presenters while
 
 **The style contract (DEC-101).** What of a presenter can be styled is
 declared as data, not found by reading its stylesheet: `STYLE_CONTRACTS` gives
-each presenter's parts (the `part` tokens), the states each can be styled in
-with the selector the presenter already sets, its own tokens with the chain
-each falls back through, and the contracts of the presenters it is made of.
+each presenter's parts, the states each can be styled in with the selector
+the presenter already sets, its own tokens with the chain each falls back
+through, the properties it writes from its data (`driven`, which a rule cannot
+change), and the contracts it is made of. A contract with no parts is a
+family of tokens several presenters read: `harmony` is the palette, type
+scale and motion budget of the harmony and pitch read-outs and the workbench.
 `STYLE_PROPERTIES` lists the CSS properties a rule may set on each kind of
-part. The contract is held by `test/style-contract.test.ts`: the parts a
-presenter renders and the tokens it reads are the ones declared, every node
-it paints is a declared part or inside one, and nothing that says how a part
-looks is written inline, where a rule could not override it. The controls,
-the knob and the fader have contracts; the other presenters follow
+part. Every presenter has a contract, and `test/style-contract.test.ts` holds
+each to what `test/style-renders.ts` mounts: the parts it renders are the ones
+declared and no other presenter's, every HTML node is a declared part and
+every SVG node is one or inside one, a property a rule may set is inline only
+where the contract says it is driven, and every token it reads is declared
+with the chain and the part that reads it
 ([Styling](../../dev/design/STYLING.md), STATUS STYLE-01).
+
+**Part names.** A part is `<presenter>-<role>`, the first `<presenter>-root`
+(`mixer-root`, `mixer-label`); no other presenter uses the name, so a rule
+for it reaches that part alone. The node also carries the short token it has
+always had (`root`, `label`, a control's own name on its root), which many
+presenters share, and then the caller's. `partTokens(presenter)` in
+`src/internal/dom.ts` writes both; a new node is named there, and gains an
+entry in its contract and a state in `test/style-renders.ts` that shows it.
+
+**Zero specificity.** Every stylesheet is passed through `zeroSpecificity`
+(`src/internal/style.ts`): each selector goes inside `:where()` with only its
+pseudo-elements outside, and the rules are put in the order the cascade gave
+them, so a stylesheet resolves as it was written and any selector outside it
+wins. Write a stylesheet with ordinary selectors and let the transform order
+it. Two things follow. A stylesheet built from another's rules is built from
+their source, not from the exported text, whose specificity is gone (see
+`transportStateSource`). And a presenter that holds another installs its
+stylesheet after it, since the later rule now wins: `mountMacro` appends its
+`<style>` after its root, which holds the parameter rack's.
 
 Customization paths, in increasing invasiveness: declare `--wm-*` in CSS; add
 your own class names and part tokens through the `classNames` / `parts` options;

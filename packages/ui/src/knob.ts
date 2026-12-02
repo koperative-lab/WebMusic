@@ -2,6 +2,7 @@ import {addClassNames, clamp01, setParts} from './internal/dom';
 import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
+import {zeroSpecificity} from './internal/style';
 
 /**
  * The kit's shared rotary control: a painted arc with a pointer, running on a
@@ -92,7 +93,7 @@ const STROKE = 'var(--wm-knob-thickness, 6)';
  * The knob's box, its paint, and its focus and disabled affordances. The
  * arc's path and the pointer's ends follow the value and are attributes.
  */
-export const knobStyle = String.raw`
+export const knobStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-knob) {
   position: relative;
   box-sizing: border-box;
@@ -118,7 +119,7 @@ export const knobStyle = String.raw`
   opacity: .45;
   cursor: default;
 }
-`;
+`);
 
 /** Degrees of dead zone at the bottom, split either side of six o'clock. */
 const GAP = 90;
@@ -165,7 +166,7 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
   const element = document.createElement('div');
   element.className = 'wui-knob';
   addClassNames(element, options.classNames?.root);
-  setParts(element, 'knob', options.parts?.root);
+  setParts(element, 'knob knob-root', options.parts?.root);
 
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 36 36');

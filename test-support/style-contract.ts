@@ -69,7 +69,8 @@ export function readTokenChain(css: string, name: string): TokenChain | undefine
       const via = tokens.slice(1).filter((token) => PUBLIC.test(token));
       if (!best || via.length > best.via.length) best = {via, fallback};
     }
-    at = css.indexOf(`var(${name}`, end);
+    // From just after this one, not after its end: a chain nested in another token's fallback is still a read.
+    at = css.indexOf(`var(${name}`, at + 1);
   }
   return best;
 }
@@ -79,4 +80,86 @@ export function declaredInline(element: Element): string[] {
   const style = (element as Element & {style?: CSSStyleDeclaration}).style;
   if (!style) return [];
   return Array.from({length: style.length}, (_, index) => style.item(index));
+}
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** `selector` as a zero-specificity stylesheet writes it: inside `:where()`, its pseudo-elements after. */
+export function flat(selector: string): string {
+  const at = selector.search(/::|:(?:before|after)\b/);
+  const head = at < 0 ? selector : selector.slice(0, at);
+  return head.startsWith(':where(') ? selector : `:where(${head})${at < 0 ? '' : selector.slice(at)}`;
+}
+
+/** The bodies of the rules of `css` that name `selector`, as written or inside `:where()`. */
+export function ruleBodies(css: string, selector: string): string[] {
+  const named = [...new Set([selector, flat(selector)])].map(escapeRegExp).join('|');
+  return [...css.matchAll(new RegExp(`(?:^|[\\s,{}(])(?:${named})\\)?\\s*(?:,[^{}]*)?\\{([^}]*)\\}`, 'g'))].map((match) => match[1] ?? '');
+}
+
+/**
+ * What the author stylesheets and the inline style of `element` declare for
+ * `property`: the last matching rule, which is the cascade's answer when
+ * every rule has zero specificity. jsdom ranks its own default stylesheet by
+ * specificity against them, so its computed `display` is not that answer.
+ */
+export function authored(element: Element, property: string): string {
+  const inline = (element as HTMLElement).style?.getPropertyValue(property);
+  if (inline) return inline;
+  let value = '';
+  const root = element.getRootNode() as Document | ShadowRoot;
+  const visit = (rules: CSSRuleList): void => {
+    for (const rule of rules) {
+      const nested = (rule as CSSMediaRule).cssRules;
+      const selector = (rule as CSSStyleRule).selectorText;
+      if (selector === undefined) { if (nested && !/prefers-reduced-motion|@container/.test(rule.cssText.slice(0, 80))) visit(nested); continue; }
+      let matches = false;
+      try { matches = element.matches(selector); } catch { /* a selector jsdom cannot read matches nothing */ }
+      const declared = (rule as CSSStyleRule).style.getPropertyValue(property);
+      if (matches && declared) value = declared;
+    }
+  };
+  for (const sheet of root.styleSheets) visit(sheet.cssRules);
+  return value;
+}
+
+const DYNAMIC = /:(?:hover|focus-visible|focus-within|focus|active|disabled|enabled|checked|indeterminate|placeholder-shown)(?![\w-])/g;
+
+/** `selector` as it matches at rest: no pseudo-elements, and its dynamic pseudo-classes taken as met. */
+function atRest(selector: string): string {
+  return selector
+    .replace(/::[\w-]+(?:\([^()]*\))?/g, '')
+    .replace(DYNAMIC, '')
+    .replace(/:(?:where|is|not)\(\s*\)/g, '')
+    .replace(/(^|[\s>+~,(])(?=[\s>+~,)]|$)/g, '$1*');
+}
+
+/**
+ * For each public token a rule of `css` reads, the first of `nodes` that the
+ * rule selects: the node whose part reads it. A token only rules for other
+ * presenters read (one stylesheet often serves several) has no reader here.
+ */
+export function tokenReaders(css: string, nodes: readonly Element[]): Map<string, Element> {
+  const document = nodes[0]!.ownerDocument;
+  const style = document.createElement('style');
+  style.textContent = css;
+  document.head.append(style);
+  const readers = new Map<string, Element>();
+  const visit = (rules: CSSRuleList): void => {
+    for (const rule of rules) {
+      const selector = (rule as CSSStyleRule).selectorText;
+      const nested = (rule as CSSMediaRule).cssRules;
+      if (selector === undefined) { if (nested) visit(nested); continue; }
+      const read = tokensRead((rule as CSSStyleRule).style.cssText);
+      if (!read.size) continue;
+      let hit: Element | undefined;
+      for (const each of selector.split(/,(?![^()]*\))/)) {
+        try { hit ??= nodes.find((node) => node.matches(atRest(each.trim()))); } catch { /* a selector jsdom cannot read selects nothing */ }
+      }
+      if (hit) for (const name of read) if (!readers.has(name)) readers.set(name, hit);
+    }
+  };
+  visit(style.sheet!.cssRules);
+  style.remove();
+  return readers;
 }

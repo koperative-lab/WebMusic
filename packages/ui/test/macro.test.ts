@@ -10,7 +10,7 @@ describe("mountMacroRack", () => {
     const host = document.createElement("div");
     mountMacro(host, {snapshot: () => ({label: "MORPH", value: 0, targets: []}), setValue: vi.fn()});
     expect(host.querySelector(".wui-macro__empty")?.textContent).toBe("Assign .targets");
-    const rule = macroStyle.match(/\.wui-macro__empty \{([^}]*)\}/)?.[1] ?? "";
+    const rule = macroStyle.match(/\.wui-macro__empty\) \{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toContain("clip-path: inset(50%)");
     expect(rule).toContain("position: absolute");
   });

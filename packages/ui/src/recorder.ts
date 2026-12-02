@@ -1,9 +1,11 @@
 import {mountStatus, statusStyle, type StatusState} from './status';
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {componentSurfaceCss} from './internal/surface';
 import {controlHeight} from './internal/control';
 import {ICON_PATHS, iconButtonCss, setIconButton, visuallyHiddenCss} from './internal/icons';
 import {neutralColor} from './internal/palette';
+import {partTokens, setParts} from './internal/dom';
+const recorderPart = partTokens('recorder');
 // ============================================================================
 // Domain-neutral recorder presenter.
 //
@@ -130,7 +132,7 @@ const recording = 'var(--wui-recorder-accent, var(--wm-recorder-accent, var(--wm
  * Status prose is announced only; recording is the one coloured meaning,
  * through `--wm-recording`.
  */
-export const recorderStyle = statusStyle + `
+export const recorderStyle = /* @__PURE__ */ zeroSpecificity(statusStyle + `
 .wui-recorder,
 .wui-recorder * { box-sizing: border-box; }
 :where(.wui-recorder) {
@@ -173,7 +175,7 @@ ${iconButtonCss('.wui-recorder__button', 'recorder')}
   .wui-recorder__record[aria-pressed="true"] { background: Highlight; color: HighlightText; }
   .wui-recorder__level { background: Highlight; }
 }
-`;
+`);
 
 function addClassNames(element: Element, names: string | undefined): void {
   for (const name of names?.trim().split(/\s+/) ?? []) {
@@ -181,17 +183,6 @@ function addClassNames(element: Element, names: string | undefined): void {
   }
 }
 
-function setParts(
-  element: Element,
-  canonical: string,
-  additional: string | undefined,
-): void {
-  const tokens = [
-    canonical,
-    ...(additional?.trim().split(/\s+/) ?? []),
-  ].filter(Boolean);
-  element.setAttribute("part", [...new Set(tokens)].join(" "));
-}
 
 function text(value: unknown): string {
   return value === undefined || value === null ? "" : String(value);
@@ -302,19 +293,19 @@ export function mountRecorder(
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", options.label ?? "Recorder");
   addClassNames(root, options.classNames?.root);
-  setParts(root, "root", options.parts?.root);
+  setParts(root, recorderPart('root'), options.parts?.root);
 
   const record = document.createElement("button");
   record.type = "button";
   record.className = "wui-recorder__button wui-recorder__record rec";
   addClassNames(record, options.classNames?.record);
-  setParts(record, "record", options.parts?.record);
+  setParts(record, recorderPart('record'), options.parts?.record);
 
   const play = document.createElement("button");
   play.type = "button";
   play.className = "wui-recorder__button wui-recorder__play play";
   addClassNames(play, options.classNames?.play);
-  setParts(play, "play", options.parts?.play);
+  setParts(play, recorderPart('play'), options.parts?.play);
 
   const meter = document.createElement("div");
   meter.className = "wui-recorder__meter meter";
@@ -323,13 +314,13 @@ export function mountRecorder(
   meter.setAttribute("aria-valuemin", "0");
   meter.setAttribute("aria-valuemax", "1");
   addClassNames(meter, options.classNames?.meter);
-  setParts(meter, "meter", options.parts?.meter);
+  setParts(meter, recorderPart('meter'), options.parts?.meter);
 
   const level = document.createElement("div");
   level.className = "wui-recorder__level level";
   level.setAttribute("aria-hidden", "true");
   addClassNames(level, options.classNames?.level);
-  setParts(level, "level", options.parts?.level);
+  setParts(level, recorderPart('level'), options.parts?.level);
   meter.append(level);
 
   const exports = document.createElement("span");
@@ -337,7 +328,7 @@ export function mountRecorder(
   exports.setAttribute("role", "group");
   exports.setAttribute("aria-label", options.exportsLabel ?? "Export take");
   addClassNames(exports, options.classNames?.exports);
-  setParts(exports, "exports", options.parts?.exports);
+  setParts(exports, recorderPart('exports'), options.parts?.exports);
 
   const exportButtons: Array<{
     format: RecorderExportFormat;
@@ -350,8 +341,8 @@ export function mountRecorder(
       button.className = "wui-recorder__button wui-recorder__export";
       addClassNames(button, format.id);
       addClassNames(button, options.classNames?.export);
-      setParts(button, "export", options.parts?.export);
-      setIconButton(button, ICON_PATHS.download, `Download ${format.label}`, exportReadout(format));
+      setParts(button, recorderPart('export'), options.parts?.export);
+      setIconButton(button, ICON_PATHS.download, `Download ${format.label}`, exportReadout(format), 'recorder-readout');
       exports.append(button);
       exportButtons.push({ format, button });
     }
@@ -364,9 +355,10 @@ export function mountRecorder(
   status.setAttribute("aria-atomic", "true");
   status.setAttribute("aria-label", options.statusLabel ?? "Recorder status");
   addClassNames(status, options.classNames?.status);
-  setParts(status, "status", options.parts?.status);
+  setParts(status, recorderPart('status'), options.parts?.status);
 
   const statusText = document.createElement('span');
+  statusText.setAttribute('part', 'recorder-status-text');
   status.append(statusText);
   let feedbackState: StatusState = {kind: 'ready'};
   const feedback = mountStatus(status, {snapshot: () => feedbackState}, {
@@ -415,7 +407,7 @@ export function mountRecorder(
   const paintIcon = (button: HTMLButtonElement, paths: string, label: string, readout?: string): void => {
     const key = `${paths}\u0000${label}\u0000${readout ?? ''}`;
     if (shown.get(button) === key) return;
-    setIconButton(button, paths, label, readout);
+    setIconButton(button, paths, label, readout, 'recorder-readout');
     shown.set(button, key);
   };
 

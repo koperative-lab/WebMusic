@@ -73,7 +73,10 @@ describe('mountTrackList', () => {
       handle.controls.row(id)!.querySelector<HTMLElement>('.wui-track-list__swatch')!;
 
     expect(swatch('a').hidden).toBe(false);
-    expect(swatch('a').style.background).toBe('rgb(255, 0, 0)');
+    // The row's colour is a private property the stylesheet reads, so a rule for the swatch can still replace it.
+    expect(swatch('a').style.getPropertyValue('--wui-track-list-color')).toBe('#f00');
+    expect(swatch('a').style.background).toBe('');
+    expect(trackListStyle).toContain('background: var(--wui-track-list-color, var(--wm-track-list-swatch, currentColor));');
     // Decorative: the label already names the row, so the dot stays unnamed.
     expect(swatch('a').getAttribute('aria-hidden')).toBe('true');
     expect(swatch('b').hidden).toBe(true);

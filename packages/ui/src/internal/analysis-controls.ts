@@ -3,6 +3,7 @@ import {mountSurfaceSlider} from '../stage';
 import {controlHeight} from './control';
 import {iconButtonCss, visuallyHiddenCss} from './icons';
 import {neutralColor} from './palette';
+import {zeroSpecificity} from './style';
 
 const SIZE = controlHeight('analysis-control');
 const LINE = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
@@ -28,7 +29,7 @@ export const analysisMono = MONO;
  * first row. Rules use `:where()`. The fader's own stylesheet comes first
  * (DEC-101), so the rows' rules for it follow and win.
  */
-export const analysisControlStyle = `${faderStyle}
+export const analysisControlStyle = /* @__PURE__ */ zeroSpecificity(`${faderStyle}
 :where(.wui-analysis-row) {
   display: flex; flex-wrap: wrap; align-items: stretch; min-width: 0; max-width: 100%;
   overflow: clip; border-block: 1px solid ${LINE};
@@ -56,7 +57,7 @@ ${iconButtonCss('.wui-analysis-button', 'analysis-control')}
   font: 400 .6875rem/1 ${MONO}; font-variant-numeric: tabular-nums;
 }
 :where([data-analysis-quiet]) { ${visuallyHiddenCss} }
-`;
+`);
 
 interface AnalysisFaderOptions {
   label: string;
@@ -80,11 +81,12 @@ interface AnalysisFaderRange {
 export function createAnalysisFader(document: Document, options: AnalysisFaderOptions) {
   const element = document.createElement('div');
   element.className = 'wui-analysis-fader';
+  element.setAttribute('part', 'analysis-fader-root');
   const label = document.createElement('span');
-  label.className = 'wui-analysis-fader__label';
+  label.className = 'wui-analysis-fader__label'; label.setAttribute('part', 'analysis-fader-label');
   label.textContent = options.label;
   const value = document.createElement('output');
-  value.className = 'wui-analysis-fader__value';
+  value.className = 'wui-analysis-fader__value'; value.setAttribute('part', 'analysis-fader-value');
   value.setAttribute('aria-live', 'off');
   const fader = createFader(document, {
     label: options.label, orientation: 'horizontal', parts: {root: options.part},

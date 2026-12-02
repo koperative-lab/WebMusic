@@ -215,8 +215,11 @@ external Parameters for configuration.
   canvas the token as a standard property (`color`) and read the computed
   value.
 - A presenter's own stylesheet, or a scoped one injected by a renderer, keeps
-  rules at zero specificity with `:where()` so application CSS wins. Inline
-  styles are for geometry that changes with data.
+  rules at zero specificity with `:where()` so application CSS wins. In the
+  UI Kit a stylesheet is written with ordinary selectors and passed through
+  `zeroSpecificity`, which wraps each one and keeps the cascade's order
+  ([Styling](STYLING.md#style-contract)). Inline styles are for geometry and
+  paint that follow data, and a part's style contract lists those.
 - Document every new part, token and state attribute on the owning page.
 
 ## Reference

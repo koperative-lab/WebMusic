@@ -217,14 +217,13 @@ const SYNTH_ENVELOPE_COMPATIBILITY_STYLE = `
 }
 `;
 
+// The LFO's own box keeps what the LFO draws: this rule never applied while the LFO's stylesheet, which follows
+// this one, had the same specificity, and it applies now that the kit's rules have none (DEC-101). It therefore
+// carries only the two legacy hooks, each over the LFO's own chain, so the box looks as it did until one is set.
 const SYNTH_LFO_COMPATIBILITY_STYLE = `
 .lfo {
-  padding: var(--wm-lfo-padding, 0);
-  border: 0;
-  border-radius: var(--synth-radius, var(--wm-lfo-radius, var(--wm-control-radius, 0)));
-  background: var(--wm-lfo-background, transparent);
+  border-radius: var(--synth-radius, var(--wm-lfo-surface-radius, var(--wm-component-radius, var(--wm-lfo-radius, var(--wm-control-radius, 0)))));
   color: var(--synth-head, var(--wm-lfo-foreground, ${INK}));
-  font: inherit;
 }
 .lfo [part~="run"].run[aria-pressed="true"] {
   background: var(--synth-thumb, var(--wm-lfo-button-background, ${INK}));

@@ -28,12 +28,7 @@ import {
   controlBorderFallback,
 } from '../src/internal/surface';
 import {harmonyTokens} from '../src/harmony-style';
-
-function ruleBodies(style: string, selector: string): string[] {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return [...style.matchAll(new RegExp(`${escaped}\\)?\\s*\\{([^}]*)\\}`, 'g'))]
-    .map((match) => match[1] ?? '');
-}
+import {ruleBodies} from '../../../test-support/style-contract';
 
 function expectRuleToContain(style: string, selector: string, value: string): void {
   expect(

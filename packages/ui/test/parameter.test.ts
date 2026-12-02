@@ -74,7 +74,7 @@ describe("mountParameterRack", () => {
   it("divides groups with a hairline inside one frame and sets values and captions in mono", () => {
     const rule = (selector: string): string => {
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      return parameterRackStyle.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+      return parameterRackStyle.match(new RegExp(`${escaped}\\)?\\s*\\{([^}]*)\\}`))?.[1] ?? "";
     };
     expect(rule(":where(.wui-parameter-rack__group)")).toContain("border: 0");
     expect(rule(":where(.wui-parameter-rack[data-layout='flat'] > .wui-parameter-rack__item)")).toContain("border: 0");
@@ -114,7 +114,7 @@ describe("mountParameterRack", () => {
     expect(readouts()[0]).toBe("0.15");
     expect(readouts()[0]!.length).toBe("1.00".length);
     // Every item is one fixed width, so a changing readout never moves its dial.
-    const item = parameterRackStyle.match(/\.wui-parameter-rack__item \{([^}]*)\}/)?.[1] ?? "";
+    const item = parameterRackStyle.match(/:where\(\.wui-parameter-rack__item\) \{([^}]*)\}/)?.[1] ?? "";
     expect(item).toContain("width: var(--wm-parameter-item-width, 5rem)");
     expect(item).toContain("flex: none");
     handle.destroy();
@@ -171,7 +171,7 @@ describe("mountParameterRack", () => {
     }]};
     const handle = mountParameterRack(host, binding);
     const input = handle.inputElement("cutoff")!;
-    const range = host.querySelector('[part="modulation"]')!;
+    const range = host.querySelector('[part~="modulation"]')!;
     expect(input.value).toBe("400");
     expect(input.getAttribute("aria-valuetext")).toBe("400 Hz");
     expect(input.getAttribute("aria-description")).toBe("Modulation range 200 Hz to 600 Hz; effective value is not measured.");

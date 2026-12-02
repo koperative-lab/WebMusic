@@ -1,7 +1,8 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
-import {markEmptyState, addClassNames, setParts} from './internal/dom';
+import {markEmptyState, addClassNames, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
+const trackListPart = partTokens('track-list');
 // ============================================================================
 // Domain-neutral list presenter: an ordered index of named rows, one of which
 // may be current. It knows nothing about audio, regions, scores or time — only
@@ -111,7 +112,7 @@ type Host = HTMLElement | ShadowRoot;
 
 const mounted = new WeakMap<Host, TrackListHandle>();
 
-export const trackListStyle = String.raw`
+export const trackListStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-track-list {
 ${componentSurfaceCss('track-list', {
   padding: 'var(--wm-track-list-padding, .6rem)',
@@ -166,7 +167,7 @@ ${componentSurfaceCss('track-list', {
   width: .55rem;
   height: .55rem;
   border-radius: var(--wm-track-list-swatch-radius, 50%);
-  background: var(--wm-track-list-swatch, currentColor);
+  background: var(--wui-track-list-color, var(--wm-track-list-swatch, currentColor));
 }
 
 /* The swatch node is always rendered so a colour can appear or disappear
@@ -194,7 +195,7 @@ ${componentSurfaceCss('track-list', {
   padding: .4rem;
   color: var(--wm-track-list-muted, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa))));
 }
-`;
+`);
 
 /** The nodes of one rendered row, kept together so a patch never re-queries. */
 interface Row {
@@ -230,7 +231,7 @@ export function mountTrackList(
   const root = document.createElement('div');
   root.className = 'wui-track-list';
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, trackListPart('root'), options.parts?.root);
 
   const list = document.createElement(options.ordered ? 'ol' : 'ul');
   list.className = 'wui-track-list__items';
@@ -238,7 +239,7 @@ export function mountTrackList(
   // together with "list, N items", which is the useful announcement.
   list.setAttribute('aria-label', options.label ?? 'Tracks');
   addClassNames(list, options.classNames?.list);
-  setParts(list, 'list', options.parts?.list);
+  setParts(list, trackListPart('list'), options.parts?.list);
 
   root.append(list);
 
@@ -308,7 +309,7 @@ export function mountTrackList(
     listItem.className = 'wui-track-list__item';
     listItem.dataset.i = item.id;
     addClassNames(listItem, options.classNames?.item);
-    setParts(listItem, 'item', options.parts?.item);
+    setParts(listItem, trackListPart('item'), options.parts?.item);
 
     // A real <button>, not a role=button div: it carries the accessible name,
     // the disabled state and the activation semantics for free.
@@ -317,7 +318,7 @@ export function mountTrackList(
     row.className = 'wui-track-list__row';
     row.tabIndex = -1;
     addClassNames(row, options.classNames?.row);
-    setParts(row, 'row', options.parts?.row);
+    setParts(row, trackListPart('row'), options.parts?.row);
 
     const swatch = document.createElement('span');
     swatch.className = 'wui-track-list__swatch';
@@ -326,18 +327,18 @@ export function mountTrackList(
     swatch.setAttribute('aria-hidden', 'true');
     swatch.hidden = true;
     addClassNames(swatch, options.classNames?.swatch);
-    setParts(swatch, 'swatch', options.parts?.swatch);
+    setParts(swatch, trackListPart('swatch'), options.parts?.swatch);
 
     const label = document.createElement('span');
     label.className = 'wui-track-list__label';
     label.textContent = item.label;
     addClassNames(label, options.classNames?.label);
-    setParts(label, 'label', options.parts?.label);
+    setParts(label, trackListPart('label'), options.parts?.label);
 
     const detail = document.createElement('span');
     detail.className = 'wui-track-list__detail';
     addClassNames(detail, options.classNames?.detail);
-    setParts(detail, 'detail', options.parts?.detail);
+    setParts(detail, trackListPart('detail'), options.parts?.detail);
 
     row.addEventListener('click', () => command(() => binding.select(item.id)));
     row.addEventListener('keydown', (event) => {
@@ -378,10 +379,10 @@ export function mountTrackList(
     entry.row.disabled = disabled || item.disabled === true;
     if (item.color) {
       entry.swatch.hidden = false;
-      entry.swatch.style.background = item.color;
+      entry.swatch.style.setProperty('--wui-track-list-color', item.color);
     } else {
       entry.swatch.hidden = true;
-      entry.swatch.style.removeProperty('background');
+      entry.swatch.style.removeProperty('--wui-track-list-color');
     }
     entry.detail.textContent = item.detail ?? '';
     // An empty node would still claim the row's flex gap.
@@ -393,7 +394,7 @@ export function mountTrackList(
     empty.className = 'wui-track-list__empty';
     empty.textContent = options.emptyLabel ?? 'No items';
     addClassNames(empty, options.classNames?.empty);
-    setParts(empty, 'empty', options.parts?.empty);
+    setParts(empty, trackListPart('empty'), options.parts?.empty);
     markEmptyState(empty);
     return empty;
   };

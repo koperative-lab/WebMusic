@@ -1,9 +1,11 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
-import {finitePositive, addClassNames, setParts} from './internal/dom';
+import {finitePositive, addClassNames, setParts, partTokens} from './internal/dom';
 import {mountStatus, type StatusHandle, type StatusState} from './status';
 import {componentSurfaceCss} from './internal/surface';
 import {hiddenScrollbarCss} from './internal/icons';
+const stagePart = partTokens('stage');
+const canvasStagePart = partTokens('canvas-stage');
 
 export interface StageBinding {
   render(surface: HTMLElement): void | (() => void);
@@ -213,8 +215,8 @@ const mountedCanvasStages = new WeakMap<StageHost, CanvasStageHandle>();
 const mountedSurfaceSliders = new WeakMap<HTMLElement, SurfaceSliderHandle>();
 const mountedScrollRegions = new WeakMap<HTMLElement, ScrollRegionHandle>();
 
-const scrollRegionStyle = `.wui-scroll-region--hidden-scrollbar { scrollbar-width: none; }
-.wui-scroll-region--hidden-scrollbar::-webkit-scrollbar { display: none; }`;
+const scrollRegionStyle = /* @__PURE__ */ zeroSpecificity(`.wui-scroll-region--hidden-scrollbar { scrollbar-width: none; }
+.wui-scroll-region--hidden-scrollbar::-webkit-scrollbar { display: none; }`);
 
 /** Add keyboard access to an existing native scroll viewport without slider semantics. */
 export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOptions = {}): ScrollRegionHandle {
@@ -251,7 +253,7 @@ export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOpt
   return handle;
 }
 
-export const stageStyle = String.raw`
+export const stageStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-stage {
 ${componentSurfaceCss('stage')}
   position: relative;
@@ -287,7 +289,7 @@ ${hiddenScrollbarCss('.wui-stage:not(.wui-stage--canvas)')}
 .wui-stage__status { position: absolute; inset: 0; display: flex; }
 .wui-stage__status[hidden] { display: none; }
 .wui-stage__status > .wui-status-host { width: 100%; display: flex; }
-`;
+`);
 
 /**
  * Bounded re-render passes for one `update()`. A binding whose render dirties
@@ -312,7 +314,7 @@ export function mountStage(
   if (options.surfaceMinWidth) root.style.setProperty('--wm-stage-surface-min-width', options.surfaceMinWidth);
   if (options.background) root.style.setProperty('--wm-stage-background', options.background);
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, stagePart('root'), options.parts?.root);
   if (options.label) {
     root.setAttribute('role', 'region');
     root.setAttribute('aria-label', options.label);
@@ -320,7 +322,7 @@ export function mountStage(
   const surface = document.createElement('div');
   surface.className = 'wui-stage__surface';
   addClassNames(surface, options.classNames?.surface);
-  setParts(surface, 'surface', options.parts?.surface);
+  setParts(surface, stagePart('surface'), options.parts?.surface);
   root.append(surface);
 
   let destroyed = false;
@@ -800,19 +802,19 @@ export function mountCanvasStage(
   const root = document.createElement('div');
   root.className = 'wui-stage wui-stage--canvas';
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, canvasStagePart('root'), options.parts?.root);
   if (options.label) {
     root.setAttribute('role', 'img');
     root.setAttribute('aria-label', options.label);
   }
 
   const surface = document.createElement('div');
-  surface.className = 'wui-stage__surface wui-stage__canvas-surface';
+  surface.className = 'wui-stage__surface wui-stage__canvas-surface'; surface.setAttribute('part', 'stage-surface');
 
   const canvas = document.createElement('canvas');
   canvas.className = 'wui-stage__canvas';
   addClassNames(canvas, options.classNames?.canvas);
-  setParts(canvas, 'canvas surface', options.parts?.canvas);
+  setParts(canvas, `${canvasStagePart('canvas')} surface`, options.parts?.canvas);
   canvas.setAttribute('aria-hidden', 'true');
   surface.append(canvas);
   root.append(surface);
@@ -824,9 +826,10 @@ export function mountCanvasStage(
     statusLayer = document.createElement('div');
     statusLayer.className = 'wui-stage__status';
     addClassNames(statusLayer, options.classNames?.status);
-    setParts(statusLayer, 'status', options.parts?.status);
+    setParts(statusLayer, canvasStagePart('status'), options.parts?.status);
     const statusHost = document.createElement('div');
     statusHost.className = 'wui-status-host';
+    statusHost.setAttribute('part', 'canvas-stage-status-host');
     statusLayer.append(statusHost);
     surface.append(statusLayer);
     statusHandle = mountStatus(

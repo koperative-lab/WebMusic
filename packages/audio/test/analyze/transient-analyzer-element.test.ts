@@ -65,7 +65,7 @@ describe('<audio-transient-analyzer>', () => {
     expect(hits[0]!.strength).toBeGreaterThan(0);
     expect(element.hitCount).toBe(1);
     expect(element.querySelector('.wui-transient-analyzer__column[data-hit="true"]')).not.toBeNull();
-    const freeze = element.querySelector<HTMLButtonElement>('[part="freeze"]')!;
+    const freeze = element.querySelector<HTMLButtonElement>('[part~="freeze"]')!;
     freeze.click();
     expect(element.frozen).toBe(true);
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
@@ -81,7 +81,7 @@ describe('<audio-transient-analyzer>', () => {
     }
     expect(element.sensitivity).toBe(.8);
     expect(sensitivity.getAttribute('aria-valuetext')).toBe('80%');
-    element.querySelector<HTMLButtonElement>('[part="clear"]')!.click();
+    element.querySelector<HTMLButtonElement>('[part~="clear"]')!.click();
     expect(element.hitCount).toBe(0);
     expect(element.sample).toBeUndefined();
     owner.playing = false;

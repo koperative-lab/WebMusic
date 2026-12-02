@@ -1,0 +1,71 @@
+---
+// Every presenter's style contract, from the data the UI Kit exports
+// (DEC-101): the page lists what `STYLE_CONTRACTS` holds, so it cannot name a
+// part, a state or a token the kit does not have.
+import {STYLE_CONTRACTS, type StyleContract} from '@webmusic/ui';
+
+interface Props {
+  /** The contracts to list, by name and separated by spaces; every contract when absent. */
+  names?: string;
+}
+
+const {names} = Astro.props;
+const contracts: readonly StyleContract[] = names
+  ? names.split(/\s+/).filter(Boolean).map((name) => {
+      const found = STYLE_CONTRACTS.find((item) => item.name === name);
+      if (!found) throw new Error(`Unknown style contract "${name}"`);
+      return found;
+    })
+  : STYLE_CONTRACTS;
+const chain = (via: readonly string[], fallback: string): string => [...via, fallback].filter(Boolean).join(', then ');
+---
+
+<div class="style-contracts">
+  {contracts.map((item) => (
+    <details class="component-section">
+      <summary><code>{item.name}</code> — {item.parts.length ? `${item.parts.length} parts` : 'shared tokens'}, {item.tokens.length} tokens</summary>
+      {item.uses?.length ? <p>Made of, or reads the tokens of: {item.uses.map((used, index) => <>{index ? ', ' : ''}<code>{used}</code></>)}.</p> : null}
+      {item.parts.length > 0 && (
+        <table>
+          <thead><tr><th>Part</th><th>Kind</th><th>Shows</th><th>States</th><th>Written from data</th></tr></thead>
+          <tbody>
+            {item.parts.map((part) => (
+              <tr>
+                <td><code>{part.name}</code></td>
+                <td>{part.kind}</td>
+                <td>{part.role}</td>
+                <td>{(part.states ?? []).map((state, index) => <>{index ? ', ' : ''}<code>{state}</code></>)}</td>
+                <td>{(part.driven ?? []).map((property, index) => <>{index ? ', ' : ''}<code>{property}</code></>)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {item.states.length > 0 && (
+        <table>
+          <thead><tr><th>State</th><th>Selector</th><th>On</th></tr></thead>
+          <tbody>
+            {item.states.map((state) => (
+              <tr><td><code>{state.name}</code></td><td><code>{state.selector}</code></td><td>{state.on === 'root' ? 'the root' : 'the part'}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {item.tokens.length > 0 && (
+        <table>
+          <thead><tr><th>Token</th><th>Kind</th><th>Read by</th><th>Falls back to</th></tr></thead>
+          <tbody>
+            {item.tokens.map((token) => (
+              <tr>
+                <td><code>{token.name}</code></td>
+                <td>{token.kind}</td>
+                <td>{token.part ? <code>{token.part}</code> : 'every presenter that names this family'}</td>
+                <td><code>{chain(token.via, token.fallback)}</code></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </details>
+  ))}
+</div>

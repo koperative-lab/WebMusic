@@ -19,8 +19,7 @@ import {
   finite,
   finitePositive,
   markEmptyState,
-  setParts,
-} from './internal/dom';
+  setParts, partTokens} from './internal/dom';
 import {
   flowAxis,
   flowBoundaries,
@@ -45,10 +44,14 @@ import {
 } from './internal/frame';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {restampActiveStyle, stampIdleStyle, stampSpans} from './internal/spans';
-import {installStyle, paint} from './internal/style';
+import {installStyle, paint, zeroSpecificity} from './internal/style';
 import {componentSurfaceDeclarations, embeddedSurfaceDeclarations} from './internal/surface';
 import {hiddenScrollbarCss} from './internal/icons';
 import type {Declarations} from './styles';
+const flowLanePart = partTokens('flow-lane');
+const nameplatePart = partTokens('nameplate');
+const chipStripPart = partTokens('chip-strip');
+const wheelPart = partTokens('wheel');
 
 /**
  * Four read-outs that show a harmonic analysis HAPPENING rather than listing
@@ -889,7 +892,7 @@ const indent = (rule: string): string =>
  * motion — `data-zone`, `data-current` — is also written onto the node when a
  * host opts out of this sheet.
  */
-export const harmonyPresenterStyle = [
+export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-harmony-flow', HARMONY_MOTION.full, flowParts.root),
   harmonyRule('.wui-harmony-flow__body', flowParts.body),
   harmonyRule('.wui-harmony-flow__viewport', flowParts.viewport),
@@ -1043,7 +1046,7 @@ export const harmonyPresenterStyle = [
     ]),
     '}',
   ].join('\n'),
-].join('\n\n');
+].join('\n\n'));
 
 // ---------------------------------------------------------------------------
 // Small shared plumbing. The same guarded writers the pitch surfaces use: a
@@ -1433,7 +1436,7 @@ export function mountFlowLane(
   root.setAttribute('role', 'group');
   root.dataset.motion = motion;
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, flowLanePart('root'), options.parts?.root);
   dress(root, flowParts.root);
   if (options.surface === 'none') paint(root, embeddedSurfaceDeclarations);
   dressMotion(root, stepped);
@@ -1441,7 +1444,7 @@ export function mountFlowLane(
   const viewport = document.createElement('div');
   viewport.className = 'wui-harmony-flow__viewport';
   addClassNames(viewport, options.classNames?.viewport);
-  setParts(viewport, 'viewport', options.parts?.viewport);
+  setParts(viewport, flowLanePart('viewport'), options.parts?.viewport);
   dress(viewport, flowParts.viewport);
   // Written inline on EVERY path, sheet or no sheet: see `FLOW_CLIP`. The
   // second assignment wins wherever `clip` is understood and is dropped
@@ -1449,7 +1452,7 @@ export function mountFlowLane(
   viewport.style.overflow = 'hidden';
   viewport.style.overflow = 'clip';
   const body = document.createElement('div');
-  body.className = 'wui-harmony-flow__body';
+  body.className = 'wui-harmony-flow__body'; body.setAttribute('part', 'flow-lane-body');
   dress(body, flowParts.body);
   body.append(viewport);
   root.append(body);
@@ -1465,40 +1468,40 @@ export function mountFlowLane(
   // both paths; the reel is the picture of it.
   reel.setAttribute('aria-hidden', 'true');
   addClassNames(reel, options.classNames?.reel);
-  setParts(reel, 'reel', options.parts?.reel);
+  setParts(reel, flowLanePart('reel'), options.parts?.reel);
   dress(reel, flowParts.reel);
 
   const lanes = document.createElement('div');
-  lanes.className = 'wui-harmony-flow__lanes';
+  lanes.className = 'wui-harmony-flow__lanes'; lanes.setAttribute('part', 'flow-lane-lanes');
   const decorations = document.createElement('div');
-  decorations.className = 'wui-harmony-flow__decorations';
+  decorations.className = 'wui-harmony-flow__decorations'; decorations.setAttribute('part', 'flow-lane-decorations');
   dress(decorations, flowParts.decorations);
   reel.append(lanes, decorations);
 
   const gutter = document.createElement('div');
-  gutter.className = 'wui-harmony-flow__gutter';
+  gutter.className = 'wui-harmony-flow__gutter'; gutter.setAttribute('part', 'flow-lane-gutter');
   gutter.setAttribute('aria-hidden', 'true');
   dress(gutter, flowParts.gutter);
 
   const nowLine = document.createElement('div');
-  nowLine.className = 'wui-harmony-flow__now';
+  nowLine.className = 'wui-harmony-flow__now'; nowLine.setAttribute('part', 'flow-lane-now');
   nowLine.setAttribute('aria-hidden', 'true');
   dress(nowLine, flowParts.now);
 
   // This readout stays above the plot, where it can wrap without covering the
   // ruler or the bands. It never rides the moving reel.
   const pinned = document.createElement('div');
-  pinned.className = 'wui-harmony-flow__pinned';
+  pinned.className = 'wui-harmony-flow__pinned'; pinned.setAttribute('part', 'flow-lane-pinned');
   pinned.setAttribute('aria-hidden', 'true');
   dress(pinned, flowParts.pinned);
   const pinnedName = document.createElement('span');
-  pinnedName.className = 'wui-harmony-flow__pinned-name';
+  pinnedName.className = 'wui-harmony-flow__pinned-name'; pinnedName.setAttribute('part', 'flow-lane-pinned-name');
   dress(pinnedName, flowParts.pinnedName);
   const pinnedNote = document.createElement('span');
-  pinnedNote.className = 'wui-harmony-flow__pinned-note';
+  pinnedNote.className = 'wui-harmony-flow__pinned-note'; pinnedNote.setAttribute('part', 'flow-lane-pinned-note');
   dress(pinnedNote, flowParts.pinnedNote);
   const pinnedFields = document.createElement('div');
-  pinnedFields.className = 'wui-harmony-flow__pinned-fields';
+  pinnedFields.className = 'wui-harmony-flow__pinned-fields'; pinnedFields.setAttribute('part', 'flow-lane-pinned-fields');
   dress(pinnedFields, flowParts.pinnedFields);
   setHidden(pinnedFields, true);
   if (options.reservePinned) {
@@ -1510,7 +1513,7 @@ export function mountFlowLane(
   pinned.append(pinnedName, pinnedNote, pinnedFields);
 
   const future = document.createElement('div');
-  future.className = 'wui-harmony-flow__future';
+  future.className = 'wui-harmony-flow__future'; future.setAttribute('part', 'flow-lane-future');
   future.setAttribute('aria-hidden', 'true');
   future.hidden = true;
   dress(future, flowParts.future);
@@ -1520,12 +1523,12 @@ export function mountFlowLane(
   root.prepend(pinned);
 
   const index = document.createElement('ol');
-  index.className = 'wui-harmony-flow__index';
+  index.className = 'wui-harmony-flow__index'; index.setAttribute('part', 'flow-lane-index');
   dress(index, flowParts.index);
   root.append(index);
 
   const empty = document.createElement('p');
-  empty.className = 'wui-harmony-flow__empty';
+  empty.className = 'wui-harmony-flow__empty'; empty.setAttribute('part', 'flow-lane-empty');
   empty.hidden = true;
   markEmptyState(empty);
   dress(empty, flowParts.empty);
@@ -1822,28 +1825,29 @@ export function mountFlowLane(
 
   const buildBand = (): BandNode => {
     const node = document.createElement('div');
-    node.className = 'wui-harmony-flow__band';
+    node.className = 'wui-harmony-flow__band'; node.setAttribute('part', 'flow-lane-band');
     if (wrapLabels) node.dataset.labelOverflow = 'wrap';
     const fill = document.createElement('span');
-    fill.className = 'wui-harmony-flow__fill';
+    fill.className = 'wui-harmony-flow__fill'; fill.setAttribute('part', 'flow-lane-fill');
     dress(fill, flowParts.fill);
     const role = document.createElement('span');
-    role.className = 'wui-harmony-flow__role';
+    role.className = 'wui-harmony-flow__role'; role.setAttribute('part', 'flow-lane-role');
     role.hidden = true;
     dress(role, flowParts.role);
     const label = document.createElement('span');
-    label.className = 'wui-harmony-flow__label';
+    label.className = 'wui-harmony-flow__label'; label.setAttribute('part', 'flow-lane-label');
     dress(label, flowParts.label, ...(wrapLabels ? [flowWrapPrimary] : []));
     const note = document.createElement('span');
-    note.className = 'wui-harmony-flow__note';
+    note.className = 'wui-harmony-flow__note'; note.setAttribute('part', 'flow-lane-note');
     note.hidden = true;
     dress(note, flowParts.note, ...(wrapLabels ? [flowWrapLabel] : []));
     const bead = document.createElement('span');
-    bead.className = 'wui-harmony-flow__bead';
+    bead.className = 'wui-harmony-flow__bead'; bead.setAttribute('part', 'flow-lane-bead');
     bead.hidden = true;
     dress(bead, flowParts.bead);
     node.append(fill, role, label, note, bead);
     const entry = document.createElement('li');
+    entry.setAttribute('part', 'flow-lane-index-item');
     return {
       root: node,
       fill,
@@ -2066,7 +2070,7 @@ export function mountFlowLane(
         'aria-hidden': 'true',
         focusable: 'false',
       });
-      surface.setAttribute('class', 'wui-harmony-flow__glyph');
+      surface.setAttribute('class', 'wui-harmony-flow__glyph'); surface.setAttribute('part', 'flow-lane-glyph');
       dress(surface, flowParts.glyph);
       const line = svg(document, 'path', {
         fill: 'none',
@@ -2075,7 +2079,7 @@ export function mountFlowLane(
         // path scales with time; its stroke must remain a legible thin line.
         'vector-effect': 'non-scaling-stroke',
       });
-      line.setAttribute('class', 'wui-harmony-flow__contour');
+      line.setAttribute('class', 'wui-harmony-flow__contour'); line.setAttribute('part', 'flow-lane-contour');
       surface.append(line);
       node.glyph = surface;
       node.root.append(surface);
@@ -2099,7 +2103,7 @@ export function mountFlowLane(
     for (let row = 0; row < count; row += 1) {
       const track = state.tracks?.[row];
       const node = document.createElement('div');
-      node.className = 'wui-harmony-flow__lane';
+      node.className = 'wui-harmony-flow__lane'; node.setAttribute('part', 'flow-lane-lane');
       node.dataset.track = String(row);
       if (track) node.dataset.lane = track.id;
       dress(node, flowParts.lane);
@@ -2111,9 +2115,9 @@ export function mountFlowLane(
       rows.push(node);
       trackNodes.set(track?.id ?? String(row), node);
       const label = document.createElement('div');
-      label.className = 'wui-harmony-flow__gutter-row';
+      label.className = 'wui-harmony-flow__gutter-row'; label.setAttribute('part', 'flow-lane-gutter-row');
       const text = document.createElement('span');
-      text.className = 'wui-harmony-flow__gutter-label';
+      text.className = 'wui-harmony-flow__gutter-label'; text.setAttribute('part', 'flow-lane-gutter-label');
       text.textContent = [track?.label, track?.sublabel].filter(Boolean).join(' · ');
       dress(text, flowParts.gutterLabel);
       label.append(text);
@@ -2187,7 +2191,7 @@ export function mountFlowLane(
       if (!Number.isFinite(entry?.at)) continue;
       const at = ((entry.at - axis.start) / axis.span) * 100;
       const tick = document.createElement('div');
-      tick.className = 'wui-harmony-flow__tick';
+      tick.className = 'wui-harmony-flow__tick'; tick.setAttribute('part', 'flow-lane-tick');
       dress(tick, flowParts.tick);
       tick.style.left = `${coordinate(at)}%`;
       // `major` was written and never read on either path — a bar line and a
@@ -2199,7 +2203,7 @@ export function mountFlowLane(
       items.push(tick);
       if (entry.label) {
         const text = document.createElement('div');
-        text.className = 'wui-harmony-flow__tick-label';
+        text.className = 'wui-harmony-flow__tick-label'; text.setAttribute('part', 'flow-lane-tick-label');
         text.style.left = `${coordinate(at)}%`;
         text.textContent = entry.label;
         dress(text, flowParts.tickLabel);
@@ -2210,7 +2214,7 @@ export function mountFlowLane(
     for (const flag of state.flags ?? []) {
       if (!flag || !Number.isFinite(flag.at)) continue;
       const node = document.createElement('div');
-      node.className = 'wui-harmony-flow__flag';
+      node.className = 'wui-harmony-flow__flag'; node.setAttribute('part', 'flow-lane-flag');
       // FIRST, on the inline path, and before a single datum is written. `dress`
       // is a bulk `setProperty` of a whole part record, so anything it names
       // that this node has already computed is overwritten: `flowParts.flag`
@@ -2240,7 +2244,7 @@ export function mountFlowLane(
       const from = Math.min(finite(bracket.from, 0), finite(bracket.to, 0));
       const to = Math.max(finite(bracket.from, 0), finite(bracket.to, 0));
       const node = document.createElement('div');
-      node.className = 'wui-harmony-flow__bracket';
+      node.className = 'wui-harmony-flow__bracket'; node.setAttribute('part', 'flow-lane-bracket');
       // Same rule as the flag above, and here it cost the one thing a bracket
       // exists to say: `flowParts.bracket` names the `border` SHORTHAND, which
       // resets `border-color` to `currentColor` — so on the inline path every
@@ -2294,14 +2298,14 @@ export function mountFlowLane(
       let node = fieldNodes.get(id);
       if (!node) {
         const slot = document.createElement('div');
-        slot.className = 'wui-harmony-flow__pinned-field';
+        slot.className = 'wui-harmony-flow__pinned-field'; slot.setAttribute('part', 'flow-lane-pinned-field');
         slot.dataset.readoutField = id;
         dress(slot, flowParts.pinnedField);
         const name = document.createElement('span');
-        name.className = 'wui-harmony-flow__pinned-field-label';
+        name.className = 'wui-harmony-flow__pinned-field-label'; name.setAttribute('part', 'flow-lane-pinned-field-label');
         dress(name, flowParts.pinnedFieldLabel);
         const value = document.createElement('span');
-        value.className = 'wui-harmony-flow__pinned-field-value';
+        value.className = 'wui-harmony-flow__pinned-field-value'; value.setAttribute('part', 'flow-lane-pinned-field-value');
         dress(value, flowParts.pinnedFieldValue);
         slot.append(name, value);
         node = {root: slot, label: name, value, defaultLabel: label};
@@ -2336,13 +2340,13 @@ export function mountFlowLane(
       samples.set(JSON.stringify([field.label, field.value]), field);
     }
     const holder = document.createElement('div');
-    holder.className = 'wui-harmony-flow__pinned';
+    holder.className = 'wui-harmony-flow__pinned'; holder.setAttribute('part', 'flow-lane-pinned');
     holder.setAttribute('aria-hidden', 'true');
     paint(holder, flowParts.pinned, {position: 'absolute', left: '0', top: '0', width: `${width}px`,
       height: '0', overflow: 'hidden', visibility: 'hidden', margin: '0'});
     const primaryProbes = [...titles].map((title) => {
       const probe = document.createElement('span');
-      probe.className = 'wui-harmony-flow__pinned-name';
+      probe.className = 'wui-harmony-flow__pinned-name'; probe.setAttribute('part', 'flow-lane-pinned-name');
       probe.dataset.readoutMeasure = 'primary';
       probe.textContent = title;
       paint(probe, flowParts.pinnedName, {'min-height': `${flowParts.pinnedName['line-height']}em`});
@@ -2350,19 +2354,19 @@ export function mountFlowLane(
       return probe;
     });
     const grid = document.createElement('div');
-    grid.className = 'wui-harmony-flow__pinned-fields';
+    grid.className = 'wui-harmony-flow__pinned-fields'; grid.setAttribute('part', 'flow-lane-pinned-fields');
     paint(grid, flowParts.pinnedFields);
     const fieldProbes = [...samples.values()].map((field) => {
       const slot = document.createElement('div');
-      slot.className = 'wui-harmony-flow__pinned-field';
+      slot.className = 'wui-harmony-flow__pinned-field'; slot.setAttribute('part', 'flow-lane-pinned-field');
       paint(slot, flowParts.pinnedField, {'grid-template-rows': 'auto auto', 'align-self': 'start'});
       const label = document.createElement('span');
-      label.className = 'wui-harmony-flow__pinned-field-label';
+      label.className = 'wui-harmony-flow__pinned-field-label'; label.setAttribute('part', 'flow-lane-pinned-field-label');
       label.dataset.readoutMeasure = 'label';
       label.textContent = field.label;
       paint(label, flowParts.pinnedFieldLabel, {'min-height': '1.35em'});
       const value = document.createElement('span');
-      value.className = 'wui-harmony-flow__pinned-field-value';
+      value.className = 'wui-harmony-flow__pinned-field-value'; value.setAttribute('part', 'flow-lane-pinned-field-value');
       value.dataset.readoutMeasure = 'value';
       value.textContent = field.value;
       paint(value, flowParts.pinnedFieldValue, {'min-height': '1.35em'});
@@ -2420,7 +2424,7 @@ export function mountFlowLane(
       overflow: 'hidden', visibility: 'hidden', 'pointer-events': 'none'});
     const probes = [...samples.values()].map((sample) => {
       const probe = document.createElement('div');
-      probe.className = 'wui-harmony-flow__band';
+      probe.className = 'wui-harmony-flow__band'; probe.setAttribute('part', 'flow-lane-band');
       probe.dataset.labelOverflow = 'wrap';
       probe.dataset.labelMeasure = 'true';
       paint(probe, flowParts.band, flowWrapBand, {width: `${sample.width}px`,
@@ -3093,13 +3097,13 @@ export function mountNameplate(
   root.dataset.motion = motion;
   if (options.stableLayout) root.dataset.layout = 'stable';
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, nameplatePart('root'), options.parts?.root);
   dress(root, nameplateParts.root, options.stableLayout ? nameplateParts.stableRoot : {});
   if (options.surface === 'none') paint(root, embeddedSurfaceDeclarations);
   dressMotion(root, stepped);
 
   const caption = document.createElement('div');
-  caption.className = 'wui-harmony-nameplate__caption';
+  caption.className = 'wui-harmony-nameplate__caption'; caption.setAttribute('part', 'nameplate-caption');
   caption.hidden = true;
   dress(caption, nameplateParts.caption, options.stableLayout ? nameplateParts.stableCaption : {});
 
@@ -3107,7 +3111,7 @@ export function mountNameplate(
   // replaced node inside `aria-live` is a change the reader never hears, which
   // is why `update()` writes `textContent` and never rebuilds this pair.
   const live = document.createElement('div');
-  live.className = 'wui-harmony-nameplate__live';
+  live.className = 'wui-harmony-nameplate__live'; live.setAttribute('part', 'nameplate-live');
   live.setAttribute('role', 'status');
   live.setAttribute('aria-live', 'polite');
   live.setAttribute('aria-atomic', 'true');
@@ -3116,40 +3120,40 @@ export function mountNameplate(
   const symbol = document.createElement('div');
   symbol.className = 'wui-harmony-nameplate__symbol';
   addClassNames(symbol, options.classNames?.symbol);
-  setParts(symbol, 'symbol', options.parts?.symbol);
+  setParts(symbol, nameplatePart('symbol'), options.parts?.symbol);
   dress(symbol, nameplateParts.symbol, options.stableLayout ? nameplateParts.stableSymbol : {});
   if (options.stableLayout) symbol.tabIndex = 0;
 
   const full = document.createElement('span');
-  full.className = 'wui-harmony-nameplate__full';
+  full.className = 'wui-harmony-nameplate__full'; full.setAttribute('part', 'nameplate-full');
   dress(full, nameplateParts.full);
   live.append(symbol, full);
 
   const next = document.createElement('div');
-  next.className = 'wui-harmony-nameplate__next';
+  next.className = 'wui-harmony-nameplate__next'; next.setAttribute('part', 'nameplate-next');
   next.setAttribute('aria-hidden', 'true');
   next.hidden = true;
   dress(next, nameplateParts.next);
 
   const voicing = document.createElement('div');
-  voicing.className = 'wui-harmony-nameplate__voicing';
+  voicing.className = 'wui-harmony-nameplate__voicing'; voicing.setAttribute('part', 'nameplate-voicing');
   voicing.hidden = true;
   dress(voicing, nameplateParts.voicing, options.stableLayout ? nameplateParts.stableVoicing : {});
 
   const alternates = document.createElement('ul');
-  alternates.className = 'wui-harmony-nameplate__alternates';
+  alternates.className = 'wui-harmony-nameplate__alternates'; alternates.setAttribute('part', 'nameplate-alternates');
   alternates.hidden = true;
   dress(alternates, nameplateParts.alternates, options.stableLayout ? nameplateParts.stableAlternates : {});
 
   // Out of the live region on purpose: a history that announced itself would
   // read every chord twice, once as the nameplate and once as its own echo.
   const history = document.createElement('div');
-  history.className = 'wui-harmony-nameplate__history';
+  history.className = 'wui-harmony-nameplate__history'; history.setAttribute('part', 'nameplate-history');
   history.setAttribute('aria-hidden', 'true');
   dress(history, nameplateParts.history);
 
   const empty = document.createElement('p');
-  empty.className = 'wui-harmony-nameplate__empty';
+  empty.className = 'wui-harmony-nameplate__empty'; empty.setAttribute('part', 'nameplate-empty');
   empty.hidden = true;
   markEmptyState(empty);
   dress(empty, nameplateParts.empty);
@@ -3325,7 +3329,7 @@ export function mountNameplate(
           if (binding.selectAlternate) {
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'wui-harmony-nameplate__alternate';
+            button.className = 'wui-harmony-nameplate__alternate'; button.setAttribute('part', 'nameplate-alternate');
             if (candidate.key !== undefined) button.dataset.candidateKey = candidate.key;
             button.textContent = candidate.note
               ? `${candidate.symbol} (${candidate.note})`
@@ -3344,7 +3348,7 @@ export function mountNameplate(
             item.append(button);
           } else {
             // Keep a static reading under the symbol as text, never a control.
-            item.className = 'wui-harmony-nameplate__alternate';
+            item.className = 'wui-harmony-nameplate__alternate'; item.setAttribute('part', 'nameplate-alternate');
             item.textContent = candidate.note
               ? `${candidate.symbol} (${candidate.note})`
               : candidate.symbol;
@@ -3371,7 +3375,7 @@ export function mountNameplate(
         history.replaceChildren(
           ...(state.history ?? []).map((label) => {
             const chip = document.createElement('span');
-            chip.className = 'wui-harmony-nameplate__chip';
+            chip.className = 'wui-harmony-nameplate__chip'; chip.setAttribute('part', 'nameplate-chip');
             chip.textContent = label;
             if (label === primary?.symbol) chip.dataset.current = 'true';
             dress(
@@ -3560,19 +3564,19 @@ export function mountChipStrip(
   root.className = 'wui-harmony-chip';
   root.setAttribute('role', 'group');
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, chipStripPart('root'), options.parts?.root);
   dress(root, chipParts.root);
   if (options.surface === 'none') paint(root, embeddedSurfaceDeclarations);
 
   const list = document.createElement('ol');
   list.className = 'wui-harmony-chip__list';
   addClassNames(list, options.classNames?.list);
-  setParts(list, 'list', options.parts?.list);
+  setParts(list, chipStripPart('list'), options.parts?.list);
   dress(list, chipParts.list);
   root.append(list);
 
   const empty = document.createElement('p');
-  empty.className = 'wui-harmony-chip__empty';
+  empty.className = 'wui-harmony-chip__empty'; empty.setAttribute('part', 'chip-strip-empty');
   empty.hidden = true;
   markEmptyState(empty);
   dress(empty, chipParts.empty);
@@ -3637,7 +3641,7 @@ export function mountChipStrip(
   };
 
   const paintChip = (node: HTMLLIElement, item: ChipItem, layout: string): void => {
-    node.className = 'wui-harmony-chip__item';
+    node.className = 'wui-harmony-chip__item'; node.setAttribute('part', 'chip-strip-item');
     node.dataset.chip = item.id;
     const css = harmonyInline(
       inline ? chipParts.item : {},
@@ -3687,36 +3691,36 @@ export function mountChipStrip(
     const children: HTMLElement[] = [];
     if (item.severity) {
       const bead = document.createElement('span');
-      bead.className = 'wui-harmony-chip__bead';
+      bead.className = 'wui-harmony-chip__bead'; bead.setAttribute('part', 'chip-strip-bead');
       bead.style.background = severityFill(item.severity);
       dress(bead, chipParts.bead);
       children.push(bead);
     }
     const primary = document.createElement('span');
-    primary.className = 'wui-harmony-chip__primary';
+    primary.className = 'wui-harmony-chip__primary'; primary.setAttribute('part', 'chip-strip-primary');
     primary.textContent = item.roman ?? item.primary;
     dress(primary, chipParts.primary);
     children.push(primary);
     if (item.secondary ?? item.roman) {
       const secondary = document.createElement('span');
-      secondary.className = 'wui-harmony-chip__secondary';
+      secondary.className = 'wui-harmony-chip__secondary'; secondary.setAttribute('part', 'chip-strip-secondary');
       secondary.textContent = item.roman ? item.primary : (item.secondary ?? '');
       dress(secondary, chipParts.secondary);
       children.push(secondary);
     }
     if (item.meter !== undefined || item.meterGhost !== undefined) {
       const meter = document.createElement('span');
-      meter.className = 'wui-harmony-chip__meter';
+      meter.className = 'wui-harmony-chip__meter'; meter.setAttribute('part', 'chip-strip-meter');
       dress(meter, chipParts.meter);
       if (item.meterGhost !== undefined) {
         const ghost = document.createElement('span');
-        ghost.className = 'wui-harmony-chip__ghost';
+        ghost.className = 'wui-harmony-chip__ghost'; ghost.setAttribute('part', 'chip-strip-ghost');
         ghost.style.width = `${coordinate(clamp01(item.meterGhost) * 100)}%`;
         dress(ghost, chipParts.ghost);
         meter.append(ghost);
       }
       const fill = document.createElement('span');
-      fill.className = 'wui-harmony-chip__fill';
+      fill.className = 'wui-harmony-chip__fill'; fill.setAttribute('part', 'chip-strip-fill');
       fill.style.width = `${coordinate(clamp01(item.meter ?? 0) * 100)}%`;
       dress(fill, chipParts.fill);
       meter.append(fill);
@@ -3724,7 +3728,7 @@ export function mountChipStrip(
     }
     if (item.trailing !== undefined || item.occurrences?.length) {
       const trailing = document.createElement('span');
-      trailing.className = 'wui-harmony-chip__trailing';
+      trailing.className = 'wui-harmony-chip__trailing'; trailing.setAttribute('part', 'chip-strip-trailing');
       trailing.textContent = item.trailing ?? `x${item.occurrences?.length ?? 0}`;
       dress(trailing, chipParts.trailing);
       children.push(trailing);
@@ -3897,7 +3901,7 @@ export function mountWheel(
   root.setAttribute('role', 'group');
   root.dataset.motion = motion;
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, wheelPart('root'), options.parts?.root);
   dress(root, wheelParts.root);
   if (options.surface === 'none') paint(root, embeddedSurfaceDeclarations);
   dressMotion(root, stepped);
@@ -3910,18 +3914,18 @@ export function mountWheel(
   surface.setAttribute('class', 'wui-harmony-wheel__svg');
   surface.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   addClassNames(surface, options.classNames?.svg);
-  setParts(surface, 'svg', options.parts?.svg);
+  setParts(surface, wheelPart('svg'), options.parts?.svg);
   dress(surface, wheelParts.svg);
 
   const rings = svg(document, 'g');
-  rings.setAttribute('class', 'wui-harmony-wheel__rings');
+  rings.setAttribute('class', 'wui-harmony-wheel__rings'); rings.setAttribute('part', 'wheel-rings');
   const trail = svg(document, 'g');
-  trail.setAttribute('class', 'wui-harmony-wheel__trail');
+  trail.setAttribute('class', 'wui-harmony-wheel__trail'); trail.setAttribute('part', 'wheel-trail');
   const needle = svg(document, 'g');
-  needle.setAttribute('class', 'wui-harmony-wheel__needle');
+  needle.setAttribute('class', 'wui-harmony-wheel__needle'); needle.setAttribute('part', 'wheel-needle');
   dress(needle, wheelParts.needle);
   const pointer = svg(document, 'path', {fill: ACCENT});
-  pointer.setAttribute('class', 'wui-harmony-wheel__pointer');
+  pointer.setAttribute('class', 'wui-harmony-wheel__pointer'); pointer.setAttribute('part', 'wheel-pointer');
   needle.append(pointer);
   surface.append(rings, trail, needle);
   root.append(surface);
@@ -3929,7 +3933,7 @@ export function mountWheel(
   // The centre is a live read-out now, so it obeys the nameplate's rule: the
   // text nodes keep their identity for life and only their content changes.
   const centre = document.createElement('div');
-  centre.className = 'wui-harmony-wheel__centre';
+  centre.className = 'wui-harmony-wheel__centre'; centre.setAttribute('part', 'wheel-centre');
   centre.setAttribute('role', 'status');
   centre.setAttribute('aria-live', 'polite');
   // NOT atomic, and the difference from the nameplate is the point. The
@@ -3941,21 +3945,21 @@ export function mountWheel(
   // had not changed. Without it only the child that changed speaks.
   dress(centre, wheelParts.centre);
   const centrePrimary = document.createElement('strong');
-  centrePrimary.className = 'wui-harmony-wheel__primary';
+  centrePrimary.className = 'wui-harmony-wheel__primary'; centrePrimary.setAttribute('part', 'wheel-primary');
   dress(centrePrimary, wheelParts.primary);
   const centreSecondary = document.createElement('span');
-  centreSecondary.className = 'wui-harmony-wheel__secondary';
+  centreSecondary.className = 'wui-harmony-wheel__secondary'; centreSecondary.setAttribute('part', 'wheel-secondary');
   dress(centreSecondary, wheelParts.secondary);
   centre.append(centrePrimary, centreSecondary);
   root.append(centre);
 
   const index = document.createElement('ol');
-  index.className = 'wui-harmony-wheel__index';
+  index.className = 'wui-harmony-wheel__index'; index.setAttribute('part', 'wheel-index');
   dress(index, wheelParts.index);
   root.append(index);
 
   const empty = document.createElement('p');
-  empty.className = 'wui-harmony-wheel__empty';
+  empty.className = 'wui-harmony-wheel__empty'; empty.setAttribute('part', 'wheel-empty');
   empty.hidden = true;
   markEmptyState(empty);
   dress(empty, wheelParts.empty);
@@ -3988,7 +3992,7 @@ export function mountWheel(
         d: wheelSector(WHEEL_CENTRE, outer, inner, from, to),
         fill: progressionTone(at),
       });
-      node.setAttribute('class', 'wui-harmony-wheel__sector');
+      node.setAttribute('class', 'wui-harmony-wheel__sector'); node.setAttribute('part', 'wheel-sector');
       node.setAttribute('data-segment', segment.id);
       node.setAttribute('data-ring', ring);
       // Weight is opacity, not radius: a ring whose segments have different
@@ -4002,6 +4006,7 @@ export function mountWheel(
       into.push(node);
 
       const label = document.createElement('li');
+      label.setAttribute('part', 'wheel-index-item');
       // No weights, no shares. `total` is the sum of the ring's `weight`s and an
       // unweighted ring sums to zero, so the twin announced "C major 0%, G major
       // 0%, A minor 0%" — twelve segments each claiming to be impossible, which
@@ -4100,7 +4105,7 @@ export function mountWheel(
           'stroke-width': 0.6,
           opacity: coordinate(clamp01(entry.weight ?? (order + 1) / Math.max(1, all.length))),
         });
-        mark.setAttribute('class', 'wui-harmony-wheel__mark');
+        mark.setAttribute('class', 'wui-harmony-wheel__mark'); mark.setAttribute('part', 'wheel-mark');
         marks.push(mark);
       });
       trail.replaceChildren(...marks);

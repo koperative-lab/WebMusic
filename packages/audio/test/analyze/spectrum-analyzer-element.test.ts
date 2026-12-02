@@ -77,8 +77,8 @@ describe('<audio-spectrum-analyzer>', () => {
     expect(spectrum.peakHold).toBe(false);
     expect(realtime.runners).toHaveLength(1);
     realtime.runners[0]!.emit();
-    const freeze = spectrum.querySelector<HTMLButtonElement>('[part="freeze"]')!;
-    const hold = spectrum.querySelector<HTMLButtonElement>('[part="peak-hold"]')!;
+    const freeze = spectrum.querySelector<HTMLButtonElement>('[part~="freeze"]')!;
+    const hold = spectrum.querySelector<HTMLButtonElement>('[part~="peak-hold"]')!;
     expect(freeze.getAttribute('aria-pressed')).toBe('false');
     expect(hold.getAttribute('aria-pressed')).toBe('false');
     hold.click();
@@ -107,7 +107,7 @@ describe('<audio-spectrum-analyzer>', () => {
     realtime.runners[0]!.emit(bytes);
     expect(spectrum.frame?.bins[Math.round(1_000 * 2048 / 48_000)]).toBe(-30);
     expect(spectrum.textContent).toContain('-30.0 dB');
-    const freeze = spectrum.querySelector<HTMLButtonElement>('[part="freeze"]')!;
+    const freeze = spectrum.querySelector<HTMLButtonElement>('[part~="freeze"]')!;
     freeze.click();
     expect(spectrum.frozen).toBe(true);
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
@@ -121,7 +121,7 @@ describe('<audio-spectrum-analyzer>', () => {
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: false}}));
     expect(realtime.runners[1]!.stop).toHaveBeenCalledOnce();
     expect(spectrum.frame).toBeUndefined();
-    expect(spectrum.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(true);
+    expect(spectrum.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);
   });
 
   it('invalidates replaced sources and stale callbacks, and supports an explicit analyser', () => {
@@ -186,7 +186,7 @@ describe('<audio-spectrum-analyzer>', () => {
     const errors: Error[] = [];
     spectrum.addEventListener('webaudio:spectrumprobe', (event) => probes.push((event as CustomEvent).detail));
     spectrum.addEventListener('webaudio:error', (event) => errors.push((event as CustomEvent).detail.error));
-    const plot = spectrum.querySelector<HTMLCanvasElement>('[part="plot"]')!;
+    const plot = spectrum.querySelector<HTMLCanvasElement>('[part~="plot"]')!;
     plot.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
     expect(probes).toHaveLength(1);
     expect(spectrum.selectedFrequency).toBeGreaterThan(1_000);

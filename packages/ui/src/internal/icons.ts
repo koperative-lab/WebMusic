@@ -47,12 +47,13 @@ export function strokeIcon(document: Document, paths: string): SVGSVGElement {
  * `title`; any previous content is replaced. An optional short mono readout
  * (`×2`, `MID`) may sit beside the icon.
  */
-export function setIconButton(button: HTMLButtonElement, paths: string, label: string, readout?: string): void {
+export function setIconButton(button: HTMLButtonElement, paths: string, label: string, readout?: string, readoutPart?: string): void {
   const document = button.ownerDocument;
   button.replaceChildren(strokeIcon(document, paths));
   if (readout) {
     const value = document.createElement('span');
     value.dataset.readout = '';
+    if (readoutPart) value.setAttribute('part', readoutPart);
     value.textContent = readout;
     button.append(value);
   }

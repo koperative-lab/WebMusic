@@ -47,7 +47,7 @@ describe('mountSpectrumAnalyzer', () => {
     const indicator = host.querySelector<HTMLElement>('.wui-status')!;
     expect(indicator.dataset.kind).toBe('waiting');
     expect(indicator.textContent).toBe('Waiting for playback');
-    const plot = host.querySelector('[part="plot"]');
+    const plot = host.querySelector('[part~="plot"]');
     current.status = 'loading';
     handle.update();
     expect(indicator.dataset.kind).toBe('loading');
@@ -56,8 +56,8 @@ describe('mountSpectrumAnalyzer', () => {
     handle.update();
     expect(indicator.hidden).toBe(true);
     expect(indicator.hasAttribute('aria-busy')).toBe(false);
-    expect(host.querySelector('[part="status"]')?.textContent).toBe('Analyser unavailable');
-    expect(host.querySelector('[part="plot"]')).toBe(plot);
+    expect(host.querySelector('[part~="status"]')?.textContent).toBe('Analyser unavailable');
+    expect(host.querySelector('[part~="plot"]')).toBe(plot);
     handle.destroy();
     expect(host.children).toHaveLength(0);
   });
@@ -73,13 +73,13 @@ describe('mountSpectrumAnalyzer', () => {
       setFrozen: vi.fn(), setPeakHold: vi.fn(),
       probe: (frequency, db) => probes.push({frequency, db}),
     });
-    const plot = host.querySelector<HTMLCanvasElement>('[part="plot"]')!;
+    const plot = host.querySelector<HTMLCanvasElement>('[part~="plot"]')!;
     expect(plot.getAttribute('role')).toBe('slider');
     expect(plot.getAttribute('aria-valuetext')).toContain('-36.0 dB');
     expect(host.querySelector('output')?.textContent).toContain('1.0 kHz');
-    expect([...host.querySelectorAll('[part="readout"] dt')].map((node) => node.textContent)).toEqual(['Frequency', 'Level']);
-    expect([...host.querySelectorAll('[part="readout"] output')].map((node) => node.textContent)).toEqual(['1.0 kHz', '-36.0 dB']);
-    expect(host.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(true);
+    expect([...host.querySelectorAll('[part~="readout"] dt')].map((node) => node.textContent)).toEqual(['Frequency', 'Level']);
+    expect([...host.querySelectorAll('[part~="readout"] output')].map((node) => node.textContent)).toEqual(['1.0 kHz', '-36.0 dB']);
+    expect(host.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);
     expect(context.stroke).toHaveBeenCalled();
 
     plot.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
@@ -120,13 +120,13 @@ describe('mountSpectrumAnalyzer', () => {
     const setFrozen = vi.fn((value: boolean) => { current.frozen = value; });
     const setPeakHold = vi.fn((value: boolean) => { current.peakHold = value; });
     const handle = mountSpectrumAnalyzer(host, {snapshot: () => current, setFrozen, setPeakHold});
-    const freeze = host.querySelector<HTMLButtonElement>('[part="freeze"]')!;
-    const hold = host.querySelector<HTMLButtonElement>('[part="peak-hold"]')!;
-    const reset = host.querySelector<HTMLButtonElement>('[part="reset-peaks"]')!;
+    const freeze = host.querySelector<HTMLButtonElement>('[part~="freeze"]')!;
+    const hold = host.querySelector<HTMLButtonElement>('[part~="peak-hold"]')!;
+    const reset = host.querySelector<HTMLButtonElement>('[part~="reset-peaks"]')!;
     expect([freeze, hold, reset].map((button) => [button.getAttribute('aria-label'), button.title, button.textContent]))
       .toEqual([['Freeze', 'Freeze', ''], ['Peak hold', 'Peak hold', ''], ['Reset peaks', 'Reset peaks', '']]);
     expect([freeze, hold, reset].every((button) => button.querySelector('svg[data-icon][aria-hidden="true"]'))).toBe(true);
-    expect(host.querySelector('[part="toolbar"]')?.classList.contains('wui-analysis-row')).toBe(true);
+    expect(host.querySelector('[part~="toolbar"]')?.classList.contains('wui-analysis-row')).toBe(true);
     expect(reset.hasAttribute('aria-pressed')).toBe(false);
     expect(freeze.disabled).toBe(false);
     expect(reset.disabled).toBe(true);
@@ -142,8 +142,8 @@ describe('mountSpectrumAnalyzer', () => {
     current.frame = undefined;
     current.status = 'paused';
     handle.update();
-    expect(host.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(true);
-    expect(host.querySelectorAll('[part="readout"] output')[1]?.textContent).toBe('—');
+    expect(host.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);
+    expect(host.querySelectorAll('[part~="readout"] output')[1]?.textContent).toBe('—');
     current.sourceRevision += 1;
     handle.update();
     expect(reset.disabled).toBe(true);
@@ -165,7 +165,7 @@ describe('mountSpectrumAnalyzer', () => {
     expect(drawing.setLineDash).toHaveBeenCalledWith([4, 3]);
     painted.length = 0;
     handle.element.style.color = 'rgb(22, 44, 66)';
-    host.querySelector<HTMLElement>('[part="readout"]')!.style.color = 'rgb(77, 88, 99)';
+    host.querySelector<HTMLElement>('[part~="readout"]')!.style.color = 'rgb(77, 88, 99)';
     handle.update();
     // Ink is cached between resizes, so a per-frame update never forces style resolution.
     expect(new Set(painted)).toEqual(new Set(['#444', '#666']));
@@ -174,13 +174,13 @@ describe('mountSpectrumAnalyzer', () => {
     expect(new Set(painted)).toEqual(new Set(['rgb(22, 44, 66)', 'rgb(77, 88, 99)']));
     for (const status of ['live', 'paused', 'frozen'] as const) {
       current.status = status; handle.update();
-      expect(host.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(true);
+      expect(host.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);
     }
     current.status = 'waiting'; handle.update();
-    expect(host.querySelector('[part="status"]')?.textContent).toBe('Waiting for playback');
+    expect(host.querySelector('[part~="status"]')?.textContent).toBe('Waiting for playback');
     current.status = 'unavailable'; handle.update();
-    expect(host.querySelector('[part="status"]')?.textContent).toBe('Analyser unavailable');
-    expect(host.querySelector<HTMLElement>('[part="status"]')?.hidden).toBe(false);
+    expect(host.querySelector('[part~="status"]')?.textContent).toBe('Analyser unavailable');
+    expect(host.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(false);
     handle.destroy();
   });
 
@@ -275,7 +275,7 @@ describe('mountSpectrumAnalyzer', () => {
       snapshot: () => { if (++calls === failAt) throw failure; return state(); },
       setFrozen: vi.fn(), setPeakHold: vi.fn(), probe,
     }, {onError});
-    const plot = host.querySelector<HTMLCanvasElement>('[part="plot"]')!;
+    const plot = host.querySelector<HTMLCanvasElement>('[part~="plot"]')!;
     vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue({left: 0, width: 360} as DOMRect);
     const pointer = () => plot.dispatchEvent(new PointerEvent('pointerdown', {clientX: 350, bubbles: true}));
 

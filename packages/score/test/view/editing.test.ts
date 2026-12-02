@@ -152,7 +152,7 @@ describe('score grid editing gestures', () => {
     const editor = createScoreEditor(builder.build()); const editing = createScoreViewEditing(editor, {editable: true});
     const host = document.createElement('div'); document.body.append(host);
     const renderer = mountScoreGrid(host, {editing});
-    const viewport = host.querySelector<HTMLElement>('[part="viewport"]')!;
+    const viewport = host.querySelector<HTMLElement>('[part~="viewport"]')!;
     let width = 232;
     Object.defineProperty(viewport, 'clientWidth', {get: () => width});
     expect(observed).toBe(viewport); resize();
@@ -177,7 +177,7 @@ describe('score grid editing gestures', () => {
       disconnect() {}
     });
     const {editor, editing, renderer, host, commits} = mounted();
-    const viewport = host.querySelector<HTMLElement>('[part="viewport"]')!;
+    const viewport = host.querySelector<HTMLElement>('[part~="viewport"]')!;
     let width = 232;
     Object.defineProperty(viewport, 'clientWidth', {get: () => width}); resize();
     pointer(host.querySelector('[data-note-id="a"]')!, 'pointerdown', X(1) + 6, Y(60));
@@ -308,17 +308,17 @@ describe('score grid editing gestures', () => {
     editing.setEditable(false);
     expect(renderer.surface.hasAttribute('tabindex')).toBe(false); expect(renderer.surface.getAttribute('role')).toBe('img');
     expect(renderer.surface.hasAttribute('aria-describedby')).toBe(false);
-    expect(host.querySelector<HTMLElement>('[part="toolbar"]')!.hidden).toBe(true);
+    expect(host.querySelector<HTMLElement>('[part~="toolbar"]')!.hidden).toBe(true);
     expect(renderer.element.dataset.editState).toBe('readonly');
     editing.setEditable(true); expect(renderer.surface.getAttribute('aria-describedby')).toBeTruthy();
-    expect(host.querySelector<HTMLElement>('[part="toolbar"]')!.hidden).toBe(false);
+    expect(host.querySelector<HTMLElement>('[part~="toolbar"]')!.hidden).toBe(false);
     renderer.dispose();
   });
 
   it('repaints only playback overlays for playback-only updates and leaves an unchanged status alone', () => {
     const {editor, renderer, host} = mounted();
     const rebuild = vi.spyOn(renderer.surface, 'replaceChildren');
-    const status = host.querySelector('[part="editing-status"]')!;
+    const status = host.querySelector('[part~="editing-status"]')!;
     const writes = new MutationObserver(() => {}); writes.observe(status, {childList: true, characterData: true, subtree: true});
     renderer.updatePlayback({seconds: .5}); writes.takeRecords(); rebuild.mockClear();
     const playhead = host.querySelector('[data-playhead]')!;
@@ -371,7 +371,7 @@ describe('score grid editing gestures', () => {
     const {editor, editing, renderer, host, commits} = mounted(); editing.select([a]);
     const field = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const button = (label: string) => [...host.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === label)!;
-    const status = () => host.querySelector('[part="editing-status"]')!.textContent;
+    const status = () => host.querySelector('[part~="editing-status"]')!.textContent;
     field('Written MIDI pitch').value = ''; button('Apply to selected note').click();
     expect(status()).toMatch(/Written MIDI pitch must be an integer from 0 to 127/);
     button('Insert note').click();
@@ -390,7 +390,7 @@ describe('score grid editing gestures', () => {
     editing.select([a]); const revision = editor.getSnapshot().documentRevision;
     apply();
     expect(editor.getSnapshot().documentRevision).toBe(revision); expect(editor.getState().history.canRedo).toBe(true);
-    expect(host.querySelector('[part="editing-status"]')!.textContent).toBe('No change'); expect(commits).not.toHaveBeenCalled();
+    expect(host.querySelector('[part~="editing-status"]')!.textContent).toBe('No change'); expect(commits).not.toHaveBeenCalled();
     field('Velocity').value = '70'; apply();
     expect(commits).toHaveBeenCalledOnce();
     expect(commits.mock.calls[0][0].change.operations.map((operation: ScoreEditOperation) => operation.type)).toEqual(['set-velocity']);
@@ -403,8 +403,8 @@ describe('score grid editing gestures', () => {
     const picker = host.querySelector<HTMLSelectElement>('[aria-label="Select existing note"]')!;
     const field = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const button = (label: string) => [...host.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === label)!;
-    host.querySelector<HTMLButtonElement>('[part="values-toggle"]')!.click();
-    expect(host.querySelector<HTMLElement>('[part="note-properties"]')!.hidden).toBe(false);
+    host.querySelector<HTMLButtonElement>('[part~="values-toggle"]')!.click();
+    expect(host.querySelector<HTMLElement>('[part~="note-properties"]')!.hidden).toBe(false);
     picker.focus(); picker.value = 'note:b'; picker.dispatchEvent(new Event('change', {bubbles: true}));
     expect(editing.state.interaction.selectedNoteIds).toEqual([b]); expect(document.activeElement).toBe(picker);
     expect(field('Onset (quarters)').value).toBe('3'); expect(field('Written MIDI pitch').value).toBe('64');
@@ -436,7 +436,7 @@ describe('score grid editing gestures', () => {
     const editor = createScoreEditor(builder.build()), editing = createScoreViewEditing(editor, {editable: true});
     const host = document.createElement('div'); document.body.append(host); const renderer = mountScoreGrid(host, {editing});
     // The keyboard alternative lives in the note-values card; a closed card's fields cannot take focus.
-    host.querySelector<HTMLButtonElement>('[part="values-toggle"]')!.click();
+    host.querySelector<HTMLButtonElement>('[part~="values-toggle"]')!.click();
     const picker = host.querySelector<HTMLSelectElement>('[aria-label="Select existing note"]')!;
     expect([...picker.options].map((option) => option.value)).toEqual(['', 'note:early', 'note:late', 'note:same-pitch']);
     expect(picker.options[1].textContent).toBe('Piano (part 1) · C4 · quarter 0 · voice 1 · note 1');
@@ -457,7 +457,7 @@ describe('score grid editing gestures', () => {
     expect(editor.getSnapshot().documentRevision).toBe(revision);
     picker.value = ''; picker.dispatchEvent(new Event('change', {bubbles: true})); expect(editing.state.interaction.selectedNoteIds).toEqual([]);
     // A read-only grid hides its numeric alternative; its handlers stay inert.
-    editing.setEditable(false); expect(host.querySelector<HTMLDetailsElement>('[part="note-properties"]')!.hidden).toBe(true);
+    editing.setEditable(false); expect(host.querySelector<HTMLDetailsElement>('[part~="note-properties"]')!.hidden).toBe(true);
     picker.value = 'note:late'; picker.dispatchEvent(new Event('change', {bubbles: true})); expect(editing.state.interaction.selectedNoteIds).toEqual([]);
     renderer.dispose(); editing.dispose(); editor.dispose();
   });
@@ -467,7 +467,7 @@ describe('score grid editing gestures', () => {
     const peer = createScoreViewEditing(editor, {interactionSession: editing.session});
     const field = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const apply = [...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'Apply to selected note')!;
-    host.querySelector<HTMLButtonElement>('[part="values-toggle"]')!.click();
+    host.querySelector<HTMLButtonElement>('[part~="values-toggle"]')!.click();
     editing.select([a]); field('Written MIDI pitch').value = '72';
     const active = focused === 'input' ? field('Written MIDI pitch') : apply; active.focus();
     peer.select([b]);
@@ -483,7 +483,7 @@ describe('score grid editing gestures', () => {
 
   it('refreshes fields on same-note revisions and history changes but preserves pending values within one binding', () => {
     const {editor, editing, renderer, host} = mounted(); editing.select([a]);
-    host.querySelector<HTMLButtonElement>('[part="values-toggle"]')!.click();
+    host.querySelector<HTMLButtonElement>('[part~="values-toggle"]')!.click();
     const field = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const apply = [...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'Apply to selected note')!;
     field('Onset (quarters)').value = '9'; field('Written MIDI pitch').value = '72'; apply.focus();
@@ -561,7 +561,7 @@ describe('score grid editing gestures', () => {
     [...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'Apply to selected note')!.click();
     expect(editor.getSnapshot().documentRevision).toBe(1);
     expect(editor.score.getNote(a)!.onsetQuarters.toString()).toBe('1'); expect(editor.score.getNote(a)!.pitch.midi).toBe(63);
-    expect(commits).not.toHaveBeenCalled(); expect(host.querySelector('[part="editing-status"]')!.textContent).toMatch(/changed.*review/i);
+    expect(commits).not.toHaveBeenCalled(); expect(host.querySelector('[part~="editing-status"]')!.textContent).toMatch(/changed.*review/i);
     off(); renderer.dispose(); editing.dispose(); editor.dispose();
   });
 
@@ -575,7 +575,7 @@ describe('score grid editing gestures', () => {
           editor.transaction('External resize', (tx) => tx.add({type: 'resize-notes', noteIds: [a], durationQuarters: [4, 1]}));
         }
       });
-      if (command === 'delete-button') host.querySelector<HTMLButtonElement>('[part="delete-button"]')!.click();
+      if (command === 'delete-button') host.querySelector<HTMLButtonElement>('[part~="delete-button"]')!.click();
       else if (command === 'double-click') renderer.surface.dispatchEvent(new MouseEvent('dblclick', {clientX: X(6.25), clientY: Y(64), bubbles: true}));
       else renderer.surface.dispatchEvent(new KeyboardEvent('keydown', {
         key: command === 'delete-key' ? 'Delete' : command === 'transpose' ? 'ArrowUp' : 'ArrowRight',
@@ -585,7 +585,7 @@ describe('score grid editing gestures', () => {
       expect(editor.score.getNote(a)!.duration.quarters.toString()).toBe('4');
       expect(editor.score.getNote(a)!.onsetQuarters.toString()).toBe('1'); expect(editor.score.getNote(a)!.pitch.midi).toBe(60);
       expect(editor.score.parts[0].notes).toHaveLength(2);
-      expect(commits).not.toHaveBeenCalled(); expect(host.querySelector('[part="editing-status"]')!.textContent).toMatch(/changed.*review/i);
+      expect(commits).not.toHaveBeenCalled(); expect(host.querySelector('[part~="editing-status"]')!.textContent).toMatch(/changed.*review/i);
       off(); renderer.dispose(); editing.dispose(); editor.dispose();
     });
 
@@ -603,11 +603,11 @@ describe('score grid editing gestures', () => {
           editor.transaction('External resize', (tx) => tx.add({type: 'resize-notes', noteIds: [a], durationQuarters: [4, 1]}));
         }
       });
-      if (command.endsWith('button')) host.querySelector<HTMLButtonElement>(`[part="history-button"][aria-label="${command.startsWith('redo') ? 'Redo' : 'Undo'}"]`)!.click();
+      if (command.endsWith('button')) host.querySelector<HTMLButtonElement>(`[part~="history-button"][aria-label="${command.startsWith('redo') ? 'Redo' : 'Undo'}"]`)!.click();
       else renderer.surface.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, shiftKey: command.startsWith('redo'), bubbles: true}));
       expect(editor.getSnapshot().documentRevision).toBe(revision + 1);
       expect(editor.score.getNote(a)!.duration.quarters.toString()).toBe('4');
-      expect(commits).not.toHaveBeenCalled(); expect(host.querySelector('[part="editing-status"]')!.textContent).toMatch(/changed.*review/i);
+      expect(commits).not.toHaveBeenCalled(); expect(host.querySelector('[part~="editing-status"]')!.textContent).toMatch(/changed.*review/i);
       off(); renderer.dispose(); editing.dispose(); editor.dispose();
     });
 
@@ -622,7 +622,7 @@ describe('score grid editing gestures', () => {
     renderer.surface.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}));
     expect(editing.state.interaction.selectedNoteIds).toEqual([b]);
     expect(editor.getSnapshot().documentRevision).toBe(0); expect(editor.score.getNote(a)).toBeDefined();
-    expect(commits).not.toHaveBeenCalled(); expect(host.querySelector('[part="editing-status"]')!.textContent).toMatch(/changed.*review/i);
+    expect(commits).not.toHaveBeenCalled(); expect(host.querySelector('[part~="editing-status"]')!.textContent).toMatch(/changed.*review/i);
     off(); renderer.dispose(); editing.dispose(); editor.dispose();
   });
 
@@ -736,7 +736,7 @@ describe('score grid editing gestures', () => {
     vi.spyOn(editing, 'preview').mockReturnValueOnce({status: 'failed', error: new ScoreEditError('invalid-command', 'Rejected preview')});
     pointer(renderer.surface, 'pointermove', X(0) + 38, Y(60));
     expect(editing.state.interaction.draft).toBeUndefined();
-    expect(host.querySelector('[part="editing-status"]')!.textContent).toBe('Rejected preview');
+    expect(host.querySelector('[part~="editing-status"]')!.textContent).toBe('Rejected preview');
     pointer(renderer.surface, 'pointerup', X(0) + 38, Y(60));
     expect(editor.score.getNote(a)!.onsetQuarters.toJSON()).toEqual([0, 1]);
     expect(editor.getState().history.undoCount).toBe(2); expect(commits).toHaveBeenCalledTimes(2);
@@ -755,7 +755,7 @@ describe('score grid editing gestures', () => {
 
 type PlaybackHost = HTMLDivElement & {playback: {snapshot(): ScorePlaybackSnapshot; subscribe(listener: (snapshot: ScorePlaybackSnapshot) => void): () => void}};
 function gridView(): ScoreGridViewElement { return document.createElement('editing-score-grid-view') as ScoreGridViewElement; }
-const editingSurface = (view: Element) => view.querySelector('[part="grid"][data-edit-state="ready"] [part="surface"]');
+const editingSurface = (view: Element) => view.querySelector('[part~="grid"][data-edit-state="ready"] [part~="surface"]');
 
 describe('score-grid-view editor composition', () => {
   it('renders object-bound editing, commits events, rejects conflicts and releases only owned sessions', () => {
@@ -763,7 +763,7 @@ describe('score-grid-view editor composition', () => {
     view.editor = editor; view.editable = true; document.body.append(view);
     expect(view.getAttribute('data-editor-state')).toBe('ready'); expect(editingSurface(view)).toBeTruthy();
     const session = view.interactionSession!; const commit = vi.fn(); view.addEventListener('webscore:editcommit', commit);
-    session.setSelection([a]); view.querySelector('[part="surface"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+    session.setSelection([a]); view.querySelector('[part~="surface"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
     expect(commit).toHaveBeenCalledOnce();
     expect(() => { view.score = fixture(); }).toThrow(/source-conflict/);
     view.setAttribute('src', 'conflict.mid'); expect(view.getAttribute('data-editor-state')).toBe('source-conflict');
@@ -782,7 +782,7 @@ describe('score-grid-view editor composition', () => {
     expect(view.interactionSession!.getSnapshot().documentId).toBe(second.getSnapshot().documentId);
     view.editor = undefined; expect(view.editor).toBeUndefined();
     expect(view.hasAttribute('data-editor-state')).toBe(false);
-    expect(view.querySelector('[part="grid"]')).toBeNull();
+    expect(view.querySelector('[part~="grid"]')).toBeNull();
     expect(first.getSnapshot().status).toBe('ready'); expect(second.getSnapshot().status).toBe('ready');
     view.remove(); first.dispose(); second.dispose();
   });
@@ -791,15 +791,15 @@ describe('score-grid-view editor composition', () => {
     const editor = createScoreEditor(fixture());
     const view = gridView(); view.editor = editor; view.editable = true;
     document.body.append(view);
-    expect(view.querySelector('[part="grid"]')).not.toBeNull();
+    expect(view.querySelector('[part~="grid"]')).not.toBeNull();
     expect(editingSurface(view)).not.toBeNull();
     editor.dispose();
     expect(view.getAttribute('data-editor-state')).toBe('unavailable');
     // The editing surface goes; the grid stays, empty, under the waiting indicator (DEC-082).
     expect(editingSurface(view)).toBeNull();
-    expect(view.querySelector('[part="grid"]')).not.toBeNull();
+    expect(view.querySelector('[part~="grid"]')).not.toBeNull();
     expect(view.querySelectorAll('rect[data-note-id]')).toHaveLength(0);
-    expect(view.querySelector('[part="waiting"] .wui-status')?.getAttribute('data-kind')).toBe('waiting');
+    expect(view.querySelector('[part~="waiting"] .wui-status')?.getAttribute('data-kind')).toBe('waiting');
     expect(view.textContent).toContain('Waiting for a score');
     expect(view.editor).toBe(editor);
     view.remove();
@@ -816,9 +816,9 @@ describe('score-grid-view editor composition', () => {
     expect(view.querySelector('[data-note-id="a"]')!.getAttribute('data-active')).toBe('true');
     editor.transaction('Move', (tx) => tx.add(move)); expect(view.querySelector('[data-playhead]')).toBeNull();
     expect(view.querySelector('[data-note-id="a"]')!.getAttribute('data-active')).toBe('false');
-    expect(view.querySelector('[part="grid"]')!.getAttribute('data-playback-state')).toBe('pending');
+    expect(view.querySelector('[part~="grid"]')!.getAttribute('data-playback-state')).toBe('pending');
     view.removeAttribute('input'); expect(view.querySelector('[data-playhead]')).toBeNull();
-    expect(view.querySelector('[part="grid"]')!.getAttribute('data-playback-state')).toBe('unbound');
+    expect(view.querySelector('[part~="grid"]')!.getAttribute('data-playback-state')).toBe('unbound');
     view.remove(); editor.dispose();
   });
 
@@ -858,7 +858,7 @@ describe('score-grid-view editor composition', () => {
     expect(session.getSnapshot().disposed).toBe(true);
     // The previous editor's notes and editing surface are gone; detaching is not an error.
     expect(view.querySelector('[data-note-id]')).toBeNull();
-    expect(view.querySelector('[part="grid"]')).toBeNull();
+    expect(view.querySelector('[part~="grid"]')).toBeNull();
     expect(view.hasAttribute('data-editor-state')).toBe(false);
     expect(view.querySelector('[role="alert"]')).toBeNull();
     view.remove(); editor.dispose();
@@ -877,7 +877,7 @@ describe('read-only score-view with an editor', () => {
     expect(view.getAttribute('data-editor-state')).toBe('ready');
     expect(view.hasAttribute('data-editable-state')).toBe(false);
     expect('editable' in view).toBe(false);
-    expect(view.querySelector('[part="grid"], [part="toolbar"], [tabindex="0"]')).toBeNull();
+    expect(view.querySelector('[part~="grid"], [part~="toolbar"], [tabindex="0"]')).toBeNull();
     expect(pitches(view).sort()).toEqual([60, 64]);
     // The view's own editing controller stays read-only even though `editable` is present.
     expect(view.interactionSession).toBeDefined();

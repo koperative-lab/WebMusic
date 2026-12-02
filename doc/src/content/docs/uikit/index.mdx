@@ -233,15 +233,17 @@ Customization is progressive rather than all-or-nothing:
 | --- | --- |
 | One coherent application theme | inherited semantic `--wm-*` custom properties |
 | Component-specific adjustment | `--wm-transport-*`, `--wm-parameter-*`, `--wm-envelope-*`, `--wm-lfo-*`, `--wm-meter-*`, `--wm-stage-*`, `--wm-status-*`, `--wm-minimap-*` properties |
-| Style one part, in one state | a rule for `[part~="…"]` and the state's selector, both listed in the presenter's style contract (`styleContractsOf`) |
+| Style one part, in one state | a rule for `[part~="<presenter>-<role>"]` and the state's selector, both listed in the presenter's [style contract](/uikit/api/#every-contract) (`styleContractsOf`) |
 | Style internal Shadow DOM nodes | documented `::part(...)` hooks |
 | Preserve an existing product skin | legacy variables/classes remain compatibility aliases during migration |
 | Mount a presenter yourself | a `mount*()` function and a structural binding |
 | Change markup or interaction | compose different presenters, use Headless with your own UI, or customize an Element mount hook |
 | Change domain behavior/API | subclass the controller/binding hooks, or compose the Headless instance directly |
 
-CSS custom properties cross open Shadow DOM boundaries. Stable `part` names expose selected
-internal nodes without treating all private markup as public. Arbitrary markup customization
+CSS custom properties cross open Shadow DOM boundaries. Stable `part` names expose a
+presenter's nodes without treating its private markup as public: each carries a short token
+(`label`, `track`) and `<presenter>-<role>` (`mixer-label`), which no other presenter uses.
+The kit's own stylesheets have zero specificity, so any selector an application writes wins. Arbitrary markup customization
 belongs in the subclass or Headless path instead of accumulating a large matrix of Element
 attributes.
 

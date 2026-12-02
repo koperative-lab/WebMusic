@@ -45,7 +45,7 @@ describe('editor, native Player and score grid integration', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect({viewTime: view.currentTime, playerTime: player.playback.snapshot().nominalSeconds,
       playhead: Boolean(view.querySelector('[data-playhead]')),
-      renderedPlayback: view.querySelector('[part="grid"]')?.getAttribute('data-playback-state')})
+      renderedPlayback: view.querySelector('[part~="grid"]')?.getAttribute('data-playback-state')})
       .toEqual({viewTime: 1, playerTime: 1, playhead: true, renderedPlayback: 'ready'});
     expect(view.getAttribute('data-playback-state')).toBe('ready');
     expect(view.interactionSession).not.toBe(old);
@@ -108,7 +108,7 @@ describe('editor, native Player and score grid integration', () => {
     expect(view.getAttribute('data-editable-state')).toBe('ready');
     expect(view.currentTime).toBe(0);
     expect(view.querySelector('[data-playhead]')).toBeNull();
-    expect(view.querySelector('[part="grid"]')?.getAttribute('data-playback-state')).toBe('unbound');
+    expect(view.querySelector('[part~="grid"]')?.getAttribute('data-playback-state')).toBe('unbound');
     expect(session.getSnapshot().selectedNoteIds).toEqual([noteId]);
     view.remove();
     expect(session.getSnapshot().disposed).toBe(change === 'clear');
@@ -147,7 +147,7 @@ describe('editor, native Player and score grid integration', () => {
     expect(view.isConnected).toBe(false);
     expect(subscribe).not.toHaveBeenCalled();
     expect(supplied.getSnapshot().disposed).toBe(false);
-    expect(view.querySelector('[part="surface"]')).toBeNull();
+    expect(view.querySelector('[part~="surface"]')).toBeNull();
   });
 
   it('gates stale overlays during a keyboard commit, then restores the applied transport and undo', async () => {
@@ -164,7 +164,7 @@ describe('editor, native Player and score grid integration', () => {
     expect(view.querySelector('[data-playhead]')).toBeTruthy();
     expect(view.currentTime).toBe(1);
     session.setSelection([noteId]);
-    view.querySelector('[part="surface"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+    view.querySelector('[part~="surface"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
     expect(editor.getSnapshot().documentRevision).toBe(1);
     expect(player.documentBinding!.status).toBe('preparing');
     expect(view.querySelector('[data-playhead]')).toBeNull();
@@ -175,7 +175,7 @@ describe('editor, native Player and score grid integration', () => {
     expect(view.currentTime).toBe(1);
     expect(view.interactionSession).toBe(session);
     expect(player.playback).toBe(source);
-    view.querySelector('[part="surface"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true}));
+    view.querySelector('[part~="surface"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true}));
     expect((await player.waitForDocumentRevision(editor.getSnapshot())).status).toBe('applied');
     expect(editor.score.getNote(noteId)!.onsetQuarters.toJSON()).toEqual([1, 1]);
     expect(view.querySelector('[data-playhead]')).toBeTruthy();
@@ -212,9 +212,9 @@ describe('editor, native Player and score grid integration', () => {
     view.removeAttribute('src'); view.editor = editor; view.editable = true; document.body.append(view);
     view.setAttribute('src', '');
     expect(view.getAttribute('data-editor-state')).toBe('source-conflict');
-    expect(view.querySelector('[part="surface"]')).toBeNull();
+    expect(view.querySelector('[part~="surface"]')).toBeNull();
     view.removeAttribute('src');
     expect(view.getAttribute('data-editor-state')).toBe('ready');
-    expect(view.querySelector('[part="surface"]')).toBeTruthy();
+    expect(view.querySelector('[part~="surface"]')).toBeTruthy();
   });
 });

@@ -1,6 +1,6 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createUpdateLoop} from "./internal/lifecycle";
-import {addClassNames, clamp01, finite, setParts} from './internal/dom';
+import {addClassNames, clamp01, finite, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
 import {surfaceHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
@@ -9,6 +9,7 @@ import {
   keepSvgCirclesRound,
   type RoundSvgCirclesHandle,
 } from './internal/svg';
+const envelopePart = partTokens('envelope');
 // ============================================================================
 // Domain-neutral ADSR envelope presenter.
 //
@@ -104,7 +105,7 @@ const mountedEnvelopes = new WeakMap<EnvelopeHost, EnvelopeHandle>();
 /** Hairline: grid, divider and the plot edge share the control line colour. */
 const lineFallback = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
 
-export const envelopeStyle = String.raw`
+export const envelopeStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-envelope,
 .wui-envelope * { box-sizing: border-box; }
 .wui-envelope {
@@ -195,7 +196,7 @@ ${componentSurfaceCss('envelope')}
   .wui-envelope__handle { fill: ButtonFace; stroke: ButtonText; }
   .wui-envelope__handle.is-focused { stroke: Highlight; }
 }
-`;
+`);
 
 function positive(value: unknown, fallback: number): number {
   const number = finite(value, fallback);
@@ -278,7 +279,7 @@ export function mountEnvelope(
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", options.label ?? "Envelope");
   addClassNames(root, options.classNames?.root);
-  setParts(root, "root", options.parts?.root);
+  setParts(root, envelopePart('root'), options.parts?.root);
 
   const svg = createSvgElement(document, "svg");
   svg.classList.add("wui-envelope__svg");
@@ -287,7 +288,7 @@ export function mountEnvelope(
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
   addClassNames(svg, options.classNames?.svg);
-  setParts(svg, "svg", options.parts?.svg);
+  setParts(svg, envelopePart('svg'), options.parts?.svg);
 
   for (const x of [25, 50, 75]) {
     const line = createSvgElement(document, "line");
@@ -297,7 +298,7 @@ export function mountEnvelope(
     line.setAttribute("x2", String(x));
     line.setAttribute("y2", "100");
     addClassNames(line, options.classNames?.grid);
-    setParts(line, "grid", options.parts?.grid);
+    setParts(line, envelopePart('grid'), options.parts?.grid);
     svg.append(line);
   }
 
@@ -306,7 +307,7 @@ export function mountEnvelope(
   area.setAttribute("fill", "none");
   area.setAttribute("points", "");
   addClassNames(area, options.classNames?.area);
-  setParts(area, "area", options.parts?.area);
+  setParts(area, envelopePart('area'), options.parts?.area);
   svg.append(area);
 
   const curve = createSvgElement(document, "polyline");
@@ -314,7 +315,7 @@ export function mountEnvelope(
   curve.setAttribute("fill", "none");
   curve.setAttribute("points", "");
   addClassNames(curve, options.classNames?.curve);
-  setParts(curve, "curve", options.parts?.curve);
+  setParts(curve, envelopePart('curve'), options.parts?.curve);
   svg.append(curve);
 
   const handles = new Map<EnvelopeHandleName, SVGCircleElement>();
@@ -325,7 +326,7 @@ export function mountEnvelope(
     circle.setAttribute("r", "3.4");
     circle.setAttribute("aria-hidden", "true");
     addClassNames(circle, options.classNames?.handle);
-    setParts(circle, "handle", options.parts?.handle);
+    setParts(circle, envelopePart('handle'), options.parts?.handle);
     handles.set(name, circle);
     svg.append(circle);
   }
@@ -334,12 +335,12 @@ export function mountEnvelope(
   output.className = "wui-envelope__readout";
   output.setAttribute("aria-hidden", "true");
   addClassNames(output, options.classNames?.readout);
-  setParts(output, "readout", options.parts?.readout);
+  setParts(output, envelopePart('readout'), options.parts?.readout);
 
   const inputs = document.createElement("div");
   inputs.className = "wui-envelope__inputs";
   addClassNames(inputs, options.classNames?.inputs);
-  setParts(inputs, "inputs", options.parts?.inputs);
+  setParts(inputs, envelopePart('inputs'), options.parts?.inputs);
   const inputByStage = new Map<EnvelopeStage, HTMLInputElement>();
   for (const stage of ["attack", "decay", "sustain", "release"] as const) {
     const input = document.createElement("input");
@@ -348,7 +349,7 @@ export function mountEnvelope(
     input.dataset.stage = stage;
     input.setAttribute("aria-label", stageLabel(stage));
     addClassNames(input, options.classNames?.input);
-    setParts(input, "input", options.parts?.input);
+    setParts(input, envelopePart('input'), options.parts?.input);
     inputByStage.set(stage, input);
     inputs.append(input);
   }

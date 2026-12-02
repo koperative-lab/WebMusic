@@ -1,4 +1,4 @@
-import {installStyle, shareStyle} from './internal/style';
+import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
 import {controlHeight} from './internal/control';
@@ -72,7 +72,7 @@ const CAPTION_SIZE = 'var(--wm-caption-size, .6875rem)';
 const EASE = 'var(--wm-motion-duration, 0s) var(--wm-motion-easing, ease)';
 const hidden = Object.entries(visuallyHiddenDeclarations).map(([property, value]) => `${property}: ${value};`).join(' ');
 
-export const controlsStyle = String.raw`${faderStyle}${knobStyle}
+export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderStyle}${knobStyle}
 :where(.wui-control) { box-sizing: border-box; display: inline-flex; align-items: stretch; vertical-align: top; color: ${INK}; font: ${TEXT}; }
 :where(.wui-control *, .wui-control *::before, .wui-control *::after) { box-sizing: border-box; }
 :where(.wui-control [hidden]) { display: none !important; }
@@ -157,7 +157,7 @@ export const controlsStyle = String.raw`${faderStyle}${knobStyle}
 :where(.wui-control--preset[data-fill="true"]) { grid-template-columns: repeat(var(--wui-preset-columns, 8), minmax(0, 1fr)); }
 :where(.wui-control--matrix[data-fill="true"] .wui-control__cell, .wui-control--preset[data-fill="true"] .wui-control__cell) { width: auto; min-width: 0; height: auto; }
 :where(.wui-control--nodes[data-fill="true"] .wui-control__pad) { min-width: 0; height: 100%; aspect-ratio: auto; }
-`;
+`);
 
 const ICONS = {
   bang: '<path d="M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z"/>',
@@ -166,9 +166,9 @@ const ICONS = {
 };
 
 /** An icon inside `element`, as the `icon` part (DEC-101). */
-const setIcon = (element: Element, paths: string): void => {
+const setIcon = (element: Element, paths: string, kind: string): void => {
   element.innerHTML = iconMarkup(paths);
-  element.firstElementChild?.setAttribute('part', 'icon');
+  element.firstElementChild?.setAttribute('part', `icon ${kind}-icon`);
 };
 
 const hosts = new WeakMap<object, ControlHandle>();
@@ -186,7 +186,7 @@ function mountControl<B extends Subscribable>(
   const root = document.createElement('div');
   root.className = `wui-control wui-control--${name}`;
   addClassNames(root, options.className);
-  setParts(root, name, options.part);
+  setParts(root, `${name} ${name}-root`, options.part);
   if (options.fill) root.dataset.fill = 'true';
   let destroyed = false;
   let unsubscribe: (() => void) | undefined;
@@ -230,11 +230,11 @@ function command(report: (error: unknown) => void, run: () => unknown): void {
   } catch (error) { report(error); }
 }
 
-const cell = (document: Document, label: string): HTMLButtonElement => {
+const cell = (document: Document, kind: string, label: string): HTMLButtonElement => {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'wui-control__cell';
-  setParts(button, 'cell');
+  setParts(button, `cell ${kind}-cell`);
   button.setAttribute('aria-label', label);
   button.title = label;
   return button;
@@ -264,8 +264,8 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
     timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; }, options.flashMs ?? 120);
   };
   const handle = mountControl('button', host, binding, options, (root, report) => {
-    button = cell(root.ownerDocument, options.label ?? 'Bang');
-    setIcon(button, ICONS.bang);
+    button = cell(root.ownerDocument, 'button', options.label ?? 'Bang');
+    setIcon(button, ICONS.bang, 'button');
     button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
     root.append(button);
     return {
@@ -288,7 +288,7 @@ export interface ToggleBinding extends Subscribable { snapshot(): ToggleState; s
 /** A square on/off switch drawn with a cross when on. */
 export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBinding, options: ControlOptions = {}): ControlHandle {
   return mountControl('toggle', host, binding, options, (root, report) => {
-    const button = cell(root.ownerDocument, options.label ?? 'Toggle');
+    const button = cell(root.ownerDocument, 'toggle', options.label ?? 'Toggle');
     button.addEventListener('click', () => command(report, () => binding.setOn(!binding.snapshot().on)));
     root.append(button);
     let shown: boolean | undefined;
@@ -297,7 +297,7 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
         button.setAttribute('aria-pressed', String(state.on));
-        if (shown !== state.on) { shown = state.on; if (state.on) setIcon(button, ICONS.cross); else button.replaceChildren(); }
+        if (shown !== state.on) { shown = state.on; if (state.on) setIcon(button, ICONS.cross, 'toggle'); else button.replaceChildren(); }
       },
     };
   });
@@ -323,7 +323,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
     field.type = 'text';
     field.inputMode = 'decimal';
     field.className = 'wui-control__field';
-    setParts(field, 'field');
+    setParts(field, 'field number-field');
     field.spellcheck = false;
     field.autocomplete = 'off';
     field.setAttribute('role', 'spinbutton');
@@ -464,7 +464,7 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
     });
     const readout = root.ownerDocument.createElement('span');
     readout.className = 'wui-control__readout';
-    setParts(readout, 'readout');
+    setParts(readout, 'readout dial-readout');
     readout.setAttribute('aria-hidden', 'true');
     root.append(knob.element, readout);
     return {
@@ -494,7 +494,7 @@ export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBox
     timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; }, options.flashMs ?? 120);
   };
   const handle = mountControl('message', host, binding, options, (root, report) => {
-    button = cell(root.ownerDocument, options.label ?? 'Message');
+    button = cell(root.ownerDocument, 'message', options.label ?? 'Message');
     button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
     root.append(button);
     return {
@@ -529,14 +529,14 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
   return mountControl('menu', host, binding, options, (root, report) => {
     const document = root.ownerDocument;
     const label = options.label ?? 'Menu';
-    const trigger = cell(document, label);
+    const trigger = cell(document, 'menu', label);
     const value = document.createElement('span');
     value.className = 'wui-control__value';
-    setParts(value, 'value');
+    setParts(value, 'value menu-value');
     const chevron = document.createElement('span');
     chevron.setAttribute('aria-hidden', 'true');
     chevron.innerHTML = iconMarkup(ICONS.chevron);
-    setParts(chevron, 'icon');
+    setParts(chevron, 'icon menu-icon');
     trigger.append(value, chevron);
     root.append(trigger);
     let card: {close(): void} | undefined;
@@ -554,34 +554,34 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
       if (getComputedStyle(cardHost).position === 'static') cardHost.style.position = 'relative';
       const scrim = document.createElement('div');
       scrim.className = 'wui-control wui-control__scrim';
-      setParts(scrim, 'scrim');
+      setParts(scrim, 'scrim menu-scrim');
       const dialog = document.createElement('div');
       dialog.className = 'wui-control wui-control__card';
-      setParts(dialog, 'card');
+      setParts(dialog, 'card menu-card');
       dialog.setAttribute('role', 'dialog');
       dialog.setAttribute('aria-modal', 'true');
       dialog.setAttribute('aria-label', label);
       const head = document.createElement('div');
       head.className = 'wui-control__card-head';
-      setParts(head, 'card-head');
+      setParts(head, 'card-head menu-card-head');
       const caption = document.createElement('span');
       caption.textContent = label;
-      setParts(caption, 'caption');
+      setParts(caption, 'caption menu-caption');
       const close = document.createElement('button');
       close.type = 'button';
       close.setAttribute('aria-label', 'Close');
       close.title = 'Close';
-      setIcon(close, ICONS.cross);
-      setParts(close, 'close');
+      setIcon(close, ICONS.cross, 'menu');
+      setParts(close, 'close menu-close');
       head.append(caption, close);
       const list = document.createElement('div');
       list.className = 'wui-control__choices';
-      setParts(list, 'choices');
+      setParts(list, 'choices menu-choices');
       list.setAttribute('role', 'listbox');
       list.setAttribute('aria-label', label);
       const options_ = state.items.map((item, index) => {
-        const choice = cell(document, item);
-        setParts(choice, 'choice');
+        const choice = cell(document, 'menu', item);
+        setParts(choice, 'choice menu-choice');
         choice.textContent = item;
         choice.setAttribute('role', 'option');
         choice.setAttribute('aria-selected', String(index === state.index));
@@ -650,7 +650,7 @@ export function mountTabs(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
       if (key !== shown) {
         shown = key;
         cells = state.items.map((item, index) => {
-          const button = cell(root.ownerDocument, item);
+          const button = cell(root.ownerDocument, 'tabs', item);
           button.textContent = item;
           button.setAttribute('role', 'radio');
           button.addEventListener('click', () => choose(index));
@@ -724,7 +724,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
         bars = state.values.map((_, index) => {
           const bar = root.ownerDocument.createElement('div');
           bar.className = 'wui-control__bar';
-          setParts(bar, 'bar');
+          setParts(bar, 'bar multislider-bar');
           bar.setAttribute('role', 'slider');
           bar.setAttribute('aria-label', `${options.label ?? 'Multislider'} ${index + 1}`);
           bar.addEventListener('focus', () => { focus = index; });
@@ -739,7 +739,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
           });
           const fill = root.ownerDocument.createElement('span');
           fill.className = 'wui-control__bar-fill';
-          setParts(fill, 'bar-fill');
+          setParts(fill, 'bar-fill multislider-bar-fill');
           bar.append(fill);
           return {bar, fill};
         });
@@ -784,7 +784,7 @@ export function mountMatrix(host: HTMLElement | ShadowRoot, binding: MatrixBindi
         root.style.gridTemplateColumns = options.fill ? `repeat(${columns}, minmax(0, 1fr))` : `repeat(${columns}, auto)`;
         buttons = Array.from({length: columns * rows}, (_, index) => {
           const column = index % columns, row = Math.floor(index / columns);
-          const button = cell(root.ownerDocument, `Column ${column + 1}, row ${row + 1}`);
+          const button = cell(root.ownerDocument, 'matrix', `Column ${column + 1}, row ${row + 1}`);
           button.addEventListener('click', () => command(report, () => binding.setCell(column, row, binding.snapshot().cells[index] !== 1)));
           button.addEventListener('focus', () => { focus = index; });
           button.addEventListener('keydown', event => {
@@ -844,7 +844,7 @@ export function mountPresetGrid(host: HTMLElement | ShadowRoot, binding: PresetG
       if (cells.length !== count) {
         cells = Array.from({length: count}, (_, index) => {
           const slot = index + 1;
-          const button = cell(root.ownerDocument, `Preset ${slot}`);
+          const button = cell(root.ownerDocument, 'preset', `Preset ${slot}`);
           button.textContent = String(slot);
           button.addEventListener('click', event => act(slot, event));
           button.addEventListener('focus', () => { focus = index; });
@@ -903,7 +903,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     const document = root.ownerDocument;
     const pad = document.createElement('div');
     pad.className = 'wui-control__pad';
-    setParts(pad, 'pad');
+    setParts(pad, 'pad nodes-pad');
     pad.tabIndex = 0;
     pad.setAttribute('role', 'slider');
     pad.setAttribute('aria-label', options.label ?? 'Interpolation');
@@ -916,7 +916,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     const horizontal = document.createElementNS(SVG_NS, 'line'), vertical = document.createElementNS(SVG_NS, 'line');
     cursorLayer.append(horizontal, vertical);
     cursorLayer.setAttribute('class', 'wui-control__cursor');
-    cursorLayer.setAttribute('part', 'cursor');
+    cursorLayer.setAttribute('part', 'cursor nodes-cursor');
     svg.append(nodeLayer, cursorLayer);
     pad.append(svg);
     root.append(pad);
@@ -955,7 +955,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       const state = binding.snapshot();
       if (circles.length !== state.nodes.length) {
         circles = state.nodes.map(() => document.createElementNS(SVG_NS, 'circle'));
-        for (const circle of circles) circle.setAttribute('part', 'node');
+        for (const circle of circles) circle.setAttribute('part', 'node nodes-node');
         nodeLayer.replaceChildren(...circles);
       }
       state.nodes.forEach((node, index) => {
@@ -1015,9 +1015,9 @@ export function mountMappingOverlay(host: HTMLElement, binding: MappingOverlayBi
       const focused = root.ownerDocument.activeElement instanceof HTMLElement ? root.ownerDocument.activeElement.dataset.target : undefined;
       root.replaceChildren(...state.targets.map(target => {
         const rect = target.element.getBoundingClientRect();
-        const outline = cell(root.ownerDocument, `${target.label}${target.mapped ? `, mapped to ${target.mapped}` : ', not mapped'}`);
+        const outline = cell(root.ownerDocument, 'mapping', `${target.label}${target.mapped ? `, mapped to ${target.mapped}` : ', not mapped'}`);
         outline.className = 'wui-control__cell wui-control__target';
-        setParts(outline, 'target');
+        setParts(outline, 'target mapping-target');
         outline.dataset.target = target.id;
         outline.dataset.mapped = String(!!target.mapped);
         outline.setAttribute('aria-pressed', String(state.learning === target.id));

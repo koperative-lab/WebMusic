@@ -1,8 +1,9 @@
 import {mountStatus, statusStyle, type StatusState} from './status';
 import {claimHost} from './internal/lifecycle';
-import {installStyle} from './internal/style';
-import {addClassNames, clamp01, finite, setParts} from './internal/dom';
+import {installStyle, zeroSpecificity} from './internal/style';
+import {addClassNames, clamp01, finite, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
+const meterPart = partTokens('meter');
 // ============================================================================
 // Domain-neutral level / spectrum meter presenter.
 //
@@ -76,7 +77,7 @@ type MeterHost = HTMLElement | ShadowRoot;
 const mountedMeters = new WeakMap<MeterHost, MeterHandle>();
 
 /** Semantic tokens first; legacy `--wameter-*` aliases remain supported. */
-export const meterStyle = statusStyle + `
+export const meterStyle = /* @__PURE__ */ zeroSpecificity(statusStyle + `
 .wui-meter {
 ${componentSurfaceCss('meter', {
   padding: 'var(--wm-meter-padding, .6rem)',
@@ -132,7 +133,7 @@ ${componentSurfaceCss('meter', {
   .wui-meter { border: 1px solid CanvasText; color: Highlight; }
   .wui-meter__peak { background: CanvasText; }
 }
-`;
+`);
 
 function countBars(value: unknown): number {
   return Math.max(4, Math.floor(finite(value, 28)));
@@ -163,7 +164,7 @@ export function mountMeter(
   root.setAttribute('aria-valuemax', '100');
   root.setAttribute('aria-valuenow', '0');
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, meterPart('root'), options.parts?.root);
   if (options.height !== undefined) root.style.setProperty('--wui-meter-height', cssLength(options.height));
   if (options.color !== undefined) root.style.setProperty('--wui-meter-fill', options.color);
   if (options.peakColor !== undefined) root.style.setProperty('--wui-meter-peak', options.peakColor);
@@ -179,12 +180,12 @@ export function mountMeter(
     const spectrum = document.createElement('div');
     spectrum.className = 'wui-meter__spectrum';
     addClassNames(spectrum, options.classNames?.spectrum);
-    setParts(spectrum, 'spectrum', options.parts?.spectrum);
+    setParts(spectrum, meterPart('spectrum'), options.parts?.spectrum);
     bars = Array.from({length: barCount}, () => {
       const bar = document.createElement('div');
       bar.className = 'wui-meter__bar';
       addClassNames(bar, options.classNames?.bar);
-      setParts(bar, 'bar', options.parts?.bar);
+      setParts(bar, meterPart('bar'), options.parts?.bar);
       spectrum.append(bar);
       return bar;
     });
@@ -193,15 +194,15 @@ export function mountMeter(
     const track = document.createElement('div');
     track.className = 'wui-meter__track';
     addClassNames(track, options.classNames?.track);
-    setParts(track, 'track', options.parts?.track);
+    setParts(track, meterPart('track'), options.parts?.track);
     fill = document.createElement('div');
     fill.className = 'wui-meter__fill';
     addClassNames(fill, options.classNames?.fill);
-    setParts(fill, 'fill', options.parts?.fill);
+    setParts(fill, meterPart('fill'), options.parts?.fill);
     peak = document.createElement('div');
     peak.className = 'wui-meter__peak';
     addClassNames(peak, options.classNames?.peak);
-    setParts(peak, 'peak', options.parts?.peak);
+    setParts(peak, meterPart('peak'), options.parts?.peak);
     track.append(fill, peak);
     root.append(track);
   }
@@ -211,7 +212,7 @@ export function mountMeter(
   const statusHost = document.createElement('div');
   statusHost.className = 'wui-meter__status';
   addClassNames(statusHost, options.classNames?.status);
-  setParts(statusHost, 'status', options.parts?.status);
+  setParts(statusHost, meterPart('status'), options.parts?.status);
   root.append(statusHost);
   let statusState: StatusState = {kind: 'ready'};
   const status = mountStatus(statusHost, {snapshot: () => statusState}, {

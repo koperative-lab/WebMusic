@@ -301,14 +301,14 @@ describe('<audio-clip-view>', () => {
     const view = element(); document.body.append(view);
     expect(view.querySelector('[data-audio-clip]')).not.toBeNull();
     expect(view.clip).toBeUndefined();
-    const waiting = view.querySelector<HTMLElement>('[part="waiting"]')!;
+    const waiting = view.querySelector<HTMLElement>('[part~="waiting"]')!;
     expect(waiting.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('waiting');
     expect(waiting.style.pointerEvents).toBe('none');
     view.clip = clip();
-    expect(view.querySelector('[part="waiting"]')).toBeNull();
+    expect(view.querySelector('[part~="waiting"]')).toBeNull();
     expect(view.querySelector('[data-audio-clip]')).not.toBeNull();
     view.clip = undefined;
-    expect(view.querySelector('[part="waiting"]')).not.toBeNull();
+    expect(view.querySelector('[part~="waiting"]')).not.toBeNull();
     view.remove();
   });
 
@@ -317,7 +317,7 @@ describe('<audio-clip-view>', () => {
     cleanups.push(() => editor.dispose());
     const view = element(); view.editor = editor; view.editable = true;
     document.body.append(view);
-    expect(view.querySelector('[part="waiting"]')).toBeNull();
+    expect(view.querySelector('[part~="waiting"]')).toBeNull();
     expect(view.getAttribute('data-editable-state')).toBe('ready');
     view.remove();
   });

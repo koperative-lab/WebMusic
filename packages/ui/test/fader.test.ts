@@ -124,7 +124,7 @@ describe('createFader', () => {
     });
 
     expect(fader.element.className).toBe('wui-fader wui-fader--horizontal host-volume');
-    expect(fader.element.getAttribute('part')).toBe('fader volume');
+    expect(fader.element.getAttribute('part')).toBe('fader fader-root volume');
     expect(fader.fill.className).toBe('wui-fader__fill host-fill');
     expect(fader.fill.getAttribute('part')).toBe('fader-fill volume-fill');
     expect(fader.thumb.getAttribute('part')).toBe('fader-thumb volume-thumb');

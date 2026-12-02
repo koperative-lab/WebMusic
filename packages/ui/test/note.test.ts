@@ -23,7 +23,7 @@ describe('mountNoteSurface', () => {
       layout: 'piano', piano: pianoKeyLayout(60, 61), activeMidis: [60, 61],
     })});
     expect(handle.element.querySelectorAll('.wui-note__key.down')).toHaveLength(2);
-    const colorRule = noteStyle.match(/\.wui-note__key\.down \.wui-note__key-label\s*\{([^}]+)\}/)?.[1];
+    const colorRule = noteStyle.match(/\.wui-note__key\.down \.wui-note__key-label\)\s*\{([^}]+)\}/)?.[1];
     expect(colorRule).toContain('--wm-note-label-active');
     expect(colorRule).toContain('--wm-accent-foreground');
     expect(colorRule).not.toContain('--wm-surface');
@@ -38,7 +38,7 @@ describe('mountNoteSurface', () => {
       snapshot: () => ({layout: 'piano', piano: pianoKeyLayout(21, 108)}),
       interaction: {setNote},
     });
-    const viewport = handle.element.querySelector<HTMLElement>('[part="viewport"]')!;
+    const viewport = handle.element.querySelector<HTMLElement>('[part~="viewport"]')!;
     const board = handle.board!;
     const keys = board.querySelectorAll<HTMLElement>('[data-midi]');
     expect(keys).toHaveLength(88);
@@ -67,7 +67,7 @@ describe('mountNoteSurface', () => {
       interaction: {setNote, midiForKey: (code) => code === 'KeyA' ? 36 : null},
     });
     const root = handle.element;
-    const viewport = root.querySelector<HTMLElement>('[part="viewport"]')!;
+    const viewport = root.querySelector<HTMLElement>('[part~="viewport"]')!;
     expect(root.tabIndex).toBe(0);
     expect(viewport.hasAttribute('tabindex')).toBe(false);
     root.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));

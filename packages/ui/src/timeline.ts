@@ -1,8 +1,9 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
-import {addClassNames, clamp, finite, setParts} from './internal/dom';
+import {addClassNames, clamp, finite, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss, controlBorderFallback} from './internal/surface';
 import {surfaceHeight} from './internal/control';
+const timelinePart = partTokens('timeline');
 export interface TimelineRange {
   start: number;
   end: number;
@@ -109,7 +110,7 @@ export interface TimelineHandle {
 
 export type TimelineHost = HTMLElement | ShadowRoot;
 
-export const timelineStyle = String.raw`
+export const timelineStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :host { display: block; }
 
 .wui-timeline {
@@ -276,7 +277,7 @@ ${componentSurfaceCss('timeline')}
     forced-color-adjust: auto;
   }
 }
-`;
+`);
 
 const mountedTimelines = new WeakMap<TimelineHost, TimelineHandle>();
 
@@ -327,43 +328,43 @@ export function mountTimeline(
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', options.label ?? 'Timeline');
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, timelinePart('root'), options.parts?.root);
 
   const ruler = document.createElement('div');
   ruler.className = 'wui-timeline__ruler';
   ruler.setAttribute('aria-hidden', 'true');
   addClassNames(ruler, options.classNames?.ruler);
-  setParts(ruler, 'ruler', options.parts?.ruler);
+  setParts(ruler, timelinePart('ruler'), options.parts?.ruler);
 
   const lane = document.createElement('div');
   lane.className = 'wui-timeline__lane';
   addClassNames(lane, options.classNames?.lane);
-  setParts(lane, 'lane', options.parts?.lane);
+  setParts(lane, timelinePart('lane'), options.parts?.lane);
 
   const selection = document.createElement('div');
   selection.className = 'wui-timeline__selection';
   selection.setAttribute('aria-hidden', 'true');
   addClassNames(selection, options.classNames?.selection);
-  setParts(selection, 'selection', options.parts?.selection);
+  setParts(selection, timelinePart('selection'), options.parts?.selection);
 
   const loop = document.createElement('div');
   loop.className = 'wui-timeline__loop';
   loop.setAttribute('aria-hidden', 'true');
   addClassNames(loop, options.classNames?.loop);
-  setParts(loop, 'loop', options.parts?.loop);
+  setParts(loop, timelinePart('loop'), options.parts?.loop);
 
   const playhead = document.createElement('div');
   playhead.className = 'wui-timeline__playhead';
   playhead.setAttribute('aria-hidden', 'true');
   addClassNames(playhead, options.classNames?.playhead);
-  setParts(playhead, 'playhead', options.parts?.playhead);
+  setParts(playhead, timelinePart('playhead'), options.parts?.playhead);
 
   const seek = document.createElement('input');
   seek.type = 'range';
   seek.className = 'wui-timeline__seek';
   seek.setAttribute('aria-label', `${options.label ?? 'Timeline'} playhead`);
   addClassNames(seek, options.classNames?.seek);
-  setParts(seek, 'seek', options.parts?.seek);
+  setParts(seek, timelinePart('seek'), options.parts?.seek);
 
   root.append(ruler, seek, lane);
 
@@ -480,14 +481,14 @@ export function mountTimeline(
       tick.dataset.level = item.level ?? 'major';
       tick.style.left = `${positionPercent(item.position)}%`;
       addClassNames(tick, options.classNames?.tick);
-      setParts(tick, 'tick', options.parts?.tick);
+      setParts(tick, timelinePart('tick'), options.parts?.tick);
 
       const label = document.createElement('span');
       label.className = 'wui-timeline__tick-label';
       label.textContent = item.label ?? formatPosition(item.position);
       tick.title = label.textContent;
       addClassNames(label, options.classNames?.tickLabel);
-      setParts(label, 'tick-label', options.parts?.tickLabel);
+      setParts(label, timelinePart('tick-label'), options.parts?.tickLabel);
       tick.append(label);
       tickNodes.push(tick);
       rulerLabels.push({tick, label, fraction: positionPercent(item.position) / 100, major: item.level !== 'minor'});
@@ -522,7 +523,7 @@ export function mountTimeline(
 
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = `wui-timeline__region${marker ? ' wui-timeline__marker' : ''}`;
+      button.className = `wui-timeline__region${marker ? ' wui-timeline__marker' : ''}`; button.setAttribute('part', 'timeline-region');
       button.dataset.regionId = region.id;
       button.dataset.kind = marker ? 'marker' : 'region';
       button.style.left = `${positionPercent(visibleStart)}%`;
@@ -545,7 +546,7 @@ export function mountTimeline(
       if (marker) addClassNames(button, options.classNames?.marker);
       setParts(
         button,
-        marker ? 'region marker' : 'region',
+        marker ? `${timelinePart('region')} marker` : timelinePart('region'),
         [
           options.parts?.region,
           marker ? options.parts?.marker : undefined,
@@ -556,7 +557,7 @@ export function mountTimeline(
       label.className = 'wui-timeline__region-label';
       label.textContent = region.label ?? region.id;
       addClassNames(label, options.classNames?.label);
-      setParts(label, 'label', options.parts?.label);
+      setParts(label, timelinePart('label'), options.parts?.label);
       button.append(label);
 
       button.addEventListener('click', (event) => {

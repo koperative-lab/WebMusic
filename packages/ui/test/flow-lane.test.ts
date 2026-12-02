@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {authored} from '../../../test-support/style-contract';
 import {
   ANALYSIS_SPAN_SELECTOR,
   createAnalysisPlayhead,
@@ -1473,7 +1474,7 @@ describe('mountFlowLane responsive layout', () => {
     expect(getComputedStyle(handle.viewport).gridColumn).toBe('2');
     tracks = [{id: 'first', label: 'Part', sublabel: 'Lower'}];
     handle.update();
-    expect(getComputedStyle(gutter).display).toBe('flex');
+    expect(authored(gutter, 'display')).toBe('flex');
     expect(gutter.textContent).toBe('Part · Lower');
     tracks = [{id: 'first', label: 'Part', sublabel: 'Upper'}];
     handle.update();
@@ -1703,7 +1704,7 @@ describe('mountFlowLane contour labels', () => {
     expect(harmonyPresenterStyle).toContain('container-name: wui-harmony-band');
     expect(harmonyPresenterStyle).toContain('@container wui-harmony-band (max-width: 31px)');
     expect(harmonyPresenterStyle).toContain('.wui-harmony-flow__band:not([data-label-overflow="wrap"]) > .wui-harmony-flow__label');
-    expect(harmonyPresenterStyle).toContain('.wui-harmony-flow__band:not([data-label-overflow="wrap"]) > .wui-harmony-flow__note { display: none; }');
+    expect(harmonyPresenterStyle).toContain('.wui-harmony-flow__band:not([data-label-overflow="wrap"]) > .wui-harmony-flow__note) { display: none; }');
   });
 
   it.each([true, false])('reserves label space and keeps contour strokes independent of the axis scale (stylesheet=%s)', (stylesheet) => {

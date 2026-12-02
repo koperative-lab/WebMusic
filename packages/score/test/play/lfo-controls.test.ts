@@ -157,7 +157,7 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
       'var(--synth-graph-bg, var(--wm-lfo-wave-background',
     );
     expect(style).toContain(
-      'var(--synth-radius, var(--wm-lfo-radius, var(--wm-control-radius, 0)))',
+      'var(--synth-radius, var(--wm-lfo-surface-radius, var(--wm-component-radius, var(--wm-lfo-radius, var(--wm-control-radius, 0)))))',
     );
   });
 

@@ -1,8 +1,9 @@
 import {claimHost} from './internal/lifecycle';
-import {installStyle} from "./internal/style";
-import {addClassNames, setParts} from './internal/dom';
+import {installStyle, zeroSpecificity} from "./internal/style";
+import {addClassNames, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
 import {visuallyHiddenCss} from './internal/icons';
+const sectionPanelPart = partTokens('section-panel');
 // ============================================================================
 // Domain-neutral compound panel presenter.
 //
@@ -70,7 +71,7 @@ type SectionPanelHost = HTMLElement | ShadowRoot;
 
 const mountedPanels = new WeakMap<SectionPanelHost, SectionPanelHandle>();
 
-export const sectionPanelStyle = String.raw`
+export const sectionPanelStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-section-panel,
 .wui-section-panel * { box-sizing: border-box; }
 .wui-section-panel {
@@ -91,7 +92,7 @@ ${componentSurfaceCss('panel', {
 .wui-section-panel__section,
 .wui-section-panel__slot { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .wui-section-panel__description { ${visuallyHiddenCss} }
-`;
+`);
 
 function normalizeSections(
   sections: readonly (SectionPanelSection | string)[],
@@ -125,7 +126,7 @@ export function mountSectionPanel(
   const root = document.createElement("div");
   root.className = "wui-section-panel";
   addClassNames(root, options.classNames?.root);
-  setParts(root, "root", options.parts?.root);
+  setParts(root, sectionPanelPart('root'), options.parts?.root);
   if (options.label) {
     root.setAttribute("role", "group");
     root.setAttribute("aria-label", options.label);
@@ -140,7 +141,7 @@ export function mountSectionPanel(
     addClassNames(section, descriptor.classNames?.section);
     setParts(
       section,
-      "section",
+      sectionPanelPart("section"),
       options.parts?.section,
       descriptor.parts?.section,
     );
@@ -151,7 +152,7 @@ export function mountSectionPanel(
     slot.dataset.slot = descriptor.id;
     addClassNames(slot, options.classNames?.slot);
     addClassNames(slot, descriptor.classNames?.slot);
-    setParts(slot, "slot", options.parts?.slot, descriptor.parts?.slot);
+    setParts(slot, sectionPanelPart('slot'), options.parts?.slot, descriptor.parts?.slot);
     section.append(slot);
     root.append(section);
     slots.set(descriptor.id, slot);
@@ -170,7 +171,7 @@ export function mountSectionPanel(
       if (!text) { note?.remove(); descriptions.delete(id); return; }
       if (!note) {
         note = document.createElement('span');
-        note.className = 'wui-section-panel__description';
+        note.className = 'wui-section-panel__description'; note.setAttribute('part', 'section-panel-description');
         note.dataset.description = id;
         descriptions.set(id, note);
       }

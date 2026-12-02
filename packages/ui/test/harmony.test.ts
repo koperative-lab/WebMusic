@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {authored} from '../../../test-support/style-contract';
 import {
   ANALYSIS_SPAN_SELECTOR,
   createAnalysisPlayhead,
@@ -60,8 +61,8 @@ describe('the shared harmony stylesheet', () => {
       '.wui-harmony-chip',
       '.wui-harmony-wheel',
     ]) {
-      expect(harmonyPresenterStyle).toContain(`${root} {`);
-      expect(harmonyPresenterStyle).toContain(`${root}, ${root} *`);
+      expect(harmonyPresenterStyle).toContain(`:where(${root}) {`);
+      expect(harmonyPresenterStyle).toContain(`:where(${root}), :where(${root} *)`);
     }
     expect(harmonyPresenterStyle).toContain('@media (prefers-reduced-motion: reduce)');
     // None of the four names a docs class: `check-docs` harvests every `wui-`
@@ -815,8 +816,8 @@ describe('mountNameplate responsive content', () => {
       expect(node.hidden).toBe(false);
       expect(getComputedStyle(node).display).not.toBe('none');
     }
-    expect(getComputedStyle(handle.element.querySelector('.wui-harmony-nameplate__alternates')!).display).toBe('flex');
-    expect(getComputedStyle(handle.element.querySelector('.wui-harmony-nameplate__history')!).display).toBe('flex');
+    expect(authored(handle.element.querySelector('.wui-harmony-nameplate__alternates')!, 'display')).toBe('flex');
+    expect(authored(handle.element.querySelector('.wui-harmony-nameplate__history')!, 'display')).toBe('flex');
     state = {emptyLabel: 'Waiting for notes'};
     handle.update();
     for (const part of parts) {

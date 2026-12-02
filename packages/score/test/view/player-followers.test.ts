@@ -197,7 +197,7 @@ describe('composable View player followers', () => {
     expect(view.currentTime).toBe(0);
     // The borrowed notes are gone; the blank staff stays under the waiting layer (DEC-082).
     expect(view.querySelectorAll('[data-note-id], [data-index]')).toHaveLength(0);
-    expect(view.querySelector('[part="waiting"] .wui-status')?.getAttribute('data-kind')).toBe('waiting');
+    expect(view.querySelector('[part~="waiting"] .wui-status')?.getAttribute('data-kind')).toBe('waiting');
   });
 
   it('clears and rebinds a score view when a uniquely selected owner is replaced', async () => {
@@ -227,13 +227,13 @@ describe('a player\'s box (DEC-094)', () => {
     const play = host.querySelector<HTMLButtonElement>('.wui-transport button');
     expect(play).not.toBeNull();
     expect(play!.disabled).toBe(true);
-    const layer = host.querySelector('[part="waiting"]')!;
+    const layer = host.querySelector('[part~="waiting"]')!;
     expect(layer.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('waiting');
     expect(player.score).toBeUndefined();
     // A score replaces both.
     player.score = music();
     await flush(); await flush();
-    expect(host.querySelector('[part="waiting"]')).toBeNull();
+    expect(host.querySelector('[part~="waiting"]')).toBeNull();
   });
 
   it('is a block, by a rule a page overrides, so a width given to it holds', async () => {

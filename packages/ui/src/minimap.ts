@@ -1,8 +1,9 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
-import {finitePositive, addClassNames, clamp, finite, setParts} from './internal/dom';
+import {finitePositive, addClassNames, clamp, finite, setParts, partTokens} from './internal/dom';
 import type {CanvasStageFrame} from './stage';
 import {componentSurfaceCss} from './internal/surface';
+const minimapPart = partTokens('minimap');
 
 export interface MinimapState {
   minimum: number;
@@ -73,7 +74,7 @@ interface DragState {
 
 const mounted = new WeakMap<MinimapHost, MinimapHandle>();
 
-export const minimapStyle = String.raw`
+export const minimapStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-minimap {
 ${componentSurfaceCss('minimap')}
   display: block;
@@ -115,7 +116,7 @@ ${componentSurfaceCss('minimap')}
 @media (forced-colors: active) {
   .wui-minimap__brush { border-color: Highlight; background: transparent; forced-color-adjust: none; }
 }
-`;
+`);
 
 
 function normalize(raw: MinimapState): NormalizedMinimapState {
@@ -149,16 +150,16 @@ export function mountMinimap(
   const root = document.createElement('div');
   root.className = 'wui-minimap';
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, minimapPart('root'), options.parts?.root);
 
   const viewport = document.createElement('div');
-  viewport.className = 'wui-minimap__viewport';
+  viewport.className = 'wui-minimap__viewport'; viewport.setAttribute('part', 'minimap-viewport');
 
   const canvas = document.createElement('canvas');
   canvas.className = 'wui-minimap__canvas';
   canvas.setAttribute('aria-hidden', 'true');
   addClassNames(canvas, options.classNames?.canvas);
-  setParts(canvas, 'canvas', options.parts?.canvas);
+  setParts(canvas, minimapPart('canvas'), options.parts?.canvas);
 
   const brush = document.createElement('div');
   brush.className = 'wui-minimap__brush';
@@ -166,7 +167,7 @@ export function mountMinimap(
   brush.setAttribute('aria-label', options.label ?? 'Visible range');
   brush.tabIndex = 0;
   addClassNames(brush, options.classNames?.brush);
-  setParts(brush, 'brush', options.parts?.brush);
+  setParts(brush, minimapPart('brush'), options.parts?.brush);
 
   viewport.append(canvas, brush);
   root.append(viewport);

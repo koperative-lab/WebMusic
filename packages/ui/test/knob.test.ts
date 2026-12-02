@@ -208,7 +208,7 @@ describe('createKnob', () => {
     });
 
     expect(knob.element.className).toBe('wui-knob host-knob');
-    expect(knob.element.getAttribute('part')).toBe('knob volume');
+    expect(knob.element.getAttribute('part')).toBe('knob knob-root volume');
     expect(knob.track.getAttribute('part')).toBe('knob-track volume-track');
     expect(knob.arc.getAttribute('part')).toBe('knob-arc volume-arc');
     expect(knob.pointer.getAttribute('part')).toBe('knob-pointer volume-ptr');

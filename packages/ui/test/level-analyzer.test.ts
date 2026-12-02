@@ -101,7 +101,7 @@ describe('level analyzer presenter', () => {
       expect([...host.querySelectorAll('dd')]).toEqual(readouts);
       expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Freeze');
     }
-    const reset = host.querySelector<HTMLButtonElement>('[part="reset"]')!;
+    const reset = host.querySelector<HTMLButtonElement>('[part~="reset"]')!;
     expect([reset.getAttribute('aria-label'), reset.title, reset.textContent]).toEqual(['Reset hold', 'Reset hold', '']);
     expect(host.querySelector('.wui-level-analyzer__controls')?.classList.contains('wui-analysis-row')).toBe(true);
     const css = [...document.querySelectorAll('style')].map((style) => style.textContent).join('\n');
