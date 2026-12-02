@@ -12,8 +12,8 @@
 import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
 import {floatMessage, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
+import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamHandle, ParamSnapshot} from './parameter';
-import type {ModuleHandle} from './registry';
 
 export type ParameterControlKind = 'number' | 'slider' | 'dial';
 
@@ -44,15 +44,11 @@ export class ParameterControl extends ControlModule {
   readonly parameter: string;
   readonly inputs = {value: this.input('value', 'a number sets the parameter, set, bang', value => this.receive(value))};
   readonly outputs = {value: this.output('value', 'the parameter\'s value, on every change')};
-  #owner?: ModuleHandle;
-  #handle?: ParamHandle;
+  readonly #target: ParameterFollower;
   #baseRevision = -1;
   #silent = false;
   #time?: number;
-  #resolving = false;
-  #releaseRegistry?: () => void;
-  #releaseOwner?: () => void;
-  #releaseHandle?: () => void;
+  #releaseValue?: () => void;
 
   constructor(options: ParameterControlOptions = {}) {
     super(ParameterControl.type, options);
@@ -60,15 +56,18 @@ export class ParameterControl extends ControlModule {
     this.kind = options.control ?? 'dial';
     this.module = name('module', options.module);
     this.parameter = name('parameter', options.parameter);
-    const registry = this.context?.registry;
-    // The registry tells of every module that joins or leaves; the first call binds a target that is already there.
-    if (registry && !registry.disposed && this.module && this.parameter) this.#releaseRegistry = registry.subscribe(() => this.#resolve());
+    this.#target = followParameter(this.context, {module: this.module, parameter: this.parameter}, this, handle => {
+      this.#releaseValue?.();
+      this.#baseRevision = handle?.snapshot.baseRevision ?? -1;
+      this.#releaseValue = handle?.subscribe(snapshot => this.#observed(handle, snapshot));
+      this.changed();
+    });
   }
 
   /** The parameter this control shows, borrowed; undefined while the target is not there. */
-  get handle(): ParamHandle | undefined { return this.#handle; }
+  get handle(): ParamHandle | undefined { return this.#target.handle; }
   /** The parameter's base value; undefined while the target is not there. */
-  get value(): number | undefined { return this.#handle?.snapshot.baseValue; }
+  get value(): number | undefined { return this.#target.handle?.snapshot.baseValue; }
 
   /**
    * Set the parameter, moved into its legal range, and send the new value;
@@ -76,7 +75,7 @@ export class ParameterControl extends ControlModule {
    * Returns false when there is no target or the parameter refuses the write.
    */
   set(value: number, options: {silent?: boolean; time?: number} = {}): boolean {
-    const handle = this.#handle;
+    const handle = this.#target.handle;
     if (!handle || handle.snapshot.disposed || !Number.isFinite(value)) return false;
     const {min, max} = handle.descriptor.range;
     this.#silent = options.silent === true;
@@ -94,7 +93,7 @@ export class ParameterControl extends ControlModule {
    */
   snapshot(): JsonValue {
     const target = {module: this.module, parameter: this.parameter};
-    const handle = this.#handle;
+    const handle = this.#target.handle;
     if (!handle || handle.snapshot.disposed) return {value: 0, min: 0, max: 1, float: true, label: this.parameter, unit: '', scale: 'linear', disabled: true, target};
     const {descriptor} = handle;
     const range = descriptor.displayRange ?? descriptor.range;
@@ -125,41 +124,16 @@ export class ParameterControl extends ControlModule {
   }
 
   /** A graph that commits has prepared every module: bind a target that published its parameters without saying so. */
-  protected override onActivate(): void { this.#resolve(); }
+  protected override onActivate(): void { this.#target.resolve(); }
 
   protected override onDispose(): void {
-    this.#releaseRegistry?.(); this.#releaseOwner?.(); this.#releaseHandle?.();
-    this.#releaseRegistry = this.#releaseOwner = this.#releaseHandle = undefined;
-    this.#owner = undefined; this.#handle = undefined;
-  }
-
-  /** Find the target again: the module by its ID in the registry, then the parameter on it. */
-  #resolve(): void {
-    if (this.disposed || this.#resolving) return;
-    this.#resolving = true;
-    try {
-      const registry = this.context?.registry;
-      const owner = registry && !registry.disposed ? registry.get(this.module) : undefined;
-      if (owner !== this.#owner) {
-        this.#releaseOwner?.();
-        this.#owner = owner;
-        // A module may publish its parameters only once it is prepared.
-        this.#releaseOwner = owner?.subscribe?.(() => this.#resolve());
-      }
-      const found = owner === this ? undefined : owner?.params?.get(this.parameter);
-      const handle = found && !found.snapshot.disposed ? found : undefined;
-      if (handle === this.#handle) return;
-      this.#releaseHandle?.();
-      this.#handle = handle;
-      this.#baseRevision = handle?.snapshot.baseRevision ?? -1;
-      this.#releaseHandle = handle?.subscribe(snapshot => this.#observed(handle, snapshot));
-      this.changed();
-    } finally { this.#resolving = false; }
+    this.#releaseValue?.();
+    this.#releaseValue = undefined;
+    this.#target.release();
   }
 
   #observed(handle: ParamHandle, snapshot: ParamSnapshot): void {
-    if (this.disposed || handle !== this.#handle) return;
-    if (snapshot.disposed) { this.#resolve(); return; }
+    if (this.disposed || handle !== this.#target.handle || snapshot.disposed) return;
     if (snapshot.baseRevision === this.#baseRevision) return;
     this.#baseRevision = snapshot.baseRevision;
     this.changed();

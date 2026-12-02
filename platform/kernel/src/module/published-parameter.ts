@@ -1,0 +1,267 @@
+// Published parameters (DEC-100): how a component made of modules names the
+// parameters it offers. The component's shell declares each one in its
+// options and owns its handle, as it owns the ports of its inlets and
+// outlets; a PublishedParameter inside is the inside end of one: it sends the
+// value into the graph and sets the inner parameters it names. In a
+// component with no shell around it, the module owns the handle itself.
+//
+// Ownership: a PublishedParameter owns its ports, its subscriptions and a
+// handle it made itself. A handle the enclosing component lends, and the
+// parameters it sets, are borrowed.
+
+import {createCapabilityKey, type CapabilityKey} from './capability';
+import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from './graph-module';
+import {floatMessage, numberOf, type Message} from './message';
+import {followParameter, type ParameterEndpoint, type ParameterFollower} from './parameter-follow';
+import {ParamHandle, ParamSurface, type ParamDescriptor, type ParamSnapshot} from './parameter';
+import type {ProjectJson, ProjectModuleRecord} from './project-types';
+
+/** One published parameter, as options: what a project saves and a host reads. */
+export interface PublishedParameterSpec {
+  /** The parameter's ID on the component: letters, digits, `_`, `-` and `.`, starting with a letter or `_`. */
+  readonly name: string;
+  /** Shown in place of the name. */
+  readonly label?: string;
+  /** Default `value`. */
+  readonly unit?: string;
+  /** Default 0. */
+  readonly min?: number;
+  /** Default 1. */
+  readonly max?: number;
+  /** The value it starts with. Default `min`. */
+  readonly value?: number;
+  /** `logarithmic` needs a range above zero. Default `linear`. */
+  readonly scale?: 'linear' | 'logarithmic';
+  /** A suggested increment for a control. */
+  readonly step?: number;
+}
+
+/** An inner parameter a published one sets. */
+export interface PublishedParameterTarget extends ParameterEndpoint {
+  /**
+   * With either end given, the published parameter's position in its own
+   * range is mapped onto `min`…`max` in the target's unit; an end left out is
+   * the target's display range. `min` above `max` reverses. With neither, the
+   * target takes the value itself, moved into its legal range.
+   */
+  readonly min?: number;
+  readonly max?: number;
+}
+
+export interface PublishedParameterOptions extends GraphModuleOptions, PublishedParameterSpec {
+  /** The parameters of modules in the same context that follow this one. */
+  readonly targets?: readonly PublishedParameterTarget[];
+}
+
+const NAME = /^[A-Za-z_][\w.-]*$/;
+const finite = (label: string, value: unknown, fallback: number): number => {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`A published parameter's ${label} is a number.`);
+  return value;
+};
+
+/** The parameter descriptor a spec stands for. Throws a `TypeError` or `RangeError` that says what is wrong. */
+export function publishedParameterDescriptor(spec: PublishedParameterSpec): ParamDescriptor {
+  if (!spec || typeof spec !== 'object') throw new TypeError('A published parameter is described by its options.');
+  if (typeof spec.name !== 'string' || !NAME.test(spec.name)) throw new TypeError('A published parameter needs a name of letters, digits, _, - and ., starting with a letter or _.');
+  const min = finite('min', spec.min, 0), max = finite('max', spec.max, 1);
+  if (min > max) throw new RangeError(`Published parameter ${spec.name} needs min no greater than max.`);
+  const value = finite('value', spec.value, min);
+  if (value < min || value > max) throw new RangeError(`Published parameter ${spec.name} starts outside its range.`);
+  if (spec.scale !== undefined && spec.scale !== 'linear' && spec.scale !== 'logarithmic') throw new TypeError('A published parameter\'s scale is linear or logarithmic.');
+  if (spec.scale === 'logarithmic' && min <= 0) throw new RangeError(`Published parameter ${spec.name} needs a range above zero to be logarithmic.`);
+  if (spec.label !== undefined && typeof spec.label !== 'string') throw new TypeError('A published parameter\'s label is text.');
+  if (spec.unit !== undefined && (typeof spec.unit !== 'string' || !spec.unit)) throw new TypeError('A published parameter\'s unit is text.');
+  const step = spec.step === undefined ? undefined : finite('step', spec.step, 0);
+  if (step !== undefined && step <= 0) throw new RangeError(`Published parameter ${spec.name} needs a step above zero.`);
+  return {
+    id: spec.name, unit: spec.unit ?? 'value', range: {min, max}, defaultValue: value,
+    ...(spec.label ? {label: spec.label} : {}), ...(spec.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}),
+    ...(step !== undefined ? {step} : {}), updateTiming: 'synchronous', modulation: 'none',
+  };
+}
+
+/** The spec a descriptor made by {@link publishedParameterDescriptor} stands for, as plain options. */
+export function publishedParameterSpec(descriptor: ParamDescriptor): PublishedParameterSpec {
+  return {
+    name: descriptor.id, ...(descriptor.label ? {label: descriptor.label} : {}), unit: descriptor.unit,
+    min: descriptor.range.min, max: descriptor.range.max, value: descriptor.defaultValue,
+    ...(descriptor.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}), ...(descriptor.step !== undefined ? {step: descriptor.step} : {}),
+  };
+}
+
+/** Read a list of specs from options; throws on one that is not a list, is malformed or repeats a name. */
+export function publishedParameterDescriptors(value: unknown): ParamDescriptor[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new TypeError('A component\'s parameters are a list.');
+  const descriptors = value.map(item => publishedParameterDescriptor(item as PublishedParameterSpec));
+  const seen = new Set<string>();
+  for (const descriptor of descriptors) {
+    if (seen.has(descriptor.id)) throw new TypeError(`A component publishes ${descriptor.id} twice.`);
+    seen.add(descriptor.id);
+  }
+  return descriptors;
+}
+
+/**
+ * The parameters a set of module records publishes, in document order: the
+ * options of each `webmusic.parameter` record, the first of a name winning.
+ * A host uses it to keep a nested component's `parameters` in step with the
+ * modules inside it, and to list what a component offers. A record whose
+ * options do not describe a parameter is left out.
+ */
+export function publishedParametersOf(modules: readonly Pick<ProjectModuleRecord, 'plugin' | 'config'>[]): PublishedParameterSpec[] {
+  const specs: PublishedParameterSpec[] = [];
+  const seen = new Set<string>();
+  for (const record of modules) {
+    if (record.plugin.id !== PublishedParameter.type) continue;
+    let descriptor: ParamDescriptor;
+    try { descriptor = publishedParameterDescriptor(record.config as unknown as PublishedParameterSpec); } catch { continue; }
+    if (seen.has(descriptor.id)) continue;
+    seen.add(descriptor.id);
+    specs.push(publishedParameterSpec(descriptor));
+  }
+  return specs;
+}
+
+/** Where `value` sits in a parameter's range, 0 to 1, by ratio for a logarithmic one. */
+function position(descriptor: ParamDescriptor, value: number): number {
+  const {min, max} = descriptor.range;
+  if (max === min) return 0;
+  const bounded = Math.min(max, Math.max(min, value));
+  return descriptor.scale === 'logarithmic' && min > 0 ? Math.log(bounded / min) / Math.log(max / min) : (bounded - min) / (max - min);
+}
+
+/** The value a target takes for a published value: the published position mapped onto the target's ends, or the value itself. */
+export function publishedTargetValue(published: ParamDescriptor, value: number, target: PublishedParameterTarget, descriptor: ParamDescriptor): number {
+  const legal = descriptor.range;
+  const clamp = (next: number) => Math.min(legal.max, Math.max(legal.min, next));
+  if (target.min === undefined && target.max === undefined) return clamp(value);
+  const shown = descriptor.displayRange ?? legal;
+  const low = target.min ?? shown.min, high = target.max ?? shown.max;
+  const at = position(published, value);
+  const byRatio = descriptor.scale === 'logarithmic' && low > 0 && high > 0;
+  return clamp(byRatio ? low * Math.pow(high / low, at) : low + at * (high - low));
+}
+
+function targetsOf(value: unknown): PublishedParameterTarget[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new TypeError('A published parameter\'s targets are a list.');
+  return value.map((item: PublishedParameterTarget) => {
+    if (!item || typeof item.module !== 'string' || !item.module || typeof item.parameter !== 'string' || !item.parameter) {
+      throw new TypeError('A published parameter\'s target names a module and a parameter.');
+    }
+    const min = item.min === undefined ? undefined : finite('target min', item.min, 0);
+    const max = item.max === undefined ? undefined : finite('target max', item.max, 0);
+    return Object.freeze({module: item.module, parameter: item.parameter, ...(min !== undefined ? {min} : {}), ...(max !== undefined ? {max} : {})});
+  });
+}
+
+/** What a component lends its child context: the handle of each parameter it declares, by name. */
+export type PublishedParameterLender = (name: string) => ParamHandle | undefined;
+export const PUBLISHED_PARAMETERS: CapabilityKey<PublishedParameterLender> = createCapabilityKey<PublishedParameterLender>('webmusic.published-parameters');
+
+/**
+ * Inside a component: one parameter the component publishes. It sends the
+ * value into the graph on its `value` output, at activation and on every
+ * change, and sets the parameters it names as targets. Inside a nested
+ * component that declares a parameter of this name it borrows that handle;
+ * anywhere else it owns one and offers it as its own `params`.
+ */
+export class PublishedParameter extends GraphModule {
+  static readonly type = 'webmusic.parameter';
+  readonly name: string;
+  readonly descriptor: ParamDescriptor;
+  readonly targets: readonly PublishedParameterTarget[];
+  /** The parameter itself: the enclosing component's, or this module's own. */
+  readonly handle: ParamHandle;
+  /** True when the enclosing component declares this parameter and owns its handle. */
+  readonly lent: boolean;
+  readonly inputs = {value: this.input('value', 'a number sets the parameter, set, bang', value => this.receive(value))};
+  readonly outputs = {value: this.output('value', 'the parameter\'s value, at activation and on every change')};
+  readonly #surface?: ParamSurface;
+  readonly #followers: {target: PublishedParameterTarget; follower: ParameterFollower}[] = [];
+  #baseRevision: number;
+  #silent = false;
+  #time?: number;
+  #release?: () => void;
+
+  constructor(options: PublishedParameterOptions) {
+    super(PublishedParameter.type, options);
+    this.descriptor = Object.freeze(publishedParameterDescriptor(options));
+    this.name = this.descriptor.id;
+    this.targets = Object.freeze(targetsOf(options.targets));
+    const borrowed = this.context?.capabilities.get(PUBLISHED_PARAMETERS)?.(this.name);
+    this.lent = !!borrowed && !borrowed.snapshot.disposed;
+    this.handle = this.lent ? borrowed! : new ParamHandle(this.descriptor);
+    if (!this.lent) this.#surface = new ParamSurface([this.handle]);
+    this.#baseRevision = this.handle.snapshot.baseRevision;
+    this.#release = this.handle.subscribe(snapshot => this.#observed(snapshot));
+    for (const target of this.targets) {
+      const entry = {target, follower: undefined as unknown as ParameterFollower};
+      this.#followers.push(entry);
+      // A target that appears later takes the value as soon as it is there.
+      entry.follower = followParameter(this.context, target, this, handle => { if (handle && this.active) this.#apply(target, handle); });
+    }
+  }
+
+  /** This module's own parameter surface; undefined when the enclosing component owns the handle. */
+  get params(): ParamSurface | undefined { return this.#surface; }
+  get value(): number { return this.handle.snapshot.baseValue; }
+
+  /** Set the parameter, moved into its range; `silent` sets it without sending. Returns false when the write is refused. */
+  set(value: number, options: {silent?: boolean; time?: number} = {}): boolean {
+    if (this.disposed || this.handle.snapshot.disposed || !Number.isFinite(value)) return false;
+    const {min, max} = this.handle.descriptor.range;
+    this.#silent = options.silent === true;
+    this.#time = options.time;
+    try { this.handle.setBaseValue(Math.min(max, Math.max(min, value))); return true; }
+    catch (error) { this.fail(error); return false; }
+    finally { this.#silent = false; this.#time = undefined; }
+  }
+
+  /** The parameter as it was authored and its targets. Its value is saved with whichever module owns the handle. */
+  exportOptions(): ModuleOptionsJson {
+    return {...publishedParameterSpec(this.descriptor), ...(this.targets.length ? {targets: this.targets as unknown as ProjectJson} : {})} as ModuleOptionsJson;
+  }
+
+  protected receive(input: Message): void {
+    if (input.selector === 'bang') { this.outputs.value.send(floatMessage(this.value, input.time)); return; }
+    const number = numberOf(input);
+    if (number !== undefined) this.set(number, {silent: input.selector === 'set', time: input.time});
+  }
+
+  /** The graph is whole: the targets take the value, and the graph inside hears it once. */
+  protected override onActivate(): void {
+    for (const entry of this.#followers) entry.follower.resolve();
+    this.#applyAll();
+    this.outputs.value.send(floatMessage(this.value));
+  }
+
+  protected override onDispose(): void {
+    this.#release?.();
+    this.#release = undefined;
+    for (const entry of this.#followers.splice(0)) entry.follower.release();
+    if (!this.lent) this.handle.dispose();
+  }
+
+  #observed(snapshot: ParamSnapshot): void {
+    if (this.disposed || snapshot.disposed || snapshot.baseRevision === this.#baseRevision) return;
+    this.#baseRevision = snapshot.baseRevision;
+    this.changed();
+    if (!this.active) return;
+    this.#applyAll();
+    if (!this.#silent) this.outputs.value.send(floatMessage(snapshot.baseValue, this.#time));
+  }
+
+  #applyAll(): void {
+    for (const {target, follower} of this.#followers) if (follower.handle) this.#apply(target, follower.handle);
+  }
+
+  #apply(target: PublishedParameterTarget, handle: ParamHandle): void {
+    if (handle.snapshot.disposed) return;
+    // A parameter that refuses a write keeps its value; the others still follow.
+    try { handle.setBaseValue(publishedTargetValue(this.handle.descriptor, this.value, target, handle.descriptor)); }
+    catch (error) { this.fail(error); }
+  }
+}

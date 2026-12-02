@@ -83,7 +83,7 @@ describe('message modules in a project', () => {
       'webmusic.button', 'webmusic.toggle', 'webmusic.number', 'webmusic.choice', 'webmusic.message-box', 'webmusic.value-list',
       'webmusic.matrix', 'webmusic.transport-readout', 'webmusic.gamepad', 'webmusic.hid', 'webmusic.osc-in', 'webmusic.osc-out',
       'webmusic.script', 'webmusic.note-maker', 'webmusic.nested', 'webmusic.poly', 'webmusic.inlet', 'webmusic.outlet', 'webmusic.voice',
-      'webmusic.preset', 'webmusic.nodes', 'webmusic.mc.pack', 'webmusic.mc.unpack', 'webmusic.parameter-control', 'webmusic.sequencer']);
+      'webmusic.preset', 'webmusic.nodes', 'webmusic.mc.pack', 'webmusic.mc.unpack', 'webmusic.parameter-control', 'webmusic.parameter', 'webmusic.sequencer']);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.some(id => id.includes('object'))).toBe(false);
   });
@@ -323,6 +323,7 @@ describe('message classes without a project runtime (FORM-A2)', () => {
       'webmusic.scale': {inLow: 0, inHigh: 1, outLow: 0, outHigh: 1}, 'webmusic.choice': {items: ['a', 'b']},
       'webmusic.osc-in': {url: 'ws://localhost:1'}, 'webmusic.osc-out': {url: 'ws://localhost:1'},
       'webmusic.nested': {inlets: ['message', 'note'], outlets: ['message', 'note']}, 'webmusic.poly': {voices: 2},
+      'webmusic.parameter': {name: 'depth'},
     };
     // A script needs a Worker, which the script tests supply.
     for (const plugin of plugins.filter(item => item.id !== 'webmusic.script')) {

@@ -68,6 +68,12 @@ theirs — is Bridge `componentContents`, the same in Studio and an exported
 page. A nested component placed from a file follows the file in Studio
 (`config.link`, DEC-089).
 
+A component also publishes parameters
+([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)):
+its shell's `parameters` option declares them, the shell owns their handles
+and lists them as its `params`, and a `PublishedParameter` inside borrows one
+by name. [Parameters](PARAMETERS.md#published-parameters) owns that contract.
+
 ## Layout
 
 `layout.presentation` lists the modules the presentation view shows and where;

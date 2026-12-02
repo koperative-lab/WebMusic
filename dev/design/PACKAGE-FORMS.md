@@ -138,6 +138,7 @@ language uses; the packages do not know it.
 | `inlet`, `inlet~`, `inlet.note`, `inlet.source` and the four `outlet` forms | `InletModule` and `OutletModule`, whose `kind` option is `message`, `audio`, `note` or `source` | `webmusic.inlet`, `webmusic.outlet` | Kernel `/module` |
 | `preset`, `nodes` | `PresetModule`, `NodesModule` | `webmusic.preset`, `webmusic.nodes` | Kernel `/module` |
 | A word Studio chooses for a control of a parameter | `ParameterControl`, whose `control` option names the presenter ([Parameters](PARAMETERS.md#parameter-controls), DEC-100) | `webmusic.parameter-control` | Kernel `/module` |
+| A word Studio chooses for a parameter a component publishes | `PublishedParameter`, the inside end of a parameter its `NestedComponent` or `PolyComponent` declares ([Parameters](PARAMETERS.md#published-parameters), DEC-100) | `webmusic.parameter` | Kernel `/module` |
 | `mc.pack`, `mc.unpack` | `ChannelPack`, `ChannelUnpack` | `webmusic.mc.pack`, `webmusic.mc.unpack` | Kernel `/module` |
 | `seq` | `Sequencer` over `SequenceDocument` and `SequencePlayer` | `webmusic.sequencer` | Kernel `/sequence` |
 | `notein`, `ctlin`, `midiclock`, `noteout`, `midiout`, `midiclockout` | Restore registrations of `MidiNoteSource`, `MidiControlSource`, `MidiClockSource`, `MidiNoteSink`, `MidiMessageSink`, `MidiClockSink` | `webmusic.midi-note-source` … `webmusic.midi-clock-sink` | Score `/play/headless` |

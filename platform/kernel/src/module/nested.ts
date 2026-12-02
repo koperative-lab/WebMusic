@@ -16,6 +16,9 @@ import {GraphModule, numberedPort, type GraphModuleOptions, type ModuleOptionsJs
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {MessageInputPort, MessageOutputPort, type Message} from './message';
 import {NoteInputPort, NoteOutputPort, type NoteEvent} from './note-port';
+import {ParamHandle, ParamSurface} from './parameter';
+import {PUBLISHED_PARAMETERS, publishedParameterDescriptors, publishedParameterSpec, type PublishedParameterSpec} from './published-parameter';
+import type {ProjectJson} from './project-types';
 import type {ModuleHandle} from './registry';
 import {SourceRelay} from './source-relay';
 import {VoiceAllocator} from './voices';
@@ -86,13 +89,16 @@ export interface NestedComponentOptions extends GraphModuleOptions {
   readonly inlets?: readonly BoundaryKind[];
   /** Each outlet channel's kind, in order. Ports `out0`, `out1`…. */
   readonly outlets?: readonly BoundaryKind[];
+  /** The parameters the component publishes (DEC-100), each the inside end of a `PublishedParameter` of the same name. */
+  readonly parameters?: readonly PublishedParameterSpec[];
 }
 
 /**
  * The shell of a nested component. The record that owns the child context is
  * the component; its contents are the modules of that context. A host keeps
- * `inlets` and `outlets` in step with the inlet and outlet modules inside.
- * Needs a context.
+ * `inlets` and `outlets` in step with the inlet and outlet modules inside,
+ * and `parameters` with the published parameters inside
+ * (`publishedParametersOf`). Needs a context.
  */
 export class NestedComponent extends GraphModule {
   static readonly type: string = 'webmusic.nested';
@@ -100,6 +106,8 @@ export class NestedComponent extends GraphModule {
   readonly outlets: readonly BoundaryKind[];
   /** The boundary lent to the child context. */
   readonly boundary: ComponentBoundary;
+  /** The parameters the component publishes; undefined when it publishes none. The shell owns their handles. */
+  readonly params?: ParamSurface;
   readonly #inlets: {kind: BoundaryKind; node?: AudioNode; relay?: SourceRelay; channel: BoundaryInlet}[];
   readonly #outlets: {kind: BoundaryKind; node?: AudioNode; port?: AudioOutputPort; relay?: SourceRelay; channel: BoundaryOutlet}[];
   readonly #disposers: (() => void)[] = [];
@@ -116,6 +124,11 @@ export class NestedComponent extends GraphModule {
     requireContext(type, this.context);
     this.inlets = Object.freeze(kinds(options.inlets, 'inlets'));
     this.outlets = Object.freeze(kinds(options.outlets, 'outlets'));
+    const published = publishedParameterDescriptors(options.parameters).map(descriptor => new ParamHandle(descriptor));
+    if (published.length) {
+      this.params = new ParamSurface(published);
+      this.#disposers.push(() => { for (const handle of published) handle.dispose(); });
+    }
     this.#voicePorts = Array.from({length: voices}, (_, index) => new NoteOutputPort({id: `voice-${index}`}));
     if (voices) {
       const allocator = new VoiceAllocator(voices);
@@ -233,6 +246,9 @@ export class NestedComponent extends GraphModule {
    */
   childContext(child: ModuleContext): ModuleContext {
     let capabilities = child.capabilities.with(COMPONENT_BOUNDARY, this.boundary);
+    // Every voice of a poly is lent the same handles, so one published parameter sets them all.
+    const params = this.params;
+    if (params) capabilities = capabilities.with(PUBLISHED_PARAMETERS, (name: string) => params.get(name));
     if (this.#voicePorts.length) {
       // Child contexts are prepared in document order: the first is voice 0.
       const index = this.#voicesLent++;
@@ -243,7 +259,10 @@ export class NestedComponent extends GraphModule {
     return child.derive({id: child.id, registry: child.registry, capabilities});
   }
 
-  exportOptions(): ModuleOptionsJson { return {inlets: [...this.inlets], outlets: [...this.outlets]}; }
+  exportOptions(): ModuleOptionsJson {
+    return {inlets: [...this.inlets], outlets: [...this.outlets],
+      ...(this.params ? {parameters: this.params.handles.map(handle => publishedParameterSpec(handle.descriptor)) as unknown as ProjectJson} : {})};
+  }
   protected override onDispose(): void {
     for (const lease of this.#leases.splice(0)) lease.release();
     this.voiceInput?.dispose();

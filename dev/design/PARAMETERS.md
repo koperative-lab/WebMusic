@@ -2,13 +2,14 @@
 
 Status: accepted direction, in delivery
 ([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
-Rounds 1–4 below are done; later rounds are targets, not current API.
+Rounds 1–5 below are done; later rounds are targets, not current API.
 Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,
-`createProjectEditorBinding`, `ParameterControl`), Kernel `/processor`, and
+`createProjectEditorBinding`, `ParameterControl`, `PublishedParameter`), Kernel `/processor`, and
 Bridge `/component`.
 Source: [parameter.ts](../../platform/kernel/src/module/parameter.ts),
 [project-editor.ts](../../platform/kernel/src/module/project-editor.ts),
-[parameter-control.ts](../../platform/kernel/src/module/parameter-control.ts)
+[parameter-control.ts](../../platform/kernel/src/module/parameter-control.ts),
+[published-parameter.ts](../../platform/kernel/src/module/published-parameter.ts)
 and [controls.ts](../../bridges/score-audio/src/component/controls.ts).
 Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
 [Bridge API](../../doc/src/content/docs/bridge/api.mdx).
@@ -112,24 +113,47 @@ Ownership: the control owns its ports and subscriptions and releases them in
 
 ## Published parameters
 
-Target; not implemented.
+A component made of modules publishes parameters as it has inlets and
+outlets: its shell declares them and owns them, and a module inside is the
+inside end of each.
 
-A component made of modules publishes a parameter with `PublishedParameter`
-(module type `webmusic.parameter`, Kernel `/module`): a descriptor of its own
-and the inner parameters it sets, each with a range. It is a `ParamMacro`
-with a descriptor. The `NestedComponent` or `PolyComponent` that owns the
-context lists the published parameters as its own `params`, so the component
-is turned, bound, stored and automated like any module. In a poly, one
-published parameter sets the same parameter of every voice; what differs by
-voice stays inside the voice.
+```json
+{"id": "voice", "plugin": {"id": "webmusic.nested", "version": "1.0.0"},
+ "config": {"parameters": [{"name": "cutoff", "label": "Cutoff", "unit": "Hz", "min": 40, "max": 18000, "value": 2400, "scale": "logarithmic"}]},
+ "params": {"cutoff": 900}}
+```
 
-An official component publishes through its `ComponentManifest`: `params`
-names the `ParamSurface` its Element already holds. An attribute becomes a
-live parameter only where the manifest marks it; every other setting stays a
-setting ([DEC-085](../DECISIONS.md#dec-085--a-component-in-a-graph-is-set-by-its-elements-own-attributes-and-tokens)).
-`projectManifest` lists a component's published parameters, and a mounted or
-defined component offers them as `params`, so the page that holds it can turn
-and automate it.
+| Part | Role |
+|---|---|
+| `NestedComponent` and `PolyComponent` option `parameters` | A list of `PublishedParameterSpec`: `name`, and optionally `label`, `unit` (`value`), `min` (0), `max` (1), `value` (`min`), `scale` and `step`. The shell makes one `ParamHandle` for each and lists them as its `params`, so the component is turned, cabled, bound, stored and automated like any module, and its values are saved with its record |
+| `PUBLISHED_PARAMETERS` | The capability the shell lends its child context: the handle of a name. Every voice of a poly is lent the same handles |
+| `PublishedParameter` (`webmusic.parameter`, Kernel `/module`) | Inside the component, one published parameter by `name`: it borrows the shell's handle, sends the value on its `value` output at activation and on every change, takes a number at its `value` input, and sets the parameters named in `targets` |
+| `targets` | Each a module and a parameter in the same context. With `min` or `max` the published parameter's position in its own range, by ratio when it is logarithmic, is mapped onto those ends in the target's unit, an end left out being the target's display range and `min` above `max` reversing; with neither the target takes the value itself, moved into its legal range |
+| `publishedParametersOf(records)` | The specs a set of module records publishes, in order. A host uses it to keep a shell's `parameters` in step with the modules inside, as it does for inlets and outlets |
+
+A target follows the published parameter, not the reverse: at activation and
+on every change the target is set, so a target's own saved value gives way.
+A target that appears later is set when it appears, and one that refuses a
+write is reported while the others still follow. In a poly, one published
+parameter sets the same parameter of every voice; what differs by voice stays
+inside the voice.
+
+A `PublishedParameter` with no shell that declares its name — in a
+component's own root context, or beside a shell that is out of step — owns
+its handle, with the descriptor of its own options, and offers it as its own
+`params`; its value is then saved with its own record. That is how a
+component file publishes parameters before anything encloses it. A published
+parameter takes no modulation: it is set by messages, and a signal reaches a
+target through a cord inside the component.
+
+Next (round 6): an official component publishes through its
+`ComponentManifest`, whose `params` names the `ParamSurface` its Element
+already holds. An attribute becomes a live parameter only where the manifest
+marks it; every other setting stays a setting
+([DEC-085](../DECISIONS.md#dec-085--a-component-in-a-graph-is-set-by-its-elements-own-attributes-and-tokens)).
+`projectManifest` will list a component's published parameters, and a mounted
+or defined component will offer them as `params`, so the page that holds it
+can turn and automate it.
 
 ## Types and bindings
 
@@ -220,11 +244,11 @@ so.
 | PARAM-A5 | A parameter control made before its target, or over a module that publishes its parameters late, binds when the target appears, and is disabled until then |
 | PARAM-A6 | A parameter control saves no value; a restored project shows the parameter's saved value on it |
 | PARAM-A7 | A parameter control in a mounted or exported component is drawn by the control its options name, and a logarithmic parameter turns evenly by ratio |
-| PARAM-A8 | A component made of modules lists its published parameters; turning one sets every inner parameter it names, in each voice of a poly |
+| PARAM-A8 | A component made of modules lists its published parameters; turning one sets every inner parameter it names, in each voice of a poly; its value is saved once, with the shell, and restored to the parameters inside |
 | PARAM-A9 | An official component lists the parameters its manifest names, and only marked attributes among them |
 | PARAM-A10 | A binding from a device, a module output, a parameter and an expression each drive a parameter in a mounted component with no editor |
 | PARAM-A11 | A script declares parameters and sends timed output; a processor restored from a project's options and asset plays in a complete export |
 | PARAM-A12 | A component written as a Web Audio Module loads in a WAM host with its published parameters |
 
-Kernel tests cover PARAM-A1–A6 and Bridge tests A7. A8–A12 wait for their
-rounds.
+Kernel tests cover PARAM-A1–A6 and A8, and Bridge tests A7. A9–A12 wait for
+their rounds.
