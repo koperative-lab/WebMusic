@@ -2,7 +2,7 @@
 
 Status: accepted direction, in delivery
 ([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
-Rounds 1–6 below are done; later rounds are targets, not current API.
+Rounds 1–7 below are done; later rounds are targets, not current API.
 Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,
 `createProjectEditorBinding`, `ParameterControl`, `PublishedParameter`), Kernel `/processor`, and
 Bridge `/component`.
