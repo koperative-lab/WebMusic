@@ -3,7 +3,7 @@ import {
   AudioOutputPort, ModuleAudioEnvironment, ModuleProjectRuntime, ParamHandle, ParamSurface,
   ProjectModuleUnavailableError, ProjectPluginRegistry, createConnectionLease, isProjectModuleUnavailable,
   parseModuleProject, serializeModuleProject,
-  type ConnectionLease, type ModuleProject, type ModuleRegistry, type ProjectFactoryRequest, type ProjectJsonObject, type ProjectModuleInstance,
+  type ConnectionLease, type ModuleProject, type ModuleRegistry, type ProjectFactoryRequest, type ProjectJsonObject, type ProjectModuleInstance, type ProjectStyleRule,
 } from '../src/module';
 
 function document(overrides: Partial<ModuleProject> = {}): ModuleProject {
@@ -101,6 +101,31 @@ describe('versioned module project data', () => {
     expect(() => document({layout: {modules: [], style: {'--wm-foreground': ' '}}})).toThrow(/nonempty string/);
     expect(() => document({layout: {modules: [], style: {'--wm-foreground': 'x'.repeat(257)}}})).toThrow(/256 characters/);
     expect(() => document({layout: {modules: [], style: ['--wm-foreground'] as never}})).toThrow();
+  });
+
+  it('keeps the presentation\'s style rules as plain data and refuses what is not one (DEC-101)', () => {
+    const rules: ProjectStyleRule[] = [
+      {part: 'knob-arc', state: 'hover', declarations: {stroke: '#e8b100', 'stroke-width': '4'}},
+      {part: 'mixer-strip', declarations: {'--wm-fader-fill': 'crimson', 'box-shadow': '0 1px 2px rgb(0 0 0 / 40%)'}},
+    ];
+    const ruled = document({layout: {modules: [], rules}});
+    expect(ruled.layout.rules).toEqual(rules);
+    expect(parseModuleProject(serializeModuleProject(ruled))).toEqual(ruled);
+    expect(Object.isFrozen(ruled.layout.rules![0]!.declarations)).toBe(true);
+    // Which parts, states and properties exist is the host's to decide: Kernel keeps any well-formed name.
+    expect(document({layout: {modules: [], rules: [{part: 'no-such-part', declarations: {display: 'none'}}]}}).layout.rules).toHaveLength(1);
+    // No rules is no key, so a project without them is the project it was.
+    expect('rules' in document({layout: {modules: [], rules: []}}).layout).toBe(false);
+    expect(() => document({layout: {modules: [], rules: {} as never}})).toThrow();
+    expect(() => document({layout: {modules: [], rules: [{part: 'Knob', declarations: {}}]}})).toThrow(/lowercase/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', state: ':hover', declarations: {}}]}})).toThrow(/lowercase/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', selector: '*', declarations: {}} as never]}})).toThrow();
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc'} as never]}})).toThrow();
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', declarations: {'Stroke': 'red'}}]}})).toThrow(/CSS properties/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', declarations: {stroke: 3} as never}]}})).toThrow(/nonempty string/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', declarations: {stroke: 'x'.repeat(257)}}]}})).toThrow(/256 characters/);
+    expect(() => document({layout: {modules: [], rules: Array.from({length: 1025}, () => ({part: 'knob-arc', declarations: {stroke: 'red'}}))}})).toThrow(/1024 rules/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', declarations: Object.fromEntries(Array.from({length: 65}, (_, index) => [`p${index}`, 'x']))}]}})).toThrow(/64 properties/);
   });
 
   it('keeps a host\'s page with the layout as plain data (DEC-092)', () => {

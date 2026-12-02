@@ -5701,13 +5701,15 @@ read paint roles and no literal colours. Kernel's `ProjectLayout` gains
 compiles and applies them, resolves style assets and carries them in
 exported components; a box's config reserves `rules` and `skin` beside
 `attributes`, `style` and `styling`. A project that holds the new layout
-keys is refused by `0.4.0`. Four changes are not additive: the wider
+keys is refused by `0.4.0`. Five changes are not additive: the wider
 `ThemeTokenKind`; a knob or fader mounted with `stylesheet: false`; every
 kit stylesheet at zero specificity, so a rule of a host or an Element that
 lost to the kit's on specificity now applies, and a presenter that holds
 another installs its stylesheet after it; and `part` attributes that carry
 the unique name beside the short one, so a selector matches a token
-(`[part~="…"]`, `::part()`) and not the whole attribute.
+(`[part~="…"]`, `::part()`) and not the whole attribute; and a token's value
+that holds a backslash is no longer written, since an escape can spell the
+name of a function that loads.
 Studio's stylesheet reading is removed for the contract. A painter port for
 canvas surfaces, CSS text accepted by the packages, a theme as its own file
 and the packages' attribute catalog are left for later.

@@ -669,7 +669,7 @@ export class AudioMixerElement extends WebMusicElement {
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-mixer{' +
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-mixer){' +
         'box-sizing:border-box;' +
         'background:var(--wm-audio-mixer-surface-background,var(--wm-mixer-surface-background,var(--wm-component-background,var(--wam-bg,var(--wm-mixer-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
         'border:var(--wm-audio-mixer-surface-border,var(--wm-mixer-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +

@@ -9,7 +9,7 @@ export {
   type ComponentAsset, type ComponentAssetSources, type ComponentFit, type ComponentManifest, type ComponentParameter, type ComponentPort, type ComponentPortBinding, type ProjectManifest,
 } from './component/manifest';
 export {
-  GRAPH_ATTRIBUTES, componentSettings, isColorAttribute, isStyleSetting, settableAttributes, withComponentSetting,
+  GRAPH_ATTRIBUTES, componentSettings, isColorAttribute, isStyleSetting, isStyleValue, settableAttributes, withComponentSetting,
   type ComponentSettingKind, type ComponentSettings, styleSource, withStyleSource, type StyleSource,
 } from './component/settings';
 export {SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, canSaveScores, decodeScore, encodeScore} from './component/document';
@@ -17,6 +17,12 @@ export {
   THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSettings, themeToken, withComponentTheme,
   type ThemeToken, type ThemeTokenKind,
 } from './component/theme';
+export {
+  COMPONENT_FRAME_CONTRACT, STYLE_CONTRACTS, STYLE_PROPERTIES, adoptStyleRules, boxStyleContracts, compileStyleRules, componentRules, componentStyleContract, componentStyleContracts,
+  controlStyleContract, isRuleDeclaration, ownRules, styleContract, styleContractsOf, styleProperty, stylePropertiesOf, styleRules, withComponentRules, withOwnRules, withStyleRule,
+  type AdoptedStyleRules, type SkinKind, type StyleContract, type StylePart, type StylePartKind, type StyleProperty, type StylePropertyGroup, type StyleRule, type StyleState,
+  type StyleToken, type StyleValueKind,
+} from './component/rules';
 export {ComponentSurfaces, SurfaceSlot, type ComponentDocumentState, type SurfaceChannel, type SurfaceEntry} from './component/surfaces';
 export {
   bindBufferView, bindComponentElement, componentTarget, configureComponentElement, createComponentElement, defineComponentElements, fitComponentElement, rebindsOnConfig,

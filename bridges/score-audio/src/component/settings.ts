@@ -56,9 +56,19 @@ export function settableAttributes(manifest: ComponentManifest, registry?: Regis
   return observed.filter(name => !taken.has(name));
 }
 
+/**
+ * True for a value a setting or a rule may write: text that ends no
+ * declaration, opens no block and loads nothing. A backslash is refused with
+ * the rest, since an escape spells a function's name without writing it
+ * (`u\72l(`), which the check for one that loads would not see.
+ */
+export function isStyleValue(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= MAX_VALUE && !/[;{}<>\\]/.test(value) && !LOADS.test(value);
+}
+
 /** True for a custom property and value a setting may write. */
 export function isStyleSetting(name: string, value: unknown): value is string {
-  return TOKEN_NAME.test(name) && typeof value === 'string' && value.trim() !== '' && value.length <= MAX_VALUE && !/[;{}<>]/.test(value) && !LOADS.test(value);
+  return TOKEN_NAME.test(name) && isStyleValue(value);
 }
 
 const entries = (value: unknown): [string, unknown][] =>

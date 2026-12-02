@@ -722,7 +722,7 @@ export class AudioMeterElement extends WebMusicElement {
         // type's aspect ratio until the preset cap, unless a height token or
         // the height attribute fixes it. The same token chain feeds both
         // `height` and `max-height`, so a fixed height is never capped.
-        '.frame{' +
+        ':where(.frame){' +
         'box-sizing:border-box;position:relative;display:block;width:100%;min-width:0;overflow:hidden;' +
         'aspect-ratio:var(--wui-meter-aspect,3);' +
         'height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-meter-height,auto))));' +
@@ -739,7 +739,7 @@ export class AudioMeterElement extends WebMusicElement {
         '--wm-stage-background:transparent;--wm-stage-border:0;--wm-stage-radius:0}' +
         // Token probe: the painters read these resolved colours. Legacy
         // aliases keep precedence exactly as the retired presenter gave them.
-        '.palette{position:absolute;inset:0 auto auto 0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;' +
+        ':where(.palette){position:absolute;inset:0 auto auto 0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;' +
         'color:var(--wameter-fill, var(--wm-meter-fill, var(--wm-accent, var(--wm-foreground, light-dark(#111, #eee)))));' +
         'border-color:var(--wameter-track, var(--wm-meter-track, var(--wm-surface-muted, light-dark(#e4e4e4, #2a2a2a))));' +
         'outline-color:var(--wameter-peak, var(--wm-meter-peak, var(--wm-danger, #e0445b)));' +

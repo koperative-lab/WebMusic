@@ -151,7 +151,7 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     });
 
     const style = root.querySelector<HTMLStyleElement>(
-      'style[data-webmusic-ui="panel"]',
+      'style[data-webmusic-ui="panel-rules"]',
     )?.textContent;
     expect(style).toContain(
       'var(--synth-graph-bg, var(--wm-lfo-wave-background',

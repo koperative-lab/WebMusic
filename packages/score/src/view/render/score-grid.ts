@@ -165,7 +165,7 @@ const GRID_STYLE = `
 :where([data-score-grid] [data-grid-value]) { font: 500 11px/1 var(--sg-mono); letter-spacing: .02em; color: var(--sg-ink); }
 :where([data-score-grid] [data-grid-button]:hover:not(:disabled)) { color: var(--sg-ink); background: var(--sg-raised); }
 :where([data-score-grid] [data-grid-button][aria-pressed="true"], [data-score-grid] [data-grid-button][aria-expanded="true"]) { color: var(--sg-on-ink); background: var(--sg-ink); }
-:where([data-score-grid] [data-grid-button][aria-pressed="true"], [data-score-grid] [data-grid-button][aria-expanded="true"]) [data-grid-value] { color: inherit; }
+:where([data-score-grid] [data-grid-button][aria-pressed="true"] [data-grid-value], [data-score-grid] [data-grid-button][aria-expanded="true"] [data-grid-value]) { color: inherit; }
 :where([data-score-grid] [data-grid-button]:disabled) { opacity: .3; cursor: default; }
 :where([data-score-grid] button:focus-visible, [data-score-grid] select:focus-visible, [data-score-grid] input:focus-visible, [data-score-grid] [part~="surface"]:focus-visible) {
   outline: 2px solid var(--wm-focus-ring, var(--sg-ink)); outline-offset: -2px;

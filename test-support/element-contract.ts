@@ -149,6 +149,40 @@ export function expectHeld(survey: ElementSurvey, item: StyleContract): void {
   }
 }
 
+/** A selector list split at the commas outside any bracket. */
+function selectorsOf(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < list.length; index += 1) {
+    if ('(['.includes(list[index]!)) depth += 1;
+    else if (')]'.includes(list[index]!)) depth -= 1;
+    else if (list[index] === ',' && depth === 0) { parts.push(list.slice(start, index).trim()); start = index + 1; }
+  }
+  return [...parts, list.slice(start).trim()].filter(Boolean);
+}
+
+/**
+ * Every rule of the stylesheets a mounted Element installs has zero
+ * specificity (DEC-101): its selector is `:where()`, with at most its
+ * pseudo-elements outside, or it is a rule for the shadow host. A rule of a
+ * theme, adopted after them, then wins whatever the Element's selector was.
+ */
+export function expectZeroSpecificity(host: HTMLElement): void {
+  const root: ParentNode = host.shadowRoot ?? host;
+  const visit = (rules: CSSRuleList): void => {
+    for (const rule of rules) {
+      const selector = (rule as CSSStyleRule).selectorText;
+      const nested = (rule as CSSMediaRule).cssRules;
+      if (selector === undefined) { if (nested && !/^@(?:-webkit-)?keyframes/.test(rule.cssText)) visit(nested); continue; }
+      for (const each of selectorsOf(selector)) {
+        expect(each, `<${host.localName}> installs a rule that is not at zero specificity`).toMatch(/^:where\(.*\)(?:::?[\w-]+(?:\([^()]*\))?)*$|:host/s);
+      }
+    }
+  };
+  for (const style of root.querySelectorAll('style')) if (style.sheet) visit(style.sheet.cssRules);
+}
+
 /** The own parts a mounted Element shows, for a test that wants each declared one rendered. */
 export function renderedOwnParts(survey: ElementSurvey, item: StyleContract): Set<string> {
   const declared = new Set(item.parts.map((part) => part.name));
@@ -198,6 +232,7 @@ export function elementContractChecks(tag: string, suite: ElementContractSuite):
       try {
         const item = contractOf(host)!;
         expectHeld(surveyElement(host), item);
+        expectZeroSpecificity(host);
         // Every card the Element can open, one at a time.
         for (const opener of [...(host.shadowRoot ?? host).querySelectorAll<HTMLElement>('[aria-haspopup]')]) {
           opener.click();

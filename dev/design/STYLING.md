@@ -2,7 +2,7 @@
 
 Status: accepted direction, in delivery
 ([DEC-101](../DECISIONS.md#dec-101--every-display-part-is-declared-a-style-is-tokens-rules-and-skins-and-visual-design-is-the-default-theme)).
-Rounds 1 to 4 below are done; later rounds are targets, not current API.
+Rounds 1 to 5 below are done; later rounds are targets, not current API.
 Layers and public entries: the UI Kit's root entry, beside `THEME_TOKENS`,
 and each presenter entry; the Score and Audio `/element` entries; Kernel
 `/module` (the project schema); and Bridge `/component`.
@@ -220,32 +220,55 @@ A rule sets declared properties of one part.
 
 | Field | Meaning |
 |---|---|
-| `part` | A part of a contract, by its name: `knob-arc`, `mixer-label`, `dial-root`. The name says which presenter it is a part of, so a theme's rule needs no target beside it: it reaches that part in every box that renders it. In a box's own rules it may be absent, for the box's root |
+| `part` | A part of a contract, by its name: `knob-arc`, `mixer-label`, `dial-root`. The name says which presenter it is a part of, so a theme's rule needs no target beside it: it reaches that part in every box that renders it. The box itself is a part too, `component-box` |
 | `state` | A state of that part's contract which the part declares; absent for every state |
-| `declarations` | CSS properties and values |
+| `declarations` | CSS properties and values; a `--wm-` token is a property here as well, set on the part for what is inside it |
 
 A project file may come from anyone, so the Bridge decides what is written,
 as for a setting (DEC-085):
 
 - **A part and a state must be in the contract.** A rule for an unknown part
   or state is left out without an error, so a project written for a later
-  presenter still loads.
-- **A property must be in the style vocabulary**: fill, stroke, shape, depth,
-  type, spacing, size, motion and SVG paint. Properties that change what a
-  part is or where it sits — `display`, `position`, `content`, `z-index`,
-  `pointer-events` — and unknown properties are left out.
-- **A value loads only a declared asset.** `url()`, `image()` and their kind
-  are refused as before; `asset(<id>)` names an asset of the project
-  ([Assets](#assets)).
+  presenter still loads. A theme may name any part of the UI Kit, of the
+  official components' Elements and of the frame; a box only the frame's and
+  those of what it shows.
+- **A property must be in the style vocabulary** and apply to the part's
+  kind: fill, stroke, shape, depth, type, spacing, size, motion and SVG
+  paint. Properties that change what a part is or where it sits — `display`,
+  `position`, `content`, `z-index`, `pointer-events` — unknown properties,
+  and one the presenter writes on that part from its data (`driven`) are
+  left out.
+- **A value loads nothing and outranks nothing.** `url()`, `image()` and
+  their kind are refused as before, and so are a backslash, which spells a
+  function's name without writing it, and `!important`, which would win over
+  a page. `asset(<id>)`, which names an asset of the project
+  ([Assets](#assets)), is left out until round 7 resolves it.
 
 A rule compiles to one selector of zero specificity,
-`:where([part~="<part>"]<state>)`, prefixed by the box it belongs to when it
-is a box's own, written after the presenter's own and adopted as one
-constructed stylesheet in the root that holds the part: the component's
-root, and the shadow root of an Element that has one. One selector form
-therefore serves light-DOM and shadow-DOM Elements, with no `::part()` chain
-through nested roots, and because a part's name belongs to one presenter the
-selector needs no ancestor to scope it.
+`:where([part~="<part>"]<state>)`, with the state on the presenter's root
+where that is what carries it, written after the presenter's own and adopted
+in the root that holds the part. In the root a component is in — a page, or
+its own shadow root — that is one stylesheet for the component, each rule
+scoped to the component (`[data-wmc]`) or to one box (`[data-wmc-box]`), so
+two components on a page keep their own. Inside the shadow root of an
+Element that has one it is a stylesheet of that box alone, with no scope.
+One selector form therefore serves light-DOM and shadow-DOM Elements, with
+no `::part()` chain through nested roots, and because a part's name belongs
+to one presenter the selector needs no ancestor to say which presenter is
+meant.
+
+The stylesheet is a constructed one where the root takes them, which follows
+every `<style>` of the root wherever it is; elsewhere it is a `<style>`
+appended after what it styles and put back there when the Element draws
+itself again. An Element makes its shadow root when it is connected, so its
+rules follow it there as the boxes are laid out. A shadow root inside
+another Element's is not reached.
+
+For a rule to win, what it follows must be at zero specificity: the UI Kit's
+stylesheets are (round 3), and so are the stylesheets the Score and Audio
+Elements install for themselves and for the presenters they mount, held by
+their contract tests. The frame keeps its layout — where a box sits, how it
+is sized — in selectors of their own, which a rule does not set.
 
 ## Cascade
 
@@ -255,7 +278,7 @@ wins over all of it, and DEC-088 rule 5 holds.
 1. The presenter's own stylesheet: the default theme.
 2. The frame's control size (DEC-098).
 3. The app's theme.
-4. The component's theme: tokens, then rules by target.
+4. The component's theme: tokens, then rules.
 5. The box's own tokens, then its own rules.
 6. Within one source, a rule with a state after one without.
 
@@ -264,8 +287,19 @@ new ones with them: a box that inherits is written none of its own tokens,
 rules or skin, and a component that inherits neither its theme's nor any
 box's. What is set aside stays in the project.
 
-Layers (`@layer`) are not used: the presenters' stylesheets are unlayered,
-and an unlayered rule wins over every layered one.
+Tokens and rules are two mechanisms: a token is inherited from where it is
+set, a rule is a declaration on the part, so a part's rule decides over a
+token only where both give the same property. The app's theme (item 3) is
+the page's own today; the packages keep no rules for an app.
+
+`ComponentHandle.restyle(project)` shows another version of the mounted
+project's style in place — its theme's tokens and rules, each box's own
+settings, style and rules — and rebuilds nothing, so an editor calls it as a
+style is changed.
+
+Layers (`@layer`) are not used: a page's reset in no layer (`* { padding: 0
+}`) would then win over every stylesheet of the packages, where at zero
+specificity it only ties with them and the later one wins.
 
 ## Skins
 
@@ -325,12 +359,14 @@ are a list of family names with the asset each loads from.
 | Scope | Tokens (today) | Rules | Skins | Fonts |
 |---|---|---|---|---|
 | A box | `config.style` | `config.rules` | `config.skin` | — |
-| A component | `layout.style` | `layout.rules`, with `target` | `layout.skins`, by control kind | `layout.fonts` |
+| A component | `layout.style` | `layout.rules` | `layout.skins`, by control kind | `layout.fonts` |
 | An app | The page's root rule (DEC-088) | The host's page | The host's page | The host's page |
 
 Kernel keeps the three new `layout` keys as plain data under the project's
 limits, as it keeps `layout.page`; what they mean and what of them is safe
-to apply is the Bridge's. `rules` and `skin` join `attributes`, `style` and
+to apply is the Bridge's. `layout.rules` is there since round 5: at most
+1,024 rules, each a `part` and a `state` by name and at most 64
+declarations of text. `rules` and `skin` join `attributes`, `style` and
 `styling` as keys a host keeps beside a module's options
 ([Package forms](PACKAGE-FORMS.md#saving-and-restoring)).
 
@@ -369,7 +405,7 @@ Ten rounds. Each ends with its tests, references and `npm run check`.
 | 2 | UI Kit root entry, `/controls`, knob, fader | Contract types, the style vocabulary and the added roles; contracts of the controls, the knob and the fader held by tests; their static declarations in stylesheets |
 | 3 | UI Kit | Contracts of every other presenter; every part named `<presenter>-<role>` beside its short token; every stylesheet at zero specificity through one transform; the coverage test over all of them |
 | 4 | Score, Audio, UI Kit | Each Element's `styleContract`, held by tests of what it renders and what its source reads; paint roles for canvas surfaces, listed as tokens; line width read by every border of the three packages |
-| 5 | Kernel `/module`, Bridge `/component` | `layout.rules` and a box's `rules`: validated, compiled, adopted in every root and carried by exported components; the frame's own parts |
+| 5 | Kernel `/module`, Bridge `/component`, Score, Audio | `layout.rules` and a box's `rules`: validated, compiled, adopted in every root and carried by exported components; the frame's own parts; the Elements' own stylesheets at zero specificity; `restyle` in place |
 | 6 | UI Kit root entry, `/controls`, knob, fader | The skin port and layered skins |
 | 7 | Kernel `/module`, Bridge `/component` | `layout.skins`, a box's `skin`, `layout.fonts` and `asset()` resolved from declared assets; exported components embed them |
 | 8 | Studio | The Inspector's style from the contract — parts, states, properties, origin; the theme by group and by kind; stylesheet reading removed |
@@ -378,7 +414,7 @@ Ten rounds. Each ends with its tests, references and `npm run check`.
 
 ## Compatibility
 
-`0.4.0` is published, so every change is additive but four. A project written
+`0.4.0` is published, so every change is additive but five. A project written
 by `0.4.0` opens unchanged and looks the same: `config.style` and
 `layout.style` are the tokens of this contract, `styling` chooses as before,
 and every new role falls back to today's value. `THEME_TOKENS` keeps its
@@ -395,6 +431,8 @@ nineteen entries and gains seventeen.
   an Element's shadow root the same holds for the Element's own rules. A
   presenter that holds another appends its `<style>` after its root, where
   it used to come first.
+- A setting's value that holds a backslash is not written (`isStyleValue`):
+  an escape spells the name of a function that loads without writing it.
 - A `part` attribute carries `<presenter>-<role>` beside the short token.
   `::part(label)` and `[part~="label"]` select as before; a selector for
   the whole attribute (`[part="label"]`) does not.

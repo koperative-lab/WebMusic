@@ -154,7 +154,7 @@ const SYNTH_PANEL_COMPATIBILITY_STYLE = `
   max-inline-size: 100%;
 }
 :host([hidden]) { display: none; }
-.panel {
+:where(.panel) {
   border: var(--wm-synth-panel-surface-border, var(--wm-panel-surface-border, var(--wm-component-border, var(--wm-panel-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))))));
   padding: var(--wm-synth-panel-surface-padding, var(--wm-panel-surface-padding, var(--wm-component-padding, var(--wm-panel-padding, 0))));
   background: var(--wm-synth-panel-surface-background, var(--wm-panel-surface-background, var(--wm-component-background, var(--synth-bg, var(--wm-panel-background, ${SURFACE})))));
@@ -162,58 +162,58 @@ const SYNTH_PANEL_COMPATIBILITY_STYLE = `
   gap: var(--wm-panel-gap, 0);
   color: var(--synth-head, var(--wm-panel-foreground, ${INK}));
 }
-.panel > .sec { padding: .6rem; }
-.panel > .sec + .sec { border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, ${LINE}); }
-.panel .wui-parameter-rack {
+:where(.panel > .sec) { padding: .6rem; }
+:where(.panel .wui-parameter-rack) {
   padding: var(--wm-parameter-surface-padding, 0);
   border: var(--wm-parameter-surface-border, 0);
   border-radius: var(--wm-parameter-surface-radius, 0);
   background: var(--wm-parameter-surface-background, transparent);
 }
-.panel .wui-macro-rack {
+:where(.panel .wui-macro-rack) {
   padding: var(--wm-macro-rack-surface-padding, 0);
   border: var(--wm-macro-rack-surface-border, 0);
   border-radius: var(--wm-macro-rack-surface-radius, 0);
   background: var(--wm-macro-rack-surface-background, transparent);
 }
-.panel .wui-macro-rack > [part~="item"] + [part~="item"] {
-  padding-top: var(--wm-macro-rack-gap, .55rem);
-  border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, ${LINE});
-}
-.panel [part~="synth-status"].wui-status {
+:where(.panel > .sec + .sec) { border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, ${LINE}); }
+:where(.panel [part~="synth-status"].wui-status) {
   padding: 0;
   border: 0;
   background: transparent;
 }
+:where(.panel .wui-macro-rack > [part~="item"] + [part~="item"]) {
+  padding-top: var(--wm-macro-rack-gap, .55rem);
+  border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, ${LINE});
+}
 `;
 
 const SYNTH_ENVELOPE_COMPATIBILITY_STYLE = `
-.graph.env {
+:where(.graph.env) {
   padding: var(--wm-envelope-surface-padding, 0);
   border: var(--wm-envelope-surface-border, 0);
   border-radius: var(--wm-envelope-surface-radius, 0);
   background: var(--wm-envelope-surface-background, transparent);
   color: var(--synth-graph, var(--wm-envelope-foreground, ${INK}));
 }
-.graph.env [part~="svg"] {
+:where(.graph.env [part~="svg"]) {
   height: var(--wm-envelope-height, 140px);
   border-color: var(--synth-box-border, var(--wm-envelope-border, ${LINE}));
   border-radius: var(--synth-radius, var(--wm-envelope-radius, var(--wm-control-radius, 0)));
   background: var(--synth-graph-bg, var(--wm-envelope-background, ${SURFACE}));
 }
-.graph.env [part~="grid"].grid {
+:where(.graph.env [part~="grid"].grid) {
   stroke: var(--synth-graph-grid, var(--wm-envelope-grid, ${LINE}));
 }
-.graph.env [part~="area"].area {
+:where(.graph.env [part~="area"].area) {
   fill: var(--synth-graph-fill, var(--wm-envelope-fill, ${RAISED}));
 }
-.graph.env [part~="curve"].curve {
+:where(.graph.env [part~="curve"].curve) {
   stroke: var(--synth-graph, var(--wm-envelope-curve, currentColor));
 }
-.graph.env [part~="handle"].handle {
+:where(.graph.env [part~="handle"].handle) {
   fill: var(--synth-graph, var(--wm-envelope-handle, currentColor));
 }
-.graph.env [part~="readout"].read {
+:where(.graph.env [part~="readout"].read) {
   color: var(--synth-graph-text, var(--wm-envelope-text, ${MUTED}));
 }
 `;
@@ -222,65 +222,65 @@ const SYNTH_ENVELOPE_COMPATIBILITY_STYLE = `
 // this one, had the same specificity, and it applies now that the kit's rules have none (DEC-101). It therefore
 // carries only the two legacy hooks, each over the LFO's own chain, so the box looks as it did until one is set.
 const SYNTH_LFO_COMPATIBILITY_STYLE = `
-.lfo {
+:where(.lfo) {
   border-radius: var(--synth-radius, var(--wm-lfo-surface-radius, var(--wm-component-radius, var(--wm-lfo-radius, var(--wm-control-radius, 0)))));
   color: var(--synth-head, var(--wm-lfo-foreground, ${INK}));
 }
-.lfo [part~="run"].run[aria-pressed="true"] {
-  background: var(--synth-thumb, var(--wm-lfo-button-background, ${INK}));
-  color: var(--wm-lfo-button-foreground, ${ON_INK});
+:where(.lfo [part~="control"]) {
+  color: var(--synth-label, var(--wm-lfo-label, ${MUTED}));
 }
-.lfo [part~="shape"].shape {
+:where(.lfo [part~="input"]) {
+  background: var(--synth-track, var(--wm-lfo-track, var(--wm-control-track, var(--wm-surface-muted, light-dark(#dcdcdc, #333)))));
+}
+:where(.lfo [part~="input"])::-webkit-slider-thumb {
+  background: var(--synth-thumb, var(--wm-lfo-thumb, var(--wm-control-thumb, ${INK})));
+}
+:where(.lfo [part~="input"])::-moz-range-thumb {
+  background: var(--synth-thumb, var(--wm-lfo-thumb, var(--wm-control-thumb, ${INK})));
+}
+:where(.lfo [part~="shape"].shape) {
   border-color: var(--synth-box-border, var(--wm-lfo-chip-border, ${LINE}));
   background: var(--synth-bg, var(--wm-lfo-chip-background, ${SURFACE}));
   color: var(--synth-head, var(--wm-lfo-chip-foreground, ${INK}));
 }
-.lfo [part~="shape"].shape.on {
-  background: var(--synth-thumb, var(--wm-lfo-chip-active-background, ${INK}));
-  color: var(--wm-lfo-chip-active-foreground, ${ON_INK});
-}
-.lfo [part~="control"] {
-  color: var(--synth-label, var(--wm-lfo-label, ${MUTED}));
-}
-.lfo [part~="input"] {
-  background: var(--synth-track, var(--wm-lfo-track, var(--wm-control-track, var(--wm-surface-muted, light-dark(#dcdcdc, #333)))));
-}
-.lfo [part~="input"]::-webkit-slider-thumb {
-  background: var(--synth-thumb, var(--wm-lfo-thumb, var(--wm-control-thumb, ${INK})));
-}
-.lfo [part~="input"]::-moz-range-thumb {
-  background: var(--synth-thumb, var(--wm-lfo-thumb, var(--wm-control-thumb, ${INK})));
-}
-.lfo [part~="wave"].wave {
+:where(.lfo [part~="wave"].wave) {
   background: var(--synth-graph-bg, var(--wm-lfo-wave-background, ${SURFACE}));
 }
-.lfo [part~="curve"].lfo-curve {
+:where(.lfo [part~="curve"].lfo-curve) {
   stroke: var(--synth-graph, var(--wm-lfo-wave, ${INK}));
 }
-.lfo [part~="head"].head {
+:where(.lfo [part~="head"].head) {
   stroke: var(--synth-accent, var(--wm-lfo-head, ${INK}));
+}
+:where(.lfo [part~="run"].run[aria-pressed="true"]) {
+  background: var(--synth-thumb, var(--wm-lfo-button-background, ${INK}));
+  color: var(--wm-lfo-button-foreground, ${ON_INK});
+}
+:where(.lfo [part~="shape"].shape.on) {
+  background: var(--synth-thumb, var(--wm-lfo-chip-active-background, ${INK}));
+  color: var(--wm-lfo-chip-active-foreground, ${ON_INK});
 }
 `;
 
 const SYNTH_EQ_COMPATIBILITY_STYLE = `
-.graph.eq {
+:where(.graph.eq) {
   padding: var(--wm-eq-surface-padding, 0);
   border: var(--wm-eq-surface-border, 0);
   border-radius: var(--wm-eq-surface-radius, 0);
   background: var(--wm-eq-surface-background, transparent);
   color: var(--synth-graph-text, var(--wm-eq-text, ${MUTED}));
 }
-.graph.eq [part~="svg"] {
+:where(.graph.eq [part~="svg"]) {
   height: var(--wm-eq-height, 160px);
   border-color: var(--synth-box-border, var(--wm-eq-border, ${LINE}));
   border-radius: var(--synth-radius, var(--wm-eq-radius, var(--wm-control-radius, 0)));
   background: var(--synth-graph-bg, var(--wm-eq-background, ${SURFACE}));
 }
-.graph.eq [part~="grid"].grid { stroke: var(--synth-graph-grid, var(--wm-eq-grid, ${LINE})); }
-.graph.eq [part~="zero"].zero { stroke: var(--synth-graph-grid, var(--wm-eq-zero, ${MUTED})); }
-.graph.eq [part~="area"].area { fill: var(--synth-graph-fill, var(--wm-eq-fill, ${RAISED})); }
-.graph.eq [part~="curve"].curve { stroke: var(--synth-graph, var(--wm-eq-curve, ${INK})); }
-.graph.eq [part~="point"].point { fill: var(--synth-graph, var(--wm-eq-point, ${INK})); }
+:where(.graph.eq [part~="grid"].grid) { stroke: var(--synth-graph-grid, var(--wm-eq-grid, ${LINE})); }
+:where(.graph.eq [part~="zero"].zero) { stroke: var(--synth-graph-grid, var(--wm-eq-zero, ${MUTED})); }
+:where(.graph.eq [part~="area"].area) { fill: var(--synth-graph-fill, var(--wm-eq-fill, ${RAISED})); }
+:where(.graph.eq [part~="curve"].curve) { stroke: var(--synth-graph, var(--wm-eq-curve, ${INK})); }
+:where(.graph.eq [part~="point"].point) { fill: var(--synth-graph, var(--wm-eq-point, ${INK})); }
 `;
 
 export { lfoWave, parseSections };
@@ -1048,6 +1048,8 @@ export class SynthPanelElement extends WebMusicElement {
           label: "Synth panel",
           classNames: {root: "panel"},
           parts: {root: "synth-panel"},
+          // The panel installs these after itself and what it holds (DEC-101), where a rule of this
+          // Element for a presenter in a slot is the later one.
           styleText: [
             SYNTH_PANEL_COMPATIBILITY_STYLE,
             SYNTH_ENVELOPE_COMPATIBILITY_STYLE,

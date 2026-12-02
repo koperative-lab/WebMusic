@@ -36,7 +36,11 @@ describe("mountSectionPanel", () => {
     expect(host.firstElementChild).toBe(unrelated);
     const style = host.querySelector<HTMLStyleElement>('style[data-webmusic-ui="panel"]')!;
     expect(style.textContent).toContain(sectionPanelStyle);
-    expect(style.textContent).toContain("--wm-panel-gap: 1rem");
+    // The caller's rules are a stylesheet of their own after the panel, so they follow what its slots hold.
+    const rules = host.querySelector<HTMLStyleElement>('style[data-webmusic-ui="panel-rules"]')!;
+    expect(rules.textContent).toBe(".legacy-panel { --wm-panel-gap: 1rem; }");
+    expect(handle.element.compareDocumentPosition(rules) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(style.compareDocumentPosition(handle.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(handle.element.classList.contains("legacy-panel")).toBe(true);
     expect(handle.element.getAttribute("part")?.split(/\s+/)).toEqual(
       expect.arrayContaining(["root", "custom-root"]),

@@ -669,7 +669,10 @@ positions, `comments` (`id`, `contextId`, `text`, `x`, `y`) and `groups` (at
 least two modules each, a module in at most one); under DEC-088 a `style`
 record of at most 256 custom properties (names of two hyphens, then lowercase letters, digits and hyphens;
 values nonempty strings of at most 256 characters), which Kernel keeps as
-text and a host applies, and under DEC-092 a `page` object, a host's own
+text and a host applies, under DEC-101 a `rules` list of at most 1,024 style
+rules (`part` and `state` names of lowercase letters, digits and hyphens, both optional, and
+`declarations` of at most 64 CSS property names with nonempty text of at most 256 characters),
+kept as plain data in the same way, and under DEC-092 a `page` object, a host's own
 design of where the presentation's modules sit, kept whole as plain data; and the project a `mappings`
 list from a `cc`, `pitchbend`, `program` or `key` source to a parameter
 endpoint with an optional `min`/`max`; `updateLayout` and `updateMappings`

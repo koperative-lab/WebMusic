@@ -21,7 +21,7 @@ import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 const STYLE = `
 :host { display:block; box-sizing:border-box; inline-size:100%; min-inline-size:0; max-inline-size:100%; }
 :host([hidden]) { display:none; }
-[part~="rack-control-root"] {
+:where([part~="rack-control-root"]) {
   box-sizing:border-box;
   background:var(--wm-rack-control-surface-background,var(--wm-mixer-surface-background,var(--wm-component-background,var(--wm-mixer-background,var(--wm-surface,light-dark(#fff,#111))))));
   border:var(--wm-rack-control-surface-border,var(--wm-mixer-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--rc-border,var(--wm-mixer-border,var(--wm-border,light-dark(#d8d8d8,#333)))))));
@@ -32,10 +32,10 @@ const STYLE = `
 /* Feed the strip's own tokens rather than setting properties on it: the shared
    fader paints its track with inline geometry so it is correct in a light-DOM
    host, and an inline style beats any rule here. */
-[part~="rack-control-fader"] { --wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width,2rem)); --wm-fader-height:var(--rc-fader-height,var(--wm-mixer-fader-height,96px)); --wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))))); --wm-fader-track:var(--rc-track,var(--wm-mixer-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c)))); --wm-fader-radius:var(--rc-radius,var(--wm-mixer-radius,var(--wm-control-radius,0))); }
+:where([part~="rack-control-fader"]) { --wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width,2rem)); --wm-fader-height:var(--rc-fader-height,var(--wm-mixer-fader-height,96px)); --wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))))); --wm-fader-track:var(--rc-track,var(--wm-mixer-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c)))); --wm-fader-radius:var(--rc-radius,var(--wm-mixer-radius,var(--wm-control-radius,0))); }
 /* A level is neutral ink, not an accent colour (Visual design → Palette). */
-[part~="rack-control-input"] { --wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa)))); --wm-fader-thumb:var(--rc-thumb,var(--wm-mixer-thumb,var(--wm-foreground,light-dark(#111,#eee)))); --wm-fader-handle:var(--rc-handle,var(--wm-mixer-handle,.7rem)); }
-[part~="rack-control-label"] { color:var(--rc-text,var(--wm-mixer-text,var(--wm-foreground-muted,light-dark(#777,#aaa)))); }
+:where([part~="rack-control-input"]) { --wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa)))); --wm-fader-thumb:var(--rc-thumb,var(--wm-mixer-thumb,var(--wm-foreground,light-dark(#111,#eee)))); --wm-fader-handle:var(--rc-handle,var(--wm-mixer-handle,.7rem)); }
+:where([part~="rack-control-label"]) { color:var(--rc-text,var(--wm-mixer-text,var(--wm-foreground-muted,light-dark(#777,#aaa)))); }
 `;
 
 export interface RackControlErrorDetail { operation: "rack-control"; error: unknown; }

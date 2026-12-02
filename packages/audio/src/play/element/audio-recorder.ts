@@ -570,7 +570,7 @@ export class AudioRecorderElement extends WebMusicElement {
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-recorder{' +
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-recorder){' +
         'box-sizing:border-box;' +
         'background:var(--wm-audio-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--war-bg,var(--wm-recorder-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
         'border:var(--wm-audio-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +

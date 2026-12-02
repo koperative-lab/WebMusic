@@ -18,9 +18,11 @@ import {controlKindOf, controlSize, mountModuleControl, type ModuleControlView} 
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, migrateBufferViews} from './manifest';
 import {ComponentSurfaces} from './surfaces';
+import {adoptStyleRules, boxStyleContracts, compileStyleRules, componentStyleContract, componentStyleContracts, controlStyleContract, ownRules,
+  type AdoptedStyleRules, type StyleContract} from './rules';
 import type {StyleSource} from './settings';
 import {applyComponentStyle, ownStyle, styleDeclarations} from './theme';
-import {bindComponentElement, configureComponentElement, createComponentElement, defineComponentElements, fitComponentElement} from './views';
+import {bindComponentElement, componentTarget, configureComponentElement, createComponentElement, defineComponentElements, fitComponentElement} from './views';
 
 export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'surfaces'> {
   /** Replace the standard plugins entirely; `extra`, `midi`, `wam` and `modules` are then ignored. */
@@ -77,6 +79,14 @@ export interface ComponentHandle {
   save(): Promise<ModuleProject>;
   /** Choose whose style the component shows (DEC-090), in place: nothing is rebuilt. */
   setStyling(source: StyleSource): void;
+  /**
+   * Show the style of `project` in place (DEC-101): its theme's tokens and
+   * rules, and each box's own settings, style and rules, for the boxes this
+   * component already shows. Nothing is rebuilt and nothing that sounds is
+   * touched, so an editor calls it as a style is changed. A project with
+   * other modules or connections is mounted anew instead.
+   */
+  restyle(project: unknown): void;
   /** Start the component's Session; call it from a user gesture so audio may start. */
   play(): Promise<void>;
   pause(): Promise<void>;
@@ -127,15 +137,23 @@ export function componentFrame(boxes: readonly ComponentFrameRect[]): ComponentF
     frame: Object.freeze({x: left - RULE, y: top - RULE, width: width + 2 * RULE, height: height + 2 * RULE})});
 }
 
+/** Each mounted component's scope: its root and its boxes carry it, and its rules select by it. */
+let componentCount = 0;
+let boxCount = 0;
+
 const STYLE = `
 :host { display: block; max-width: 100%; }
-.wmc { box-sizing: border-box; display: flex; flex-direction: column; width: max-content; max-width: 100%; color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-background, var(--wm-surface, light-dark(#fff, #111))); border: var(--wm-component-border, ${RULE}px solid var(--wm-border, light-dark(#111, #eee))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0)); font: 12px/1.4 var(--wm-font-family, ui-monospace, monospace); }
+/* How the frame and a nested box look is at zero specificity (DEC-101), so a rule for component-root or
+   component-nested restyles it; how the boxes are laid out is not a rule's to change, and keeps its selectors. */
+:where(.wmc) { color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-background, var(--wm-surface, light-dark(#fff, #111))); border: var(--wm-component-border, ${RULE}px solid var(--wm-border, light-dark(#111, #eee))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0)); font: 12px/1.4 var(--wm-font-family, ui-monospace, monospace); }
+.wmc { box-sizing: border-box; display: flex; flex-direction: column; width: max-content; max-width: 100%; }
 .wmc__stage { position: relative; overflow: auto; scrollbar-width: none; }
 .wmc__extent { pointer-events: none; }
 .wmc__stage::-webkit-scrollbar { display: none; }
 .wmc__item { position: absolute; box-sizing: border-box; }
 /* A nested component's contents sit inside its cell, framed as Studio frames them. */
-.wmc__nested { border: 1px solid var(--wm-border, light-dark(#111, #eee)); }
+/* The frame's rule is one pixel in componentFrame's arithmetic too (DEC-098), so it reads no line width. */
+:where(.wmc__nested) { border: 1px solid var(--wm-border, light-dark(#111, #eee)); }
 /* Each Element is a block, as in Studio's boxes, so the width it is given holds. A control lays out
    its own cells to fill its box: made a block, its button, switch or grid shrinks to nothing. */
 .wmc__item:not([data-kind="control"]) > :not(style) { display: block; }
@@ -243,19 +261,75 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   });
   defineComponentElements();
 
+  // Whose rules are whose (DEC-101): the component's root and every box it places carry its scope, so the
+  // theme's rules reach its boxes wherever a host puts them and no other component's.
+  const scope = `c${componentCount += 1}`;
   const root = document.createElement('div');
   root.className = 'wmc';
+  root.dataset.wmc = scope;
+  root.setAttribute('part', 'component-root');
   root.setAttribute('role', 'region');
   root.setAttribute('aria-label', options.label ?? project.id);
   const style = document.createElement('style');
   // The component's theme (DEC-088) sits at its host from inside a shadow root, where a rule the page writes for the
   // element wins over it; mounted in a plain host, it is written on the root this function makes.
   const shadowed = typeof (host as ShadowRoot).host === 'object' && (host as ShadowRoot).host !== null;
-  const themed = styleDeclarations(project.layout.style);
+  // The project whose style is shown: the mounted one, until `restyle` gives another.
+  let look = project;
+  let records = new Map(project.modules.map(record => [record.id, record]));
   // Whose style is shown (DEC-090): inheriting, neither the theme nor any box's own style is written.
   let styling: StyleSource = options.styling === 'inherit' ? 'inherit' : 'own';
-  const configOf = (record: ProjectModuleRecord) => styling === 'own' ? record.config : {...record.config, styling: 'inherit'};
+  const configOf = (mounted: ProjectModuleRecord) => {
+    const record = records.get(mounted.id) ?? mounted;
+    return styling === 'own' ? record.config : {...record.config, styling: 'inherit'};
+  };
   const styled: (() => void)[] = [];
+  // Each box's rules, in the order the boxes were placed: its scope, what it shows, and the Element whose
+  // shadow root holds its parts, when it has one.
+  const ruled: {record: ProjectModuleRecord; box: string; contracts: readonly StyleContract[]; element?: HTMLElement; target?: HTMLElement}[] = [];
+  const contracts = componentStyleContracts(document.defaultView?.customElements);
+  const inRoots = new Map<ShadowRoot, AdoptedStyleRules>();
+  let sheet: AdoptedStyleRules | undefined;
+  // What was last compiled: the component's own stylesheet, and for each box the one its Element's shadow root takes.
+  let compiled = {css: '', inner: new Map<object, string>()};
+  /**
+   * Put each box's rules in the shadow root of its Element, when it has one (DEC-101). An Element makes its
+   * shadow root when it is connected, which may be after it was placed, so this runs again as boxes are laid
+   * out; it writes only what changed.
+   */
+  const spreadRules = () => {
+    for (const item of ruled) {
+      const text = compiled.inner.get(item) ?? '';
+      for (const element of new Set([item.element, item.target])) {
+        const inner = element?.shadowRoot;
+        if (!inner) continue;
+        const held = inRoots.get(inner);
+        // A stylesheet is made only when there is something to say, and kept, empty, once it has been.
+        if (held) held.update(text); else if (text) inRoots.set(inner, adoptStyleRules(inner, inner, text));
+      }
+    }
+  };
+  /**
+   * Compile the theme's rules and each box's own and adopt them (DEC-101): one stylesheet in the root that
+   * holds the component, scoped to it, and one in the shadow root of each Element that has one, which is
+   * that box's alone. A component that inherits its style has neither.
+   */
+  const applyRules = () => {
+    const own = styling === 'own';
+    const theme = own ? look.layout.rules : undefined;
+    const boxes = ruled.map(item => ({item, rules: own ? ownRules(configOf(item.record)) : []}));
+    const css = [compileStyleRules(theme, contracts, `[data-wmc="${scope}"]`),
+      ...boxes.map(({item, rules}) => compileStyleRules(rules, item.contracts, `[data-wmc-box="${item.box}"]`))].filter(Boolean).join('\n');
+    const everywhere = compileStyleRules(theme, contracts);
+    compiled = {css, inner: new Map(boxes.map(({item, rules}) => [item, [everywhere, compileStyleRules(rules, item.contracts)].filter(Boolean).join('\n')]))};
+    if (css || sheet) {
+      // The root the host is in when it is in one; otherwise the host itself, after everything it holds.
+      const top = (host as Node).getRootNode?.() ?? host;
+      sheet ??= adoptStyleRules(top.nodeType === 9 || top.nodeType === 11 ? top : host, host);
+      sheet.update(css);
+    }
+    spreadRules();
+  };
   // A host that places the boxes itself (DEC-092) is given no frame: the root stays off the page.
   const placing = typeof options.place === 'function';
   const themeHost = placing && typeof (host as HTMLElement).style === 'object' ? host as HTMLElement : root;
@@ -264,12 +338,14 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const sized = `${shadowed ? ':host' : '.wmc'} { --wm-control-size: ${CONTROL_SIZE}px; }\n`;
   const applyTheme = () => {
     const own = styling === 'own';
+    const themed = styleDeclarations(look.layout.style);
     style.textContent = `${STYLE}${own && !placing ? sized : ''}${shadowed && themed && own ? `:host { ${themed} }\n` : ''}`;
-    if (!shadowed) applyComponentStyle(themeHost, styling === 'own' ? project.layout.style : undefined);
+    if (!shadowed) applyComponentStyle(themeHost, styling === 'own' ? look.layout.style : undefined);
   };
   applyTheme();
   const stage = document.createElement('div');
   stage.className = 'wmc__stage';
+  stage.setAttribute('part', 'component-stage');
   root.append(stage);
   host.append(style);
   if (!placing) host.append(root);
@@ -315,6 +391,10 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   for (const {record, x, y, width: sizedWidth, height: sizedHeight, kind} of contents) {
     const cell = document.createElement('div');
     cell.className = 'wmc__item';
+    const box = `${scope}-${boxCount += 1}`;
+    cell.dataset.wmc = scope;
+    cell.dataset.wmcBox = box;
+    cell.setAttribute('part', kind === 'nested' ? 'component-box component-nested' : 'component-box');
     // What the cell holds decides how it is laid out: an Element is a block, a control fills its cell.
     cell.dataset.kind = kind;
     cell.style.left = `${x - left}px`;
@@ -339,6 +419,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       cell.setAttribute('role', 'group');
       cell.setAttribute('aria-label', record.label ?? record.id);
       stage.append(cell);
+      ruled.push({record, box, contracts: boxStyleContracts(undefined)});
       placeLevel(inner, cell, innerLeft, innerTop, false);
       const width = Math.max(0, ...inner.map(item => item.x - innerLeft + (item.width ?? 0)));
       const height = Math.max(0, ...inner.map(item => item.y - innerTop + (item.height ?? 0)));
@@ -368,6 +449,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     if (manifest) {
       const element = createComponentElement(manifest, configOf(record), document);
       styled.push(() => configureComponentElement(element, manifest, configOf(record)));
+      ruled.push({record, box, element, target: componentTarget(element, manifest),
+        contracts: boxStyleContracts(componentStyleContract(manifest, document.defaultView?.customElements))});
       if (!sized) cell.style.width = `${manifest.width}px`;
       cell.append(element);
       keep({cell, ...at, width: sizedWidth ?? manifest.width, height: sizedHeight ?? 180});
@@ -387,6 +470,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       stage.append(cell);
       if (!sized) { cell.style.width = `${natural.width}px`; cell.style.height = `${natural.height}px`; }
       keep({cell, ...at, width: sizedWidth ?? natural.width, height: sizedHeight ?? natural.height});
+      ruled.push({record, box, contracts: boxStyleContracts(controlStyleContract(kind))});
       // A control takes its own style as a component does (DEC-088).
       const restyle = () => applyComponentStyle(cell, ownStyle(configOf(record)));
       restyle();
@@ -397,7 +481,9 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   };
   placeLevel(shown, stage, minX, minY, true);
   fit();
-  const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : undefined;
+  applyRules();
+  // An Element makes its shadow root when it is connected, which may be after this: its rules follow it there.
+  const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { fit(); spreadRules(); }) : undefined;
   for (const {cell} of cells) resized?.observe(cell);
 
   const refresh = () => {
@@ -407,7 +493,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
 
   let destroyed = false;
   // A component starts at the beginning unless its host keeps the saved position (DEC-094).
-  const ready = runtime.restore(options.keepPosition ? project : {...project, session: {...project.session, positionSeconds: 0}}).then(() => refresh());
+  const ready = runtime.restore(options.keepPosition ? project : {...project, session: {...project.session, positionSeconds: 0}}).then(() => { refresh(); if (!destroyed) spreadRules(); });
   ready.catch(report);
   const handle: ComponentHandle = {
     runtime, ready,
@@ -417,6 +503,15 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       styling = next;
       applyTheme();
       for (const restyle of styled) restyle();
+      applyRules();
+    },
+    restyle(next) {
+      if (destroyed) return;
+      look = parseModuleProject(next);
+      records = new Map(look.modules.map(record => [record.id, record]));
+      applyTheme();
+      for (const restyle of styled) restyle();
+      applyRules();
     },
     async save() {
       await ready;
@@ -444,6 +539,9 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       // leaving, and does not start a Session of its own.
       root.remove();
       style.remove();
+      sheet?.remove();
+      for (const adopted of inRoots.values()) adopted.remove();
+      inRoots.clear();
       for (const release of releases) { try { release(); } catch (error) { report(error); } }
       runtime.dispose();
       for (const registration of registrations) registration.release();

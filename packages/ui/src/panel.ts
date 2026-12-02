@@ -44,8 +44,10 @@ export interface SectionPanelOptions {
   classNames?: SectionPanelClassNames;
   parts?: SectionPanelParts;
   /**
-   * Optional caller compatibility rules installed in the presenter-owned
-   * stylesheet after the canonical panel rules.
+   * Optional caller rules, installed by the presenter in a stylesheet of
+   * their own after the panel: they follow the canonical panel rules and the
+   * stylesheet of every presenter mounted in a slot, so at zero specificity
+   * a caller's rule for what the panel holds is the later one.
    */
   styleText?: string;
   /** Install the exported stylesheet into the host. Defaults to true. */
@@ -116,12 +118,10 @@ export function mountSectionPanel(
   options: SectionPanelOptions = {},
 ): SectionPanelHandle {
   const document = host.ownerDocument;
-  const style = installStyle(
-    document,
-    "panel",
-    `${sectionPanelStyle}${options.styleText ? `\n${options.styleText}` : ""}`,
-    options.stylesheet,
-  );
+  const style = installStyle(document, "panel", sectionPanelStyle, options.stylesheet);
+  // The caller's rules for what the panel holds follow the panel, and so every presenter mounted in its
+  // slots: at zero specificity the later rule wins (DEC-101), and a caller's is the one that must.
+  const callerStyle = options.styleText ? installStyle(document, "panel-rules", options.styleText, options.stylesheet) : undefined;
 
   const root = document.createElement("div");
   root.className = "wui-section-panel";
@@ -184,6 +184,7 @@ export function mountSectionPanel(
       claim.release();
       root.remove();
       style?.remove();
+      callerStyle?.remove();
     },
   };
   // Claim the host before destroying the previous mount: its cleanup may mount
@@ -192,6 +193,6 @@ export function mountSectionPanel(
   claim.destroyPrevious();
   if (!claim.isCurrent()) return handle;
 
-  host.append(...(style ? [style] : []), root);
+  host.append(...(style ? [style] : []), root, ...(callerStyle ? [callerStyle] : []));
   return handle;
 }

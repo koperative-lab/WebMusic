@@ -176,9 +176,9 @@ export class PitchViewElement extends HTMLElementBase {
     // Layout belongs to the host; the shared presenters own all visual styles.
     // No inline sizing or display means application CSS and [hidden] still win.
     style.textContent = `:where(${selector}) { position: relative; box-sizing: border-box; inline-size: 100%; min-inline-size: 0; }
-:where(${selector}) > [data-over] { position: absolute; inset: 0; pointer-events: none; }
+:where(${selector} > [data-over]) { position: absolute; inset: 0; pointer-events: none; }
 :where(${selector}:not([hidden])) { display: block; }
-:where(${selector}) > [hidden] { display: none !important; }`;
+:where(${selector} > [hidden]) { display: none !important; }`;
     this.append(style);
     this.#hostStyle = style;
   }

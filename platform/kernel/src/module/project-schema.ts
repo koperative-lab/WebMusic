@@ -1,8 +1,7 @@
 import type {
   ModuleProject, ProjectAssetReference, ProjectAutomationRecord, ProjectConnectionRecord,
   ProjectContextRecord, ProjectJson, ProjectJsonObject, ProjectLayout, ProjectMacroRecord,
-  ProjectMappingRecord, ProjectMappingSource, ProjectModulationRecord, ProjectModuleLayout, ProjectModuleRecord, ProjectParamEndpoint, ProjectSessionState,
-} from './project-types';
+  ProjectMappingRecord, ProjectMappingSource, ProjectModulationRecord, ProjectModuleLayout, ProjectModuleRecord, ProjectParamEndpoint, ProjectSessionState, ProjectStyleRule} from './project-types';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_NODES = 50000;
@@ -103,7 +102,7 @@ function parameter(value: unknown, path: string): ProjectParamEndpoint {
 }
 function layout(value: unknown): ProjectLayout {
   const data = object(value ?? {}, 'layout');
-  fields(data, ['modules', 'presentation', 'comments', 'groups', 'style', 'page'], 'layout');
+  fields(data, ['modules', 'presentation', 'comments', 'groups', 'style', 'rules', 'page'], 'layout');
   const modules = positions(data.modules, 'layout.modules');
   const presentation = data.presentation === undefined ? undefined : positions(data.presentation, 'layout.presentation');
   const commentIds = new Set<string>();
@@ -133,10 +132,11 @@ function layout(value: unknown): ProjectLayout {
     return {id, moduleIds};
   });
   const style = data.style === undefined ? undefined : customProperties(data.style, 'layout.style');
+  const rules = data.rules === undefined ? undefined : styleRules(data.rules, 'layout.rules');
   // A page is the host's own design: kept whole, as the plain data the project's limits already bound.
   const page = data.page === undefined ? undefined : object(data.page, 'layout.page') as ProjectJsonObject;
   return {modules, ...(presentation ? {presentation} : {}), ...(comments ? {comments} : {}), ...(groups ? {groups} : {}),
-    ...(style && Object.keys(style).length ? {style} : {}), ...(page ? {page} : {})};
+    ...(style && Object.keys(style).length ? {style} : {}), ...(rules?.length ? {rules} : {}), ...(page ? {page} : {})};
 }
 
 const CUSTOM_PROPERTY = /^--[a-z0-9][a-z0-9-]{0,126}$/;
@@ -152,6 +152,38 @@ function customProperties(value: unknown, path: string): Record<string, string> 
     out[name] = item;
   }
   return out;
+}
+const STYLE_NAME = /^[a-z0-9][a-z0-9-]{0,126}$/;
+const STYLE_PROPERTY = /^(?:--)?[a-z][a-z0-9-]{0,126}$/;
+
+/**
+ * Style rules as plain data (DEC-101): a part and a state by name, and the
+ * text each property is given. Which names exist and what a rule may set is
+ * the host's to decide, as for a custom property.
+ */
+function styleRules(value: unknown, path: string): ProjectStyleRule[] {
+  const entries = list(value, path);
+  if (entries.length > 1024) throw new RangeError(`${path} holds at most 1024 rules.`);
+  return entries.map((entry, index) => {
+    const at = `${path}[${index}]`, item = object(entry, at);
+    fields(item, ['part', 'state', 'declarations'], at);
+    const name = (key: 'part' | 'state'): string | undefined => {
+      const found = item[key];
+      if (found === undefined) return undefined;
+      if (typeof found !== 'string' || !STYLE_NAME.test(found)) throw new TypeError(`${at}.${key} must be a name of lowercase letters, digits and hyphens.`);
+      return found;
+    };
+    const part = name('part'), state = name('state');
+    const declared = Object.entries(object(item.declarations, `${at}.declarations`));
+    if (declared.length > 64) throw new RangeError(`${at}.declarations holds at most 64 properties.`);
+    const declarations: Record<string, string> = {};
+    for (const [property, text] of declared) {
+      if (!STYLE_PROPERTY.test(property)) throw new TypeError(`${at}.declarations names must be CSS properties: lowercase letters, digits and hyphens.`);
+      if (typeof text !== 'string' || !text.trim() || text.length > 256) throw new TypeError(`${at}.declarations.${property} must be a nonempty string of at most 256 characters.`);
+      declarations[property] = text;
+    }
+    return {...(part ? {part} : {}), ...(state ? {state} : {}), declarations};
+  });
 }
 function mappings(value: unknown): ProjectMappingRecord[] | undefined {
   if (value === undefined) return undefined;

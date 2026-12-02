@@ -84,6 +84,20 @@ export interface ProjectComment {
   readonly x: number;
   readonly y: number;
 }
+/**
+ * One style rule (DEC-101): declarations for one named part, in one named
+ * state or in all of them. Kernel only keeps it; the host that shows the
+ * presentation decides which part and state names exist, which properties a
+ * rule may set and which values it may give them.
+ */
+export interface ProjectStyleRule {
+  /** The part's name, as a style contract declares it. */
+  readonly part?: string;
+  /** A state of that part; absent for every state. */
+  readonly state?: string;
+  /** CSS property names, custom properties included, and the text each is given. */
+  readonly declarations: Readonly<Record<string, string>>;
+}
 /** Modules selected and moved together. */
 export interface ProjectGroup { readonly id: string; readonly moduleIds: readonly string[] }
 export interface ProjectLayout {
@@ -101,6 +115,11 @@ export interface ProjectLayout {
    * shows the presentation decides which it applies.
    */
   readonly style?: Readonly<Record<string, string>>;
+  /**
+   * Style rules of the presentation as a whole (DEC-101), in the order they
+   * apply. Kernel only keeps them, as it keeps `style`.
+   */
+  readonly rules?: readonly ProjectStyleRule[];
   /**
    * The page a host lays the presentation out in (DEC-092): a tree of its
    * own design that says where each shown module sits among whatever else

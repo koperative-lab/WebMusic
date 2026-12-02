@@ -79,7 +79,7 @@ not mutable state.
 | `label` | `string` | — | When truthy, adds `role="group"` and this `aria-label` to the root. |
 | `classNames` | `SectionPanelClassNames` | `{}` | Adds compatibility classes to `root`, every `section`, and every `slot`. |
 | `parts` | `SectionPanelParts` | `{}` | Adds part tokens to `root`, every `section`, and every `slot`. |
-| `styleText` | `string` | — | Appends caller compatibility rules after the canonical panel stylesheet in the same style node. |
+| `styleText` | `string` | — | Caller rules, installed in a style node of their own after the panel, where they follow the stylesheet of every presenter mounted in a slot. |
 | `stylesheet` | `boolean` | `true` | Installs the presenter's stylesheet unless explicitly `false`, for a light-DOM host that cannot inject CSS into its page. |
 
 **Handle**
@@ -105,9 +105,11 @@ Use the shared [surface and palette tokens](/uikit/#theme-with-css-custom-proper
 background (including `transparent`), foreground, accent, outer border and corner radius.
 Presenter-specific tokens below take precedence within their documented roles.
 
-The presenter installs `sectionPanelStyle` by default. `styleText` appends caller compatibility
-rules in the same style node. Set `stylesheet: false` to omit that node, including `styleText`,
-and supply the exported stylesheet or your own CSS from the host.
+The presenter installs `sectionPanelStyle` by default. `styleText` is installed as a second
+style node after the panel: every stylesheet of the kit has zero specificity, so the later rule
+wins, and a caller's rule for a presenter mounted in a slot has to follow that presenter's own.
+Set `stylesheet: false` to omit both nodes and supply the exported stylesheet or your own CSS
+from the host.
 
 The root, sections and slots can shrink within flex/grid containers; child presenters remain
 responsible for their own readable geometry. Use `--wm-panel-surface-border: 0` and
