@@ -205,6 +205,26 @@ instead of each carrying its own number:
 Set a tier to re-proportion every drawing at once, or give one presenter any length you like
 through its own `--wm-<presenter>-height` — the tier is only the default behind it.
 
+### Roles beyond colour
+
+The shared roles also set line width, shape, depth, type, spacing and motion.
+`THEME_TOKENS` lists every role with its kind and fallback; each of these
+ends in the value presenters drew before it was listed, so nothing changes
+until one is set. The single-value controls, the knob and the fader read
+them today; the other presenters follow.
+
+| Token | Default | Sets |
+| --- | --- | --- |
+| `--wm-line-width` | `1px` | The width of frames, dividers and fields. |
+| `--wm-mark-radius` | `0` | Corners of thumbs, caps and handles. |
+| `--wm-control-background` | `--wm-surface` | The background of buttons, cells and fields; may be a gradient. |
+| `--wm-shadow-raised` · `--wm-shadow-sunken` | `none` | The shadow of a control at rest, and of one that is pressed or on. |
+| `--wm-shadow-floating` | `0 8px 24px rgb(0 0 0 / 18%)` | The shadow under an adjustment card. |
+| `--wm-font-size` · `--wm-font-weight` | `.75rem` · `500` | Control text. |
+| `--wm-caption-size` · `--wm-caption-spacing` · `--wm-caption-transform` | `.6875rem` · `.08em` · `uppercase` | Captions and readouts. |
+| `--wm-motion-duration` · `--wm-motion-easing` | `0s` · `ease` | How a state change is animated. |
+| `--wm-focus` | `--wm-foreground` | A focus outline a presenter draws itself. |
+
 ## Customization depth
 
 Customization is progressive rather than all-or-nothing:
@@ -213,6 +233,7 @@ Customization is progressive rather than all-or-nothing:
 | --- | --- |
 | One coherent application theme | inherited semantic `--wm-*` custom properties |
 | Component-specific adjustment | `--wm-transport-*`, `--wm-parameter-*`, `--wm-envelope-*`, `--wm-lfo-*`, `--wm-meter-*`, `--wm-stage-*`, `--wm-status-*`, `--wm-minimap-*` properties |
+| Style one part, in one state | a rule for `[part~="…"]` and the state's selector, both listed in the presenter's style contract (`styleContractsOf`) |
 | Style internal Shadow DOM nodes | documented `::part(...)` hooks |
 | Preserve an existing product skin | legacy variables/classes remain compatibility aliases during migration |
 | Mount a presenter yourself | a `mount*()` function and a structural binding |

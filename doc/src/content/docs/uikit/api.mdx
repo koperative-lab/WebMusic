@@ -73,7 +73,7 @@ presenter:
 
 | Export | Kind | Contract |
 | --- | --- | --- |
-| `THEME_TOKENS` | constant | The shared `--wm-<role>` tokens every presenter resolves its own tokens through, in the order the [theming section](/uikit/#theme-with-css-custom-properties) describes them. Each entry is frozen: `name`, `kind` (`'color'`, `'length'`, `'border'` or `'font'`), `role` (what it paints) and `fallback` (the CSS value in effect while nothing sets it; a neutral colour is a `light-dark()` pair). |
+| `THEME_TOKENS` | constant | The shared `--wm-<role>` tokens every presenter resolves its own tokens through, in the order the [theming section](/uikit/#theme-with-css-custom-properties) describes them. Each entry is frozen: `name`, `kind`, `role` (what it paints) and `fallback` (the CSS value in effect while nothing sets it; a neutral colour is a `light-dark()` pair). The kinds are `'color'`, `'length'`, `'border'`, `'font'`, and, for the roles that reach more than colour, `'paint'` (a background: a colour or a gradient), `'shadow'`, `'number'`, `'time'`, `'easing'` and `'keyword'`. |
 | `themeToken(name)` | function | The entry named `name`, or `undefined` for a presenter's own token. |
 | `ThemeToken` · `ThemeTokenKind` | types | The entry and its kinds. |
 
@@ -83,6 +83,31 @@ import {THEME_TOKENS} from '@webmusic/ui';
 // A theme editor offers each shared role with the right kind of field.
 for (const token of THEME_TOKENS) {
   console.log(token.name, token.kind, token.fallback);
+}
+```
+
+The root also exports the **style contract**: what of each presenter can be
+styled, as data. A host lists it to a person or checks a rule against it, and
+does not read a presenter's stylesheet to find out what there is. The kit's
+tests hold each presenter to its contract.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `STYLE_CONTRACTS` | constant | One frozen entry per presenter that has one: the knob, the fader and each control of [`/controls`](/uikit/parameters-gestures/controls/#styling). An entry has `name` (also its root part), `parts`, `states`, `tokens`, the contracts it `uses`, and `skin` when its drawing is of a kind a skin can replace (`'range'`, `'switch'` or `'trigger'`). |
+| `styleContract(name)` | function | The entry named `name`, or `undefined`. |
+| `styleContractsOf(name)` | function | That entry with the ones it is made of, its own first: a dial's and then its knob's. Empty for an unknown name. |
+| `STYLE_PROPERTIES` | constant | The CSS properties a rule may set on a part, each with its `group` (`fill`, `stroke`, `shape`, `depth`, `type`, `space`, `size`, `motion`, `paint`) and the `kinds` of part it applies to. Properties that change what a part is or where it sits, such as `display` and `position`, are not in it. |
+| `styleProperty(name)` · `stylePropertiesOf(kind)` | functions | One property by name, or `undefined`; and the properties that apply to a part of `kind`. |
+| `StyleContract` · `StylePart` · `StyleState` · `StyleToken` · `StyleProperty` · `StylePartKind` · `StylePropertyGroup` · `StyleValueKind` · `SkinKind` | types | A part has a `name` (its `part` token), a `kind` (`'box'`, `'text'`, `'shape'`, `'icon'` or `'canvas'`), a `role` and the `states` it can be styled in. A state has a `name`, the `selector` the presenter already sets, and whether the `'root'` or the `'part'` carries it. A token has a `name`, a `kind`, the `part` that reads it, the tokens it falls back through (`via`) and the literal after them (`fallback`). |
+
+```ts
+import {styleContractsOf, stylePropertiesOf} from '@webmusic/ui';
+
+// An inspector lists every part of a dial, and the properties each can be given.
+for (const contract of styleContractsOf('dial')) {
+  for (const part of contract.parts) {
+    console.log(part.name, part.states ?? [], stylePropertiesOf(part.kind).map((property) => property.name));
+  }
 }
 ```
 

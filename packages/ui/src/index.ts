@@ -20,6 +20,7 @@ export * from "./pitch";
 export * from "./playlist";
 export * from "./spectrum-analyzer";
 export * from "./transient-analyzer";
+export * from "./style";
 export * from "./theme";
 export * from "./timeline";
 export * from "./track-list";

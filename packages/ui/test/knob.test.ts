@@ -2,6 +2,7 @@
 
 import {describe, expect, it, vi} from 'vitest';
 import {createKnob, knobStyle} from '../src/knob';
+import {declaredInline} from '../../../test-support/style-contract';
 
 /** jsdom has no PointerEvent; the kit's own suites synthesize one this way. */
 function pointerEvent(type: string, clientX: number, clientY: number, pointerId: number): PointerEvent {
@@ -39,15 +40,22 @@ describe('createKnob', () => {
     expect(knob.element.tabIndex).toBe(0);
     expect(knob.value).toBe(0.25);
 
-    // Geometry is inline, so the dial is correct with no stylesheet at all.
+    // What follows the value is an attribute; what is static is in `knobStyle`
+    // at zero specificity, so a rule can restyle each part (DEC-101).
     expect(knob.track.getAttribute('d')).toMatch(/^M /);
     expect(knob.arc.getAttribute('d')).toMatch(/^M /);
     expect(knob.element.style.border).toBe('');
-    expect(knob.track.getAttribute('stroke')).toBe(
-      'var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))',
+    for (const node of [knob.track, knob.arc, knob.pointer]) {
+      expect(node.hasAttribute('stroke')).toBe(false);
+      expect(node.hasAttribute('style')).toBe(false);
+    }
+    // The gesture layer claims the pointer; nothing else is written on the control.
+    expect(declaredInline(knob.element).sort()).toEqual(['--wui-knob-value', 'touch-action']);
+    expect(knobStyle).toContain(
+      ':where(.wui-knob__track) { fill: none; stroke: var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));',
     );
-    expect(knob.pointer.getAttribute('stroke')).toBe(
-      'var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)))',
+    expect(knobStyle).toContain(
+      ':where(.wui-knob__pointer) { stroke: var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)));',
     );
     // The pointer is a full radius: dead centre (18, 18) out to the rim.
     expect(knob.pointer.getAttribute('x1')).toBe('18');
@@ -139,7 +147,9 @@ describe('createKnob', () => {
 
   it('sizes from the shared control height and focuses inside the dial', () => {
     const knob = createKnob(document, {label: 'Volume'});
-    expect(knob.element.style.width).toBe('var(--wm-knob-size, var(--wm-knob-height, var(--wm-control-size, var(--wui-row-h, 2rem))))');
+    expect(knob.element.style.width).toBe('');
+    expect(knobStyle).toContain('width: var(--wm-knob-size, var(--wm-knob-height, var(--wm-control-size, var(--wui-row-h, 2rem))));');
+    expect(knobStyle).toContain('height: var(--wm-knob-size, var(--wm-knob-height, var(--wm-control-size, var(--wui-row-h, 2rem))));');
     expect(knobStyle).toContain('outline-offset: -2px');
     expect(knobStyle).toContain('var(--wm-focus-ring, 2px solid var(--wm-foreground, light-dark(#111, #eee)))');
     knob.destroy();

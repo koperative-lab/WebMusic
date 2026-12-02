@@ -13,8 +13,12 @@
  * Data only: nothing here reads a browser global.
  */
 
-/** What a theme token's value is, for an editor that offers it. */
-export type ThemeTokenKind = 'color' | 'length' | 'border' | 'font';
+/**
+ * What a theme token's value is, for an editor that offers it. `paint` is a
+ * background: a colour, a gradient, or an image a host resolved from a
+ * declared asset. `keyword` is one of a property's own words.
+ */
+export type ThemeTokenKind = 'color' | 'length' | 'border' | 'font' | 'paint' | 'shadow' | 'number' | 'time' | 'easing' | 'keyword';
 
 /** One shared role every presenter and Element falls back to. */
 export interface ThemeToken {
@@ -50,6 +54,27 @@ export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze(([
   {name: '--wm-component-border', kind: 'border', role: 'A component\'s outer frame', fallback: '1px solid var(--wm-border)'},
   {name: '--wm-font-family', kind: 'font', role: 'Interface text', fallback: 'system-ui, sans-serif'},
   {name: '--wm-font-mono', kind: 'font', role: 'Values, units and captions', fallback: 'ui-monospace, SFMono-Regular, Menlo, monospace'},
+  // The roles below reach more than colour (DEC-101). Each falls back to the
+  // value a presenter drew with before it was listed, so nothing changes
+  // until one is set; where presenters differ, the fallback named here is
+  // the controls' and each stylesheet keeps its own as the last step.
+  {name: '--wm-focus', kind: 'color', role: 'A focus outline a presenter draws itself', fallback: 'var(--wm-foreground)'},
+  {name: '--wm-line-width', kind: 'length', role: 'The width of frames, dividers and fields', fallback: '1px'},
+  {name: '--wm-mark-radius', kind: 'length', role: 'Corners of thumbs, caps and handles', fallback: '0'},
+  {name: '--wm-component-background', kind: 'paint', role: 'The background of a component\'s frame', fallback: 'var(--wm-surface)'},
+  {name: '--wm-component-padding', kind: 'length', role: 'The inset of a component\'s frame', fallback: '.6rem'},
+  {name: '--wm-control-background', kind: 'paint', role: 'The background of buttons, cells and fields', fallback: 'var(--wm-surface)'},
+  {name: '--wm-control-gap', kind: 'length', role: 'The gap between the controls of a strip', fallback: '0'},
+  {name: '--wm-shadow-raised', kind: 'shadow', role: 'The shadow of a control at rest', fallback: 'none'},
+  {name: '--wm-shadow-sunken', kind: 'shadow', role: 'The shadow of a control that is pressed or on', fallback: 'none'},
+  {name: '--wm-shadow-floating', kind: 'shadow', role: 'The shadow under an adjustment card', fallback: '0 8px 24px rgb(0 0 0 / 18%)'},
+  {name: '--wm-font-size', kind: 'length', role: 'Control text', fallback: '.75rem'},
+  {name: '--wm-font-weight', kind: 'number', role: 'The weight of control text', fallback: '500'},
+  {name: '--wm-caption-size', kind: 'length', role: 'Captions and readouts', fallback: '.6875rem'},
+  {name: '--wm-caption-spacing', kind: 'length', role: 'Letter spacing of captions', fallback: '.08em'},
+  {name: '--wm-caption-transform', kind: 'keyword', role: 'The case of captions', fallback: 'uppercase'},
+  {name: '--wm-motion-duration', kind: 'time', role: 'How long a state change takes', fallback: '0s'},
+  {name: '--wm-motion-easing', kind: 'easing', role: 'The curve of a state change', fallback: 'ease'},
 ] as const).map((token) => Object.freeze(token)));
 
 /** The shared role named `name`, or undefined for a part's own token. */

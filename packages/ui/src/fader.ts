@@ -65,23 +65,6 @@ export interface FaderHandle {
   destroy: () => void;
 }
 
-/**
- * What inline geometry cannot express: focus and disabled affordances. Hosts
- * that install a stylesheet get them; hosts that do not still get a correct,
- * themeable control.
- */
-export const faderStyle = String.raw`
-.wui-fader:focus-visible {
-  outline: 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)));
-  outline-offset: 2px;
-}
-
-.wui-fader[aria-disabled='true'] {
-  opacity: 0.45;
-  cursor: default;
-}
-`;
-
 const TRACK = 'var(--wm-fader-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))';
 /**
  * No outline by default: a fader is a filled track, the same as the transport's
@@ -93,6 +76,51 @@ const FILL = 'var(--wm-fader-fill, var(--wm-accent, light-dark(#999, #777)))';
 const THUMB = 'var(--wm-fader-thumb, var(--wm-foreground, light-dark(#111, #eee)))';
 const HANDLE = 'var(--wm-fader-handle, 10px)';
 const RADIUS = 'var(--wm-fader-radius, var(--wm-control-radius, 0))';
+
+/**
+ * The fader's box, its paint, and its focus and disabled affordances, at
+ * zero specificity so a rule can restyle every part (DEC-101). How far the
+ * fill and the thumb reach follows the value and is written inline. A host
+ * that mounts a fader with no presenter stylesheet round it installs this
+ * one itself. A horizontal fader sits in a control row, so its default
+ * thickness is the row's own height.
+ */
+export const faderStyle = String.raw`
+:where(.wui-fader) {
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: var(--wm-fader-width, 2rem);
+  height: var(--wm-fader-height, 96px);
+  border: var(--wm-line-width, 1px) solid ${TRACK_BORDER};
+  border-radius: ${RADIUS};
+  background: ${TRACK};
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+:where(.wui-fader--horizontal) {
+  width: var(--wm-fader-length, 4.5rem);
+  height: var(--wm-fader-thickness, var(--wm-control-size, 2rem));
+}
+:where(.wui-fader__fill) { position: absolute; left: 0; right: 0; bottom: 0; background: ${FILL}; pointer-events: none; }
+:where(.wui-fader--horizontal > .wui-fader__fill) { right: auto; top: 0; }
+:where(.wui-fader__thumb) {
+  position: absolute; left: 0; right: 0; height: ${HANDLE};
+  border-radius: var(--wm-fader-thumb-radius, var(--wm-mark-radius, 0)); background: ${THUMB}; pointer-events: none;
+}
+:where(.wui-fader--horizontal > .wui-fader__thumb) { right: auto; top: 0; bottom: 0; width: ${HANDLE}; height: auto; }
+
+:where(.wui-fader:focus-visible) {
+  outline: 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)));
+  outline-offset: 2px;
+}
+
+:where(.wui-fader[aria-disabled='true']) {
+  opacity: 0.45;
+  cursor: default;
+}
+`;
 
 /**
  * Build one fader. The caller owns the returned nodes and must call
@@ -107,56 +135,16 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
   element.className = `wui-fader${horizontal ? ' wui-fader--horizontal' : ''}`;
   addClassNames(element, options.classNames?.root);
   setParts(element, 'fader', options.parts?.root);
-  element.style.position = 'relative';
-  element.style.boxSizing = 'border-box';
-  element.style.flex = '0 0 auto';
-  element.style.width = horizontal
-    ? 'var(--wm-fader-length, 4.5rem)'
-    : 'var(--wm-fader-width, 2rem)';
-  element.style.height = horizontal
-    // A horizontal fader sits in a control row, so its default thickness is
-    // the row's own height rather than a number of its own: 14px next to a 2rem
-    // transport read as a different family of control.
-    ? 'var(--wm-fader-thickness, var(--wm-control-size, 2rem))'
-    : 'var(--wm-fader-height, 96px)';
-  element.style.border = `1px solid ${TRACK_BORDER}`;
-  element.style.borderRadius = RADIUS;
-  element.style.background = TRACK;
-  element.style.overflow = 'hidden';
-  element.style.cursor = 'pointer';
-  element.style.touchAction = 'none';
 
   const fill = document.createElement('span');
   fill.className = 'wui-fader__fill';
   addClassNames(fill, options.classNames?.fill);
   setParts(fill, 'fader-fill', options.parts?.fill);
-  fill.style.position = 'absolute';
-  fill.style.background = FILL;
-  fill.style.pointerEvents = 'none';
 
   const thumb = document.createElement('span');
   thumb.className = 'wui-fader__thumb';
   addClassNames(thumb, options.classNames?.thumb);
   setParts(thumb, 'fader-thumb', options.parts?.thumb);
-  thumb.style.position = 'absolute';
-  thumb.style.background = THUMB;
-  thumb.style.pointerEvents = 'none';
-
-  if (horizontal) {
-    fill.style.left = '0';
-    fill.style.top = '0';
-    fill.style.bottom = '0';
-    thumb.style.top = '0';
-    thumb.style.bottom = '0';
-    thumb.style.width = HANDLE;
-  } else {
-    fill.style.left = '0';
-    fill.style.right = '0';
-    fill.style.bottom = '0';
-    thumb.style.left = '0';
-    thumb.style.right = '0';
-    thumb.style.height = HANDLE;
-  }
   element.append(fill, thumb);
 
   const paintPixels = (): void => {

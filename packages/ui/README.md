@@ -280,7 +280,9 @@ remaining gaps when submitting a change.
 
 See §6. Presenters include neutral default styles with customization hooks.
 They do not provide application theme presets, a provider, registry or theme
-store.
+store. What the kit provides is the vocabulary a host's theme is written in
+(DEC-101): the shared roles (`THEME_TOKENS`) and each presenter's style
+contract (`STYLE_CONTRACTS`), as data exported from the root entry.
 
 ### 4.9 Public parts, private internals
 
@@ -358,6 +360,19 @@ fallback chain to a shared semantic `--wm-<role>` token and finally to a
 literal, so setting `--wm-accent` once re-themes many presenters while
 `--wm-lfo-thumb` re-themes exactly one.
 
+**The style contract (DEC-101).** What of a presenter can be styled is
+declared as data, not found by reading its stylesheet: `STYLE_CONTRACTS` gives
+each presenter's parts (the `part` tokens), the states each can be styled in
+with the selector the presenter already sets, its own tokens with the chain
+each falls back through, and the contracts of the presenters it is made of.
+`STYLE_PROPERTIES` lists the CSS properties a rule may set on each kind of
+part. The contract is held by `test/style-contract.test.ts`: the parts a
+presenter renders and the tokens it reads are the ones declared, every node
+it paints is a declared part or inside one, and nothing that says how a part
+looks is written inline, where a rule could not override it. The controls,
+the knob and the fader have contracts; the other presenters follow
+([Styling](../../dev/design/STYLING.md), STATUS STYLE-01).
+
 Customization paths, in increasing invasiveness: declare `--wm-*` in CSS; add
 your own class names and part tokens through the `classNames` / `parts` options;
 select `::part()` on an open shadow root; reach a specific node through the
@@ -397,7 +412,11 @@ works with `stylesheet: false`. It avoids repeated borders and alpha blending.
 `stylesheet: false` skips stylesheet installation and propagates to children
 owned by compound presenters. Harmony, Pitch, Workbench and Transport retain
 inline declarations; other mounts require caller-supplied exported styles or
-replacement CSS. Inline styles cannot replace pseudo states, native range
+replacement CSS. The knob and the fader keep their box and paint in
+`knobStyle` and `faderStyle` (DEC-101), which the controls, the mixer, the
+analysis rows and `transportStateStyle` carry; a transport mounted with
+`stylesheet: false` therefore needs `transportStateStyle` for its volume
+control to have a box. Inline styles cannot replace pseudo states, native range
 pseudo elements, focus rules or container queries. Private `--wui-*` data and
 resolution properties are not a second public theme system.
 

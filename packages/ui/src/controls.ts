@@ -62,65 +62,74 @@ const MUTED = 'var(--wm-foreground-muted, light-dark(#777, #aaa))';
 const MONO = 'var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)';
 const SIZE = controlHeight('control');
 const FOCUS = `var(--wm-focus-ring, 2px solid ${INK})`;
+// The roles DEC-101 adds, each ending in what the controls drew before it.
+const HAIR = 'var(--wm-line-width, 1px)';
+const FACE = `var(--wm-control-background, ${SURFACE})`;
+const RAISE = 'var(--wm-shadow-raised, none)';
+const SINK = 'var(--wm-shadow-sunken, none)';
+const TEXT = `var(--wm-font-weight, 500) var(--wm-font-size, .75rem)/1 ${MONO}`;
+const CAPTION_SIZE = 'var(--wm-caption-size, .6875rem)';
+const EASE = 'var(--wm-motion-duration, 0s) var(--wm-motion-easing, ease)';
 const hidden = Object.entries(visuallyHiddenDeclarations).map(([property, value]) => `${property}: ${value};`).join(' ');
 
-export const controlsStyle = String.raw`
-:where(.wui-control) { box-sizing: border-box; display: inline-flex; align-items: stretch; vertical-align: top; color: ${INK}; font: 500 .75rem/1 ${MONO}; }
+export const controlsStyle = String.raw`${faderStyle}${knobStyle}
+:where(.wui-control) { box-sizing: border-box; display: inline-flex; align-items: stretch; vertical-align: top; color: ${INK}; font: ${TEXT}; }
 :where(.wui-control *, .wui-control *::before, .wui-control *::after) { box-sizing: border-box; }
 :where(.wui-control [hidden]) { display: none !important; }
 :where(.wui-control__hidden) { ${hidden} }
 :where(.wui-control__cell) {
   display: inline-flex; align-items: center; justify-content: center; min-width: ${SIZE}; height: ${SIZE}; margin: 0; padding: 0 .5rem;
-  border: 1px solid ${LINE}; border-radius: var(--wm-control-radius, 0); background: ${SURFACE}; color: ${INK}; font: inherit; cursor: pointer;
+  border: ${HAIR} solid ${LINE}; border-radius: var(--wm-control-radius, 0); background: ${FACE}; box-shadow: ${RAISE}; color: ${INK}; font: inherit; cursor: pointer;
+  transition: background-color ${EASE}, color ${EASE}, border-color ${EASE}, box-shadow ${EASE};
 }
 :where(.wui-control__cell:hover:not(:disabled)) { background: ${RAISED}; }
 :where(.wui-control__cell[aria-pressed="true"], .wui-control__cell[aria-checked="true"], .wui-control__cell[aria-selected="true"], .wui-control__cell[data-flash="true"]) {
-  background: ${INK}; color: ${ON_INK}; border-color: ${INK};
+  background: ${INK}; color: ${ON_INK}; border-color: ${INK}; box-shadow: ${SINK};
 }
 :where(.wui-control__cell:disabled, .wui-control[data-disabled="true"]) { opacity: .3; cursor: default; }
 :where(.wui-control :focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
 :where(.wui-control__cell svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
 :where(.wui-control--button .wui-control__cell, .wui-control--toggle .wui-control__cell) { width: ${SIZE}; padding: 0; }
 :where(.wui-control__field) {
-  width: 100%; min-width: 4.5rem; height: ${SIZE}; margin: 0; padding: 0 .5rem; border: 1px solid ${LINE}; border-radius: var(--wm-control-radius, 0);
-  background: ${SURFACE}; color: ${INK}; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize;
+  width: 100%; min-width: 4.5rem; height: ${SIZE}; margin: 0; padding: 0 .5rem; border: ${HAIR} solid ${LINE}; border-radius: var(--wm-control-radius, 0);
+  background: ${FACE}; color: ${INK}; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize;
 }
 :where(.wui-control__field:focus) { cursor: text; }
 :where(.wui-control--number) { width: 100%; }
 :where(.wui-control--slider) { align-items: center; width: 100%; min-width: 6rem; }
-:where(.wui-control--slider .wui-fader) { flex: 1 1 auto; }
 :where(.wui-control--dial) { flex-direction: column; align-items: center; gap: .25rem; }
-:where(.wui-control__readout) { color: ${MUTED}; font-size: .6875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(.wui-control__readout) { color: ${MUTED}; font-size: ${CAPTION_SIZE}; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :where(.wui-control--message .wui-control__cell) { justify-content: flex-start; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control--menu) { width: 100%; }
 :where(.wui-control--menu .wui-control__cell) { flex: 1 1 auto; justify-content: space-between; gap: .5rem; min-width: 0; }
 :where(.wui-control--menu .wui-control__value) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control--tabs) { flex-wrap: nowrap; }
 :where(.wui-control--tabs .wui-control__cell + .wui-control__cell) { border-left-width: 0; }
+:where(.wui-control--dial[data-fill="true"] .wui-knob) { flex: 1 1 0; width: 100%; height: auto; min-height: 0; }
 :where(.wui-control--multislider) {
-  gap: 1px; width: 100%; min-width: 6rem; height: calc(${SIZE} * 3); padding: 1px; border: 1px solid ${LINE}; background: ${LINE}; touch-action: none; cursor: crosshair;
+  gap: ${HAIR}; width: 100%; min-width: 6rem; height: calc(${SIZE} * 3); padding: ${HAIR}; border: ${HAIR} solid ${LINE}; background: ${LINE}; touch-action: none; cursor: crosshair;
 }
 :where(.wui-control__bar) { position: relative; flex: 1 1 0; min-width: 0; background: ${SURFACE}; }
 :where(.wui-control__bar-fill) { position: absolute; left: 0; right: 0; bottom: 0; background: ${INK}; pointer-events: none; }
 :where(.wui-control--matrix) { display: inline-grid; gap: 0; }
-:where(.wui-control--matrix .wui-control__cell) { width: ${SIZE}; padding: 0; margin: -1px 0 0 -1px; }
+:where(.wui-control--matrix .wui-control__cell) { width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); }
 :where(.wui-control__scrim) { display: block; position: absolute; inset: 0; z-index: 20; background: var(--wm-control-scrim, var(--wm-scrim, rgb(0 0 0 / 45%))); }
 :where(.wui-control__card) {
   position: absolute; display: block; z-index: 21; top: 0; left: 50%; transform: translateX(-50%); width: min(20rem, 100%); max-height: 100%; overflow: auto;
-  border: 1px solid ${LINE}; background: ${SURFACE}; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); color: ${INK}; font: 500 .75rem/1 ${MONO}; scrollbar-width: none;
+  border: ${HAIR} solid ${LINE}; background: ${SURFACE}; box-shadow: var(--wm-shadow-floating, 0 8px 24px rgb(0 0 0 / 18%)); color: ${INK}; font: ${TEXT}; scrollbar-width: none;
 }
 :where(.wui-control__card)::-webkit-scrollbar { display: none; }
-:where(.wui-control__card-head) { display: flex; align-items: center; justify-content: space-between; height: ${SIZE}; padding-left: .5rem; border-bottom: 1px solid ${LINE}; color: ${MUTED}; letter-spacing: .08em; text-transform: uppercase; font-size: .6875rem; }
+:where(.wui-control__card-head) { display: flex; align-items: center; justify-content: space-between; height: ${SIZE}; padding-left: .5rem; border-bottom: ${HAIR} solid ${LINE}; color: ${MUTED}; letter-spacing: var(--wm-caption-spacing, .08em); text-transform: var(--wm-caption-transform, uppercase); font-size: ${CAPTION_SIZE}; }
 :where(.wui-control__card-head button) { width: ${SIZE}; height: ${SIZE}; border: 0; background: transparent; color: ${MUTED}; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 :where(.wui-control__card-head button svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 :where(.wui-control__choices) { display: grid; grid-template-columns: 1fr; }
-:where(.wui-control__choices .wui-control__cell) { justify-content: flex-start; border-width: 0 0 1px; }
+:where(.wui-control__choices .wui-control__cell) { justify-content: flex-start; border-width: 0 0 ${HAIR}; }
 :where(.wui-control--preset) { display: inline-grid; grid-template-columns: repeat(8, auto); }
-:where(.wui-control--preset .wui-control__cell) { width: ${SIZE}; padding: 0; margin: -1px 0 0 -1px; color: ${MUTED}; font-size: .625rem; }
+:where(.wui-control--preset .wui-control__cell) { width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); color: ${MUTED}; font-size: .625rem; }
 :where(.wui-control--preset .wui-control__cell[data-stored="true"]) { color: ${INK}; box-shadow: inset 0 -3px 0 ${INK}; }
 :where(.wui-control--preset .wui-control__cell[aria-pressed="true"]) { color: ${ON_INK}; box-shadow: none; }
 :where(.wui-control--nodes) { width: 100%; }
-:where(.wui-control__pad) { position: relative; width: 100%; min-width: 8rem; aspect-ratio: 1; border: 1px solid ${LINE}; background: ${SURFACE}; touch-action: none; cursor: crosshair; }
+:where(.wui-control__pad) { position: relative; width: 100%; min-width: 8rem; aspect-ratio: 1; border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; cursor: crosshair; }
 :where(.wui-control__pad svg) { display: block; width: 100%; height: 100%; overflow: hidden; }
 :where(.wui-control__pad circle) { fill: ${INK}; stroke: ${INK}; stroke-width: .5; vector-effect: non-scaling-stroke; }
 :where(.wui-control__cursor line) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -144,18 +153,22 @@ export const controlsStyle = String.raw`
 :where(.wui-control--dial[data-fill="true"] .wui-control__readout) { flex: none; padding: .125rem 0; overflow: hidden; text-align: center; text-overflow: ellipsis; }
 :where(.wui-control--tabs[data-fill="true"] .wui-control__cell) { padding: 0 .25rem; white-space: nowrap; }
 :where(.wui-control--multislider[data-fill="true"]) { height: 100%; }
-:where(.wui-control--matrix[data-fill="true"], .wui-control--preset[data-fill="true"]) { display: grid; grid-auto-rows: minmax(0, 1fr); padding: 1px 0 0 1px; }
+:where(.wui-control--matrix[data-fill="true"], .wui-control--preset[data-fill="true"]) { display: grid; grid-auto-rows: minmax(0, 1fr); padding: ${HAIR} 0 0 ${HAIR}; }
 :where(.wui-control--preset[data-fill="true"]) { grid-template-columns: repeat(var(--wui-preset-columns, 8), minmax(0, 1fr)); }
 :where(.wui-control--matrix[data-fill="true"] .wui-control__cell, .wui-control--preset[data-fill="true"] .wui-control__cell) { width: auto; min-width: 0; height: auto; }
 :where(.wui-control--nodes[data-fill="true"] .wui-control__pad) { min-width: 0; height: 100%; aspect-ratio: auto; }
-${faderStyle}
-${knobStyle}
 `;
 
 const ICONS = {
   bang: '<path d="M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z"/>',
   cross: '<path d="M6 6l12 12M18 6L6 18"/>',
   chevron: '<path d="M7 10l5 5 5-5"/>',
+};
+
+/** An icon inside `element`, as the `icon` part (DEC-101). */
+const setIcon = (element: Element, paths: string): void => {
+  element.innerHTML = iconMarkup(paths);
+  element.firstElementChild?.setAttribute('part', 'icon');
 };
 
 const hosts = new WeakMap<object, ControlHandle>();
@@ -221,6 +234,7 @@ const cell = (document: Document, label: string): HTMLButtonElement => {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'wui-control__cell';
+  setParts(button, 'cell');
   button.setAttribute('aria-label', label);
   button.title = label;
   return button;
@@ -251,7 +265,7 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
   };
   const handle = mountControl('button', host, binding, options, (root, report) => {
     button = cell(root.ownerDocument, options.label ?? 'Bang');
-    button.innerHTML = iconMarkup(ICONS.bang);
+    setIcon(button, ICONS.bang);
     button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
     root.append(button);
     return {
@@ -283,7 +297,7 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
         button.setAttribute('aria-pressed', String(state.on));
-        if (shown !== state.on) { shown = state.on; button.innerHTML = state.on ? iconMarkup(ICONS.cross) : ''; }
+        if (shown !== state.on) { shown = state.on; if (state.on) setIcon(button, ICONS.cross); else button.replaceChildren(); }
       },
     };
   });
@@ -309,6 +323,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
     field.type = 'text';
     field.inputMode = 'decimal';
     field.className = 'wui-control__field';
+    setParts(field, 'field');
     field.spellcheck = false;
     field.autocomplete = 'off';
     field.setAttribute('role', 'spinbutton');
@@ -447,15 +462,9 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
       onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
       onError: report,
     });
-    if (options.fill) {
-      // The knob takes the room its readout leaves; its drawing keeps its shape inside it.
-      knob.element.style.flex = '1 1 0';
-      knob.element.style.width = '100%';
-      knob.element.style.height = 'auto';
-      knob.element.style.minHeight = '0';
-    }
     const readout = root.ownerDocument.createElement('span');
     readout.className = 'wui-control__readout';
+    setParts(readout, 'readout');
     readout.setAttribute('aria-hidden', 'true');
     root.append(knob.element, readout);
     return {
@@ -523,9 +532,11 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
     const trigger = cell(document, label);
     const value = document.createElement('span');
     value.className = 'wui-control__value';
+    setParts(value, 'value');
     const chevron = document.createElement('span');
     chevron.setAttribute('aria-hidden', 'true');
     chevron.innerHTML = iconMarkup(ICONS.chevron);
+    setParts(chevron, 'icon');
     trigger.append(value, chevron);
     root.append(trigger);
     let card: {close(): void} | undefined;
@@ -543,27 +554,34 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
       if (getComputedStyle(cardHost).position === 'static') cardHost.style.position = 'relative';
       const scrim = document.createElement('div');
       scrim.className = 'wui-control wui-control__scrim';
+      setParts(scrim, 'scrim');
       const dialog = document.createElement('div');
       dialog.className = 'wui-control wui-control__card';
+      setParts(dialog, 'card');
       dialog.setAttribute('role', 'dialog');
       dialog.setAttribute('aria-modal', 'true');
       dialog.setAttribute('aria-label', label);
       const head = document.createElement('div');
       head.className = 'wui-control__card-head';
+      setParts(head, 'card-head');
       const caption = document.createElement('span');
       caption.textContent = label;
+      setParts(caption, 'caption');
       const close = document.createElement('button');
       close.type = 'button';
       close.setAttribute('aria-label', 'Close');
       close.title = 'Close';
-      close.innerHTML = iconMarkup(ICONS.cross);
+      setIcon(close, ICONS.cross);
+      setParts(close, 'close');
       head.append(caption, close);
       const list = document.createElement('div');
       list.className = 'wui-control__choices';
+      setParts(list, 'choices');
       list.setAttribute('role', 'listbox');
       list.setAttribute('aria-label', label);
       const options_ = state.items.map((item, index) => {
         const choice = cell(document, item);
+        setParts(choice, 'choice');
         choice.textContent = item;
         choice.setAttribute('role', 'option');
         choice.setAttribute('aria-selected', String(index === state.index));
@@ -706,6 +724,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
         bars = state.values.map((_, index) => {
           const bar = root.ownerDocument.createElement('div');
           bar.className = 'wui-control__bar';
+          setParts(bar, 'bar');
           bar.setAttribute('role', 'slider');
           bar.setAttribute('aria-label', `${options.label ?? 'Multislider'} ${index + 1}`);
           bar.addEventListener('focus', () => { focus = index; });
@@ -720,6 +739,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
           });
           const fill = root.ownerDocument.createElement('span');
           fill.className = 'wui-control__bar-fill';
+          setParts(fill, 'bar-fill');
           bar.append(fill);
           return {bar, fill};
         });
@@ -883,6 +903,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     const document = root.ownerDocument;
     const pad = document.createElement('div');
     pad.className = 'wui-control__pad';
+    setParts(pad, 'pad');
     pad.tabIndex = 0;
     pad.setAttribute('role', 'slider');
     pad.setAttribute('aria-label', options.label ?? 'Interpolation');
@@ -895,6 +916,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     const horizontal = document.createElementNS(SVG_NS, 'line'), vertical = document.createElementNS(SVG_NS, 'line');
     cursorLayer.append(horizontal, vertical);
     cursorLayer.setAttribute('class', 'wui-control__cursor');
+    cursorLayer.setAttribute('part', 'cursor');
     svg.append(nodeLayer, cursorLayer);
     pad.append(svg);
     root.append(pad);
@@ -933,6 +955,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       const state = binding.snapshot();
       if (circles.length !== state.nodes.length) {
         circles = state.nodes.map(() => document.createElementNS(SVG_NS, 'circle'));
+        for (const circle of circles) circle.setAttribute('part', 'node');
         nodeLayer.replaceChildren(...circles);
       }
       state.nodes.forEach((node, index) => {
@@ -994,6 +1017,7 @@ export function mountMappingOverlay(host: HTMLElement, binding: MappingOverlayBi
         const rect = target.element.getBoundingClientRect();
         const outline = cell(root.ownerDocument, `${target.label}${target.mapped ? `, mapped to ${target.mapped}` : ', not mapped'}`);
         outline.className = 'wui-control__cell wui-control__target';
+        setParts(outline, 'target');
         outline.dataset.target = target.id;
         outline.dataset.mapped = String(!!target.mapped);
         outline.setAttribute('aria-pressed', String(state.learning === target.id));

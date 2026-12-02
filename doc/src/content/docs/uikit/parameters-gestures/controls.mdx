@@ -73,6 +73,57 @@ A button or message box flashes for `flashMs` after a press, and
 patch sends it a bang. Re-mounting any control on the same host destroys the
 previous one.
 
+## Styling
+
+Every control installs `controlsStyle`, which carries the fader's and the
+knob's own stylesheets first. All of it is at zero specificity, so any
+selector an application writes wins, and nothing that says how a part looks
+is written inline: a rule for a part restyles it.
+
+Each control's parts, states and own tokens are its style contract, exported
+as data (`styleContractsOf('dial')`; see the [API](/uikit/api/)).
+
+| Control | Parts | States |
+| --- | --- | --- |
+| Button | `button`, `cell`, `icon` | `hover`, `focus`, `pressed`, `disabled`, `flash` |
+| Toggle | `toggle`, `cell`, `icon` | `hover`, `focus`, `pressed` (on), `disabled` |
+| Number | `number`, `field` | `hover`, `focus`, `disabled` |
+| Slider | `slider`, and the fader's `fader`, `fader-fill`, `fader-thumb` | `upright`; the fader's `hover`, `focus`, `disabled` |
+| Dial | `dial`, `readout`, and the knob's `knob`, `knob-track`, `knob-arc`, `knob-pointer` | The knob's `hover`, `focus`, `disabled` |
+| Message | `message`, `cell` | `hover`, `focus`, `disabled`, `flash` |
+| Menu | `menu`, `cell`, `value`, `icon`; in its card `scrim`, `card`, `card-head`, `caption`, `close`, `choices`, `choice` | `hover`, `focus`, `open`, `selected`, `disabled` |
+| Tabs | `tabs`, `cell` | `hover`, `focus`, `selected`, `disabled` |
+| Multislider | `multislider`, `bar`, `bar-fill` | `focus` (a bar), `disabled` |
+| Matrix | `matrix`, `cell` | `hover`, `focus`, `pressed`, `disabled` |
+| Preset grid | `preset`, `cell` | `hover`, `focus`, `pressed`, `stored`, `disabled` |
+| Nodes | `nodes`, `pad`, `node`, `cursor` | `focus`, `disabled` |
+| Mapping overlay | `mapping`, `target` | `pressed` (learning), `mapped` |
+
+| Token | Falls back to | Sets |
+| --- | --- | --- |
+| `--wm-control-height` | `--wm-control-size`, then `2rem` | The height of a cell, a field and a row |
+| `--wm-control-scrim` | `--wm-scrim`, then 45% black | The veil behind a menu's card |
+| `--wm-knob-size` | `--wm-knob-height`, `--wm-control-size`, then `2rem` | The dial's width and height |
+| `--wm-knob-thickness` · `--wm-knob-pointer-width` | `6` · `3` | The arc's and the pointer's stroke, in the dial's 36-unit space |
+| `--wm-knob-track` · `--wm-knob-arc` · `--wm-knob-pointer` | `--wm-surface-muted` · `--wm-accent` · `--wm-foreground` | The dial's three paints |
+| `--wm-fader-length` · `--wm-fader-thickness` | `4.5rem` · `--wm-control-size`, then `2rem` | A horizontal fader's box |
+| `--wm-fader-width` · `--wm-fader-height` | `2rem` · `96px` | A vertical fader's box |
+| `--wm-fader-track` · `--wm-fader-fill` · `--wm-fader-thumb` | `--wm-surface-muted` · `--wm-accent` · `--wm-foreground` | The fader's three paints; each may be a gradient |
+| `--wm-fader-track-border` · `--wm-fader-radius` | `transparent` · `--wm-control-radius`, then `0` | The track's outline and corners |
+| `--wm-fader-handle` · `--wm-fader-thumb-radius` | `10px` · `--wm-mark-radius`, then `0` | The thumb's length along the track, and its corners |
+
+The controls read the shared roles for everything else, including the roles
+that reach more than colour: `--wm-line-width`, `--wm-control-background`,
+`--wm-shadow-raised`, `--wm-shadow-sunken`, `--wm-shadow-floating`,
+`--wm-font-size`, `--wm-font-weight`, `--wm-caption-size`,
+`--wm-caption-spacing`, `--wm-caption-transform`, `--wm-motion-duration` and
+`--wm-motion-easing`. Each ends in the value the controls drew before, so
+nothing changes until one is set.
+
+A knob or a fader made with `createKnob` or `createFader` outside these
+controls needs `knobStyle` or `faderStyle` in its root: their box and paint
+are in those stylesheets, and only what follows the value is inline.
+
 ## Tooltips
 
 `mountTooltips(document)` names the icon button the pointer rests on in a

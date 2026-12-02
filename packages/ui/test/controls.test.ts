@@ -2,7 +2,7 @@
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
-  formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
+  controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
   mountSlider, mountTabs, mountToggle,
 } from '../src/controls';
 
@@ -130,7 +130,10 @@ describe('single-value controls', () => {
     for (const control of filling) expect(control.element.dataset.fill).toBe('true');
     // The knob gives up its own size; a matrix and a short preset grid share the host between their cells.
     const knob = filling[2]!.element.querySelector<HTMLElement>('.wui-knob')!;
-    expect([knob.style.width, knob.style.height, knob.style.flexGrow]).toEqual(['100%', 'auto', '1']);
+    expect([knob.style.width, knob.style.height, knob.style.flexGrow]).toEqual(['', '', '']);
+    expect(controlsStyle).toContain(':where(.wui-control--dial[data-fill="true"] .wui-knob) { flex: 1 1 0; width: 100%; height: auto; min-height: 0; }');
+    // The knob's own stylesheet comes before the controls' rule for it, so that rule wins.
+    expect(controlsStyle.indexOf(':where(.wui-knob) {')).toBeLessThan(controlsStyle.indexOf('.wui-control--dial[data-fill="true"] .wui-knob'));
     expect(filling[3]!.element.style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))');
     expect(filling[4]!.element.style.getPropertyValue('--wui-preset-columns')).toBe('4');
     expect(mountMatrix(host(), {snapshot: () => ({columns: 3, rows: 2, cells: []}), setCell: () => {}}).element.style.gridTemplateColumns).toBe('repeat(3, auto)');

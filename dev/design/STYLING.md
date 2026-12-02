@@ -2,11 +2,12 @@
 
 Status: accepted direction, in delivery
 ([DEC-101](../DECISIONS.md#dec-101--every-display-part-is-declared-a-style-is-tokens-rules-and-skins-and-visual-design-is-the-default-theme)).
-Round 1 below is done; later rounds are targets, not current API.
+Rounds 1 and 2 below are done; later rounds are targets, not current API.
 Layers and public entries: the UI Kit's root entry, beside `THEME_TOKENS`,
 and each presenter entry; the Score and Audio `/element` entries; Kernel
 `/module` (the project schema); and Bridge `/component`.
-Source today: [theme.ts](../../packages/ui/src/theme.ts),
+Source today: [theme.ts](../../packages/ui/src/theme.ts) and
+[style.ts](../../packages/ui/src/style.ts) in the UI Kit,
 [settings.ts](../../bridges/score-audio/src/component/settings.ts),
 [theme.ts](../../bridges/score-audio/src/component/theme.ts) and
 [mount.ts](../../bridges/score-audio/src/component/mount.ts).
@@ -140,8 +141,17 @@ today, so nothing looks different until a role is set.
 | Space | The inset of a component's frame and the gap between a strip's controls, both already read and now listed | Each presenter's own; `0` in a strip (DEC-098) |
 | Motion | A duration and an easing for state changes | `0s` |
 
-`ThemeTokenKind` gains the kinds these take. Round 2 fixes the names against
-the stylesheets, with a test that every role has at least one reader.
+`ThemeTokenKind` gains the kinds these take: `paint`, `shadow`, `number`,
+`time`, `easing` and `keyword`. The roles are `--wm-line-width`,
+`--wm-mark-radius`, `--wm-shadow-raised`, `--wm-shadow-sunken`,
+`--wm-shadow-floating`, `--wm-component-background`,
+`--wm-control-background`, `--wm-font-size`, `--wm-font-weight`,
+`--wm-caption-size`, `--wm-caption-spacing`, `--wm-caption-transform`,
+`--wm-component-padding`, `--wm-control-gap`, `--wm-motion-duration`,
+`--wm-motion-easing`, and `--wm-focus`, the colour of a focus outline a
+presenter draws itself. A test holds every role to at least one reader in the
+kit's stylesheets. The controls, the knob and the fader read the new ones
+(round 2); the other presenters follow in round 3.
 
 ## Rules
 
@@ -308,7 +318,7 @@ Ten rounds. Each ends with its tests, references and `npm run check`.
 by `0.4.0` opens unchanged and looks the same: `config.style` and
 `layout.style` are the tokens of this contract, `styling` chooses as before,
 and every new role falls back to today's value. `THEME_TOKENS` keeps its
-nineteen entries and gains others.
+nineteen entries and gains seventeen.
 
 - `ThemeTokenKind` gains members, so code that switches over it
   exhaustively no longer compiles until it handles them.

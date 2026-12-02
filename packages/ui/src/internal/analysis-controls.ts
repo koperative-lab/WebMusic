@@ -1,4 +1,4 @@
-import {createFader} from '../fader';
+import {createFader, faderStyle} from '../fader';
 import {mountSurfaceSlider} from '../stage';
 import {controlHeight} from './control';
 import {iconButtonCss, visuallyHiddenCss} from './icons';
@@ -25,9 +25,10 @@ export const analysisMono = MONO;
  * region but is visually hidden. Each cell of a row draws the hairline
  * before and above it and overlaps its neighbour by that pixel, so the lines
  * hold however the row wraps; the row clips those of its first column and
- * first row. Rules use `:where()`.
+ * first row. Rules use `:where()`. The fader's own stylesheet comes first
+ * (DEC-101), so the rows' rules for it follow and win.
  */
-export const analysisControlStyle = `
+export const analysisControlStyle = `${faderStyle}
 :where(.wui-analysis-row) {
   display: flex; flex-wrap: wrap; align-items: stretch; min-width: 0; max-width: 100%;
   overflow: clip; border-block: 1px solid ${LINE};

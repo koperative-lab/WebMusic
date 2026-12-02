@@ -11,7 +11,7 @@ describe('the shared roles (DEC-094)', () => {
     expect(new Set(names).size).toBe(names.length);
     for (const token of THEME_TOKENS) {
       expect(token.name).toMatch(/^--wm-[a-z-]+$/);
-      expect(['color', 'length', 'border', 'font']).toContain(token.kind);
+      expect(['color', 'length', 'border', 'font', 'paint', 'shadow', 'number', 'time', 'easing', 'keyword']).toContain(token.kind);
       expect(token.role).not.toBe('');
       expect(token.fallback).not.toBe('');
       expect(Object.isFrozen(token)).toBe(true);
