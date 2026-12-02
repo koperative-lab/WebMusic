@@ -518,7 +518,9 @@ describe('a component\'s own settings (DEC-085)', () => {
     // Sources and connections are the graph's; a box argument's attribute is its text's; a locked one is the host's.
     for (const name of ['input', 'port', 'id', 'style']) expect(settableAttributes(meter)).not.toContain(name);
     for (const name of ['start', 'end', 'layout', 'routing']) expect(settableAttributes(keys)).not.toContain(name);
-    expect(settableAttributes(keys)).toContain('velocity');
+    // A published parameter's attribute is the parameter's (DEC-100).
+    expect(settableAttributes(keys)).not.toContain('velocity');
+    expect(settableAttributes(keys)).toContain('keyboard');
     // A roll's editing is its author's switch (DEC-086).
     expect(settableAttributes(roll)).toEqual(expect.arrayContaining(['editable', 'tools', 'snap']));
     expect(settableAttributes(meter, {get: () => undefined})).toEqual([]);

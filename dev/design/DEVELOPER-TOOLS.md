@@ -165,7 +165,8 @@ A component can be placed in a graph, where it is a box with ports. A
 component built in Studio is a `component` object whose ports follow its edge
 objects ([Organization](ORGANIZATION.md#nested-components));
 `projectManifest(project, contextId?)` derives the same ports, `in<n>` and
-`out<n>` by family, and lists the project's assets. An official component is
+`out<n>` by family, and lists the parameters the project publishes
+([Parameters](PARAMETERS.md#published-parameters)) and its assets. An official component is
 placed by its `ComponentManifest`, declared in Bridge `/component` beside the
 Elements it names — the only layer that may import both domains and the UI
 Kit:
@@ -175,6 +176,7 @@ Kit:
 | `name`, `summary`, `tag`, `plugin` | The box's name, its Element and its project plugin |
 | `ports` | Each port's ID, family and direction, and the Element member that carries it |
 | `parameters` | The box's arguments by position: config key, kind, fallback, range, and the attribute it is written to or the shared buffer it names |
+| `params` | The parameters it publishes (DEC-100): each a name, range, unit and starting value, bound to an attribute the manifest marks as live or to a parameter of the `ParamSurface` the Element's `module` holds. The box's module holds a handle for each; nothing else is a parameter ([Parameters](PARAMETERS.md#official-components)) |
 | `asset` | For a player: the project asset role its box loads (a Score or an AudioClip) and the Element property it is given to |
 | `attributes`, `locked` | Attributes the Element starts with in a graph, which a setting may replace; and those a setting never writes |
 | `width`, `fit` | Its natural width, and how it follows a resized box in place of the fit its Element declares as `hostFit` (DEC-094): a height token measured against a part, or its `height` attribute. Only `keys` gives one, for the piano layout its box is held to. A box too small for a component shows it scaled down (DEC-099) |
@@ -304,7 +306,7 @@ decides what is written, not the file:
 
 | Setting | Written when | Never written |
 |---|---|---|
-| An attribute | The Element observes it (`settableAttributes(manifest)`) | Graph-owned names (`GRAPH_ATTRIBUTES`: sources, connections, identity); a box argument's attribute; a name in the manifest's `locked`; anything the Element does not observe, such as an event handler |
+| An attribute | The Element observes it (`settableAttributes(manifest)`) | Graph-owned names (`GRAPH_ATTRIBUTES`: sources, connections, identity); a box argument's attribute; a name in the manifest's `locked`; an attribute the manifest marks as a published parameter, whose value is the parameter's (DEC-100); anything the Element does not observe, such as an event handler |
 | A custom property | Its name starts with `--wm-` and its value loads nothing (`isStyleSetting`) | Other properties; a value with `url()`, an image function or a declaration separator |
 
 A setting replaces an attribute the manifest gives the Element, and removing

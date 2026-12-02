@@ -8,7 +8,8 @@
 // attribute is written only when the Element observes it, which leaves out
 // event handlers and anything else the Element does not read; never when the
 // graph owns it (a source, a connection, an identity), when a box argument
-// writes it, or when the manifest locks it. A custom property is written only
+// writes it, when the manifest locks it, or when the manifest marks it as a
+// published parameter (DEC-100), whose value is the parameter's. A custom property is written only
 // under the public `--wm-` prefix and only with a value that fetches nothing.
 //
 // Pure: no DOM is touched beyond reading the Element class's observed
@@ -47,12 +48,14 @@ const registryOf = (registry?: Registry): Registry | undefined => registry ?? (g
 
 /**
  * The attributes a setting may write on a component's Element: those the
- * Element observes, less the graph's, the box arguments' and the manifest's
- * locked ones. Empty until the Element is defined.
+ * Element observes, less the graph's, the box arguments', the manifest's
+ * locked ones and those it marks as published parameters (DEC-100). Empty
+ * until the Element is defined.
  */
 export function settableAttributes(manifest: ComponentManifest, registry?: Registry): readonly string[] {
   const observed = (registryOf(registry)?.get(manifest.tag) as {observedAttributes?: readonly string[]} | undefined)?.observedAttributes ?? [];
-  const taken = new Set([...GRAPH_ATTRIBUTES, ...(manifest.locked ?? []), ...manifest.parameters.flatMap(parameter => parameter.attribute ? [parameter.attribute] : [])]);
+  const taken = new Set([...GRAPH_ATTRIBUTES, ...(manifest.locked ?? []), ...manifest.parameters.flatMap(parameter => parameter.attribute ? [parameter.attribute] : []),
+    ...(manifest.params ?? []).flatMap(parameter => parameter.attribute ? [parameter.attribute] : [])]);
   return observed.filter(name => !taken.has(name));
 }
 

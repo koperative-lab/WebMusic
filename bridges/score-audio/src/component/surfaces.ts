@@ -24,13 +24,18 @@
 // holds it under `document`, compressed, and a box made from a config that
 // holds one starts with that document. The asset is never written.
 //
-// Ownership: each plugin instance owns its analyser, note port, buses and
-// channel ports, and releases what it provided on dispose. Elements borrow;
+// A component's published parameters (DEC-100) are its box's: the module
+// holds one `ParamHandle` for each the manifest names, made with the module so
+// the runtime restores their saved values and their cords, and offers them to
+// the slot. The host's binding writes each value to the Element.
+//
+// Ownership: each plugin instance owns its analyser, note port, buses,
+// channel ports and parameter handles, and releases what it provided on dispose. Elements borrow;
 // they never dispose a value. A loaded asset is data, not a resource.
 
 import {AudioClip} from '@webmusic/audio';
 import {
-  AudioOutputPort, NoteInputPort, NoteOutputPort, SourceRelay, createConnectionLease, routeModuleOutput, sourceOrigin,
+  AudioOutputPort, NoteInputPort, NoteOutputPort, ParamHandle, ParamSurface, SourceRelay, createConnectionLease, routeModuleOutput, sourceOrigin,
   type ConnectionLease, type ModuleContext, type ModuleHandle, type NoteEvent, type ProjectConnector,
   ProjectModuleUnavailableError,
   type ProjectFactoryRequest, type ProjectJson, type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory, type ProjectPortDescriptor,
@@ -38,7 +43,7 @@ import {
 import {Score} from '@webmusic/score';
 import {createScoreEditor, type ScoreEditor} from '@webmusic/score/view/headless';
 import {decodeScore, encodeScore} from './document';
-import {OFFICIAL_COMPONENTS, manifestFor, type ComponentManifest} from './manifest';
+import {OFFICIAL_COMPONENTS, componentParameterDescriptor, manifestFor, publishedParameterStart, type ComponentManifest} from './manifest';
 
 const PLUGIN_VERSION = '1.0.0';
 
@@ -106,6 +111,8 @@ export class SurfaceSlot {
   readonly elementOwner = new Provided<object>();
   /** The Element of the box a `source` cord comes from, for a `player` binding. */
   readonly sourceOwner = new Provided<object>();
+  /** The published parameters of the newest module of this box (DEC-100): the host's binding writes each value to the Element. */
+  readonly params = new Provided<ParamSurface>();
   /** True when a source cord from this box carries the Element's module rather than the box's. */
   forwardsElement = false;
   /** The Score this box plays, when it plays one: what its document starts from. */
@@ -526,7 +533,13 @@ export class ComponentSurfaces {
         ports.push({id: port.id, kind: 'note', direction: 'output'});
       }
     }
+    // Published parameters (DEC-100): made with the module, before any Element, so saved values and cords find them.
+    const handles = (manifest.params ?? []).map(parameter => new ParamHandle(componentParameterDescriptor(parameter),
+      {baseValue: publishedParameterStart(manifest, parameter, record.config)}));
+    const params = handles.length ? new ParamSurface(handles) : undefined;
+    if (params) releases.push(() => { for (const handle of handles) handle.dispose(); }, slot.params.provide(params));
     const module: ModuleHandle = {id: record.id,
+      ...(params ? {params} : {}),
       ...(notePorts.length || noteInputs.length ? {ports: () => [...notePorts, ...noteInputs]} : {}),
       ...(outputs.size ? {getPort: (name: string) => outputs.get(name)} : {})};
     const registration = notePorts.length || noteInputs.length ? context.registry.register(module) : undefined;

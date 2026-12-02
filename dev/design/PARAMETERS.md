@@ -2,15 +2,17 @@
 
 Status: accepted direction, in delivery
 ([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
-Rounds 1–5 below are done; later rounds are targets, not current API.
+Rounds 1–6 below are done; later rounds are targets, not current API.
 Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,
 `createProjectEditorBinding`, `ParameterControl`, `PublishedParameter`), Kernel `/processor`, and
 Bridge `/component`.
 Source: [parameter.ts](../../platform/kernel/src/module/parameter.ts),
 [project-editor.ts](../../platform/kernel/src/module/project-editor.ts),
 [parameter-control.ts](../../platform/kernel/src/module/parameter-control.ts),
-[published-parameter.ts](../../platform/kernel/src/module/published-parameter.ts)
-and [controls.ts](../../bridges/score-audio/src/component/controls.ts).
+[published-parameter.ts](../../platform/kernel/src/module/published-parameter.ts),
+[controls.ts](../../bridges/score-audio/src/component/controls.ts),
+[manifest.ts](../../bridges/score-audio/src/component/manifest.ts) and
+[mount.ts](../../bridges/score-audio/src/component/mount.ts).
 Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
 [Bridge API](../../doc/src/content/docs/bridge/api.mdx).
 Delivery owner: [STATUS](../STATUS.md), PARAM-01.
@@ -146,14 +148,48 @@ component file publishes parameters before anything encloses it. A published
 parameter takes no modulation: it is set by messages, and a signal reaches a
 target through a cord inside the component.
 
-Next (round 6): an official component publishes through its
-`ComponentManifest`, whose `params` names the `ParamSurface` its Element
-already holds. An attribute becomes a live parameter only where the manifest
-marks it; every other setting stays a setting
-([DEC-085](../DECISIONS.md#dec-085--a-component-in-a-graph-is-set-by-its-elements-own-attributes-and-tokens)).
-`projectManifest` will list a component's published parameters, and a mounted
-or defined component will offer them as `params`, so the page that holds it
-can turn and automate it.
+### Official components
+
+An official component publishes through its `ComponentManifest`
+([Developer tools](DEVELOPER-TOOLS.md#component-manifest)). Its `params` is a
+list of `ComponentPublishedParameter`: a `PublishedParameterSpec`, an optional
+`display` range for controls, and exactly one binding.
+
+| Binding | The value goes to | Published now |
+|---|---|---|
+| `attribute` | An attribute of the Element the manifest marks as live. The host writes the value there, and a number the Element's own tools write there becomes the parameter's, moved into its range | `scope` `timebaseMs`, `triggerLevel`; `level` `thresholdDbfs`; `keys` `velocity`; `player` and `track` `volume`, `pan`; `mixer` `masterVolume` |
+| `parameter` | A parameter of the `ParamSurface` the Element's `module` already holds, by its ID, for as long as it is there. It takes the box's value when it appears and on every change; a write the Element makes is taken back | `rack` `masterVolume`, the `master-volume` of the Element's Rack |
+
+The manifest names every parameter, and the box's module — not the Element —
+holds the handles. A box has its parameters before its Element exists: the
+runtime restores a record's saved values and connects its cords when it makes
+the module, and a component may run with no Element bound yet. So the
+Element's own surface is not lent as it stands; what a sound or an insert
+adds to it later stays the Element's, reached through a `panel`.
+
+| Rule | Reason |
+|---|---|
+| Only what the manifest names is a parameter (owner's decision, DEC-100) | A component's other attributes are settings: text, switches and layout its author sets once ([DEC-085](../DECISIONS.md#dec-085--a-component-in-a-graph-is-set-by-its-elements-own-attributes-and-tokens)) |
+| A marked attribute is not a setting | One value, the parameter's; `settableAttributes` leaves it out |
+| It starts from the box argument that writes the same attribute, or from the setting a project saved for it before it was marked | `scope 20` still means 20 ms, and a `0.4.0` project that set a track's `volume` sounds the same |
+| A saved parameter value wins over that start | The value was turned after the box was written; an editor that retypes a box with other arguments drops the saved values, as for any module |
+| None takes modulation | A message sets an attribute; a signal reaches an Element's sound through its own inserts |
+
+`componentPublishedParameters(record)` lists what any placed component
+publishes — an official one from its manifest, a nested or poly one from its
+`parameters` — as `componentPorts(record)` lists its ports.
+
+### On the page
+
+`projectManifest(project)` lists the parameters a project's top-level
+`PublishedParameter` modules publish, beside its ports and assets.
+`mountComponent` returns them live as `ComponentHandle.params`, a
+`ParamSurface` of the handles those modules own, and an element made by
+`defineComponentElement` offers the same as its `params` while it is
+connected. The page that holds a component turns, follows and automates it
+there, as a graph that holds it would; `save()` writes the values. The
+surface is empty until `ready` settles, and is made again only when a handle
+is another one.
 
 ## Types and bindings
 
@@ -229,7 +265,15 @@ Twelve rounds. Each ends with its tests, references and `npm run check`.
 `0.4.0` is published, so every change here is additive. A project written by
 `0.4.0` opens unchanged. `ProjectEditorPort.accepts`, a parameter input of
 kind `message`, `ParamDescriptor.type`, a manifest's `params` and a component
-handle's `params` are optional additions. A project that carries `bindings`
+handle's `params` are optional additions. `ProjectManifest` gains
+`parameters`. One thing changes for a host: `velocity` on `keys`, `volume`
+and `pan` on `player` and `track`, `trigger-level` on `scope` and
+`master-volume` on `mixer` were settings and are parameters, so
+`settableAttributes` no longer lists them and `componentSettings` no longer
+applies them; a value a project saved for one is where its parameter starts.
+A project saved by `0.5.0` holds those values under the record's `params`,
+which `0.4.0` refuses for a module that had no parameters; the `0.5.0` notes
+say both. A project that carries `bindings`
 is refused by `0.4.0`, whose schema names its fields; the `0.5.0` notes say
 so.
 
@@ -250,5 +294,5 @@ so.
 | PARAM-A11 | A script declares parameters and sends timed output; a processor restored from a project's options and asset plays in a complete export |
 | PARAM-A12 | A component written as a Web Audio Module loads in a WAM host with its published parameters |
 
-Kernel tests cover PARAM-A1–A6 and A8, and Bridge tests A7. A9–A12 wait for
-their rounds.
+Kernel tests cover PARAM-A1–A6 and A8, and Bridge tests A7 and A9. A10–A12
+wait for their rounds.

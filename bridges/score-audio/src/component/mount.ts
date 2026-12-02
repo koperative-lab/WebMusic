@@ -5,6 +5,9 @@
 // own and no room kept round the contents. A component that is played places
 // a `player`, a `track` or a `playbar`; a host may also call `play()`.
 //
+// The parameters the component publishes (DEC-100) are its handle's `params`:
+// the page that holds it turns them, as a graph that holds it would.
+//
 // Ownership: `mountComponent` creates and disposes the runtime, its audio
 // environment (unless one is lent), the view slots, the elements and their
 // bindings. `destroy()` releases everything it made. A player, playbar or
@@ -12,8 +15,8 @@
 // this host preloads as members join (DEC-069).
 
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
-import {ModuleAudioEnvironment, ModuleProjectRuntime, NestedComponent, PolyComponent, keepProjectSessionPreloaded, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
-  type ModuleProject, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, ModuleProjectRuntime, NestedComponent, ParamSurface, PolyComponent, PublishedParameter, keepProjectSessionPreloaded, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
+  type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './controls';
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, migrateBufferViews} from './manifest';
@@ -69,6 +72,15 @@ export interface ComponentHandle {
   readonly runtime: ModuleProjectRuntime;
   /** Settles when the project is restored; rejects with the restore failure. */
   readonly ready: Promise<void>;
+  /**
+   * The parameters the component publishes (DEC-100): the handle of each
+   * `PublishedParameter` at its top level, by name, the first of a name
+   * winning. Borrowed: set a value with `setBaseValue`, follow it with
+   * `subscribe`, never dispose one. Empty until `ready` settles and after
+   * `destroy()`; read it again after `ready`, since a restored project has
+   * new handles. `save()` writes their values.
+   */
+  readonly params: ParamSurface;
   /**
    * The project as it stands: live parameter values and, in the config of
    * each box that plays one, the score as its views edited it (DEC-087).
@@ -406,11 +418,30 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const stopRuntime = runtime.subscribe(refresh);
 
   let destroyed = false;
+  // The published parameters (DEC-100): the handles the top-level `PublishedParameter` modules own, as one surface
+  // that is made again only when a handle is another one.
+  const topLevel = new Set(project.contexts.filter(context => context.parentId === undefined).map(context => context.id));
+  const publishers = project.modules.filter(record => record.plugin.id === PublishedParameter.type && topLevel.has(record.contextId));
+  let published = new ParamSurface([]);
+  const publishedParameters = (): ParamSurface => {
+    const handles: ParamHandle[] = [];
+    const seen = new Set<string>();
+    if (!destroyed) for (const record of publishers) {
+      for (const handle of runtime.getModule(record.id)?.params ?? []) {
+        if (handle.snapshot.disposed || seen.has(handle.descriptor.id)) continue;
+        seen.add(handle.descriptor.id);
+        handles.push(handle);
+      }
+    }
+    if (handles.length !== published.handles.length || handles.some((handle, index) => handle !== published.handles[index])) published = new ParamSurface(handles);
+    return published;
+  };
   // A component starts at the beginning unless its host keeps the saved position (DEC-094).
   const ready = runtime.restore(options.keepPosition ? project : {...project, session: {...project.session, positionSeconds: 0}}).then(() => refresh());
   ready.catch(report);
   const handle: ComponentHandle = {
     runtime, ready,
+    get params() { return publishedParameters(); },
     setStyling(source) {
       const next: StyleSource = source === 'inherit' ? 'inherit' : 'own';
       if (destroyed || next === styling) return;
@@ -457,7 +488,9 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
 
 /**
  * Define a custom element that runs `project`: each instance mounts it in its
- * shadow root when connected and releases it when disconnected. Returns the
+ * shadow root when connected and releases it when disconnected. An instance
+ * offers the running component as `component` and its published parameters
+ * (DEC-100) as `params`. Returns the
  * element class; an already defined tag is left as it is.
  */
 export function defineComponentElement(tag: string, project: unknown, options: MountComponentOptions = {}): CustomElementConstructor {
@@ -472,6 +505,8 @@ export function defineComponentElement(tag: string, project: unknown, options: M
     attributeChangedCallback(): void { this.#handle?.setStyling(source(this)); }
     /** The running component, while connected. */
     get component(): ComponentHandle | undefined { return this.#handle; }
+    /** The parameters the component publishes (DEC-100), while connected: `component.params`. */
+    get params(): ParamSurface | undefined { return this.#handle?.params; }
     connectedCallback(): void {
       if (this.#handle) return;
       const root = this.shadowRoot ?? this.attachShadow({mode: 'open'});

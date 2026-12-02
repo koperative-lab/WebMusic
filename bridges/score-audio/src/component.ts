@@ -5,8 +5,9 @@
 export {CONTROL_KINDS, controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './component/controls';
 export {
   CLIP_PLUGIN, COMPONENT_PLUGIN_VERSION, KEYS_PLUGIN, LEVEL_PLUGIN, METER_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, SPECTRUM_PLUGIN,
-  componentAssetRoles, componentManifestOf, componentPorts, componentUsage, configOfArguments, findComponentManifest, isListener, manifestFor, migrateBufferViews, parameterValue, projectManifest,
-  type ComponentAsset, type ComponentAssetSources, type ComponentFit, type ComponentManifest, type ComponentParameter, type ComponentPort, type ComponentPortBinding, type ProjectManifest,
+  componentAssetRoles, componentManifestOf, componentParameterDescriptor, componentPorts, componentPublishedParameters, componentUsage, configOfArguments, findComponentManifest, isListener, manifestFor, migrateBufferViews, parameterValue, projectManifest,
+  publishedParameterStart,
+  type ComponentAsset, type ComponentAssetSources, type ComponentFit, type ComponentManifest, type ComponentParameter, type ComponentPort, type ComponentPortBinding, type ComponentPublishedParameter, type ProjectManifest,
 } from './component/manifest';
 export {
   GRAPH_ATTRIBUTES, componentSettings, isColorAttribute, isStyleSetting, settableAttributes, withComponentSetting,

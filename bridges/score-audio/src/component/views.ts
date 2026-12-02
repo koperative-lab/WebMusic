@@ -8,6 +8,11 @@
 // module context lent to a player or desk are borrowed from the runtime; an
 // element never disposes them. The bind call owns the context provider on the
 // box and the channel leases it takes from the Element's module.
+//
+// A component's published parameters (DEC-100) are handles of its box's
+// module, borrowed from the slot: the bind call writes each value to the
+// attribute or the parameter of the Element's module that the manifest names,
+// and takes back a value the Element's own tools write there.
 
 import {clipOfBuffer, type SharedBuffers} from '@webmusic/audio/play/headless';
 import {defineAudioClipViewElement} from '@webmusic/audio/view/element';
@@ -15,8 +20,8 @@ import {createAudioClipEditor, renderAudioClipEditor, type AudioClipEditor} from
 import type {AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
 import {elementFitOf, fitElementHeight, notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
-import type {AudioOutputPort, ConnectionLease, ModuleHandle, NoteEvent, NoteOutputPort, ProjectJsonObject} from '@webmusic/kernel/module';
-import {OFFICIAL_COMPONENTS, parameterValue, type ComponentManifest} from './manifest';
+import type {AudioOutputPort, ConnectionLease, ModuleHandle, NoteEvent, NoteOutputPort, ParamHandle, ProjectJsonObject} from '@webmusic/kernel/module';
+import {OFFICIAL_COMPONENTS, parameterValue, publishedParameterStart, type ComponentManifest} from './manifest';
 import {componentSettings, type ComponentSettings} from './settings';
 import type {SurfaceSlot} from './surfaces';
 
@@ -61,6 +66,8 @@ export function componentTarget(element: HTMLElement, manifest: ComponentManifes
 
 /** The settings last applied to each Element, so a removed one gives its attribute or property back. */
 const applied = new WeakMap<HTMLElement, ComponentSettings>();
+/** The attributes a published parameter writes on an Element (DEC-100), with the value it last wrote: a box argument for one waits. */
+const driven = new WeakMap<HTMLElement, Map<string, string>>();
 /** What a fit writes on an Element while its box is resized: a setting for it waits until the fit lets go. */
 const held = new WeakMap<HTMLElement, {readonly attribute?: string; readonly property?: string}>();
 
@@ -68,7 +75,9 @@ const held = new WeakMap<HTMLElement, {readonly attribute?: string; readonly pro
  * Apply a config to a component's Element in place: its settings (DEC-085),
  * each attribute over the manifest's own and each custom property on the
  * Element, then each parameter to its attribute. A setting that is gone gives
- * the attribute back to the manifest, or removes it.
+ * the attribute back to the manifest, or removes it. An attribute marked as a
+ * published parameter (DEC-100) is given the value the parameter starts with,
+ * and keeps the parameter's own once the Element is bound.
  */
 export function configureComponentElement(placed: HTMLElement, manifest: ComponentManifest, config: ProjectJsonObject): void {
   const element = componentTarget(placed, manifest);
@@ -90,9 +99,17 @@ export function configureComponentElement(placed: HTMLElement, manifest: Compone
     if (name !== hold?.property && element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
   }
   applied.set(element, settings);
+  const marked = new Set((manifest.params ?? []).flatMap(parameter => parameter.attribute === undefined ? [] : [parameter.attribute]));
   for (const parameter of manifest.parameters) {
-    if (!parameter.attribute) continue;
+    if (!parameter.attribute || marked.has(parameter.attribute)) continue;
     const value = String(parameterValue(parameter, config));
+    if (element.getAttribute(parameter.attribute) !== value) element.setAttribute(parameter.attribute, value);
+  }
+  // A marked attribute (DEC-100) holds its parameter's value once the Element is bound, and until then the value the
+  // parameter starts with, so an Element that is only created shows what its box will hold.
+  for (const parameter of manifest.params ?? []) {
+    if (parameter.attribute === undefined) continue;
+    const value = driven.get(element)?.get(parameter.attribute) ?? String(publishedParameterStart(manifest, parameter, config));
     if (element.getAttribute(parameter.attribute) !== value) element.setAttribute(parameter.attribute, value);
   }
   if (manifest.configure) {
@@ -124,7 +141,9 @@ export interface ComponentBindOptions {
  * module context on its box — the Element's parent, which must be there and
  * should be bound before the Element connects — its desk inputs are admitted
  * through `module`, its own `module` is what a source cord carries, and its
- * asset is assigned to the property the manifest names. Returns the release
+ * asset is assigned to the property the manifest names. Each published
+ * parameter of its box (DEC-100) is written to the attribute or the parameter
+ * of `module` the manifest names. Returns the release
  * function; take a player or desk off the page before calling it, so that
  * losing the lent context does not make it start a Session of its own.
  */
@@ -286,6 +305,7 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
     const editable = options.editableBuffers && componentSettings(manifest, config, element.ownerDocument.defaultView?.customElements).attributes.editable !== 'false';
     if (name) releases.push(bindBufferView(element, name, options.buffers.store, options.buffers.context, {editable, onError: options.onError}));
   }
+  if (manifest.params?.length) releases.push(bindPublishedParameters(element, manifest, slot, report));
   const gesture = () => options.onGesture?.();
   placed.addEventListener('pointerdown', gesture);
   placed.addEventListener('keydown', gesture);
@@ -293,6 +313,112 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
     placed.removeEventListener('pointerdown', gesture);
     placed.removeEventListener('keydown', gesture);
     for (const release of releases.reverse()) release();
+  };
+}
+
+const within = (handle: ParamHandle, value: number): number => Math.min(handle.descriptor.range.max, Math.max(handle.descriptor.range.min, value));
+
+/**
+ * Write each published parameter of the box (DEC-100) where its manifest
+ * says, for as long as the box's module offers it: a rebuilt module offers
+ * new handles, and the Element follows those. Returns the release function,
+ * which leaves the Element with the values it has.
+ */
+function bindPublishedParameters(element: HTMLElement, manifest: ComponentManifest, slot: SurfaceSlot, report: (error: unknown) => void): () => void {
+  const written = new Map<string, string>();
+  driven.set(element, written);
+  const stops: (() => void)[] = [];
+  const follow = () => {
+    for (const stop of stops.splice(0)) stop();
+    written.clear();
+    const surface = slot.params.current;
+    for (const parameter of manifest.params ?? []) {
+      const handle = surface?.get(parameter.name);
+      if (!handle || handle.snapshot.disposed) continue;
+      if (parameter.attribute !== undefined) stops.push(followAttribute(element, parameter.attribute, handle, written, report));
+      else if (parameter.parameter !== undefined) stops.push(followModuleParameter(element, parameter.parameter, handle, report));
+    }
+  };
+  follow();
+  const unsubscribe = slot.params.subscribe(follow);
+  return () => {
+    unsubscribe();
+    for (const stop of stops.splice(0)) stop();
+    if (driven.get(element) === written) driven.delete(element);
+  };
+}
+
+/** A marked attribute: the parameter's value is written to it, and a number written there by anything else is the parameter's. */
+function followAttribute(element: HTMLElement, attribute: string, handle: ParamHandle, written: Map<string, string>, report: (error: unknown) => void): () => void {
+  const write = () => {
+    if (handle.snapshot.disposed) return;
+    const text = String(handle.snapshot.baseValue);
+    written.set(attribute, text);
+    if (element.getAttribute(attribute) !== text) element.setAttribute(attribute, text);
+  };
+  write();
+  const unsubscribe = handle.subscribe(snapshot => { if (!snapshot.disposed) write(); });
+  const Observer = element.ownerDocument.defaultView?.MutationObserver;
+  // The Element's own tools may write the attribute, as a scope's timebase control does.
+  const observer = Observer ? new Observer(() => {
+    if (handle.snapshot.disposed) return;
+    const raw = element.getAttribute(attribute);
+    const value = raw === null || raw.trim() === '' ? NaN : Number(raw);
+    // Removed, or not a number: the parameter's value comes back.
+    if (!Number.isFinite(value)) { write(); return; }
+    try { handle.setBaseValue(within(handle, value)); } catch (error) { report(error); }
+    // A value outside the range was moved into it: the attribute says what the parameter holds.
+    if (handle.snapshot.baseValue !== value) write();
+  }) : undefined;
+  observer?.observe(element, {attributes: true, attributeFilter: [attribute]});
+  return () => { unsubscribe(); observer?.disconnect(); written.delete(attribute); };
+}
+
+/**
+ * A parameter the Element's `module` already holds: it takes the box's value
+ * when it appears and on every change, and a write the Element makes to it —
+ * its own fader — is the box's. Followed through a module that is replaced.
+ */
+function followModuleParameter(element: HTMLElement, id: string, handle: ParamHandle, report: (error: unknown) => void): () => void {
+  const view = element as Bound;
+  let module: ModuleHandle | undefined, target: ParamHandle | undefined;
+  let releaseModule: (() => void) | undefined, releaseTarget: (() => void) | undefined;
+  let stopped = false;
+  const push = () => {
+    if (!target || target.snapshot.disposed || handle.snapshot.disposed) return;
+    try { target.setBaseValue(within(target, handle.snapshot.baseValue)); } catch (error) { report(error); }
+  };
+  const resolve = () => {
+    if (stopped) return;
+    const next = view.module;
+    if (next !== module) {
+      releaseModule?.();
+      module = next;
+      // A module may hold its parameters only once it is prepared.
+      releaseModule = next?.subscribe?.(resolve);
+    }
+    const found = module?.params?.get(id);
+    const live = found && !found.snapshot.disposed ? found : undefined;
+    if (live === target) return;
+    releaseTarget?.();
+    target = live;
+    let revision = live?.snapshot.baseRevision;
+    releaseTarget = live?.subscribe(snapshot => {
+      if (live !== target) return;
+      if (snapshot.disposed) { queueMicrotask(resolve); return; }
+      if (snapshot.baseRevision === revision || handle.snapshot.disposed) return;
+      revision = snapshot.baseRevision;
+      try { handle.setBaseValue(within(handle, snapshot.baseValue)); } catch (error) { report(error); }
+    });
+    push();
+  };
+  resolve();
+  const unlisten = listen(element, resolve);
+  const unsubscribe = handle.subscribe(snapshot => { if (!snapshot.disposed) push(); });
+  return () => {
+    stopped = true;
+    unlisten(); unsubscribe(); releaseModule?.(); releaseTarget?.();
+    module = target = undefined;
   };
 }
 

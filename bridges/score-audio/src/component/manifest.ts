@@ -18,7 +18,8 @@ import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMixerElement, d
 import {defineAudioClipViewElement, defineAudioLiveViewElement, defineAudioViewElement} from '@webmusic/audio/view/element';
 import type {ElementHeightFit} from '@webmusic/kernel/element';
 import {BufferModule} from '@webmusic/audio/play/headless';
-import {InletModule, NestedComponent, OutletModule, numberedPort, parseModuleProject, type ModuleProject, type ProjectAssetReference} from '@webmusic/kernel/module';
+import {InletModule, NestedComponent, OutletModule, PolyComponent, numberedPort, parseModuleProject, publishedParameterDescriptor, publishedParameterDescriptors, publishedParameterSpec,
+  publishedParametersOf, type ModuleProject, type ParamDescriptor, type ProjectAssetReference, type PublishedParameterSpec} from '@webmusic/kernel/module';
 import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmAnalysisElement,
   defineScaleAnalysisElement} from '@webmusic/score/analyze/element';
 import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScorePlayerElement, defineScoreRecorderElement,
@@ -135,6 +136,32 @@ export interface ComponentParameter {
   readonly list?: readonly string[];
 }
 
+/**
+ * A parameter an official component publishes (DEC-100): one the page, a
+ * cord, a control or a binding sets while the component runs. The manifest
+ * names each one, because a box has its parameters before its Element is
+ * there: the runtime restores their values and their cords when it makes the
+ * box's module. Exactly one of `attribute` and `parameter` says where the
+ * value goes on the Element; nothing the manifest does not name is a parameter.
+ */
+export interface ComponentPublishedParameter extends PublishedParameterSpec {
+  /**
+   * An attribute of the Element marked live: the host writes the value to it,
+   * and follows a number the Element's own tools write there. A setting never
+   * writes a marked attribute (DEC-085). When a box argument writes the same
+   * attribute, the argument is the value the parameter starts with.
+   */
+  readonly attribute?: string;
+  /**
+   * A parameter of the `ParamSurface` the Element's `module` holds, by its ID:
+   * it takes the value, moved into its own legal range, while it is there,
+   * and a write the Element makes to it is taken back.
+   */
+  readonly parameter?: string;
+  /** The range a control shows, inside `min`–`max`; the legal range still takes a value outside it. */
+  readonly display?: {readonly min: number; readonly max: number};
+}
+
 /** How an Element takes the height of a resized box (DEC-080). Selectors name public parts. */
 /** How a component's Element is made as tall as its box: Kernel's fit, which an Element declares itself (DEC-094). */
 export type ComponentFit = ElementHeightFit;
@@ -156,6 +183,12 @@ export interface ComponentManifest {
    */
   portsFor?(config: Readonly<Record<string, unknown>>): readonly ComponentPortBinding[];
   readonly parameters: readonly ComponentParameter[];
+  /**
+   * The parameters it publishes (DEC-100), in the order a host lists them:
+   * its box's module holds one `ParamHandle` for each, as its `params`.
+   * Without it the component publishes none.
+   */
+  readonly params?: readonly ComponentPublishedParameter[];
   /** The music it plays, when it plays a project asset; without the asset it waits (DEC-082). */
   readonly asset?: ComponentAsset;
   /** Lend the graph's module context on the box although no audio output needs it: the Element then works in the graph's AudioContext. */
@@ -234,6 +267,15 @@ const deskPorts = (config: Readonly<Record<string, unknown>>): readonly Componen
   return Object.freeze([...channelsIn(count), audioOut]);
 };
 
+/**
+ * A player's live attributes (DEC-100): its volume, which the Elements take
+ * above unity, and its pan. Its rate and loop are the Session's in a graph.
+ */
+const PLAYER_PARAMS: readonly ComponentPublishedParameter[] = Object.freeze([
+  {name: 'volume', label: 'Volume', unit: 'gain', min: 0, max: 4, value: 1, display: {min: 0, max: 1}, attribute: 'volume'},
+  {name: 'pan', label: 'Pan', unit: 'pan', min: -1, max: 1, value: 0, attribute: 'pan'},
+]);
+
 /** The insert types a Score effect names, in the order a library lists them. */
 // The packages name their own choices (DEC-094); a manifest lists them as they do.
 const SCORE_EFFECTS = SCORE_EFFECT_TYPES;
@@ -246,6 +288,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
       {name: 'low', label: 'low', kind: 'number', fallback: 48, min: 0, max: 127, attribute: 'start'},
       {name: 'high', label: 'high', kind: 'number', fallback: 72, min: 0, max: 127, attribute: 'end'},
     ],
+    params: [{name: 'velocity', label: 'Velocity', unit: 'velocity', min: 1, max: 127, value: 100, step: 1, attribute: 'velocity'}],
     attributes: {layout: 'piano', routing: 'manual', 'aria-label': 'Keyboard'},
     // The box is a piano whose notes the host forwards: its fit and width are a piano's.
     locked: ['layout', 'routing'],
@@ -260,6 +303,10 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
   {name: 'scope', summary: 'Oscilloscope of the incoming audio', tag: 'audio-oscilloscope', plugin: SCOPE_PLUGIN,
     ports: [audioIn(2048)],
     parameters: [{name: 'timebaseMs', label: 'milliseconds', kind: 'number', fallback: 10, min: 1, max: 40, attribute: 'timebase-ms'}],
+    params: [
+      {name: 'timebaseMs', label: 'Timebase', unit: 'ms', min: 1, max: 40, value: 10, attribute: 'timebase-ms'},
+      {name: 'triggerLevel', label: 'Trigger level', unit: 'amplitude', min: -1, max: 1, value: 0, attribute: 'trigger-level'},
+    ],
     width: 288,
     define: () => defineAudioOscilloscopeElement()},
   {name: 'meter', summary: 'Level meter of the incoming audio', tag: 'audio-meter', plugin: METER_PLUGIN,
@@ -273,6 +320,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
   {name: 'level', summary: 'RMS, peak and crest of the incoming audio', tag: 'audio-level-analyzer', plugin: LEVEL_PLUGIN,
     ports: [audioIn(2048)],
     parameters: [{name: 'thresholdDbfs', label: 'threshold dBFS', kind: 'number', fallback: -12, min: -60, max: 0, attribute: 'threshold-dbfs'}],
+    params: [{name: 'thresholdDbfs', label: 'Threshold', unit: 'dBFS', min: -60, max: 0, value: -12, attribute: 'threshold-dbfs'}],
     width: 288,
     define: () => defineAudioLevelAnalyzerElement()},
   // A buffer's waveform: `buffer` holds the samples and shows nothing (DEC-081).
@@ -332,11 +380,13 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
   {name: 'player', summary: 'Play a score with its own transport, in the graph\'s Session', tag: 'score-player', plugin: pluginOf('score-player'),
     ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}], parameters: [],
     asset: {role: 'source', kind: 'score', property: 'score'},
+    params: PLAYER_PARAMS,
     attributes: {controls: 'show', 'aria-label': 'Score player'}, width: 320,
     define: () => defineScorePlayerElement()},
   {name: 'track', summary: 'Play a recording with its own transport, in the graph\'s Session', tag: 'audio-player', plugin: pluginOf('audio-player'),
     ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}], parameters: [],
     asset: {role: 'source', kind: 'clip', property: 'clip'},
+    params: PLAYER_PARAMS,
     attributes: {controls: 'show', 'aria-label': 'Audio player'}, width: 320,
     define: () => defineAudioPlayerElement()},
   // A transport alone (DEC-098), named `playbar` because `transport` is the word editors give the object that
@@ -348,10 +398,15 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     attributes: {controls: 'show', session: 'conduct', 'time-control': 'full', 'aria-label': 'Transport'}, locked: ['session'], width: 320,
     define: () => defineScorePlayerElement()},
   {name: 'rack', summary: 'Mixing desk: a fader, mute and solo for each cord in, and a master', tag: 'score-rack-control', plugin: pluginOf('score-rack-control'),
-    ports: deskPorts({}), portsFor: deskPorts, parameters: [DESK_INPUTS], attributes: {'aria-label': 'Rack'}, width: 424,
+    ports: deskPorts({}), portsFor: deskPorts, parameters: [DESK_INPUTS],
+    // The Rack the Element holds has this parameter already: the box's follows it.
+    params: [{name: 'masterVolume', label: 'Master volume', unit: 'gain', min: 0, max: 1, value: 1, parameter: 'master-volume'}],
+    attributes: {'aria-label': 'Rack'}, width: 424,
     define: () => defineRackControlElement()},
   {name: 'mixer', summary: 'Audio mixer: a fader, mute and solo for each cord in, and a master', tag: 'audio-mixer', plugin: pluginOf('audio-mixer'),
-    ports: deskPorts({}), portsFor: deskPorts, parameters: [DESK_INPUTS], attributes: {'aria-label': 'Mixer'}, width: 424,
+    ports: deskPorts({}), portsFor: deskPorts, parameters: [DESK_INPUTS],
+    params: [{name: 'masterVolume', label: 'Master volume', unit: 'gain', min: 0, max: 4, value: 1, display: {min: 0, max: 1}, attribute: 'master-volume'}],
+    attributes: {'aria-label': 'Mixer'}, width: 424,
     define: () => defineAudioMixerElement()},
   // A recorder takes the notes cabled to it and plays its take into the graph.
   {name: 'recorder', summary: 'Record the incoming notes as a score, replay and export the take', tag: 'score-recorder', plugin: pluginOf('score-recorder'),
@@ -465,6 +520,56 @@ export function componentPorts(record: {readonly plugin: {readonly id: string}; 
   return Object.freeze([...side(record.config.inlets, 'input'), ...side(record.config.outlets, 'output')]);
 }
 
+/**
+ * The descriptor of a parameter an official component publishes: Kernel's
+ * `publishedParameterDescriptor` of its spec, with the range a control shows.
+ * Throws as that function does, and when `display` is not inside the range.
+ */
+export function componentParameterDescriptor(parameter: ComponentPublishedParameter): ParamDescriptor {
+  const descriptor = publishedParameterDescriptor(parameter);
+  const display = parameter.display;
+  if (!display) return descriptor;
+  if (!Number.isFinite(display.min) || !Number.isFinite(display.max) || display.min > display.max || display.min < descriptor.range.min || display.max > descriptor.range.max) {
+    throw new RangeError(`Published parameter ${parameter.name} shows a range outside its own.`);
+  }
+  return {...descriptor, displayRange: {min: display.min, max: display.max}};
+}
+
+/**
+ * The value a published parameter of a new box starts with, before any saved
+ * value: for a marked attribute, the box argument that writes the attribute,
+ * or the number a setting saved for it before it was marked (`0.4.0` wrote
+ * `volume` as a setting); otherwise the manifest's. Moved into the legal range.
+ */
+export function publishedParameterStart(manifest: Pick<ComponentManifest, 'parameters'>, parameter: ComponentPublishedParameter, config: Readonly<Record<string, unknown>>): number {
+  const {range, defaultValue} = componentParameterDescriptor(parameter);
+  let value = defaultValue;
+  if (parameter.attribute !== undefined) {
+    const argument = manifest.parameters.find(item => item.kind === 'number' && item.attribute === parameter.attribute);
+    const settings = config.attributes;
+    const saved = settings !== null && typeof settings === 'object' && !Array.isArray(settings) ? (settings as Record<string, unknown>)[parameter.attribute] : undefined;
+    if (argument) value = parameterValue(argument, config) as number;
+    else if (typeof saved === 'string' && saved.trim() !== '' && Number.isFinite(Number(saved))) value = Number(saved);
+  }
+  return Math.min(range.max, Math.max(range.min, value));
+}
+
+/**
+ * The parameters a component placed in a project publishes, by what it is
+ * (DEC-100): an official component's from its manifest, a graph-authored
+ * one's — a `NestedComponent` or `PolyComponent` — from the `parameters` its
+ * options list. Undefined for a module that is not a component; empty for a
+ * component that publishes none. A host reads both the same way, as it reads
+ * {@link componentPorts}; the live values are on the `params` of the module.
+ */
+export function componentPublishedParameters(record: {readonly plugin: {readonly id: string}; readonly config: Readonly<Record<string, unknown>>}): readonly PublishedParameterSpec[] | undefined {
+  const manifest = componentManifestOf(record.plugin.id);
+  if (manifest) return Object.freeze((manifest.params ?? []).map(parameter => Object.freeze(publishedParameterSpec(componentParameterDescriptor(parameter)))));
+  if (record.plugin.id !== NestedComponent.type && record.plugin.id !== PolyComponent.type) return undefined;
+  // A shell whose list is malformed makes no module; it publishes nothing a host could turn.
+  try { return Object.freeze(publishedParameterDescriptors(record.config.parameters).map(descriptor => Object.freeze(publishedParameterSpec(descriptor)))); } catch { return Object.freeze([]); }
+}
+
 /** True when a component only listens: its audio cords are sends, never a replaced route. */
 export function isListener(plugin: string): boolean {
   const manifest = componentManifestOf(plugin);
@@ -523,9 +628,11 @@ export function componentUsage(manifest: ComponentManifest): string {
   return [manifest.name, ...manifest.parameters.map(parameter => parameter.fallback === '' ? `[${parameter.label}]` : `[${parameter.label}=${parameter.fallback}]`)].join(' ');
 }
 
-/** What a graph-authored component offers a host: the ports its inlet and outlet modules make and the resources it loads. */
+/** What a graph-authored component offers a host: the ports its inlet and outlet modules make, the parameters it publishes and the resources it loads. */
 export interface ProjectManifest {
   readonly ports: readonly ComponentPort[];
+  /** The parameters its `webmusic.parameter` modules publish (DEC-100), in document order; the first of a name wins. */
+  readonly parameters: readonly PublishedParameterSpec[];
   readonly assets: readonly ProjectAssetReference[];
 }
 
@@ -535,7 +642,8 @@ const EDGE_FAMILIES: readonly ComponentPort['family'][] = ['message', 'audio', '
 /**
  * The manifest of a graph-authored component: the ports its inlet and outlet
  * modules make (an inlet of index n is `in<n>`, an outlet `out<n>`, as a
- * `NestedComponent` names them) and its assets. `contextId` picks the component's context; by
+ * `NestedComponent` names them), the parameters its `PublishedParameter`
+ * modules publish and its assets. `contextId` picks the component's context; by
  * default the project's top-level contexts.
  */
 export function projectManifest(input: unknown, contextId?: string): ProjectManifest {
@@ -555,6 +663,7 @@ export function projectManifest(input: unknown, contextId?: string): ProjectMani
   const order = (port: ComponentPort) => (port.direction === 'input' ? 0 : 1e6) + Number(port.id.replace(/\D+/g, ''));
   return Object.freeze({
     ports: Object.freeze([...ports.values()].sort((a, b) => order(a) - order(b))),
+    parameters: Object.freeze(publishedParametersOf(project.modules.filter(record => top.has(record.contextId))).map(spec => Object.freeze(spec))),
     assets: Object.freeze([...project.assets]),
   });
 }
