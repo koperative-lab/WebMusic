@@ -301,7 +301,8 @@ the reason and keeps what it holds. `createComponentPlugins` includes the
 plugin and `resolveComponentAsset` reads a script as text, so a mounted and a
 complete exported component restore it with nothing supplied in code.
 Building the worklet module from an author's source — the kit and their
-implementation in one script — is the editor's, in round 11. Processor code
+implementation in one script — is the editor's: Studio does it for its `dsp`
+box, whose asset it answers itself. Processor code
 is trusted ([Processor modules](PROCESSOR-MODULES.md#contract)); an editor
 that opens other people's files opens only those their owner made public,
 and asks nothing more (DEC-100).
@@ -384,5 +385,5 @@ so.
 
 Kernel tests cover PARAM-A1–A6, A8, A10 and A11, and Bridge tests A7, A9, A10
 in a mounted component and the assets of A11. A11's processor is restored
-over a stand-in for the audio thread: no test loads a worklet in a browser
-until an editor builds one, in round 11. A12 waits for its round.
+over a stand-in for the audio thread in the tests; Studio's `dsp` box loaded
+one in a browser's AudioWorklet on 2026-12-02. A12 waits for its round.
