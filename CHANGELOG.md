@@ -5,9 +5,14 @@ work and does not establish npm publication, a release tag or a deployment.
 
 ## Unreleased
 
-These entries are prepared for the shared `0.4.0` release, the first after
-`0.2.0`: `0.3.0` was prepared and never published. The
-[0.4.0 notes](dev/release/0.4.0.md) summarize the upgrade.
+No entries yet.
+
+## 0.4.0 (2026-12-01)
+
+Published to npm for all five packages from `fc5b139`, tagged `v0.4.0`. It is
+the first release after `0.2.0`: `0.3.0` was prepared and never published. The
+[0.4.0 notes](dev/release/0.4.0.md) summarize the upgrade and keep the
+delivery record.
 
 - A component shows all of itself in its box, and a seek handle is muted
   (DEC-099). **Changed:** the keyboard presenter and `<score-note-input>`
@@ -578,6 +583,6 @@ registry inventory or a claim that those changes remain unpublished.
   on official `main` with `deploy_pages` selected. Deployment permissions remain
   limited to the deploy job.
 
-No published release is asserted by this changelog. Follow the
-[publishing procedure](CONTRIBUTING.md#releasing) to verify release identity and
-record a versioned release after publication has been confirmed.
+A versioned heading records a release whose registry publication was
+verified. Follow the [publishing procedure](CONTRIBUTING.md#releasing) to verify
+release identity before adding one.
