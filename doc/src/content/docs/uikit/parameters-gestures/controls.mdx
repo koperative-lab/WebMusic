@@ -117,7 +117,7 @@ Importing the entry needs no DOM.
 | `mountButton` | `ButtonState`: `active?`, `disabled?` | `press()` |
 | `mountToggle` | `ToggleState`: `on`, `disabled?` | `setOn(on: boolean)` |
 | `mountNumber` | `NumberState`: `value`, `min?`, `max?`, `step?`, `float?`, `disabled?` | `setValue(value: number)` |
-| `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?` | `setValue(value: number)` |
+| `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise | `setValue(value: number)` |
 | `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press()` |
 | `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |

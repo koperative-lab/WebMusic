@@ -5597,6 +5597,88 @@ components declare `scrolls`; then a measurement in a browser of every
 official component at its natural size and in small boxes, kept in the
 private acceptance runner, and the owner's manual acceptance.
 
+## DEC-100 — A parameter is a first-class endpoint; every module publishes one surface, and controls, bindings and code reach it the same way
+
+**Date / status:** 2026-12-02; accepted by the repository owner as one of the
+two development goals of `0.5.0` (the other, a foundation for style control,
+is not decided here). It builds on DEC-063's parameter handles, DEC-073,
+DEC-075, DEC-076, DEC-081, DEC-085, DEC-095 and DEC-097.
+
+**Problem:** a person building a synthesizer could see its parameters in an
+inspector and could not put them on controls. The editor state listed an
+inlet only for a parameter that takes modulation, so six of the reference
+synth's seven parameters could not be cabled although the runtime sets any
+parameter from a message. A dial sent its own 0–127 and knew nothing of its
+target's range, unit or scale, and did not move when a preset changed the
+parameter. Official components in a graph offered no parameters; a component
+made of modules could not publish any; switches and enumerations were options
+that only an edit of the project changed; a mapping listened to MIDI and keys
+only and was applied by the editor, so an exported component ignored it; and
+an author's own DSP reached a graph only as a plugin a host supplied in code.
+
+**Decision:**
+
+1. **One contract.** Every module offers ports by family and one
+   `ParamSurface`. Controls, bindings, presets, automation and export read
+   only those and do not branch on a module's kind.
+2. **Every parameter has an inlet.** A message sets any parameter; a control
+   signal is summed only into one that takes modulation. The editor state
+   says which of the two an inlet accepts.
+3. **A control of a parameter is a view of it.** `ParameterControl` shows one
+   parameter of a module beside it with that parameter's range, unit, scale
+   and label, writes it, follows writes made elsewhere and holds no value.
+4. **A component publishes its parameters.** A component made of modules
+   names them with `PublishedParameter`; an official component names its
+   Element's own surface in its manifest. An attribute becomes a live
+   parameter only where the manifest marks it; every other setting stays a
+   setting of DEC-085.
+5. **Enumerations and switches are parameters** with a numeric value and a
+   declared type. Lists, text and files stay options and assets.
+6. **Bindings are project data the runtime applies.** A source — a device, a
+   module's output, another parameter or an expression — drives a parameter
+   through a range and a curve, in an editor and in an exported component
+   alike. `mappings` stays valid as the device bindings.
+7. **Authored code has three levels:** an expression in a binding, a script
+   with declared parameters and timed output, and a processor restored from a
+   definition in its options and worklet text in a project asset.
+8. **Other people's code.** An editor opens another person's file only when
+   its owner made it public, and then asks for no further consent to run the
+   code it carries.
+9. **Plugins.** The packages promise a component written as a Web Audio
+   Module. VST3 and Audio Unit come later and outside the packages.
+10. **Editors draw it.** Which inlets a box shows, making controls for a
+    selection of parameters, a binding matrix, a publish switch and code
+    editors belong to an editor application, under DEC-095.
+
+**Alternatives considered:** a binding record for every knob, which stores a
+second value and needs a cord back to follow a preset; a `scale` module
+between each dial and its parameter, which is what `0.4.0` required and what
+this replaces; publishing every inner parameter of a component, which makes
+its implementation its interface; a second value type for enumerations, which
+presets, automation and bindings would each have to learn; worklet text in a
+module's options, which a project's string limit refuses; a consent prompt
+for code in every opened file, which the owner replaced with the rule that
+only public files open; compiling components to native plugins from the
+packages, which a Web Audio graph does not allow.
+
+**Consequences:** Kernel `/module` gains parameter inlets for every
+parameter, `ProjectEditorPort.accepts`, `ParameterControl` and later
+`PublishedParameter`, parameter types and `bindings`; Kernel `/message` and
+`/processor` gain script parameters, timed script output and a processor
+restored from a project; Bridge `/component` gains manifest `params`, a
+component's own `params` and the Web Audio Module form. All of it is additive
+to the published `0.4.0`; a project that carries `bindings` is not readable
+by `0.4.0`. Studio gains the editing surfaces of rule 10. Delivery is in
+twelve rounds on `parameter-framework` (STATUS PARAM-01).
+
+**Owner:** [Parameters](design/PARAMETERS.md) for the contract, the
+development sequence and the acceptance scenarios;
+[Package forms](design/PACKAGE-FORMS.md) for the form of each new member.
+
+**Verification:** Kernel tests that construct each class in code and through
+a project; Bridge tests of a mounted and an exported component; Studio's own
+checks; runner checks for what is seen and heard; then the release gates.
+
 ## Recording the next decision
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.

@@ -376,7 +376,11 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
 
 // --- slider and dial ---------------------------------------------------------------
 
-export interface RangeState { value: number; min: number; max: number; step?: number; float?: boolean; disabled?: boolean }
+export interface RangeState {
+  value: number; min: number; max: number; step?: number; float?: boolean; disabled?: boolean;
+  /** `logarithmic` turns equal distances into equal ratios, for a range above zero; anything else is linear. */
+  scale?: 'linear' | 'logarithmic';
+}
 export interface RangeBinding extends Subscribable { snapshot(): RangeState; setValue(value: number): unknown }
 export interface SliderOptions extends ControlOptions {
   /**
@@ -387,9 +391,14 @@ export interface SliderOptions extends ControlOptions {
   orientation?: 'horizontal' | 'vertical' | 'auto';
 }
 
-const fraction = (state: RangeState) => state.max === state.min ? 0 : (finite(state.value) - state.min) / (state.max - state.min);
+const byRatio = (state: RangeState) => state.scale === 'logarithmic' && state.min > 0 && state.max > state.min;
+const fraction = (state: RangeState) => {
+  if (state.max === state.min) return 0;
+  if (!byRatio(state)) return (finite(state.value) - state.min) / (state.max - state.min);
+  return Math.log(Math.min(state.max, Math.max(state.min, finite(state.value))) / state.min) / Math.log(state.max / state.min);
+};
 const fromFraction = (state: RangeState, level: number) => {
-  const raw = state.min + level * (state.max - state.min);
+  const raw = byRatio(state) ? state.min * Math.pow(state.max / state.min, level) : state.min + level * (state.max - state.min);
   const step = state.step ?? (state.float ? 0 : 1);
   const snapped = step > 0 ? state.min + Math.round((raw - state.min) / step) * step : raw;
   return state.float ? snapped : Math.round(snapped);

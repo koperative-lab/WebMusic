@@ -92,6 +92,23 @@ describe('single-value controls', () => {
     expect(state.get().value).toBe(0);
   });
 
+  it('a logarithmic range turns evenly by ratio and stays linear where it cannot', () => {
+    const state = store<{value: number; min: number; max: number; float: boolean; scale?: 'linear' | 'logarithmic'}>({value: 20, min: 20, max: 20000, float: true, scale: 'logarithmic'});
+    const binding = {snapshot: () => state.get(), setValue: (value: number) => state.set({...state.get(), value}), subscribe: state.subscribe};
+    const slider = mountSlider(host(), binding);
+    const fader = slider.element.querySelector<HTMLElement>('.wui-fader')!;
+    // Halfway along three decades is the geometric middle, not the arithmetic one.
+    state.set({...state.get(), value: Math.sqrt(20 * 20000)});
+    expect(Number(fader.getAttribute('aria-valuenow'))).toBeCloseTo(0.5, 6);
+    key(fader, 'End');
+    expect(state.get().value).toBeCloseTo(20000, 6);
+    key(fader, 'Home');
+    expect(state.get().value).toBeCloseTo(20, 6);
+    // A range that reaches zero has no ratio: it is linear whatever it asks for.
+    state.set({value: 50, min: 0, max: 100, float: true, scale: 'logarithmic'});
+    expect(Number(fader.getAttribute('aria-valuenow'))).toBeCloseTo(0.5, 6);
+  });
+
   it('a dial turns by dragging: up raises the value, and a press alone sends nothing', () => {
     const state = store({value: 0, min: 0, max: 160});
     const setValue = vi.fn((value: number) => state.set({...state.get(), value}));

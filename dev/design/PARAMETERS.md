@@ -1,0 +1,230 @@
+# Parameters: one surface for every module, control, binding and plugin
+
+Status: accepted direction, in delivery
+([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
+Steps 1–3 below are implemented; later steps are targets, not current API.
+Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,
+`createProjectEditorBinding`, `ParameterControl`), Kernel `/processor`, and
+Bridge `/component`.
+Source: [parameter.ts](../../platform/kernel/src/module/parameter.ts),
+[project-editor.ts](../../platform/kernel/src/module/project-editor.ts),
+[parameter-control.ts](../../platform/kernel/src/module/parameter-control.ts)
+and [controls.ts](../../bridges/score-audio/src/component/controls.ts).
+Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
+[Bridge API](../../doc/src/content/docs/bridge/api.mdx).
+Delivery owner: [STATUS](../STATUS.md), PARAM-01.
+
+## User task and boundary
+
+A person building a synthesizer, an effect or a plugin has many parameters and
+wants each on a control of their choosing, driven by whatever data they have,
+and wants to write the parts that do not exist yet. In `0.4.0` a parameter
+could be turned in an inspector, and only a parameter that takes modulation
+could be cabled; a control knew nothing of the parameter it drove; a component
+made of modules published none of its parameters; and an author's own DSP
+reached a graph only through a plugin a host supplied in code.
+
+The packages define the contract and run it; an editor draws it
+([DEC-095](../DECISIONS.md#dec-095--the-packages-are-what-a-component-runs-on-editors-are-tools-built-on-them)).
+Everything here that a component needs while it runs is in the packages, in
+one of their three forms ([Package forms](PACKAGE-FORMS.md)): a developer
+writing code, with no graph editor, has a use for each member. Which box shows
+a parameter's inlets, how a knob is made for twenty parameters at once, a
+binding matrix and a code editor are an editor's.
+
+This contract adds no second graph model, parameter model or clock. It
+extends `ParamHandle`, the project schema and the modules that already exist.
+
+## One contract
+
+Every module — a processor, a message module, an official component, a
+component made of modules — offers two things: ports by family, and one
+`ParamSurface`. A host that shows parameters, binds them, stores presets,
+schedules automation or exports a component reads only those, with no branch
+on which kind of module it is.
+
+| Rule | Reason |
+|---|---|
+| A parameter has one authoritative base value, however many controls show it | A second stored copy drifts; `ParamHandle` already notifies every observer |
+| Every parameter can be set by a message; one that takes modulation can also be summed with a control signal | Setting a value needs no audio graph, so no parameter is out of reach of a cord |
+| A control of a parameter is a view of it, not a value cabled to it | Its range, unit, scale and label come from the descriptor, and it follows a preset, an automation or another control with no cord back |
+| What drives a parameter from outside a graph is project data the runtime applies | A mapped controller must work in an exported component, not only in an editor |
+| A component's parameters are published explicitly, by its author | The parameters of its contents are its implementation; the published ones are its interface |
+| Enumerations and switches are parameters with a numeric value | Presets, automation and bindings then need no second value type, as in plugin formats |
+| Lists, text and files stay options or assets | They are data a module is made with, not values a control turns |
+
+## Parameter inlets
+
+`createProjectEditorBinding(runtime).snapshot()` lists one synthetic input per
+parameter of each module, after the module's own ports:
+
+| Field | A parameter that takes modulation | Any other parameter |
+|---|---|---|
+| `id` | `param:<id>`, or `param:<id>#n` beside a native port of that name | The same |
+| `parameterId` | The parameter's ID | The same |
+| `kind` | `control` | `message` |
+| `accepts` | `['control', 'message']` | `['message']` |
+
+`connect` takes a message output into any parameter input and records a
+`message` connection to `param:<id>`; each message's first number becomes the
+base value at the message's time, moved into the legal range
+([Messages](MESSAGE-OBJECTS.md#ports-and-order)). A control output into a
+parameter that takes modulation records a modulation, as before. A control
+output into a parameter that does not is refused. A module with many
+parameters has many inputs; which of them a box draws is the editor's choice.
+
+## Parameter controls
+
+`ParameterControl` (module type `webmusic.parameter-control`, Kernel
+`/module`) is a control of one parameter of a module beside it.
+
+```ts
+const cutoff = new ParameterControl({module: 'synth', parameter: 'cutoff', control: 'dial', context});
+cutoff.value;                 // the parameter's base value
+cutoff.set(1200);             // writes the parameter
+cutoff.outputs.value.subscribe(message => { /* every change of the base value */ });
+```
+
+| Member | Meaning |
+|---|---|
+| `module`, `parameter` | The target: a module ID in the control's own context and a parameter ID |
+| `control` | `dial` (default), `slider` or `number`: the presenter a host binds |
+| `handle` | The borrowed `ParamHandle`, or undefined while the target is not there |
+| `value`, `set(value)` | The base value; a write is moved into the legal range |
+| `inputs.value` | A number sets the parameter; `set` sets it without output; a bang sends the value |
+| `outputs.value` | A float for every committed change of the base value, whoever made it |
+
+Its `MODULE_CONTROL` snapshot is the number control's — `value`, `min`, `max`,
+`float` — taken from the descriptor's display range, with `label`, `unit`,
+`scale`, `step` and `disabled` beside them. A presenter that draws a number,
+a slider or a dial draws it unchanged; the Bridge turns a logarithmic
+parameter evenly, by ratio.
+
+The control holds no value. It finds its target in its context's registry and
+follows it: a target that appears later, a module that publishes its
+parameters after preparing, a graph rebuilt under the same IDs. Without a
+target it is disabled and ignores writes. A project saves only
+`{module, parameter, control}`; the value is saved once, with the module that
+owns the parameter.
+
+Ownership: the control owns its ports and subscriptions and releases them in
+`dispose()`. The handle and the module that owns it are borrowed.
+
+## Published parameters
+
+Target; not implemented.
+
+A component made of modules publishes a parameter with `PublishedParameter`
+(module type `webmusic.parameter`, Kernel `/module`): a descriptor of its own
+and the inner parameters it sets, each with a range. It is a `ParamMacro`
+with a descriptor. The `NestedComponent` or `PolyComponent` that owns the
+context lists the published parameters as its own `params`, so the component
+is turned, bound, stored and automated like any module. In a poly, one
+published parameter sets the same parameter of every voice; what differs by
+voice stays inside the voice.
+
+An official component publishes through its `ComponentManifest`: `params`
+names the `ParamSurface` its Element already holds. An attribute becomes a
+live parameter only where the manifest marks it; every other setting stays a
+setting ([DEC-085](../DECISIONS.md#dec-085--a-component-in-a-graph-is-set-by-its-elements-own-attributes-and-tokens)).
+`projectManifest` lists a component's published parameters, and a mounted or
+defined component offers them as `params`, so the page that holds it can turn
+and automate it.
+
+## Types and bindings
+
+Target; not implemented.
+
+`ParamDescriptor` gains an optional `type` — `number` (default), `integer`,
+`enum` with `choices`, `boolean` or `trigger` — over the same numeric value.
+
+A project's optional `bindings` each name a source, a target parameter, a
+range and a curve. A source is a device (the kinds `mappings` has today), a
+module's message or control output, another parameter, or an expression over
+named sources, compiled by `compileExpr`. The project runtime applies them,
+so they work in an exported component. A control signal into a parameter that
+takes modulation is summed on the audio thread; everything else is set at
+message time. `mappings` stays valid and is read as device bindings.
+
+## Authored code
+
+Target; not implemented.
+
+| Level | Form | Runs | Accuracy |
+|---|---|---|---|
+| A parameter | An expression in a binding | Main thread, no `eval` | A message |
+| A module of messages | `ScriptModule` with declared parameters and timed output | A Worker (`ScriptSandbox`) | The scheduler's period |
+| A module of samples | A processor restored from a definition in its options and worklet text in a project asset | The audio thread | A sample |
+
+A processor's worklet text is an asset, not an option: a project string holds
+65 536 characters. Its version is a hash of the text, because a registered
+processor cannot be replaced. Processor code is trusted
+([Processor modules](PROCESSOR-MODULES.md#contract)); an editor that opens
+other people's files opens only those their owner made public, and asks
+nothing more (DEC-100).
+
+## Plugins
+
+Target; not implemented.
+
+A component with published parameters, audio ports and a note input has a
+plugin's shape. Bridge `/component` will write it as a Web Audio Module:
+published parameters as WAM parameters, MIDI into the note input. VST3 and
+Audio Unit are later work outside the packages: a Web Audio graph does not run
+on a native host's audio thread.
+
+## What is an editor's
+
+A box's choice of which parameter inlets to draw; making controls for a
+selection of parameters and placing them in the interface; dragging a
+parameter to a control or an outlet; a parameter's mode shown beside it; a
+binding matrix; a switch that publishes a parameter; code editors and their
+reload; and every object word for the modules above.
+
+## Development sequence
+
+Twelve rounds. Each ends with its tests, references and `npm run check`.
+
+| Round | Where | Delivers |
+|---|---|---|
+| 1 | Documents | This contract, DEC-100 and STATUS PARAM-01 |
+| 2 | Kernel `/module` | An inlet for every parameter; `accepts`; a message cord into any parameter |
+| 3 | Kernel `/module`, Bridge `/component` | `ParameterControl`, its restore registration and its presenter |
+| 4 | Studio | Parameter inlets a box folds away; controls made for a selection of parameters |
+| 5 | Kernel `/module` | `PublishedParameter`; nested and poly components list published parameters |
+| 6 | Bridge `/component` | Manifest `params` and marked live attributes; `projectManifest`; `params` on a mounted and a defined component |
+| 7 | Studio | Publishing a parameter; a nested component's parameters on its box |
+| 8 | Kernel `/module` | Parameter types; project `bindings` applied by the runtime |
+| 9 | Studio | Parameter modes and the binding matrix |
+| 10 | Kernel `/message`, `/processor` | Script parameters and timed output; a processor restored from options and an asset |
+| 11 | Studio, Bridge `/component` | Code editors; a component written as a Web Audio Module |
+| 12 | Both repositories | Runner checks, the release gates and the `0.5.0` notes |
+
+## Compatibility
+
+`0.4.0` is published, so every change here is additive. A project written by
+`0.4.0` opens unchanged. `ProjectEditorPort.accepts`, a parameter input of
+kind `message`, `ParamDescriptor.type`, a manifest's `params` and a component
+handle's `params` are optional additions. A project that carries `bindings`
+is refused by `0.4.0`, whose schema names its fields; the `0.5.0` notes say
+so.
+
+## Acceptance
+
+| ID | Scenario |
+|---|---|
+| PARAM-A1 | Every parameter of a module has an input in the editor state; one that takes no modulation is a `message` input that accepts only messages |
+| PARAM-A2 | A message output cabled to any parameter input sets its base value, and the project saves and restores the cord |
+| PARAM-A3 | A control output cabled to a parameter that takes no modulation is refused and the saved wiring is unchanged |
+| PARAM-A4 | A parameter control shows its target's value, range, unit and scale, writes the parameter, and follows a write made elsewhere |
+| PARAM-A5 | A parameter control made before its target, or over a module that publishes its parameters late, binds when the target appears, and is disabled until then |
+| PARAM-A6 | A parameter control saves no value; a restored project shows the parameter's saved value on it |
+| PARAM-A7 | A parameter control in a mounted or exported component is drawn by the control its options name, and a logarithmic parameter turns evenly by ratio |
+| PARAM-A8 | A component made of modules lists its published parameters; turning one sets every inner parameter it names, in each voice of a poly |
+| PARAM-A9 | An official component lists the parameters its manifest names, and only marked attributes among them |
+| PARAM-A10 | A binding from a device, a module output, a parameter and an expression each drive a parameter in a mounted component with no editor |
+| PARAM-A11 | A script declares parameters and sends timed output; a processor restored from a project's options and asset plays in a complete export |
+| PARAM-A12 | A component written as a Web Audio Module loads in a WAM host with its published parameters |
+
+Kernel tests cover PARAM-A1–A6 and Bridge tests A7. A8–A12 wait for their
+rounds.

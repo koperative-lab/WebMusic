@@ -20,6 +20,7 @@ export * from './module/module-control';
 export * from './module/note-maker';
 export * from './module/nested';
 export * from './module/preset-modules';
+export * from './module/parameter-control';
 export * from './module/structure-plugins';
 export * from './module/source-port';
 export * from './module/source-relay';

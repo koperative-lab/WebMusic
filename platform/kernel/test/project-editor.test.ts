@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
-  AudioOutputPort, ModuleAudioEnvironment, ModuleProjectRuntime, ParamHandle, ParamSurface,
+  AudioOutputPort, MessageOutputPort, ModuleAudioEnvironment, ModuleProjectRuntime, ParamHandle, ParamSurface, floatMessage,
   ProjectPluginRegistry, createConnectionLease, createProjectEditorBinding, parseModuleProject,
   type ModuleProject, type ProjectFactoryRequest, type ProjectModuleInstance,
 } from '../src/module';
@@ -227,5 +227,85 @@ describe('project editor structural adapter', () => {
     expect(runtime.exportProject().connections).toEqual([]);
     runtime.dispose(); expect(editor.snapshot().disabled).toBe(true);
     await expect(editor.connect({...audioPatch, mode: 'send'})).rejects.toThrow('not editable');
+  });
+});
+
+describe('parameter inputs for every parameter (DEC-100)', () => {
+  function setup() {
+    const context = new Context(), plugins = new ProjectPluginRegistry();
+    const sent: MessageOutputPort[] = [];
+    plugins.register({id: 'voice', version: '1', create: (request: ProjectFactoryRequest): ProjectModuleInstance => {
+      const out = new MessageOutputPort({id: 'value'});
+      sent.push(out);
+      const node = context.createGain() as unknown as AudioNode;
+      const params = new ParamSurface([
+        new ParamHandle({id: 'cutoff', label: 'Cutoff', unit: 'Hz', range: {min: 40, max: 18000}, defaultValue: 2400, modulation: 'control-rate'}),
+        new ParamHandle({id: 'attack', label: 'Attack', unit: 's', range: {min: 0, max: 2}, defaultValue: 0.01, modulation: 'none'}),
+        new ParamHandle({id: 'level', unit: 'ratio', range: {min: 0, max: 1}, defaultValue: 0.2}),
+      ]);
+      return {
+        module: {id: request.record.id, params, ports: () => [out]},
+        ports: [{id: 'value', kind: 'message', direction: 'output'}, {id: 'cv', kind: 'control', direction: 'output'}],
+        getControl: id => id === 'cv' ? {output: node, rate: 'a-rate', range: {min: -1, max: 1}} : undefined,
+        dispose: () => { out.dispose(); for (const param of params) param.dispose(); },
+      };
+    }});
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: context.native}), plugins});
+    runtimes.push(runtime);
+    const document = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'parameters', contexts: [{id: 'root'}], modules: [
+      {id: 'knob', contextId: 'root', plugin: {id: 'voice', version: '1'}, config: {}},
+      {id: 'synth', contextId: 'root', plugin: {id: 'voice', version: '1'}, config: {}},
+    ]});
+    return {runtime, sent, document, editor: createProjectEditorBinding(runtime, {modulationDepth: 100})};
+  }
+  const inputs = (editor: ReturnType<typeof createProjectEditorBinding>, id: string) =>
+    editor.snapshot().modules.find(module => module.id === id)!.ports.filter(port => port.parameterId !== undefined);
+
+  it('lists an input for each parameter and says what it accepts', async () => {
+    const {runtime, editor, document} = setup(); await runtime.restore(document);
+    expect(inputs(editor, 'synth').map(port => [port.id, port.parameterId, port.kind, port.accepts, port.label])).toEqual([
+      ['param:attack', 'attack', 'message', ['message'], 'Attack'],
+      ['param:cutoff', 'cutoff', 'control', ['control', 'message'], 'Cutoff'],
+      ['param:level', 'level', 'message', ['message'], 'level'],
+    ]);
+  });
+
+  it('sets any parameter from a message cord, and saves and restores the cord', async () => {
+    const {runtime, editor, sent, document} = setup(); await runtime.restore(document);
+    await editor.connect({from: {moduleId: 'knob', port: 'value'}, to: {moduleId: 'synth', port: 'param:attack'}, mode: 'connect'});
+    await editor.connect({from: {moduleId: 'knob', port: 'value'}, to: {moduleId: 'synth', port: 'param:cutoff'}, mode: 'connect'});
+    const saved = runtime.exportProject();
+    expect(saved.connections.map(record => [record.kind, record.to.port])).toEqual([['message', 'param:attack'], ['message', 'param:cutoff']]);
+    expect(saved.modulations).toEqual([]);
+    sent[0]!.send(floatMessage(0.5));
+    expect(runtime.getModule('synth')!.params!.get('attack')!.snapshot.baseValue).toBe(0.5);
+    // A value outside the legal range is moved into it.
+    expect(runtime.getModule('synth')!.params!.get('cutoff')!.snapshot.baseValue).toBe(40);
+    const cords = editor.snapshot().connections.filter(cord => cord.id.startsWith('connection:'));
+    expect(cords.map(cord => [cord.to.port, cord.status])).toEqual([['param:attack', 'connected'], ['param:cutoff', 'connected']]);
+    await runtime.restore(parseModuleProject(JSON.parse(JSON.stringify(runtime.exportProject()))));
+    sent.at(-2)!.send(floatMessage(1.5));
+    expect(runtime.getModule('synth')!.params!.get('attack')!.snapshot.baseValue).toBe(1.5);
+  });
+
+  it('refuses a control cord into a parameter that takes no modulation and keeps the saved wiring', async () => {
+    const {runtime, editor, document} = setup(); await runtime.restore(document);
+    await expect(editor.connect({from: {moduleId: 'knob', port: 'cv'}, to: {moduleId: 'synth', port: 'param:attack'}, mode: 'connect'}))
+      .rejects.toThrow('takes no modulation');
+    expect(runtime.exportProject().connections).toEqual([]); expect(runtime.exportProject().modulations).toEqual([]);
+    await editor.connect({from: {moduleId: 'knob', port: 'cv'}, to: {moduleId: 'synth', port: 'param:cutoff'}, mode: 'connect'});
+    expect(runtime.exportProject().modulations).toEqual([{id: 'patch-1', source: {moduleId: 'knob', port: 'cv'}, target: {moduleId: 'synth', param: 'cutoff'}, depth: 100}]);
+  });
+
+  it('shows a message cord on the parameter input even where a native port took its plain name', async () => {
+    const {runtime, editor} = fixture();
+    await runtime.restore(project({modules: [
+      {id: 'desk', contextId: 'root', plugin: {id: 'processor', version: '1'}, config: {}},
+      {id: 'source', contextId: 'nested', plugin: {id: 'processor', version: '1'}, config: {}},
+      {id: 'sink', contextId: 'root', plugin: {id: 'processor', version: '1'}, config: {}},
+    ], connections: [{id: 'set', kind: 'message', from: {moduleId: 'source', port: 'value'}, to: {moduleId: 'sink', port: 'param:gain'}}]}));
+    const gain = editor.snapshot().modules.find(module => module.id === 'sink')!.ports.find(port => port.parameterId === 'gain')!;
+    expect(gain.id).not.toBe('param:gain');
+    expect(editor.snapshot().connections.find(cord => cord.recordId === 'set')!.to.port).toBe(gain.id);
   });
 });

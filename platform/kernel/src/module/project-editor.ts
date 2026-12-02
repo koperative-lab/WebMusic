@@ -1,5 +1,5 @@
 import type {ModuleProjectRuntime} from './project-runtime';
-import type {ProjectEndpoint, ProjectSignalKind} from './project-types';
+import type {ProjectConnectionRecord, ProjectEndpoint, ProjectSignalKind} from './project-types';
 
 export interface ProjectEditorPort {
   readonly id: string;
@@ -8,6 +8,13 @@ export interface ProjectEditorPort {
   readonly kind: ProjectSignalKind;
   /** Present only for a synthetic parameter input. Native plugin port IDs remain unchanged. */
   readonly parameterId?: string;
+  /**
+   * For a parameter input of a ready module, the signal kinds a cord into it
+   * may carry (DEC-100): `message` sets the base value, and `control` is
+   * summed into a parameter that takes modulation. Absent on every other port,
+   * which accepts its own `kind`.
+   */
+  readonly accepts?: readonly ProjectSignalKind[];
 }
 export interface ProjectEditorModule {
   readonly id: string;
@@ -63,6 +70,8 @@ export function createProjectEditorBinding(runtime: ModuleProjectRuntime, option
     const state = runtime.snapshot();
     const project = state.project;
     const parameterPorts = new Map<string, Map<string, string>>();
+    // The parameter inputs each ready module really has, by module.
+    const parameterInputs = new Map<string, Set<string>>();
     const modules: ProjectEditorModule[] = state.modules.map(entry => {
       const ports: ProjectEditorPort[] = [...entry.ports];
       // Lost plugins retain their named plugs and incident wires for inspection/recovery.
@@ -77,11 +86,13 @@ export function createProjectEditorBinding(runtime: ModuleProjectRuntime, option
           infer(mapping.source, 'output', 'control');
         }
       }
+      // Every parameter has an input (DEC-100): a message sets any of them,
+      // and a control signal is summed into those that take modulation.
       const parameters = new Map<string, string>();
+      const modulated = new Set<string>();
       for (const handle of runtime.getModule(entry.record.id)?.params ?? []) {
-        if (handle.descriptor.modulation === 'audio-rate' || handle.descriptor.modulation === 'control-rate') {
-          parameters.set(handle.descriptor.id, handle.descriptor.label ?? handle.descriptor.id);
-        }
+        parameters.set(handle.descriptor.id, handle.descriptor.label ?? handle.descriptor.id);
+        if (handle.descriptor.modulation === 'audio-rate' || handle.descriptor.modulation === 'control-rate') modulated.add(handle.descriptor.id);
       }
       const available = new Set(parameters.keys());
       for (const mapping of project?.modulations ?? []) {
@@ -92,6 +103,8 @@ export function createProjectEditorBinding(runtime: ModuleProjectRuntime, option
       const reserved = new Set([...parameters.keys()].map(parameterPort));
       const allocated = new Map<string, string>();
       parameterPorts.set(entry.record.id, allocated);
+      const inputs = new Set<string>();
+      parameterInputs.set(entry.record.id, inputs);
       for (const [parameterId, label] of [...parameters].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
         const base = parameterPort(parameterId);
         let id = base, suffix = 0;
@@ -100,15 +113,26 @@ export function createProjectEditorBinding(runtime: ModuleProjectRuntime, option
         }
         occupied.add(id);
         allocated.set(parameterId, id);
-        if (available.has(parameterId) || entry.status === 'unresolved') ports.push({id, parameterId, label, direction: 'input', kind: 'control'});
+        if (available.has(parameterId)) {
+          inputs.add(id);
+          ports.push(modulated.has(parameterId)
+            ? {id, parameterId, label, direction: 'input', kind: 'control', accepts: CONTROL_AND_MESSAGE}
+            : {id, parameterId, label, direction: 'input', kind: 'message', accepts: MESSAGE_ONLY});
+        } else if (entry.status === 'unresolved') ports.push({id, parameterId, label, direction: 'input', kind: 'control'});
       }
       const position = project?.layout.modules.find(layout => layout.moduleId === entry.record.id);
       const size = position?.width !== undefined && position.height !== undefined ? {width: position.width, height: position.height} : undefined;
       return {id: entry.record.id, contextId: entry.record.contextId, label: entry.record.label ?? entry.record.id, ports, position, ...(size ? {size} : {}), status: entry.status, diagnostic: entry.diagnostic};
     });
     const diagnostic = (kind: 'connection' | 'modulation', id: string) => state.unresolved.find(item => item.kind === kind && item.id === id)?.reason;
+    // A message cord to `param:<id>` sets that parameter; show it on the parameter's input, whatever ID that was given.
+    const shown = (record: ProjectConnectionRecord): ProjectEndpoint => {
+      if (record.kind !== 'message' || !record.to.port.startsWith('param:')) return record.to;
+      const port = parameterPorts.get(record.to.moduleId)?.get(record.to.port.slice('param:'.length));
+      return port && parameterInputs.get(record.to.moduleId)?.has(port) ? {moduleId: record.to.moduleId, port} : record.to;
+    };
     const connections: ProjectEditorConnection[] = (project?.connections ?? []).map(record => ({
-      id: connectionId(record.id), recordId: record.id, from: record.from, to: record.to, mode: record.mode ?? (record.kind === 'audio' ? 'replace' : 'connect'),
+      id: connectionId(record.id), recordId: record.id, from: record.from, to: shown(record), mode: record.mode ?? (record.kind === 'audio' ? 'replace' : 'connect'),
       status: diagnostic('connection', record.id) ? 'unresolved' : 'connected', diagnostic: diagnostic('connection', record.id),
     }));
     for (const record of project?.modulations ?? []) connections.push({
@@ -143,7 +167,9 @@ export function createProjectEditorBinding(runtime: ModuleProjectRuntime, option
       if (fromModule?.status !== 'ready' || toModule?.status !== 'ready') throw new Error('The selected module is unavailable.');
       const source = fromModule.ports.find(port => port.id === request.from.port);
       const target = toModule.ports.find(port => port.id === request.to.port);
-      if (!source || !target || source.direction !== 'output' || target.direction !== 'input' || source.kind !== target.kind) throw new Error('Choose compatible output and input ports.');
+      if (!source || !target || source.direction !== 'output' || target.direction !== 'input') throw new Error('Choose compatible output and input ports.');
+      if (target.accepts && source.kind === 'control' && !target.accepts.includes('control')) throw new Error('This parameter takes no modulation; set it with a message.');
+      if (!(target.accepts ?? [target.kind]).includes(source.kind)) throw new Error('Choose compatible output and input ports.');
       const project = runtime.exportProject();
       let id: string;
       do { id = `patch-${++sequence}`; } while ([...project.connections, ...project.modulations].some(record => record.id === id));
@@ -151,6 +177,9 @@ export function createProjectEditorBinding(runtime: ModuleProjectRuntime, option
       if (source.kind === 'control' && target.parameterId !== undefined) {
         if (request.mode !== 'connect') throw new Error('A parameter mapping uses connect mode.');
         await runtime.connectModulation({id, source: request.from, target: {moduleId: request.to.moduleId, param: target.parameterId}, depth});
+      } else if (source.kind === 'message' && target.parameterId !== undefined && target.accepts) {
+        // The runtime reads the parameter from the port name, not from the input's collision-safe ID.
+        await runtime.connect({id, kind: 'message', from: request.from, to: {moduleId: request.to.moduleId, port: parameterPort(target.parameterId)}});
       } else {
         if (source.kind === 'audio' && request.mode === 'connect') throw new Error('Audio patches require replace, send or tap mode.');
         await runtime.connect({id, kind: source.kind, from: request.from, to: request.to, ...(request.mode !== 'connect' && {mode: request.mode})});
@@ -172,5 +201,7 @@ export function createProjectEditorBinding(runtime: ModuleProjectRuntime, option
 }
 
 const parameterPort = (id: string): string => `param:${id}`;
+const CONTROL_AND_MESSAGE: readonly ProjectSignalKind[] = Object.freeze(['control', 'message'] as const);
+const MESSAGE_ONLY: readonly ProjectSignalKind[] = Object.freeze(['message'] as const);
 const connectionId = (id: string): string => `connection:${id}`;
 const modulationId = (id: string): string => `modulation:${id}`;

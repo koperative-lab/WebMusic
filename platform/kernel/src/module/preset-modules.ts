@@ -19,6 +19,8 @@ function controlValue(module: ModuleHandle): {value: number | number[]; restore(
   const control = module.capabilities?.get(MODULE_CONTROL);
   const snapshot = control?.snapshot() as Record<string, JsonValue> | null | undefined;
   if (!control || !snapshot || typeof snapshot !== 'object') return undefined;
+  // A control of a parameter holds no value: the parameter is captured with the module that owns it (DEC-100).
+  if (snapshot.target !== undefined) return undefined;
   const float = snapshot.float === true;
   const number = (value: number) => float ? floatAtom(value) : intAtom(Math.round(value));
   switch (control.kind) {

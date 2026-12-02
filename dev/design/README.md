@@ -26,6 +26,7 @@ its original phase sequence and alternatives.
 | [MESSAGE-OBJECTS.md](MESSAGE-OBJECTS.md) | Messages as a Kernel port family, the object library as project plugins and the UI Kit's single-value controls |
 | [PROCESSOR-MODULES.md](PROCESSOR-MODULES.md) | Authored DSP: shared processor definitions, per-context worklet preparation, the audio-thread kit and the step-by-step development sequence |
 | [PACKAGE-FORMS.md](PACKAGE-FORMS.md) | What a graph places, in the packages' three forms: modules as Headless classes and API functions, structured project options, what stays Studio's, and the mapping of today's object code (DEC-097) |
+| [PARAMETERS.md](PARAMETERS.md) | One parameter surface for every module: an inlet for each parameter, controls that are views of a parameter, published parameters, bindings, authored code and plugins, with the development sequence (DEC-100) |
 | [SEQUENCES.md](SEQUENCES.md) | Sequence data, its document and player, the `seq` object and their acceptance (DEC-095) |
 | [ANALYZE-COMPONENTS.md](ANALYZE-COMPONENTS.md) | Score's live analysis roles, sibling composition and Headless report boundary |
 | [VIEW-COMPONENTS.md](VIEW-COMPONENTS.md) | Score's type-selected representations and separate engraving/view responsibilities |

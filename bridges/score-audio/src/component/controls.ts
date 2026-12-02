@@ -9,7 +9,7 @@
 
 import {Button, Choice, Matrix, MessageBox, NumberValue, Toggle, ValueList} from '@webmusic/kernel/message';
 import {
-  NodesModule, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
+  NodesModule, ParameterControl, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
   type Message, type ModuleControl,
 } from '@webmusic/kernel/module';
 import {
@@ -29,6 +29,11 @@ export interface ModuleControlView {
 const number = (value: unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const bound = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 const numberMessage = (value: number, float: boolean): Message => float ? floatMessage(value) : intMessage(Math.round(value));
+/** What a control of a parameter adds to a number's state (DEC-100): its step, and a scale that turns evenly by ratio. */
+const parameterState = (state: Snapshot) => ({
+  ...(typeof state.step === 'number' && state.step > 0 ? {step: state.step} : {}),
+  ...(state.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}),
+});
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter. */
 export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes']);
@@ -44,6 +49,8 @@ const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string
   [Matrix.type]: 'matrix',
   [PresetModule.type]: 'preset',
   [NodesModule.type]: 'nodes',
+  // A control of a parameter (DEC-100) is drawn by the number control its options name; a dial unless they say otherwise.
+  [ParameterControl.type]: (config: Config) => config.control === 'slider' || config.control === 'number' ? config.control : 'dial',
 });
 
 /** Which control shows a module record, from its type and options; undefined for a module that shows none. */
@@ -92,7 +99,8 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
   };
   const send = (value: Message) => iface?.interact(value);
   const subscribe = (notify: () => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; };
-  const disabled = () => !iface;
+  // A module may say it is disabled itself: a control of a parameter that is not there.
+  const disabled = () => !iface || snapshot().disabled === true;
   // One stylesheet for every control in the component's root, not a copy beside each (DEC-094).
   const common = {label: options.label, fill: true, stylesheet: 'shared' as const, onError: options.onError ?? ((error: unknown) => console.error(error))};
   let flashes = 0;
@@ -108,14 +116,15 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
     case 'number':
       handle = mountNumber(host, {snapshot: () => {
         const state = snapshot();
-        return {value: number(state.value), min: bound(state.min), max: bound(state.max), float: state.float === true, disabled: disabled()};
+        return {value: number(state.value), min: bound(state.min), max: bound(state.max), float: state.float === true, disabled: disabled(),
+          ...(typeof state.step === 'number' && state.step > 0 ? {step: state.step} : {})};
       }, setValue: value => send(numberMessage(value, snapshot().float === true)), subscribe}, common);
       break;
     case 'slider':
     case 'dial': {
       const binding = {snapshot: () => {
         const state = snapshot();
-        return {value: number(state.value), min: number(state.min), max: number(state.max, 127), float: state.float === true, disabled: disabled()};
+        return {value: number(state.value), min: number(state.min), max: number(state.max, 127), float: state.float === true, disabled: disabled(), ...parameterState(state)};
       }, setValue: (value: number) => send(numberMessage(value, snapshot().float === true)), subscribe};
       // A slider stands upright in a box taller than it is wide.
       handle = kind === 'slider' ? mountSlider(host, binding, {...common, orientation: 'auto'}) : mountDial(host, binding, common);

@@ -871,6 +871,7 @@ as `toggle`, `slider` or `matrix`), `snapshot()`, `subscribe(listener)` and
 | `VoiceNotes` | `webmusic.voice` | note output `notes` | Inside a `PolyComponent`'s voice: the notes allocated to that voice |
 | `PresetModule` | `webmusic.preset`: `count` 1–64 (16), `slots` | `control` (a slot recalls; `store n`, `clear n`, `interp a b f`, `weights …`) → `slot` | Captures every parameter and every value-holding control of the other modules in its context's registry into a `PresetBank`; `store(slot)`, `recall(slot, time?)`, `blend(values)`, `bank`. A control: `{count, stored, current}` |
 | `NodesModule` | `webmusic.nodes`: `count` 2–12 (4), `nodes`, `cursor` | `control` (`cursor x y`, `node i x y [radius]`) → `weights` | An interpolation pad; `moveCursor`, `moveNode`, `weights`, and `nodeWeights(nodes, cursor)` as a function. A control: `{nodes, cursor, weights}` |
+| `ParameterControl` | `webmusic.parameter-control`: `module` and `parameter` — a module ID in the same context and a parameter ID on it — and `control`: `dial` (default), `slider` or `number` | `value` (a number sets the parameter, `set` sets it without output, a bang sends it) → `value`, a float for every committed change of the base value | A control of one parameter of a module beside it (DEC-100): `handle`, `value`, `set(value, {silent?, time?})`. It holds no value and saves none: it borrows the `ParamHandle` through its context's registry, binds a target that appears later or publishes its parameters on preparing, and is disabled without one. A control: the number control's `{value, min, max, float}` from the parameter's display range, with `label`, `unit`, `scale`, `step?`, `disabled` and `target`. A preset stores the parameter, not this control |
 
 `modulePlugin(type, create, environment?)` makes the restore registration of
 one module type: it gives `create` the record's `config` merged with
@@ -932,8 +933,16 @@ code: an editor application draws this state with its own interface. The
 packages ship no graph editor (DEC-095).
 
 The projection supplies `ProjectEditorState` modules/ports/connections/disabled
-state, adds control inputs for modulatable parameters, includes persisted CV
-mappings, and infers incident ports of unresolved modules. Runtime module snapshots
+state, adds an input for every parameter of a ready module, includes persisted
+CV mappings, and infers incident ports of unresolved modules. A parameter
+input carries `parameterId` and `accepts` (DEC-100): for a parameter that takes
+modulation it has kind `control` and accepts `control` and `message`; for any
+other it has kind `message` and accepts only `message`. `connect` records a
+message output into a parameter input as a `message` connection to
+`param:<id>`, which sets the base value from each message's first number, and
+a control output as a modulation; a control output into a parameter that
+takes no modulation is refused. A saved message connection to `param:<id>` is
+shown on that parameter's input. Runtime module snapshots
 expose `defaultOwnerModuleId?`, the effective audio owner established by context
 destination/admission changes and inherited through organizational scopes.
 Default audio routes are visible and read-only when that owner is available with
