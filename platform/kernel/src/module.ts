@@ -8,6 +8,7 @@ export * from './module/note-port';
 export * from './module/message';
 export * from './module/preset';
 export * from './module/mapping';
+export * from './module/binding';
 export * from './module/musical-time';
 export * from './module/voices';
 export * from './module/observe';

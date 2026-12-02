@@ -1,5 +1,5 @@
 import type {
-  ModuleProject, ProjectAssetReference, ProjectAutomationRecord, ProjectConnectionRecord,
+  ModuleProject, ProjectAssetReference, ProjectAutomationRecord, ProjectBindingInput, ProjectBindingRecord, ProjectBindingSource, ProjectConnectionRecord,
   ProjectContextRecord, ProjectJson, ProjectJsonObject, ProjectLayout, ProjectMacroRecord,
   ProjectMappingRecord, ProjectMappingSource, ProjectModulationRecord, ProjectModuleLayout, ProjectModuleRecord, ProjectParamEndpoint, ProjectSessionState,
 } from './project-types';
@@ -153,6 +153,21 @@ function customProperties(value: unknown, path: string): Record<string, string> 
   }
   return out;
 }
+const DEVICE_KINDS = ['cc', 'pitchbend', 'program', 'pressure', 'key'] as const;
+/** A control device as a mapping or a binding names it. */
+function device(sourceData: Data, kind: ProjectMappingSource['kind'], path: string): ProjectMappingSource {
+  const channel = () => sourceData.channel === undefined ? {} : {channel: number(sourceData.channel, `${path}.channel`, 0, 15)};
+  if (kind === 'cc') {
+    fields(sourceData, ['kind', 'controller', 'channel'], path);
+    return {kind, controller: number(sourceData.controller, `${path}.controller`, 0, 127), ...channel()};
+  }
+  if (kind === 'key') {
+    fields(sourceData, ['kind', 'key'], path);
+    return {kind, key: text(sourceData.key, `${path}.key`)};
+  }
+  fields(sourceData, ['kind', 'channel'], path);
+  return {kind, ...channel()};
+}
 function mappings(value: unknown): ProjectMappingRecord[] | undefined {
   if (value === undefined) return undefined;
   const ids = new Set<string>();
@@ -163,21 +178,49 @@ function mappings(value: unknown): ProjectMappingRecord[] | undefined {
     if (ids.has(id)) throw new TypeError(`Duplicate mapping ${id}.`);
     ids.add(id);
     const sourceData = object(item.source, `${path}.source`);
-    const kind = enumeration(sourceData.kind, ['cc', 'pitchbend', 'program', 'pressure', 'key'], `${path}.source.kind`);
-    const channel = () => sourceData.channel === undefined ? {} : {channel: number(sourceData.channel, `${path}.source.channel`, 0, 15)};
-    let source: ProjectMappingSource;
-    if (kind === 'cc') {
-      fields(sourceData, ['kind', 'controller', 'channel'], `${path}.source`);
-      source = {kind, controller: number(sourceData.controller, `${path}.source.controller`, 0, 127), ...channel()};
-    } else if (kind === 'key') {
-      fields(sourceData, ['kind', 'key'], `${path}.source`);
-      source = {kind, key: text(sourceData.key, `${path}.source.key`)};
-    } else {
-      fields(sourceData, ['kind', 'channel'], `${path}.source`);
-      source = {kind, ...channel()};
-    }
+    const source = device(sourceData, enumeration(sourceData.kind, DEVICE_KINDS, `${path}.source.kind`), `${path}.source`);
     return {id, source, target: parameter(item.target, `${path}.target`),
       ...(item.min !== undefined ? {min: number(item.min, `${path}.min`)} : {}), ...(item.max !== undefined ? {max: number(item.max, `${path}.max`)} : {})};
+  });
+}
+/** One input of a binding: a device, a parameter or a message output. */
+function bindingInput(value: unknown, path: string): ProjectBindingInput {
+  const data = object(value, path);
+  const kind = enumeration(data.kind, [...DEVICE_KINDS, 'parameter', 'message'] as const, `${path}.kind`);
+  if (kind === 'parameter') {
+    fields(data, ['kind', 'moduleId', 'param'], path);
+    return {kind, moduleId: text(data.moduleId, `${path}.moduleId`), param: text(data.param, `${path}.param`)};
+  }
+  if (kind === 'message') {
+    fields(data, ['kind', 'moduleId', 'port'], path);
+    return {kind, moduleId: text(data.moduleId, `${path}.moduleId`), port: text(data.port, `${path}.port`)};
+  }
+  return device(data, kind, path);
+}
+function bindings(value: unknown): ProjectBindingRecord[] | undefined {
+  if (value === undefined) return undefined;
+  const ids = new Set<string>();
+  return list(value, 'bindings').map((entry, index) => {
+    const path = `bindings[${index}]`, item = object(entry, path);
+    fields(item, ['id', 'source', 'target', 'inMin', 'inMax', 'min', 'max', 'curve', 'enabled'], path);
+    const id = text(item.id, `${path}.id`);
+    if (ids.has(id)) throw new TypeError(`Duplicate binding ${id}.`);
+    ids.add(id);
+    const sourceData = object(item.source, `${path}.source`);
+    let source: ProjectBindingSource;
+    if (sourceData.kind === 'expression') {
+      fields(sourceData, ['kind', 'expression', 'inputs'], `${path}.source`);
+      const inputs = list(sourceData.inputs, `${path}.source.inputs`).map((input, at) => bindingInput(input, `${path}.source.inputs[${at}]`));
+      // An expression reads its inputs as `$f1`…`$f9`.
+      if (inputs.length > 9) throw new RangeError(`${path}.source.inputs lists more than nine inputs.`);
+      source = {kind: 'expression', expression: text(sourceData.expression, `${path}.source.expression`, 4096), inputs};
+    } else source = bindingInput(sourceData, `${path}.source`);
+    const optional = (name: 'inMin' | 'inMax' | 'min' | 'max') => item[name] !== undefined ? {[name]: number(item[name], `${path}.${name}`)} : {};
+    const curve = item.curve === undefined ? undefined : number(item.curve, `${path}.curve`);
+    if (curve !== undefined && !(curve > 0)) throw new RangeError(`${path}.curve must be above zero.`);
+    if (item.enabled !== undefined && typeof item.enabled !== 'boolean') throw new TypeError(`${path}.enabled must be a boolean.`);
+    return {id, source, target: parameter(item.target, `${path}.target`), ...optional('inMin'), ...optional('inMax'), ...optional('min'), ...optional('max'),
+      ...(curve !== undefined ? {curve} : {}), ...(item.enabled !== undefined ? {enabled: item.enabled} : {})};
   });
 }
 function positions(value: unknown, name: string): ProjectModuleLayout[] {
@@ -229,7 +272,7 @@ export function parseModuleProject(input: unknown): ModuleProject {
     input = JSON.parse(input) as unknown;
   }
   const data = object(copyProjectJson(input), 'project');
-  fields(data, ['schema', 'version', 'id', 'contexts', 'modules', 'assets', 'connections', 'modulations', 'macros', 'automation', 'session', 'layout', 'mappings'], 'project');
+  fields(data, ['schema', 'version', 'id', 'contexts', 'modules', 'assets', 'connections', 'modulations', 'macros', 'automation', 'session', 'layout', 'mappings', 'bindings'], 'project');
   if (data.schema !== 'webmusic.module-project' || data.version !== 1) throw new TypeError('Unsupported module project schema/version.');
   const contexts: ProjectContextRecord[] = list(data.contexts, 'contexts').map((entry, index) => {
     const path = `contexts[${index}]`, item = object(entry, path);
@@ -309,6 +352,8 @@ export function parseModuleProject(input: unknown): ModuleProject {
   const project: ModuleProject = {schema: 'webmusic.module-project', version: 1, id: text(data.id, 'project.id'), contexts, modules, assets, connections, modulations, macros, automation, session: session(data.session), layout: layout(data.layout)};
   const mapped = mappings(data.mappings);
   if (mapped) (project as {mappings?: ProjectMappingRecord[]}).mappings = mapped;
+  const bound = bindings(data.bindings);
+  if (bound) (project as {bindings?: ProjectBindingRecord[]}).bindings = bound;
   validateReferences(project);
   return copyProjectJson(project) as unknown as ModuleProject;
 }
@@ -389,6 +434,13 @@ function validateReferences(project: ModuleProject): void {
   for (const comment of project.layout.comments ?? []) if (!contexts.has(comment.contextId)) throw new TypeError(`Comment ${comment.id} references missing context ${comment.contextId}.`);
   for (const group of project.layout.groups ?? []) for (const moduleId of group.moduleIds) requireModule(moduleId);
   for (const mapping of project.mappings ?? []) requireModule(mapping.target.moduleId);
+  // A binding names live modules at both ends: one whose source or target is gone goes with it.
+  for (const binding of project.bindings ?? []) {
+    requireModule(binding.target.moduleId);
+    for (const input of binding.source.kind === 'expression' ? binding.source.inputs : [binding.source]) {
+      if (input.kind === 'parameter' || input.kind === 'message') requireModule(input.moduleId);
+    }
+  }
 }
 
 /** Canonical validated data only; no runtime objects are visited or serialized. */

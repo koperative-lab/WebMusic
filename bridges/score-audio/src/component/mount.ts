@@ -6,7 +6,10 @@
 // a `player`, a `track` or a `playbar`; a host may also call `play()`.
 //
 // The parameters the component publishes (DEC-100) are its handle's `params`:
-// the page that holds it turns them, as a graph that holds it would.
+// the page that holds it turns them, as a graph that holds it would. The
+// project's bindings and mappings are applied by its runtime; a key pressed
+// inside the component is handed to them here, and a host that has another
+// device hands its events to `runtime.control`.
 //
 // Ownership: `mountComponent` creates and disposes the runtime, its audio
 // environment (unless one is lent), the view slots, the elements and their
@@ -293,6 +296,21 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const gestures: EventTarget = placing ? host : root;
   gestures.addEventListener('pointerdown', resume);
   gestures.addEventListener('keydown', resume);
+  // A key pressed inside the component goes to the project's key bindings and mappings (DEC-100): one plain
+  // character, as an editor learns it, and never one typed into a field of the component.
+  const typing = (target: EventTarget | null): boolean => {
+    const element = target as (HTMLElement & {isContentEditable?: boolean}) | null;
+    const tag = element?.localName;
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || element?.isContentEditable === true;
+  };
+  const keyed = (event: Event) => {
+    const key = event as KeyboardEvent;
+    if (key.metaKey || key.ctrlKey || key.altKey || key.repeat || typeof key.key !== 'string' || key.key.length !== 1) return;
+    if (typing(key.composedPath?.()[0] ?? key.target)) return;
+    try { runtime.control({kind: 'key', key: key.key.toLowerCase(), down: key.type === 'keydown'}); } catch (error) { report(error); }
+  };
+  gestures.addEventListener('keydown', keyed);
+  gestures.addEventListener('keyup', keyed);
 
   // One element per shown module, made once; a rebuild rebinds controls in place.
   const controls = new Map<string, ModuleControlView>();
@@ -479,8 +497,10 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       runtime.dispose();
       for (const registration of registrations) registration.release();
       if (!options.audio) audio.dispose();
-      root.removeEventListener('pointerdown', resume);
-      root.removeEventListener('keydown', resume);
+      gestures.removeEventListener('pointerdown', resume);
+      gestures.removeEventListener('keydown', resume);
+      gestures.removeEventListener('keydown', keyed);
+      gestures.removeEventListener('keyup', keyed);
     },
   };
   return handle;

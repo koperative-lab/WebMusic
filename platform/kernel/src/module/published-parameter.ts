@@ -13,7 +13,7 @@ import {createCapabilityKey, type CapabilityKey} from './capability';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from './graph-module';
 import {floatMessage, numberOf, type Message} from './message';
 import {followParameter, type ParameterEndpoint, type ParameterFollower} from './parameter-follow';
-import {ParamHandle, ParamSurface, type ParamDescriptor, type ParamSnapshot} from './parameter';
+import {ParamHandle, ParamSurface, assertParamDescriptor, type ParamDescriptor, type ParamSnapshot, type ParamType} from './parameter';
 import type {ProjectJson, ProjectModuleRecord} from './project-types';
 
 /** One published parameter, as options: what a project saves and a host reads. */
@@ -34,6 +34,14 @@ export interface PublishedParameterSpec {
   readonly scale?: 'linear' | 'logarithmic';
   /** A suggested increment for a control. */
   readonly step?: number;
+  /**
+   * What the number means (DEC-100); `number` when absent. An `enum` has the
+   * range 0 to its last choice and a `boolean` or `trigger` 0–1, so `min` and
+   * `max` may be left out for those.
+   */
+  readonly type?: ParamType;
+  /** An `enum`'s choices, by index. */
+  readonly choices?: readonly string[];
 }
 
 /** An inner parameter a published one sets. */
@@ -64,7 +72,11 @@ const finite = (label: string, value: unknown, fallback: number): number => {
 export function publishedParameterDescriptor(spec: PublishedParameterSpec): ParamDescriptor {
   if (!spec || typeof spec !== 'object') throw new TypeError('A published parameter is described by its options.');
   if (typeof spec.name !== 'string' || !NAME.test(spec.name)) throw new TypeError('A published parameter needs a name of letters, digits, _, - and ., starting with a letter or _.');
-  const min = finite('min', spec.min, 0), max = finite('max', spec.max, 1);
+  const type = spec.type === undefined || spec.type === 'number' ? undefined : spec.type;
+  if (spec.choices !== undefined && (!Array.isArray(spec.choices) || spec.choices.some(choice => typeof choice !== 'string'))) throw new TypeError('A published parameter\'s choices are a list of names.');
+  // An enum's range is its choices', unless the options say otherwise and are then checked against them.
+  const last = type === 'enum' && spec.choices?.length ? spec.choices.length - 1 : 1;
+  const min = finite('min', spec.min, 0), max = finite('max', spec.max, last);
   if (min > max) throw new RangeError(`Published parameter ${spec.name} needs min no greater than max.`);
   const value = finite('value', spec.value, min);
   if (value < min || value > max) throw new RangeError(`Published parameter ${spec.name} starts outside its range.`);
@@ -74,11 +86,15 @@ export function publishedParameterDescriptor(spec: PublishedParameterSpec): Para
   if (spec.unit !== undefined && (typeof spec.unit !== 'string' || !spec.unit)) throw new TypeError('A published parameter\'s unit is text.');
   const step = spec.step === undefined ? undefined : finite('step', spec.step, 0);
   if (step !== undefined && step <= 0) throw new RangeError(`Published parameter ${spec.name} needs a step above zero.`);
-  return {
+  const descriptor: ParamDescriptor = {
     id: spec.name, unit: spec.unit ?? 'value', range: {min, max}, defaultValue: value,
     ...(spec.label ? {label: spec.label} : {}), ...(spec.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}),
     ...(step !== undefined ? {step} : {}), updateTiming: 'synchronous', modulation: 'none',
+    ...(type ? {type} : {}), ...(spec.choices !== undefined ? {choices: [...spec.choices]} : {}),
   };
+  // What a type asks of the range and the first value is said as a parameter says it.
+  if (type) assertParamDescriptor(descriptor);
+  return descriptor;
 }
 
 /** The spec a descriptor made by {@link publishedParameterDescriptor} stands for, as plain options. */
@@ -87,6 +103,7 @@ export function publishedParameterSpec(descriptor: ParamDescriptor): PublishedPa
     name: descriptor.id, ...(descriptor.label ? {label: descriptor.label} : {}), unit: descriptor.unit,
     min: descriptor.range.min, max: descriptor.range.max, value: descriptor.defaultValue,
     ...(descriptor.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}), ...(descriptor.step !== undefined ? {step: descriptor.step} : {}),
+    ...(descriptor.type !== undefined && descriptor.type !== 'number' ? {type: descriptor.type} : {}), ...(descriptor.choices ? {choices: [...descriptor.choices]} : {}),
   };
 }
 

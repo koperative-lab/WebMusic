@@ -9,6 +9,8 @@ import {ModuleCapabilities} from './capability';
 import {MUSICAL_TIME, createMusicalTimeSource} from './musical-time';
 import {createMusicalTempo, type MusicalTempo} from '../transport';
 import {createConnectionLease, type ConnectionLease} from './lease';
+import {ParameterBindings, type ParameterBindingState} from './binding';
+import {ControlMappings, type ControlEvent} from './mapping';
 import {ParamMacro} from './param-macro';
 import type {ParamMapping} from './param-audio';
 import type {ParamHandle} from './parameter';
@@ -18,7 +20,7 @@ import type {
   ModuleProject, ProjectAssetReference, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectModuleRecord,
   ProjectLayout, ProjectModuleInstance, ProjectModulationRecord, ProjectPreloadOptions, ProjectRestoreOptions,
   ProjectRestoreResult, ProjectRuntimeOptions, ProjectRuntimeResources, ProjectRuntimeSnapshot,
-  ProjectMappingRecord,
+  ProjectBindingRecord, ProjectMappingRecord,
 } from './project-types';
 import {isProjectModuleUnavailable} from './project-types';
 
@@ -42,6 +44,12 @@ interface Graph {
   readonly diagnostics: ProjectDiagnostic[];
   disposed: boolean;
   musicalListeners?: Set<() => void>;
+  /** The project's bindings (DEC-100) and its mappings, applied to this graph's parameters; made once the graph is wired. */
+  bindings?: ParameterBindings;
+  controls?: ControlMappings;
+  /** The bindings and the mappings last handed to those, as text: an edit that leaves them alone re-subscribes nothing. */
+  boundBindings?: string;
+  boundMappings?: string;
 }
 interface Pending { readonly controller: AbortController; readonly generation: number }
 
@@ -222,7 +230,8 @@ export class ModuleProjectRuntime {
         const instance = graph.instances.get(record.id);
         if (!instance) return record;
         const params: Record<string, number> = {...record.params};
-        for (const handle of instance.module.params ?? []) params[handle.descriptor.id] = handle.snapshot.baseValue;
+        // A trigger rests at 0 (DEC-100): one caught while it fires is not saved as fired.
+        for (const handle of instance.module.params ?? []) params[handle.descriptor.id] = handle.descriptor.type === 'trigger' ? 0 : handle.snapshot.baseValue;
         return {...record, config: instance.exportConfig?.() ?? record.config, params};
       }),
       macros: graph.project.macros.map(record => ({...record, value: graph.macros.get(record.id)?.value ?? record.value})),
@@ -304,7 +313,46 @@ export class ModuleProjectRuntime {
   updateMappings(mappings: readonly ProjectMappingRecord[]): void {
     const graph = this.#requireEditable();
     graph.project = parseModuleProject({...graph.project, mappings});
+    this.#syncBindings(graph);
     this.#changed();
+  }
+  /**
+   * Replace the parameter bindings (DEC-100); bindings are data and rebuild
+   * nothing. Each source is subscribed again, and a binding from a parameter
+   * sets its target at once.
+   */
+  updateBindings(bindings: readonly ProjectBindingRecord[]): void {
+    const graph = this.#requireEditable();
+    graph.project = parseModuleProject({...graph.project, bindings});
+    this.#syncBindings(graph);
+    this.#changed();
+  }
+  /** Whether each binding of the active project is applied now, in the project's order. */
+  bindingStates(): readonly ParameterBindingState[] {
+    return this.#graph?.bindings?.states() ?? [];
+  }
+  /**
+   * Hand one device event — a MIDI controller, pitch bend, program change or
+   * pressure, or a computer key — to the active project's bindings and
+   * mappings (DEC-100), which set the parameters they name. The runtime
+   * listens to no device itself: a host that has one calls this. Returns
+   * true when the event set at least one parameter.
+   */
+  control(event: ControlEvent): boolean {
+    this.#assertActive();
+    const graph = this.#graph;
+    if (!graph || graph.disposed) return false;
+    const mapped = graph.controls?.handle(event) ?? false;
+    const bound = graph.bindings?.control(event) ?? false;
+    return mapped || bound;
+  }
+  /** Hand the graph's bindings and mappings the project's lists when they changed, and look for their endpoints again. */
+  #syncBindings(graph: Graph): void {
+    if (graph.disposed || !graph.bindings || !graph.controls) return;
+    const mappings = JSON.stringify(graph.project.mappings ?? []), bindings = JSON.stringify(graph.project.bindings ?? []);
+    if (mappings !== graph.boundMappings) { graph.boundMappings = mappings; graph.controls.set(graph.project.mappings ?? []); }
+    if (bindings !== graph.boundBindings) { graph.boundBindings = bindings; graph.bindings.set(graph.project.bindings ?? []); }
+    else graph.bindings.refresh();
   }
   updatePresentation(options: {modules?: readonly {id: string; label?: string}[]; layout?: ProjectLayout}): void {
     const graph = this.#requireEditable();
@@ -474,7 +522,10 @@ export class ModuleProjectRuntime {
         connections: current.connections.filter(item => !connections.has(item.id)),
         modulations: current.modulations.filter(item => !modulations.has(item.id)),
         automation: current.automation.filter(item => !automation.has(item.id)),
-        ...(current.mappings ? {mappings: current.mappings.filter(item => item.target.moduleId !== id)} : {})});
+        ...(current.mappings ? {mappings: current.mappings.filter(item => item.target.moduleId !== id)} : {}),
+        // A binding goes with its target, and with any module it reads.
+        ...(current.bindings ? {bindings: current.bindings.filter(item => item.target.moduleId !== id
+          && !(item.source.kind === 'expression' ? item.source.inputs : [item.source]).some(input => (input.kind === 'parameter' || input.kind === 'message') && input.moduleId === id))} : {})});
       // Releasing its cords gives each source its default route back: check the graph without the module.
       const remaining = new Map(graph.instances);
       remaining.delete(id);
@@ -529,6 +580,8 @@ export class ModuleProjectRuntime {
     this.#preparedEdit = undefined;
     // Reuse the validated snapshot: a committed edit must not fail a second read.
     if (committed) {
+      // The edit may have added, replaced or removed what a binding names.
+      if (this.#graph) this.#syncBindings(this.#graph);
       this.#notify(committed.revision, committed);
       // Retirement may write parameters after capture. Publish that later state
       // separately; observer/export failures cannot undo the committed command.
@@ -653,6 +706,18 @@ export class ModuleProjectRuntime {
         assertSignal(signal);
       }
       graph.leases.push(createConnectionLease(session.subscribe(() => this.#observe(graph))));
+      // Bindings and mappings (DEC-100) are applied to this graph's own parameters; a binding from a parameter sets its target now.
+      graph.controls = new ControlMappings({resolve: target => this.#parameter(graph, target)}, project.mappings ?? []);
+      graph.bindings = new ParameterBindings({
+        parameter: target => this.#parameter(graph, target),
+        output: endpoint => {
+          const module = graph.instances.get(endpoint.moduleId)?.module;
+          return module ? getModulePort(module, endpoint.port, 'message', 'output') as MessageOutputPort | undefined : undefined;
+        },
+        onError: error => this.#report(error),
+      }, project.bindings ?? []);
+      graph.boundBindings = JSON.stringify(project.bindings ?? []);
+      graph.boundMappings = JSON.stringify(project.mappings ?? []);
       return graph;
     } catch (error) { this.#disposeGraph(graph); throw error; }
   }
@@ -704,6 +769,8 @@ export class ModuleProjectRuntime {
     for (const [id, value] of Object.entries(moduleRecord.params ?? {})) {
       const parameter = instance.module.params?.get(id);
       if (!parameter) throw new Error(`Unknown saved parameter ${moduleRecord.id}.${id}.`);
+      // A trigger is not fired by opening a project (DEC-100).
+      if (parameter.descriptor.type === 'trigger') continue;
       parameter.setBaseValue(value);
       assertSignal(signal);
     }
@@ -715,7 +782,8 @@ export class ModuleProjectRuntime {
         this.#observe(graph, baseChanged || snapshot.disposed || this.#uncapturedParameterState(graph, moduleRecord.id, parameter.descriptor.id, snapshot.baseValue));
       })));
     }
-    if (instance.module.subscribe) keep(createConnectionLease(instance.module.subscribe(() => this.#observe(graph))));
+    // A module that says it changed may have published a parameter a binding was waiting for.
+    if (instance.module.subscribe) keep(createConnectionLease(instance.module.subscribe(() => { graph.bindings?.refresh(); this.#observe(graph); })));
   }
 
   /** Take one module out of a graph: the leases its creation took, then the instance. */
@@ -868,6 +936,7 @@ export class ModuleProjectRuntime {
     this.#cleanup(() => { graph.gate.gain.value = 0; });
     this.#cleanup(() => graph.controller.abort());
     this.#cleanup(() => graph.session.dispose());
+    this.#cleanup(() => graph.bindings?.dispose());
     for (const lease of [...graph.connectionLeases.values()].reverse()) this.#retire(lease);
     for (const lease of graph.modulationLeases.values()) this.#retire(lease);
     for (const lease of graph.automationLeases.values()) this.#retire(lease);

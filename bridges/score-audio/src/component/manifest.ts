@@ -288,7 +288,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
       {name: 'low', label: 'low', kind: 'number', fallback: 48, min: 0, max: 127, attribute: 'start'},
       {name: 'high', label: 'high', kind: 'number', fallback: 72, min: 0, max: 127, attribute: 'end'},
     ],
-    params: [{name: 'velocity', label: 'Velocity', unit: 'velocity', min: 1, max: 127, value: 100, step: 1, attribute: 'velocity'}],
+    params: [{name: 'velocity', label: 'Velocity', unit: 'velocity', min: 1, max: 127, value: 100, step: 1, type: 'integer', attribute: 'velocity'}],
     attributes: {layout: 'piano', routing: 'manual', 'aria-label': 'Keyboard'},
     // The box is a piano whose notes the host forwards: its fit and width are a piano's.
     locked: ['layout', 'routing'],

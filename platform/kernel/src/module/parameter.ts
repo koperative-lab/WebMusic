@@ -1,6 +1,22 @@
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {ParamAudioBus, type ControlSignal, type ParamAutomationEvent, type ParamMapping, type ParamMappingOptions} from './param-audio';
 
+/**
+ * What a parameter's number means (DEC-100). Every type keeps one numeric
+ * base value, so presets, automation records, bindings and plugin hosts read
+ * and write it the same way:
+ *
+ * - `number` (the default): any value in the range.
+ * - `integer`: a whole number in a range with whole ends.
+ * - `enum`: an index into `choices`, 0 to their count less one.
+ * - `boolean`: 0 or 1.
+ * - `trigger`: 0 at rest; a write above zero fires it once and it is 0 again.
+ *
+ * A write to any type but `number` is rounded to the nearest whole number.
+ * Those types take no modulation and no scheduled automation.
+ */
+export type ParamType = 'number' | 'integer' | 'enum' | 'boolean' | 'trigger';
+
 /** Metadata for one numeric base value; modulation mappings are separate. */
 export interface ParamDescriptor {
   readonly id: string;
@@ -15,6 +31,58 @@ export interface ParamDescriptor {
   readonly scale?: 'linear' | 'logarithmic';
   readonly updateTiming?: 'synchronous' | 'scheduled';
   readonly modulation?: 'none' | 'audio-rate' | 'control-rate';
+  /** What the number means; `number` when absent. */
+  readonly type?: ParamType;
+  /** An `enum` parameter's choices, by index; required for one and refused for any other type. */
+  readonly choices?: readonly string[];
+}
+
+const PARAM_TYPES: readonly string[] = ['number', 'integer', 'enum', 'boolean', 'trigger'];
+
+/** True for a parameter whose value is a whole number: every type but `number`. */
+export function isWholeParameter(descriptor: Pick<ParamDescriptor, 'type'>): boolean {
+  return descriptor.type !== undefined && descriptor.type !== 'number';
+}
+
+/**
+ * Check a descriptor as `ParamHandle` does when it is made: its ID, unit,
+ * range, step, scale, display range and default, and what its type asks of
+ * them. Throws a `TypeError` or `RangeError` that says what is wrong.
+ */
+export function assertParamDescriptor(descriptor: ParamDescriptor): void {
+  const {min, max} = descriptor.range ?? {};
+  if (!descriptor.id || !descriptor.unit || !Number.isFinite(min) || !Number.isFinite(max) || min > max) {
+    throw new TypeError('A parameter requires an id, unit and finite ordered range.');
+  }
+  if (descriptor.step !== undefined && (!Number.isFinite(descriptor.step) || descriptor.step <= 0)) {
+    throw new RangeError('Parameter step must be finite and positive.');
+  }
+  if (descriptor.scale === 'logarithmic' && min <= 0) {
+    throw new RangeError('A logarithmic parameter requires a positive range.');
+  }
+  const displayRange = descriptor.displayRange;
+  if (displayRange && (!Number.isFinite(displayRange.min) || !Number.isFinite(displayRange.max) ||
+    displayRange.min > displayRange.max || displayRange.min < min || displayRange.max > max)) {
+    throw new RangeError('Parameter displayRange must be a finite ordered subset of its legal range.');
+  }
+  const type = descriptor.type ?? 'number';
+  if (!PARAM_TYPES.includes(type)) throw new TypeError(`Parameter ${descriptor.id} has an unknown type.`);
+  if (descriptor.choices !== undefined && type !== 'enum') throw new TypeError(`Parameter ${descriptor.id} lists choices but is not an enum.`);
+  if (type === 'number') return;
+  if (!Number.isInteger(min) || !Number.isInteger(max)) throw new RangeError(`Parameter ${descriptor.id} is ${type === 'integer' ? 'an integer' : `a ${type}`} and needs whole ends to its range.`);
+  if (!Number.isInteger(descriptor.defaultValue)) throw new RangeError(`Parameter ${descriptor.id} needs a whole default value.`);
+  if (descriptor.modulation !== undefined && descriptor.modulation !== 'none') throw new TypeError(`Parameter ${descriptor.id} is not a plain number and takes no modulation.`);
+  if (descriptor.updateTiming === 'scheduled') throw new TypeError(`Parameter ${descriptor.id} is not a plain number and takes no scheduled automation.`);
+  if (type === 'integer') return;
+  if (descriptor.scale === 'logarithmic') throw new TypeError(`Parameter ${descriptor.id} is ${type === 'enum' ? 'an enum' : `a ${type}`} and has no scale.`);
+  if (type === 'enum') {
+    const choices = descriptor.choices;
+    if (!Array.isArray(choices) || !choices.length || choices.some(choice => typeof choice !== 'string' || !choice)) throw new TypeError(`Enum parameter ${descriptor.id} needs a list of named choices.`);
+    if (min !== 0 || max !== choices.length - 1) throw new RangeError(`Enum parameter ${descriptor.id} needs the range 0–${choices.length - 1}, one value for each choice.`);
+    return;
+  }
+  if (min !== 0 || max !== 1) throw new RangeError(`Parameter ${descriptor.id} is a ${type} and needs the range 0–1.`);
+  if (type === 'trigger' && descriptor.defaultValue !== 0) throw new RangeError(`Trigger parameter ${descriptor.id} rests at 0.`);
 }
 
 export interface ParamSnapshot {
@@ -45,6 +113,8 @@ export class ParamHandle {
   readonly descriptor: ParamDescriptor;
   private value: ParamSnapshot;
   private readonly apply?: (value: number) => void;
+  /** Its value is a whole number (DEC-100): a write is rounded. */
+  private readonly whole: boolean;
   private applying = false;
   private bus?: ParamAudioBus;
   private audioContext?: BaseAudioContext;
@@ -55,27 +125,18 @@ export class ParamHandle {
   private readonly listeners = new Set<{listener: (snapshot: ParamSnapshot) => void}>();
 
   constructor(descriptor: ParamDescriptor, options: ParamHandleOptions = {}) {
+    assertParamDescriptor(descriptor);
     const {min, max} = descriptor.range;
-    if (!descriptor.id || !descriptor.unit || !Number.isFinite(min) || !Number.isFinite(max) || min > max) {
-      throw new TypeError('A parameter requires an id, unit and finite ordered range.');
-    }
-    if (descriptor.step !== undefined && (!Number.isFinite(descriptor.step) || descriptor.step <= 0)) {
-      throw new RangeError('Parameter step must be finite and positive.');
-    }
-    if (descriptor.scale === 'logarithmic' && min <= 0) {
-      throw new RangeError('A logarithmic parameter requires a positive range.');
-    }
     const displayRange = descriptor.displayRange;
-    if (displayRange && (!Number.isFinite(displayRange.min) || !Number.isFinite(displayRange.max) ||
-      displayRange.min > displayRange.max || displayRange.min < min || displayRange.max > max)) {
-      throw new RangeError('Parameter displayRange must be a finite ordered subset of its legal range.');
-    }
     this.descriptor = Object.freeze({
       ...descriptor, range: Object.freeze({min, max}),
       ...(displayRange && {displayRange: Object.freeze({...displayRange})}),
+      ...(descriptor.choices && {choices: Object.freeze([...descriptor.choices])}),
     });
+    this.whole = isWholeParameter(descriptor);
     this.validate(descriptor.defaultValue);
-    const baseValue = options.baseValue ?? descriptor.defaultValue;
+    // A trigger rests at 0 whatever it was saved as.
+    const baseValue = descriptor.type === 'trigger' ? 0 : this.settled(options.baseValue ?? descriptor.defaultValue);
     this.validate(baseValue);
     this.apply = options.apply;
     this.value = Object.freeze({baseValue, revision: 0, baseRevision: 0, disposed: false, effectiveReadback: unavailable});
@@ -199,9 +260,16 @@ export class ParamHandle {
     if (failure) throw failure;
   }
 
+  /**
+   * Commit a base value. A parameter that is not a plain number (DEC-100)
+   * takes the nearest whole number; a `trigger` written above zero fires —
+   * its backend and its observers see 1 — and is then 0 again, with a second
+   * notification.
+   */
   setBaseValue(value: number): void {
     if (this.value.disposed) throw new Error('Parameter is disposed.');
     if (this.applying) throw new Error('Parameter updates cannot re-enter a backend write.');
+    value = this.settled(value);
     this.validate(value);
     if (value === this.value.baseValue && !this.bus?.automation.length) return;
     this.applying = true;
@@ -222,6 +290,11 @@ export class ParamHandle {
       this.applying = false;
     }
     this.notify();
+    // A trigger does not stay on: whoever fired it need not release it.
+    if (this.descriptor.type === 'trigger' && this.value.baseValue !== 0 && !this.value.disposed) {
+      this.value = Object.freeze({...this.value, baseValue: 0, revision: this.value.revision + 1, baseRevision: this.value.baseRevision + 1});
+      this.notify();
+    }
   }
 
   subscribe(listener: (snapshot: ParamSnapshot) => void): () => void {
@@ -253,6 +326,11 @@ export class ParamHandle {
     if (this.value.disposed || this.releasingAudio) return;
     this.value = Object.freeze({...this.value, revision: this.value.revision + 1});
     this.notify();
+  }
+
+  /** The value a write commits: itself, or the nearest whole number for a parameter that holds one. */
+  private settled(value: number): number {
+    return this.whole && Number.isFinite(value) ? Math.round(value) : value;
   }
 
   private validate(value: number): void {

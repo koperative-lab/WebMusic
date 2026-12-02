@@ -39,6 +39,8 @@ const parameterState = (state: Snapshot) => ({
 export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes']);
 
 type Config = Readonly<Record<string, unknown>>;
+/** The controls that can show a parameter: a number's three, and a switch, a menu, tabs and a button for the parameters that are not plain numbers. */
+const PARAMETER_CONTROLS: readonly string[] = ['number', 'slider', 'dial', 'toggle', 'menu', 'tab', 'button'];
 const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string)>> = Object.freeze({
   [Button.type]: 'button',
   [Toggle.type]: 'toggle',
@@ -49,8 +51,8 @@ const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string
   [Matrix.type]: 'matrix',
   [PresetModule.type]: 'preset',
   [NodesModule.type]: 'nodes',
-  // A control of a parameter (DEC-100) is drawn by the number control its options name; a dial unless they say otherwise.
-  [ParameterControl.type]: (config: Config) => config.control === 'slider' || config.control === 'number' ? config.control : 'dial',
+  // A control of a parameter (DEC-100) is drawn by the control its options name; a dial unless they say otherwise.
+  [ParameterControl.type]: (config: Config) => typeof config.control === 'string' && PARAMETER_CONTROLS.includes(config.control) ? config.control : 'dial',
 });
 
 /** Which control shows a module record, from its type and options; undefined for a module that shows none. */

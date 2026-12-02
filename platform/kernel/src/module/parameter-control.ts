@@ -4,6 +4,11 @@
 // the parameter, and a write made anywhere else — a preset, another control,
 // a cord — is shown and sent on. It holds no value of its own.
 //
+// A parameter that is not a plain number (DEC-100) has a control of its own
+// kind: a switch for a `boolean`, a menu or tabs for an `enum`, a button for
+// a `trigger`. The snapshot carries what each of those draws beside the
+// number's state, so any of them can show any parameter.
+//
 // Ownership: the control owns its ports and its subscriptions to the
 // registry, the target module and the parameter, and releases them in
 // `dispose()`. The parameter handle and the module that owns it are borrowed
@@ -13,9 +18,9 @@ import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
 import {floatMessage, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
 import {followParameter, type ParameterFollower} from './parameter-follow';
-import type {ParamHandle, ParamSnapshot} from './parameter';
+import {isWholeParameter, type ParamHandle, type ParamSnapshot} from './parameter';
 
-export type ParameterControlKind = 'number' | 'slider' | 'dial';
+export type ParameterControlKind = 'number' | 'slider' | 'dial' | 'toggle' | 'menu' | 'tab' | 'button';
 
 export interface ParameterControlOptions extends GraphModuleOptions {
   /** The module whose parameter this shows: a module ID in the control's own context. Without one the control is disabled. */
@@ -26,7 +31,7 @@ export interface ParameterControlOptions extends GraphModuleOptions {
   readonly control?: ParameterControlKind;
 }
 
-const KINDS: readonly string[] = ['number', 'slider', 'dial'];
+const KINDS: readonly string[] = ['number', 'slider', 'dial', 'toggle', 'menu', 'tab', 'button'];
 
 const name = (label: string, value: unknown): string => {
   if (value === undefined) return '';
@@ -48,11 +53,12 @@ export class ParameterControl extends ControlModule {
   #baseRevision = -1;
   #silent = false;
   #time?: number;
+  #flashes = 0;
   #releaseValue?: () => void;
 
   constructor(options: ParameterControlOptions = {}) {
     super(ParameterControl.type, options);
-    if (options.control !== undefined && !KINDS.includes(options.control)) throw new TypeError('A parameter is shown as number, slider or dial.');
+    if (options.control !== undefined && !KINDS.includes(options.control)) throw new TypeError('A parameter is shown as number, slider, dial, toggle, menu, tab or button.');
     this.kind = options.control ?? 'dial';
     this.module = name('module', options.module);
     this.parameter = name('parameter', options.parameter);
@@ -89,21 +95,38 @@ export class ParameterControl extends ControlModule {
    * The number control's state — `value`, `min`, `max`, `float` — from the
    * parameter's display range, widened to hold a value outside it, with the
    * parameter's `label`, `unit`, `scale` and `step`, the `target` it names and
-   * `disabled` while that target is not there.
+   * `disabled` while that target is not there. Beside it, what the other
+   * controls draw (DEC-100): `on` for a switch, `items` and `index` for a
+   * menu or tabs — an `enum`'s choices, or the whole numbers of a small
+   * range — and `flashes`, which counts the times a `trigger` fired. `type`
+   * and `choices` are the parameter's own; `float` is false and `step` 1 for
+   * a parameter that holds a whole number.
    */
   snapshot(): JsonValue {
     const target = {module: this.module, parameter: this.parameter};
     const handle = this.#target.handle;
-    if (!handle || handle.snapshot.disposed) return {value: 0, min: 0, max: 1, float: true, label: this.parameter, unit: '', scale: 'linear', disabled: true, target};
+    if (!handle || handle.snapshot.disposed) {
+      return {value: 0, min: 0, max: 1, float: true, label: this.parameter, unit: '', scale: 'linear', on: false, items: [], index: 0, flashes: this.#flashes, disabled: true, target};
+    }
     const {descriptor} = handle;
+    const whole = isWholeParameter(descriptor);
     const range = descriptor.displayRange ?? descriptor.range;
     const value = handle.snapshot.baseValue;
     const min = Math.min(range.min, value), max = Math.max(range.max, value);
+    // A menu lists an enum's choices; any other whole parameter of a small range lists its values.
+    const {min: first, max: last} = descriptor.range;
+    const items = descriptor.choices ? [...descriptor.choices]
+      : whole && last - first < 64 ? Array.from({length: last - first + 1}, (_, index) => String(first + index)) : [];
     return {
-      value, min, max, float: true,
+      value, min, max, float: !whole,
       label: descriptor.label ?? descriptor.id, unit: descriptor.unit,
       scale: descriptor.scale === 'logarithmic' && min > 0 ? 'logarithmic' : 'linear',
-      ...(descriptor.step !== undefined ? {step: descriptor.step} : {}),
+      ...(descriptor.step !== undefined ? {step: descriptor.step} : whole ? {step: 1} : {}),
+      ...(descriptor.type !== undefined && descriptor.type !== 'number' ? {type: descriptor.type} : {}),
+      ...(descriptor.choices ? {choices: [...descriptor.choices]} : {}),
+      // On is the upper half of the range, so a switch shows any parameter.
+      on: value > (descriptor.range.min + descriptor.range.max) / 2,
+      items, index: whole ? Math.round(value) - first : 0, flashes: this.#flashes,
       disabled: false, target,
     };
   }
@@ -113,14 +136,26 @@ export class ParameterControl extends ControlModule {
     return {...(this.module ? {module: this.module} : {}), ...(this.parameter ? {parameter: this.parameter} : {}), control: this.kind};
   }
 
+  /**
+   * A number sets the parameter. What it means follows the control: a switch
+   * sends 0 or 1, which are the ends of the parameter's range; a menu or tabs
+   * send an index, counted from the range's lowest value; anything else the
+   * value itself. A bang fires a `trigger`, and sends any other parameter's
+   * value.
+   */
   protected receive(input: Message): void {
+    const handle = this.#target.handle;
     if (input.selector === 'bang') {
+      if (handle?.descriptor.type === 'trigger') { this.set(1, {time: input.time}); return; }
       const value = this.value;
       if (value !== undefined) this.outputs.value.send(floatMessage(value, input.time));
       return;
     }
     const number = numberOf(input);
-    if (number !== undefined) this.set(number, {silent: input.selector === 'set', time: input.time});
+    if (number === undefined || !handle) return;
+    const {min, max} = handle.descriptor.range;
+    const value = this.kind === 'toggle' ? (number > 0 ? max : min) : this.kind === 'menu' || this.kind === 'tab' ? min + Math.round(number) : number;
+    this.set(value, {silent: input.selector === 'set', time: input.time});
   }
 
   /** A graph that commits has prepared every module: bind a target that published its parameters without saying so. */
@@ -136,6 +171,8 @@ export class ParameterControl extends ControlModule {
     if (this.disposed || handle !== this.#target.handle || snapshot.disposed) return;
     if (snapshot.baseRevision === this.#baseRevision) return;
     this.#baseRevision = snapshot.baseRevision;
+    // A trigger that fired: a button over it flashes.
+    if (handle.descriptor.type === 'trigger' && snapshot.baseValue !== 0) this.#flashes++;
     this.changed();
     if (!this.#silent) this.outputs.value.send(floatMessage(snapshot.baseValue, this.#time));
   }

@@ -41,9 +41,11 @@ describe('ParameterControl (DEC-100)', () => {
     expect(control.handle).toBe(handles[0]);
     expect(control.value).toBe(2400);
     expect(control.snapshot()).toEqual({value: 2400, min: 40, max: 18000, float: true, label: 'Cutoff', unit: 'Hz', scale: 'logarithmic', step: 1,
+      // What a switch, a menu and a button would draw of a plain number (DEC-100).
+      on: false, items: [], index: 0, flashes: 0,
       disabled: false, target: {module: 'synth', parameter: 'cutoff'}});
     // A parameter without a display range, a label or a scale uses its legal range and its ID.
-    expect(make({parameter: 'attack', control: 'slider'}).snapshot()).toEqual({value: 0.01, min: 0, max: 2, float: true, label: 'attack', unit: 's',
+    expect(make({parameter: 'attack', control: 'slider'}).snapshot()).toMatchObject({value: 0.01, min: 0, max: 2, float: true, label: 'attack', unit: 's',
       scale: 'linear', disabled: false, target: {module: 'synth', parameter: 'attack'}});
   });
 

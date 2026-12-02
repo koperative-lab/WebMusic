@@ -125,6 +125,50 @@ export interface ProjectMappingRecord {
   readonly min?: number;
   readonly max?: number;
 }
+/**
+ * A source a binding reads (DEC-100): a control device, as a mapping's; the
+ * base value of a parameter; or the first number of each message a module
+ * sends from one of its message outputs.
+ */
+export type ProjectBindingInput =
+  | ProjectMappingSource
+  | {readonly kind: 'parameter'; readonly moduleId: string; readonly param: string}
+  | {readonly kind: 'message'; readonly moduleId: string; readonly port: string};
+/**
+ * What drives a bound parameter (DEC-100): one input, or an expression over
+ * up to nine of them, read as `$f1`…`$f9` in the order listed and compiled by
+ * `compileExpr`.
+ */
+export type ProjectBindingSource =
+  | ProjectBindingInput
+  | {readonly kind: 'expression'; readonly expression: string; readonly inputs: readonly ProjectBindingInput[]};
+/**
+ * One binding from a source to a parameter (DEC-100), applied by the project
+ * runtime wherever the project runs.
+ *
+ * A device is a position, 0 to 1: it is mapped onto `min`…`max`, which
+ * default to the target's display range. Any other source is a number. With
+ * no range given — none of `inMin`, `inMax`, `min` and `max` — the target
+ * takes the number itself, moved into its legal range. With any of them, the
+ * number's position in `inMin`…`inMax` (a source parameter's display range by
+ * default, 0–1 for a message or an expression) is mapped onto `min`…`max`.
+ * `min` above `max` reverses. A logarithmic source or target is mapped by
+ * ratio. `curve` raises the position to that power before it is mapped: 1 is
+ * straight, above 1 starts slowly, below 1 starts fast.
+ */
+export interface ProjectBindingRecord {
+  readonly id: string;
+  readonly source: ProjectBindingSource;
+  readonly target: ProjectParamEndpoint;
+  readonly inMin?: number;
+  readonly inMax?: number;
+  readonly min?: number;
+  readonly max?: number;
+  /** A power above zero. Default 1. */
+  readonly curve?: number;
+  /** False keeps the binding in the project without applying it. Default true. */
+  readonly enabled?: boolean;
+}
 export interface ProjectSessionState {
   /** Unwrapped Session seconds, preserving once-only automation and LFO phase across loop passes. */
   readonly positionSeconds: number;
@@ -147,8 +191,10 @@ export interface ModuleProject {
   readonly automation: readonly ProjectAutomationRecord[];
   readonly session: ProjectSessionState;
   readonly layout: ProjectLayout;
-  /** Control mappings (DEC-076); absent means none. */
+  /** Control mappings (DEC-076); absent means none. The runtime applies them to `control` events as device bindings. */
   readonly mappings?: readonly ProjectMappingRecord[];
+  /** Parameter bindings (DEC-100); absent means none. A project that has them is not read by `0.4.0`. */
+  readonly bindings?: readonly ProjectBindingRecord[];
 }
 
 export interface ProjectPortDescriptor {

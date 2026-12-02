@@ -120,7 +120,9 @@ with an optional range. `ControlMappings` applies `ControlEvent`s: a controller
 or bend sets the parameter across the range, a key flips it between the ends.
 `learn(target)` maps the next event to a target, replacing its previous
 mapping. `ModuleProjectRuntime.updateMappings` stores the list without a
-rebuild. Score's `MidiControlSource` turns a Web MIDI input into control events
+rebuild, and `control(event)` applies it, with the project's `bindings`, to
+the events a host hands it ([Parameters](PARAMETERS.md#bindings)), so a
+mapping works in an exported component. Score's `MidiControlSource` turns a Web MIDI input into control events
 and into `cc`, `bend` and `program` messages on its `controls` port.
 
 ## Acceptance scenarios

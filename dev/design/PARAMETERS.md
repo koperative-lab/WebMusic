@@ -2,14 +2,16 @@
 
 Status: accepted direction, in delivery
 ([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
-Rounds 1–7 below are done; later rounds are targets, not current API.
+Rounds 1–8 below are done; later rounds are targets, not current API.
 Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,
-`createProjectEditorBinding`, `ParameterControl`, `PublishedParameter`), Kernel `/processor`, and
+`createProjectEditorBinding`, `ParameterControl`, `PublishedParameter`,
+`ParameterBindings` and `ModuleProjectRuntime`), Kernel `/processor`, and
 Bridge `/component`.
 Source: [parameter.ts](../../platform/kernel/src/module/parameter.ts),
 [project-editor.ts](../../platform/kernel/src/module/project-editor.ts),
 [parameter-control.ts](../../platform/kernel/src/module/parameter-control.ts),
 [published-parameter.ts](../../platform/kernel/src/module/published-parameter.ts),
+[binding.ts](../../platform/kernel/src/module/binding.ts),
 [controls.ts](../../bridges/score-audio/src/component/controls.ts),
 [manifest.ts](../../bridges/score-audio/src/component/manifest.ts) and
 [mount.ts](../../bridges/score-audio/src/component/mount.ts).
@@ -191,20 +193,79 @@ there, as a graph that holds it would; `save()` writes the values. The
 surface is empty until `ready` settles, and is made again only when a handle
 is another one.
 
-## Types and bindings
+## Types
 
-Target; not implemented.
+`ParamDescriptor.type` says what a parameter's number means. Every type keeps
+the one numeric base value.
 
-`ParamDescriptor` gains an optional `type` — `number` (default), `integer`,
-`enum` with `choices`, `boolean` or `trigger` — over the same numeric value.
+| Type | Value | Range |
+|---|---|---|
+| `number` (default) | Any number in the range | As declared |
+| `integer` | A whole number | Whole ends |
+| `enum` | An index into `choices` | 0 to the count of choices less one |
+| `boolean` | 0 or 1 | 0–1 |
+| `trigger` | 0 at rest. A write above zero fires it: its backend and observers see 1, then it is 0 again, with a second notification | 0–1 |
 
-A project's optional `bindings` each name a source, a target parameter, a
-range and a curve. A source is a device (the kinds `mappings` has today), a
-module's message or control output, another parameter, or an expression over
-named sources, compiled by `compileExpr`. The project runtime applies them,
-so they work in an exported component. A control signal into a parameter that
-takes modulation is summed on the audio thread; everything else is set at
-message time. `mappings` stays valid and is read as device bindings.
+| Rule | Reason |
+|---|---|
+| A write to any type but `number` is rounded to the nearest whole number | A dial, a message, a binding and a preset morph all write continuous values; none has to know the type |
+| Those types take no modulation and no scheduled automation | A signal summed into an index or a ramp across a switch has no meaning |
+| A project saves a trigger at rest and never fires a saved one | Opening a file must not play it |
+| A published parameter carries `type` and `choices` | A component offers a waveform switch as it offers a cutoff |
+
+A `ParameterControl` shows any type. Its `control` may be `toggle`, `menu`,
+`tab` or `button` beside the number controls, and its snapshot carries what
+each draws: `on`, `items` and `index`, and `flashes`. A switch writes the
+ends of the range, so it switches any parameter; a menu or tabs write an
+index counted from the lowest value, and list an enum's choices or the whole
+numbers of a small range; a bang fires a trigger. The Bridge draws each with
+the UI Kit control of that name. Which control an editor makes for a
+parameter of a type is the editor's.
+
+## Bindings
+
+A project's optional `bindings` say what drives a parameter from outside a
+cord. They are project data, and `ModuleProjectRuntime` applies them, so a
+component behaves in a page as it did in its editor.
+
+```json
+{"id": "wheel", "source": {"kind": "cc", "controller": 1},
+ "target": {"moduleId": "filter", "param": "frequency"}, "min": 200, "max": 3200}
+```
+
+| Source | Reads | Applied |
+|---|---|---|
+| `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, the kinds a mapping has; a key flips between the ends on each press | On each event handed to `runtime.control(event)` |
+| `parameter` | Another parameter's base value | When bound and on every change: the target follows, and its own saved value gives way |
+| `message` | The first number of each message from a module's message output | On each message, with no cord |
+| `expression` | Up to nine of those, as `$f1`…`$f9`, compiled by `compileExpr` with no `eval` | Whenever an input says something |
+
+| Field | Meaning |
+|---|---|
+| `min`, `max` | The ends the source is mapped onto, in the target's unit; the target's display range by default; `min` above `max` reverses |
+| `inMin`, `inMax` | The range a number from a parameter, a message or an expression is read in: a source parameter's display range by default, otherwise 0–1 |
+| `curve` | A power above zero applied to the position before it is mapped; 1 is straight |
+| `enabled` | False keeps the binding without applying it |
+
+A device is a position. Any other source is a number: with none of the four
+range fields the target takes the number itself, moved into its legal range,
+which is what an expression that computes a frequency wants; with any of them
+the number's position in its input range is mapped onto the target's. A
+logarithmic source or target is mapped by ratio. A typed target rounds what
+it is given.
+
+| Rule | Reason |
+|---|---|
+| The runtime listens to no device; a host hands it `ControlEvent`s | Devices need permission and a gesture, and a page may already own them. `mountComponent` hands over a plain key pressed inside the component, and `MidiControlSource.onControl` gives a MIDI input's events |
+| `mappings` are applied by `control` too | A mapping learned in an editor works in the exported component; the two lists differ only in what they can name |
+| A control signal into a parameter stays a `modulations` record | It is summed on the audio thread; a binding sets a base value at the time of its event |
+| A binding that names what is not there is `unresolved`, and binds when it appears | A project opens with a missing plugin, and a module may publish a parameter late |
+| A binding does not run inside its own write | Two parameters bound to each other settle instead of looping |
+| The schema requires every module a binding names, and `removeModule` drops its bindings | A binding is not left pointing at nothing |
+
+`runtime.bindingStates()` says which bindings are bound and why one is not.
+`ParameterBindings` is the registry itself, for a host that binds its own
+parameters.
 
 ## Authored code
 
@@ -254,7 +315,7 @@ Twelve rounds. Each ends with its tests, references and `npm run check`.
 | 5 | Kernel `/module` | `PublishedParameter`; nested and poly components list published parameters |
 | 6 | Bridge `/component` | Manifest `params` and marked live attributes; `projectManifest`; `params` on a mounted and a defined component |
 | 7 | Studio | Publishing a parameter; a nested component's parameters on its box |
-| 8 | Kernel `/module` | Parameter types; project `bindings` applied by the runtime |
+| 8 | Kernel `/module`, Bridge `/component` | Parameter types and the controls that show them; project `bindings` and `mappings` applied by the runtime |
 | 9 | Studio | Parameter modes and the binding matrix |
 | 10 | Kernel `/message`, `/processor` | Script parameters and timed output; a processor restored from options and an asset |
 | 11 | Studio, Bridge `/component` | Code editors; a component written as a Web Audio Module |
@@ -273,7 +334,12 @@ and `pan` on `player` and `track`, `trigger-level` on `scope` and
 applies them; a value a project saved for one is where its parameter starts.
 A project saved by `0.5.0` holds those values under the record's `params`,
 which `0.4.0` refuses for a module that had no parameters; the `0.5.0` notes
-say both. A project that carries `bindings`
+say both. `ParamDescriptor.type` and `choices`, `PublishedParameterSpec`'s
+`type` and `choices`, a `ParameterControl`'s four more `control` kinds and
+the `on`, `items`, `index` and `flashes` of its snapshot, and the runtime's
+`updateBindings`, `bindingStates` and `control` are additions. A mounted
+component now applies its project's key mappings to keys pressed inside it,
+which `0.4.0` left to an editor. A project that carries `bindings`
 is refused by `0.4.0`, whose schema names its fields; the `0.5.0` notes say
 so.
 
@@ -294,5 +360,5 @@ so.
 | PARAM-A11 | A script declares parameters and sends timed output; a processor restored from a project's options and asset plays in a complete export |
 | PARAM-A12 | A component written as a Web Audio Module loads in a WAM host with its published parameters |
 
-Kernel tests cover PARAM-A1–A6 and A8, and Bridge tests A7 and A9. A10–A12
-wait for their rounds.
+Kernel tests cover PARAM-A1–A6, A8 and A10, and Bridge tests A7, A9 and A10
+in a mounted component. A11 and A12 wait for their rounds.
