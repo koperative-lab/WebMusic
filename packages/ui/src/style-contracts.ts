@@ -203,6 +203,15 @@ const CONTROLS: readonly StyleContract[] = [
     states: [PRESSED, state('mapped', '[data-mapped="true"]')],
     tokens: [token('--wm-control-height', 'length', 'mapping-target', ['--wm-control-size'], '2rem')],
   }),
+  contract({
+    name: 'skin',
+    parts: [
+      part('skin-root', 'shape', 'The drawing a skin makes, at the skin\'s design size', ['on', 'disabled']),
+      part('skin-layer', 'shape', 'One layer of a skin; a layer with a name is skin-layer-<name> as well'),
+    ],
+    states: [state('on', '[data-on="true"]', 'root'), state('disabled', '[data-disabled="true"]', 'root')],
+    tokens: [],
+  }),
 ];
 
 

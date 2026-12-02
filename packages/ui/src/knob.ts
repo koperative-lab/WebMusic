@@ -2,7 +2,9 @@ import {addClassNames, clamp01, setParts} from './internal/dom';
 import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
+import {attachSkin} from './internal/skin';
 import {zeroSpecificity} from './internal/style';
+import type {ControlSkin} from './skin';
 
 /**
  * The kit's shared rotary control: a painted arc with a pointer, running on a
@@ -60,6 +62,13 @@ export interface KnobOptions {
   parts?: KnobParts;
   /** Spoken value for a `0…1` level. Defaults to a percentage. */
   formatValue?: (value: number) => string;
+  /**
+   * Draw the dial with this skin in place of the arc and pointer (DEC-101).
+   * The knob keeps its role, name, value, gestures and focus ring; the skin
+   * paints the level. The handle's `track`, `arc` and `pointer` are then not
+   * in the document.
+   */
+  skin?: ControlSkin;
   /** Receives the clamped `0…1` level on every move of the control. */
   onInput?: (value: number) => void;
   /** Receives pointer, keyboard and cleanup failures. */
@@ -119,6 +128,8 @@ export const knobStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
   opacity: .45;
   cursor: default;
 }
+
+:where(.wui-knob[data-skin-size='true']) { width: var(--wm-knob-size, var(--wui-skin-width)); height: var(--wm-knob-size, var(--wui-skin-height)); }
 `);
 
 /** Degrees of dead zone at the bottom, split either side of six o'clock. */
@@ -189,9 +200,13 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
   setParts(pointer, 'knob-pointer', options.parts?.pointer);
 
   svg.append(track, arc, pointer);
-  element.append(svg);
+  // A skin draws the dial instead; the default drawing is made and left out of the document.
+  const format = options.formatValue ?? ((value: number) => `${Math.round(value * 100)}%`);
+  const skinned = options.skin ? attachSkin(element, options.skin) : undefined;
+  if (!skinned) element.append(svg);
 
   const paintPixels = (): void => {
+    if (skinned) { skinned.paint({value: level, on: level > 0, disabled, text: format(level)}); return; }
     arc.setAttribute('d', arcPath(level));
     // A full radius: dead centre out to the rim, crossing the arc on the way.
     const tip = polar(level, RIM);
@@ -249,7 +264,7 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
       orientation: 'vertical',
       ...(dragged ? {pointerMode: 'drag' as const} : {}),
       keyboardStep: options.keyboardStep ?? 0.05,
-      formatValue: options.formatValue ?? ((value) => `${Math.round(value * 100)}%`),
+      formatValue: format,
       onError: options.onError,
     },
   );
@@ -266,6 +281,7 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
     destroy() {
       slider?.destroy();
       slider = undefined;
+      skinned?.destroy();
     },
   };
 }

@@ -26,3 +26,4 @@ export * from "./timeline";
 export * from "./track-list";
 export * from "./transport";
 export * from "./workbench";
+export * from "./skin";

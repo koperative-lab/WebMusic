@@ -89,7 +89,7 @@ A part is named `<control>-<role>`: `button-cell`, `menu-choice`,
 carries the short token beside it (`cell`, `choice`, `readout`), and a
 control's root the control's name, which it has always had.
 
-<UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes mapping knob fader tooltip" />
+<UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes mapping knob fader skin tooltip" />
 
 The tokens, by what each sets:
 
@@ -117,6 +117,47 @@ nothing changes until one is set.
 A knob or a fader made with `createKnob` or `createFader` outside these
 controls needs `knobStyle` or `faderStyle` in its root: their box and paint
 are in those stylesheets, and only what follows the value is inline.
+
+## Skins
+
+The slider, the dial, the toggle, the button and the message take a `skin`
+option, as `createKnob` and `createFader` do: a
+[`ControlSkin`](/uikit/api/#skins) that draws the control in place of its own
+drawing. Everything else stays the control's — its focusable root, role,
+name and value, the gestures in the table above, the focus ring, `flash()`
+and `destroy()`, which removes the skin with the control. The other controls
+ignore the option.
+
+```ts
+import {createLayeredSkin} from '@webmusic/ui';
+import {mountSlider, mountToggle} from '@webmusic/ui/controls';
+
+const level = mountSlider(host, {
+  snapshot: () => ({value: store.level, min: 0, max: 127}),
+  setValue: (value) => store.setLevel(value),
+}, {label: 'Level', orientation: 'vertical', skin: createLayeredSkin(faderSkin, pictures)});
+
+const power = mountToggle(otherHost, {
+  snapshot: () => ({on: store.running}),
+  setOn: (on) => store.setRunning(on),
+}, {label: 'Power', skin: createLayeredSkin(switchSkin, pictures)});
+```
+
+| Control | The skin is painted with |
+| --- | --- |
+| Slider, dial | `value`: the level between `min` and `max` on `0…1`; `on` above the minimum; `text`: the value as the control formats it. A skinned dial shows no read-out of its own: a `text` layer is the skin's. |
+| Toggle | `value` `1` and `on` while it is on. |
+| Button | `value` `1` and `on` for as long as it flashes. |
+| Message | As the button, with the message's `text`. |
+
+A skinned control's root says `data-skinned="true"` and has no border,
+background or padding of its own. Where the skin has a `size`, that is the
+control's natural size: the dial reads it under `--wm-knob-size` and the
+slider under its fader tokens, so a token still sizes the control and a
+control mounted with `fill` still fills its box, with the skin scaled whole
+inside it. A slider's gesture follows its `orientation` option, whatever its
+skin draws. The kit ships no skins: the pictures and the definition are the
+application's.
 
 ## Tooltips
 
@@ -192,6 +233,7 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `fill` | `false` | The control takes its host's whole width and height instead of its natural size: the cell, track, knob or grid stretches and a button's or toggle's glyph scales with it. The host must have a size of its own. |
 | `flashMs` (button, message) | `120` | How long a press shows inverted. |
 | `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader. `'auto'` follows the control's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
+| `skin` (slider, dial, toggle, button, message) | — | A [`ControlSkin`](/uikit/api/#skins) that draws the control in place of its own drawing; see [Skins](#skins). |
 | `cardHost` (menu) | — | The component window the choice card covers. |
 
 `formatControlNumber(value, float)` formats a value as the controls show it.

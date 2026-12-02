@@ -14,6 +14,7 @@ import {
 import {createFader, faderStyle} from '../src/fader';
 import {createKnob, knobStyle} from '../src/knob';
 import {analysisControlStyle, createAnalysisFader} from '../src/internal/analysis-controls';
+import {createLayeredSkin} from '../src/skin';
 import {mountTooltips, tooltipStyle} from '../src/tooltip';
 
 /** What a contract is held to: the nodes it renders and the stylesheets that paint them. */
@@ -73,6 +74,20 @@ const BANDS = [
     readout: {primary: 'Am7', secondary: 'A C E G', fields: [{id: 'f', label: 'Function', value: 'Tonic'}]}, points: [{at: 0, y: .2}, {at: 4, y: .8}]},
   {id: 'b', start: 4, end: 8, track: 1, primary: 'Dm', tone: 2},
 ];
+
+/** A skin with one layer of each kind, for the renderings and tests that need one. */
+export const SKIN = {
+  width: 64, height: 64,
+  layers: [
+    {kind: 'image', name: 'plate', asset: 'plate'},
+    {kind: 'strip', name: 'film', asset: 'strip', frames: 5},
+    {kind: 'fill', name: 'level', color: 'teal', direction: 'up', x: 4, y: 4, width: 8, height: 56},
+    {kind: 'rotate', name: 'cap', asset: 'cap', from: -135, to: 135, x: 16, y: 16, width: 32, height: 32},
+    {kind: 'slide', name: 'thumb', path: 'M0 0h8v4h-8z', from: [28, 56], to: [28, 4], fill: 'white'},
+    {kind: 'shape', name: 'lamp', path: 'M0 0h4v4h-4z', x: 56, y: 4, show: 'on', fill: 'red'},
+    {kind: 'text', name: 'value', x: 0, y: 52, width: 64, height: 12},
+  ],
+} as const;
 
 /** One rendering per contract, in the states that show every part it has. */
 export const RENDER: Readonly<Record<string, () => Rendered>> = {
@@ -268,6 +283,11 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     })}),
     (host) => mountWheel(host, {snapshot: () => ({outer: [], emptyLabel: 'No key'})}),
   ),
+  skin: () => render((host) => {
+    const view = createLayeredSkin(SKIN, {plate: 'plate.png', strip: 'strip.png', cap: 'cap.png'}).mount(host);
+    view.paint({value: .5, on: true, disabled: false, text: '64'});
+    return view;
+  }),
   tooltip: () => {
     const tooltips = mountTooltips(document, {help: true});
     return {roots: [document.querySelector('[data-wm-tooltip]')!], css: tooltipStyle, destroy: () => tooltips.dispose()};

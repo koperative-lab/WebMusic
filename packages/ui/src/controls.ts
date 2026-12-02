@@ -5,6 +5,8 @@ import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {iconMarkup, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
+import {attachSkin} from './internal/skin';
+import type {ControlSkin, SkinView} from './skin';
 import {createKnob, knobStyle} from './knob';
 
 export {mountTooltips, tooltipContent, tooltipStyle, type TooltipContent, type TooltipHandle, type TooltipOptions} from './tooltip';
@@ -40,6 +42,15 @@ export interface ControlOptions {
    * the host must have one, as a resizable box does.
    */
   fill?: boolean;
+  /**
+   * Draw the control with this skin in place of its own drawing (DEC-101).
+   * Taken by the controls whose style contract names a skin kind: the slider
+   * and the dial paint a level, the toggle whether it is on, the button and
+   * the message a press, and the message its text with it. The control keeps
+   * its role, name, value, gestures and focus ring. The other controls ignore
+   * it.
+   */
+  skin?: ControlSkin;
   /** Receives binding, command and subscription failures. */
   onError?: (error: unknown) => void;
 }
@@ -88,7 +99,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control__cell:disabled, .wui-control[data-disabled="true"]) { opacity: .3; cursor: default; }
 :where(.wui-control :focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
-:where(.wui-control__cell svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
+:where(.wui-control__cell > svg, .wui-control__cell > span > svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
 :where(.wui-control--button .wui-control__cell, .wui-control--toggle .wui-control__cell) { width: ${SIZE}; padding: 0; }
 :where(.wui-control__field) {
   width: 100%; min-width: 4.5rem; height: ${SIZE}; margin: 0; padding: 0 .5rem; border: ${HAIR} solid ${LINE}; border-radius: var(--wm-control-radius, 0);
@@ -146,7 +157,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
   --wm-fader-length: 100%; --wm-fader-thickness: 100%; --wm-fader-width: 100%; --wm-fader-height: 100%;
 }
 :where(.wui-control[data-fill="true"] > .wui-control__cell) { position: relative; flex: 1 1 0; width: auto; min-width: 0; height: auto; overflow: hidden; }
-:where(.wui-control--button[data-fill="true"] svg, .wui-control--toggle[data-fill="true"] svg) { position: absolute; inset: 15%; width: 70%; height: 70%; }
+:where(.wui-control--button[data-fill="true"] > * > svg, .wui-control--toggle[data-fill="true"] > * > svg) { position: absolute; inset: 15%; width: 70%; height: 70%; }
 :where(.wui-control[data-fill="true"] .wui-control__field) { min-width: 0; height: auto; }
 :where(.wui-control--slider[data-fill="true"]) { align-items: stretch; }
 :where(.wui-control--dial[data-fill="true"]) { align-items: stretch; gap: 0; }
@@ -157,6 +168,10 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--preset[data-fill="true"]) { grid-template-columns: repeat(var(--wui-preset-columns, 8), minmax(0, 1fr)); }
 :where(.wui-control--matrix[data-fill="true"] .wui-control__cell, .wui-control--preset[data-fill="true"] .wui-control__cell) { width: auto; min-width: 0; height: auto; }
 :where(.wui-control--nodes[data-fill="true"] .wui-control__pad) { min-width: 0; height: 100%; aspect-ratio: auto; }
+:where(.wui-control__cell[data-skinned="true"]) { padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
+:where(.wui-control__cell[data-skin-size="true"]) { width: var(--wui-skin-width); height: var(--wui-skin-height); }
+:where(.wui-control[data-fill="true"] > .wui-control__cell[data-skinned="true"]) { width: auto; height: auto; }
+:where(.wui-control__cell[data-skinned="true"] > svg) { position: static; inset: auto; width: 100%; height: 100%; fill: initial; stroke: initial; stroke-width: initial; stroke-linecap: initial; stroke-linejoin: initial; }
 `);
 
 const ICONS = {
@@ -257,15 +272,24 @@ export interface ButtonHandle extends ControlHandle {
 export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBinding, options: ButtonOptions = {}): ButtonHandle {
   let button!: HTMLButtonElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let skinned: SkinView | undefined;
+  // A skin shows a press as the control does: for as long as it flashes, or while the binding says it is active.
+  const draw = () => {
+    if (!skinned) return;
+    const pressed = button.dataset.flash === 'true' || button.getAttribute('aria-pressed') === 'true';
+    skinned.paint({value: pressed ? 1 : 0, on: pressed, disabled: button.disabled});
+  };
   const flash = () => {
     if (!button) return;
     button.dataset.flash = 'true';
+    draw();
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; }, options.flashMs ?? 120);
+    timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; draw(); }, options.flashMs ?? 120);
   };
   const handle = mountControl('button', host, binding, options, (root, report) => {
     button = cell(root.ownerDocument, 'button', options.label ?? 'Bang');
-    setIcon(button, ICONS.bang, 'button');
+    skinned = options.skin ? attachSkin(button, options.skin) : undefined;
+    if (!skinned) setIcon(button, ICONS.bang, 'button');
     button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
     root.append(button);
     return {
@@ -273,8 +297,9 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
         button.setAttribute('aria-pressed', String(state.active === true));
+        draw();
       },
-      destroy: () => { if (timer) clearTimeout(timer); },
+      destroy: () => { if (timer) clearTimeout(timer); skinned?.destroy(); },
     };
   });
   return Object.assign(handle, {flash});
@@ -289,6 +314,7 @@ export interface ToggleBinding extends Subscribable { snapshot(): ToggleState; s
 export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBinding, options: ControlOptions = {}): ControlHandle {
   return mountControl('toggle', host, binding, options, (root, report) => {
     const button = cell(root.ownerDocument, 'toggle', options.label ?? 'Toggle');
+    const skinned = options.skin ? attachSkin(button, options.skin) : undefined;
     button.addEventListener('click', () => command(report, () => binding.setOn(!binding.snapshot().on)));
     root.append(button);
     let shown: boolean | undefined;
@@ -297,8 +323,10 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
         button.setAttribute('aria-pressed', String(state.on));
+        if (skinned) { skinned.paint({value: state.on ? 1 : 0, on: state.on, disabled: button.disabled}); return; }
         if (shown !== state.on) { shown = state.on; if (state.on) setIcon(button, ICONS.cross, 'toggle'); else button.replaceChildren(); }
       },
+      destroy: () => skinned?.destroy(),
     };
   });
 }
@@ -417,6 +445,7 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
       const made = createFader(root.ownerDocument, {
         label: options.label ?? 'Slider',
         orientation,
+        ...(options.skin ? {skin: options.skin} : {}),
         formatValue: level => formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
         onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
         onError: report,
@@ -458,6 +487,7 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
     const knob = createKnob(root.ownerDocument, {
       label: options.label ?? 'Dial',
       gesture: 'drag',
+      ...(options.skin ? {skin: options.skin} : {}),
       formatValue: level => formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
       onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
       onError: report,
@@ -466,7 +496,8 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
     readout.className = 'wui-control__readout';
     setParts(readout, 'readout dial-readout');
     readout.setAttribute('aria-hidden', 'true');
-    root.append(knob.element, readout);
+    // A skin draws the whole dial, its value included where it has a layer for it.
+    if (options.skin) root.append(knob.element); else root.append(knob.element, readout);
     return {
       paint: () => {
         const state = binding.snapshot();
@@ -487,25 +518,35 @@ export interface MessageBoxBinding extends Subscribable { snapshot(): MessageBox
 export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBoxBinding, options: ButtonOptions = {}): ButtonHandle {
   let button!: HTMLButtonElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let skinned: SkinView | undefined;
+  const draw = () => {
+    if (!skinned) return;
+    const pressed = button.dataset.flash === 'true';
+    skinned.paint({value: pressed ? 1 : 0, on: pressed, disabled: button.disabled, text: binding.snapshot().text});
+  };
   const flash = () => {
     if (!button) return;
     button.dataset.flash = 'true';
+    draw();
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; }, options.flashMs ?? 120);
+    timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; draw(); }, options.flashMs ?? 120);
   };
   const handle = mountControl('message', host, binding, options, (root, report) => {
     button = cell(root.ownerDocument, 'message', options.label ?? 'Message');
+    skinned = options.skin ? attachSkin(button, options.skin) : undefined;
     button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
     root.append(button);
     return {
       paint: () => {
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
-        button.textContent = state.text;
+        // A skin draws the text where it has a layer for it; the name and the title say it either way.
+        if (!skinned) button.textContent = state.text;
         button.setAttribute('aria-label', `${options.label ?? 'Message'} ${state.text}`.trim());
         button.title = state.text;
+        draw();
       },
-      destroy: () => { if (timer) clearTimeout(timer); },
+      destroy: () => { if (timer) clearTimeout(timer); skinned?.destroy(); },
     };
   });
   return Object.assign(handle, {flash});

@@ -160,6 +160,75 @@ presenter it mounts (`transport-root` reads `--wm-audio-player-surface-border`),
 or no part where the element itself or its canvas reads it. Its `attributes`
 are the ones that give it a look and nothing else.
 
+### Skins
+
+A skin replaces how a control is drawn and nothing else. The knob, the fader
+and the slider, dial, toggle, button and message of
+[`/controls`](/uikit/parameters-gestures/controls/#skins) take one as their
+`skin` option; the control keeps its focusable root, its ARIA, its gestures
+and its focus ring, and paints the skin with a frame whenever its value or
+state changes. The kit ships no pictures, textures, fonts or finished skins:
+a skin's material is the application's.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `ControlSkin` · `SkinView` · `SkinFrame` | types | A skin has `mount(host)`, which adds its nodes to the control's root and returns a view with `paint(frame)` and `destroy()`, and an optional `size` (`width`, `height` in CSS pixels), the control's natural size. A frame is `value` on `0…1` (a knob's or a fader's level, `1` for a toggle that is on or a button while it flashes), `on`, `disabled`, and `text`, the value as the control reads it out; a button and a toggle give no text. |
+| `createLayeredSkin(definition, assets?)` | function | A skin made of data: one inline SVG at the definition's design size, scaled to the control's box with its proportions kept. `assets` gives each asset name its address, as a record or a function; a layer whose asset has none draws nothing, and a definition's own text is never taken for an address. A definition that is no skin draws nothing. |
+| `normalizeLayeredSkin(value)` | function | The reading `createLayeredSkin` makes of untrusted data: a frozen `LayeredSkinDefinition` with the well-formed layers, at most 64 of them, sizes within `1…4096`, a strip of at most 1024 frames and names of lower-case letters, digits and hyphens; `undefined` for what has no size or no list of layers. |
+| `SKIN_LAYER_KINDS` | constant | `image`, `strip`, `rotate`, `slide`, `fill`, `shape`, `text`. |
+| `LayeredSkinDefinition` · `SkinLayer` · `SkinLayerKind` · `SkinAssets` and one type for each kind of layer | types | `width`, `height` and `layers`, back to front. Every layer takes `name`, a box (`x`, `y`, `width`, `height`: the whole design unless given), `opacity` and `show` (`'on'` or `'off'`: drawn only in that state). |
+
+| Layer | Fields | Draws |
+| --- | --- | --- |
+| `image` | `asset` | A picture. |
+| `strip` | `asset`, `frames`, `axis` (`'vertical'` unless given) | One frame of a film strip, chosen by the value. |
+| `rotate` | `asset` or `path`; `from`, `to` in degrees; `origin` as fractions of its box, the centre unless given | A picture or a shape turned between two angles. |
+| `slide` | `asset` or `path`; `from`, `to` as points of the design | A picture or a shape moved between two points. |
+| `fill` | `asset` or `color`; `direction` (`'up'` unless given, `'down'`, `'left'`, `'right'`) | A picture or a colour revealed by the value. |
+| `shape` | `path` | An SVG path. |
+| `text` | `color`, `size`, `font`, `align` | The frame's `text`, centred in its box. |
+
+A layer drawn from a `path` takes `fill` (`currentColor` unless given),
+`stroke` and `strokeWidth`.
+
+```ts
+import {createLayeredSkin, type LayeredSkinDefinition} from '@webmusic/ui';
+import {mountDial} from '@webmusic/ui/controls';
+
+const definition: LayeredSkinDefinition = {
+  width: 64,
+  height: 80,
+  layers: [
+    {kind: 'image', name: 'plate', asset: 'plate'},
+    {kind: 'rotate', name: 'cap', asset: 'cap', x: 8, y: 4, width: 48, height: 48, from: -135, to: 135},
+    {kind: 'text', name: 'value', y: 58, height: 18, size: 12},
+  ],
+};
+// The application's own pictures, by the names the definition uses.
+const skin = createLayeredSkin(definition, (name) => pictures.get(name));
+
+const dial = mountDial(host, {
+  snapshot: () => ({value: store.cutoff, min: 0, max: 127}),
+  setValue: (value) => store.setCutoff(value),
+}, {label: 'Cutoff', skin});
+// At teardown the dial removes its skin with itself.
+dial.destroy();
+```
+
+A layered skin is itself styled through parts: its SVG is `skin-root`, every
+layer is `skin-layer`, and a named layer has `skin-layer-<name>` beside it.
+The root says `data-on` and `data-disabled`. A layer follows the value
+through attributes and takes its paints as presentation attributes, so a
+rule for the part wins over them:
+
+```css
+[part~="skin-layer-value"] { fill: crimson; }
+[part~="skin-root"][data-disabled="true"] { opacity: .4; }
+```
+
+A skin written in code implements `ControlSkin` directly, and draws with
+whatever it likes inside the root it is given.
+
 ### Every contract
 
 Each entry below is read from `STYLE_CONTRACTS` when this page is built.

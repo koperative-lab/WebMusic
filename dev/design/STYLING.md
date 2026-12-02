@@ -2,13 +2,14 @@
 
 Status: accepted direction, in delivery
 ([DEC-101](../DECISIONS.md#dec-101--every-display-part-is-declared-a-style-is-tokens-rules-and-skins-and-visual-design-is-the-default-theme)).
-Rounds 1 to 5 below are done; later rounds are targets, not current API.
+Rounds 1 to 6 below are done; later rounds are targets, not current API.
 Layers and public entries: the UI Kit's root entry, beside `THEME_TOKENS`,
 and each presenter entry; the Score and Audio `/element` entries; Kernel
 `/module` (the project schema); and Bridge `/component`.
 Source today: [theme.ts](../../packages/ui/src/theme.ts) and
 [style.ts](../../packages/ui/src/style.ts) and
-[style-contracts.ts](../../packages/ui/src/style-contracts.ts) in the UI Kit,
+[style-contracts.ts](../../packages/ui/src/style-contracts.ts) and
+[skin.ts](../../packages/ui/src/skin.ts) in the UI Kit,
 [settings.ts](../../bridges/score-audio/src/component/settings.ts),
 [theme.ts](../../bridges/score-audio/src/component/theme.ts) and
 [mount.ts](../../bridges/score-audio/src/component/mount.ts).
@@ -308,28 +309,60 @@ the focusable root, its ARIA, the pointer and keyboard gestures, the focus
 ring and the value; the skin is given a frame and paints it.
 
 ```ts
-interface SkinFrame { readonly value: number; readonly on: boolean; readonly disabled: boolean }   // value is 0…1
+interface SkinFrame { readonly value: number; readonly on: boolean; readonly disabled: boolean; readonly text?: string }   // value is 0…1
 interface ControlSkin { readonly size?: {readonly width: number; readonly height: number}; mount(host: HTMLElement): SkinView }
 interface SkinView { paint(frame: SkinFrame): void; destroy(): void }
 ```
 
 - A presenter whose contract names a `skin` kind takes a `skin` option:
   `range` for the knob, the fader and the slider and dial of `/controls`,
-  `switch` for the toggle, `trigger` for the button. Without the option it
-  draws as it does today.
+  `switch` for the toggle, `trigger` for the button and the message. Without
+  the option it draws as it does today. With it the control's own drawing is
+  not in the document: the skin is mounted in the control's focusable root,
+  which says `data-skinned="true"` and drops its own border, background and
+  padding. A skinned dial shows no read-out of its own.
+- A frame's `value` is the level on `0…1`: a knob's or a fader's value, `1`
+  for a toggle that is on or a trigger while it flashes. `text` is the value
+  as the control reads it out — a number, a message's text; a button and a
+  toggle give none.
 - `createLayeredSkin(definition, assets)` in the UI Kit's root entry makes a skin
-  from data: a design size and a list of layers. A layer is an `image`, a
-  `strip` (one frame of a film strip by value), a `rotate` (an image or a
-  shape turned between two angles), a `slide` (moved between two points), a
-  `fill` (revealed by value along an axis), a `shape` (an SVG path) or a
-  `text` (the formatted value). A layer may be shown only while `on`, or
-  only while off.
-- Every layer is a node with the part `skin-layer` and its own name beside
-  it, so rules and states reach a skin's layers as they reach a presenter's
-  parts.
+  from data: a design size (`width`, `height`) and a list of `layers`, back to
+  front. A layer has a `kind`, an optional `name`, a box (`x`, `y`, `width`,
+  `height`, by default the whole design), an `opacity` and `show` (`on` or
+  `off`: drawn only in that state).
+
+  | Kind | Fields | Draws |
+  |---|---|---|
+  | `image` | `asset` | A picture |
+  | `strip` | `asset`, `frames`, `axis` | One frame of a film strip, chosen by value |
+  | `rotate` | `asset` or `path`, `from`, `to`, `origin` | A picture or a shape turned between two angles in degrees, about a point given as fractions of its box |
+  | `slide` | `asset` or `path`, `from`, `to` | A picture or a shape moved between two points of the design |
+  | `fill` | `asset` or `color`, `direction` | A picture or a colour revealed by value, growing `up`, `down`, `left` or `right` |
+  | `shape` | `path` | An SVG path |
+  | `text` | `color`, `size`, `font`, `align` | The frame's `text` |
+
+  A shape takes `fill`, `stroke` and `strokeWidth`; its fill is `currentColor`
+  by default.
+- `normalizeLayeredSkin(value)` is the same reading of untrusted data that
+  `createLayeredSkin` makes: it keeps the well-formed layers, bounds sizes,
+  counts and names, freezes the result, and is `undefined` for what is no
+  skin. `SKIN_LAYER_KINDS` lists the kinds.
+- An `asset` is a name. The definition never carries an address: the host
+  passes a record or a function that gives each name its address, and a
+  layer whose asset has none draws nothing. The packages ship no pictures,
+  textures, fonts or finished skins.
+- A layered skin is one inline SVG with the part `skin-root`; every layer is
+  a node with the part `skin-layer`, and a named layer has
+  `skin-layer-<name>` beside it. The `skin` style contract declares the two
+  fixed parts and the states `on` and `disabled`, which the root says as
+  `data-on` and `data-disabled`. Everything a layer follows the value with is
+  an attribute and every paint is a presentation attribute, so a rule for
+  the part overrides it and nothing is written inline.
 - A skin fits its box (DEC-099): it is laid out at its design size and scaled
   to the box, keeping its proportions. Its `size` is the control's natural
-  size where a host asks for one.
+  size: the knob and the fader read it under their own size tokens, so a
+  control told to fill its box still fills it. Gestures stay the control's:
+  a slider is told its `orientation` as before, whatever its skin draws.
 - A skin a developer writes in code implements `ControlSkin` directly. A
   skin in a project is always a layered definition.
 

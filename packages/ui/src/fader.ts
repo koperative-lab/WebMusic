@@ -1,6 +1,8 @@
 import {addClassNames, clamp01, setParts} from './internal/dom';
 import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
+import {attachSkin} from './internal/skin';
 import {zeroSpecificity} from './internal/style';
+import type {ControlSkin} from './skin';
 
 /**
  * The kit's shared level control: a painted track with a fill and a block
@@ -45,6 +47,13 @@ export interface FaderOptions {
   parts?: FaderParts;
   /** Spoken value for a `0…1` level. Defaults to a percentage. */
   formatValue?: (value: number) => string;
+  /**
+   * Draw the fader with this skin in place of its track, fill and handle
+   * (DEC-101). The fader keeps its role, name, value, gestures and focus
+   * ring; the skin paints the level. The handle's `fill` and `thumb` are
+   * then not in the document.
+   */
+  skin?: ControlSkin;
   /** Receives the clamped `0…1` level on every move of the control. */
   onInput?: (value: number) => void;
   /** Receives pointer, keyboard and cleanup failures. */
@@ -121,6 +130,10 @@ export const faderStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
   opacity: 0.45;
   cursor: default;
 }
+
+:where(.wui-fader[data-skinned='true']) { border: 0; background: none; border-radius: 0; box-shadow: none; }
+:where(.wui-fader[data-skin-size='true']) { width: var(--wm-fader-width, var(--wui-skin-width)); height: var(--wm-fader-height, var(--wui-skin-height)); }
+:where(.wui-fader--horizontal[data-skin-size='true']) { width: var(--wm-fader-length, var(--wui-skin-width)); height: var(--wm-fader-thickness, var(--wui-skin-height)); }
 `);
 
 /**
@@ -146,10 +159,14 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
   thumb.className = 'wui-fader__thumb';
   addClassNames(thumb, options.classNames?.thumb);
   setParts(thumb, 'fader-thumb', options.parts?.thumb);
-  element.append(fill, thumb);
+  // A skin draws the fader instead; the default drawing is made and left out of the document.
+  const format = options.formatValue ?? ((value: number) => `${Math.round(value * 100)}%`);
+  const skinned = options.skin ? attachSkin(element, options.skin) : undefined;
+  if (!skinned) element.append(fill, thumb);
 
   const paintPixels = (): void => {
     const percent = `${(level * 100).toFixed(1)}%`;
+    if (skinned) { skinned.paint({value: level, on: level > 0, disabled, text: format(level)}); return; }
     // Kept in step for callers that would rather paint from CSS than geometry.
     element.style.setProperty('--wui-fader-fill', percent);
     if (horizontal) {
@@ -192,7 +209,7 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
       label: options.label,
       orientation: horizontal ? 'horizontal' : 'vertical',
       keyboardStep: options.keyboardStep ?? 0.05,
-      formatValue: options.formatValue ?? ((value) => `${Math.round(value * 100)}%`),
+      formatValue: format,
       onError: options.onError,
     },
   );
@@ -208,6 +225,7 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
     destroy() {
       slider?.destroy();
       slider = undefined;
+      skinned?.destroy();
     },
   };
 }

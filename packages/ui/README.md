@@ -377,6 +377,21 @@ where the contract says it is driven, and every token it reads is declared
 with the chain and the part that reads it
 ([Styling](../../dev/design/STYLING.md), STATUS STYLE-01).
 
+**Skins (DEC-101).** A presenter whose contract names a `skin` kind — the
+knob, the fader and the slider, dial, toggle, button and message of
+`/controls` — takes a `skin` option: a `ControlSkin` that is mounted in the
+presenter's focusable root and painted with a `SkinFrame` (`value` on `0…1`,
+`on`, `disabled`, and the value as `text` where the control reads one out).
+The presenter keeps the root, its ARIA, the gestures and the focus ring; its
+own drawing is then not in the document, and without the option it draws as
+it always has. `createLayeredSkin(definition, assets)` makes a skin from
+data: one inline SVG at a design size, with image, strip, rotate, slide,
+fill, shape and text layers, each a `skin-layer` part. An asset is a name
+the host resolves; the kit ships no pictures, textures or finished skins. A
+skin writes attributes only, so a rule overrides any paint, and its `size` is
+the control's natural one under the control's own size tokens
+(`src/skin.ts`, `src/internal/skin.ts`, `test/skin.test.ts`).
+
 **Part names.** A part is `<presenter>-<role>`, the first `<presenter>-root`
 (`mixer-root`, `mixer-label`); no other presenter uses the name, so a rule
 for it reaches that part alone. The node also carries the short token it has
