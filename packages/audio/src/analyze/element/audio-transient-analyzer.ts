@@ -30,6 +30,8 @@ function thresholdFor(sensitivity: number): number {
 export class AudioTransientAnalyzerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-transient-analyzer'];
+  /** How a host makes it as tall as a box: the plot takes the height the readout, the scale and the controls leave (DEC-103). */
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-transient-analyzer-height', content: '[part~="transient-analyzer-root"]', surface: '[part~="transient-analyzer-plot"]', least: 32} as const);
   static get observedAttributes(): string[] { return ['input', 'port', 'sensitivity', 'min-interval-ms']; }
 
   #inputModule?: ModuleHandle | null;

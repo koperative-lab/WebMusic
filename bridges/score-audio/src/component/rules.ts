@@ -94,9 +94,37 @@ const registryOf = (registry?: Registry): Registry | undefined => registry ?? (g
  * Element's class. Undefined until the Element is defined
  * (`defineComponentElements`).
  */
-export function componentStyleContract(manifest: Pick<ComponentManifest, 'tag'>, registry?: Registry): StyleContract | undefined {
-  const found = (registryOf(registry)?.get(manifest.tag) as {styleContract?: StyleContract} | undefined)?.styleContract;
-  return found && typeof found === 'object' && typeof found.name === 'string' && Array.isArray(found.parts) ? found : undefined;
+export function componentStyleContract(manifest: Pick<ComponentManifest, 'tag'> & Partial<Pick<ComponentManifest, 'container'>>, registry?: Registry): StyleContract | undefined {
+  const of = (tag: string): StyleContract | undefined => {
+    const found = (registryOf(registry)?.get(tag) as {styleContract?: StyleContract} | undefined)?.styleContract;
+    return found && typeof found === 'object' && typeof found.name === 'string' && Array.isArray(found.parts) ? found : undefined;
+  };
+  const own = of(manifest.tag);
+  // A component drawn by the Element that holds it — a part's strip is its rack's — is styled by that Element's
+  // contract as well: a rule for the box names the parts the box shows, whichever Element renders them (DEC-103).
+  const holder = manifest.container ? of(manifest.container.tag) : undefined;
+  if (!own || !holder) return own ?? holder;
+  return held(own, holder);
+}
+
+/** One contract for a component and the Element that draws it, the same object for the same two. */
+const heldContracts = new WeakMap<StyleContract, WeakMap<StyleContract, StyleContract>>();
+function held(own: StyleContract, holder: StyleContract): StyleContract {
+  let byHolder = heldContracts.get(own);
+  if (!byHolder) heldContracts.set(own, byHolder = new WeakMap());
+  let made = byHolder.get(holder);
+  if (!made) {
+    const names = new Set(own.parts.map(part => part.name)), tokens = new Set(own.tokens.map(token => token.name)), states = new Set(own.states.map(state => state.name));
+    made = freeze({
+      ...own,
+      parts: [...own.parts, ...holder.parts.filter(part => !names.has(part.name))],
+      states: [...own.states, ...holder.states.filter(state => !states.has(state.name))],
+      tokens: [...own.tokens, ...holder.tokens.filter(token => !tokens.has(token.name))],
+      uses: [...new Set([...(own.uses ?? []), ...(holder.uses ?? [])])],
+    });
+    byHolder.set(holder, made);
+  }
+  return made;
 }
 
 /**

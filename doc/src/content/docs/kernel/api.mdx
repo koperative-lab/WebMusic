@@ -117,7 +117,14 @@ is taller than the box, or when what it holds is wider than the box, it is
 laid out as large as it needs, in the box's proportions, and scaled down to
 the box, so nothing is cut off; an Element with no fit is then fitted too,
 and the fit also owns its inline `width`, `height`, `transform` and
-`transform-origin`. The call returns the release function; without a box or
+`transform-origin` while the scale is on. An Element found larger than its
+box is scaled a quarter of a second later, if it still needs as much, and its
+height is left as it was meanwhile (DEC-103): what an Element holds may be
+larger than its box only until it has laid it out, as a score is when it
+arrives. One that is scaled already follows its box at once. The fit follows
+what the measured `content` holds as well as the box: a row that goes or
+comes back — one a rule takes out — gives or takes its room. The call returns
+the release function; without a box or
 `ResizeObserver`, or with neither a fit nor `contain`, it does nothing. The
 fit owns the attribute or token until released.
 

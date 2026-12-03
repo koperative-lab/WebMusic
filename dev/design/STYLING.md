@@ -502,7 +502,13 @@ be made to look as if it had been drawn for it.
 - **A canvas painted from tokens.** A plot is a `canvas` part: a rule
   reaches its box, and what it paints comes from tokens its contract
   declares. The oscilloscope's are `--wm-oscilloscope-trace`,
-  `-trace-width`, `-grid`, `-axis`, `-cursor` and `-plot-background`. Each
+  `-trace-width`, `-grid`, `-axis`, `-cursor` and `-plot-background`, and
+  the spectrum analyzer's the same under `--wm-spectrum-`, with `-peak` for
+  its held maxima. The meters (`--wm-meter-fill`, `-peak`, `-track`,
+  `-warning`, `-muted`), the waveform views (`--wm-waveform`,
+  `--wm-waveform-progress`, `--wm-audio-clip-wave`, `-playhead`,
+  `-background`) and the piano roll (`--wm-score-view-note`,
+  `-active-note`, `-background`) already took every colour from tokens. Each
   is given to a property of the canvas, so it is read resolved and a change
   of it repaints the plot. A colour that paints nothing leaves its lines or
   numbers out; without the numbers the trace has the whole plot.
@@ -518,6 +524,12 @@ be made to look as if it had been drawn for it.
 - **A name under a dial.** A dial box's `caption` is shown under it as the
   part `dial-caption`, and makes the dial 14 pixels taller. The accessible
   name is still the box's label.
+- **A box followed.** A component with a fit is as high as its box, and its
+  drawing takes the room of a row a rule takes out. The level and transient
+  analyzers have one (`--wm-level-analyzer-height`,
+  `--wm-transient-analyzer-height`); a component that is a strip or a table
+  of its own height keeps it, and is scaled down only when its box is too
+  small (DEC-099).
 - **A look changed without a rebuild.** A box's `rules`, `skin` and `style`
   are in its module's config and no module reads them. Kernel's
   `updateModuleLook` writes them and rebuilds nothing, so an editor's style
@@ -641,9 +653,7 @@ that mode: an inline declaration is not one a rule can change. The read-outs
 of the `/analysis` entry (`renderKeyView` and its kind) always paint that
 way and have no contract; no Element mounts them.
 
-Not in this delivery, and recorded in STATUS: paint tokens for the canvases
-other than the oscilloscope's (DEC-103) — the spectrum, the meters, the
-piano roll, the waveform views; a painter port for canvas
+Not in this delivery, and recorded in STATUS: a painter port for canvas
 surfaces, so a meter or a scope can be drawn by an author's own code, which
 needs a place to run that code apart from the page; CSS text accepted by the
 packages, beyond the rules an editor writes as text; a theme as a file of

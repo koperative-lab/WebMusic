@@ -222,14 +222,16 @@ describe('mountComponent', () => {
 
   it('takes each view\'s fit from its Element, and keeps one only for a box held to one layout (DEC-094)', () => {
     const declared = (name: string) => { const manifest = findComponentManifest(name)!; return {own: manifest.fit, element: elementFitOf(createComponentElement(manifest, {}))}; };
-    for (const name of ['roll', 'scope', 'meter', 'spectrum', 'clip', 'sheet', 'view', 'live', 'wave']) {
+    // The level and transient analyzers follow their box too (DEC-103): their plot takes the room the rest leaves.
+    for (const name of ['roll', 'scope', 'meter', 'spectrum', 'level', 'transients', 'clip', 'sheet', 'view', 'live', 'wave']) {
       const {own, element} = declared(name);
       expect([name, own, typeof element?.least]).toEqual([name, undefined, 'number']);
     }
     // A keyboard's fit is a piano's, which its box is held to.
     expect(declared('keys')).toEqual({own: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24}, element: undefined});
     // A component whose Element declares none keeps its own height in a resized box.
-    expect(declared('level')).toEqual({own: undefined, element: undefined});
+    expect(declared('mixer')).toEqual({own: undefined, element: undefined});
+    expect(declared('level').element).toEqual({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="level-analyzer-root"]', surface: '[part~="level-analyzer-plot"]', least: 32});
   });
 
   it('declares which components scroll their music; every other shows all of itself in its box (DEC-099)', () => {
@@ -334,19 +336,24 @@ describe('mountComponent', () => {
       // A component without a fit keeps its own height.
       const level = document.createElement('div');
       frame.append(level);
-      fitComponentElement(level, findComponentManifest('level')!)();
+      fitComponentElement(level, findComponentManifest('mixer')!)();
       run();
       expect(level.getAttribute('height')).toBeNull();
       // In a box too small for it, it is shown whole at a smaller scale instead of being cut off (DEC-099).
       Object.defineProperty(frame, 'clientWidth', {configurable: true, get: () => 240});
       Object.defineProperty(frame, 'clientHeight', {configurable: true, get: () => 111});
       sized(level, 'offsetHeight', () => 222);
-      const releaseLevel = fitComponentElement(level, findComponentManifest('level')!);
+      vi.useFakeTimers();
+      const releaseLevel = fitComponentElement(level, findComponentManifest('mixer')!);
+      run();
+      // Once what it needs has held still for a moment: what an Element holds may be larger than its box only until it is laid out.
+      expect(level.style.transform).toBe('');
+      vi.advanceTimersByTime(300);
       run();
       expect([level.style.width, level.style.height, level.style.transform, level.getAttribute('height')]).toEqual(['480px', '222px', 'scale(0.5)', null]);
       releaseLevel();
       expect([level.style.width, level.style.transform]).toEqual(['', '']);
-    } finally { vi.unstubAllGlobals(); }
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
   });
 
   it('defines an element that mounts while connected', async () => {

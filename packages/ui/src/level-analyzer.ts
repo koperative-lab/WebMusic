@@ -63,7 +63,7 @@ ${analysisControlStyle}
 :where(.wui-level-analyzer__readout dd) { margin: .15rem 0 0; font: 600 1.35rem/1.15 ${analysisMono};
   font-variant-numeric: tabular-nums; white-space: nowrap; }
 :where(.wui-level-analyzer__readout small) { font: 400 .6875rem/1.2 ${analysisMono}; color: var(--wm-muted, ${analysisMuted}); }
-:where(.wui-level-analyzer__plot) { position: relative; height: 94px; overflow: hidden; display: flex; align-items: end;
+:where(.wui-level-analyzer__plot) { position: relative; height: var(--wm-level-analyzer-height, 94px); overflow: hidden; display: flex; align-items: end;
   gap: 1px; border: 0; background: var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)); }
 :where(.wui-level-analyzer__column) { position: relative; flex: 1 1 0; min-width: 0; height: 100%; }
 :where(.wui-level-analyzer__rms, .wui-level-analyzer__peak) { position: absolute; bottom: 0; left: 0; right: 0; }

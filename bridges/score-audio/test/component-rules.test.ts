@@ -80,6 +80,28 @@ describe('the contracts a rule may name (DEC-101)', () => {
   });
 });
 
+describe('a component drawn by the Element that holds it (DEC-103)', () => {
+  it('is styled by that Element\'s contract as well as its own', () => {
+    defineComponentElements();
+    // A part's strip is drawn by the rack it sits in: its own Element renders nothing.
+    const part = findComponentManifest('part')!;
+    expect(part.container?.tag).toBe('score-rack-control');
+    const contract = componentStyleContract(part)!;
+    expect(contract.name).toBe('score-rack-part');
+    expect(contract.uses).toContain('mixer');
+    // The same contract each time, so a host may keep what it derives from it.
+    expect(componentStyleContract(part)).toBe(contract);
+    const reached = boxStyleContracts(contract).flatMap(item => item.parts.map(each => each.name));
+    expect(reached).toEqual(expect.arrayContaining(['component-box', 'mixer-root', 'mixer-strip', 'mixer-label']));
+    // So a rule of the box may take a part of the strip out, or paint it.
+    expect(compileStyleRules([{part: 'mixer-label', declarations: {display: 'none', color: 'teal'}}], boxStyleContracts(contract)))
+      .toBe(':where([part~="mixer-label"]) { display: none !important; color: teal; }');
+    // A component that holds itself is as it was.
+    const scope = findComponentManifest('scope')!;
+    expect(componentStyleContract(scope)!.name).toBe('audio-oscilloscope');
+  });
+});
+
 describe('what a rule may set (DEC-101, STYLE-A3)', () => {
   it('takes a property of the vocabulary that applies to the part\'s kind, and a --wm- token', () => {
     expect(isRuleDeclaration(part('knob-arc'), 'stroke', '#e8b100')).toBe(true);

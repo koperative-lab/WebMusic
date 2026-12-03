@@ -194,3 +194,31 @@ describe('paintLiveProjection spectrogram history', () => {
     expect(fillRect).toHaveBeenCalledTimes(4);
   });
 });
+
+describe('the colour a live view paints with', () => {
+  it('is its canvas\'s own colour for currentColor, which a browser may paint black on a canvas (DEC-103)', async () => {
+    const {canvasInk} = await import('../../src/view/render/overview');
+    const read = vi.fn(() => ({color: 'rgb(10, 20, 30)'}));
+    const canvas = {ownerDocument: {defaultView: {getComputedStyle: read}}};
+    expect(canvasInk({canvas})).toBe('rgb(10, 20, 30)');
+    expect(canvasInk({canvas}, 'currentColor')).toBe('rgb(10, 20, 30)');
+    expect(canvasInk({canvas}, ' CurrentColor ')).toBe('rgb(10, 20, 30)');
+    // Asked for on every frame: the style is read once for many.
+    expect(read).toHaveBeenCalledTimes(1);
+    // A colour the caller names is used as it is.
+    expect(canvasInk({canvas}, 'teal')).toBe('teal');
+    // With nothing to read it from, or an expression left unresolved, the browser's own reading stands.
+    expect(canvasInk({})).toBe('currentColor');
+    expect(canvasInk({canvas: {ownerDocument: {defaultView: {getComputedStyle: () => ({color: 'var(--wm-foreground)'})}}}})).toBe('currentColor');
+  });
+
+  it('draws a waveform in that colour', () => {
+    const fills: string[] = [];
+    const context = {
+      canvas: {ownerDocument: {defaultView: {getComputedStyle: () => ({color: 'rgb(63, 208, 164)'})}}},
+      clearRect: () => {}, fillRect: () => {}, set fillStyle(value: string) { fills.push(value); },
+    };
+    paintLiveProjection({context, width: 100, height: 40, time: 0} as never, undefined, 'waveform');
+    expect(fills).toEqual(['rgb(63, 208, 164)']);
+  });
+});

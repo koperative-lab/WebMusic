@@ -6,7 +6,7 @@ import {
 } from './internal/analysis-controls';
 import {ICON_PATHS, setIconButton} from './internal/icons';
 import {neutralColor} from './internal/palette';
-import {canvasInk} from './internal/canvas-ink';
+import {canvasPaint, isClearPaint} from './internal/canvas-ink';
 import {partTokens} from './internal/dom';
 const spectrumAnalyzerPart = partTokens('spectrum-analyzer');
 
@@ -97,6 +97,15 @@ ${analysisControlStyle}
   background: var(--wm-spectrum-plot-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));
   touch-action: none;
   cursor: crosshair;
+  /* What the plot is painted with (DEC-103): a canvas resolves no variable, so each token is given to a property
+     the canvas does not otherwise use, and read back resolved. A change of one starts a transition, which repaints. */
+  color: var(--wm-spectrum-trace, var(--wm-spectrum-foreground, var(--wm-foreground, ${neutralColor('foreground')})));
+  caret-color: var(--wm-spectrum-grid, color-mix(in srgb, var(--wm-spectrum-muted, ${analysisMuted}) 25%, transparent));
+  text-decoration-color: var(--wm-spectrum-axis, var(--wm-spectrum-muted, ${analysisMuted}));
+  text-emphasis-color: var(--wm-spectrum-peak, var(--wm-spectrum-muted, ${analysisMuted}));
+  column-rule-color: var(--wm-spectrum-cursor, var(--wm-spectrum-trace, var(--wm-spectrum-foreground, var(--wm-foreground, ${neutralColor('foreground')}))));
+  stroke-width: var(--wm-spectrum-trace-width, 1.5px);
+  transition: color 1ms, caret-color 1ms, text-decoration-color 1ms, text-emphasis-color 1ms, column-rule-color 1ms, stroke-width 1ms;
 }
 :where(.wui-spectrum-analyzer__status) { color: var(--wm-spectrum-muted, ${analysisMuted}); }
 @media (max-width: 440px) { :where(.wui-spectrum-analyzer__readout > div) { flex-direction: column; gap: .1rem; } }
@@ -227,14 +236,19 @@ export function mountSpectrumAnalyzer(
   let pendingFraction: number | undefined;
   // Layout and resolved ink, read only on mount, resize or a colour-scheme
   // change and always before this frame's DOM writes, never after them.
-  let metrics: {width: number; height: number; ink: string; muted: string} | undefined;
+  let metrics: {width: number; height: number; ink: string; grid: string; axis: string; peak: string; cursor: string; traceWidth: number} | undefined;
   const isCurrent = (): boolean => !destroyed && claim.isCurrent();
   const measure = (): NonNullable<typeof metrics> => metrics ??= {
     width: Math.max(1, Math.round(canvas.clientWidth || root.clientWidth || 360)),
     height: Math.max(1, Math.round(canvas.clientHeight || 176)),
-    // Leave the CSS background visible, including caller-provided plot colors.
-    ink: canvasInk(root, '#444'),
-    muted: canvasInk(readout, '#666'),
+    // Leave the CSS background visible, including caller-provided plot colors. Each paint is a token's
+    // value in effect (DEC-103); one that paints nothing leaves its lines or numbers out.
+    ink: canvasPaint(canvas, 'color', '#444'),
+    grid: canvasPaint(canvas, 'caret-color', 'rgba(102, 102, 102, 0.25)'),
+    axis: canvasPaint(canvas, 'text-decoration-color', '#666'),
+    peak: canvasPaint(canvas, 'text-emphasis-color', '#666'),
+    cursor: canvasPaint(canvas, 'column-rule-color', '#444'),
+    traceWidth: clamp(Number.parseFloat(canvasPaint(canvas, 'stroke-width', '1.5')) || 1.5, 0.5, 16),
   };
 
   const resetPeaks = (): void => {
@@ -245,7 +259,7 @@ export function mountSpectrumAnalyzer(
   };
 
   const draw = (
-    state: SpectrumAnalyzerState, min: number, max: number, {width, height, ink, muted}: NonNullable<typeof metrics>,
+    state: SpectrumAnalyzerState, min: number, max: number, {width, height, ink, grid, axis, peak, cursor, traceWidth}: NonNullable<typeof metrics>,
   ): void => {
     const context = canvas.getContext('2d');
     if (!context) return;
@@ -256,10 +270,13 @@ export function mountSpectrumAnalyzer(
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
-    const left = 38;
-    const right = 10;
-    const top = 10;
-    const bottom = 24;
+    // Without the numbers the trace has the whole plot, less the room its own line needs.
+    const numbered = !isClearPaint(axis), lined = !isClearPaint(grid);
+    const inset = Math.ceil(traceWidth / 2) + 1;
+    const left = numbered ? 38 : inset;
+    const right = numbered ? 10 : inset;
+    const top = numbered ? 10 : inset;
+    const bottom = numbered ? 24 : inset;
     const plotWidth = Math.max(1, width - left - right);
     const plotHeight = Math.max(1, height - top - bottom);
     const frame = state.frame;
@@ -269,30 +286,30 @@ export function mountSpectrumAnalyzer(
     const dbRange = Math.max(1, maxDb - minDb);
     const yAt = (db: number) => top + (maxDb - clamp(db, minDb, maxDb)) / dbRange * plotHeight;
 
-    context.strokeStyle = muted;
-    context.fillStyle = muted;
+    context.strokeStyle = grid;
+    context.fillStyle = axis;
     context.font = '10px ui-monospace, monospace';
     context.lineWidth = 1;
     for (const fraction of [0, .25, .5, .75, 1]) {
       const y = top + fraction * plotHeight;
-      context.beginPath();
-      context.moveTo(left, y + .5);
-      context.lineTo(left + plotWidth, y + .5);
-      context.globalAlpha = .25;
-      context.stroke();
-      context.globalAlpha = 1;
-      context.fillText(String(Math.round(maxDb - fraction * dbRange)), 4, y + 3);
+      if (lined) {
+        context.beginPath();
+        context.moveTo(left, y + .5);
+        context.lineTo(left + plotWidth, y + .5);
+        context.stroke();
+      }
+      if (numbered) context.fillText(String(Math.round(maxDb - fraction * dbRange)), 4, y + 3);
     }
     for (const hz of [20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000]) {
       if (hz < min || hz > max) continue;
       const x = left + xAt(hz, plotWidth, min, max);
-      context.beginPath();
-      context.moveTo(x + .5, top);
-      context.lineTo(x + .5, top + plotHeight);
-      context.globalAlpha = .25;
-      context.stroke();
-      context.globalAlpha = 1;
-      if ([20, 100, 1_000, 10_000].includes(hz)) {
+      if (lined) {
+        context.beginPath();
+        context.moveTo(x + .5, top);
+        context.lineTo(x + .5, top + plotHeight);
+        context.stroke();
+      }
+      if (numbered && [20, 100, 1_000, 10_000].includes(hz)) {
         context.fillText(hz >= 1_000 ? `${hz / 1_000}k` : String(hz), x + 2, height - 7);
       }
     }
@@ -321,15 +338,17 @@ export function mountSpectrumAnalyzer(
       }
       if (started) context.stroke();
     };
-    if (state.peakHold && held && heldFrame) {
+    if (state.peakHold && held && heldFrame && !isClearPaint(peak)) {
       context.setLineDash([4, 3]);
-      paintBins(held, heldFrame, muted, 1);
+      paintBins(held, heldFrame, peak, 1);
       context.setLineDash([]);
     }
-    if (frame) paintBins(frame.bins, frame, ink, 1.5);
+    if (frame) { context.lineJoin = 'round'; paintBins(frame.bins, frame, ink, traceWidth); }
 
+    if (isClearPaint(cursor)) return;
     const cursorX = left + xAt(selectedFrequency, plotWidth, min, max);
-    context.strokeStyle = ink;
+    context.strokeStyle = cursor;
+    context.lineWidth = 1;
     context.setLineDash([3, 3]);
     context.beginPath();
     context.moveTo(cursorX, top);
@@ -454,6 +473,8 @@ export function mountSpectrumAnalyzer(
     metrics = undefined;
     update();
   };
+  // A paint token changed where the plot reads it: its property's transition says so.
+  const onPaint = (event: Event): void => { if (event.target === canvas && isCurrent()) remeasure(); };
   const onKey = (event: KeyboardEvent): void => {
     if (!isCurrent()) return;
     try {
@@ -482,6 +503,7 @@ export function mountSpectrumAnalyzer(
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('keydown', onKey);
+  canvas.addEventListener('transitionrun', onPaint);
 
   const handle: SpectrumAnalyzerHandle = {
     element: root,
@@ -501,6 +523,7 @@ export function mountSpectrumAnalyzer(
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('keydown', onKey);
+      canvas.removeEventListener('transitionrun', onPaint);
       claim.release();
       waiting.destroy();
       root.remove();

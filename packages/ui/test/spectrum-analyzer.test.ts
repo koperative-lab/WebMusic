@@ -160,18 +160,36 @@ describe('mountSpectrumAnalyzer', () => {
     const host = document.createElement('div'); document.body.append(host);
     const current = state(); current.peakHold = true;
     const handle = mountSpectrumAnalyzer(host, {snapshot: () => current, setFrozen: vi.fn(), setPeakHold: vi.fn()});
-    expect(new Set(painted)).toEqual(new Set(['#444', '#666']));
+    // The trace and the cursor, the grid, and the held peaks.
+    const neutral = new Set(['#444', 'rgba(102, 102, 102, 0.25)', '#666']);
+    expect(new Set(painted)).toEqual(neutral);
     expect(drawing.fillRect).not.toHaveBeenCalled();
     expect(drawing.setLineDash).toHaveBeenCalledWith([4, 3]);
     painted.length = 0;
-    handle.element.style.color = 'rgb(22, 44, 66)';
-    host.querySelector<HTMLElement>('[part~="readout"]')!.style.color = 'rgb(77, 88, 99)';
+    const plot = host.querySelector<HTMLElement>('[part~="plot"]')!;
+    plot.style.color = 'rgb(22, 44, 66)';
+    plot.style.setProperty('text-emphasis-color', 'rgb(77, 88, 99)');
     handle.update();
-    // Ink is cached between resizes, so a per-frame update never forces style resolution.
-    expect(new Set(painted)).toEqual(new Set(['#444', '#666']));
+    // Paint is cached between resizes, so a per-frame update never forces style resolution.
+    expect(new Set(painted)).toEqual(neutral);
     painted.length = 0;
     resize!();
-    expect(new Set(painted)).toEqual(new Set(['rgb(22, 44, 66)', 'rgb(77, 88, 99)']));
+    expect(new Set(painted)).toEqual(new Set(['rgb(22, 44, 66)', 'rgb(77, 88, 99)', 'rgba(102, 102, 102, 0.25)', '#444']));
+    // Each token is given to a property of the plot, and the transition its change starts repaints (DEC-103):
+    // a colour that paints nothing leaves its lines, its numbers, the held peaks or the cursor out.
+    plot.style.setProperty('caret-color', 'transparent');
+    plot.style.setProperty('text-decoration-color', 'transparent');
+    plot.style.setProperty('text-emphasis-color', 'rgba(0, 0, 0, 0)');
+    plot.style.setProperty('column-rule-color', 'transparent');
+    plot.style.setProperty('stroke-width', '3px');
+    painted.length = 0;
+    const fills = (drawing as unknown as {fillText: ReturnType<typeof vi.fn>}).fillText;
+    fills.mockClear();
+    plot.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+    expect(painted).toEqual(['rgb(22, 44, 66)']);
+    expect(fills).not.toHaveBeenCalled();
+    for (const name of ['caret-color', 'text-decoration-color', 'text-emphasis-color', 'column-rule-color', 'stroke-width']) plot.style.removeProperty(name);
+    plot.dispatchEvent(new Event('transitionrun', {bubbles: true}));
     for (const status of ['live', 'paused', 'frozen'] as const) {
       current.status = status; handle.update();
       expect(host.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);

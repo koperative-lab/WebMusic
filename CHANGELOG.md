@@ -101,7 +101,16 @@ say what a host upgrading from `0.4.0` has to know.
   and style without rebuilding the graph. **Changed:**
   `withComponentDecoration` throws for a decoration that would not be shown,
   where it used to keep it undrawn; applying a style again writes only what
-  changed.
+  changed. Also **added:** the same paint tokens for the spectrum
+  analyzer's plot, with `--wm-spectrum-peak`; a height fit and a height
+  token for the level and transient analyzers; and the contract of the
+  Element that draws it for a component such as `part`. **Fixed:**
+  `fitElementHeight` follows a row that goes or comes back inside what it
+  measures, no longer takes an Element's own inline height off when it
+  measures, and scales an Element larger than its box only when it still is
+  a quarter of a second later — a sheet of music in a sized box could be
+  scaled to a sliver; a live waveform is painted in its canvas's colour
+  where a browser paints black for `currentColor`.
 
 ## 0.4.0 (2026-12-01)
 

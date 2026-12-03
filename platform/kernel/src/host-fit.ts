@@ -27,11 +27,16 @@ export interface ElementFitOptions {
    * box's proportions, and scaled down to the box, so nothing is cut off and
    * nothing has to be scrolled into view. The fit then owns the Element's
    * inline `width`, `height`, `transform` and `transform-origin` as well, and
-   * gives them back when released. With it, an Element that declares no fit
+   * gives them back when released. One found larger than its box is scaled a
+   * quarter of a second later, if it still needs as much: what an Element
+   * holds may be larger than its box only until it has laid it out. With it, an Element that declares no fit
    * is fitted too. Default false: the Element is left to its box's overflow.
    */
   readonly contain?: boolean;
 }
+
+/** How long an Element found larger than its box is left to lay itself out before it is scaled down, in milliseconds. */
+const SETTLE_MS = 250;
 
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 
@@ -90,9 +95,12 @@ export function fitElementHeight(element: HTMLElement, box: HTMLElement | null =
   if ((!fit && !contain) || !box || !view || typeof view.ResizeObserver !== 'function') return () => {};
   const fitting = fit ? fittingOf(fit) : undefined;
   const initial = fitting ? fitting.read(element) : null;
-  // What the Element's inline style had before a scale was written over it.
+  // What the Element's inline style had before a scale was written over it: read when one is, and put back when
+  // it goes. Until then the style is the Element's own — one that writes its `height` attribute as an inline height
+  // must not lose it each time it is measured, or it is as high as everything it holds.
   const SCALED = ['width', 'height', 'transform', 'transform-origin'] as const;
-  const own = SCALED.map(property => element.style.getPropertyValue(property));
+  let own: string[] | undefined;
+  let mirrored = false;
   let written: number | undefined;
   let watched: HTMLElement | undefined;
   /** What the watched content holds, each observed for coming, going and changing size. */
@@ -101,14 +109,27 @@ export function fitElementHeight(element: HTMLElement, box: HTMLElement | null =
   let tries = 0;
   let scale = 1;
   let released = false;
+  /** What it needed when it was first found larger than its box, and when: see `settledLarge`. */
+  let large: {seen: string; since: number} | undefined;
+  let settling = 0;
   /**
    * Lay the Element out for a box `1 / next` times as wide and draw it `next` times as large: the box itself at 1.
    * Its height stays its own meanwhile, so that what it needs can be measured; {@link fill} sets it afterwards.
    */
   const setScale = (next: number, width: number) => {
     scale = next;
-    SCALED.forEach((property, index) => { if (own[index]) element.style.setProperty(property, own[index]!); else element.style.removeProperty(property); });
+    if (own) {
+      const kept = own;
+      // An inline height that was the Element's own writing of its `height` attribute follows the attribute, which
+      // the fit changed while the scale was on: the height it had before would be one it was never given.
+      if (mirrored) { const given = element.getAttribute('height'); kept[1] = given === null ? '' : `${given}px`; }
+      SCALED.forEach((property, index) => { if (kept[index]) element.style.setProperty(property, kept[index]!); else element.style.removeProperty(property); });
+      own = undefined;
+    }
     if (next >= 1) return;
+    own = SCALED.map(property => element.style.getPropertyValue(property));
+    const given = element.getAttribute('height');
+    mirrored = fit?.kind === 'attribute' && given !== null && own[1] === `${given}px`;
     element.style.setProperty('width', `${width / next}px`);
     element.style.setProperty('transform-origin', '0 0');
     element.style.setProperty('transform', `scale(${next})`);
@@ -128,6 +149,21 @@ export function fitElementHeight(element: HTMLElement, box: HTMLElement | null =
     const chrome = content.offsetHeight - (surface ? surface.offsetHeight : written!);
     return {content, chrome, least: chrome + fitting.least};
   };
+  /**
+   * Whether an Element that does not show at its own size is to be scaled now. What it holds may be larger than
+   * its box only for a moment: a score engraved before its lines are broken and its pages are windowed is as wide
+   * and as high as the whole piece until its Element lays it out, and scaled then, it would be laid out for that
+   * size and stay a sliver. So an Element that was not scaled already waits: it is scaled when what it needs is
+   * still the same after {@link SETTLE_MS}. One that is scaled already is judged at once, so that it follows its box.
+   */
+  const settledLarge = (wasScaled: boolean): boolean => {
+    if (wasScaled) return true;
+    const needs = measure();
+    const seen = `${element.scrollWidth}:${needs ? Math.round(needs.least) : 0}`, now = Date.now();
+    if (large && large.seen === seen) return now - large.since >= SETTLE_MS;
+    large = {seen, since: now};
+    return false;
+  };
   const apply = () => {
     frame = 0;
     if (released) return;
@@ -141,7 +177,17 @@ export function fitElementHeight(element: HTMLElement, box: HTMLElement | null =
         const needs = measure();
         return element.scrollWidth <= element.clientWidth + 1 && !(needs && needs.least > boxHeight / at + 0.5);
       };
-      if (!shows(1)) {
+      const wasScaled = scale < 1;
+      if (shows(1)) large = undefined;
+      else if (!settledLarge(wasScaled)) {
+        // Left as it is meanwhile, at its own size and with the height it was last given, and measured again once it
+        // has had time to lay itself out: a height written for what it needs at this moment would be its least one,
+        // and an Element may take so small a height for none at all and stay as large as everything it holds.
+        if (!settling) settling = view.setTimeout(() => { settling = 0; tries = 0; schedule(); }, SETTLE_MS + 1);
+        fill(boxHeight);
+        return;
+      } else {
+        large = undefined;
         // Down to a scale that shows all of it: a wider layout needs less height, never more, so a few rounds reach one.
         let high = 1;
         for (let round = 0; round < 4; round++) {
@@ -209,6 +255,7 @@ export function fitElementHeight(element: HTMLElement, box: HTMLElement | null =
     released = true;
     observer.disconnect();
     if (frame) view.cancelAnimationFrame(frame);
+    if (settling) view.clearTimeout(settling);
     if (scale < 1) setScale(1, 0);
     if (!fitting || !fit) return;
     const restored = options.restore ? options.restore(initial) : initial;

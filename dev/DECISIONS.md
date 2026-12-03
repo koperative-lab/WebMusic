@@ -5921,8 +5921,9 @@ leaves out was kept and never drawn.
    to a property of the canvas and read back resolved, a colour that paints
    nothing leaves its lines or numbers out, and a change repaints. The
    oscilloscope declares its trace, the trace's width, its grid, its axis
-   numbers and its cursor beside its plot background. The other painted
-   surfaces follow it as they are taken up.
+   numbers and its cursor beside its plot background, and the spectrum
+   analyzer the same with its held peaks. The meters, the waveform views and
+   the piano roll already took every colour from tokens of their own.
 3. **A presentation may size its stage.** `layout.stage` is a width and a
    height. The stage is then that size with its corner at the
    presentation's origin; it does not scroll and shows nothing outside it.
@@ -5953,3 +5954,20 @@ by it. `STYLE_PROPERTIES` gains a group, `show`, listed last.
 its own at a quarter of the muted ink rather than the muted ink drawn at a
 quarter strength, which looks the same. An editor may show a presentation's
 frame, stage and decorations while it is edited; Studio does.
+
+**What an audit of the official components added (same day):** every one
+of the thirty was mounted in a sized box in a browser and checked for the
+same faults. All of what each shows is a declared part, with one exception
+that was fixed: a component drawn by the Element that holds it (`part`, by
+its rack) now takes that Element's contract as well as its own. Three
+faults of the height fit (DEC-094, DEC-099) were found and fixed in Kernel:
+it follows the rows round a drawing, so one a rule takes out gives its room
+to the drawing; it no longer takes an Element's own inline height off each
+time it measures, which left a sheet of music as high as the whole piece
+and scaled to a sliver; and an Element found larger than its box is scaled
+only if it still is a quarter of a second later. The level and transient
+analyzers declare a fit, so their plot follows a box. A live waveform is
+painted in its canvas's own colour, where a browser painted black for
+`currentColor`. Components that are a strip or a table of their own height
+— transports, the mixer and the rack, the panel, the keyboard and analysis
+views of a score — keep that height in a taller box, as DEC-099 has it.

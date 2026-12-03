@@ -1,6 +1,6 @@
 import {colormapByName, type Colormap} from '../core/colormaps';
 import type {LiveProjectionType, LiveScrollBuffer} from '../headless/live';
-import type {AudioCanvasFrame} from './overview';
+import {canvasInk, type AudioCanvasFrame} from './overview';
 
 export interface LiveProjectionRenderOptions {
   waveColor?: string;
@@ -21,7 +21,7 @@ export function paintLiveProjection(
     // Nothing captured yet: a waveform rests on its centre line, as silence
     // draws it (DEC-082); a spectrogram stays clear.
     if (type === 'waveform') {
-      context.fillStyle = options.waveColor ?? 'currentColor';
+      context.fillStyle = canvasInk(context, options.waveColor);
       context.fillRect(0, height / 2 - .5, width, 1);
     }
     return;
@@ -31,7 +31,7 @@ export function paintLiveProjection(
   const originX = width - buffer.length * columnWidth;
 
   if (type === 'waveform') {
-    context.fillStyle = options.waveColor ?? 'currentColor';
+    context.fillStyle = canvasInk(context, options.waveColor);
     const middle = height / 2;
     buffer.forEach((column, index) => {
       const min = column.values[0] ?? 0;
