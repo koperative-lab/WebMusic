@@ -77,3 +77,22 @@ describe('wamPlugin', () => {
     ]);
   });
 });
+
+describe('a WAM parameter\'s exponent', () => {
+  it('reads 1 as a straight line, so a parameter whose range starts at 0 loads', async () => {
+    class Linear extends FakeWamNode {
+      override async getParameterInfo() {
+        return {mix: {id: 'mix', type: 'float' as const, defaultValue: 0.5, minValue: 0, maxValue: 1, exponent: 1},
+          curve: {id: 'curve', type: 'float' as const, defaultValue: 100, minValue: 20, maxValue: 20000, exponent: 3},
+          flat: {id: 'flat', type: 'float' as const, defaultValue: 0, minValue: -1, maxValue: 1, exponent: 2}} as never;
+      }
+      override async getParameterValues() { return {} as never; }
+    }
+    const {runtime} = setup(async () => ({createInstance: async (_group, context) => ({audioNode: new Linear(context as unknown as FakeContext, 'wam') as never})}));
+    await runtime.restore(project(record('fx', 'https://example.org/fx.js')));
+    expect(runtime.snapshot().unresolved).toEqual([]);
+    const scales = [...runtime.getModule('fx')!.params!].map(handle => [handle.descriptor.id, handle.descriptor.scale]);
+    // A curved exponent is shown by ratio only where the range is above zero.
+    expect(scales).toEqual([['mix', undefined], ['curve', 'logarithmic'], ['flat', undefined]]);
+  });
+});

@@ -84,6 +84,42 @@ export default defineComponentElement(${JSON.stringify(options.tag)}, project);
 `;
 }
 
+/** How an exported Web Audio Module names itself to a host. */
+export interface ComponentWamExportOptions {
+  /** The plugin's name. Defaults to the project's ID. */
+  readonly name?: string;
+  readonly vendor?: string;
+  readonly version?: string;
+  readonly identifier?: string;
+  /** The context whose inlet and outlet modules are the plugin's ports; the project's top-level contexts by default. */
+  readonly context?: string;
+  /** Plugin IDs the page supplies, so they are not listed as missing. */
+  readonly provided?: readonly string[];
+}
+
+/**
+ * A JavaScript module whose default export is the component as a Web Audio
+ * Module (DEC-100): a WAM host imports it and calls
+ * `createInstance(hostGroupId, audioContext)`. Its published parameters are
+ * the plugin's, its top-level audio and note inlets the plugin's audio and
+ * MIDI inputs. For a project that installs the packages, as
+ * {@link componentModuleSource} is.
+ */
+export function componentWamSource(input: unknown, options: ComponentWamExportOptions = {}): string {
+  const project = parseModuleProject(input);
+  const {provided, ...naming} = options;
+  const named = Object.fromEntries(Object.entries(naming).filter(([, value]) => value !== undefined));
+  return `// ${options.name ?? project.id} — a WebMusic component as a Web Audio Module.
+// Needs @webmusic/kernel, @webmusic/ui, @webmusic/score, @webmusic/audio and
+// @webmusic/bridge. A WAM host imports this module's default export.
+${resourceComment(componentResources(project, provided))}import {createComponentWam} from '@webmusic/bridge/component';
+
+export const project = ${json(project)};
+
+export default createComponentWam(project${Object.keys(named).length ? `, ${JSON.stringify(named)}` : ''});
+`;
+}
+
 /** A standalone HTML page that runs the component from the published packages. */
 export function componentPageSource(input: unknown, options: ComponentPageOptions): string {
   checkTag(options.tag);

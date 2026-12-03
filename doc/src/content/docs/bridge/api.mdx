@@ -461,9 +461,64 @@ Every export of the root, exactly once.
 | `AudioParticipantOptions` · `AudioParticipantPlayer` | types | Options and engine surface of `registerAudioParticipant`. |
 | `BeatGridFromTimeMapOptions` | type | Options for `beatGridFromTimeMap`. |
 | `ScoreFromTranscriptionOptions` | type | Options for `scoreFromTranscription`. |
+| `createComponentWam` · `componentWamSource` · `ComponentWamOptions` · `ComponentWamConstructor` · `ComponentWamInstance` · `ComponentWamNode` · `ComponentWamDescriptor` · `ComponentWamParameterInfo` · `ComponentWamExportOptions` | functions · types | [A component as a Web Audio Module](#a-component-as-a-web-audio-module) (DEC-100): the plugin a WAM host imports, and a module that exports it. |
 | `componentStandalonePageSource` · `componentStandaloneModuleSource` · `ComponentStandaloneOptions` | functions · type | [A component complete in one file](#a-component-complete-in-one-file) (DEC-095): one HTML page or one JavaScript module carrying the runtime, the project, its embedded assets and processors. |
 | `componentAssetDataUri` · `componentAssetMediaType` | functions | An asset's bytes as a `data:` URI to embed, typed by its file name (`.mid`, `.mxl`, `.musicxml`, `.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.webm`) unless a type is given. |
 | `embeddedProcessorPlugin` · `EmbeddedProcessor` | function · type | The project plugin of a DSP processor whose worklet module is text: the text becomes one Blob URL per processor version, kept for the page's life. |
+### A component as a Web Audio Module
+
+`createComponentWam(project, options?)` returns the component as a Web Audio
+Module (DEC-100): the default export a WAM 2 host imports and calls
+`createInstance(hostGroupId, audioContext, initialState?)` on. It speaks the
+WAM interface structurally, as Kernel's `wamPlugin` hosts one, so nothing
+depends on a WAM library. Each instance runs the project in the host's
+AudioContext and is the project's own outside:
+
+| The plugin's | Is the project's |
+| --- | --- |
+| Audio input | Every top-level audio inlet (`webmusic.inlet` with `kind: 'audio'`) |
+| Audio output | Every top-level audio outlet, and whatever plays to the default route |
+| MIDI notes the host schedules (`wam-midi`) | Every top-level note inlet, at each event's time |
+| Parameters (`getParameterInfo`, `getParameterValues`, `setParameterValues`, `wam-automation`) | The parameters it publishes: range, unit, `float`, `int`, `boolean` or `choice` with its choices |
+| State (`getState`, `setState`) | `{params}`, the values of those parameters; a trigger is not fired by a restored state |
+| Interface (`createGui`, `destroyGui`) | Its presentation, as `mountComponent` shows it; the same element each time |
+
+`descriptor` — on the constructor and on each instance — says what the
+project gives the plugin: `hasAudioInput` and `hasMidiInput` from its inlets,
+`isInstrument` for notes in and no audio in, `hasAutomationInput` when it
+publishes a parameter. `options` are `mountComponent`'s, less `audio`,
+`destination`, `boundary` and `place`, which the plugin supplies, with
+`name`, `vendor`, `version`, `identifier` and `context` — the context whose
+inlets and outlets are the ports, the top-level ones by default. The node's
+`component` is the mounted `ComponentHandle`. `audioNode.destroy()` releases
+the component, its nodes and its interface; the AudioContext stays the
+host's. The class needs a `document`, since the interface is part of it.
+Only this is promised as a plugin form: a Web Audio graph does not run on a
+native host's audio thread, so VST3 and Audio Unit are later work outside
+the packages.
+
+```ts
+import {createComponentWam} from '@webmusic/bridge/component';
+
+declare const project: unknown; // a component that publishes `cutoff` and has an audio inlet and outlet
+declare const audioContext: AudioContext;
+declare const hostGroupId: string; // from the host's `initializeWamHost(audioContext)`
+
+const Filter = createComponentWam(project, {name: 'Arabesque filter'});
+const plugin = await Filter.createInstance(hostGroupId, audioContext);
+plugin.audioNode.connect(audioContext.destination);
+await plugin.audioNode.setParameterValues({cutoff: {id: 'cutoff', value: 1800, normalized: false}});
+document.body.append(await plugin.createGui());
+```
+
+`componentWamSource(project, {name?, vendor?, version?, identifier?, context?, provided?})`
+writes a module whose default export is that plugin, for a project that
+installs the packages; like `componentModuleSource`, it lists the assets the
+project loads and the plugins it needs at its top. `mountComponent` takes the
+two options the plugin is built on: `destination`, a node of the same
+AudioContext the component plays into, and `boundary`, the outside its
+top-level inlets and outlets reach.
+
 ### A component complete in one file
 
 A component can also leave with everything it runs on (DEC-095), so the

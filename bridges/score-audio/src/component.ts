@@ -28,6 +28,10 @@ export {COMPONENT_FRAME, componentContents, componentFrame, defineComponentEleme
   type ComponentContent, type ComponentFrameLayout, type ComponentFrameRect, type ComponentHandle, type MountComponentOptions} from './component/mount';
 export {
   componentAssetDataUri, componentAssetMediaType, componentModuleSource, componentPageSource, componentResources,
-  componentStandaloneModuleSource, componentStandalonePageSource, embeddedProcessorPlugin, standardPluginIds,
-  type ComponentExportOptions, type ComponentPageOptions, type ComponentStandaloneOptions, type EmbeddedProcessor,
+  componentStandaloneModuleSource, componentStandalonePageSource, componentWamSource, embeddedProcessorPlugin, standardPluginIds,
+  type ComponentExportOptions, type ComponentPageOptions, type ComponentStandaloneOptions, type ComponentWamExportOptions, type EmbeddedProcessor,
 } from './component/export';
+export {
+  createComponentWam,
+  type ComponentWamConstructor, type ComponentWamDescriptor, type ComponentWamInstance, type ComponentWamNode, type ComponentWamOptions, type ComponentWamParameterInfo,
+} from './component/wam';

@@ -7,6 +7,7 @@ import type {AudioOutputPort} from './audio-port';
 import {ModuleContext} from './context';
 import {ModuleCapabilities} from './capability';
 import {MUSICAL_TIME, createMusicalTimeSource} from './musical-time';
+import {COMPONENT_BOUNDARY} from './nested';
 import {createMusicalTempo, type MusicalTempo} from '../transport';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {ParameterBindings, type ParameterBindingState} from './binding';
@@ -621,7 +622,10 @@ export class ModuleProjectRuntime {
     // Every module may read the Session's musical time (DEC-077); it follows updateTempo.
     const musical = createMusicalTimeSource(session, () => this.#graphTempo(graph));
     const context = new ModuleContext({id: root.id, audio: this.#options.audio, session, destination: () => gate,
-      capabilities: new ModuleCapabilities().with(MUSICAL_TIME, musical)});
+      // A host may lend the project an outside (DEC-100): its top-level inlets and outlets then reach it.
+      capabilities: this.#options.boundary
+        ? new ModuleCapabilities().with(MUSICAL_TIME, musical).with(COMPONENT_BOUNDARY, this.#options.boundary)
+        : new ModuleCapabilities().with(MUSICAL_TIME, musical)});
     const graph: Graph = {project, controller, gate, session, context, contexts: new Map([[root.id, context]]), defaultOwners: new Map([[root.id, undefined]]),
       instances: new Map(), handles: new Map(), macros: new Map(), leases: [], moduleLeases: new Map(), connectionLeases: new Map(), modulationLeases: new Map(), automationLeases: new Map(), diagnostics: [], disposed: false};
     graph.musicalListeners = new Set([() => musical.notify()]);

@@ -19,7 +19,7 @@
 
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, NestedComponent, ParamSurface, PolyComponent, PublishedParameter, keepProjectSessionPreloaded, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
-  type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
+  type ComponentBoundary, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './controls';
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, migrateBufferViews} from './manifest';
@@ -43,6 +43,14 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
   readonly embedded?: Readonly<Record<string, string>>;
   /** Lend an audio environment; by default the component owns one. */
   readonly audio?: ModuleAudioEnvironment;
+  /** Where the component plays, in place of its AudioContext's destination: a node of the same context. */
+  readonly destination?: () => AudioNode | undefined;
+  /**
+   * The outside of the component (DEC-100): what its top-level inlet and
+   * outlet modules reach — audio, notes and messages a host feeds it and
+   * takes from it. `createComponentWam` lends a plugin's own ports here.
+   */
+  readonly boundary?: ComponentBoundary;
   /** Let buffers shown by `clip` components be edited and written back. Default false. */
   readonly editableBuffers?: boolean;
   /** Label of the region. Defaults to the project ID. */
@@ -252,6 +260,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     .map(plugin => registry.register(plugin));
   const runtime = new ModuleProjectRuntime({
     audio, plugins: registry, connect: surfaces.connect, onCleanupError: report,
+    ...(options.destination ? {destination: options.destination} : {}), ...(options.boundary ? {boundary: options.boundary} : {}),
     // The runtime preloads the Session it owns as members join (DEC-069, DEC-094).
     preload: {transient: notYetApplied, onError: report},
     resolveAsset: options.resolveAsset ?? ((asset, signal) => resolveComponentAsset(asset, signal, options.base, options.embedded)),

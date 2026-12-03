@@ -787,7 +787,10 @@ must not publish sound externally while being staged.
 ### Project runtime
 
 `new ModuleProjectRuntime(options)` requires borrowed `audio` and `plugins`.
-Optional `destination()` chooses its output node, `resolveAsset(asset, signal)`
+Optional `destination()` chooses its output node, `boundary` lends the
+project an outside (DEC-100) — a `ComponentBoundary` its top-level inlet and
+outlet modules reach, as a nested component's reach its shell, for a host
+that is itself a plugin — `resolveAsset(asset, signal)`
 supplies assets, `connect(request)` adapts explicitly supported domain signals,
 and `onCleanupError(error)` reports retirement failures. `preload` (`true`, or
 `{transient?, onError?}`) has the runtime preload the active graph's Session as
@@ -996,7 +999,9 @@ supplies the group ID from `initializeWamHost` of `@webaudiomodules/sdk`, once
 per AudioContext; `load(url)` defaults to a dynamic import and `allow(url)` to
 http(s) and same-site paths. The module has `input` and `output` when the WAM
 declares audio, a `notes` input when it takes MIDI (sent as `wam-midi` events at
-each note's time), one parameter per WAM parameter, and lends `WAM_MODULE`
+each note's time), one parameter per WAM parameter — an `exponent` of 1 is a
+straight line, and a curved one is shown by ratio where the range is above
+zero — and lends `WAM_MODULE`
 (`instance`, `name`, `createGui()`, `destroyGui(gui)`). `config.state` is passed to
 `createInstance` and refreshed after parameter changes. A WAM that fails to
 load, or a refused URL, leaves the module unresolved with the reason. A WAM's

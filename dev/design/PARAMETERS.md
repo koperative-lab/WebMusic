@@ -2,7 +2,7 @@
 
 Status: accepted direction, in delivery
 ([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
-Rounds 1–10 below are done; later rounds are targets, not current API.
+Rounds 1–11 below are done; round 12 is the release work.
 Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,
 `createProjectEditorBinding`, `ParameterControl`, `PublishedParameter`,
 `ParameterBindings` and `ModuleProjectRuntime`), Kernel `/processor`, and
@@ -309,13 +309,24 @@ and asks nothing more (DEC-100).
 
 ## Plugins
 
-Target; not implemented.
-
 A component with published parameters, audio ports and a note input has a
-plugin's shape. Bridge `/component` will write it as a Web Audio Module:
-published parameters as WAM parameters, MIDI into the note input. VST3 and
-Audio Unit are later work outside the packages: a Web Audio graph does not run
-on a native host's audio thread.
+plugin's shape. `createComponentWam(project, options?)` in Bridge
+`/component` is the component as a Web Audio Module, and
+`componentWamSource` writes a module that exports it.
+
+| The plugin's | Is the project's |
+|---|---|
+| Audio input and output | Its top-level audio inlets and outlets, and its default route |
+| MIDI notes the host schedules | Its top-level note inlets, at each event's time |
+| Parameters, automation and state | The parameters it publishes, with their range, unit, type and choices |
+| Interface | Its presentation |
+
+| Rule | Reason |
+|---|---|
+| The plugin is the same project a page mounts | One thing to author, save and test; nothing is translated |
+| The runtime is lent an outside — `ProjectRuntimeOptions.boundary` — which the project's top-level inlets and outlets reach | A component's edge objects already say what crosses it; a plugin host is one more thing on the other side |
+| It speaks WAM 2 structurally | The packages depend on no WAM library, as when they host one |
+| Only a Web Audio Module is promised (owner's decision, DEC-100) | A Web Audio graph does not run on a native host's audio thread; VST3 and Audio Unit are later work outside the packages |
 
 ## What is an editor's
 
@@ -341,7 +352,7 @@ Twelve rounds. Each ends with its tests, references and `npm run check`.
 | 8 | Kernel `/module`, Bridge `/component` | Parameter types and the controls that show them; project `bindings` and `mappings` applied by the runtime |
 | 9 | Studio | Parameter modes and the binding matrix |
 | 10 | Kernel `/message`, `/processor` | Script parameters and timed output; a processor restored from options and an asset |
-| 11 | Studio, Bridge `/component` | Code editors; a component written as a Web Audio Module |
+| 11 | Studio, Bridge `/component`, Kernel `/module` | Code editors and the `dsp` object; a component as a Web Audio Module, over a boundary lent to the project runtime |
 | 12 | Both repositories | Runner checks, the release gates and the `0.5.0` notes |
 
 ## Compatibility
@@ -386,4 +397,7 @@ so.
 Kernel tests cover PARAM-A1–A6, A8, A10 and A11, and Bridge tests A7, A9, A10
 in a mounted component and the assets of A11. A11's processor is restored
 over a stand-in for the audio thread in the tests; Studio's `dsp` box loaded
-one in a browser's AudioWorklet on 2026-12-02. A12 waits for its round.
+one in a browser's AudioWorklet on 2026-12-02. Bridge tests cover A12 with
+Kernel's own `wamPlugin` as the host, and one rendered a host's signal
+through its project in a browser's offline AudioContext on 2026-12-02; no
+third-party WAM host has loaded one.

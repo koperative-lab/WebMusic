@@ -135,7 +135,8 @@ export function wamPlugin(options: WamPluginOptions): ProjectPluginFactory {
             id: param.id, label: param.label || param.id, unit: param.units || (integer ? 'step' : 'value'),
             range: {min, max}, defaultValue: Number(param.defaultValue),
             ...(integer ? {step: 1} : param.discreteStep ? {step: param.discreteStep} : {}),
-            ...(param.exponent && param.exponent !== 0 ? {scale: 'logarithmic' as const} : {}),
+            // An exponent of 1 is a straight line, the WAM default; a curved one is shown by ratio where the range allows.
+            ...(param.exponent !== undefined && param.exponent !== 0 && param.exponent !== 1 && min > 0 ? {scale: 'logarithmic' as const} : {}),
           }, {
             baseValue: values[param.id]?.value ?? Number(param.defaultValue),
             apply: value => { void node.setParameterValues({[param.id]: {id: param.id, value, normalized: false}}).then(refreshState, () => {}); },

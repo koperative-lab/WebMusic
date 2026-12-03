@@ -1,5 +1,6 @@
 import type {SessionTransport} from '../session';
 import type {ModuleAudioEnvironment, ModuleContext} from './context';
+import type {ComponentBoundary} from './nested';
 import type {ConnectionLease} from './lease';
 import type {ControlSignal} from './param-audio';
 import type {ModuleHandle} from './registry';
@@ -282,6 +283,14 @@ export interface ProjectRuntimeOptions {
   readonly audio: ModuleAudioEnvironment;
   readonly plugins: ProjectPluginLookup;
   readonly destination?: () => AudioNode | undefined;
+  /**
+   * The outside of the project (DEC-100): what its top-level inlet and
+   * outlet modules reach, as a nested component's reach its shell. A host
+   * that is itself a plugin — a Web Audio Module — lends its own audio input,
+   * its notes and its output here. Borrowed; a nested component still lends
+   * its contents its own.
+   */
+  readonly boundary?: ComponentBoundary;
   readonly resolveAsset?: (asset: ProjectAssetReference, signal: AbortSignal) => unknown | Promise<unknown>;
   readonly connect?: ProjectConnector;
   readonly onCleanupError?: (error: unknown) => void;
