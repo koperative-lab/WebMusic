@@ -116,9 +116,16 @@ describe('a layered skin drawn (DEC-101)', () => {
     view.paint(frame(.5, {text: '64'}));
     for (const node of [root.querySelector('svg')!, ...root.querySelectorAll('svg *')]) expect(declaredInline(node), node.localName).toEqual([]);
     // A paint is a presentation attribute, which any rule for the part overrides.
-    expect(layer(root, 'thumb').querySelector('path')!.getAttribute('fill')).toBe('white');
+    // It is on the part's own node, so the rule's value is the one its content inherits: a moved shape's on its
+    // group, a fill's colour on its viewport, and a text's own colour as the colour its fill follows.
+    expect([layer(root, 'thumb').getAttribute('fill'), layer(root, 'thumb').querySelector('path')!.getAttribute('fill')]).toEqual(['white', null]);
     expect(layer(root, 'lamp').getAttribute('fill')).toBe('red');
-    expect(layer(root, 'value').getAttribute('fill')).toBe('currentColor');
+    expect([layer(root, 'level').getAttribute('fill'), layer(root, 'level').querySelector('rect')!.getAttribute('fill')]).toEqual([SKIN.layers.find(item => item.name === 'level')!.color, null]);
+    expect([layer(root, 'value').getAttribute('fill'), layer(root, 'value').getAttribute('color')]).toEqual(['currentColor', null]);
+    const coloured = host();
+    const other = createLayeredSkin({width: 10, height: 10, layers: [{kind: 'text', name: 'value', color: 'navy'}, {kind: 'rotate', name: 'cap', asset: 'cap', from: 0, to: 90}]}, ASSETS).mount(coloured);
+    expect([layer(coloured, 'value').getAttribute('fill'), layer(coloured, 'value').getAttribute('color'), layer(coloured, 'cap').getAttribute('fill')]).toEqual(['currentColor', 'navy', null]);
+    other.destroy();
     view.destroy();
   });
 

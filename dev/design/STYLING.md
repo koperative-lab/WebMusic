@@ -2,7 +2,7 @@
 
 Status: accepted direction, in delivery
 ([DEC-101](../DECISIONS.md#dec-101--every-display-part-is-declared-a-style-is-tokens-rules-and-skins-and-visual-design-is-the-default-theme)).
-Rounds 1 to 9 below are done; round 10 is a target.
+All ten rounds below are done; what is left is the owner's: the gates of a release, on the commit that joins this work with the parameter framework's.
 Layers and public entries: the UI Kit's root entry, beside `THEME_TOKENS`,
 and each presenter entry; the Score and Audio `/element` entries; Kernel
 `/module` (the project schema); and Bridge `/component`.
@@ -361,8 +361,10 @@ interface SkinView { paint(frame: SkinFrame): void; destroy(): void }
   `skin-layer-<name>` beside it. The `skin` style contract declares the two
   fixed parts and the states `on` and `disabled`, which the root says as
   `data-on` and `data-disabled`. Everything a layer follows the value with is
-  an attribute and every paint is a presentation attribute, so a rule for
-  the part overrides it and nothing is written inline.
+  an attribute and every paint is a presentation attribute on the part's
+  own node — a moved shape's on its group, a fill's colour on its viewport,
+  a text's own colour as the `color` its fill follows — so a rule for the
+  part overrides it and nothing is written inline.
 - A skin fits its box (DEC-099): it is laid out at its design size and scaled
   to the box, keeping its proportions. Its `size` is the control's natural
   size: the knob and the fader read it under their own size tokens, so a

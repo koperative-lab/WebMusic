@@ -7,6 +7,7 @@ They do not establish registry availability, remote tag state or deployment.
 | --- | --- |
 | [Publishing](PUBLISHING.md) | Verify release identity, validate the checkout, publish in dependency order and verify delivery. |
 | [Releasing](RELEASING.md) | Shared version policy, local quality gates and the active CI boundary. |
+| [0.5.0 preparation: the style framework](0.5.0-styling.md) | In preparation, not a release: what the style framework adds, the five changes that are not additive for a host upgrading from `0.4.0`, and what is left before the release. |
 | [0.4.0 release preparation and migration](0.4.0.md) | Current release: version and registry baseline, license, new entries, breaking changes from `0.2.0` and release prerequisites. |
 | [0.3.0 modular release preparation](0.3.0.md) | Dated preparation record of the modular release, which was never published as `0.3.0` and ships in `0.4.0`. |
 | [Editing migration](EDITING-MIGRATION.md) | Upgrade from published 0.2.0 to `0.4.0`'s editing: Score JSON, Audio source details, existing members with changed behavior and new Edit entry points. |

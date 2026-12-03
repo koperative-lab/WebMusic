@@ -253,9 +253,13 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
         const x = layer.x ?? 0, y = layer.y ?? 0, width = layer.width ?? skin.width, height = layer.height ?? skin.height;
         const part = `skin-layer${layer.name ? ` skin-layer-${layer.name}` : ''}`;
         const common = {part, class: 'wui-skin__layer', 'data-kind': layer.kind, opacity: layer.opacity};
-        /** An image or a path drawn in the layer's box, for a layer that moves it. */
-        const drawn = (item: {asset?: string; path?: string; fill?: string; stroke?: string; strokeWidth?: number}): SVGElement | undefined =>
-          item.path ? node('path', {d: item.path, transform: `translate(${round(x)} ${round(y)})`, ...painted(item)}) : image(item.asset, x, y, width, height);
+        /**
+         * An image or a path drawn in the layer's box, for a layer that moves it. A path takes its paints from
+         * the layer's own node, the part, so a rule for the part repaints it.
+         */
+        const drawn = (item: {asset?: string; path?: string}): SVGElement | undefined =>
+          item.path ? node('path', {d: item.path, transform: `translate(${round(x)} ${round(y)})`}) : image(item.asset, x, y, width, height);
+        const moved = (item: {path?: string; fill?: string; stroke?: string; strokeWidth?: number}) => node('g', {...common, ...(item.path ? painted(item) : {})});
         let made: SVGElement | undefined;
         switch (layer.kind) {
           case 'image': {
@@ -284,7 +288,7 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
           case 'rotate': {
             const inner = drawn(layer);
             if (inner) {
-              const group = node('g', common);
+              const group = moved(layer);
               group.append(inner);
               const cx = x + width * (layer.origin?.[0] ?? .5), cy = y + height * (layer.origin?.[1] ?? .5);
               painters.push(frame => group.setAttribute('transform', `rotate(${round(layer.from + (layer.to - layer.from) * frame.value)} ${round(cx)} ${round(cy)})`));
@@ -295,7 +299,7 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
           case 'slide': {
             const inner = drawn(layer);
             if (inner) {
-              const group = node('g', common);
+              const group = moved(layer);
               group.append(inner);
               painters.push(frame => group.setAttribute('transform',
                 `translate(${round(layer.from[0] + (layer.to[0] - layer.from[0]) * frame.value)} ${round(layer.from[1] + (layer.to[1] - layer.from[1]) * frame.value)})`));
@@ -305,8 +309,9 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
           }
           case 'fill': {
             // A viewport that grows with the value over content that stays where it is.
-            const view = node('svg', {...common, overflow: 'hidden'});
-            const content = layer.asset ? image(layer.asset, 0, 0, width, height) : node('rect', {x: 0, y: 0, width, height, fill: layer.color});
+            // A colour is the viewport's paint, which its content inherits, so a rule for the part repaints it.
+            const view = node('svg', {...common, overflow: 'hidden', ...(layer.asset ? {} : {fill: layer.color})});
+            const content = layer.asset ? image(layer.asset, 0, 0, width, height) : node('rect', {x: 0, y: 0, width, height});
             if (content) {
               view.append(content);
               const direction = layer.direction ?? 'up';
@@ -330,7 +335,9 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
             const anchor = layer.align ?? 'middle';
             const label = node('text', {
               ...common, x: anchor === 'start' ? x : anchor === 'end' ? x + width : x + width / 2, y: y + height / 2,
-              'text-anchor': anchor, 'dominant-baseline': 'central', 'font-size': layer.size ?? Math.max(1, height * .6), 'font-family': layer.font, fill: layer.color ?? 'currentColor',
+              'text-anchor': anchor, 'dominant-baseline': 'central', 'font-size': layer.size ?? Math.max(1, height * .6), 'font-family': layer.font,
+              // Text is painted in its colour: the layer's own is the `color` attribute, which a rule's `color` overrides.
+              fill: 'currentColor', color: layer.color,
             });
             painters.push(frame => { const next = frame.text ?? ''; if (label.textContent !== next) label.textContent = next; });
             made = label;
