@@ -5,7 +5,36 @@ work and does not establish npm publication, a release tag or a deployment.
 
 ## Unreleased
 
-No entries yet.
+Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
+say what a host upgrading from `0.4.0` has to know.
+
+- One parameter surface for every module (DEC-100). **Added:** an input for
+  every parameter in Kernel's editor state, set by a message cord;
+  `ParameterControl`, a dial, slider, number, toggle, menu, tabs or button
+  that is a view of one parameter of a module beside it, with that
+  parameter's range, unit and scale; `PublishedParameter` and `parameters` on
+  `NestedComponent` and `PolyComponent`, so a component made of modules
+  publishes parameters of its own; `ComponentManifest.params`, through which
+  `scope`, `level`, `keys`, `player`, `track`, `mixer` and `rack` publish
+  theirs; `ComponentHandle.params` and `projectManifest().parameters`, so a
+  page turns a mounted component; parameter types — `integer`, `enum` with
+  `choices`, `boolean` and `trigger`; a project's `bindings`, which drive a
+  parameter from a control device, another parameter, a message output or an
+  expression, applied by `ModuleProjectRuntime` with `updateBindings`,
+  `bindingStates` and `control`; `ScriptModule` `parameters`, `messagetime`
+  and `outletAt`, so a script has parameters and sends on the clock;
+  `projectProcessorPlugin` and `processorSourceVersion`, so a project carries
+  its own DSP as a definition and a worklet asset; and `createComponentWam`
+  and `componentWamSource`, which make a component a Web Audio Module.
+  **Changed:** `velocity` on `keys`, `volume` and `pan` on `player` and
+  `track`, `trigger-level` on `scope` and `master-volume` on `mixer` are
+  parameters, no longer settings — `settableAttributes` does not list them,
+  and a value saved as a setting is where the parameter starts; a mounted
+  component hands a plain key pressed inside it to its project's mappings
+  and bindings. **Fixed:** `wamPlugin` read a WAM parameter's `exponent` of 1
+  as logarithmic and refused a plugin whose parameter range starts at 0. A
+  project that carries `bindings`, or saved parameters of an official
+  component, is not read by `0.4.0`.
 
 ## 0.4.0 (2026-12-01)
 

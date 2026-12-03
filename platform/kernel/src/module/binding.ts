@@ -200,7 +200,10 @@ export class ParameterBindings {
         if (event.kind === 'key') {
           // A key flips between the ends on each press; its release sets nothing.
           if (!event.down) continue;
-          input.value = input.known && input.value >= 0.5 ? 0 : 1;
+          // A key bound straight to a parameter flips where the parameter is now, whoever moved it last; inside an
+          // expression it flips its own input.
+          const at = live.expression ? undefined : this.#position(live);
+          input.value = (at ?? (input.known ? input.value : 0)) >= 0.5 ? 0 : 1;
         } else {
           const fraction = controlFraction(event);
           if (fraction === undefined) continue;
@@ -244,6 +247,14 @@ export class ParameterBindings {
       input.release = undefined; input.handle = undefined; input.port = undefined;
       try { release?.(); } catch { /* A source that is already gone. */ }
     }
+  }
+
+  /** Where a binding's target stands between the two ends the binding maps onto, 0 to 1; undefined while it is not there. */
+  #position(live: Live): number | undefined {
+    const target = this.#host.parameter(live.record.target);
+    if (!target || target.snapshot.disposed) return undefined;
+    const shown = displayRange(target.descriptor);
+    return rangePosition(target.snapshot.baseValue, live.record.min ?? shown.min, live.record.max ?? shown.max, target.descriptor.scale === 'logarithmic');
   }
 
   /** Write the target from the inputs as they stand. A binding that is writing does not run again inside its own write. */

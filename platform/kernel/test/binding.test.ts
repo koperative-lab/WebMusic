@@ -94,7 +94,7 @@ describe('ParameterBindings', () => {
   });
 
   it('applies a device event as a position, and flips on each press of a key', () => {
-    const {registry, value} = setup([
+    const {registry, params, value} = setup([
       {id: 'wheel', source: {kind: 'cc', controller: 1}, target: {moduleId: 'b', param: 'level'}},
       {id: 'key', source: {kind: 'key', key: 'a'}, target: {moduleId: 'b', param: 'wave'}, min: 0, max: 3},
       {id: 'off', source: {kind: 'cc', controller: 1}, target: {moduleId: 'a', param: 'level'}, enabled: false},
@@ -108,6 +108,13 @@ describe('ParameterBindings', () => {
     expect(registry.control({kind: 'key', key: 'a', down: false})).toBe(false);
     registry.control({kind: 'key', key: 'a', down: true});
     expect(value('b.wave')).toBe(0);
+    // Moved by something else in between, the parameter is flipped from where it stands, not from the key's last press.
+    params.get('b.wave')!.setBaseValue(3);
+    registry.control({kind: 'key', key: 'a', down: true});
+    expect(value('b.wave')).toBe(0);
+    params.get('b.wave')!.setBaseValue(1);
+    registry.control({kind: 'key', key: 'a', down: true});
+    expect(value('b.wave')).toBe(3);
     expect(registry.states().map(state => state.status)).toEqual(['bound', 'bound', 'disabled']);
   });
 

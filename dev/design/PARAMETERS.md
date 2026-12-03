@@ -2,7 +2,8 @@
 
 Status: accepted direction, in delivery
 ([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
-Rounds 1–11 below are done; round 12 is the release work.
+The twelve rounds below are done; the release itself waits for its gates
+([0.5.0 preparation](../release/0.5.0.md)).
 Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,
 `createProjectEditorBinding`, `ParameterControl`, `PublishedParameter`,
 `ParameterBindings` and `ModuleProjectRuntime`), Kernel `/processor`, and
@@ -235,7 +236,7 @@ component behaves in a page as it did in its editor.
 
 | Source | Reads | Applied |
 |---|---|---|
-| `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, the kinds a mapping has; a key flips between the ends on each press | On each event handed to `runtime.control(event)` |
+| `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, the kinds a mapping has; a key flips its target between the ends on each press, from where the target stands, whoever moved it last | On each event handed to `runtime.control(event)` |
 | `parameter` | Another parameter's base value | When bound and on every change: the target follows, and its own saved value gives way |
 | `message` | The first number of each message from a module's message output | On each message, with no cord |
 | `expression` | Up to nine of those, as `$f1`…`$f9`, compiled by `compileExpr` with no `eval` | Whenever an input says something |

@@ -699,7 +699,7 @@ and optionally `inMin`, `inMax`, `min`, `max`, a `curve` above zero and
 
 | `source.kind` | Reads | Applied |
 | --- | --- | --- |
-| `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, as a mapping's source; a key flips between the ends on each press | On each event handed to `ModuleProjectRuntime.control(event)` |
+| `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, as a mapping's source; a key flips its target between the ends on each press, from where the target stands | On each event handed to `ModuleProjectRuntime.control(event)` |
 | `parameter` (`moduleId`, `param`) | Another parameter's base value | When it is bound and on every change, so the target follows it and its own saved value gives way |
 | `message` (`moduleId`, `port`) | The first number of each message a module sends from a message output | On each message, with no cord |
 | `expression` (`expression`, `inputs`) | Up to nine inputs of the kinds above, read as `$f1`…`$f9` and compiled by `compileExpr` | Whenever an input says something; inputs that have said nothing read 0 |
