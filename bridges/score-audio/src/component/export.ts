@@ -10,6 +10,7 @@ import {parseModuleProject, type ModuleProject, type ProjectPluginFactory} from 
 import {processorPlugin, type ProcessorDefinition} from '@webmusic/kernel/processor';
 import {BRIDGE_VERSION} from '../version';
 import {createComponentPlugins} from './plugins';
+import {STYLE_ASSET_MEDIA_TYPES} from './style-assets';
 import {ComponentSurfaces} from './surfaces';
 
 export interface ComponentExportOptions {
@@ -136,7 +137,8 @@ export interface ComponentStandaloneOptions extends ComponentExportOptions {
    * Assets to carry inside the file: a project asset URI mapped to a `data:`
    * URI of its bytes (see {@link componentAssetDataUri}). The file hands them
    * to the element as `embedded`; the project keeps its own URIs. An asset
-   * left out is loaded from its URI, relative to the page.
+   * left out is loaded from its URI, relative to the page. The pictures and
+   * fonts a style names travel the same way (DEC-101).
    */
   readonly assets?: Readonly<Record<string, string>>;
   /** DSP processors to carry inside the file. Their plugins need no `extra`. */
@@ -147,9 +149,15 @@ const MEDIA_TYPES: Readonly<Record<string, string>> = Object.freeze({
   mid: 'audio/midi', midi: 'audio/midi', mxl: 'application/vnd.recordare.musicxml', musicxml: 'application/vnd.recordare.musicxml+xml',
   xml: 'application/vnd.recordare.musicxml+xml', wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg',
   flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm',
+  // The pictures and fonts a style loads (DEC-101).
+  ...STYLE_ASSET_MEDIA_TYPES,
 });
 
-/** The media type an asset's file name implies, for the loaders `resolveComponentAsset` chooses between. */
+/**
+ * The media type an asset's file name implies, for the loaders
+ * `resolveComponentAsset` chooses between and for the pictures and fonts a
+ * style shows.
+ */
 export function componentAssetMediaType(uri: string): string | undefined {
   const extension = /\.([a-z0-9]+)(?:[?#].*)?$/i.exec(uri)?.[1]?.toLowerCase();
   return extension ? MEDIA_TYPES[extension] : undefined;

@@ -103,6 +103,29 @@ describe('versioned module project data', () => {
     expect(() => document({layout: {modules: [], style: ['--wm-foreground'] as never}})).toThrow();
   });
 
+  it('keeps the presentation\'s skins and fonts as plain data (DEC-101)', () => {
+    const skins = {dial: {width: 64, height: 80, layers: [{kind: 'rotate', asset: 'cap', from: -135, to: 135}]}, 'no-such-control': {anything: [1, 'two', null]}};
+    const fonts = [{family: 'Plate Mono', asset: 'face'}, {family: 'Plate Mono', asset: 'face-bold', weight: '700', style: 'italic'}];
+    const styled = document({layout: {modules: [], skins, fonts}});
+    expect(styled.layout.skins).toEqual(skins);
+    expect(styled.layout.fonts).toEqual(fonts);
+    expect(parseModuleProject(serializeModuleProject(styled))).toEqual(styled);
+    expect(Object.isFrozen(styled.layout.skins!.dial!.layers)).toBe(true);
+    // What a skin holds, and whether a font's asset exists and is a font, is the host's to decide.
+    expect(document({layout: {modules: [], fonts: [{family: 'A', asset: 'undeclared'}]}}).layout.fonts).toHaveLength(1);
+    // None is no key, so a project without them is the project it was.
+    expect(Object.keys(document({layout: {modules: [], skins: {}, fonts: []}}).layout)).toEqual(['modules']);
+    expect(() => document({layout: {modules: [], skins: [] as never}})).toThrow();
+    expect(() => document({layout: {modules: [], skins: {Dial: {}}}})).toThrow(/lowercase/);
+    expect(() => document({layout: {modules: [], skins: {dial: 'cap.png'} as never}})).toThrow(/object/);
+    expect(() => document({layout: {modules: [], skins: Object.fromEntries(Array.from({length: 65}, (_, index) => [`k${index}`, {}]))}})).toThrow(/64 skins/);
+    expect(() => document({layout: {modules: [], fonts: {} as never}})).toThrow();
+    expect(() => document({layout: {modules: [], fonts: [{family: 'A'} as never]}})).toThrow(/asset/);
+    expect(() => document({layout: {modules: [], fonts: [{family: ' A', asset: 'face'}]}})).toThrow(/trimmed/);
+    expect(() => document({layout: {modules: [], fonts: [{family: 'A', asset: 'face', src: 'url(x)'} as never]}})).toThrow(/supported field/);
+    expect(() => document({layout: {modules: [], fonts: Array.from({length: 65}, () => ({family: 'A', asset: 'face'}))}})).toThrow(/64 fonts/);
+  });
+
   it('keeps the presentation\'s style rules as plain data and refuses what is not one (DEC-101)', () => {
     const rules: ProjectStyleRule[] = [
       {part: 'knob-arc', state: 'hover', declarations: {stroke: '#e8b100', 'stroke-width': '4'}},

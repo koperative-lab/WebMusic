@@ -2,7 +2,7 @@
 
 Status: accepted direction, in delivery
 ([DEC-101](../DECISIONS.md#dec-101--every-display-part-is-declared-a-style-is-tokens-rules-and-skins-and-visual-design-is-the-default-theme)).
-Rounds 1 to 6 below are done; later rounds are targets, not current API.
+Rounds 1 to 7 below are done; later rounds are targets, not current API.
 Layers and public entries: the UI Kit's root entry, beside `THEME_TOKENS`,
 and each presenter entry; the Score and Audio `/element` entries; Kernel
 `/module` (the project schema); and Bridge `/component`.
@@ -11,7 +11,10 @@ Source today: [theme.ts](../../packages/ui/src/theme.ts) and
 [style-contracts.ts](../../packages/ui/src/style-contracts.ts) and
 [skin.ts](../../packages/ui/src/skin.ts) in the UI Kit,
 [settings.ts](../../bridges/score-audio/src/component/settings.ts),
-[theme.ts](../../bridges/score-audio/src/component/theme.ts) and
+[theme.ts](../../bridges/score-audio/src/component/theme.ts),
+[rules.ts](../../bridges/score-audio/src/component/rules.ts),
+[skins.ts](../../bridges/score-audio/src/component/skins.ts),
+[style-assets.ts](../../bridges/score-audio/src/component/style-assets.ts) and
 [mount.ts](../../bridges/score-audio/src/component/mount.ts).
 Owning references: the [UI contracts](../../packages/ui/README.md#6-styling-model)
 and the [Bridge API](../../doc/src/content/docs/bridge/api.mdx).
@@ -242,8 +245,10 @@ as for a setting (DEC-085):
 - **A value loads nothing and outranks nothing.** `url()`, `image()` and
   their kind are refused as before, and so are a backslash, which spells a
   function's name without writing it, and `!important`, which would win over
-  a page. `asset(<id>)`, which names an asset of the project
-  ([Assets](#assets)), is left out until round 7 resolves it.
+  a page. `asset(<id>)` names an asset of the project ([Assets](#assets))
+  in a `background` or `background-image`, or in a token such a property
+  reads; it is written as that asset's address when the rules are compiled,
+  and the declaration is left out while the asset has none.
 
 A rule compiles to one selector of zero specificity,
 `:where([part~="<part>"]<state>)`, with the state on the presenter's root
@@ -366,6 +371,29 @@ interface SkinView { paint(frame: SkinFrame): void; destroy(): void }
 - A skin a developer writes in code implements `ControlSkin` directly. A
   skin in a project is always a layered definition.
 
+In a project a skin draws a control of a kind whose contract names a skin
+kind: `button`, `toggle`, `slider`, `dial` and `message`
+(`SKINNED_CONTROL_KINDS`). A component keeps one for a kind in
+`layout.skins` and a box its own in `config.skin`; the box's wins, and a box
+that inherits its style takes the component's.
+
+- The Bridge reads a skin with the kit's `normalizeLayeredSkin` and then
+  takes off a layer every `fill`, `stroke`, `color` and `font` that a rule's
+  value could not be (`styleSkin`): one that loads, ends a declaration or
+  carries `!important`. A layer's `asset` is resolved only to an image the
+  project declares.
+- A box its author did not size takes its skin's design size
+  (`controlSize(kind, config, skin)`); a sized box keeps its size and the
+  skin is scaled whole inside it.
+- A skin's named layers are parts of what it draws: `skinStyleContract`
+  adds `skin-layer-<name>` for each to the `skin` contract, in the states
+  `on` and `disabled`, with `transform` driven where the value turns or
+  moves the layer. A theme's rules may name the layers of every skin the
+  component shows, a box's rules those of its own.
+- A changed skin is shown in place: `restyle` mounts again only the controls
+  whose skin, or the address of one of its pictures, changed. The control's
+  value is its module's, so it shows the same one.
+
 Surfaces drawn on a canvas — meters, scopes, spectra, waveforms — take
 tokens through their paint roles and no skin in this delivery
 ([Later](#later)). A paint role is a token the Element's contract lists and
@@ -379,13 +407,34 @@ colours as arguments and has plain defaults.
 
 A rule or a skin loads nothing the project does not declare. An image or a
 font is a project asset like a score or a recording: an entry in the
-project's `assets`, named by its ID in `asset(<id>)` or in a layer's `asset`.
-The Bridge resolves it as it resolves other assets, through the host's
-resolver or the `embedded` bytes of an exported component (DEC-095), and
-writes the resolved address itself. Only images (PNG, JPEG, WebP, AVIF, GIF
-and SVG shown as an image) and fonts (WOFF2, WOFF, TTF, OTF) are resolved
-for a style; an SVG is never inlined, so nothing in it runs. A theme's fonts
-are a list of family names with the asset each loads from.
+project's `assets`, named by its ID in `asset(<id>)`, in a layer's `asset`
+or in a font's `asset`. The Bridge resolves it as it resolves other assets,
+through the host's resolver or the `embedded` bytes of an exported component
+(DEC-095), and writes the resolved address itself, quoted.
+
+- **Only images and fonts.** PNG, JPEG, WebP, AVIF, GIF and SVG are images;
+  WOFF2, WOFF, TTF and OTF are fonts (`STYLE_ASSET_MEDIA_TYPES`). An asset's
+  media type decides, and with none its file name. An undeclared ID, an asset
+  of another kind — a score, a recording, a page — and bytes carried under
+  another kind than the asset's resolve to nothing. An image asset is not a
+  font and a font is not an image.
+- **An SVG is only ever shown as an image**, in an `<image>` of a skin or a
+  `url()` of a rule, never inlined, so nothing in it runs or loads.
+- **Lazily.** Nothing is read until a rule, a skin or a font of the style
+  that is shown names it. Without a host resolver an address is known at
+  once: the carried `data:` URI, or the asset's URI resolved against `base`.
+  A host's `resolveAsset` is asked for a style asset as for any other and
+  gives an address as text, a `Blob` or the bytes; what it gives later is
+  drawn when it arrives.
+- **Fonts.** `layout.fonts` lists `{family, asset, weight?, style?}`. A
+  family is letters, digits, spaces, hyphens and underscores; a weight is
+  `normal`, `bold`, a number or a range of two; a style is `normal`, `italic`
+  or `oblique`. Each is added to the document as a font face, where it
+  reaches every shadow root; a rule or a token then names the family. A face
+  two components declare is shared and leaves with the last of them.
+- **Exported.** A file complete in itself carries the bytes under the
+  asset's URI, typed by its file name, as it carries a score's; an asset
+  left out is read from its address.
 
 ## Where a style is kept
 
@@ -420,13 +469,16 @@ component's name.
 |---|---|---|
 | The compiled stylesheet of a theme or a box | `mountComponent`, or a host through the Bridge's compile and apply functions | The component's `destroy`, or the next apply |
 | An adopted stylesheet in an Element's shadow root | The same apply | The same; the root's own sheets are never removed |
-| A resolved asset address (an object URL) | The Bridge's style-asset resolver | The component's `destroy` |
-| A loaded font face | The same resolver | The component's `destroy`; a face another component still uses stays |
-| A skin view and its nodes | The presenter, on mount or when its skin changes | The presenter's `destroy`, or the next skin |
+| A resolved asset address (an object URL) | The Bridge's style-asset resolver (`createStyleAssets`), from a `Blob` or bytes a host's resolver gave | The component's `destroy`, or the next `restyle` whose project no longer declares the asset as it was |
+| A loaded font face | `loadStyleFonts`, for the component | The component's `destroy`, a `restyle` that no longer names it, or the component inheriting its style; a face another component still uses stays |
+| A skin view and its nodes | The presenter, on mount; the Bridge mounts the control again when its skin changes | The presenter's `destroy` |
 
 A late asset is applied when it arrives and dropped when its component is
-gone. A rule or a skin that fails validation is left out and reported
-through the component's `onError`; the control keeps its default drawing.
+gone; a resolver that fails, or gives nothing a style can show, is reported
+through the component's `onError`. A rule, a skin or a font that fails
+validation is left out without an error, as a setting is, so a project
+written for a later version still loads; the control keeps its default
+drawing.
 
 ## Development sequence
 

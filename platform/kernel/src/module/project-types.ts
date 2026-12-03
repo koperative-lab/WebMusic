@@ -98,6 +98,20 @@ export interface ProjectStyleRule {
   /** CSS property names, custom properties included, and the text each is given. */
   readonly declarations: Readonly<Record<string, string>>;
 }
+/**
+ * A font of the presentation (DEC-101): a family name and the project asset
+ * its face loads from. Kernel only keeps it; a host that shows the
+ * presentation decides which assets it loads as a font.
+ */
+export interface ProjectFont {
+  readonly family: string;
+  /** The ID of a project asset. */
+  readonly asset: string;
+  /** A CSS font weight or range, such as `400` or `100 900`. */
+  readonly weight?: string;
+  /** A CSS font style, such as `italic`. */
+  readonly style?: string;
+}
 /** Modules selected and moved together. */
 export interface ProjectGroup { readonly id: string; readonly moduleIds: readonly string[] }
 export interface ProjectLayout {
@@ -120,6 +134,15 @@ export interface ProjectLayout {
    * apply. Kernel only keeps them, as it keeps `style`.
    */
   readonly rules?: readonly ProjectStyleRule[];
+  /**
+   * Skins of the presentation as a whole (DEC-101): for a kind of control,
+   * by its name, the data its drawing is made of. Kernel keeps each as plain
+   * data, under the project's limits; what a skin is, and what of it is safe
+   * to draw, is the host's.
+   */
+  readonly skins?: Readonly<Record<string, ProjectJsonObject>>;
+  /** Fonts of the presentation as a whole (DEC-101), in the order they are declared. */
+  readonly fonts?: readonly ProjectFont[];
   /**
    * The page a host lays the presentation out in (DEC-092): a tree of its
    * own design that says where each shown module sits among whatever else

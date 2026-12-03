@@ -487,6 +487,16 @@ is itself a contract: `component-root`, `component-stage`, `component-box`
 and `component-nested`. [Styling](STYLING.md) owns what a rule may name and
 set; `ComponentHandle.restyle(project)` shows a changed style in place.
 
+A control may also be drawn with a **skin** (DEC-101): a box keeps one in its
+config's `skin`, a component one for a kind of control in the project's
+`layout.skins`, and a box's own wins. A skin's pictures, a rule's
+`asset(<id>)` and the faces of the theme's `layout.fonts` are project assets
+named by ID: `mountComponent` resolves only declared images and fonts,
+through the host's `resolveAsset`, the bytes an exported file carries in
+`embedded`, or the asset's address, and releases what it made when the
+component is destroyed. A component that inherits its style is drawn with no
+skin and loads no font.
+
 A theme at `:host` is the lowest declaration: a rule the page writes for the
 element wins over it, and a value set only on an ancestor does not. A page or
 an app that restyles a themed component sets its tokens on the component's

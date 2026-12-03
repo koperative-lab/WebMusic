@@ -672,7 +672,9 @@ values nonempty strings of at most 256 characters), which Kernel keeps as
 text and a host applies, under DEC-101 a `rules` list of at most 1,024 style
 rules (`part` and `state` names of lowercase letters, digits and hyphens, both optional, and
 `declarations` of at most 64 CSS property names with nonempty text of at most 256 characters),
-kept as plain data in the same way, and under DEC-092 a `page` object, a host's own
+kept as plain data in the same way, with a `skins` record of at most 64 objects named in lowercase letters, digits and hyphens,
+each kept whole, and a `fonts` list of at most 64 entries (`family`, the `asset` it loads from by project asset ID, and an optional `weight` and `style`),
+and under DEC-092 a `page` object, a host's own
 design of where the presentation's modules sit, kept whole as plain data; and the project a `mappings`
 list from a `cc`, `pitchbend`, `program` or `key` source to a parameter
 endpoint with an optional `min`/`max`; `updateLayout` and `updateMappings`

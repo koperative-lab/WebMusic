@@ -17,6 +17,11 @@
 // carries no `!important`. Anything else is left out without an error, so a
 // project written for a later presenter still loads.
 //
+// A value may show a picture the project declares: `asset(<id>)` in a
+// background, or in a token a background reads. It is written as the address
+// of that asset when the rules are compiled, and the declaration is left out
+// while there is none (see style-assets.ts).
+//
 // Pure except `adoptStyleRules`, which writes the root it is given.
 
 import {parseModuleProject, type ModuleProject, type ProjectJsonObject, type ProjectStyleRule} from '@webmusic/kernel/module';
@@ -24,6 +29,7 @@ import {STYLE_CONTRACTS, styleContract, styleContractsOf, styleProperty, type St
 import {CONTROL_KINDS} from './controls';
 import {OFFICIAL_COMPONENTS, type ComponentManifest} from './manifest';
 import {isStyleSetting, isStyleValue, styleSource} from './settings';
+import {namesStyleAsset, styleAssetUrl, withStyleAssets} from './style-assets';
 
 // The contracts are the UI Kit's own data: this entry passes them on, so a
 // host that mounts components need not import the kit for them.
@@ -126,10 +132,23 @@ function declaredState({part, contract}: Declared, name: string, contracts: read
 const entries = (value: unknown): [string, unknown][] =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value as Record<string, unknown>) : [];
 
-/** True for a property and value a rule may set on `part`. */
+/** The properties whose value may show a project asset with `asset(<id>)`. */
+const SHOWS_ASSET: readonly string[] = ['background', 'background-image'];
+
+/**
+ * True for a property and value a rule may set on `part`. A value that names
+ * a project asset (`asset(<id>)`) is one only for a background or a token,
+ * and is judged with each `asset()` taken for a picture; whether the project
+ * declares that asset is found when the rule is compiled.
+ */
 export function isRuleDeclaration(part: StylePart, property: string, value: unknown): value is string {
+  const token = property.startsWith('--');
+  if (namesStyleAsset(value)) {
+    if (!token && !SHOWS_ASSET.includes(property)) return false;
+    value = withStyleAssets(value, () => 'none');
+  }
   // A token set on a part reaches what is inside it, as one set on a box does.
-  if (property.startsWith('--')) return isStyleSetting(property, value);
+  if (token) return isStyleSetting(property, value) && !value.includes('!');
   const known = styleProperty(property);
   return !!known && known.kinds.includes(part.kind) && !part.driven?.includes(property) && isStyleValue(value) && !value.includes('!');
 }
@@ -162,9 +181,11 @@ export function styleRules(rules: unknown, contracts: readonly StyleContract[]):
  * rule is the later one. `scope` is a selector for the element the rules
  * belong to — a component's root, one box — and is left out inside a shadow
  * root that is theirs alone. Rules that {@link styleRules} would leave out
- * are left out here too.
+ * are left out here too. `image` gives the address of the declared image
+ * asset with an ID (`StyleAssets.address`); a declaration that names an asset
+ * it has no address for, or names one with no `image` given, is left out.
  */
-export function compileStyleRules(rules: unknown, contracts: readonly StyleContract[], scope = ''): string {
+export function compileStyleRules(rules: unknown, contracts: readonly StyleContract[], scope = '', image?: (id: string) => string | undefined): string {
   const parts = declaredParts(contracts);
   const applied = styleRules(rules, contracts);
   const ordered = [...applied.filter(rule => rule.state === undefined), ...applied.filter(rule => rule.state !== undefined)];
@@ -179,8 +200,13 @@ export function compileStyleRules(rules: unknown, contracts: readonly StyleContr
         : `[part~="${root}"]${state.selector} ${target}`;
     // The scope's own element may be the part: a box is `component-box`, a root `component-root`.
     const selectors = scope ? `${scope}${selector}, ${scope} ${selector}` : selector;
-    return `:where(${selectors}) { ${Object.entries(rule.declarations).map(([property, value]) => `${property}: ${value};`).join(' ')} }`;
-  }).join('\n');
+    const declarations = Object.entries(rule.declarations).flatMap(([property, value]) => {
+      if (!namesStyleAsset(value)) return [`${property}: ${value};`];
+      const shown = withStyleAssets(value, id => { const address = image?.(id); return address === undefined ? undefined : styleAssetUrl(address); });
+      return shown === undefined ? [] : [`${property}: ${shown};`];
+    });
+    return declarations.length ? `:where(${selectors}) { ${declarations.join(' ')} }` : '';
+  }).filter(Boolean).join('\n');
 }
 
 // --- where rules are kept ---------------------------------------------------------

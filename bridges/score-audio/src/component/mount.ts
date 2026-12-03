@@ -21,13 +21,20 @@ import {ComponentSurfaces} from './surfaces';
 import {adoptStyleRules, boxStyleContracts, compileStyleRules, componentStyleContract, componentStyleContracts, controlStyleContract, ownRules,
   type AdoptedStyleRules, type StyleContract} from './rules';
 import type {StyleSource} from './settings';
+import {SKINNED_CONTROL_KINDS, componentSkins, controlSkin, skinAssetIds, skinStyleContract} from './skins';
+import {createStyleAssets, loadStyleFonts, styleFonts} from './style-assets';
+import {createLayeredSkin, type ControlSkin, type LayeredSkinDefinition} from '@webmusic/ui';
 import {applyComponentStyle, ownStyle, styleDeclarations} from './theme';
 import {bindComponentElement, componentTarget, configureComponentElement, createComponentElement, defineComponentElements, fitComponentElement} from './views';
 
 export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'surfaces'> {
   /** Replace the standard plugins entirely; `extra`, `midi`, `wam` and `modules` are then ignored. */
   readonly plugins?: readonly ProjectPluginFactory[];
-  /** Load an asset; defaults to `resolveComponentAsset` relative to `base`. */
+  /**
+   * Load an asset; defaults to `resolveComponentAsset` relative to `base`.
+   * It is asked for the pictures and fonts a style names as well (DEC-101),
+   * for which it gives an address as text, a `Blob` or the bytes.
+   */
   readonly resolveAsset?: (asset: ProjectAssetReference, signal: AbortSignal) => unknown | Promise<unknown>;
   /** Base URL for asset URIs. Defaults to the page. */
   readonly base?: string | URL;
@@ -80,9 +87,10 @@ export interface ComponentHandle {
   /** Choose whose style the component shows (DEC-090), in place: nothing is rebuilt. */
   setStyling(source: StyleSource): void;
   /**
-   * Show the style of `project` in place (DEC-101): its theme's tokens and
-   * rules, and each box's own settings, style and rules, for the boxes this
-   * component already shows. Nothing is rebuilt and nothing that sounds is
+   * Show the style of `project` in place (DEC-101): its theme's tokens,
+   * rules, skins and fonts, and each box's own settings, style, rules and
+   * skin, for the boxes this component already shows, with the pictures and
+   * fonts read from that project's assets. Nothing is rebuilt and nothing that sounds is
    * touched, so an editor calls it as a style is changed. A project with
    * other modules or connections is mounted anew instead.
    */
@@ -286,8 +294,24 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const styled: (() => void)[] = [];
   // Each box's rules, in the order the boxes were placed: its scope, what it shows, and the Element whose
   // shadow root holds its parts, when it has one.
-  const ruled: {record: ProjectModuleRecord; box: string; contracts: readonly StyleContract[]; element?: HTMLElement; target?: HTMLElement}[] = [];
+  const ruled: {record: ProjectModuleRecord; box: string; contracts: readonly StyleContract[]; kind?: string; element?: HTMLElement; target?: HTMLElement}[] = [];
   const contracts = componentStyleContracts(document.defaultView?.customElements);
+  // The pictures and fonts a style names (DEC-101), read from the assets of the project whose style is shown.
+  let restyleAll = () => {};
+  const assets = createStyleAssets({
+    assets: project.assets, base: options.base, embedded: options.embedded, resolve: options.resolveAsset,
+    onChange: () => restyleAll(), onError: report,
+  });
+  const image = (id: string) => assets.address(id, 'image');
+  const fonts = loadStyleFonts(document, report);
+  /** The theme's skins, and the one a control's box is drawn with: none while the component inherits its style. */
+  let themed: {of: ModuleProject; skins: Readonly<Record<string, LayeredSkinDefinition>>} | undefined;
+  const themeSkins = () => styling !== 'own' ? {} : (themed?.of === look ? themed : themed = {of: look, skins: componentSkins(look)}).skins;
+  const skinFor = (record: ProjectModuleRecord, kind: string, theme = themeSkins()) => styling === 'own' ? controlSkin(kind, configOf(record), theme) : undefined;
+  /** A skin as a control takes it, and what tells one drawing of it from another: its data and where its pictures are. */
+  const drawn = (definition: LayeredSkinDefinition | undefined): {skin?: ControlSkin; signature: string} => definition
+    ? {skin: createLayeredSkin(definition, image), signature: JSON.stringify([definition, skinAssetIds(definition).map(id => image(id) ?? null)])}
+    : {signature: ''};
   const inRoots = new Map<ShadowRoot, AdoptedStyleRules>();
   let sheet: AdoptedStyleRules | undefined;
   // What was last compiled: the component's own stylesheet, and for each box the one its Element's shadow root takes.
@@ -317,11 +341,17 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const applyRules = () => {
     const own = styling === 'own';
     const theme = own ? look.layout.rules : undefined;
-    const boxes = ruled.map(item => ({item, rules: own ? ownRules(configOf(item.record)) : []}));
-    const css = [compileStyleRules(theme, contracts, `[data-wmc="${scope}"]`),
-      ...boxes.map(({item, rules}) => compileStyleRules(rules, item.contracts, `[data-wmc-box="${item.box}"]`))].filter(Boolean).join('\n');
-    const everywhere = compileStyleRules(theme, contracts);
-    compiled = {css, inner: new Map(boxes.map(({item, rules}) => [item, [everywhere, compileStyleRules(rules, item.contracts)].filter(Boolean).join('\n')]))};
+    // A skin's named layers are parts of what it draws: the theme may name those of every skin shown, a box its own.
+    const skins = themeSkins();
+    const boxes = ruled.map(item => {
+      const skin = item.kind ? skinFor(item.record, item.kind, skins) : undefined;
+      return {item, skin, rules: own ? ownRules(configOf(item.record)) : [], named: skin ? [...item.contracts, skinStyleContract([skin])] : item.contracts};
+    });
+    const all = [skinStyleContract([...Object.values(skins), ...boxes.flatMap(({skin}) => skin ? [skin] : [])]), ...contracts];
+    const css = [compileStyleRules(theme, all, `[data-wmc="${scope}"]`, image),
+      ...boxes.map(({item, rules, named}) => compileStyleRules(rules, named, `[data-wmc-box="${item.box}"]`, image))].filter(Boolean).join('\n');
+    const everywhere = compileStyleRules(theme, all, '', image);
+    compiled = {css, inner: new Map(boxes.map(({item, rules, named}) => [item, [everywhere, compileStyleRules(rules, named, '', image)].filter(Boolean).join('\n')]))};
     if (css || sheet) {
       // The root the host is in when it is in one; otherwise the host itself, after everything it holds.
       const top = (host as Node).getRootNode?.() ?? host;
@@ -360,6 +390,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
 
   // One element per shown module, made once; a rebuild rebinds controls in place.
   const controls = new Map<string, ModuleControlView>();
+  // Each control a skin may draw, with what it was last drawn with and how to give its box its natural size.
+  const skinned: {record: ProjectModuleRecord; kind: string; view: ModuleControlView; signature: string; resize?: (skin: LayeredSkinDefinition | undefined) => void}[] = [];
   const releases: (() => void)[] = [];
   const buffers = () => { const context = audio.prepare(); return {store: sharedBuffersFor(context), context}; };
   const shown = componentContents(project);
@@ -465,23 +497,57 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     } else {
       const kind = controlKindOf(record)!;
       const label = record.label ?? kind;
-      // A control fills its cell: the size its author gave it, or its natural one.
-      const natural = controlSize(kind, record.config);
+      // A control fills its cell: the size its author gave it, or its natural one, which is its skin's when it has one.
+      const definition = skinFor(record, kind);
+      const natural = controlSize(kind, record.config, definition);
       stage.append(cell);
       if (!sized) { cell.style.width = `${natural.width}px`; cell.style.height = `${natural.height}px`; }
-      keep({cell, ...at, width: sizedWidth ?? natural.width, height: sizedHeight ?? natural.height});
-      ruled.push({record, box, contracts: boxStyleContracts(controlStyleContract(kind))});
+      const placed = {cell, ...at, width: sizedWidth ?? natural.width, height: sizedHeight ?? natural.height};
+      keep(placed);
+      ruled.push({record, box, kind, contracts: boxStyleContracts(controlStyleContract(kind))});
       // A control takes its own style as a component does (DEC-088).
       const restyle = () => applyComponentStyle(cell, ownStyle(configOf(record)));
       restyle();
       styled.push(restyle);
-      controls.set(record.id, mountModuleControl(cell, kind, {label, cardHost: place ? cell : root, onError: report}));
+      const {skin, signature} = drawn(definition);
+      const view = mountModuleControl(cell, kind, {label, cardHost: place ? cell : root, onError: report, ...(skin ? {skin} : {})});
+      controls.set(record.id, view);
+      if (SKINNED_CONTROL_KINDS.includes(kind)) skinned.push({record, kind, view, signature, ...(sized ? {} : {resize: next => {
+        const size = controlSize(kind, (records.get(record.id) ?? record).config, next);
+        cell.style.width = `${size.width}px`;
+        cell.style.height = `${size.height}px`;
+        placed.width = size.width;
+        placed.height = size.height;
+      }})});
     }
   }
   };
   placeLevel(shown, stage, minX, minY, true);
   fit();
+  /**
+   * Draw each control with the skin it now has (DEC-101): its box's own, else the theme's for its kind, else
+   * its own drawing. A control is mounted again only when its skin or the address of one of its pictures
+   * changed; a box its author did not size takes the skin's size.
+   */
+  const applySkins = () => {
+    const theme = themeSkins();
+    let moved = false;
+    for (const item of skinned) {
+      const definition = skinFor(records.get(item.record.id) ?? item.record, item.kind, theme);
+      const {skin, signature} = drawn(definition);
+      if (signature === item.signature) continue;
+      item.signature = signature;
+      item.resize?.(definition);
+      moved ||= !!item.resize;
+      item.view.setSkin(skin);
+    }
+    if (moved) fit();
+  };
+  /** Load the theme's fonts whose asset is a declared font, and take back the ones it no longer names. */
+  const applyFonts = () => fonts.update(styling === 'own' ? styleFonts(look.layout.fonts, look.assets) : [], id => assets.address(id, 'font'));
+  applyFonts();
   applyRules();
+
   // An Element makes its shadow root when it is connected, which may be after this: its rules follow it there.
   const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { fit(); spreadRules(); }) : undefined;
   for (const {cell} of cells) resized?.observe(cell);
@@ -492,6 +558,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const stopRuntime = runtime.subscribe(refresh);
 
   let destroyed = false;
+  // A picture or a font a host loads arrives later: what named it is drawn again, and nothing once the component is gone.
+  restyleAll = () => { if (destroyed) return; applyFonts(); applySkins(); applyRules(); };
   // A component starts at the beginning unless its host keeps the saved position (DEC-094).
   const ready = runtime.restore(options.keepPosition ? project : {...project, session: {...project.session, positionSeconds: 0}}).then(() => { refresh(); if (!destroyed) spreadRules(); });
   ready.catch(report);
@@ -503,15 +571,16 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       styling = next;
       applyTheme();
       for (const restyle of styled) restyle();
-      applyRules();
+      restyleAll();
     },
     restyle(next) {
       if (destroyed) return;
       look = parseModuleProject(next);
       records = new Map(look.modules.map(record => [record.id, record]));
+      assets.declare(look.assets);
       applyTheme();
       for (const restyle of styled) restyle();
-      applyRules();
+      restyleAll();
     },
     async save() {
       await ready;
@@ -542,6 +611,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       sheet?.remove();
       for (const adopted of inRoots.values()) adopted.remove();
       inRoots.clear();
+      fonts.release();
+      assets.release();
       for (const release of releases) { try { release(); } catch (error) { report(error); } }
       runtime.dispose();
       for (const registration of registrations) registration.release();
