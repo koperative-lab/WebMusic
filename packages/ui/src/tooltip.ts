@@ -1,4 +1,4 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {neutralColor} from './internal/palette';
 
 // ============================================================================
@@ -39,7 +39,7 @@ const MONO = 'var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace
 const SANS = 'var(--wm-font-family, system-ui, -apple-system, "Segoe UI", sans-serif)';
 
 /** The box beside the pointer. Zero specificity, so a page's own rules win. */
-export const tooltipStyle = String.raw`
+export const tooltipStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where([data-wm-tooltip]) {
   position: fixed; inset: auto; top: 0; left: 0; z-index: 2147483647; box-sizing: border-box;
   max-width: min(var(--wm-tooltip-max-width, 20rem), calc(100vw - 1rem)); margin: 0; padding: .25rem .625rem .3125rem;
@@ -50,7 +50,7 @@ export const tooltipStyle = String.raw`
 :where([data-wm-tooltip][data-help]) { white-space: normal; width: max-content; }
 :where([data-wm-tooltip] [data-part="description"]) { display: block; margin-top: .25rem; font: 400 .8125rem/1.45 ${SANS}; }
 :where([data-wm-tooltip] [data-part="description"]:first-child) { margin-top: 0; }
-`;
+`);
 
 /** Roles and tags an `aria-label` names when they show no text. */
 const CONTROL_ROLES = new Set(['button', 'link', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'switch', 'radio', 'checkbox', 'option', 'slider', 'spinbutton']);
@@ -127,13 +127,16 @@ class Tooltips {
     (document.head ?? document.documentElement).append(this.style);
     const box = this.box = document.createElement('div');
     box.dataset.wmTooltip = '';
+    box.setAttribute('part', 'tooltip-root');
     box.setAttribute('aria-hidden', 'true');
     if ('popover' in box) box.setAttribute('popover', 'manual');
     box.hidden = true;
     this.nameNode = document.createElement('span');
     this.nameNode.dataset.part = 'name';
+    this.nameNode.setAttribute('part', 'tooltip-name');
     this.descriptionNode = document.createElement('span');
     this.descriptionNode.dataset.part = 'description';
+    this.descriptionNode.setAttribute('part', 'tooltip-description');
     box.append(this.nameNode, this.descriptionNode);
     (document.body ?? document.documentElement).append(box);
 

@@ -280,7 +280,9 @@ remaining gaps when submitting a change.
 
 See §6. Presenters include neutral default styles with customization hooks.
 They do not provide application theme presets, a provider, registry or theme
-store.
+store. What the kit provides is the vocabulary a host's theme is written in
+(DEC-101): the shared roles (`THEME_TOKENS`) and each presenter's style
+contract (`STYLE_CONTRACTS`), as data exported from the root entry.
 
 ### 4.9 Public parts, private internals
 
@@ -349,7 +351,7 @@ Three layers, with different contract strength:
 | Layer | Example | Contract |
 |---|---|---|
 | Block class | `.wui-transport`, `.wui-meter` | public hook, safe to select |
-| `part` token | `::part(play)`, `[part~="curve"]` | public, caller-extensible |
+| `part` token | `::part(play)`, `[part~="envelope-curve"]` | public, caller-extensible; `<presenter>-<role>` is unique to one presenter |
 | Element class | `.wui-transport__play` | **private**, may change any release |
 | Custom property | `--wm-transport-fill` | public, the intended styling surface |
 
@@ -357,6 +359,57 @@ Custom properties follow `--wm-<presenter>-<role>` and resolve through a
 fallback chain to a shared semantic `--wm-<role>` token and finally to a
 literal, so setting `--wm-accent` once re-themes many presenters while
 `--wm-lfo-thumb` re-themes exactly one.
+
+**The style contract (DEC-101).** What of a presenter can be styled is
+declared as data, not found by reading its stylesheet: `STYLE_CONTRACTS` gives
+each presenter's parts, the states each can be styled in with the selector
+the presenter already sets, its own tokens with the chain each falls back
+through, the properties it writes from its data (`driven`, which a rule cannot
+change), and the contracts it is made of. A contract with no parts is a
+family of tokens several presenters read: `harmony` is the palette, type
+scale and motion budget of the harmony and pitch read-outs and the workbench.
+`STYLE_PROPERTIES` lists the CSS properties a rule may set on each kind of
+part. Every presenter has a contract, and `test/style-contract.test.ts` holds
+each to what `test/style-renders.ts` mounts: the parts it renders are the ones
+declared and no other presenter's, every HTML node is a declared part and
+every SVG node is one or inside one, a property a rule may set is inline only
+where the contract says it is driven, and every token it reads is declared
+with the chain and the part that reads it
+([Styling](../../dev/design/STYLING.md), STATUS STYLE-01).
+
+**Skins (DEC-101).** A presenter whose contract names a `skin` kind — the
+knob, the fader and the slider, dial, toggle, button and message of
+`/controls` — takes a `skin` option: a `ControlSkin` that is mounted in the
+presenter's focusable root and painted with a `SkinFrame` (`value` on `0…1`,
+`on`, `disabled`, and the value as `text` where the control reads one out).
+The presenter keeps the root, its ARIA, the gestures and the focus ring; its
+own drawing is then not in the document, and without the option it draws as
+it always has. `createLayeredSkin(definition, assets)` makes a skin from
+data: one inline SVG at a design size, with image, strip, rotate, slide,
+fill, shape and text layers, each a `skin-layer` part. An asset is a name
+the host resolves; the kit ships no pictures, textures or finished skins. A
+skin writes attributes only, so a rule overrides any paint, and its `size` is
+the control's natural one under the control's own size tokens
+(`src/skin.ts`, `src/internal/skin.ts`, `test/skin.test.ts`).
+
+**Part names.** A part is `<presenter>-<role>`, the first `<presenter>-root`
+(`mixer-root`, `mixer-label`); no other presenter uses the name, so a rule
+for it reaches that part alone. The node also carries the short token it has
+always had (`root`, `label`, a control's own name on its root), which many
+presenters share, and then the caller's. `partTokens(presenter)` in
+`src/internal/dom.ts` writes both; a new node is named there, and gains an
+entry in its contract and a state in `test/style-renders.ts` that shows it.
+
+**Zero specificity.** Every stylesheet is passed through `zeroSpecificity`
+(`src/internal/style.ts`): each selector goes inside `:where()` with only its
+pseudo-elements outside, and the rules are put in the order the cascade gave
+them, so a stylesheet resolves as it was written and any selector outside it
+wins. Write a stylesheet with ordinary selectors and let the transform order
+it. Two things follow. A stylesheet built from another's rules is built from
+their source, not from the exported text, whose specificity is gone (see
+`transportStateSource`). And a presenter that holds another installs its
+stylesheet after it, since the later rule now wins: `mountMacro` appends its
+`<style>` after its root, which holds the parameter rack's.
 
 Customization paths, in increasing invasiveness: declare `--wm-*` in CSS; add
 your own class names and part tokens through the `classNames` / `parts` options;
@@ -397,7 +450,11 @@ works with `stylesheet: false`. It avoids repeated borders and alpha blending.
 `stylesheet: false` skips stylesheet installation and propagates to children
 owned by compound presenters. Harmony, Pitch, Workbench and Transport retain
 inline declarations; other mounts require caller-supplied exported styles or
-replacement CSS. Inline styles cannot replace pseudo states, native range
+replacement CSS. The knob and the fader keep their box and paint in
+`knobStyle` and `faderStyle` (DEC-101), which the controls, the mixer, the
+analysis rows and `transportStateStyle` carry; a transport mounted with
+`stylesheet: false` therefore needs `transportStateStyle` for its volume
+control to have a box. Inline styles cannot replace pseudo states, native range
 pseudo elements, focus rules or container queries. Private `--wui-*` data and
 resolution properties are not a second public theme system.
 

@@ -2,15 +2,20 @@ import {addClassNames, clamp01, setParts} from './internal/dom';
 import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
+import {attachSkin} from './internal/skin';
+import {zeroSpecificity} from './internal/style';
+import type {ControlSkin} from './skin';
 
 /**
  * The kit's shared rotary control: a painted arc with a pointer, running on a
  * `0…1` scale.
  *
- * The knob to {@link createFader}'s fader, and built the same way and for the
- * same reason: plain nodes with inline geometry, so a light-DOM host that
- * installs no stylesheet still gets a correct, themeable control. Pointer,
- * keyboard and ARIA come from {@link mountSurfaceSlider}.
+ * The knob to {@link createFader}'s fader, and built the same way: plain
+ * nodes whose static declarations are in {@link knobStyle}, at zero
+ * specificity, so a rule can restyle every part (DEC-101); only the geometry
+ * that follows the value is written inline. A host that mounts a knob with no
+ * presenter stylesheet round it installs `knobStyle` itself. Pointer, keyboard
+ * and ARIA come from {@link mountSurfaceSlider}.
  *
  * The pointer reads the dial one of two ways ({@link KnobOptions.gesture}):
  * by the angle from its centre, or by how far a drag has travelled. Angle
@@ -57,6 +62,13 @@ export interface KnobOptions {
   parts?: KnobParts;
   /** Spoken value for a `0…1` level. Defaults to a percentage. */
   formatValue?: (value: number) => string;
+  /**
+   * Draw the dial with this skin in place of the arc and pointer (DEC-101).
+   * The knob keeps its role, name, value, gestures and focus ring; the skin
+   * paints the level. The handle's `track`, `arc` and `pointer` are then not
+   * in the document.
+   */
+  skin?: ControlSkin;
   /** Receives the clamped `0…1` level on every move of the control. */
   onInput?: (value: number) => void;
   /** Receives pointer, keyboard and cleanup failures. */
@@ -80,10 +92,32 @@ export interface KnobHandle {
   destroy: () => void;
 }
 
+const TRACK = 'var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))';
+const ARC = 'var(--wm-knob-arc, var(--wm-accent, light-dark(#999, #777)))';
+const POINTER = 'var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)))';
+const SIZE = `var(--wm-knob-size, ${controlHeight('knob')})`;
+const STROKE = 'var(--wm-knob-thickness, 6)';
+
 /**
- * What inline geometry cannot express: focus and disabled affordances.
+ * The knob's box, its paint, and its focus and disabled affordances. The
+ * arc's path and the pointer's ends follow the value and are attributes.
  */
-export const knobStyle = String.raw`
+export const knobStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
+:where(.wui-knob) {
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: ${SIZE};
+  height: ${SIZE};
+  cursor: pointer;
+  touch-action: none;
+}
+:where(.wui-knob[data-gesture='drag']) { cursor: ns-resize; }
+:where(.wui-knob > svg) { display: block; width: 100%; height: 100%; overflow: visible; }
+:where(.wui-knob__track) { fill: none; stroke: ${TRACK}; stroke-width: ${STROKE}; stroke-linecap: butt; }
+:where(.wui-knob__arc) { fill: none; stroke: ${ARC}; stroke-width: ${STROKE}; stroke-linecap: butt; }
+:where(.wui-knob__pointer) { stroke: ${POINTER}; stroke-width: var(--wm-knob-pointer-width, 3); stroke-linecap: butt; }
+
 :where(.wui-knob:focus-visible) {
   outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, ${neutralColor('foreground')}));
   outline-offset: -2px;
@@ -94,11 +128,9 @@ export const knobStyle = String.raw`
   opacity: .45;
   cursor: default;
 }
-`;
 
-const TRACK = 'var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))';
-const ARC = 'var(--wm-knob-arc, var(--wm-accent, light-dark(#999, #777)))';
-const POINTER = 'var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)))';
+:where(.wui-knob[data-skin-size='true']) { width: var(--wm-knob-size, var(--wui-skin-width)); height: var(--wm-knob-size, var(--wui-skin-height)); }
+`);
 
 /** Degrees of dead zone at the bottom, split either side of six o'clock. */
 const GAP = 90;
@@ -145,58 +177,36 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
   const element = document.createElement('div');
   element.className = 'wui-knob';
   addClassNames(element, options.classNames?.root);
-  setParts(element, 'knob', options.parts?.root);
-  element.style.position = 'relative';
-  element.style.boxSizing = 'border-box';
-  element.style.flex = '0 0 auto';
-  // The shared control height, not a private literal. Neither gesture reads
-  // the dial's size: an angle has none and a drag is measured in pixels.
-  const size = `var(--wm-knob-size, ${controlHeight('knob')})`;
-  element.style.width = size;
-  element.style.height = size;
-  element.style.cursor = 'pointer';
-  element.style.touchAction = 'none';
+  setParts(element, 'knob knob-root', options.parts?.root);
 
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 36 36');
   svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('width', '100%');
-  svg.setAttribute('height', '100%');
-  svg.style.display = 'block';
-  svg.style.overflow = 'visible';
 
-  const stroke = 'var(--wm-knob-thickness, 6)';
   const track = document.createElementNS(SVG_NS, 'path');
   track.setAttribute('d', arcPath(1));
-  track.setAttribute('fill', 'none');
-  track.setAttribute('stroke', TRACK);
-  track.setAttribute('stroke-width', stroke);
-  track.setAttribute('stroke-linecap', 'butt');
   track.setAttribute('class', 'wui-knob__track');
   addClassNames(track, options.classNames?.track);
   setParts(track, 'knob-track', options.parts?.track);
 
   const arc = document.createElementNS(SVG_NS, 'path');
-  arc.setAttribute('fill', 'none');
-  arc.setAttribute('stroke', ARC);
-  arc.setAttribute('stroke-width', stroke);
-  arc.setAttribute('stroke-linecap', 'butt');
   arc.setAttribute('class', 'wui-knob__arc');
   addClassNames(arc, options.classNames?.arc);
   setParts(arc, 'knob-arc', options.parts?.arc);
 
   const pointer = document.createElementNS(SVG_NS, 'line');
-  pointer.setAttribute('stroke', POINTER);
-  pointer.setAttribute('stroke-width', 'var(--wm-knob-pointer-width, 3)');
-  pointer.setAttribute('stroke-linecap', 'butt');
   pointer.setAttribute('class', 'wui-knob__pointer');
   addClassNames(pointer, options.classNames?.pointer);
   setParts(pointer, 'knob-pointer', options.parts?.pointer);
 
   svg.append(track, arc, pointer);
-  element.append(svg);
+  // A skin draws the dial instead; the default drawing is made and left out of the document.
+  const format = options.formatValue ?? ((value: number) => `${Math.round(value * 100)}%`);
+  const skinned = options.skin ? attachSkin(element, options.skin) : undefined;
+  if (!skinned) element.append(svg);
 
   const paintPixels = (): void => {
+    if (skinned) { skinned.paint({value: level, on: level > 0, disabled, text: format(level)}); return; }
     arc.setAttribute('d', arcPath(level));
     // A full radius: dead centre out to the rim, crossing the arc on the way.
     const tip = polar(level, RIM);
@@ -218,7 +228,7 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
 
   const dragged = options.gesture === 'drag';
   const distance = Math.max(1, options.dragDistance ?? 160);
-  if (dragged) element.style.cursor = 'ns-resize';
+  if (dragged) element.dataset.gesture = 'drag';
   paintPixels();
   slider = mountSurfaceSlider(
     element,
@@ -254,7 +264,7 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
       orientation: 'vertical',
       ...(dragged ? {pointerMode: 'drag' as const} : {}),
       keyboardStep: options.keyboardStep ?? 0.05,
-      formatValue: options.formatValue ?? ((value) => `${Math.round(value * 100)}%`),
+      formatValue: format,
       onError: options.onError,
     },
   );
@@ -271,6 +281,7 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
     destroy() {
       slider?.destroy();
       slider = undefined;
+      skinned?.destroy();
     },
   };
 }

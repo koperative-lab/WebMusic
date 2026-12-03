@@ -806,8 +806,8 @@ describe('players and desks in a graph (DEC-084)', () => {
     // Contained in the track's scope, the wave draws the track's clip, so it is not waiting; an uncabled one waits.
     // `.clip` reports only a clip given to the view itself.
     expect(wave!.clip).toBeUndefined();
-    expect(wave!.querySelector('[part="waiting"]')).toBeNull();
-    expect(loose!.querySelector('[part="waiting"]')).not.toBeNull();
+    expect(wave!.querySelector('[part~="waiting"]')).toBeNull();
+    expect(loose!.querySelector('[part~="waiting"]')).not.toBeNull();
     expect(wave!.spectrogram).toBeUndefined();
     expect(spectrum!.getAttribute('type')).toBe('spectrogram');
     expect(spectrum!.spectrogram!.times.length).toBeGreaterThan(1);

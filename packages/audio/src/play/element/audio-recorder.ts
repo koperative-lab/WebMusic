@@ -39,6 +39,7 @@ import {
   type RecorderHandle,
   type RecorderState,
 } from '@webmusic/ui/recorder';
+import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /**
  * AudioRecorder's own rate fallback (`sampleRate = 44100` until a context
@@ -72,6 +73,8 @@ interface AudioRecorderEventMap {
 }
 
 export class AudioRecorderElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_PLAY_STYLE_CONTRACTS['audio-recorder'];
   static get observedAttributes(): string[] {
     return ['input', 'device-id', 'echo-cancellation', 'sample-rate', 'max-seconds', 'auto-export'];
   }
@@ -567,10 +570,10 @@ export class AudioRecorderElement extends WebMusicElement {
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-recorder{' +
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-recorder){' +
         'box-sizing:border-box;' +
         'background:var(--wm-audio-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--war-bg,var(--wm-recorder-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
-        'border:var(--wm-audio-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+        'border:var(--wm-audio-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
         // The presenter is one edge-to-edge icon row, so the frame has no inset.
         'padding:var(--wm-audio-recorder-surface-padding,var(--wm-recorder-surface-padding,var(--wm-component-padding,0)));' +
         'border-radius:var(--wm-audio-recorder-surface-radius,var(--wm-recorder-surface-radius,var(--wm-component-radius,var(--wm-control-radius,0))));' +

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {describe, expect, it} from 'vitest';
-import {clamp, clamp01, finite, finitePositive, setParts} from '../src/internal/dom';
+import {clamp, clamp01, finite, finitePositive, setParts, partTokens} from '../src/internal/dom';
 
 describe('setParts', () => {
   it('de-duplicates across a joined canonical, which four presenters pass', () => {
@@ -44,5 +44,21 @@ describe('numeric coercion', () => {
     expect(clamp(Number.NaN, 2, 8, 5)).toBe(5);
     expect(clamp01(Number.POSITIVE_INFINITY)).toBe(0);
     expect(clamp01(0.5)).toBe(0.5);
+  });
+});
+
+describe('partTokens (DEC-101)', () => {
+  it('names a part by its short token and by the one no other presenter uses', () => {
+    const part = partTokens('mixer');
+    expect(part('label')).toBe('label mixer-label');
+    expect(part('root')).toBe('root mixer-root');
+    // A control's root has always been named after the control.
+    expect(partTokens('button')('root', 'button')).toBe('button button-root');
+  });
+
+  it('feeds setParts, which keeps the caller\'s tokens last and each token once', () => {
+    const node = document.createElement('div');
+    setParts(node, [partTokens('mixer')('button'), partTokens('mixer')('mute')], 'mine button');
+    expect(node.getAttribute('part')).toBe('button mixer-button mute mixer-mute mine');
   });
 });

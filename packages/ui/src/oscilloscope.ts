@@ -1,12 +1,14 @@
 import {mountStatus, statusStyle, type StatusState} from './status';
 import {claimHost, createErrorSink} from './internal/lifecycle';
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {
   analysisControlStyle, analysisLine, analysisMono, analysisMuted, createAnalysisFader, setAnalysisStatusRegion,
 } from './internal/analysis-controls';
 import {ICON_PATHS, setIconButton} from './internal/icons';
 import {neutralColor} from './internal/palette';
 import {canvasInk} from './internal/canvas-ink';
+import {partTokens} from './internal/dom';
+const oscilloscopePart = partTokens('oscilloscope');
 
 export type OscilloscopeTriggerEdge = 'off' | 'rising' | 'falling';
 
@@ -54,7 +56,7 @@ export interface OscilloscopeHandle {
 type OscilloscopeHost = HTMLElement | ShadowRoot;
 const mounted = new WeakMap<OscilloscopeHost, OscilloscopeHandle>();
 
-export const oscilloscopeStyle = String.raw`${statusStyle}
+export const oscilloscopeStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${statusStyle}
 ${analysisControlStyle}
 :where(.wui-oscilloscope, .wui-oscilloscope *) { box-sizing: border-box; }
 :where(.wui-oscilloscope) { display: grid; gap: .4rem; width: 100%; min-width: 0;
@@ -74,14 +76,14 @@ ${analysisControlStyle}
 :where(.wui-oscilloscope__controls) { border-color: var(--wm-oscilloscope-border, ${analysisLine}); }
 :where(.wui-oscilloscope__controls > *) { border-color: var(--wm-oscilloscope-border, ${analysisLine}); }
 :where(.wui-oscilloscope__button[aria-pressed='true']) { background: var(--wm-oscilloscope-selected-background, var(--wm-foreground, ${neutralColor('foreground')})); }
-:where(.wui-oscilloscope__edge > button + button) { border-left: 1px solid var(--wm-oscilloscope-border, ${analysisLine}); }
+:where(.wui-oscilloscope__edge > button + button) { border-left: var(--wm-line-width, 1px) solid var(--wm-oscilloscope-border, ${analysisLine}); }
 :where(.wui-oscilloscope__status) { color: var(--wm-oscilloscope-muted, ${analysisMuted}); }
 :where(.wui-oscilloscope__plot:focus-visible) {
   outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, ${neutralColor('foreground')})); outline-offset: -2px; }
 @media (max-width: 440px) { :where(.wui-oscilloscope__readout > div) { flex-direction: column; gap: .1rem; } }
 @media (forced-colors: active) { :where(.wui-oscilloscope__plot) { border: 1px solid CanvasText; background: Canvas; }
   :where(.wui-oscilloscope__button[aria-pressed='true']) { background: Highlight; color: HighlightText; } }
-`;
+`);
 
 /** Trigger choices in display order; `off` free-runs without an edge. */
 const EDGES = [
@@ -116,20 +118,20 @@ export function mountOscilloscope(
   root.className = 'wui-oscilloscope';
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', options.label ?? 'Oscilloscope');
-  root.setAttribute('part', 'root surface');
+  root.setAttribute('part', `${oscilloscopePart('root')} surface`);
 
   const head = document.createElement('div');
   head.className = 'wui-oscilloscope__head';
-  head.setAttribute('part', 'header');
+  head.setAttribute('part', oscilloscopePart('header'));
   const readout = document.createElement('dl');
   readout.className = 'wui-oscilloscope__readout';
-  readout.setAttribute('part', 'readout');
+  readout.setAttribute('part', oscilloscopePart('readout'));
   function readoutField(label: string): HTMLOutputElement {
-    const field = document.createElement('div');
-    const term = document.createElement('dt');
+    const field = document.createElement('div'); field.setAttribute('part', 'oscilloscope-readout-item');
+    const term = document.createElement('dt'); term.setAttribute('part', 'oscilloscope-term');
     term.textContent = label;
-    const detail = document.createElement('dd');
-    const value = document.createElement('output');
+    const detail = document.createElement('dd'); detail.setAttribute('part', 'oscilloscope-value');
+    const value = document.createElement('output'); value.setAttribute('part', 'oscilloscope-output');
     value.setAttribute('aria-live', 'off');
     detail.append(value);
     field.append(term, detail);
@@ -142,25 +144,25 @@ export function mountOscilloscope(
 
   const canvas = document.createElement('canvas');
   canvas.className = 'wui-oscilloscope__plot';
-  canvas.setAttribute('part', 'plot');
+  canvas.setAttribute('part', oscilloscopePart('plot'));
   canvas.setAttribute('role', 'slider');
   canvas.setAttribute('aria-label', 'Inspect waveform time');
   canvas.tabIndex = 0;
 
   const controls = document.createElement('div');
   controls.className = 'wui-oscilloscope__controls wui-analysis-row';
-  controls.setAttribute('part', 'controls');
+  controls.setAttribute('part', oscilloscopePart('controls'));
   const freezeGroup = document.createElement('div');
-  freezeGroup.className = 'wui-analysis-group';
+  freezeGroup.className = 'wui-analysis-group'; freezeGroup.setAttribute('part', 'oscilloscope-group');
   const freeze = document.createElement('button');
   freeze.className = 'wui-oscilloscope__button wui-analysis-button';
   freeze.type = 'button';
   setIconButton(freeze, ICON_PATHS.freeze, 'Freeze');
-  freeze.setAttribute('part', 'freeze');
+  freeze.setAttribute('part', `oscilloscope-button ${oscilloscopePart('freeze')}`);
   freezeGroup.append(freeze);
 
   const timebase = createAnalysisFader(document, {
-    label: 'Timebase', part: 'timebase', min: 1, max: 100, step: .5, value: 10,
+    label: 'Timebase', part: oscilloscopePart('timebase'), min: 1, max: 100, step: .5, value: 10,
     formatValue: (value) => `${value.toFixed(1)} ms`,
     onInput: (value) => {
       if (!isCurrent()) return;
@@ -168,7 +170,7 @@ export function mountOscilloscope(
     }, onError: report,
   });
   const trigger = createAnalysisFader(document, {
-    label: 'Trigger', part: 'trigger-level', min: -1, max: 1, step: .05, value: 0,
+    label: 'Trigger', part: oscilloscopePart('trigger-level'), min: -1, max: 1, step: .05, value: 0,
     formatValue: (value) => value.toFixed(2),
     onInput: (value) => {
       if (!isCurrent()) return;
@@ -178,12 +180,12 @@ export function mountOscilloscope(
   // A hairline segmented group of square cells; the current edge is inverted.
   const edge = document.createElement('div');
   edge.className = 'wui-oscilloscope__edge wui-analysis-group';
-  edge.setAttribute('part', 'trigger-edge');
+  edge.setAttribute('part', oscilloscopePart('trigger-edge'));
   edge.setAttribute('role', 'group');
   edge.setAttribute('aria-label', 'Trigger edge');
   const edgeButtons = EDGES.map(([value, label, icon]) => {
     const button = document.createElement('button');
-    button.className = 'wui-oscilloscope__button wui-analysis-button';
+    button.className = 'wui-oscilloscope__button wui-analysis-button'; button.setAttribute('part', 'oscilloscope-button');
     button.type = 'button';
     button.dataset.value = value;
     setIconButton(button, icon, label);
@@ -194,10 +196,10 @@ export function mountOscilloscope(
   controls.append(freezeGroup, timebase.element, trigger.element, edge);
   const status = document.createElement('div');
   status.className = 'wui-oscilloscope__status';
-  status.setAttribute('part', 'status');
-  const statusMessage = document.createElement('span');
+  status.setAttribute('part', oscilloscopePart('status'));
+  const statusMessage = document.createElement('span'); statusMessage.setAttribute('part', 'oscilloscope-status-message');
   statusMessage.setAttribute('role', 'status');
-  const waitingHost = document.createElement('div');
+  const waitingHost = document.createElement('div'); waitingHost.setAttribute('part', 'oscilloscope-status-feedback');
   let feedback: StatusState = {kind: 'ready'};
   const waiting = mountStatus(waitingHost, {snapshot: () => feedback}, {
     stylesheet: false, classNames: {root: 'wui-status--embedded'},

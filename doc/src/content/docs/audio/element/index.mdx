@@ -183,6 +183,34 @@ audio-player {
 
 Each play element prefixes its variables distinctly — `--wap-*` (player), `--wapl-*` (playlist), `--wam-*` (mixer), `--war-*` (recorder), `--wameter-*` (meter) — and lists them under its own **Styling** heading. [`<audio-player>`](/audio/element/play/audio-player/#re-skinning) carries a live re-skin of the whole transport from page CSS.
 
+### Style contract
+
+Every element class declares what of it can be styled as a static
+`styleContract`, in the form the UI Kit's presenters use (see the
+[UI Kit API](/uikit/api/#elements)): the presenters it mounts (`uses`), the
+parts it renders itself, its own tokens with the chain each falls back
+through, and the attributes that give it a look.
+
+```ts
+import {AudioMeterElement} from '@webmusic/audio/view/element';
+import {styleContractsOf} from '@webmusic/ui';
+
+// The meter's own parts, then every part of the presenters it mounts.
+for (const contract of styleContractsOf(AudioMeterElement.styleContract)) {
+  console.log(contract.name, contract.parts.map((part) => part.name));
+}
+AudioMeterElement.styleContract.attributes; // ['theme', 'size', 'width', 'height']
+```
+
+An element's own parts are named `<tag>-<role>` — `audio-clip-view-toolbar`,
+`audio-meter-frame` — beside the short token each has always carried
+(`toolbar`, `frame`). A canvas takes its colours from tokens the contract
+lists: a meter's from `--wm-meter-fill`, `--wm-meter-track`, `--wm-meter-peak`,
+`--wm-meter-muted` and `--wm-meter-warning`, a waveform's from `--wm-waveform`,
+`--wm-waveform-progress`, `--wm-playhead` and `--wm-audio-view-region`, the
+fill of a region that names no colour. A spectrogram is drawn in its colour
+map, which no token changes. A line an element draws reads `--wm-line-width`.
+
 ### Analysis variables
 
 Analyze hosts use the same neutral outer surface as Play: `--wm-component-background`,

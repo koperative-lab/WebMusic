@@ -1,10 +1,11 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {createErrorSink, claimHost, createUpdateLoop} from "./internal/lifecycle";
-import {markEmptyState, addClassNames, clamp, finite, setParts} from './internal/dom';
+import {markEmptyState, addClassNames, clamp, finite, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
 import {surfaceHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {createDragFrame, keepSvgCirclesRound, type RoundSvgCirclesHandle} from './internal/svg';
+const eqPart = partTokens('eq');
 // Domain-neutral graphic equalizer presenter. It owns only DOM and interaction;
 // the binding owns filters, response calculation and audio-resource lifetime.
 
@@ -92,7 +93,7 @@ const MAX_GAIN = 18;
 /** Hairline: grid, divider and the plot edge share the control line colour. */
 const lineFallback = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
 
-export const eqStyle = String.raw`
+export const eqStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-eq,
 .wui-eq * { box-sizing: border-box; }
 .wui-eq {
@@ -114,7 +115,7 @@ ${componentSurfaceCss('eq')}
   overflow: visible;
   touch-action: none;
   border: 0;
-  border-bottom: 1px solid var(--wm-eq-border, ${lineFallback});
+  border-bottom: var(--wm-line-width, 1px) solid var(--wm-eq-border, ${lineFallback});
   border-radius: var(--wm-eq-radius, var(--wm-control-radius, 0));
   background: var(--wm-eq-background, var(--wm-surface, light-dark(#fff, #111)));
 }
@@ -138,7 +139,7 @@ ${componentSurfaceCss('eq')}
   .wui-eq__point { fill: CanvasText; stroke: Canvas; }
   .wui-eq__point.is-focused { stroke: Highlight; }
 }
-`;
+`);
 
 function normalizeBand(band: EqBandState | undefined): EqBandState {
   return {
@@ -194,14 +195,14 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   const root = document.createElement("div");
   root.className = "wui-eq";
   addClassNames(root, options.classNames?.root);
-  setParts(root, "root", options.parts?.root);
+  setParts(root, eqPart('root'), options.parts?.root);
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", options.label ?? "Equalizer");
 
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.classList.add("wui-eq__svg");
   addClassNames(svg, options.classNames?.svg);
-  setParts(svg, "svg", options.parts?.svg);
+  setParts(svg, eqPart('svg'), options.parts?.svg);
   svg.setAttribute("viewBox", "0 0 100 100");
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
@@ -210,7 +211,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   const grid = document.createElementNS(SVG_NS, "g");
   grid.classList.add("wui-eq__grid");
   addClassNames(grid, options.classNames?.grid);
-  setParts(grid, "grid", options.parts?.grid);
+  setParts(grid, eqPart('grid'), options.parts?.grid);
   for (const position of [25, 50, 75]) {
     const vertical = document.createElementNS(SVG_NS, "line");
     vertical.setAttribute("x1", String(position));
@@ -230,7 +231,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   const zero = document.createElementNS(SVG_NS, "line");
   zero.classList.add("wui-eq__zero");
   addClassNames(zero, options.classNames?.zero);
-  setParts(zero, "zero", options.parts?.zero);
+  setParts(zero, eqPart('zero'), options.parts?.zero);
   zero.setAttribute("x1", "0");
   zero.setAttribute("y1", "50");
   zero.setAttribute("x2", "100");
@@ -238,31 +239,31 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   const area = document.createElementNS(SVG_NS, "polygon");
   area.classList.add("wui-eq__area");
   addClassNames(area, options.classNames?.area);
-  setParts(area, "area", options.parts?.area);
+  setParts(area, eqPart('area'), options.parts?.area);
   area.setAttribute("fill", "none");
   const curve = document.createElementNS(SVG_NS, "polyline");
   curve.classList.add("wui-eq__curve");
   addClassNames(curve, options.classNames?.curve);
-  setParts(curve, "curve", options.parts?.curve);
+  setParts(curve, eqPart('curve'), options.parts?.curve);
   curve.setAttribute("fill", "none");
   const points = document.createElementNS(SVG_NS, "g");
   points.classList.add("wui-eq__points");
   addClassNames(points, options.classNames?.points);
-  setParts(points, "points", options.parts?.points);
+  setParts(points, eqPart('points'), options.parts?.points);
   svg.append(grid, zero, area, curve, points);
 
   const readout = document.createElement("div");
   readout.className = "wui-eq__readout";
   addClassNames(readout, options.classNames?.readout);
-  setParts(readout, "readout", options.parts?.readout);
+  setParts(readout, eqPart('readout'), options.parts?.readout);
   const empty = document.createElement("div");
   empty.className = "wui-eq__empty";
   addClassNames(empty, options.classNames?.empty);
-  setParts(empty, "empty", options.parts?.empty);
+  setParts(empty, eqPart('empty'), options.parts?.empty);
   markEmptyState(empty);
   empty.textContent = options.emptyLabel ?? "Connect an equalizer graph";
   const inputs = document.createElement("div");
-  inputs.className = "wui-eq__inputs";
+  inputs.className = "wui-eq__inputs"; inputs.setAttribute('part', 'eq-inputs');
   root.append(svg, readout, empty, inputs);
 
   let destroyed = false;
@@ -283,7 +284,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
       const point = document.createElementNS(SVG_NS, "circle");
       point.classList.add("wui-eq__point");
       addClassNames(point, options.classNames?.point);
-      setParts(point, "point", options.parts?.point);
+      setParts(point, eqPart('point'), options.parts?.point);
       point.setAttribute("data-i", String(index));
       point.setAttribute("r", "3.6");
       return point;
@@ -301,7 +302,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
       frequency.dataset.axis = "frequency";
       frequency.setAttribute("aria-label", `Band ${index + 1} frequency`);
       addClassNames(frequency, options.classNames?.input);
-      setParts(frequency, "input", options.parts?.input);
+      setParts(frequency, eqPart('input'), options.parts?.input);
       const gain = frequency.cloneNode() as HTMLInputElement;
       gain.dataset.axis = "gain";
       gain.setAttribute("aria-label", `Band ${index + 1} gain`);

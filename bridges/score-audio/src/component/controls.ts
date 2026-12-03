@@ -17,12 +17,19 @@ import {
   mountTabs, mountToggle,
   type ButtonHandle, type ControlHandle,
 } from '@webmusic/ui/controls';
+import type {ControlSkin} from '@webmusic/ui';
 
 type Snapshot = Record<string, unknown>;
 
 export interface ModuleControlView {
   /** Bind to the module's current control (or none, while it is unresolved). */
   refresh(next: ModuleControl | undefined): void;
+  /**
+   * Draw the control with `skin`, or with its own drawing again when there
+   * is none (DEC-101). The control is mounted anew in its host and keeps its
+   * binding; a kind no skin draws ignores it.
+   */
+  setSkin(skin: ControlSkin | undefined): void;
   destroy(): void;
 }
 
@@ -67,9 +74,11 @@ const CELL = 32;
 /**
  * The natural size of a control of `kind`, in CSS pixels: the size of its
  * box until the author resizes it. The module's options decide how many
- * cells a matrix, a preset grid or tabs have, and how wide a message is.
+ * cells a matrix, a preset grid or tabs have, and how wide a message is. A
+ * control drawn with a skin (DEC-101) has the skin's design size.
  */
-export function controlSize(kind: string, config: Config = {}): {width: number; height: number} {
+export function controlSize(kind: string, config: Config = {}, skin?: {readonly width: number; readonly height: number}): {width: number; height: number} {
+  if (skin && Number.isFinite(skin.width) && Number.isFinite(skin.height) && skin.width > 0 && skin.height > 0) return {width: skin.width, height: skin.height};
   const count = (value: unknown, fallback: number, most: number) =>
     typeof value === 'number' && Number.isInteger(value) && value >= 1 ? Math.min(most, value) : fallback;
   const items = Array.isArray(config.items) ? config.items.map(String) : [];
@@ -91,7 +100,7 @@ export function controlSize(kind: string, config: Config = {}): {width: number; 
 }
 
 /** Mount the control of `kind` into `host`; the control fills the host. */
-export function mountModuleControl(host: HTMLElement, kind: string, options: {cardHost?: HTMLElement; label: string; onError?: (error: unknown) => void}): ModuleControlView {
+export function mountModuleControl(host: HTMLElement, kind: string, options: {cardHost?: HTMLElement; label: string; skin?: ControlSkin; onError?: (error: unknown) => void}): ModuleControlView {
   let iface: ModuleControl | undefined;
   let release: (() => void) | undefined;
   const listeners = new Set<() => void>();
@@ -104,10 +113,14 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
   // A module may say it is disabled itself: a control of a parameter that is not there.
   const disabled = () => !iface || snapshot().disabled === true;
   // One stylesheet for every control in the component's root, not a copy beside each (DEC-094).
-  const common = {label: options.label, fill: true, stylesheet: 'shared' as const, onError: options.onError ?? ((error: unknown) => console.error(error))};
+  const base = {label: options.label, fill: true, stylesheet: 'shared' as const, onError: options.onError ?? ((error: unknown) => console.error(error))};
   let flashes = 0;
-  let handle: ControlHandle;
+  let skin = options.skin;
 
+  // Mounted again when its skin changes: the bindings above stay, so the control shows the same value.
+  const mount = (): ControlHandle => {
+  const common = skin ? {...base, skin} : base;
+  let handle: ControlHandle;
   switch (kind) {
     case 'button':
       handle = mountButton(host, {snapshot: () => ({disabled: disabled()}), press: () => send(bang()), subscribe}, common);
@@ -177,6 +190,9 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
     default:
       throw new Error(`No control for ${kind}.`);
   }
+  return handle;
+  };
+  let handle = mount();
 
   const changed = () => {
     // A button flashes whenever its module counts another bang.
@@ -194,6 +210,13 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
       flashes = number(snapshot().flashes, 0);
       release = next?.subscribe(changed);
       for (const listener of [...listeners]) listener();
+    },
+    setSkin(next) {
+      if (next === skin) return;
+      skin = next;
+      // The presenter's own subscription goes with it; the next one subscribes again.
+      handle.destroy();
+      handle = mount();
     },
     destroy() { release?.(); listeners.clear(); handle.destroy(); },
   };

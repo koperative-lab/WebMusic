@@ -134,7 +134,7 @@ describe('<score-synth-panel> UI Kit composition', () => {
     const element = document.createElement(tag) as SynthPanelElement;
     element.sections = ['sound', 'envelope', 'eq', 'lfo', 'macros'];
     document.body.append(element);
-    const style = element.shadowRoot!.querySelector<HTMLStyleElement>('style[data-webmusic-ui="panel"]')!.textContent!;
+    const style = element.shadowRoot!.querySelector<HTMLStyleElement>('style[data-webmusic-ui="panel-rules"]')!.textContent!;
     // Host-level defaults would hide an application's inherited modern theme
     // before the legacy-to-UIKit fallback chains have a chance to resolve.
     expect(style).not.toMatch(/--synth-[\w-]+\s*:/);
@@ -177,7 +177,7 @@ describe('<score-synth-panel> UI Kit composition', () => {
     // would hide an inherited application override before that chain resolves.
     expect(css).not.toContain('--synth-box-border:');
     // One frame: sections are divided by a hairline and nested presenters drop their own.
-    expect(css).toContain('.panel > .sec + .sec { border-top: 1px solid var(--synth-box-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))); }');
+    expect(css).toContain(':where(.panel > .sec + .sec) { border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))); }');
     expect(css).toContain('border: var(--wm-envelope-surface-border, 0);');
     expect(css).toContain('border: var(--wm-parameter-surface-border, 0);');
     expect(css).toContain(

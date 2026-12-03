@@ -1,10 +1,12 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink, createUpdateLoop} from './internal/lifecycle';
 import {componentSurfaceCss, controlBorderFallback} from './internal/surface';
 import type {NotePianoKey} from './internal/pitch-geometry';
 import {controlHeight, surfaceHeight} from './internal/control';
 import {ICON_PATHS, hiddenScrollbarCss, iconButtonCss, setIconButton, visuallyHiddenCss} from './internal/icons';
 import {neutralColor} from './internal/palette';
+import {partTokens} from './internal/dom';
+const noteSurfacePart = partTokens('note-surface');
 export type NoteSurfaceLayout = "piano" | "grid" | "chords";
 
 /**
@@ -85,7 +87,7 @@ const NOTE_LINE = `var(--wm-note-border, var(--wm-control-border, var(--wm-borde
 const NOTE_INK = `var(--wm-foreground, ${neutralColor('foreground')})`;
 const NOTE_ON_INK = 'var(--wm-accent-foreground, light-dark(#fff, #111))';
 
-export const noteStyle = `
+export const noteStyle = /* @__PURE__ */ zeroSpecificity(`
 .wui-note {
 ${componentSurfaceCss('note', {
   background: 'var(--wm-note-background, var(--wm-surface, light-dark(#fff, #111)))',
@@ -95,31 +97,31 @@ min-width:0; max-width:100%; outline:none; }
 .wui-note:focus-visible { outline:2px solid var(--wm-note-focus,var(--wm-focus,light-dark(#444,#ccc))); outline-offset:2px; }
 :where(.wui-note__bar) {
   display:flex; flex-wrap:wrap; align-items:stretch; gap:0; min-width:0; min-height:${controlHeight('note-control')};
-  margin:calc(-1 * ${NOTE_PAD}) calc(-1 * ${NOTE_PAD}) ${NOTE_PAD}; border-bottom:1px solid ${NOTE_LINE};
+  margin:calc(-1 * ${NOTE_PAD}) calc(-1 * ${NOTE_PAD}) ${NOTE_PAD}; border-bottom:var(--wm-line-width, 1px) solid ${NOTE_LINE};
 }
 ${iconButtonCss('.wui-note__start', 'note-control')}
 :where(.wui-note__hint) { ${visuallyHiddenCss} }
 :where(.wui-note__octave) {
-  display:flex; align-items:center; flex:none; padding:0 .5rem; border-inline-start:1px solid ${NOTE_LINE}; white-space:nowrap;
+  display:flex; align-items:center; flex:none; padding:0 .5rem; border-inline-start:var(--wm-line-width, 1px) solid ${NOTE_LINE}; white-space:nowrap;
   color:var(--wm-note-label,var(--wm-foreground-muted,${neutralColor('muted')})); font:500 .6875rem/1 var(--wm-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace);
   font-variant-numeric:tabular-nums; text-transform:uppercase; letter-spacing:.06em;
 }
 :where(.wui-note__octave:empty) { display:none; }
 .wui-note__host { position:relative; min-width:0; }.wui-note__viewport { min-width:0; max-width:100%; overflow-x:auto; overscroll-behavior-x:contain; }.wui-note__viewport:focus-visible { outline:2px solid var(--wm-note-focus,var(--wm-focus,light-dark(#444,#ccc))); outline-offset:-2px; }
 ${hiddenScrollbarCss('.wui-note__viewport')}.wui-note__piano { position:relative; width:100%; min-width:calc(var(--wui-note-white-keys,1) * var(--wm-note-key-min-width,0px)); height:${surfaceHeight('note', 'md')}; user-select:none; touch-action:none; }
-.wui-note__key { position:absolute; top:0; display:flex; align-items:flex-end; justify-content:center; box-sizing:border-box; border:1px solid var(--wm-note-border,${controlBorderFallback}); cursor:pointer; }
+.wui-note__key { position:absolute; top:0; display:flex; align-items:flex-end; justify-content:center; box-sizing:border-box; border:var(--wm-line-width, 1px) solid var(--wm-note-border,${controlBorderFallback}); cursor:pointer; }
 .wui-note__key-label { min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-bottom:.3rem; pointer-events:none; font:600 .66rem/1 var(--wm-font-mono,ui-monospace,monospace); }
 .wui-note__white { height:100%; background:var(--wm-note-key,var(--wm-surface,light-dark(#fff,#111))); border-radius:var(--wm-note-radius,var(--wm-control-radius,0)); }.wui-note__white .wui-note__key-label{color:var(--wm-note-label,var(--wm-foreground-muted,var(--wm-foreground,light-dark(#666,#aaa))))}
 .wui-note__black { height:62%; z-index:2; transform:translateX(-50%); border-color:var(--wm-note-key-alt-border,var(--wm-border,light-dark(#000,#fff))); border-radius:var(--wm-note-radius,var(--wm-control-radius,0)); background:var(--wm-note-key-alt,var(--wm-surface-inverse,light-dark(#222,#ddd))); }.wui-note__black .wui-note__key-label{color:var(--wm-note-label-alt,var(--wm-foreground-on-inverse,light-dark(#fff,#111)))}
 .wui-note__key.down { background:var(--wm-note-active,${NOTE_INK}); }
 .wui-note__key.down .wui-note__key-label { color:var(--wm-note-label-active,${NOTE_ON_INK}); }
-:where(.wui-note__grid) { display:grid; grid-template-columns:repeat(var(--wui-note-grid-columns,7),minmax(var(--wm-note-cell-min-width,0px),1fr)); gap:var(--wm-note-gap,1px); background:${NOTE_LINE}; border:1px solid ${NOTE_LINE}; user-select:none; touch-action:none; }
+:where(.wui-note__grid) { display:grid; grid-template-columns:repeat(var(--wui-note-grid-columns,7),minmax(var(--wm-note-cell-min-width,0px),1fr)); gap:var(--wm-note-gap,1px); background:${NOTE_LINE}; border:var(--wm-line-width, 1px) solid ${NOTE_LINE}; user-select:none; touch-action:none; }
 :where(.wui-note__cell) { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:var(--wm-note-cell-height,42px); padding:.3rem .2rem; border:0; border-radius:0; background:var(--wm-note-surface,var(--wm-surface,light-dark(#fff, #111))); cursor:pointer; }
 :where(.wui-note__cell:hover) { background:var(--wm-surface-muted,light-dark(#f3f3f3, #1c1c1c)); }
 .wui-note__reference { color:var(--wm-note-label,var(--wm-foreground-muted,var(--wm-foreground,light-dark(#666,#aaa)))); pointer-events:none; font:600 .62rem/1 var(--wm-font-mono,ui-monospace,monospace); }
 :where(.wui-note__cell.down) { background:var(--wm-note-active,${NOTE_INK}); }.wui-note__cell.down .wui-note__reference{color:var(--wm-note-label-active,${NOTE_ON_INK})}
 :where(.wui-note__cell.idle) { pointer-events:none; cursor:not-allowed; opacity:.3; }
-:where(.wui-note__chords) { display:flex; flex-wrap:wrap; gap:var(--wm-note-gap,1px); background:${NOTE_LINE}; border:1px solid ${NOTE_LINE}; user-select:none; touch-action:none; }
+:where(.wui-note__chords) { display:flex; flex-wrap:wrap; gap:var(--wm-note-gap,1px); background:${NOTE_LINE}; border:var(--wm-line-width, 1px) solid ${NOTE_LINE}; user-select:none; touch-action:none; }
 :where(.wui-note__chord) {
   box-sizing:border-box; flex:1 1 5rem; min-width:0; min-height:calc(var(--wm-note-cell-height,42px) * 1.5); margin:0; padding:.6rem .5rem; overflow-wrap:anywhere;
   border:0; border-radius:0; background:var(--wm-note-surface,var(--wm-surface,light-dark(#fff, #111))); color:var(--wm-note-label,var(--wm-foreground-muted,${neutralColor('muted')}));
@@ -128,26 +130,26 @@ ${hiddenScrollbarCss('.wui-note__viewport')}.wui-note__piano { position:relative
 :where(.wui-note__chord:hover) { color:${NOTE_INK}; background:var(--wm-surface-muted,light-dark(#f3f3f3, #1c1c1c)); }
 :where(.wui-note__chord.down, .wui-note__chord[aria-pressed="true"]) { background:var(--wm-note-active,${NOTE_INK}); color:var(--wm-note-label-active,${NOTE_ON_INK}); }
 :where(.wui-note__chord:focus-visible) { outline:var(--wm-focus-ring,2px solid ${NOTE_INK}); outline-offset:-2px; }
-`;
+`);
 
 function build(document: Document, state: NoteSurfaceState): HTMLElement {
-  const root = document.createElement("div"); root.className = "wui-note wrap"; root.setAttribute("part", "root");
+  const root = document.createElement("div"); root.className = "wui-note wrap"; root.setAttribute('part', noteSurfacePart('root'));
   if (state.keyboard) {
     root.tabIndex = 0;
-    const bar = document.createElement("div"); bar.className = "wui-note__bar qwerty-bar";
+    const bar = document.createElement("div"); bar.className = "wui-note__bar qwerty-bar"; bar.setAttribute('part', 'note-surface-bar');
     // The typing toggle mirrors focus on the surface itself, which stays the
     // keyboard entry point; the button is the pointer affordance and state.
-    const start = document.createElement("button"); start.type = "button"; start.className = "wui-note__start start"; start.tabIndex = -1;
+    const start = document.createElement("button"); start.type = "button"; start.className = "wui-note__start start"; start.setAttribute('part', 'note-surface-start'); start.tabIndex = -1;
     setIconButton(start, ICON_PATHS.keyboard, "Musical typing"); start.setAttribute("aria-pressed", "false");
-    const octave = document.createElement("span"); octave.className = "wui-note__octave oct"; octave.textContent = state.octaveLabel ?? "";
+    const octave = document.createElement("span"); octave.className = "wui-note__octave oct"; octave.setAttribute('part', 'note-surface-octave'); octave.textContent = state.octaveLabel ?? "";
     // Instructions are for assistive technology only (Visual design → Type).
-    const hint = document.createElement("span"); hint.className = "wui-note__hint hint"; hint.textContent = state.layout === "grid" && state.mapOnly ? "Type to play · Esc stop" : "Type to play · Z / X octave · Esc stop";
+    const hint = document.createElement("span"); hint.className = "wui-note__hint hint"; hint.setAttribute('part', 'note-surface-hint'); hint.textContent = state.layout === "grid" && state.mapOnly ? "Type to play · Esc stop" : "Type to play · Z / X octave · Esc stop";
     bar.append(start, octave, hint); root.append(bar);
   }
-  const host = document.createElement("div"); host.className = "wui-note__host host";
+  const host = document.createElement("div"); host.className = "wui-note__host host"; host.setAttribute('part', 'note-surface-host');
   let board: HTMLElement;
   if (state.layout === "piano") {
-    board = document.createElement("div"); board.className = "wui-note__piano board kbd";
+    board = document.createElement("div"); board.className = "wui-note__piano board kbd"; board.setAttribute('part', 'note-surface-piano');
     // Infer white-key units from the supplied percentage geometry, including
     // half-key reserves at black-ended ranges. Resizing only changes CSS;
     // it never rebuilds the board or releases an active performance.
@@ -158,20 +160,20 @@ function build(document: Document, state: NoteSurfaceState): HTMLElement {
       }
     }
     board.style.setProperty('--wui-note-white-keys', String(whiteUnits));
-    for (const key of state.piano ?? []) { const node = document.createElement("div"); node.className = `wui-note__key note key ${key.black ? "wui-note__black black" : "wui-note__white white"}`; node.dataset.midi = String(key.midi); node.style.left = `${key.left}%`; node.style.width = `${key.width}%`; if (key.label) { const label = document.createElement("span"); label.className = "wui-note__key-label keylab"; label.textContent = key.label; node.title = key.label; node.append(label); } board.append(node); }
+    for (const key of state.piano ?? []) { const node = document.createElement("div"); node.className = `wui-note__key note key ${key.black ? "wui-note__black black" : "wui-note__white white"}`; node.setAttribute('part', 'note-surface-key'); node.dataset.midi = String(key.midi); node.style.left = `${key.left}%`; node.style.width = `${key.width}%`; if (key.label) { const label = document.createElement("span"); label.className = "wui-note__key-label keylab"; label.setAttribute('part', 'note-surface-key-label'); label.textContent = key.label; node.title = key.label; node.append(label); } board.append(node); }
   } else if (state.layout === "grid") {
-    board = document.createElement("div"); board.className = "wui-note__grid board grid qwerty"; board.style.setProperty('--wui-note-grid-columns', String(state.gridColumns ?? 7));
-    for (const cell of state.grid ?? []) { const node = document.createElement("div"); node.className = `wui-note__cell cell${cell.midi == null ? " idle" : " note"}`; if (cell.midi != null) node.dataset.midi = String(cell.midi); if (cell.code) node.dataset.code = cell.code; if (cell.ref) { node.dataset.ref = cell.ref; const ref = document.createElement("span"); ref.className = "wui-note__reference ref"; ref.textContent = cell.ref; node.append(ref); } board.append(node); }
+    board = document.createElement("div"); board.className = "wui-note__grid board grid qwerty"; board.setAttribute('part', 'note-surface-grid'); board.style.setProperty('--wui-note-grid-columns', String(state.gridColumns ?? 7));
+    for (const cell of state.grid ?? []) { const node = document.createElement("div"); node.className = `wui-note__cell cell${cell.midi == null ? " idle" : " note"}`; node.setAttribute('part', 'note-surface-cell'); if (cell.midi != null) node.dataset.midi = String(cell.midi); if (cell.code) node.dataset.code = cell.code; if (cell.ref) { node.dataset.ref = cell.ref; const ref = document.createElement("span"); ref.className = "wui-note__reference ref"; ref.setAttribute('part', 'note-surface-reference'); ref.textContent = cell.ref; node.append(ref); } board.append(node); }
   } else {
-    board = document.createElement("div"); board.className = "wui-note__chords board chordrow";
-    for (const chord of state.chords ?? []) { const button = document.createElement("button"); button.type = "button"; button.className = "wui-note__chord chord"; button.dataset.i = String(chord.index); button.setAttribute("aria-pressed", "false"); const label = document.createElement("span"); label.textContent = chord.label; button.append(label); board.append(button); }
+    board = document.createElement("div"); board.className = "wui-note__chords board chordrow"; board.setAttribute('part', 'note-surface-chords');
+    for (const chord of state.chords ?? []) { const button = document.createElement("button"); button.type = "button"; button.className = "wui-note__chord chord"; button.setAttribute('part', 'note-surface-chord'); button.dataset.i = String(chord.index); button.setAttribute("aria-pressed", "false"); const label = document.createElement("span"); label.setAttribute("part", "note-surface-chord-label"); label.textContent = chord.label; button.append(label); board.append(button); }
   }
   if (state.layout === 'chords') {
     host.append(board);
   } else {
     const viewport = document.createElement('div');
     viewport.className = 'wui-note__viewport';
-    viewport.setAttribute('part', 'viewport');
+    viewport.setAttribute('part', noteSurfacePart('viewport'));
     viewport.setAttribute('role', 'region');
     viewport.setAttribute('aria-label', state.layout === 'piano' ? 'Note keyboard' : 'Note grid');
     if (!state.keyboard) viewport.tabIndex = 0;

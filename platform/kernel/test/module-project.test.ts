@@ -3,7 +3,7 @@ import {
   AudioOutputPort, ModuleAudioEnvironment, ModuleProjectRuntime, ParamHandle, ParamSurface,
   ProjectModuleUnavailableError, ProjectPluginRegistry, createConnectionLease, isProjectModuleUnavailable,
   parseModuleProject, serializeModuleProject,
-  type ConnectionLease, type ModuleProject, type ModuleRegistry, type ProjectFactoryRequest, type ProjectJsonObject, type ProjectModuleInstance,
+  type ConnectionLease, type ModuleProject, type ModuleRegistry, type ProjectFactoryRequest, type ProjectJsonObject, type ProjectModuleInstance, type ProjectStyleRule,
 } from '../src/module';
 
 function document(overrides: Partial<ModuleProject> = {}): ModuleProject {
@@ -101,6 +101,67 @@ describe('versioned module project data', () => {
     expect(() => document({layout: {modules: [], style: {'--wm-foreground': ' '}}})).toThrow(/nonempty string/);
     expect(() => document({layout: {modules: [], style: {'--wm-foreground': 'x'.repeat(257)}}})).toThrow(/256 characters/);
     expect(() => document({layout: {modules: [], style: ['--wm-foreground'] as never}})).toThrow();
+  });
+
+  it('keeps the presentation\'s skins and fonts as plain data (DEC-101)', () => {
+    const skins = {dial: {width: 64, height: 80, layers: [{kind: 'rotate', asset: 'cap', from: -135, to: 135}]}, 'no-such-control': {anything: [1, 'two', null]}};
+    const fonts = [{family: 'Plate Mono', asset: 'face'}, {family: 'Plate Mono', asset: 'face-bold', weight: '700', style: 'italic'}];
+    const styled = document({layout: {modules: [], skins, fonts}});
+    expect(styled.layout.skins).toEqual(skins);
+    expect(styled.layout.fonts).toEqual(fonts);
+    expect(parseModuleProject(serializeModuleProject(styled))).toEqual(styled);
+    expect(Object.isFrozen(styled.layout.skins!.dial!.layers)).toBe(true);
+    // What a skin holds, and whether a font's asset exists and is a font, is the host's to decide.
+    expect(document({layout: {modules: [], fonts: [{family: 'A', asset: 'undeclared'}]}}).layout.fonts).toHaveLength(1);
+    // None is no key, so a project without them is the project it was.
+    expect(Object.keys(document({layout: {modules: [], skins: {}, fonts: []}}).layout)).toEqual(['modules']);
+    expect(() => document({layout: {modules: [], skins: [] as never}})).toThrow();
+    expect(() => document({layout: {modules: [], skins: {Dial: {}}}})).toThrow(/lowercase/);
+    expect(() => document({layout: {modules: [], skins: {dial: 'cap.png'} as never}})).toThrow(/object/);
+    expect(() => document({layout: {modules: [], skins: Object.fromEntries(Array.from({length: 65}, (_, index) => [`k${index}`, {}]))}})).toThrow(/64 skins/);
+    expect(() => document({layout: {modules: [], fonts: {} as never}})).toThrow();
+    expect(() => document({layout: {modules: [], fonts: [{family: 'A'} as never]}})).toThrow(/asset/);
+    expect(() => document({layout: {modules: [], fonts: [{family: ' A', asset: 'face'}]}})).toThrow(/trimmed/);
+    expect(() => document({layout: {modules: [], fonts: [{family: 'A', asset: 'face', src: 'url(x)'} as never]}})).toThrow(/supported field/);
+    expect(() => document({layout: {modules: [], fonts: Array.from({length: 65}, () => ({family: 'A', asset: 'face'}))}})).toThrow(/64 fonts/);
+  });
+
+  it('keeps the presentation\'s text and media as plain data (DEC-102)', () => {
+    const decorations = [{id: 'title', kind: 'text', x: 0, y: 0, width: 200, height: 32, text: 'Arabesque No. 1'}, {id: 'art', kind: 'picture', asset: 'cover', anything: [1, null]}];
+    const decorated = document({layout: {modules: [], decorations: decorations as never}});
+    expect(decorated.layout.decorations).toEqual(decorations);
+    expect(parseModuleProject(serializeModuleProject(decorated))).toEqual(decorated);
+    expect(Object.isFrozen(decorated.layout.decorations![0])).toBe(true);
+    // None is no key; what is not a list of objects is refused, and so is a list past the limit.
+    expect('decorations' in document({layout: {modules: [], decorations: []}}).layout).toBe(false);
+    expect(() => document({layout: {modules: [], decorations: {} as never}})).toThrow();
+    expect(() => document({layout: {modules: [], decorations: ['title'] as never}})).toThrow(/object/);
+    expect(() => document({layout: {modules: [], decorations: Array.from({length: 257}, () => ({}))}})).toThrow(/256 items/);
+  });
+
+  it('keeps the presentation\'s style rules as plain data and refuses what is not one (DEC-101)', () => {
+    const rules: ProjectStyleRule[] = [
+      {part: 'knob-arc', state: 'hover', declarations: {stroke: '#e8b100', 'stroke-width': '4'}},
+      {part: 'mixer-strip', declarations: {'--wm-fader-fill': 'crimson', 'box-shadow': '0 1px 2px rgb(0 0 0 / 40%)'}},
+    ];
+    const ruled = document({layout: {modules: [], rules}});
+    expect(ruled.layout.rules).toEqual(rules);
+    expect(parseModuleProject(serializeModuleProject(ruled))).toEqual(ruled);
+    expect(Object.isFrozen(ruled.layout.rules![0]!.declarations)).toBe(true);
+    // Which parts, states and properties exist is the host's to decide: Kernel keeps any well-formed name.
+    expect(document({layout: {modules: [], rules: [{part: 'no-such-part', declarations: {display: 'none'}}]}}).layout.rules).toHaveLength(1);
+    // No rules is no key, so a project without them is the project it was.
+    expect('rules' in document({layout: {modules: [], rules: []}}).layout).toBe(false);
+    expect(() => document({layout: {modules: [], rules: {} as never}})).toThrow();
+    expect(() => document({layout: {modules: [], rules: [{part: 'Knob', declarations: {}}]}})).toThrow(/lowercase/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', state: ':hover', declarations: {}}]}})).toThrow(/lowercase/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', selector: '*', declarations: {}} as never]}})).toThrow();
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc'} as never]}})).toThrow();
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', declarations: {'Stroke': 'red'}}]}})).toThrow(/CSS properties/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', declarations: {stroke: 3} as never}]}})).toThrow(/nonempty string/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', declarations: {stroke: 'x'.repeat(257)}}]}})).toThrow(/256 characters/);
+    expect(() => document({layout: {modules: [], rules: Array.from({length: 1025}, () => ({part: 'knob-arc', declarations: {stroke: 'red'}}))}})).toThrow(/1024 rules/);
+    expect(() => document({layout: {modules: [], rules: [{part: 'knob-arc', declarations: Object.fromEntries(Array.from({length: 65}, (_, index) => [`p${index}`, 'x']))}]}})).toThrow(/64 properties/);
   });
 
   it('keeps a host\'s page with the layout as plain data (DEC-092)', () => {

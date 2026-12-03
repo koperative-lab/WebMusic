@@ -40,6 +40,7 @@ import {
 import {applyAudioPresenterSurface, prepareAudioViewHost} from './internal/surface';
 import {mountCanvasStage, type CanvasStageHandle} from '@webmusic/ui/stage';
 import type {StatusState} from '@webmusic/ui/status';
+import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** Which drawing the live columns get. */
 export type LiveViewType = LiveProjectionType;
@@ -70,6 +71,8 @@ interface AnalyserSource extends Element {
  * views can read the same tap.
  */
 export class AudioLiveViewElement extends HTMLElementBase {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_VIEW_STYLE_CONTRACTS['audio-live-view'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the drawing's. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   static get observedAttributes(): string[] {

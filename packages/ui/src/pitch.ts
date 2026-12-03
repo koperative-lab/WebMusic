@@ -12,11 +12,11 @@ import {
   type HarmonyScheme,
   type ToneRole,
 } from './harmony-style';
-import {addClassNames, clamp, markEmptyState, setParts} from './internal/dom';
+import {addClassNames, clamp, markEmptyState, setParts, partTokens} from './internal/dom';
 import {resolveMotion, type MotionMode} from './internal/frame';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {neutralColor} from './internal/palette';
-import {installStyle, paint} from './internal/style';
+import {installStyle, paint, zeroSpecificity} from './internal/style';
 import {componentSurfaceDeclarations, embeddedSurfaceDeclarations} from './internal/surface';
 import {hiddenScrollbarCss, visuallyHiddenDeclarations} from './internal/icons';
 import {
@@ -54,6 +54,9 @@ import {
   type StaffSystem,
 } from './internal/pitch-geometry';
 import type {Declarations} from './styles';
+const keyboardPart = partTokens('keyboard');
+const staffPart = partTokens('staff');
+const fretboardPart = partTokens('fretboard');
 
 /**
  * Three surfaces that read the same sounding pitches three ways — a keyboard, a
@@ -287,7 +290,7 @@ const pitchParts = {
     'justify-content': 'flex-end',
     gap: '1px',
     'padding-bottom': '.2rem',
-    border: `1px solid ${KEY_BORDER}`,
+    border: `var(--wm-line-width, 1px) solid ${KEY_BORDER}`,
     'border-radius': KEY_RADIUS,
     'background-image': 'var(--wui-pitch-key-wash, none)',
     transition: `background-color ${MOTION_TONE} ${EASE}, opacity ${MOTION_RELEASE} ${EASE}`,
@@ -403,7 +406,7 @@ const indent = (rule: string): string =>
  * INFORMATION rather than motion — `data-when`, `data-ghost` — is also written
  * onto the node when a host opts out of this sheet.
  */
-export const pitchStyle = [
+export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   // The token layer is declared on each ROOT rather than assumed from an
   // ancestor. These surfaces mount into a workbench dock that carries it, and
   // equally into a bare `<div>` that does not — and a surface whose colours
@@ -472,7 +475,7 @@ export const pitchStyle = [
     ]),
     '}',
   ].join('\n'),
-].join('\n\n');
+].join('\n\n'));
 
 // ---------------------------------------------------------------------------
 // Small shared plumbing.
@@ -846,7 +849,7 @@ export function mountKeyboard(
   root.dataset.motion = motion;
   root.dataset.direction = direction;
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, keyboardPart('root'), options.parts?.root);
   // The two the caller can move, stamped so the sheet's own rules can see them
   // and repeated inline for a host that installed no sheet.
   if (options.density) root.dataset.density = options.density;
@@ -871,14 +874,14 @@ export function mountKeyboard(
   const board = document.createElement('div');
   board.className = 'wui-pitch-keyboard__board';
   addClassNames(board, options.classNames?.board);
-  setParts(board, 'board', options.parts?.board);
+  setParts(board, keyboardPart('board'), options.parts?.board);
   dress(board, pitchParts.keyboardBoard);
   if (vertical) paint(board, {width: keyDepth, 'min-width': '0', height: 'auto', 'min-height': '0'});
   else if (whiteKeyHeight !== undefined) board.style.height = `${whiteKeyHeight}px`;
   root.append(board);
 
   const ruler = document.createElement('div');
-  ruler.className = 'wui-pitch-keyboard__ruler';
+  ruler.className = 'wui-pitch-keyboard__ruler'; ruler.setAttribute('part', 'keyboard-ruler');
   ruler.setAttribute('aria-hidden', 'true');
   dress(ruler, pitchParts.keyboardRuler);
   if (vertical) paint(ruler, {
@@ -904,7 +907,7 @@ export function mountKeyboard(
 
   const buildKey = (key: {midi: number; black?: boolean}): KeyNode => {
     const node = document.createElement('div');
-    node.className = `wui-pitch-keyboard__key wui-pitch-keyboard__key--${key.black ? 'black' : 'white'}`;
+    node.className = `wui-pitch-keyboard__key wui-pitch-keyboard__key--${key.black ? 'black' : 'white'}`; node.setAttribute('part', 'keyboard-key');
     node.dataset.midi = String(key.midi);
     dress(node, pitchParts.keyboardKey, key.black ? pitchParts.keyboardBlack : pitchParts.keyboardWhite);
     const blackDepth = blackKeyHeight === undefined ? KEY_BLACK_HEIGHT : whiteKeyHeight === undefined
@@ -921,11 +924,11 @@ export function mountKeyboard(
       if (direction === 'up') paint(node, {top: 'auto', bottom: '0', 'justify-content': 'flex-start', 'padding-top': '.2rem', 'padding-bottom': '0'});
     }
     const mark = document.createElement('span');
-    mark.className = 'wui-pitch-keyboard__mark';
+    mark.className = 'wui-pitch-keyboard__mark'; mark.setAttribute('part', 'keyboard-mark');
     mark.hidden = true;
     dress(mark, pitchParts.keyboardMark);
     const label = document.createElement('span');
-    label.className = 'wui-pitch-keyboard__label';
+    label.className = 'wui-pitch-keyboard__label'; label.setAttribute('part', 'keyboard-label');
     label.hidden = true;
     dress(label, pitchParts.keyboardLabel);
     node.append(mark, label);
@@ -997,7 +1000,7 @@ export function mountKeyboard(
       const text = labels.get(key.midi);
       if (text === undefined) continue;
       const node = document.createElement('span');
-      node.className = 'wui-pitch-keyboard__octave';
+      node.className = 'wui-pitch-keyboard__octave'; node.setAttribute('part', 'keyboard-octave');
       node.dataset.midi = String(key.midi);
       // A white key's `left` is its edge and a black key's is its own centre,
       // so only one of the two takes half a width. Centring both put every
@@ -1417,7 +1420,7 @@ export function mountStaff(
   setLabel(root, options.label ?? 'Staff');
   root.dataset.motion = motion;
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, staffPart('root'), options.parts?.root);
   // The two the caller can move, stamped so the sheet's own rules can see them
   // and repeated inline for a host that installed no sheet.
   if (options.density) root.dataset.density = options.density;
@@ -1437,20 +1440,20 @@ export function mountStaff(
   surface.setAttribute('class', 'wui-pitch-staff__svg');
   surface.setAttribute('preserveAspectRatio', 'xMinYMid meet');
   addClassNames(surface, options.classNames?.svg);
-  setParts(surface, 'svg', options.parts?.svg);
+  setParts(surface, staffPart('svg'), options.parts?.svg);
   dress(surface, pitchParts.staffSvg);
 
   const system = svg(document, 'g');
-  system.setAttribute('class', 'wui-pitch-staff__system');
+  system.setAttribute('class', 'wui-pitch-staff__system'); system.setAttribute('part', 'staff-system');
   const reel = svg(document, 'g');
-  reel.setAttribute('class', 'wui-pitch-staff__reel');
+  reel.setAttribute('class', 'wui-pitch-staff__reel'); reel.setAttribute('part', 'staff-reel');
   dress(reel, pitchParts.staffReel);
   surface.append(system, reel);
   root.append(surface);
   const scroll = pitchScroll(root, surface);
 
   const empty = document.createElement('p');
-  empty.className = 'wui-pitch-staff__empty';
+  empty.className = 'wui-pitch-staff__empty'; empty.setAttribute('part', 'staff-empty');
   empty.hidden = true;
   markEmptyState(empty);
   dress(empty, pitchParts.staffEmpty);
@@ -1516,7 +1519,7 @@ export function mountStaff(
         stroke: STAFF_LINE,
         'stroke-width': 0.28,
       });
-      line.setAttribute('class', 'wui-pitch-staff__line');
+      line.setAttribute('class', 'wui-pitch-staff__line'); line.setAttribute('part', 'staff-line');
       line.setAttribute('data-diatonic', String(step));
       children.push(line);
     }
@@ -1529,7 +1532,7 @@ export function mountStaff(
         stroke: STAFF_LINE,
         'stroke-width': 0.5,
       });
-      brace.setAttribute('class', 'wui-pitch-staff__brace');
+      brace.setAttribute('class', 'wui-pitch-staff__brace'); brace.setAttribute('part', 'staff-brace');
       children.push(brace);
     }
     // A clef is the one shape this module will not invent. Given none, no text
@@ -1548,7 +1551,7 @@ export function mountStaff(
         'dominant-baseline': 'middle',
         'font-size': 8,
       });
-      text.setAttribute('class', 'wui-pitch-staff__clef');
+      text.setAttribute('class', 'wui-pitch-staff__clef'); text.setAttribute('part', 'staff-clef');
       text.setAttribute('data-clef', slot);
       text.textContent = glyph;
       children.push(text);
@@ -1571,7 +1574,7 @@ export function mountStaff(
         'stroke-width': 0.3,
         'stroke-linecap': 'round',
       });
-      node.setAttribute('class', 'wui-pitch-staff__signature');
+      node.setAttribute('class', 'wui-pitch-staff__signature'); node.setAttribute('part', 'staff-signature');
       node.setAttribute('data-diatonic', String(entry.diatonic));
       children.push(node);
     }
@@ -1617,7 +1620,7 @@ export function mountStaff(
           stroke: STAFF_LINE,
           'stroke-width': 0.28,
         });
-        ledger.setAttribute('class', 'wui-pitch-staff__ledger');
+        ledger.setAttribute('class', 'wui-pitch-staff__ledger'); ledger.setAttribute('part', 'staff-ledger');
         ledger.setAttribute('data-diatonic', String(step));
         children.push(ledger);
       }
@@ -1638,7 +1641,7 @@ export function mountStaff(
               'stroke-width': 0.3,
               'stroke-linecap': 'round',
             });
-            created.setAttribute('class', 'wui-pitch-staff__accidental');
+            created.setAttribute('class', 'wui-pitch-staff__accidental'); created.setAttribute('part', 'staff-accidental');
             dress(created, pitchParts.staffAccidental);
             note.accidental = created;
             return created;
@@ -1670,10 +1673,10 @@ export function mountStaff(
 
   const buildNote = (): NoteNode => {
     const node = svg(document, 'g');
-    node.setAttribute('class', 'wui-pitch-staff__note');
+    node.setAttribute('class', 'wui-pitch-staff__note'); node.setAttribute('part', 'staff-note');
     dress(node, pitchParts.staffNote);
     const head = svg(document, 'ellipse', {rx: NOTEHEAD_RX, ry: NOTEHEAD_RY});
-    head.setAttribute('class', 'wui-pitch-staff__head');
+    head.setAttribute('class', 'wui-pitch-staff__head'); head.setAttribute('part', 'staff-head');
     dress(head, pitchParts.staffHead);
     return {root: node, head, shape: ''};
   };
@@ -2115,7 +2118,7 @@ export function mountFretboard(
   setLabel(root, options.label ?? 'Fretboard');
   root.dataset.motion = motion;
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, fretboardPart('root'), options.parts?.root);
   // The two the caller can move, stamped so the sheet's own rules can see them
   // and repeated inline for a host that installed no sheet.
   if (options.density) root.dataset.density = options.density;
@@ -2135,11 +2138,11 @@ export function mountFretboard(
   surface.setAttribute('class', 'wui-pitch-fretboard__svg');
   surface.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   addClassNames(surface, options.classNames?.svg);
-  setParts(surface, 'svg', options.parts?.svg);
+  setParts(surface, fretboardPart('svg'), options.parts?.svg);
   dress(surface, pitchParts.fretboardSvg);
 
   const reel = svg(document, 'g');
-  reel.setAttribute('class', 'wui-pitch-fretboard__reel');
+  reel.setAttribute('class', 'wui-pitch-fretboard__reel'); reel.setAttribute('part', 'fretboard-reel');
   dress(reel, pitchParts.fretboardReel);
   // An open string is a fact about a STRING, not about a place on the neck, so
   // its marker lives outside the sliding reel beside the mute markers. Riding
@@ -2147,26 +2150,26 @@ export function mountFretboard(
   // have been drawing in the first place, and off the board entirely as soon as
   // the frame had no slack to leak into.
   const open = svg(document, 'g');
-  open.setAttribute('class', 'wui-pitch-fretboard__open');
+  open.setAttribute('class', 'wui-pitch-fretboard__open'); open.setAttribute('part', 'fretboard-open');
   const gutter = svg(document, 'g');
-  gutter.setAttribute('class', 'wui-pitch-fretboard__gutter');
+  gutter.setAttribute('class', 'wui-pitch-fretboard__gutter'); gutter.setAttribute('part', 'fretboard-gutter');
   surface.append(reel, open, gutter);
   root.append(surface);
   const scroll = pitchScroll(root, surface);
 
   const empty = document.createElement('p');
-  empty.className = 'wui-pitch-fretboard__empty';
+  empty.className = 'wui-pitch-fretboard__empty'; empty.setAttribute('part', 'fretboard-empty');
   empty.hidden = true;
   markEmptyState(empty);
   dress(empty, pitchParts.fretboardEmpty);
   root.append(empty);
 
   const neck = svg(document, 'g');
-  neck.setAttribute('class', 'wui-pitch-fretboard__neck');
+  neck.setAttribute('class', 'wui-pitch-fretboard__neck'); neck.setAttribute('part', 'fretboard-neck');
   const bars = svg(document, 'g');
-  bars.setAttribute('class', 'wui-pitch-fretboard__bars');
+  bars.setAttribute('class', 'wui-pitch-fretboard__bars'); bars.setAttribute('part', 'fretboard-bars');
   const dots = svg(document, 'g');
-  dots.setAttribute('class', 'wui-pitch-fretboard__dots');
+  dots.setAttribute('class', 'wui-pitch-fretboard__dots'); dots.setAttribute('part', 'fretboard-dots');
   reel.append(neck, bars, dots);
 
   const placed = new Map<string, SVGGElement>();
@@ -2206,6 +2209,7 @@ export function mountFretboard(
       y1: coordinate(from[1]),
       x2: coordinate(to[0]),
       y2: coordinate(to[1]),
+      part: className.replace('wui-pitch-fretboard__', 'fretboard-'),
       stroke,
       'stroke-width': width,
       'stroke-linecap': 'round',
@@ -2238,7 +2242,7 @@ export function mountFretboard(
       height: coordinate(rh),
       fill: FRET_NECK,
     });
-    surfaceRect.setAttribute('class', 'wui-pitch-fretboard__wood');
+    surfaceRect.setAttribute('class', 'wui-pitch-fretboard__wood'); surfaceRect.setAttribute('part', 'fretboard-wood');
     children.push(surfaceRect);
 
     // Only the window is built. Building the whole neck from the nut and then
@@ -2279,7 +2283,7 @@ export function mountFretboard(
         r: 1.8,
         fill: FRET_INLAY,
       });
-      inlay.setAttribute('class', 'wui-pitch-fretboard__inlay');
+      inlay.setAttribute('class', 'wui-pitch-fretboard__inlay'); inlay.setAttribute('part', 'fretboard-inlay');
       inlay.setAttribute('data-fret', String(Math.round(fret)));
       children.push(inlay);
     }
@@ -2288,17 +2292,17 @@ export function mountFretboard(
 
   const buildDot = (): SVGGElement => {
     const node = svg(document, 'g');
-    node.setAttribute('class', 'wui-pitch-fretboard__dot');
+    node.setAttribute('class', 'wui-pitch-fretboard__dot'); node.setAttribute('part', 'fretboard-dot');
     dress(node, pitchParts.fretboardDot);
     const disc = svg(document, 'circle', {r: DOT_RADIUS});
-    disc.setAttribute('class', 'wui-pitch-fretboard__disc');
+    disc.setAttribute('class', 'wui-pitch-fretboard__disc'); disc.setAttribute('part', 'fretboard-disc');
     dress(disc, pitchParts.fretboardDisc);
     const text = svg(document, 'text', {
       'text-anchor': 'middle',
       'dominant-baseline': 'central',
       'font-size': DOT_TEXT_SIZE,
     });
-    text.setAttribute('class', 'wui-pitch-fretboard__mark');
+    text.setAttribute('class', 'wui-pitch-fretboard__mark'); text.setAttribute('part', 'fretboard-mark');
     node.append(disc, text);
     return node;
   };
@@ -2541,7 +2545,7 @@ export function mountFretboard(
             'font-size': 5,
             fill: INK_MUTED,
           });
-          glyph.setAttribute('class', 'wui-pitch-fretboard__muted');
+          glyph.setAttribute('class', 'wui-pitch-fretboard__muted'); glyph.setAttribute('part', 'fretboard-muted');
           glyph.setAttribute('data-string', String(index));
           // U+00D7, a latin multiplication sign — not a notation character.
           glyph.textContent = '×';
@@ -2566,7 +2570,7 @@ export function mountFretboard(
             'font-size': 5,
             fill: INK_MUTED,
           });
-          glyph.setAttribute('class', 'wui-pitch-fretboard__label');
+          glyph.setAttribute('class', 'wui-pitch-fretboard__label'); glyph.setAttribute('part', 'fretboard-label');
           glyph.setAttribute('data-string', String(index));
           glyph.textContent = name;
           items.push(glyph);
@@ -2580,7 +2584,7 @@ export function mountFretboard(
           'font-size': 5,
           fill: INK_MUTED,
         });
-        number.setAttribute('class', 'wui-pitch-fretboard__fret-number');
+        number.setAttribute('class', 'wui-pitch-fretboard__fret-number'); number.setAttribute('part', 'fretboard-fret-number');
         // `5fr`, the way a chord book writes it, and not a bare `5` that reads
         // as a fingering or a string number beside two of each.
         number.textContent = window_ > 0 ? `${window_}fr` : '';

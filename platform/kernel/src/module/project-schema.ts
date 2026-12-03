@@ -1,7 +1,7 @@
 import type {
   ModuleProject, ProjectAssetReference, ProjectAutomationRecord, ProjectBindingInput, ProjectBindingRecord, ProjectBindingSource, ProjectConnectionRecord,
-  ProjectContextRecord, ProjectJson, ProjectJsonObject, ProjectLayout, ProjectMacroRecord,
-  ProjectMappingRecord, ProjectMappingSource, ProjectModulationRecord, ProjectModuleLayout, ProjectModuleRecord, ProjectParamEndpoint, ProjectSessionState,
+  ProjectContextRecord, ProjectFont, ProjectJson, ProjectJsonObject, ProjectLayout, ProjectMacroRecord,
+  ProjectMappingRecord, ProjectMappingSource, ProjectModulationRecord, ProjectModuleLayout, ProjectModuleRecord, ProjectParamEndpoint, ProjectSessionState, ProjectStyleRule,
 } from './project-types';
 
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -103,7 +103,7 @@ function parameter(value: unknown, path: string): ProjectParamEndpoint {
 }
 function layout(value: unknown): ProjectLayout {
   const data = object(value ?? {}, 'layout');
-  fields(data, ['modules', 'presentation', 'comments', 'groups', 'style', 'page'], 'layout');
+  fields(data, ['modules', 'presentation', 'comments', 'groups', 'style', 'rules', 'skins', 'fonts', 'decorations', 'page'], 'layout');
   const modules = positions(data.modules, 'layout.modules');
   const presentation = data.presentation === undefined ? undefined : positions(data.presentation, 'layout.presentation');
   const commentIds = new Set<string>();
@@ -133,10 +133,19 @@ function layout(value: unknown): ProjectLayout {
     return {id, moduleIds};
   });
   const style = data.style === undefined ? undefined : customProperties(data.style, 'layout.style');
+  const rules = data.rules === undefined ? undefined : styleRules(data.rules, 'layout.rules');
+  const skins = data.skins === undefined ? undefined : styleSkins(data.skins, 'layout.skins');
+  const fonts = data.fonts === undefined ? undefined : styleFonts(data.fonts, 'layout.fonts');
+  // Text and media of the presentation (DEC-102): kept whole, as a page is; what one holds is the host's to read.
+  const decorationList = data.decorations === undefined ? undefined : list(data.decorations, 'layout.decorations');
+  if (decorationList && decorationList.length > 256) throw new RangeError('layout.decorations holds at most 256 items.');
+  const decorations = decorationList?.map((entry, index) => object(entry, `layout.decorations[${index}]`) as ProjectJsonObject);
   // A page is the host's own design: kept whole, as the plain data the project's limits already bound.
   const page = data.page === undefined ? undefined : object(data.page, 'layout.page') as ProjectJsonObject;
   return {modules, ...(presentation ? {presentation} : {}), ...(comments ? {comments} : {}), ...(groups ? {groups} : {}),
-    ...(style && Object.keys(style).length ? {style} : {}), ...(page ? {page} : {})};
+    ...(style && Object.keys(style).length ? {style} : {}), ...(rules?.length ? {rules} : {}),
+    ...(skins && Object.keys(skins).length ? {skins} : {}), ...(fonts?.length ? {fonts} : {}),
+    ...(decorations?.length ? {decorations} : {}), ...(page ? {page} : {})};
 }
 
 const CUSTOM_PROPERTY = /^--[a-z0-9][a-z0-9-]{0,126}$/;
@@ -167,6 +176,63 @@ function device(sourceData: Data, kind: ProjectMappingSource['kind'], path: stri
   }
   fields(sourceData, ['kind', 'channel'], path);
   return {kind, ...channel()};
+}
+const STYLE_NAME = /^[a-z0-9][a-z0-9-]{0,126}$/;
+const STYLE_PROPERTY = /^(?:--)?[a-z][a-z0-9-]{0,126}$/;
+
+/**
+ * Style rules as plain data (DEC-101): a part and a state by name, and the
+ * text each property is given. Which names exist and what a rule may set is
+ * the host's to decide, as for a custom property.
+ */
+function styleRules(value: unknown, path: string): ProjectStyleRule[] {
+  const entries = list(value, path);
+  if (entries.length > 1024) throw new RangeError(`${path} holds at most 1024 rules.`);
+  return entries.map((entry, index) => {
+    const at = `${path}[${index}]`, item = object(entry, at);
+    fields(item, ['part', 'state', 'declarations'], at);
+    const name = (key: 'part' | 'state'): string | undefined => {
+      const found = item[key];
+      if (found === undefined) return undefined;
+      if (typeof found !== 'string' || !STYLE_NAME.test(found)) throw new TypeError(`${at}.${key} must be a name of lowercase letters, digits and hyphens.`);
+      return found;
+    };
+    const part = name('part'), state = name('state');
+    const declared = Object.entries(object(item.declarations, `${at}.declarations`));
+    if (declared.length > 64) throw new RangeError(`${at}.declarations holds at most 64 properties.`);
+    const declarations: Record<string, string> = {};
+    for (const [property, text] of declared) {
+      if (!STYLE_PROPERTY.test(property)) throw new TypeError(`${at}.declarations names must be CSS properties: lowercase letters, digits and hyphens.`);
+      if (typeof text !== 'string' || !text.trim() || text.length > 256) throw new TypeError(`${at}.declarations.${property} must be a nonempty string of at most 256 characters.`);
+      declarations[property] = text;
+    }
+    return {...(part ? {part} : {}), ...(state ? {state} : {}), declarations};
+  });
+}
+/**
+ * Skins as plain data (DEC-101): each named for the kind of control it
+ * draws and kept whole, as a page is. What a skin holds is the host's.
+ */
+function styleSkins(value: unknown, path: string): Record<string, ProjectJsonObject> {
+  const entries = Object.entries(object(value, path));
+  if (entries.length > 64) throw new RangeError(`${path} holds at most 64 skins.`);
+  const out: Record<string, ProjectJsonObject> = {};
+  for (const [name, item] of entries) {
+    if (!STYLE_NAME.test(name)) throw new TypeError(`${path} names must be lowercase letters, digits and hyphens.`);
+    out[name] = object(item, `${path}.${name}`) as ProjectJsonObject;
+  }
+  return out;
+}
+/** Fonts as plain data (DEC-101): a family and the ID of the asset its face loads from. */
+function styleFonts(value: unknown, path: string): ProjectFont[] {
+  const entries = list(value, path);
+  if (entries.length > 64) throw new RangeError(`${path} holds at most 64 fonts.`);
+  return entries.map((entry, index) => {
+    const at = `${path}[${index}]`, item = object(entry, at);
+    fields(item, ['family', 'asset', 'weight', 'style'], at);
+    const weight = optionalText(item, 'weight', at), style = optionalText(item, 'style', at);
+    return {family: text(item.family, `${at}.family`, 128), asset: text(item.asset, `${at}.asset`), ...(weight ? {weight} : {}), ...(style ? {style} : {})};
+  });
 }
 function mappings(value: unknown): ProjectMappingRecord[] | undefined {
   if (value === undefined) return undefined;

@@ -50,6 +50,7 @@ indexes all repository Markdown/MDX files, including historical material.
 | Add, combine or change a component | [Component design](design/COMPONENT-DESIGN.md), then the applicable [family contract](design/README.md) |
 | Attach analysis or a view to playback | [Player binding](design/PLAYER-BINDING.md), Architecture and the owning source/reference |
 | Implement nested modules, Rack routing or shared effect controls | [Modular composition](design/MODULAR-COMPOSITION.md), DEC-063 and the MOD work items in STATUS |
+| Style a part, theme a component, skin a control, or continue the styling delivery | [Styling](design/STYLING.md), DEC-101 and STATUS STYLE-01; [Visual design](design/VISUAL-DESIGN.md) for the default theme |
 | Write per-sample DSP as a module, or continue its delivery | [Processor modules](design/PROCESSOR-MODULES.md), DEC-073 and STATUS DSP-01 |
 | Put parameters on controls, publish or bind them, or continue their delivery | [Parameters](design/PARAMETERS.md), DEC-100 and STATUS PARAM-01 |
 | Add document editing, local history or playback revision application | [Editing contracts](design/EDIT-COMPONENTS.md), DEC-053 and STATUS EDIT-01 |

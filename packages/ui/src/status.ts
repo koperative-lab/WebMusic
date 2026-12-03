@@ -1,7 +1,8 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
-import {addClassNames, setParts} from './internal/dom';
+import {addClassNames, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
+const statusPart = partTokens('status');
 export type StatusKind = 'ready' | 'loading' | 'waiting' | 'empty' | 'error';
 
 /** Domain-neutral state for passive loading, waiting, empty, or failure feedback. */
@@ -47,11 +48,11 @@ type StatusHost = HTMLElement | ShadowRoot;
 
 const mounted = new WeakMap<StatusHost, StatusHandle>();
 
-export const statusStyle = String.raw`
+export const statusStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-status) {
 ${componentSurfaceCss('status', {
   padding: 'var(--wm-status-padding, .6rem)',
-  border: 'var(--wm-status-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333)))',
+  border: 'var(--wm-status-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-status-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-status-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -93,7 +94,7 @@ ${componentSurfaceCss('status', {
   animation-delay: calc(var(--wm-status-loading-duration, 1.2s) * -.5);
 }
 :where(.wui-status[data-kind="waiting"] .wui-status__indicator) {
-  border: 1px solid currentColor;
+  border: var(--wm-line-width, 1px) solid currentColor;
   animation: wui-status-waiting var(--wm-status-waiting-duration, 2.4s) ease-in-out infinite;
 }
 :where(.wui-status[data-kind="waiting"] .wui-status__indicator > span) { visibility: hidden; }
@@ -148,7 +149,7 @@ ${componentSurfaceCss('status', {
   border-radius: 0;
   background: transparent;
 }
-`;
+`);
 
 function defaultMessage(kind: StatusKind): string {
   if (kind === 'loading') return 'Loading…';
@@ -170,22 +171,24 @@ export function mountStatus(
   const root = document.createElement('div');
   root.className = 'wui-status';
   addClassNames(root, options.classNames?.root);
-  setParts(root, 'root', options.parts?.root);
+  setParts(root, statusPart('root'), options.parts?.root);
 
   const indicator = document.createElement('span');
   indicator.className = 'wui-status__indicator';
   indicator.hidden = true;
   indicator.setAttribute('aria-hidden', 'true');
   addClassNames(indicator, options.classNames?.indicator);
-  setParts(indicator, 'indicator', options.parts?.indicator);
+  setParts(indicator, statusPart('indicator'), options.parts?.indicator);
   for (let index = 0; index < 4; index++) {
-    indicator.append(document.createElement('span'));
+    const dot = document.createElement('span');
+    dot.setAttribute('part', 'status-dot');
+    indicator.append(dot);
   }
 
   const message = document.createElement('span');
   message.className = 'wui-status__message';
   addClassNames(message, options.classNames?.message);
-  setParts(message, 'message', options.parts?.message);
+  setParts(message, statusPart('message'), options.parts?.message);
   root.append(indicator, message);
 
   let destroyed = false;
@@ -290,7 +293,7 @@ export interface StatusOverHandle extends StatusHandle {
 export function mountStatusOver(host: HTMLElement | ShadowRoot, binding: StatusBinding, options: StatusOverOptions = {}): StatusOverHandle {
   const document = host.ownerDocument;
   const layer = document.createElement('div');
-  layer.setAttribute('part', options.layerPart ?? binding.snapshot().kind);
+  layer.setAttribute('part', `${options.layerPart ?? binding.snapshot().kind} status-layer`);
   layer.style.cssText = 'position: absolute; inset: 0; display: grid; pointer-events: none;';
   host.append(layer);
   const classNames = {...options.classNames, root: ['wui-status--embedded', options.classNames?.root].filter(Boolean).join(' ')};

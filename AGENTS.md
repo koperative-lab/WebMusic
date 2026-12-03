@@ -175,6 +175,7 @@ another tool's names for the layers.
 | Product scope | [PRODUCT.md](dev/PRODUCT.md) | Users, scenarios, integration choices, resource reuse, long-term goals |
 | Logic, interaction, and visual philosophy | [DESIGN-PRINCIPLES.md](dev/DESIGN-PRINCIPLES.md) | State/time authority, feedback, accessibility, styling and resource principles |
 | Visual language (required for all UI) | [VISUAL-DESIGN.md](dev/design/VISUAL-DESIGN.md) | Monochrome square palette and geometry, icon toolbars, in-component adjustment cards, hidden scrollbars, no in-canvas prose, demo Parameters, acceptance checklist |
+| Styling by authors: contracts, tokens, rules and skins | [STYLING.md](dev/design/STYLING.md) | DEC-101's style contract for every part, rules by part and state, skins for controls, declared style assets and the development sequence; STATUS STYLE-01 owns delivery |
 | Accepted choices | [DECISIONS.md](dev/DECISIONS.md), by topic in the generated [decision index](dev/DECISION-INDEX.md) | Decisions, reasons, consequences and the next-decision format; the index names each entry's owner and the later decisions that cite it |
 | Technical architecture | [ARCHITECTURE.md](dev/ARCHITECTURE.md) | Package/capability boundaries, layers, timing, ownership and executable policy |
 | Component design | [COMPONENT-DESIGN.md](dev/design/COMPONENT-DESIGN.md) | Design questions, copyable design template and acceptance scenarios |
@@ -270,7 +271,10 @@ alternative specification:
   no explanatory text in the component; Component demos show the default
   composition without Parameters, Headless demos show the instance with its
   defaults and no Parameters either, and only UI Kit presenter demo settings
-  go in Parameters.
+  go in Parameters. It is the default theme (DEC-101): it governs what the
+  packages, the documentation site and an editor draw themselves, not a style
+  an author gives a component through [Styling](dev/design/STYLING.md). A
+  part a presenter or Element paints is declared in its style contract.
 
 ## Implement a change
 

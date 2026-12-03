@@ -89,7 +89,7 @@ describe("<score-synth-panel> envelope presenter composition", () => {
       "A 0.05s · D 0.20s · S 60% · R 0.40s",
     );
     const style = root.querySelector<HTMLStyleElement>(
-      'style[data-webmusic-ui="panel"]',
+      'style[data-webmusic-ui="panel-rules"]',
     )?.textContent;
     expect(style).toContain("--synth-graph-bg");
     expect(style).toContain("--wm-envelope-background");

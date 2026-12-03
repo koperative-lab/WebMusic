@@ -459,7 +459,7 @@ describe('<audio-recorder> passive source feedback', () => {
     getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
     const element = mount({input: '#missing-recorder-owner'});
     const feedback = () => element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!;
-    const record = element.shadowRoot!.querySelector<HTMLButtonElement>('[part="record"]')!;
+    const record = element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="record"]')!;
     expect(feedback().dataset.kind).toBe('waiting');
     expect(record.disabled).toBe(false);
     const pending = element.start();
@@ -473,6 +473,6 @@ describe('<audio-recorder> passive source feedback', () => {
     feed(64);
     await element.stop();
     expect(feedback().hidden).toBe(true);
-    expect(element.shadowRoot!.querySelector('[part="status"]')?.textContent).toContain('take 1');
+    expect(element.shadowRoot!.querySelector('[part~="status"]')?.textContent).toContain('take 1');
   });
 });

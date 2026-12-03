@@ -1,10 +1,11 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createUpdateLoop} from "./internal/lifecycle";
-import {addClassNames, clamp, setParts} from './internal/dom';
+import {addClassNames, clamp, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss, controlBorderFallback} from './internal/surface';
 import {controlHeight, controlRadius, controlThumbRadius, surfaceHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {ICON_PATHS, setIconButton} from './internal/icons';
+const lfoPart = partTokens('lfo');
 // ============================================================================
 // Domain-neutral low-frequency oscillator presenter.
 //
@@ -135,13 +136,13 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const SHAPES: readonly LfoShape[] = ["sine", "triangle", "square", "saw"];
 const mountedLfos = new WeakMap<LfoHost, LfoHandle>();
 
-export const lfoStyle = String.raw`
+export const lfoStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-lfo,
 .wui-lfo * { box-sizing: border-box; }
 .wui-lfo {
 ${componentSurfaceCss('lfo', {
   padding: 'var(--wm-lfo-padding, .6rem)',
-  border: '1px solid var(--wm-lfo-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
+  border: 'var(--wm-line-width, 1px) solid var(--wm-lfo-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-lfo-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-lfo-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -196,7 +197,7 @@ ${componentSurfaceCss('lfo', {
 .wui-lfo__shapes { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; gap: var(--wm-lfo-shape-gap, .25rem); }
 .wui-lfo__shape {
   width: 1.9rem;
-  border: 1px solid var(--wm-lfo-chip-border, ${controlBorderFallback});
+  border: var(--wm-line-width, 1px) solid var(--wm-lfo-chip-border, ${controlBorderFallback});
   background: var(--wm-lfo-chip-background, var(--wm-surface, light-dark(#fff, #111)));
   color: var(--wm-lfo-chip-foreground, var(--wm-foreground, light-dark(#333, #ddd)));
 }
@@ -265,7 +266,7 @@ ${componentSurfaceCss('lfo', {
   height: ${surfaceHeight('lfo-wave', 'sm')};
   margin-top: .6rem;
   overflow: hidden;
-  border-top: 1px solid var(--wm-control-border, var(--wm-border, ${neutralColor('border')}));
+  border-top: var(--wm-line-width, 1px) solid var(--wm-control-border, var(--wm-border, ${neutralColor('border')}));
   background: var(--wm-lfo-wave-background, var(--wm-surface, light-dark(#fff, #111)));
 }
 :where(.wui-lfo__wave svg) { display: block; width: 100%; height: 100%; }
@@ -294,7 +295,7 @@ ${componentSurfaceCss('lfo', {
   .wui-lfo__curve,
   .wui-lfo__head { stroke: CanvasText; }
 }
-`;
+`);
 
 function createSvg<K extends keyof SVGElementTagNameMap>(
   document: Document,
@@ -380,25 +381,25 @@ export function mountLfo(
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", options.label ?? "LFO");
   addClassNames(root, options.classNames?.root);
-  setParts(root, ["root"], options.parts?.root);
+  setParts(root, lfoPart('root'), options.parts?.root);
 
   const row = document.createElement("div");
   row.className = "wui-lfo__row";
   addClassNames(row, options.classNames?.row);
-  setParts(row, ["row"], options.parts?.row);
+  setParts(row, lfoPart('row'), options.parts?.row);
 
   const run = document.createElement("button");
   run.type = "button";
   run.className = "wui-lfo__run";
   addClassNames(run, options.classNames?.run);
-  setParts(run, ["run"], options.parts?.run);
+  setParts(run, lfoPart('run'), options.parts?.run);
 
   const shapes = document.createElement("div");
   shapes.className = "wui-lfo__shapes";
   shapes.setAttribute("role", "group");
   shapes.setAttribute("aria-label", "Shape");
   addClassNames(shapes, options.classNames?.shapes);
-  setParts(shapes, ["shapes"], options.parts?.shapes);
+  setParts(shapes, lfoPart('shapes'), options.parts?.shapes);
   const shapeButtons = new Map<LfoShape, HTMLButtonElement>();
   for (const shape of SHAPES) {
     const button = document.createElement("button");
@@ -408,7 +409,7 @@ export function mountLfo(
     button.title = shape;
     button.setAttribute("aria-label", shape);
     addClassNames(button, options.classNames?.shape);
-    setParts(button, ["shape"], options.parts?.shape);
+    setParts(button, lfoPart('shape'), options.parts?.shape);
     button.append(createShapeGlyph(document, shape));
     shapeButtons.set(shape, button);
     shapes.append(button);
@@ -437,7 +438,7 @@ export function mountLfo(
     addClassNames(label, options.classNames?.label);
     setParts(
       label,
-      ["control", "label", `${name}-control`],
+      [lfoPart("control"), "label", `${name}-control`],
       [
         options.parts?.control,
         options.parts?.label,
@@ -462,7 +463,7 @@ export function mountLfo(
     );
     setParts(
       input,
-      ["input", name],
+      [lfoPart("input"), name],
       [
         options.parts?.input,
         name === "rate" ? options.parts?.rateInput : options.parts?.depthInput,
@@ -481,7 +482,7 @@ export function mountLfo(
     );
     setParts(
       value,
-      ["value", `${name}-value`],
+      [lfoPart("value"), `${name}-value`],
       [
         options.parts?.value,
         name === "rate" ? options.parts?.rateValue : options.parts?.depthValue,
@@ -498,7 +499,7 @@ export function mountLfo(
   const wave = document.createElement("div");
   wave.className = "wui-lfo__wave";
   addClassNames(wave, options.classNames?.wave);
-  setParts(wave, ["wave"], options.parts?.wave);
+  setParts(wave, lfoPart('wave'), options.parts?.wave);
   const svg = createSvg(document, "svg");
   svg.setAttribute("viewBox", "0 0 100 100");
   svg.setAttribute("preserveAspectRatio", "none");
@@ -509,7 +510,7 @@ export function mountLfo(
   curve.setAttribute("fill", "none");
   curve.setAttribute("points", "");
   addClassNames(curve, options.classNames?.curve);
-  setParts(curve, ["curve"], options.parts?.curve);
+  setParts(curve, lfoPart('curve'), options.parts?.curve);
   const head = createSvg(document, "line");
   head.classList.add("wui-lfo__head");
   head.setAttribute("x1", "0");
@@ -517,7 +518,7 @@ export function mountLfo(
   head.setAttribute("x2", "0");
   head.setAttribute("y2", "100");
   addClassNames(head, options.classNames?.head);
-  setParts(head, ["head"], options.parts?.head);
+  setParts(head, lfoPart('head'), options.parts?.head);
   svg.append(curve, head);
   wave.append(svg);
   root.append(row, wave);

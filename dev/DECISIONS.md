@@ -5678,6 +5678,202 @@ development sequence and the acceptance scenarios;
 **Verification:** Kernel tests that construct each class in code and through
 a project; Bridge tests of a mounted and an exported component; Studio's own
 checks; runner checks for what is seen and heard; then the release gates.
+## DEC-101 — Every display part is declared; a style is tokens, rules and skins; and Visual design is the default theme
+
+**Date / status:** 2026-12-02; accepted by the repository owner as one of the
+two development goals of `0.5.0`, beside the parameter framework developed on
+`parameter-framework`. The owner asked that every component and control be
+styled from the bottom up — a theme for the whole, one box's own style over
+it, and code under both — so that an author can give a synthesizer, an effect
+or a plugin a look of its own with their own materials; that the packages
+open the interfaces and ship no materials; and that an editor draw them. It
+extends DEC-085, DEC-088 and DEC-090, refines DEC-059 and DEC-094, and keeps
+DEC-095, DEC-097, DEC-098 and DEC-099.
+
+**Problem:** DEC-088 gave every colour a shared role and a component a
+theme, and stopped there. A theme is nineteen roles, twelve of them colours.
+A box takes `--wm-` custom properties and nothing else, so a border, a
+shadow, a gradient or the look of one state cannot be set. Which properties
+a box has is not declared anywhere: an editor reads the stylesheets a
+presenter installed, so what it lists follows how each presenter happens to
+be written, and a knob, painted through SVG attributes, lists nothing. A
+value may not load anything (DEC-085), so no image or font reaches a
+component. The drawing of a control is constants in code. And Visual design
+(DEC-059) was written as the rule for every visible UI, which read as a rule
+for what authors make as well.
+
+**Decision:**
+
+1. **Every display part is declared.** Each presenter and each Element has a
+   style contract, as data: its parts, their states, the tokens each reads
+   with its fallback chain, the presenters it is made of, and for an Element
+   the attributes that are style. A part's name is `<presenter>-<role>`,
+   which no other presenter uses, beside the short token the node has always
+   carried. Tests hold the rendered DOM to it: every painted node is a
+   declared part or inside one, and every token read is declared. Hosts and
+   editors read the contract and no longer read stylesheets.
+2. **A style has three depths.** Tokens set a value wherever it is read;
+   rules set declared properties of one part in one state; skins replace how
+   a control is drawn. Code is a view of the same data: rules as CSS text, a
+   skin as JSON.
+3. **Tokens reach more than colour.** The shared roles gain line, shape,
+   depth, fill, type, space and motion. Each new role falls back to the
+   value in effect in `0.4.0`.
+4. **Rules name a part and a state of the contract** and take properties
+   from a declared vocabulary. The Bridge leaves out an unknown part, state
+   or property and a value that loads. A rule compiles to one `[part~="…"]`
+   selector of zero specificity for the part's own name, adopted in the root
+   that holds the part, so one form serves light-DOM and shadow-DOM Elements
+   and needs no ancestor to scope it.
+5. **The order is fixed and a page still wins.** The presenter's stylesheet,
+   the frame, the app's theme, the component's theme, the box's own; within
+   one source a rule with a state after one without. A page's own selector
+   wins over all of it (DEC-088 rule 5). `styling: 'inherit'` (DEC-090) sets
+   aside rules and skins with the tokens.
+6. **A skin replaces the drawing and nothing else.** The presenter keeps its
+   root, name, value, gestures, keyboard and focus ring, and gives the skin a
+   frame to paint. A skin in a project is layers of data — an image, a film
+   strip, a rotation, a slide, a fill, a shape, text — driven by the
+   control's value; a developer may write one in code. Controls with one
+   value or one switch take skins in this delivery. A skin fits its box
+   (DEC-099).
+7. **A style loads only what the project declares.** An image or a font is a
+   project asset, named by its ID; the Bridge resolves it and writes the
+   address. This replaces "a value loads nothing" of DEC-085 for declared
+   image and font assets and for nothing else.
+8. **The packages ship no materials.** No skin, texture or font is built in.
+   The default theme is the only look the packages carry.
+9. **Visual design is the default theme and the rule for our own surfaces.**
+   It governs what the packages draw while nothing is set, the documentation
+   site and an editor's own interface. It does not bind a style an author
+   gives a component or an app. Fitting the box (DEC-099) and keeping
+   keyboard, focus and state feedback hold under any style.
+10. **Every presenter's stylesheet has zero specificity and holds its
+    static declarations,** as rule 5 needs: a rule that follows it wins
+    whatever its selector was, and an inline declaration cannot be
+    overridden. A property a presenter writes from its data is declared on
+    the part as driven. The knob and the fader therefore keep static
+    declarations in their stylesheets, and a host that mounts either with
+    `stylesheet: false` installs the exported stylesheet.
+11. **Editors draw it.** A theme panel, a list of parts and states, a skin
+    editor, an asset list and a code view belong to an editor application
+    (DEC-095). A rule names a part of a contract, not an editor's object
+    name (DEC-097).
+
+**Alternatives considered:** more tokens alone, which still cannot give one
+state of one part a border or replace a drawing; `::part()` rules written
+from outside, which do not pass through a nested shadow root and cannot name
+a state the part does not export; cascade layers, which lose to the
+presenters' unlayered stylesheets; arbitrary CSS text in a project, which
+needs a sanitizer in the packages and makes a selector for private nodes a
+contract; skins as code in a project, which runs an author's code in the
+page of whoever opens the file; built-in skeuomorphic controls, which make
+one taste part of the packages and add materials to every install; and
+letting Visual design bind authors' themes, which is the limit the owner
+asked to remove.
+
+**Consequences:** the UI Kit's root entry gains the contract types, the
+style vocabulary, every presenter's contract and layered skins, beside
+`THEME_TOKENS`; skinnable
+presenters gain a `skin` option; `THEME_TOKENS` and `ThemeTokenKind` grow.
+Score and Audio Elements gain a static `styleContract`, and canvas surfaces
+read paint roles and no literal colours. Kernel's `ProjectLayout` gains
+`rules`, `skins` and `fonts` as plain data. Bridge `/component` validates,
+compiles and applies them, resolves style assets and carries them in
+exported components; a box's config reserves `rules` and `skin` beside
+`attributes`, `style` and `styling`. A project that holds the new layout
+keys is refused by `0.4.0`. Five changes are not additive: the wider
+`ThemeTokenKind`; a knob or fader mounted with `stylesheet: false`; every
+kit stylesheet at zero specificity, so a rule of a host or an Element that
+lost to the kit's on specificity now applies, and a presenter that holds
+another installs its stylesheet after it; and `part` attributes that carry
+the unique name beside the short one, so a selector matches a token
+(`[part~="…"]`, `::part()`) and not the whole attribute; and a token's value
+that holds a backslash is no longer written, since an escape can spell the
+name of a function that loads.
+Studio's stylesheet reading is removed for the contract. A painter port for
+canvas surfaces, CSS text accepted by the packages, a theme as its own file
+and the packages' attribute catalog are left for later.
+
+**Owner:** [Styling](design/STYLING.md) for the contract, the development
+sequence and the acceptance scenarios; [Visual design](design/VISUAL-DESIGN.md)
+for the default theme; the [UI contracts](../packages/ui/README.md#6-styling-model)
+for the token chain.
+
+**Verification:** UI Kit tests that hold each presenter to its contract and
+each new role to its `0.4.0` fallback; Score and Audio tests of each
+Element's contract; Kernel tests of the schema; Bridge tests of validation,
+order, inheritance, skins, assets and exported components; Studio's own
+checks; runner checks for what is seen; then the release gates.
+
+## DEC-102 — A component's presentation may hold text and media that play nothing
+
+**Date / status:** 2026-12-03; accepted by the repository owner, who asked
+that an author be able to add text, backgrounds, pictures, animated pictures
+and other media of their own to a component to design it, and agreed to text
+and media boxes of their own in a component. It extends DEC-101 and refines
+DEC-092 and DEC-098; it keeps DEC-097.
+
+**Problem:** DEC-101 lets an author style what a component shows: a rule
+gives its frame a background, a skin draws a control from a picture. But
+what a presentation holds is only the boxes of its modules. A title, a
+caption or a picture had to be a control dressed as one — a message box
+with its border taken off, a button drawn by a skin — which still takes the
+focus, has a role and answers a press. DEC-092 gives text and images to an
+app's page, not to a component.
+
+**Decision:**
+
+1. **A presentation may hold decorations.** A decoration is a text, a
+   picture — still or animated — or a video, placed beside the boxes in the
+   presentation's own coordinates, at a size its author gives it. It plays
+   nothing: it is no module, has no ports, no parameters and no place in a
+   graph, and it is not a control — it takes no focus and has no role.
+2. **They are kept in the project.** `layout.decorations` is a list. Kernel
+   keeps each item as plain data under the project's limits; Bridge
+   `/component` reads it as untrusted input and shows only an item with a
+   well-formed ID, a known kind, a place, a size, and the text or the
+   asset's name its kind needs.
+3. **Media are project assets.** A picture or a video is named by its
+   asset's ID and resolved as a style's pictures are (DEC-101): only a
+   declared image for a picture, only a declared video (MP4, or WebM by its
+   media type) for a video. The packages ship none.
+4. **A video is silent.** It is muted, loops, plays inline without
+   controls, and does not start by itself where reduced motion is asked
+   for. A component's sound comes from its graph alone.
+5. **They are parts.** `component-text`, `component-picture` and
+   `component-video` are parts of the frame's contract: a theme's rule
+   styles every one, and a decoration's own `rules` that one alone.
+6. **They are content, not style.** A component that inherits its style
+   (DEC-090) still shows them, without their rules. `restyle` shows a
+   changed list in place.
+7. **A page a host lays out has its own.** With `place` (DEC-092) no
+   decoration is drawn: the app's page holds text and pictures. A nested
+   component's are not drawn in the component that holds it.
+8. **Accessibility.** A picture or a video with `alt` is named by it;
+   without, it is hidden from assistive technology. A text is read as text.
+
+**Alternatives considered:** New official components (`label`, `picture`)
+placed as modules: they would be modules that do nothing, with a plugin, a
+record and a box in a graph, which DEC-097's test — useful to a developer
+writing code — does not pass. Letting a component hold an app's page tree:
+a component is laid out by coordinates and an app by flow, and one model in
+both would undo DEC-092. Styled controls alone: they remain controls.
+
+**Consequences:** Additive. A project of `0.4.0` has no decorations. A
+project that carries them is refused by `0.4.0`, as one with rules is.
+`StyleAssetKind` gains `video`. The frame of a component now reaches round
+its decorations as round its boxes. An editor draws the tools that add and
+place them; Studio lists and edits them and draws them when the component
+runs.
+
+**Owner:** [Styling](design/STYLING.md#text-and-media-in-a-presentation) for
+the contract; the [Bridge API](../doc/src/content/docs/bridge/api.mdx) for
+the functions.
+
+**Verification:** Kernel tests of the schema; Bridge tests of what is read,
+drawn, styled, changed in place and exported; runner checks for what is
+seen.
 
 ## Recording the next decision
 

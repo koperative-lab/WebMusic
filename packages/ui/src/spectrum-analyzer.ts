@@ -1,12 +1,14 @@
 import {mountStatus, statusStyle, type StatusState} from './status';
 import {claimHost, createErrorSink} from './internal/lifecycle';
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {
   analysisControlStyle, analysisLine, analysisMono, analysisMuted, setAnalysisStatusRegion,
 } from './internal/analysis-controls';
 import {ICON_PATHS, setIconButton} from './internal/icons';
 import {neutralColor} from './internal/palette';
 import {canvasInk} from './internal/canvas-ink';
+import {partTokens} from './internal/dom';
+const spectrumAnalyzerPart = partTokens('spectrum-analyzer');
 
 /** A frequency-domain snapshot. Values are the analyser's bins in dB. */
 export interface SpectrumAnalyzerFrame {
@@ -54,7 +56,7 @@ export interface SpectrumAnalyzerHandle {
 type SpectrumHost = HTMLElement | ShadowRoot;
 const mounted = new WeakMap<SpectrumHost, SpectrumAnalyzerHandle>();
 
-export const spectrumAnalyzerStyle = String.raw`${statusStyle}
+export const spectrumAnalyzerStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${statusStyle}
 ${analysisControlStyle}
 :where(.wui-spectrum-analyzer, .wui-spectrum-analyzer *) { box-sizing: border-box; }
 :where(.wui-spectrum-analyzer) {
@@ -102,7 +104,7 @@ ${analysisControlStyle}
   :where(.wui-spectrum-analyzer__plot) { border: 1px solid CanvasText; background: Canvas; }
   :where(.wui-spectrum-analyzer__button[aria-pressed="true"]) { background: Highlight; color: HighlightText; }
 }
-`;
+`);
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -149,35 +151,35 @@ export function mountSpectrumAnalyzer(
   root.className = 'wui-spectrum-analyzer';
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', options.label ?? 'Spectrum analyzer');
-  root.setAttribute('part', 'root surface');
+  root.setAttribute('part', `${spectrumAnalyzerPart('root')} surface`);
 
   const toolbar = document.createElement('div');
   toolbar.className = 'wui-spectrum-analyzer__toolbar wui-analysis-row';
-  toolbar.setAttribute('part', 'toolbar');
+  toolbar.setAttribute('part', spectrumAnalyzerPart('toolbar'));
   const freeze = document.createElement('button');
   freeze.className = 'wui-spectrum-analyzer__button wui-analysis-button';
   freeze.type = 'button';
   setIconButton(freeze, ICON_PATHS.freeze, 'Freeze');
-  freeze.setAttribute('part', 'freeze');
+  freeze.setAttribute('part', `spectrum-analyzer-button ${spectrumAnalyzerPart('freeze')}`);
   const peak = document.createElement('button');
   peak.className = 'wui-spectrum-analyzer__button wui-analysis-button';
   peak.type = 'button';
   setIconButton(peak, ICON_PATHS.hold, 'Peak hold');
-  peak.setAttribute('part', 'peak-hold');
+  peak.setAttribute('part', `spectrum-analyzer-button ${spectrumAnalyzerPart('peak-hold')}`);
   const reset = document.createElement('button');
   reset.className = 'wui-spectrum-analyzer__button wui-analysis-button';
   reset.type = 'button';
   setIconButton(reset, ICON_PATHS.reset, 'Reset peaks');
-  reset.setAttribute('part', 'reset-peaks');
+  reset.setAttribute('part', `spectrum-analyzer-button ${spectrumAnalyzerPart('reset-peaks')}`);
   const readout = document.createElement('dl');
   readout.className = 'wui-spectrum-analyzer__readout';
-  readout.setAttribute('part', 'readout');
+  readout.setAttribute('part', spectrumAnalyzerPart('readout'));
   function readoutField(label: string): HTMLOutputElement {
-    const field = document.createElement('div');
-    const term = document.createElement('dt');
+    const field = document.createElement('div'); field.setAttribute('part', 'spectrum-analyzer-readout-item');
+    const term = document.createElement('dt'); term.setAttribute('part', 'spectrum-analyzer-term');
     term.textContent = label;
-    const detail = document.createElement('dd');
-    const value = document.createElement('output');
+    const detail = document.createElement('dd'); detail.setAttribute('part', 'spectrum-analyzer-value');
+    const value = document.createElement('output'); value.setAttribute('part', 'spectrum-analyzer-output');
     value.setAttribute('aria-live', 'off');
     detail.append(value);
     field.append(term, detail);
@@ -187,25 +189,25 @@ export function mountSpectrumAnalyzer(
   const frequencyValue = readoutField('Frequency');
   const levelValue = readoutField('Level');
   const freezeGroup = document.createElement('div');
-  freezeGroup.className = 'wui-analysis-group';
+  freezeGroup.className = 'wui-analysis-group'; freezeGroup.setAttribute('part', 'spectrum-analyzer-group');
   freezeGroup.append(freeze);
   const peakGroup = document.createElement('div');
-  peakGroup.className = 'wui-analysis-group';
+  peakGroup.className = 'wui-analysis-group'; peakGroup.setAttribute('part', 'spectrum-analyzer-group');
   peakGroup.append(peak, reset);
   toolbar.append(freezeGroup, peakGroup);
 
   const canvas = document.createElement('canvas');
   canvas.className = 'wui-spectrum-analyzer__plot';
-  canvas.setAttribute('part', 'plot');
+  canvas.setAttribute('part', spectrumAnalyzerPart('plot'));
   canvas.setAttribute('role', 'slider');
   canvas.setAttribute('aria-label', 'Inspect frequency');
   canvas.tabIndex = 0;
   const status = document.createElement('div');
   status.className = 'wui-spectrum-analyzer__status';
-  status.setAttribute('part', 'status');
-  const statusMessage = document.createElement('span');
+  status.setAttribute('part', spectrumAnalyzerPart('status'));
+  const statusMessage = document.createElement('span'); statusMessage.setAttribute('part', 'spectrum-analyzer-status-message');
   statusMessage.setAttribute('role', 'status');
-  const waitingHost = document.createElement('div');
+  const waitingHost = document.createElement('div'); waitingHost.setAttribute('part', 'spectrum-analyzer-status-feedback');
   let feedback: StatusState = {kind: 'ready'};
   const waiting = mountStatus(waitingHost, {snapshot: () => feedback}, {
     stylesheet: false, classNames: {root: 'wui-status--embedded'},

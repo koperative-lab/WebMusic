@@ -50,7 +50,7 @@ describe('mountAudioTimeline', () => {
     expect(handle.seek.max).toBe('8');
     expect(handle.seek.value).toBe('6');
     expect(handle.seek.getAttribute('aria-valuetext')).toBe('0:06.00');
-    expect(handle.lane.querySelector<HTMLElement>('[part="playhead"]')?.style.left).toBe('50%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="playhead"]')?.style.left).toBe('50%');
 
     const crossingElement = handle.regionElement('crossing')!;
     expect(crossingElement.style.left).toBe('0%');
@@ -60,12 +60,12 @@ describe('mountAudioTimeline', () => {
     expect(handle.regionElement('cue')?.getAttribute('aria-pressed')).toBe('true');
     expect(handle.regionElement('outside')).toBeUndefined();
 
-    expect(handle.lane.querySelector<HTMLElement>('[part="selection"]')?.style.left).toBe('25%');
-    expect(handle.lane.querySelector<HTMLElement>('[part="selection"]')?.style.width).toBe('50%');
-    expect(handle.lane.querySelector<HTMLElement>('[part="loop"]')?.style.left).toBe('12.5%');
-    expect(handle.lane.querySelector<HTMLElement>('[part="loop"]')?.style.width).toBe('75%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="selection"]')?.style.left).toBe('25%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="selection"]')?.style.width).toBe('50%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="loop"]')?.style.left).toBe('12.5%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="loop"]')?.style.width).toBe('75%');
 
-    const ticks = handle.ruler.querySelectorAll<HTMLElement>('[part="tick"]');
+    const ticks = handle.ruler.querySelectorAll<HTMLElement>('[part~="tick"]');
     expect(ticks).toHaveLength(6);
     expect(ticks[0].dataset.level).toBe('major');
     expect(ticks[0].textContent).toBe('1');
@@ -125,7 +125,7 @@ describe('mountAudioTimeline', () => {
     expect(handle.seek.min).toBe('8');
     expect(handle.seek.max).toBe('12');
     expect(handle.seek.value).toBe('10');
-    expect(handle.lane.querySelector<HTMLElement>('[part="playhead"]')?.style.left).toBe('50%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="playhead"]')?.style.left).toBe('50%');
 
     player.emit('end', undefined);
     await nextFrame();
@@ -135,7 +135,7 @@ describe('mountAudioTimeline', () => {
     expect(handle.seek.min).toBe('0');
     expect(handle.seek.max).toBe('4');
     expect(handle.seek.value).toBe('0');
-    expect(handle.lane.querySelector<HTMLElement>('[part="playhead"]')?.style.left).toBe('0%');
+    expect(handle.lane.querySelector<HTMLElement>('[part~="playhead"]')?.style.left).toBe('0%');
 
     handle.destroy();
     expect(viewport.subscribers.size).toBe(0);

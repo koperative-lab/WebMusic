@@ -141,7 +141,10 @@ paint.
 **Exports**
 
 `stylesheet: false` keeps the presenter's geometry inline. The caller can install
-the full stylesheet or just `transportStateStyle` for focus and disabled feedback.
+the full stylesheet or just `transportStateStyle`, which carries focus and
+disabled feedback and the volume control's own stylesheet (`faderStyle` and
+`knobStyle`): the box and paint of a fader or a knob are in its stylesheet,
+so without one of these the volume control has no box.
 The entry also exports the shared controls used by the volume slider.
 
 | Export | Kind | Description |

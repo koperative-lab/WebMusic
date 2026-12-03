@@ -477,6 +477,28 @@ that load nothing are written (`isStyleSetting`), whoever wrote the project.
 back to: the UI Kit's own list, which the Bridge passes on (DEC-094); a theme may also hold a part's own token, which then applies to
 every such part in the component.
 
+Beside its tokens each depth keeps **style rules** (DEC-101), which set
+declared properties of one named part in one state: a box in its config's
+`rules`, a component in the project's `layout.rules`. `mountComponent`
+compiles them to `:where([part~="…"])` selectors and adopts them after every
+stylesheet of what it holds — scoped to the component and to each box in the
+root the component is in, and unscoped inside the shadow root of an Element
+that has one. The theme's come first and each box's own after them, so a
+box's rule wins over the theme's and a page's selector over both. The frame
+is itself a contract: `component-root`, `component-stage`, `component-box`
+and `component-nested`. [Styling](STYLING.md) owns what a rule may name and
+set; `ComponentHandle.restyle(project)` shows a changed style in place.
+
+A control may also be drawn with a **skin** (DEC-101): a box keeps one in its
+config's `skin`, a component one for a kind of control in the project's
+`layout.skins`, and a box's own wins. A skin's pictures, a rule's
+`asset(<id>)` and the faces of the theme's `layout.fonts` are project assets
+named by ID: `mountComponent` resolves only declared images and fonts,
+through the host's `resolveAsset`, the bytes an exported file carries in
+`embedded`, or the asset's address, and releases what it made when the
+component is destroyed. A component that inherits its style is drawn with no
+skin and loads no font.
+
 A theme at `:host` is the lowest declaration: a rule the page writes for the
 element wins over it, and a value set only on an ancestor does not. A page or
 an app that restyles a themed component sets its tokens on the component's
@@ -487,8 +509,8 @@ element.
 
 | Part | The choice | While it inherits |
 |---|---|---|
-| A box | `styling: 'inherit'` in its config | Its own `style` is not written, nor a colour an attribute gives (`color`, `…-color`; DEC-094); it takes the component's theme. Its other attributes stay |
-| A component | `styling="inherit"` on its element, `styling` in `mountComponent`'s options, or `ComponentHandle.setStyling` | Neither its theme nor any box's own style is written; it takes what the page or app sets |
+| A box | `styling: 'inherit'` in its config | Its own `style` and `rules` are not written, nor a colour an attribute gives (`color`, `…-color`; DEC-094); it takes the component's theme. Its other attributes stay |
+| A component | `styling="inherit"` on its element, `styling` in `mountComponent`'s options, or `ComponentHandle.setStyling` | Neither its theme, its rules nor any box's own style or rules is written; it takes what the page or app sets |
 
 `own` is the absence of the key. The style set aside stays in the project,
 so choosing `own` again brings it back, and a component that inherits saves

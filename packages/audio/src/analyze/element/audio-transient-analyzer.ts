@@ -9,6 +9,7 @@ import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from 
 import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
 import {bindAnalysisPlayer, type AnalysisPlayerSnapshot, type AnalysisPlayerTarget, type AnalysisPlayerUpdate} from './internal/player-binding';
 import {applyAnalysisTheme} from './internal/theme';
+import {AUDIO_ANALYZE_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export interface AudioTransientDetail {
   /** Approximate capture timestamp from performance.now(), in milliseconds. */
@@ -27,6 +28,8 @@ function thresholdFor(sensitivity: number): number {
 
 /** Streaming attack inspector over a borrowed audio graph. */
 export class AudioTransientAnalyzerElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-transient-analyzer'];
   static get observedAttributes(): string[] { return ['input', 'port', 'sensitivity', 'min-interval-ms']; }
 
   #inputModule?: ModuleHandle | null;

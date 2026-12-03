@@ -31,7 +31,7 @@ export function applyAudioPresenterSurface(
   );
   root.style.setProperty(
     'border',
-    `var(--wm-${purpose}-surface-border, var(--wm-${presenter}-surface-border, var(--wm-component-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333)))))`,
+    `var(--wm-${purpose}-surface-border, var(--wm-${presenter}-surface-border, var(--wm-component-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)))))`,
   );
   root.style.setProperty(
     'padding',

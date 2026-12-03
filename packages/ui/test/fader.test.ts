@@ -2,6 +2,7 @@
 
 import {describe, expect, it, vi} from 'vitest';
 import {createFader, faderStyle} from '../src/fader';
+import {declaredInline} from '../../../test-support/style-contract';
 
 /** jsdom has no PointerEvent; the kit's own suites synthesize one this way. */
 function pointerEvent(type: string, clientX: number, clientY: number, pointerId: number): PointerEvent {
@@ -32,15 +33,20 @@ describe('createFader', () => {
     expect(fader.element.tabIndex).toBe(0);
     expect(fader.value).toBe(0.25);
 
-    // Geometry is inline, so the control is correct with no stylesheet at all.
+    // What follows the value is inline; what is static is in `faderStyle` at
+    // zero specificity, so a rule can restyle each part (DEC-101).
     expect(fader.fill.style.height).toBe('25%');
-    expect(fader.fill.style.position).toBe('absolute');
+    expect(declaredInline(fader.fill)).toEqual(['height']);
     expect(fader.element.style.getPropertyValue('--wui-fader-fill')).toBe('25.0%');
+    // The gesture layer claims the pointer; nothing else is written on the control.
+    expect(declaredInline(fader.element).sort()).toEqual(['--wui-fader-fill', 'touch-action']);
     expect(fader.thumb.style.bottom).toContain('25.0%');
-    expect(fader.element.style.border).toBe(
-      '1px solid var(--wm-fader-track-border, transparent)',
-    );
-    expect(fader.element.style.border).not.toContain('#111');
+    expect(declaredInline(fader.thumb)).toEqual(['bottom']);
+    expect(faderStyle).toContain(':where(.wui-fader__fill) { position: absolute;');
+    expect(faderStyle).toContain('border: var(--wm-line-width, 1px) solid var(--wm-fader-track-border, transparent);');
+    expect(faderStyle).not.toMatch(/border:[^;]*#111/);
+    const selectors = faderStyle.replace(/\{[^}]*\}/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
+    expect(selectors.every((selector) => selector.startsWith(':where('))).toBe(true);
 
     fader.destroy();
   });
@@ -118,7 +124,7 @@ describe('createFader', () => {
     });
 
     expect(fader.element.className).toBe('wui-fader wui-fader--horizontal host-volume');
-    expect(fader.element.getAttribute('part')).toBe('fader volume');
+    expect(fader.element.getAttribute('part')).toBe('fader fader-root volume');
     expect(fader.fill.className).toBe('wui-fader__fill host-fill');
     expect(fader.fill.getAttribute('part')).toBe('fader-fill volume-fill');
     expect(fader.thumb.getAttribute('part')).toBe('fader-thumb volume-thumb');

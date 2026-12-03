@@ -94,7 +94,7 @@ it('frames the live view once while its element host stays transparent', async (
   expect(element.style.padding).toBe('');
   expect(root.style.background).toContain('--wm-audio-live-view-surface-background');
   expect(root.style.background).toContain('--wm-stage-surface-background');
-  expect(root.style.border).toContain('1px solid var(--wm-border, light-dark(#d8d8d8, #333))');
+  expect(root.style.border).toContain('var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))');
   expect(root.style.padding).toContain('--wm-component-padding, .6rem');
 });
 

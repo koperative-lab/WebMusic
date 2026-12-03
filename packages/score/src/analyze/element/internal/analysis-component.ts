@@ -500,7 +500,7 @@ export abstract class AnalysisComponentElement extends HTMLElementBase {
     if (typeof owner?.createElement !== 'function') return;
     const root = owner.createElement('div');
     root.className = 'webscore-analyze';
-    root.setAttribute('part', 'root');
+    root.setAttribute('part', `root ${this.localName}-root`);
     // Host layout is an Element concern; the selected UIKit presenter owns
     // all visual content. Zero specificity keeps application CSS in control.
     const selector = this.localName.replace(/[^a-z0-9-]/gi, (char) => `\\${char.codePointAt(0)!.toString(16)} `);
@@ -557,7 +557,7 @@ export abstract class AnalysisComponentElement extends HTMLElementBase {
     const surface = this.#workbench.element.querySelector<HTMLElement>(':scope > [part~="surface"]');
     if (surface) {
       surface.style.padding = 'var(--wm-workbench-surface-padding, var(--wm-component-padding, var(--cp-padding, var(--wm-harmony-padding, var(--wm-analysis-padding, var(--webscore-analyze-padding, .6rem))))))';
-      surface.style.border = 'var(--wm-workbench-surface-border, var(--wm-component-border, var(--cp-border, var(--wm-harmony-border, var(--wm-analysis-border, var(--webscore-analyze-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))))))';
+      surface.style.border = 'var(--wm-workbench-surface-border, var(--wm-component-border, var(--cp-border, var(--wm-harmony-border, var(--wm-analysis-border, var(--webscore-analyze-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))))))))';
       surface.style.background = 'var(--wm-workbench-surface-background, var(--wm-component-background, var(--cp-background, var(--wm-harmony-background, var(--wm-analysis-background, var(--webscore-analyze-bg, var(--wm-surface, light-dark(#fff, #111))))))))';
     }
     if (this.analysisType !== 'live-chord') {

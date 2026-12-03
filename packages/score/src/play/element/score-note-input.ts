@@ -42,6 +42,7 @@ import {
   type NoteInputTarget,
 } from '../core/note-input-model';
 import {noteName} from './internal/note-names';
+import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export {
   DEFAULT_CHORDS,
@@ -98,10 +99,12 @@ const NOTE_INPUT_COMPATIBILITY_STYLE = `
 :host{min-width:0;max-width:100%;box-sizing:border-box;${NOTE_INPUT_THEME.map(([name, , fallback]) => `--wui-note-host-${name}:var(--wm-note-${name},${fallback});`).join('')}}
 :host(:not([hidden])){display:block}
 :host([hidden]){display:none}
-[part~="root"]{${NOTE_INPUT_THEME.map(([name, legacy]) => `--wm-note-${name}:var(--note-input-${legacy},var(--wui-note-host-${name}));`).join('')}}
+:where([part~="root"]){${NOTE_INPUT_THEME.map(([name, legacy]) => `--wm-note-${name}:var(--note-input-${legacy},var(--wui-note-host-${name}));`).join('')}}
 `;
 
 export class NoteInputElement extends HTMLElementBase {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-note-input'];
   static get observedAttributes(): string[] {
     return ['layout', 'start', 'end', 'velocity', 'row-interval', 'keyboard', 'map', 'target', 'routing'];
   }

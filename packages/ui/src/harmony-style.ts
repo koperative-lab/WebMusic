@@ -87,7 +87,7 @@ const SURFACE = 'var(--wui-harmony-surface, var(--wm-harmony-background, var(--w
 // Accent text has its own fallback: a transparent surface must not erase it.
 const ON_ACCENT = 'var(--wui-harmony-on-accent, var(--cp-accent-foreground, var(--wm-harmony-on-accent, var(--wm-accent-foreground, light-dark(#fff, #111)))))';
 const LINE = 'var(--wui-harmony-line, var(--wm-harmony-rule, var(--wm-analysis-rule, var(--webscore-analyze-rule, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))))))';
-const BORDER = 'var(--wui-harmony-border, var(--wm-harmony-border, var(--wm-analysis-border, var(--webscore-analyze-border, 1px solid var(--wm-border, light-dark(#d8d8d8, #333))))))';
+const BORDER = 'var(--wui-harmony-border, var(--wm-harmony-border, var(--wm-analysis-border, var(--webscore-analyze-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))))))';
 const PAD = 'var(--wui-harmony-pad, var(--wm-analysis-padding, var(--webscore-analyze-padding, .75rem)))';
 const ACCENT = 'var(--wui-harmony-accent, var(--wm-harmony-accent, var(--wm-analysis-accent, var(--webscore-analyze-accent, var(--wm-accent, light-dark(#111, #eee))))))';
 const TRACK = 'var(--wui-harmony-track, var(--wm-harmony-track, var(--wm-analysis-track, var(--webscore-analyze-track, var(--wm-surface-muted, light-dark(#eee, #222))))))';
@@ -428,7 +428,7 @@ export const harmonyTokens: Declarations = {
   // carried `1px solid …`. Keeping it apart from the rule colour is what lets
   // both old names stay honest instead of one silently swallowing the other.
   '--wui-harmony-border':
-    'var(--cp-border, var(--wm-harmony-border, var(--wm-analysis-border, var(--webscore-analyze-border, 1px solid var(--wui-harmony-line)))))',
+    'var(--cp-border, var(--wm-harmony-border, var(--wm-analysis-border, var(--webscore-analyze-border, var(--wm-line-width, 1px) solid var(--wui-harmony-line)))))',
   '--wui-harmony-pad':
     'var(--cp-padding, var(--wm-harmony-padding, var(--wm-analysis-padding, var(--webscore-analyze-padding, .75rem))))',
   '--wui-harmony-accent':
@@ -584,7 +584,7 @@ export const harmonyParts = {
     'justify-content': 'space-between',
     gap: '.6rem',
     padding: '.3rem .45rem',
-    'border-bottom': `1px solid ${LINE}`,
+    'border-bottom': `var(--wm-line-width, 1px) solid ${LINE}`,
     'font-size': SIZE_BODY,
   },
   stackRow: {
@@ -626,7 +626,7 @@ export const harmonyParts = {
   chipStrip: {display: 'flex', gap: '.4rem', 'flex-wrap': 'wrap'},
   chip: {
     'border-radius': 'var(--wm-harmony-radius, var(--wm-control-radius, 0))',
-    border: `1px solid ${LINE}`,
+    border: `var(--wm-line-width, 1px) solid ${LINE}`,
     padding: '.3rem .5rem',
     'text-align': 'center',
     'min-width': '2.5rem',
@@ -650,7 +650,7 @@ export const harmonyParts = {
   },
   history: {display: 'flex', gap: '.35rem', 'flex-wrap': 'wrap', 'min-height': '1.4rem'},
   historyChip: {
-    border: `1px solid ${LINE}`,
+    border: `var(--wm-line-width, 1px) solid ${LINE}`,
     padding: '.15rem .45rem',
     'font-size': SIZE_LABEL,
     'font-family': FONT_MONO,

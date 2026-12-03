@@ -270,6 +270,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     this.container.style.setProperty('--webscore-staff-active', this.config.activeNoteColor ?? `rgb(${this.config.activeNoteRGB})`);
     makeClipped(this.container);
     this.viewport = document.createElement('div');
+    this.viewport.setAttribute('part', 'score-staff-viewport');
     this.viewport.dataset.webscoreStaffTimeline = '';
     this.viewport.setAttribute('role', 'region');
     this.viewport.setAttribute('aria-label', 'Staff timeline');
@@ -282,6 +283,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     this.context.svg.dataset.webscoreStaffDrawing = '';
     this.context.svg.setAttribute('aria-hidden', 'true');
     this.header = document.createElement('div');
+    this.header.setAttribute('part', 'score-staff-header');
     this.header.dataset.webscoreStaffHeader = '';
     this.header.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;overflow:hidden;';
     this.container.append(this.header);
@@ -307,17 +309,19 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     else {
       this.drawHeader(0);
       const divider = document.createElement('div');
+      divider.setAttribute('part', 'score-staff-divider');
       divider.dataset.webscoreStaffDivider = '';
       divider.style.cssText = `position:absolute;top:0;bottom:0;left:${this.headerWidth * this.scale}px;width:1px;opacity:.35;pointer-events:none;background:var(--webscore-staff-note);`;
       this.container.append(divider);
     }
     this.playhead = document.createElement('div');
+    this.playhead.setAttribute('part', 'score-staff-playhead');
     this.playhead.dataset.webscoreStaffPlayhead = '';
     this.playhead.style.cssText = 'position:absolute;top:0;bottom:0;width:2px;pointer-events:none;background:var(--webscore-staff-active);';
     this.playhead.hidden = true;
     this.container.append(this.playhead);
     this.inputCursor = document.createElement('div');
-    this.inputCursor.dataset.staffInputCursor = '';
+    this.inputCursor.dataset.staffInputCursor = ''; this.inputCursor.setAttribute('part', 'score-staff-input-cursor');
     this.inputCursor.setAttribute('aria-hidden', 'true');
     this.inputCursor.style.cssText = 'position:absolute;width:3px;pointer-events:none;background:var(--webscore-staff-cursor, var(--wm-accent,#4869d8));';
     this.inputCursor.hidden = true;

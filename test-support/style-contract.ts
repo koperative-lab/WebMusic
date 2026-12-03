@@ -1,0 +1,167 @@
+// Reading a stylesheet the way a style contract describes it (DEC-101): which
+// public `--wm-` tokens it reads through `var()`, and the chain one of them
+// falls back through. Private `--wui-` properties are a presenter's own
+// plumbing and are left out of a chain, as they are left out of a contract.
+
+const PUBLIC = /^--wm-[a-z0-9-]+$/;
+
+/** The index of the parenthesis that closes the one before `from`, or -1. */
+function closing(css: string, from: number): number {
+  let depth = 1;
+  for (let index = from; index < css.length; index += 1) {
+    if (css[index] === '(') depth += 1;
+    else if (css[index] === ')' && (depth -= 1) === 0) return index;
+  }
+  return -1;
+}
+
+/** The first comma of `text` outside any parentheses, or -1. */
+function topComma(text: string): number {
+  let depth = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === '(') depth += 1;
+    else if (text[index] === ')') depth -= 1;
+    else if (text[index] === ',' && depth === 0) return index;
+  }
+  return -1;
+}
+
+/** Every public token `css` reads through `var()`. A custom property it only sets is not one. */
+export function tokensRead(css: string): Set<string> {
+  const names = new Set<string>();
+  for (const [, name] of css.matchAll(/var\(\s*(--[a-z0-9-]+)/g)) if (PUBLIC.test(name!)) names.add(name!);
+  return names;
+}
+
+export interface TokenChain {
+  /** The public tokens tried after the first, in order. */
+  readonly via: readonly string[];
+  /** The literal after them; empty when the chain ends in a token. */
+  readonly fallback: string;
+}
+
+function chainOf(inner: string): {tokens: string[]; fallback: string} {
+  const comma = topComma(inner);
+  if (comma < 0) return {tokens: [inner.trim()], fallback: ''};
+  const name = inner.slice(0, comma).trim();
+  const rest = inner.slice(comma + 1).trim();
+  // `var(--a, var(--b, x))` is one chain; `var(--a, 1px solid var(--b))` ends in a literal.
+  if (rest.startsWith('var(') && closing(rest, 4) === rest.length - 1) {
+    const next = chainOf(rest.slice(4, -1));
+    return {tokens: [name, ...next.tokens], fallback: next.fallback};
+  }
+  return {tokens: [name], fallback: rest};
+}
+
+/**
+ * The longest chain in `css` that starts at `name`: the tokens it falls back
+ * through and the literal after them. Undefined when `css` never reads it.
+ */
+export function readTokenChain(css: string, name: string): TokenChain | undefined {
+  let best: TokenChain | undefined;
+  let at = css.indexOf(`var(${name}`);
+  while (at >= 0) {
+    const after = css[at + 4 + name.length];
+    const end = closing(css, at + 4);
+    if (end < 0) break;
+    if (after === ',' || after === ')' || after === ' ') {
+      const {tokens, fallback} = chainOf(css.slice(at + 4, end));
+      const via = tokens.slice(1).filter((token) => PUBLIC.test(token));
+      if (!best || via.length > best.via.length) best = {via, fallback};
+    }
+    // From just after this one, not after its end: a chain nested in another token's fallback is still a read.
+    at = css.indexOf(`var(${name}`, at + 1);
+  }
+  return best;
+}
+
+/** The properties an element's inline style declares, custom properties included. */
+export function declaredInline(element: Element): string[] {
+  const style = (element as Element & {style?: CSSStyleDeclaration}).style;
+  if (!style) return [];
+  return Array.from({length: style.length}, (_, index) => style.item(index));
+}
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** `selector` as a zero-specificity stylesheet writes it: inside `:where()`, its pseudo-elements after. */
+export function flat(selector: string): string {
+  const at = selector.search(/::|:(?:before|after)\b/);
+  const head = at < 0 ? selector : selector.slice(0, at);
+  return head.startsWith(':where(') ? selector : `:where(${head})${at < 0 ? '' : selector.slice(at)}`;
+}
+
+/** The bodies of the rules of `css` that name `selector`, as written or inside `:where()`. */
+export function ruleBodies(css: string, selector: string): string[] {
+  const named = [...new Set([selector, flat(selector)])].map(escapeRegExp).join('|');
+  return [...css.matchAll(new RegExp(`(?:^|[\\s,{}(])(?:${named})\\)?\\s*(?:,[^{}]*)?\\{([^}]*)\\}`, 'g'))].map((match) => match[1] ?? '');
+}
+
+/**
+ * What the author stylesheets and the inline style of `element` declare for
+ * `property`: the last matching rule, which is the cascade's answer when
+ * every rule has zero specificity. jsdom ranks its own default stylesheet by
+ * specificity against them, so its computed `display` is not that answer.
+ */
+export function authored(element: Element, property: string): string {
+  const inline = (element as HTMLElement).style?.getPropertyValue(property);
+  if (inline) return inline;
+  let value = '';
+  const root = element.getRootNode() as Document | ShadowRoot;
+  const visit = (rules: CSSRuleList): void => {
+    for (const rule of rules) {
+      const nested = (rule as CSSMediaRule).cssRules;
+      const selector = (rule as CSSStyleRule).selectorText;
+      if (selector === undefined) { if (nested && !/prefers-reduced-motion|@container/.test(rule.cssText.slice(0, 80))) visit(nested); continue; }
+      let matches = false;
+      try { matches = element.matches(selector); } catch { /* a selector jsdom cannot read matches nothing */ }
+      const declared = (rule as CSSStyleRule).style.getPropertyValue(property);
+      if (matches && declared) value = declared;
+    }
+  };
+  for (const sheet of root.styleSheets) visit(sheet.cssRules);
+  return value;
+}
+
+const DYNAMIC = /:(?:hover|focus-visible|focus-within|focus|active|disabled|enabled|checked|indeterminate|placeholder-shown)(?![\w-])/g;
+
+/** `selector` as it matches at rest: no pseudo-elements, and its dynamic pseudo-classes taken as met. */
+function atRest(selector: string): string {
+  return selector
+    .replace(/::[\w-]+(?:\([^()]*\))?/g, '')
+    .replace(DYNAMIC, '')
+    .replace(/:(?:where|is|not)\(\s*\)/g, '')
+    .replace(/(^|[\s>+~,(])(?=[\s>+~,)]|$)/g, '$1*');
+}
+
+/**
+ * For each public token a rule of `css` reads, the first of `nodes` that the
+ * rule selects: the node whose part reads it. A token only rules for other
+ * presenters read (one stylesheet often serves several) has no reader here.
+ */
+export function tokenReaders(css: string, nodes: readonly Element[], host?: Element): Map<string, Element> {
+  const document = (nodes[0] ?? host)?.ownerDocument;
+  if (!document) return new Map();
+  const style = document.createElement('style');
+  style.textContent = css;
+  document.head.append(style);
+  const readers = new Map<string, Element>();
+  const visit = (rules: CSSRuleList): void => {
+    for (const rule of rules) {
+      const selector = (rule as CSSStyleRule).selectorText;
+      const nested = (rule as CSSMediaRule).cssRules;
+      if (selector === undefined) { if (nested) visit(nested); continue; }
+      const read = tokensRead((rule as CSSStyleRule).style.cssText);
+      if (!read.size) continue;
+      // A rule for the shadow host is read by the Element itself, which no selector inside its root matches.
+      let hit: Element | undefined = host && /:host\b/.test(selector) ? host : undefined;
+      for (const each of selector.split(/,(?![^()]*\))/)) {
+        try { hit ??= nodes.find((node) => node.matches(atRest(each.trim()))); } catch { /* a selector jsdom cannot read selects nothing */ }
+      }
+      if (hit) for (const name of read) if (!readers.has(name)) readers.set(name, hit);
+    }
+  };
+  visit(style.sheet!.cssRules);
+  style.remove();
+  return readers;
+}

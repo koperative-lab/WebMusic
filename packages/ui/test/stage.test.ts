@@ -212,8 +212,8 @@ describe('mountCanvasStage', () => {
     const fillHost = document.createElement('div');
     const fillStage = mountStage(fillHost, {render: vi.fn()}, {fill: true});
     expect(fillStage.element.classList.contains('wui-stage--fill')).toBe(true);
-    expect(stageStyle).toContain('.wui-stage--fill { height: 100%; }');
-    expect(stageStyle).toContain('.wui-stage--fill > .wui-stage__surface { height: 100%; }');
+    expect(stageStyle).toContain(':where(.wui-stage--fill) { height: 100%; }');
+    expect(stageStyle).toContain(':where(.wui-stage--fill > .wui-stage__surface) { height: 100%; }');
   });
 
   it('routes draw failures and exports canvas styles', () => {
@@ -229,8 +229,8 @@ describe('mountCanvasStage', () => {
     expect(onError).toHaveBeenCalledWith(failure);
     expect(stageStyle).toContain('.wui-stage__canvas');
     expect(stageStyle).toContain('.wui-stage__status');
-    expect(stageStyle).toContain('.wui-stage--canvas { height: 100%; }');
-    expect(stageStyle).not.toContain('.wui-stage { height: 100%; }');
+    expect(stageStyle).toContain(':where(.wui-stage--canvas) { height: 100%; }');
+    expect(stageStyle).not.toContain(':where(.wui-stage) { height: 100%; }');
   });
 });
 

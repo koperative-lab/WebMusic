@@ -1,9 +1,10 @@
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createUpdateLoop} from "./internal/lifecycle";
-import {markEmptyState, addClassNames, clamp, finite, setParts} from './internal/dom';
+import {markEmptyState, addClassNames, clamp, finite, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
 import {neutralColor} from './internal/palette';
 import { displayUnit } from "./internal/display-unit";
+const parameterRackPart = partTokens('parameter-rack');
 // ============================================================================
 // Domain-neutral parameter-rack presenter.
 //
@@ -142,13 +143,13 @@ let parameterRackSequence = 0;
 const lineFallback = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
 const monoFont = 'var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)';
 
-export const parameterRackStyle = String.raw`
+export const parameterRackStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-parameter-rack,
 .wui-parameter-rack * { box-sizing: border-box; }
 .wui-parameter-rack {
 ${componentSurfaceCss('parameter', {
   padding: 'var(--wm-parameter-padding, .6rem)',
-  border: `1px solid var(--wm-parameter-border, var(--wm-border, ${neutralColor('border')}))`,
+  border: `var(--wm-line-width, 1px) solid var(--wm-parameter-border, var(--wm-border, ${neutralColor('border')}))`,
   radius: 'var(--wm-parameter-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-parameter-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -176,7 +177,7 @@ ${componentSurfaceCss('parameter', {
 }
 :where(.wui-parameter-rack__group + .wui-parameter-rack__group) {
   padding-inline-start: var(--wm-parameter-gap, .6rem);
-  border-inline-start: 1px solid var(--wm-parameter-item-border, var(--wm-parameter-border, ${lineFallback}));
+  border-inline-start: var(--wm-line-width, 1px) solid var(--wm-parameter-item-border, var(--wm-parameter-border, ${lineFallback}));
 }
 :where(.wui-parameter-rack__group-label) {
   min-width: 0;
@@ -295,7 +296,7 @@ ${componentSurfaceCss('parameter', {
   .wui-parameter-rack__modulation { stroke: Highlight; }
   .wui-parameter-rack__pointer { stroke: CanvasText; }
 }
-`;
+`);
 
 function polar(radius: number, degrees: number): [number, number] {
   const angle = (degrees * Math.PI) / 180;
@@ -402,26 +403,26 @@ function createSvg(
   const track = document.createElementNS(SVG_NS, "path");
   track.classList.add("wui-parameter-rack__track");
   addClassNames(track, classes?.track);
-  setParts(track, "track", parts?.track);
+  setParts(track, parameterRackPart('track'), parts?.track);
   track.setAttribute("fill", "none");
   track.setAttribute("d", arcPath(KNOB_RADIUS, KNOB_START, KNOB_END));
 
   const fill = document.createElementNS(SVG_NS, "path");
   fill.classList.add("wui-parameter-rack__fill");
   addClassNames(fill, classes?.fill);
-  setParts(fill, "fill", parts?.fill);
+  setParts(fill, parameterRackPart('fill'), parts?.fill);
   fill.setAttribute("fill", "none");
 
   const modulation = document.createElementNS(SVG_NS, "path");
   modulation.classList.add("wui-parameter-rack__modulation");
   addClassNames(modulation, classes?.modulation);
-  setParts(modulation, "modulation", parts?.modulation);
+  setParts(modulation, parameterRackPart('modulation'), parts?.modulation);
   modulation.setAttribute("fill", "none");
 
   const pointer = document.createElementNS(SVG_NS, "line");
   pointer.classList.add("wui-parameter-rack__pointer");
   addClassNames(pointer, classes?.pointer);
-  setParts(pointer, "pointer", parts?.pointer);
+  setParts(pointer, parameterRackPart('pointer'), parts?.pointer);
   pointer.setAttribute("x1", String(KNOB_CX));
   pointer.setAttribute("y1", String(KNOB_CY));
   pointer.setAttribute("x2", String(KNOB_CX));
@@ -447,7 +448,7 @@ export function mountParameterRack(
   root.className = "wui-parameter-rack";
   root.dataset.layout = layout;
   addClassNames(root, options.classNames?.root);
-  setParts(root, "root", options.parts?.root);
+  setParts(root, parameterRackPart('root'), options.parts?.root);
 
   let destroyed = false;
   let signature = "";
@@ -543,19 +544,19 @@ export function mountParameterRack(
     item.className = "wui-parameter-rack__item";
     item.dataset.parameterId = parameter.id;
     addClassNames(item, options.classNames?.item);
-    setParts(item, "item", options.parts?.item);
+    setParts(item, parameterRackPart('item'), options.parts?.item);
 
     const label = document.createElement("span");
     label.className = "wui-parameter-rack__label";
     label.textContent = parameter.label;
     label.title = parameter.label;
     addClassNames(label, options.classNames?.label);
-    setParts(label, "label", options.parts?.label);
+    setParts(label, parameterRackPart('label'), options.parts?.label);
 
     const control = document.createElement("span");
     control.className = "wui-parameter-rack__control";
     addClassNames(control, options.classNames?.control);
-    setParts(control, "control", options.parts?.control);
+    setParts(control, parameterRackPart('control'), options.parts?.control);
     const { svg, fill, modulation, pointer } = createSvg(
       document,
       options.classNames,
@@ -572,13 +573,13 @@ export function mountParameterRack(
     input.defaultValue = String(parameter.value);
     input.setAttribute("aria-label", parameter.label);
     addClassNames(input, options.classNames?.input);
-    setParts(input, "input", options.parts?.input);
+    setParts(input, parameterRackPart('input'), options.parts?.input);
     control.append(svg, input);
 
     const value = document.createElement("span");
     value.className = "wui-parameter-rack__value";
     addClassNames(value, options.classNames?.value);
-    setParts(value, "value", options.parts?.value);
+    setParts(value, parameterRackPart('value'), options.parts?.value);
     item.append(label, control, value);
 
     const record = { id: parameter.id, item, input, fill, modulation, pointer, value };
@@ -638,7 +639,7 @@ export function mountParameterRack(
         empty.className = "wui-parameter-rack__empty";
         empty.textContent = options.emptyLabel ?? "No parameters";
         addClassNames(empty, options.classNames?.empty);
-        setParts(empty, "empty", options.parts?.empty);
+        setParts(empty, parameterRackPart('empty'), options.parts?.empty);
         markEmptyState(empty);
         fragment.append(empty);
         nextEmpty = empty;
@@ -658,7 +659,7 @@ export function mountParameterRack(
           const group = document.createElement("div");
           group.className = "wui-parameter-rack__group";
           addClassNames(group, options.classNames?.group);
-          setParts(group, "group", options.parts?.group);
+          setParts(group, parameterRackPart('group'), options.parts?.group);
           if (groupName) {
             group.setAttribute("role", "group");
             const groupLabel = document.createElement("div");
@@ -673,13 +674,13 @@ export function mountParameterRack(
             groupLabel.id = groupLabelId;
             group.setAttribute("aria-labelledby", groupLabelId);
             addClassNames(groupLabel, options.classNames?.groupLabel);
-            setParts(groupLabel, "group-label", options.parts?.groupLabel);
+            setParts(groupLabel, parameterRackPart('group-label'), options.parts?.groupLabel);
             group.append(groupLabel);
           }
           const items = document.createElement("div");
           items.className = "wui-parameter-rack__items";
           addClassNames(items, options.classNames?.items);
-          setParts(items, "items", options.parts?.items);
+          setParts(items, parameterRackPart('items'), options.parts?.items);
           entries.forEach((parameter) =>
             items.append(createItem(parameter, nextNodes, nextCleanups)),
           );

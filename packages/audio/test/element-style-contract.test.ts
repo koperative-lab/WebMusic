@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {defineAllAudioElements as defineViewElements} from '../src/view/element';
+import {defineAllAudioElements as definePlayElements} from '../src/play/element';
+import {defineAllAudioElements as defineAnalyzeElements} from '../src/analyze/element';
+import {elementContractChecks, type ElementContractSuite} from '../../../test-support/element-contract';
+
+// A path string, not a URL: under jsdom the global URL is not the one `node:url` reads.
+const ROOT = `${path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')}/`;
+
+/**
+ * Each Element with the source files that build it: its own file and the
+ * renderers and shared bases it draws with. A token or a part named in any of
+ * them is one the Element can show, so its contract declares it.
+ */
+const SOURCES: Readonly<Record<string, readonly string[]>> = {
+  'audio-player': [
+    'packages/audio/src/play/element/audio-player.ts',
+    'packages/audio/src/play/element/internal/base.ts',
+    'packages/audio/src/play/element/internal/browser-media-adapter.ts',
+    'packages/audio/src/play/element/internal/player-connection.ts',
+  ],
+  'audio-playlist': [
+    'packages/audio/src/play/element/audio-playlist.ts',
+    'packages/audio/src/play/element/internal/base.ts',
+    'packages/audio/src/play/element/internal/browser-media-adapter.ts',
+    'packages/audio/src/play/element/internal/player-connection.ts',
+  ],
+  'audio-mixer': [
+    'packages/audio/src/play/element/audio-mixer.ts',
+    'packages/audio/src/play/element/internal/base.ts',
+    'packages/audio/src/play/element/internal/browser-media-adapter.ts',
+    'packages/audio/src/play/element/internal/player-connection.ts',
+  ],
+  'audio-recorder': [
+    'packages/audio/src/play/element/audio-recorder.ts',
+    'packages/audio/src/play/element/internal/base.ts',
+    'packages/audio/src/play/element/internal/player-connection.ts',
+  ],
+  'audio-effect': [
+    'packages/audio/src/play/element/audio-effect.ts',
+    'packages/audio/src/play/element/internal/base.ts',
+  ],
+  'audio-view': [
+    'packages/audio/src/play/element/internal/companion-target.ts',
+    'packages/audio/src/view/element/audio-view.ts',
+    'packages/audio/src/view/element/internal/base.ts',
+    'packages/audio/src/view/element/internal/surface.ts',
+    'packages/audio/src/view/render/binding.ts',
+    'packages/audio/src/view/render/meter.ts',
+    'packages/audio/src/view/render/spectrogram-view.ts',
+    'packages/audio/src/view/render/waveform.ts',
+  ],
+  'audio-clip-view': [
+    'packages/audio/src/play/element/internal/companion-target.ts',
+    'packages/audio/src/view/element/audio-clip-view.ts',
+    'packages/audio/src/view/element/internal/base.ts',
+    'packages/audio/src/view/render/audio-clip.ts',
+  ],
+  'audio-live-view': [
+    'packages/audio/src/play/element/internal/companion-target.ts',
+    'packages/audio/src/view/element/audio-live-view.ts',
+    'packages/audio/src/view/element/internal/base.ts',
+    'packages/audio/src/view/element/internal/surface.ts',
+    'packages/audio/src/view/render/live.ts',
+    'packages/audio/src/view/render/overview.ts',
+  ],
+  'audio-meter': [
+    'packages/audio/src/play/element/internal/companion-target.ts',
+    'packages/audio/src/play/element/internal/module-input.ts',
+    'packages/audio/src/view/element/audio-meter.ts',
+    'packages/audio/src/view/element/internal/base.ts',
+    'packages/audio/src/view/render/meter-display.ts',
+    'packages/audio/src/view/render/overview.ts',
+  ],
+  'audio-level-analyzer': [
+    'packages/audio/src/analyze/element/audio-level-analyzer.ts',
+    'packages/audio/src/analyze/element/internal/base.ts',
+    'packages/audio/src/analyze/element/internal/player-binding.ts',
+    'packages/audio/src/analyze/element/internal/theme.ts',
+    'packages/audio/src/play/element/internal/companion-target.ts',
+    'packages/audio/src/play/element/internal/module-input.ts',
+  ],
+  'audio-transient-analyzer': [
+    'packages/audio/src/analyze/element/audio-transient-analyzer.ts',
+    'packages/audio/src/analyze/element/internal/base.ts',
+    'packages/audio/src/analyze/element/internal/player-binding.ts',
+    'packages/audio/src/analyze/element/internal/theme.ts',
+    'packages/audio/src/play/element/internal/companion-target.ts',
+    'packages/audio/src/play/element/internal/module-input.ts',
+  ],
+  'audio-oscilloscope': [
+    'packages/audio/src/analyze/element/audio-oscilloscope.ts',
+    'packages/audio/src/analyze/element/internal/base.ts',
+    'packages/audio/src/analyze/element/internal/player-binding.ts',
+    'packages/audio/src/analyze/element/internal/theme.ts',
+    'packages/audio/src/play/element/internal/companion-target.ts',
+    'packages/audio/src/play/element/internal/module-input.ts',
+  ],
+  'audio-spectrum-analyzer': [
+    'packages/audio/src/analyze/element/audio-spectrum-analyzer.ts',
+    'packages/audio/src/analyze/element/internal/base.ts',
+    'packages/audio/src/analyze/element/internal/player-binding.ts',
+    'packages/audio/src/analyze/element/internal/theme.ts',
+    'packages/audio/src/play/element/internal/companion-target.ts',
+    'packages/audio/src/play/element/internal/module-input.ts',
+  ],
+};
+
+const suite: ElementContractSuite = {
+  define: () => { defineViewElements(); definePlayElements(); defineAnalyzeElements(); },
+  sources: SOURCES,
+  read: (file) => readFileSync(ROOT + file, 'utf8'),
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('the Elements\' style contracts (DEC-101)', () => {
+  it('covers every Element of the package', () => {
+    suite.define();
+    for (const tag of Object.keys(SOURCES)) expect(customElements.get(tag), tag).toBeDefined();
+  });
+
+  describe.each(Object.keys(SOURCES))('<%s>', (tag) => {
+    const checks = elementContractChecks(tag, suite);
+    it('is well formed: frozen, named for its tag, and naming presenters, parts, states and attributes that exist', () => checks.wellFormed());
+    it('holds for what it renders, bare and with each card it can open', () => checks.held());
+    it('declares every token its source reads and names every part it declares', () => checks.declared());
+  });
+});

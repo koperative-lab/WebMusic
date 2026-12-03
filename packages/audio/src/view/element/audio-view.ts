@@ -87,6 +87,7 @@ import {
   type SurfaceSliderHandle,
 } from '@webmusic/ui/stage';
 import {mountStatus, mountStatusOver, type StatusHandle, type StatusState} from '@webmusic/ui/status';
+import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** The union of option bags `<audio-view>` accepts across its three types. */
 export type AudioViewOptions = WaveformRenderOptions & SpectrogramRenderOptions & MeterRenderOptions;
@@ -253,6 +254,8 @@ function audioFormatAttr(raw: string | null): AudioFormat | undefined {
  * `peaks-src` view has: nothing decoded the audio, so there is no clip to ask.
  */
 export class AudioViewElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_VIEW_STYLE_CONTRACTS['audio-view'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the surface's. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   static get observedAttributes(): string[] {
@@ -935,8 +938,11 @@ export class AudioViewElement extends WebMusicElement {
   }
 
   private withElementRegionSkin(regions: readonly Region[]): readonly Region[] {
-    const defaultColor =
-      this.type === 'spectrogram' ? 'rgba(255,255,255,0.7)' : 'rgba(0, 0, 0, 0.12)';
+    // A spectrogram's region is drawn on its colour map, which no scheme changes; a waveform's on the themed
+    // surface, so it takes a token and follows the scheme (DEC-101).
+    const defaultColor = this.type === 'spectrogram'
+      ? 'rgba(255,255,255,0.7)'
+      : 'var(--wm-audio-view-region, light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 16%)))';
     return regions.map((region) =>
       region.color ? region : new Region({...region.toJSON(), color: defaultColor}),
     );

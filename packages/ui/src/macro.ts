@@ -1,11 +1,13 @@
 import {claimHost} from "./internal/lifecycle";
-import {installStyle} from "./internal/style";
-import {markEmptyState, addClassNames, clamp01, finite, setParts} from "./internal/dom";
+import {installStyle, zeroSpecificity} from "./internal/style";
+import {markEmptyState, addClassNames, clamp01, finite, setParts, partTokens} from "./internal/dom";
 import {componentSurfaceCss} from "./internal/surface";
 import {mountParameterRack, type ParameterRackHandle} from "./parameter";
 import {neutralColor} from "./internal/palette";
 import {visuallyHiddenCss} from "./internal/icons";
 import {displayUnit} from './internal/display-unit';
+const macroPart = partTokens('macro');
+const macroRackPart = partTokens('macro-rack');
 
 export interface MacroTargetState { label: string; value: number; unit?: string; }
 export interface MacroState { label: string; value: number; targets: readonly MacroTargetState[]; disabled?: boolean; }
@@ -45,12 +47,12 @@ type MacroHost = HTMLElement | ShadowRoot;
 const mounted = new WeakMap<MacroHost, MacroHandle>();
 const mountedRacks = new WeakMap<MacroHost, MacroRackHandle>();
 
-export const macroStyle = `
+export const macroStyle = /* @__PURE__ */ zeroSpecificity(`
 .wui-macro, .wui-macro * { box-sizing:border-box; }
 .wui-macro {
 ${componentSurfaceCss('macro', {
   padding: 'var(--wm-macro-padding, .6rem)',
-  border: '1px solid var(--wm-macro-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
+  border: 'var(--wm-line-width, 1px) solid var(--wm-macro-border, var(--wm-border, light-dark(#d8d8d8, #333)))',
   radius: 'var(--wm-macro-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-macro-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -63,15 +65,15 @@ display:flex; flex-wrap:wrap; min-width:0; max-width:100%; gap:.8rem; align-item
 :where(.wui-macro__target-value) { min-width:0; overflow-wrap:anywhere; color:var(--wm-macro-foreground,var(--wm-foreground,${neutralColor('foreground')})); font:500 .6875rem/1.3 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-numeric:tabular-nums; }
 /* "Assign .targets" is an instruction, so it exists for assistive technology only. */
 .wui-macro__empty { ${visuallyHiddenCss} }
-`;
+`);
 
-export const macroRackStyle = `
+export const macroRackStyle = /* @__PURE__ */ zeroSpecificity(`
 .wui-macro-rack {
 ${componentSurfaceCss('macro-rack')}
 display:flex; flex-direction:column; gap:var(--wm-macro-rack-gap,.55rem); min-width:0; }
 .wui-macro-rack__item { display:block; min-width:0; }
 .wui-macro-rack__item > .wui-macro { box-sizing:border-box; padding:0; border:0; border-radius:0; background:transparent; }
-`;
+`);
 
 function format(value: number, unit?: string): string {
   const text = Math.abs(value) >= 100 ? String(Math.round(value)) : value.toFixed(Math.abs(value) >= 10 ? 1 : 2);
@@ -83,13 +85,13 @@ export function mountMacro(host: MacroHost, binding: MacroBinding, options: Macr
   const style = installStyle(document, "macro", macroStyle, options.stylesheet);
   const root = document.createElement("div");
   root.className = "wui-macro";
-  root.setAttribute("part", "root");
+  root.setAttribute('part', macroPart('root'));
   const control = document.createElement("div");
   control.className = "wui-macro__control";
-  control.setAttribute("part", "control");
+  control.setAttribute('part', macroPart('control'));
   const targets = document.createElement("div");
   targets.className = "wui-macro__targets";
-  targets.setAttribute("part", "targets");
+  targets.setAttribute('part', macroPart('targets'));
   root.append(control, targets);
   let destroyed = false;
   let state: MacroState = {label: "MACRO", value: 0, targets: []};
@@ -107,12 +109,12 @@ export function mountMacro(host: MacroHost, binding: MacroBinding, options: Macr
   const renderTargets = (): void => {
     targets.replaceChildren(...(state.targets.length ? state.targets.map((target, index) => {
       const row = document.createElement("div");
-      row.className = "wui-macro__target dest";
+      row.className = "wui-macro__target dest"; row.setAttribute('part', 'macro-target');
       const label = document.createElement("span");
-      label.className = "wui-macro__target-label dn";
+      label.className = "wui-macro__target-label dn"; label.setAttribute('part', 'macro-target-label');
       label.textContent = target.label;
       const value = document.createElement("span");
-      value.className = "wui-macro__target-value dv";
+      value.className = "wui-macro__target-value dv"; value.setAttribute('part', 'macro-target-value');
       value.dataset.i = String(index);
       value.textContent = format(target.value, target.unit);
       row.append(label, value);
@@ -121,7 +123,7 @@ export function mountMacro(host: MacroHost, binding: MacroBinding, options: Macr
   };
   function emptyTargets(): HTMLElement {
     const node = document.createElement("div");
-    node.className = "wui-macro__empty empty";
+    node.className = "wui-macro__empty empty"; node.setAttribute('part', 'macro-empty');
     node.textContent = "Assign .targets";
     markEmptyState(node);
     return node;
@@ -158,7 +160,9 @@ export function mountMacro(host: MacroHost, binding: MacroBinding, options: Macr
   claim.destroyPrevious();
   if (!claim.isCurrent()) return handle;
 
-  host.append(...(style ? [style] : []), root);
+  // After the root, which holds the rack's own stylesheet: at zero specificity the later rule wins, and the
+  // macro's rule for the rack it holds has to be the later one.
+  host.append(root, ...(style ? [style] : []));
   if (!claim.isCurrent()) {
     // A re-entrant mount took the host while this one was appending; leave it
     // exactly as that mount left it.
@@ -196,7 +200,7 @@ export function mountMacroRack(
   const root = document.createElement("div");
   root.className = "wui-macro-rack";
   addClassNames(root, options.classNames?.root);
-  setParts(root, "root", options.parts?.root);
+  setParts(root, macroRackPart('root'), options.parts?.root);
 
   const items: MacroHandle[] = [];
 
@@ -224,7 +228,8 @@ export function mountMacroRack(
   claim.destroyPrevious();
   if (!claim.isCurrent()) return handle;
 
-  host.append(...(style ? [style] : []), root);
+  // After the root, for the same reason as a macro's: the rack's rule for the macros it holds comes last.
+  host.append(root, ...(style ? [style] : []));
 
   // Children are mounted only once this rack owns the host: building them
   // earlier would subscribe the new macros before the previous rack's children
@@ -233,7 +238,7 @@ export function mountMacroRack(
     const itemHost = document.createElement("div");
     itemHost.className = "wui-macro-rack__item";
     addClassNames(itemHost, options.classNames?.item);
-    setParts(itemHost, "item", options.parts?.item);
+    setParts(itemHost, macroRackPart('item'), options.parts?.item);
     root.append(itemHost);
     items.push(mountMacro(itemHost, binding, {
       onError: options.onError,

@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {authored} from '../../../test-support/style-contract';
 import {
   mountWorkbench,
   workbenchStyle,
@@ -172,15 +173,15 @@ describe('the workbench stylesheet', () => {
     // that MOVES whenever a host retunes `--wui-harmony-pad`. The card's border
     // and padding therefore sit on the frame one level down.
     const root = workbenchStyle.slice(
-      workbenchStyle.indexOf('.wui-workbench {'),
-      workbenchStyle.indexOf('.wui-workbench__frame {'),
+      workbenchStyle.indexOf(':where(.wui-workbench) {'),
+      workbenchStyle.indexOf(':where(.wui-workbench__frame) {'),
     );
     expect(root).toContain('container-type: inline-size');
     expect(root).toContain('border: 0');
     expect(root).toContain('padding: 0');
     const frame = workbenchStyle.slice(
-      workbenchStyle.indexOf('.wui-workbench__frame {'),
-      workbenchStyle.indexOf('.wui-workbench__header {'),
+      workbenchStyle.indexOf(':where(.wui-workbench__frame) {'),
+      workbenchStyle.indexOf(':where(.wui-workbench__header) {'),
     );
     expect(frame).toContain('--wui-harmony-pad');
     expect(frame).toContain('box-sizing: border-box');
@@ -677,7 +678,8 @@ describe('the docks and the status bar', () => {
     expect(getComputedStyle(feedback).alignItems).toBe('center');
     expect(getComputedStyle(feedback).justifyContent).toBe('center');
     expect(getComputedStyle(feedback.parentElement!).flexGrow).toBe('1');
-    expect(getComputedStyle(indicator).borderStyle).toBe('solid');
+    // The line reads the line width role, which jsdom does not resolve into a computed border.
+    expect(indicator.style.border).toBe('var(--wm-line-width, 1px) solid currentColor');
     expect(getComputedStyle(indicator).animation).toBe('none');
     expect(getComputedStyle(message).position).toBe('absolute');
     expect(getComputedStyle(message).clipPath).toBe('inset(50%)');
@@ -755,7 +757,7 @@ describe('the docks and the status bar', () => {
     expect(seen('.wui-workbench__note')).toBe('none');
     expect(seen('.wui-workbench__detail')).toBe('none');
     // A dock that is on screen is untouched by the rule that hides its siblings.
-    expect(seen('.wui-workbench__rail')).toBe('flex');
+    expect(authored(handle.element.querySelector('.wui-workbench__rail')!, 'display')).toBe('flex');
     handle.destroy();
   });
 
@@ -957,7 +959,7 @@ describe('the docks and the status bar', () => {
 
   it('hides the tab strip and rail scrollbars while leaving them scrollable', () => {
     expect(workbenchStyle).toMatch(/:where\(\.wui-workbench__tablist, \.wui-workbench__rail\)::-webkit-scrollbar \{ display: none; \}/);
-    expect(workbenchStyle).toMatch(/\.wui-workbench__rail \{[^}]*overflow-x: auto;[^}]*scrollbar-width: none;/);
+    expect(workbenchStyle).toMatch(/\.wui-workbench__rail\) \{[^}]*overflow-x: auto;[^}]*scrollbar-width: none;/);
   });
 
   it('switches density and scheme without touching a slot', () => {

@@ -1,9 +1,11 @@
 import {mountStatus, statusStyle, type StatusHandle, type StatusState} from './status';
-import {installStyle} from './internal/style';
+import {installStyle, zeroSpecificity} from './internal/style';
 import {componentSurfaceCss} from './internal/surface';
 import {controlHeight, controlRadius, controlThumbRadius} from './internal/control';
 import {ICON_PATHS, iconButtonCss, setIconButton} from './internal/icons';
 import {neutralColor} from './internal/palette';
+import {partTokens, setParts} from './internal/dom';
+const playlistPart = partTokens('playlist');
 // ============================================================================
 // Domain-neutral queue presenter: a transport bar over an ordered list of
 // entries. It knows nothing about audio, scores or files — only labels,
@@ -150,14 +152,14 @@ const line = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')
  * (Visual design → Toolbars). The current entry is inverted ink, durations
  * are mono, and a disabled queue drops to 30%.
  */
-export const playlistStyle = statusStyle + String.raw`
+export const playlistStyle = /* @__PURE__ */ zeroSpecificity(statusStyle + String.raw`
 .wui-playlist,
 .wui-playlist * { box-sizing: border-box; }
 
 :where(.wui-playlist) {
 ${componentSurfaceCss('playlist', {
   padding: '0',
-  border: `1px solid var(--wm-playlist-border, var(--wm-border, ${neutralColor('border')}))`,
+  border: `var(--wm-line-width, 1px) solid var(--wm-playlist-border, var(--wm-border, ${neutralColor('border')}))`,
   radius: 'var(--wui-playlist-radius, var(--wm-playlist-radius, var(--wm-control-radius, 0)))',
   background: 'var(--wm-playlist-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -177,7 +179,7 @@ ${componentSurfaceCss('playlist', {
   gap: 0;
   min-width: 0;
   min-height: ${controlHeight('playlist')};
-  border-bottom: 1px solid ${line};
+  border-bottom: var(--wm-line-width, 1px) solid ${line};
 }
 ${iconButtonCss('.wui-playlist__button', 'playlist')}
 :where(.wui-playlist__seek:focus-visible) {
@@ -194,7 +196,7 @@ ${iconButtonCss('.wui-playlist__button', 'playlist')}
   height: ${controlHeight('playlist')};
   margin: 0;
   border: 0;
-  border-inline-start: 1px solid ${line};
+  border-inline-start: var(--wm-line-width, 1px) solid ${line};
   border-radius: var(--wui-playlist-radius, ${controlRadius('playlist')});
   background: linear-gradient(
     to right,
@@ -291,7 +293,7 @@ ${iconButtonCss('.wui-playlist__button', 'playlist')}
   .wui-playlist__button { border-color: ButtonText; background: ButtonFace; color: ButtonText; }
   .wui-playlist__item[aria-current="true"] { outline: 2px solid Highlight; }
 }
-`;
+`);
 
 function addClassNames(element: Element, names: string | undefined): void {
   for (const name of names?.trim().split(/\s+/) ?? []) {
@@ -299,17 +301,6 @@ function addClassNames(element: Element, names: string | undefined): void {
   }
 }
 
-function setParts(
-  element: Element,
-  canonical: readonly string[],
-  ...additional: Array<string | undefined>
-): void {
-  const tokens = [
-    ...canonical,
-    ...additional.flatMap((value) => value?.trim().split(/\s+/) ?? []),
-  ].filter(Boolean);
-  element.setAttribute('part', [...new Set(tokens)].join(' '));
-}
 
 function text(value: unknown): string {
   return value === undefined || value === null ? '' : String(value);
@@ -373,12 +364,12 @@ export function mountPlaylist(
   const root = document.createElement('div');
   root.className = 'wui-playlist wrap';
   addClassNames(root, options.classNames?.root);
-  setParts(root, ['root'], options.parts?.root);
+  setParts(root, playlistPart('root'), options.parts?.root);
 
   const bar = document.createElement('div');
   bar.className = 'wui-playlist__bar bar';
   addClassNames(bar, options.classNames?.bar);
-  setParts(bar, ['bar'], options.parts?.bar);
+  setParts(bar, playlistPart('bar'), options.parts?.bar);
 
   const button = (
     modifier: 'prev' | 'play' | 'next',
@@ -392,7 +383,7 @@ export function mountPlaylist(
     setIconButton(node, icon, label);
     addClassNames(node, options.classNames?.button);
     addClassNames(node, options.classNames?.[kind]);
-    setParts(node, ['button', modifier], options.parts?.button, options.parts?.[kind]);
+    setParts(node, [playlistPart('button'), playlistPart(modifier)], options.parts?.button, options.parts?.[kind]);
     return node;
   };
 
@@ -410,7 +401,7 @@ export function mountPlaylist(
   seek.className = 'wui-playlist__seek seek';
   seek.setAttribute('aria-label', options.seekLabel ?? 'Seek');
   addClassNames(seek, options.classNames?.seek);
-  setParts(seek, ['seek'], options.parts?.seek);
+  setParts(seek, playlistPart('seek'), options.parts?.seek);
 
   bar.append(previous, toggle, next, seek);
 
@@ -418,14 +409,14 @@ export function mountPlaylist(
   list.className = 'wui-playlist__items';
   list.setAttribute('aria-label', options.label ?? 'Playlist');
   addClassNames(list, options.classNames?.list);
-  setParts(list, ['list'], options.parts?.list);
+  setParts(list, playlistPart('list'), options.parts?.list);
 
   if (options.transport !== false) root.append(bar);
   root.append(list);
   const statusHost = document.createElement('div');
   statusHost.className = 'wui-playlist__status';
   addClassNames(statusHost, options.classNames?.status);
-  setParts(statusHost, ['status'], options.parts?.status);
+  setParts(statusHost, playlistPart('status'), options.parts?.status);
   root.append(statusHost);
   let statusState: StatusState = {kind: 'ready'};
   const status = mountStatus(statusHost, {snapshot: () => statusState}, {
@@ -478,7 +469,7 @@ export function mountPlaylist(
     row.tabIndex = 0;
     row.setAttribute('role', 'button');
     addClassNames(row, options.classNames?.item);
-    setParts(row, ['item'], options.parts?.item);
+    setParts(row, playlistPart('item'), options.parts?.item);
 
     const ordinal = document.createElement('span');
     ordinal.className = 'wui-playlist__number num';
@@ -487,24 +478,24 @@ export function mountPlaylist(
     // conveyed by the list itself.
     ordinal.setAttribute('aria-hidden', 'true');
     addClassNames(ordinal, options.classNames?.number);
-    setParts(ordinal, ['number'], options.parts?.number);
+    setParts(ordinal, playlistPart('number'), options.parts?.number);
 
     const label = document.createElement('span');
     label.className = 'wui-playlist__label ttl';
     label.textContent = item.label;
     addClassNames(label, options.classNames?.label);
-    setParts(label, ['label'], options.parts?.label);
+    setParts(label, playlistPart('label'), options.parts?.label);
 
     const duration = document.createElement('span');
     duration.className = 'wui-playlist__duration dur';
     duration.textContent = item.duration;
     addClassNames(duration, options.classNames?.duration);
-    setParts(duration, ['duration'], options.parts?.duration);
+    setParts(duration, playlistPart('duration'), options.parts?.duration);
 
     const itemStatus = document.createElement('span');
     itemStatus.className = 'wui-playlist__item-status';
     addClassNames(itemStatus, options.classNames?.itemStatus);
-    setParts(itemStatus, ['item-status'], options.parts?.itemStatus);
+    setParts(itemStatus, playlistPart('item-status'), options.parts?.itemStatus);
     const entry = {host: itemStatus, state: {kind: 'ready'} as StatusState, handle: undefined as StatusHandle | undefined};
     const handle = mountStatus(itemStatus, {snapshot: () => entry.state}, {
       stylesheet: false, classNames: {root: 'wui-status--embedded'},

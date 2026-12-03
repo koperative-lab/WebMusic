@@ -46,9 +46,9 @@ function grid(setup: (view: ScoreGridViewElement) => void = () => {}) {
   const view = document.createElement('grid-test-view') as ScoreGridViewElement;
   view.editor = editor; view.editable = true; setup(view); document.body.append(view);
   const commits = vi.fn(); view.addEventListener('webscore:editcommit', commits);
-  const surface = () => view.querySelector('[part="surface"]')!;
-  const part = (name: string) => view.querySelector<HTMLElement>(`[part="${name}"]`)!;
-  const groupOf = (control: Element) => control.closest<HTMLElement>('[role="group"]:not([part="toolbar"])')!;
+  const surface = () => view.querySelector('[part~="surface"]')!;
+  const part = (name: string) => view.querySelector<HTMLElement>(`[part~="${name}"]`)!;
+  const groupOf = (control: Element) => control.closest<HTMLElement>('[role="group"]:not([part~="toolbar"])')!;
   return {editor, view, commits, surface, part, groupOf};
 }
 afterEach(() => {
@@ -61,11 +61,11 @@ describe('score grid rendering', () => {
   it('draws a fixed score as a passive grid with keys, ruler bars and notes but no toolbar', async () => {
     const view = document.createElement('grid-test-view') as ScoreGridViewElement;
     view.score = fixture(); document.body.append(view); await settle();
-    const element = view.querySelector<HTMLElement>('[part="grid"]')!;
-    const surface = view.querySelector('[part="surface"]')!;
+    const element = view.querySelector<HTMLElement>('[part~="grid"]')!;
+    const surface = view.querySelector('[part~="surface"]')!;
     expect(element.dataset.editState).toBe('static');
-    expect(view.querySelector<HTMLElement>('[part="toolbar"]')!.hidden).toBe(true);
-    expect(view.querySelector<HTMLElement>('[part="note-properties"]')!.hidden).toBe(true);
+    expect(view.querySelector<HTMLElement>('[part~="toolbar"]')!.hidden).toBe(true);
+    expect(view.querySelector<HTMLElement>('[part~="note-properties"]')!.hidden).toBe(true);
     expect(surface.getAttribute('role')).toBe('img'); expect(surface.hasAttribute('tabindex')).toBe(false);
     expect(view.querySelectorAll('[data-key]')).toHaveLength(ROWS);
     expect(view.querySelector('[data-ruler]')).toBeTruthy();
@@ -88,7 +88,7 @@ describe('score grid rendering', () => {
     expect(part('grid').dataset.editState).toBe('ready');
     expect(part('toolbar').hidden).toBe(false);
     for (const name of ['tool-button', 'snap', 'lane-toggle', 'zoom-button', 'delete-button', 'history-button']) {
-      expect(view.querySelector<HTMLElement>(`[part="${name}"]`)!.closest<HTMLElement>('[role="group"]')!.hidden).toBe(false);
+      expect(view.querySelector<HTMLElement>(`[part~="${name}"]`)!.closest<HTMLElement>('[role="group"]')!.hidden).toBe(false);
     }
     expect(part('surface').getAttribute('tabindex')).toBe('0');
     view.editable = false;
@@ -145,8 +145,8 @@ describe('score grid feature gating', () => {
   it('without draw, the tool group is hidden, draw reads as select and inserts are inert', () => {
     const {editor, view, surface, groupOf} = grid((value) => { without('draw')(value); value.tool = 'draw'; });
     expect(view.tool).toBe('select');
-    expect(groupOf(view.querySelector('[part="tool-button"]')!).hidden).toBe(true);
-    expect(view.querySelector<HTMLElement>('[part="grid"]')!.dataset.tool).toBe('select');
+    expect(groupOf(view.querySelector('[part~="tool-button"]')!).hidden).toBe(true);
+    expect(view.querySelector<HTMLElement>('[part~="grid"]')!.dataset.tool).toBe('select');
     drag(surface(), [X(5), Y(64)], [X(6), Y(64)], {altKey: true});
     surface().dispatchEvent(new MouseEvent('dblclick', {clientX: X(6), clientY: Y(64), bubbles: true}));
     expect(key(surface(), {key: 'b'}).defaultPrevented).toBe(false);
@@ -156,7 +156,7 @@ describe('score grid feature gating', () => {
 
   it('without delete, the delete button is hidden, Delete is inert and the draw tool does not erase', () => {
     const {editor, view, surface, groupOf} = grid((value) => { without('delete')(value); value.tool = 'draw'; });
-    expect(groupOf(view.querySelector('[part="delete-button"]')!).hidden).toBe(true);
+    expect(groupOf(view.querySelector('[part~="delete-button"]')!).hidden).toBe(true);
     view.interactionSession!.setSelection([a]);
     for (const name of ['Delete', 'Backspace']) expect(key(surface(), {key: name}).defaultPrevented).toBe(false);
     pointer(surface(), 'pointerdown', X(3) + 6, Y(64)); pointer(surface(), 'pointerup', X(3) + 6, Y(64));
@@ -166,7 +166,7 @@ describe('score grid feature gating', () => {
 
   it('without velocity, the lane toggle is hidden and the lane never draws', () => {
     const {view, groupOf} = grid((value) => { without('velocity')(value); value.velocityLane = true; });
-    expect(groupOf(view.querySelector('[part="lane-toggle"]')!).hidden).toBe(true);
+    expect(groupOf(view.querySelector('[part~="lane-toggle"]')!).hidden).toBe(true);
     const lane = () => view.querySelector<HTMLElement>('[data-velocity-lane]')!;
     expect(lane().style.display).toBe('none');
     expect(view.querySelector('[data-velocity-note-id]')).toBeNull();
@@ -177,8 +177,8 @@ describe('score grid feature gating', () => {
 
   it('without snap or zoom, those groups are hidden and Ctrl+wheel is inert', () => {
     const {view, surface, groupOf} = grid((value) => { value.tools = ['move', 'resize', 'draw', 'delete', 'velocity', 'history']; });
-    expect(groupOf(view.querySelector('[part="snap"]')!).hidden).toBe(true);
-    expect(groupOf(view.querySelector('[part="zoom-button"]')!).hidden).toBe(true);
+    expect(groupOf(view.querySelector('[part~="snap"]')!).hidden).toBe(true);
+    expect(groupOf(view.querySelector('[part~="zoom-button"]')!).hidden).toBe(true);
     const wheel = new WheelEvent('wheel', {deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true});
     surface().dispatchEvent(wheel);
     expect(wheel.defaultPrevented).toBe(false); expect(view.pixelsPerQuarter).toBe(64);
@@ -187,7 +187,7 @@ describe('score grid feature gating', () => {
 
   it('without history, the history group is hidden and Ctrl+Z / Ctrl+Y are inert', () => {
     const {editor, view, surface, groupOf} = grid(without('history'));
-    expect(groupOf(view.querySelector('[part="history-button"]')!).hidden).toBe(true);
+    expect(groupOf(view.querySelector('[part~="history-button"]')!).hidden).toBe(true);
     view.interactionSession!.setSelection([a]); key(surface(), {key: 'ArrowUp'});
     expect(editor.score.getNote(a)!.pitch.midi).toBe(61);
     for (const init of [{key: 'z', ctrlKey: true}, {key: 'y', metaKey: true}]) expect(key(surface(), init).defaultPrevented).toBe(false);
@@ -223,7 +223,7 @@ describe('score grid editing', () => {
     pointer(surface(), 'pointerdown', X(1) + 6, Y(60)); pointer(surface(), 'pointerup', X(1) + 6, Y(60));
     expect(editor.score.getNote(a)).toBeUndefined();
     expect(commits.mock.calls.map(([event]) => (event as CustomEvent).detail.change.label)).toEqual(['Insert note', 'Insert note', 'Delete notes']);
-    view.querySelectorAll<HTMLButtonElement>('[part="tool-button"]')[0].click();
+    view.querySelectorAll<HTMLButtonElement>('[part~="tool-button"]')[0].click();
     expect(view.getAttribute('tool')).toBe('select');
   });
 
@@ -288,7 +288,7 @@ describe('score grid editing', () => {
     expect(change.label).toBe('Change velocity');
     expect(change.operations.map((operation: ScoreEditOperation) => operation.type)).toEqual(['set-velocity', 'set-velocity']);
     expect(editor.getState().history.undoCount).toBe(1);
-    view.querySelector<HTMLButtonElement>('[part="lane-toggle"]')!.click();
+    view.querySelector<HTMLButtonElement>('[part~="lane-toggle"]')!.click();
     expect(view.hasAttribute('velocity-lane')).toBe(false);
     expect(view.querySelector<HTMLElement>('[data-velocity-lane]')!.style.display).toBe('none');
     expect(view.querySelector('[data-velocity-note-id]')).toBeNull();
@@ -302,7 +302,7 @@ describe('score grid settings', () => {
     view.addEventListener('webscore:gridsettingschange', (event) => events.push((event as CustomEvent<ScoreGridSettingsChangeDetail>).detail));
     const trigger = part('snap') as HTMLButtonElement;
     const value = () => trigger.querySelector('[data-grid-value]')!.textContent;
-    const pressed = () => [...view.querySelectorAll<HTMLButtonElement>('[part="snap-option"][aria-pressed="true"]')].map((option) => option.dataset.value);
+    const pressed = () => [...view.querySelectorAll<HTMLButtonElement>('[part~="snap-option"][aria-pressed="true"]')].map((option) => option.dataset.value);
     expect(value()).toBe('1/8T'); expect(pressed()).toEqual(['1/8t']);
     view.setAttribute('snap', '1/32'); expect(value()).toBe('1/32');
     view.setAttribute('snap', 'bogus'); expect(view.snap).toBe('1/16'); expect(value()).toBe('1/16');
@@ -314,8 +314,8 @@ describe('score grid settings', () => {
     expect(overlay.hidden).toBe(false); expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(part('card').getAttribute('role')).toBe('dialog'); expect(part('snap-options').hidden).toBe(false);
     expect(part('note-properties').hidden).toBe(true);
-    expect(document.activeElement).toBe(view.querySelector('[part="snap-option"][data-value="1/16"]'));
-    view.querySelector<HTMLButtonElement>('[part="snap-option"][data-value="1/4"]')!.click();
+    expect(document.activeElement).toBe(view.querySelector('[part~="snap-option"][data-value="1/16"]'));
+    view.querySelector<HTMLButtonElement>('[part~="snap-option"][data-value="1/4"]')!.click();
     expect(view.getAttribute('snap')).toBe('1/4'); expect(overlay.hidden).toBe(true);
     expect(document.activeElement).toBe(trigger);
     expect(events).toHaveLength(1); expect(events[0].changed).toBe('snap'); expect(events[0].settings.snap).toBe('1/4');
@@ -330,7 +330,7 @@ describe('score grid settings', () => {
     const {view, surface} = grid();
     const changed: string[] = [];
     view.addEventListener('webscore:gridsettingschange', (event) => changed.push((event as CustomEvent<ScoreGridSettingsChangeDetail>).detail.changed));
-    const button = (label: string) => view.querySelector<HTMLButtonElement>(`[part="zoom-button"][aria-label="${label}"]`)!;
+    const button = (label: string) => view.querySelector<HTMLButtonElement>(`[part~="zoom-button"][aria-label="${label}"]`)!;
     button('Zoom in horizontally').click();
     expect(view.getAttribute('pixels-per-quarter')).toBe('80'); expect(view.pixelsPerQuarter).toBe(80);
     expect(view.querySelector('[data-note-id="a"]')!.getAttribute('x')).toBe(String(X(1, 80)));
@@ -397,17 +397,17 @@ describe('score grid sources', () => {
     // As a component in a graph is before a cord reaches its source input.
     view.inputModule = null;
     document.body.append(view); await settle();
-    expect(view.querySelector('[part="grid"]')).not.toBeNull();
+    expect(view.querySelector('[part~="grid"]')).not.toBeNull();
     expect(view.querySelectorAll('rect[data-note-id]')).toHaveLength(0);
     expect(view.score).toBeUndefined();
-    const waiting = view.querySelector<HTMLElement>('[part="waiting"]')!;
+    const waiting = view.querySelector<HTMLElement>('[part~="waiting"]')!;
     expect(waiting.querySelector('.wui-status')?.getAttribute('data-kind')).toBe('waiting');
     expect(waiting.style.pointerEvents).toBe('none');
     view.score = fixture(); await settle();
-    expect(view.querySelector('[part="waiting"]')).toBeNull();
+    expect(view.querySelector('[part~="waiting"]')).toBeNull();
     expect(view.querySelectorAll('rect[data-note-id]')).toHaveLength(2);
     view.score = undefined; await settle();
-    expect(view.querySelector('[part="waiting"]')).not.toBeNull();
+    expect(view.querySelector('[part~="waiting"]')).not.toBeNull();
     expect(view.querySelectorAll('rect[data-note-id]')).toHaveLength(0);
     view.remove();
   });
@@ -415,23 +415,23 @@ describe('score grid sources', () => {
   it('remounts from a fixed score to an assigned editor and back', async () => {
     const view = document.createElement('grid-test-view') as ScoreGridViewElement;
     const fixed = fixture(); view.score = fixed; view.editable = true; document.body.append(view); await settle();
-    expect(view.querySelector<HTMLElement>('[part="grid"]')!.dataset.editState).toBe('static');
+    expect(view.querySelector<HTMLElement>('[part~="grid"]')!.dataset.editState).toBe('static');
     view.score = undefined;
     const builder = new ScoreBuilder(); builder.addPart({id: p, name: 'Piano'});
     builder.addNote(p, {id: NoteId('editor-note'), pitch: Pitch.fromMidi(67), onsetQuarters: Rational.ZERO, duration: Duration.quarter(), voice: VoiceId('v')});
     const editor = editorFor(builder.build());
     view.editor = editor;
-    expect(view.querySelector<HTMLElement>('[part="grid"]')!.dataset.editState).toBe('ready');
+    expect(view.querySelector<HTMLElement>('[part~="grid"]')!.dataset.editState).toBe('ready');
     expect([...view.querySelectorAll('rect[data-note-id]')].map((note) => note.getAttribute('data-note-id'))).toEqual(['editor-note']);
-    expect(view.querySelector<HTMLElement>('[part="toolbar"]')!.hidden).toBe(false);
+    expect(view.querySelector<HTMLElement>('[part~="toolbar"]')!.hidden).toBe(false);
     view.editor = undefined; await settle();
     // Without data the grid stays, empty, under the waiting indicator (DEC-082).
-    expect(view.querySelector<HTMLElement>('[part="grid"]')!.dataset.editState).toBe('static');
+    expect(view.querySelector<HTMLElement>('[part~="grid"]')!.dataset.editState).toBe('static');
     expect(view.querySelectorAll('rect[data-note-id]')).toHaveLength(0);
-    expect(view.querySelector('[part="waiting"] .wui-status')?.getAttribute('data-kind')).toBe('waiting');
+    expect(view.querySelector('[part~="waiting"] .wui-status')?.getAttribute('data-kind')).toBe('waiting');
     expect(view.textContent).toContain('Waiting for a score');
     view.score = fixed; await settle();
-    expect(view.querySelector<HTMLElement>('[part="grid"]')!.dataset.editState).toBe('static');
+    expect(view.querySelector<HTMLElement>('[part~="grid"]')!.dataset.editState).toBe('static');
     expect(view.querySelectorAll('rect[data-note-id]')).toHaveLength(2);
     expect(editor.getSnapshot().status).toBe('ready');
   });
@@ -453,7 +453,7 @@ describe('score grid playback', () => {
     document.body.append(player, view);
     expect((await player.waitForDocumentRevision(editor.getSnapshot())).status).toBe('applied');
     await player.seekNominal(1);
-    const element = view.querySelector<HTMLElement>('[part="grid"]')!;
+    const element = view.querySelector<HTMLElement>('[part~="grid"]')!;
     const quarter = editor.score.timeMap.secondsToQuarters(1).toFloat();
     expect(view.currentTime).toBe(1); expect(element.dataset.playbackState).toBe('ready');
     expect(view.querySelector('[data-playhead]')!.getAttribute('x1')).toBe(String(X(quarter)));
@@ -461,19 +461,19 @@ describe('score grid playback', () => {
     const reported = player.playback.snapshot().activeNotes.some((note) => note.noteId === a);
     expect(view.querySelector('[data-note-id="a"]')!.getAttribute('data-active')).toBe(String(reported));
     view.interactionSession!.setSelection([a]);
-    key(view.querySelector('[part="surface"]')!, {key: 'ArrowRight'});
+    key(view.querySelector('[part~="surface"]')!, {key: 'ArrowRight'});
     expect(editor.getSnapshot().documentRevision).toBe(1);
     expect(view.querySelector('[data-playhead]')).toBeNull();
-    expect(view.querySelector<HTMLElement>('[part="grid"]')!.dataset.playbackState).toBe('pending');
+    expect(view.querySelector<HTMLElement>('[part~="grid"]')!.dataset.playbackState).toBe('pending');
     expect((await player.waitForDocumentRevision(editor.getSnapshot())).status).toBe('applied');
     expect(view.querySelector('[data-playhead]')).toBeTruthy();
-    expect(view.querySelector<HTMLElement>('[part="grid"]')!.dataset.playbackState).toBe('ready');
+    expect(view.querySelector<HTMLElement>('[part~="grid"]')!.dataset.playbackState).toBe('ready');
     await player.seekNominal(0.25);
     expect(view.currentTime).toBe(0.25);
     expect(view.querySelector('[data-playhead]')!.getAttribute('x1')).toBe(String(X(editor.score.timeMap.secondsToQuarters(0.25).toFloat())));
     view.removeAttribute('input');
     expect(view.querySelector('[data-playhead]')).toBeNull();
-    expect(view.querySelector<HTMLElement>('[part="grid"]')!.dataset.playbackState).toBe('unbound');
+    expect(view.querySelector<HTMLElement>('[part~="grid"]')!.dataset.playbackState).toBe('unbound');
   });
 
   it('derives sounding notes for a fixed score from the playback position', () => {

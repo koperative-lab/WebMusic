@@ -37,7 +37,7 @@ export function componentSurfaceDeclarations(
   return {
     'box-sizing': 'border-box',
     padding: `var(--wm-${component}-surface-padding, var(--wm-component-padding, ${fallbacks.padding ?? '.6rem'}))`,
-    border: `var(--wm-${component}-surface-border, var(--wm-component-border, ${fallbacks.border ?? `1px solid var(--wm-border, ${neutralColor('border')})`}))`,
+    border: `var(--wm-${component}-surface-border, var(--wm-component-border, ${fallbacks.border ?? `var(--wm-line-width, 1px) solid var(--wm-border, ${neutralColor('border')})`}))`,
     'border-radius': `var(--wm-${component}-surface-radius, var(--wm-component-radius, ${fallbacks.radius ?? 'var(--wm-control-radius, 0)'}))`,
     background: `var(--wm-${component}-surface-background, var(--wm-component-background, ${fallbacks.background ?? 'var(--wm-surface, light-dark(#fff, #111))'}))`,
   };

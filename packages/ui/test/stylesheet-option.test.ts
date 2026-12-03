@@ -197,12 +197,13 @@ describe('the kit-wide stylesheet opt-out', () => {
     const host = document.createElement('div');
     const macro = mountMacro(host, binding, {stylesheet});
     expect([...host.querySelectorAll('style')].map((node) => node.dataset.webmusicUi))
-      .toEqual(stylesheet ? ['macro', 'parameter'] : []);
+      // A presenter that holds another puts its stylesheet after it, so its rule for what it holds is the later one.
+      .toEqual(stylesheet ? ['parameter', 'macro'] : []);
     macro.destroy();
 
     const rack = mountMacroRack(host, [binding, binding], {stylesheet});
     expect([...host.querySelectorAll('style')].map((node) => node.dataset.webmusicUi))
-      .toEqual(stylesheet ? ['macro-rack', 'macro', 'parameter', 'macro', 'parameter'] : []);
+      .toEqual(stylesheet ? ['parameter', 'macro', 'parameter', 'macro', 'macro-rack'] : []);
     const input = host.querySelector<HTMLInputElement>('input[type="range"]')!;
     input.value = '0.75';
     input.dispatchEvent(new Event('input', {bubbles: true}));

@@ -16,7 +16,7 @@ describe('shared passive feedback', () => {
     const handle = mountMeter(host, {
       readStatus: () => state, readLevel, readSpectrum: () => [],
     }, {animate: false});
-    expect(host.querySelector('[data-kind="waiting"] [part="indicator"]')).not.toBeNull();
+    expect(host.querySelector('[data-kind="waiting"] [part~="indicator"]')).not.toBeNull();
     expect(readLevel).not.toHaveBeenCalled();
     expect(handle.element.hasAttribute('aria-valuenow')).toBe(false);
     state = {kind: 'loading'};
@@ -53,14 +53,14 @@ describe('shared passive feedback', () => {
     let state: RecorderState = {recording: false, busy: true, status: 'Opening microphone'};
     const handle = mountRecorder(host, {snapshot: () => state, toggleRecording: vi.fn()});
     expect(host.querySelector('[data-kind="loading"]')?.textContent).toBe('Opening microphone');
-    expect(host.querySelector<HTMLButtonElement>('[part="record"]')!.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[part~="record"]')!.disabled).toBe(true);
     state = {recording: false, statusKind: 'waiting', status: 'Waiting for owner'};
     handle.update();
     expect(host.querySelector('[data-kind="waiting"]')).not.toBeNull();
-    expect(host.querySelector<HTMLButtonElement>('[part="record"]')!.disabled).toBe(false);
+    expect(host.querySelector<HTMLButtonElement>('[part~="record"]')!.disabled).toBe(false);
     state = {recording: false, status: 'take 1: 0:03', canPlay: true};
     handle.update();
-    expect(host.querySelector('[part="status"]')?.textContent).toBe('take 1: 0:03');
+    expect(host.querySelector('[part~="status"]')?.textContent).toBe('take 1: 0:03');
     expect(host.querySelector<HTMLElement>('.wui-status')!.hidden).toBe(true);
     handle.destroy();
     expect(host.childElementCount).toBe(0);

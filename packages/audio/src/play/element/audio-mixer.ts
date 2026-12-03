@@ -39,6 +39,7 @@ import {
   type MixerHandle,
   type MixerState,
 } from '@webmusic/ui/mixer';
+import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /**
  * One channel strip's source. `clip` has the desk build a player on its own
@@ -57,6 +58,8 @@ const PROPS = ['player', 'mixer', 'members', 'audioContext', 'destination', 'mas
 let mixerElementSequence = 0;
 
 export class AudioMixerElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_PLAY_STYLE_CONTRACTS['audio-mixer'];
   static get observedAttributes(): string[] {
     return ['input', 'master-volume', 'autoplay', 'solo', 'loading'];
   }
@@ -666,10 +669,10 @@ export class AudioMixerElement extends WebMusicElement {
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-mixer{' +
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-mixer){' +
         'box-sizing:border-box;' +
         'background:var(--wm-audio-mixer-surface-background,var(--wm-mixer-surface-background,var(--wm-component-background,var(--wam-bg,var(--wm-mixer-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
-        'border:var(--wm-audio-mixer-surface-border,var(--wm-mixer-surface-border,var(--wm-component-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+        'border:var(--wm-audio-mixer-surface-border,var(--wm-mixer-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
         'padding:var(--wm-audio-mixer-surface-padding,var(--wm-mixer-surface-padding,var(--wm-component-padding,0)));' +
         'border-radius:var(--wm-audio-mixer-surface-radius,var(--wm-mixer-surface-radius,var(--wm-component-radius,var(--wm-control-radius,0))));' +
         'color:var(--wam-fg,var(--wm-mixer-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +

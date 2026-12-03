@@ -40,3 +40,23 @@ export function singleSchemeFallbacks(directory: string): string[] {
   }
   return found;
 }
+
+const LINE = /(?<!--wm-line-width, )\b1px (?:solid|dashed)\b/;
+
+/**
+ * Each border the sources under `directory` draw one pixel wide without
+ * reading `--wm-line-width` (DEC-101), as `file:line text`. A forced-colours
+ * rule and an outline keep the system's own line, and a canvas stroke is not
+ * a border.
+ */
+export function literalLineWidths(directory: string): string[] {
+  const found: string[] = [];
+  for (const file of sources(directory)) {
+    readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
+      const text = line.trim();
+      if (!LINE.test(text) || /CanvasText|outline|^\/\/|^\*/.test(text)) return;
+      found.push(`${path.relative(directory, file)}:${index + 1} ${text.slice(0, 80)}`);
+    });
+  }
+  return found;
+}

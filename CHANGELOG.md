@@ -43,6 +43,51 @@ say what a host upgrading from `0.4.0` has to know.
   processor stops on the audio thread, which a mounted component reports
   through its own `onError`. A project that carries `bindings`, or saved
   parameters of an official component, is not read by `0.4.0`.
+- A style contract for every display part, with rules and skins over it
+  (DEC-101). **Added:** `STYLE_CONTRACTS` in the UI Kit's root entry and a
+  static `styleContract` on each Score and Audio Element: the parts each
+  renders, named `<presenter>-<role>`, the states each can be styled in, its
+  own tokens with the chain each falls back through, and the properties a
+  rule may set on each kind of part (`STYLE_PROPERTIES`). Seventeen more
+  shared roles in `THEME_TOKENS`, for line width, radii, depth, fills, type,
+  spacing and motion, each ending in the value drawn before. Style rules in
+  a project — `layout.rules` for a theme, a box's `rules` in its config —
+  which Bridge `/component` checks against the contracts, compiles to one
+  zero-specificity selector each and adopts after every stylesheet of what a
+  component holds, inside an Element's shadow root as well; a box's rule
+  wins over the theme's and a page's selector over both, and
+  `ComponentHandle.restyle` shows a changed style in place. A `skin` option
+  on the knob, the fader and the slider, dial, toggle, button and message of
+  `/controls`, with `createLayeredSkin` for a skin made of data: pictures, a
+  film strip, a pointer that turns, a thumb that slides, a bar that fills,
+  shapes and the value as text, scaled whole to the control's box; in a
+  project, `layout.skins` by control kind and a box's `skin`. Pictures and
+  fonts as project assets, named by ID in a layer, in a rule's
+  `asset(<id>)` and in `layout.fonts`: only declared images and fonts are
+  resolved, an SVG is only ever shown as an image, and a complete export
+  carries their bytes. The packages ship no pictures, fonts or skins.
+  **Changed:** every stylesheet of the packages has zero specificity, each
+  selector inside `:where()`, so a page's rule that used to lose on
+  specificity now applies and a presenter that holds another installs its
+  stylesheet after it; a knob or a fader mounted with `stylesheet: false`
+  needs `knobStyle` or `faderStyle` installed by its host; a `part`
+  attribute carries the unique name beside the short token, so a selector
+  for the whole attribute no longer matches; `ThemeTokenKind` has six more
+  members; a setting's value that holds a backslash is not written; every
+  border of the three packages reads `--wm-line-width`; and a waveform's
+  default region takes a token and follows the colour scheme.
+- Text and media in a component's presentation (DEC-102). **Added:**
+  `layout.decorations` in a project: a text, a picture — still or animated —
+  or a video placed beside the boxes of the modules, at a place and a size
+  its author gives it. A decoration plays nothing and is no control; a
+  picture or a video is a declared project asset; a video is muted, loops
+  and has no controls. Bridge `/component` reads the list as untrusted input
+  (`styleDecorations`), draws it in `mountComponent` and in an exported
+  component, and gives each a part a rule may style — `component-text`,
+  `component-picture`, `component-video` — with a decoration's own `rules`
+  over the theme's. `withComponentDecoration` writes one, and
+  `ComponentHandle.restyle` shows a changed list in place. `StyleAssetKind`
+  gains `'video'`.
 
 ## 0.4.0 (2026-12-01)
 

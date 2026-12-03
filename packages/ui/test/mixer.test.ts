@@ -240,7 +240,7 @@ describe("mixer visual contract", () => {
     expect(mixerStyle).toMatch(/:where\(\.wui-mixer__strip\) \{[^}]*flex:0 1 auto; min-inline-size:min-content/);
     expect(mixerStyle).toMatch(/:where\(\.wui-mixer__actions\) \{[^}]*flex-wrap:wrap/);
     expect(mixerStyle).not.toMatch(/overflow(-x|-y)?:\s*(auto|scroll)/);
-    expect(mixerStyle).toMatch(/\.wui-mixer__strip \+ \.wui-mixer__strip\) \{ border-inline-start:1px solid/);
+    expect(mixerStyle).toMatch(/\.wui-mixer__strip \+ \.wui-mixer__strip\) \{ border-inline-start:var\(--wm-line-width, 1px\) solid/);
     expect(mixerStyle).toMatch(/:where\(\.wui-mixer__label\) \{[^}]*--wm-font-mono[^}]*text-transform:uppercase/);
     expect(mixerStyle).toContain(":where(.wui-mixer__status .wui-status)");
     expect(mixerStyle).not.toContain("--wm-accent,#999");

@@ -11,6 +11,7 @@ import {markEmptyState} from './internal/dom';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import type {Declarations} from './styles';
 import {componentSurfaceDeclarations} from './internal/surface';
+import {zeroSpecificity} from './internal/style';
 export interface AnalysisKeyResult { tonic: string; mode: string; confidence: number; scores: readonly {tonic: string; mode: string; score: number}[]; }
 export interface AnalysisChordSegment { chord: string; startQuarters: number; endQuarters: number; }
 export interface AnalysisRomanSegment extends AnalysisChordSegment { roman: string; }
@@ -65,12 +66,12 @@ const analysisSurface = componentSurfaceDeclarations('analysis', {
  * node they claim to. Those two attributes are the only skin decisions a host
  * cannot make from `cssText` alone, which is the whole reason to install it.
  */
-export const analysisStyle = [
+export const analysisStyle = /* @__PURE__ */ zeroSpecificity([
   harmonySheet('.wui-analysis'),
   harmonyRule('.wui-analysis', analysisSurface),
   harmonyRule('.wui-analysis__muted', harmonyParts.inkMuted),
   harmonyRule('.wui-analysis__timeline', harmonyParts.stackList),
-].join('\n\n');
+].join('\n\n'));
 
 // ---------------------------------------------------------------------------
 // Playhead-follow contract. Rows, chips and motif entries carry the quarter

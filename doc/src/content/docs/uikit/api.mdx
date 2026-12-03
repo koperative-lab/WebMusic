@@ -6,6 +6,8 @@ sidebar:
   order: 6
 ---
 
+import UiStyleContracts from '../../../components/UiStyleContracts.astro';
+
 `@webmusic/ui` is the domain-neutral presenter layer for Score and custom interfaces:
 DOM presenters and semantic styling hooks with **no** dependency on kernel,
 score or audio, and no custom-element registration. Every entry below is an
@@ -73,7 +75,7 @@ presenter:
 
 | Export | Kind | Contract |
 | --- | --- | --- |
-| `THEME_TOKENS` | constant | The shared `--wm-<role>` tokens every presenter resolves its own tokens through, in the order the [theming section](/uikit/#theme-with-css-custom-properties) describes them. Each entry is frozen: `name`, `kind` (`'color'`, `'length'`, `'border'` or `'font'`), `role` (what it paints) and `fallback` (the CSS value in effect while nothing sets it; a neutral colour is a `light-dark()` pair). |
+| `THEME_TOKENS` | constant | The shared `--wm-<role>` tokens every presenter resolves its own tokens through, in the order the [theming section](/uikit/#theme-with-css-custom-properties) describes them. Each entry is frozen: `name`, `kind`, `role` (what it paints) and `fallback` (the CSS value in effect while nothing sets it; a neutral colour is a `light-dark()` pair). The kinds are `'color'`, `'length'`, `'border'`, `'font'`, and, for the roles that reach more than colour, `'paint'` (a background: a colour or a gradient), `'shadow'`, `'number'`, `'time'`, `'easing'` and `'keyword'`. |
 | `themeToken(name)` | function | The entry named `name`, or `undefined` for a presenter's own token. |
 | `ThemeToken` · `ThemeTokenKind` | types | The entry and its kinds. |
 
@@ -85,6 +87,153 @@ for (const token of THEME_TOKENS) {
   console.log(token.name, token.kind, token.fallback);
 }
 ```
+
+The root also exports the **style contract**: what of each presenter can be
+styled, as data. A host lists it to a person or checks a rule against it, and
+does not read a presenter's stylesheet to find out what there is. The kit's
+tests hold each presenter to its contract.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `STYLE_CONTRACTS` | constant | One frozen entry per presenter: `name`, `parts`, `states`, `tokens`, and where they apply `uses` (the presenters it is made of, or a family of tokens it reads), `skin` (how a replaceable drawing is driven) and `attributes`. An entry with no parts is such a family: `harmony` holds the palette, type scale and motion budget the harmony and pitch read-outs and the workbench share. |
+| `styleContract(name)` | function | The entry named `name`, or `undefined`. |
+| `styleContractsOf(of)` | function | A contract with the ones it names in `uses`, its own first: a dial's and then its knob's, a macro rack's, its macro's and the parameter rack's. `of` is a presenter's name or a contract that is not in the list, such as an [element's](#elements). Empty for an unknown name. |
+| `STYLE_PROPERTIES` | constant | The CSS properties a rule may set on a part, each with its `group` (`fill`, `stroke`, `shape`, `depth`, `type`, `space`, `size`, `motion`, `paint`) and the `kinds` of part it applies to. Properties that change what a part is or where it sits, such as `display` and `position`, are not in it. |
+| `styleProperty(name)` · `stylePropertiesOf(kind)` | functions | One property by name, or `undefined`; and the properties that apply to a part of `kind`. |
+| `StyleContract` · `StylePart` · `StyleState` · `StyleToken` · `StyleProperty` · `StylePartKind` · `StylePropertyGroup` · `StyleValueKind` · `SkinKind` | types | A part has a `name` (its `part` token), a `kind` (`'box'`, `'text'`, `'shape'`, `'icon'` or `'canvas'`), a `role` (what it shows), the `states` it can be styled in and the properties `driven` by the presenter's data, which a rule cannot change. A state is a `selector` the presenter already sets, `on` the root or the part. A token has its `kind`, the `part` that reads it, the tokens it falls back through (`via`) and the literal after them (`fallback`). |
+
+```ts
+import {styleContractsOf, stylePropertiesOf} from '@webmusic/ui';
+
+// An inspector lists every part of a dial, and the properties each can be given.
+for (const contract of styleContractsOf('dial')) {
+  for (const part of contract.parts) {
+    console.log(part.name, part.states ?? [], stylePropertiesOf(part.kind).map((property) => property.name));
+  }
+}
+```
+
+### Part names
+
+A part's name is `<presenter>-<role>`, and its first part is
+`<presenter>-root`: `mixer-root`, `mixer-strip`, `mixer-label`. No other
+presenter uses the name, so a selector or a rule for `[part~="mixer-label"]`
+reaches a mixer's labels and nothing else, on the page or inside a presenter
+the mixer holds. The node also carries the short token it has always had —
+`root`, `strip`, `label`, and the control's own name on a control's root — so
+`::part(label)` and a caller's own tokens in a presenter's `parts` option
+select as before:
+
+```html
+<div class="wui-mixer__label" part="label mixer-label">Piano</div>
+```
+
+Match a part by token (`[part~="…"]`, `::part(…)`), not by the whole
+attribute: a node carries several.
+
+### Zero specificity
+
+Every stylesheet the kit installs has zero specificity: each selector is
+inside `:where()`, with only its pseudo-elements outside, and the rules stand
+in the order the cascade gave them. Any selector an application writes
+therefore wins, whatever the kit's selector was, and so does a later
+stylesheet of the kit: a presenter that holds another puts its own stylesheet
+after it.
+
+### Elements
+
+A Score or Audio element is not in `STYLE_CONTRACTS`: its class declares its
+own contract as the static `styleContract`, whose `uses` name the presenters
+it mounts. `styleContractsOf` takes that contract as it takes a name, and
+returns it with theirs:
+
+```ts
+import {AudioPlayerElement} from '@webmusic/audio/play/element';
+import {styleContractsOf} from '@webmusic/ui';
+
+styleContractsOf(AudioPlayerElement.styleContract).map((contract) => contract.name);
+// ['audio-player', 'status', 'transport', 'fader', 'knob']
+```
+
+An element's token names the part that reads it, which may be a part of a
+presenter it mounts (`transport-root` reads `--wm-audio-player-surface-border`),
+or no part where the element itself or its canvas reads it. Its `attributes`
+are the ones that give it a look and nothing else.
+
+### Skins
+
+A skin replaces how a control is drawn and nothing else. The knob, the fader
+and the slider, dial, toggle, button and message of
+[`/controls`](/uikit/parameters-gestures/controls/#skins) take one as their
+`skin` option; the control keeps its focusable root, its ARIA, its gestures
+and its focus ring, and paints the skin with a frame whenever its value or
+state changes. The kit ships no pictures, textures, fonts or finished skins:
+a skin's material is the application's.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `ControlSkin` · `SkinView` · `SkinFrame` | types | A skin has `mount(host)`, which adds its nodes to the control's root and returns a view with `paint(frame)` and `destroy()`, and an optional `size` (`width`, `height` in CSS pixels), the control's natural size. A frame is `value` on `0…1` (a knob's or a fader's level, `1` for a toggle that is on or a button while it flashes), `on`, `disabled`, and `text`, the value as the control reads it out; a button and a toggle give no text. |
+| `createLayeredSkin(definition, assets?)` | function | A skin made of data: one inline SVG at the definition's design size, scaled to the control's box with its proportions kept. `assets` gives each asset name its address, as a record or a function; a layer whose asset has none draws nothing, and a definition's own text is never taken for an address. A definition that is no skin draws nothing. |
+| `normalizeLayeredSkin(value)` | function | The reading `createLayeredSkin` makes of untrusted data: a frozen `LayeredSkinDefinition` with the well-formed layers, at most 64 of them, sizes within `1…4096`, a strip of at most 1024 frames and names of lower-case letters, digits and hyphens; `undefined` for what has no size or no list of layers. |
+| `SKIN_LAYER_KINDS` | constant | `image`, `strip`, `rotate`, `slide`, `fill`, `shape`, `text`. |
+| `LayeredSkinDefinition` · `SkinLayer` · `SkinLayerKind` · `SkinAssets` and one type for each kind of layer | types | `width`, `height` and `layers`, back to front. Every layer takes `name`, a box (`x`, `y`, `width`, `height`: the whole design unless given), `opacity` and `show` (`'on'` or `'off'`: drawn only in that state). |
+
+| Layer | Fields | Draws |
+| --- | --- | --- |
+| `image` | `asset` | A picture. |
+| `strip` | `asset`, `frames`, `axis` (`'vertical'` unless given) | One frame of a film strip, chosen by the value. |
+| `rotate` | `asset` or `path`; `from`, `to` in degrees; `origin` as fractions of its box, the centre unless given | A picture or a shape turned between two angles. |
+| `slide` | `asset` or `path`; `from`, `to` as points of the design | A picture or a shape moved between two points. |
+| `fill` | `asset` or `color`; `direction` (`'up'` unless given, `'down'`, `'left'`, `'right'`) | A picture or a colour revealed by the value. |
+| `shape` | `path` | An SVG path. |
+| `text` | `color`, `size`, `font`, `align` | The frame's `text`, centred in its box. |
+
+A layer drawn from a `path` takes `fill` (`currentColor` unless given),
+`stroke` and `strokeWidth`.
+
+```ts
+import {createLayeredSkin, type LayeredSkinDefinition} from '@webmusic/ui';
+import {mountDial} from '@webmusic/ui/controls';
+
+const definition: LayeredSkinDefinition = {
+  width: 64,
+  height: 80,
+  layers: [
+    {kind: 'image', name: 'plate', asset: 'plate'},
+    {kind: 'rotate', name: 'cap', asset: 'cap', x: 8, y: 4, width: 48, height: 48, from: -135, to: 135},
+    {kind: 'text', name: 'value', y: 58, height: 18, size: 12},
+  ],
+};
+// The application's own pictures, by the names the definition uses.
+const skin = createLayeredSkin(definition, (name) => pictures.get(name));
+
+const dial = mountDial(host, {
+  snapshot: () => ({value: store.cutoff, min: 0, max: 127}),
+  setValue: (value) => store.setCutoff(value),
+}, {label: 'Cutoff', skin});
+// At teardown the dial removes its skin with itself.
+dial.destroy();
+```
+
+A layered skin is itself styled through parts: its SVG is `skin-root`, every
+layer is `skin-layer`, and a named layer has `skin-layer-<name>` beside it.
+The root says `data-on` and `data-disabled`. A layer follows the value
+through attributes and takes its paints as presentation attributes, so a
+rule for the part wins over them:
+
+```css
+[part~="skin-layer-value"] { fill: crimson; }
+[part~="skin-root"][data-disabled="true"] { opacity: .4; }
+```
+
+A skin written in code implements `ControlSkin` directly, and draws with
+whatever it likes inside the root it is given.
+
+### Every contract
+
+Each entry below is read from `STYLE_CONTRACTS` when this page is built.
+
+<UiStyleContracts />
 
 ## The shared presenter shape
 

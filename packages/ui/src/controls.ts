@@ -1,10 +1,12 @@
-import {installStyle, shareStyle} from './internal/style';
+import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {iconMarkup, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
+import {attachSkin} from './internal/skin';
+import type {ControlSkin, SkinView} from './skin';
 import {createKnob, knobStyle} from './knob';
 
 export {mountTooltips, tooltipContent, tooltipStyle, type TooltipContent, type TooltipHandle, type TooltipOptions} from './tooltip';
@@ -40,6 +42,15 @@ export interface ControlOptions {
    * the host must have one, as a resizable box does.
    */
   fill?: boolean;
+  /**
+   * Draw the control with this skin in place of its own drawing (DEC-101).
+   * Taken by the controls whose style contract names a skin kind: the slider
+   * and the dial paint a level, the toggle whether it is on, the button and
+   * the message a press, and the message its text with it. The control keeps
+   * its role, name, value, gestures and focus ring. The other controls ignore
+   * it.
+   */
+  skin?: ControlSkin;
   /** Receives binding, command and subscription failures. */
   onError?: (error: unknown) => void;
 }
@@ -62,71 +73,80 @@ const MUTED = 'var(--wm-foreground-muted, light-dark(#777, #aaa))';
 const MONO = 'var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)';
 const SIZE = controlHeight('control');
 const FOCUS = `var(--wm-focus-ring, 2px solid ${INK})`;
+// The roles DEC-101 adds, each ending in what the controls drew before it.
+const HAIR = 'var(--wm-line-width, 1px)';
+const FACE = `var(--wm-control-background, ${SURFACE})`;
+const RAISE = 'var(--wm-shadow-raised, none)';
+const SINK = 'var(--wm-shadow-sunken, none)';
+const TEXT = `var(--wm-font-weight, 500) var(--wm-font-size, .75rem)/1 ${MONO}`;
+const CAPTION_SIZE = 'var(--wm-caption-size, .6875rem)';
+const EASE = 'var(--wm-motion-duration, 0s) var(--wm-motion-easing, ease)';
 const hidden = Object.entries(visuallyHiddenDeclarations).map(([property, value]) => `${property}: ${value};`).join(' ');
 
-export const controlsStyle = String.raw`
-:where(.wui-control) { box-sizing: border-box; display: inline-flex; align-items: stretch; vertical-align: top; color: ${INK}; font: 500 .75rem/1 ${MONO}; }
+export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderStyle}${knobStyle}
+:where(.wui-control) { box-sizing: border-box; display: inline-flex; align-items: stretch; vertical-align: top; color: ${INK}; font: ${TEXT}; }
 :where(.wui-control *, .wui-control *::before, .wui-control *::after) { box-sizing: border-box; }
 :where(.wui-control [hidden]) { display: none !important; }
 :where(.wui-control__hidden) { ${hidden} }
 :where(.wui-control__cell) {
   display: inline-flex; align-items: center; justify-content: center; min-width: ${SIZE}; height: ${SIZE}; margin: 0; padding: 0 .5rem;
-  border: 1px solid ${LINE}; border-radius: var(--wm-control-radius, 0); background: ${SURFACE}; color: ${INK}; font: inherit; cursor: pointer;
+  border: ${HAIR} solid ${LINE}; border-radius: var(--wm-control-radius, 0); background: ${FACE}; box-shadow: ${RAISE}; color: ${INK}; font: inherit; cursor: pointer;
+  transition: background-color ${EASE}, color ${EASE}, border-color ${EASE}, box-shadow ${EASE};
 }
 :where(.wui-control__cell:hover:not(:disabled)) { background: ${RAISED}; }
 :where(.wui-control__cell[aria-pressed="true"], .wui-control__cell[aria-checked="true"], .wui-control__cell[aria-selected="true"], .wui-control__cell[data-flash="true"]) {
-  background: ${INK}; color: ${ON_INK}; border-color: ${INK};
+  background: ${INK}; color: ${ON_INK}; border-color: ${INK}; box-shadow: ${SINK};
 }
 :where(.wui-control__cell:disabled, .wui-control[data-disabled="true"]) { opacity: .3; cursor: default; }
 :where(.wui-control :focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
-:where(.wui-control__cell svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
+:where(.wui-control__cell > svg, .wui-control__cell > span > svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
 :where(.wui-control--button .wui-control__cell, .wui-control--toggle .wui-control__cell) { width: ${SIZE}; padding: 0; }
 :where(.wui-control__field) {
-  width: 100%; min-width: 4.5rem; height: ${SIZE}; margin: 0; padding: 0 .5rem; border: 1px solid ${LINE}; border-radius: var(--wm-control-radius, 0);
-  background: ${SURFACE}; color: ${INK}; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize;
+  width: 100%; min-width: 4.5rem; height: ${SIZE}; margin: 0; padding: 0 .5rem; border: ${HAIR} solid ${LINE}; border-radius: var(--wm-control-radius, 0);
+  background: ${FACE}; color: ${INK}; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize;
 }
 :where(.wui-control__field:focus) { cursor: text; }
 :where(.wui-control--number) { width: 100%; }
 :where(.wui-control--slider) { align-items: center; width: 100%; min-width: 6rem; }
-:where(.wui-control--slider .wui-fader) { flex: 1 1 auto; }
 :where(.wui-control--dial) { flex-direction: column; align-items: center; gap: .25rem; }
-:where(.wui-control__readout) { color: ${MUTED}; font-size: .6875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(.wui-control__readout) { color: ${MUTED}; font-size: ${CAPTION_SIZE}; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :where(.wui-control--message .wui-control__cell) { justify-content: flex-start; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control--menu) { width: 100%; }
 :where(.wui-control--menu .wui-control__cell) { flex: 1 1 auto; justify-content: space-between; gap: .5rem; min-width: 0; }
 :where(.wui-control--menu .wui-control__value) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control--tabs) { flex-wrap: nowrap; }
 :where(.wui-control--tabs .wui-control__cell + .wui-control__cell) { border-left-width: 0; }
+:where(.wui-control--dial[data-fill="true"] .wui-knob) { flex: 1 1 0; width: 100%; height: auto; min-height: 0; }
 :where(.wui-control--multislider) {
-  gap: 1px; width: 100%; min-width: 6rem; height: calc(${SIZE} * 3); padding: 1px; border: 1px solid ${LINE}; background: ${LINE}; touch-action: none; cursor: crosshair;
+  gap: ${HAIR}; width: 100%; min-width: 6rem; height: calc(${SIZE} * 3); padding: ${HAIR}; border: ${HAIR} solid ${LINE}; background: ${LINE}; touch-action: none; cursor: crosshair;
 }
 :where(.wui-control__bar) { position: relative; flex: 1 1 0; min-width: 0; background: ${SURFACE}; }
 :where(.wui-control__bar-fill) { position: absolute; left: 0; right: 0; bottom: 0; background: ${INK}; pointer-events: none; }
 :where(.wui-control--matrix) { display: inline-grid; gap: 0; }
-:where(.wui-control--matrix .wui-control__cell) { width: ${SIZE}; padding: 0; margin: -1px 0 0 -1px; }
+:where(.wui-control--matrix .wui-control__cell) { width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); }
 :where(.wui-control__scrim) { display: block; position: absolute; inset: 0; z-index: 20; background: var(--wm-control-scrim, var(--wm-scrim, rgb(0 0 0 / 45%))); }
 :where(.wui-control__card) {
   position: absolute; display: block; z-index: 21; top: 0; left: 50%; transform: translateX(-50%); width: min(20rem, 100%); max-height: 100%; overflow: auto;
-  border: 1px solid ${LINE}; background: ${SURFACE}; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); color: ${INK}; font: 500 .75rem/1 ${MONO}; scrollbar-width: none;
+  border: ${HAIR} solid ${LINE}; background: ${SURFACE}; box-shadow: var(--wm-shadow-floating, 0 8px 24px rgb(0 0 0 / 18%)); color: ${INK}; font: ${TEXT}; scrollbar-width: none;
 }
 :where(.wui-control__card)::-webkit-scrollbar { display: none; }
-:where(.wui-control__card-head) { display: flex; align-items: center; justify-content: space-between; height: ${SIZE}; padding-left: .5rem; border-bottom: 1px solid ${LINE}; color: ${MUTED}; letter-spacing: .08em; text-transform: uppercase; font-size: .6875rem; }
+:where(.wui-control__card-head) { display: flex; align-items: center; justify-content: space-between; height: ${SIZE}; padding-left: .5rem; border-bottom: ${HAIR} solid ${LINE}; color: ${MUTED}; letter-spacing: var(--wm-caption-spacing, .08em); text-transform: var(--wm-caption-transform, uppercase); font-size: ${CAPTION_SIZE}; }
 :where(.wui-control__card-head button) { width: ${SIZE}; height: ${SIZE}; border: 0; background: transparent; color: ${MUTED}; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 :where(.wui-control__card-head button svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 :where(.wui-control__choices) { display: grid; grid-template-columns: 1fr; }
-:where(.wui-control__choices .wui-control__cell) { justify-content: flex-start; border-width: 0 0 1px; }
+:where(.wui-control__choices .wui-control__cell) { justify-content: flex-start; border-width: 0 0 ${HAIR}; }
 :where(.wui-control--preset) { display: inline-grid; grid-template-columns: repeat(8, auto); }
-:where(.wui-control--preset .wui-control__cell) { width: ${SIZE}; padding: 0; margin: -1px 0 0 -1px; color: ${MUTED}; font-size: .625rem; }
+:where(.wui-control--preset .wui-control__cell) { width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); color: ${MUTED}; font-size: .625rem; }
 :where(.wui-control--preset .wui-control__cell[data-stored="true"]) { color: ${INK}; box-shadow: inset 0 -3px 0 ${INK}; }
 :where(.wui-control--preset .wui-control__cell[aria-pressed="true"]) { color: ${ON_INK}; box-shadow: none; }
 :where(.wui-control--nodes) { width: 100%; }
-:where(.wui-control__pad) { position: relative; width: 100%; min-width: 8rem; aspect-ratio: 1; border: 1px solid ${LINE}; background: ${SURFACE}; touch-action: none; cursor: crosshair; }
+:where(.wui-control__pad) { position: relative; width: 100%; min-width: 8rem; aspect-ratio: 1; border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; cursor: crosshair; }
 :where(.wui-control__pad svg) { display: block; width: 100%; height: 100%; overflow: hidden; }
 :where(.wui-control__pad circle) { fill: ${INK}; stroke: ${INK}; stroke-width: .5; vector-effect: non-scaling-stroke; }
 :where(.wui-control__cursor line) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
-  position: absolute; min-width: 0; padding: 0 .25rem; border: 1px dashed ${INK}; background: transparent; color: ${INK};
+  position: absolute; min-width: 0; padding: 0 .25rem; border: var(--wm-line-width, 1px) dashed ${INK}; background: transparent; color: ${INK};
   font-size: .625rem; align-items: flex-start; justify-content: flex-end; pointer-events: auto;
 }
 :where(.wui-control__target[data-mapped="true"]) { border-style: solid; }
@@ -137,25 +157,33 @@ export const controlsStyle = String.raw`
   --wm-fader-length: 100%; --wm-fader-thickness: 100%; --wm-fader-width: 100%; --wm-fader-height: 100%;
 }
 :where(.wui-control[data-fill="true"] > .wui-control__cell) { position: relative; flex: 1 1 0; width: auto; min-width: 0; height: auto; overflow: hidden; }
-:where(.wui-control--button[data-fill="true"] svg, .wui-control--toggle[data-fill="true"] svg) { position: absolute; inset: 15%; width: 70%; height: 70%; }
+:where(.wui-control--button[data-fill="true"] > * > svg, .wui-control--toggle[data-fill="true"] > * > svg) { position: absolute; inset: 15%; width: 70%; height: 70%; }
 :where(.wui-control[data-fill="true"] .wui-control__field) { min-width: 0; height: auto; }
 :where(.wui-control--slider[data-fill="true"]) { align-items: stretch; }
 :where(.wui-control--dial[data-fill="true"]) { align-items: stretch; gap: 0; }
 :where(.wui-control--dial[data-fill="true"] .wui-control__readout) { flex: none; padding: .125rem 0; overflow: hidden; text-align: center; text-overflow: ellipsis; }
 :where(.wui-control--tabs[data-fill="true"] .wui-control__cell) { padding: 0 .25rem; white-space: nowrap; }
 :where(.wui-control--multislider[data-fill="true"]) { height: 100%; }
-:where(.wui-control--matrix[data-fill="true"], .wui-control--preset[data-fill="true"]) { display: grid; grid-auto-rows: minmax(0, 1fr); padding: 1px 0 0 1px; }
+:where(.wui-control--matrix[data-fill="true"], .wui-control--preset[data-fill="true"]) { display: grid; grid-auto-rows: minmax(0, 1fr); padding: ${HAIR} 0 0 ${HAIR}; }
 :where(.wui-control--preset[data-fill="true"]) { grid-template-columns: repeat(var(--wui-preset-columns, 8), minmax(0, 1fr)); }
 :where(.wui-control--matrix[data-fill="true"] .wui-control__cell, .wui-control--preset[data-fill="true"] .wui-control__cell) { width: auto; min-width: 0; height: auto; }
 :where(.wui-control--nodes[data-fill="true"] .wui-control__pad) { min-width: 0; height: 100%; aspect-ratio: auto; }
-${faderStyle}
-${knobStyle}
-`;
+:where(.wui-control__cell[data-skinned="true"]) { padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
+:where(.wui-control__cell[data-skin-size="true"]) { width: var(--wui-skin-width); height: var(--wui-skin-height); }
+:where(.wui-control[data-fill="true"] > .wui-control__cell[data-skinned="true"]) { width: auto; height: auto; }
+:where(.wui-control__cell[data-skinned="true"] > svg) { position: static; inset: auto; width: 100%; height: 100%; fill: initial; stroke: initial; stroke-width: initial; stroke-linecap: initial; stroke-linejoin: initial; }
+`);
 
 const ICONS = {
   bang: '<path d="M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z"/>',
   cross: '<path d="M6 6l12 12M18 6L6 18"/>',
   chevron: '<path d="M7 10l5 5 5-5"/>',
+};
+
+/** An icon inside `element`, as the `icon` part (DEC-101). */
+const setIcon = (element: Element, paths: string, kind: string): void => {
+  element.innerHTML = iconMarkup(paths);
+  element.firstElementChild?.setAttribute('part', `icon ${kind}-icon`);
 };
 
 const hosts = new WeakMap<object, ControlHandle>();
@@ -173,7 +201,7 @@ function mountControl<B extends Subscribable>(
   const root = document.createElement('div');
   root.className = `wui-control wui-control--${name}`;
   addClassNames(root, options.className);
-  setParts(root, name, options.part);
+  setParts(root, `${name} ${name}-root`, options.part);
   if (options.fill) root.dataset.fill = 'true';
   let destroyed = false;
   let unsubscribe: (() => void) | undefined;
@@ -217,10 +245,11 @@ function command(report: (error: unknown) => void, run: () => unknown): void {
   } catch (error) { report(error); }
 }
 
-const cell = (document: Document, label: string): HTMLButtonElement => {
+const cell = (document: Document, kind: string, label: string): HTMLButtonElement => {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'wui-control__cell';
+  setParts(button, `cell ${kind}-cell`);
   button.setAttribute('aria-label', label);
   button.title = label;
   return button;
@@ -243,15 +272,24 @@ export interface ButtonHandle extends ControlHandle {
 export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBinding, options: ButtonOptions = {}): ButtonHandle {
   let button!: HTMLButtonElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let skinned: SkinView | undefined;
+  // A skin shows a press as the control does: for as long as it flashes, or while the binding says it is active.
+  const draw = () => {
+    if (!skinned) return;
+    const pressed = button.dataset.flash === 'true' || button.getAttribute('aria-pressed') === 'true';
+    skinned.paint({value: pressed ? 1 : 0, on: pressed, disabled: button.disabled});
+  };
   const flash = () => {
     if (!button) return;
     button.dataset.flash = 'true';
+    draw();
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; }, options.flashMs ?? 120);
+    timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; draw(); }, options.flashMs ?? 120);
   };
   const handle = mountControl('button', host, binding, options, (root, report) => {
-    button = cell(root.ownerDocument, options.label ?? 'Bang');
-    button.innerHTML = iconMarkup(ICONS.bang);
+    button = cell(root.ownerDocument, 'button', options.label ?? 'Bang');
+    skinned = options.skin ? attachSkin(button, options.skin) : undefined;
+    if (!skinned) setIcon(button, ICONS.bang, 'button');
     button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
     root.append(button);
     return {
@@ -259,8 +297,9 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
         button.setAttribute('aria-pressed', String(state.active === true));
+        draw();
       },
-      destroy: () => { if (timer) clearTimeout(timer); },
+      destroy: () => { if (timer) clearTimeout(timer); skinned?.destroy(); },
     };
   });
   return Object.assign(handle, {flash});
@@ -274,7 +313,8 @@ export interface ToggleBinding extends Subscribable { snapshot(): ToggleState; s
 /** A square on/off switch drawn with a cross when on. */
 export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBinding, options: ControlOptions = {}): ControlHandle {
   return mountControl('toggle', host, binding, options, (root, report) => {
-    const button = cell(root.ownerDocument, options.label ?? 'Toggle');
+    const button = cell(root.ownerDocument, 'toggle', options.label ?? 'Toggle');
+    const skinned = options.skin ? attachSkin(button, options.skin) : undefined;
     button.addEventListener('click', () => command(report, () => binding.setOn(!binding.snapshot().on)));
     root.append(button);
     let shown: boolean | undefined;
@@ -283,8 +323,10 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
         button.setAttribute('aria-pressed', String(state.on));
-        if (shown !== state.on) { shown = state.on; button.innerHTML = state.on ? iconMarkup(ICONS.cross) : ''; }
+        if (skinned) { skinned.paint({value: state.on ? 1 : 0, on: state.on, disabled: button.disabled}); return; }
+        if (shown !== state.on) { shown = state.on; if (state.on) setIcon(button, ICONS.cross, 'toggle'); else button.replaceChildren(); }
       },
+      destroy: () => skinned?.destroy(),
     };
   });
 }
@@ -309,6 +351,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
     field.type = 'text';
     field.inputMode = 'decimal';
     field.className = 'wui-control__field';
+    setParts(field, 'field number-field');
     field.spellcheck = false;
     field.autocomplete = 'off';
     field.setAttribute('role', 'spinbutton');
@@ -411,6 +454,7 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
       const made = createFader(root.ownerDocument, {
         label: options.label ?? 'Slider',
         orientation,
+        ...(options.skin ? {skin: options.skin} : {}),
         formatValue: level => formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
         onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
         onError: report,
@@ -452,21 +496,17 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
     const knob = createKnob(root.ownerDocument, {
       label: options.label ?? 'Dial',
       gesture: 'drag',
+      ...(options.skin ? {skin: options.skin} : {}),
       formatValue: level => formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
       onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
       onError: report,
     });
-    if (options.fill) {
-      // The knob takes the room its readout leaves; its drawing keeps its shape inside it.
-      knob.element.style.flex = '1 1 0';
-      knob.element.style.width = '100%';
-      knob.element.style.height = 'auto';
-      knob.element.style.minHeight = '0';
-    }
     const readout = root.ownerDocument.createElement('span');
     readout.className = 'wui-control__readout';
+    setParts(readout, 'readout dial-readout');
     readout.setAttribute('aria-hidden', 'true');
-    root.append(knob.element, readout);
+    // A skin draws the whole dial, its value included where it has a layer for it.
+    if (options.skin) root.append(knob.element); else root.append(knob.element, readout);
     return {
       paint: () => {
         const state = binding.snapshot();
@@ -487,25 +527,35 @@ export interface MessageBoxBinding extends Subscribable { snapshot(): MessageBox
 export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBoxBinding, options: ButtonOptions = {}): ButtonHandle {
   let button!: HTMLButtonElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let skinned: SkinView | undefined;
+  const draw = () => {
+    if (!skinned) return;
+    const pressed = button.dataset.flash === 'true';
+    skinned.paint({value: pressed ? 1 : 0, on: pressed, disabled: button.disabled, text: binding.snapshot().text});
+  };
   const flash = () => {
     if (!button) return;
     button.dataset.flash = 'true';
+    draw();
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; }, options.flashMs ?? 120);
+    timer = setTimeout(() => { timer = undefined; delete button.dataset.flash; draw(); }, options.flashMs ?? 120);
   };
   const handle = mountControl('message', host, binding, options, (root, report) => {
-    button = cell(root.ownerDocument, options.label ?? 'Message');
+    button = cell(root.ownerDocument, 'message', options.label ?? 'Message');
+    skinned = options.skin ? attachSkin(button, options.skin) : undefined;
     button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
     root.append(button);
     return {
       paint: () => {
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
-        button.textContent = state.text;
+        // A skin draws the text where it has a layer for it; the name and the title say it either way.
+        if (!skinned) button.textContent = state.text;
         button.setAttribute('aria-label', `${options.label ?? 'Message'} ${state.text}`.trim());
         button.title = state.text;
+        draw();
       },
-      destroy: () => { if (timer) clearTimeout(timer); },
+      destroy: () => { if (timer) clearTimeout(timer); skinned?.destroy(); },
     };
   });
   return Object.assign(handle, {flash});
@@ -529,12 +579,14 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
   return mountControl('menu', host, binding, options, (root, report) => {
     const document = root.ownerDocument;
     const label = options.label ?? 'Menu';
-    const trigger = cell(document, label);
+    const trigger = cell(document, 'menu', label);
     const value = document.createElement('span');
     value.className = 'wui-control__value';
+    setParts(value, 'value menu-value');
     const chevron = document.createElement('span');
     chevron.setAttribute('aria-hidden', 'true');
     chevron.innerHTML = iconMarkup(ICONS.chevron);
+    setParts(chevron, 'icon menu-icon');
     trigger.append(value, chevron);
     root.append(trigger);
     let card: {close(): void} | undefined;
@@ -552,27 +604,34 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
       if (getComputedStyle(cardHost).position === 'static') cardHost.style.position = 'relative';
       const scrim = document.createElement('div');
       scrim.className = 'wui-control wui-control__scrim';
+      setParts(scrim, 'scrim menu-scrim');
       const dialog = document.createElement('div');
       dialog.className = 'wui-control wui-control__card';
+      setParts(dialog, 'card menu-card');
       dialog.setAttribute('role', 'dialog');
       dialog.setAttribute('aria-modal', 'true');
       dialog.setAttribute('aria-label', label);
       const head = document.createElement('div');
       head.className = 'wui-control__card-head';
+      setParts(head, 'card-head menu-card-head');
       const caption = document.createElement('span');
       caption.textContent = label;
+      setParts(caption, 'caption menu-caption');
       const close = document.createElement('button');
       close.type = 'button';
       close.setAttribute('aria-label', 'Close');
       close.title = 'Close';
-      close.innerHTML = iconMarkup(ICONS.cross);
+      setIcon(close, ICONS.cross, 'menu');
+      setParts(close, 'close menu-close');
       head.append(caption, close);
       const list = document.createElement('div');
       list.className = 'wui-control__choices';
+      setParts(list, 'choices menu-choices');
       list.setAttribute('role', 'listbox');
       list.setAttribute('aria-label', label);
       const options_ = state.items.map((item, index) => {
-        const choice = cell(document, item);
+        const choice = cell(document, 'menu', item);
+        setParts(choice, 'choice menu-choice');
         choice.textContent = item;
         choice.setAttribute('role', 'option');
         choice.setAttribute('aria-selected', String(index === state.index));
@@ -641,7 +700,7 @@ export function mountTabs(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
       if (key !== shown) {
         shown = key;
         cells = state.items.map((item, index) => {
-          const button = cell(root.ownerDocument, item);
+          const button = cell(root.ownerDocument, 'tabs', item);
           button.textContent = item;
           button.setAttribute('role', 'radio');
           button.addEventListener('click', () => choose(index));
@@ -715,6 +774,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
         bars = state.values.map((_, index) => {
           const bar = root.ownerDocument.createElement('div');
           bar.className = 'wui-control__bar';
+          setParts(bar, 'bar multislider-bar');
           bar.setAttribute('role', 'slider');
           bar.setAttribute('aria-label', `${options.label ?? 'Multislider'} ${index + 1}`);
           bar.addEventListener('focus', () => { focus = index; });
@@ -729,6 +789,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
           });
           const fill = root.ownerDocument.createElement('span');
           fill.className = 'wui-control__bar-fill';
+          setParts(fill, 'bar-fill multislider-bar-fill');
           bar.append(fill);
           return {bar, fill};
         });
@@ -773,7 +834,7 @@ export function mountMatrix(host: HTMLElement | ShadowRoot, binding: MatrixBindi
         root.style.gridTemplateColumns = options.fill ? `repeat(${columns}, minmax(0, 1fr))` : `repeat(${columns}, auto)`;
         buttons = Array.from({length: columns * rows}, (_, index) => {
           const column = index % columns, row = Math.floor(index / columns);
-          const button = cell(root.ownerDocument, `Column ${column + 1}, row ${row + 1}`);
+          const button = cell(root.ownerDocument, 'matrix', `Column ${column + 1}, row ${row + 1}`);
           button.addEventListener('click', () => command(report, () => binding.setCell(column, row, binding.snapshot().cells[index] !== 1)));
           button.addEventListener('focus', () => { focus = index; });
           button.addEventListener('keydown', event => {
@@ -833,7 +894,7 @@ export function mountPresetGrid(host: HTMLElement | ShadowRoot, binding: PresetG
       if (cells.length !== count) {
         cells = Array.from({length: count}, (_, index) => {
           const slot = index + 1;
-          const button = cell(root.ownerDocument, `Preset ${slot}`);
+          const button = cell(root.ownerDocument, 'preset', `Preset ${slot}`);
           button.textContent = String(slot);
           button.addEventListener('click', event => act(slot, event));
           button.addEventListener('focus', () => { focus = index; });
@@ -892,6 +953,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     const document = root.ownerDocument;
     const pad = document.createElement('div');
     pad.className = 'wui-control__pad';
+    setParts(pad, 'pad nodes-pad');
     pad.tabIndex = 0;
     pad.setAttribute('role', 'slider');
     pad.setAttribute('aria-label', options.label ?? 'Interpolation');
@@ -904,6 +966,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     const horizontal = document.createElementNS(SVG_NS, 'line'), vertical = document.createElementNS(SVG_NS, 'line');
     cursorLayer.append(horizontal, vertical);
     cursorLayer.setAttribute('class', 'wui-control__cursor');
+    cursorLayer.setAttribute('part', 'cursor nodes-cursor');
     svg.append(nodeLayer, cursorLayer);
     pad.append(svg);
     root.append(pad);
@@ -942,6 +1005,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       const state = binding.snapshot();
       if (circles.length !== state.nodes.length) {
         circles = state.nodes.map(() => document.createElementNS(SVG_NS, 'circle'));
+        for (const circle of circles) circle.setAttribute('part', 'node nodes-node');
         nodeLayer.replaceChildren(...circles);
       }
       state.nodes.forEach((node, index) => {
@@ -1001,8 +1065,9 @@ export function mountMappingOverlay(host: HTMLElement, binding: MappingOverlayBi
       const focused = root.ownerDocument.activeElement instanceof HTMLElement ? root.ownerDocument.activeElement.dataset.target : undefined;
       root.replaceChildren(...state.targets.map(target => {
         const rect = target.element.getBoundingClientRect();
-        const outline = cell(root.ownerDocument, `${target.label}${target.mapped ? `, mapped to ${target.mapped}` : ', not mapped'}`);
+        const outline = cell(root.ownerDocument, 'mapping', `${target.label}${target.mapped ? `, mapped to ${target.mapped}` : ', not mapped'}`);
         outline.className = 'wui-control__cell wui-control__target';
+        setParts(outline, 'target mapping-target');
         outline.dataset.target = target.id;
         outline.dataset.mapped = String(!!target.mapped);
         outline.setAttribute('aria-pressed', String(state.learning === target.id));

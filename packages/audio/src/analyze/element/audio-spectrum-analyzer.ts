@@ -14,6 +14,7 @@ import {
   type AnalysisPlayerUpdate,
 } from './internal/player-binding';
 import {applyAnalysisTheme} from './internal/theme';
+import {AUDIO_ANALYZE_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export interface AudioSpectrumProbeDetail {
   frequency: number;
@@ -22,6 +23,8 @@ export interface AudioSpectrumProbeDetail {
 
 /** Live, inspectable FFT spectrum from a borrowed audio graph. */
 export class AudioSpectrumAnalyzerElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-spectrum-analyzer'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its height token sizes the plot, under its readouts. */
   static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-spectrum-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32} as const);
   static get observedAttributes(): string[] {

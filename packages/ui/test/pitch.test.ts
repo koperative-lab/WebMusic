@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {ruleBodies} from '../../../test-support/style-contract';
 import {
   fretPositionsFor,
   mountFretboard,
@@ -850,7 +851,7 @@ describe('mountFretboard', () => {
     expect(tall.box[2]! / tall.box[3]!).toBeCloseTo(flat.box[3]! / flat.box[2]!, 6);
     // Both are sized by their HEIGHT and take their own width from the viewBox,
     // so neither carries letterbox slack for out-of-frame content to leak into.
-    expect(pitchStyle).toContain('.wui-pitch-fretboard__svg {\n  display: block;\n  width: 100%;');
+    expect(pitchStyle).toContain(':where(.wui-pitch-fretboard__svg) {\n  display: block;\n  width: 100%;');
     expect(tall.style.height).toContain('calc(');
     expect(tall.style.height).not.toBe(flat.style.height);
     expect(flat.style.height).toContain('max(');
@@ -1038,7 +1039,7 @@ describe('every pitch surface', () => {
       '.wui-pitch-staff__head',
       '.wui-pitch-fretboard__disc',
     ]) {
-      const body = pitchStyle.slice(pitchStyle.indexOf(`${rule} {`));
+      const body = pitchStyle.slice(pitchStyle.indexOf(`:where(${rule}) {`));
       expect(body.slice(0, body.indexOf('}')), rule).toContain('var(--wui-harmony-age, 0)');
     }
   });
@@ -1638,9 +1639,9 @@ describe('readable pitch viewports', () => {
 describe('pitch surface frame', () => {
   it('draws the one outer component frame in the line colour on every surface root', () => {
     for (const root of ['.wui-pitch-keyboard', '.wui-pitch-staff', '.wui-pitch-fretboard']) {
-      const rule = pitchStyle.split('}').find((block) => block.trim().startsWith(`${root} {`) || block.includes(`\n${root} {`));
+      const rule = ruleBodies(pitchStyle, root).find((body) => body.includes('surface-border'));
       expect(rule, root).toBeDefined();
-      expect(rule, root).toContain('border: var(--wm-pitch-surface-border, var(--wm-component-border, 1px solid var(--wm-border');
+      expect(rule, root).toContain('border: var(--wm-pitch-surface-border, var(--wm-component-border, var(--wm-line-width, 1px) solid var(--wm-border');
     }
   });
 });

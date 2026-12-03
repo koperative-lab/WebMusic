@@ -63,6 +63,7 @@ import {
   type TransportBinding,
   type TransportHandle,
 } from '@webmusic/ui/transport';
+import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 const PROPS = ['loading', 'clip', 'player', 'effect', 'audioContext', 'editor'] as const;
 let audioElementSequence = 0;
@@ -84,6 +85,8 @@ export interface AudioPlayerSeekDetail {
 export type AudioPlayerElementSourceDetail = AudioPlaybackSourceSnapshot;
 
 export class AudioPlayerElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_PLAY_STYLE_CONTRACTS['audio-player'];
   static get observedAttributes(): string[] {
     return [
       'src',
@@ -1478,6 +1481,7 @@ export class AudioPlayerElement extends WebMusicElement {
     this.transportHandle = this.mountTransportUI(this.root);
     this.statusHost = this.root.ownerDocument.createElement('div');
     this.statusHost.className = 'audio-player-status-host';
+    this.statusHost.setAttribute('part', 'audio-player-status');
     this.transportHandle.element.append(this.statusHost);
     this.statusHandle = mountStatus(this.statusHost, {snapshot: () => this.loadFeedback()}, {
       classNames: {root: 'wui-status--embedded'},
@@ -1576,11 +1580,11 @@ export class AudioPlayerElement extends WebMusicElement {
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}.wui-transport.wrap{' +
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-transport.wrap){' +
         'min-height:var(--wap-height,0);height:auto;box-sizing:border-box;' +
         '--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,0));' +
         'background:var(--wm-audio-player-surface-background,var(--wm-transport-surface-background,var(--wm-component-background,var(--wap-bg,var(--wm-surface,light-dark(#fff,#111))))));' +
-        'border:var(--wm-audio-player-surface-border,var(--wm-transport-surface-border,var(--wm-component-border,1px solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+        'border:var(--wm-audio-player-surface-border,var(--wm-transport-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
         'padding:var(--wm-audio-player-surface-padding,var(--wm-transport-surface-padding,var(--wm-component-padding,0)));' +
         'border-radius:var(--wm-audio-player-surface-radius,var(--wm-transport-surface-radius,var(--wm-component-radius,var(--wap-radius,var(--wm-control-radius,0)))));' +
         // A bridge has to feed the presenter's TOKENS. `color` alone reaches
@@ -1593,8 +1597,8 @@ export class AudioPlayerElement extends WebMusicElement {
         '--cp-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#999,#777))));' +
         '--cp-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))))}' +
         ':host([data-controls="hidden"]) .wui-transport{display:none}' +
-        '.audio-player-status-host{flex:0 0 auto;inline-size:var(--wm-status-indicator-size,1.25rem);min-inline-size:0;max-inline-size:100%}' +
-        '.audio-player-status-host[data-kind="error"]{flex-basis:100%;inline-size:auto}';
+        ':where(.audio-player-status-host){flex:0 0 auto;inline-size:var(--wm-status-indicator-size,1.25rem);min-inline-size:0;max-inline-size:100%}' +
+        ':where(.audio-player-status-host[data-kind="error"]){flex-basis:100%;inline-size:auto}';
     }
     this.root.append(this.compatibilityStyle);
   }

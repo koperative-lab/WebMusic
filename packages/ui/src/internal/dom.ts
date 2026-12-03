@@ -49,6 +49,20 @@ export function setParts(
   element.setAttribute('part', [...new Set(tokens)].join(' '));
 }
 
+/**
+ * The namer of one presenter's parts (DEC-101). A part carries two tokens:
+ * the short one it has always had (`label`, `track`), which many presenters
+ * share, and `<presenter>-<role>`, which no other presenter uses and is the
+ * name its style contract declares. A theme's rule selects the second, so a
+ * rule for a mixer's label reaches no other label, on the page or inside a
+ * presenter the mixer holds.
+ *
+ * `historic` is the short token where it is not the role: a control's root
+ * has always been named after the control.
+ */
+export const partTokens = (presenter: string) =>
+  (role: string, historic: string = role): string => `${historic} ${presenter}-${role}`;
+
 /** A snapshot number, or the fallback when it is absent, non-numeric or NaN/±Infinity. */
 export function finite(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;

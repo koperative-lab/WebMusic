@@ -1,12 +1,13 @@
 import {mountStatus, statusStyle, type StatusState} from './status';
 import {claimHost} from './internal/lifecycle';
 import {createFader, faderStyle} from './fader';
-import {installStyle} from './internal/style';
-import {addClassNames, clamp01, setParts} from './internal/dom';
+import {installStyle, zeroSpecificity} from './internal/style';
+import {addClassNames, clamp01, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
 import {controlHeight} from './internal/control';
 import {ICON_PATHS, iconButtonCss, setIconButton} from './internal/icons';
 import {neutralColor} from './internal/palette';
+const mixerPart = partTokens('mixer');
 
 export interface MixerChannel {
   id: string;
@@ -96,11 +97,11 @@ const muted = `var(--wm-foreground-muted, ${neutralColor('muted')})`;
  * strips separated by hairlines (Visual design → Toolbars, Geometry). Strip
  * names are mono captions; the channel scroller hides its scrollbar.
  */
-export const mixerStyle = statusStyle + faderStyle + `
+export const mixerStyle = /* @__PURE__ */ zeroSpecificity(statusStyle + faderStyle + `
 :where(.wui-mixer) {
 ${componentSurfaceCss('mixer', {
   padding: 'var(--wm-mixer-padding, 0)',
-  border: `1px solid var(--wm-mixer-border, var(--wm-border, ${neutralColor('border')}))`,
+  border: `var(--wm-line-width, 1px) solid var(--wm-mixer-border, var(--wm-border, ${neutralColor('border')}))`,
   radius: 'var(--wm-mixer-radius, var(--wm-control-radius, 0))',
   background: 'var(--wm-mixer-background, var(--wm-surface, light-dark(#fff, #111)))',
 })}
@@ -109,11 +110,11 @@ inline-size:100%; min-inline-size:0; max-inline-size:100%; color:var(--wui-mixer
 /* Every strip is shown (DEC-099): strips narrow to what a fader needs before anything is cut off, and nothing scrolls. */
 :where(.wui-mixer__channels) { box-sizing:border-box; display:flex; gap:0; align-items:stretch; flex:1 1 auto; min-inline-size:0; }
 :where(.wui-mixer__status .wui-status) { min-height:3rem; height:auto; }
-:where(.wui-mixer__transport) { display:flex; flex-wrap:wrap; align-items:stretch; gap:0; min-inline-size:0; min-block-size:${controlHeight('mixer')}; border-block-end:1px solid ${line}; }
+:where(.wui-mixer__transport) { display:flex; flex-wrap:wrap; align-items:stretch; gap:0; min-inline-size:0; min-block-size:${controlHeight('mixer')}; border-block-end:var(--wm-line-width, 1px) solid ${line}; }
 /* Strip padding leaves room for the shared fader's focus outline. */
 :where(.wui-mixer__strip) { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; gap:.45rem; flex:0 1 auto; min-inline-size:min-content; padding:.6rem .5rem .5rem; }
-:where(.wui-mixer__channels > .wui-mixer__strip + .wui-mixer__strip) { border-inline-start:1px solid ${line}; }
-:where(.wui-mixer__master) { border-inline-end:1px solid ${line}; }
+:where(.wui-mixer__channels > .wui-mixer__strip + .wui-mixer__strip) { border-inline-start:var(--wm-line-width, 1px) solid ${line}; }
+:where(.wui-mixer__master) { border-inline-end:var(--wm-line-width, 1px) solid ${line}; }
 :where(.wui-mixer__master .wui-mixer__label) { color:${ink}; }
 :where(.wui-mixer__label) { max-inline-size:7rem; min-block-size:2.4em; overflow-wrap:anywhere; text-align:center; color:${muted}; font:500 .625rem/1.2 var(--wm-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace); text-transform:uppercase; letter-spacing:.08em; }
 :where(.wui-mixer__actions) { display:flex; flex-wrap:wrap; justify-content:center; gap:0; }
@@ -124,7 +125,7 @@ ${iconButtonCss('.wui-mixer__button', 'mixer')}
 /* The strip's own tokens, handed to the shared fader that paints the track. */
 :where(.wui-mixer__input) { --wm-fader-width:var(--wm-mixer-fader-width,2rem); --wm-fader-height:var(--wm-mixer-fader-height,96px); --wm-fader-track:var(--wui-mixer-track,var(--wm-mixer-track,var(--wm-surface-muted,light-dark(#f3f3f3, #1c1c1c)))); --wm-fader-track-border:var(--wui-mixer-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,${neutralColor('border')})))); --wm-fader-fill:var(--wui-mixer-fill,var(--wm-mixer-fill,${muted})); --wm-fader-thumb:var(--wm-mixer-thumb,${ink}); --wm-fader-handle:var(--wm-mixer-handle,.7rem); --wm-fader-radius:var(--wm-mixer-radius,var(--wm-control-radius,0)); }
 :where(.wui-mixer__status[hidden], .wui-mixer__board[hidden], .wui-mixer__transport[hidden]) { display:none; }
-`;
+`);
 
 export function mountMixer(
   host: MixerHost,
@@ -136,7 +137,7 @@ export function mountMixer(
   const root = document.createElement("div");
   root.className = "wui-mixer mixer";
   addClassNames(root, options.classNames?.root);
-  setParts(root, ["root"], options.parts?.root);
+  setParts(root, mixerPart('root'), options.parts?.root);
 
   let destroyed = false;
   let unsubscribe: (() => void) | undefined;
@@ -176,7 +177,7 @@ export function mountMixer(
     if (master) addClassNames(strip, options.classNames?.master);
     setParts(
       strip,
-      ["strip", master ? "master" : "channel"],
+      [mixerPart("strip"), mixerPart(master ? "master" : "channel")],
       options.parts?.strip,
       master ? options.parts?.master : undefined,
     );
@@ -195,7 +196,7 @@ export function mountMixer(
           .filter(Boolean)
           .join(" "),
       },
-      parts: {root: ["fader", "input", options.parts?.fader, options.parts?.input].filter(Boolean).join(" ")},
+      parts: {root: ["fader", mixerPart("input"), options.parts?.fader, options.parts?.input].filter(Boolean).join(" ")},
       onInput: (value) => command(() => master
         ? binding.setMaster(value)
         : binding.setChannel(current.id, value)),
@@ -205,7 +206,7 @@ export function mountMixer(
     const label = document.createElement("div");
     label.className = "wui-mixer__label name";
     addClassNames(label, options.classNames?.label);
-    setParts(label, ["label"], options.parts?.label);
+    setParts(label, mixerPart('label'), options.parts?.label);
     strip.append(control.element, label);
 
     let mute: HTMLButtonElement | undefined;
@@ -214,14 +215,14 @@ export function mountMixer(
       const actions = document.createElement("div");
       actions.className = "wui-mixer__actions btns";
       addClassNames(actions, options.classNames?.actions);
-      setParts(actions, ["actions"], options.parts?.actions);
+      setParts(actions, mixerPart('actions'), options.parts?.actions);
       if (binding.setMuted) {
         mute = document.createElement("button");
         mute.type = "button";
         mute.className = "wui-mixer__button mute";
         addClassNames(mute, options.classNames?.button);
         addClassNames(mute, options.classNames?.mute);
-        setParts(mute, ["button", "mute"], options.parts?.button, options.parts?.mute);
+        setParts(mute, [mixerPart("button"), mixerPart("mute")], options.parts?.button, options.parts?.mute);
         mute.textContent = "M";
         mute.addEventListener("click", () =>
           command(() => binding.setMuted!(current.id, current.muted !== true)));
@@ -233,7 +234,7 @@ export function mountMixer(
         solo.className = "wui-mixer__button solo";
         addClassNames(solo, options.classNames?.button);
         addClassNames(solo, options.classNames?.solo);
-        setParts(solo, ["button", "solo"], options.parts?.button, options.parts?.solo);
+        setParts(solo, [mixerPart("button"), mixerPart("solo")], options.parts?.button, options.parts?.solo);
         solo.textContent = "S";
         solo.addEventListener("click", () =>
           command(() => binding.setSolo!(current.solo ? null : current.id)));
@@ -276,7 +277,7 @@ export function mountMixer(
   const transport = document.createElement("div");
   transport.className = "wui-mixer__transport transport";
   addClassNames(transport, options.classNames?.transport);
-  setParts(transport, ["transport"], options.parts?.transport);
+  setParts(transport, mixerPart('transport'), options.parts?.transport);
   const actionButtons: HTMLButtonElement[] = [];
   const action = (
     kind: MixerAction,
@@ -290,7 +291,7 @@ export function mountMixer(
     button.className = `wui-mixer__button t-${kind}`;
     addClassNames(button, options.classNames?.button);
     addClassNames(button, options.classNames?.[kind]);
-    setParts(button, ["button", kind], options.parts?.button, options.parts?.[kind]);
+    setParts(button, [mixerPart("button"), mixerPart(kind)], options.parts?.button, options.parts?.[kind]);
     setIconButton(button, icon, label);
     button.addEventListener("click", () => command(work));
     actionButtons.push(button);
@@ -303,14 +304,14 @@ export function mountMixer(
   const board = document.createElement("div");
   board.className = "wui-mixer__board board";
   addClassNames(board, options.classNames?.board);
-  setParts(board, ["board"], options.parts?.board);
+  setParts(board, mixerPart('board'), options.parts?.board);
   const channelsBox = document.createElement("div");
   channelsBox.className = "wui-mixer__channels strips";
   channelsBox.tabIndex = 0;
   channelsBox.setAttribute("role", "group");
   channelsBox.setAttribute("aria-label", "Mixer channels");
   addClassNames(channelsBox, options.classNames?.channels);
-  setParts(channelsBox, ["channels"], options.parts?.channels);
+  setParts(channelsBox, mixerPart('channels'), options.parts?.channels);
   const showMaster = options.master !== false;
   const masterStrip = showMaster ? createStrip({id: "master", label: "master", value: 0}, true) : undefined;
   board.append(...(masterStrip ? [masterStrip.element] : []), channelsBox);
@@ -319,7 +320,7 @@ export function mountMixer(
   const statusHost = document.createElement('div');
   statusHost.className = 'wui-mixer__status';
   addClassNames(statusHost, options.classNames?.status);
-  setParts(statusHost, ['status'], options.parts?.status);
+  setParts(statusHost, mixerPart('status'), options.parts?.status);
   root.append(statusHost);
   let statusState: StatusState = {kind: 'ready'};
   const status = mountStatus(statusHost, {snapshot: () => statusState}, {

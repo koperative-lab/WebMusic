@@ -70,7 +70,7 @@ describe('Analyze Element styling composition', () => {
       expect(surface.style.padding).toContain('--wm-component-padding');
       expect(surface.style.padding).toContain('.6rem');
       expect(surface.style.border).toContain('--wm-component-border');
-      expect(surface.style.border).toContain('1px solid');
+      expect(surface.style.border).toContain('var(--wm-line-width, 1px) solid');
       expect(surface.style.background).toContain('--wm-component-background');
       expect(surface.style.background).toContain('light-dark(#fff, #111)');
 

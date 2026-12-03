@@ -36,7 +36,11 @@ describe("mountSectionPanel", () => {
     expect(host.firstElementChild).toBe(unrelated);
     const style = host.querySelector<HTMLStyleElement>('style[data-webmusic-ui="panel"]')!;
     expect(style.textContent).toContain(sectionPanelStyle);
-    expect(style.textContent).toContain("--wm-panel-gap: 1rem");
+    // The caller's rules are a stylesheet of their own after the panel, so they follow what its slots hold.
+    const rules = host.querySelector<HTMLStyleElement>('style[data-webmusic-ui="panel-rules"]')!;
+    expect(rules.textContent).toBe(".legacy-panel { --wm-panel-gap: 1rem; }");
+    expect(handle.element.compareDocumentPosition(rules) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(style.compareDocumentPosition(handle.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(handle.element.classList.contains("legacy-panel")).toBe(true);
     expect(handle.element.getAttribute("part")?.split(/\s+/)).toEqual(
       expect.arrayContaining(["root", "custom-root"]),
@@ -90,7 +94,7 @@ describe("mountSectionPanel", () => {
     expect(note?.textContent).toBe("Envelope settings apply to new notes.");
     expect(note?.dataset.description).toBe("envelope");
     // Hidden by the panel's own stylesheet, not removed from the accessibility tree.
-    expect(sectionPanelStyle).toMatch(/\.wui-section-panel__description \{[^}]*clip-path: inset\(50%\)/);
+    expect(sectionPanelStyle).toMatch(/\.wui-section-panel__description\) \{[^}]*clip-path: inset\(50%\)/);
     handle.describe("envelope", "Changed.");
     expect(handle.slot("envelope")!.querySelectorAll(".wui-section-panel__description")).toHaveLength(1);
     expect(handle.slot("envelope")!.textContent).toBe("Changed.");

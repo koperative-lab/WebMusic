@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {THEME_TOKENS, themeToken} from '../src';
 import {neutralColor} from '../src/internal/palette';
 import {controlBorderFallback} from '../src/internal/surface';
-import {isNeutralHex, singleSchemeFallbacks} from '../../../test-support/style-fallbacks';
+import {isNeutralHex, literalLineWidths, singleSchemeFallbacks} from '../../../test-support/style-fallbacks';
 
 describe('the shared roles (DEC-094)', () => {
   it('names each role once, with a kind and a fallback', () => {
@@ -11,7 +11,7 @@ describe('the shared roles (DEC-094)', () => {
     expect(new Set(names).size).toBe(names.length);
     for (const token of THEME_TOKENS) {
       expect(token.name).toMatch(/^--wm-[a-z-]+$/);
-      expect(['color', 'length', 'border', 'font']).toContain(token.kind);
+      expect(['color', 'length', 'border', 'font', 'paint', 'shadow', 'number', 'time', 'easing', 'keyword']).toContain(token.kind);
       expect(token.role).not.toBe('');
       expect(token.fallback).not.toBe('');
       expect(Object.isFrozen(token)).toBe(true);
@@ -53,5 +53,9 @@ describe('a neutral fallback names both schemes (DEC-094)', () => {
 
   it('leaves no token of the kit ending in one grey', () => {
     expect(singleSchemeFallbacks(fileURLToPath(new URL('../src', import.meta.url)))).toEqual([]);
+  });
+
+  it('draws no border one literal pixel wide: every line reads the line width role (DEC-101)', () => {
+    expect(literalLineWidths(fileURLToPath(new URL('../src', import.meta.url)))).toEqual([]);
   });
 });

@@ -8,6 +8,7 @@ sidebar:
 
 import UiPresenterLiveDemo from '../../../../components/UiPresenterLiveDemo.astro';
 import UiPresenterRelated from '../../../../components/UiPresenterRelated.astro';
+import UiStyleContracts from '../../../../components/UiStyleContracts.astro';
 
 `@webmusic/ui/controls` draws one value per control: a bang button, an on/off
 toggle, a number box, a slider, a dial, a clickable message box, a menu, tabs,
@@ -72,6 +73,91 @@ A button or message box flashes for `flashMs` after a press, and
 `handle.flash()` flashes it when its value arrives from elsewhere, as when a
 patch sends it a bang. Re-mounting any control on the same host destroys the
 previous one.
+
+## Styling
+
+Every control installs `controlsStyle`, which carries the fader's and the
+knob's own stylesheets first. All of it is at zero specificity, so any
+selector an application writes wins, and nothing that says how a part looks
+is written inline: a rule for a part restyles it.
+
+Each control's parts, states and own tokens are its style contract, exported
+as data (`styleContractsOf('dial')`; see the [API](/uikit/api/)).
+
+A part is named `<control>-<role>`: `button-cell`, `menu-choice`,
+`dial-readout`, and `button-root` for a button's own box. Each node also
+carries the short token beside it (`cell`, `choice`, `readout`), and a
+control's root the control's name, which it has always had.
+
+<UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes mapping knob fader skin tooltip" />
+
+The tokens, by what each sets:
+
+| Token | Falls back to | Sets |
+| --- | --- | --- |
+| `--wm-control-height` | `--wm-control-size`, then `2rem` | The height of a cell, a field and a row |
+| `--wm-control-scrim` | `--wm-scrim`, then 45% black | The veil behind a menu's card |
+| `--wm-knob-size` | `--wm-knob-height`, `--wm-control-size`, then `2rem` | The dial's width and height |
+| `--wm-knob-thickness` · `--wm-knob-pointer-width` | `6` · `3` | The arc's and the pointer's stroke, in the dial's 36-unit space |
+| `--wm-knob-track` · `--wm-knob-arc` · `--wm-knob-pointer` | `--wm-surface-muted` · `--wm-accent` · `--wm-foreground` | The dial's three paints |
+| `--wm-fader-length` · `--wm-fader-thickness` | `4.5rem` · `--wm-control-size`, then `2rem` | A horizontal fader's box |
+| `--wm-fader-width` · `--wm-fader-height` | `2rem` · `96px` | A vertical fader's box |
+| `--wm-fader-track` · `--wm-fader-fill` · `--wm-fader-thumb` | `--wm-surface-muted` · `--wm-accent` · `--wm-foreground` | The fader's three paints; each may be a gradient |
+| `--wm-fader-track-border` · `--wm-fader-radius` | `transparent` · `--wm-control-radius`, then `0` | The track's outline and corners |
+| `--wm-fader-handle` · `--wm-fader-thumb-radius` | `10px` · `--wm-mark-radius`, then `0` | The thumb's length along the track, and its corners |
+
+The controls read the shared roles for everything else, including the roles
+that reach more than colour: `--wm-line-width`, `--wm-control-background`,
+`--wm-shadow-raised`, `--wm-shadow-sunken`, `--wm-shadow-floating`,
+`--wm-font-size`, `--wm-font-weight`, `--wm-caption-size`,
+`--wm-caption-spacing`, `--wm-caption-transform`, `--wm-motion-duration` and
+`--wm-motion-easing`. Each ends in the value the controls drew before, so
+nothing changes until one is set.
+
+A knob or a fader made with `createKnob` or `createFader` outside these
+controls needs `knobStyle` or `faderStyle` in its root: their box and paint
+are in those stylesheets, and only what follows the value is inline.
+
+## Skins
+
+The slider, the dial, the toggle, the button and the message take a `skin`
+option, as `createKnob` and `createFader` do: a
+[`ControlSkin`](/uikit/api/#skins) that draws the control in place of its own
+drawing. Everything else stays the control's — its focusable root, role,
+name and value, the gestures in the table above, the focus ring, `flash()`
+and `destroy()`, which removes the skin with the control. The other controls
+ignore the option.
+
+```ts
+import {createLayeredSkin} from '@webmusic/ui';
+import {mountSlider, mountToggle} from '@webmusic/ui/controls';
+
+const level = mountSlider(host, {
+  snapshot: () => ({value: store.level, min: 0, max: 127}),
+  setValue: (value) => store.setLevel(value),
+}, {label: 'Level', orientation: 'vertical', skin: createLayeredSkin(faderSkin, pictures)});
+
+const power = mountToggle(otherHost, {
+  snapshot: () => ({on: store.running}),
+  setOn: (on) => store.setRunning(on),
+}, {label: 'Power', skin: createLayeredSkin(switchSkin, pictures)});
+```
+
+| Control | The skin is painted with |
+| --- | --- |
+| Slider, dial | `value`: the level between `min` and `max` on `0…1`; `on` above the minimum; `text`: the value as the control formats it. A skinned dial shows no read-out of its own: a `text` layer is the skin's. |
+| Toggle | `value` `1` and `on` while it is on. |
+| Button | `value` `1` and `on` for as long as it flashes. |
+| Message | As the button, with the message's `text`. |
+
+A skinned control's root says `data-skinned="true"` and has no border,
+background or padding of its own. Where the skin has a `size`, that is the
+control's natural size: the dial reads it under `--wm-knob-size` and the
+slider under its fader tokens, so a token still sizes the control and a
+control mounted with `fill` still fills its box, with the skin scaled whole
+inside it. A slider's gesture follows its `orientation` option, whatever its
+skin draws. The kit ships no skins: the pictures and the definition are the
+application's.
 
 ## Tooltips
 
@@ -147,6 +233,7 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `fill` | `false` | The control takes its host's whole width and height instead of its natural size: the cell, track, knob or grid stretches and a button's or toggle's glyph scales with it. The host must have a size of its own. |
 | `flashMs` (button, message) | `120` | How long a press shows inverted. |
 | `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader. `'auto'` follows the control's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
+| `skin` (slider, dial, toggle, button, message) | — | A [`ControlSkin`](/uikit/api/#skins) that draws the control in place of its own drawing; see [Skins](#skins). |
 | `cardHost` (menu) | — | The component window the choice card covers. |
 
 `formatControlNumber(value, float)` formats a value as the controls show it.
@@ -202,8 +289,9 @@ Canonical classes are `.wui-control` plus one modifier class per control —
 `.wui-control__bar`, `.wui-control__readout`, `.wui-control__card` and
 `.wui-control__scrim` inside. The tooltip is `[data-wm-tooltip]` (a `[data-help]`
 box carries a description), with `[data-part="name"]` and
-`[data-part="description"]` inside; `tooltipStyle` is its stylesheet. The root's part name is the
-control's name. A control mounted with `fill` carries `data-fill="true"` on
+`[data-part="description"]` inside, which are the parts `tooltip-root`,
+`tooltip-name` and `tooltip-description`; `tooltipStyle` is its stylesheet. A control's root carries the
+control's name and `<control>-root` as part tokens. A control mounted with `fill` carries `data-fill="true"` on
 its root.
 
 </details>

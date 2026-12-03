@@ -56,7 +56,7 @@ describe('mountTransientAnalyzer', () => {
     expect(host.querySelectorAll('.wui-transient-analyzer__column')).toHaveLength(64);
     expect(host.querySelector('.wui-transient-analyzer__column[data-hit="true"]')).not.toBeNull();
     expect([...host.querySelectorAll('.wui-transient-analyzer__column')].at(-1)?.getAttribute('data-hit')).toBe('true');
-    expect(host.querySelector('[part="plot"]')?.getAttribute('aria-label')).toContain('1 hits');
+    expect(host.querySelector('[part~="plot"]')?.getAttribute('aria-label')).toContain('1 hits');
     const status = host.querySelector('[role="status"]')!;
     expect((status as HTMLElement).hidden).toBe(true);
     expect(handle.element.getAttribute('aria-label')).toBe('Transient analyzer');
@@ -65,8 +65,8 @@ describe('mountTransientAnalyzer', () => {
     handle.update({...base, status: 'Live'});
     expect(status.firstChild).toBe(originalText);
 
-    host.querySelector<HTMLButtonElement>('[part="freeze"]')!.click();
-    host.querySelector<HTMLButtonElement>('[part="clear"]')!.click();
+    host.querySelector<HTMLButtonElement>('[part~="freeze"]')!.click();
+    host.querySelector<HTMLButtonElement>('[part~="clear"]')!.click();
     expect(host.querySelector('input[type="range"]')).toBeNull();
     const input = host.querySelector<HTMLDivElement>('[role="slider"][part~="sensitivity"]')!;
     expect(input.getAttribute('aria-label')).toBe('Sensitivity');
@@ -82,9 +82,9 @@ describe('mountTransientAnalyzer', () => {
     handle.update({...base, sensitivity: 0.8, frozen: true, status: 'Frozen'});
     expect(input.getAttribute('aria-valuenow')).toBe('80');
     expect(onSensitivityChange).toHaveBeenCalledOnce();
-    expect(host.querySelector('[part="freeze"]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelector('[part="freeze"]')?.getAttribute('aria-label')).toBe('Freeze');
-    const clear = host.querySelector<HTMLButtonElement>('[part="clear"]')!;
+    expect(host.querySelector('[part~="freeze"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[part~="freeze"]')?.getAttribute('aria-label')).toBe('Freeze');
+    const clear = host.querySelector<HTMLButtonElement>('[part~="clear"]')!;
     expect([clear.getAttribute('aria-label'), clear.title, clear.textContent]).toEqual(['Clear', 'Clear', '']);
     expect(clear.querySelector('svg[data-icon][aria-hidden="true"]')).not.toBeNull();
     handle.destroy();
@@ -107,7 +107,7 @@ describe('mountTransientAnalyzer', () => {
       handle.update({...base, status: message, frozen: message === 'Frozen'});
       expect(status.hidden).toBe(true); expect(status.textContent).toBe('');
       expect([...host.querySelectorAll('dd')]).toEqual(readouts);
-      expect(host.querySelector('[part="freeze"]')?.getAttribute('aria-label')).toBe('Freeze');
+      expect(host.querySelector('[part~="freeze"]')?.getAttribute('aria-label')).toBe('Freeze');
     }
     // The axis captions remain for assistive technology only; the plot has no inner border.
     expect(host.querySelector('.wui-transient-analyzer__scale')?.textContent).toBe('Recent framesAttack strengthNow');

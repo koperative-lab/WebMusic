@@ -4,11 +4,14 @@ import type {ModuleHandle, ParamDescriptor} from '@webmusic/kernel/module';
 import {notifyModuleChange, observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
 import {WebMusicElement, upgradeProperties} from './internal/base';
 import {PARAM_RANGE, PARAM_UNIT} from './internal/effect-params';
+import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 let declarationSequence = 0;
 
 /** A nonvisual declaration of one insert, owned by its target's live chain. */
 export class ScoreEffectElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-effect'];
   static get observedAttributes(): string[] {
     return [...EFFECT_ATTRIBUTES, 'target'];
   }

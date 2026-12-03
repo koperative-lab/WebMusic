@@ -309,6 +309,12 @@ export async function extractAgentMarkdown(source, {
           .map((candidate) => `- [\`@webmusic/ui/${candidate.presenter}\`](${resolveLink(`/uikit/${candidate.classSlug}/${candidate.presenter}/`)})`);
         return `## Used by\n\n${consumers.join('\n') || 'Mount this presenter with application-owned state and bindings.'}\n\n## Related presenters\n\n${related.join('\n')}`;
       }
+      if (node.name === 'UiStyleContracts') {
+        // The tables are read from the package's own data when the page is built; this text names that data.
+        const names = typeof attrs.names === 'string' ? attrs.names.split(/\s+/).filter(Boolean) : [];
+        const which = names.length ? names.map((name) => `\`${name}\``).join(', ') : 'every presenter';
+        return `The style contracts of ${which} — each part, its states, the properties written from data and each token with its fallback chain — are listed on [the documentation page](${canonical}) from \`STYLE_CONTRACTS\`, which \`@webmusic/ui\` exports.`;
+      }
       throw new Error(`${location(node)}: unsupported component ${node.name}; add an explicit renderer`);
     }
     return node.children ? children(node) : span(node);

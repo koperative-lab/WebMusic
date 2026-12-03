@@ -1,8 +1,9 @@
-import {createFader} from '../fader';
+import {createFader, faderStyle} from '../fader';
 import {mountSurfaceSlider} from '../stage';
 import {controlHeight} from './control';
 import {iconButtonCss, visuallyHiddenCss} from './icons';
 import {neutralColor} from './palette';
+import {zeroSpecificity} from './style';
 
 const SIZE = controlHeight('analysis-control');
 const LINE = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
@@ -25,12 +26,13 @@ export const analysisMono = MONO;
  * region but is visually hidden. Each cell of a row draws the hairline
  * before and above it and overlaps its neighbour by that pixel, so the lines
  * hold however the row wraps; the row clips those of its first column and
- * first row. Rules use `:where()`.
+ * first row. Rules use `:where()`. The fader's own stylesheet comes first
+ * (DEC-101), so the rows' rules for it follow and win.
  */
-export const analysisControlStyle = `
+export const analysisControlStyle = /* @__PURE__ */ zeroSpecificity(`${faderStyle}
 :where(.wui-analysis-row) {
   display: flex; flex-wrap: wrap; align-items: stretch; min-width: 0; max-width: 100%;
-  overflow: clip; border-block: 1px solid ${LINE};
+  overflow: clip; border-block: var(--wm-line-width, 1px) solid ${LINE};
 }
 :where(.wui-analysis-row > *) { box-sizing: content-box; margin: -1px 0 0 -1px; border: solid ${LINE}; border-width: 1px 0 0 1px; }
 :where(.wui-analysis-group) { display: flex; flex: none; align-items: stretch; }
@@ -55,7 +57,7 @@ ${iconButtonCss('.wui-analysis-button', 'analysis-control')}
   font: 400 .6875rem/1 ${MONO}; font-variant-numeric: tabular-nums;
 }
 :where([data-analysis-quiet]) { ${visuallyHiddenCss} }
-`;
+`);
 
 interface AnalysisFaderOptions {
   label: string;
@@ -79,11 +81,12 @@ interface AnalysisFaderRange {
 export function createAnalysisFader(document: Document, options: AnalysisFaderOptions) {
   const element = document.createElement('div');
   element.className = 'wui-analysis-fader';
+  element.setAttribute('part', 'analysis-fader-root');
   const label = document.createElement('span');
-  label.className = 'wui-analysis-fader__label';
+  label.className = 'wui-analysis-fader__label'; label.setAttribute('part', 'analysis-fader-label');
   label.textContent = options.label;
   const value = document.createElement('output');
-  value.className = 'wui-analysis-fader__value';
+  value.className = 'wui-analysis-fader__value'; value.setAttribute('part', 'analysis-fader-value');
   value.setAttribute('aria-live', 'off');
   const fader = createFader(document, {
     label: options.label, orientation: 'horizontal', parts: {root: options.part},

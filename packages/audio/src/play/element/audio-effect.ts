@@ -3,11 +3,14 @@ import type {EffectInstance, InsertChain} from '@webmusic/kernel/effect';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {notifyModuleChange, observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
 import {WebMusicElement, upgradeProperties} from './internal/base';
+import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 let declarationSequence = 0;
 
 /** A nonvisual declaration of one insert, owned by its target's live chain. */
 export class AudioEffectElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = AUDIO_PLAY_STYLE_CONTRACTS['audio-effect'];
   static get observedAttributes(): string[] {
     return [...EFFECT_ATTRIBUTES, 'target'];
   }

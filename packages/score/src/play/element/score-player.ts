@@ -40,6 +40,7 @@ import {createModuleSoundfont} from './internal/lazy-module-soundfont';
 let nextElementModuleId = 0;
 import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
 import {mountTransport} from '@webmusic/ui/transport';
+import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /**
  * Detail payload for the DOM events a `<score-player>` dispatches. View
@@ -123,6 +124,8 @@ export interface ScorePlayerPlaybackSnapshot extends ScorePlayerTimeUpdateEventD
  * controller (and its player) alive.
  */
 export class ScorePlayerElement extends WebMusicElement {
+  /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
+  static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-player'];
   static get observedAttributes(): string[] {
     return [
       'src',
@@ -1035,6 +1038,7 @@ export class ScorePlayerElement extends WebMusicElement {
     if (!this.rackHost || this.rackHost.parentElement !== this) {
       const host = this.ownerDocument.createElement('div');
       host.dataset.rackTransport = '';
+      host.setAttribute('part', 'score-player-transport');
       this.insertBefore(host, this.firstChild);
       this.rackHost = host;
     }
