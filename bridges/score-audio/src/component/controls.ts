@@ -53,7 +53,7 @@ const parameterState = (state: Snapshot) => {
   };
 };
 
-/** The kinds of control a module may show; each is a UI Kit `/controls` presenter. */
+/** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
 export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'envelope']);
 
 type Config = Readonly<Record<string, unknown>>;
