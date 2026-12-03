@@ -117,6 +117,11 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--menu .wui-control__value) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control--tabs) { flex-wrap: nowrap; }
 :where(.wui-control--tabs .wui-control__cell + .wui-control__cell) { border-left-width: 0; }
+/* A drag on it sets how far a modulation carries the value (DEC-104): the reach is drawn heavier, and the pointer says a drag. */
+:where(.wui-control[data-modulation-edit="true"]) { cursor: ns-resize; }
+:where(.wui-control[data-modulation-edit="true"] .wui-knob) { cursor: ns-resize; }
+:where(.wui-control[data-modulation-edit="true"] .wui-knob__modulation) { stroke-width: calc(var(--wm-knob-modulation-thickness, 2) * 2); }
+:where(.wui-control--slider[data-modulation-edit="true"]) { cursor: ew-resize; }
 :where(.wui-control--dial[data-fill="true"] .wui-knob) { flex: 1 1 0; width: 100%; height: auto; min-height: 0; }
 :where(.wui-control--multislider) {
   gap: ${HAIR}; width: 100%; min-width: 6rem; height: calc(${SIZE} * 3); padding: ${HAIR}; border: ${HAIR} solid ${LINE}; background: ${LINE}; touch-action: none; cursor: crosshair;
@@ -429,11 +434,27 @@ export interface RangeState {
    * own unit: the control draws that reach beside the value it is set to.
    * Absent when nothing modulates it.
    */
-  modulation?: {min: number; max: number};
+  modulation?: {
+    min: number; max: number;
+    /**
+     * With `editing`, how far the modulation being set carries the value, in
+     * the value's unit; below zero turns it over.
+     */
+    depth?: number;
+    /**
+     * True while a drag on the control sets that depth and not the value
+     * (DEC-104): the drag moves the end of the reach, `value + depth`, and
+     * the binding's `setDepth` is given the new depth. The keyboard still
+     * sets the value.
+     */
+    editing?: boolean;
+  };
 }
 export interface RangeBinding extends Subscribable {
   snapshot(): RangeState;
   setValue(value: number): unknown;
+  /** Set the depth of the modulation the state says is being set. A control whose binding has none never sets a depth. */
+  setDepth?(depth: number): unknown;
   /**
    * Where its modulation has the value now (DEC-104), in the value's own
    * unit; undefined when that is not known. Read on every frame while the
@@ -461,11 +482,15 @@ const fraction = (state: RangeState) => {
  * one and the binding can say where the value is, that place on every frame. `show` draws it on the control's own
  * `0…1`, or clears it for nothing. The frames stop when the modulation does, and with `destroy`.
  */
-function followModulation(root: HTMLElement, binding: RangeBinding, show: (modulation?: {from: number; to: number; at?: number}) => void, report: (error: unknown) => void) {
+function followModulation(root: HTMLElement, binding: RangeBinding, show: (modulation?: {from: number; to: number; at?: number}) => void, report: (error: unknown) => void,
+  travel: (dx: number, dy: number, box: {width: number; height: number}) => number) {
   const view = root.ownerDocument.defaultView;
   let frame = 0, stopped = false;
+  const setting = (state: RangeState): boolean => state.modulation?.editing === true && typeof binding.setDepth === 'function' && state.disabled !== true;
   const draw = (): boolean => {
     const state = binding.snapshot(), reach = state.modulation;
+    // While a drag sets a depth the control says so, whether or not there is a reach to draw yet.
+    if (setting(state)) root.dataset.modulationEdit = 'true'; else delete root.dataset.modulationEdit;
     if (!reach || !(reach.max > reach.min)) { show(undefined); return false; }
     const at = typeof binding.live === 'function' ? binding.live() : undefined;
     show({from: fraction({...state, value: reach.min}), to: fraction({...state, value: reach.max}),
@@ -479,12 +504,63 @@ function followModulation(root: HTMLElement, binding: RangeBinding, show: (modul
     try { again = draw(); } catch (error) { report(error); }
     if (again && typeof view?.requestAnimationFrame === 'function') frame = view.requestAnimationFrame(tick);
   };
+  // A drag that sets a depth (DEC-104): the press is taken before the knob or the fader sees it, the end of the reach
+  // starts where it is, and moves as far as the value would have for the same drag.
+  let drag: {pointer: number; x: number; y: number; level: number; box: {width: number; height: number}} | undefined;
+  const levelOf = (state: RangeState, value: number): number => Math.min(1, Math.max(0, fraction({...state, value: Math.min(state.max, Math.max(state.min, value))})));
+  const valueAt = (state: RangeState, level: number): number => byRatio(state) ? state.min * Math.pow(state.max / state.min, level) : state.min + level * (state.max - state.min);
+  const down = (event: PointerEvent): void => {
+    if (stopped || drag || event.button > 0) return;
+    let state: RangeState;
+    try { state = binding.snapshot(); } catch (error) { report(error); return; }
+    if (!setting(state)) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const box = root.getBoundingClientRect();
+    drag = {pointer: event.pointerId, x: event.clientX, y: event.clientY, level: levelOf(state, finite(state.value) + finite(state.modulation?.depth)), box: {width: box.width, height: box.height}};
+    try { root.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+  };
+  const move = (event: PointerEvent): void => {
+    if (!drag || event.pointerId !== drag.pointer) return;
+    event.stopPropagation();
+    try {
+      const state = binding.snapshot();
+      if (!setting(state)) return;
+      const level = Math.min(1, Math.max(0, drag.level + travel(event.clientX - drag.x, event.clientY - drag.y, drag.box)));
+      const depth = valueAt(state, level) - finite(state.value);
+      const pending = binding.setDepth!(depth);
+      if (pending && typeof (pending as PromiseLike<unknown>).then === 'function') void Promise.resolve(pending).catch(report);
+    } catch (error) { report(error); }
+  };
+  const up = (event: PointerEvent): void => {
+    if (!drag || event.pointerId !== drag.pointer) return;
+    event.stopPropagation();
+    const pointer = drag.pointer;
+    drag = undefined;
+    try { root.releasePointerCapture?.(pointer); } catch { /* It may be gone already. */ }
+  };
+  root.addEventListener('pointerdown', down as EventListener, true);
+  root.addEventListener('pointermove', move as EventListener, true);
+  root.addEventListener('pointerup', up as EventListener, true);
+  root.addEventListener('pointercancel', up as EventListener, true);
   return {
     /** Draw it as the state has it now, and follow it from here if it moves. */
     paint: (): void => { if (frame) { try { draw(); } catch (error) { report(error); } } else tick(); },
-    destroy: (): void => { stopped = true; if (frame) view?.cancelAnimationFrame?.(frame); frame = 0; },
+    destroy: (): void => {
+      stopped = true;
+      if (frame) view?.cancelAnimationFrame?.(frame);
+      frame = 0;
+      drag = undefined;
+      root.removeEventListener('pointerdown', down as EventListener, true);
+      root.removeEventListener('pointermove', move as EventListener, true);
+      root.removeEventListener('pointerup', up as EventListener, true);
+      root.removeEventListener('pointercancel', up as EventListener, true);
+    },
   };
 }
+
+/** The pixels a drag on a dial travels for its whole range, whether it sets the value or a depth. */
+const DIAL_DRAG_DISTANCE = 160;
 
 const fromFraction = (state: RangeState, level: number) => {
   const raw = byRatio(state) ? state.min * Math.pow(state.max / state.min, level) : state.min + level * (state.max - state.min);
@@ -511,7 +587,9 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
     };
     let upright = options.orientation === 'vertical';
     let fader = make(upright ? 'vertical' : 'horizontal');
-    const modulation = followModulation(root, binding, reach => fader.modulate(reach), report);
+    // Along the fader: rightward on its side, upward when it stands.
+    const modulation = followModulation(root, binding, reach => fader.modulate(reach), report,
+      (dx, dy, box) => upright ? -dy / Math.max(1, box.height) : dx / Math.max(1, box.width));
     const paint = () => { const state = binding.snapshot(); fader.paint(fraction(state), state.disabled === true); modulation.paint(); };
     // An automatic slider turns to follow its shape; the fader is rebuilt, the value is the binding's.
     const view = root.ownerDocument.defaultView;
@@ -553,6 +631,7 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
     const knob = createKnob(root.ownerDocument, {
       label: options.label ?? 'Dial',
       gesture: 'drag',
+      dragDistance: DIAL_DRAG_DISTANCE,
       ...(options.skin ? {skin: options.skin} : {}),
       formatValue: level => formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
       onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
@@ -574,7 +653,8 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
       name.textContent = caption;
       root.append(name);
     }
-    const modulation = followModulation(root, binding, reach => knob.modulate(reach), report);
+    // As the knob reads a drag: up and right raise it, over the same distance for the whole range.
+    const modulation = followModulation(root, binding, reach => knob.modulate(reach), report, (dx, dy) => (dx - dy) / DIAL_DRAG_DISTANCE);
     return {
       paint: () => {
         const state = binding.snapshot();

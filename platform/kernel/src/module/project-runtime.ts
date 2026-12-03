@@ -914,7 +914,7 @@ export class ModuleProjectRuntime {
     const target = this.#parameter(graph, record.target);
     if (!source || !target) { diagnostics.push({kind: 'modulation', id: record.id, reason: 'Control source or parameter is unresolved.'}); return undefined; }
     // Named for its record, so a control beside the parameter can find this one among its modulations (DEC-104).
-    return target.connectModulation(source, {depth: record.depth, polarity: record.polarity, id: record.id});
+    return target.connectModulation(source, {depth: record.depth, polarity: record.polarity, id: record.id, source: record.source.moduleId});
   }
   #validateAudioTopology(graph: Graph, project: ModuleProject): void {
     const routes = new Map<string, Set<string>>();

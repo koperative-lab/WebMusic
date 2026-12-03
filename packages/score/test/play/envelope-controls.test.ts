@@ -83,7 +83,8 @@ describe("<score-synth-panel> envelope presenter composition", () => {
         ".sec-envelope > .envelope-host > .wui-envelope.graph.env",
       ),
     ).not.toBeNull();
-    expect(root.querySelectorAll(".env .handle[data-h]")).toHaveLength(3);
+    // Attack, decay with sustain, the held level alone (DEC-104), and release.
+    expect(root.querySelectorAll(".env .handle[data-h]")).toHaveLength(4);
     expect(root.querySelectorAll('.env input[type="range"]')).toHaveLength(4);
     expect(root.querySelector(".env .read")?.textContent).toBe(
       "A 0.05s · D 0.20s · S 60% · R 0.40s",

@@ -9,7 +9,7 @@ sidebar:
 import UiPresenterLiveDemo from '../../../../components/UiPresenterLiveDemo.astro';
 import UiPresenterRelated from '../../../../components/UiPresenterRelated.astro';
 
-`mountEnvelope()` renders an ADSR curve, filled area, three draggable SVG handles, a visual
+`mountEnvelope()` renders an ADSR curve, filled area, four draggable SVG handles, a visual
 readout and four native range inputs. It paints `EnvelopeSnapshot`; the caller owns envelope and
 range state and commits complete `EnvelopeState` objects through `setEnvelope()`.
 
@@ -36,11 +36,12 @@ const handle = mountEnvelope(host, {
 The viewbox has four equal horizontal segments. Attack occupies the first segment, decay the
 second, sustain holds across the third, and release extends into the fourth. Each time stage is
 scaled against its positive `*Max` range; sustain is clamped to `0…1`. The combined decay/sustain
-handle edits both axes in one pointer gesture.
+handle edits both axes in one pointer gesture, and the handle at the end of the held line, where
+release begins, moves the held level alone.
 
 A handle is ten pixels across on screen whatever the plot's height. A press within fourteen
-pixels of a handle takes hold of it, and a press on the held level between decay and release —
-on its line, away from a handle — moves that level alone, up and down.
+pixels of a handle takes hold of it, and a press on the held line between its two handles takes
+the held level's.
 
 A binding whose times are not drawn evenly from nothing to the longest gives `place` and
 `valueAt` (DEC-104): where a stage's value sits along its segment on `0…1`, and the value at a

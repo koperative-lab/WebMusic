@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {MODULE_CONTROL, ModuleAudioEnvironment, ModulationDepth, ParameterControl, ParameterEnvelope, floatMessage, parseModuleProject, type Message, type ModuleControl} from '@webmusic/kernel/module';
+import {MODULE_CONTROL, ModuleAudioEnvironment, ModulationDepth, ModulationEdit, ParameterControl, ParameterEnvelope, floatMessage, parseModuleProject, type Message, type ModuleControl} from '@webmusic/kernel/module';
 import {CONTROL_KINDS, controlKindOf, controlSize, controlStyleContract, mountComponent, mountModuleControl, type ComponentHandle} from '../src/component';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
@@ -100,6 +100,36 @@ describe('what modulates a parameter, on its control (DEC-104)', () => {
     }
     vi.restoreAllMocks();
   });
+
+  it('is set by a drag on the dial while the module says a modulation is being set: the depth goes to the module, the value does not', () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const listeners = new Set<() => void>();
+    const sent: Message[] = [];
+    let state: Record<string, unknown> = {value: 40, min: 0, max: 100, float: true, modulation: {min: 30, max: 50, depth: 10, editing: true}};
+    const shown: ModuleControl = {kind: 'dial', snapshot: () => state as never, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, interact: message => { sent.push(message); }};
+    const view = mountModuleControl(host, 'dial', {label: 'Cutoff'});
+    view.refresh(shown);
+    const root = host.querySelector<HTMLElement>('.wui-control')!, knob = host.querySelector<HTMLElement>('.wui-knob')!;
+    expect(root.dataset.modulationEdit).toBe('true');
+    const pointer = (type: string, y: number) => {
+      const event = new Event(type, {bubbles: true, cancelable: true});
+      Object.defineProperties(event, {pointerId: {value: 1}, clientX: {value: 0}, clientY: {value: y}, button: {value: 0}});
+      knob.dispatchEvent(event);
+    };
+    pointer('pointerdown', 100);
+    pointer('pointermove', 68);
+    pointer('pointerup', 68);
+    // Thirty-two pixels up is a fifth of the range: the reach's end goes from 50 to 70, a depth of 30.
+    expect(sent.map(message => [message.selector, message.atoms.map(atom => atom.value)])).toEqual([['depth', [expect.closeTo(30)]]]);
+    // A depth of nothing is still being set, and the control still says so.
+    state = {value: 40, min: 0, max: 100, float: true, modulation: {min: 40, max: 40, depth: 0, editing: true}};
+    for (const listener of listeners) listener();
+    expect(root.dataset.modulationEdit).toBe('true');
+    state = {value: 40, min: 0, max: 100, float: true};
+    for (const listener of listeners) listener();
+    expect(root.dataset.modulationEdit).toBeUndefined();
+    view.destroy();
+  });
 });
 
 describe('an envelope of four parameters in a component (DEC-104)', () => {
@@ -110,6 +140,8 @@ describe('an envelope of four parameters in a component (DEC-104)', () => {
     // How far a modulation carries a parameter is a number: a dial unless its options say otherwise.
     expect(controlKindOf({plugin: {id: ModulationDepth.type}, config: {module: 'synth', parameter: 'cutoff'}})).toBe('dial');
     expect(controlKindOf({plugin: {id: ModulationDepth.type}, config: {module: 'synth', parameter: 'cutoff', control: 'slider'}})).toBe('slider');
+    // The switch that chooses a modulation source is a toggle.
+    expect(controlKindOf({plugin: {id: ModulationEdit.type}, config: {source: 'lfo'}})).toBe('toggle');
     expect(controlStyleContract('envelope')!.parts.map(part => part.name)).toEqual(expect.arrayContaining(['envelope-root', 'envelope-curve', 'envelope-handle', 'envelope-readout']));
   });
 

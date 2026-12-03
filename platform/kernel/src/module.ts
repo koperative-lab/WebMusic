@@ -24,6 +24,7 @@ export * from './module/preset-modules';
 export * from './module/parameter-control';
 export * from './module/parameter-envelope';
 export * from './module/modulation-depth';
+export * from './module/modulation-edit';
 export * from './module/published-parameter';
 export * from './module/structure-plugins';
 export * from './module/source-port';

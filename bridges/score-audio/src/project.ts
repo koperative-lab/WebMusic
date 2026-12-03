@@ -6,7 +6,7 @@ import {AudioClipPlayer, createBufferPlugins} from '@webmusic/audio/play/headles
 import {InsertChain} from '@webmusic/kernel/effect';
 import {createMessagePlugins} from '@webmusic/kernel/message';
 import {
-  AudioOutputPort, ParamHandle, ParamSurface, createStructurePlugins, routeModuleOutput,
+  AudioOutputPort, NoteInputPort, ParamHandle, ParamSurface, createStructurePlugins, routeModuleOutput,
   type ConnectionLease, type ModuleEnvironment, type ModuleHandle, type ProjectFactoryRequest,
   type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory,
 } from '@webmusic/kernel/module';
@@ -215,9 +215,22 @@ function createLfo({context, record}: ProjectFactoryRequest): ProjectModuleInsta
   let params: ParamSurface | undefined;
   let disposed = false;
   let preparing = false;
+  // An LFO that runs with a note (DEC-104) takes the notes that open it: it runs from the first one held to the last
+  // one let go, whoever plays them. An occurrence is counted once, so a release that comes twice closes nothing early.
+  const held = new Set<string>();
+  const follow = () => { try { lfo?.gate(held.size > 0); } catch { /* It may be disposed under a note that is still held. */ } };
+  const notes = record.config.run === 'note' ? new NoteInputPort({
+    accept: event => {
+      if (event.gate === 'on') held.add(event.occurrenceId); else held.delete(event.occurrenceId);
+      follow();
+    },
+    // A cord taken away takes its notes with it.
+    disconnect: () => { held.clear(); follow(); },
+  }, {id: 'notes'}) : undefined;
   const module: ModuleHandle = {
     id: record.id,
     get params() { return params; },
+    ...(notes ? {ports: () => [notes]} : {}),
     prepare: () => {
       if (disposed) throw new Error('Project LFO has been disposed.');
       if (lfo) return;
@@ -227,7 +240,7 @@ function createLfo({context, record}: ProjectFactoryRequest): ProjectModuleInsta
       if (loop !== 'repeat' && loop !== 'once') throw new TypeError('LFO loop must be repeat or once.');
       // On the Session's clock unless the project says it runs free of it (DEC-104).
       const run = record.config.run ?? 'session';
-      if (run !== 'session' && run !== 'free') throw new TypeError('LFO run must be session or free.');
+      if (run !== 'session' && run !== 'free' && run !== 'note') throw new TypeError('LFO run must be session, free or note.');
       preparing = true;
       try {
         const candidate = new SessionLFO(context.audio.prepare(), context.session.scheduling, {
@@ -237,15 +250,16 @@ function createLfo({context, record}: ProjectFactoryRequest): ProjectModuleInsta
         if (disposed) { candidate.dispose(); throw new Error('Project LFO preparation was cancelled.'); }
         lfo = candidate;
         params = new ParamSurface([lfo.frequency, lfo.phase, lfo.shapeParam]);
+        follow();
       } finally { preparing = false; }
     },
   };
   const registration = context.registry.register(module);
   return {
-    module, ports: [{id: 'output', direction: 'output', kind: 'control'}],
+    module, ports: [{id: 'output', direction: 'output', kind: 'control'}, ...(notes ? [{id: 'notes', direction: 'input' as const, kind: 'note' as const}] : [])],
     getControl: name => name === 'output' ? lfo?.signal : undefined,
     exportConfig: () => ({...record.config, waveform: lfo?.waveform ?? waveform(record.config.waveform)}),
-    dispose: () => { if (disposed) return; disposed = true; clean([() => registration.release(), () => lfo?.dispose()]); },
+    dispose: () => { if (disposed) return; disposed = true; held.clear(); clean([() => registration.release(), () => notes?.dispose(), () => lfo?.dispose()]); },
   };
 }
 

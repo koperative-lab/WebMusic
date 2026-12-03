@@ -107,9 +107,14 @@ export interface EnvelopeHandle {
 }
 
 type EnvelopeHost = HTMLElement | ShadowRoot;
-type EnvelopeHandleName = "a" | "ds" | "r";
-/** What a press takes hold of: a handle, or the held level between decay and release, which moves up and down alone. */
-type EnvelopeGrip = EnvelopeHandleName | "s";
+/**
+ * The four handles: attack, decay with sustain, the held level alone — at the
+ * end of the held line, where release begins — and release.
+ */
+type EnvelopeHandleName = "a" | "ds" | "s" | "r";
+const HANDLE_NAMES = ["a", "ds", "s", "r"] as const;
+/** What a press takes hold of: a handle. A press on the held line takes the held level's. */
+type EnvelopeGrip = EnvelopeHandleName;
 type EnvelopeStage = keyof EnvelopeState;
 
 interface NormalizedSnapshot {
@@ -270,6 +275,7 @@ function envelopePoints(
   return {
     a: [attackX, 0],
     ds: [decayX, sustainY],
+    s: [decayX + SEGMENT, sustainY],
     r: [releaseX, HEIGHT],
   };
 }
@@ -287,7 +293,7 @@ function stageValueText(stage: EnvelopeStage, value: number): string {
 function handleForStage(stage: EnvelopeStage): EnvelopeHandleName {
   if (stage === "attack") return "a";
   if (stage === "release") return "r";
-  return "ds";
+  return stage === "sustain" ? "s" : "ds";
 }
 
 function createSvgElement<K extends keyof SVGElementTagNameMap>(
@@ -353,7 +359,7 @@ export function mountEnvelope(
   svg.append(curve);
 
   const handles = new Map<EnvelopeHandleName, SVGCircleElement>();
-  for (const name of ["a", "ds", "r"] as const) {
+  for (const name of HANDLE_NAMES) {
     const circle = createSvgElement(document, "circle");
     circle.classList.add("wui-envelope__handle");
     circle.dataset.h = name;
@@ -441,7 +447,7 @@ export function mountEnvelope(
     const line = `0,${HEIGHT} ${points.a[0]},${points.a[1]} ${points.ds[0]},${points.ds[1]} ${points.ds[0] + SEGMENT},${points.ds[1]} ${points.r[0]},${points.r[1]}`;
     curve.setAttribute("points", line);
     area.setAttribute("points", `0,100 ${line} ${points.r[0]},100`);
-    for (const name of ["a", "ds", "r"] as const) {
+    for (const name of HANDLE_NAMES) {
       handles.get(name)!.setAttribute("cx", String(points[name][0]));
       handles.get(name)!.setAttribute("cy", String(points[name][1]));
     }
@@ -548,18 +554,19 @@ export function mountEnvelope(
     const points = envelopePoints(current.envelope, (stage, value) => placeOf(current!.ranges, stage, value));
     const screen = ([x, y]: [number, number]): [number, number] => [bounds.left + x / 100 * bounds.width, bounds.top + y / HEIGHT * bounds.height];
     let nearest: EnvelopeHandleName | undefined, least = GRAB_DISTANCE;
-    for (const name of ["ds", "a", "r"] as const) {
+    // The handle of decay and sustain first: where two are as near, it is the one that moves both ways.
+    for (const name of ["ds", "s", "a", "r"] as const) {
       const [x, y] = screen(points[name]);
       const distance = Math.hypot(event.clientX - x, event.clientY - y);
-      if (distance <= least) { nearest = name; least = distance; }
+      if (distance < least || (distance === least && !nearest)) { nearest = name; least = distance; }
     }
     if (nearest) return nearest;
     const [from, level] = screen(points.ds), [to] = screen([points.ds[0] + SEGMENT, points.ds[1]]);
     return event.clientX >= from && event.clientX <= to && Math.abs(event.clientY - level) <= GRAB_DISTANCE ? "s" : undefined;
   };
 
-  /** The handle a grip is shown on: the held level is the decay and sustain handle's. */
-  const handleOf = (grip: EnvelopeGrip): SVGCircleElement | undefined => handles.get(grip === "s" ? "ds" : grip);
+  /** The handle a grip is shown on. */
+  const handleOf = (grip: EnvelopeGrip): SVGCircleElement | undefined => handles.get(grip);
 
   const applyDrag = ({ x, y }: { x: number; y: number }): void => {
     if (!isCurrent() || !current || current.disabled || !drag) return;
@@ -608,7 +615,7 @@ export function mountEnvelope(
     if (!isCurrent() || current?.disabled || pointerId !== null) return;
     const bounds = plotBounds();
     const pressed = (event.target as SVGElement).getAttribute?.("data-h");
-    const candidate = pressed === "a" || pressed === "ds" || pressed === "r" ? pressed : gripNear(event, bounds);
+    const candidate = pressed === "a" || pressed === "ds" || pressed === "s" || pressed === "r" ? pressed : gripNear(event, bounds);
     if (!candidate) return;
     drag = candidate;
     pointerId = event.pointerId;

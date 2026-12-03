@@ -172,13 +172,34 @@ depth is the modulation record's. An editor writes the same depth with
 `ModuleProjectRuntime.updateModulationDepth(id, depth)`, which rebuilds
 nothing.
 
+A depth is also set on the control of the parameter itself. A mapping a
+project connects says its `source`, the module that makes the signal.
+`ModulationEdit` (module type `webmusic.modulation-edit`, a switch) chooses
+one source for its context — `modulationEditOf(context)` is the choice,
+one at a time — and while it is on:
+
+- a `ParameterControl` of a parameter that source modulates has
+  `editedModulation`, adds `depth` and `editing: true` to its snapshot's
+  `modulation`, and takes the message `depth <number>` (`setDepth(depth)`),
+  which writes the mapping and not the parameter;
+- the dial or slider that shows it says `data-modulation-edit="true"`, and a
+  drag on it moves the end of the reach: the binding's `setDepth` is given
+  the new depth and the value stays. The keyboard still sets the value.
+
+A parameter the chosen source does not modulate is a control of its value,
+as before. The choice is not saved.
+
 An LFO is on the Session axis and still while the Session is. For an
 instrument that is played and is on no timeline, `SessionLFO` and the
 `webmusic.lfo` module take `run: 'free'`: one looping source on the
 context's clock from when it is made, which the Session's transport, rate,
 seeks and loops do not move. Changing its `frequency` keeps its phase. Its
 `waveform` is a parameter beside `frequency` and `phase`, an `enum` a menu
-chooses, and `frequency` turns by ratio on a control.
+chooses, and `frequency` turns by ratio on a control. `run: 'note'` is a
+free oscillator behind a gate: `gate(true)` starts it from its phase,
+`gate(false)` stills it, each over a moment. The `webmusic.lfo` module then
+has a note input, `notes`, and holds the gate open from the first note held
+to the last one let go.
 
 ## An envelope of four parameters
 
@@ -504,6 +525,8 @@ so.
 | PARAM-A13 | A control of a modulated parameter reports the reach of the modulation and, while audio runs, the value now; it reports neither when the modulation is removed, and releases its meter |
 | PARAM-A14 | An envelope control shows four parameters of a module as one curve, writes each in its own range as one change, follows a write made elsewhere, and saves no value |
 | PARAM-A15 | A free LFO runs from when it is made and is not moved by the Session's transport, rate or seeks |
+| PARAM-A17 | While a source is chosen, a drag on a dial of a parameter it modulates writes that modulation's depth and not the parameter; a dial of a parameter it does not modulate writes its value; the choice is one at a time and is not saved |
+| PARAM-A18 | An LFO that runs with a note is still until a note is held, starts from its phase, runs to the last note let go, and is not opened by the Session |
 | PARAM-A16 | A depth control shows the depth of the modulation it names, writes it with nothing rebuilt, follows a write made elsewhere, and is disabled while that modulation is not there; the parameter's controls draw the new reach |
 
 Kernel tests cover PARAM-A1–A6, A8, A10 and A11, and Bridge tests A7, A9, A10
@@ -512,7 +535,7 @@ over a stand-in for the audio thread in the tests; Studio's `dsp` box loaded
 one in a browser's AudioWorklet on 2026-12-02. Bridge tests cover A12 with
 Kernel's own `wamPlugin` as the host, and one rendered a host's signal
 through its project in a browser's offline AudioContext on 2026-12-02; no
-third-party WAM host has loaded one. Kernel tests cover A13–A16 over
+third-party WAM host has loaded one. Kernel tests cover A13–A18 over
 stand-ins for the audio graph, and Bridge tests the dial, the slider and the
 envelope that draw them; a meter read a real modulation in a browser on
 2026-12-03, in Studio.

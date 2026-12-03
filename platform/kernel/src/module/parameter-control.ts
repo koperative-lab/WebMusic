@@ -17,6 +17,8 @@
 import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
 import {floatMessage, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
+import {modulationEditOf, type ModulationEditState} from './modulation-edit';
+import type {ParamMapping} from './param-audio';
 import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamMeter} from './param-audio';
 import {isWholeParameter, type ParamHandle, type ParamSnapshot} from './parameter';
@@ -67,6 +69,11 @@ export class ParameterControl extends ControlModule {
   #time?: number;
   #flashes = 0;
   #releaseValue?: () => void;
+  /** Which modulation source the controls of this context are setting the depth of (DEC-104). */
+  readonly #editing?: ModulationEditState;
+  #releaseEditing?: () => void;
+  /** The depth last shown of the modulation being set: a depth turned over reaches as far, and is still a change. */
+  #depth?: number;
 
   constructor(options: ParameterControlOptions = {}) {
     super(ParameterControl.type, options);
@@ -83,6 +90,29 @@ export class ParameterControl extends ControlModule {
       this.#releaseValue = handle?.subscribe(snapshot => this.#observed(handle, snapshot));
       this.changed();
     });
+    this.#editing = modulationEditOf(this.context);
+    // A source chosen or let go changes what a drag on this control writes, and how it is drawn.
+    this.#releaseEditing = this.#editing?.subscribe(() => { if (!this.disposed) this.changed(); });
+  }
+
+  /** The modulation of this parameter whose depth this control is setting now (DEC-104): the chosen source's, if it modulates it. */
+  get editedModulation(): ParamMapping | undefined {
+    const source = this.#editing?.source, handle = this.#target.handle;
+    return source && handle && !handle.snapshot.disposed ? handle.modulations.find(mapping => mapping.source === source && mapping.active) : undefined;
+  }
+
+  /**
+   * Set the depth of the modulation this control is setting (DEC-104), moved
+   * into the control's span either way. Returns false when no source is
+   * chosen, the chosen one does not modulate this parameter, or the write is
+   * refused. The parameter's value is not touched and nothing is sent.
+   */
+  setDepth(depth: number): boolean {
+    const handle = this.#target.handle, mapping = this.editedModulation;
+    if (!handle || !mapping || !Number.isFinite(depth)) return false;
+    const range = handle.descriptor.displayRange ?? handle.descriptor.range, span = Math.abs(range.max - range.min) || 1;
+    try { mapping.setDepth(Math.min(span, Math.max(-span, depth))); return true; }
+    catch (error) { this.fail(error); return false; }
   }
 
   /** The parameter this control shows, borrowed; undefined while the target is not there. */
@@ -128,6 +158,7 @@ export class ParameterControl extends ControlModule {
     const range = descriptor.displayRange ?? descriptor.range;
     const value = handle.snapshot.baseValue;
     const reach = handle.snapshot.modulationRange;
+    const edited = this.editedModulation;
     const min = Math.min(range.min, value), max = Math.max(range.max, value);
     // A menu lists an enum's choices; any other whole parameter of a small range lists its values.
     const {min: first, max: last} = descriptor.range;
@@ -143,8 +174,11 @@ export class ParameterControl extends ControlModule {
       // On is the upper half of the range, so a switch shows any parameter.
       on: value > (descriptor.range.min + descriptor.range.max) / 2,
       items, index: whole ? Math.round(value) - first : 0, flashes: this.#flashes,
-      // How far its modulation can carry it (DEC-104), inside what the control shows.
-      ...(reach && reach.min < reach.max ? {modulation: {min: Math.min(max, Math.max(min, reach.min)), max: Math.min(max, Math.max(min, reach.max))}} : {}),
+      // How far its modulation can carry it (DEC-104), inside what the control shows; and, while the control is setting
+      // one modulation's depth, that depth, whether or not it is wider than a point yet.
+      ...(edited || (reach && reach.min < reach.max) ? {modulation: {
+        min: Math.min(max, Math.max(min, reach?.min ?? value)), max: Math.min(max, Math.max(min, reach?.max ?? value)),
+        ...(edited ? {depth: edited.depth, editing: true} : {})}} : {}),
       disabled: false, target,
     };
   }
@@ -189,6 +223,8 @@ export class ParameterControl extends ControlModule {
     }
     const number = numberOf(input);
     if (number === undefined || !handle) return;
+    // `depth` sets how far the chosen modulation carries the parameter, and leaves the parameter where it is.
+    if (input.selector === 'depth') { this.setDepth(number); return; }
     const {min, max} = handle.descriptor.range;
     const value = this.kind === 'toggle' ? (number > 0 ? max : min) : this.kind === 'menu' || this.kind === 'tab' ? min + Math.round(number) : number;
     this.set(value, {silent: input.selector === 'set', time: input.time});
@@ -202,15 +238,18 @@ export class ParameterControl extends ControlModule {
     this.#releaseValue = undefined;
     this.#meter?.release();
     this.#meter = undefined;
+    this.#releaseEditing?.();
+    this.#releaseEditing = undefined;
     this.#target.release();
   }
 
   #observed(handle: ParamHandle, snapshot: ParamSnapshot): void {
     if (this.disposed || handle !== this.#target.handle || snapshot.disposed) return;
     // A cord of modulation that came, went or changed its depth changes what the control draws, and sends nothing.
-    const reach = reachOf(snapshot);
-    if (reach !== this.#reach) {
+    const reach = reachOf(snapshot), depth = this.editedModulation?.depth;
+    if (reach !== this.#reach || depth !== this.#depth) {
       this.#reach = reach;
+      this.#depth = depth;
       if (!reach) { this.#meter?.release(); this.#meter = undefined; }
       if (snapshot.baseRevision === this.#baseRevision) { this.changed(); return; }
     }

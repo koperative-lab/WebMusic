@@ -133,7 +133,16 @@ say what a host upgrading from `0.4.0` has to know.
   ratio; an envelope's handles are ten pixels across on screen at any plot
   height, where they were a share of that height, a press within fourteen
   pixels of a handle takes it, and a press on the held level drags that
-  level alone.
+  level alone; and the envelope has a fourth handle, for the held level,
+  at the end of the held line. Also **added:** `run: 'note'` and `gate()`
+  on `SessionLFO`, and a `notes` input on a `webmusic.lfo` made with it;
+  `ParamMappingOptions.source` and `ParamMapping.source`;
+  `modulationEditOf`, `ModulationEditState` and `ModulationEdit`
+  (`webmusic.modulation-edit`), a switch that chooses a modulation source;
+  `ParameterControl.editedModulation` and `setDepth`, its `depth` message,
+  and `depth` and `editing` in its snapshot's `modulation`; and
+  `RangeState.modulation.depth` and `.editing` with `RangeBinding.setDepth`,
+  by which a drag on a dial or a slider sets a modulation's depth.
 
 ## 0.4.0 (2026-12-01)
 

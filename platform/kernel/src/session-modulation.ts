@@ -145,10 +145,16 @@ export interface SessionLFOOptions extends SessionModulationOptions {
    * context's own clock at `frequency` cycles a second, whether the Session
    * plays or not: for an instrument that is played and is on no timeline.
    * A free oscillator is not placed on the Session axis, so `loop` and the
-   * Session's rate, seeks and loops do not reach it.
+   * Session's rate, seeks and loops do not reach it. `'note'` is a free
+   * oscillator that is still until its `gate` is opened — by a note that is
+   * held — starts from its `phase` each time, and is still again when the
+   * gate closes.
    */
-  readonly run?: 'session' | 'free';
+  readonly run?: 'session' | 'free' | 'note';
 }
+
+/** How long a gated oscillator's output takes to come up, and to go, in seconds: long enough that a parameter does not jump. */
+const GATE_OPEN_SECONDS = 0.01, GATE_CLOSE_SECONDS = 0.03;
 
 /** The waveforms a Session LFO makes, in the order its `waveform` parameter counts them. */
 export const SESSION_LFO_WAVEFORMS = Object.freeze(['sine', 'square', 'triangle', 'sawtooth'] as const);
@@ -179,11 +185,15 @@ export class SessionLFO {
   private readonly free: boolean;
   /** The one looping source of a free oscillator. */
   private running?: AudioBufferSourceNode;
+  /** True when it runs only while its gate is open. */
+  private readonly gated: boolean;
+  private open = false;
 
   constructor(private readonly context: BaseAudioContext, private readonly binding: SessionSchedulingBinding, private readonly options: SessionLFOOptions = {}) {
     this.lookahead = validateOptions(options);
-    if (options.run !== undefined && options.run !== 'session' && options.run !== 'free') throw new TypeError('A Session LFO runs with the session or free.');
-    this.free = options.run === 'free';
+    if (options.run !== undefined && options.run !== 'session' && options.run !== 'free' && options.run !== 'note') throw new TypeError('A Session LFO runs with the session, free or with a note.');
+    this.free = options.run === 'free' || options.run === 'note';
+    this.gated = options.run === 'note';
     this.shape = options.waveform ?? 'sine';
     validateWaveform(this.shape);
     this.cycles = options.frequency ?? 1;
@@ -219,11 +229,46 @@ export class SessionLFO {
         if (event.type === 'invalidate' || event.snapshot.paused) this.cancel();
         else this.rearm();
       });
+      // One that waits for a note starts with nothing on its output.
+      if (this.gated) this.output.gain.value = 0;
       if (this.free && !this.stopped) this.rearm();
     } catch (error) { this.dispose(); throw error; }
   }
 
   get waveform(): NonNullable<SessionLFOOptions['waveform']> { return this.shape; }
+  /** Whether an oscillator that runs with a note is running now; always false for the others. */
+  get gateOpen(): boolean { return this.gated && this.open; }
+
+  /**
+   * Open or close the gate of an oscillator made with `run: 'note'`
+   * (DEC-104). Opening starts it from its `phase` and brings its output up
+   * over ten milliseconds; closing brings the output to nothing over thirty
+   * and stops it. Opening an open gate, or closing a closed one, does
+   * nothing. Any other oscillator ignores its gate.
+   */
+  gate(open: boolean): void {
+    if (this.stopped) throw new Error('Session LFO is disposed.');
+    if (!this.gated || open === this.open) return;
+    this.open = open;
+    const now = this.context.currentTime, level = this.output.gain;
+    level.cancelScheduledValues(now);
+    if (open) {
+      this.cancel();
+      level.setValueAtTime(0, now);
+      level.linearRampToValueAtTime(1, now + GATE_OPEN_SECONDS);
+      this.startFree();
+      return;
+    }
+    level.setValueAtTime(level.value, now);
+    level.linearRampToValueAtTime(0, now + GATE_CLOSE_SECONDS);
+    const source = this.running;
+    this.running = undefined;
+    if (!source) return;
+    // It plays out its fade and is let go when it ends.
+    this.sources.set(source, now + GATE_CLOSE_SECONDS);
+    source.onended = () => { this.sources.delete(source); source.disconnect(); };
+    try { source.stop(now + GATE_CLOSE_SECONDS); } catch { source.onended = null; this.sources.delete(source); source.disconnect(); }
+  }
   get error(): unknown { return this.failure; }
 
   setWaveform(waveform: NonNullable<SessionLFOOptions['waveform']>): void {
@@ -247,7 +292,7 @@ export class SessionLFO {
   private rearm(): void {
     if (this.stopped) return;
     this.cancel();
-    if (this.free) { this.startFree(); return; }
+    if (this.free) { if (!this.gated || this.open) this.startFree(); return; }
     if (this.binding.snapshot.phase !== 'ready' || this.binding.snapshot.paused) return;
     this.fill();
     this.ticker.start(() => {

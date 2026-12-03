@@ -506,4 +506,54 @@ describe('Session-relative automation and native phase', () => {
     expect(lfo.frequency.snapshot.disposed).toBe(true);
     expect(() => new SessionLFO(context.native, session.scheduling, {run: 'sometimes' as never})).toThrow('free');
   });
+  it('runs with a note when asked: still until its gate opens, from its phase each time, and still again when it closes (DEC-104)', () => {
+    const {context, session} = fixture();
+    const lfo = new SessionLFO(context.native, session.scheduling, {frequency: 2, phase: 0.5, run: 'note', tick});
+    const level = (lfo.signal.output as unknown as Node).gain;
+    // Nothing runs, and nothing is on its output, until a note opens the gate.
+    expect([context.buffers.length, level.value, lfo.gateOpen]).toEqual([0, 0, false]);
+    context.currentTime = 1;
+    lfo.gate(true);
+    expect(lfo.gateOpen).toBe(true);
+    expect(context.buffers).toHaveLength(1);
+    const first = context.buffers[0];
+    expect(first.starts[0][0]).toBe(1);
+    expect(first.starts[0][1]).toBeCloseTo(0.5 * first.buffer!.duration);
+    expect(first.playbackRate.value).toBeCloseTo(2 * first.buffer!.duration);
+    // Its output comes up over a moment, so what it moves does not jump.
+    expect(level.events.slice(-2)).toEqual([['set', 0, 1], ['linear', 1, 1.01]]);
+    // A gate that is open already is not opened again.
+    lfo.gate(true);
+    expect(context.buffers).toHaveLength(1);
+    // A new rate turns the running source; the waveform starts it again while the gate is open.
+    lfo.frequency.setBaseValue(4);
+    expect(first.playbackRate.value).toBeCloseTo(4 * first.buffer!.duration);
+    // Closed, its output goes to nothing and the source is stopped after it.
+    context.currentTime = 3;
+    lfo.gate(false);
+    expect(lfo.gateOpen).toBe(false);
+    expect(level.events.at(-1)).toEqual(['linear', 0, 3.03]);
+    expect(first.stops).toEqual([3.03]);
+    lfo.gate(false);
+    expect(first.stops).toHaveLength(1);
+    // The next note starts it from its phase again.
+    context.currentTime = 5;
+    lfo.gate(true);
+    expect(context.buffers).toHaveLength(2);
+    expect(context.buffers[1].starts[0]).toEqual([5, expect.closeTo(0.5 * first.buffer!.duration)]);
+    // Changing its shape while it is still starts nothing.
+    lfo.gate(false);
+    lfo.setWaveform('square');
+    expect(context.buffers).toHaveLength(2);
+    // Nothing the Session does opens it, and one that is not gated ignores a gate.
+    const free = new SessionLFO(context.native, session.scheduling, {run: 'free', tick});
+    const count = context.buffers.length;
+    free.gate(false);
+    free.gate(true);
+    expect([context.buffers.length, free.gateOpen]).toEqual([count, false]);
+    free.dispose();
+    lfo.dispose();
+    expect(() => lfo.gate(true)).toThrow('disposed');
+    session.dispose();
+  });
 });

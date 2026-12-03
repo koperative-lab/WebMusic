@@ -14,11 +14,15 @@ export interface ParamMappingOptions {
   readonly polarity?: 'bipolar' | 'unipolar';
   /** A name for this mapping among the parameter's (DEC-104): a project gives its modulation record's ID. */
   readonly id?: string;
+  /** Who makes the signal (DEC-104): a project gives the source module's ID. */
+  readonly source?: string;
 }
 
 export interface ParamMapping extends ConnectionLease {
   /** The name it was connected under, if any. */
   readonly id?: string;
+  /** The module that makes its signal, where whoever connected it said. */
+  readonly source?: string;
   readonly depth: number;
   readonly polarity: 'bipolar' | 'unipolar';
   setDepth(depth: number): void;
@@ -207,6 +211,8 @@ export class ParamAudioBus {
     if (polarity !== 'bipolar' && polarity !== 'unipolar') throw new TypeError('Unknown modulation polarity.');
     if (options.id !== undefined && (typeof options.id !== 'string' || !options.id)) throw new TypeError('A modulation mapping\'s id is a name.');
     const id = options.id;
+    if (options.source !== undefined && (typeof options.source !== 'string' || !options.source)) throw new TypeError('A modulation mapping\'s source is a name.');
+    const from = options.source;
     let depth = options.depth;
     let scale: GainNode | undefined;
     let offset: ConstantSourceNode | undefined;
@@ -245,6 +251,7 @@ export class ParamAudioBus {
     });
     const mapping: ParamMapping = Object.freeze({
       ...(id !== undefined ? {id} : {}),
+      ...(from !== undefined ? {source: from} : {}),
       get active() { return lease.active; },
       get depth() { return depth; },
       polarity,

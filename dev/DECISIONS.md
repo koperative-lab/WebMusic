@@ -6078,3 +6078,31 @@ waveform and a depth for each parameter it moves. `ParamMapping.id`,
 `ParamHandle.modulations` and `SessionLFO.shapeParam` are additions; an
 envelope presenter mounted without `fill` looks as it did except that its
 handles keep their size in a plot of another height.
+
+**What the owner's second sitting added (same day):** three things, each
+asked for by name.
+
+10. **An LFO may run with a note.** `run: 'note'` is a free oscillator that
+    is still until its `gate` is opened, starts from its `phase` each time,
+    and is still again when the gate closes; its output comes up and goes
+    over a few hundredths of a second, so what it moves does not jump. The
+    `webmusic.lfo` module then has a note input, `notes`, and runs from the
+    first note held to the last one let go.
+11. **A depth is set by a drag on the control of what is modulated.** A
+    mapping may say its `source`, and a project gives the source module's
+    ID. One source at a time may be chosen in a context
+    (`modulationEditOf`); `ModulationEdit` (`webmusic.modulation-edit`) is
+    the switch that chooses one. While a source is chosen, a
+    `ParameterControl` of a parameter it modulates says so in its snapshot
+    (`modulation.depth`, `modulation.editing`) and takes `depth` as a
+    message; a dial or a slider then reads a drag as moving the end of the
+    reach and calls its binding's `setDepth`, leaving the value where it is.
+    The choice is a mode of the interface and is not saved.
+12. **The held level has a handle of its own.** The envelope presenter draws
+    a fourth handle at the end of the held line, where release begins; it
+    moves up and down alone. The handle of decay still moves both.
+
+A drag sets the depth by where the end of the reach is on the control, so on
+a logarithmic control the same drag is more hertz higher up, as it is for
+the value. A parameter the chosen source does not modulate keeps its control
+as it was: a drag makes no modulation where there is none.

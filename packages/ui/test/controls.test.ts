@@ -106,6 +106,69 @@ describe('single-value controls', () => {
     expect(named.element.querySelector('.wui-knob')!.getAttribute('aria-label')).toBe('Filter cutoff');
   });
 
+  it('a drag sets the depth of the modulation being set, and leaves the value alone (DEC-104)', () => {
+    type Reach = {min: number; max: number; depth?: number; editing?: boolean};
+    const state = store<{value: number; min: number; max: number; float: boolean; modulation?: Reach}>({value: 40, min: 0, max: 100, float: true, modulation: {min: 30, max: 50}});
+    const setValue = vi.fn(), setDepth = vi.fn((depth: number) => { state.set({...state.get(), modulation: {min: 40 - Math.abs(depth), max: 40 + Math.abs(depth), depth, editing: true}}); });
+    const binding = {snapshot: () => state.get(), setValue, setDepth, subscribe: state.subscribe};
+    const dial = mountDial(host(), binding), slider = mountSlider(host(), binding);
+    const knob = dial.element.querySelector<HTMLElement>('.wui-knob')!, fader = slider.element.querySelector<HTMLElement>('.wui-fader')!;
+    Object.defineProperty(slider.element, 'getBoundingClientRect', {value: () => ({left: 0, top: 0, width: 200, height: 32})});
+    const pointer = (target: Element, type: string, x: number, y: number, pointerId = 1) => {
+      const event = new Event(type, {bubbles: true, cancelable: true});
+      Object.defineProperties(event, {pointerId: {value: pointerId}, clientX: {value: x}, clientY: {value: y}, button: {value: 0}});
+      target.dispatchEvent(event);
+      return event;
+    };
+    // Not being set: the control says nothing of it, and a drag is the knob's own.
+    expect(dial.element.dataset.modulationEdit).toBeUndefined();
+    const seen = vi.fn();
+    knob.addEventListener('pointerdown', seen);
+    pointer(knob, 'pointerdown', 10, 100);
+    pointer(knob, 'pointerup', 10, 100);
+    expect([seen.mock.calls.length, setDepth.mock.calls.length]).toEqual([1, 0]);
+
+    // Being set, at a depth of ten: its reach ends at fifty.
+    state.set({...state.get(), modulation: {min: 30, max: 50, depth: 10, editing: true}});
+    expect([dial.element.dataset.modulationEdit, slider.element.dataset.modulationEdit]).toEqual(['true', 'true']);
+    // The press is taken before the knob sees it; sixteen pixels up is a tenth of the range more.
+    const press = pointer(knob, 'pointerdown', 10, 100);
+    expect([press.defaultPrevented, seen.mock.calls.length]).toEqual([true, 1]);
+    pointer(knob, 'pointermove', 10, 84);
+    expect(setDepth).toHaveBeenLastCalledWith(expect.closeTo(20));
+    // Down past the value the depth is turned over; the drag is still measured from where it began.
+    pointer(knob, 'pointermove', 10, 148);
+    expect(setDepth).toHaveBeenLastCalledWith(expect.closeTo(-20));
+    // It stops at the end of the control's range, and another pointer is not this drag.
+    pointer(knob, 'pointermove', 10, -400);
+    expect(setDepth).toHaveBeenLastCalledWith(expect.closeTo(60));
+    const count = setDepth.mock.calls.length;
+    pointer(knob, 'pointermove', 10, 0, 2);
+    pointer(knob, 'pointerup', 10, -400);
+    pointer(knob, 'pointermove', 10, 100);
+    expect(setDepth.mock.calls.length).toBe(count);
+    // The value was never written.
+    expect(setValue).not.toHaveBeenCalled();
+
+    // A slider is dragged along itself: fifty pixels of two hundred is a quarter of the range.
+    state.set({...state.get(), modulation: {min: 30, max: 50, depth: 10, editing: true}});
+    pointer(fader, 'pointerdown', 100, 16);
+    pointer(fader, 'pointermove', 150, 16);
+    expect(setDepth).toHaveBeenLastCalledWith(expect.closeTo(35));
+    pointer(fader, 'pointerup', 150, 16);
+    expect(setValue).not.toHaveBeenCalled();
+
+    // A binding that sets no depth, or a control that is disabled, is not turned into one.
+    const plain = mountDial(host(), {snapshot: () => state.get(), setValue, subscribe: state.subscribe});
+    expect(plain.element.dataset.modulationEdit).toBeUndefined();
+    state.set({...state.get(), disabled: true} as never);
+    expect(dial.element.dataset.modulationEdit).toBeUndefined();
+    // No longer being set, it is the control of its value again.
+    state.set({value: 40, min: 0, max: 100, float: true});
+    expect(slider.element.dataset.modulationEdit).toBeUndefined();
+    for (const control of [dial, slider, plain]) control.destroy();
+  });
+
   it('a dial and a slider draw how far the value is modulated, and follow where it is on every frame (DEC-104)', () => {
     const frames: FrameRequestCallback[] = [];
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));

@@ -124,7 +124,7 @@ describe("mountEnvelope", () => {
       [...host.querySelectorAll<SVGCircleElement>("circle.handle")].map(
         (node) => node.dataset.h,
       ),
-    ).toEqual(["a", "ds", "r"]);
+    ).toEqual(["a", "ds", "s", "r"]);
     expect(host.querySelector('.handle[data-h="a"]')?.getAttribute("cx")).toBe(
       "0.625",
     );
@@ -165,7 +165,7 @@ describe("mountEnvelope", () => {
 
     const circles = [...host.querySelectorAll<SVGCircleElement>("circle")];
     expect(observe).toHaveBeenCalledWith(svg);
-    expect(circles).toHaveLength(3);
+    expect(circles).toHaveLength(4);
     expect(circles.every((circle) => circle.classList.contains("wui-envelope__handle"))).toBe(true);
     expect(circles.every((circle) => circle.getAttribute("transform")?.includes("scale(0.25 1)"))).toBe(true);
 
@@ -654,11 +654,21 @@ describe("mountEnvelope", () => {
     expect(binding.changes.at(-1)).toMatchObject({attack: 0.2, decay: 0.2, sustain: 0.25});
     expect(binding.changes.at(-1)!.release).toBeCloseTo(1.2);
     expect(binding.changes.length).toBeGreaterThan(before);
-    // The decay and sustain handle shows that it is held.
+    // The held level has a handle of its own, at the end of the held line, and that handle shows it is held.
+    const held = host.querySelector('[data-h="s"]')!;
+    expect([held.getAttribute("cx"), held.getAttribute("cy")]).toEqual(["30", "75"]);
     pointer(svg, "pointerdown", {pointerId: 2, clientX: 20, clientY: 75});
-    expect(host.querySelector('[data-h="ds"]')!.classList.contains("is-dragging")).toBe(true);
+    expect(held.classList.contains("is-dragging")).toBe(true);
     pointer(svg, "pointerup", {pointerId: 2, clientX: 20, clientY: 75});
-    expect(host.querySelector('[data-h="ds"]')!.classList.contains("is-dragging")).toBe(false);
+    expect(held.classList.contains("is-dragging")).toBe(false);
+    // Dragged itself, it moves the level and no time, wherever the pointer goes across.
+    pointer(held, "pointerdown", {pointerId: 3});
+    pointer(svg, "pointermove", {pointerId: 3, clientX: 90, clientY: 10});
+    frames.flush();
+    pointer(svg, "pointerup", {pointerId: 3, clientX: 90, clientY: 10});
+    expect(binding.changes.at(-1)).toMatchObject({attack: 0.2, decay: 0.2, sustain: 0.9});
+    press(20, 12, 20, 75);
+    expect(binding.changes.at(-1)).toMatchObject({sustain: 0.25});
     // A press on nothing takes hold of nothing.
     const count = binding.changes.length;
     press(80, 30, 90, 60);

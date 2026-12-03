@@ -212,7 +212,7 @@ Importing the entry needs no DOM.
 | `mountButton` | `ButtonState`: `active?`, `disabled?` | `press()` |
 | `mountToggle` | `ToggleState`: `on`, `disabled?` | `setOn(on: boolean)` |
 | `mountNumber` | `NumberState`: `value`, `min?`, `max?`, `step?`, `float?`, `disabled?` | `setValue(value: number)` |
-| `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to | `setValue(value: number)`; optional `live()`, the value now |
+| `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to, with `depth?` and `editing?` while a drag sets that depth | `setValue(value: number)`; optional `live()`, the value now; optional `setDepth(depth: number)` |
 | `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press()` |
 | `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
@@ -233,6 +233,15 @@ long as the state has a `modulation`, and draws a mark there
 (`fader-modulated`, `knob-modulated`); a `live()` that answers nothing leaves
 the mark out. Neither is drawn, and nothing is asked, while the state has no
 `modulation`.
+
+While the state's `modulation` says `editing` and the binding has
+`setDepth`, the control's root says `data-modulation-edit="true"` and a drag
+on it sets the modulation's depth and not the value: the end of the reach,
+`value + depth`, starts where it is and moves as far as the value would for
+the same drag, on the control's own scale, and `setDepth` is given the new
+depth — below zero once the end passes under the value. The value is never
+written by that drag; the keyboard still sets it. A control whose binding
+has no `setDepth`, or that is disabled, is not turned.
 
 Every binding may add `subscribe(notify)`, returning its unsubscribe function.
 Values without `float` are whole numbers: number boxes, sliders, dials and

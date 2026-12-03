@@ -9,7 +9,7 @@
 
 import {Button, Choice, Matrix, MessageBox, NumberValue, Toggle, ValueList} from '@webmusic/kernel/message';
 import {
-  ModulationDepth, NodesModule, ParameterControl, ParameterEnvelope, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
+  ModulationDepth, ModulationEdit, NodesModule, ParameterControl, ParameterEnvelope, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
   type Message, type ModuleControl,
 } from '@webmusic/kernel/module';
 import {
@@ -42,11 +42,14 @@ const numberMessage = (value: number, float: boolean): Message => float ? floatM
  * and how far its modulation can carry it (DEC-104).
  */
 const parameterState = (state: Snapshot) => {
-  const reach = state.modulation as {min?: unknown; max?: unknown} | undefined;
+  const reach = state.modulation as {min?: unknown; max?: unknown; depth?: unknown; editing?: unknown} | undefined;
+  // While the control is setting a modulation's depth it says so, with the depth, whether or not there is a reach yet.
+  const editing = reach?.editing === true && typeof reach.depth === 'number';
   return {
     ...(typeof state.step === 'number' && state.step > 0 ? {step: state.step} : {}),
     ...(state.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}),
-    ...(reach && typeof reach.min === 'number' && typeof reach.max === 'number' && reach.max > reach.min ? {modulation: {min: reach.min, max: reach.max}} : {}),
+    ...(reach && typeof reach.min === 'number' && typeof reach.max === 'number' && (reach.max > reach.min || editing)
+      ? {modulation: {min: reach.min, max: reach.max, ...(editing ? {depth: reach.depth as number, editing: true} : {})}} : {}),
   };
 };
 
@@ -72,6 +75,8 @@ const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string
   [ParameterEnvelope.type]: 'envelope',
   // How far a modulation carries a parameter (DEC-104): a number, on a dial unless its options say a slider or a number.
   [ModulationDepth.type]: (config: Config) => config.control === 'slider' || config.control === 'number' ? config.control : 'dial',
+  // The switch that chooses a modulation source, so that a drag on a dial it modulates sets its depth (DEC-104).
+  [ModulationEdit.type]: 'toggle',
 });
 
 /** Which control shows a module record, from its type and options; undefined for a module that shows none. */
@@ -169,6 +174,8 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
         const state = snapshot();
         return {value: number(state.value), min: number(state.min), max: number(state.max, 127), float: state.float === true, disabled: disabled(), ...parameterState(state)};
       }, setValue: (value: number) => send(numberMessage(value, snapshot().float === true)), subscribe,
+      // A drag while a modulation source is chosen (DEC-104) writes that modulation's depth, not the value.
+      setDepth: (depth: number) => send(message('depth', [floatAtom(depth)])),
       // Where the module's modulation has the value now (DEC-104): read on a frame, only while the state shows a reach.
       live: () => { const now = iface?.live?.() as {value?: unknown} | undefined; return typeof now?.value === 'number' ? now.value : undefined; }};
       // A slider stands upright in a box taller than it is wide.

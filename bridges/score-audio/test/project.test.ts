@@ -204,8 +204,26 @@ describe('standard WebMusic project factories', () => {
     expect(free.exportConfig!()).toMatchObject({frequency: 2, run: 'free'});
     expect(free.getControl?.('output')).toBeDefined();
     const wrong = await make('wrong', {run: 'always'});
-    expect(() => wrong.module.prepare!()).toThrow('session or free');
-    for (const instance of [synced, free, wrong]) instance.dispose();
+    expect(() => wrong.module.prepare!()).toThrow('session, free or note');
+    // With a note it has a note input, and runs from the first note held to the last one let go.
+    const gated = await make('gated', {frequency: 2, run: 'note'});
+    expect(gated.ports).toEqual([{id: 'output', direction: 'output', kind: 'control'}, {id: 'notes', direction: 'input', kind: 'note'}]);
+    expect(free.ports).toEqual([{id: 'output', direction: 'output', kind: 'control'}]);
+    gated.module.prepare!();
+    const input = gated.module.ports!().find(port => port.id === 'notes') as unknown as {accept(event: object): void};
+    const note = (occurrenceId: string, gate: 'on' | 'off') => input.accept({occurrenceId, sourceId: 'keys', pitch: {midi: 60}, velocity: 0.8, gate, axis: 'audio-context-seconds', time: 0, epoch: 0});
+    const started = () => audio.createBufferSource.mock.calls.length;
+    const before = started();
+    note('a', 'on');
+    expect(started()).toBe(before + 1);
+    note('b', 'on');
+    note('a', 'off');
+    note('a', 'off');
+    expect(started()).toBe(before + 1);
+    note('b', 'off');
+    note('c', 'on');
+    expect(started()).toBe(before + 2);
+    for (const instance of [synced, free, wrong, gated]) instance.dispose();
   });
 
   it('rejects wrong or cancelled source assets before publishing a module', async () => {
