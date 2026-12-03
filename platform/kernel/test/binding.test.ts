@@ -3,10 +3,11 @@
 // runtime applies.
 import {afterEach, describe, expect, it} from 'vitest';
 import {
-  MessageOutputPort, ModuleAudioEnvironment, ModuleProjectRuntime, ParamHandle, ParamSurface, ParameterBindings, ProjectPluginRegistry, bindingValue,
-  createStructurePlugins, floatMessage, parseMessage, parseModuleProject, rangePosition, rangeValue,
+  CONTROL_VALUE, MessageOutputPort, ModuleAudioEnvironment, ModuleProjectRuntime, ParamHandle, ParamSurface, ParameterBindings, ProjectPluginRegistry, bindingValue,
+  controlValueParameter, createStructurePlugins, floatMessage, moduleControlOf, numberOf, parseMessage, parseModuleProject, rangePosition, rangeValue,
   type ParamDescriptor, type ProjectBindingRecord, type ProjectEndpoint, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectParamEndpoint,
 } from '../src/module';
+import {createMessagePlugins} from '../src/message';
 import {FakeContext} from './processor-fakes';
 
 const CUTOFF: ParamDescriptor = {id: 'cutoff', unit: 'Hz', range: {min: 20, max: 20000}, displayRange: {min: 40, max: 18000}, defaultValue: 1000, scale: 'logarithmic'};
@@ -329,5 +330,53 @@ describe('bindings in a project (PARAM-A10)', () => {
     expect(runtime.control({kind: 'cc', controller: 7, value: 0, channel: 0})).toBe(false);
     expect(runtime.control({kind: 'cc', controller: 8, value: 0, channel: 0})).toBe(true);
     expect(value(runtime, 'lead', 'level')).toBe(0);
+  });
+
+  it('maps a device onto the value a control module holds itself, which is no parameter', async () => {
+    const plugins = new ProjectPluginRegistry();
+    for (const plugin of [...createStructurePlugins(), ...createMessagePlugins()]) plugins.register(plugin);
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: new FakeContext() as unknown as BaseAudioContext}), plugins});
+    runtimes.push(runtime);
+    const box = (id: string, type: string, config: Record<string, unknown>) => ({id, contextId: 'root', plugin: {id: type, version: '1.0.0'}, config});
+    await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'held', contexts: [{id: 'root'}],
+      modules: [
+        box('dial', 'webmusic.number', {control: 'dial', min: 200, max: 4000, float: true, value: 200}),
+        box('steps', 'webmusic.number', {control: 'slider'}),
+        box('switch', 'webmusic.toggle', {}),
+        box('wave', 'webmusic.choice', {control: 'tab', items: ['sine', 'saw', 'square']}),
+        box('comment', 'webmusic.message-box', {text: 'hello'}),
+      ],
+      mappings: [
+        {id: 'map1', source: {kind: 'cc', controller: 21}, target: {moduleId: 'dial', param: CONTROL_VALUE}},
+        {id: 'map2', source: {kind: 'cc', controller: 22}, target: {moduleId: 'steps', param: CONTROL_VALUE}},
+        {id: 'map3', source: {kind: 'key', key: 's'}, target: {moduleId: 'switch', param: CONTROL_VALUE}},
+        {id: 'map4', source: {kind: 'cc', controller: 23}, target: {moduleId: 'wave', param: CONTROL_VALUE}},
+        {id: 'map5', source: {kind: 'cc', controller: 24}, target: {moduleId: 'comment', param: CONTROL_VALUE}},
+      ]}));
+    const shown = (id: string) => moduleControlOf(runtime.getModule(id))!.snapshot() as Record<string, unknown>;
+    // The value is sent on, as when a user turns the dial: a cord or a binding from its outlet follows.
+    const sent: number[] = [];
+    const outlet = runtime.getModule('dial')!.ports!().find(port => port.family === 'message' && port.direction === 'output') as unknown as MessageOutputPort;
+    outlet.subscribe(item => { const number = numberOf(item); if (number !== undefined) sent.push(number); });
+    expect(runtime.control({kind: 'cc', controller: 21, value: 127, channel: 0})).toBe(true);
+    expect([shown('dial').value, sent]).toEqual([4000, [4000]]);
+    runtime.control({kind: 'cc', controller: 21, value: 0, channel: 0});
+    expect(shown('dial').value).toBe(200);
+    // A number with no range of its own runs 0 to 127, whole.
+    runtime.control({kind: 'cc', controller: 22, value: 64, channel: 0});
+    expect(shown('steps').value).toBe(64);
+    // A key flips a toggle; a controller chooses among a menu's or the tabs' items.
+    runtime.control({kind: 'key', key: 's', down: true});
+    expect(shown('switch').on).toBe(true);
+    runtime.control({kind: 'key', key: 's', down: true});
+    expect(shown('switch').on).toBe(false);
+    runtime.control({kind: 'cc', controller: 23, value: 127, channel: 0});
+    expect(shown('wave').index).toBe(2);
+    // A control that holds no such value takes none.
+    expect(runtime.control({kind: 'cc', controller: 24, value: 127, channel: 0})).toBe(false);
+    expect(controlValueParameter(runtime.getModule('comment'))).toBeUndefined();
+    expect(controlValueParameter(runtime.getModule('dial'))!.descriptor.range).toEqual({min: 200, max: 4000});
+    // Saved as the project had them.
+    expect(runtime.exportProject().mappings!.map(mapping => mapping.target.param)).toEqual(Array(5).fill('#value'));
   });
 });

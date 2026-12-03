@@ -4,7 +4,8 @@
 
 import {ModuleCapabilities, createCapabilityKey, type CapabilityKey} from './capability';
 import {GraphModule} from './graph-module';
-import type {JsonValue, Message} from './message';
+import type {MappableParameter} from './mapping';
+import {floatAtom, intAtom, message, type JsonValue, type Message} from './message';
 import type {ModuleHandle} from './registry';
 
 export interface ModuleControl {
@@ -31,6 +32,49 @@ export const MODULE_CONTROL: CapabilityKey<ModuleControl> = createCapabilityKey<
 /** Read a module's control from any module handle that offers one. */
 export function moduleControlOf(module: ModuleHandle | undefined): ModuleControl | undefined {
   return module?.capabilities?.get(MODULE_CONTROL);
+}
+
+/**
+ * The parameter name by which a mapping targets the value a control module
+ * holds itself (DEC-100), as a preset names it: a toggle's state, the number
+ * of a number box, a slider or a dial, the choice of a menu or of tabs. Such
+ * a value is no parameter — the module has no `ParamHandle` for it — so a
+ * project names it with this word where a parameter's ID would stand.
+ */
+export const CONTROL_VALUE = '#value';
+
+const VALUE_CONTROLS: readonly string[] = ['toggle', 'number', 'slider', 'dial', 'menu', 'tab'];
+
+/**
+ * The value a control module holds, as something a mapping writes: its range
+ * from the control's own state and a write as an untimed message into the
+ * module, which then sends the value on as it does for a user. A toggle runs
+ * 0 to 1, a menu or tabs over their items, a number over the range it was
+ * given — 0 to 127 where it has none. Undefined for a module that shows no
+ * such control, and for a control of a parameter, which holds no value: its
+ * parameter is the target.
+ */
+export function controlValueParameter(module: ModuleHandle | undefined): MappableParameter | undefined {
+  const control = moduleControlOf(module);
+  if (!control || !VALUE_CONTROLS.includes(control.kind)) return undefined;
+  const read = (): Record<string, JsonValue> => {
+    const state = control.snapshot();
+    return state !== null && typeof state === 'object' && !Array.isArray(state) ? state as Record<string, JsonValue> : {};
+  };
+  const state = read();
+  if (state.target !== undefined) return undefined;
+  const finite = (value: JsonValue | undefined, fallback: number): number => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  const range = control.kind === 'toggle' ? {min: 0, max: 1}
+    : control.kind === 'menu' || control.kind === 'tab' ? {min: 0, max: Math.max(0, (Array.isArray(state.items) ? state.items.length : 1) - 1)}
+    : {min: finite(state.min, 0), max: finite(state.max, 127)};
+  return {
+    descriptor: {range},
+    snapshot: {disposed: false},
+    setBaseValue: value => {
+      if (!Number.isFinite(value)) return;
+      control.interact(read().float === true ? message('float', [floatAtom(value)]) : message('int', [intAtom(Math.round(value))]));
+    },
+  };
 }
 
 /** A module that shows a control: it lends its state and takes user actions. */

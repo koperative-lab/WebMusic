@@ -384,8 +384,9 @@ it is given.
 
 | Rule | Reason |
 |---|---|
-| The runtime listens to no device; a host hands it `ControlEvent`s | Devices need permission and a gesture, and a page may already own them. `mountComponent` hands over a plain key pressed inside the component, and `MidiControlSource.onControl` gives a MIDI input's events |
+| The runtime listens to no device; a host hands it `ControlEvent`s | Devices need permission and a gesture, and a page may already own them. `mountComponent` hands over a plain key pressed inside the component and, for a project that follows a MIDI device, what the MIDI inputs send, through the access its MIDI modules share: a project that follows none asks for none, a refusal fails nothing, and `midiControls: false` leaves it to the host. A plugin takes the controllers its host sends and listens to no input |
 | `mappings` are applied by `control` too | A mapping learned in an editor works in the exported component; the two lists differ only in what they can name |
+| A mapping may name the value a control module holds itself, as `#value` | A plain dial, slider, number box, toggle, menu or tabs holds a value that is no parameter, so no binding can target it; a device mapped onto it in an editor must still move it in the exported component |
 | A control signal into a parameter stays a `modulations` record | It is summed on the audio thread; a binding sets a base value at the time of its event |
 | A binding that names what is not there is `unresolved`, and binds when it appears | A project opens with a missing plugin, and a module may publish a parameter late |
 | A binding does not run inside its own write | Two parameters bound to each other settle instead of looping |
@@ -453,6 +454,7 @@ plugin's shape. `createComponentWam(project, options?)` in Bridge
 |---|---|
 | Audio input and output | The audio inlets and outlets of its own level, and its default route |
 | MIDI notes the host schedules | The note inlets of its own level, at each event's time |
+| MIDI controllers, bends, program changes and pressures the host sends | Its bindings and mappings, when the event arrives |
 | Parameters, automation and state | The parameters it publishes, with their range, unit, type and choices |
 | Interface | Its presentation |
 

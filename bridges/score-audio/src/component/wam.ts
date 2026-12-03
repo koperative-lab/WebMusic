@@ -1,8 +1,11 @@
 // A component as a Web Audio Module (DEC-100): the same project that runs
 // as a page element, behind the WAM 2 interface a plugin host speaks. Its
 // published parameters are the plugin's parameters, the audio a host feeds
-// it reaches the audio inlets of its own level, the MIDI a host schedules reaches
-// its note inlets, and what it plays leaves through the plugin's node.
+// it reaches the audio inlets of its own level, the notes a host schedules
+// reach its note inlets, the controllers, bends, program changes and
+// pressures a host sends reach its bindings and mappings, and what it plays
+// leaves through the plugin's node. The plugin listens to no MIDI input
+// itself: in a host, the host has the devices.
 //
 // The adapter speaks WAM 2 structurally, as Kernel's `wamPlugin` hosts one,
 // so the packages depend on no WAM library. A native plugin format — VST3,
@@ -19,10 +22,11 @@ import {
   type BoundaryInlet, type BoundaryOutlet, type ComponentBoundary, type ModuleProject, type NoteEvent, type ParamHandle,
   type WamConstructorLike, type WamInstanceLike, type WamNodeLike, type WamParameterInfoLike,
 } from '@webmusic/kernel/module';
+import {midiControlEvent} from './devices';
 import {projectManifest, type ComponentPort} from './manifest';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from './mount';
 
-export interface ComponentWamOptions extends Omit<MountComponentOptions, 'audio' | 'destination' | 'boundary' | 'place'> {
+export interface ComponentWamOptions extends Omit<MountComponentOptions, 'audio' | 'destination' | 'boundary' | 'place' | 'midiControls'> {
   /** The plugin's name in a host. Defaults to the project's ID. */
   readonly name?: string;
   /** Defaults to `WebMusic`. */
@@ -32,8 +36,10 @@ export interface ComponentWamOptions extends Omit<MountComponentOptions, 'audio'
   /** A stable identifier for hosts that save sessions. Defaults to `webmusic.component.<project id>`. */
   readonly identifier?: string;
   /**
-   * The context whose inlet and outlet modules are the plugin's ports; by
-   * default the project's own level, as `projectManifest` reads it.
+   * The one context whose inlet and outlet modules are the plugin's ports
+   * and whose published parameters are its parameters, where that context is
+   * part of the project's own level; by default the whole of that level, as
+   * `projectManifest` reads it.
    */
   readonly context?: string;
 }
@@ -124,6 +130,7 @@ let instances = 0;
  * | Audio input | Every audio inlet of its own level |
  * | Audio output | Every audio outlet of its own level, and whatever plays to the default route |
  * | MIDI notes scheduled by the host | Every note inlet of its own level |
+ * | MIDI controllers, bends, program changes and pressures from the host | Its bindings and mappings, when the event arrives |
  * | Parameters | The parameters it publishes: range, unit, type and choices |
  * | State | The values of those parameters |
  * | Interface | Its presentation, as `mountComponent` shows it |
@@ -175,14 +182,17 @@ export function createComponentWam(input: unknown, options: ComponentWamOptions 
     const environment = new ModuleAudioEnvironment({context});
     const host = document.createElement('div');
     host.dataset.webmusicWam = descriptor.identifier;
-    const component = mountComponent(host, project, {...mounting, label: mounting.label ?? descriptor.name, audio: environment, destination: () => output, boundary});
+    // The host has the devices: what it sends is handed to the project's bindings below, and no MIDI input is heard here.
+    const component = mountComponent(host, project, {...mounting, label: mounting.label ?? descriptor.name, audio: environment, destination: () => output, boundary, midiControls: false});
     try { await component.ready; } catch (error) {
       component.destroy();
       environment.dispose();
       throw error;
     }
 
-    const handles = (): readonly ParamHandle[] => [...component.params];
+    // With one context chosen, the plugin's parameters are the ones published there.
+    const published = options.context === undefined ? undefined : new Set(manifest.parameters.map(parameter => parameter.name));
+    const handles = (): readonly ParamHandle[] => published ? [...component.params].filter(handle => published.has(handle.descriptor.id)) : [...component.params];
     const chosen = (ids: readonly string[]) => ids.length ? handles().filter(handle => ids.includes(handle.descriptor.id)) : handles();
     const span = (handle: ParamHandle) => handle.descriptor.range.max - handle.descriptor.range.min;
     const normalize = (handle: ParamHandle, value: number) => span(handle) === 0 ? 0 : (value - handle.descriptor.range.min) / span(handle);
@@ -258,7 +268,12 @@ export function createComponentWam(input: unknown, options: ComponentWamOptions 
           const time = typeof event?.time === 'number' && Number.isFinite(event.time) ? event.time : context.currentTime;
           if (event?.type === 'wam-midi') {
             const bytes = (event.data as {bytes?: readonly number[]} | undefined)?.bytes;
-            if (bytes) note(bytes, time);
+            if (!bytes) continue;
+            // A controller, a bend, a program change or a pressure drives the project's bindings, as a device in a page
+            // does: a binding sets a value when its event arrives, so one scheduled ahead is applied now.
+            const control = midiControlEvent(bytes);
+            if (control) { try { component.runtime.control(control); } catch (error) { mounting.onError?.(error); } }
+            else note(bytes, time);
           } else if (event?.type === 'wam-automation') {
             const data = event.data as {id?: string; value?: number; normalized?: boolean} | undefined;
             const handle = handles().find(item => item.descriptor.id === data?.id);

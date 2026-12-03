@@ -42,6 +42,7 @@ export {
   type BufferViewOptions, type ComponentBindOptions,
 } from './component/views';
 export {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './component/plugins';
+export {listenToMidiControls, midiControlEvent, projectFollowsMidi} from './component/devices';
 export {COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage, defineComponentElement, keepComponentSessionPreloaded, mountComponent,
   type ComponentContent, type ComponentFrameLayout, type ComponentFrameRect, type ComponentHandle, type MountComponentOptions} from './component/mount';
 export {

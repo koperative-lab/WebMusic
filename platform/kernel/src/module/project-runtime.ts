@@ -12,6 +12,7 @@ import {createMusicalTempo, type MusicalTempo} from '../transport';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {ParameterBindings, type ParameterBindingState} from './binding';
 import {ControlMappings, type ControlEvent} from './mapping';
+import {CONTROL_VALUE, controlValueParameter} from './module-control';
 import {ParamMacro} from './param-macro';
 import type {ParamMapping} from './param-audio';
 import type {ParamHandle} from './parameter';
@@ -758,7 +759,10 @@ export class ModuleProjectRuntime {
       }
       graph.leases.push(createConnectionLease(session.subscribe(() => this.#observe(graph))));
       // Bindings and mappings (DEC-100) are applied to this graph's own parameters; a binding from a parameter sets its target now.
-      graph.controls = new ControlMappings({resolve: target => this.#parameter(graph, target)}, project.mappings ?? []);
+      // A mapping also reaches the value a control module holds itself, which is no parameter: `#value`.
+      graph.controls = new ControlMappings({
+        resolve: target => target.param === CONTROL_VALUE ? controlValueParameter(graph.instances.get(target.moduleId)?.module) : this.#parameter(graph, target),
+      }, project.mappings ?? []);
       graph.bindings = new ParameterBindings({
         parameter: target => this.#parameter(graph, target),
         output: endpoint => {

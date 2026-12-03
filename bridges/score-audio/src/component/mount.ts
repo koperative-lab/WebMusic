@@ -7,20 +7,25 @@
 //
 // The parameters the component publishes (DEC-100) are its handle's `params`:
 // the page that holds it turns them, as a graph that holds it would. The
-// project's bindings and mappings are applied by its runtime; a key pressed
-// inside the component is handed to them here, and a host that has another
-// device hands its events to `runtime.control`.
+// project's bindings and mappings are applied by its runtime, which listens
+// to no device: a key pressed inside the component is handed to them here,
+// and so is what the MIDI inputs send when the project follows a MIDI
+// device (`./devices`), unless the host says it hands those over itself. A
+// host that has another device hands its events to `runtime.control`.
 //
 // Ownership: `mountComponent` creates and disposes the runtime, its audio
 // environment (unless one is lent), the view slots, the elements and their
-// bindings. `destroy()` releases everything it made. A player, playbar or
+// bindings, and the MIDI inputs it listens to. `destroy()` releases
+// everything it made. A player, playbar or
 // desk placed in the project borrows the runtime's Session (DEC-084), which
 // this host preloads as members join (DEC-069).
 
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
+import {MidiAccessSource} from '@webmusic/score/play/headless';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, NestedComponent, ParamSurface, PolyComponent, PublishedParameter, keepProjectSessionPreloaded, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
   type ComponentBoundary, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {controlCaption, controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './controls';
+import {listenToMidiControls, projectFollowsMidi} from './devices';
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, migrateBufferViews, ownLevelContexts} from './manifest';
 import {ComponentSurfaces} from './surfaces';
@@ -61,6 +66,16 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
    * takes from it. `createComponentWam` lends a plugin's own ports here.
    */
   readonly boundary?: ComponentBoundary;
+  /**
+   * Whether the component hears the MIDI inputs for its bindings and
+   * mappings (DEC-100). By default it does when its project follows a MIDI
+   * device — a controller, a pitch bend, a program change or a pressure —
+   * through `midi`, the access its MIDI modules share, and asks for none
+   * otherwise; where the browser has no Web MIDI, or the user refuses it,
+   * nothing is heard and nothing fails. `false` for a host that hands those
+   * events to `runtime.control` itself, as a plugin host and an editor do.
+   */
+  readonly midiControls?: boolean;
   /** Let buffers shown by `clip` components be edited and written back. Default false. */
   readonly editableBuffers?: boolean;
   /** Label of the region. Defaults to the project ID. */
@@ -322,7 +337,9 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const surfaces = new ComponentSurfaces();
   const audio = options.audio ?? new ModuleAudioEnvironment();
   const registry = new ProjectPluginRegistry();
-  const registrations = (options.plugins ?? createComponentPlugins({...options, surfaces, modules: {onError: report, ...options.modules}}))
+  // One access to MIDI for the project's MIDI modules and for the devices its bindings follow.
+  const midi = options.midi ?? new MidiAccessSource();
+  const registrations = (options.plugins ?? createComponentPlugins({...options, midi, surfaces, modules: {onError: report, ...options.modules}}))
     .map(plugin => registry.register(plugin));
   const runtime = new ModuleProjectRuntime({
     audio, plugins: registry, connect: surfaces.connect, onCleanupError: report,
@@ -469,6 +486,11 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   };
   gestures.addEventListener('keydown', keyed);
   gestures.addEventListener('keyup', keyed);
+  // A MIDI device the project's bindings or mappings follow (DEC-100) is heard here too, so a controller bound in
+  // an editor drives the component in a page. A project that follows none asks for no access to MIDI, and a
+  // browser without Web MIDI, or a user who refuses it, leaves the component as it is: nothing is reported.
+  const stopMidi = options.midiControls !== false && projectFollowsMidi(project)
+    ? listenToMidiControls(midi, event => { try { runtime.control(event); } catch (error) { report(error); } }) : undefined;
 
   // One element per shown module, made once; a rebuild rebinds controls in place.
   const controls = new Map<string, ModuleControlView>();
@@ -801,6 +823,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       gestures.removeEventListener('keydown', resume);
       gestures.removeEventListener('keydown', keyed);
       gestures.removeEventListener('keyup', keyed);
+      stopMidi?.();
     },
   };
   return handle;

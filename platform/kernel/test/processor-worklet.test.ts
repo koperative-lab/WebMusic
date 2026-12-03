@@ -56,6 +56,22 @@ describe('defineProcessor', () => {
     ]);
   });
 
+  it('registers a name once in a scope that two copies of the kit share', () => {
+    const {scope, registered} = fakeScope();
+    defineProcessor(definition, gain, scope);
+    const first = registered.get('test.gain@1.0.0');
+    // A page and a plugin it hosts each carry the kit, and both define the processors they use in one AudioContext.
+    expect(() => defineProcessor({...definition}, {...gain}, scope)).not.toThrow();
+    expect(registered.get('test.gain@1.0.0')).toBe(first);
+    // Another definition under the same name is a conflict, said in the kit's own words.
+    expect(() => defineProcessor({...definition, audioOutputs: [{id: 'output', channels: 2}]}, gain, scope))
+      .toThrow('Processor test.gain@1.0.0 is already registered in this audio context with a different definition; change its version.');
+    // A scope of its own registers its own.
+    const other = fakeScope();
+    defineProcessor(definition, gain, other.scope);
+    expect([...other.registered.keys()]).toEqual(['test.gain@1.0.0']);
+  });
+
   it('runs the author process over one reused block', () => {
     const {scope, registered} = fakeScope();
     const blocks: ProcessorBlock[] = [];

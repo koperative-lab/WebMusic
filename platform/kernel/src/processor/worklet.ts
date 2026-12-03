@@ -1,5 +1,5 @@
 import {
-  processorAudioParams, resolveProcessorDefinition,
+  processorAudioParams, processorSignature, resolveProcessorDefinition,
   type ProcessorAudioParamDescriptor, type ProcessorDefinition, type ResolvedProcessorDefinition,
 } from './definition';
 import {
@@ -356,10 +356,26 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
   return SharedProcessor;
 }
 
+// What the copies of this kit have registered in one worklet scope, by name. An AudioContext has one scope and a
+// name is registered in it once, for good; but a page and a plugin it hosts — a component exported as a Web Audio
+// Module — each carry their own copy of the packages, and each prepares the processors it uses in the host's context.
+// The key is in the global symbol registry, so every copy finds the same list on the scope.
+const REGISTRATIONS = Symbol.for('webmusic.processor.registrations');
+
+function registrations(scope: ProcessorWorkletScope): Map<string, string> {
+  const holder = scope as unknown as Record<symbol, Map<string, string> | undefined>;
+  return holder[REGISTRATIONS] ??= new Map<string, string>();
+}
+
 /**
  * Register a processor for `definition` in the current worklet scope. Call it
  * once at the top level of the worklet file, with the same definition object
  * the main thread passes to `prepareProcessor`.
+ *
+ * A second copy of this kit in the same scope that defines the same
+ * `id@version` with the same definition registers nothing: the class already
+ * there serves both, as `prepareProcessor` shares one load on the main
+ * thread. A different definition under that name throws; change its version.
  *
  * If `create`, `note` or `process` throws, the processor reports the error
  * once, goes silent and stops; it does not restart itself.
@@ -387,6 +403,13 @@ export function defineProcessor<State>(
   if (resolved.noteInput && typeof implementation.note !== 'function') {
     throw new TypeError(`Processor ${resolved.name} declares note input, so its implementation needs note().`);
   }
+  // The same processor, defined by another copy of the kit that speaks the same protocol: nothing to register.
+  const registered = registrations(scope), mark = `${PROCESSOR_PROTOCOL_VERSION}:${processorSignature(resolved)}`;
+  const earlier = registered.get(resolved.name);
+  if (earlier === mark) return;
+  if (earlier !== undefined) {
+    throw new Error(`Processor ${resolved.name} is already registered in this audio context with a different definition; change its version.`);
+  }
   const parameterDescriptors: readonly ProcessorAudioParamDescriptor[] = processorAudioParams(resolved);
   const lateInterval = Math.max(QUANTUM, Math.floor(scope.sampleRate / 4));
 
@@ -396,4 +419,5 @@ export function defineProcessor<State>(
     static get parameterDescriptors(): readonly ProcessorAudioParamDescriptor[] { return parameterDescriptors; }
   }
   scope.registerProcessor(resolved.name, AuthoredProcessor);
+  registered.set(resolved.name, mark);
 }

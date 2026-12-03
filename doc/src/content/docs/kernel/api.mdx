@@ -719,6 +719,14 @@ change them without a rebuild. `PresetBank` stores, recalls, `between`s and
 `interpolate`s preset values; `captureParameters`/`applyParameters` read and
 write parameters as `moduleId.parameterId`. `ControlMappings` applies
 `ControlEvent`s to `MappableParameter`s and `learn`s new mappings.
+A mapping may also target the value a control module holds itself, which is
+no parameter: `CONTROL_VALUE` (`'#value'`) stands where a parameter's ID
+would, and `controlValueParameter(module)` is that value as a
+`MappableParameter` — a toggle's state over 0–1, a menu's or the tabs' choice
+over their items, the number of a number box, a slider or a dial over its own
+range, 0–127 where it has none. A write goes into the module as a user's
+would, so it is sent on from its outlet; a control of a parameter holds no
+value and gives none.
 
 A project's `bindings` (DEC-100) say what drives a parameter from outside a
 cord, and the runtime applies them wherever the project runs. Each
@@ -762,8 +770,9 @@ runtime.bindingStates(); // [{id: 'wheel', status: 'bound'}, {id: 'q', status: '
 ```
 
 `control(event)` also applies the project's `mappings`, which are device
-bindings with a target range, and returns true when the event set a
-parameter. `bindingStates()` says for each binding whether it is `bound`,
+bindings with a target range — a parameter's, or with `CONTROL_VALUE` the
+value a control module holds itself — and returns true when the event set
+one. `bindingStates()` says for each binding whether it is `bound`,
 `disabled` or `unresolved`, with the reason: a target or a source that is not
 there, an expression that does not compile, or a parameter bound to itself.
 A binding does not run inside its own write, so bindings in a ring make one
@@ -1864,7 +1873,11 @@ The audio-thread authoring kit. A worklet file imports it and calls
 `defineProcessor(definition, implementation)` once at its top level, with the
 same definition object the main thread prepares. The entry touches no global
 when imported, so it is safe to import anywhere; `defineProcessor` itself
-throws outside an `AudioWorklet` scope.
+throws outside an `AudioWorklet` scope. A scope that two copies of the kit
+share — a page and a plugin it hosts each carry their own, in one
+AudioContext — registers a name once: a second `defineProcessor` of the same
+`id@version` with the same definition does nothing, and a different
+definition under that name throws.
 
 ```ts
 import {defineProcessor} from '@webmusic/kernel/processor-worklet';

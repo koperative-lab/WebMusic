@@ -46,7 +46,23 @@ say what a host upgrading from `0.4.0` has to know.
   top-level contexts, so a project whose modules sit in the context of its
   output bus — as an editor keeps them — had no ports and published no
   parameters; they read the project's own level, which reaches into every
-  context no nested component owns. A project that carries `bindings`, or saved
+  context no nested component owns. **Added** for devices: a mounted
+  component hears the MIDI inputs itself when its project's bindings or
+  mappings follow a MIDI device, through the access its MIDI modules share,
+  so a controller bound in an editor drives the exported component in a page
+  (`midiControls: false` leaves the events to the host;
+  `projectFollowsMidi`, `listenToMidiControls` and `midiControlEvent` are the
+  parts); a component as a Web Audio Module takes the controllers, bends,
+  program changes and pressures its host sends as `wam-midi` into its
+  bindings and mappings, and with `context` has the parameters published in
+  that context; and a mapping may target the value a control module holds
+  itself — `CONTROL_VALUE`, with `controlValueParameter` — so a device
+  mapped onto a plain dial, slider, number box, toggle, menu or tabs moves it
+  wherever the project runs. **Fixed:** two copies of the processor kit in
+  one AudioContext — a page and a plugin it hosts — each registered the
+  processors they share, and the second registration threw on the audio
+  thread; `defineProcessor` registers a name once and refuses only a
+  different definition under it. A project that carries `bindings`, or saved
   parameters of an official component, is not read by `0.4.0`.
 - A style contract for every display part, with rules and skins over it
   (DEC-101). **Added:** `STYLE_CONTRACTS` in the UI Kit's root entry and a

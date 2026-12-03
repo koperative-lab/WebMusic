@@ -343,7 +343,7 @@ position when nothing is placed. It draws no transport of its own — a
 component that is played by hand places a `player`, a `track` or a
 `playbar`, and a host can call `play()` and `pause()` — and keeps no room
 round the contents. It returns `{runtime, ready, params, save(),
-setStyling(), restyle(), play(), pause(), destroy()}`; `params` is a `ParamSurface` of the parameters the component publishes (DEC-100) — the handle of each `PublishedParameter` of the project's own level, as `projectManifest` reads it, by name, the first of a name winning — which the page sets with `setBaseValue` and follows with `subscribe`, never disposes, and reads again after `ready`, before which it is empty; the project's `bindings` and `mappings` (DEC-100) are applied by `runtime`, a plain key pressed inside the component — not one typed into a field of it — is handed to them, and a host with another device hands its events to `runtime.control(event)`, as `new MidiControlSource(input).onControl(event => handle.runtime.control(event))` does for a MIDI input; `restyle(project)` shows the style of another version of the mounted project in place — its theme's tokens, rules, skins and fonts and each box's own settings, style, rules and skin, with the pictures and fonts read from that project's assets, and its text and media as they now are (DEC-102) — rebuilding nothing but a control whose skin changed (DEC-101); a `place(record)` option puts each shown box in an element of a page the host lays out itself, with no frame or stage (DEC-092); `save()` resolves to the project as it stands,
+setStyling(), restyle(), play(), pause(), destroy()}`; `params` is a `ParamSurface` of the parameters the component publishes (DEC-100) — the handle of each `PublishedParameter` of the project's own level, as `projectManifest` reads it, by name, the first of a name winning — which the page sets with `setBaseValue` and follows with `subscribe`, never disposes, and reads again after `ready`, before which it is empty; the project's `bindings` and `mappings` (DEC-100) are applied by `runtime`, a plain key pressed inside the component — not one typed into a field of it — is handed to them, and so is what the MIDI inputs send when the project follows a MIDI device — a controller, a pitch bend, a program change or a pressure, as `projectFollowsMidi(project)` says — through `midi`, the access the project's MIDI modules share; a project that follows none asks for no MIDI access, a browser without Web MIDI or a user who refuses it leaves the component as it is, and `midiControls: false` is for a host that hands those events to `runtime.control(event)` itself, as it does for any other device, with `listenToMidiControls(midi, control)` for the listening; `restyle(project)` shows the style of another version of the mounted project in place — its theme's tokens, rules, skins and fonts and each box's own settings, style, rules and skin, with the pictures and fonts read from that project's assets, and its text and media as they now are (DEC-102) — rebuilding nothing but a control whose skin changed (DEC-101); a `place(record)` option puts each shown box in an element of a page the host lays out itself, with no frame or stage (DEC-092); `save()` resolves to the project as it stands,
 with live parameter values and every score as its views edited it (DEC-087),
 and mounting that project gives the same component again; `destroy` releases
 the runtime, the audio environment it made, the elements and their bindings. Each placed Element is bound before it
@@ -421,6 +421,7 @@ defineComponentElement('arabesque-filter', project);
 | Export | Kind | Use it for |
 | --- | --- | --- |
 | `mountComponent` · `defineComponentElement` | function · element factory | Run a project in a host or as a custom element. |
+| `projectFollowsMidi` · `listenToMidiControls` · `midiControlEvent` | functions | The MIDI devices a project's bindings and mappings follow (DEC-100): whether it follows one; hearing every input of a `MidiAccessSource`, and one plugged in later, as `ControlEvent`s until the returned function is called; and the control event a MIDI message is. `mountComponent` uses them unless `midiControls` is `false`. |
 | `COMPONENT_FRAME` · `componentFrame` · `ComponentFrameLayout` · `ComponentFrameRect` | constant · function · types | The frame `mountComponent` draws: its measures, and the frame and stage around boxes at given rectangles (DEC-094, DEC-098). |
 | `keepComponentSessionPreloaded` | function | `keepComponentSessionPreloaded(runtime, onError?)` preloads a runtime's Session as members join and follows a rebuilt Session; a host with its own runtime calls it. It is Kernel's `keepProjectSessionPreloaded` with the Score document's wait; `mountComponent` makes its runtime with `preload` instead (DEC-094). A member whose score is a document still being applied cannot prepare yet: the preload is asked again shortly, up to twenty times, before that is reported. It returns the function that stops it. |
 | `createComponentPlugins` | function | Every plugin a component may use: the standard set of `createWebMusicProjectPlugins` (the score player with a `source` outlet), `webmusic.mc.effect`, the official components, `webmusic.wam` when `wam` is given, and `extra`. |
@@ -498,6 +499,7 @@ AudioContext and is the project's own outside:
 | Audio input | Every audio inlet of its own level (`webmusic.inlet` with `kind: 'audio'`) |
 | Audio output | Every audio outlet of its own level, and whatever plays to the default route |
 | MIDI notes the host schedules (`wam-midi`) | Every note inlet of its own level, at each event's time |
+| MIDI controllers, pitch bends, program changes and channel pressures the host sends (`wam-midi`) | Its bindings and mappings, when the event arrives; the plugin listens to no MIDI input itself |
 | Parameters (`getParameterInfo`, `getParameterValues`, `setParameterValues`, `wam-automation`) | The parameters it publishes: range, unit, `float`, `int`, `boolean` or `choice` with its choices |
 | State (`getState`, `setState`) | `{params}`, the values of those parameters; a trigger is not fired by a restored state |
 | Interface (`createGui`, `destroyGui`) | Its presentation, as `mountComponent` shows it; the same element each time |
@@ -506,10 +508,11 @@ AudioContext and is the project's own outside:
 project gives the plugin: `hasAudioInput` and `hasMidiInput` from its inlets,
 `isInstrument` for notes in and no audio in, `hasAutomationInput` when it
 publishes a parameter. `options` are `mountComponent`'s, less `audio`,
-`destination`, `boundary` and `place`, which the plugin supplies, with
-`name`, `vendor`, `version`, `identifier` and `context` — the context whose
-inlets and outlets are the ports, those of the project's own level by
-default, as `projectManifest` reads it. The node's
+`destination`, `boundary`, `place` and `midiControls`, which the plugin
+supplies, with `name`, `vendor`, `version`, `identifier` and `context` — one
+context whose inlets and outlets are the ports and whose published
+parameters are the parameters, where it is part of the project's own level;
+by default the whole of that level, as `projectManifest` reads it. The node's
 `component` is the mounted `ComponentHandle`. `audioNode.destroy()` releases
 the component, its nodes and its interface; the AudioContext stays the
 host's. The class needs a `document`, since the interface is part of it.
