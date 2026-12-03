@@ -45,7 +45,8 @@ export function createComponentPlugins(options: ComponentPluginOptions = {}): re
     multichannelPlugin(effect),
     ...(options.surfaces ? options.surfaces.plugins() : []),
     // Authored DSP saved with the project: its definition in the module's options, its worklet in an asset.
-    projectProcessorPlugin(),
+    // One that stops on the audio thread is reported where a module's other failures are.
+    projectProcessorPlugin({onError: options.modules?.onError}),
     ...(options.wam ? [wamPlugin(options.wam)] : []),
     ...(options.extra ?? []),
   ]);

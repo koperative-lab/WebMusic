@@ -180,6 +180,12 @@ describe('ParameterControl in a project', () => {
       const params = new ParamSurface([cutoff(), attack()]);
       return {module: {id: request.record.id, params}, dispose: () => { for (const param of params) param.dispose(); }};
     }});
+    // As an effect is: registered at once, its parameters there only once it is prepared, and it never says so.
+    plugins.register({id: 'slow-voice', version: '1', create: (request: ProjectFactoryRequest): ProjectModuleInstance => {
+      let params: ParamSurface | undefined;
+      return {module: {id: request.record.id, get params() { return params; }, prepare: async () => { await Promise.resolve(); params = new ParamSurface([cutoff(), attack()]); }},
+        dispose: () => { for (const param of params ?? []) param.dispose(); }};
+    }});
     const runtime = new ModuleProjectRuntime({audio: audio(), plugins});
     runtimes.push(runtime);
     return runtime;
@@ -211,5 +217,24 @@ describe('ParameterControl in a project', () => {
     await runtime.restore(parseModuleProject({...project, modules: [project.modules[0]!]}));
     expect(runtime.snapshot().modules[0]!.status).toBe('ready');
     expect(runtime.getModule('knob')!.capabilities!.get(MODULE_CONTROL)!.snapshot()).toMatchObject({disabled: true});
+  });
+
+  it('binds a target the runtime adds while it runs, and lets go when that module is removed', async () => {
+    const runtime = setup();
+    const project = document();
+    await runtime.restore(parseModuleProject({...project, modules: [project.modules[0]!]}));
+    const knob = () => runtime.getModule('knob')!.capabilities!.get(MODULE_CONTROL)!.snapshot();
+    expect(knob()).toMatchObject({disabled: true});
+    await runtime.addModule(project.modules[1]!);
+    expect(knob()).toMatchObject({value: 0.25, disabled: false});
+    runtime.removeModule('synth');
+    expect(knob()).toMatchObject({disabled: true});
+    // Added again, it is another module and another parameter: the control shows that one.
+    await runtime.addModule({...project.modules[1]!, params: {attack: 1}});
+    expect(knob()).toMatchObject({value: 1, disabled: false});
+    // A module whose parameters are there only once it is prepared is bound as well.
+    runtime.removeModule('synth');
+    await runtime.addModule({...project.modules[1]!, plugin: {id: 'slow-voice', version: '1'}, params: {attack: 0.5}});
+    expect(knob()).toMatchObject({value: 0.5, disabled: false});
   });
 });

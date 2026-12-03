@@ -267,7 +267,12 @@ export class ParameterBindings {
     if (live.expression) {
       // An expression waits for one of its inputs to say something; the others read 0.
       if (!live.inputs.some(input => input.known)) return false;
-      try { value = live.expression.evaluate(live.inputs.map(input => input.value)).value; } catch (error) { this.#host.onError?.(error, record); return false; }
+      try {
+        const result = live.expression.evaluate(live.inputs.map(input => input.value));
+        // A result that is not a number — a division by zero, a root of a negative — writes nothing: the target stays where it is.
+        if (result.invalid) return false;
+        value = result.value;
+      } catch (error) { this.#host.onError?.(error, record); return false; }
     } else {
       const input = live.inputs[0];
       if (!input?.known) return false;

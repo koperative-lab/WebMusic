@@ -25,6 +25,23 @@ export interface ProcessorPluginOptions {
   readonly createNode?: ProcessorNodeFactory;
   /** Author-defined observations from any instance, with its module ID. */
   readonly onReport?: (moduleId: string, data: unknown) => void;
+  /**
+   * A processor that stopped on the audio thread — its `process` threw — with
+   * its module ID, once for each instance. The module stays in the graph,
+   * silent, and its `state` is `error`.
+   */
+  readonly onError?: (error: Error, moduleId: string) => void;
+}
+
+/** Tell `report` once when `module` fails on the audio thread. The module's `dispose` ends the subscription. */
+function reportFailure(module: ReturnType<typeof createProcessorModule>, id: string, report: ((error: Error, moduleId: string) => void) | undefined): void {
+  if (!report) return;
+  let told = false;
+  module.subscribe(() => {
+    if (told || module.state !== 'error') return;
+    told = true;
+    try { report(new Error(`Processor ${id} stopped on the audio thread: ${module.error ?? 'unknown error'}`), id); } catch { /* A report never stops a module. */ }
+  });
 }
 
 /**
@@ -71,6 +88,7 @@ export function processorPlugin(
         createNode: options.createNode,
         onReport: options.onReport ? data => options.onReport!(record.id, data) : undefined,
       });
+      reportFailure(module, record.id, options.onError);
       return {
         module,
         ports,
@@ -94,6 +112,8 @@ export interface ProjectProcessorPluginOptions {
   readonly createNode?: ProcessorNodeFactory;
   /** Author-defined observations from any instance, with its module ID. */
   readonly onReport?: (moduleId: string, data: unknown) => void;
+  /** A processor that stopped on the audio thread, with its module ID, once for each instance; see `ProcessorPluginOptions.onError`. */
+  readonly onError?: (error: Error, moduleId: string) => void;
   /**
    * Turn a worklet module's source text into a URL `audioWorklet.addModule`
    * can load. Defaults to a Blob URL, kept for the page's life: a registered
@@ -201,6 +221,7 @@ export function projectProcessorPlugin(options: ProjectProcessorPluginOptions = 
         // The worklet loaded and registered something else, or nothing: the name a node is made by is not there.
         throw unavailable(record, `could not be made as ${resolved.name}; its worklet module must register that name: ${message(error)}`, error);
       }
+      reportFailure(module, record.id, options.onError);
       return {
         module,
         ports: portsOf(resolved),

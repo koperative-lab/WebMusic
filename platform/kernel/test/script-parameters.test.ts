@@ -76,6 +76,19 @@ describe('a script\'s parameters (DEC-100)', () => {
   });
 });
 
+describe('a script that never returns', () => {
+  it('reports nothing when its module is disposed while it is still loading', async () => {
+    // A Worker busy in an endless loop answers nothing, as this one does.
+    const silent = (): ScriptWorkerLike => ({onmessage: null, onerror: null, postMessage() {}, terminate() {}});
+    const failures: unknown[] = [];
+    const module = new ScriptModule({id: 'stuck', code: 'while (true) {}', clock: new ManualMessageClock(0), createWorker: silent, print: () => {}, onError: error => failures.push(error)});
+    await settle();
+    module.dispose();
+    await settle();
+    expect(failures).toEqual([]);
+  });
+});
+
 describe('a script\'s timed output (DEC-100)', () => {
   it('tells the script the time of what it handles, and the clock\'s for an untimed message', async () => {
     const {module, sent} = setup();

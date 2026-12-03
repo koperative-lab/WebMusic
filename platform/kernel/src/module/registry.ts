@@ -109,6 +109,16 @@ export class ModuleRegistry {
     return lease;
   }
 
+  /**
+   * Tell every subscriber to look again, though no module joined or left: a
+   * registered module has published something — its parameters, once it was
+   * prepared — and has no way to say so itself.
+   */
+  refresh(): void {
+    if (this.#disposed) return;
+    this.#notify();
+  }
+
   subscribe(callback: () => void): () => void {
     if (this.#disposed) throw new Error('ModuleRegistry is disposed');
     const entry = {callback};

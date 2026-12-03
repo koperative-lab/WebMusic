@@ -4,7 +4,12 @@
 // floats keep Max's typing: an operation on two ints is an int (division
 // truncates), anything touching a float is a float.
 
-export interface ExprValue { readonly value: number; readonly float: boolean }
+export interface ExprValue {
+  readonly value: number;
+  readonly float: boolean;
+  /** Set on a result that was not a finite number — a division by zero, a root of a negative: `value` is then 0. */
+  readonly invalid?: true;
+}
 
 type Node =
   | {kind: 'number'; value: number; float: boolean}
@@ -173,9 +178,9 @@ export function compileExpr(source: string): CompiledExpr {
 
   return Object.freeze({
     inlets,
-    evaluate: (inputs: readonly number[], random: () => number = Math.random) => {
+    evaluate: (inputs: readonly number[], random: () => number = Math.random): ExprValue => {
       const result = evaluate(tree, inputs, random);
-      return Number.isFinite(result.value) ? result : {value: 0, float: result.float};
+      return Number.isFinite(result.value) ? result : {value: 0, float: result.float, invalid: true};
     },
   });
 }

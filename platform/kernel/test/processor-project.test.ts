@@ -24,7 +24,7 @@ function project(record: Record<string, unknown> = {}, assets: readonly ProjectA
       config: {definition: definition as never, options: {stages: 3}}, assets: {[PROCESSOR_WORKLET_ROLE]: 'fold-code'}, params: {drive: 6}, ...record}]});
 }
 
-function setup(resolve: (asset: ProjectAssetReference) => unknown = () => WORKLET, options: {failLoad?: boolean; noNode?: boolean} = {}) {
+function setup(resolve: (asset: ProjectAssetReference) => unknown = () => WORKLET, options: {failLoad?: boolean; noNode?: boolean; onError?: (error: Error, moduleId: string) => void} = {}) {
   const audio = new FakeContext();
   audio.state = 'running';
   const loaded: string[] = [];
@@ -40,7 +40,7 @@ function setup(resolve: (asset: ProjectAssetReference) => unknown = () => WORKLE
   });
   const urls: string[] = [];
   const plugins = new ProjectPluginRegistry();
-  plugins.register(projectProcessorPlugin({createNode, moduleUrl: text => { urls.push(text); return `blob:test/${urls.length}`; }}));
+  plugins.register(projectProcessorPlugin({createNode, onError: options.onError, moduleUrl: text => { urls.push(text); return `blob:test/${urls.length}`; }}));
   const resolved: ProjectAssetReference[] = [];
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins,
     resolveAsset: asset => { resolved.push(asset); return resolve(asset); }});
@@ -112,6 +112,24 @@ describe('a processor restored from a project (DEC-100, PARAM-A11)', () => {
     expect(await reason(setup(undefined, {noNode: true}), project())).toContain(`must register that name`);
     const wasm = {...definition, id: 'user.wasm', wasm: true};
     expect(await reason(setup(), project({config: {definition: wasm as never}}))).toContain(`names no ${PROCESSOR_WASM_ROLE} asset`);
+  });
+
+  it('tells the host once when the processor stops on the audio thread, and stays in the graph', async () => {
+    const failures: string[] = [];
+    const {runtime, nodes} = setup(() => WORKLET, {onError: (error, moduleId) => failures.push(`${moduleId}: ${error.message}`)});
+    await runtime.restore(project());
+    expect(failures).toEqual([]);
+    // The author's `process` threw: the worklet says so once, and then the node itself.
+    nodes[0]!.receive({type: 'error', message: 'x is not defined'});
+    nodes[0]!.onprocessorerror?.();
+    expect(failures).toEqual(['fold: Processor fold stopped on the audio thread: x is not defined']);
+    // The record, its values and its place in the graph are kept: the branch is silent, the project still saves.
+    expect(runtime.snapshot().modules[0]!.status).toBe('ready');
+    expect(runtime.exportProject().modules[0]).toMatchObject({params: {drive: 6, mix: 1}});
+    // Restored, it is another instance and may fail again.
+    await runtime.restore(runtime.exportProject());
+    nodes[1]!.receive({type: 'error', message: 'again'});
+    expect(failures).toHaveLength(2);
   });
 
   it('recovers when the same project is restored after the fault is gone', async () => {

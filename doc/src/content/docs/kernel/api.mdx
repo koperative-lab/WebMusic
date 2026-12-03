@@ -266,7 +266,7 @@ This entry exposes explicit nonvisual relationships. DOM lookup lives in
 | `ModuleHandle`, `createModuleHandle()` | Borrow `id`, optional `params`, `inserts`, capabilities, the audio-output shortcut `getPort`, `ports()` enumeration of every family, explicit `prepare` and `subscribe`; no disposal authority. |
 | `getModulePort(module, name, family, direction?)` | Resolve a port by name and family from `ports()`, falling back to `getPort` for audio outputs. |
 | `ModulePort`, `ModulePortMap`, `PortFamily`, `assertPortInfo()` | Port declarations shared by all families: `id`, `family`, `direction`, `multiplicity`, `schemaVersion`, `readiness`. |
-| `ModuleRegistry` | `register(module)` returns a `ConnectionLease`; `get(id)`, `snapshot()`, `revision` and `subscribe` describe one scope. Duplicate ids reject. `dispose()` unregisters without disposing modules. |
+| `ModuleRegistry` | `register(module)` returns a `ConnectionLease`; `get(id)`, `snapshot()`, `revision` and `subscribe` describe one scope. Duplicate ids reject. `refresh()` tells every subscriber to look again when a registered module published something after it joined, such as its parameters once prepared. `dispose()` unregisters without disposing modules. |
 | `ModuleAudioEnvironment` | Optional borrowed `context` or lazy `create` factory, and an optional `createTickSource(intervalMs)` time driver that lookahead schedulers in the environment use. `peek()` observes; `prepare()` explicitly allocates; `dispose()` closes only an owned context. |
 | `ModuleContext` | Explicit `id`, audio environment, registry, optional Session (the `ModuleSession` interface), destination callback, admission, target, capabilities and lent `transport` port. `derive(options)` defines inheritance without DOM search. |
 | `moduleScopeChange(previous, next)` | `'none'` when both contexts share audio environment, Session, registry, admission, lent transport port and destination resolver (a republished target alone keeps the scope); `'destination'` when only the destination resolver changed, so members can re-route in place; `'scope'` for any other change or a missing side. |
@@ -737,6 +737,10 @@ bindings with a target range, and returns true when the event set a
 parameter. `bindingStates()` says for each binding whether it is `bound`,
 `disabled` or `unresolved`, with the reason: a target or a source that is not
 there, an expression that does not compile, or a parameter bound to itself.
+A binding does not run inside its own write, so bindings in a ring make one
+lap and stop. An expression whose result is not a number — a division by
+zero, a root of a negative — writes nothing, and a result past the target's
+range is held at the range's end.
 A binding whose endpoints appear later binds then; `removeModule` drops the
 bindings that name the module. The schema requires every module a binding
 names; a project that carries `bindings` is refused by `0.4.0`, whose schema
@@ -1720,7 +1724,10 @@ that). The module's ports, parameters, saved values and routing are a
 processor module's. A record whose definition does not read, whose asset is
 missing or fails to load, or whose worklet registers another name than
 `id@version` stays unresolved with the reason and keeps everything it holds,
-so `retryMissing()` recovers it. `processorSourceVersion(text)` gives a
+so `retryMissing()` recovers it. A processor whose `process` throws on the
+audio thread stays in the graph, silent; `options.onError(error, moduleId)`
+is told once for that instance, as it is on `processorPlugin`.
+`processorSourceVersion(text)` gives a
 version from a source text — the same text the same version, any change
 another — because a processor is registered once in an audio context and
 cannot be replaced there: an editor that reloads authored code gives each
@@ -1984,7 +1991,8 @@ variables, `+ - * / % **`, comparisons, `&& || !`, bit operators, `? :` and
 `abs`, `min`, `max`, `pow`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`,
 `atan2`, `floor`, `ceil`, `round`, `int`, `float`, `random` and `pi` — without
 `eval`, and returns `{inlets, evaluate(inputs, random?)}`; an operation on two
-ints is an int and division of ints truncates. `seededRandom(seed)` returns a
+ints is an int and division of ints truncates. A result that is not a finite
+number is returned as 0 with `invalid: true`. `seededRandom(seed)` returns a
 repeatable generator of numbers in [0, 1). A module's `exportOptions()` is the
 options it was made with: an operand stored through an input is not saved.
 

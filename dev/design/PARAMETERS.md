@@ -108,7 +108,9 @@ parameter evenly, by ratio.
 
 The control holds no value. It finds its target in its context's registry and
 follows it: a target that appears later, a module that publishes its
-parameters after preparing, a graph rebuilt under the same IDs. Without a
+parameters after preparing, a module the runtime adds while the project runs
+(`addModule` tells the registry to `refresh()` once the module is prepared),
+a graph rebuilt under the same IDs. Without a
 target it is disabled and ignores writes. A project saves only
 `{module, parameter, control}`; the value is saved once, with the module that
 owns the parameter.
@@ -262,6 +264,9 @@ it is given.
 | A control signal into a parameter stays a `modulations` record | It is summed on the audio thread; a binding sets a base value at the time of its event |
 | A binding that names what is not there is `unresolved`, and binds when it appears | A project opens with a missing plugin, and a module may publish a parameter late |
 | A binding does not run inside its own write | Two parameters bound to each other settle instead of looping |
+| Bindings in a ring make one lap: each applies once for a write, and the ring stops where it began | A ring that no value satisfies is not written without end; what it leaves is the last lap, not a solution |
+| An expression whose result is not a number — a division by zero, a root of a negative — writes nothing (`ExprValue.invalid`) | The target stays where it is, not at the lowest value its range allows |
+| A result past the target's range is held at the range's end | It is a number, and a parameter refuses a value outside its range |
 | The schema requires every module a binding names, and `removeModule` drops its bindings | A binding is not left pointing at nothing |
 
 `runtime.bindingStates()` says which bindings are bound and why one is not.
@@ -298,7 +303,11 @@ declares one. The code is an asset, not an option: a project string holds
 65,536 characters. `processorSourceVersion(text)` gives a version from a
 source text, because a processor is registered once in an audio context and
 cannot be replaced there. A record that cannot be made stays unresolved with
-the reason and keeps what it holds. `createComponentPlugins` includes the
+the reason and keeps what it holds. A processor whose `process` throws on the
+audio thread is silent from then on and stays in the graph; the plugin's
+`onError` is told once, with the module's ID, and `createComponentPlugins`
+hands that to the host's `modules.onError`, so a mounted component and an
+editor both say that authored DSP stopped. `createComponentPlugins` includes the
 plugin and `resolveComponentAsset` reads a script as text, so a mounted and a
 complete exported component restore it with nothing supplied in code.
 Building the worklet module from an author's source — the kit and their

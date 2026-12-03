@@ -100,7 +100,8 @@ export class ScriptModule extends GraphModule {
           this.changed();
         }));
       }
-      sandbox.load(this.code).catch(error => this.fail(error));
+      // A script still loading when its module is disposed was stopped on purpose: that is not a failure.
+      sandbox.load(this.code).catch(error => { if (!this.disposed) this.fail(error); });
     } catch (error) { this.fail(error); }
   }
 

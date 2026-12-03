@@ -482,6 +482,9 @@ export class ModuleProjectRuntime {
       this.#assertEdit(graph, generation);
       committed = this.#commitEdit(graph, next, diagnostics, prepared);
       added = undefined;
+      // The module joined its registry before it was prepared: what follows it by name looks again now that its parameters are there.
+      const joined = graph.contexts.get(parsed.contextId)?.registry;
+      if (joined) this.#cleanup(() => joined.refresh());
       for (const probe of this.#signalProbes) this.#wireProbe(probe);
       // Only a committed module acts: its timers start and its loadbang fires now.
       const instance = graph.instances.get(parsed.id);

@@ -32,9 +32,17 @@ say what a host upgrading from `0.4.0` has to know.
   and a value saved as a setting is where the parameter starts; a mounted
   component hands a plain key pressed inside it to its project's mappings
   and bindings. **Fixed:** `wamPlugin` read a WAM parameter's `exponent` of 1
-  as logarithmic and refused a plugin whose parameter range starts at 0. A
-  project that carries `bindings`, or saved parameters of an official
-  component, is not read by `0.4.0`.
+  as logarithmic and refused a plugin whose parameter range starts at 0; a
+  `ParameterControl` stayed disabled over a module that
+  `ModuleProjectRuntime.addModule` added and that lists its parameters only
+  once prepared; a `ScriptModule` disposed while its script was still loading
+  reported that the script was stopped. **Added** beside them:
+  `ModuleRegistry.refresh()`; `ExprValue.invalid`, set on an expression
+  result that was not a number, which a binding does not write; and `onError`
+  on `processorPlugin` and `projectProcessorPlugin`, told once when a
+  processor stops on the audio thread, which a mounted component reports
+  through its own `onError`. A project that carries `bindings`, or saved
+  parameters of an official component, is not read by `0.4.0`.
 
 ## 0.4.0 (2026-12-01)
 

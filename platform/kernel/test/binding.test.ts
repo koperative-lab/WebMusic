@@ -133,6 +133,44 @@ describe('ParameterBindings', () => {
     expect(errors).toEqual([]);
   });
 
+  it('writes nothing when an expression\'s result is not a number, and holds a result past the range at its end', () => {
+    const {params, ports, value, errors} = setup([
+      {id: 'divide', target: {moduleId: 'b', param: 'cutoff'}, source: {kind: 'expression', expression: '1000 / $f1', inputs: [{kind: 'message', moduleId: 'dial', port: 'value'}]}},
+      {id: 'root', target: {moduleId: 'b', param: 'level'}, source: {kind: 'expression', expression: 'sqrt($f1 - 2)', inputs: [{kind: 'parameter', moduleId: 'a', param: 'level'}]}},
+    ]);
+    // The root of a negative left the level where it was, not at its lowest value.
+    expect(value('b.level')).toBe(0.5);
+    ports.get('dial.value')!.send(floatMessage(2));
+    expect(value('b.cutoff')).toBe(500);
+    // A division by zero is not a number: the cutoff stays.
+    ports.get('dial.value')!.send(floatMessage(0));
+    expect(value('b.cutoff')).toBe(500);
+    // A result past the legal range is a number: it is held at the range's end.
+    ports.get('dial.value')!.send(floatMessage(0.000001));
+    expect(value('b.cutoff')).toBe(20000);
+    params.get('a.level')!.setBaseValue(2);
+    expect(value('b.level')).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  it('makes one lap of a ring of bindings and stops', () => {
+    // B is A turned over, and A is B: no value satisfies both, and neither is written without end.
+    const {params, value} = setup([
+      {id: 'forth', source: {kind: 'parameter', moduleId: 'a', param: 'level'}, target: {moduleId: 'b', param: 'level'}, min: 1, max: 0},
+      {id: 'back', source: {kind: 'parameter', moduleId: 'b', param: 'level'}, target: {moduleId: 'a', param: 'level'}},
+    ]);
+    let writes = 0;
+    for (const id of ['a.level', 'b.level']) { let revision = params.get(id)!.snapshot.baseRevision; params.get(id)!.subscribe(snapshot => { if (snapshot.baseRevision !== revision) { revision = snapshot.baseRevision; writes++; } }); }
+    params.get('a.level')!.setBaseValue(0.2);
+    // The write, B turned over, and A given B's value: then nothing.
+    expect([value('a.level'), value('b.level')]).toEqual([0.8, 0.8]);
+    expect(writes).toBeLessThanOrEqual(3);
+    for (let index = 0; index < 1000; index++) params.get('b.level')!.setBaseValue(index / 1000);
+    expect(writes).toBeLessThanOrEqual(3 + 3000);
+    expect(value('a.level')).toBe(0.999);
+    expect(value('b.level')).toBeCloseTo(0.001);
+  });
+
   it('says why a binding is not applied, and binds it when what it names appears', () => {
     const {registry, params, ports, value} = setup([
       {id: 'late', source: {kind: 'parameter', moduleId: 'c', param: 'level'}, target: {moduleId: 'b', param: 'level'}},
