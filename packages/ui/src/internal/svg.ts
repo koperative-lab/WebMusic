@@ -24,6 +24,13 @@ export interface RoundSvgCirclesHandle {
 
 export interface RoundSvgCirclesOptions {
   onError?: (error: unknown) => void;
+  /**
+   * Each circle's radius on screen, in CSS pixels. Without it a circle keeps
+   * the radius it was given in the viewBox, which grows and shrinks with the
+   * SVG's height: a point drawn for a tall chart is too small to take hold of
+   * in a short one.
+   */
+  radius?: number;
 }
 
 /**
@@ -43,6 +50,9 @@ export function keepSvgCirclesRound(
   let resizeObserver: ResizeObserver | undefined;
   /** Horizontal compensation from the last good matrix, if one was read. */
   let compensation: number | undefined;
+  /** Screen pixels to one vertical unit of the viewBox, from the same matrix. */
+  let unit: number | undefined;
+  const radius = typeof options.radius === 'number' && Number.isFinite(options.radius) && options.radius > 0 ? options.radius : undefined;
 
   const read = (): void => {
     const matrix = svg.getScreenCTM?.();
@@ -56,6 +66,7 @@ export function keepSvgCirclesRound(
       scaleY <= 0
     ) return;
     compensation = scaleY / scaleX;
+    unit = scaleY;
   };
 
   const apply = (): void => {
@@ -64,6 +75,7 @@ export function keepSvgCirclesRound(
       const cx = Number(circle.getAttribute('cx'));
       const cy = Number(circle.getAttribute('cy'));
       if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
+      if (radius !== undefined && unit !== undefined) circle.setAttribute('r', String(Math.round(radius / unit * 1000) / 1000));
       const inverseCx = cx === 0 ? 0 : -cx;
       const inverseCy = cy === 0 ? 0 : -cy;
       circle.setAttribute(

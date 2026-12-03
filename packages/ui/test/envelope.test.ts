@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
+  envelopeStyle,
   mountEnvelope,
   type EnvelopeBinding,
   type EnvelopeSnapshot,
@@ -171,6 +172,11 @@ describe("mountEnvelope", () => {
     scaleX = 2;
     resize([], {} as ResizeObserver);
     expect(circles.every((circle) => circle.getAttribute("transform")?.includes("scale(0.5 1)"))).toBe(true);
+    // A handle is five pixels in radius on screen whatever the plot's height: here one unit of the viewBox is one pixel.
+    expect(circles.every((circle) => circle.getAttribute("r") === "5")).toBe(true);
+    Object.defineProperty(svg, "getScreenCTM", {configurable: true, value: () => ({a: 2, b: 0, c: 0, d: 0.5})});
+    resize([], {} as ResizeObserver);
+    expect(circles.every((circle) => circle.getAttribute("r") === "10")).toBe(true);
 
     handle.destroy();
     expect(disconnect).toHaveBeenCalledOnce();
@@ -566,5 +572,114 @@ describe("mountEnvelope", () => {
     ).toBe(true);
     inputValue(range(host, "attack"), 1);
     expect(binding.changes).toHaveLength(0);
+  });
+  it("draws, drags and steps a time where its binding places it, and says it in the binding's words (DEC-104)", () => {
+    const frames = installFrames();
+    const host = document.createElement("div");
+    // Times from 0.01 to 10 seconds placed by their logarithm: 0.1 s is a third of the way, 1 s two thirds.
+    class Placed extends FakeEnvelope {
+      place(_stage: string, value: number): number { return Math.log10(Math.max(0.01, value) / 0.01) / 3; }
+      valueAt(_stage: string, place: number): number { return 0.01 * 10 ** (3 * place); }
+      format(stage: string, value: number): string { return stage === "sustain" ? `${value.toFixed(1)}` : `${Math.round(value * 1000)} ms`; }
+    }
+    const binding = new Placed();
+    binding.state = {envelope: {attack: 0.1, decay: 1, sustain: 0.5, release: 0.01}, ranges: {attackMax: 10, decayMax: 10, releaseMax: 10}};
+    mountEnvelope(host, binding);
+    const svg = host.querySelector("svg")!;
+    Object.defineProperty(svg, "getBoundingClientRect", {value: () => ({left: 0, top: 0, width: 100, height: 100})});
+    const at = (name: string) => Number(host.querySelector(`[data-h="${name}"]`)!.getAttribute("cx"));
+    // A third of the attack's quarter, then two thirds of the decay's, the held quarter, and none of the release's.
+    expect(at("a")).toBeCloseTo(25 / 3);
+    expect(at("ds")).toBeCloseTo(25 / 3 + 50 / 3);
+    expect(at("r")).toBeCloseTo(25 / 3 + 50 / 3 + 25);
+    expect(host.querySelector(".wui-envelope__readout")?.textContent).toBe("A 100 ms · D 1000 ms · S 0.5 · R 10 ms");
+
+    // A drag to the middle of the attack's quarter is the middle of its placing, not half its longest.
+    pointer(host.querySelector('[data-h="a"]')!, "pointerdown", {pointerId: 1});
+    pointer(svg, "pointermove", {pointerId: 1, clientX: 12.5, clientY: 0});
+    frames.flush();
+    expect(binding.changes.at(-1)?.attack).toBeCloseTo(0.01 * 10 ** 1.5);
+    pointer(svg, "pointerup", {pointerId: 1, clientX: 12.5, clientY: 0});
+
+    // A key steps along the placing too, and what is read out is the binding's words.
+    const release = range(host, "release");
+    expect([release.min, release.max, release.value]).toEqual(["0", "1", "0"]);
+    inputValue(release, 2 / 3);
+    expect(binding.changes.at(-1)?.release).toBeCloseTo(1);
+    expect(range(host, "release").getAttribute("aria-valuetext")).toBe("1000 ms");
+    // Sustain is a level, placed by no one.
+    expect(range(host, "sustain").max).toBe("1");
+  });
+  it("fills a box its host sized, the curve taking what the readout leaves, from one stylesheet for every envelope there (DEC-104)", () => {
+    const first = document.body.appendChild(document.createElement("div"));
+    const second = document.body.appendChild(document.createElement("div"));
+    const one = mountEnvelope(first, new FakeEnvelope(), {fill: true, stylesheet: "shared"});
+    const two = mountEnvelope(second, new FakeEnvelope(), {fill: true, stylesheet: "shared"});
+    expect(one.element.dataset.fill).toBe("true");
+    expect(first.querySelector("style")).toBeNull();
+    expect(document.head.querySelectorAll("style").length).toBe(1);
+    // An editor that keeps its own height says nothing.
+    const own = document.createElement("div");
+    expect(mountEnvelope(own, new FakeEnvelope()).element.dataset.fill).toBeUndefined();
+    // What makes it fill is written after the plot's own height, so it is what holds.
+    const at = (text: string) => { const index = envelopeStyle.indexOf(text); expect(index).toBeGreaterThan(-1); return index; };
+    expect(at(".wui-envelope[data-fill='true'] > .wui-envelope__svg")).toBeGreaterThan(at(":where(.wui-envelope__svg) {"));
+    expect(at(".wui-envelope[data-fill='true'])")).toBeGreaterThan(at(":where(.wui-envelope) {"));
+    one.destroy();
+    two.destroy();
+    document.body.replaceChildren();
+  });
+  it("takes hold of the nearest handle a press just misses, and of the held level alone where the press is on it", () => {
+    const frames = installFrames();
+    const host = document.createElement("div");
+    const binding = new FakeEnvelope();
+    // In a plot 100 by 100: attack at 2.5, 0 · decay and sustain at 5, 40 · the held level runs to 30, 40 · release at 35, 100.
+    binding.state = {envelope: {attack: 0.2, decay: 0.2, sustain: 0.6, release: 0.4}, ranges: {attackMax: 2, decayMax: 2, releaseMax: 2}};
+    mountEnvelope(host, binding);
+    const svg = host.querySelector("svg")!;
+    Object.defineProperty(svg, "getBoundingClientRect", {value: () => ({left: 0, top: 0, width: 100, height: 100})});
+    const press = (x: number, y: number, toX: number, toY: number) => {
+      pointer(svg, "pointerdown", {pointerId: 1, clientX: x, clientY: y});
+      pointer(svg, "pointermove", {pointerId: 1, clientX: toX, clientY: toY});
+      frames.flush();
+      pointer(svg, "pointerup", {pointerId: 1, clientX: toX, clientY: toY});
+    };
+    // Ten pixels from the release handle, on the plot itself: the release is dragged.
+    press(41, 92, 45, 92);
+    expect(binding.changes.at(-1)).toMatchObject({attack: 0.2, decay: 0.2, sustain: 0.6});
+    expect(binding.changes.at(-1)!.release).toBeCloseTo(1.2);
+    // On the held level, away from its handle: the level moves and no time does, however far across the drag goes.
+    const before = binding.changes.length;
+    press(20, 44, 60, 75);
+    expect(binding.changes.at(-1)).toMatchObject({attack: 0.2, decay: 0.2, sustain: 0.25});
+    expect(binding.changes.at(-1)!.release).toBeCloseTo(1.2);
+    expect(binding.changes.length).toBeGreaterThan(before);
+    // The decay and sustain handle shows that it is held.
+    pointer(svg, "pointerdown", {pointerId: 2, clientX: 20, clientY: 75});
+    expect(host.querySelector('[data-h="ds"]')!.classList.contains("is-dragging")).toBe(true);
+    pointer(svg, "pointerup", {pointerId: 2, clientX: 20, clientY: 75});
+    expect(host.querySelector('[data-h="ds"]')!.classList.contains("is-dragging")).toBe(false);
+    // A press on nothing takes hold of nothing.
+    const count = binding.changes.length;
+    press(80, 30, 90, 60);
+    expect(binding.changes).toHaveLength(count);
+  });
+
+  it("reads a drag inside the room the plot keeps round itself", () => {
+    const frames = installFrames();
+    const host = document.body.appendChild(document.createElement("div"));
+    const binding = new FakeEnvelope();
+    mountEnvelope(host, binding, {fill: true});
+    const svg = host.querySelector<SVGSVGElement>("svg")!;
+    // A box of 120 by 120 with ten pixels kept on every side: the plot is the 100 by 100 inside it.
+    svg.style.padding = "10px";
+    Object.defineProperty(svg, "getBoundingClientRect", {value: () => ({left: 0, top: 0, width: 120, height: 120})});
+    pointer(host.querySelector('[data-h="ds"]')!, "pointerdown", {pointerId: 1});
+    pointer(svg, "pointermove", {pointerId: 1, clientX: 30, clientY: 35});
+    frames.flush();
+    expect(binding.changes.at(-1)?.decay).toBeCloseTo(1.55);
+    expect(binding.changes.at(-1)?.sustain).toBe(0.75);
+    pointer(svg, "pointerup", {pointerId: 1, clientX: 30, clientY: 35});
+    document.body.replaceChildren();
   });
 });

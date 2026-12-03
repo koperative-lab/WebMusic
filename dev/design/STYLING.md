@@ -321,7 +321,10 @@ the focusable root, its ARIA, the pointer and keyboard gestures, the focus
 ring and the value; the skin is given a frame and paints it.
 
 ```ts
-interface SkinFrame { readonly value: number; readonly on: boolean; readonly disabled: boolean; readonly text?: string }   // value is 0…1
+interface SkinFrame {
+  readonly value: number; readonly on: boolean; readonly disabled: boolean; readonly text?: string;   // value is 0…1
+  readonly modulation?: {readonly from: number; readonly to: number}; readonly modulated?: number;    // DEC-104, on the same 0…1
+}
 interface ControlSkin { readonly size?: {readonly width: number; readonly height: number}; mount(host: HTMLElement): SkinView }
 interface SkinView { paint(frame: SkinFrame): void; destroy(): void }
 ```
@@ -353,8 +356,16 @@ interface SkinView { paint(frame: SkinFrame): void; destroy(): void }
   | `shape` | `path` | An SVG path |
   | `text` | `color`, `size`, `font`, `align` | The frame's `text` |
 
+  | `arc` | `radius`, `from`, `to`, `origin`, `stroke`, `strokeWidth`, `linecap` | A stroke round a point, from one angle toward another, drawn to the value (DEC-103) |
+
   A shape takes `fill`, `stroke` and `strokeWidth`; its fill is `currentColor`
   by default.
+- A layer `follows` the value, by default. `follows: 'modulated'` draws it
+  at the value its modulation has it at now, where the control knows that,
+  and at the value otherwise. On an `arc`, `follows: 'modulation'` draws the
+  part of the arc the modulation can reach, from its lowest to its highest,
+  and nothing when the value is not modulated (DEC-104). A frame carries
+  both as `modulation` and `modulated`.
 - `normalizeLayeredSkin(value)` is the same reading of untrusted data that
   `createLayeredSkin` makes: it keeps the well-formed layers, bounds sizes,
   counts and names, freezes the result, and is `undefined` for what is no
@@ -402,6 +413,15 @@ that inherits its style takes the component's.
 - A changed skin is shown in place: `restyle` mounts again only the controls
   whose skin, or the address of one of its pictures, changed. The control's
   value is its module's, so it shows the same one.
+
+A knob and a fader that are not skinned draw the same two things as parts
+of their own (DEC-104): `knob-modulation`, the reach as a thin arc along
+the middle of the track, and `knob-modulated`, a mark at the value now;
+`fader-modulation` and `fader-modulated` along the track. Their tokens are
+`--wm-knob-modulation`, `-modulation-thickness`, `--wm-knob-modulated` and
+`-modulated-width`, and the same under `--wm-fader-`. Both are hidden while
+nothing modulates the value, and the mark while the value now is not known.
+The reach's geometry is driven; its colour and weight are a rule's.
 
 Surfaces drawn on a canvas — meters, scopes, spectra, waveforms — take
 tokens through their paint roles and no skin in this delivery

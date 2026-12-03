@@ -34,6 +34,7 @@ export class FakeAudioNode {
   readonly Q = new FakeAudioParam(1);
   readonly pan = new FakeAudioParam(0);
   readonly delayTime = new FakeAudioParam(0);
+  readonly playbackRate = new FakeAudioParam(1);
   type = '';
   buffer: unknown = null;
   curve: unknown = null;

@@ -1,4 +1,4 @@
-import {installStyle, zeroSpecificity} from './internal/style';
+import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createUpdateLoop} from "./internal/lifecycle";
 import {addClassNames, clamp01, finite, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
@@ -42,7 +42,20 @@ export interface EnvelopeBinding {
   snapshot(): EnvelopeSnapshot;
   setEnvelope(envelope: EnvelopeState): Promise<void> | void;
   subscribe?(notify: () => void): () => void;
+  /**
+   * Where a time stage's value sits along its segment, `0…1`, and the value
+   * at a place on it (DEC-104). A binding gives both when its times are not
+   * drawn evenly from nothing to the stage's longest, as a logarithmic
+   * parameter's are; without them a value sits at its share of the longest.
+   */
+  place?(stage: EnvelopeTimeStage, value: number): number;
+  valueAt?(stage: EnvelopeTimeStage, place: number): number;
+  /** A stage's value in words, for the readout and assistive technology. Without it, or where it returns nothing, a time is seconds to two places and sustain a percentage. */
+  format?(stage: keyof EnvelopeState, value: number): string | undefined;
 }
+
+/** The stages of an envelope that are a time. */
+export type EnvelopeTimeStage = 'attack' | 'decay' | 'release';
 
 export interface EnvelopeClassNames {
   root?: string;
@@ -73,8 +86,18 @@ export interface EnvelopeOptions {
   classNames?: EnvelopeClassNames;
   parts?: EnvelopeParts;
   onError?: (error: unknown) => void;
-  /** Install the exported stylesheet into the host. Defaults to true. */
-  stylesheet?: boolean;
+  /**
+   * Install the exported stylesheet into the host. Defaults to true. With
+   * `'shared'` (DEC-094) it is installed once in the document's head or the
+   * shadow root the host is in and serves every envelope mounted there.
+   */
+  stylesheet?: boolean | 'shared';
+  /**
+   * Fill the host instead of keeping the editor's own height (DEC-104): the
+   * curve takes the height the readout leaves, so the host must have one, as
+   * a resizable box does.
+   */
+  fill?: boolean;
 }
 
 export interface EnvelopeHandle {
@@ -85,6 +108,8 @@ export interface EnvelopeHandle {
 
 type EnvelopeHost = HTMLElement | ShadowRoot;
 type EnvelopeHandleName = "a" | "ds" | "r";
+/** What a press takes hold of: a handle, or the held level between decay and release, which moves up and down alone. */
+type EnvelopeGrip = EnvelopeHandleName | "s";
 type EnvelopeStage = keyof EnvelopeState;
 
 interface NormalizedSnapshot {
@@ -96,6 +121,10 @@ interface NormalizedSnapshot {
 const SVG_NS = "http://www.w3.org/2000/svg";
 const SEGMENT = 25;
 const HEIGHT = 100;
+/** A handle's radius on screen, in CSS pixels, whatever the plot's size. */
+const HANDLE_RADIUS = 5;
+/** How near a press must be to a handle, or to the held level, to take hold of it: CSS pixels. */
+const GRAB_DISTANCE = 14;
 const DEFAULT_RANGES: EnvelopeRanges = {
   attackMax: 2,
   decayMax: 2,
@@ -118,6 +147,12 @@ ${componentSurfaceCss('envelope')}
   color: var(--wm-envelope-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
   user-select: none;
 }
+/* In a box its host sized (DEC-104) the curve takes what the readout leaves. */
+/* Its box is then the editor: it brings no frame of its own, and the plot keeps room inside itself for the
+   handles at its edges, so a handle is whole whatever is round the box. */
+.wui-envelope[data-fill='true'] { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.wui-envelope[data-fill='true'] > .wui-envelope__svg { flex: 1 1 0; min-height: 0; height: auto; padding: ${HANDLE_RADIUS + 1}px; }
+.wui-envelope[data-fill='true'] > .wui-envelope__readout { flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* The plot shares the component surface; a hairline under it separates the
    readout. A theme inverts it through --wm-envelope-background/-foreground. */
 :where(.wui-envelope__svg) {
@@ -222,24 +257,21 @@ function normalizeSnapshot(snapshot: EnvelopeSnapshot): NormalizedSnapshot {
   };
 }
 
+type Placing = (stage: EnvelopeTimeStage, value: number) => number;
+
 function envelopePoints(
   envelope: EnvelopeState,
-  ranges: EnvelopeRanges,
+  place: Placing,
 ): Record<EnvelopeHandleName, [number, number]> {
-  const attackX = clamp01(envelope.attack / ranges.attackMax) * SEGMENT;
-  const decayX = attackX + clamp01(envelope.decay / ranges.decayMax) * SEGMENT;
+  const attackX = place('attack', envelope.attack) * SEGMENT;
+  const decayX = attackX + place('decay', envelope.decay) * SEGMENT;
   const sustainY = (1 - clamp01(envelope.sustain)) * HEIGHT;
-  const releaseX =
-    decayX + SEGMENT + clamp01(envelope.release / ranges.releaseMax) * SEGMENT;
+  const releaseX = decayX + SEGMENT + place('release', envelope.release) * SEGMENT;
   return {
     a: [attackX, 0],
     ds: [decayX, sustainY],
     r: [releaseX, HEIGHT],
   };
-}
-
-function readout(envelope: EnvelopeState): string {
-  return `A ${envelope.attack.toFixed(2)}s · D ${envelope.decay.toFixed(2)}s · S ${Math.round(envelope.sustain * 100)}% · R ${envelope.release.toFixed(2)}s`;
 }
 
 function stageLabel(stage: EnvelopeStage): string {
@@ -272,7 +304,8 @@ export function mountEnvelope(
   options: EnvelopeOptions = {},
 ): EnvelopeHandle {
   const document = host.ownerDocument;
-  const style = installStyle(document, 'envelope', envelopeStyle, options.stylesheet);
+  const style = options.stylesheet === 'shared' && shareStyle(host, 'envelope', envelopeStyle) ? undefined
+    : installStyle(document, 'envelope', envelopeStyle, options.stylesheet !== false);
 
   const root = document.createElement("div");
   root.className = "wui-envelope";
@@ -280,6 +313,7 @@ export function mountEnvelope(
   root.setAttribute("aria-label", options.label ?? "Envelope");
   addClassNames(root, options.classNames?.root);
   setParts(root, envelopePart('root'), options.parts?.root);
+  if (options.fill) root.dataset.fill = 'true';
 
   const svg = createSvgElement(document, "svg");
   svg.classList.add("wui-envelope__svg");
@@ -357,7 +391,7 @@ export function mountEnvelope(
 
   let destroyed = false;
   let current: NormalizedSnapshot | undefined;
-  let drag: EnvelopeHandleName | null = null;
+  let drag: EnvelopeGrip | null = null;
   let pointerId: number | null = null;
   let unsubscribe: (() => void) | undefined;
   let roundHandles: RoundSvgCirclesHandle | undefined;
@@ -383,10 +417,27 @@ export function mountEnvelope(
     cleanups.push(() => target.removeEventListener(type, listener));
   };
 
+  // A binding that places its times says where each sits and what is at a place; both or neither.
+  const mapped = typeof binding.place === "function" && typeof binding.valueAt === "function";
+  const longest = (ranges: EnvelopeRanges, stage: EnvelopeTimeStage): number =>
+    stage === "attack" ? ranges.attackMax : stage === "decay" ? ranges.decayMax : ranges.releaseMax;
+  const placeOf = (ranges: EnvelopeRanges, stage: EnvelopeTimeStage, value: number): number =>
+    clamp01(mapped ? finite(binding.place!(stage, value), 0) : value / longest(ranges, stage));
+  const valueOf = (ranges: EnvelopeRanges, stage: EnvelopeTimeStage, place: number): number =>
+    mapped ? finite(binding.valueAt!(stage, clamp01(place)), 0) : clamp01(place) * longest(ranges, stage);
+  const words = (stage: EnvelopeStage, value: number, long = false): string => {
+    const own = binding.format?.(stage, value);
+    if (typeof own === "string") return own;
+    if (long) return stageValueText(stage, value);
+    return stage === "sustain" ? `${Math.round(value * 100)}%` : `${value.toFixed(2)}s`;
+  };
+  const readout = (envelope: EnvelopeState): string =>
+    `A ${words("attack", envelope.attack)} · D ${words("decay", envelope.decay)} · S ${words("sustain", envelope.sustain)} · R ${words("release", envelope.release)}`;
+
   const paint = (snapshot: NormalizedSnapshot): void => {
     if (!isCurrent()) return;
     current = snapshot;
-    const points = envelopePoints(snapshot.envelope, snapshot.ranges);
+    const points = envelopePoints(snapshot.envelope, (stage, value) => placeOf(snapshot.ranges, stage, value));
     const line = `0,${HEIGHT} ${points.a[0]},${points.a[1]} ${points.ds[0]},${points.ds[1]} ${points.ds[0] + SEGMENT},${points.ds[1]} ${points.r[0]},${points.r[1]}`;
     curve.setAttribute("points", line);
     area.setAttribute("points", `0,100 ${line} ${points.r[0]},100`);
@@ -398,22 +449,19 @@ export function mountEnvelope(
     output.textContent = readout(snapshot.envelope);
     root.classList.toggle("is-disabled", snapshot.disabled);
     for (const [stage, input] of inputByStage) {
-      const maximum =
-        stage === "attack"
-          ? snapshot.ranges.attackMax
-          : stage === "decay"
-            ? snapshot.ranges.decayMax
-            : stage === "release"
-              ? snapshot.ranges.releaseMax
-              : 1;
-      const value = clamp01(snapshot.envelope[stage] / maximum) * maximum;
+      // A time the binding places is stepped along its segment, so a key moves it as far as a drag would.
+      const placed = mapped && stage !== "sustain";
+      const maximum = placed ? 1 : stage === "sustain" ? 1 : longest(snapshot.ranges, stage);
+      const value = placed
+        ? placeOf(snapshot.ranges, stage, snapshot.envelope[stage])
+        : clamp01(snapshot.envelope[stage] / maximum) * maximum;
       input.min = "0";
       input.max = String(maximum);
-      input.step = stage === "sustain" ? "0.01" : "0.01";
+      input.step = "0.01";
       input.value = String(value);
       input.defaultValue = String(value);
       input.disabled = snapshot.disabled;
-      input.setAttribute("aria-valuetext", stageValueText(stage, value));
+      input.setAttribute("aria-valuetext", words(stage, snapshot.envelope[stage], true));
     }
   };
 
@@ -475,30 +523,59 @@ export function mountEnvelope(
   // The plot is measured once per press, not per move: reading layout between
   // the previous move's writes would force a synchronous reflow every event.
   let dragBounds: { left: number; top: number; width: number; height: number } | undefined;
+  /** Where the viewBox is drawn on screen: the SVG's box inside any room it keeps round the plot. */
+  const plotBounds = (): { left: number; top: number; width: number; height: number } => {
+    const box = svg.getBoundingClientRect();
+    const style = svg.ownerDocument.defaultView?.getComputedStyle?.(svg);
+    const edge = (value: string | undefined): number => { const size = Number.parseFloat(value ?? ""); return Number.isFinite(size) && size > 0 ? size : 0; };
+    const left = edge(style?.paddingLeft), top = edge(style?.paddingTop);
+    return {left: box.left + left, top: box.top + top, width: box.width - left - edge(style?.paddingRight), height: box.height - top - edge(style?.paddingBottom)};
+  };
   const coords = (event: PointerEvent): { x: number; y: number } => {
-    const bounds = dragBounds ?? svg.getBoundingClientRect();
+    const bounds = dragBounds ?? plotBounds();
     return {
       x: ((event.clientX - bounds.left) / Math.max(1, bounds.width)) * 100,
       y: ((event.clientY - bounds.top) / Math.max(1, bounds.height)) * 100,
     };
   };
+  /**
+   * What a press that missed every handle takes hold of: the nearest handle
+   * within reach, or the held level where the press is on it. A handle is a
+   * few pixels across, and a plot in a small box is not much larger.
+   */
+  const gripNear = (event: PointerEvent, bounds: { left: number; top: number; width: number; height: number }): EnvelopeGrip | undefined => {
+    if (!current) return undefined;
+    const points = envelopePoints(current.envelope, (stage, value) => placeOf(current!.ranges, stage, value));
+    const screen = ([x, y]: [number, number]): [number, number] => [bounds.left + x / 100 * bounds.width, bounds.top + y / HEIGHT * bounds.height];
+    let nearest: EnvelopeHandleName | undefined, least = GRAB_DISTANCE;
+    for (const name of ["ds", "a", "r"] as const) {
+      const [x, y] = screen(points[name]);
+      const distance = Math.hypot(event.clientX - x, event.clientY - y);
+      if (distance <= least) { nearest = name; least = distance; }
+    }
+    if (nearest) return nearest;
+    const [from, level] = screen(points.ds), [to] = screen([points.ds[0] + SEGMENT, points.ds[1]]);
+    return event.clientX >= from && event.clientX <= to && Math.abs(event.clientY - level) <= GRAB_DISTANCE ? "s" : undefined;
+  };
+
+  /** The handle a grip is shown on: the held level is the decay and sustain handle's. */
+  const handleOf = (grip: EnvelopeGrip): SVGCircleElement | undefined => handles.get(grip === "s" ? "ds" : grip);
 
   const applyDrag = ({ x, y }: { x: number; y: number }): void => {
     if (!isCurrent() || !current || current.disabled || !drag) return;
     const next = { ...current.envelope };
-    if (drag === "a") {
-      next.attack = clamp01(x / SEGMENT) * current.ranges.attackMax;
+    const ranges = current.ranges;
+    if (drag === "s") {
+      next.sustain = clamp01(1 - y / HEIGHT);
+    } else if (drag === "a") {
+      next.attack = valueOf(ranges, "attack", x / SEGMENT);
     } else if (drag === "ds") {
-      const attackX = clamp01(next.attack / current.ranges.attackMax) * SEGMENT;
-      next.decay = clamp01((x - attackX) / SEGMENT) * current.ranges.decayMax;
+      const attackX = placeOf(ranges, "attack", next.attack) * SEGMENT;
+      next.decay = valueOf(ranges, "decay", (x - attackX) / SEGMENT);
       next.sustain = clamp01(1 - y / HEIGHT);
     } else {
-      const decayX =
-        clamp01(next.attack / current.ranges.attackMax) * SEGMENT +
-        clamp01(next.decay / current.ranges.decayMax) * SEGMENT +
-        SEGMENT;
-      next.release =
-        clamp01((x - decayX) / SEGMENT) * current.ranges.releaseMax;
+      const decayX = placeOf(ranges, "attack", next.attack) * SEGMENT + placeOf(ranges, "decay", next.decay) * SEGMENT + SEGMENT;
+      next.release = valueOf(ranges, "release", (x - decayX) / SEGMENT);
     }
     commit(next);
   };
@@ -516,7 +593,7 @@ export function mountEnvelope(
     dragBounds = undefined;
     const captured = pointerId;
     pointerId = null;
-    handles.get(drag ?? "a")?.classList.remove("is-dragging");
+    handleOf(drag ?? "a")?.classList.remove("is-dragging");
     drag = null;
     if (captured !== null) {
       try {
@@ -529,12 +606,14 @@ export function mountEnvelope(
 
   listen(svg, "pointerdown", ((event: PointerEvent) => {
     if (!isCurrent() || current?.disabled || pointerId !== null) return;
-    const candidate = (event.target as SVGElement).getAttribute?.("data-h");
-    if (candidate !== "a" && candidate !== "ds" && candidate !== "r") return;
+    const bounds = plotBounds();
+    const pressed = (event.target as SVGElement).getAttribute?.("data-h");
+    const candidate = pressed === "a" || pressed === "ds" || pressed === "r" ? pressed : gripNear(event, bounds);
+    if (!candidate) return;
     drag = candidate;
     pointerId = event.pointerId;
-    dragBounds = svg.getBoundingClientRect();
-    handles.get(candidate)?.classList.add("is-dragging");
+    dragBounds = bounds;
+    handleOf(candidate)?.classList.add("is-dragging");
     event.preventDefault();
     try {
       svg.setPointerCapture?.(event.pointerId);
@@ -573,7 +652,8 @@ export function mountEnvelope(
       if (!isCurrent() || !current || input.disabled) return;
       const next = { ...current.envelope };
       const maximum = Number(input.max);
-      next[stage] = clamp01(finite(Number(input.value), 0) / maximum) * maximum;
+      const typed = clamp01(finite(Number(input.value), 0) / maximum) * maximum;
+      next[stage] = mapped && stage !== "sustain" ? valueOf(current.ranges, stage, typed) : typed;
       commit(next);
     }) as EventListener);
   }
@@ -662,7 +742,7 @@ export function mountEnvelope(
     const nextRoundHandles = keepSvgCirclesRound(
       svg,
       () => handles.values(),
-      {onError: reportAsyncError},
+      {onError: reportAsyncError, radius: HANDLE_RADIUS},
     );
     if (!isCurrent()) {
       nextRoundHandles.destroy();

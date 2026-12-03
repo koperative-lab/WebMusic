@@ -535,6 +535,18 @@ describe('owned project restoration', () => {
     await runtime.connectModulation({id: 'cv', source: {moduleId: 'output', port: 'cv'}, target: {moduleId: 'voice', param: 'gain'}, depth: 0.2});
     expect(original!.params!.get('gain')!.snapshot.modulationRange).toEqual({min: 0.2, max: 0.6000000000000001});
     expect(runtime.exportProject().modulations).toHaveLength(1);
+    // The mapping is named for its record, and its depth is changed where it is, with nothing rebuilt (DEC-104).
+    expect(original!.params!.get('gain')!.modulations.map(mapping => [mapping.id, mapping.depth])).toEqual([['cv', 0.2]]);
+    const changed = vi.fn(), stop = runtime.subscribe(changed);
+    runtime.updateModulationDepth('cv', 0.1);
+    expect(original!.params!.get('gain')!.snapshot.modulationRange).toEqual({min: 0.30000000000000004, max: 0.5});
+    expect(runtime.exportProject().modulations[0]).toMatchObject({id: 'cv', depth: 0.1});
+    expect(changed).toHaveBeenCalled();
+    expect(() => runtime.updateModulationDepth('none', 0.1)).toThrow('Unknown project modulation');
+    expect(() => runtime.updateModulationDepth('cv', Number.NaN)).toThrow('finite');
+    expect(runtime.exportProject().modulations[0]!.depth).toBe(0.1);
+    stop();
+    runtime.updateModulationDepth('cv', 0.2);
     runtime.disconnectModulation('cv');
     expect(original!.params!.get('gain')!.snapshot.modulationRange).toEqual({min: 0.4, max: 0.4});
     expect(runtime.exportProject().modulations).toEqual([]);

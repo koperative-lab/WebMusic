@@ -424,8 +424,23 @@ export interface RangeState {
   value: number; min: number; max: number; step?: number; float?: boolean; disabled?: boolean;
   /** `logarithmic` turns equal distances into equal ratios, for a range above zero; anything else is linear. */
   scale?: 'linear' | 'logarithmic';
+  /**
+   * How far the value's modulation can carry it (DEC-104), in the value's
+   * own unit: the control draws that reach beside the value it is set to.
+   * Absent when nothing modulates it.
+   */
+  modulation?: {min: number; max: number};
 }
-export interface RangeBinding extends Subscribable { snapshot(): RangeState; setValue(value: number): unknown }
+export interface RangeBinding extends Subscribable {
+  snapshot(): RangeState;
+  setValue(value: number): unknown;
+  /**
+   * Where its modulation has the value now (DEC-104), in the value's own
+   * unit; undefined when that is not known. Read on every frame while the
+   * state says the value is modulated, and never otherwise.
+   */
+  live?(): number | undefined;
+}
 export interface SliderOptions extends ControlOptions {
   /**
    * Track direction. `'auto'` follows the control's own shape: upright when it
@@ -441,6 +456,36 @@ const fraction = (state: RangeState) => {
   if (!byRatio(state)) return (finite(state.value) - state.min) / (state.max - state.min);
   return Math.log(Math.min(state.max, Math.max(state.min, finite(state.value))) / state.min) / Math.log(state.max / state.min);
 };
+/**
+ * Keep a range control's modulation drawn (DEC-104): the reach whenever the state is painted, and, while there is
+ * one and the binding can say where the value is, that place on every frame. `show` draws it on the control's own
+ * `0…1`, or clears it for nothing. The frames stop when the modulation does, and with `destroy`.
+ */
+function followModulation(root: HTMLElement, binding: RangeBinding, show: (modulation?: {from: number; to: number; at?: number}) => void, report: (error: unknown) => void) {
+  const view = root.ownerDocument.defaultView;
+  let frame = 0, stopped = false;
+  const draw = (): boolean => {
+    const state = binding.snapshot(), reach = state.modulation;
+    if (!reach || !(reach.max > reach.min)) { show(undefined); return false; }
+    const at = typeof binding.live === 'function' ? binding.live() : undefined;
+    show({from: fraction({...state, value: reach.min}), to: fraction({...state, value: reach.max}),
+      ...(at !== undefined && Number.isFinite(at) ? {at: Math.min(1, Math.max(0, fraction({...state, value: at})))} : {})});
+    return typeof binding.live === 'function';
+  };
+  const tick = (): void => {
+    frame = 0;
+    if (stopped) return;
+    let again = false;
+    try { again = draw(); } catch (error) { report(error); }
+    if (again && typeof view?.requestAnimationFrame === 'function') frame = view.requestAnimationFrame(tick);
+  };
+  return {
+    /** Draw it as the state has it now, and follow it from here if it moves. */
+    paint: (): void => { if (frame) { try { draw(); } catch (error) { report(error); } } else tick(); },
+    destroy: (): void => { stopped = true; if (frame) view?.cancelAnimationFrame?.(frame); frame = 0; },
+  };
+}
+
 const fromFraction = (state: RangeState, level: number) => {
   const raw = byRatio(state) ? state.min * Math.pow(state.max / state.min, level) : state.min + level * (state.max - state.min);
   const step = state.step ?? (state.float ? 0 : 1);
@@ -464,9 +509,10 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
       root.replaceChildren(made.element);
       return made;
     };
-    const paint = () => { const state = binding.snapshot(); fader.paint(fraction(state), state.disabled === true); };
     let upright = options.orientation === 'vertical';
     let fader = make(upright ? 'vertical' : 'horizontal');
+    const modulation = followModulation(root, binding, reach => fader.modulate(reach), report);
+    const paint = () => { const state = binding.snapshot(); fader.paint(fraction(state), state.disabled === true); modulation.paint(); };
     // An automatic slider turns to follow its shape; the fader is rebuilt, the value is the binding's.
     const view = root.ownerDocument.defaultView;
     const observer = options.orientation === 'auto' && view && typeof view.ResizeObserver === 'function'
@@ -483,7 +529,7 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
     observer?.observe(root);
     return {
       paint,
-      destroy: () => { observer?.disconnect(); fader.destroy(); },
+      destroy: () => { modulation.destroy(); observer?.disconnect(); fader.destroy(); },
     };
   });
 }
@@ -528,13 +574,15 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
       name.textContent = caption;
       root.append(name);
     }
+    const modulation = followModulation(root, binding, reach => knob.modulate(reach), report);
     return {
       paint: () => {
         const state = binding.snapshot();
         knob.paint(fraction(state), state.disabled === true);
         readout.textContent = formatControlNumber(state.value, state.float);
+        modulation.paint();
       },
-      destroy: () => knob.destroy(),
+      destroy: () => { modulation.destroy(); knob.destroy(); },
     };
   });
 }

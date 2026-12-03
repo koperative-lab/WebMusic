@@ -151,9 +151,9 @@ The entry also exports the shared controls used by the volume slider.
 |---|---|---|
 | `transportStyle` | `string` | The canonical transport stylesheet, including the fader and knob rules the volume control needs. |
 | `transportStateStyle` | `string` | Transport, fader and knob focus/disabled feedback, without host or layout rules. Included in `transportStyle`; useful alongside inline geometry. |
-| `createFader(document, options)` | `(Document, FaderOptions) => FaderHandle` | The kit's shared level control: a painted track, fill and handle on a `0…1` scale, in either orientation. Pointer, keyboard and ARIA come from `mountSurfaceSlider`. |
+| `createFader(document, options)` | `(Document, FaderOptions) => FaderHandle` | The kit's shared level control: a painted track, fill and handle on a `0…1` scale, in either orientation. Pointer, keyboard and ARIA come from `mountSurfaceSlider`. Its handle's `modulate({from, to, at?})` shows what modulates the value (DEC-104), on the same `0…1`: a strip along the track over the reach and, with `at`, a mark at the value now; with no argument it shows neither. |
 | `faderStyle` | `string` | The fader's focus ring and disabled affordance — the two things its inline geometry cannot express. |
-| `createKnob(document, options)` | `(Document, KnobOptions) => KnobHandle` | The knob to the fader's fader: a painted arc and pointer on a `0…1` scale, read by angle; `gesture: 'drag'` reads the distance dragged instead (`dragDistance` pixels for the range, `160` by default). Same inline geometry, same `mountSurfaceSlider` behaviour. |
+| `createKnob(document, options)` | `(Document, KnobOptions) => KnobHandle` | The knob to the fader's fader: a painted arc and pointer on a `0…1` scale, read by angle; `gesture: 'drag'` reads the distance dragged instead (`dragDistance` pixels for the range, `160` by default). Same inline geometry, same `mountSurfaceSlider` behaviour, and the same `modulate()` on its handle, drawn as an arc over the track and a mark across it. |
 | `knobStyle` | `string` | The knob's focus ring and disabled affordance. |
 
 **Utility**

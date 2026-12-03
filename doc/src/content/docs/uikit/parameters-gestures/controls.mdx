@@ -110,6 +110,10 @@ The tokens, by what each sets:
 | `--wm-fader-track` · `--wm-fader-fill` · `--wm-fader-thumb` | `--wm-surface-muted` · `--wm-accent` · `--wm-foreground` | The fader's three paints; each may be a gradient |
 | `--wm-fader-track-border` · `--wm-fader-radius` | `transparent` · `--wm-control-radius`, then `0` | The track's outline and corners |
 | `--wm-fader-handle` · `--wm-fader-thumb-radius` | `10px` · `--wm-mark-radius`, then `0` | The thumb's length along the track, and its corners |
+| `--wm-knob-modulation` · `--wm-knob-modulation-thickness` | `--wm-foreground` · `2` | The arc over the values a modulation can carry the dial to, along the middle of its track |
+| `--wm-knob-modulated` · `--wm-knob-modulated-width` | `--wm-foreground` · `2` | The mark at the value a modulation has it at now |
+| `--wm-fader-modulation` · `--wm-fader-modulation-thickness` | `--wm-foreground` · `3px` | The same reach, a strip along a fader's track |
+| `--wm-fader-modulated` · `--wm-fader-modulated-width` | `--wm-foreground` · `2px` | The same mark, across a fader's track |
 
 The controls read the shared roles for everything else, including the roles
 that reach more than colour: `--wm-line-width`, `--wm-control-background`,
@@ -150,7 +154,7 @@ const power = mountToggle(otherHost, {
 
 | Control | The skin is painted with |
 | --- | --- |
-| Slider, dial | `value`: the level between `min` and `max` on `0…1`; `on` above the minimum; `text`: the value as the control formats it. A skinned dial shows no read-out of its own: a `text` layer is the skin's. |
+| Slider, dial | `value`: the level between `min` and `max` on `0…1`; `on` above the minimum; `text`: the value as the control formats it; and, while its state has a `modulation`, `modulation` (`from`, `to`) and `modulated`, on the same `0…1`. A skinned dial shows no read-out of its own: a `text` layer is the skin's. |
 | Toggle | `value` `1` and `on` while it is on. |
 | Button | `value` `1` and `on` for as long as it flashes. |
 | Message | As the button, with the message's `text`. |
@@ -208,7 +212,7 @@ Importing the entry needs no DOM.
 | `mountButton` | `ButtonState`: `active?`, `disabled?` | `press()` |
 | `mountToggle` | `ToggleState`: `on`, `disabled?` | `setOn(on: boolean)` |
 | `mountNumber` | `NumberState`: `value`, `min?`, `max?`, `step?`, `float?`, `disabled?` | `setValue(value: number)` |
-| `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise | `setValue(value: number)` |
+| `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to | `setValue(value: number)`; optional `live()`, the value now |
 | `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press()` |
 | `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
@@ -221,6 +225,14 @@ Importing the entry needs no DOM.
 it outlines each target's element relative to the host while `active`, dashed
 when unmapped, solid with its source text when mapped, inverted while learning.
 It draws nothing while inactive.
+
+A slider or a dial whose state has a `modulation` wider than a point draws
+its reach as the part `fader-modulation` or `knob-modulation` (DEC-104).
+Where the binding also has `live()`, the control asks it once a frame for as
+long as the state has a `modulation`, and draws a mark there
+(`fader-modulated`, `knob-modulated`); a `live()` that answers nothing leaves
+the mark out. Neither is drawn, and nothing is asked, while the state has no
+`modulation`.
 
 Every binding may add `subscribe(notify)`, returning its unsubscribe function.
 Values without `float` are whole numbers: number boxes, sliders, dials and

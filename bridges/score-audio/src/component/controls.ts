@@ -9,7 +9,7 @@
 
 import {Button, Choice, Matrix, MessageBox, NumberValue, Toggle, ValueList} from '@webmusic/kernel/message';
 import {
-  NodesModule, ParameterControl, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
+  ModulationDepth, NodesModule, ParameterControl, ParameterEnvelope, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
   type Message, type ModuleControl,
 } from '@webmusic/kernel/module';
 import {
@@ -17,6 +17,7 @@ import {
   mountTabs, mountToggle,
   type ButtonHandle, type ControlHandle,
 } from '@webmusic/ui/controls';
+import {mountEnvelope} from '@webmusic/ui/envelope';
 import type {ControlSkin} from '@webmusic/ui';
 
 type Snapshot = Record<string, unknown>;
@@ -36,14 +37,21 @@ export interface ModuleControlView {
 const number = (value: unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const bound = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 const numberMessage = (value: number, float: boolean): Message => float ? floatMessage(value) : intMessage(Math.round(value));
-/** What a control of a parameter adds to a number's state (DEC-100): its step, and a scale that turns evenly by ratio. */
-const parameterState = (state: Snapshot) => ({
-  ...(typeof state.step === 'number' && state.step > 0 ? {step: state.step} : {}),
-  ...(state.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}),
-});
+/**
+ * What a control of a parameter adds to a number's state (DEC-100): its step, a scale that turns evenly by ratio,
+ * and how far its modulation can carry it (DEC-104).
+ */
+const parameterState = (state: Snapshot) => {
+  const reach = state.modulation as {min?: unknown; max?: unknown} | undefined;
+  return {
+    ...(typeof state.step === 'number' && state.step > 0 ? {step: state.step} : {}),
+    ...(state.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}),
+    ...(reach && typeof reach.min === 'number' && typeof reach.max === 'number' && reach.max > reach.min ? {modulation: {min: reach.min, max: reach.max}} : {}),
+  };
+};
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter. */
-export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes']);
+export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'envelope']);
 
 type Config = Readonly<Record<string, unknown>>;
 /** The controls that can show a parameter: a number's three, and a switch, a menu, tabs and a button for the parameters that are not plain numbers. */
@@ -60,6 +68,10 @@ const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string
   [NodesModule.type]: 'nodes',
   // A control of a parameter (DEC-100) is drawn by the control its options name; a dial unless they say otherwise.
   [ParameterControl.type]: (config: Config) => typeof config.control === 'string' && PARAMETER_CONTROLS.includes(config.control) ? config.control : 'dial',
+  // The four parameters of an envelope, as one curve that is dragged (DEC-104).
+  [ParameterEnvelope.type]: 'envelope',
+  // How far a modulation carries a parameter (DEC-104): a number, on a dial unless its options say a slider or a number.
+  [ModulationDepth.type]: (config: Config) => config.control === 'slider' || config.control === 'number' ? config.control : 'dial',
 });
 
 /** Which control shows a module record, from its type and options; undefined for a module that shows none. */
@@ -97,6 +109,7 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
     case 'matrix': return {width: count(config.columns, 4, 32) * CELL, height: count(config.rows, 4, 32) * CELL};
     case 'preset': { const slots = count(config.count, 16, 64); return {width: Math.min(8, slots) * CELL, height: Math.ceil(slots / 8) * CELL}; }
     case 'nodes': return {width: 160, height: 160};
+    case 'envelope': return {width: 192, height: 128};
     default: return {width: CELL, height: CELL};
   }
 }
@@ -155,7 +168,9 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
       const binding = {snapshot: () => {
         const state = snapshot();
         return {value: number(state.value), min: number(state.min), max: number(state.max, 127), float: state.float === true, disabled: disabled(), ...parameterState(state)};
-      }, setValue: (value: number) => send(numberMessage(value, snapshot().float === true)), subscribe};
+      }, setValue: (value: number) => send(numberMessage(value, snapshot().float === true)), subscribe,
+      // Where the module's modulation has the value now (DEC-104): read on a frame, only while the state shows a reach.
+      live: () => { const now = iface?.live?.() as {value?: unknown} | undefined; return typeof now?.value === 'number' ? now.value : undefined; }};
       // A slider stands upright in a box taller than it is wide.
       handle = kind === 'slider' ? mountSlider(host, binding, {...common, orientation: 'auto'}) : mountDial(host, binding, options.caption ? {...common, caption: options.caption} : common);
       break;
@@ -202,6 +217,43 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
       }, setCursor: (x, y) => send(parseMessage(`cursor ${x.toFixed(4)} ${y.toFixed(4)}`)),
       moveNode: (index, x, y) => send(parseMessage(`node ${index} ${x.toFixed(4)} ${y.toFixed(4)}`)), subscribe}, common);
       break;
+    case 'envelope': {
+      // Each time is drawn where its parameter's own range and scale place it, as a dial of it would turn, and the
+      // level from 0 to 1: sustain is shown as a part of its parameter's range, whatever unit that is in.
+      type Stage = {min?: unknown; max?: unknown; unit?: unknown; scale?: unknown};
+      const stage = (name: string): Stage => ((snapshot().stages ?? {}) as Record<string, Stage | undefined>)[name] ?? {};
+      const span = (name: string) => { const {min, max, scale} = stage(name); const low = number(min), high = number(max, 1);
+        return {low, high: high > low ? high : low + 1, log: scale === 'logarithmic' && low > 0 && high > low}; };
+      const place = (name: string, value: number): number => {
+        const {low, high, log} = span(name);
+        const at = log ? Math.log(Math.max(low, value) / low) / Math.log(high / low) : (value - low) / (high - low);
+        return Math.min(1, Math.max(0, at));
+      };
+      const valueAt = (name: string, at: number): number => {
+        const {low, high, log} = span(name), part = Math.min(1, Math.max(0, at));
+        return log ? low * (high / low) ** part : low + part * (high - low);
+      };
+      const words = (name: string, value: number): string | undefined => {
+        if (name === 'sustain') return undefined;
+        const unit = stage(name).unit;
+        if (unit === 'milliseconds' || unit === 'ms') return `${Math.round(value)}ms`;
+        if (unit !== 'seconds' && unit !== 's') return String(Number(value.toPrecision(3)));
+        return value < 1 ? `${Math.round(value * 1000)}ms` : `${value.toFixed(2)}s`;
+      };
+      handle = mountEnvelope(host, {
+        snapshot: () => {
+          const state = snapshot();
+          return {
+            envelope: {attack: number(state.attack), decay: number(state.decay), sustain: place('sustain', number(state.sustain)), release: number(state.release)},
+            ranges: {attackMax: span('attack').high, decayMax: span('decay').high, releaseMax: span('release').high},
+            disabled: disabled(),
+          };
+        },
+        setEnvelope: next => { send(message('list', [floatAtom(next.attack), floatAtom(next.decay), floatAtom(valueAt('sustain', next.sustain)), floatAtom(next.release)])); },
+        place, valueAt, format: words, subscribe,
+      }, {label: options.label, fill: true, stylesheet: 'shared', onError: base.onError});
+      break;
+    }
     default:
       throw new Error(`No control for ${kind}.`);
   }

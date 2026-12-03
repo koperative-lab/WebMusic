@@ -4,6 +4,8 @@ Status: accepted direction, in delivery
 ([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
 The twelve rounds below are done; the release itself waits for its gates
 ([0.5.0 preparation](../release/0.5.0.md)).
+[DEC-104](../DECISIONS.md#dec-104--a-control-shows-what-moves-its-parameter-an-envelope-is-one-curve-that-is-dragged-and-an-lfo-may-run-free-of-the-session)
+adds what a control shows of a parameter's modulation, and the envelope.
 Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,
 `createProjectEditorBinding`, `ParameterControl`, `PublishedParameter`,
 `ParameterBindings` and `ModuleProjectRuntime`), Kernel `/processor`, and
@@ -11,6 +13,7 @@ Bridge `/component`.
 Source: [parameter.ts](../../platform/kernel/src/module/parameter.ts),
 [project-editor.ts](../../platform/kernel/src/module/project-editor.ts),
 [parameter-control.ts](../../platform/kernel/src/module/parameter-control.ts),
+[parameter-envelope.ts](../../platform/kernel/src/module/parameter-envelope.ts),
 [published-parameter.ts](../../platform/kernel/src/module/published-parameter.ts),
 [binding.ts](../../platform/kernel/src/module/binding.ts),
 [controls.ts](../../bridges/score-audio/src/component/controls.ts),
@@ -117,6 +120,101 @@ owns the parameter.
 
 Ownership: the control owns its ports and subscriptions and releases them in
 `dispose()`. The handle and the module that owns it are borrowed.
+
+## Modulation, shown
+
+A control signal cabled to a parameter moves it and leaves its base value
+where it was (DEC-100). A control of that parameter shows both (DEC-104).
+
+```ts
+const meter = handle.meter();   // undefined unless a control signal is connected
+meter?.read();                  // base and every modulation, summed; undefined while the context is not running
+meter?.release();
+```
+
+| Where | Member | Meaning |
+|---|---|---|
+| `ParamHandle` | `meter()` | A `ParamMeter` on the parameter's own bus: `read()` is its last sample, `release()` ends it. One analyser a meter, borrowed from the bus |
+| `ModuleControl` | `live?()` | Where the control's value is now, as its module knows it; a control that shows no moving value has none |
+| `ParameterControl` snapshot | `modulation: {min, max}` | The lowest and highest value the connected signals can carry the parameter to, inside the control's range; absent when nothing modulates it |
+| `ParameterControl` | `live()` | `{value}`, inside the parameter's range, read from a meter made when first asked, released when the modulation ends, the target changes or the control is disposed |
+
+A meter is a sample for display. Nothing schedules from it and
+`effectiveReadback` is unchanged. What an authored processor does to a
+value inside itself is not a control signal and is not shown.
+
+In a component the dial and the slider draw the reach of a `modulation` and
+a mark at `live()`; [Styling](STYLING.md#skins) names their parts and the
+skin layers that follow them.
+
+How far a signal carries a parameter is its mapping's `depth`. A mapping a
+project connects has its modulation record's `id`, and
+`ParamHandle.modulations` lists them. `ModulationDepth` (module type
+`webmusic.modulation-depth`) is a control of one depth, beside the parameter
+it belongs to:
+
+```ts
+const sweep = new ModulationDepth({module: 'synth', parameter: 'cutoff', modulation: 'm1', span: 6000, context});
+sweep.set(1200);   // the mapping's depth; the parameter's modulationRange follows
+```
+
+| Member | Meaning |
+|---|---|
+| `module`, `parameter` | The modulated parameter: a module ID in the control's own context and a parameter ID |
+| `modulation` | Which mapping, by its ID; without one, the first connected to the parameter |
+| `span` | The most the depth can be set to, either way; by default the width of the range a control of the parameter shows |
+| `control` | `dial` (default), `slider` or `number` |
+| `value`, `set(value)` | The depth in the parameter's unit; below zero turns the signal over |
+
+Its snapshot is the number control's, from `-span` to `span`, and
+`disabled` while that mapping is not there. It saves only its target: the
+depth is the modulation record's. An editor writes the same depth with
+`ModuleProjectRuntime.updateModulationDepth(id, depth)`, which rebuilds
+nothing.
+
+An LFO is on the Session axis and still while the Session is. For an
+instrument that is played and is on no timeline, `SessionLFO` and the
+`webmusic.lfo` module take `run: 'free'`: one looping source on the
+context's clock from when it is made, which the Session's transport, rate,
+seeks and loops do not move. Changing its `frequency` keeps its phase. Its
+`waveform` is a parameter beside `frequency` and `phase`, an `enum` a menu
+chooses, and `frequency` turns by ratio on a control.
+
+## An envelope of four parameters
+
+`ParameterEnvelope` (module type `webmusic.parameter-envelope`, Kernel
+`/module`) is a control of the attack, decay, sustain and release
+parameters of a module beside it, as one curve.
+
+```ts
+const amp = new ParameterEnvelope({module: 'synth', context});
+const mod = new ParameterEnvelope({module: 'synth', attack: 'mAttack', decay: 'mDecay', sustain: 'mSustain', release: 'mRelease', context});
+amp.set({decay: 0.4, sustain: 0.6});   // one write, sent once
+```
+
+| Member | Meaning |
+|---|---|
+| `module` | The target module's ID in the control's own context |
+| `attack`, `decay`, `sustain`, `release` (options), `parameters` | The parameter of each stage; by default the stage's own name |
+| `handle(stage)`, `envelope` | A stage's borrowed `ParamHandle`; the four base values, or undefined while any is not there |
+| `set(partial, {silent, time})` | Writes the stages named, each moved into its parameter's range, and sends the envelope once |
+| `inputs.value` | Four numbers set the stages in order; a stage's name and a number set that one; `set` writes without output; a bang sends |
+| `outputs.value` | The four values as a list, on every change, whoever made it |
+
+Its `MODULE_CONTROL` snapshot has the four values and, under `stages`, each
+stage's `value`, `min`, `max`, `unit`, `scale` and `label`; it is `disabled`
+while any of the four parameters is not there. Like a parameter control it
+holds no value and a project saves only its target.
+
+The Bridge shows it as the control kind `envelope` (192 by 128 unless its
+box is sized) with the UI Kit's envelope presenter. Each time is drawn where
+its parameter's range and scale place it — a logarithmic time by its ratio,
+as a dial of it turns — and said in its unit; sustain is drawn as a part of
+its parameter's range, whatever unit that is in.
+
+The packages ship no editor of free curves (DEC-095). A curve of free
+points that drives an authored processor needs a message path into the
+processor, which is open work (STATUS PARAM-01).
 
 ## Published parameters
 
@@ -403,6 +501,10 @@ so.
 | PARAM-A10 | A binding from a device, a module output, a parameter and an expression each drive a parameter in a mounted component with no editor |
 | PARAM-A11 | A script declares parameters and sends timed output; a processor restored from a project's options and asset plays in a complete export |
 | PARAM-A12 | A component written as a Web Audio Module loads in a WAM host with its published parameters |
+| PARAM-A13 | A control of a modulated parameter reports the reach of the modulation and, while audio runs, the value now; it reports neither when the modulation is removed, and releases its meter |
+| PARAM-A14 | An envelope control shows four parameters of a module as one curve, writes each in its own range as one change, follows a write made elsewhere, and saves no value |
+| PARAM-A15 | A free LFO runs from when it is made and is not moved by the Session's transport, rate or seeks |
+| PARAM-A16 | A depth control shows the depth of the modulation it names, writes it with nothing rebuilt, follows a write made elsewhere, and is disabled while that modulation is not there; the parameter's controls draw the new reach |
 
 Kernel tests cover PARAM-A1–A6, A8, A10 and A11, and Bridge tests A7, A9, A10
 in a mounted component and the assets of A11. A11's processor is restored
@@ -410,4 +512,7 @@ over a stand-in for the audio thread in the tests; Studio's `dsp` box loaded
 one in a browser's AudioWorklet on 2026-12-02. Bridge tests cover A12 with
 Kernel's own `wamPlugin` as the host, and one rendered a host's signal
 through its project in a browser's offline AudioContext on 2026-12-02; no
-third-party WAM host has loaded one.
+third-party WAM host has loaded one. Kernel tests cover A13–A16 over
+stand-ins for the audio graph, and Bridge tests the dial, the slider and the
+envelope that draw them; a meter read a real modulation in a browser on
+2026-12-03, in Studio.

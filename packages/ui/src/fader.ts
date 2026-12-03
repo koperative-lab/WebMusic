@@ -67,10 +67,21 @@ export interface FaderHandle {
   fill: HTMLSpanElement;
   /** The handle riding the fill's edge. */
   thumb: HTMLSpanElement;
+  /** The strip over the values the fader's modulation can carry it to (DEC-104); hidden while nothing modulates it. */
+  modulation: HTMLSpanElement;
+  /** The mark where its modulation has the value now; hidden while that is not known. */
+  modulated: HTMLSpanElement;
   /** The level the control currently shows. */
   readonly value: number;
   /** Repaint from the owner's state, without emitting `onInput`. */
   paint: (value: number, disabled?: boolean) => void;
+  /**
+   * Show what modulates the value (DEC-104), on the fader's own `0…1`: the
+   * reach `from`…`to`, and `at`, where it is now. Without `at` only the
+   * reach is drawn; with nothing, neither. The fill and the handle stay at
+   * the value the user set.
+   */
+  modulate: (modulation?: {from: number; to: number; at?: number}) => void;
   /** Release the slider's listeners and ARIA. */
   destroy: () => void;
 }
@@ -120,6 +131,11 @@ export const faderStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
   border-radius: var(--wm-fader-thumb-radius, var(--wm-mark-radius, 0)); background: ${THUMB}; pointer-events: none;
 }
 :where(.wui-fader--horizontal > .wui-fader__thumb) { right: auto; top: 0; bottom: 0; width: ${HANDLE}; height: auto; }
+/* What modulates the value (DEC-104): a strip along the track's edge over its reach, and a mark across the track where it is now. */
+:where(.wui-fader__modulation) { position: absolute; left: 0; width: var(--wm-fader-modulation-thickness, 3px); background: var(--wm-fader-modulation, var(--wm-foreground, light-dark(#111, #eee))); pointer-events: none; }
+:where(.wui-fader--horizontal > .wui-fader__modulation) { left: auto; bottom: 0; width: auto; height: var(--wm-fader-modulation-thickness, 3px); }
+:where(.wui-fader__modulated) { position: absolute; left: 0; right: 0; height: var(--wm-fader-modulated-width, 2px); margin-bottom: calc(var(--wm-fader-modulated-width, 2px) / -2); background: var(--wm-fader-modulated, var(--wm-foreground, light-dark(#111, #eee))); pointer-events: none; }
+:where(.wui-fader--horizontal > .wui-fader__modulated) { right: auto; top: 0; bottom: 0; width: var(--wm-fader-modulated-width, 2px); height: auto; margin-bottom: 0; margin-left: calc(var(--wm-fader-modulated-width, 2px) / -2); }
 
 :where(.wui-fader:focus-visible) {
   outline: 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)));
@@ -159,14 +175,28 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
   thumb.className = 'wui-fader__thumb';
   addClassNames(thumb, options.classNames?.thumb);
   setParts(thumb, 'fader-thumb', options.parts?.thumb);
+  const modulation = document.createElement('span');
+  modulation.className = 'wui-fader__modulation';
+  setParts(modulation, 'fader-modulation');
+  modulation.hidden = true;
+
+  const modulated = document.createElement('span');
+  modulated.className = 'wui-fader__modulated';
+  setParts(modulated, 'fader-modulated');
+  modulated.hidden = true;
   // A skin draws the fader instead; the default drawing is made and left out of the document.
   const format = options.formatValue ?? ((value: number) => `${Math.round(value * 100)}%`);
   const skinned = options.skin ? attachSkin(element, options.skin) : undefined;
-  if (!skinned) element.append(fill, thumb);
+  if (!skinned) element.append(fill, thumb, modulation, modulated);
 
+  let moved: {from: number; to: number; at?: number} | undefined;
   const paintPixels = (): void => {
     const percent = `${(level * 100).toFixed(1)}%`;
-    if (skinned) { skinned.paint({value: level, on: level > 0, disabled, text: format(level)}); return; }
+    if (skinned) {
+      skinned.paint({value: level, on: level > 0, disabled, text: format(level),
+        ...(moved ? {modulation: {from: moved.from, to: moved.to}, ...(moved.at !== undefined ? {modulated: moved.at} : {})} : {})});
+      return;
+    }
     // Kept in step for callers that would rather paint from CSS than geometry.
     element.style.setProperty('--wui-fader-fill', percent);
     if (horizontal) {
@@ -177,6 +207,26 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
       fill.style.height = percent;
       thumb.style.bottom = `calc(${percent} - ${HANDLE} * ${level.toFixed(3)})`;
     }
+  };
+
+  const modulate = (next?: {from: number; to: number; at?: number}): void => {
+    const from = next ? clamp01(Math.min(next.from, next.to)) : 0, to = next ? clamp01(Math.max(next.from, next.to)) : 0;
+    const at = next?.at !== undefined && Number.isFinite(next.at) ? clamp01(next.at) : undefined;
+    const reach = next && to > from ? {from, to, ...(at !== undefined ? {at} : {})} : undefined;
+    // Asked on every frame while a value is modulated: nothing is written for what has not changed.
+    if (reach?.from === moved?.from && reach?.to === moved?.to && reach?.at === moved?.at) return;
+    const reached = reach?.from !== moved?.from || reach?.to !== moved?.to;
+    moved = reach;
+    if (skinned) { paintPixels(); return; }
+    const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
+    if (reached) {
+      modulation.hidden = !reach;
+      if (reach && horizontal) { modulation.style.left = percent(reach.from); modulation.style.width = percent(reach.to - reach.from); }
+      else if (reach) { modulation.style.bottom = percent(reach.from); modulation.style.height = percent(reach.to - reach.from); }
+    }
+    modulated.hidden = reach?.at === undefined;
+    if (reach?.at === undefined) return;
+    if (horizontal) modulated.style.left = percent(reach.at); else modulated.style.bottom = percent(reach.at);
   };
 
   let slider: SurfaceSliderHandle | undefined;
@@ -218,10 +268,13 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
     element,
     fill,
     thumb,
+    modulation,
+    modulated,
     get value() {
       return level;
     },
     paint,
+    modulate,
     destroy() {
       slider?.destroy();
       slider = undefined;

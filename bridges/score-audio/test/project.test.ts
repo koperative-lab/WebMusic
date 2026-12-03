@@ -185,6 +185,29 @@ describe('standard WebMusic project factories', () => {
     expect(audio.nodes.every(node => node.edges.size === 0)).toBe(true);
   });
 
+  it('runs an LFO free of the Session when its project says so, and refuses any other word (DEC-104)', async () => {
+    const {audio, environment} = setup();
+    const session = new SessionTransport(() => audio.currentTime);
+    cleanups.push(() => session.dispose());
+    const context = new ModuleContext({id: 'root', audio: environment, session});
+    const plugin = createWebMusicProjectPlugins().find(plugin => plugin.id === 'webmusic.lfo')!;
+    const make = (id: string, config: ProjectJson) => plugin.create({record: {id, contextId: 'root', plugin, config: config as never}, context,
+      signal: new AbortController().signal, asset: () => undefined, resolveAsset: async () => undefined});
+    // On the Session's clock it waits for the Session to play.
+    const synced = await make('synced', {frequency: 2});
+    synced.module.prepare!();
+    expect(audio.createBufferSource).not.toHaveBeenCalled();
+    // Free of it, it runs from when it is prepared, and its project keeps the word.
+    const free = await make('free', {frequency: 2, run: 'free'});
+    free.module.prepare!();
+    expect(audio.createBufferSource).toHaveBeenCalledTimes(1);
+    expect(free.exportConfig!()).toMatchObject({frequency: 2, run: 'free'});
+    expect(free.getControl?.('output')).toBeDefined();
+    const wrong = await make('wrong', {run: 'always'});
+    expect(() => wrong.module.prepare!()).toThrow('session or free');
+    for (const instance of [synced, free, wrong]) instance.dispose();
+  });
+
   it('rejects wrong or cancelled source assets before publishing a module', async () => {
     const {environment} = setup();
     const context = new ModuleContext({id: 'root', audio: environment});

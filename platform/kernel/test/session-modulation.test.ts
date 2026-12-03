@@ -461,4 +461,49 @@ describe('Session-relative automation and native phase', () => {
     expect(lfo.signal.output).toBe(output);
     lfo.dispose(); session.dispose();
   });
+  it('runs free of the Session when asked: from when it is made, through pause, seek and rate, until disposed (DEC-104)', async () => {
+    const {context, session} = fixture();
+    context.currentTime = 2;
+    const lfo = new SessionLFO(context.native, session.scheduling, {frequency: 0.5, phase: 0.25, run: 'free', tick});
+    // It runs before anything plays: one looping source from now, at its phase.
+    expect(context.buffers).toHaveLength(1);
+    const source = context.buffers[0];
+    expect(source.loop).toBe(true);
+    expect(source.starts[0][0]).toBe(2);
+    expect(source.starts[0][1]).toBeCloseTo(0.25 * source.buffer!.duration);
+    expect(source.playbackRate.value).toBeCloseTo(0.5 * source.buffer!.duration);
+    expect(source.stops).toHaveLength(0);
+    // Nothing the Session does moves it.
+    await session.play();
+    await session.setRate(2);
+    await session.seek(3);
+    await session.pause();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(context.buffers).toHaveLength(1);
+    expect(source.stops).toHaveLength(0);
+    expect(source.edges.size).toBe(1);
+    // A new rate turns the same source faster, keeping its phase; a new phase or shape starts it again.
+    lfo.frequency.setBaseValue(4);
+    expect(context.buffers).toHaveLength(1);
+    expect(source.playbackRate.value).toBeCloseTo(4 * source.buffer!.duration);
+    lfo.setWaveform('square');
+    expect(context.buffers).toHaveLength(2);
+    expect(source.edges.size).toBe(0);
+    const next = context.buffers[1];
+    expect(next.playbackRate.value).toBeCloseTo(4 * next.buffer!.duration);
+    // The waveform is a parameter too: a menu of it and `setWaveform` are one write.
+    expect([lfo.waveform, lfo.shapeParam.snapshot.baseValue, lfo.shapeParam.descriptor.choices]).toEqual(['square', 1, ['sine', 'square', 'triangle', 'sawtooth']]);
+    lfo.shapeParam.setBaseValue(3);
+    expect([lfo.waveform, context.buffers.length]).toEqual(['sawtooth', 3]);
+    lfo.shapeParam.setBaseValue(3);
+    expect(context.buffers).toHaveLength(3);
+    // Its rate turns by ratio on a control.
+    expect(lfo.frequency.descriptor).toMatchObject({scale: 'logarithmic', displayRange: {min: 0.01, max: 20}});
+    // It ends with the Session it was made for.
+    session.dispose();
+    expect(context.buffers[2].edges.size).toBe(0);
+    expect(lfo.shapeParam.snapshot.disposed).toBe(true);
+    expect(lfo.frequency.snapshot.disposed).toBe(true);
+    expect(() => new SessionLFO(context.native, session.scheduling, {run: 'sometimes' as never})).toThrow('free');
+  });
 });

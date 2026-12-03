@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
-import {ParamHandle, ParamMacro, ControlLFO, ControlEnvelope, EnvelopeFollower, type ControlSignal} from '../src/module';
+import {MODULE_CONTROL, ModuleAudioEnvironment, ModuleContext, ParamHandle, ParamMacro, ParamSurface, ParameterControl, ControlLFO, ControlEnvelope, EnvelopeFollower, type ControlSignal, type ModuleHandle} from '../src/module';
 
 class Parameter {
   private stored: number;
@@ -612,5 +612,111 @@ describe('native control sources and shared-handle macros', () => {
     expect(() => macro.setValue(0)).toThrow('disposed');
     expect(first.snapshot.baseValue).toBe(1);
     expect(() => new ParamMacro([{target: first, min: -1, max: 1}])).toThrow('range');
+  });
+});
+
+describe('a parameter\'s value with its modulation, read for display (DEC-104)', () => {
+  /** A context that makes an analyser: it hears whatever `level` says the bus carries now. */
+  class Metered extends Context {
+    state = 'running';
+    level = 0;
+    readonly analysers: (Node & {fftSize: number})[] = [];
+    readonly createAnalyser = vi.fn(() => {
+      const node = Object.assign(new Node(this), {fftSize: 2048, getFloatTimeDomainData: (samples: Float32Array) => { samples.fill(0); samples[samples.length - 1] = this.level; }});
+      this.analysers.push(node);
+      return node;
+    });
+  }
+
+  it('is sampled by a meter the caller releases, and only while something modulates it', () => {
+    const context = new Metered(), param = handle();
+    // With nothing on it the value is the base value: there is no bus to listen to and no meter.
+    expect(param.meter()).toBeUndefined();
+    const mapping = param.audio(context.native).connect(signal(context), {depth: 0.5});
+    const source = context.nodes[0]!;
+    const meter = param.meter()!;
+    // One small analyser on the bus, which carries the base and every modulation summed.
+    expect(context.createAnalyser).toHaveBeenCalledTimes(1);
+    expect([context.analysers[0]!.fftSize, source.edges.has(context.analysers[0])]).toEqual([32, true]);
+    context.level = 1.37;
+    expect(meter.read()).toBeCloseTo(1.37);
+    // A context that is not running has rendered nothing to read.
+    context.state = 'suspended';
+    expect(meter.read()).toBeUndefined();
+    context.state = 'running';
+    context.level = Number.NaN;
+    expect(meter.read()).toBeUndefined();
+    context.level = 0.8;
+    // Released, it reads nothing and its tap is gone; a second release is nothing.
+    meter.release();
+    expect([meter.read(), source.edges.has(context.analysers[0])]).toEqual([undefined, false]);
+    expect(() => meter.release()).not.toThrow();
+    // Each asker has its own.
+    const second = param.meter()!;
+    expect(second.read()).toBeCloseTo(0.8);
+    mapping.release();
+    param.dispose();
+    expect(second.read()).toBeUndefined();
+    expect(() => second.release()).not.toThrow();
+    // A context that makes no analyser gives no meter.
+    const plain = new Context(), other = handle();
+    other.audio(plain.native);
+    expect(other.meter()).toBeUndefined();
+  });
+
+  it('is what a control of the parameter draws: how far it can be carried, and where it is now', () => {
+    const audio = new Metered(), param = handle();
+    const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: audio.native})});
+    const synth: ModuleHandle = {id: 'synth', params: new ParamSurface([param])};
+    const lease = context.registry.register(synth);
+    const control = new ParameterControl({module: 'synth', parameter: 'gain', context});
+    const shown = control.capabilities.get(MODULE_CONTROL)!;
+    const changed = vi.fn(), sent = vi.fn();
+    shown.subscribe(changed);
+    control.outputs.value.subscribe(sent);
+    const state = () => shown.snapshot() as {value: number; min: number; max: number; modulation?: {min: number; max: number}};
+    // Nothing modulates it: the snapshot says nothing of modulation, and there is nothing live.
+    expect(state().modulation).toBeUndefined();
+    expect(shown.live!()).toBeUndefined();
+    expect(audio.createAnalyser).not.toHaveBeenCalled();
+
+    const mapping = param.audio(audio.native).connect(signal(audio), {depth: 0.5});
+    // A cord of modulation changes what the control draws, and is no change of its value: nothing is sent.
+    expect(changed).toHaveBeenCalled();
+    expect(sent).not.toHaveBeenCalled();
+    expect(state()).toMatchObject({value: 1, modulation: {min: 0.5, max: 1.5}});
+    // The first reading makes the meter; every later one reads the same.
+    audio.level = 1.25;
+    expect(shown.live!()).toEqual({value: 1.25});
+    audio.level = 0.75;
+    expect(shown.live!()).toEqual({value: 0.75});
+    expect(audio.createAnalyser).toHaveBeenCalledTimes(1);
+    // A signal that asks for more than the parameter has is shown at the end of its range.
+    audio.level = param.descriptor.range.max + 3;
+    expect(shown.live!()).toEqual({value: param.descriptor.range.max});
+    audio.level = param.descriptor.range.min - 3;
+    expect(shown.live!()).toEqual({value: param.descriptor.range.min});
+    audio.level = 0.75;
+    // The reach follows the depth and the base value, inside what the control shows.
+    changed.mockClear();
+    mapping.setDepth(2);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(state().modulation).toEqual({min: 0, max: 3});
+    control.set(3.5);
+    expect(state()).toMatchObject({value: 3.5, modulation: {min: 1.5, max: 4}});
+    // The cord goes: no modulation, nothing live, and the meter is released.
+    mapping.release();
+    expect(state().modulation).toBeUndefined();
+    expect(shown.live!()).toBeUndefined();
+    expect(audio.nodes[0]!.edges.has(audio.analysers[0])).toBe(false);
+    // A disposed control reads nothing and leaves no tap behind.
+    const again = param.audio(audio.native).connect(signal(audio), {depth: 0.5});
+    expect(shown.live!()).toEqual({value: 0.75});
+    control.dispose();
+    expect(shown.live!()).toBeUndefined();
+    expect(audio.nodes[0]!.edges.has(audio.analysers[1])).toBe(false);
+    again.release();
+    lease.release();
+    param.dispose();
   });
 });

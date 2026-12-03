@@ -225,15 +225,18 @@ function createLfo({context, record}: ProjectFactoryRequest): ProjectModuleInsta
       if (!context.session) throw new Error('A project LFO requires a Session.');
       const loop = record.config.loop ?? 'repeat';
       if (loop !== 'repeat' && loop !== 'once') throw new TypeError('LFO loop must be repeat or once.');
+      // On the Session's clock unless the project says it runs free of it (DEC-104).
+      const run = record.config.run ?? 'session';
+      if (run !== 'session' && run !== 'free') throw new TypeError('LFO run must be session or free.');
       preparing = true;
       try {
         const candidate = new SessionLFO(context.audio.prepare(), context.session.scheduling, {
           frequency: number(record.config, 'frequency', 1), phase: number(record.config, 'phase', 0),
-          waveform: waveform(record.config.waveform), loop,
+          waveform: waveform(record.config.waveform), loop, run,
         });
         if (disposed) { candidate.dispose(); throw new Error('Project LFO preparation was cancelled.'); }
         lfo = candidate;
-        params = new ParamSurface([lfo.frequency, lfo.phase]);
+        params = new ParamSurface([lfo.frequency, lfo.phase, lfo.shapeParam]);
       } finally { preparing = false; }
     },
   };

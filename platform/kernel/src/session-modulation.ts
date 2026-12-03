@@ -138,13 +138,31 @@ export interface SessionLFOOptions extends SessionModulationOptions {
   readonly waveform?: 'sine' | 'square' | 'triangle' | 'sawtooth';
   /** Initial phase in cycles, [0, 1]. */
   readonly phase?: number;
+  /**
+   * What moves it (DEC-104). `'session'`, the default, derives its phase from
+   * the Session axis: it stops, seeks and loops with the Session, and is
+   * silent while that is paused. `'free'` runs from when it is made, on the
+   * context's own clock at `frequency` cycles a second, whether the Session
+   * plays or not: for an instrument that is played and is on no timeline.
+   * A free oscillator is not placed on the Session axis, so `loop` and the
+   * Session's rate, seeks and loops do not reach it.
+   */
+  readonly run?: 'session' | 'free';
 }
 
-/** Native waveform segments whose phase is derived from the shared Session axis. */
+/** The waveforms a Session LFO makes, in the order its `waveform` parameter counts them. */
+export const SESSION_LFO_WAVEFORMS = Object.freeze(['sine', 'square', 'triangle', 'sawtooth'] as const);
+
+/**
+ * Native waveform segments whose phase is derived from the shared Session
+ * axis, or — with `run: 'free'` — one looping source on the context's clock.
+ */
 export class SessionLFO {
   readonly signal: ControlSignal;
   readonly frequency: ParamHandle;
   readonly phase: ParamHandle;
+  /** The waveform as a parameter (DEC-104): an `enum` of `SESSION_LFO_WAVEFORMS`, so a menu can choose it and a project saves it. */
+  readonly shapeParam: ParamHandle;
   private readonly output: GainNode;
   private readonly ticker;
   private readonly sources = new Map<AudioBufferSourceNode, number>();
@@ -157,9 +175,15 @@ export class SessionLFO {
   private stopped = false;
   private unbind = () => {};
   private failure: unknown;
+  /** True when it runs on the context's clock and not the Session's. */
+  private readonly free: boolean;
+  /** The one looping source of a free oscillator. */
+  private running?: AudioBufferSourceNode;
 
   constructor(private readonly context: BaseAudioContext, private readonly binding: SessionSchedulingBinding, private readonly options: SessionLFOOptions = {}) {
     this.lookahead = validateOptions(options);
+    if (options.run !== undefined && options.run !== 'session' && options.run !== 'free') throw new TypeError('A Session LFO runs with the session or free.');
+    this.free = options.run === 'free';
     this.shape = options.waveform ?? 'sine';
     validateWaveform(this.shape);
     this.cycles = options.frequency ?? 1;
@@ -170,16 +194,32 @@ export class SessionLFO {
     this.signal = Object.freeze({output: this.output, rate: 'a-rate', range: Object.freeze({min: -1, max: 1})});
     this.buffer = this.makeBuffer();
     this.ticker = createTickSource(options.tick);
-    this.frequency = new ParamHandle({id: 'frequency', label: 'Rate', unit: 'cycles/axis-second', range: {min: 0.001, max: 1000}, displayRange: {min: 0.001, max: 20}, defaultValue: 1,
-      updateTiming: 'synchronous', modulation: 'none'}, {baseValue: this.cycles, apply: value => { this.cycles = value; this.rearm(); }});
+    this.shapeParam = new ParamHandle({id: 'waveform', label: 'Waveform', unit: 'choice', type: 'enum', choices: SESSION_LFO_WAVEFORMS, range: {min: 0, max: SESSION_LFO_WAVEFORMS.length - 1},
+      defaultValue: 0, updateTiming: 'synchronous', modulation: 'none'}, {baseValue: SESSION_LFO_WAVEFORMS.indexOf(this.shape), apply: value => {
+        const next = SESSION_LFO_WAVEFORMS[Math.round(value)] ?? 'sine';
+        if (next === this.shape) return;
+        this.shape = next;
+        this.buffer = this.makeBuffer();
+        this.rearm();
+      }});
+    this.frequency = new ParamHandle({id: 'frequency', label: 'Rate', unit: 'cycles/axis-second', range: {min: 0.001, max: 1000}, displayRange: {min: 0.01, max: 20}, defaultValue: 1,
+      scale: 'logarithmic', updateTiming: 'synchronous', modulation: 'none'}, {baseValue: this.cycles, apply: value => {
+        this.cycles = value;
+        // A free oscillator keeps its phase and turns at the new rate; one on the Session is placed again.
+        if (this.free && this.running) this.running.playbackRate.value = value * this.buffer.duration;
+        else this.rearm();
+      }});
     this.phase = new ParamHandle({id: 'phase', label: 'Phase', unit: 'cycles', range: {min: 0, max: 1}, defaultValue: 0,
       updateTiming: 'synchronous', modulation: 'none'}, {baseValue: this.phaseOffset, apply: value => { this.phaseOffset = value; this.rearm(); }});
     try {
       this.unbind = binding.subscribe(event => {
         if (event.type === 'dispose') { this.dispose(); return; }
+        // A free oscillator ends with the Session it was made for, and is moved by nothing else of it.
+        if (this.free) return;
         if (event.type === 'invalidate' || event.snapshot.paused) this.cancel();
         else this.rearm();
       });
+      if (this.free && !this.stopped) this.rearm();
     } catch (error) { this.dispose(); throw error; }
   }
 
@@ -189,9 +229,8 @@ export class SessionLFO {
   setWaveform(waveform: NonNullable<SessionLFOOptions['waveform']>): void {
     if (this.stopped) throw new Error('Session LFO is disposed.');
     validateWaveform(waveform);
-    this.shape = waveform;
-    this.buffer = this.makeBuffer();
-    this.rearm();
+    // The parameter holds it: a menu of the waveform and this call are one write.
+    this.shapeParam.setBaseValue(SESSION_LFO_WAVEFORMS.indexOf(waveform));
   }
 
   dispose(): void {
@@ -199,7 +238,7 @@ export class SessionLFO {
     this.stopped = true;
     let failure: unknown;
     for (const action of [() => this.unbind(), () => this.cancel(), () => this.ticker.dispose(),
-      () => this.frequency.dispose(), () => this.phase.dispose(), () => this.output.disconnect()]) {
+      () => this.frequency.dispose(), () => this.phase.dispose(), () => this.shapeParam.dispose(), () => this.output.disconnect()]) {
       try { action(); } catch (error) { failure ??= error; }
     }
     if (failure) throw failure;
@@ -208,6 +247,7 @@ export class SessionLFO {
   private rearm(): void {
     if (this.stopped) return;
     this.cancel();
+    if (this.free) { this.startFree(); return; }
     if (this.binding.snapshot.phase !== 'ready' || this.binding.snapshot.paused) return;
     this.fill();
     this.ticker.start(() => {
@@ -228,10 +268,30 @@ export class SessionLFO {
       try { source.disconnect(); } catch (error) { failure ??= error; }
     }
     this.sources.clear();
+    this.running = undefined;
     if (failure) throw failure;
   }
 
+  /** One looping source from now, at the phase the oscillator was given. */
+  private startFree(): void {
+    const source = this.context.createBufferSource();
+    source.buffer = this.buffer;
+    source.loop = true;
+    source.loopStart = 0; source.loopEnd = this.buffer.duration;
+    source.playbackRate.value = this.cycles * this.buffer.duration;
+    try {
+      source.connect(this.output);
+      source.start(this.context.currentTime, modulo(this.phaseOffset) * this.buffer.duration);
+    } catch (error) {
+      source.disconnect();
+      throw error;
+    }
+    this.sources.set(source, Infinity);
+    this.running = source;
+  }
+
   private fill(): void {
+    if (this.free) return;
     if (this.stopped || this.binding.snapshot.phase !== 'ready' || this.binding.snapshot.paused) return;
     const now = this.context.currentTime;
     for (const [source, end] of this.sources) if (end <= now) { source.onended = null; source.disconnect(); this.sources.delete(source); }

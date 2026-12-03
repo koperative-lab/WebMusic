@@ -34,6 +34,8 @@ export interface KnobClassNames {
   track?: string;
   arc?: string;
   pointer?: string;
+  modulation?: string;
+  modulated?: string;
 }
 
 export type KnobParts = KnobClassNames;
@@ -84,10 +86,21 @@ export interface KnobHandle {
   arc: SVGPathElement;
   /** The line marking the current value. */
   pointer: SVGLineElement;
+  /** The arc over the values the knob's modulation can carry it to (DEC-104); not drawn while nothing modulates it. */
+  modulation: SVGPathElement;
+  /** The mark where its modulation has the value now; not drawn while that is not known. */
+  modulated: SVGLineElement;
   /** The level the control currently shows. */
   readonly value: number;
   /** Repaint from the owner's state, without emitting `onInput`. */
   paint: (value: number, disabled?: boolean) => void;
+  /**
+   * Show what modulates the value (DEC-104), on the knob's own `0…1`: the
+   * reach `from`…`to`, and `at`, where it is now. Without `at` only the
+   * reach is drawn; with nothing, neither. It moves nothing the user set:
+   * the arc and the pointer stay at the value.
+   */
+  modulate: (modulation?: {from: number; to: number; at?: number}) => void;
   /** Release the slider's listeners and ARIA. */
   destroy: () => void;
 }
@@ -117,6 +130,9 @@ export const knobStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-knob__track) { fill: none; stroke: ${TRACK}; stroke-width: ${STROKE}; stroke-linecap: butt; }
 :where(.wui-knob__arc) { fill: none; stroke: ${ARC}; stroke-width: ${STROKE}; stroke-linecap: butt; }
 :where(.wui-knob__pointer) { stroke: ${POINTER}; stroke-width: var(--wm-knob-pointer-width, 3); stroke-linecap: butt; }
+/* What modulates the value (DEC-104): a thin arc over its reach, along the middle of the track, and a mark where it is now. */
+:where(.wui-knob__modulation) { fill: none; stroke: var(--wm-knob-modulation, var(--wm-foreground, light-dark(#111, #eee))); stroke-width: var(--wm-knob-modulation-thickness, 2); stroke-linecap: butt; }
+:where(.wui-knob__modulated) { stroke: var(--wm-knob-modulated, var(--wm-foreground, light-dark(#111, #eee))); stroke-width: var(--wm-knob-modulated-width, 2); stroke-linecap: butt; }
 
 :where(.wui-knob:focus-visible) {
   outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, ${neutralColor('foreground')}));
@@ -156,6 +172,12 @@ const R = RIM - 3;
 function polar(fraction: number, radius: number = R): {x: number; y: number} {
   const radians = ((-SWEEP / 2 + fraction * SWEEP) * Math.PI) / 180;
   return {x: C + radius * Math.sin(radians), y: C - radius * Math.cos(radians)};
+}
+
+/** The arc path between two fractions of the sweep, the lower first. */
+function spanPath(from: number, to: number): string {
+  const start = polar(from), end = polar(Math.max(to, from + 0.0001));
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${R} ${R} 0 ${(to - from) * SWEEP > 180 ? 1 : 0} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
 /** The arc path from `0` up to `fraction`, or the whole track at `1`. */
@@ -199,14 +221,31 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
   addClassNames(pointer, options.classNames?.pointer);
   setParts(pointer, 'knob-pointer', options.parts?.pointer);
 
-  svg.append(track, arc, pointer);
+  const modulation = document.createElementNS(SVG_NS, 'path');
+  modulation.setAttribute('class', 'wui-knob__modulation');
+  addClassNames(modulation, options.classNames?.modulation);
+  setParts(modulation, 'knob-modulation', options.parts?.modulation);
+  modulation.setAttribute('visibility', 'hidden');
+
+  const modulated = document.createElementNS(SVG_NS, 'line');
+  modulated.setAttribute('class', 'wui-knob__modulated');
+  addClassNames(modulated, options.classNames?.modulated);
+  setParts(modulated, 'knob-modulated', options.parts?.modulated);
+  modulated.setAttribute('visibility', 'hidden');
+
+  svg.append(track, arc, modulation, pointer, modulated);
   // A skin draws the dial instead; the default drawing is made and left out of the document.
   const format = options.formatValue ?? ((value: number) => `${Math.round(value * 100)}%`);
   const skinned = options.skin ? attachSkin(element, options.skin) : undefined;
   if (!skinned) element.append(svg);
 
+  let moved: {from: number; to: number; at?: number} | undefined;
   const paintPixels = (): void => {
-    if (skinned) { skinned.paint({value: level, on: level > 0, disabled, text: format(level)}); return; }
+    if (skinned) {
+      skinned.paint({value: level, on: level > 0, disabled, text: format(level),
+        ...(moved ? {modulation: {from: moved.from, to: moved.to}, ...(moved.at !== undefined ? {modulated: moved.at} : {})} : {})});
+      return;
+    }
     arc.setAttribute('d', arcPath(level));
     // A full radius: dead centre out to the rim, crossing the arc on the way.
     const tip = polar(level, RIM);
@@ -216,6 +255,29 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
     pointer.setAttribute('y2', tip.y.toFixed(2));
     // Kept in step for callers that would rather paint from CSS than geometry.
     element.style.setProperty('--wui-knob-value', `${(level * 100).toFixed(1)}%`);
+  };
+
+  const modulate = (next?: {from: number; to: number; at?: number}): void => {
+    const from = next ? clamp01(Math.min(next.from, next.to)) : 0, to = next ? clamp01(Math.max(next.from, next.to)) : 0;
+    const at = next?.at !== undefined && Number.isFinite(next.at) ? clamp01(next.at) : undefined;
+    const reach = next && to > from ? {from, to, ...(at !== undefined ? {at} : {})} : undefined;
+    // Asked on every frame while a value is modulated: nothing is written for what has not changed.
+    if (reach?.from === moved?.from && reach?.to === moved?.to && reach?.at === moved?.at) return;
+    const reached = reach?.from !== moved?.from || reach?.to !== moved?.to;
+    moved = reach;
+    if (skinned) { paintPixels(); return; }
+    if (reached) {
+      if (reach) { modulation.setAttribute('d', spanPath(reach.from, reach.to)); modulation.removeAttribute('visibility'); }
+      else modulation.setAttribute('visibility', 'hidden');
+    }
+    if (reach?.at === undefined) { modulated.setAttribute('visibility', 'hidden'); return; }
+    // A short mark across the track, from inside it to the rim.
+    const inner = polar(reach.at, R - 5), outer = polar(reach.at, RIM);
+    modulated.setAttribute('x1', inner.x.toFixed(2));
+    modulated.setAttribute('y1', inner.y.toFixed(2));
+    modulated.setAttribute('x2', outer.x.toFixed(2));
+    modulated.setAttribute('y2', outer.y.toFixed(2));
+    modulated.removeAttribute('visibility');
   };
 
   let slider: SurfaceSliderHandle | undefined;
@@ -274,10 +336,13 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
     track,
     arc,
     pointer,
+    modulation,
+    modulated,
     get value() {
       return level;
     },
     paint,
+    modulate,
     destroy() {
       slider?.destroy();
       slider = undefined;

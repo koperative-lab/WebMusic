@@ -1,5 +1,5 @@
 import {createConnectionLease, type ConnectionLease} from './lease';
-import {ParamAudioBus, type ControlSignal, type ParamAutomationEvent, type ParamMapping, type ParamMappingOptions} from './param-audio';
+import {ParamAudioBus, type ControlSignal, type ParamAutomationEvent, type ParamMapping, type ParamMappingOptions, type ParamMeter} from './param-audio';
 
 /**
  * What a parameter's number means (DEC-100). Every type keeps one numeric
@@ -91,7 +91,7 @@ export interface ParamSnapshot {
   /** Advances only for committed base writes, not CV graph/automation notifications. */
   readonly baseRevision: number;
   readonly disposed: boolean;
-  /** AudioParam.value is intrinsic state, not total effective readback. */
+  /** AudioParam.value is intrinsic state, not total effective readback: a snapshot never samples. `ParamHandle.meter()` does (DEC-104). */
   readonly effectiveReadback: Readonly<{status: 'unavailable'}>;
   /** Predicted bounds from declared sources, never sampled effective state. */
   readonly modulationRange?: Readonly<{min: number; max: number}>;
@@ -107,6 +107,8 @@ export interface ParamHandleOptions {
 const nativeOwners = new WeakMap<AudioParam, ParamHandle>();
 
 const unavailable = Object.freeze({status: 'unavailable' as const});
+
+const NO_MAPPINGS: readonly ParamMapping[] = Object.freeze([]);
 
 /** One authoritative numeric parameter, shared by any number of controls. */
 export class ParamHandle {
@@ -146,6 +148,25 @@ export class ParamHandle {
     if (!this.bus?.active) return this.value;
     return Object.freeze({...this.value, baseValue: this.bus.baseValueAt(this.bus.context.currentTime),
       modulationRange: this.bus.estimatedRange, automation: this.bus.automation});
+  }
+
+  /**
+   * A meter of this parameter's value with its modulation (DEC-104), for a control that shows it; undefined while
+   * nothing modulates or automates it, since its value is then its base value. The caller releases the meter.
+   */
+  meter(): ParamMeter | undefined {
+    return this.bus?.active ? this.bus.meter() : undefined;
+  }
+
+  /**
+   * The control signals connected to this parameter now, in the order they
+   * were connected (DEC-104): each mapping's `depth` is how far it carries
+   * the value and `setDepth` changes it, which this parameter's observers
+   * hear as a change of `modulationRange`. A mapping a project connected has
+   * its modulation record's `id`.
+   */
+  get modulations(): readonly ParamMapping[] {
+    return this.bus?.active ? this.bus.mappings : NO_MAPPINGS;
   }
 
   /** Lazily prepares one context's full-value CV bus. */

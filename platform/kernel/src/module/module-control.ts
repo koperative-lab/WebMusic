@@ -16,6 +16,13 @@ export interface ModuleControl {
   subscribe(listener: () => void): () => void;
   /** A user action, as an untimed message into the module's first input. */
   interact(message: Message): void;
+  /**
+   * What the module shows of something that moves by itself (DEC-104): a
+   * parameter's value as its modulation has it now. Read when a frame is
+   * drawn; no listener is told when it changes, and it is not in the
+   * snapshot. Undefined when nothing moves it.
+   */
+  live?(): JsonValue | undefined;
 }
 
 /** The capability key under which a module offers its control. */
@@ -35,6 +42,8 @@ export abstract class ControlModule extends GraphModule {
   abstract snapshot(): JsonValue;
   /** A message at the first input. */
   protected abstract receive(value: Message): void;
+  /** What moves by itself, for a presenter that draws it on a frame (DEC-104); nothing unless a module says so. */
+  live(): JsonValue | undefined { return undefined; }
 
   override get capabilities(): ModuleCapabilities {
     return this.#capabilities ??= new ModuleCapabilities().with(MODULE_CONTROL, Object.freeze<ModuleControl>({
@@ -42,6 +51,7 @@ export abstract class ControlModule extends GraphModule {
       snapshot: () => this.snapshot(),
       subscribe: listener => this.watch(listener),
       interact: value => { if (!this.disposed) this.guard(() => this.receive(value)); },
+      live: () => this.disposed ? undefined : this.live(),
     }));
   }
 }

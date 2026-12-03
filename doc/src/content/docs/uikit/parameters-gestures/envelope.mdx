@@ -38,6 +38,15 @@ second, sustain holds across the third, and release extends into the fourth. Eac
 scaled against its positive `*Max` range; sustain is clamped to `0…1`. The combined decay/sustain
 handle edits both axes in one pointer gesture.
 
+A handle is ten pixels across on screen whatever the plot's height. A press within fourteen
+pixels of a handle takes hold of it, and a press on the held level between decay and release —
+on its line, away from a handle — moves that level alone, up and down.
+
+A binding whose times are not drawn evenly from nothing to the longest gives `place` and
+`valueAt` (DEC-104): where a stage's value sits along its segment on `0…1`, and the value at a
+place. A logarithmic time is then drawn, dragged and stepped by its ratio. With both, the three
+time ranges run `0…1` along the placing and their `aria-valuetext` says the value.
+
 Pointer movement during a drag is applied at most once per animation frame, using only the latest
 position; releasing the pointer applies the final position at once, and a cancelled drag drops a
 pending one. Pointer and native-range input paints optimistically, calls `setEnvelope()` with a new complete
@@ -77,6 +86,9 @@ shown below; curve geometry clamps values to each visible range without mutating
 | `snapshot()` | `() => EnvelopeSnapshot` | Required pull port read on mount, notification, command settlement and `update()`; failures go to `onError`. |
 | `setEnvelope(envelope)` | `(EnvelopeState) => void \| Promise<void>` | Required command receiving a fresh complete ADSR object after pointer or range input. |
 | `subscribe?(notify)` | `(notify: () => void) => () => void` | Optional external-state subscription released by `destroy()`. |
+| `place?(stage, value)` | `(EnvelopeTimeStage, number) => number` | Where an `attack`, `decay` or `release` value sits along its segment, `0…1`. Used only together with `valueAt`. |
+| `valueAt?(stage, place)` | `(EnvelopeTimeStage, number) => number` | The value at a place on a stage's segment: what a drag or a key writes. |
+| `format?(stage, value)` | `(keyof EnvelopeState, number) => string \| undefined` | A stage's value in words, for the readout and `aria-valuetext`. Without it, or where it returns nothing, a time is seconds to two places and sustain a percentage. |
 
 **Options**
 
@@ -86,7 +98,8 @@ shown below; curve geometry clamps values to each visible range without mutating
 | `classNames` | `EnvelopeClassNames` | `{}` | Adds compatibility classes to root, SVG, grid, area, curve, handles, readout, inputs wrapper and inputs. |
 | `parts` | `EnvelopeParts` | `{}` | Adds tokens beside the canonical parts for the same node set. |
 | `onError` | `(error: unknown) => void` | — | Receives snapshot, command, subscription, stabilization and cleanup failures. |
-| `stylesheet` | `boolean` | `true` | Installs the presenter's stylesheet unless explicitly `false`, for a light-DOM host that cannot inject CSS into its page. |
+| `stylesheet` | `boolean \| 'shared'` | `true` | Installs the presenter's stylesheet unless explicitly `false`, for a light-DOM host that cannot inject CSS into its page. `'shared'` installs it once in the document's head or the shadow root the host is in, for every envelope mounted there. |
+| `fill` | `boolean` | `false` | The editor takes its host's whole width and height: the readout keeps one line and the plot takes the rest. The host must have a height of its own. The root says `data-fill="true"`, brings no padding, border or background of its own, and the plot keeps six pixels inside itself on every side so the handles at its edges are whole. |
 
 **Handle**
 
@@ -113,7 +126,8 @@ background (including `transparent`), foreground, accent, outer border and corne
 Presenter-specific tokens below take precedence within their documented roles.
 
 The presenter installs `envelopeStyle` unless `stylesheet: false`. The SVG fills its container
-width and keeps the height set by `--wm-envelope-height`. The wrapping ADSR readout occupies a
+width and keeps the height set by `--wm-envelope-height`, unless the editor is mounted with
+`fill`. The wrapping ADSR readout occupies a
 separate row below the plot, divided from it by a hairline, and adds to the total height. Drag
 coordinates use the SVG's bounds measured when the press starts, so wrapping text and container
 resizing do not change the time/level mapping.

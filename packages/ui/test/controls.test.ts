@@ -106,6 +106,61 @@ describe('single-value controls', () => {
     expect(named.element.querySelector('.wui-knob')!.getAttribute('aria-label')).toBe('Filter cutoff');
   });
 
+  it('a dial and a slider draw how far the value is modulated, and follow where it is on every frame (DEC-104)', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    const cancelled = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    const run = () => { for (const callback of frames.splice(0)) callback(0); };
+    const state = store<{value: number; min: number; max: number; modulation?: {min: number; max: number}}>({value: 50, min: 0, max: 100});
+    let now: number | undefined = 60;
+    const live = vi.fn(() => now);
+    const binding = {snapshot: () => state.get(), setValue: vi.fn(), subscribe: state.subscribe, live};
+    const dial = mountDial(host(), binding), slider = mountSlider(host(), binding);
+    const part = (root: Element, name: string) => root.querySelector<HTMLElement | SVGElement>(`[part~="${name}"]`)!;
+    // Nothing modulates it: nothing is drawn for it, the binding is never asked, and no frame is waited for.
+    expect([part(dial.element, 'knob-modulation').getAttribute('visibility'), part(dial.element, 'knob-modulated').getAttribute('visibility')]).toEqual(['hidden', 'hidden']);
+    expect((part(slider.element, 'fader-modulation') as HTMLElement).hidden).toBe(true);
+    expect(live).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(0);
+
+    state.set({value: 50, min: 0, max: 100, modulation: {min: 25, max: 75}});
+    // The reach, from a quarter to three quarters, and the place it is at now.
+    expect(part(dial.element, 'knob-modulation').getAttribute('visibility')).toBeNull();
+    expect(part(dial.element, 'knob-modulation').getAttribute('d')).toMatch(/^M [\d.]+ [\d.]+ A 15 15 0 0 1 /);
+    expect(part(dial.element, 'knob-modulated').getAttribute('visibility')).toBeNull();
+    const band = part(slider.element, 'fader-modulation') as HTMLElement, mark = part(slider.element, 'fader-modulated') as HTMLElement;
+    expect([band.hidden, band.style.left, band.style.width, mark.hidden, mark.style.left]).toEqual([false, '25%', '50%', false, '60%']);
+    // The value the user set is where it was: its fill and its pointer do not follow the modulation.
+    expect(part(slider.element, 'fader-fill').style.width).toBe('50%');
+    // Each frame asks again, and draws where it is then.
+    const asked = live.mock.calls.length;
+    expect(frames).toHaveLength(2);
+    now = 30;
+    run();
+    expect(live.mock.calls.length).toBe(asked + 2);
+    expect(mark.style.left).toBe('30%');
+    // Past the reach it is drawn at the control's end; not known, only the reach is drawn.
+    now = 140;
+    run();
+    expect(mark.style.left).toBe('100%');
+    now = undefined;
+    run();
+    expect([mark.hidden, band.hidden]).toEqual([true, false]);
+    // The modulation goes: nothing is drawn and the frames stop.
+    state.set({value: 50, min: 0, max: 100});
+    run();
+    expect([band.hidden, part(dial.element, 'knob-modulation').getAttribute('visibility')]).toEqual([true, 'hidden']);
+    expect(frames).toHaveLength(0);
+    // A control destroyed while it follows waits for no more frames.
+    state.set({value: 50, min: 0, max: 100, modulation: {min: 25, max: 75}});
+    expect(frames).toHaveLength(2);
+    dial.destroy(); slider.destroy();
+    expect(cancelled).toHaveBeenCalledTimes(2);
+    const calls = live.mock.calls.length;
+    run();
+    expect(live.mock.calls.length).toBe(calls);
+  });
+
   it('a logarithmic range turns evenly by ratio and stays linear where it cannot', () => {
     const state = store<{value: number; min: number; max: number; float: boolean; scale?: 'linear' | 'logarithmic'}>({value: 20, min: 20, max: 20000, float: true, scale: 'logarithmic'});
     const binding = {snapshot: () => state.get(), setValue: (value: number) => state.set({...state.get(), value}), subscribe: state.subscribe};

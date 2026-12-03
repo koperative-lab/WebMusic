@@ -769,7 +769,11 @@ describe('mount transport progress', () => {
     expect(fader.children.map((child) => stubClasses(child))).toEqual([
       'wui-fader__fill',
       'wui-fader__thumb',
+      // What would show a modulation of the value (DEC-104); hidden, since nothing modulates a volume here.
+      'wui-fader__modulation',
+      'wui-fader__modulated',
     ]);
+    expect(fader.children.slice(2).every((child) => (child as unknown as {hidden?: boolean}).hidden === true)).toBe(true);
     // Its colours and sizes reach the preset's own variables THROUGH the kit:
     // the presenter feeds `--wm-fader-*` from its own tokens, and the facade's
     // bridge points those at `--webscore-play-*` on the root.

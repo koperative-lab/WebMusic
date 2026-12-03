@@ -111,6 +111,29 @@ say what a host upgrading from `0.4.0` has to know.
   a quarter of a second later — a sheet of music in a sized box could be
   scaled to a sliver; a live waveform is painted in its canvas's colour
   where a browser paints black for `currentColor`.
+- What moves a parameter is shown, and an envelope is one curve (DEC-104).
+  **Added:** `ParamHandle.meter()` and `ParamMeter`, a sample of a
+  parameter's base and modulation for display; `ModuleControl.live()`; a
+  `ParameterControl`'s `modulation` in its snapshot and its `live()`;
+  `RangeState.modulation` and `RangeBinding.live()`, which a dial and a
+  slider draw as the parts `knob-modulation`, `knob-modulated`,
+  `fader-modulation` and `fader-modulated`, with their tokens, and
+  `modulate()` on a knob's and a fader's handle; `follows` on a skin layer
+  and `modulation` and `modulated` on a `SkinFrame`; `ParameterEnvelope`
+  (`webmusic.parameter-envelope`) and the control kind `envelope` that
+  draws it; `place`, `valueAt` and `format` on the envelope presenter's
+  binding and its `fill` and `stylesheet: 'shared'` options;
+  `run: 'free'` on `SessionLFO` and the `webmusic.lfo` module;
+  `ParamMappingOptions.id`, `ParamMapping.id` and `ParamHandle.modulations`;
+  `ModulationDepth` (`webmusic.modulation-depth`), a control of one
+  modulation's depth, and `ModuleProjectRuntime.updateModulationDepth`; and
+  `SessionLFO.shapeParam` with `SESSION_LFO_WAVEFORMS`, the LFO's waveform as
+  an `enum` parameter named `waveform`. **Changed:** an LFO's `frequency`
+  is declared logarithmic and shown from 0.01, so a control of it turns by
+  ratio; an envelope's handles are ten pixels across on screen at any plot
+  height, where they were a share of that height, a press within fourteen
+  pixels of a handle takes it, and a press on the held level drags that
+  level alone.
 
 ## 0.4.0 (2026-12-01)
 

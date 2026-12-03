@@ -12,9 +12,13 @@ export interface ParamMappingOptions {
   readonly depth: number;
   /** Bipolar normalizes the source to [-1, 1]; unipolar to [0, 1]. */
   readonly polarity?: 'bipolar' | 'unipolar';
+  /** A name for this mapping among the parameter's (DEC-104): a project gives its modulation record's ID. */
+  readonly id?: string;
 }
 
 export interface ParamMapping extends ConnectionLease {
+  /** The name it was connected under, if any. */
+  readonly id?: string;
   readonly depth: number;
   readonly polarity: 'bipolar' | 'unipolar';
   setDepth(depth: number): void;
@@ -41,6 +45,20 @@ function valueAt(events: readonly ParamAutomationEvent[], baseline: number, star
     previousTime = event.time;
   }
   return previous;
+}
+
+/**
+ * A reading of the value a parameter has with its modulation (DEC-104), for
+ * something that shows it. It is sampled, not modelled: the last value its
+ * AudioContext rendered. Whoever asks for one releases it.
+ */
+export interface ParamMeter {
+  /**
+   * The value now, in the parameter's own unit and before any target clamps
+   * it; undefined while the context is not running or the meter is released.
+   */
+  read(): number | undefined;
+  release(): void;
 }
 
 /** One full-value CV bus: base lives here and every target has intrinsic zero. */
@@ -78,6 +96,33 @@ export class ParamAudioBus {
       max += Math.max(low, mapping.depth);
     }
     return Object.freeze({min, max});
+  }
+
+  /**
+   * Listen to what this bus carries — its base and every modulation, summed — so it can be shown (DEC-104). One
+   * analyser taps the bus until the meter is released; a context that makes no analyser gives no meter.
+   */
+  meter(): ParamMeter | undefined {
+    this.assertLive();
+    if (typeof this.context.createAnalyser !== 'function') return undefined;
+    const analyser = this.context.createAnalyser();
+    analyser.fftSize = 32;
+    const samples = new Float32Array(analyser.fftSize);
+    this.source.connect(analyser);
+    let released = false;
+    return Object.freeze({
+      read: (): number | undefined => {
+        if (released || this.disposed || this.context.state !== 'running') return undefined;
+        analyser.getFloatTimeDomainData(samples);
+        const value = samples[samples.length - 1]!;
+        return Number.isFinite(value) ? value : undefined;
+      },
+      release: (): void => {
+        if (released) return;
+        released = true;
+        try { this.source.disconnect(analyser); } catch { /* The bus may be gone, and its edges with it. */ }
+      },
+    });
   }
 
   /** Exact model of this bus's scheduled base; not a sample of effective CV. */
@@ -160,6 +205,8 @@ export class ParamAudioBus {
     if (!Number.isFinite(options.depth)) throw new RangeError('Modulation depth must be finite.');
     const polarity = options.polarity ?? 'bipolar';
     if (polarity !== 'bipolar' && polarity !== 'unipolar') throw new TypeError('Unknown modulation polarity.');
+    if (options.id !== undefined && (typeof options.id !== 'string' || !options.id)) throw new TypeError('A modulation mapping\'s id is a name.');
+    const id = options.id;
     let depth = options.depth;
     let scale: GainNode | undefined;
     let offset: ConstantSourceNode | undefined;
@@ -197,6 +244,7 @@ export class ParamAudioBus {
       if (failure) throw failure;
     });
     const mapping: ParamMapping = Object.freeze({
+      ...(id !== undefined ? {id} : {}),
       get active() { return lease.active; },
       get depth() { return depth; },
       polarity,

@@ -5971,3 +5971,110 @@ painted in its canvas's own colour, where a browser painted black for
 `currentColor`. Components that are a strip or a table of their own height
 — transports, the mixer and the rack, the panel, the keyboard and analysis
 views of a score — keep that height in a taller box, as DEC-099 has it.
+
+## DEC-104 — A control shows what moves its parameter, an envelope is one curve that is dragged, and an LFO may run free of the Session
+
+**Date / status:** 2026-12-03; accepted by the repository owner, who asked
+whether the joined parameter and style frameworks could carry an instrument
+of a commercial plugin's kind, had one built to find out, and chose from what
+that build still lacked: no pages, and the display of modulation and curves
+that are drawn. It extends DEC-100, DEC-101 and DEC-102; it keeps DEC-097.
+
+**Problem:** DEC-100 lets a control signal move a parameter and reports how
+far it can (`modulationRange`), but a control of that parameter shows its
+base value alone: a dial under an LFO stands still. The sum of a parameter's
+base and its modulation exists only as audio, which `effectiveReadback`
+calls unavailable. An envelope is four parameters and so four dials, where
+an instrument shows one curve. A layered skin (DEC-102) is drawn from one
+number. And the `lfo` module is placed on the Session axis, so in an
+instrument that is played and is on no timeline it never moves.
+
+**Decision:**
+
+1. **A parameter's modulated value can be listened to.** `ParamHandle.meter()`
+   returns a `ParamMeter` while a control signal is connected: `read()` is
+   the last sample of the parameter's own bus — base and every modulation,
+   summed — and `release()` ends it. It is a sample for display, not a model:
+   nothing schedules from it, and it reads nothing while the context is not
+   running. `effectiveReadback` stays as it was.
+2. **A control's module may say where its value is now.** `ModuleControl`
+   gains an optional `live()`. `ParameterControl` adds `modulation` to its
+   snapshot — the lowest and highest value the connected signals can carry
+   the parameter to, inside the control's range — and answers `live()` from a
+   meter it makes when first asked and releases with its target.
+3. **A knob and a fader draw both.** `RangeState.modulation` and
+   `RangeBinding.live()` are structural, like the rest of the binding. A dial
+   or slider that is given a `modulation` draws its reach (`knob-modulation`,
+   `fader-modulation`) and, where `live()` answers, a mark at the value now
+   (`knob-modulated`, `fader-modulated`), each a declared part with tokens.
+   It asks once a frame only while there is a modulation to follow.
+4. **A skin's layer may follow the modulation.** A layer's `follows` is
+   `'value'` (the default), `'modulated'` — drawn at the value now — or, for
+   an `arc`, `'modulation'`: the part of the arc the modulation can reach.
+5. **An envelope is a control of four parameters.** `ParameterEnvelope`
+   (`webmusic.parameter-envelope`) follows the attack, decay, sustain and
+   release parameters of a module beside it, named by ID. Like
+   `ParameterControl` it holds no value: each range, unit and scale is its
+   parameter's, a write goes to the parameter, and a write made elsewhere is
+   shown. A component shows it with the UI Kit's envelope presenter, as the
+   control kind `envelope`. Each time is drawn where its parameter's range
+   and scale place it — a logarithmic time by its ratio, as a dial of it
+   turns — through `place`, `valueAt` and `format` on the presenter's
+   binding; without them the presenter draws seconds as it did.
+6. **An LFO may run free.** `SessionLFO` takes `run: 'free'`: one looping
+   source on the context's own clock from when it is made, untouched by the
+   Session's transport, rate, seeks and loops. The `webmusic.lfo` module
+   takes the same key. `'session'` stays the default.
+7. **A modulation's depth is controlled where its parameter is.** A mapping
+   may be connected under an `id`, and a project gives its modulation
+   record's; `ParamHandle.modulations` lists a parameter's mappings.
+   `ModulationDepth` (`webmusic.modulation-depth`) is a control of one
+   mapping's depth, found through the parameter it carries: a dial, a slider
+   or a number over the parameter's span either way, or a `span` of its own.
+   Like the other two it holds no value; the depth is saved once, in the
+   modulation record. `ModuleProjectRuntime.updateModulationDepth` is the
+   same write for an editor, with nothing rebuilt.
+8. **An LFO's waveform is a parameter.** `SessionLFO` and `webmusic.lfo`
+   publish `waveform`, an `enum`, beside `frequency` and `phase`, so a menu
+   chooses it; `frequency` is declared logarithmic, so a dial of it turns by
+   ratio.
+9. **An envelope's handles can be taken hold of at any size.** A handle is
+   ten pixels across on screen whatever the plot's height; a press near a
+   handle takes it; a press on the held level moves that level alone; and an
+   editor that fills its box brings no frame of its own and keeps room
+   inside its plot for the handles at its edges.
+
+**Alternatives considered:** Computing the modulated value from the
+modulators' own settings: right for one LFO of a known shape, wrong for any
+authored or audio-rate signal, and a second model beside the audio. A
+worklet that posts the value: a thread hop for a number an analyser already
+holds. Reporting the meter through `effectiveReadback`: that field promises
+a value something may act on. A curve editor of free points driving an
+authored processor: it needs a message path into a processor that the graph
+does not have, and is left open (STATUS PARAM-01). Pages of controls in one
+component: declined by the owner. Starting the Session when a component
+runs, so a Session LFO moves: it would move every score and recording placed
+with it.
+
+**Consequences:** Additive. A project with a `webmusic.parameter-envelope`
+module is refused by `0.4.0`; `run` on an LFO is ignored by it, which then
+runs on the Session. The `knob` and `fader` contracts gain two parts and four
+tokens each; a control with no modulation draws neither. A free LFO is not
+on the Session axis, so a render of the timeline does not reproduce its
+phase: it is for an instrument that is played, and says so. Modulation an
+authored processor makes inside itself is not a control signal, is not
+known to the parameter, and is not shown.
+
+**What the owner's first sitting added (same day):** points 7 to 9. The
+instrument first built for this decision kept an oscillator inside its
+processor, turned by its own dials, and showed a second one cabled from
+outside: the marks on its dials were true to the cord and not to what was
+heard, and no dial changed how far the cord reached. Its envelope curves
+stood in boxes a third as high as the presenter's own plot, where a handle
+drawn as a share of the plot's height was four pixels across and the
+handles at the plot's edges were cut by the box. The instrument now has one
+oscillator, the cabled one, with a dial for its rate, a menu for its
+waveform and a depth for each parameter it moves. `ParamMapping.id`,
+`ParamHandle.modulations` and `SessionLFO.shapeParam` are additions; an
+envelope presenter mounted without `fill` looks as it did except that its
+handles keep their size in a plot of another height.

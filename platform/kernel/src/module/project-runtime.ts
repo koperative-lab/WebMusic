@@ -325,6 +325,23 @@ export class ModuleProjectRuntime {
     graph.project = project;
     this.#changed();
   }
+  /**
+   * Change how far one modulation carries its parameter (DEC-104), as an
+   * editor's depth field does. Nothing is rebuilt: the connected mapping is
+   * given the depth, the parameter's observers hear its new range, and the
+   * project keeps it. A modulation that is not connected keeps it for when
+   * it is.
+   */
+  updateModulationDepth(id: string, depth: number): void {
+    const graph = this.#requireEditable();
+    if (!graph.project.modulations.some(record => record.id === id)) throw new Error(`Unknown project modulation ${id}.`);
+    if (!Number.isFinite(depth)) throw new RangeError('Modulation depth must be finite.');
+    // Parsed first, so a depth a project cannot hold changes nothing.
+    const project = parseModuleProject({...graph.project, modulations: graph.project.modulations.map(record => record.id === id ? {...record, depth} : record)});
+    graph.modulationLeases.get(id)?.setDepth(depth);
+    graph.project = project;
+    this.#changed();
+  }
   /** Change the Session's tempo and meter (DEC-077) without rebuilding; timers that follow musical time adjust. */
   updateTempo(tempo: Partial<MusicalTempo>): void {
     const graph = this.#requireEditable();
@@ -896,7 +913,8 @@ export class ModuleProjectRuntime {
     const source = graph.instances.get(record.source.moduleId)?.getControl?.(record.source.port);
     const target = this.#parameter(graph, record.target);
     if (!source || !target) { diagnostics.push({kind: 'modulation', id: record.id, reason: 'Control source or parameter is unresolved.'}); return undefined; }
-    return target.connectModulation(source, {depth: record.depth, polarity: record.polarity});
+    // Named for its record, so a control beside the parameter can find this one among its modulations (DEC-104).
+    return target.connectModulation(source, {depth: record.depth, polarity: record.polarity, id: record.id});
   }
   #validateAudioTopology(graph: Graph, project: ModuleProject): void {
     const routes = new Map<string, Set<string>>();

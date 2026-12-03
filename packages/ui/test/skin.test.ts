@@ -332,8 +332,50 @@ describe('a control with a skin (DEC-101, STYLE-A6)', () => {
     expect(plain.element.querySelector('svg [part~="knob-arc"]')).toBe(plain.arc);
     plain.destroy();
     const fader = createFader(document, {label: 'Level'});
-    expect([...fader.element.children]).toEqual([fader.fill, fader.thumb]);
+    // Its fill and its handle, and what shows a modulation, hidden while there is none (DEC-104).
+    expect([...fader.element.children]).toEqual([fader.fill, fader.thumb, fader.modulation, fader.modulated]);
+    expect([fader.modulation.hidden, fader.modulated.hidden]).toEqual([true, true]);
     fader.destroy();
+  });
+
+  it('tells a skin how far the value is modulated and where it is, and layers may follow either (DEC-104)', () => {
+    const seen = recorder();
+    const knob = createKnob(document, {label: 'Cutoff', value: 0.5, skin: seen.skin});
+    expect('modulation' in seen.last()).toBe(false);
+    knob.modulate({from: 0.25, to: 0.75, at: 0.6});
+    expect(seen.last()).toMatchObject({value: 0.5, modulation: {from: 0.25, to: 0.75}, modulated: 0.6});
+    // The same again writes nothing: a control asks on every frame.
+    const frames = seen.frames.length;
+    knob.modulate({from: 0.25, to: 0.75, at: 0.6});
+    expect(seen.frames).toHaveLength(frames);
+    knob.modulate({from: 0.25, to: 0.75});
+    expect('modulated' in seen.last()).toBe(false);
+    knob.modulate();
+    expect('modulation' in seen.last()).toBe(false);
+    knob.destroy();
+
+    // A layered skin: a layer that moves with the value may move with the modulated one, and an arc may be the reach.
+    const definition = {width: 48, height: 48, layers: [
+      {kind: 'arc', name: 'reach', radius: 20, from: -135, to: 135, follows: 'modulation'},
+      {kind: 'arc', name: 'ring', radius: 20, from: -135, to: 135},
+      {kind: 'rotate', name: 'dot', path: 'M23 2h2v4h-2z', from: -135, to: 135, follows: 'modulated'},
+      {kind: 'rotate', name: 'hand', path: 'M23 8h2v12h-2z', from: -135, to: 135},
+      // Only an arc can be a reach.
+      {kind: 'rotate', name: 'not', path: 'M0 0h1', from: 0, to: 90, follows: 'modulation'},
+    ]};
+    expect(normalizeLayeredSkin(definition)!.layers.map(item => item.follows)).toEqual(['modulation', undefined, 'modulated', undefined, undefined]);
+    const root = host();
+    const view = createLayeredSkin(definition).mount(root);
+    view.paint(frame(0.5));
+    // With nothing modulating it: no reach, and what follows the modulated value shows the value.
+    expect(layer(root, 'reach').getAttribute('visibility')).toBe('hidden');
+    expect(layer(root, 'dot').getAttribute('transform')).toBe(layer(root, 'hand').getAttribute('transform'));
+    view.paint(frame(0.5, {modulation: {from: 0.25, to: 0.75}, modulated: 0.7}));
+    expect([layer(root, 'reach').getAttribute('stroke-dasharray'), layer(root, 'reach').getAttribute('stroke-dashoffset'), layer(root, 'reach').getAttribute('visibility')]).toEqual(['0.5 1', '-0.25', null]);
+    expect(layer(root, 'ring').getAttribute('stroke-dasharray')).toBe('0.5 1');
+    expect(layer(root, 'dot').getAttribute('transform')).toBe('rotate(54 24 24)');
+    expect(layer(root, 'hand').getAttribute('transform')).toBe('rotate(0 24 24)');
+    view.destroy();
   });
 
   it('passes a skin through the slider and the dial, which shows no readout of its own', () => {

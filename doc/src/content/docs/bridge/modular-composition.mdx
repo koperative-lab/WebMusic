@@ -287,7 +287,9 @@ Session-relative automation/phase and versioned project editing are implemented.
 The preceding Sound demo intentionally uses absolute audio-clock automation and
 a free-running LFO; the project demo uses Session-relative time. The attached
 panel's existing LFO remains free-running. `SessionLFO` is an explicit Headless
-or project-module choice; visible controls do not infer that policy.
+or project-module choice; visible controls do not infer that policy. It is on
+the Session axis unless it is made with `run: 'free'`, for an instrument that
+is played and is on no timeline.
 
 Native Score scheduling clips note gates at a loop boundary and retriggers the
 next pass; backend release envelopes may extend beyond the gate. Audio buffers

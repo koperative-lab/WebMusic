@@ -18,6 +18,7 @@ import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
 import {floatMessage, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
 import {followParameter, type ParameterFollower} from './parameter-follow';
+import type {ParamMeter} from './param-audio';
 import {isWholeParameter, type ParamHandle, type ParamSnapshot} from './parameter';
 
 export type ParameterControlKind = 'number' | 'slider' | 'dial' | 'toggle' | 'menu' | 'tab' | 'button';
@@ -39,6 +40,13 @@ const name = (label: string, value: unknown): string => {
   return value;
 };
 
+/** How far a parameter's modulation reaches below and above its base value; empty when nothing modulates it. */
+const reachOf = (snapshot: ParamSnapshot): string => {
+  const range = snapshot.modulationRange;
+  if (!range || !(range.max > range.min)) return '';
+  return `${snapshot.baseValue - range.min}:${range.max - snapshot.baseValue}`;
+};
+
 /** A dial, slider or number box that shows and sets one parameter of a module in the same context. Needs a context. */
 export class ParameterControl extends ControlModule {
   static readonly type = 'webmusic.parameter-control';
@@ -51,6 +59,10 @@ export class ParameterControl extends ControlModule {
   readonly outputs = {value: this.output('value', 'the parameter\'s value, on every change')};
   readonly #target: ParameterFollower;
   #baseRevision = -1;
+  /** How far the parameter's modulation reaches round its base value, as text: a change of it is a change of the snapshot. */
+  #reach = '';
+  /** The meter this control reads its parameter's modulated value from (DEC-104), made when first asked and released with the target. */
+  #meter?: ParamMeter;
   #silent = false;
   #time?: number;
   #flashes = 0;
@@ -64,6 +76,9 @@ export class ParameterControl extends ControlModule {
     this.parameter = name('parameter', options.parameter);
     this.#target = followParameter(this.context, {module: this.module, parameter: this.parameter}, this, handle => {
       this.#releaseValue?.();
+      this.#meter?.release();
+      this.#meter = undefined;
+      this.#reach = handle ? reachOf(handle.snapshot) : '';
       this.#baseRevision = handle?.snapshot.baseRevision ?? -1;
       this.#releaseValue = handle?.subscribe(snapshot => this.#observed(handle, snapshot));
       this.changed();
@@ -112,6 +127,7 @@ export class ParameterControl extends ControlModule {
     const whole = isWholeParameter(descriptor);
     const range = descriptor.displayRange ?? descriptor.range;
     const value = handle.snapshot.baseValue;
+    const reach = handle.snapshot.modulationRange;
     const min = Math.min(range.min, value), max = Math.max(range.max, value);
     // A menu lists an enum's choices; any other whole parameter of a small range lists its values.
     const {min: first, max: last} = descriptor.range;
@@ -127,8 +143,28 @@ export class ParameterControl extends ControlModule {
       // On is the upper half of the range, so a switch shows any parameter.
       on: value > (descriptor.range.min + descriptor.range.max) / 2,
       items, index: whole ? Math.round(value) - first : 0, flashes: this.#flashes,
+      // How far its modulation can carry it (DEC-104), inside what the control shows.
+      ...(reach && reach.min < reach.max ? {modulation: {min: Math.min(max, Math.max(min, reach.min)), max: Math.min(max, Math.max(min, reach.max))}} : {}),
       disabled: false, target,
     };
+  }
+
+  /**
+   * The parameter's value with its modulation, now (DEC-104): `{value}` in
+   * the parameter's unit, sampled from its AudioContext and kept inside the
+   * parameter's range, as the parameter keeps it. Undefined while
+   * nothing modulates it, its context is not running or there is no target.
+   * The first call makes the meter; it is released with the control.
+   */
+  override live(): JsonValue | undefined {
+    const handle = this.#target.handle;
+    if (!handle || handle.snapshot.disposed || !this.#reach) return undefined;
+    this.#meter ??= handle.meter();
+    const value = this.#meter?.read();
+    if (value === undefined) return undefined;
+    // The signals may ask for more than the parameter has: what it takes is inside its range.
+    const {min, max} = handle.descriptor.range;
+    return {value: Math.min(max, Math.max(min, value))};
   }
 
   /** The target and the control that shows it. The value is the parameter's own and is saved with the module that owns it. */
@@ -164,11 +200,20 @@ export class ParameterControl extends ControlModule {
   protected override onDispose(): void {
     this.#releaseValue?.();
     this.#releaseValue = undefined;
+    this.#meter?.release();
+    this.#meter = undefined;
     this.#target.release();
   }
 
   #observed(handle: ParamHandle, snapshot: ParamSnapshot): void {
     if (this.disposed || handle !== this.#target.handle || snapshot.disposed) return;
+    // A cord of modulation that came, went or changed its depth changes what the control draws, and sends nothing.
+    const reach = reachOf(snapshot);
+    if (reach !== this.#reach) {
+      this.#reach = reach;
+      if (!reach) { this.#meter?.release(); this.#meter = undefined; }
+      if (snapshot.baseRevision === this.#baseRevision) { this.changed(); return; }
+    }
     if (snapshot.baseRevision === this.#baseRevision) return;
     this.#baseRevision = snapshot.baseRevision;
     // A trigger that fired: a button over it flashes.

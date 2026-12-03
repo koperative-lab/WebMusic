@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import {afterEach, describe, expect, it} from 'vitest';
-import {MODULE_CONTROL, ModuleAudioEnvironment, ParameterControl, floatMessage, parseModuleProject} from '@webmusic/kernel/module';
-import {controlKindOf, controlSize, mountComponent, type ComponentHandle} from '../src/component';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {MODULE_CONTROL, ModuleAudioEnvironment, ModulationDepth, ParameterControl, ParameterEnvelope, floatMessage, parseModuleProject, type Message, type ModuleControl} from '@webmusic/kernel/module';
+import {CONTROL_KINDS, controlKindOf, controlSize, controlStyleContract, mountComponent, mountModuleControl, type ComponentHandle} from '../src/component';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];
@@ -60,5 +60,100 @@ describe('controls of a parameter in a component (DEC-100)', () => {
     const saved = await handle.save();
     expect(saved.modules.find(module => module.id === 'cutoff')!.config).toEqual({module: 'filter', parameter: 'frequency', control: 'dial'});
     expect(saved.modules.find(module => module.id === 'filter')!.params).toMatchObject({frequency: range.min, Q: 2});
+  });
+});
+
+describe('what modulates a parameter, on its control (DEC-104)', () => {
+  /** A module's control as a parameter control gives it: a state, and where its modulation has the value now. */
+  function modulated(kind: string) {
+    const listeners = new Set<() => void>();
+    let state: Record<string, unknown> = {value: 50, min: 0, max: 100, float: true};
+    let now: unknown = {value: 60};
+    const shown: ModuleControl = {kind, snapshot: () => state as never, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, interact: () => {}, live: () => now as never};
+    return {shown, set: (next: Record<string, unknown>) => { state = next; for (const listener of listeners) listener(); }, at: (value: unknown) => { now = value; }};
+  }
+
+  it('is drawn by a dial and a slider from the module\'s state, and followed on every frame', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    const run = () => { for (const callback of frames.splice(0)) callback(0); };
+    for (const kind of ['dial', 'slider']) {
+      const host = document.body.appendChild(document.createElement('div'));
+      const {shown, set, at} = modulated(kind);
+      const view = mountModuleControl(host, kind, {label: 'Cutoff'});
+      view.refresh(shown);
+      const [reach, mark] = kind === 'dial' ? ['knob-modulation', 'knob-modulated'] : ['fader-modulation', 'fader-modulated'];
+      const hidden = (part: string) => { const node = host.querySelector<HTMLElement>(`[part~="${part}"]`)!; return node.hidden === true || node.getAttribute('visibility') === 'hidden'; };
+      // Nothing in the state says it is modulated: nothing is drawn, and no frame is waited for.
+      expect([hidden(reach), hidden(mark), frames.length]).toEqual([true, true, 0]);
+      set({value: 50, min: 0, max: 100, float: true, modulation: {min: 25, max: 75}});
+      expect([hidden(reach), hidden(mark), frames.length]).toEqual([false, false, 1]);
+      // What is live is no number: only the reach is drawn. A reach that is none is not one.
+      at({value: 'x'});
+      run();
+      expect([hidden(reach), hidden(mark)]).toEqual([false, true]);
+      set({value: 50, min: 0, max: 100, float: true, modulation: {min: 50, max: 50}});
+      run();
+      expect([hidden(reach), frames.length]).toEqual([true, 0]);
+      view.destroy();
+    }
+    vi.restoreAllMocks();
+  });
+});
+
+describe('an envelope of four parameters in a component (DEC-104)', () => {
+  it('is a control kind of its own, with a size and the envelope presenter\'s parts', () => {
+    expect(CONTROL_KINDS).toContain('envelope');
+    expect(controlKindOf({plugin: {id: ParameterEnvelope.type}, config: {module: 'synth'}})).toBe('envelope');
+    expect(controlSize('envelope')).toEqual({width: 192, height: 128});
+    // How far a modulation carries a parameter is a number: a dial unless its options say otherwise.
+    expect(controlKindOf({plugin: {id: ModulationDepth.type}, config: {module: 'synth', parameter: 'cutoff'}})).toBe('dial');
+    expect(controlKindOf({plugin: {id: ModulationDepth.type}, config: {module: 'synth', parameter: 'cutoff', control: 'slider'}})).toBe('slider');
+    expect(controlStyleContract('envelope')!.parts.map(part => part.name)).toEqual(expect.arrayContaining(['envelope-root', 'envelope-curve', 'envelope-handle', 'envelope-readout']));
+  });
+
+  it('draws the module\'s four values as one curve that fills its box, and writes them back in each parameter\'s own unit', () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const sent: Message[] = [];
+    const listeners = new Set<() => void>();
+    const stage = (value: number, min: number, max: number, scale = 'linear') => ({value, min, max, unit: 'seconds', scale, label: ''});
+    // Sustain in decibels: the curve shows it as a part of its own range.
+    let state: Record<string, unknown> = {attack: 0.1, decay: 0.5, sustain: -12, release: 1, disabled: false,
+      stages: {attack: stage(0.1, 0.001, 4, 'logarithmic'), decay: stage(0.5, 0.001, 6), sustain: stage(-12, -48, 0), release: stage(1, 0.001, 8)}};
+    const shown: ModuleControl = {kind: 'envelope', snapshot: () => state as never, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, interact: message => { sent.push(message); }};
+    const view = mountModuleControl(host, 'envelope', {label: 'Amp envelope'});
+    // With no module yet it is drawn disabled.
+    const root = host.querySelector<HTMLElement>('[part~="envelope-root"]')!;
+    expect([root.getAttribute('aria-label'), root.dataset.fill]).toEqual(['Amp envelope', 'true']);
+    const inputs = () => [...host.querySelectorAll<HTMLInputElement>('[part~="envelope-input"]')];
+    expect(inputs().every(input => input.disabled)).toBe(true);
+    view.refresh(shown);
+    expect(inputs().every(input => !input.disabled)).toBe(true);
+    const curve = host.querySelector('[part~="envelope-curve"]')!;
+    const drawn = curve.getAttribute('points');
+    expect(drawn).toBeTruthy();
+    // Each time sits where its parameter's range and scale place it, as a dial of it would turn: a logarithmic
+    // attack by its ratio, a linear decay by its share; and each is said in its unit, short times in milliseconds.
+    const x = (name: string) => Number(host.querySelector(`[part~="envelope-handle"][data-h="${name}"]`)!.getAttribute('cx'));
+    const attackAt = 25 * Math.log(0.1 / 0.001) / Math.log(4 / 0.001);
+    expect(x('a')).toBeCloseTo(attackAt);
+    expect(x('ds')).toBeCloseTo(attackAt + 25 * (0.5 - 0.001) / (6 - 0.001));
+    expect(host.querySelector('[part~="envelope-readout"]')!.textContent).toBe('A 100ms · D 500ms · S 75% · R 1.00s');
+    // A write made elsewhere is drawn.
+    state = {...state, sustain: -36, stages: {...(state.stages as object), sustain: stage(-36, -48, 0)}};
+    for (const listener of listeners) listener();
+    expect(curve.getAttribute('points')).not.toBe(drawn);
+    // A stage set from its field goes to the module as the four values, sustain back in decibels.
+    const sustain = inputs().find(input => input.dataset.stage === 'sustain')!;
+    sustain.value = String(Number(sustain.max) / 2 + Number(sustain.min) / 2);
+    sustain.dispatchEvent(new Event('input', {bubbles: true}));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.selector).toBe('list');
+    const [attack, decay, level, release] = sent[0]!.atoms.map(atom => atom.value as number);
+    expect([attack, decay, release]).toEqual([0.1, 0.5, 1]);
+    expect(level).toBeCloseTo(-24, 0);
+    view.destroy();
+    expect(host.querySelector('[part~="envelope-root"]')).toBeNull();
   });
 });

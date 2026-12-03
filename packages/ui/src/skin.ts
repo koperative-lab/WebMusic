@@ -29,6 +29,10 @@ export interface SkinFrame {
   readonly disabled: boolean;
   /** The value as the control would say it — `64`, `50%`, a message's text — for a layer that shows it. A button and a toggle say none, and a text layer is then empty. */
   readonly text?: string;
+  /** How far the value's modulation can carry it (DEC-104), on the same `0…1`; absent when nothing modulates it. */
+  readonly modulation?: Readonly<{from: number; to: number}>;
+  /** Where its modulation has the value now, on `0…1`; absent when that is not known, and a layer that follows it then shows the value. */
+  readonly modulated?: number;
 }
 
 /** A mounted skin: it paints frames until it is destroyed. */
@@ -59,6 +63,14 @@ interface LayerBase {
   readonly height?: number;
   /** Shown only while the control is on, or only while it is off; by default always. */
   readonly show?: 'on' | 'off';
+  /**
+   * What a layer that moves with the value moves with (DEC-104): the value
+   * the control is set to, by default, or `'modulated'`, where its modulation
+   * has it now. An arc may follow `'modulation'` instead: it is then drawn
+   * from the lowest to the highest value the modulation can carry it to, and
+   * not at all while nothing modulates it.
+   */
+  readonly follows?: 'value' | 'modulated' | 'modulation';
   /** `0…1`; by default opaque. */
   readonly opacity?: number;
 }
@@ -96,7 +108,9 @@ export interface SkinTextLayer extends LayerBase { readonly kind: 'text'; readon
  * `origin` (fractions of its box; by default its centre), from `from`
  * degrees toward `to`, measured clockwise from twelve o'clock as a turned
  * layer's are. At the least value nothing is drawn; at the greatest, the
- * whole arc. By default a `currentColor` stroke two units wide.
+ * whole arc. By default a `currentColor` stroke two units wide. With
+ * `follows: 'modulation'` it is the part of that arc the value's modulation
+ * can carry it over (DEC-104).
  */
 export interface SkinArcLayer extends LayerBase {
   readonly kind: 'arc'; readonly radius: number; readonly from: number; readonly to: number;
@@ -156,6 +170,7 @@ export function normalizeLayeredSkin(value: unknown): LayeredSkinDefinition | un
     for (const key of ['x', 'y'] as const) { const found = within(item[key], -MAX_SIZE, MAX_SIZE); if (found !== undefined) base[key] = found; }
     for (const key of ['width', 'height'] as const) { const found = within(item[key], 0, MAX_SIZE); if (found !== undefined) base[key] = found; }
     if (item.show === 'on' || item.show === 'off') base.show = item.show;
+    if (item.follows === 'modulated' || (item.follows === 'modulation' && item.kind === 'arc')) base.follows = item.follows;
     const opacity = within(item.opacity, 0, 1);
     if (opacity !== undefined) base.opacity = opacity;
     const paint: Record<string, unknown> = {};
@@ -268,6 +283,8 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
         ({fill: layer.fill ?? 'currentColor', stroke: layer.stroke, 'stroke-width': layer.stroke ? layer.strokeWidth ?? 1 : undefined});
 
       const painters: ((frame: SkinFrame) => void)[] = [];
+      /** The level a layer is drawn at: the value, or where its modulation has it when the layer follows that. */
+      const levelOf = (layer: {follows?: string}, frame: SkinFrame): number => layer.follows === 'modulated' ? frame.modulated ?? frame.value : frame.value;
       for (const layer of skin.layers) {
         const x = layer.x ?? 0, y = layer.y ?? 0, width = layer.width ?? skin.width, height = layer.height ?? skin.height;
         const part = `skin-layer${layer.name ? ` skin-layer-${layer.name}` : ''}`;
@@ -297,7 +314,7 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
             if (strip) {
               view.append(strip);
               painters.push(frame => {
-                const index = Math.min(layer.frames - 1, Math.max(0, Math.round(frame.value * (layer.frames - 1))));
+                const index = Math.min(layer.frames - 1, Math.max(0, Math.round(levelOf(layer, frame) * (layer.frames - 1))));
                 strip.setAttribute(horizontal ? 'x' : 'y', round(-index * (horizontal ? width : height)));
               });
               made = view;
@@ -310,7 +327,7 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
               const group = moved(layer);
               group.append(inner);
               const cx = x + width * (layer.origin?.[0] ?? .5), cy = y + height * (layer.origin?.[1] ?? .5);
-              painters.push(frame => group.setAttribute('transform', `rotate(${round(layer.from + (layer.to - layer.from) * frame.value)} ${round(cx)} ${round(cy)})`));
+              painters.push(frame => group.setAttribute('transform', `rotate(${round(layer.from + (layer.to - layer.from) * levelOf(layer, frame))} ${round(cx)} ${round(cy)})`));
               made = group;
             }
             break;
@@ -320,8 +337,8 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
             if (inner) {
               const group = moved(layer);
               group.append(inner);
-              painters.push(frame => group.setAttribute('transform',
-                `translate(${round(layer.from[0] + (layer.to[0] - layer.from[0]) * frame.value)} ${round(layer.from[1] + (layer.to[1] - layer.from[1]) * frame.value)})`));
+              painters.push(frame => { const at = levelOf(layer, frame); group.setAttribute('transform',
+                `translate(${round(layer.from[0] + (layer.to[0] - layer.from[0]) * at)} ${round(layer.from[1] + (layer.to[1] - layer.from[1]) * at)})`); });
               made = group;
             }
             break;
@@ -335,7 +352,7 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
               view.append(content);
               const direction = layer.direction ?? 'up';
               painters.push(frame => {
-                const level = Math.min(1, Math.max(0, frame.value));
+                const level = Math.min(1, Math.max(0, levelOf(layer, frame)));
                 const across = direction === 'left' || direction === 'right';
                 const shown = (across ? width : height) * level, hidden = (across ? width : height) - shown;
                 // Growing up or left, the viewport starts further on and the content is moved back by as much.
@@ -360,7 +377,15 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
               pathLength: 1, fill: 'none', stroke: layer.stroke ?? 'currentColor', 'stroke-width': layer.strokeWidth ?? 2, 'stroke-linecap': layer.linecap,
             });
             painters.push(frame => {
-              const level = Math.min(1, Math.max(0, frame.value));
+              // The reach of a modulation: from its lowest to its highest, wherever along the arc that is.
+              if (layer.follows === 'modulation') {
+                const from = Math.min(1, Math.max(0, frame.modulation?.from ?? 0)), to = Math.min(1, Math.max(0, frame.modulation?.to ?? 0));
+                arc.setAttribute('stroke-dasharray', `${round(Math.max(0, to - from))} 1`);
+                arc.setAttribute('stroke-dashoffset', round(-from));
+                if (frame.modulation && to > from) arc.removeAttribute('visibility'); else arc.setAttribute('visibility', 'hidden');
+                return;
+              }
+              const level = Math.min(1, Math.max(0, levelOf(layer, frame)));
               arc.setAttribute('stroke-dasharray', `${round(level)} 1`);
               // A round cap would leave a dot where an empty arc starts.
               if (level > 0) arc.removeAttribute('visibility'); else arc.setAttribute('visibility', 'hidden');
