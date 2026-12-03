@@ -39,8 +39,16 @@ describe('the style vocabulary (DEC-101)', () => {
     expect(stylePropertiesOf('shape').map((property) => property.name)).not.toContain('background');
   });
 
+  it('lets a rule take any part out, and do nothing else to how it is laid out (DEC-103)', () => {
+    const display = styleProperty('display');
+    expect(display).toMatchObject({group: 'show', values: ['none']});
+    for (const kind of ['box', 'text', 'shape', 'icon', 'canvas'] as const) expect(stylePropertiesOf(kind).map((property) => property.name)).toContain('display');
+    // No other property is limited to a list of values.
+    expect(STYLE_PROPERTIES.filter((property) => property.values).map((property) => property.name)).toEqual(['display']);
+  });
+
   it('leaves out what changes what a part is or where it sits', () => {
-    for (const name of ['display', 'position', 'content', 'z-index', 'pointer-events', 'top', 'left', 'inset', 'margin', 'visibility', 'behavior']) {
+    for (const name of ['position', 'content', 'z-index', 'pointer-events', 'top', 'left', 'inset', 'margin', 'visibility', 'behavior']) {
       expect(styleProperty(name), name).toBeUndefined();
     }
   });
@@ -149,7 +157,8 @@ describe('the style contracts (DEC-101)', () => {
       for (const node of nodes) {
         const parts = declaredOn(node);
         const driven = new Set(parts.flatMap((part) => part.driven ?? []));
-        const settable = new Set(parts.flatMap((part) => stylePropertiesOf(part.kind).map((property) => property.name)));
+        // A property limited to a list of values is written `!important` by a host, so an inline value does not fix it.
+        const settable = new Set(parts.flatMap((part) => stylePropertiesOf(part.kind).filter((property) => !property.values).map((property) => property.name)));
         // A rule may set these on this kind of part: one the presenter writes inline is one a rule cannot change, and the contract says so.
         const fixed = declaredInline(node).filter((name) => settable.has(name) && !driven.has(name));
         expect(fixed, `${item.name} <${node.localName} part="${node.getAttribute('part') ?? ''}"> writes inline`).toEqual([]);

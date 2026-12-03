@@ -5885,3 +5885,71 @@ File each new identifier under one topic in `DECISION_TOPICS` in
 Keep verification totals and browser observations in a dated
 [audit](audits/README.md) and link it from the entry, so the register states
 the choice and its reason.
+
+## DEC-103 — A placed component is shaped to the design it is placed in: a rule may take a part out, a canvas is painted from tokens, and a stage may be sized
+
+**Date / status:** 2026-12-03; accepted by the repository owner, who built a
+synthesizer from a `dsp` object and the official components, found that a
+scope placed in it kept its readout, its faders and its own plot colours,
+and asked that every component be controllable down to its parts so that it
+fits the component it is placed in — to hide what a design does not want,
+and to draw its display area in the design's own style. The owner also
+asked for the faults that build turned up to be fixed. It extends DEC-101
+and DEC-102 and refines DEC-098; it keeps DEC-097 and DEC-099.
+
+**Problem:** DEC-101 names every part and lets a rule paint it, but leaves
+`display` out of the vocabulary with everything else that changes what a
+part is, so a part can be recoloured and never removed. A plot is a canvas:
+a rule reaches its box and nothing it paints, and the oscilloscope read its
+two inks once, from its root and its readout. DEC-098 makes a stage exactly
+as large as what it holds, from the box furthest up and left, and scrolls it
+past 640 pixels: a background drawn for a panel moves when a box does, and a
+large panel scrolls inside its own frame. A layered skin has no layer that
+grows with the value as the kit's own knob arc does. A dial shows a value
+and no name. A box's rule is kept in its module's config, so setting one
+rebuilt the whole graph. And a decoration written with an ID a reader
+leaves out was kept and never drawn.
+
+**Decision:**
+
+1. **A rule may take any part out.** `display` joins the style vocabulary
+   with one value, `none`, for every kind of part; `StyleProperty.values`
+   says so as data. It is the one declaration a host writes `!important`,
+   since a part that lays itself out must still go. A rule still cannot
+   change what a part is or where it sits.
+2. **A canvas is painted from tokens its contract declares.** Each is given
+   to a property of the canvas and read back resolved, a colour that paints
+   nothing leaves its lines or numbers out, and a change repaints. The
+   oscilloscope declares its trace, the trace's width, its grid, its axis
+   numbers and its cursor beside its plot background. The other painted
+   surfaces follow it as they are taken up.
+3. **A presentation may size its stage.** `layout.stage` is a width and a
+   height. The stage is then that size with its corner at the
+   presentation's origin; it does not scroll and shows nothing outside it.
+   Without one DEC-098 stands as it was.
+4. **A layered skin may draw an arc** that grows with the value.
+5. **A dial may show its name.** A box's `caption` is drawn under the dial
+   as the part `dial-caption`; none is shown unasked.
+6. **How a box looks changes without a rebuild.** Kernel's
+   `updateModuleLook` changes keys of a module's saved config that only its
+   host reads. The module is not told, so a key it reads is still `restore`'s.
+7. **Writing says what reading leaves out.** `withComponentDecoration`
+   refuses a decoration that would not be shown, with the reason.
+
+**Alternatives considered:** Attributes on each Element to hide its parts
+(`controls="off"`): one more setting for every part of every Element, where
+a rule already names them all. A `hidden` list in a box's config: a second
+vocabulary beside rules for the same parts. Letting a rule set any `display`
+value: it would change how a presenter lays itself out, which the contract
+does not describe. A painter port, so an author's code draws the plot:
+still wanted and still open (STATUS STYLE-01); tokens cover what a design
+most often changes without running anyone's code. A stage sized by padding
+on the frame: it moves with the box furthest up and left.
+
+**Consequences:** Additive. A project with `layout.stage` is refused by
+`0.4.0`, as one with rules is; `caption` and a `display` rule are ignored
+by it. `STYLE_PROPERTIES` gains a group, `show`, listed last.
+`SKIN_LAYER_KINDS` gains `arc`. The oscilloscope's grid is now a colour of
+its own at a quarter of the muted ink rather than the muted ink drawn at a
+quarter strength, which looks the same. An editor may show a presentation's
+frame, stage and decorations while it is edited; Studio does.

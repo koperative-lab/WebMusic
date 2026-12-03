@@ -96,12 +96,14 @@ export interface StyleContract {
 // ---------------------------------------------------------------------------
 // The style vocabulary: the properties a rule may set, by group, and the
 // kinds of part each group applies to. Properties that change what a part is
-// or where it sits (`display`, `position`, `content`, `z-index`,
-// `pointer-events`) are not here, and a rule that names one is left out.
+// or where it sits (`position`, `content`, `z-index`, `pointer-events`) are
+// not here, and a rule that names one is left out. One of them is here with
+// a single value: `display: none` takes a part out (DEC-103), so a component
+// placed in another's presentation shows only what that design wants of it.
 // ---------------------------------------------------------------------------
 
 /** A group of properties an editor shows together. */
-export type StylePropertyGroup = 'fill' | 'stroke' | 'shape' | 'depth' | 'type' | 'space' | 'size' | 'motion' | 'paint';
+export type StylePropertyGroup = 'fill' | 'stroke' | 'shape' | 'depth' | 'type' | 'space' | 'size' | 'motion' | 'paint' | 'show';
 
 /** One property a rule may set. */
 export interface StyleProperty {
@@ -109,7 +111,16 @@ export interface StyleProperty {
   readonly group: StylePropertyGroup;
   /** The kinds of part it applies to. */
   readonly kinds: readonly StylePartKind[];
+  /**
+   * The only values a rule may give it, when it takes no others. A host
+   * writes such a declaration so that it holds whatever the presenter's own
+   * stylesheet says: `display: none` is written `!important`.
+   */
+  readonly values?: readonly string[];
 }
+
+/** The values a property is limited to; a property not named here takes any value the vocabulary allows. */
+const LIMITED: Readonly<Record<string, readonly string[]>> = {display: Object.freeze(['none'])};
 
 const VOCABULARY: readonly [StylePropertyGroup, readonly StylePartKind[], readonly string[]][] = [
   ['fill', ['box'], ['background', 'background-color', 'background-image', 'background-size', 'background-position', 'background-repeat', 'background-blend-mode']],
@@ -121,11 +132,13 @@ const VOCABULARY: readonly [StylePropertyGroup, readonly StylePartKind[], readon
   ['size', ['box'], ['width', 'height', 'min-width', 'min-height', 'max-width', 'max-height', 'aspect-ratio']],
   ['motion', ['box', 'text', 'shape', 'icon'], ['transition', 'transition-property', 'transition-duration', 'transition-timing-function', 'transform', 'transform-origin']],
   ['paint', ['shape', 'icon'], ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray']],
+  // Last, so an editor that opens on a part's first group opens on how it is painted, not on whether it is there.
+  ['show', ['box', 'text', 'shape', 'icon', 'canvas'], ['display']],
 ];
 
 /** Every property a rule may set, in the order an editor lists them. */
 export const STYLE_PROPERTIES: readonly StyleProperty[] = Object.freeze(VOCABULARY.flatMap(([group, kinds, names]) =>
-  names.map((name) => Object.freeze({name, group, kinds: Object.freeze([...kinds])}))));
+  names.map((name) => Object.freeze({name, group, kinds: Object.freeze([...kinds]), ...(LIMITED[name] ? {values: LIMITED[name]} : {})}))));
 
 /** The property named `name`, or undefined for one a rule may not set. */
 export function styleProperty(name: string): StyleProperty | undefined {

@@ -91,7 +91,18 @@ export interface SkinShapeLayer extends LayerBase, LayerPaint { readonly kind: '
 /** The frame's `text`, set at the centre of its box; empty when the control gives none. */
 export interface SkinTextLayer extends LayerBase { readonly kind: 'text'; readonly color?: string; readonly size?: number; readonly font?: string; readonly align?: 'start' | 'middle' | 'end' }
 
-export type SkinLayer = SkinImageLayer | SkinStripLayer | SkinRotateLayer | SkinSlideLayer | SkinFillLayer | SkinShapeLayer | SkinTextLayer;
+/**
+ * An arc that grows with the value (DEC-103): a stroke of `radius` round
+ * `origin` (fractions of its box; by default its centre), from `from`
+ * degrees toward `to`, measured clockwise from twelve o'clock as a turned
+ * layer's are. At the least value nothing is drawn; at the greatest, the
+ * whole arc. By default a `currentColor` stroke two units wide.
+ */
+export interface SkinArcLayer extends LayerBase {
+  readonly kind: 'arc'; readonly radius: number; readonly from: number; readonly to: number;
+  readonly origin?: readonly [number, number]; readonly stroke?: string; readonly strokeWidth?: number; readonly linecap?: 'butt' | 'round';
+}
+export type SkinLayer = SkinImageLayer | SkinStripLayer | SkinRotateLayer | SkinSlideLayer | SkinFillLayer | SkinArcLayer | SkinShapeLayer | SkinTextLayer;
 export type SkinLayerKind = SkinLayer['kind'];
 
 /** A skin as data: the size it is designed at, and its layers from back to front. */
@@ -102,7 +113,7 @@ export interface LayeredSkinDefinition {
 }
 
 /** The kinds of layer, in the order an editor lists them. */
-export const SKIN_LAYER_KINDS: readonly SkinLayerKind[] = Object.freeze(['image', 'strip', 'rotate', 'slide', 'fill', 'shape', 'text']);
+export const SKIN_LAYER_KINDS: readonly SkinLayerKind[] = Object.freeze(['image', 'strip', 'rotate', 'slide', 'fill', 'arc', 'shape', 'text']);
 
 const MAX_LAYERS = 64;
 const MAX_FRAMES = 1024;
@@ -178,6 +189,14 @@ export function normalizeLayeredSkin(value: unknown): LayeredSkinDefinition | un
         const color = text(item.color);
         const direction = item.direction === 'down' || item.direction === 'left' || item.direction === 'right' ? item.direction : undefined;
         if (asset || color) layers.push({...base, kind: 'fill', ...(asset ? {asset} : {color: color!}), ...(direction ? {direction} : {})});
+        break;
+      }
+      case 'arc': {
+        const radius = within(item.radius, 0, MAX_SIZE), from = within(item.from, -3600, 3600), to = within(item.to, -3600, 3600), origin = pair(item.origin);
+        if (radius !== undefined && radius > 0 && from !== undefined && to !== undefined && from !== to) {
+          layers.push({...base, kind: 'arc', radius, from, to, ...(origin ? {origin} : {}), ...(stroke ? {stroke} : {}),
+            ...(strokeWidth !== undefined ? {strokeWidth} : {}), ...(item.linecap === 'round' ? {linecap: 'round' as const} : {})});
+        }
         break;
       }
       case 'shape':
@@ -329,6 +348,24 @@ export function createLayeredSkin(definition: unknown, assets?: SkinAssets): Con
               });
               made = view;
             }
+            break;
+          }
+          case 'arc': {
+            // The whole arc as one path of length 1, dashed to the value: the dash is all that is written afterwards.
+            const cx = x + width * (layer.origin?.[0] ?? .5), cy = y + height * (layer.origin?.[1] ?? .5);
+            const span = Math.max(-359.99, Math.min(359.99, layer.to - layer.from));
+            const at = (degrees: number) => { const angle = degrees * Math.PI / 180; return `${round(cx + layer.radius * Math.sin(angle))} ${round(cy - layer.radius * Math.cos(angle))}`; };
+            const arc = node('path', {
+              ...common, d: `M${at(layer.from)}A${round(layer.radius)} ${round(layer.radius)} 0 ${Math.abs(span) > 180 ? 1 : 0} ${span > 0 ? 1 : 0} ${at(layer.from + span)}`,
+              pathLength: 1, fill: 'none', stroke: layer.stroke ?? 'currentColor', 'stroke-width': layer.strokeWidth ?? 2, 'stroke-linecap': layer.linecap,
+            });
+            painters.push(frame => {
+              const level = Math.min(1, Math.max(0, frame.value));
+              arc.setAttribute('stroke-dasharray', `${round(level)} 1`);
+              // A round cap would leave a dot where an empty arc starts.
+              if (level > 0) arc.removeAttribute('visibility'); else arc.setAttribute('visibility', 'hidden');
+            });
+            made = arc;
             break;
           }
           case 'text': {

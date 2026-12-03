@@ -5,8 +5,8 @@
 // under `skin`, where it draws that box alone and wins over the theme's.
 //
 // A skin is a layered definition of the UI Kit (`createLayeredSkin`): a
-// design size and layers, each an image, a film strip, a shape or the value
-// as text. The packages hold no skins: every picture is a project asset the
+// design size and layers, each an image, a film strip, a shape, an arc that
+// grows with the value, or the value as text. The packages hold no skins: every picture is a project asset the
 // author added, named by its ID.
 //
 // A project file may come from anyone, so nothing here trusts it. A skin is
@@ -110,7 +110,7 @@ export function controlSkin(kind: string, config: Readonly<Record<string, unknow
  * The style contract of skins: the kit's `skin-root` and `skin-layer`, and
  * for every named layer of `skins` its own part, `skin-layer-<name>`, in the
  * states of the root. A layer turned or moved by the value is driven in its
- * `transform`. What a rule may name in a component drawn with these skins.
+ * `transform`, and an arc in its `stroke-dasharray`. What a rule may name in a component drawn with these skins.
  */
 export function skinStyleContract(skins: readonly LayeredSkinDefinition[] = []): StyleContract {
   const base = styleContract('skin')!;
@@ -118,12 +118,14 @@ export function skinStyleContract(skins: readonly LayeredSkinDefinition[] = []):
   const named = new Map<string, StylePart>();
   for (const skin of skins) for (const layer of skin.layers) {
     if (!layer.name) continue;
-    const moved = layer.kind === 'rotate' || layer.kind === 'slide', before = named.get(layer.name);
+    // What the value writes on the layer's node, which a rule therefore cannot: where a moved layer is, how much of an arc is drawn.
+    const driven = layer.kind === 'rotate' || layer.kind === 'slide' ? ['transform'] : layer.kind === 'arc' ? ['stroke-dasharray'] : undefined;
+    const before = named.get(layer.name);
     // Layers of two skins may share a name: the part is driven where either is.
-    if (before && (before.driven || !moved)) continue;
+    if (before && (before.driven || !driven)) continue;
     named.set(layer.name, {
       name: `skin-layer-${layer.name}`, kind: before?.kind ?? (layer.kind === 'text' ? 'text' : 'shape'), role: `The skin layer named ${layer.name}`, states,
-      ...(moved ? {driven: ['transform']} : {}),
+      ...(driven ? {driven} : {}),
     });
   }
   return Object.freeze({...base, parts: Object.freeze([...base.parts, ...named.values()])});

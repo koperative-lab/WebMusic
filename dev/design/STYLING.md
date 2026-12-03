@@ -238,10 +238,17 @@ as for a setting (DEC-085):
   those of what it shows.
 - **A property must be in the style vocabulary** and apply to the part's
   kind: fill, stroke, shape, depth, type, spacing, size, motion and SVG
-  paint. Properties that change what a part is or where it sits — `display`,
+  paint. Properties that change what a part is or where it sits —
   `position`, `content`, `z-index`, `pointer-events` — unknown properties,
   and one the presenter writes on that part from its data (`driven`) are
   left out.
+- **A rule may take a part out** (DEC-103): `display` is in the vocabulary
+  with the single value `none`, for every kind of part. It is how a
+  component placed in another's design shows only what that design wants —
+  a scope without its readout or its faders. The Bridge writes it
+  `!important`, the one declaration it writes so, since a part that lays
+  itself out must still go; a presenter that fits its drawing to its box
+  gives the freed room to the drawing.
 - **A value loads nothing and outranks nothing.** `url()`, `image()` and
   their kind are refused as before, and so are a backslash, which spells a
   function's name without writing it, and `!important`, which would win over
@@ -482,7 +489,39 @@ them in `layout.decorations`:
   playing video not starting again.
 
 A decoration lying over a box is the author's to avoid, as one box over
-another is; the packages do not refuse it.
+another is; the packages do not refuse it. Writing one that a reader would
+leave out — an ID with an uppercase letter, a size out of range — is
+refused by `withComponentDecoration` with the reason (DEC-103).
+
+## Fitting a component to a design
+
+What DEC-103 adds, so that a component placed in another's presentation can
+be made to look as if it had been drawn for it.
+
+- **Parts taken out.** A rule's `display: none`, above.
+- **A canvas painted from tokens.** A plot is a `canvas` part: a rule
+  reaches its box, and what it paints comes from tokens its contract
+  declares. The oscilloscope's are `--wm-oscilloscope-trace`,
+  `-trace-width`, `-grid`, `-axis`, `-cursor` and `-plot-background`. Each
+  is given to a property of the canvas, so it is read resolved and a change
+  of it repaints the plot. A colour that paints nothing leaves its lines or
+  numbers out; without the numbers the trace has the whole plot.
+- **A sized stage.** `layout.stage` is `{width, height}` in pixels, from 1
+  to 16384. The stage is then that size with its corner at the
+  presentation's origin: a background drawn for it stays where it was
+  drawn, it does not scroll, and what lies outside it is not shown. Without
+  it the stage is as large as what it holds and scrolls past 640 pixels
+  (DEC-098). Whether a presentation has one is settled when it is mounted.
+- **An arc in a skin.** The `arc` layer is a stroke of a radius round an
+  origin, from one angle toward another, drawn to the value; its part is
+  driven in `stroke-dasharray`.
+- **A name under a dial.** A dial box's `caption` is shown under it as the
+  part `dial-caption`, and makes the dial 14 pixels taller. The accessible
+  name is still the box's label.
+- **A look changed without a rebuild.** A box's `rules`, `skin` and `style`
+  are in its module's config and no module reads them. Kernel's
+  `updateModuleLook` writes them and rebuilds nothing, so an editor's style
+  panel does not stop a component's sound.
 
 ## Where a style is kept
 
@@ -602,7 +641,9 @@ that mode: an inline declaration is not one a rule can change. The read-outs
 of the `/analysis` entry (`renderKeyView` and its kind) always paint that
 way and have no contract; no Element mounts them.
 
-Not in this delivery, and recorded in STATUS: a painter port for canvas
+Not in this delivery, and recorded in STATUS: paint tokens for the canvases
+other than the oscilloscope's (DEC-103) — the spectrum, the meters, the
+piano roll, the waveform views; a painter port for canvas
 surfaces, so a meter or a scope can be drawn by an author's own code, which
 needs a place to run that code apart from the page; CSS text accepted by the
 packages, beyond the rules an editor writes as text; a theme as a file of

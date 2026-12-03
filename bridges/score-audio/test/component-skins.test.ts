@@ -6,7 +6,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, parseModuleProject, serializeModuleProject, type ModuleProject, type ProjectAssetReference} from '@webmusic/kernel/module';
 import {
   COMPONENT_PLUGIN_VERSION, CONTROL_KINDS, SKINNED_CONTROL_KINDS, SKIN_LAYER_KINDS, STYLE_ASSET_MEDIA_TYPES, compileStyleRules, componentAssetDataUri, componentAssetMediaType,
-  componentFonts, componentSkins, componentStandaloneModuleSource, componentStyleContracts, controlSize, controlSkin, createStyleAssets, defineComponentElements, findComponentManifest,
+  componentFonts, componentSkins, componentStandaloneModuleSource, componentStyleContracts, controlCaption, controlSize, controlSkin, createStyleAssets, defineComponentElements, findComponentManifest,
   isRuleDeclaration, loadStyleFonts, mountComponent, ownSkin, skinAssetIds, skinStyleContract, styleAssetAddress, styleAssetIds, styleAssetKind, styleAssetUrl, styleFonts, styleRules,
   styleSkin, withComponentFonts, withComponentSkin, withOwnSkin, withStyleAssets,
   type ComponentHandle,
@@ -350,6 +350,30 @@ describe('a skin as a project keeps it (DEC-101)', () => {
     expect(controlSize('dial', {}, {width: 0, height: 80})).toEqual({width: 48, height: 64});
   });
 
+  it('makes a dial with a name under it taller by the name\'s line, with a skin or without (DEC-103)', async () => {
+    expect(controlCaption({caption: ' Cutoff '})).toBe('Cutoff');
+    for (const none of [{}, {caption: ''}, {caption: '  '}, {caption: 7}, {caption: 'x'.repeat(65)}]) expect(controlCaption(none)).toBeUndefined();
+    expect(controlSize('dial', {caption: 'Cutoff'})).toEqual({width: 48, height: 78});
+    expect(controlSize('dial', {caption: 'Cutoff'}, styleSkin(DIAL))).toEqual({width: 64, height: 94});
+    // Only a dial has one.
+    expect(controlSize('slider', {caption: 'Cutoff'})).toEqual(controlSize('slider', {}));
+    const named = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'named', contexts: [{id: 'root'}],
+      modules: [
+        {id: 'cutoff', contextId: 'root', label: 'cutoff', plugin: {id: 'webmusic.number', version: '1.0.0'}, config: {control: 'dial', min: 0, max: 127, value: 64, caption: 'Cutoff'}},
+        {id: 'drive', contextId: 'root', label: 'drive', plugin: {id: 'webmusic.number', version: '1.0.0'}, config: {control: 'dial', min: 0, max: 127, value: 64}},
+      ],
+      connections: [], layout: {modules: [], presentation: [{moduleId: 'cutoff', x: 0, y: 0}, {moduleId: 'drive', x: 48, y: 0}]}});
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountComponent(host, named, {audio: new ModuleAudioEnvironment({context: new FakeAudioContext() as unknown as BaseAudioContext}), onError: () => {}});
+    handles.push(handle);
+    await handle.ready;
+    const [cutoff, drive] = [...host.querySelectorAll<HTMLElement>('.wmc__item')];
+    expect([cutoff!.style.height, drive!.style.height]).toEqual(['78px', '64px']);
+    expect(cutoff!.querySelector('[part~="dial-caption"]')!.textContent).toBe('Cutoff');
+    expect(drive!.querySelector('[part~="dial-caption"]')).toBeNull();
+  });
+
   it('declares its named layers as parts, in the states of its root', () => {
     const contract = skinStyleContract([styleSkin(DIAL)!, styleSkin(SWITCH)!, styleSkin({width: 4, height: 4, layers: [{kind: 'shape', name: 'cap', path: 'M0 0h1'}]})!]);
     expect(contract.name).toBe('skin');
@@ -363,6 +387,11 @@ describe('a skin as a project keeps it (DEC-101)', () => {
     expect(isRuleDeclaration(named('cap'), 'transform', 'scale(2)')).toBe(false);
     expect(isRuleDeclaration(named('cap'), 'opacity', '.5')).toBe(true);
     expect(isRuleDeclaration(named('value'), 'font-family', '"Plate Mono", monospace')).toBe(true);
+    // An arc is drawn to the value by its dash, which a rule therefore cannot set; its paint a rule can (DEC-103).
+    const ring = skinStyleContract([styleSkin({width: 48, height: 48, layers: [{kind: 'arc', name: 'ring', radius: 20, from: -135, to: 135, stroke: 'teal'}]})!]).parts.find(item => item.name === 'skin-layer-ring')!;
+    expect([ring.kind, ring.driven]).toEqual(['shape', ['stroke-dasharray']]);
+    expect(isRuleDeclaration(ring, 'stroke-dasharray', '1 2')).toBe(false);
+    expect(isRuleDeclaration(ring, 'stroke', 'gold')).toBe(true);
     expect(skinStyleContract().parts.map(item => item.name)).toEqual(['skin-root', 'skin-layer']);
     expect(Object.isFrozen(contract)).toBe(true);
   });

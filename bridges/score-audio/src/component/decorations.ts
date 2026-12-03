@@ -105,10 +105,21 @@ export function withComponentDecorations(project: ModuleProject, decorations: re
  * `project` with one decoration written under its ID, in place when the
  * presentation already has it and last otherwise, or taken out when
  * `decoration` is undefined.
+ *
+ * Reading leaves a malformed decoration out without a word, since a project
+ * file may come from anyone; writing is an author's own act, so one that
+ * would not be shown is refused here with the reason — an ID that is not
+ * lowercase letters, digits and hyphens, a size out of range, a text with no
+ * text.
  */
 export function withComponentDecoration(project: ModuleProject, id: string, decoration: Omit<ComponentDecoration, 'id'> | undefined): ModuleProject {
   const kept = (project.layout.decorations ?? []) as readonly ProjectJsonObject[];
   const next = decoration ? {...decoration, id} as unknown as ProjectJsonObject : undefined;
+  if (next && styleDecorations([next]).length !== 1) {
+    throw new TypeError(ID.test(id)
+      ? `Decoration ${id} would not be shown: it needs a kind, a place, a size from 1 to ${MAX_SIZE} pixels, and its text or its asset.`
+      : `A decoration's ID is 1 to 63 lowercase letters, digits and hyphens, and starts with a letter or a digit: ${JSON.stringify(id)} is not one.`);
+  }
   const found = kept.some(item => item.id === id);
   const list = next ? (found ? kept.map(item => item.id === id ? next : item) : [...kept, next]) : kept.filter(item => item.id !== id);
   return withComponentDecorations(project, list);

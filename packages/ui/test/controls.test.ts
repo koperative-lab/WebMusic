@@ -92,6 +92,20 @@ describe('single-value controls', () => {
     expect(state.get().value).toBe(0);
   });
 
+  it('a dial shows a name under itself only when it is given one (DEC-103)', () => {
+    const state = store({value: 64, min: 0, max: 127});
+    const binding = {snapshot: () => state.get(), setValue: (value: number) => state.set({...state.get(), value}), subscribe: state.subscribe};
+    const plain = mountDial(host(), binding, {label: 'Cutoff'});
+    expect(plain.element.querySelector('[part~="dial-caption"]')).toBeNull();
+    expect(mountDial(host(), binding, {label: 'Cutoff', caption: '   '}).element.querySelector('[part~="dial-caption"]')).toBeNull();
+    const named = mountDial(host(), binding, {label: 'Filter cutoff', caption: ' Cutoff '});
+    const caption = named.element.querySelector('[part~="dial-caption"]')!;
+    // After the knob and the value; for the eye only, since the knob carries the accessible name.
+    expect([...named.element.children].map(node => node.className)).toEqual(['wui-knob', 'wui-control__readout', 'wui-control__caption']);
+    expect([caption.textContent, caption.getAttribute('aria-hidden'), caption.getAttribute('part')]).toEqual(['Cutoff', 'true', 'caption dial-caption']);
+    expect(named.element.querySelector('.wui-knob')!.getAttribute('aria-label')).toBe('Filter cutoff');
+  });
+
   it('a logarithmic range turns evenly by ratio and stays linear where it cannot', () => {
     const state = store<{value: number; min: number; max: number; float: boolean; scale?: 'linear' | 'logarithmic'}>({value: 20, min: 20, max: 20000, float: true, scale: 'logarithmic'});
     const binding = {snapshot: () => state.get(), setValue: (value: number) => state.set({...state.get(), value}), subscribe: state.subscribe};

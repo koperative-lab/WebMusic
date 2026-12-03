@@ -95,6 +95,8 @@ export function fitElementHeight(element: HTMLElement, box: HTMLElement | null =
   const own = SCALED.map(property => element.style.getPropertyValue(property));
   let written: number | undefined;
   let watched: HTMLElement | undefined;
+  /** What the watched content holds, each observed for coming, going and changing size. */
+  const rows = new Set<Element>();
   let frame = 0;
   let tries = 0;
   let scale = 1;
@@ -178,6 +180,13 @@ export function fitElementHeight(element: HTMLElement, box: HTMLElement | null =
         if (watched) observer.unobserve(watched);
         observer.observe(needs.content);
         watched = needs.content;
+      }
+      // So does a row that goes or comes back while the content stays as high as its box: one a rule takes out
+      // (DEC-103) leaves the content's own size as it was, so each thing the content holds is watched as well.
+      if (needs.content) {
+        const held = new Set<Element>([...needs.content.children].filter(child => child.localName !== 'style'));
+        for (const child of rows) if (!held.has(child)) { observer.unobserve(child); rows.delete(child); }
+        for (const child of held) if (!rows.has(child)) { observer.observe(child); rows.add(child); }
       }
       next = available - needs.chrome;
     }

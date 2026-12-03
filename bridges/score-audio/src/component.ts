@@ -2,7 +2,7 @@
 // and exported code (DEC-078), and the manifests that place the packages'
 // Components in a graph (DEC-081) and their own settings there (DEC-085). Uses the UI Kit and the packages' Elements, so
 // it needs @webmusic/ui installed; the Bridge's main entry does not.
-export {CONTROL_KINDS, controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './component/controls';
+export {CONTROL_KINDS, controlCaption, controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './component/controls';
 export {
   CLIP_PLUGIN, COMPONENT_PLUGIN_VERSION, KEYS_PLUGIN, LEVEL_PLUGIN, METER_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, SPECTRUM_PLUGIN,
   componentAssetRoles, componentManifestOf, componentParameterDescriptor, componentPorts, componentPublishedParameters, componentUsage, configOfArguments, findComponentManifest, isListener, manifestFor, migrateBufferViews, parameterValue, projectManifest,
@@ -42,7 +42,7 @@ export {
   type BufferViewOptions, type ComponentBindOptions,
 } from './component/views';
 export {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './component/plugins';
-export {COMPONENT_FRAME, componentContents, componentFrame, defineComponentElement, keepComponentSessionPreloaded, mountComponent,
+export {COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage, defineComponentElement, keepComponentSessionPreloaded, mountComponent,
   type ComponentContent, type ComponentFrameLayout, type ComponentFrameRect, type ComponentHandle, type MountComponentOptions} from './component/mount';
 export {
   componentAssetDataUri, componentAssetMediaType, componentModuleSource, componentPageSource, componentResources,

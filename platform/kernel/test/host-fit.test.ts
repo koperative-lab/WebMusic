@@ -81,6 +81,54 @@ describe('an Element\'s height fit (DEC-094)', () => {
     expect(element.style.getPropertyValue('--wm-plot-height')).toBe('10rem');
   });
 
+  it('gives the drawing the room of a row that goes while the content stays as high as its box (DEC-103)', () => {
+    const {run, sized} = layout();
+    // Which nodes are watched, and a way to say one of them changed size.
+    const observed = new Set<Element>();
+    let resized: (() => void) | undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback; }
+      observe(node: Element): void { observed.add(node); }
+      unobserve(node: Element): void { observed.delete(node); }
+      disconnect(): void { observed.clear(); }
+    });
+    const {box, element} = boxed(define({kind: 'token', property: '--wm-plot-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32}));
+    const root = element.appendChild(document.createElement('div'));
+    root.setAttribute('part', 'root');
+    root.appendChild(document.createElement('style'));
+    const readout = root.appendChild(document.createElement('dl'));
+    const plot = root.appendChild(document.createElement('canvas'));
+    plot.setAttribute('part', 'plot');
+    // The content fills its box whatever it holds, as a component in a sized box does: only the row's own size says it went.
+    let row = 70;
+    const plotHeight = () => parseFloat(element.style.getPropertyValue('--wm-plot-height')) || 176;
+    sized(plot, 'offsetHeight', plotHeight);
+    sized(root, 'offsetHeight', () => plotHeight() + row);
+    sized(box, 'clientHeight', () => 300);
+    const release = fitElementHeight(element, box);
+    run(); run();
+    expect(element.style.getPropertyValue('--wm-plot-height')).toBe('230px');
+    // Everything the content holds is watched, and no stylesheet.
+    expect([...observed]).toEqual(expect.arrayContaining([box, root, readout, plot]));
+    expect([...observed].some(node => node.localName === 'style')).toBe(false);
+    // A rule takes the readout out: its room is the plot's.
+    row = 0;
+    resized!();
+    run(); run();
+    expect(element.style.getPropertyValue('--wm-plot-height')).toBe('300px');
+    // A row that is no longer there is no longer watched; one that arrives is.
+    readout.remove();
+    const tools = root.appendChild(document.createElement('div'));
+    row = 40;
+    resized!();
+    run(); run();
+    expect(observed.has(readout)).toBe(false);
+    expect(observed.has(tools)).toBe(true);
+    expect(element.style.getPropertyValue('--wm-plot-height')).toBe('260px');
+    release();
+    expect(observed.size).toBe(0);
+  });
+
   it('takes a fit and a height to return to from its host, and does nothing without a fit', () => {
     const {run, sized} = layout();
     const plain = boxed('div');

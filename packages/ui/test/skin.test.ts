@@ -38,7 +38,7 @@ function recorder(size?: {width: number; height: number}) {
 
 describe('a layered skin as data (DEC-101)', () => {
   it('lists the kinds of layer', () => {
-    expect(SKIN_LAYER_KINDS).toEqual(['image', 'strip', 'rotate', 'slide', 'fill', 'shape', 'text']);
+    expect(SKIN_LAYER_KINDS).toEqual(['image', 'strip', 'rotate', 'slide', 'fill', 'arc', 'shape', 'text']);
     expect(Object.isFrozen(SKIN_LAYER_KINDS)).toBe(true);
     expect(normalizeLayeredSkin(SKIN)!.layers.map(item => item.kind)).toEqual([...SKIN_LAYER_KINDS].sort((a, b) => SKIN.layers.findIndex(l => l.kind === a) - SKIN.layers.findIndex(l => l.kind === b)));
   });
@@ -108,6 +108,37 @@ describe('a layered skin drawn (DEC-101)', () => {
     expect([...svg.children].map(node => node.getAttribute('data-kind'))).toEqual(SKIN.layers.map(item => item.kind));
     view.destroy();
     expect(root.children).toHaveLength(0);
+  });
+
+  it('draws an arc that grows with the value (DEC-103)', () => {
+    const definition = {width: 48, height: 48, layers: [
+      {kind: 'arc', name: 'ring', radius: 20, from: -135, to: 135, stroke: 'teal', strokeWidth: 3, linecap: 'round'},
+      {kind: 'arc', name: 'back', radius: 10, from: 90, to: -90, origin: [0, 1]},
+      // Not arcs: no radius, no sweep.
+      {kind: 'arc', from: 0, to: 90}, {kind: 'arc', radius: 0, from: 0, to: 90}, {kind: 'arc', radius: 5, from: 30, to: 30},
+    ]};
+    expect(normalizeLayeredSkin(definition)!.layers).toEqual([
+      {kind: 'arc', name: 'ring', radius: 20, from: -135, to: 135, stroke: 'teal', strokeWidth: 3, linecap: 'round'},
+      {kind: 'arc', name: 'back', radius: 10, from: 90, to: -90, origin: [0, 1]},
+    ]);
+    const root = host();
+    const view = createLayeredSkin(definition).mount(root);
+    const ring = layer(root, 'ring'), back = layer(root, 'back');
+    // One path of length 1 from the first angle to the last, clockwise from twelve o'clock, painted as a stroke on the part itself.
+    expect(ring.localName).toBe('path');
+    expect(ring.getAttribute('d')).toBe('M9.858 38.142A20 20 0 1 1 38.142 38.142');
+    expect(['pathLength', 'fill', 'stroke', 'stroke-width', 'stroke-linecap'].map(name => ring.getAttribute(name))).toEqual(['1', 'none', 'teal', '3', 'round']);
+    // Round its own origin, the other way, with the default paint.
+    expect(back.getAttribute('d')).toBe('M10 48A10 10 0 0 0 -10 48');
+    expect([back.getAttribute('stroke'), back.getAttribute('stroke-width'), back.getAttribute('stroke-linecap')]).toEqual(['currentColor', '2', null]);
+    view.paint(frame(0));
+    expect([ring.getAttribute('stroke-dasharray'), ring.getAttribute('visibility')]).toEqual(['0 1', 'hidden']);
+    view.paint(frame(.25));
+    expect([ring.getAttribute('stroke-dasharray'), ring.getAttribute('visibility')]).toEqual(['0.25 1', null]);
+    view.paint(frame(2));
+    expect(ring.getAttribute('stroke-dasharray')).toBe('1 1');
+    for (const node of root.querySelectorAll('svg *')) expect(declaredInline(node), node.localName).toEqual([]);
+    view.destroy();
   });
 
   it('writes what follows the value as attributes, and nothing inline', () => {

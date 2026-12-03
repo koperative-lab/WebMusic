@@ -125,6 +125,13 @@ export interface ProjectLayout {
   readonly comments?: readonly ProjectComment[];
   readonly groups?: readonly ProjectGroup[];
   /**
+   * The size of the presentation's stage, when its author declares one
+   * (DEC-103): a width and a height in CSS pixels, from 1 to 16384. Its
+   * corner is then the presentation's origin, and what lies outside is not
+   * shown. Without it the stage is as large as what it holds (DEC-098).
+   */
+  readonly stage?: Readonly<{width: number; height: number}>;
+  /**
    * Custom properties of the presentation as a whole (DEC-088): their names
    * and the CSS values they are given. Kernel only keeps them; a host that
    * shows the presentation decides which it applies.

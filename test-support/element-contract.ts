@@ -126,7 +126,9 @@ export function expectHeld(survey: ElementSurvey, item: StyleContract): void {
     const parts = ownParts(node);
     if (!parts.length) continue;
     const driven = new Set(parts.flatMap((part) => part.driven ?? []));
-    const settable = new Set(parts.flatMap((part) => stylePropertiesOf(part.kind).map((property) => property.name)));
+    // A property limited to a list of values is written `!important` by a host (DEC-103), so an inline value does not fix it:
+    // an Element may show and hide a part of its own.
+    const settable = new Set(parts.flatMap((part) => stylePropertiesOf(part.kind).filter((property) => !property.values).map((property) => property.name)));
     expect(declaredInline(node).filter((name) => settable.has(name) && !driven.has(name)), `${tag} <${node.localName} part="${node.getAttribute('part')}"> writes inline`).toEqual([]);
   }
 

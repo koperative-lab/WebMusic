@@ -110,6 +110,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--slider) { align-items: center; width: 100%; min-width: 6rem; }
 :where(.wui-control--dial) { flex-direction: column; align-items: center; gap: .25rem; }
 :where(.wui-control__readout) { color: ${MUTED}; font-size: ${CAPTION_SIZE}; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(.wui-control__caption) { flex: none; max-width: 100%; overflow: hidden; color: ${MUTED}; font-size: ${CAPTION_SIZE}; line-height: 1.25; letter-spacing: var(--wm-caption-spacing, .08em); text-transform: var(--wm-caption-transform, uppercase); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 :where(.wui-control--message .wui-control__cell) { justify-content: flex-start; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control--menu) { width: 100%; }
 :where(.wui-control--menu .wui-control__cell) { flex: 1 1 auto; justify-content: space-between; gap: .5rem; min-width: 0; }
@@ -491,7 +492,17 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
  * A rotary knob with its value under it. A drag turns it: up or right raises
  * the value, down or left lowers it.
  */
-export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding, options: ControlOptions = {}): ControlHandle {
+/** A dial's options: those of any control, and the name it may show under itself. */
+export interface DialOptions extends ControlOptions {
+  /**
+   * A name shown under the dial (DEC-103): the part `dial-caption`. Nothing
+   * is shown without it. The accessible name stays `label`; the caption is
+   * for the eye, so that a row of dials can be told apart.
+   */
+  caption?: string;
+}
+
+export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding, options: DialOptions = {}): ControlHandle {
   return mountControl('dial', host, binding, options, (root, report) => {
     const knob = createKnob(root.ownerDocument, {
       label: options.label ?? 'Dial',
@@ -507,6 +518,16 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
     readout.setAttribute('aria-hidden', 'true');
     // A skin draws the whole dial, its value included where it has a layer for it.
     if (options.skin) root.append(knob.element); else root.append(knob.element, readout);
+    const caption = typeof options.caption === 'string' ? options.caption.trim() : '';
+    if (caption) {
+      const name = root.ownerDocument.createElement('span');
+      name.className = 'wui-control__caption';
+      setParts(name, 'caption dial-caption');
+      // The knob carries the accessible name; this is the same name for the eye.
+      name.setAttribute('aria-hidden', 'true');
+      name.textContent = caption;
+      root.append(name);
+    }
     return {
       paint: () => {
         const state = binding.snapshot();

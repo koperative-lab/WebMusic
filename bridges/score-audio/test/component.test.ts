@@ -5,7 +5,7 @@ import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, par
 import {
   CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN,
   componentManifestOf, componentModuleSource, componentPageSource, componentResources, configOfArguments, controlKindOf, controlSize, defineComponentElement,
-  COMPONENT_FRAME, componentContents, componentFrame, componentPorts, componentUsage, findComponentManifest, fitComponentElement, isListener, manifestFor, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
+  COMPONENT_FRAME, componentContents, componentFrame, componentPorts, componentStage, withComponentStage, componentUsage, findComponentManifest, fitComponentElement, isListener, manifestFor, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
   componentSettings, configureComponentElement, createComponentElement, isStyleSetting, settableAttributes, withComponentSetting,
   SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins, decodeScore, encodeScore,
   keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
@@ -77,6 +77,35 @@ describe('a component\'s frame (DEC-094, DEC-098)', () => {
     const tall = componentFrame([{x: 0, y: 0, width: 48, height: 2000}]);
     expect([tall.stage.height, tall.contentHeight]).toEqual([maxStageHeight, 2000]);
     expect(componentFrame([]).stage).toEqual({x: 0, y: 0, width: 0, height: 0});
+  });
+
+  it('is the stage its author sized, at the presentation\'s origin, when the project declares one (DEC-103)', async () => {
+    const {rule} = COMPONENT_FRAME;
+    const declared = {width: 1008, height: 704};
+    // Wherever the boxes are, and past the height an unsized stage scrolls at.
+    const layout = componentFrame([{x: 24, y: 64, width: 48, height: 64}], declared);
+    expect(layout.stage).toEqual({x: 0, y: 0, ...declared});
+    expect(layout.frame).toEqual({x: -rule, y: -rule, width: declared.width + 2 * rule, height: declared.height + 2 * rule});
+    expect(layout.contentHeight).toBe(704);
+
+    const sized = withComponentStage({...project(), layout: {...project().layout, presentation: [{moduleId: 'size', x: 24, y: 64}]}}, declared);
+    expect(componentStage(sized)).toEqual(declared);
+    expect(componentStage(project())).toBeUndefined();
+    expect(componentStage({layout: {stage: {width: 0, height: 10}}})).toBeUndefined();
+    expect(withComponentStage(sized, undefined)).toEqual({...sized, layout: {...project().layout, presentation: [{moduleId: 'size', x: 24, y: 64}]}});
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountComponent(host, sized, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
+    handles.push(handle);
+    await handle.ready;
+    const stage = host.querySelector('.wmc__stage') as HTMLElement, item = host.querySelector('.wmc__item') as HTMLElement;
+    // The box is where its presentation puts it, not moved to the corner; the stage is the declared size and does not scroll.
+    expect(item.getAttribute('style')).toContain('left: 24px; top: 64px');
+    expect([stage.style.width, stage.style.height, stage.dataset.sized]).toEqual(['1008px', '704px', 'true']);
+    // Its size follows a restyle; where the boxes are does not change under them.
+    handle.restyle(withComponentStage(sized, {width: 640, height: 480}));
+    expect([stage.style.width, stage.style.height]).toEqual(['640px', '480px']);
   });
 
   it('is the frame a mounted component has, with no transport and no room round its contents', async () => {
@@ -267,8 +296,9 @@ describe('mountComponent', () => {
       // Measured again, it has what it needs and writes nothing more.
       run();
       expect(frames).toHaveLength(0);
-      // It follows the box, and what it draws: a readout that wraps leaves the plot less room.
-      expect(observed).toEqual([box, body]);
+      // It follows the box, what it draws, and each thing that holds: a readout that wraps leaves the plot less room,
+      // and so does a row a rule takes out while the whole stays as high as its box (DEC-103).
+      expect(observed).toEqual([box, body, ...body.children]);
       sized(body, 'offsetHeight', () => plotHeight() + 90);
       resized!();
       run();

@@ -103,9 +103,16 @@ function parameter(value: unknown, path: string): ProjectParamEndpoint {
 }
 function layout(value: unknown): ProjectLayout {
   const data = object(value ?? {}, 'layout');
-  fields(data, ['modules', 'presentation', 'comments', 'groups', 'style', 'rules', 'skins', 'fonts', 'decorations', 'page'], 'layout');
+  fields(data, ['modules', 'presentation', 'stage', 'comments', 'groups', 'style', 'rules', 'skins', 'fonts', 'decorations', 'page'], 'layout');
   const modules = positions(data.modules, 'layout.modules');
   const presentation = data.presentation === undefined ? undefined : positions(data.presentation, 'layout.presentation');
+  // A stage its author sized (DEC-103): a width and a height in pixels.
+  let stage: ProjectLayout['stage'];
+  if (data.stage !== undefined) {
+    const item = object(data.stage, 'layout.stage');
+    fields(item, ['width', 'height'], 'layout.stage');
+    stage = {width: number(item.width, 'layout.stage.width', 1, 16384), height: number(item.height, 'layout.stage.height', 1, 16384)};
+  }
   const commentIds = new Set<string>();
   const comments = data.comments === undefined ? undefined : list(data.comments, 'layout.comments').map((entry, index) => {
     const path = `layout.comments[${index}]`, item = object(entry, path);
@@ -142,7 +149,7 @@ function layout(value: unknown): ProjectLayout {
   const decorations = decorationList?.map((entry, index) => object(entry, `layout.decorations[${index}]`) as ProjectJsonObject);
   // A page is the host's own design: kept whole, as the plain data the project's limits already bound.
   const page = data.page === undefined ? undefined : object(data.page, 'layout.page') as ProjectJsonObject;
-  return {modules, ...(presentation ? {presentation} : {}), ...(comments ? {comments} : {}), ...(groups ? {groups} : {}),
+  return {modules, ...(presentation ? {presentation} : {}), ...(stage ? {stage} : {}), ...(comments ? {comments} : {}), ...(groups ? {groups} : {}),
     ...(style && Object.keys(style).length ? {style} : {}), ...(rules?.length ? {rules} : {}),
     ...(skins && Object.keys(skins).length ? {skins} : {}), ...(fonts?.length ? {fonts} : {}),
     ...(decorations?.length ? {decorations} : {}), ...(page ? {page} : {})};

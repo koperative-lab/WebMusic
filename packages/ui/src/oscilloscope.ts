@@ -6,7 +6,7 @@ import {
 } from './internal/analysis-controls';
 import {ICON_PATHS, setIconButton} from './internal/icons';
 import {neutralColor} from './internal/palette';
-import {canvasInk} from './internal/canvas-ink';
+import {canvasPaint, isClearPaint} from './internal/canvas-ink';
 import {partTokens} from './internal/dom';
 const oscilloscopePart = partTokens('oscilloscope');
 
@@ -71,7 +71,15 @@ ${analysisControlStyle}
 :where(.wui-oscilloscope__readout dd) { margin: 0; min-width: 0; color: var(--wm-oscilloscope-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
   font: 400 .75rem/1.4 ${analysisMono}; }
 :where(.wui-oscilloscope__plot) { display: block; width: 100%; height: var(--wm-oscilloscope-height, 11rem); min-height: 7rem;
-  border: 0; background: var(--wm-oscilloscope-plot-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))); cursor: crosshair; touch-action: none; }
+  border: 0; background: var(--wm-oscilloscope-plot-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))); cursor: crosshair; touch-action: none;
+  /* What the plot is painted with (DEC-103): a canvas resolves no variable, so each token is given to a property
+     the canvas does not otherwise use, and read back resolved. A change of one starts a transition, which repaints. */
+  color: var(--wm-oscilloscope-trace, var(--wm-oscilloscope-foreground, var(--wm-foreground, ${neutralColor('foreground')})));
+  caret-color: var(--wm-oscilloscope-grid, color-mix(in srgb, var(--wm-oscilloscope-muted, ${analysisMuted}) 25%, transparent));
+  text-decoration-color: var(--wm-oscilloscope-axis, var(--wm-oscilloscope-muted, ${analysisMuted}));
+  column-rule-color: var(--wm-oscilloscope-cursor, var(--wm-oscilloscope-trace, var(--wm-oscilloscope-foreground, var(--wm-foreground, ${neutralColor('foreground')}))));
+  stroke-width: var(--wm-oscilloscope-trace-width, 1.5px);
+  transition: color 1ms, caret-color 1ms, text-decoration-color 1ms, column-rule-color 1ms, stroke-width 1ms; }
 :where(.wui-oscilloscope .wui-analysis-fader) { --wm-fader-fill: var(--wm-oscilloscope-accent, var(--wui-oscilloscope-fader-fill)); }
 :where(.wui-oscilloscope__controls) { border-color: var(--wm-oscilloscope-border, ${analysisLine}); }
 :where(.wui-oscilloscope__controls > *) { border-color: var(--wm-oscilloscope-border, ${analysisLine}); }
@@ -216,17 +224,21 @@ export function mountOscilloscope(
   let pendingFraction: number | undefined;
   // Layout and resolved ink, read only on mount, resize or a colour-scheme
   // change and always before this frame's DOM writes, never after them.
-  let metrics: {width: number; height: number; ink: string; muted: string} | undefined;
+  let metrics: {width: number; height: number; ink: string; grid: string; axis: string; cursor: string; traceWidth: number} | undefined;
   const isCurrent = (): boolean => !destroyed && claim.isCurrent();
   const measure = (): NonNullable<typeof metrics> => metrics ??= {
     width: Math.max(1, Math.round(canvas.clientWidth || root.clientWidth || 360)),
     height: Math.max(1, Math.round(canvas.clientHeight || 176)),
-    // Leave the CSS background visible, including caller-provided plot colors.
-    ink: canvasInk(root, '#444'),
-    muted: canvasInk(readout, '#666'),
+    // Leave the CSS background visible, including caller-provided plot colors. Each paint is a token's
+    // value in effect (DEC-103); one that paints nothing leaves its lines or numbers out.
+    ink: canvasPaint(canvas, 'color', '#444'),
+    grid: canvasPaint(canvas, 'caret-color', 'rgba(102, 102, 102, 0.25)'),
+    axis: canvasPaint(canvas, 'text-decoration-color', '#666'),
+    cursor: canvasPaint(canvas, 'column-rule-color', '#444'),
+    traceWidth: clamp(Number.parseFloat(canvasPaint(canvas, 'stroke-width', '1.5')) || 1.5, 0.5, 16),
   };
 
-  const draw = (state: OscilloscopeState, windowMs: number, {width, height, ink, muted}: NonNullable<typeof metrics>): void => {
+  const draw = (state: OscilloscopeState, windowMs: number, {width, height, ink, grid, axis, cursor, traceWidth}: NonNullable<typeof metrics>): void => {
     const context = canvas.getContext('2d');
     if (!context) return;
     const ratio = Math.max(1, view?.devicePixelRatio || 1);
@@ -236,45 +248,48 @@ export function mountOscilloscope(
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
-    const left = 38;
-    const top = 12;
-    const plotWidth = Math.max(1, width - left - 12);
-    const plotHeight = Math.max(1, height - top - 26);
+    // Without the numbers the trace has the whole plot, less the room its own line needs.
+    const numbered = !isClearPaint(axis), lined = !isClearPaint(grid);
+    const inset = Math.ceil(traceWidth / 2) + 1;
+    const left = numbered ? 38 : inset;
+    const top = numbered ? 12 : inset;
+    const plotWidth = Math.max(1, width - left - (numbered ? 12 : inset));
+    const plotHeight = Math.max(1, height - top - (numbered ? 26 : inset));
     const xAt = (fraction: number) => left + fraction * plotWidth;
     const yAt = (amplitude: number) => top + (1 - clamp(amplitude, -1, 1)) * plotHeight / 2;
     context.lineWidth = 1;
-    context.strokeStyle = muted;
-    context.fillStyle = muted;
+    context.strokeStyle = grid;
+    context.fillStyle = axis;
     context.font = '10px ui-monospace, monospace';
     for (const amplitude of [1, .5, 0, -.5, -1]) {
       const y = yAt(amplitude);
-      context.beginPath();
-      context.moveTo(left, y + .5);
-      context.lineTo(left + plotWidth, y + .5);
-      context.globalAlpha = .25;
-      context.stroke();
-      context.globalAlpha = 1;
-      if (amplitude === 1 || amplitude === 0 || amplitude === -1) {
+      if (lined) {
+        context.beginPath();
+        context.moveTo(left, y + .5);
+        context.lineTo(left + plotWidth, y + .5);
+        context.stroke();
+      }
+      if (numbered && (amplitude === 1 || amplitude === 0 || amplitude === -1)) {
         context.fillText(amplitude > 0 ? `+${amplitude}` : String(amplitude), 8, y + 3);
       }
     }
     for (let division = 0; division <= 4; division += 1) {
       const x = xAt(division / 4);
-      context.beginPath();
-      context.moveTo(x + .5, top);
-      context.lineTo(x + .5, top + plotHeight);
-      context.globalAlpha = .25;
-      context.stroke();
-      context.globalAlpha = 1;
-      if (division % 2 === 0) {
+      if (lined) {
+        context.beginPath();
+        context.moveTo(x + .5, top);
+        context.lineTo(x + .5, top + plotHeight);
+        context.stroke();
+      }
+      if (numbered && division % 2 === 0) {
         context.textAlign = division === 4 ? 'right' : 'left';
         context.fillText(`${(windowMs * division / 4).toFixed(1)}`, x + (division === 4 ? -2 : 2), height - 7);
         context.textAlign = 'left';
       }
     }
-    if (state.triggerEdge !== 'off') {
+    if (state.triggerEdge !== 'off' && numbered) {
       const y = yAt(state.triggerLevel);
-      context.strokeStyle = muted;
+      context.strokeStyle = axis;
       context.setLineDash([4, 3]);
       context.beginPath();
       context.moveTo(left, y);
@@ -285,7 +300,8 @@ export function mountOscilloscope(
     const samples = state.trace?.samples;
     if (samples && samples.length > 0) {
       context.strokeStyle = ink;
-      context.lineWidth = 1.5;
+      context.lineWidth = traceWidth;
+      context.lineJoin = 'round';
       context.beginPath();
       for (let index = 0; index < samples.length; index += 1) {
         const x = xAt(index / Math.max(1, samples.length - 1));
@@ -295,7 +311,9 @@ export function mountOscilloscope(
       }
       context.stroke();
     }
-    context.strokeStyle = ink;
+    if (isClearPaint(cursor)) return;
+    context.strokeStyle = cursor;
+    context.lineWidth = 1;
     context.setLineDash([3, 3]);
     context.beginPath();
     const cursorX = xAt(selectedTimeMs / Math.max(0.001, windowMs));
@@ -394,6 +412,7 @@ export function mountOscilloscope(
     metrics = undefined;
     update();
   };
+  const onPaint = (event: Event): void => { if (event.target === canvas && isCurrent()) remeasure(); };
   const onKey = (event: KeyboardEvent): void => {
     if (!isCurrent()) return;
     try {
@@ -425,6 +444,8 @@ export function mountOscilloscope(
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('keydown', onKey);
+  // A paint token changed where the plot reads it: its property's transition says so.
+  canvas.addEventListener('transitionrun', onPaint);
 
   const handle: OscilloscopeHandle = {
     element: root,
@@ -444,6 +465,7 @@ export function mountOscilloscope(
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('keydown', onKey);
+      canvas.removeEventListener('transitionrun', onPaint);
       claim.release();
       waiting.destroy();
       root.remove();

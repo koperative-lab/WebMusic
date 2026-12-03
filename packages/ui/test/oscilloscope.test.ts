@@ -232,18 +232,54 @@ describe('mountOscilloscope', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(drawing as unknown as CanvasRenderingContext2D);
     const host = document.createElement('div'); document.body.append(host);
     const handle = mountOscilloscope(host, {snapshot: state, setFrozen: vi.fn(), setTimebaseMs: vi.fn(), setTriggerLevel: vi.fn(), setTriggerEdge: vi.fn()});
-    expect(new Set(painted)).toEqual(new Set(['#444', '#666']));
+    // The trace and the cursor, the grid, and the trigger line with the numbers' colour.
+    const neutral = new Set(['#444', 'rgba(102, 102, 102, 0.25)', '#666']);
+    expect(new Set(painted)).toEqual(neutral);
     expect(drawing.fillRect).not.toHaveBeenCalled();
     painted.length = 0;
-    handle.element.style.color = 'rgb(22, 44, 66)';
-    host.querySelector<HTMLElement>('[part~="readout"]')!.style.color = 'rgb(77, 88, 99)';
+    const plot = host.querySelector<HTMLElement>('[part~="plot"]')!;
+    plot.style.color = 'rgb(22, 44, 66)';
+    plot.style.setProperty('caret-color', 'rgb(77, 88, 99)');
     handle.update();
-    // Ink is cached between resizes, so a per-frame update never forces style resolution.
-    expect(new Set(painted)).toEqual(new Set(['#444', '#666']));
+    // Paint is cached between resizes, so a per-frame update never forces style resolution.
+    expect(new Set(painted)).toEqual(neutral);
     painted.length = 0;
     resize!();
-    expect(new Set(painted)).toEqual(new Set(['rgb(22, 44, 66)', 'rgb(77, 88, 99)']));
+    expect(new Set(painted)).toEqual(new Set(['rgb(22, 44, 66)', 'rgb(77, 88, 99)', '#666', '#444']));
     handle.destroy();
+  });
+
+  it('paints the plot with its tokens in effect, and leaves out what a clear one would paint (DEC-103)', () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const strokes: {style: string; width: number}[] = [];
+    const drawing = {...context, strokeStyle: '', lineWidth: 0, stroke: vi.fn(), fillText: vi.fn()};
+    drawing.stroke.mockImplementation(() => { strokes.push({style: drawing.strokeStyle, width: drawing.lineWidth}); });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(drawing as unknown as CanvasRenderingContext2D);
+    const host = document.createElement('div'); document.body.append(host);
+    const handle = mountOscilloscope(host, {snapshot: state, setFrozen: vi.fn(), setTimebaseMs: vi.fn(), setTriggerLevel: vi.fn(), setTriggerEdge: vi.fn()});
+    const plot = host.querySelector<HTMLElement>('[part~="plot"]')!;
+    expect(drawing.fillText).toHaveBeenCalled();
+    expect(strokes.filter(stroke => stroke.style === 'rgba(102, 102, 102, 0.25)')).toHaveLength(10);
+
+    // Each token is given to a property of the plot; the transition its change starts repaints.
+    plot.style.color = 'rgb(1, 2, 3)';
+    plot.style.setProperty('caret-color', 'transparent');
+    plot.style.setProperty('text-decoration-color', 'rgba(0, 0, 0, 0)');
+    plot.style.setProperty('column-rule-color', 'rgb(9 9 9 / 0)');
+    plot.style.setProperty('stroke-width', '4px');
+    strokes.length = 0; drawing.fillText.mockClear();
+    plot.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+    // No grid, no numbers, no trigger line and no cursor: the trace alone, as wide as its token says.
+    expect(strokes).toEqual([{style: 'rgb(1, 2, 3)', width: 4}]);
+    expect(drawing.fillText).not.toHaveBeenCalled();
+
+    // A transition of something inside is not the plot's.
+    strokes.length = 0;
+    host.querySelector('button')!.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+    expect(strokes).toEqual([]);
+    handle.destroy();
+    plot.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+    expect(strokes).toEqual([]);
   });
 
   it('preserves unrelated DOM, replaces earlier mounts and releases subscriptions', () => {

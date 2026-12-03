@@ -18,7 +18,7 @@ import type {ParamHandle} from './parameter';
 import {createModuleHandle, getModulePort, ModuleRegistry, type ModuleHandle} from './registry';
 import {parseModuleProject} from './project-schema';
 import type {
-  ModuleProject, ProjectAssetReference, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectModuleRecord,
+  ModuleProject, ProjectAssetReference, ProjectJson, ProjectJsonObject, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectModuleRecord,
   ProjectLayout, ProjectModuleInstance, ProjectModulationRecord, ProjectPreloadOptions, ProjectRestoreOptions,
   ProjectRestoreResult, ProjectRuntimeOptions, ProjectRuntimeResources, ProjectRuntimeSnapshot,
   ProjectBindingRecord, ProjectMappingRecord,
@@ -51,6 +51,15 @@ interface Graph {
   /** The bindings and the mappings last handed to those, as text: an edit that leaves them alone re-subscribes nothing. */
   boundBindings?: string;
   boundMappings?: string;
+  /** The keys of each module's saved config changed without a rebuild (DEC-103): written over whatever its instance exports. */
+  readonly looks: Map<string, Record<string, ProjectJson | undefined>>;
+}
+/** `config` with each key of `look` written, or taken out for undefined. */
+function withLook(config: ProjectJsonObject, look: Readonly<Record<string, ProjectJson | undefined>> | undefined): ProjectJsonObject {
+  if (!look) return config;
+  const next: Record<string, ProjectJson> = {...config};
+  for (const [key, value] of Object.entries(look)) { if (value === undefined) delete next[key]; else next[key] = value; }
+  return next;
 }
 interface Pending { readonly controller: AbortController; readonly generation: number }
 
@@ -233,7 +242,7 @@ export class ModuleProjectRuntime {
         const params: Record<string, number> = {...record.params};
         // A trigger rests at 0 (DEC-100): one caught while it fires is not saved as fired.
         for (const handle of instance.module.params ?? []) params[handle.descriptor.id] = handle.descriptor.type === 'trigger' ? 0 : handle.snapshot.baseValue;
-        return {...record, config: instance.exportConfig?.() ?? record.config, params};
+        return {...record, config: withLook(instance.exportConfig?.() ?? record.config, graph.looks.get(record.id)), params};
       }),
       macros: graph.project.macros.map(record => ({...record, value: graph.macros.get(record.id)?.value ?? record.value})),
       modulations: graph.project.modulations.map(record => ({...record, depth: graph.modulationLeases.get(record.id)?.depth ?? record.depth})),
@@ -296,6 +305,24 @@ export class ModuleProjectRuntime {
   updateLayout(layout: ProjectLayout): void {
     const graph = this.#requireEditable();
     graph.project = parseModuleProject({...graph.project, layout});
+    this.#changed();
+  }
+  /**
+   * Change keys of one module's saved config that only its host reads — how
+   * its box looks (DEC-103): its rules, its skin, its style settings — with
+   * `undefined` taking a key out. Nothing is rebuilt: every instance, route,
+   * voice and the Session stay as they are, and the module's own instance is
+   * neither made again nor told. A key the module itself reads therefore
+   * belongs in `restore`, not here; given one, the saved config would say
+   * what the running module does not do until the project is loaded again.
+   */
+  updateModuleLook(moduleId: string, look: Readonly<Record<string, ProjectJson | undefined>>): void {
+    const graph = this.#requireEditable();
+    if (!graph.project.modules.some(record => record.id === moduleId)) throw new Error(`Unknown module ${moduleId}.`);
+    // Parsed first, so a value a project cannot hold changes nothing.
+    const project = parseModuleProject({...graph.project, modules: graph.project.modules.map(record => record.id === moduleId ? {...record, config: withLook(record.config, look)} : record)});
+    graph.looks.set(moduleId, {...graph.looks.get(moduleId), ...look});
+    graph.project = project;
     this.#changed();
   }
   /** Change the Session's tempo and meter (DEC-077) without rebuilding; timers that follow musical time adjust. */
@@ -630,7 +657,7 @@ export class ModuleProjectRuntime {
         ? new ModuleCapabilities().with(MUSICAL_TIME, musical).with(COMPONENT_BOUNDARY, this.#options.boundary)
         : new ModuleCapabilities().with(MUSICAL_TIME, musical)});
     const graph: Graph = {project, controller, gate, session, context, contexts: new Map([[root.id, context]]), defaultOwners: new Map([[root.id, undefined]]),
-      instances: new Map(), handles: new Map(), macros: new Map(), leases: [], moduleLeases: new Map(), connectionLeases: new Map(), modulationLeases: new Map(), automationLeases: new Map(), diagnostics: [], disposed: false};
+      instances: new Map(), handles: new Map(), macros: new Map(), leases: [], moduleLeases: new Map(), connectionLeases: new Map(), modulationLeases: new Map(), automationLeases: new Map(), diagnostics: [], disposed: false, looks: new Map()};
     graph.musicalListeners = new Set([() => musical.notify()]);
     try {
       const destination = this.#options.destination?.() ?? audio.destination;

@@ -78,7 +78,9 @@ const CELL = 32;
  * control drawn with a skin (DEC-101) has the skin's design size.
  */
 export function controlSize(kind: string, config: Config = {}, skin?: {readonly width: number; readonly height: number}): {width: number; height: number} {
-  if (skin && Number.isFinite(skin.width) && Number.isFinite(skin.height) && skin.width > 0 && skin.height > 0) return {width: skin.width, height: skin.height};
+  // A dial with a name under it (DEC-103) is taller by the line the name takes, with or without a skin.
+  const named = kind === 'dial' && controlCaption(config) !== undefined ? CAPTION_LINE : 0;
+  if (skin && Number.isFinite(skin.width) && Number.isFinite(skin.height) && skin.width > 0 && skin.height > 0) return {width: skin.width, height: skin.height + named};
   const count = (value: unknown, fallback: number, most: number) =>
     typeof value === 'number' && Number.isInteger(value) && value >= 1 ? Math.min(most, value) : fallback;
   const items = Array.isArray(config.items) ? config.items.map(String) : [];
@@ -88,7 +90,7 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
   switch (kind) {
     case 'number': return {width: 96, height: CELL};
     case 'slider': case 'menu': return {width: 128, height: CELL};
-    case 'dial': return {width: 48, height: 64};
+    case 'dial': return {width: 48, height: 64 + named};
     case 'message': return {width: within(wide(typeof config.text === 'string' ? config.text.length : 0), 48, 320), height: CELL};
     case 'tab': return {width: within(items.reduce((sum, item) => sum + wide(item.length), 0), 64, 480), height: CELL};
     case 'multislider': return {width: 128, height: 96};
@@ -99,8 +101,21 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
   }
 }
 
-/** Mount the control of `kind` into `host`; the control fills the host. */
-export function mountModuleControl(host: HTMLElement, kind: string, options: {cardHost?: HTMLElement; label: string; skin?: ControlSkin; onError?: (error: unknown) => void}): ModuleControlView {
+/** The room a dial's caption takes under it, in pixels. */
+const CAPTION_LINE = 14;
+
+/**
+ * The name a dial shows under itself (DEC-103): its box's `config.caption`,
+ * a trimmed text of at most 64 characters. Undefined for a box that names
+ * none, which shows none.
+ */
+export function controlCaption(config: Config): string | undefined {
+  const text = typeof config.caption === 'string' ? config.caption.trim() : '';
+  return text && text.length <= 64 ? text : undefined;
+}
+
+/** Mount the control of `kind` into `host`; the control fills the host. `caption` is the name a dial shows under itself. */
+export function mountModuleControl(host: HTMLElement, kind: string, options: {cardHost?: HTMLElement; label: string; caption?: string; skin?: ControlSkin; onError?: (error: unknown) => void}): ModuleControlView {
   let iface: ModuleControl | undefined;
   let release: (() => void) | undefined;
   const listeners = new Set<() => void>();
@@ -142,7 +157,7 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
         return {value: number(state.value), min: number(state.min), max: number(state.max, 127), float: state.float === true, disabled: disabled(), ...parameterState(state)};
       }, setValue: (value: number) => send(numberMessage(value, snapshot().float === true)), subscribe};
       // A slider stands upright in a box taller than it is wide.
-      handle = kind === 'slider' ? mountSlider(host, binding, {...common, orientation: 'auto'}) : mountDial(host, binding, common);
+      handle = kind === 'slider' ? mountSlider(host, binding, {...common, orientation: 'auto'}) : mountDial(host, binding, options.caption ? {...common, caption: options.caption} : common);
       break;
     }
     case 'message':

@@ -88,6 +88,20 @@ say what a host upgrading from `0.4.0` has to know.
   over the theme's. `withComponentDecoration` writes one, and
   `ComponentHandle.restyle` shows a changed list in place. `StyleAssetKind`
   gains `'video'`.
+- A component fitted to the design it is placed in (DEC-103). **Added:** a
+  rule's `display: none`, which takes any part of a presenter or an Element
+  out, and `StyleProperty.values`; paint tokens for the oscilloscope's plot
+  (`--wm-oscilloscope-trace`, `-trace-width`, `-grid`, `-axis`, `-cursor`),
+  read where the canvas has them in effect and repainted when one changes;
+  `layout.stage`, a stage its author sized, with `componentStage`,
+  `withComponentStage` and a second argument to `componentFrame`; the `arc`
+  layer of a layered skin; a `caption` option on `mountDial` and
+  `mountModuleControl`, the part `dial-caption` and `controlCaption`; and
+  `ModuleProjectRuntime.updateModuleLook`, which changes a box's rules, skin
+  and style without rebuilding the graph. **Changed:**
+  `withComponentDecoration` throws for a decoration that would not be shown,
+  where it used to keep it undrawn; applying a style again writes only what
+  changed.
 
 ## 0.4.0 (2026-12-01)
 

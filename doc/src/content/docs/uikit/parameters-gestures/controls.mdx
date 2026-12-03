@@ -89,6 +89,11 @@ A part is named `<control>-<role>`: `button-cell`, `menu-choice`,
 carries the short token beside it (`cell`, `choice`, `readout`), and a
 control's root the control's name, which it has always had.
 
+`mountDial` takes one option of its own: `caption`, a name shown under the
+dial as the part `dial-caption` (DEC-103). Without it nothing is shown. The
+caption is for the eye and is hidden from assistive technology; the dial's
+accessible name stays `label`.
+
 <UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes mapping knob fader skin tooltip" />
 
 The tokens, by what each sets:

@@ -68,6 +68,17 @@ describe('a decoration as a project keeps it (DEC-102)', () => {
     expect(withComponentDecorations(project([TITLE]), [])).toEqual(project());
   });
 
+  it('refuses to write one that would not be shown, and says why', () => {
+    // An ID a reader leaves out: uppercase letters. Written unchecked, the text was kept and never drawn.
+    expect(() => withComponentDecoration(project(), 'cap-aPos', TITLE)).toThrow(/lowercase letters, digits and hyphens.*"cap-aPos"/);
+    expect(() => withComponentDecoration(project(), '', TITLE)).toThrow(TypeError);
+    expect(() => withComponentDecoration(project(), 'title', {...TITLE, width: 0})).toThrow(/title would not be shown/);
+    expect(() => withComponentDecoration(project(), 'title', {...TITLE, text: '  '})).toThrow(/would not be shown/);
+    // Taking one out asks nothing of its ID: a file from elsewhere may hold any.
+    const odd = project([{...TITLE, id: 'Odd ID'}]);
+    expect(withComponentDecoration(odd, 'Odd ID', undefined)).toEqual(project());
+  });
+
   it('is a part of the frame a rule may style, at the size its author gave it', () => {
     const parts = COMPONENT_FRAME_CONTRACT.parts.filter(part => /text|picture|video/.test(part.name));
     expect(parts.map(part => [part.name, part.kind, part.driven])).toEqual([
@@ -117,7 +128,7 @@ describe('a mounted component\'s decorations (DEC-102)', () => {
   });
 
   it('takes the theme\'s rules for its part and its own after them, and keeps its content while the component inherits its style', async () => {
-    const rules = [{part: 'component-text', declarations: {color: 'crimson', 'font-size': '20px', display: 'none'}}];
+    const rules = [{part: 'component-text', declarations: {color: 'crimson', 'font-size': '20px', display: 'grid'}}];
     const own = {...TITLE, rules: [{part: 'component-text', declarations: {'text-align': 'center'}}, {part: 'knob-arc', declarations: {stroke: 'red'}}]};
     const {host, node, css, handle} = await mount(project([own, COVER], {rules}));
     const scope = host.querySelector<HTMLElement>('.wmc')!.dataset.wmc!;

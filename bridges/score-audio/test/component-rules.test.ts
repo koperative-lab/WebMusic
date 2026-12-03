@@ -87,9 +87,18 @@ describe('what a rule may set (DEC-101, STYLE-A3)', () => {
     expect(isRuleDeclaration(part('mixer-label'), 'background', 'red')).toBe(true);
     expect(isRuleDeclaration(part('mixer-strip'), '--wm-fader-fill', 'crimson')).toBe(true);
     expect(isRuleDeclaration(part('mixer-strip'), '--my-token', 'crimson')).toBe(false);
-    for (const property of ['display', 'position', 'content', 'z-index', 'pointer-events', 'behavior', 'margin']) {
+    for (const property of ['position', 'content', 'z-index', 'pointer-events', 'behavior', 'margin']) {
       expect(isRuleDeclaration(part('mixer-label'), property, 'none'), property).toBe(false);
     }
+  });
+
+  it('takes display with the one value that takes a part out (DEC-103)', () => {
+    for (const name of ['mixer-label', 'knob-arc', 'oscilloscope-plot', 'oscilloscope-controls']) expect(isRuleDeclaration(part(name), 'display', ' none '), name).toBe(true);
+    for (const value of ['block', 'flex', 'contents', 'none !important', 'var(--x)', '']) expect(isRuleDeclaration(part('mixer-label'), 'display', value), value).toBe(false);
+    const contracts = all();
+    expect(compileStyleRules([{part: 'oscilloscope-controls', declarations: {display: 'none', opacity: '0.5'}}], contracts))
+      .toBe(':where([part~="oscilloscope-controls"]) { display: none !important; opacity: 0.5; }');
+    expect(compileStyleRules([{part: 'oscilloscope-controls', declarations: {display: 'grid'}}], contracts)).toBe('');
   });
 
   it('leaves out what the presenter writes from its data', () => {
@@ -121,7 +130,7 @@ describe('what a rule may set (DEC-101, STYLE-A3)', () => {
       {part: 'knob-arc', state: 'hover', declarations: {stroke: 'white'}},
       {part: 'knob-arc', state: 'pressed', declarations: {stroke: 'white'}},         // a knob declares no such state
       {part: 'no-such-part', declarations: {color: 'red'}},
-      {part: 'mixer-label', declarations: {display: 'none'}},                        // nothing left to set
+      {part: 'mixer-label', declarations: {display: 'block'}},                       // nothing left to set
       {declarations: {color: 'red'}},                                                // names no part
       {part: 'toggle-cell', state: 'pressed', declarations: {background: ' teal '}},
       'not a rule', null,
@@ -219,7 +228,7 @@ describe('a mounted component\'s rules (DEC-101)', () => {
     {part: 'toggle-cell', state: 'pressed', declarations: {background: 'teal'}},
     {part: 'canvas-stage-root', declarations: {'border-radius': '6px'}},
     {part: 'component-box', declarations: {'box-shadow': '0 0 0 1px silver'}},
-    {part: 'knob-arc', declarations: {display: 'none'}},
+    {part: 'knob-arc', declarations: {display: 'grid'}},
   ];
   const own: Record<string, {rules: ProjectStyleRule[]}> = {cutoff: {rules: [{part: 'knob-arc', declarations: {stroke: 'crimson'}}, {part: 'toggle-cell', declarations: {background: 'red'}}]}};
 

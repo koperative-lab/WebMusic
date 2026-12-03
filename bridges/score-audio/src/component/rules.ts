@@ -17,6 +17,10 @@
 // carries no `!important`. Anything else is left out without an error, so a
 // project written for a later presenter still loads.
 //
+// A rule may take a part out with `display: none` (DEC-103), and with no
+// other value: a readout, a row of tools, a button. It is the one declaration
+// written `!important`, since a part that lays itself out must still go.
+//
 // A value may show a picture the project declares: `asset(<id>)` in a
 // background, or in a token a background reads. It is written as the address
 // of that asset when the rules are compiled, and the declaration is left out
@@ -154,7 +158,9 @@ export function isRuleDeclaration(part: StylePart, property: string, value: unkn
   // A token set on a part reaches what is inside it, as one set on a box does.
   if (token) return isStyleSetting(property, value) && !value.includes('!');
   const known = styleProperty(property);
-  return !!known && known.kinds.includes(part.kind) && !part.driven?.includes(property) && isStyleValue(value) && !value.includes('!');
+  if (!known || !known.kinds.includes(part.kind) || part.driven?.includes(property) || !isStyleValue(value) || value.includes('!')) return false;
+  // A property with a list of values takes those alone: `display` takes a part out, and does nothing else (DEC-103).
+  return !known.values || known.values.includes(value.trim());
 }
 
 /**
@@ -205,6 +211,8 @@ export function compileStyleRules(rules: unknown, contracts: readonly StyleContr
     // The scope's own element may be the part: a box is `component-box`, a root `component-root`.
     const selectors = scope ? `${scope}${selector}, ${scope} ${selector}` : selector;
     const declarations = Object.entries(rule.declarations).flatMap(([property, value]) => {
+      // A part taken out stays out whatever its presenter's own stylesheet lays it out as (DEC-103).
+      if (styleProperty(property)?.values) return [`${property}: ${value} !important;`];
       if (!namesStyleAsset(value)) return [`${property}: ${value};`];
       const shown = withStyleAssets(value, id => { const address = image?.(id); return address === undefined ? undefined : styleAssetUrl(address); });
       return shown === undefined ? [] : [`${property}: ${shown};`];

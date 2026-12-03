@@ -126,6 +126,17 @@ describe('versioned module project data', () => {
     expect(() => document({layout: {modules: [], fonts: Array.from({length: 65}, () => ({family: 'A', asset: 'face'}))}})).toThrow(/64 fonts/);
   });
 
+  it('keeps a stage its author sized (DEC-103)', () => {
+    const sized = document({layout: {modules: [], stage: {width: 1008, height: 704}}});
+    expect(sized.layout.stage).toEqual({width: 1008, height: 704});
+    expect(parseModuleProject(serializeModuleProject(sized))).toEqual(sized);
+    expect('stage' in document({layout: {modules: []}}).layout).toBe(false);
+    expect(() => document({layout: {modules: [], stage: {width: 0, height: 100}}})).toThrow(/layout\.stage\.width/);
+    expect(() => document({layout: {modules: [], stage: {width: 100, height: 20000}}})).toThrow(/layout\.stage\.height/);
+    expect(() => document({layout: {modules: [], stage: {width: 100, height: 100, x: 0} as never}})).toThrow(/supported field/);
+    expect(() => document({layout: {modules: [], stage: [100, 100] as never}})).toThrow();
+  });
+
   it('keeps the presentation\'s text and media as plain data (DEC-102)', () => {
     const decorations = [{id: 'title', kind: 'text', x: 0, y: 0, width: 200, height: 32, text: 'Arabesque No. 1'}, {id: 'art', kind: 'picture', asset: 'cover', anything: [1, null]}];
     const decorated = document({layout: {modules: [], decorations: decorations as never}});
@@ -263,6 +274,35 @@ describe('owned project restoration', () => {
     expect(runtime.exportProject().modules.map(module => module.id)).toEqual(['output', 'voice']);
     expect(runtime.exportProject().connections[0].from.moduleId).toBe('voice');
     expect(runtime.exportProject().layout.modules[0]).toEqual({moduleId: 'voice', x: -20, y: 40});
+  });
+
+  it('changes how a module\'s box looks in its saved config without rebuilding (DEC-103)', async () => {
+    const {runtime, create, created} = fixture();
+    await runtime.restore(document());
+    const session = runtime.session, original = runtime.getModule('voice');
+    const changed = vi.fn();
+    runtime.subscribe(changed);
+    changed.mockClear();
+    runtime.updateModuleLook('voice', {rules: [{part: 'knob-arc', declarations: {stroke: 'gold'}}], skin: {width: 48, height: 64, layers: []}});
+    runtime.updateModuleLook('voice', {skin: undefined, style: {'--wm-accent': 'teal'}});
+    expect(changed).toHaveBeenCalledTimes(2);
+    // Nothing was made again: the same instance, Session and one factory call for each module.
+    expect(runtime.getModule('voice')).toBe(original);
+    expect(runtime.session).toBe(session);
+    expect(create).toHaveBeenCalledTimes(2);
+    const look = {rules: [{part: 'knob-arc', declarations: {stroke: 'gold'}}], style: {'--wm-accent': 'teal'}};
+    expect(runtime.exportProject().modules.find(module => module.id === 'voice')!.config).toEqual(look);
+    // An instance that exports its own config keeps what it exports, with the look written over it.
+    (created.find(instance => instance.request.record.id === 'voice') as {exportConfig?: () => unknown}).exportConfig = () => ({mode: 'lead', rules: 'stale'});
+    expect(runtime.exportProject().modules.find(module => module.id === 'voice')!.config).toEqual({mode: 'lead', ...look});
+    expect(runtime.exportProject().modules.find(module => module.id === 'output')!.config).toEqual({});
+    // A value a project cannot hold changes nothing, and neither does an unknown module.
+    expect(() => runtime.updateModuleLook('voice', {rules: (() => {}) as never})).toThrow();
+    expect(() => runtime.updateModuleLook('nobody', {rules: []})).toThrow('Unknown module nobody');
+    expect(runtime.exportProject().modules.find(module => module.id === 'voice')!.config).toEqual({mode: 'lead', ...look});
+    // The look is in the project a later load starts from.
+    await runtime.restore(runtime.exportProject());
+    expect(runtime.exportProject().modules.find(module => module.id === 'voice')!.config).toEqual({mode: 'lead', ...look});
   });
 
   it('retains missing exact plugin versions and incident routes, then retries after registration', async () => {

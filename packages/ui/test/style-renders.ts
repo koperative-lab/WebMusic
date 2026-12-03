@@ -84,6 +84,7 @@ export const SKIN = {
     {kind: 'fill', name: 'level', color: 'teal', direction: 'up', x: 4, y: 4, width: 8, height: 56},
     {kind: 'rotate', name: 'cap', asset: 'cap', from: -135, to: 135, x: 16, y: 16, width: 32, height: 32},
     {kind: 'slide', name: 'thumb', path: 'M0 0h8v4h-8z', from: [28, 56], to: [28, 4], fill: 'white'},
+    {kind: 'arc', name: 'ring', radius: 28, from: -135, to: 135, stroke: 'teal', strokeWidth: 3},
     {kind: 'shape', name: 'lamp', path: 'M0 0h4v4h-4z', x: 56, y: 4, show: 'on', fill: 'red'},
     {kind: 'text', name: 'value', x: 0, y: 52, width: 64, height: 12},
   ],
@@ -100,7 +101,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   toggle: () => render((host) => mountToggle(host, {snapshot: () => ({on: true}), setOn: noop})),
   number: () => render((host) => mountNumber(host, {snapshot: () => ({value: 3}), setValue: noop})),
   slider: () => render((host) => mountSlider(host, range, {orientation: 'vertical'})),
-  dial: () => render((host) => mountDial(host, range)),
+  dial: () => render((host) => mountDial(host, range, {caption: 'Cutoff'})),
   message: () => render((host) => mountMessage(host, {snapshot: () => ({text: 'bang'}), press: noop})),
   menu: () => {
     const cardHost = renderHost();

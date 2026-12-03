@@ -143,6 +143,11 @@ does not remove caller-owned or previously installed CSS.
 | `--wm-oscilloscope-muted` | `--wm-foreground-muted`, then `light-dark(#777, #aaa)` | Readout captions, status, axes and grid. |
 | `--wm-oscilloscope-height` | `11rem` | Plot height, minimum `7rem`. |
 | `--wm-oscilloscope-plot-background` | `--wm-surface-muted`, then `light-dark(#f3f3f3, #1c1c1c)` | Canvas background. |
+| `--wm-oscilloscope-trace` | `--wm-oscilloscope-foreground`, then `--wm-foreground`, then `light-dark(#111, #eee)` | The waveform. |
+| `--wm-oscilloscope-trace-width` | `1.5px` | How wide the waveform is drawn, from half a pixel to 16. |
+| `--wm-oscilloscope-grid` | `--wm-oscilloscope-muted` at a quarter of its strength | The grid lines. A colour that paints nothing, such as `transparent`, leaves them out. |
+| `--wm-oscilloscope-axis` | `--wm-oscilloscope-muted`, then `--wm-foreground-muted`, then `light-dark(#777, #aaa)` | The numbers along the axes and the trigger line. `transparent` leaves them out, and the waveform then has the whole plot. |
+| `--wm-oscilloscope-cursor` | `--wm-oscilloscope-trace` and its fallbacks | The dashed line at the time the readout names. `transparent` leaves it out. |
 | `--wm-oscilloscope-accent` | inherited `--wm-fader-fill`, then `--wm-accent`, then `light-dark(#777, #aaa)` | Legacy fader-fill override; an explicit value takes precedence over the shared fill. |
 | `--wm-oscilloscope-border` | `--wm-control-border`, then `--wm-border`, then `light-dark(#d8d8d8, #333)` | Control-row hairlines and trigger-cell dividers. |
 | `--wm-oscilloscope-selected-background` | `--wm-foreground`, then `light-dark(#111, #eee)` | Fill of the pressed Freeze button and trigger cell. |
@@ -153,8 +158,17 @@ does not remove caller-owned or previously installed CSS.
 
 The default palette is achromatic. The canvas is cleared transparently so its
 background token remains effective; trace and probe use the resolved foreground,
-and axes/grid use the resolved muted color. Its geometry follows the caller's
-trace and rendered host width. Timebase and trigger sliders retain the shared
+and axes/grid use the resolved muted color, unless their own tokens say
+otherwise. The plot is a canvas, which resolves no variable, so each paint
+token is read where the canvas has it in effect and the plot is painted again
+when one changes (DEC-103). Its geometry follows the caller's
+trace and rendered host width.
+
+A page that wants the plot alone hides the rest with a rule:
+`[part~="oscilloscope-header"]` is the readout above it,
+`[part~="oscilloscope-controls"]` the faders and buttons below it and
+`[part~="oscilloscope-status"]` the status line, and `display: none` on one
+gives its room to the plot. The plot keeps its keyboard commands. Timebase and trigger sliders retain the shared
 `fader` part alongside their named parts; use selectors such as
 `[part~="timebase"]`.
 

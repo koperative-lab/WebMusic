@@ -20,7 +20,7 @@
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, NestedComponent, ParamSurface, PolyComponent, PublishedParameter, keepProjectSessionPreloaded, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
   type ComponentBoundary, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
-import {controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './controls';
+import {controlCaption, controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './controls';
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, migrateBufferViews} from './manifest';
 import {ComponentSurfaces} from './surfaces';
@@ -161,13 +161,42 @@ export interface ComponentFrameLayout {
  * the size its presentation gives it, or its rendered one. With no boxes the
  * stage is empty at the origin. In a host narrower than the frame, the frame
  * is as wide as the host instead.
+ *
+ * `declared` is the stage the presentation's author sized
+ * ({@link componentStage}, DEC-103): the stage is then that size with its
+ * corner at the presentation's origin, it does not scroll, and what a box
+ * or a decoration has outside it is not shown.
  */
-export function componentFrame(boxes: readonly ComponentFrameRect[]): ComponentFrameLayout {
+export function componentFrame(boxes: readonly ComponentFrameRect[], declared?: Readonly<{width: number; height: number}>): ComponentFrameLayout {
+  // A stage its author sized (DEC-103) is that size at the presentation's origin, wherever the boxes are and however high.
+  if (declared) {
+    const stage = Object.freeze({x: 0, y: 0, width: declared.width, height: declared.height});
+    return Object.freeze({contentHeight: declared.height, stage,
+      frame: Object.freeze({x: -RULE, y: -RULE, width: declared.width + 2 * RULE, height: declared.height + 2 * RULE})});
+  }
   const left = boxes.length ? Math.min(...boxes.map(box => box.x)) : 0, top = boxes.length ? Math.min(...boxes.map(box => box.y)) : 0;
   const width = Math.max(0, ...boxes.map(box => box.x + box.width - left)), contentHeight = Math.max(0, ...boxes.map(box => box.y + box.height - top));
   const height = Math.min(contentHeight, MAX_STAGE);
   return Object.freeze({contentHeight, stage: Object.freeze({x: left, y: top, width, height}),
     frame: Object.freeze({x: left - RULE, y: top - RULE, width: width + 2 * RULE, height: height + 2 * RULE})});
+}
+
+/**
+ * The stage a presentation's author sized (DEC-103): the project's
+ * `layout.stage`, a width and a height from 1 to 16384 pixels. Undefined
+ * when it declares none, or one that is malformed; the stage is then as
+ * large as what it holds.
+ */
+export function componentStage(project: {readonly layout: {readonly stage?: unknown}}): Readonly<{width: number; height: number}> | undefined {
+  const stage = project.layout.stage as {width?: unknown; height?: unknown} | undefined;
+  const side = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 1 && value <= 16384;
+  return stage && typeof stage === 'object' && side(stage.width) && side(stage.height) ? Object.freeze({width: stage.width, height: stage.height}) : undefined;
+}
+
+/** `project` with its stage sized, or as large as what it holds again for undefined. */
+export function withComponentStage(project: ModuleProject, stage: Readonly<{width: number; height: number}> | undefined): ModuleProject {
+  const {stage: _previous, ...layout} = project.layout;
+  return parseModuleProject({...project, layout: stage ? {...layout, stage: {width: stage.width, height: stage.height}} : layout});
 }
 
 /** Each mounted component's scope: its root and its boxes carry it, and its rules select by it. */
@@ -181,6 +210,8 @@ const STYLE = `
 :where(.wmc) { color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-background, var(--wm-surface, light-dark(#fff, #111))); border: var(--wm-component-border, ${RULE}px solid var(--wm-border, light-dark(#111, #eee))); border-radius: var(--wm-component-radius, var(--wm-control-radius, 0)); font: 12px/1.4 var(--wm-font-family, ui-monospace, monospace); }
 .wmc { box-sizing: border-box; display: flex; flex-direction: column; width: max-content; max-width: 100%; }
 .wmc__stage { position: relative; overflow: auto; scrollbar-width: none; }
+/* A stage its author sized (DEC-103) shows what is on it and nothing else. */
+.wmc__stage[data-sized] { overflow: hidden; max-width: 100%; }
 .wmc__extent { pointer-events: none; }
 .wmc__stage::-webkit-scrollbar { display: none; }
 .wmc__item { position: absolute; box-sizing: border-box; }
@@ -449,7 +480,12 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   // The stage's corner, as componentFrame places it: the box furthest up and left. Sizes do not move it.
   // Text and media count as the boxes do (DEC-102); a host that lays the boxes out itself has its own page for them.
   const decorated = () => placing ? [] : componentDecorations(look);
-  const {x: minX, y: minY} = componentFrame([...shown, ...decorated()].map(item => ({x: item.x, y: item.y, width: 0, height: 0}))).stage;
+  // A stage its author sized (DEC-103) has its corner at the presentation's origin. Whether there is one is
+  // settled here, since it says where every box is; its size may follow a restyle.
+  const sizedStage = () => placing ? undefined : componentStage(look);
+  const origin = sizedStage();
+  if (origin) stage.dataset.sized = 'true';
+  const {x: minX, y: minY} = origin ? {x: 0, y: 0} : componentFrame([...shown, ...decorated()].map(item => ({x: item.x, y: item.y, width: 0, height: 0}))).stage;
   // The stage is exactly as large as what it holds (DEC-098), up to its host's
   // width and 640 px high, and scrolls beyond that. Sizes start from each
   // element's nominal size and follow the rendered ones.
@@ -461,6 +497,14 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const decor = new Map<string, {node: HTMLElement; kind: ComponentDecoration['kind']}>();
   let decorCells: {cell: HTMLElement; x: number; y: number; width: number; height: number}[] = [];
   const fit = () => {
+    const declared = origin && (sizedStage() ?? origin);
+    if (declared) {
+      extent.style.width = `${declared.width}px`;
+      extent.style.height = `${declared.height}px`;
+      stage.style.width = `${declared.width}px`;
+      stage.style.height = `${declared.height}px`;
+      return;
+    }
     let width = 0, height = 0;
     for (const item of [...cells, ...decorCells]) {
       width = Math.max(width, item.x + (item.cell.offsetWidth || item.width));
@@ -566,7 +610,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       restyle();
       styled.push(restyle);
       const {skin, signature} = drawn(definition);
-      const view = mountModuleControl(cell, kind, {label, cardHost: place ? cell : root, onError: report, ...(skin ? {skin} : {})});
+      const caption = kind === 'dial' ? controlCaption(record.config) : undefined;
+      const view = mountModuleControl(cell, kind, {label, cardHost: place ? cell : root, onError: report, ...(caption ? {caption} : {}), ...(skin ? {skin} : {})});
       controls.set(record.id, view);
       if (SKINNED_CONTROL_KINDS.includes(kind)) skinned.push({record, kind, view, signature, ...(sized ? {} : {resize: next => {
         const size = controlSize(kind, (records.get(record.id) ?? record).config, next);

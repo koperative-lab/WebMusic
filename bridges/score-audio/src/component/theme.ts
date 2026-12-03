@@ -57,7 +57,7 @@ export function styleDeclarations(style: unknown): string {
   return Object.entries(styleSettings(style)).map(([name, value]) => `${name}: ${value};`).join(' ');
 }
 
-const written = new WeakMap<HTMLElement, Set<string>>();
+const written = new WeakMap<HTMLElement, Map<string, string>>();
 
 /**
  * Write `style` on `element` as custom properties and take back those an
@@ -66,8 +66,9 @@ const written = new WeakMap<HTMLElement, Set<string>>();
  */
 export function applyComponentStyle(element: HTMLElement, style: unknown): void {
   const next = styleSettings(style);
-  const before = written.get(element) ?? new Set<string>();
-  for (const name of before) if (!(name in next)) element.style.removeProperty(name);
-  for (const [name, value] of Object.entries(next)) element.style.setProperty(name, value);
-  written.set(element, new Set(Object.keys(next)));
+  const before = written.get(element) ?? new Map<string, string>();
+  for (const name of before.keys()) if (!(name in next)) element.style.removeProperty(name);
+  // Only what changed is written: a host applies the same style again every time it draws its boxes.
+  for (const [name, value] of Object.entries(next)) if (before.get(name) !== value) element.style.setProperty(name, value);
+  written.set(element, new Map(Object.entries(next)));
 }
