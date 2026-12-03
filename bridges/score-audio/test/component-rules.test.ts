@@ -52,7 +52,7 @@ describe('the contracts a rule may name (DEC-101)', () => {
     expect(STYLE_CONTRACTS).toBe(KIT_CONTRACTS);
     expect(styleContractsOf).toBe(kitContractsOf);
     expect(Object.isFrozen(COMPONENT_FRAME_CONTRACT)).toBe(true);
-    expect(COMPONENT_FRAME_CONTRACT.parts.map(item => item.name)).toEqual(['component-root', 'component-stage', 'component-box', 'component-nested']);
+    expect(COMPONENT_FRAME_CONTRACT.parts.map(item => item.name)).toEqual(['component-root', 'component-stage', 'component-box', 'component-nested', 'component-text', 'component-picture', 'component-video']);
     // No presenter of the kit uses one of the frame's names.
     const kit = new Set(KIT_CONTRACTS.flatMap(contract => contract.parts.map(item => item.name)));
     for (const item of COMPONENT_FRAME_CONTRACT.parts) expect(kit.has(item.name), item.name).toBe(false);

@@ -18,9 +18,10 @@ import {controlKindOf, controlSize, mountModuleControl, type ModuleControlView} 
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, migrateBufferViews} from './manifest';
 import {ComponentSurfaces} from './surfaces';
-import {adoptStyleRules, boxStyleContracts, compileStyleRules, componentStyleContract, componentStyleContracts, controlStyleContract, ownRules,
+import {COMPONENT_FRAME_CONTRACT, adoptStyleRules, boxStyleContracts, compileStyleRules, componentStyleContract, componentStyleContracts, controlStyleContract, ownRules,
   type AdoptedStyleRules, type StyleContract} from './rules';
 import type {StyleSource} from './settings';
+import {componentDecorations, decorationPart, type ComponentDecoration} from './decorations';
 import {SKINNED_CONTROL_KINDS, componentSkins, controlSkin, skinAssetIds, skinStyleContract} from './skins';
 import {createStyleAssets, loadStyleFonts, styleFonts} from './style-assets';
 import {createLayeredSkin, type ControlSkin, type LayeredSkinDefinition} from '@webmusic/ui';
@@ -90,7 +91,8 @@ export interface ComponentHandle {
    * Show the style of `project` in place (DEC-101): its theme's tokens,
    * rules, skins and fonts, and each box's own settings, style, rules and
    * skin, for the boxes this component already shows, with the pictures and
-   * fonts read from that project's assets. Nothing is rebuilt and nothing that sounds is
+   * fonts read from that project's assets; and its text and media as they
+   * now are (DEC-102), added, changed and removed in place. Nothing is rebuilt and nothing that sounds is
    * touched, so an editor calls it as a style is changed. A project with
    * other modules or connections is mounted anew instead.
    */
@@ -162,6 +164,13 @@ const STYLE = `
 /* A nested component's contents sit inside its cell, framed as Studio frames them. */
 /* The frame's rule is one pixel in componentFrame's arithmetic too (DEC-098), so it reads no line width. */
 :where(.wmc__nested) { border: 1px solid var(--wm-border, light-dark(#111, #eee)); }
+/* Text and media placed beside the boxes (DEC-102): where and how large is the author's; how one looks is a rule's. */
+.wmc__decor { position: absolute; box-sizing: border-box; margin: 0; }
+:where(.wmc__decor) { display: block; overflow: hidden; }
+:where(.wmc__decor[data-kind="text"]) { white-space: pre-wrap; overflow-wrap: anywhere; }
+:where(.wmc__decor[data-kind="picture"], .wmc__decor[data-kind="video"]) { object-fit: contain; pointer-events: none; }
+:where(.wmc__decor[data-fit="cover"]) { object-fit: cover; }
+:where(.wmc__decor[data-fit="fill"]) { object-fit: fill; }
 /* Each Element is a block, as in Studio's boxes, so the width it is given holds. A control lays out
    its own cells to fill its box: made a block, its button, switch or grid shrinks to nothing. */
 .wmc__item:not([data-kind="control"]) > :not(style) { display: block; }
@@ -349,7 +358,10 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     });
     const all = [skinStyleContract([...Object.values(skins), ...boxes.flatMap(({skin}) => skin ? [skin] : [])]), ...contracts];
     const css = [compileStyleRules(theme, all, `[data-wmc="${scope}"]`, image),
-      ...boxes.map(({item, rules, named}) => compileStyleRules(rules, named, `[data-wmc-box="${item.box}"]`, image))].filter(Boolean).join('\n');
+      ...boxes.map(({item, rules, named}) => compileStyleRules(rules, named, `[data-wmc-box="${item.box}"]`, image)),
+      // A decoration's own rules reach it alone, after the theme's (DEC-102).
+      ...(own ? decorated().map(item => compileStyleRules(item.rules, [COMPONENT_FRAME_CONTRACT], `[data-wmc-decoration="${scope}-${item.id}"]`, image)) : []),
+    ].filter(Boolean).join('\n');
     const everywhere = compileStyleRules(theme, all, '', image);
     compiled = {css, inner: new Map(boxes.map(({item, rules, named}) => [item, [everywhere, compileStyleRules(rules, named, '', image)].filter(Boolean).join('\n')]))};
     if (css || sheet) {
@@ -396,7 +408,9 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const buffers = () => { const context = audio.prepare(); return {store: sharedBuffersFor(context), context}; };
   const shown = componentContents(project);
   // The stage's corner, as componentFrame places it: the box furthest up and left. Sizes do not move it.
-  const {x: minX, y: minY} = componentFrame(shown.map(item => ({x: item.x, y: item.y, width: 0, height: 0}))).stage;
+  // Text and media count as the boxes do (DEC-102); a host that lays the boxes out itself has its own page for them.
+  const decorated = () => placing ? [] : componentDecorations(look);
+  const {x: minX, y: minY} = componentFrame([...shown, ...decorated()].map(item => ({x: item.x, y: item.y, width: 0, height: 0}))).stage;
   // The stage is exactly as large as what it holds (DEC-098), up to its host's
   // width and 640 px high, and scrolls beyond that. Sizes start from each
   // element's nominal size and follow the rendered ones.
@@ -404,9 +418,12 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   extent.className = 'wmc__extent';
   stage.append(extent);
   const cells: {cell: HTMLElement; x: number; y: number; width: number; height: number}[] = [];
+  /** Each decoration's node, by its ID, and the room each takes on the stage. */
+  const decor = new Map<string, {node: HTMLElement; kind: ComponentDecoration['kind']}>();
+  let decorCells: {cell: HTMLElement; x: number; y: number; width: number; height: number}[] = [];
   const fit = () => {
     let width = 0, height = 0;
-    for (const item of cells) {
+    for (const item of [...cells, ...decorCells]) {
       width = Math.max(width, item.x + (item.cell.offsetWidth || item.width));
       height = Math.max(height, item.y + (item.cell.offsetHeight || item.height));
     }
@@ -543,6 +560,65 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     }
     if (moved) fit();
   };
+  /**
+   * Show the presentation's text and media (DEC-102): a node for each decoration, kept by its ID, so a text
+   * that is edited or a box that is moved is changed in place and a playing video is not started again. A
+   * picture or a video is drawn once its asset has an address.
+   */
+  const applyDecorations = () => {
+    const wanted = decorated();
+    const ids = new Set(wanted.map(item => item.id));
+    for (const [id, held] of decor) if (!ids.has(id) || held.kind !== wanted.find(item => item.id === id)!.kind) { held.node.remove(); decor.delete(id); }
+    decorCells = [];
+    const attribute = (node: HTMLElement, name: string, value: string | undefined) => {
+      if (value === undefined) node.removeAttribute(name); else if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+    };
+    for (const item of wanted) {
+      let held = decor.get(item.id);
+      if (!held) {
+        const node = document.createElement(item.kind === 'text' ? 'div' : item.kind === 'picture' ? 'img' : 'video');
+        node.className = 'wmc__decor';
+        node.dataset.kind = item.kind;
+        node.dataset.wmc = scope;
+        node.dataset.wmcDecoration = `${scope}-${item.id}`;
+        node.setAttribute('part', decorationPart(item.kind));
+        if (item.kind === 'picture') (node as HTMLImageElement).draggable = false;
+        if (item.kind === 'video') {
+          // A component's sound comes from its graph alone: a video is silent, and it loops without controls.
+          const video = node as HTMLVideoElement;
+          video.muted = video.loop = video.playsInline = true;
+          // A browser may put a video in the tab order; a decoration takes no focus.
+          video.tabIndex = -1;
+          video.setAttribute('muted', '');
+          video.setAttribute('disablepictureinpicture', '');
+          video.autoplay = !document.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        }
+        held = {node, kind: item.kind};
+        decor.set(item.id, held);
+      }
+      const {node} = held;
+      const at = {x: item.x - minX, y: item.y - minY};
+      node.style.left = `${at.x}px`;
+      node.style.top = `${at.y}px`;
+      node.style.width = `${item.width}px`;
+      node.style.height = `${item.height}px`;
+      if (item.kind === 'text') { if (node.textContent !== item.text) node.textContent = item.text ?? ''; }
+      else {
+        const address = assets.address(item.asset!, item.kind === 'picture' ? 'image' : 'video');
+        attribute(node, 'src', address);
+        attribute(node, 'data-fit', item.fit);
+        // Named, it is a picture to assistive technology; unnamed, it is decoration and is passed over.
+        if (item.kind === 'picture') attribute(node, 'alt', item.alt ?? '');
+        else attribute(node, 'aria-label', item.alt);
+        attribute(node, 'aria-hidden', item.alt === undefined ? 'true' : undefined);
+      }
+      // In the order the presentation lists them, after the boxes.
+      stage.append(node);
+      decorCells.push({cell: node, ...at, width: item.width, height: item.height});
+    }
+    fit();
+  };
+  applyDecorations();
   /** Load the theme's fonts whose asset is a declared font, and take back the ones it no longer names. */
   const applyFonts = () => fonts.update(styling === 'own' ? styleFonts(look.layout.fonts, look.assets) : [], id => assets.address(id, 'font'));
   applyFonts();
@@ -559,7 +635,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
 
   let destroyed = false;
   // A picture or a font a host loads arrives later: what named it is drawn again, and nothing once the component is gone.
-  restyleAll = () => { if (destroyed) return; applyFonts(); applySkins(); applyRules(); };
+  restyleAll = () => { if (destroyed) return; applyFonts(); applySkins(); applyDecorations(); applyRules(); };
   // A component starts at the beginning unless its host keeps the saved position (DEC-094).
   const ready = runtime.restore(options.keepPosition ? project : {...project, session: {...project.session, positionSeconds: 0}}).then(() => { refresh(); if (!destroyed) spreadRules(); });
   ready.catch(report);

@@ -73,10 +73,10 @@ const layer = (box: Element, name: string) => box.querySelector(`[part~="skin-la
 
 describe('the assets a style may load (DEC-101, STYLE-A8)', () => {
   it('are images and fonts, by media type or else by file name', () => {
-    expect(Object.keys(STYLE_ASSET_MEDIA_TYPES)).toEqual(['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg', 'woff2', 'woff', 'ttf', 'otf']);
+    expect(Object.keys(STYLE_ASSET_MEDIA_TYPES)).toEqual(['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg', 'woff2', 'woff', 'ttf', 'otf', 'mp4', 'm4v']);
     expect(Object.isFrozen(STYLE_ASSET_MEDIA_TYPES)).toBe(true);
     for (const [extension, type] of Object.entries(STYLE_ASSET_MEDIA_TYPES)) {
-      const kind = type.startsWith('image/') ? 'image' : 'font';
+      const kind = type.startsWith('image/') ? 'image' : type.startsWith('video/') ? 'video' : 'font';
       expect(styleAssetKind({uri: `a/file.${extension}`}), extension).toBe(kind);
       expect(styleAssetKind({uri: `a/file.${extension.toUpperCase()}?v=2#top`}), extension).toBe(kind);
       expect(styleAssetKind({uri: 'a/file', mediaType: type}), type).toBe(kind);

@@ -144,6 +144,13 @@ export interface ProjectLayout {
   /** Fonts of the presentation as a whole (DEC-101), in the order they are declared. */
   readonly fonts?: readonly ProjectFont[];
   /**
+   * Text and media placed in the presentation beside its modules (DEC-102):
+   * they play nothing and are not modules. Kernel keeps each as plain data,
+   * under the project's limits; what one is, and what of it is safe to show,
+   * is the host's.
+   */
+  readonly decorations?: readonly ProjectJsonObject[];
+  /**
    * The page a host lays the presentation out in (DEC-092): a tree of its
    * own design that says where each shown module sits among whatever else
    * the page holds. Kernel keeps it as plain data, under the project's

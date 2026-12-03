@@ -438,6 +438,52 @@ through the host's resolver or the `embedded` bytes of an exported component
   asset's URI, typed by its file name, as it carries a score's; an asset
   left out is read from its address.
 
+## Text and media in a presentation
+
+A presentation may hold text and media of the author's beside the boxes of
+its modules (DEC-102): a **decoration** is a text, a picture — still or
+animated — or a video. It plays nothing and is no control. The project keeps
+them in `layout.decorations`:
+
+```json
+[{"id": "title", "kind": "text", "x": 0, "y": 0, "width": 240, "height": 32, "text": "Arabesque No. 1"},
+ {"id": "cover", "kind": "picture", "x": 256, "y": 0, "width": 96, "height": 96, "asset": "cover", "fit": "cover", "alt": "A sun over hills"},
+ {"id": "loop", "kind": "video", "x": 0, "y": 112, "width": 160, "height": 90, "asset": "loop"}]
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Its name: lowercase letters, digits and hyphens, and no other decoration's |
+| `kind` | `text`, `picture` or `video` |
+| `x`, `y`, `width`, `height` | Its place in the presentation's coordinates and its size, 1 to 4096 pixels; a decoration has no natural size |
+| `text` | A text's words, at most 2,000 characters; line breaks are kept |
+| `asset` | A picture's or a video's project asset, by ID |
+| `fit` | How a picture or a video fills its box: `contain` (whole, the default), `cover` or `fill` |
+| `alt` | What a picture or a video shows; without it the decoration is hidden from assistive technology |
+| `rules` | Rules for this decoration alone |
+
+- Bridge reads the list as untrusted input (`styleDecorations`): an item
+  that lacks any of what its kind needs is left out, and at most 256 are
+  shown.
+- A picture is drawn from a declared image and a video from a declared
+  video — MP4 by its file name, WebM by its media type, since a `.webm` file
+  is a recording by its name — resolved as a style's pictures are
+  ([Assets](#assets)). A video is muted, loops, has no controls and does not
+  start by itself under reduced motion.
+- Each is a part of the frame's contract: `component-text`,
+  `component-picture`, `component-video`, of kind `box` with `width` and
+  `height` driven. A theme's rule for the part reaches every one; a
+  decoration's own `rules` are scoped to it and follow the theme's.
+- They are drawn on the stage after the boxes, in the list's order, and the
+  frame reaches round them as round the boxes. A host that places the boxes
+  itself draws none, and a nested component's are not drawn.
+- They are content: a component that inherits its style shows them without
+  their rules, and `restyle` adds, changes and removes them in place, a
+  playing video not starting again.
+
+A decoration lying over a box is the author's to avoid, as one box over
+another is; the packages do not refuse it.
+
 ## Where a style is kept
 
 | Scope | Tokens (today) | Rules | Skins | Fonts |

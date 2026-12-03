@@ -126,6 +126,19 @@ describe('versioned module project data', () => {
     expect(() => document({layout: {modules: [], fonts: Array.from({length: 65}, () => ({family: 'A', asset: 'face'}))}})).toThrow(/64 fonts/);
   });
 
+  it('keeps the presentation\'s text and media as plain data (DEC-102)', () => {
+    const decorations = [{id: 'title', kind: 'text', x: 0, y: 0, width: 200, height: 32, text: 'Arabesque No. 1'}, {id: 'art', kind: 'picture', asset: 'cover', anything: [1, null]}];
+    const decorated = document({layout: {modules: [], decorations: decorations as never}});
+    expect(decorated.layout.decorations).toEqual(decorations);
+    expect(parseModuleProject(serializeModuleProject(decorated))).toEqual(decorated);
+    expect(Object.isFrozen(decorated.layout.decorations![0])).toBe(true);
+    // None is no key; what is not a list of objects is refused, and so is a list past the limit.
+    expect('decorations' in document({layout: {modules: [], decorations: []}}).layout).toBe(false);
+    expect(() => document({layout: {modules: [], decorations: {} as never}})).toThrow();
+    expect(() => document({layout: {modules: [], decorations: ['title'] as never}})).toThrow(/object/);
+    expect(() => document({layout: {modules: [], decorations: Array.from({length: 257}, () => ({}))}})).toThrow(/256 items/);
+  });
+
   it('keeps the presentation\'s style rules as plain data and refuses what is not one (DEC-101)', () => {
     const rules: ProjectStyleRule[] = [
       {part: 'knob-arc', state: 'hover', declarations: {stroke: '#e8b100', 'stroke-width': '4'}},

@@ -102,7 +102,7 @@ function parameter(value: unknown, path: string): ProjectParamEndpoint {
 }
 function layout(value: unknown): ProjectLayout {
   const data = object(value ?? {}, 'layout');
-  fields(data, ['modules', 'presentation', 'comments', 'groups', 'style', 'rules', 'skins', 'fonts', 'page'], 'layout');
+  fields(data, ['modules', 'presentation', 'comments', 'groups', 'style', 'rules', 'skins', 'fonts', 'decorations', 'page'], 'layout');
   const modules = positions(data.modules, 'layout.modules');
   const presentation = data.presentation === undefined ? undefined : positions(data.presentation, 'layout.presentation');
   const commentIds = new Set<string>();
@@ -135,11 +135,16 @@ function layout(value: unknown): ProjectLayout {
   const rules = data.rules === undefined ? undefined : styleRules(data.rules, 'layout.rules');
   const skins = data.skins === undefined ? undefined : styleSkins(data.skins, 'layout.skins');
   const fonts = data.fonts === undefined ? undefined : styleFonts(data.fonts, 'layout.fonts');
+  // Text and media of the presentation (DEC-102): kept whole, as a page is; what one holds is the host's to read.
+  const decorationList = data.decorations === undefined ? undefined : list(data.decorations, 'layout.decorations');
+  if (decorationList && decorationList.length > 256) throw new RangeError('layout.decorations holds at most 256 items.');
+  const decorations = decorationList?.map((entry, index) => object(entry, `layout.decorations[${index}]`) as ProjectJsonObject);
   // A page is the host's own design: kept whole, as the plain data the project's limits already bound.
   const page = data.page === undefined ? undefined : object(data.page, 'layout.page') as ProjectJsonObject;
   return {modules, ...(presentation ? {presentation} : {}), ...(comments ? {comments} : {}), ...(groups ? {groups} : {}),
     ...(style && Object.keys(style).length ? {style} : {}), ...(rules?.length ? {rules} : {}),
-    ...(skins && Object.keys(skins).length ? {skins} : {}), ...(fonts?.length ? {fonts} : {}), ...(page ? {page} : {})};
+    ...(skins && Object.keys(skins).length ? {skins} : {}), ...(fonts?.length ? {fonts} : {}),
+    ...(decorations?.length ? {decorations} : {}), ...(page ? {page} : {})};
 }
 
 const CUSTOM_PROPERTY = /^--[a-z0-9][a-z0-9-]{0,126}$/;

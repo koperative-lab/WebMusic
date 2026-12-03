@@ -42,6 +42,18 @@ host upgrading from `0.4.0` has to know.
   members; a setting's value that holds a backslash is not written; every
   border of the three packages reads `--wm-line-width`; and a waveform's
   default region takes a token and follows the colour scheme.
+- Text and media in a component's presentation (DEC-102). **Added:**
+  `layout.decorations` in a project: a text, a picture — still or animated —
+  or a video placed beside the boxes of the modules, at a place and a size
+  its author gives it. A decoration plays nothing and is no control; a
+  picture or a video is a declared project asset; a video is muted, loops
+  and has no controls. Bridge `/component` reads the list as untrusted input
+  (`styleDecorations`), draws it in `mountComponent` and in an exported
+  component, and gives each a part a rule may style — `component-text`,
+  `component-picture`, `component-video` — with a decoration's own `rules`
+  over the theme's. `withComponentDecoration` writes one, and
+  `ComponentHandle.restyle` shows a changed list in place. `StyleAssetKind`
+  gains `'video'`.
 
 ## 0.4.0 (2026-12-01)
 

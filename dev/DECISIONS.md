@@ -5725,6 +5725,75 @@ Element's contract; Kernel tests of the schema; Bridge tests of validation,
 order, inheritance, skins, assets and exported components; Studio's own
 checks; runner checks for what is seen; then the release gates.
 
+## DEC-102 — A component's presentation may hold text and media that play nothing
+
+**Date / status:** 2026-12-03; accepted by the repository owner, who asked
+that an author be able to add text, backgrounds, pictures, animated pictures
+and other media of their own to a component to design it, and agreed to text
+and media boxes of their own in a component. It extends DEC-101 and refines
+DEC-092 and DEC-098; it keeps DEC-097.
+
+**Problem:** DEC-101 lets an author style what a component shows: a rule
+gives its frame a background, a skin draws a control from a picture. But
+what a presentation holds is only the boxes of its modules. A title, a
+caption or a picture had to be a control dressed as one — a message box
+with its border taken off, a button drawn by a skin — which still takes the
+focus, has a role and answers a press. DEC-092 gives text and images to an
+app's page, not to a component.
+
+**Decision:**
+
+1. **A presentation may hold decorations.** A decoration is a text, a
+   picture — still or animated — or a video, placed beside the boxes in the
+   presentation's own coordinates, at a size its author gives it. It plays
+   nothing: it is no module, has no ports, no parameters and no place in a
+   graph, and it is not a control — it takes no focus and has no role.
+2. **They are kept in the project.** `layout.decorations` is a list. Kernel
+   keeps each item as plain data under the project's limits; Bridge
+   `/component` reads it as untrusted input and shows only an item with a
+   well-formed ID, a known kind, a place, a size, and the text or the
+   asset's name its kind needs.
+3. **Media are project assets.** A picture or a video is named by its
+   asset's ID and resolved as a style's pictures are (DEC-101): only a
+   declared image for a picture, only a declared video (MP4, or WebM by its
+   media type) for a video. The packages ship none.
+4. **A video is silent.** It is muted, loops, plays inline without
+   controls, and does not start by itself where reduced motion is asked
+   for. A component's sound comes from its graph alone.
+5. **They are parts.** `component-text`, `component-picture` and
+   `component-video` are parts of the frame's contract: a theme's rule
+   styles every one, and a decoration's own `rules` that one alone.
+6. **They are content, not style.** A component that inherits its style
+   (DEC-090) still shows them, without their rules. `restyle` shows a
+   changed list in place.
+7. **A page a host lays out has its own.** With `place` (DEC-092) no
+   decoration is drawn: the app's page holds text and pictures. A nested
+   component's are not drawn in the component that holds it.
+8. **Accessibility.** A picture or a video with `alt` is named by it;
+   without, it is hidden from assistive technology. A text is read as text.
+
+**Alternatives considered:** New official components (`label`, `picture`)
+placed as modules: they would be modules that do nothing, with a plugin, a
+record and a box in a graph, which DEC-097's test — useful to a developer
+writing code — does not pass. Letting a component hold an app's page tree:
+a component is laid out by coordinates and an app by flow, and one model in
+both would undo DEC-092. Styled controls alone: they remain controls.
+
+**Consequences:** Additive. A project of `0.4.0` has no decorations. A
+project that carries them is refused by `0.4.0`, as one with rules is.
+`StyleAssetKind` gains `video`. The frame of a component now reaches round
+its decorations as round its boxes. An editor draws the tools that add and
+place them; Studio lists and edits them and draws them when the component
+runs.
+
+**Owner:** [Styling](design/STYLING.md#text-and-media-in-a-presentation) for
+the contract; the [Bridge API](../doc/src/content/docs/bridge/api.mdx) for
+the functions.
+
+**Verification:** Kernel tests of the schema; Bridge tests of what is read,
+drawn, styled, changed in place and exported; runner checks for what is
+seen.
+
 ## Recording the next decision
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.

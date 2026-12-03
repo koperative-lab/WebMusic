@@ -64,6 +64,10 @@ export const COMPONENT_FRAME_CONTRACT: StyleContract = freeze({
     {name: 'component-stage', kind: 'box', role: 'The stage the boxes are placed on', driven: ['height']},
     {name: 'component-box', kind: 'box', role: 'The box of one control or component', driven: ['width', 'height']},
     {name: 'component-nested', kind: 'box', role: 'The box of a nested component that shows what it holds', driven: ['width', 'height']},
+    // Text and media placed beside the boxes (DEC-102).
+    {name: 'component-text', kind: 'box', role: 'A text placed in the presentation', driven: ['width', 'height']},
+    {name: 'component-picture', kind: 'box', role: 'A picture placed in the presentation, still or animated', driven: ['width', 'height']},
+    {name: 'component-video', kind: 'box', role: 'A video placed in the presentation, muted and looping', driven: ['width', 'height']},
   ],
   states: [],
   tokens: [

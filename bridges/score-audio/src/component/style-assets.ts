@@ -1,12 +1,14 @@
 // The assets a style loads (DEC-101): an image a rule or a skin shows, and
-// the face of a font a theme declares. Each is a project asset like a score
+// the face of a font a theme declares; and the picture or the video of a
+// decoration placed in a presentation (DEC-102). Each is a project asset like a score
 // or a recording, named by its ID — `asset(<id>)` in a rule's value, a
 // layer's `asset`, a font's `asset` — so a rule or a skin loads nothing the
 // project does not declare.
 //
 // A project file may come from anyone, so nothing here trusts it. Only an
 // image (PNG, JPEG, WebP, AVIF, GIF, and SVG shown as an image) or a font
-// (WOFF2, WOFF, TTF, OTF) is resolved for a style, by its media type or, with
+// (WOFF2, WOFF, TTF, OTF) is resolved for a style, and a video (MP4, or WebM
+// by its media type) for a video decoration alone, by its media type or, with
 // none, its file name; an ID the project does not declare, an asset of
 // another kind and bytes carried under another type resolve to nothing. The
 // address is written by the Bridge, quoted, and an SVG is only ever shown as
@@ -19,15 +21,18 @@
 import {parseModuleProject, type ModuleProject, type ProjectAssetReference, type ProjectFont} from '@webmusic/kernel/module';
 
 /** What a style may load. */
-export type StyleAssetKind = 'image' | 'font';
+export type StyleAssetKind = 'image' | 'font' | 'video';
 
 /** The media type of each file a style may load, by its extension. */
 export const STYLE_ASSET_MEDIA_TYPES: Readonly<Record<string, string>> = Object.freeze({
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', gif: 'image/gif', svg: 'image/svg+xml',
   woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf',
+  // A video decoration's (DEC-102). A `.webm` file is audio by its name, as a recording is; it is a video by its media type.
+  mp4: 'video/mp4', m4v: 'video/mp4',
 });
 
-const KIND_OF_TYPE = new Map<string, StyleAssetKind>(Object.values(STYLE_ASSET_MEDIA_TYPES).map(type => [type, type.startsWith('image/') ? 'image' : 'font']));
+const kindOfType = (type: string): StyleAssetKind => type.startsWith('image/') ? 'image' : type.startsWith('video/') ? 'video' : 'font';
+const KIND_OF_TYPE = new Map<string, StyleAssetKind>([...Object.values(STYLE_ASSET_MEDIA_TYPES), 'video/webm'].map(type => [type, kindOfType(type)]));
 
 const typeOfData = (uri: string): string | undefined => /^data:([^;,]*)/i.exec(uri)?.[1]?.trim().toLowerCase();
 const extensionOf = (uri: string): string | undefined => /\.([a-z0-9]+)$/i.exec(uri.replace(/[?#].*$/, ''))?.[1]?.toLowerCase();

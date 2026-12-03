@@ -31,6 +31,10 @@ export {
   STYLE_ASSET_MEDIA_TYPES, componentFonts, createStyleAssets, loadStyleFonts, styleAssetAddress, styleAssetIds, styleAssetKind, styleAssetUrl, styleFonts, withComponentFonts, withStyleAssets,
   type LoadedStyleFonts, type StyleAssetKind, type StyleAssets, type StyleAssetsOptions,
 } from './component/style-assets';
+export {
+  DECORATION_KINDS, componentDecorations, decorationPart, styleDecorations, withComponentDecoration, withComponentDecorations,
+  type ComponentDecoration, type DecorationFit, type DecorationKind,
+} from './component/decorations';
 export {ComponentSurfaces, SurfaceSlot, type ComponentDocumentState, type SurfaceChannel, type SurfaceEntry} from './component/surfaces';
 export {
   bindBufferView, bindComponentElement, componentTarget, configureComponentElement, createComponentElement, defineComponentElements, fitComponentElement, rebindsOnConfig,
