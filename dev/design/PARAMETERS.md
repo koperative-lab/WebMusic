@@ -305,8 +305,14 @@ publishes — an official one from its manifest, a nested or poly one from its
 
 ### On the page
 
-`projectManifest(project)` lists the parameters a project's top-level
-`PublishedParameter` modules publish, beside its ports and assets.
+`projectManifest(project)` lists the parameters the `PublishedParameter`
+modules of a project's own level publish, beside its ports and assets. A
+project's own level is its top-level contexts and every context beneath them
+that no `NestedComponent` or `PolyComponent` owns: a bus that holds a context
+is a place to route within the component, and only a nested component begins
+another. An editor that keeps a component's modules in the context of its
+output bus, as Studio does, therefore publishes and receives as one that
+keeps them at the top.
 `mountComponent` returns them live as `ComponentHandle.params`, a
 `ParamSurface` of the handles those modules own, and an element made by
 `defineComponentElement` offers the same as its `params` while it is
@@ -445,15 +451,15 @@ plugin's shape. `createComponentWam(project, options?)` in Bridge
 
 | The plugin's | Is the project's |
 |---|---|
-| Audio input and output | Its top-level audio inlets and outlets, and its default route |
-| MIDI notes the host schedules | Its top-level note inlets, at each event's time |
+| Audio input and output | The audio inlets and outlets of its own level, and its default route |
+| MIDI notes the host schedules | The note inlets of its own level, at each event's time |
 | Parameters, automation and state | The parameters it publishes, with their range, unit, type and choices |
 | Interface | Its presentation |
 
 | Rule | Reason |
 |---|---|
 | The plugin is the same project a page mounts | One thing to author, save and test; nothing is translated |
-| The runtime is lent an outside — `ProjectRuntimeOptions.boundary` — which the project's top-level inlets and outlets reach | A component's edge objects already say what crosses it; a plugin host is one more thing on the other side |
+| The runtime is lent an outside — `ProjectRuntimeOptions.boundary` — which the inlets and outlets of the project's own level reach | A component's edge objects already say what crosses it; a plugin host is one more thing on the other side |
 | It speaks WAM 2 structurally | The packages depend on no WAM library, as when they host one |
 | Only a Web Audio Module is promised (owner's decision, DEC-100) | A Web Audio graph does not run on a native host's audio thread; VST3 and Audio Unit are later work outside the packages |
 

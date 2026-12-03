@@ -22,7 +22,7 @@ import {ModuleAudioEnvironment, ModuleProjectRuntime, NestedComponent, ParamSurf
   type ComponentBoundary, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {controlCaption, controlKindOf, controlSize, mountModuleControl, type ModuleControlView} from './controls';
 import {createComponentPlugins, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
-import {componentManifestOf, manifestFor, migrateBufferViews} from './manifest';
+import {componentManifestOf, manifestFor, migrateBufferViews, ownLevelContexts} from './manifest';
 import {ComponentSurfaces} from './surfaces';
 import {COMPONENT_FRAME_CONTRACT, adoptStyleRules, boxStyleContracts, compileStyleRules, componentStyleContract, componentStyleContracts, controlStyleContract, ownRules,
   type AdoptedStyleRules, type StyleContract} from './rules';
@@ -56,8 +56,8 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
   /** Where the component plays, in place of its AudioContext's destination: a node of the same context. */
   readonly destination?: () => AudioNode | undefined;
   /**
-   * The outside of the component (DEC-100): what its top-level inlet and
-   * outlet modules reach — audio, notes and messages a host feeds it and
+   * The outside of the component (DEC-100): what the inlet and outlet
+   * modules of its own level reach — audio, notes and messages a host feeds it and
    * takes from it. `createComponentWam` lends a plugin's own ports here.
    */
   readonly boundary?: ComponentBoundary;
@@ -720,9 +720,10 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   let destroyed = false;
   // A picture or a font a host loads arrives later: what named it is drawn again, and nothing once the component is gone.
   restyleAll = () => { if (destroyed) return; applyFonts(); applySkins(); applyDecorations(); applyRules(); };
-  // The published parameters (DEC-100): the handles the top-level `PublishedParameter` modules own, as one surface
-  // that is made again only when a handle is another one.
-  const topLevel = new Set(project.contexts.filter(context => context.parentId === undefined).map(context => context.id));
+  // The published parameters (DEC-100): the handles the `PublishedParameter` modules of the project's own level own —
+  // at the top, or in the context of a bus there, but not inside a nested component — as one surface that is made
+  // again only when a handle is another one.
+  const topLevel = ownLevelContexts(project);
   const publishers = project.modules.filter(record => record.plugin.id === PublishedParameter.type && topLevel.has(record.contextId));
   let published = new ParamSurface([]);
   const publishedParameters = (): ParamSurface => {

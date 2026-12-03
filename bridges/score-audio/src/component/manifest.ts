@@ -640,15 +640,42 @@ export interface ProjectManifest {
 const EDGE_FAMILIES: readonly ComponentPort['family'][] = ['message', 'audio', 'note', 'source'];
 
 /**
+ * The contexts that are a project's own level (DEC-100): its top-level
+ * contexts, and every context beneath them that no nested component owns. A
+ * bus or a rack that holds a context of its own is a place to route within
+ * the component; only a `NestedComponent` or a `PolyComponent` begins
+ * another component, whose inlets, outlets and published parameters are its
+ * own. So a project whose modules sit in the context of its output bus, as
+ * an editor may keep them, publishes and receives as one that keeps them at
+ * the top.
+ */
+export function ownLevelContexts(project: ModuleProject): ReadonlySet<string> {
+  const shells = new Set(project.modules.filter(record => record.plugin.id === NestedComponent.type || record.plugin.id === PolyComponent.type).map(record => record.id));
+  const own = new Set(project.contexts.filter(context => context.parentId === undefined).map(context => context.id));
+  // Contexts are few: walk until no context joins, whatever order the project lists them in.
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const context of project.contexts) {
+      if (own.has(context.id) || context.parentId === undefined || !own.has(context.parentId)) continue;
+      if (context.ownerModuleId !== undefined && shells.has(context.ownerModuleId)) continue;
+      own.add(context.id);
+      grew = true;
+    }
+  }
+  return own;
+}
+
+/**
  * The manifest of a graph-authored component: the ports its inlet and outlet
  * modules make (an inlet of index n is `in<n>`, an outlet `out<n>`, as a
  * `NestedComponent` names them), the parameters its `PublishedParameter`
- * modules publish and its assets. `contextId` picks the component's context; by
- * default the project's top-level contexts.
+ * modules publish and its assets. `contextId` picks one context; by default
+ * the project's own level — its top-level contexts and every context beneath
+ * them that no nested component owns.
  */
 export function projectManifest(input: unknown, contextId?: string): ProjectManifest {
   const project: ModuleProject = parseModuleProject(input);
-  const top = new Set(contextId !== undefined ? [contextId] : project.contexts.filter(context => context.parentId === undefined).map(context => context.id));
+  const top = contextId !== undefined ? new Set([contextId]) : ownLevelContexts(project);
   const ports = new Map<string, ComponentPort>();
   for (const record of project.modules) {
     const direction = record.plugin.id === InletModule.type ? 'input' : record.plugin.id === OutletModule.type ? 'output' : undefined;

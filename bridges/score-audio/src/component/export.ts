@@ -92,7 +92,7 @@ export interface ComponentWamExportOptions {
   readonly vendor?: string;
   readonly version?: string;
   readonly identifier?: string;
-  /** The context whose inlet and outlet modules are the plugin's ports; the project's top-level contexts by default. */
+  /** The context whose inlet and outlet modules are the plugin's ports; the project's own level by default, as `projectManifest` reads it. */
   readonly context?: string;
   /** Plugin IDs the page supplies, so they are not listed as missing. */
   readonly provided?: readonly string[];
@@ -102,7 +102,7 @@ export interface ComponentWamExportOptions {
  * A JavaScript module whose default export is the component as a Web Audio
  * Module (DEC-100): a WAM host imports it and calls
  * `createInstance(hostGroupId, audioContext)`. Its published parameters are
- * the plugin's, its top-level audio and note inlets the plugin's audio and
+ * the plugin's, the audio and note inlets of its own level the plugin's audio and
  * MIDI inputs. For a project that installs the packages, as
  * {@link componentModuleSource} is.
  */

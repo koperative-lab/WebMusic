@@ -41,7 +41,12 @@ say what a host upgrading from `0.4.0` has to know.
   result that was not a number, which a binding does not write; and `onError`
   on `processorPlugin` and `projectProcessorPlugin`, told once when a
   processor stops on the audio thread, which a mounted component reports
-  through its own `onError`. A project that carries `bindings`, or saved
+  through its own `onError`. Also **fixed:** `projectManifest`,
+  `ComponentHandle.params` and `createComponentWam` read only a project's
+  top-level contexts, so a project whose modules sit in the context of its
+  output bus — as an editor keeps them — had no ports and published no
+  parameters; they read the project's own level, which reaches into every
+  context no nested component owns. A project that carries `bindings`, or saved
   parameters of an official component, is not read by `0.4.0`.
 - A style contract for every display part, with rules and skins over it
   (DEC-101). **Added:** `STYLE_CONTRACTS` in the UI Kit's root entry and a

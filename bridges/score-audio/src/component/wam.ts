@@ -1,7 +1,7 @@
 // A component as a Web Audio Module (DEC-100): the same project that runs
 // as a page element, behind the WAM 2 interface a plugin host speaks. Its
 // published parameters are the plugin's parameters, the audio a host feeds
-// it reaches its top-level audio inlets, the MIDI a host schedules reaches
+// it reaches the audio inlets of its own level, the MIDI a host schedules reaches
 // its note inlets, and what it plays leaves through the plugin's node.
 //
 // The adapter speaks WAM 2 structurally, as Kernel's `wamPlugin` hosts one,
@@ -33,7 +33,7 @@ export interface ComponentWamOptions extends Omit<MountComponentOptions, 'audio'
   readonly identifier?: string;
   /**
    * The context whose inlet and outlet modules are the plugin's ports; by
-   * default the project's top-level contexts, as `projectManifest` reads them.
+   * default the project's own level, as `projectManifest` reads it.
    */
   readonly context?: string;
 }
@@ -121,9 +121,9 @@ let instances = 0;
  *
  * | The plugin's | Is the project's |
  * | --- | --- |
- * | Audio input | Every top-level audio inlet |
- * | Audio output | Every top-level audio outlet, and whatever plays to the default route |
- * | MIDI notes scheduled by the host | Every top-level note inlet |
+ * | Audio input | Every audio inlet of its own level |
+ * | Audio output | Every audio outlet of its own level, and whatever plays to the default route |
+ * | MIDI notes scheduled by the host | Every note inlet of its own level |
  * | Parameters | The parameters it publishes: range, unit, type and choices |
  * | State | The values of those parameters |
  * | Interface | Its presentation, as `mountComponent` shows it |

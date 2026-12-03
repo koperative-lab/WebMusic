@@ -323,7 +323,12 @@ a graph-authored component's ports from its inlet and outlet modules —
 `webmusic.inlet` and `webmusic.outlet` records, whose `kind` is `message`,
 `audio`, `note` or `source` and whose `index` is the channel — as `in<n>` and
 `out<n>`, as a `NestedComponent` names them, and lists the parameters its
-top-level `webmusic.parameter` modules publish and its assets. A
+`webmusic.parameter` modules publish and its assets. It reads the project's
+own level: its top-level contexts and every context beneath them that no
+`NestedComponent` or `PolyComponent` owns, so a project whose modules sit in
+the context of its output bus, as an editor may keep them, has the ports and
+parameters of one that keeps them at the top; a second argument names one
+context instead. A
 graph-authored component therefore has every port family an official one has
 (DEC-089). `componentContents(project, shell?)` lists what one level of a
 component shows: modules that show a control, official components and nested components set to show theirs (`config.embed`), where
@@ -338,7 +343,7 @@ position when nothing is placed. It draws no transport of its own — a
 component that is played by hand places a `player`, a `track` or a
 `playbar`, and a host can call `play()` and `pause()` — and keeps no room
 round the contents. It returns `{runtime, ready, params, save(),
-setStyling(), restyle(), play(), pause(), destroy()}`; `params` is a `ParamSurface` of the parameters the component publishes (DEC-100) — the handle of each top-level `PublishedParameter`, by name, the first of a name winning — which the page sets with `setBaseValue` and follows with `subscribe`, never disposes, and reads again after `ready`, before which it is empty; the project's `bindings` and `mappings` (DEC-100) are applied by `runtime`, a plain key pressed inside the component — not one typed into a field of it — is handed to them, and a host with another device hands its events to `runtime.control(event)`, as `new MidiControlSource(input).onControl(event => handle.runtime.control(event))` does for a MIDI input; `restyle(project)` shows the style of another version of the mounted project in place — its theme's tokens, rules, skins and fonts and each box's own settings, style, rules and skin, with the pictures and fonts read from that project's assets, and its text and media as they now are (DEC-102) — rebuilding nothing but a control whose skin changed (DEC-101); a `place(record)` option puts each shown box in an element of a page the host lays out itself, with no frame or stage (DEC-092); `save()` resolves to the project as it stands,
+setStyling(), restyle(), play(), pause(), destroy()}`; `params` is a `ParamSurface` of the parameters the component publishes (DEC-100) — the handle of each `PublishedParameter` of the project's own level, as `projectManifest` reads it, by name, the first of a name winning — which the page sets with `setBaseValue` and follows with `subscribe`, never disposes, and reads again after `ready`, before which it is empty; the project's `bindings` and `mappings` (DEC-100) are applied by `runtime`, a plain key pressed inside the component — not one typed into a field of it — is handed to them, and a host with another device hands its events to `runtime.control(event)`, as `new MidiControlSource(input).onControl(event => handle.runtime.control(event))` does for a MIDI input; `restyle(project)` shows the style of another version of the mounted project in place — its theme's tokens, rules, skins and fonts and each box's own settings, style, rules and skin, with the pictures and fonts read from that project's assets, and its text and media as they now are (DEC-102) — rebuilding nothing but a control whose skin changed (DEC-101); a `place(record)` option puts each shown box in an element of a page the host lays out itself, with no frame or stage (DEC-092); `save()` resolves to the project as it stands,
 with live parameter values and every score as its views edited it (DEC-087),
 and mounting that project gives the same component again; `destroy` releases
 the runtime, the audio environment it made, the elements and their bindings. Each placed Element is bound before it
@@ -490,9 +495,9 @@ AudioContext and is the project's own outside:
 
 | The plugin's | Is the project's |
 | --- | --- |
-| Audio input | Every top-level audio inlet (`webmusic.inlet` with `kind: 'audio'`) |
-| Audio output | Every top-level audio outlet, and whatever plays to the default route |
-| MIDI notes the host schedules (`wam-midi`) | Every top-level note inlet, at each event's time |
+| Audio input | Every audio inlet of its own level (`webmusic.inlet` with `kind: 'audio'`) |
+| Audio output | Every audio outlet of its own level, and whatever plays to the default route |
+| MIDI notes the host schedules (`wam-midi`) | Every note inlet of its own level, at each event's time |
 | Parameters (`getParameterInfo`, `getParameterValues`, `setParameterValues`, `wam-automation`) | The parameters it publishes: range, unit, `float`, `int`, `boolean` or `choice` with its choices |
 | State (`getState`, `setState`) | `{params}`, the values of those parameters; a trigger is not fired by a restored state |
 | Interface (`createGui`, `destroyGui`) | Its presentation, as `mountComponent` shows it; the same element each time |
@@ -503,7 +508,8 @@ project gives the plugin: `hasAudioInput` and `hasMidiInput` from its inlets,
 publishes a parameter. `options` are `mountComponent`'s, less `audio`,
 `destination`, `boundary` and `place`, which the plugin supplies, with
 `name`, `vendor`, `version`, `identifier` and `context` — the context whose
-inlets and outlets are the ports, the top-level ones by default. The node's
+inlets and outlets are the ports, those of the project's own level by
+default, as `projectManifest` reads it. The node's
 `component` is the mounted `ComponentHandle`. `audioNode.destroy()` releases
 the component, its nodes and its interface; the AudioContext stays the
 host's. The class needs a `document`, since the interface is part of it.
@@ -530,8 +536,8 @@ writes a module whose default export is that plugin, for a project that
 installs the packages; like `componentModuleSource`, it lists the assets the
 project loads and the plugins it needs at its top. `mountComponent` takes the
 two options the plugin is built on: `destination`, a node of the same
-AudioContext the component plays into, and `boundary`, the outside its
-top-level inlets and outlets reach.
+AudioContext the component plays into, and `boundary`, the outside the
+inlets and outlets of its own level reach.
 
 ### A component complete in one file
 

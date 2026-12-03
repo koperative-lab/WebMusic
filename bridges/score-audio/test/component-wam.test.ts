@@ -6,7 +6,7 @@ import {
   ModuleAudioEnvironment, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, PublishedParameter, parseModuleProject, wamPlugin,
   type NoteEvent,
 } from '@webmusic/kernel/module';
-import {componentWamSource, createComponentWam, type ComponentWamInstance} from '../src/component';
+import {componentWamSource, createComponentWam, projectManifest, type ComponentWamInstance} from '../src/component';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const made: ComponentWamInstance[] = [];
@@ -32,6 +32,23 @@ const effect = () => parseModuleProject({schema: 'webmusic.module-project', vers
 const instrument = () => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'keys', contexts: [{id: 'root'}],
   modules: [edge('notes', 'inlet', 'note')]});
 
+/**
+ * The same effect as an editor may keep it: every module in the context of the output bus, and beside them a nested
+ * component that receives notes and publishes a level of its own.
+ */
+const boxed = () => {
+  const flat = effect();
+  return parseModuleProject({...flat,
+    contexts: [{id: 'root'}, {id: 'component', parentId: 'root', ownerModuleId: 'bus'}, {id: 'inner', parentId: 'component', ownerModuleId: 'shell'}],
+    modules: [
+      {id: 'bus', contextId: 'root', plugin: {id: 'webmusic.audio-bus', version: '1.0.0'}, config: {gain: 1}},
+      ...flat.modules.map(record => ({...record, contextId: 'component'})),
+      {id: 'shell', contextId: 'component', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {}},
+      {id: 'inner-notes', contextId: 'inner', plugin: {id: 'webmusic.inlet', version: '1.0.0'}, config: {kind: 'note', index: 0}},
+      {id: 'inner-level', contextId: 'inner', plugin: {id: PublishedParameter.type, version: '1.0.0'}, config: {name: 'level', min: 0, max: 1, value: 0.5}},
+    ]});
+};
+
 const context = () => new FakeAudioContext() as unknown as BaseAudioContext;
 const create = async (project: unknown, options = {}, state?: unknown, audio = context()) => {
   const instance = await createComponentWam(project, {onError: () => {}, ...options}).createInstance('host-group', audio, state);
@@ -49,6 +66,26 @@ describe('a component as a Web Audio Module (DEC-100, PARAM-A12)', () => {
     // Another context's edges, for a project whose component is not at its top.
     expect(createComponentWam(effect(), {context: 'elsewhere'}).descriptor).toMatchObject({hasAudioInput: false, hasMidiInput: false});
     expect(() => createComponentWam({})).toThrow();
+  });
+
+  it('takes a project\'s own level to reach into the context of a bus, and to stop at a nested component', async () => {
+    // The ports and parameters of the project are those of its own level, wherever a bus holds them.
+    const manifest = projectManifest(boxed());
+    expect(manifest.ports).toEqual([{id: 'in0', family: 'audio', direction: 'input'}, {id: 'out0', family: 'audio', direction: 'output'}]);
+    expect(manifest.parameters.map(parameter => parameter.name)).toEqual(['cutoff', 'mode']);
+    // What the nested component receives and publishes is its own, read by naming its context.
+    expect(projectManifest(boxed(), 'inner').ports).toEqual([{id: 'in0', family: 'note', direction: 'input'}]);
+    expect(projectManifest(boxed(), 'inner').parameters.map(parameter => parameter.name)).toEqual(['level']);
+    expect(createComponentWam(boxed()).descriptor).toMatchObject({isInstrument: false, hasAudioInput: true, hasMidiInput: false, hasAutomationInput: true});
+    // The plugin's parameters are the same two, and turning one turns the filter in the bus's context.
+    const instance = await create(boxed());
+    const node = instance.audioNode;
+    expect(Object.keys(await node.getParameterInfo())).toEqual(['cutoff', 'mode']);
+    expect(node.component.params.handles.map(handle => handle.descriptor.id)).toEqual(['cutoff', 'mode']);
+    const frequency = node.component.runtime.getModule('filter')!.params!.get('frequency')!;
+    await node.setParameterValues({cutoff: {id: 'cutoff', value: 2400, normalized: false}});
+    expect(frequency.snapshot.baseValue).toBe(2400);
+    expect(node.component.runtime.snapshot().unresolved).toEqual([]);
   });
 
   it('offers its published parameters as the plugin\'s, with their range, unit, type and choices', async () => {

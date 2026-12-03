@@ -383,7 +383,8 @@ const request = (id: string, plugin: string, config: Record<string, unknown> = {
 
 describe('component manifests (DEC-081)', () => {
   it('derives a graph-authored component\'s ports from its inlet and outlet modules, as a nested component names them (LAYER-A1)', async () => {
-    const input = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'edges', contexts: [{id: 'root'}, {id: 'inner', parentId: 'root'}],
+    // The nested component owns its context: that is what makes what is inside it its own, and not the project's.
+    const input = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'edges', contexts: [{id: 'root'}, {id: 'inner', parentId: 'root', ownerModuleId: 'shell'}],
       assets: [{id: 'midi', uri: 'midi/Arabesque%20No.1.mid', mediaType: 'audio/midi'}],
       modules: [
         {id: 'shell', contextId: 'root', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {inlets: ['message', 'audio'], outlets: ['audio']}},
