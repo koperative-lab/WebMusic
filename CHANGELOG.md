@@ -58,7 +58,9 @@ say what a host upgrading from `0.4.0` has to know.
   that context; and a mapping may target the value a control module holds
   itself — `CONTROL_VALUE`, with `controlValueParameter` — so a device
   mapped onto a plain dial, slider, number box, toggle, menu or tabs moves it
-  wherever the project runs. **Fixed:** two copies of the processor kit in
+  wherever the project runs, and so does one mapped onto a `ModulationDepth`
+  (DEC-104), whose depth is no parameter either; `ModuleControl.ofParameter`
+  marks the control that holds no value, a `ParameterControl`. **Fixed:** two copies of the processor kit in
   one AudioContext — a page and a plugin it hosts — each registered the
   processors they share, and the second registration threw on the audio
   thread; `defineProcessor` registers a name once and refuses only a

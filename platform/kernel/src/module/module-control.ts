@@ -24,6 +24,12 @@ export interface ModuleControl {
    * snapshot. Undefined when nothing moves it.
    */
   live?(): JsonValue | undefined;
+  /**
+   * True for a control of a parameter (DEC-100): it holds no value, and what
+   * drives it drives that parameter. A device learned on it is a binding of
+   * the parameter, and a mapping finds no value of the control's own to write.
+   */
+  readonly ofParameter?: boolean;
 }
 
 /** The capability key under which a module offers its control. */
@@ -39,7 +45,9 @@ export function moduleControlOf(module: ModuleHandle | undefined): ModuleControl
  * holds itself (DEC-100), as a preset names it: a toggle's state, the number
  * of a number box, a slider or a dial, the choice of a menu or of tabs. Such
  * a value is no parameter — the module has no `ParamHandle` for it — so a
- * project names it with this word where a parameter's ID would stand.
+ * project names it with this word where a parameter's ID would stand. The
+ * depth a `ModulationDepth` sets (DEC-104) is named the same way: it is a
+ * modulation's, and no parameter either.
  */
 export const CONTROL_VALUE = '#value';
 
@@ -50,9 +58,11 @@ const VALUE_CONTROLS: readonly string[] = ['toggle', 'number', 'slider', 'dial',
  * from the control's own state and a write as an untimed message into the
  * module, which then sends the value on as it does for a user. A toggle runs
  * 0 to 1, a menu or tabs over their items, a number over the range it was
- * given — 0 to 127 where it has none. Undefined for a module that shows no
- * such control, and for a control of a parameter, which holds no value: its
- * parameter is the target.
+ * given — 0 to 127 where it has none — and a modulation's depth over the
+ * span its control shows, below zero and above. Undefined for a module that
+ * shows no such control; for a control of a parameter (`ofParameter`), which
+ * holds no value: its parameter is the target; and while the control says it
+ * is `disabled`, when there is nothing for a write to reach.
  */
 export function controlValueParameter(module: ModuleHandle | undefined): MappableParameter | undefined {
   const control = moduleControlOf(module);
@@ -61,8 +71,9 @@ export function controlValueParameter(module: ModuleHandle | undefined): Mappabl
     const state = control.snapshot();
     return state !== null && typeof state === 'object' && !Array.isArray(state) ? state as Record<string, JsonValue> : {};
   };
+  if (control.ofParameter) return undefined;
   const state = read();
-  if (state.target !== undefined) return undefined;
+  if (state.disabled === true) return undefined;
   const finite = (value: JsonValue | undefined, fallback: number): number => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
   const range = control.kind === 'toggle' ? {min: 0, max: 1}
     : control.kind === 'menu' || control.kind === 'tab' ? {min: 0, max: Math.max(0, (Array.isArray(state.items) ? state.items.length : 1) - 1)}
@@ -88,6 +99,8 @@ export abstract class ControlModule extends GraphModule {
   protected abstract receive(value: Message): void;
   /** What moves by itself, for a presenter that draws it on a frame (DEC-104); nothing unless a module says so. */
   live(): JsonValue | undefined { return undefined; }
+  /** Whether this is a control of a parameter, which holds no value of its own (DEC-100); false unless a module says so. */
+  get ofParameter(): boolean { return false; }
 
   override get capabilities(): ModuleCapabilities {
     return this.#capabilities ??= new ModuleCapabilities().with(MODULE_CONTROL, Object.freeze<ModuleControl>({
@@ -96,6 +109,7 @@ export abstract class ControlModule extends GraphModule {
       subscribe: listener => this.watch(listener),
       interact: value => { if (!this.disposed) this.guard(() => this.receive(value)); },
       live: () => this.disposed ? undefined : this.live(),
+      ...(this.ofParameter ? {ofParameter: true} : {}),
     }));
   }
 }

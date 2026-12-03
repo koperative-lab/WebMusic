@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
-import {MODULE_CONTROL, ModuleAudioEnvironment, ModuleContext, ModulationDepth, ParamHandle, ParamSurface, checkModuleConformance, floatMessage, parseMessage,
-  type ControlSignal, type ModuleHandle} from '../src/module';
+import {MODULE_CONTROL, ModuleAudioEnvironment, ModuleContext, ModulationDepth, ParamHandle, ParamSurface, ParameterControl, checkModuleConformance, controlValueParameter,
+  floatMessage, parseMessage, type ControlSignal, type ModuleHandle} from '../src/module';
 
 class Parameter { value = 0; automationRate: AutomationRate = 'a-rate'; readonly minValue = -3.4e38; readonly maxValue = 3.4e38;
   cancelScheduledValues() {} setValueAtTime(value: number) { this.value = value; } linearRampToValueAtTime() {} exponentialRampToValueAtTime() {} }
@@ -110,5 +110,28 @@ describe('a control of how far a modulation carries a parameter (DEC-104)', () =
     expect(() => cutoff.connectModulation(signal(audio), {depth: 1, id: ''})).toThrow('name');
     control.dispose();
     first.release();
+  });
+
+  it('is driven by a device mapped onto it, as a control that holds a value is: the depth is no parameter', () => {
+    const {audio, context, cutoff} = scope();
+    const control = new ModulationDepth({module: 'synth', parameter: 'cutoff', modulation: 'sweep', context});
+    // No modulation yet: there is nothing for a device to drive.
+    expect(controlValueParameter(control)).toBeUndefined();
+    const sweep = cutoff.connectModulation(signal(audio), {depth: 300, id: 'sweep'});
+    const sent = vi.fn();
+    control.outputs.value.subscribe(sent);
+    // A mapping writes over the span the control shows, both ways, and the depth is sent on as when a user turns the dial.
+    const mapped = controlValueParameter(control)!;
+    expect(mapped.descriptor.range).toEqual({min: -4000, max: 4000});
+    mapped.setBaseValue(-1250.5);
+    expect([sweep.depth, control.value]).toEqual([-1250.5, -1250.5]);
+    expect(sent).toHaveBeenLastCalledWith(floatMessage(-1250.5));
+    // A control of the parameter itself holds no value: a device that drives it is a binding of the parameter.
+    const dial = new ParameterControl({module: 'synth', parameter: 'cutoff', context});
+    expect(controlValueParameter(dial)).toBeUndefined();
+    dial.dispose();
+    sweep.release();
+    expect(controlValueParameter(control)).toBeUndefined();
+    control.dispose();
   });
 });

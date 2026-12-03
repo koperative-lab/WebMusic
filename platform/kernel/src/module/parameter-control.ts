@@ -57,6 +57,8 @@ export class ParameterControl extends ControlModule {
   readonly module: string;
   /** The target parameter's ID; empty when none was named. */
   readonly parameter: string;
+  /** It holds no value: what drives it drives its parameter. */
+  override get ofParameter(): boolean { return true; }
   readonly inputs = {value: this.input('value', 'a number sets the parameter, set, bang', value => this.receive(value))};
   readonly outputs = {value: this.output('value', 'the parameter\'s value, on every change')};
   readonly #target: ParameterFollower;

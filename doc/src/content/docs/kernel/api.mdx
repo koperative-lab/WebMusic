@@ -724,9 +724,12 @@ no parameter: `CONTROL_VALUE` (`'#value'`) stands where a parameter's ID
 would, and `controlValueParameter(module)` is that value as a
 `MappableParameter` — a toggle's state over 0–1, a menu's or the tabs' choice
 over their items, the number of a number box, a slider or a dial over its own
-range, 0–127 where it has none. A write goes into the module as a user's
-would, so it is sent on from its outlet; a control of a parameter holds no
-value and gives none.
+range, 0–127 where it has none, and the depth a `ModulationDepth` sets over
+the span it shows, below zero and above. A write goes into the module as a
+user's would, so it is sent on from its outlet. A control of a parameter —
+one whose `ModuleControl` says `ofParameter` — holds no value and gives none:
+a device that drives it is a binding of its parameter. A control that says it
+is `disabled` gives none while it is.
 
 A project's `bindings` (DEC-100) say what drives a parameter from outside a
 cord, and the runtime applies them wherever the project runs. Each
@@ -975,9 +978,11 @@ as `toggle`, `slider` or `matrix`), `snapshot()`, `subscribe(listener)` and
 `interact(message)`, an untimed message into the module's first input. It may
 also offer `live()`: where the control's value is now, for a control whose
 value something else moves (DEC-104); a presenter asks it at its own display
-rate. `ControlModule` is the base that offers it from a subclass's `kind`,
-`snapshot()` and `receive(message)`, with a `live()` that answers nothing
-unless the subclass overrides it.
+rate. `ofParameter` is true for a control of a parameter, which holds no
+value of its own (DEC-100): what drives it drives that parameter.
+`ControlModule` is the base that offers it from a subclass's `kind`,
+`snapshot()` and `receive(message)`, with a `live()` that answers nothing and
+an `ofParameter` that is false unless the subclass overrides them.
 
 | Class | Module type and options | Ports | Notes |
 | --- | --- | --- | --- |
