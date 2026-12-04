@@ -7506,3 +7506,51 @@ page; STATUS UIKIT-01 for stage 3.
 
 **Verification:** the panel's suite against the new DOM and the Element's
 contract test; the panel checked in a browser; runner check K20.
+
+## DEC-125 — The kit's glyphs stand alone, and Studio's inspector is dials in its own sections
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("播放图标和 inspector") as the eleventh step of DEC-110 stage 3. The name
+`createControlGlyph` and the inspector's layout are the implementer's choice
+and stand until the owner changes them. It follows DEC-115 and DEC-124.
+
+**Problem:** Two uses of deprecated entries were left besides `/status` and
+`/stage`. Score's `createPlayerIcon`, a deprecated helper kept for source
+compatibility, drew its glyph with `@webmusic/ui/transport`. Studio's
+inspector laid out its sections with `/panel` and drew its live parameters
+with the `/parameter` rack.
+
+**Decision:**
+
+1. **`createControlGlyph(document, glyph)` in `/controls`** returns the glyph
+   a button or a toggle draws as an SVG of its own — 16 px, stroked in
+   `currentColor`, hidden from assistive technology — for a control a caller
+   draws itself.
+2. **`createPlayerIcon` draws the play toggle's glyph** through it: the
+   stroked play triangle and pause bars the players show, in place of the
+   filled ones of `/transport`. It stays deprecated.
+3. **Studio's inspector lays out its own sections**, a caption over rows in
+   one column, keeping `part="section"`, `data-section` and `data-slot`, and
+   draws **a dial of the kit for each live parameter**, on the knob position
+   it used for a logarithmic one, with the value in the parameter's units.
+   The mapping outlines find each dial's place as they found a rack item.
+
+**Alternatives considered:** keeping `createPlayerIcon` on `/transport` until
+both leave together, which would leave an entry the packages still import;
+drawing the glyph in Score's Element layer, which may not create SVG; a
+slider for each parameter in the inspector, where every other panel of
+parameters is dials.
+
+**Consequences:** No package, page or Studio code imports `/transport`,
+`/panel` or `/parameter`. `createPlayerIcon`'s glyph is stroked rather than
+filled. The inspector's sections no longer carry the section panel's classes
+or parts (`wui-section-panel*`, `section-panel-*`); Studio's own stylesheet
+moved to `pt-inspector__section` and `pt-inspector__slot`.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+`createControlGlyph`; Studio's README for the inspector; STATUS UIKIT-01 for
+stage 3.
+
+**Verification:** unit tests of the glyph and of `createPlayerIcon`; Studio's
+inspector suite with its parameters as dials; the inspector checked in a
+browser; runner check K21.

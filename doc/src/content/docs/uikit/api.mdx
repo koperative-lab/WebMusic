@@ -79,7 +79,7 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Not an object: a part every object and component shows. |
 | `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list. |
 | `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient-analyzer>` draws it (DEC-119). |
-| `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115). |
+| `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115); `createControlGlyph` draws the play or pause glyph alone (DEC-125). |
 | `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. Score's Analyze tools no longer sit in it (DEC-113, DEC-123). |
 
 Every object these name exists (DEC-114). The players' transports, the

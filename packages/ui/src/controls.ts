@@ -3,7 +3,7 @@ import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
-import {ICON_PATHS, iconMarkup, visuallyHiddenDeclarations} from './internal/icons';
+import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
 import {attachSkin} from './internal/skin';
 import type {ControlSkin, SkinView} from './skin';
@@ -282,6 +282,15 @@ const glyphPaths = (glyph: ControlGlyph | undefined): string | undefined =>
   glyph === undefined ? undefined
     : glyph === 'bang' || glyph === 'cross' ? ICONS[glyph]
       : (ICON_PATHS as Record<string, string>)[glyph];
+
+/**
+ * The glyph a button or a toggle draws, as an SVG of its own for a caller's
+ * control (DEC-125): 16 px, stroked in `currentColor`, hidden from assistive
+ * technology, as the objects draw it.
+ */
+export function createControlGlyph(document: Document, glyph: ControlGlyph): SVGSVGElement {
+  return strokeIcon(document, glyphPaths(glyph) ?? ICONS.bang);
+}
 
 /** An icon inside `element`, as the `icon` part (DEC-101). */
 const setIcon = (element: Element, paths: string, kind: string): void => {

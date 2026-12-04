@@ -173,7 +173,7 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `fill` | `false` | The object takes its host's whole width and height instead of its natural size: the cell, track, knob or grid stretches and a button's or toggle's glyph scales with it. The host must have a size of its own. |
 | `flashMs` (button, message) | `120` | How long a press shows inverted. |
 | `glyph` (toggle) | `'cross'` | `'cross'` draws a cross while it is on; `'play'` draws a play glyph while off and a pause glyph while on, for a toggle that starts and stops something (DEC-115). A pair `{off, on}` of glyph names draws one in each state, such as `{off: 'record', on: 'stop'}`; a state left out draws nothing (DEC-116). |
-| `glyph` (button) | `'bang'` | The glyph it draws (DEC-116); `'keyboard'` is the mark of musical typing (DEC-122). |
+| `glyph` (button) | `'bang'` | The glyph it draws (DEC-116); `'keyboard'` is the mark of musical typing (DEC-122). `createControlGlyph(document, glyph)` returns the same glyph as an SVG of its own, 16 px and stroked in `currentColor`, for a control a caller draws itself (DEC-125). |
 | `text` (button) | — | A few characters after the glyph, such as `WAV`: the part `button-text`, for the eye only. The button widens to hold them (DEC-116). With text and no `glyph` it draws no glyph, as a pad named `q1` or a chord named `Dm` does (DEC-122). |
 | `text` (toggle) | — | A few characters it shows, such as `M` for a mute: the part `toggle-text`, after any glyph, for the eye only. With text and no `glyph` it draws no glyph (DEC-117). |
 | `labels` (toggle) | — | `{off, on}`: its accessible name in each state, saying what a press does. With it the toggle sets no `aria-pressed`; its root's `data-on` still says whether it is on. |

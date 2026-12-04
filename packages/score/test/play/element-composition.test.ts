@@ -2,6 +2,8 @@
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {NoteInputElement} from '../../src/play/element/score-note-input';
+import {createPlayerIcon} from '../../src/play/element';
+import {createControlGlyph} from '@webmusic/ui/controls';
 import {SynthPanelElement} from '../../src/play/element/score-synth-panel';
 import {Effect} from '../../src/play/headless/effects';
 
@@ -319,5 +321,15 @@ describe('<score-synth-panel> UI Kit composition', () => {
     expect(css).toContain('border:var(--wm-parameter-surface-border,0)');
     expect(css).toContain('--wm-knob-track:var(--synth-track,var(--wm-parameter-track,');
     expect(css).toContain('--wsp-line:var(--synth-box-border,var(--wm-parameter-item-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))');
+  });
+});
+
+describe('createPlayerIcon (DEC-125)', () => {
+  it('draws the glyph the players\' play toggle draws, from the UI Kit and not its transport', () => {
+    const play = createPlayerIcon('play');
+    const pause = createPlayerIcon('pause');
+    expect(play.getAttribute('class')).toBe('webscore-play-preset__icon');
+    expect(play.innerHTML).toBe(createControlGlyph(document, 'play').innerHTML);
+    expect(pause.innerHTML).toBe(createControlGlyph(document, 'pause').innerHTML);
   });
 });

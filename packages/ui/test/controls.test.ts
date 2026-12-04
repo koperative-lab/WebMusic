@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {
-  controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
-  mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountToggle, mountWavetable,
-} from '../src/controls';
+import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountToggle, mountWavetable} from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
 
@@ -1078,5 +1075,20 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     key(cells[0]!, 'ArrowLeft');
     expect(document.activeElement).toBe(cells[0]);
     handle.destroy();
+  });
+});
+
+describe('createControlGlyph (DEC-125)', () => {
+  it('draws the glyph an object draws, on its own, for a caller\'s control', () => {
+    const play = createControlGlyph(document, 'play');
+    const pause = createControlGlyph(document, 'pause');
+    expect([play.localName, play.getAttribute('aria-hidden'), play.getAttribute('stroke'), play.getAttribute('fill')]).toEqual(['svg', 'true', 'currentColor', 'none']);
+    expect(play.innerHTML).not.toBe(pause.innerHTML);
+    // The same paths a toggle with `glyph: 'play'` draws.
+    const host = document.createElement('div');
+    document.body.append(host);
+    mountToggle(host, {snapshot: () => ({on: false}), setOn: () => undefined}, {glyph: 'play'});
+    expect(host.querySelector('svg')!.innerHTML).toBe(play.innerHTML);
+    host.remove();
   });
 });

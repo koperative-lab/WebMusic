@@ -8,6 +8,11 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The kit's glyphs stand alone (DEC-125). **Added:** in UI Kit
+  `/controls`, `createControlGlyph(document, glyph)`, the glyph a button or a
+  toggle draws as an SVG of its own. **Changed:** Score's deprecated
+  `createPlayerIcon` draws the players' stroked play and pause glyphs through
+  it, in place of the filled ones of `@webmusic/ui/transport`.
 - Audio's panel is dials (DEC-124). **Changed:** `<audio-panel>`, new in
   this release (DEC-108), draws a dial for each parameter, in a captioned
   group for its target and one for each insert, with the parts

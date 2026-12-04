@@ -337,7 +337,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Transport',
     summary: 'Play/pause, seek and elapsed-time controls backed by caller-owned state.',
     consumerTags: [],
-    replacement: "A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115).",
+    replacement: "A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115); `createControlGlyph` draws the play or pause glyph alone (DEC-125).",
   },
   {
     presenter: 'workbench',
