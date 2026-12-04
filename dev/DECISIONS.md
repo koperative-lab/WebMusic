@@ -7554,3 +7554,47 @@ stage 3.
 **Verification:** unit tests of the glyph and of `createPlayerIcon`; Studio's
 inspector suite with its parameters as dials; the inspector checked in a
 browser; runner check K21.
+
+## DEC-126 — `/status` is the kit's shared status part, not a deprecated entry
+
+**Date / status:** 2026-12-04; chosen by the repository owner ("做 /status",
+then "保留为共享部件") among keeping it as a shared part, moving it into
+`/controls` and building a status into every object. It refines DEC-110 rule 4
+for one entry.
+
+**Problem:** DEC-110 listed `/status` among the twenty deprecated
+component-level entries, and its rule 5 said `/status` is no object but "a part
+every object and component shows". Every official Component shows it, and
+Studio does, so it could not be broken into objects and then removed as the
+other entries are.
+
+**Decision:**
+
+1. **`@webmusic/ui/status` is a shared entry**, neither an object of a family
+   nor deprecated: the one way the kit and its Components say that something
+   loads, waits, has nothing to show or failed. Its API —
+   `mountStatus`, `mountStatusOver`, `StatusState`, `StatusKind` and
+   `statusStyle` — and its parts and tokens are unchanged.
+2. **A third level, `shared`,** joins `object` and `component` in the
+   documentation's presenter catalogue and the architecture check's entry
+   policy. A shared entry is documented among the shared exports of the
+   `@webmusic/ui` page, not on a family page, and needs no replacement.
+3. **Nineteen entries remain deprecated** and leave in a later minor
+   release, as DEC-110 said.
+
+**Alternatives considered:** moving the status into `/controls` and keeping
+`/status` as a deprecated alias, which moves seventeen imports for no change
+of behaviour and files a part that is no control among the controls;
+building a status into every object's state, which changes every object's
+API and the look of every Component for what one part already does.
+
+**Consequences:** The packages, the documentation and Studio keep importing
+`/status`. The catalogue, the generated component index and the agent context
+call it a shared part. `/stage` is the one entry left whose place is open:
+DEC-110 says it stays as API (STATUS UIKIT-01).
+
+**Owner:** the [`@webmusic/ui`](../doc/src/content/docs/uikit/api.mdx#the-status-part)
+page for the status part; STATUS UIKIT-01 for stage 3.
+
+**Verification:** the architecture check's entry policy and the documentation
+checks with the new level; the `@webmusic/ui` page read in a browser.

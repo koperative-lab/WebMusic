@@ -8,6 +8,9 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The status part stays (DEC-126). **Changed:** `@webmusic/ui/status` is no
+  longer deprecated: it is the kit's shared status part, documented among
+  the shared exports of the `@webmusic/ui` reference.
 - The kit's glyphs stand alone (DEC-125). **Added:** in UI Kit
   `/controls`, `createControlGlyph(document, glyph)`, the glyph a button or a
   toggle draws as an SVG of its own. **Changed:** Score's deprecated
@@ -168,12 +171,13 @@ say what a host upgrading from `0.4.0` has to know.
   the frame it has rendered instead of all at once, so voices not yet due are
   not processed from the first frame: Arabesque No. 1 renders in about a
   second instead of nearly a minute. The audio is the same.
-- The UI Kit holds objects (DEC-110). **Deprecated:** twenty
+- The UI Kit holds objects (DEC-110). **Deprecated:** nineteen
   `@webmusic/ui` entries that draw a component's interface rather than one
   object — `/analysis`, `/level-analyzer`, `/lfo`, `/macro`, `/meter`,
   `/minimap`, `/mixer`, `/note`, `/oscilloscope`, `/panel`, `/parameter`,
-  `/playlist`, `/recorder`, `/spectrum-analyzer`, `/stage`, `/status`,
-  `/track-list`, `/transient-analyzer`, `/transport` and `/workbench`. They
+  `/playlist`, `/recorder`, `/spectrum-analyzer`, `/stage`,
+  `/track-list`, `/transient-analyzer`, `/transport` and `/workbench`;
+  `/status` stays, as the part every object and component shows (DEC-126). They
   stay exported and unchanged while the official Components compose them;
   the `@webmusic/ui` reference lists what replaces each. **Changed:** the
   documentation shows the objects of `/controls`, `/envelope`, `/eq`,

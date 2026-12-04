@@ -554,6 +554,10 @@ not change the npm subpath.
 | `@webmusic/ui/signal` | level meter, waveform trace, spectroscope and history of an audio signal | Signals |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip and wheel: read-outs for material that is still arriving | Readouts |
 
+`@webmusic/ui/status` is the shared ready/loading/waiting/empty/error status
+part every object and component shows (DEC-126): not an object of a family, and
+not deprecated.
+
 These entries draw a component's interface and are **deprecated**. They stay
 exported while the official Score and Audio Components still compose them,
 and leave the public entries in a later minor release; the
@@ -579,7 +583,6 @@ and leave the public entries in a later minor release; the
 | `@webmusic/ui/transient-analyzer` | caller-supplied attack-strength history with sensitivity, freeze and clear actions |
 | `@webmusic/ui/panel` | compound section/slot skeleton for composing specialized presenters |
 | `@webmusic/ui/stage` | generic surface, DPR/resize/rAF-owned canvas stage, status overlay and reusable surface-slider interaction |
-| `@webmusic/ui/status` | shared ready/loading/empty/error status surface |
 | `@webmusic/ui/workbench` | tabbed shell, stable content hosts and a shared presentation clock |
 
 Canonical `part` tokens per presenter, plus every semantic custom property, are

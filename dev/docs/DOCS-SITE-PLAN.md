@@ -131,8 +131,10 @@ their labels and their objects; `UI_PRESENTER_CATALOG` owns the entries, each
 published entries and their exports, and the navigation lists the families from
 that one source. Do not add a family in a page.
 
-The twenty component-level entries are deprecated (DEC-110 rule 4): they have
-no page, and the root API page lists each with what replaces it. A link to one
+The nineteen component-level entries are deprecated (DEC-110 rule 4): they have
+no page, and the root API page lists each with what replaces it. `/status`, the
+part every object and component shows, is a `shared` entry (DEC-126) documented
+among the root page's shared exports, at `/uikit/api/#the-status-part`. A link to one
 from an Element or Headless page goes to its row there,
 `/uikit/api/#component-level-entries`. A family page is the only page for its
 objects: its sections own their import, binding, options and handle, and its

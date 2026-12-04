@@ -40,8 +40,8 @@ export type UiPresenterName =
   | 'transport'
   | 'workbench';
 
-/** An object draws one value, drawn control or read-out; a component entry draws an interface. */
-export type UiPresenterLevel = 'object' | 'component';
+/** An object a family page shows, a part every object and component shows (DEC-126), or a deprecated component-level entry. */
+export type UiPresenterLevel = 'object' | 'shared' | 'component';
 
 export interface UiPresenterEntry {
   presenter: UiPresenterName;
@@ -302,11 +302,10 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
   },
   {
     presenter: 'status',
-    level: 'component',
+    level: 'shared',
     label: 'Status',
     summary: 'Square loading and waiting animations, empty and error feedback, with live-region semantics.',
     consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid-view', 'score-pitch-view', 'score-sheet-view', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip-view', 'audio-live-view', 'audio-meter', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'audio-microphone'],
-    replacement: 'Not an object: a part every object and component shows.',
   },
   {
     presenter: 'timeline',

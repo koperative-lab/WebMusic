@@ -367,7 +367,7 @@ A scrolling projection of a live AnalyserNode — waveform or spectrogram — wi
 
 ## UI presenters
 
-Under DEC-110 the UI Kit holds objects: an object entry is documented on its family page, and a component-level entry is deprecated and listed on the `@webmusic/ui` page with what replaces it.
+Under DEC-110 the UI Kit holds objects: an object entry is documented on its family page, a component-level entry is deprecated and listed on the `@webmusic/ui` page with what replaces it, and a shared part every object and component shows is documented among that page's shared exports (DEC-126).
 
 | Entry | Responsibility | Level | Contract and implementation |
 |---|---|---|---|
@@ -392,7 +392,7 @@ Under DEC-110 the UI Kit holds objects: an object entry is documented on its fam
 | `@webmusic/ui/signal` | A level meter, a waveform trace, a spectroscope and a history, each drawn from what its binding reads. | Object | [Reference](<../doc/src/content/docs/uikit/signals.mdx>) · [Source](<../packages/ui/src/signal.ts>) |
 | `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | Component (deprecated) | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/spectrum-analyzer.ts>) |
 | `@webmusic/ui/stage` | Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles. | Component (deprecated) | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/stage.ts>) |
-| `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Component (deprecated) | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/status.ts>) |
+| `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Shared part | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/status.ts>) |
 | `@webmusic/ui/timeline` | A ruler with regions, loop, selection, playhead and optional seeking. | Object | [Reference](<../doc/src/content/docs/uikit/readouts.mdx>) · [Source](<../packages/ui/src/timeline.ts>) |
 | `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | Component (deprecated) | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/track-list.ts>) |
 | `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | Component (deprecated) | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/transient-analyzer.ts>) |
@@ -470,7 +470,7 @@ This manifest-derived map includes worker, driver, render, registration, framewo
 | `@webmusic/ui/recorder` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#component-level-entries>) |
 | `@webmusic/ui/signal` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/signals.mdx>) |
 | `@webmusic/ui/stage` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#component-level-entries>) |
-| `@webmusic/ui/status` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#component-level-entries>) |
+| `@webmusic/ui/status` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#shared-exports>) |
 | `@webmusic/ui/parameter` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#component-level-entries>) |
 | `@webmusic/ui/pitch` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/readouts.mdx>) |
 | `@webmusic/ui/harmony` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/readouts.mdx>) |

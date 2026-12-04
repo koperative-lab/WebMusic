@@ -29,13 +29,15 @@ const rootManifest = JSON.parse(await readFile(path.join(root, 'package.json'), 
 
 // The UI Kit holds objects (DEC-110). An object entry exports objects that one
 // family page each documents; a component entry draws a component's interface,
-// is deprecated and has no page. Keep both lists explicit so moving an entry
-// between them is a reviewed change.
+// is deprecated and has no page; a shared entry is a part every object and
+// component shows, documented on the root page (DEC-126). Keep the lists
+// explicit so moving an entry between them is a reviewed change.
 const uiEntryLevelPolicy = Object.freeze({
   object: ['controls', 'envelope', 'eq', 'harmony', 'pitch', 'signal', 'timeline'],
+  shared: ['status'],
   component: [
     'analysis', 'level-analyzer', 'lfo', 'macro', 'meter', 'minimap', 'mixer', 'note', 'oscilloscope', 'panel',
-    'parameter', 'playlist', 'recorder', 'spectrum-analyzer', 'stage', 'status', 'track-list', 'transient-analyzer',
+    'parameter', 'playlist', 'recorder', 'spectrum-analyzer', 'stage', 'track-list', 'transient-analyzer',
     'transport', 'workbench',
   ],
 });
@@ -1328,19 +1330,23 @@ async function checkElementComposition() {
   }
 
   const objectEntries = new Set(uiEntryLevelPolicy.object);
-  for (const entry of uiEntryLevelPolicy.component) {
-    if (objectEntries.has(entry)) errors.push(`UI entry ${entry} is both an object entry and a component entry.`);
+  const levelOf = new Map();
+  for (const [level, entries] of Object.entries(uiEntryLevelPolicy)) {
+    for (const entry of entries) {
+      if (levelOf.has(entry)) errors.push(`UI entry ${entry} is both a ${levelOf.get(entry)} entry and a ${level} entry.`);
+      levelOf.set(entry, level);
+    }
   }
   compareExactSet(
     'UI entry level policy',
     'published presenter subpath',
-    [...uiEntryLevelPolicy.object, ...uiEntryLevelPolicy.component],
+    [...uiEntryLevelPolicy.object, ...uiEntryLevelPolicy.shared, ...uiEntryLevelPolicy.component],
     publishedUiSubpaths,
   );
 
   const presenterCatalogPath = path.join(root, 'doc/shared/ui-presenter-catalog.ts');
   const presenterCatalog = await readFile(presenterCatalogPath, 'utf8');
-  const catalogLevels = [...presenterCatalog.matchAll(/\bpresenter:\s*'([^']+)',\s*level:\s*'(object|component)'/g)]
+  const catalogLevels = [...presenterCatalog.matchAll(/\bpresenter:\s*'([^']+)',\s*level:\s*'(object|component|shared)'/g)]
     .map((match) => `${match[2]}/${match[1]}`);
   compareExactSet(
     'UI presenter catalog',

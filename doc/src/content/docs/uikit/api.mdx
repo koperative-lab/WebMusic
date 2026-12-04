@@ -47,6 +47,10 @@ entry; import a subpath to keep the rest out of your bundle.
 | `@webmusic/ui/signal` | level, trace, spectroscope, history | [Signals](/uikit/signals/) |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip, wheel | [Readouts](/uikit/readouts/#harmony-read-outs) |
 
+`@webmusic/ui/status` is the kit's [status part](#the-status-part): not an
+object and not deprecated, it is what every object and component shows while
+it loads, waits, has nothing to show or has failed (DEC-126).
+
 `@webmusic/ui` (the root) is the stable aggregate of every entry. Presenter
 styles are exported by their owning entries; there is no separate stylesheet
 subpath.
@@ -76,7 +80,6 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-116). |
 | `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them — as `<audio-spectrum-analyzer>` draws it (DEC-119). |
 | `@webmusic/ui/stage` | Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles. | Not an object: hosting a caller's canvas stays as API. |
-| `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Not an object: a part every object and component shows. |
 | `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list. |
 | `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient-analyzer>` draws it (DEC-119). |
 | `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115); `createControlGlyph` draws the play or pause glyph alone (DEC-125). |
@@ -116,6 +119,36 @@ It also exports the style contract of every presenter — `STYLE_CONTRACTS`,
 `createLayeredSkin`, `normalizeLayeredSkin`, `SKIN_LAYER_KINDS` and the
 layered-skin types. [Styling and skins](/uikit/styling/#style-contracts)
 documents both.
+
+### The status part
+
+`@webmusic/ui/status` is the one way the kit and its Components say that
+something is not ready (DEC-126): squares that pulse while it loads, a still
+square while it waits, a line of text when there is nothing to show or it
+failed — a live region, so assistive technology hears the change. It is not an
+object a page places on its own, and it is not deprecated: every Component of
+the packages shows it, and a component you write shows it the same way.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `mountStatus(host, binding, options?)` | function | Mounts the status at the end of `host`. `binding` is `{snapshot(): StatusState, subscribe?(notify)}`; the handle is `{element, indicator, message, update(), destroy()}`. `ready` hides it. |
+| `mountStatusOver(host, binding, options?)` | function | Puts the status in a layer over a surface already drawn, which takes no pointer input, so what the surface shows stays in view; `host` is its positioning context. The handle adds `layer`. |
+| `StatusState` · `StatusKind` | types | `{kind, message?}`, where `kind` is `'ready'`, `'loading'`, `'waiting'`, `'empty'` or `'error'`. |
+| `statusStyle` | constant | The status stylesheet, for a host that installs it itself (`stylesheet: false`). |
+
+Its parts are `status-root`, `status-indicator`, each `status-dot` of the
+pending signal, `status-message` and, over a surface, `status-layer`; it reads
+the `--wm-status-*` tokens beside the shared roles.
+
+```ts
+import {mountStatus, type StatusState} from '@webmusic/ui/status';
+
+let state: StatusState = {kind: 'loading', message: 'Loading Arabesque No. 1…'};
+const status = mountStatus(host, {snapshot: () => state});
+// Once the score has loaded:
+state = {kind: 'ready'};
+status.update();
+```
 
 ## The shared presenter shape
 
