@@ -714,7 +714,7 @@ rendered.redraw(rendered.noteSequence.notes[0], true);
 
 `renderWaterfallVisualizer()` leaves native scrollbar and focus policy to the
 application and has no static UIKit dependency. The styled Element mounts
-[`mountScrollRegion()`](/uikit/layout-feedback/stage/) on `scrollViewport` to
+[`mountScrollRegion()`](/uikit/api/#component-level-entries) on `scrollViewport` to
 retain keyboard access while hiding scrollbar chrome that would displace
 columns beside a separate keyboard. Release such a presenter before disposing
 the renderer.

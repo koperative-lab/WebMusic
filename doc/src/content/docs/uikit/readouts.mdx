@@ -1,0 +1,1097 @@
+---
+title: 'Readouts'
+description: 'Read-outs of what is sounding and where — a timeline; a keyboard, a staff and a fretboard; a flow lane, a nameplate, a chip strip and a wheel — over caller-owned state.'
+sidebar:
+  label: 'Readouts'
+  order: 3
+---
+
+import UiObjectFamily from '../../../components/UiObjectFamily.astro';
+import UiStyleContracts from '../../../components/UiStyleContracts.astro';
+
+<UiObjectFamily family="readouts" />
+
+A read-out shows where the music is and what is sounding there; it is told,
+never asked. `@webmusic/ui/timeline` draws a ruler with regions and a
+playhead that a reader seeks; `@webmusic/ui/pitch` presses keys, places
+noteheads and stops strings for the pitches it is given; and
+`@webmusic/ui/harmony` shows an analysis as it happens. None knows any music
+theory: spelling, roles, chord names and the unit of time are the caller's.
+
+The canvas above follows the opening sixteen quarter notes of
+[Arabesque No. 1](/mxl/Arabesque%20No.1.mxl) on one visual clock that plays
+no sound. Its written pitches supply every mark; spans whose notes spell a
+complete chord are named, and other spans keep their pitch names. The
+timeline and the flow lane seek the clock, and the other read-outs follow it.
+
+## Timeline
+
+`mountTimeline()` renders a ruler over a lane of ranged regions and point markers, with optional
+loop, selection, playhead, and seeking layers. It paints caller-owned `TimelineState`; the
+presenter owns only its DOM and forwards seek and region-selection intent through a structural
+`TimelineBinding`.
+
+For a whole-score navigation strip, compose Headless
+[`createScoreMapView`](/score/headless/view/score-map-view/) with this object
+yourself; no built-in element does so. Mount it directly when the time domain and
+region model belong to your own store.
+
+
+### Import
+
+```ts
+import {mountTimeline} from '@webmusic/ui/timeline';
+
+const handle = mountTimeline(host, {
+  snapshot: () => store.timeline,
+});
+```
+
+### Domain and geometry
+
+`duration` defines the complete non-negative domain. `viewport` narrows the visible interval;
+an absent, reversed, or empty viewport falls back to the full duration. Regions are clipped to
+that interval, while a point marker is rendered only when its `start` lies inside it. Duplicate
+or empty region and tick ids are ignored.
+
+Supplying `ticks` gives the ruler domain-authored positions and labels. Omitting it generates a
+numeric ruler from `majorStep`, or from a readable interval derived from the viewport. `loop`,
+`selection`, and `playhead` are display state rather than a second editable model: the binding
+must publish any changes it wants the presenter to retain.
+
+Ruler label density follows the available width and measured text size. Major endpoint labels
+have priority, then other major labels, then minor labels that fit. Visible labels remain inside
+the ruler with space between them; a label wider than the available ruler is hidden. All tick
+lines, original label text and tick titles remain present. A resize or font-size change restores
+labels when room becomes available. Labels share the top ruler line; minor tick rules occupy the
+lower half.
+
+Ranged regions keep their exact clipped proportions, including very short intervals. Their
+visual borders do not enlarge the button's hit box or cover a neighbor. Point markers retain a
+2px minimum width. Narrow regions keep complete accessible labels; the native playhead range
+remains available for precise keyboard navigation.
+
+### Binding and command settlement
+
+The binding remains authoritative. A subscription notification schedules at most one repaint
+per animation frame; explicit `update()` repaints immediately. See the
+[shared presenter shape](/uikit/api/#the-shared-presenter-shape) for common ownership and
+cleanup rules. Ruler size observation only repositions labels; it does not pull a new state,
+rebuild regions or change seek values. Browsers without `ResizeObserver` use a window resize
+listener; ordinary playhead paints do not measure labels.
+
+`seek()` and `selectRegion()` are optional and may return promises. When present, lane clicks and
+region buttons call them and repaint after settlement; a rejected command is routed to
+`onError`. Without `seek()`, the hidden range is removed from interaction. Without
+`selectRegion()`, every region button is disabled.
+
+<details class="component-section">
+<summary>API</summary>
+
+`mountTimeline(host, binding, options?)` accepts an `HTMLElement` or `ShadowRoot` and returns a
+`TimelineHandle`.
+
+**State**
+
+| Member | Kind | Description |
+|---|---|---|
+| `duration` | `number` | Complete domain. Non-finite values fall back to `1`; zero and negative values normalize to `Number.EPSILON`. |
+| `viewport?` | `TimelineRange` | Visible `{start, end}` interval, clamped to `0…duration`; it must have `end > start`, otherwise the full duration is used. |
+| `playhead?` | `number` | Position of the playhead and seek input. Non-finite values become `0`; the line is hidden outside the viewport. |
+| `ticks?` | `readonly TimelineTick[]` | Domain ticks. Empty/duplicate ids, non-finite positions, and ticks outside the viewport are skipped. Omission generates major ticks. |
+| `selection?` | `TimelineRange` | Display-only selected interval, clamped to the viewport and hidden unless `end > start`. |
+| `loop?` | `TimelineRange` | Display-only loop interval, clamped to the viewport and hidden unless `end > start`. |
+| `regions` | `readonly TimelineRegion[]` | Required ranged regions and point markers. An omitted `end` makes a marker; ranges are clipped to the viewport. |
+| `disabled?` | `boolean` | Strict `true` disables seeking and every region button without removing painted state. |
+
+`TimelineTick` contains required `id` and `position`, optional `label`, and optional
+`level: 'major' | 'minor'`. `TimelineRegion` contains required `id` and `start`, plus optional
+`end`, `label`, `color`, `selected`, and `disabled` fields. A region's strict `selected: true`
+sets its pressed state; strict `disabled: true` disables only that region.
+
+**Binding**
+
+| Member | Kind | Description |
+|---|---|---|
+| `snapshot()` | `() => TimelineState` | Required pull port, read on mount and every update. A thrown error reaches `onError` and leaves the current DOM unchanged. |
+| `seek?(position)` | `(number) => void \| Promise<void>` | Receives an absolute, viewport-clamped position from lane pointer input or the hidden range. |
+| `selectRegion?(id, options)` | `(string, TimelineSelectOptions) => void \| Promise<void>` | Receives the region id and `{additive}`, which is true for Ctrl/Command-click. |
+| `subscribe?(notify)` | `(notify: () => void) => () => void` | Optional change subscription. Its disposer is called by `destroy()` and on same-host remount. |
+
+**Options**
+
+| Member | Kind | Default | Description |
+|---|---|---|---|
+| `label` | `string` | `'Timeline'` | Accessible name of the root group and prefix for the hidden playhead range. |
+| `majorStep` | `number` | Derived readable interval | Fixed generated-tick interval. Non-positive or non-finite values use the derived interval. |
+| `keyboardStep` | `number` | `majorStep / 4` | Step of the hidden range. Non-positive or non-finite values use the default. |
+| `formatPosition` | `(position: number) => string` | Adaptive numeric formatter | Formats generated tick labels and seek `aria-valuetext`; supplied tick labels take precedence. |
+| `classNames` | `TimelineClassNames` | `{}` | Adds compatibility classes for `root`, `ruler`, `tick`, `tickLabel`, `lane`, `region`, `marker`, `label`, `selection`, `loop`, `playhead`, and `seek`. |
+| `parts` | `TimelineParts` | `{}` | Adds part tokens for the same twelve node roles. |
+| `onError` | `(error: unknown) => void` | — | Receives snapshot, command, subscription, and cleanup failures. |
+| `stylesheet` | `boolean` | `true` | Installs the presenter's stylesheet unless explicitly `false`, for a light-DOM host that cannot inject CSS into its page. |
+
+**Handle**
+
+| Member | Kind | Description |
+|---|---|---|
+| `element` | `HTMLElement` | Presenter-owned `.wui-timeline` root. |
+| `ruler` | `HTMLElement` | Always-present ruler node. |
+| `lane` | `HTMLElement` | Always-present region and overlay lane. |
+| `seek` | `HTMLInputElement` | Always-created visually hidden range; disabled and interaction-hidden when `seek` is absent. |
+| `regionElement(id)` | `(string) => HTMLButtonElement \| undefined` | Returns a currently rendered region or marker button by id. |
+| `update()` | `() => void` | Re-reads state immediately and repaints; becomes a no-op after destruction. |
+| `destroy()` | `() => void` | Idempotently cancels a pending frame, disposes the subscription and resize observation/listener, and removes presenter DOM and stylesheet. |
+
+**Accessibility.** The root is a labelled `role="group"`; the ruler and all display-only overlays
+are hidden from the accessibility tree. Regions are native buttons with an accessible label and
+`aria-pressed`, and disabled state uses the native `disabled` attribute. The playhead control is
+a visually hidden labelled range, so native Arrow, Page, Home, and End behavior uses
+`keyboardStep`; its formatted position is exposed through `aria-valuetext`. Lane pointer seeking
+has no separate keyboard gesture—the range is its keyboard equivalent. Focus outlines are
+painted on the lane or region without rewriting unrelated caller nodes.
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+Use the shared [surface and palette tokens](/uikit/theming/) for
+background (including `transparent`), foreground, accent, outer border and corner radius.
+Its own tokens, listed with their fallbacks in the style contract under Styling, take precedence within their roles.
+
+The installed stylesheet resolves presenter-specific `--wm-timeline-*` tokens through shared
+`--wm-*` values and then literals. A region's `color` is written to the internal
+`--wui-timeline-region-color`; it takes precedence over the theme's region fill and border
+source. Region borders use an inset shadow so they do not alter geometry. Forced-colors mode
+uses an inward outline, including a distinct selected/focus outline, because shadows may be suppressed. `--wm-timeline-marker-width` is read from each marker's inline width declaration.
+
+**Classes**
+
+`classNames` adds compatibility classes alongside these canonical names; marker hooks are added
+in addition to the region hook.
+
+| Node | Canonical class | `classNames` key |
+|---|---|---|
+| Root | `.wui-timeline` | `root` |
+| Ruler | `.wui-timeline__ruler` | `ruler` |
+| Tick | `.wui-timeline__tick` | `tick` |
+| Tick label | `.wui-timeline__tick-label` | `tickLabel` |
+| Lane | `.wui-timeline__lane` | `lane` |
+| Region button | `.wui-timeline__region` | `region` |
+| Point marker modifier | `.wui-timeline__marker` | `marker` |
+| Region label | `.wui-timeline__region-label` | `label` |
+| Selection overlay | `.wui-timeline__selection` | `selection` |
+| Loop overlay | `.wui-timeline__loop` | `loop` |
+| Playhead | `.wui-timeline__playhead` | `playhead` |
+| Hidden range | `.wui-timeline__seek` | `seek` |
+
+**Parts**
+
+`parts` adds tokens alongside canonical tokens and removes duplicates. A point marker carries
+both `region` and `marker`.
+
+| Node | Canonical part | `parts` key |
+|---|---|---|
+| Root | `root` | `root` |
+| Ruler | `ruler` | `ruler` |
+| Tick | `tick` | `tick` |
+| Tick label | `tick-label` | `tickLabel` |
+| Lane | `lane` | `lane` |
+| Region button | `region` | `region` |
+| Point marker | `region marker` | `region` and `marker` |
+| Region label | `label` | `label` |
+| Selection overlay | `selection` | `selection` |
+| Loop overlay | `loop` | `loop` |
+| Playhead | `playhead` | `playhead` |
+| Hidden range | `seek` | `seek` |
+
+Every mount installs `timelineStyle` by default. With `stylesheet: false`, install the exported
+stylesheet yourself or supply equivalent structural styling. Style these canonical classes and
+parts after the installed style when you need caller-owned overrides. Ticks publish
+`data-label-visible="true|false"`; hiding a visual ruler label never shortens region labels or
+seek `aria-valuetext`.
+
+</details>
+
+## Keyboard, staff and fretboard
+
+`@webmusic/ui/pitch` draws one set of sounding pitches on three surfaces at once — a keyboard, a
+staff and a fretboard — and keeps all three honest about the same instant. Each is a passive
+read-out: it takes a snapshot, presses what is sounding, fades what has just stopped, and never
+asks who is playing.
+
+The three know no music theory, and that is the boundary. A mark is *"MIDI 64, diatonic step 30,
+role `third`, labelled `E4`"* — never *"the third of Cmaj7"*. Spelling has to be the caller's
+answer, because `F#4` and `Gb4` are one key on a keyboard and two lines on a staff, and only the
+caller knows which it meant. Clefs go one step further: the caller passes the glyph **string** and
+the kit only positions it, so a mount given no `clefs` produces no text node at all.
+
+These three own no gestures: a keyboard that is played is
+[`<score-note-input>`](/score/element/play/score-note-input/). In the canvas
+the fretboard shows the playable places of the sounding pitches, not a
+recommended fingering or barre.
+
+
+### Import
+
+```ts
+import {fretPositionsFor, mountKeyboard, mountStaff, staffPlacement} from '@webmusic/ui/pitch';
+
+const keyboard = mountKeyboard(keyboardHost, {
+  snapshot: () => ({
+    marks: [
+      {midi: 60, label: 'C4', role: 'root', since: chordStartedAt},
+      {midi: 64, label: 'E4', role: 'third', since: chordStartedAt},
+      {midi: 67, label: 'G4', role: 'fifth', since: chordStartedAt},
+    ],
+    ghostPitchClasses: [0, 2, 4, 5, 7, 9, 11],
+    octaveLabels: new Map([[60, 'C4']]),
+    now: positionQuarters,
+  }),
+  subscribe: (notify) => store.subscribe(notify),
+});
+
+const staff = mountStaff(
+  staffHost,
+  {
+    snapshot: () => ({
+      marks: [{midi: 66, diatonic: 31, accidental: 'sharp', label: 'F#4', column: 0}],
+      clefs: {upper: trebleClefGlyph},
+      activeColumn: 0,
+      follow: 'anchor',
+    }),
+  },
+  {anchor: 0.35},
+);
+
+// The two pure helpers, for the caller that has to decide before it can hand
+// anything over. Both are arithmetic; WHICH spelling and WHICH grip are yours.
+staffPlacement(28).ledgers; // [28] — middle C stands on one ledger line
+fretPositionsFor(60, [64, 59, 55, 50, 45, 40], {firstFret: 3, fretCount: 5});
+
+keyboard.key(60)?.dataset.phase; // 'attack', then 'sustain', then 'release'
+staff.destroy();
+```
+
+<details class="component-section">
+<summary>API</summary>
+
+All three mount options accept `surface?: 'default' | 'none'` (default `'default'`).
+Use `'none'` inside an already framed presenter; only outer paint and insets are suppressed.
+
+Three mounts, one shared vocabulary, and two pure helpers. Every mount follows the kit's shape:
+`mountX(host, binding, options?)`, a binding that answers `snapshot()` and may offer `subscribe()`,
+and a handle whose `destroy()` is idempotent. Mounting twice on one host replaces the first
+surface; the three kinds are different surfaces, not alternative renderings of one, so they do not
+displace each other.
+
+**Mounts and handles**
+
+| Export | Kind | Description |
+|---|---|---|
+| `mountKeyboard(host, binding, options?)` | `KeyboardHandle` | A keyboard that presses and releases with its input. `key(midi)` returns that key's node, or nothing when the pitch is outside the drawn range. |
+| `mountStaff(host, binding, options?)` | `StaffHandle` | Columns of noteheads on a real staff, with ledgers and accidentals. `note(column, diatonic)` returns one notehead group. |
+| `mountFretboard(host, binding, options?)` | `FretboardHandle` | A neck whose window slides to follow the hand. `dot(stringIndex, fret)` returns one stopped position. |
+| `staffPlacement(diatonic, system?)` | `StaffPlacement` | Where a diatonic step sits and what it has to stand on: a half-space `y` plus the `ledgers` it needs, ordered from the staff outward. The step is clamped to `C-1 … E10` — everything MIDI can name, with every ledger it needs — because a malformed `<octave>` makes a *finite* step of `1e9`, and a ledger line per line between staff and note is half a million SVG nodes. A non-finite step answers middle C. |
+| `fretPositionsFor(midi, tuning, window?)` | `FretPosition[]` | Every place inside the window that sounds one pitch. `tuning[i]` is the open pitch of string `i`. |
+| `pitchStyle` | `string` | The stylesheet all three install, as side-effect-free text. |
+
+**The shared mark**
+
+`PitchMark` is what every surface is told about one sounding pitch.
+
+| Member | Kind | Default | Description |
+|---|---|---|---|
+| `midi` | `number` | — | The pitch. Rounded; a non-finite value is dropped. |
+| `label` | `string` | — | The caller's spelling. The kit never invents a name — a surface prints only what it was given. |
+| `mark` | `string` | the role's abbreviation | The figure printed beside the colour. Pass one wherever the real figure is known: a role alone cannot tell a 9 from a 13. |
+| `role` | `ToneRole` | `'other'` | `'root'`, `'third'`, `'fifth'`, `'seventh'`, `'extension'`, `'bass'`, `'other'` or `'ghost'`. Picks the colour and the default abbreviation. |
+| `weight` | `number` | `1` | `0…1` emphasis: velocity, weight or confidence. **Spent**, not merely accepted — it multiplies the mark's opacity on all three surfaces, through the same `--wui-pitch-weight` the age fade reads. |
+| `active` | `boolean` | `true` | `false` withdraws the mark without removing it from the array. |
+| `since` | `number` | — | When this pitch started sounding, on the same ruler as the surface's `now`. |
+
+`since` and `now` are the caller's own units — quarters, seconds, bars, anything monotonic. Given
+both, a surface publishes `0…1` on each mark for how long it has been held and dims it as it ages;
+given neither, a mark is simply on or off, which is a complete and supported way to use all three.
+`ageSpan` decides how many of those units the `0…1` covers, and it is the **same option with the
+same default on all three surfaces** — one pitch at one instant may not be half a beat old on the
+keyboard and a whole one on the staff.
+
+**Keyboard**
+
+| `KeyboardState` | Kind | Default | Description |
+|---|---|---|---|
+| `marks` | `readonly PitchMark[]` | — | What is sounding. |
+| `low` / `high` | `number` | `48` / `84` | The drawn range, in MIDI. |
+| `ghostPitchClasses` | `readonly number[]` | — | In the key but not sounding, drawn as a wash. A ghost key carries both `data-ghost="true"` and `data-active="false"`, so nothing about it depends on seeing the colour. |
+| `labels` | `'none' \| 'marked' \| 'white' \| 'all'` | `'marked'` | Which keys may print a name. |
+| `octaveLabels` | `ReadonlyMap<number, string>` | — | The ruler's text. Whether middle C is called C4 is a convention, not a fact, so the caller supplies it. |
+| `now` | `number` | — | The caller's current position. |
+
+| `KeyboardOptions` | Kind | Default | Description |
+|---|---|---|---|
+| `label` | `string` | derived from the marks | Accessible name for the surface. |
+| `motion` | `MotionMode` | `'auto'` | See **Motion** below. |
+| `follow` | `'active' \| 'none'` | `'none'` | Scroll a wide keyboard to a newly active group that is outside its viewport. Repeated snapshots and releases preserve the user's scroll. |
+| `direction` | `KeyboardDirection` | `'down'` | Key-front direction: `'up'`, `'down'`, `'left'` or `'right'`. Low pitches remain left for horizontal boards or bottom for vertical boards. Labels remain upright. |
+| `fitToWidth` | `boolean` | `false` | Fit the entire normalized range to the available pitch axis, overriding explicit key breadths and the CSS minimum. Key depths remain unchanged. |
+| `whiteKeyWidth` | `number` | responsive | Fixed natural-key pitch breadth in CSS px; wider boards scroll locally. Ignored while `fitToWidth` is `true`. |
+| `blackKeyWidth` | `number` | `0.62 × white width` | Accidental-key pitch breadth in CSS px, capped at white width. Alone derives white width as `value / 0.62`. Ignored while `fitToWidth` is `true`. |
+| `whiteKeyHeight` | `number` | theme height | Natural-key depth in CSS px, perpendicular to pitch. |
+| `blackKeyHeight` | `number` | theme proportion | Accidental-key depth in CSS px, capped at white-key height. |
+| `release` | `number` | `140` | How long a lifted key keeps fading, in ms. `0` in any reduced mode. |
+| `trail` | `boolean` | `false` | Leave the role colour on a key for the length of its release. |
+| `ageSpan` | `number` | `4` | How many of the caller's units the published age spans. |
+| `classNames` / `parts` | `{root?, board?}` | — | Extra classes and `part` tokens on the two structural nodes. |
+| `onError` | `(error: unknown) => void` | — | Receives a faulty snapshot or a failed repaint. |
+| `density` | `'comfortable' \| 'compact'` | `'comfortable'` | The compact tier: same information, less room. |
+| `scheme` | `'inherit' \| 'system' \| 'light' \| 'dark'` | `'inherit'` | Pin the colour scheme instead of following the page. |
+| `stylesheet` | `boolean` | `true` | `false` paints the identical declarations onto the nodes instead. |
+
+`KeyboardHandle` is `{element, board, key(midi), update(), destroy()}`.
+`KeyboardDirection` is exported from `@webmusic/ui/pitch`. Direction belongs to
+mount options; remounting changes geometry while the caller retains musical state.
+
+For `left` or `right`, provide the host with a measurable CSS height. That is
+its pitch-axis viewport for fitting, scrolling and following; key depth uses
+the same height options in every direction. Without an explicit height, the presenter uses its natural key scale.
+Direction changes no MIDI identities, pitch order or accessible key names.
+Staff and fretboard do not inherit keyboard direction.
+
+With `fitToWidth: false` and no explicit geometry, the board fills its container while preserving a minimum white-key width. A wide range scrolls
+inside the root instead of compressing adjacent labels. Long labels stay within their key; their
+full text remains in the title and accessible name. An omitted octave ruler occupies no space.
+Positive finite geometry options override the corresponding dimensions. Invalid,
+zero or negative values use defaults. Exact widths remain fixed when the
+container resizes; heights do not change pitch spacing. Recreate the presenter
+without an option to restore its responsive/theme default. Use the same widths,
+MIDI range and shared pitch-axis scroll container to align with a separately rendered
+waterfall; `follow: 'none'` keeps the keyboard from panning independently.
+`follow: 'active'` reveals new arrivals without moving playback or changing the drawn range. If
+the held group is wider than the viewport, it is centered and remains locally scrollable.
+
+Use `fitToWidth: true` to show every key in the normalized range without
+pitch-axis scrolling. Key breadths follow the available width (up/down) or height (left/right), even when explicit
+`whiteKeyWidth`, `blackKeyWidth` or a CSS minimum width is supplied; black keys
+use `0.62 × white width`. Height options still apply, and fitting changes no
+marks or pitch range. Remount with `fitToWidth: false` or omit it to restore
+the supplied fixed widths or the normal responsive minimum width.
+
+All three surfaces declare the harmony **token layer on their own root**, so one dropped into a
+bare `<div>` looks the same as one in a workbench dock that already carries it. `density` and
+`scheme` are the two dials a caller can move; both are stamped as `data-*` and both are painted
+inline when `stylesheet: false`.
+
+**Staff**
+
+`StaffMark` extends `PitchMark` with `diatonic` (required — C0 = 0, middle C = 28; it follows the
+spelling, not the pitch), an optional `accidental` of `'sharp' | 'flat' | 'natural' |
+'double-sharp' | 'double-flat'`, and a `column`, which is what makes marks sharing a column one
+chord.
+
+| `StaffState` | Kind | Default | Description |
+|---|---|---|---|
+| `marks` | `readonly StaffMark[]` | — | Every notehead, across every column. |
+| `system` | `'grand' \| 'treble' \| 'bass'` | `'grand'` | Which staves are drawn. |
+| `clefs` | `{upper?, lower?}` | — | Glyph **strings** the caller owns. Omit them and no text node is created. |
+| `keySignature` | `readonly {diatonic, accidental}[]` | — | Accidentals placed after the clef, in the given order. |
+| `columns` / `activeColumn` | `number` | widest column + 1 / `0` | How many columns exist, and which one is sounding. |
+| `follow` | `'anchor' \| 'none'` | `'none'` | `'anchor'` pins the active column at a fixed x and lets the columns flow past it. Both produce the identical noteheads with the identical attributes; only the reel's transform differs. |
+| `emptyLabel` | `string` | — | Announced when there is nothing to draw. |
+| `now` | `number` | — | The caller's current position. |
+
+`StaffOptions` adds `anchor` (`0…1`, default `.35`) and `ageSpan` (default `4`) to `label`,
+`motion`, `classNames`, `parts`, `onError` and `stylesheet`; `classNames` and `parts` name
+`{root?, svg?}`. `StaffHandle` is `{element, svg, note(column, diatonic), update(), destroy()}`.
+
+Marks sharing a column stack into one chord. Different accidentals on the same diatonic step
+retain separate noteheads, so simultaneous C and C♯ are both drawn. `note(column, diatonic)`
+returns the first head at that step; it does not select among accidentals.
+
+The staff fills the available inline width. Where `ResizeObserver` is available, staff lines extend
+to that width while noteheads, clefs and column spacing retain their existing proportions. The
+observer uses the rendered SVG dimensions, so the staff-space token still owns vertical sizing;
+no numeric theme tokens are read back. Dense accidental stacks reserve space after the clef and
+signature. Content wider than the available space scrolls at the staff-space size instead of
+shrinking noteheads. Without an observer, the content-sized viewBox remains the fallback.
+`destroy()` disconnects observation together with the subscription and pending effects.
+
+**Fretboard**
+
+`FretMark` is `{stringIndex, fret, midi?, role?, label?, mark?, finger?, active?, since?, weight?,
+id?}`. String `0` is the one drawn at the edge of the board and fret `0` is the open string;
+`finger` overrides the printed abbreviation, because which finger takes a stop is not derivable
+from it. `midi` is never read for geometry — a string and a fret are enough to draw a dot — and is
+stamped as `data-midi`, which is what lets a fretboard be checked against a keyboard and a staff
+without anything re-deriving a tuning.
+
+| `FretboardState` | Kind | Default | Description |
+|---|---|---|---|
+| `marks` | `readonly FretMark[]` | — | The stopped positions. |
+| `strings` | `number` | `6` | Up to `12`. |
+| `firstFret` | `number \| 'auto'` | `0` | The lowest fret in view. `'auto'` frames the marks and keeps a window that still holds every one of them, so a shape alternating between the two ends of a window does not drag the neck back and forth. |
+| `fretCount` | `number` | `5` | How wide the window is. It is closed at both ends — `firstFret … firstFret + fretCount` — so at the nut it is the open string plus five stopped frets, the five-fret box every chord chart draws. `fretPositionsFor` admits exactly the span the neck has room to draw. |
+| `muted` | `readonly number[]` | — | Strings marked as not sounding; a mark on the same string wins. The markers live in a fixed gutter, so a window at the fifth fret does not take them with it. |
+| `barre` | `readonly {fret, fromString, toString}[]` | — | Geometry, not theory: the caller says which strings a bar covers. |
+| `inlays` | `readonly number[]` | — | Which frets carry a position dot. |
+| `stringLabels` | `readonly string[]` | — | The tuning. **Drawn** beside the strings in the fixed gutter, and read into the accessible description. A diagram that only spoke them left a sighted reader no way to tell a drop-D box from a standard one. |
+| `orientation` | `'horizontal' \| 'vertical'` | `'horizontal'` | Only the coordinates turn: the node set and every `data-*` are identical either way. A turned board is sized as a chord box — tall and narrow, with the strings spanning what they span across a horizontal neck. |
+| `emptyLabel` | `string` | — | Announced when there is nothing to draw. |
+| `now` | `number` | — | The caller's current position. |
+
+`FretboardOptions` is `label`, `motion`, `release`, `ageSpan`, `classNames`, `parts`, `onError`,
+`stylesheet`, plus the geometry options below. `classNames` and `parts` accept
+`{root?, svg?}`. `FretboardHandle` is
+`{element, svg, dot(stringIndex, fret), update(), destroy()}`.
+
+| Geometry option | Default | Description |
+| --- | --- | --- |
+| `fretWidth` | responsive | Fixed distance between adjacent fret wires in CSS px. |
+| `stringSpacing` | density geometry | Distance between adjacent strings in CSS px. |
+| `stringWidth` | density stroke | String line thickness in CSS px, independent of SVG viewport scaling. |
+
+All three accept positive finite numbers; missing/invalid values use defaults.
+Explicit fret spacing stays fixed as the host grows; a narrow host scrolls.
+String spacing changes the board height without changing the fret window or
+pitch locations. These are layout options, not values in the musical binding.
+
+With no explicit fret width, a horizontal board fills the available width. Where `ResizeObserver` is available, extra room
+expands fret spacing while circles, text and string spacing retain their size. The minimum
+geometry unit keeps markings readable, including at compact density; narrow boards scroll within
+their root. The height token is a minimum alongside this readable geometry floor. A vertical board
+retains chord-box proportions. Resizing changes no marks or musical window, and `destroy()`
+disconnects both sizing and overflow observation. Without an observer, the minimum-size geometry
+remains readable but wider boxes can retain slack around the drawing.
+
+The window follows the shape it was given, and only as far as it has to. A surface with no marks is
+at the nut, so a shape that fits there does not move the neck at all, and one that does not slides
+up by as little as it can and stops — hysteresis, so a shape alternating between the two ends of a
+window does not drag the neck back and forth once per chord. The neck draws **only the window**: a
+board at the third position has no nut in it, and an open string keeps its marker in the fixed
+gutter beside the muted ones, because an open string is a fact about a string rather than a place
+on the neck.
+
+An **open** string is drawn as a ring and a stopped one as a filled disc — the distinction every
+chord chart in print makes, and the first thing a player reads off one. The ring carries the role
+colour on its stroke, so the greyscale channel survives either way. A mark the window cannot hold
+is not drawn at all rather than drawn off the neck, and it does not enter the accessible sentence;
+the position marker prints `5fr` the way a chord book writes it, never a bare `5` that would read
+as a fingering beside two other kinds of number.
+
+**Motion**
+
+`MotionMode` is `'auto' | 'continuous' | 'stepped' | 'none'`. `'auto'` asks the nearest ancestor's
+`data-motion` **first**: these surfaces render into a caller's light DOM where a shell answers that
+question once for a whole page, and six mounts each reaching their own conclusion would be six
+answers and no answer. With nothing declared above it, a surface asks `prefers-reduced-motion`
+itself, guarded, and the stylesheet carries the same media query so a page whose JavaScript never
+asked is covered anyway — an explicit `'continuous'` does not out-rank the viewer's own setting.
+A reduced mode produces a **pixel-identical** surface with the transitions spent down to `0s` —
+turning the movement off is supported; turning the layout into a different layout is not.
+
+None of the three runs an animation frame loop. Every move is one attribute write plus a CSS
+transition, so a page holding six of these wakes up exactly as often as its data changes. Repeated
+`update()` calls diff by identity — a key, a notehead or a dot that was already sounding is not
+rebuilt — which is what lets a transition finish.
+
+**Accessibility.** Each root is `role="img"` with an accessible name naming the labels it was
+given, and the drawing itself is `aria-hidden` — forty-nine focusable keys would be a screen-reader
+disaster, so a surface has exactly one accessible name. Empty states are `role="status"`; the
+staff and fretboard empty sentences are visually hidden, so the empty drawing is the visible state.
+Nothing here plays a note or emits an event. A root whose content overflows becomes one keyboard focus
+stop so native scrolling can reach its complete drawing; it leaves the tab order when it fits.
+Scrolling roots hide their scrollbars and stay operable by wheel, trackpad and keyboard. A **change** to the sounding set is not
+announced: the name is rewritten, and a rewritten name on a static `role="img"` is not read out.
+Announcing it belongs to the shell that holds one reading per frame, not to four docks announcing
+the same chord four times.
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+Use the shared [surface and palette tokens](/uikit/theming/) for
+background (including `transparent`), foreground, accent, outer border and corner radius.
+Its own tokens, listed with their fallbacks in the style contract under Styling, take precedence within their roles.
+
+All three install `pitchStyle`, or paint the same declarations onto the nodes when
+`stylesheet: false`. Both paths are generated from one record, so the sheet and the inline form
+cannot describe two different surfaces. Every colour is a chain ending in a literal, never a bare
+`var()`, so a surface mounted on a node carrying no tokens still paints.
+
+Exact keyboard dimensions, fret spacing, string gaps and string thickness use
+the typed geometry options above. CSS tokens retain ownership of colors,
+frames and default sizing; explicit numeric options override their corresponding
+default geometry without changing the bound musical state. `fitToWidth: true`
+takes precedence over keyboard width options and minimum-width tokens.
+
+The outer frame uses `--wm-pitch-surface-background`, `-border`, `-padding` and `-radius`
+through the shared component quartet, with transparent/zero-inset defaults. Key faces use
+`--wm-note-key` / `--wm-note-key-alt`; their fallbacks are `--wm-surface` / `--wm-surface-inverse`.
+Key outlines use `--wm-note-border` → `--wm-control-border` → `--wm-border`, then
+`#d8d8d8` in a light scheme (matching other neutral controls and frames) or `#333` in a dark
+scheme. Labels and corners
+use `--wm-note-label` and `--wm-note-radius` through the shared foreground and control-radius
+tokens. Staff paint uses
+`--wm-pitch-staff-line` → `--wm-foreground`. Fretboard paint uses
+`--wm-pitch-fret-neck` → `--wm-surface` and `--wm-pitch-fret-wire`, `-nut`, `-string`, `-inlay`
+→ `--wm-foreground`. Unthemed surfaces use neutral light/dark defaults: white keys `#fff` / `#282828`,
+black keys `#222` / `#111`, staff lines `#666` / `#888`, and fretboard ground
+`#eee` / `#222`. Musical marks retain their caller-supplied role colors.
+
+**Compatibility and state tokens**
+
+Older `--wui-*` inputs below remain compatible, but new themes should use the public tokens
+above. Presenter-owned state values such as note weight are not theme configuration.
+
+| Property | Default | Controls |
+|---|---|---|
+| `--wui-pitch-key-min-width` | `2.5rem`; `2.25rem` compact | Minimum white-key width before local scrolling; ignored while `fitToWidth` is `true`. |
+| `--wui-pitch-fretboard-unit` | `2.2px`; `2px` compact | Minimum CSS length per fretboard geometry unit, preserving dots and labels. |
+| `--wui-pitch-key-white` / `--wui-pitch-key-black` | `#fff` / `#282828` and `#222` / `#111` | White and black key faces. |
+| `--wui-pitch-key-border` | `light-dark(#d8d8d8, #333)` after public border tokens | Key outline. |
+| `--wui-pitch-key-label` | `#666` / `#aaa` | The name and abbreviation printed on an unmarked key. |
+| `--wui-pitch-key-radius` | `0` | Key corner radius. |
+| `--wui-pitch-key-black-height` | `62%` | How far a black key reaches down the board. |
+| `--wui-pitch-staff-line` | `#666` / `#888` | Staff lines, ledgers, brace, clef and key signature. |
+| `--wui-pitch-fret-neck` / `--wui-pitch-fret-wire` / `--wui-pitch-fret-nut` | `#eee` / `#222`; `#999` / `#777`; `#444` / `#ccc` | Fretboard ground, fret wires and nut, as light/dark pairs. |
+| `--wui-pitch-fret-string` / `--wui-pitch-fret-inlay` | `#888` / `#aaa`; `#ccc` / `#444` | Strings and position dots, as light/dark pairs. |
+| `--wui-harmony-keyboard-height` | `92px` | Board height. |
+| `--wui-harmony-staff-space` | `9px` | One staff space; the drawn height is derived from it. |
+| `--wui-harmony-fretboard-height` | `104px` | Neck height. |
+| `--wui-harmony-motion-tone` | `90ms` | How fast a key or a notehead takes its colour. |
+| `--wui-harmony-motion-release` | `140ms` | How fast a lifted mark fades. |
+| `--wui-harmony-motion-column` | `200ms` | How fast an anchored reel slides. |
+| `--wui-harmony-motion-ease` | `ease-out` | The easing all three share. |
+| `--wui-harmony-ink` / `--wui-harmony-ink-muted` | inherit / muted | Text on the root, and the octave ruler and empty states. |
+| `--wui-harmony-font` / `--wui-harmony-font-mono` | inherit / `ui-monospace` | Prose and the fixed-width names. |
+| `--wui-harmony-size-micro` / `--wui-harmony-size-label` | `.6875rem` / `.75rem` | Key names and the (visually hidden) empty-state text. |
+
+Tone colour comes from the shared degree palette: a sounding node is painted from its `role`, and
+`--wui-degree-root` and its siblings sit in front of the `--wm-degree-*` names a theme sets.
+
+Each sounding node also publishes how long its pitch has been held, as `0…1` across `ageSpan` of
+the caller's own units, and **spends it**: a held pitch dims as it ages, by a third of its opacity
+across the span. It is `opacity` on a key and `fill-opacity` on a notehead and a dot, because
+`opacity` on those two already answers to the staff's `data-when` and the fretboard's `data-phase`.
+A theme that disagrees overrides one declaration:
+
+```css
+.wui-pitch-keyboard__key[data-active='true'] {
+  opacity: calc(1 - var(--wui-harmony-age, 0) * 0.5);
+}
+```
+
+**Classes and state attributes**
+
+| Node | Class | Carries |
+|---|---|---|
+| Keyboard root / board / ruler | `.wui-pitch-keyboard`, `.wui-pitch-keyboard__board`, `.wui-pitch-keyboard__ruler` | `data-motion` on the root. |
+| One key | `.wui-pitch-keyboard__key`, plus `.wui-pitch-keyboard__key--white` or `.wui-pitch-keyboard__key--black` | `data-midi`, `data-active`, `data-role`, `data-phase`, `data-ghost`. |
+| Staff root / drawing / reel | `.wui-pitch-staff`, `.wui-pitch-staff__svg`, `.wui-pitch-staff__reel` | The reel carries the follow transform. |
+| One notehead group | `.wui-pitch-staff__note`, holding `.wui-pitch-staff__head`, `.wui-pitch-staff__ledger` and `.wui-pitch-staff__accidental` | `data-column`, `data-diatonic`, `data-midi`, `data-role`, `data-active`, `data-phase`, `data-when`. |
+| Fretboard root / drawing / reel | `.wui-pitch-fretboard`, `.wui-pitch-fretboard__svg`, `.wui-pitch-fretboard__reel` | The reel carries the window transform; `.wui-pitch-fretboard__open` and `.wui-pitch-fretboard__gutter` do not move with it. |
+| One stopped position | `.wui-pitch-fretboard__dot`, holding `.wui-pitch-fretboard__disc` | `data-string`, `data-fret`, `data-midi`, `data-role`, `data-active`, `data-phase`. |
+
+`data-phase` is `attack` on the frame a pitch arrives, `sustain` once it has settled, and `release`
+while it fades — and it is written only when it **changes**, so a repaint with an unchanged set
+writes nothing and no transition restarts. `data-when` is the staff's distance from the sounding
+column: `past`, `now`, `next` or `far`.
+
+Both of those are written as **attributes**, not only as colours, so what a surface is saying can
+be read without seeing it — and the three surfaces always agree, mid-release included: a lifted
+pitch is `data-active="false"` with `data-phase="release"` on every one of them at once.
+
+Repaints do not rebuild. A key, a notehead and a dot are diffed by identity; a notehead's children
+are rebuilt only when its GEOMETRY moves, and a change of role is a guarded `fill` on the ellipse
+that is already there. A replaced element has no previous computed style and therefore cannot
+transition, so this is what makes the colour change a fade rather than a cut — and it is why a
+surface whose data did not change writes nothing at all.
+
+The `parts` option adds `part` tokens for a shadow-DOM host; `classNames` adds classes without
+replacing the structural ones. Neither is required.
+
+</details>
+
+## Harmony read-outs
+
+`@webmusic/ui/harmony` is four read-outs for material that is still arriving. `mountFlowLane` pins a
+now line a third of the way across a viewport and scrolls the **material** under it, so two thirds
+of what a reader sees is what has not happened yet. `mountNameplate` says the one word the reader is
+actually reading and pops when it changes. `mountChipStrip` ranks. `mountWheel` points, and admits
+how sure it is by how wide it points.
+
+The conveyor is the reason the set exists, and it is the opposite of a map. A map answers *"where am
+I in the piece"*; a conveyor answers *"what is happening, and what is about to"*. Both are correct
+and they are different instruments — the [timeline](#timeline) is the map and
+stays one. Several tracks share **one** axis, **one** now line and **one** transform, not by
+convention but because they are children of a single reel: there is no arrangement of the code in
+which two rows drift apart.
+
+None of the four knows any music theory. A band is *"from 4.0 to 8.0, tone slot 7, labelled `Am7`,
+role `third`"*, and the axis is a number line whose unit the kit has never been told. Reach for the
+[keyboard, staff and fretboard](#keyboard-staff-and-fretboard) when the answer is a set of
+sounding notes rather than a name. In the canvas the flow lane's second track holds the source
+pitches, not inferred Roman functions.
+
+
+### Import
+
+```ts
+import {mountChipStrip, mountFlowLane, mountNameplate, mountWheel} from '@webmusic/ui/harmony';
+
+const lane = mountFlowLane(
+  laneHost,
+  {
+    snapshot: () => ({
+      bands: [
+        // `start`/`end` place the band; `stampStart`/`stampEnd` are the numbers
+        // a playhead is fed. Here the lane draws seconds and stamps quarters.
+        {id: 'b1', start: 0, end: 2, stampStart: 0, stampEnd: 4, primary: 'Dm7', tone: 2},
+        {id: 'b2', start: 2, end: 4, stampStart: 4, stampEnd: 8, primary: 'G7', tone: 7},
+      ],
+      tracks: [{id: 'chords', label: 'Chords'}],
+      span: {start: 0, end: 4},
+      now: transport.position(),
+    }),
+    // Pulled ONCE per frame. Everything else is pulled on a domain event.
+    position: (tick) => transport.positionAt(tick.at),
+    seek: (position, phase) => transport.seek(position, phase),
+    subscribe: (notify) => store.subscribe(notify),
+  },
+  {anchor: 0.33, visibleSpan: 8},
+);
+
+const nameplate = mountNameplate(nameplateHost, {
+  snapshot: () => ({
+    // `key` is opaque identity: the same symbol on a later bar is a new chord
+    // and pops, and the kit is never told why the string did not change.
+    primary: {symbol: 'Dm7', full: 'D minor seventh', key: 'bar-3'},
+    alternates: [{symbol: 'F6/D', note: 'inversion'}],
+    voicing: [{label: 'D3', role: 'root'}, {label: 'F3', role: 'third'}],
+    next: {symbol: 'G7', key: 'bar-4'},
+  }),
+  approach: (tick) => transport.nearnessOfNext(tick.at),
+  subscribe: (notify) => store.subscribe(notify),
+});
+
+const strip = mountChipStrip(stripHost, {
+  snapshot: () => ({
+    items: [{id: 'Cmaj7', start: 0, end: 8, primary: 'Cmaj7', roman: 'Imaj7', meter: 0.34}],
+    layout: 'flow',
+  }),
+});
+
+const wheel = mountWheel(wheelHost, {
+  snapshot: () => ({
+    outer: keyNames.map((label) => ({id: label, label})),
+    // A wedge, not a hair: an answer held at sixty per cent has to look unsure.
+    needle: {at: 'G', spread: 0.8},
+    centre: {primary: 'C major', secondary: '86% sure'},
+  }),
+});
+
+lane.band('b2')?.dataset.zone; // 'ahead', 'now' or 'wake'
+nameplate.pop('stress');
+strip.item('Cmaj7')?.dataset.chip;
+wheel.destroy();
+```
+
+<details class="component-section">
+<summary>API</summary>
+
+All four mount options accept `surface?: 'default' | 'none'` (default `'default'`).
+Use `'none'` when a containing presenter owns the outer frame; it retains musical data,
+palette, interaction and lifecycle while omitting the child's outer paint.
+
+Four mounts, one shared vocabulary. Every one follows the kit's shape: `mountX(host, binding,
+options?)`, a binding that answers `snapshot()` and may offer `subscribe()`, and a handle whose
+`destroy()` is idempotent. Mounting twice on one host replaces the first read-out; the four kinds
+are different read-outs, not alternative renderings of one, so they do not displace each other.
+
+**Mounts and handles**
+
+| Export | Kind | Description |
+|---|---|---|
+| `mountFlowLane(host, binding, options?)` | `FlowLaneHandle` | The conveyor. `{element, viewport, reel, nowLine, index, track(id), band(id), tick(), update(), destroy()}`. |
+| `mountNameplate(host, binding, options?)` | `NameplateHandle` | The one line the reader is reading. `{element, symbol, pop(intent?), tick(), update(), destroy()}`. |
+| `mountChipStrip(host, binding, options?)` | `ChipStripHandle` | A ranked or atemporal read-out. `{element, list, item(id), update(), destroy()}`. |
+| `mountWheel(host, binding, options?)` | `WheelHandle` | A ring of segments and a needle. `{element, svg, index, segment(id), update(), destroy()}`. |
+| `harmonyPresenterStyle` | `string` | The stylesheet all four install, as side-effect-free text. |
+
+`HarmonyVoice` is `{label?, mark?, role?}` and is structurally a subset of the pitch surfaces' own
+mark, so one array can be handed to a keyboard and to a nameplate and the two cannot disagree.
+`ToneRole` and `Severity` are re-exported here, as are `MotionMode`, `FrameTick` and `FrameClock`.
+
+**Two axes, and why**
+
+A band carries `start`/`end` on the **lane** axis and `stampStart`/`stampEnd` on the **stamping**
+axis. They are different rulers on purpose: a conveyor is a portrait of real time, so a ritardando
+has to be visibly wider, while a playhead is fed the score's own metrical position — drawing the
+metrical one would render rubato as a metronome. The kit never converts between them, because it
+cannot: only the caller knows the map. Omit the stamping pair and it defaults to the lane pair.
+
+**The flow lane**
+
+| `FlowLaneState` | Kind | Default | Description |
+|---|---|---|---|
+| `bands` | `readonly FlowBand[]` | — | The material. |
+| `tracks` | `readonly FlowTrack[]` | — | `{id, label?, sublabel?, muted?}` rows, drawn in order, sharing one reel. |
+| `primaryTrack` | `number` | the lowest track containing bands | Preferred row for the pinned readout and current band. Use it when an earlier row is a full-length header; if the preferred row has no band at the current position, the lane falls back to another sounding band. |
+| `flags` | `readonly FlowFlag[]` | — | `{id, at, track?, severity?, label?}`. Without a `track` a flag crosses every row: a fact about the moment, not about a line. |
+| `brackets` | `readonly FlowBracket[]` | — | `{id, start, end, from, to, severity?, label?}` spanning rows `from`…`to`. |
+| `ruler` | `readonly {at, label, major?}[]` | — | Ticks, in the caller's own words. |
+| `span` | `{start, end}` | the material's bounds | The extent the reel and every scrub clamp to. |
+| `now` | `number` | — | The position. With `binding.position` it seeds only the first frame. |
+| `playing` | `boolean` | `false` | Published as `data-playing`. |
+| `future` | `boolean` | `true` | `false` draws the space right of the now line as an empty field. |
+| `pinned` | `FlowReadout` | the sounding band's own | Override the current readout above the plot. Each supplied member takes precedence over the band's `readout`; `fields` replaces the complete field array. |
+| `focusGroup` | `string` | — | Every band whose `group` matches lights with the sounding one. |
+| `disabled` / `emptyLabel` | | — | |
+
+`FlowBand` is `{id, start, end, stampStart?, stampEnd?, spans?, track?, primary?, secondary?, readout?,
+trailing?, glyph?, points?, tone?, role?, severity?, weight?, group?, disabled?}`. `tone` is `0…11`
+and fills the block; `role` paints a stripe down the leading edge, so colour never carries a fact
+alone; `severity` paints a bead and never the whole block. `weight` controls the centred fill's share of the row height (`0.1…1`, default `1`); the band's text and hit area retain the full row height. `glyph` is a caller-owned path and
+`points` a normalised contour — the kit frames a shape and never invents one. Given `spans`, the
+band stamps only the multi-occurrence form: a node carrying both forms reads back as one span too
+many. `spans` is judged on what SURVIVES, not on what was passed: the natural caller shape is
+`spans: motif.occurrences.map(...)`, and a list that comes back empty — or whose every entry is
+still unplaced — falls back to the band's own `start`/`end` rather than un-stamping a band that has
+a perfectly good pair of numbers and dropping it out of the playhead's reach for good.
+
+`readout?: FlowReadout` supplies an expanded current reading while `primary` and
+`secondary` remain compact inside the band. These public types are exported from
+`@webmusic/ui/harmony`:
+
+| Type / member | Shape | Meaning |
+|---|---|---|
+| `FlowReadoutField` | `{id: string, label: string, value: string}` | A caller-owned labeled value; keep `id` stable for the same field. |
+| `FlowReadout.primary` | `string?` | Expanded heading; omission falls back to the band's compact primary, while `''` keeps it empty. |
+| `FlowReadout.secondary` | `string?` | Expanded secondary text for consumers without structured fields; omission falls back to the compact secondary. |
+| `FlowReadout.fields` | `readonly FlowReadoutField[]?` | Structured values that visually replace the secondary sentence. `[]` explicitly suppresses fields and the legacy secondary text. |
+
+`state.pinned` overrides primary and secondary independently. Its `fields`, when
+present, replaces the band's entire array and the collection's field schema;
+an absent value falls back to the current band's `readout.fields`. An explicit
+empty array does not fall back. Consumers that supply no structured fields
+retain the existing secondary-text behavior.
+
+Structured fields occupy a fixed three-column grid with equal column widths;
+additional fields continue in later rows. The collection's slot order follows
+the first occurrence of each field ID across all bands. Each ID retains its
+DOM slot as readings change, and text wraps inside its own slot. The presenter
+reserves the maximum wrapped space needed by all supplied primary headings,
+field labels and values on updates and resizes; a zoom does not remeasure it,
+because the readout does not depend on the reel's scale. Playback only
+updates values; it does not measure or resize this readout per frame. With
+`reservePinned`, a gap retains the field labels and reserved slot heights while
+clearing their values. Call `update()` after changing typography tokens so the
+reserved dimensions can be measured again.
+
+The expanded reading supplies the band title and semantic index. Structured
+fields are rendered there as `label: value` items rather than an unlabeled
+sentence. The pinned primary uses larger display type; secondary text and field
+values use regular-weight muted text. The visual readout remains `aria-hidden`
+because the semantic index provides its accessible text.
+
+| `FlowLaneBinding` | Description |
+|---|---|
+| `snapshot()` | Content. Pulled on domain events, **not** per frame. |
+| `position?(tick)` | Position. Pulled once per frame. Given it, the mount is live. It takes the frame rather than returning one so the caller can interpolate between sparse samples itself — whether to interpolate depends on the rate, on what is playing and on whether a seek just happened, all of which is domain knowledge. |
+| `seek?(position, phase)` | `'drag'` while the pointer is down, `'commit'` on release, so a caller can preview cheaply and commit once. Its presence is what makes the viewport a slider. |
+| `selectBand?(id, band, {additive})` | A band was clicked. |
+| `focusBand?(id)` | Keyboard focus moved to a band, or off one. |
+| `subscribe?(notify)` | |
+
+| `FlowLaneOptions` | Kind | Default | Description |
+|---|---|---|---|
+| `anchor` | `number` | `.33` | Where the now line is pinned, `0…1`. |
+| `scale` | `number` | `44` | Pixels per axis unit before zoom; used when `visibleSpan` is absent or invalid. |
+| `visibleSpan` | `number` | — | Axis units visible across the measured plot before zoom. A finite positive value takes precedence over `scale`; resizing keeps this window and the current position. |
+| `trackLayout` | `'fixed' \| 'visible'` | `'fixed'` | Fixed retains every row. Visible hides rows without a positive-duration band intersecting the current viewport and compacts the remaining rows in their original order, with one empty row retained through gaps. |
+| `labelOverflow` | `'truncate' \| 'wrap'` | `'truncate'` | Wrap keeps both band labels visible without ellipses and grows the row height to fit their complete text stack for bands at least 48px wide. A narrower band hides its stack and keeps its title and semantic entry. The public lane-height token remains a minimum. |
+| `reservePinned` | `boolean` | `false` | Keep readout space through gaps. Structured fields retain their labels and measured slot heights with empty values. Without fields, reserve one primary and one secondary text row; longer wrapped legacy readings may still grow. |
+| `fallbackWidth` | `number` | `640` | What the lane assumes it is wide when nothing can measure it. |
+| `animate` | `boolean` | whether `position` exists | Run a frame loop. A `clock` forces it `false`. |
+| `clock` | `FrameClock` | — | Somebody else's clock. Given one, the mount opens no loop and becomes a passenger. |
+| `spans` | `boolean` | `true` | Write the playhead's span contract onto every band. |
+| `keyboardStep` / `keyboardPage` | `number` | `1` / `4` | Arrow and shift-arrow movement, in axis units. |
+| `formatPosition` | `(position) => string` | the bare number | `aria-valuetext`, in the caller's own words. |
+| `label`, `motion`, `classNames`, `parts`, `onError`, `stylesheet` | | | `classNames` and `parts` name `{root?, viewport?, reel?}`. |
+
+`[` and `]` walk the **harmony**: they step to the next band edge rather than to a point four
+seconds later that may be in the middle of a chord. Arrows step, shift-arrows page, `Home` and `End`
+go to the ends — all of it only where `seek` exists, because a focusable node with no behaviour
+is a trap rather than an affordance.
+
+`Ctrl`/`Cmd` with the wheel, a trackpad pinch (reported by Chromium as `Ctrl`+wheel) and Safari's
+`gesturestart`/`gesturechange` pinch zoom the lane unless it is disabled. Wheel zoom is
+proportional to the delta: each event scales by `exp(−clamp(deltaY, ±40) × 0.01)`, with line and
+page deltas converted to pixels, so a pinch follows the fingers and a mouse-wheel notch zooms about
+1.5×. Events arriving within one frame accumulate and are applied once per animation frame. At the
+end of the zoom range the wheel gesture is left to the page. The now line is the anchor, so a zoom
+never seeks.
+
+With `visibleSpan`, pixels per unit are `viewportWidth / visibleSpan × zoom`. The measured width
+excludes the label gutter. A resize preserves the chosen zoom and current position, using the same
+scale for painting and pointer seeks. Without a usable measurement, `fallbackWidth` supplies the
+width. No layout measurements run in the frame callback.
+
+The current readout sits above the clipped plot. Structured fields wrap within their reserved
+slots; legacy primary/secondary text retains its natural wrapping behavior. The label gutter has its own column, and ruler
+labels have their own line above the tracks. The viewport grows to fit all rows even when the flow
+height token is smaller; a third or fourth track is never clipped by the default two-row height.
+With `trackLayout: 'visible'`, height instead follows the visible row count using the lane-height
+token. Band identities, coordinates, stamps and all semantic index entries are retained;
+`track(id)` continues to return the original row node even when hidden. Row flags and brackets
+follow the compacted positions, and up/down navigation skips hidden rows. Intersection uses
+half-open time ranges: merely touching a viewport edge does not make a row visible. Layout is
+reconsidered at viewport boundary crossings, seeks, zooms, resizes and data changes; ordinary
+frames use cached boundary ranks without measuring or rebuilding the material.
+By default, labels inside short bands use ellipsis; below 32px of band width, the inner label and
+note are hidden instead of showing clipped fragments. The complete reading remains in the band
+title and semantic twin, while a track label stays in the separate gutter.
+`labelOverflow: 'wrap'` wraps primary text above secondary text in bands at least 48px wide; a
+narrower band hides its stack, is marked `data-label-fit="hidden"`, and keeps its title and
+semantic entry. A shared primary-row height keeps secondary labels aligned even when a band's primary
+label is empty or a neighbouring primary wraps. Invisible temporary copies measure the complete label stacks at their actual band widths;
+all rows use the largest required height, with the public lane-height token as a minimum.
+Measurements run on `update()`, resize and (for `labelOverflow: 'wrap'`) zoom, never on playback frames, and temporary nodes
+are removed immediately. Call `update()` after changing typography tokens. Identical text/width
+pairs share one measurement within each batch. Hidden stacks do not contribute to the row
+height; zooming in or choosing a shorter visible span restores them. Band times, widths,
+stamps, interaction coordinates and semantic entries remain unchanged.
+Ruler ticks remain at every supplied position. When labels would overlap at
+the current scale, only their text is thinned; zooming or resizing recalculates
+the visible labels without moving ticks or changing the time axis. A zoom refits
+them from widths measured when the labels were built, without a layout read.
+Ticks, flags and brackets do not intercept a band click or drag. A contour occupies the remaining
+row height below its labels, and its stroke keeps the same pixel width when the time axis stretches
+or zooms.
+
+**The nameplate**
+
+`ChordNameCandidate` is `{symbol, full?, note?, weight?, pressed?, key?}`. `key` is opaque identity: a change
+pops even when `symbol` is byte-identical, which is how *"C, G, C"* and *"the same chord struck
+again"* are told apart. The kit only ever compares it with `!==`.
+
+| `NameplateState` | Description |
+|---|---|
+| `primary` | The reading. `full` is announced instead of the symbol, and the symbol is then hidden from the reader so the pair is not read as an abbreviation and its expansion. |
+| `alternates` | Other or selectable readings. With `binding.selectAlternate` each is a real button; without it, plain text. Optional `pressed` supplies `aria-pressed` for a selectable reading. |
+| `voicing` | `readonly HarmonyVoice[]`, printed as one line. |
+| `caption`, `history`, `confidence`, `emphasis`, `emptyLabel` | `emphasis` is `'display'` or `'hero'`. `history` is `aria-hidden`: a history that announced itself would read every chord twice. |
+| `next` | The naming that is coming. Drawn as a ghost, never announced. |
+
+`binding.approach(tick)` answers how near `next` is, `0…1`, once per frame — nearness depends on the
+rate, the metre and on what the caller thinks *near* means, so it is a number the caller returns
+rather than one the kit infers from a lane it cannot see. `NameplateOptions` adds `popDuration`
+(default `180`, `0` in any reduced mode), `animate` and `clock` to the shared six.
+Set `stableLayout: true` for a live nameplate without `next` or `history`:
+it reserves fixed symbol, muted voicing and alternate rows through note changes. An optional
+`caption` adds a separate row above the full-height symbol row. Keep the caption
+present through silence and note changes when the whole surface must retain its height;
+adding or removing it switches between the four-row and three-row layouts. When no
+primary reading exists, literal `voicing` labels stay in the voicing row below
+the empty symbol row; they never become a primary name. With no voicing either,
+the symbol row may show `emptyLabel`. Long lines scroll horizontally, without a visible
+scrollbar, instead of changing the surface height. The default is `false` and keeps the natural layout.
+
+**The chip strip**
+
+`ChipItem` is `{id, start, end, primary, secondary?, roman?, trailing?, meter?, meterGhost?,
+occurrences?, spans?, tone?, severity?}`. `meter` is the bar and `meterGhost` the whole-piece answer
+drawn as an outline behind it. `layout` is `'flow' | 'ribbon' | 'stack'` — all three are **order**,
+not time. A strip has no axis and no now line, which is exactly why it is not a lane: making it a
+degenerate mode of the conveyor would hide a frame loop and pointer capture inside a static list.
+
+**The wheel**
+
+`outer` is drawn clockwise **in the order given** — the order is the caller's answer, and twelve is
+not assumed. `needle.at` is a segment id or a fractional index, so *"between the third and the
+fourth"* is said without anyone writing a number of degrees; `spread` widens it into a wedge,
+because an answer held at forty per cent confidence should look unsure rather than point precisely
+at a guess. The needle's rotation is **accumulated**: segment 11 to segment 0 is plus one segment,
+not minus eleven. `trail` is recent positions, oldest first.
+
+**Motion**
+
+`MotionMode` is `'auto' | 'continuous' | 'stepped' | 'none'`. `'auto'` asks the nearest ancestor's
+`data-motion` **first**, because a shell answers that question once for a whole page and six
+surfaces must not disagree; with nothing declared above it, it asks `prefers-reduced-motion` itself,
+guarded. A reduced mode changes the **driver**, never the layout: a stepped lane holds the identical
+bands at identical offsets and re-anchors when the sounding band changes instead of on every frame.
+The screenshots are the same picture — which matters, because *"the next chord is approaching"* is a
+property of where things are, not of how they got there.
+
+The frame loop is one `requestAnimationFrame` per document, shared by every mount in it. With no
+subscribers there is no loop at all, and a lane nobody can see leaves it and rejoins in one frame,
+because the position is a pure function of the instant rather than an accumulation of the frames
+that were missed.
+
+**Accessibility.** Each root is a labelled `role="group"`. The lane publishes a visually hidden
+`<ol>` twin, item for item with the bands, with `aria-current="true"` on the sounding one; the reel
+itself is `aria-hidden`, like every other visual part of the viewport, so the twin is the single
+reading and no label is announced twice. The wheel publishes the same twin for its segments, each
+with its share of the ring — and with no share at all where the ring carries no weights, because
+twelve segments announcing `0%` is worse than saying nothing about strength. `aria-current` there is
+keyed on the ring as well as the id, so an outer `C` and an inner `C` are two answers rather than
+one. The nameplate has exactly one live region and the primary symbol lives inside it for its whole
+life, because a replaced node inside `aria-live` is a change nobody hears; it is `aria-atomic`
+because its two children are one fact said twice. The wheel's centre is deliberately **not**,
+because its two are different facts and a confidence ticking a percent must not re-announce the key.
+`next` and `history` stay outside the region. The viewport becomes a `role="slider"` only where
+`binding.seek` exists, and `aria-valuenow` is on the **lane** axis, never the stamping one.
+
+**Above roughly two thousand items the correct answer is to merge in the headless projection**, not
+to virtualise here. A lane that redraws a thousand bands nobody can tell apart is the same mistake
+as a list, drawn faster.
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+Use the shared [surface and palette tokens](/uikit/theming/) for
+background (including `transparent`), foreground, accent, outer border and corner radius.
+Its own tokens, listed with their fallbacks in the style contract under Styling, take precedence within their roles.
+
+All four install `harmonyPresenterStyle`, or paint the same declarations onto the nodes when
+`stylesheet: false`. Both paths are generated from one record, so the sheet and the inline form
+cannot describe two different read-outs. Every colour is a chain ending in a literal, never a bare
+`var()`: a bare custom property is invalid at computed-value time on a host carrying no tokens,
+which paints a band invisible — the one failure a colour system may not have.
+
+By default, nameplate symbols and alternate names wrap within the available width. Optional
+rows with no content collapse instead of reserving height, and revealing them restores their
+flex or block layout. With `stableLayout`, those rows remain mounted at fixed heights and
+long readings scroll horizontally without a visible scrollbar; a `ribbon` chip list hides its
+scrollbar the same way. The live-region nodes remain mounted in either mode.
+
+Numeric geometry is deliberately **not** tokenised where JavaScript has to read it back. `scale` is
+an option with a documented default rather than a custom property, because reading a length out of
+one means `getComputedStyle` and custom properties do not inherit in every environment this runs in.
+The nameplate's pop is the same case for the same reason — the Web Animations API takes a number and
+cannot take a `var()` — so its length is the `popDuration` option. Heights and colours stay CSS.
+
+The outer frame uses `--wm-harmony-surface-background`, `-border`, `-padding` and `-radius`
+through the shared component quartet. It defaults to transparent with no border or padding.
+The flow viewport is transparent inside that frame, so a translucent background paints once.
+`--wm-harmony-flow-tone` overrides per-band palette fills; clearing it restores each band's tone.
+Use `--wm-harmony-foreground`, `--wm-harmony-muted`, `--wm-harmony-background`,
+`--wm-harmony-accent`, `--wm-harmony-on-accent`, `--wm-harmony-rule` and
+`--wm-harmony-track` for the palette. Their shared semantic fallbacks also work on standalone
+mounts without an ancestor's private token record.
+
+Typography also works on standalone mounts: `--wm-harmony-font` falls back to
+`--wm-font-family`, then inherits the host's font. `--wm-harmony-font-display`
+falls back to that prose family, while `--wm-harmony-font-mono` falls back to
+`--wm-font-mono`, then `ui-monospace, monospace`. These chains apply with and
+without an installed stylesheet.
+
+The shared light/dark neutral defaults are `#111` / `#eee` for paint and accent,
+`#777` / `#aaa` for muted text, `#d8d8d8` / `#333` for rules, and `#eee` / `#222`
+for tracks. Accent text uses `#fff` / `#111`. Musical degree and progression
+colors keep their separate palettes; only the unclassified `other` role uses
+neutral `#777` / `#aaa`.
+
+Interactive alternate-name buttons use `--wm-harmony-height` →
+`--wm-control-size` → `--wui-row-h` for a `2rem` minimum height. Their corners
+use `--wm-harmony-radius` → `--wm-control-radius`, defaulting to `0`. Passive
+analytical marks retain their own drawing geometry.
+
+**Compatibility and state tokens**
+
+The older `--wui-*` names below retain compatibility where previously supported. They also
+include presenter-owned outputs; use the public `--wm-*` palette above for new themes.
+
+| Property | Default | Controls |
+|---|---|---|
+| `--wui-harmony-flow-height` | `96px` / `72px` | The viewport's preferred height, expanded when needed for the ruler and all tracks; the second value is `data-density="compact"`. |
+| `--wui-harmony-lane-height` | `48px` / `36px` | One row inside it; a minimum when `labelOverflow: 'wrap'` grows rows to fit their labels. |
+| `--wui-harmony-flow-now` | the accent | The now line. |
+| `--wm-harmony-flow-tone` | per-band tone, or accent at 18% alpha | Public fill override for every band, ahead of the per-band internal value. |
+| `--wui-harmony-approach` | — | Published by the nameplate, `0…1`, for the ghost of `next`. |
+| `--wui-harmony-motion-turn` | `320ms` | How fast the needle turns. |
+| `--wui-harmony-motion-tone` / `--wui-harmony-motion-chip` | `90ms` / `120ms` | Colour changes, and a chip's own transitions. |
+| `--wui-harmony-motion-ease` | `ease-out` | The easing all four share. |
+| `--wui-harmony-accent` / `--wui-harmony-on-accent` | ink / independent contrast ink | The needle, the meters and the now line. |
+| `--wui-harmony-surface` / `--wui-harmony-line` / `--wui-harmony-track` | transparent / rule / bed | The viewport, the rules and a meter's bed. |
+| `--wui-harmony-info` / `--wui-harmony-warning` / `--wui-harmony-danger` | | Severity beads, flags and brackets. |
+| `--wui-harmony-ink` / `--wui-harmony-ink-muted` | inherit / muted | Text, and the gutter and empty states. |
+| `--wui-harmony-font` / `--wui-harmony-font-display` / `--wui-harmony-font-mono` | Public typography chains above | Prose, the big word, and the fixed-width names. |
+| `--wui-harmony-size-display` / `-title` / `-body` / `-label` / `-micro` | `2rem` … `.7rem` | The type ladder. |
+| `--wui-harmony-pad` / `--wui-harmony-space-1` … `-5` | | Chips and spacing. |
+
+Tone colour comes from the shared degree palette — `--wui-degree-root` and its siblings sit in front
+of the `--wm-degree-*` names a theme sets — and a band's block colour from the twelve-slot
+`--wui-progression-tone-*` ring the caller indexes with `tone`.
+
+**Classes and state attributes**
+
+| Node | Class | Carries |
+|---|---|---|
+| Lane root / body / viewport / reel | `.wui-harmony-flow`, `.wui-harmony-flow__body`, `.wui-harmony-flow__viewport`, `.wui-harmony-flow__reel` | `data-motion`, `data-playing`, `data-disabled` on the root; `data-lanes` on the viewport. |
+| One row / one band | `.wui-harmony-flow__lane`, `.wui-harmony-flow__band` | `data-track`, `data-lane`, `data-muted`; and on a band `data-band`, `data-zone`, `data-role`, `data-group`, `data-focus`. |
+| A band's parts | `.wui-harmony-flow__fill`, `__role`, `__label`, `__note`, `__bead`, `__glyph` | The fill carries the tone and the drain. |
+| Current readout / now line / gutter | `.wui-harmony-flow__pinned`, `__now`, `__gutter`, `__gutter-row`, `__gutter-label` | None rides the reel; the readout sits above the plot and the gutter beside it. |
+| Decorations / semantic twin | `.wui-harmony-flow__decorations`, `__tick`, `__tick-label`, `__flag`, `__bracket`, `__index` | The twin is an `<ol>`, `aria-current` on the sounding entry. |
+| Nameplate | `.wui-harmony-nameplate`, `__live`, `__symbol`, `__full`, `__next`, `__voicing`, `__alternates`, `__history`, `__chip` | `data-emphasis`, `data-confidence`, opt-in `data-layout="stable"` and current `data-reading="chord|notes|rest"` on the root; `data-current` on a history chip. |
+| Chip strip | `.wui-harmony-chip`, `__list`, `__item`, `__primary`, `__secondary`, `__meter`, `__ghost`, `__fill`, `__trailing`, `__bead` | `data-layout` on the list; `data-chip`, `data-selectable` on an item. |
+| Wheel | `.wui-harmony-wheel`, `__svg`, `__sector`, `__needle`, `__trail`, `__mark`, `__centre`, `__index` | `data-segment`, `data-ring`, `data-current` on a sector. |
+
+Two rules that look like performance notes and are correctness rules.
+
+**A band's inline style is a pure function of its own fields, never of the position.**
+`createAnalysisPlayhead` replaces a lit node's whole `style.cssText` with the idle string stamped at
+render time, so a per-frame inline write on a band is erased at precisely the instant that band
+matters. Everything that moves lives on the reel's transform, or on a **child** of the band — a
+child's style is nobody else's business, which is where the drain that fills the sounding band only
+as far as the now line is written. `will-change: transform` is granted to the reel alone: three
+hundred promoted bands is a layer-tree explosion, and the bands never move relative to the reel.
+
+**An offscreen band is never removed.** The playhead discovers nodes with `querySelectorAll`, so a
+recycled band is a silently dead highlight — and the recycled ones would be exactly those near the
+now line. Offscreen cost is paid with `content-visibility`. A band leaves the DOM when the **data**
+no longer has it, and for no other reason.
+
+The viewport is clipped with `overflow: hidden; overflow: clip;`, in that order. An `overflow:
+hidden` box is a scroll container in the programmatic sense, and one `scrollIntoView` from a playhead
+inside a box whose reel is written every frame shoves the anchor permanently off. `clip` creates no
+scroll container, so **this box** never scrolls and the anchor is safe; the `hidden` before it is
+what an engine too old for `clip` keeps.
+
+It is not a no-op for the page, though. A clip box is *skipped* by `scrollIntoView`, which then goes
+on to the nearest real scrollport above it — and the node a playhead hands it is the first lit one in
+document order, which for a band that recurs need not be the occurrence under the line. So a root
+that holds a lane takes `createAnalysisPlayhead(root, {scroll: false})`. If the page starts scrolling
+sideways anyway, that is a diagnostic worth reading: it means the lane's axis and its
+`stampStart`/`stampEnd` are not the same ruler.
+
+The reel's width is **never transitioned**, and that is a correctness rule rather than a taste. A
+band's box is a percentage of the reel's width while the reel's offset is absolute pixels, so easing
+the width while writing the transform outright describes two different scales for the length of the
+ease — a zoom throws the material `(now − axis.start) × (newScale − oldScale)` px off the now line
+until the ease finishes, which is worse the further into the piece the listener has got. Both are
+written together, from one scale, in one placement.
+
+Nothing in a live state ever writes `outline`. That property belongs to the playhead, which is how
+six assertions elsewhere detect "is this node lit"; the sibling highlight paints with `background`
+instead.
+
+The `parts` option adds `part` tokens for a shadow-DOM host; `classNames` adds classes without
+replacing the structural ones. Neither is required.
+
+</details>
+
+## Styling
+
+Each object installs its entry's stylesheet — `timelineStyle`, `pitchStyle`
+or `harmonyPresenterStyle` — at zero specificity, so a rule an application
+writes wins. Each object's parts, states and tokens are its style contract;
+`harmony` is the family of palette, type and motion tokens the pitch and
+harmony read-outs share:
+
+<UiStyleContracts names="timeline keyboard staff fretboard flow-lane nameplate chip-strip wheel harmony" />

@@ -68,7 +68,7 @@ and read its specific binding contract. Presenters work with structural ports
 over application-owned state; they need no Score or Kernel model when the
 application already supplies that state.
 
-For example, [transport](https://koperative-lab.github.io/WebMusic/uikit/transport-time/transport/)
+For example, [transport](https://koperative-lab.github.io/WebMusic/uikit/api/#component-level-entries)
 is imported from `@webmusic/ui/transport`. Its binding pulls a snapshot and
 dispatches play/pause/fractional-seek commands to the existing owner. Its
 required subscription tells it when to re-read that snapshot. Do not replace

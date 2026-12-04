@@ -1,0 +1,237 @@
+---
+title: 'Styling and skins'
+description: 'What of each UI Kit object can be styled, as data: parts, states and tokens, part names, zero specificity, skins and every style contract.'
+sidebar:
+  label: 'Styling and skins'
+  order: 5
+---
+
+import UiStyleContracts from '../../../components/UiStyleContracts.astro';
+
+[Theming](/uikit/theming/) sets the shared roles every object reads. This
+page is for the next step: a rule for one part of one object, in one state,
+and a skin that draws a control in place of its own drawing. Both reach only
+what an object declares in its style contract, so an application never reads
+a stylesheet or depends on private markup to find out what there is.
+
+## How deep to go
+
+Customization is progressive rather than all-or-nothing:
+
+| Need | Use |
+| --- | --- |
+| One coherent application theme | inherited semantic `--wm-*` custom properties ([Theming](/uikit/theming/)) |
+| Component-specific adjustment | `--wm-transport-*`, `--wm-parameter-*`, `--wm-envelope-*`, `--wm-lfo-*`, `--wm-meter-*`, `--wm-stage-*`, `--wm-status-*`, `--wm-minimap-*` properties |
+| Style one part, in one state | a rule for `[part~="<presenter>-<role>"]` and the state's selector, both listed in the presenter's [style contract](#every-contract) (`styleContractsOf`) |
+| Style internal Shadow DOM nodes | documented `::part(...)` hooks |
+| Preserve an existing product skin | legacy variables/classes remain compatibility aliases during migration |
+| Mount a presenter yourself | a `mount*()` function and a structural binding |
+| Change markup or interaction | compose different presenters, use Headless with your own UI, or customize an Element mount hook |
+| Change domain behavior/API | subclass the controller/binding hooks, or compose the Headless instance directly |
+
+CSS custom properties cross open Shadow DOM boundaries. Stable `part` names expose a
+presenter's nodes without treating its private markup as public: each carries a short token
+(`label`, `track`) and `<presenter>-<role>` (`mixer-label`), which no other presenter uses.
+The kit's own stylesheets have zero specificity, so any selector an application writes wins. Arbitrary markup customization
+belongs in the subclass or Headless path instead of accumulating a large matrix of Element
+attributes.
+
+Each family page — [Values](/uikit/values/#styling),
+[Drawn controls](/uikit/drawn/#styling) and [Readouts](/uikit/readouts/#styling) —
+lists its objects' contracts under Styling. Use those documented hooks when
+styling a specific object; private `wui-*__*` selectors and DOM order are
+implementation details.
+
+## Style contracts
+
+`@webmusic/ui` exports the **style contract**: what of each presenter can be
+styled, as data. A host lists it to a person or checks a rule against it, and
+does not read a presenter's stylesheet to find out what there is. The kit's
+tests hold each presenter to its contract.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `STYLE_CONTRACTS` | constant | One frozen entry per presenter: `name`, `parts`, `states`, `tokens`, and where they apply `uses` (the presenters it is made of, or a family of tokens it reads), `skin` (how a replaceable drawing is driven) and `attributes`. An entry with no parts is such a family: `harmony` holds the palette, type scale and motion budget the harmony and pitch read-outs and the workbench share. |
+| `styleContract(name)` | function | The entry named `name`, or `undefined`. |
+| `styleContractsOf(of)` | function | A contract with the ones it names in `uses`, its own first: a dial's and then its knob's, a macro rack's, its macro's and the parameter rack's. `of` is a presenter's name or a contract that is not in the list, such as an [element's](#elements). Empty for an unknown name. |
+| `STYLE_PROPERTIES` | constant | The CSS properties a rule may set on a part, each with its `group` (`fill`, `stroke`, `shape`, `depth`, `type`, `space`, `size`, `motion`, `paint`, `show`) and the `kinds` of part it applies to. Properties that change what a part is or where it sits, such as `position` and `z-index`, are not in it. One is, with a single value: `display` has `values` of `['none']`, so a rule may take any part out and do nothing else to how it is laid out (DEC-103); a host writes such a declaration `!important`, so that it holds whatever the presenter's stylesheet lays the part out as. |
+| `styleProperty(name)` · `stylePropertiesOf(kind)` | functions | One property by name, or `undefined`; and the properties that apply to a part of `kind`. |
+| `StyleContract` · `StylePart` · `StyleState` · `StyleToken` · `StyleProperty` · `StylePartKind` · `StylePropertyGroup` · `StyleValueKind` · `SkinKind` | types | A part has a `name` (its `part` token), a `kind` (`'box'`, `'text'`, `'shape'`, `'icon'` or `'canvas'`), a `role` (what it shows), the `states` it can be styled in and the properties `driven` by the presenter's data, which a rule cannot change. A state is a `selector` the presenter already sets, `on` the root or the part. A token has its `kind`, the `part` that reads it, the tokens it falls back through (`via`) and the literal after them (`fallback`). |
+
+```ts
+import {styleContractsOf, stylePropertiesOf} from '@webmusic/ui';
+
+// An inspector lists every part of a dial, and the properties each can be given.
+for (const contract of styleContractsOf('dial')) {
+  for (const part of contract.parts) {
+    console.log(part.name, part.states ?? [], stylePropertiesOf(part.kind).map((property) => property.name));
+  }
+}
+```
+
+## Part names
+
+A part's name is `<presenter>-<role>`, and its first part is
+`<presenter>-root`: `mixer-root`, `mixer-strip`, `mixer-label`. No other
+presenter uses the name, so a selector or a rule for `[part~="mixer-label"]`
+reaches a mixer's labels and nothing else, on the page or inside a presenter
+the mixer holds. The node also carries the short token it has always had —
+`root`, `strip`, `label`, and the control's own name on a control's root — so
+`::part(label)` and a caller's own tokens in a presenter's `parts` option
+select as before:
+
+```html
+<div class="wui-mixer__label" part="label mixer-label">Piano</div>
+```
+
+Match a part by token (`[part~="…"]`, `::part(…)`), not by the whole
+attribute: a node carries several.
+
+## Zero specificity
+
+Every stylesheet the kit installs has zero specificity: each selector is
+inside `:where()`, with only its pseudo-elements outside, and the rules stand
+in the order the cascade gave them. Any selector an application writes
+therefore wins, whatever the kit's selector was, and so does a later
+stylesheet of the kit: a presenter that holds another puts its own stylesheet
+after it.
+
+## Elements
+
+A Score or Audio element is not in `STYLE_CONTRACTS`: its class declares its
+own contract as the static `styleContract`, whose `uses` name the presenters
+it mounts. `styleContractsOf` takes that contract as it takes a name, and
+returns it with theirs:
+
+```ts
+import {AudioPlayerElement} from '@webmusic/audio/play/element';
+import {styleContractsOf} from '@webmusic/ui';
+
+styleContractsOf(AudioPlayerElement.styleContract).map((contract) => contract.name);
+// ['audio-player', 'status', 'transport', 'fader', 'knob']
+```
+
+An element's token names the part that reads it, which may be a part of a
+presenter it mounts (`transport-root` reads `--wm-audio-player-surface-border`),
+or no part where the element itself or its canvas reads it. Its `attributes`
+are the ones that give it a look and nothing else.
+
+## Skins
+
+A skin replaces how a control is drawn and nothing else. The knob, the fader
+and the slider, dial, toggle, button and message of
+[`/controls`](/uikit/values/) take one as their
+`skin` option; the control keeps its focusable root, its ARIA, its gestures
+and its focus ring, and paints the skin with a frame whenever its value or
+state changes. The kit ships no pictures, textures, fonts or finished skins:
+a skin's material is the application's.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `ControlSkin` · `SkinView` · `SkinFrame` | types | A skin has `mount(host)`, which adds its nodes to the control's root and returns a view with `paint(frame)` and `destroy()`, and an optional `size` (`width`, `height` in CSS pixels), the control's natural size. A frame is `value` on `0…1` (a knob's or a fader's level, `1` for a toggle that is on or a button while it flashes), `on`, `disabled`, and `text`, the value as the control reads it out; a button and a toggle give no text. A slider or a dial whose value is modulated adds `modulation` (`from`, `to`), how far the modulation can carry it, and `modulated`, where it is now, on the same `0…1` (DEC-104). |
+| `createLayeredSkin(definition, assets?)` | function | A skin made of data: one inline SVG at the definition's design size, scaled to the control's box with its proportions kept. `assets` gives each asset name its address, as a record or a function; a layer whose asset has none draws nothing, and a definition's own text is never taken for an address. A definition that is no skin draws nothing. |
+| `normalizeLayeredSkin(value)` | function | The reading `createLayeredSkin` makes of untrusted data: a frozen `LayeredSkinDefinition` with the well-formed layers, at most 64 of them, sizes within `1…4096`, a strip of at most 1024 frames and names of lower-case letters, digits and hyphens; `undefined` for what has no size or no list of layers. |
+| `SKIN_LAYER_KINDS` | constant | `image`, `strip`, `rotate`, `slide`, `fill`, `arc`, `shape`, `text`. |
+| `LayeredSkinDefinition` · `SkinLayer` · `SkinLayerKind` · `SkinAssets` and one type for each kind of layer | types | `width`, `height` and `layers`, back to front. Every layer takes `name`, a box (`x`, `y`, `width`, `height`: the whole design unless given), `opacity`, `show` (`'on'` or `'off'`: drawn only in that state) and `follows`: `'value'` unless given; `'modulated'` draws the layer at the frame's `modulated`, or at its value where there is none; and on an `arc`, `'modulation'` draws the part of the arc between the frame's `modulation.from` and `to`, and nothing without one (DEC-104). |
+
+| Layer | Fields | Draws |
+| --- | --- | --- |
+| `image` | `asset` | A picture. |
+| `strip` | `asset`, `frames`, `axis` (`'vertical'` unless given) | One frame of a film strip, chosen by the value. |
+| `rotate` | `asset` or `path`; `from`, `to` in degrees; `origin` as fractions of its box, the centre unless given | A picture or a shape turned between two angles. |
+| `slide` | `asset` or `path`; `from`, `to` as points of the design | A picture or a shape moved between two points. |
+| `fill` | `asset` or `color`; `direction` (`'up'` unless given, `'down'`, `'left'`, `'right'`) | A picture or a colour revealed by the value. |
+| `arc` | `radius`; `from`, `to` in degrees, clockwise from twelve o'clock; `origin` as fractions of its box, the centre unless given; `stroke` (`currentColor` unless given), `strokeWidth` (2 unless given), `linecap` (`'round'` or the flat end) | An arc that grows with the value from `from` toward `to` (DEC-103): nothing at the least value, the whole arc at the greatest. |
+| `shape` | `path` | An SVG path. |
+| `text` | `color`, `size`, `font`, `align` | The frame's `text`, centred in its box. |
+
+A layer drawn from a `path` takes `fill` (`currentColor` unless given),
+`stroke` and `strokeWidth`.
+
+```ts
+import {createLayeredSkin, type LayeredSkinDefinition} from '@webmusic/ui';
+import {mountDial} from '@webmusic/ui/controls';
+
+const definition: LayeredSkinDefinition = {
+  width: 64,
+  height: 80,
+  layers: [
+    {kind: 'image', name: 'plate', asset: 'plate'},
+    {kind: 'rotate', name: 'cap', asset: 'cap', x: 8, y: 4, width: 48, height: 48, from: -135, to: 135},
+    {kind: 'text', name: 'value', y: 58, height: 18, size: 12},
+  ],
+};
+// The application's own pictures, by the names the definition uses.
+const skin = createLayeredSkin(definition, (name) => pictures.get(name));
+
+const dial = mountDial(host, {
+  snapshot: () => ({value: store.cutoff, min: 0, max: 127}),
+  setValue: (value) => store.setCutoff(value),
+}, {label: 'Cutoff', skin});
+// At teardown the dial removes its skin with itself.
+dial.destroy();
+```
+
+A layered skin is itself styled through parts: its SVG is `skin-root`, every
+layer is `skin-layer`, and a named layer has `skin-layer-<name>` beside it.
+The root says `data-on` and `data-disabled`. A layer follows the value
+through attributes and takes its paints as presentation attributes, so a
+rule for the part wins over them:
+
+```css
+[part~="skin-layer-value"] { fill: crimson; }
+[part~="skin-root"][data-disabled="true"] { opacity: .4; }
+```
+
+A skin written in code implements `ControlSkin` directly, and draws with
+whatever it likes inside the root it is given.
+
+### On an object
+
+The slider, the dial, the toggle, the button and the message take a `skin`
+option, as `createKnob` and `createFader` do: a
+`ControlSkin` that draws the control in place of its own
+drawing. Everything else stays the control's — its focusable root, role,
+name and value, its gestures, the focus ring, `flash()`
+and `destroy()`, which removes the skin with the control. The other controls
+ignore the option.
+
+```ts
+import {createLayeredSkin} from '@webmusic/ui';
+import {mountSlider, mountToggle} from '@webmusic/ui/controls';
+
+const level = mountSlider(host, {
+  snapshot: () => ({value: store.level, min: 0, max: 127}),
+  setValue: (value) => store.setLevel(value),
+}, {label: 'Level', orientation: 'vertical', skin: createLayeredSkin(faderSkin, pictures)});
+
+const power = mountToggle(otherHost, {
+  snapshot: () => ({on: store.running}),
+  setOn: (on) => store.setRunning(on),
+}, {label: 'Power', skin: createLayeredSkin(switchSkin, pictures)});
+```
+
+| Control | The skin is painted with |
+| --- | --- |
+| Slider, dial | `value`: the level between `min` and `max` on `0…1`; `on` above the minimum; `text`: the value as the control formats it; and, while its state has a `modulation`, `modulation` (`from`, `to`) and `modulated`, on the same `0…1`. A skinned dial shows no read-out of its own: a `text` layer is the skin's. |
+| Toggle | `value` `1` and `on` while it is on. |
+| Button | `value` `1` and `on` for as long as it flashes. |
+| Message | As the button, with the message's `text`. |
+
+A skinned control's root says `data-skinned="true"` and has no border,
+background or padding of its own. Where the skin has a `size`, that is the
+control's natural size: the dial reads it under `--wm-knob-size` and the
+slider under its fader tokens, so a token still sizes the control and a
+control mounted with `fill` still fills its box, with the skin scaled whole
+inside it. A slider's gesture follows its `orientation` option, whatever its
+skin draws. The kit ships no skins: the pictures and the definition are the
+application's.
+
+## Every contract
+
+Each entry below is read from `STYLE_CONTRACTS` when this page is built. It
+includes the deprecated component-level presenters (DEC-110): the Score and
+Audio Elements still mount them and name them in their own contracts' `uses`,
+so their parts stay styleable until those Elements compose objects instead.
+
+<UiStyleContracts />

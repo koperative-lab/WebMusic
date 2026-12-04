@@ -27,16 +27,17 @@ const errors = [];
 const rootTsconfig = JSON.parse(await readFile(path.join(root, 'tsconfig.json'), 'utf8'));
 const rootManifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 
-// UI Kit documentation follows UI function, independent of the Score Elements
-// that consume these presenters. Keep this map explicit so moving a
-// presenter between classes remains a reviewed information-architecture change.
-const uiPresenterClassPolicy = Object.freeze({
-  'transport-time': ['transport', 'timeline', 'minimap', 'playlist', 'track-list'],
-  'parameters-gestures': ['parameter', 'macro', 'envelope', 'lfo', 'eq', 'controls'],
-  'mixing-capture': ['mixer', 'meter', 'recorder'],
-  notes: ['note'],
-  'views-analysis': ['analysis', 'pitch', 'harmony', 'level-analyzer', 'oscilloscope', 'spectrum-analyzer', 'transient-analyzer'],
-  'layout-feedback': ['panel', 'stage', 'status', 'workbench'],
+// The UI Kit holds objects (DEC-110). An object entry exports objects that one
+// family page each documents; a component entry draws a component's interface,
+// is deprecated and has no page. Keep both lists explicit so moving an entry
+// between them is a reviewed change.
+const uiEntryLevelPolicy = Object.freeze({
+  object: ['controls', 'envelope', 'eq', 'harmony', 'pitch', 'timeline'],
+  component: [
+    'analysis', 'level-analyzer', 'lfo', 'macro', 'meter', 'minimap', 'mixer', 'note', 'oscilloscope', 'panel',
+    'parameter', 'playlist', 'recorder', 'spectrum-analyzer', 'stage', 'status', 'track-list', 'transient-analyzer',
+    'transport', 'workbench',
+  ],
 });
 
 // Scan every library package in this checkout, including packages that have
@@ -1344,168 +1345,133 @@ async function checkElementComposition() {
     }
   }
 
-  const classifiedUiPresenters = [];
-  const presenterClasses = new Map();
-  for (const [classSlug, presenters] of Object.entries(uiPresenterClassPolicy)) {
-    for (const presenter of presenters) {
-      const previousClass = presenterClasses.get(presenter);
-      if (previousClass) {
-        errors.push(`UI presenter ${presenter} is classified in both ${previousClass} and ${classSlug}.`);
-      }
-      presenterClasses.set(presenter, classSlug);
-      classifiedUiPresenters.push(presenter);
-    }
+  const objectEntries = new Set(uiEntryLevelPolicy.object);
+  for (const entry of uiEntryLevelPolicy.component) {
+    if (objectEntries.has(entry)) errors.push(`UI entry ${entry} is both an object entry and a component entry.`);
   }
   compareExactSet(
-    'UI presenter class policy',
+    'UI entry level policy',
     'published presenter subpath',
-    classifiedUiPresenters,
+    [...uiEntryLevelPolicy.object, ...uiEntryLevelPolicy.component],
     publishedUiSubpaths,
   );
 
   const presenterCatalogPath = path.join(root, 'doc/shared/ui-presenter-catalog.ts');
   const presenterCatalog = await readFile(presenterCatalogPath, 'utf8');
-  const catalogPresenterPairs = [...presenterCatalog.matchAll(
-    /\bpresenter:\s*'([^']+)'[\s\S]*?\bclassSlug:\s*'([^']+)'/g,
-  )].map((match) => `${match[2]}/${match[1]}`);
-  const expectedPresenterPairs = Object.entries(uiPresenterClassPolicy).flatMap(
-    ([classSlug, presenters]) => presenters.map((presenter) => `${classSlug}/${presenter}`),
-  );
-  if (catalogPresenterPairs.length !== expectedPresenterPairs.length) {
-    errors.push(`UI presenter catalog must enumerate exactly ${expectedPresenterPairs.length} classified presenters; found ${catalogPresenterPairs.length}.`);
-  }
+  const catalogLevels = [...presenterCatalog.matchAll(/\bpresenter:\s*'([^']+)',\s*level:\s*'(object|component)'/g)]
+    .map((match) => `${match[2]}/${match[1]}`);
   compareExactSet(
     'UI presenter catalog',
-    'functional classification',
-    catalogPresenterPairs,
-    expectedPresenterPairs,
+    'entry level',
+    catalogLevels,
+    Object.entries(uiEntryLevelPolicy).flatMap(([level, entries]) => entries.map((entry) => `${level}/${entry}`)),
   );
 
+  // Each family's objects: a style contract name, the object entry that
+  // exports it and the mount that entry exports.
+  const familySlugs = [...presenterCatalog.matchAll(/\{\s*slug:\s*'([a-z-]+)',\s*label:/g)].map((match) => match[1]);
+  const familyBlocks = presenterCatalog.split(/\{\s*slug:\s*'/).slice(1);
+  const families = familyBlocks.map((block, index) => ({
+    slug: familySlugs[index],
+    objects: [...block.matchAll(/\{name:\s*'([a-z-]+)',\s*label:\s*'[^']+',\s*entry:\s*'([a-z-]+)',\s*mount:\s*'([A-Za-z]+)'\}/g)]
+      .map(([, name, entry, mount]) => ({name, entry, mount})),
+  }));
+  if (families.length === 0) errors.push('UI presenter catalog lists no object families.');
+  const styleContracts = await readFile(path.join(root, 'packages/ui/src/style-contracts.ts'), 'utf8');
+  const placedObjects = new Set();
+  const familyEntries = new Set();
+  for (const family of families) {
+    if (family.objects.length === 0) errors.push(`UI object family ${family.slug} lists no objects.`);
+    for (const object of family.objects) {
+      if (placedObjects.has(object.name)) errors.push(`UI object ${object.name} is in more than one family.`);
+      placedObjects.add(object.name);
+      familyEntries.add(object.entry);
+      if (!objectEntries.has(object.entry)) {
+        errors.push(`UI object ${object.name} names @webmusic/ui/${object.entry}, which is not an object entry.`);
+        continue;
+      }
+      const source = await readFile(path.join(root, 'packages/ui/src', `${object.entry}.ts`), 'utf8');
+      if (!new RegExp(`export function ${object.mount}\\b`).test(source)) {
+        errors.push(`UI object ${object.name}: @webmusic/ui/${object.entry} exports no ${object.mount}().`);
+      }
+      if (!new RegExp(`name: '${object.name}'`).test(styleContracts)) {
+        errors.push(`UI object ${object.name} has no style contract of that name.`);
+      }
+    }
+  }
+  compareExactSet('UI object families', 'object entry', [...familyEntries], uiEntryLevelPolicy.object);
+
   const uikitDocsRoot = path.join(root, 'doc/src/content/docs/uikit');
-  const docsNavigation = await readFile(
-    path.join(root, 'doc/src/site/navigation.ts'),
-    'utf8',
-  );
+  const docsNavigation = await readFile(path.join(root, 'doc/src/site/navigation.ts'), 'utf8');
   const uiKitNavigationStart = docsNavigation.indexOf("group('UI Kit'");
   const uiKitNavigationEnd = docsNavigation.indexOf("group('Kernel'", uiKitNavigationStart);
   const uiKitNavigation = docsNavigation.slice(uiKitNavigationStart, uiKitNavigationEnd);
-  // DOCS-SITE-PLAN.md §"UI Kit": Overview at /uikit/, Catalog at
-  // /uikit/catalog/, the six presenter classes, then the root API page
-  // labelled by its entry. This assertion used to forbid the Overview item,
-  // from when /uikit/ was the catalog and the overview lived at /ui/.
+  // DOCS-SITE-PLAN.md §"UI Kit": the Overview, one page per object family from
+  // the catalog, Theming, Styling and the root API page labelled by its entry.
   if (uiKitNavigationStart < 0) {
     errors.push('UI Kit navigation group is missing from the docs navigation.');
   } else {
     for (const [label, link] of [
       ['Overview', '/uikit/'],
-      ['Catalog', '/uikit/catalog/'],
+      ['Theming', '/uikit/theming/'],
+      ['Styling and skins', '/uikit/styling/'],
       ['@webmusic/ui', '/uikit/api/'],
     ]) {
       if (!uiKitNavigation.includes(`link('${label}', '${link}')`)) {
         errors.push(`UI Kit navigation must carry a '${label}' item linking ${link}.`);
       }
     }
+    if (!/UI_OBJECT_FAMILIES\.map\(/.test(uiKitNavigation)) {
+      errors.push('UI Kit navigation must list the object families from UI_OBJECT_FAMILIES.');
+    }
     if (uiKitNavigation.includes("'/ui/")) {
       errors.push("UI Kit navigation still points at the retired /ui/ prefix.");
     }
   }
 
-  const liveDemoDirectory = path.join(
-    root,
-    'doc/src/lib/ui-presenter-demos',
-  );
-  const liveDemoSources = await Promise.all(
-    ['transport-time.ts', 'parameters-gestures.ts', 'mixing-notes.ts', 'views-analysis.ts'].map(
-      (file) => readFile(path.join(liveDemoDirectory, file), 'utf8'),
-    ),
-  );
-  const liveDemoPresenters = liveDemoSources.flatMap((source) => [
-    ...source.matchAll(/(?:presenter\s*===\s*|case\s+)['"]([^'"]+)['"]/g),
-  ]).map((match) => match[1]);
-  compareExactSet(
-    'UI presenter live displays',
-    'published presenter subpath',
-    liveDemoPresenters,
-    publishedUiSubpaths,
-  );
+  const familyDemos = await readFile(path.join(root, 'doc/src/lib/ui-object-demos/index.ts'), 'utf8');
+  const demoFamilies = [...familyDemos.slice(familyDemos.indexOf('FAMILIES')).matchAll(/^\s+([a-z-]+): mount[A-Za-z]+Family,$/gm)]
+    .map((match) => match[1]);
+  compareExactSet('UI object family canvases', 'object family', demoFamilies, familySlugs);
 
-  const expectedUikitPages = [];
-  for (const [classSlug, presenters] of Object.entries(uiPresenterClassPolicy)) {
-    if (existsSync(path.join(uikitDocsRoot, classSlug, 'index.mdx'))) {
-      errors.push(`UI Kit class ${classSlug} must expand directly to presenter pages without an Overview page.`);
+  for (const family of families) {
+    const pagePath = path.join(uikitDocsRoot, `${family.slug}.mdx`);
+    if (!existsSync(pagePath)) {
+      errors.push(`UI object family ${family.slug} has no page: doc/src/content/docs/uikit/${family.slug}.mdx.`);
+      continue;
     }
-    for (const presenter of presenters) {
-      const relativePage = `${classSlug}/${presenter}.mdx`;
-      expectedUikitPages.push(relativePage);
-      const pagePath = path.join(uikitDocsRoot, relativePage);
-      if (!existsSync(pagePath)) {
-        errors.push(`@webmusic/ui/${presenter} is missing its classified UI Kit page: doc/src/content/docs/uikit/${relativePage}.`);
-        continue;
-      }
-      const page = await readFile(pagePath, 'utf8');
-      if (!page.includes(`title: '@webmusic/ui/${presenter}'`)) {
-        errors.push(`UI Kit page ${relativePage} must title itself @webmusic/ui/${presenter}.`);
-      }
-      // Every page authors its own sections; the generated <UiPresenterPage>
-      // form and its component are gone.
-      const authoredPage =
-        page.includes(`<UiPresenterLiveDemo presenter="${presenter}" />`) &&
-        page.includes(`<UiPresenterRelated presenter="${presenter}" />`);
-      if (!authoredPage) {
-        errors.push(`UI Kit page ${relativePage} must render the LiveDemo + Related page skeleton for @webmusic/ui/${presenter}.`);
-      }
-      if (authoredPage) {
-        const liveDemo = `<UiPresenterLiveDemo presenter="${presenter}" />`;
-        const related = `<UiPresenterRelated presenter="${presenter}" />`;
-        const liveDemoCount = page.split(liveDemo).length - 1;
-        const relatedCount = page.split(related).length - 1;
-        if (liveDemoCount !== 1 || relatedCount !== 1) {
-          errors.push(`Aligned UI Kit page ${relativePage} must render exactly one LiveDemo and one Related block.`);
-        }
-        const orderedSections = [
-          page.indexOf(liveDemo),
-          page.indexOf('## Import'),
-          page.indexOf('<summary>API</summary>'),
-          page.indexOf('<summary>Styling</summary>'),
-          page.indexOf(related),
-        ];
-        if (
-          orderedSections.some((index) => index < 0) ||
-          orderedSections.some((index, position) =>
-            position > 0 ? index <= orderedSections[position - 1] : false,
-          )
-        ) {
-          errors.push(`Aligned UI Kit page ${relativePage} must order LiveDemo, Import, API, Styling, and Related according to the UI Kit page contract.`);
-        }
-        if (!page.trimEnd().endsWith(related)) {
-          errors.push(`Aligned UI Kit page ${relativePage} must end with its generated Related block.`);
-        }
+    const page = await readFile(pagePath, 'utf8');
+    const canvas = `<UiObjectFamily family="${family.slug}" />`;
+    if (page.split(canvas).length - 1 !== 1) {
+      errors.push(`UI Kit page ${family.slug}.mdx must render its family canvas exactly once.`);
+    }
+    if (/<UiPresenter(?:LiveDemo|Related|Catalog)\b/.test(page)) {
+      errors.push(`UI Kit page ${family.slug}.mdx renders a withdrawn per-presenter block.`);
+    }
+    const contractNames = new Set([...page.matchAll(/<UiStyleContracts names="([^"]+)"/g)]
+      .flatMap((match) => match[1].split(/\s+/)));
+    for (const object of family.objects) {
+      if (!contractNames.has(object.name)) {
+        errors.push(`UI Kit page ${family.slug}.mdx must list the style contract of ${object.name}.`);
       }
     }
   }
 
-  const actualUikitClasses = [];
-  const actualUikitPages = [];
-  for (const classDirectory of await readdir(uikitDocsRoot, {withFileTypes: true})) {
-    if (!classDirectory.isDirectory()) continue;
-    const classPath = path.join(uikitDocsRoot, classDirectory.name);
-    const pages = await readdir(classPath, {withFileTypes: true});
-    const mdxPages = pages.filter((page) => page.isFile() && page.name.endsWith('.mdx'));
-    if (mdxPages.length === 0) continue;
-    actualUikitClasses.push(classDirectory.name);
-    for (const page of mdxPages) {
-      if (page.name !== 'index.mdx') {
-        actualUikitPages.push(`${classDirectory.name}/${page.name}`);
-      }
+  // The withdrawn per-presenter tree must not come back (DEC-110).
+  for (const item of await readdir(uikitDocsRoot, {withFileTypes: true})) {
+    if (item.isDirectory()) {
+      errors.push(`UI Kit docs hold the directory ${item.name}; families are single pages, and component-level entries have none.`);
     }
   }
-  compareExactSet(
-    'Classified UI Kit docs',
-    'functional class',
-    actualUikitClasses,
-    Object.keys(uiPresenterClassPolicy),
-  );
-  compareExactSet('Classified UI Kit docs', 'presenter page', actualUikitPages, expectedUikitPages);
+  const apiPage = await readFile(path.join(uikitDocsRoot, 'api.mdx'), 'utf8');
+  const deprecatedStart = apiPage.indexOf('## Component-level entries');
+  const deprecatedSection = deprecatedStart < 0 ? '' : apiPage.slice(deprecatedStart, apiPage.indexOf('\n## ', deprecatedStart + 1));
+  if (deprecatedStart < 0) errors.push('The @webmusic/ui page must list the deprecated component-level entries.');
+  for (const entry of uiEntryLevelPolicy.component) {
+    if (!deprecatedSection.includes(`| \`@webmusic/ui/${entry}\` |`)) {
+      errors.push(`The @webmusic/ui page's component-level entries do not list @webmusic/ui/${entry}.`);
+    }
+  }
 }
 
 function checkWorkspaceCycles() {

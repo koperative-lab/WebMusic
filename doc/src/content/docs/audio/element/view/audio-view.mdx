@@ -622,7 +622,7 @@ Changing a colour, size or zoom attribute rebuilds into the **same** stage surfa
 
 The spectrogram image is rasterized through a 256-entry colormap lookup table and lands in one `putImageData`, so the palette is resolved once per render rather than per pixel.
 
-The placeholder shown when there is no data is the kit's `role="status"` presenter. In this embedded state it is deliberately transparent and unframed because the surrounding stage owns the component surface; its animation follows the shared [Status tokens](/uikit/layout-feedback/status/) and reduced-motion preference. A standalone status presenter keeps its own full surface.
+The placeholder shown when there is no data is the kit's `role="status"` presenter. In this embedded state it is deliberately transparent and unframed because the surrounding stage owns the component surface; its animation follows the shared [Status tokens](/uikit/api/#component-level-entries) and reduced-motion preference. A standalone status presenter keeps its own full surface.
 
 While `.editor` is assigned, `data-editor-state` reports `ready`,
 `unavailable` (a disposed or not-ready editor), `invalid` (the binding could

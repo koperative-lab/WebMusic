@@ -42,10 +42,11 @@ install browser tooling or authorize commits, pushes or publication by itself.
 4. Show a Component demo in its default composition with its intrinsic
    musical controls, such as seeking, note input and direct plot gestures; it
    has no Parameters or Copy/Reset (DEC-071). A Headless demo shows its object
-   working with its defaults and only the controls that operate it. UI Kit
-   presenter demos keep their configuration in external Parameters.
-5. Verify each presenter parameter affects its intended instance or mode, with
-   accurate copied code and Reset behavior.
+   working with its defaults and only the controls that operate it. A UI Kit
+   family shows all its objects with their defaults in one canvas, with no
+   Parameters either (DEC-110).
+5. Verify each object in a UI Kit family canvas answers its own gestures and
+   that objects reading one value agree.
 6. Remove redundant framing only when the remaining surface retains orientation,
    accessible names, status feedback and operable focus targets.
 

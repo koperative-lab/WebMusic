@@ -202,7 +202,7 @@ overflowing surface is one keyboard focus stop for native scrolling; the musical
 
 The passive status exposes `pitch-status`, `pitch-status-indicator` and `pitch-status-message` parts and the shared `--wm-status-*` tokens.
 
-The light-DOM component uses the public [pitch presenter tokens](/uikit/views-analysis/pitch/). Its rendered nodes expose `root` plus `board` for keyboard, or `root` plus `svg` for staff/fretboard. The presenter owns resizing and note graphics; the application owns host layout and spacing. There is no internal settings bar or additional sibling view. Motion follows the surrounding `data-motion` setting and reduced-motion preference.
+The light-DOM component uses the public [pitch presenter tokens](/uikit/readouts/#keyboard-staff-and-fretboard). Its rendered nodes expose `root` plus `board` for keyboard, or `root` plus `svg` for staff/fretboard. The presenter owns resizing and note graphics; the application owns host layout and spacing. There is no internal settings bar or additional sibling view. Motion follows the surrounding `data-motion` setting and reduced-motion preference.
 
 All three types inherit `--wm-component-background`, `--wm-component-border` (complete shorthand) and `--wm-component-radius`, overridden by `--wm-pitch-surface-background`, `--wm-pitch-surface-border` and `--wm-pitch-surface-radius`. The default frame remains transparent and borderless. Set `--wm-surface: transparent` for transparent nested surfaces. `--wm-foreground` and `--wm-accent` control shared ink and highlights; specific note/pitch paint tokens take precedence.
 

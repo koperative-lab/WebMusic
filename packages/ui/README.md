@@ -30,8 +30,8 @@ own attributes, properties, events and resource ownership straight into a
 presenter's binding.
 
 This document explains **why the layer is shaped this way**. For per-entry API
-reference and runnable examples see the [UI Kit documentation][docs] and
-[presenter catalog][docs-presenters]. The
+reference and runnable examples see the [UI Kit documentation][docs] and its
+[object families][docs-presenters]. The
 [Score architecture](https://github.com/koperative-lab/WebMusic/blob/main/packages/score/ARCHITECTURE.md)
 describes domain composition, and this README defines the presenter contracts.
 
@@ -537,39 +537,45 @@ They establish the behavior callers should account for, not a prioritized backlo
 
 ## 10. Entry map
 
-The six documentation groups describe UI responsibilities. Grouping does not
-change the npm subpath or require a Score Element consumer.
+The kit holds **objects** (DEC-110): each draws one value, one drawn control or
+one read-out over one binding. A component's interface — a transport strip, a
+desk, a toolbar over a drawing — is written from objects by the component's
+author. The documentation shows the objects in three families; grouping does
+not change the npm subpath.
+
+| Entry | Objects | Family |
+|---|---|---|
+| `@webmusic/ui` | complete stable surface (barrel over published subpaths), with `THEME_TOKENS`, `STYLE_CONTRACTS` and the skin API | — |
+| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; mapping overlay and tooltips | Values, Drawn controls |
+| `@webmusic/ui/envelope` | ADSR envelope dragged by its handles | Drawn controls |
+| `@webmusic/ui/eq` | EQ response curve and draggable bands | Drawn controls |
+| `@webmusic/ui/timeline` | ruler, regions, loop, selection, playhead and seek | Readouts |
+| `@webmusic/ui/pitch` | keyboard, staff and fretboard read-outs coloured by caller-supplied tone roles | Readouts |
+| `@webmusic/ui/harmony` | flow lane, nameplate, chip strip and wheel: read-outs for material that is still arriving | Readouts |
+
+These entries draw a component's interface and are **deprecated**. They stay
+exported while the official Score and Audio Components still compose them,
+and leave the public entries in a later minor release; the
+[`@webmusic/ui` reference](../../doc/src/content/docs/uikit/api.mdx) lists what replaces each.
 
 | Entry | Purpose |
 |---|---|
-| `@webmusic/ui` | complete stable surface (barrel over published subpaths) |
-| **Transport and navigation** | |
 | `@webmusic/ui/transport` | play/pause/seek presenter with named controls |
-| `@webmusic/ui/timeline` | domain-neutral ruler, regions, loop, selection, playhead |
 | `@webmusic/ui/minimap` | DPR-aware overview canvas with draggable, keyboard-accessible range brush |
 | `@webmusic/ui/playlist` | playlist transport, track selection and per-entry state |
 | `@webmusic/ui/track-list` | accessible index of named rows, one of them current |
-| **Parameters and modulation** | |
 | `@webmusic/ui/parameter` | rotary rack with per-item node accessors |
 | `@webmusic/ui/macro` | macro control, compound macro rack and destination readouts |
-| `@webmusic/ui/envelope` | ADSR editor |
 | `@webmusic/ui/lfo` | oscillator controls and waveform |
-| `@webmusic/ui/eq` | EQ response curve and draggable bands |
-| **Mixing and capture** | |
 | `@webmusic/ui/mixer` | master and channel faders |
 | `@webmusic/ui/meter` | level and spectrum meter (self-driven) |
 | `@webmusic/ui/recorder` | record/play/export controls |
-| **Note input** | |
 | `@webmusic/ui/note` | piano/grid/chord surface with presenter-owned pointer/chord/QWERTY interaction, plus reusable `PointerSurface` |
-| **Views and analysis** | |
 | `@webmusic/ui/analysis` | analysis cards, timelines, summaries and playhead controller |
-| `@webmusic/ui/pitch` | keyboard, grand stave and fretboard read-outs coloured by caller-supplied tone roles |
-| `@webmusic/ui/harmony` | flow lane, nameplate, chip strip and wheel: read-outs for material that is still arriving |
 | `@webmusic/ui/level-analyzer` | sampled dBFS RMS and peak history with threshold, hold and freeze controls |
 | `@webmusic/ui/oscilloscope` | trigger-aligned time-domain window with timebase, freeze and probe controls |
 | `@webmusic/ui/spectrum-analyzer` | inspectable log-frequency spectrum with freeze and peak hold |
 | `@webmusic/ui/transient-analyzer` | caller-supplied attack-strength history with sensitivity, freeze and clear actions |
-| **Layout and feedback** | |
 | `@webmusic/ui/panel` | compound section/slot skeleton for composing specialized presenters |
 | `@webmusic/ui/stage` | generic surface, DPR/resize/rAF-owned canvas stage, status overlay and reusable surface-slider interaction |
 | `@webmusic/ui/status` | shared ready/loading/empty/error status surface |
@@ -614,7 +620,7 @@ verification workflow.
 Apache-2.0
 
 [docs]: ../../doc/src/content/docs/uikit/index.mdx
-[docs-presenters]: ../../doc/src/content/docs/uikit/catalog.mdx
+[docs-presenters]: ../../doc/src/content/docs/uikit/index.mdx
 
 For source contributions and release verification, see the
 [contribution guide](https://github.com/koperative-lab/WebMusic/blob/main/CONTRIBUTING.md).

@@ -565,7 +565,7 @@ filtered active set `toHaveLength(1)` with `active[0] === segments[0]` (the **on
 `analysisStyle` is **exported and never installed anywhere**. Verified — the only three references in
 the repo are its own declaration (`packages/ui/src/analysis.ts:38`), prose in
 `packages/ui/README.md:422` ("exported but never installed by the analysis helpers, which style
-their nodes inline"), and prose in `uikit/views-analysis/analysis.mdx:135`. `createAnalysisRoot`
+their nodes inline"), and prose in `uikit/api.mdx:135`. `createAnalysisRoot`
 (`analysis.ts:199-203`) writes `root.style.cssText` and appends no `<style>`.
 
 A media query cannot ride in `cssText` or in `paint()` (`setProperty`). **So step 1 as written gives
@@ -897,7 +897,7 @@ variable with the regex ``/`(--(?!wm-)[a-z][a-z0-9-]*)`/g`` — `--wm-*` is exem
 `packages/{score,audio,ui}/src`.
 
 Verified failure: documenting `--wui-harmony-ink` before the source declares it gives
-`uikit/views-analysis/pitch.mdx documents --wui-harmony-ink, which nothing in packages/*/src reads,
+`uikit/readouts.mdx documents --wui-harmony-ink, which nothing in packages/*/src reads,
 writes or declares.`
 
 **This cuts both ways at the last commit:** `score/element/analyze/analysis-view.mdx:64` currently
@@ -1276,7 +1276,7 @@ track-list 3, analysis 4 → new pages take 5 / 6 / 7. No `astro.config.mjs` edi
 `autogenerate: {directory: 'uikit/<slug>'}` (`:65-68`). The relative import depth is exactly four
 `../` from `content/docs/uikit/<class>/<page>.mdx`; `dev/UIKIT-PAGE-TEMPLATE.md:60-100` omits the
 `UiPresenterRelated` import in its printed skeleton — that is a bug in the template, every real page
-has it (`uikit/views-analysis/analysis.mdx:9-10`).
+has it (`uikit/api.mdx:9-10`).
 
 Catalog entry minimum (`UiPresenterEntry`, `ui-presenter-catalog.ts:22-40`):
 `presenter`, `classSlug`, `label`, `summary`, `api` (a template literal), `consumerTags`
@@ -1408,7 +1408,7 @@ C.4 tree, is real, and is cheaper to do with a caller than without one.
 
 | | |
 |---|---|
-| **Create** | `packages/ui/src/pitch.ts` (`mountKeyboard`, `mountStaff`, `mountFretboard`, `staffPlacement`, `fretPositionsFor`, `pitchStyle`) · `packages/ui/src/internal/pitch-geometry.ts` · `packages/ui/test/pitch.test.ts` · `packages/ui/test/no-notation-glyphs.test.ts` · `apps/doc/.../uikit/views-analysis/pitch.mdx` |
+| **Create** | `packages/ui/src/pitch.ts` (`mountKeyboard`, `mountStaff`, `mountFretboard`, `staffPlacement`, `fretPositionsFor`, `pitchStyle`) · `packages/ui/src/internal/pitch-geometry.ts` · `packages/ui/test/pitch.test.ts` · `packages/ui/test/no-notation-glyphs.test.ts` · `apps/doc/.../uikit/readouts.mdx` |
 | **Modify** | `packages/ui/src/note.ts` — move `isBlackKey`/`pianoKeyLayout`/`NotePianoKey` bodies out, re-export (A.2.5) · `packages/ui/src/index.ts` · `packages/ui/test/ssr.test.ts` · `packages/ui/test/stylesheet-option.test.ts` (A.3.12) · **plus registration sites 2–13 and 15 of §C.0** (18 → 19) |
 | **Live scope in this commit** | `PitchMark.since` + the `data-phase` attack/sustain/release diff (design §3.2/§3.4) · `StaffState.follow` + the `data-when` past/now/next/far diff (§3.3) · `FretboardState.firstFret: 'auto'` with one-fret hysteresis · `MotionMode` on all three. **None of the three runs a frame loop** (design R2) — every one of these is one attribute write plus a CSS transition |
 | **Gate** | `npm run build -w @webmusic/ui && npm run check:architecture && npm run check:docs` → `npm run check` → `npm run docs:build` |
@@ -1485,7 +1485,7 @@ machinery. Splitting them isolates the registration risk from the content risk, 
 
 | | |
 |---|---|
-| **Create** | `packages/ui/src/harmony.ts` (`mountNameplate`, `mountChipStrip`, `mountWheel`) · `packages/ui/src/internal/spans.ts` (`stampSpans`, `stampIdleStyle`) · `packages/ui/test/harmony.test.ts` · `packages/ui/test/spans-contract.test.ts` · `apps/doc/.../uikit/views-analysis/harmony.mdx` |
+| **Create** | `packages/ui/src/harmony.ts` (`mountNameplate`, `mountChipStrip`, `mountWheel`) · `packages/ui/src/internal/spans.ts` (`stampSpans`, `stampIdleStyle`) · `packages/ui/test/harmony.test.ts` · `packages/ui/test/spans-contract.test.ts` · `apps/doc/.../uikit/readouts.mdx` |
 | **Modify** | `packages/ui/src/index.ts` · `ssr.test.ts` · `stylesheet-option.test.ts` · **registration sites 2–13, 15** (19 → 20) |
 | **Live scope in this commit** | the nameplate's WAAPI pop + `ChordNameCandidate.key` + `NameplateState.next` + `--wui-harmony-approach` · the wheel's `needle` / `trail` / **unwrapped angle** · `ChipItem.meterGhost`. `mountNameplate.approach` is declared but the frame plumbing arrives in C.7b — until then `animate` resolves false and `next` is a static ghost |
 | **Gate / Accept** | as C.6, plus: `spans-contract.test.ts` proves `stampSpans` output is read back **unchanged** by the existing `readAnalysisSpans` (`data-spans` = space-separated `start:end` for the multi form; `data-start-quarters`/`-end-quarters` for the single form; **the two forms are mutually exclusive** — writing both makes `readAnalysisSpans` return 1+N spans and breaks `analysis.test.ts:31` and `:47-50`) **and** that `data-webscore-idle-style` serialises the node's **complete** inline style after painting, byte for byte (A.2.6) · non-finite numbers write **no attribute at all**, never `NaN` — a `NaN` node matches `ANALYSIS_SPAN_SELECTOR` but never parses, i.e. a zombie the playhead walks every tick · the wheel's `rotate` value **increases** when the needle moves from segment 11 to segment 0 · `harmonyMotion.full['--wui-harmony-motion-pop']` parses to exactly `DEFAULT_POP_MS` (design §3.5, the one duration written twice) |
@@ -1588,7 +1588,7 @@ the twin — the kit has no bars; a caller puts them in `trailing`, which the en
 
 | | |
 |---|---|
-| **Create** | `packages/ui/src/workbench.ts` · `packages/ui/test/workbench.test.ts` · `apps/doc/.../uikit/views-analysis/workbench.mdx` |
+| **Create** | `packages/ui/src/workbench.ts` · `packages/ui/test/workbench.test.ts` · `apps/doc/.../uikit/api.mdx` |
 | **Modify** | `packages/ui/src/index.ts` · `ssr.test.ts` · `stylesheet-option.test.ts` · **registration sites 2–13, 15** (20 → 21) |
 | **Live scope** | `WorkbenchHandle.clock` (the single reading per frame, over `joinFrameLoop`) · `WorkbenchHandle.tick()` (the deterministic seam for tests — do not make the suite depend on jsdom's rAF) · `WorkbenchBinding.now()` / `epoch()` · `WorkbenchHandle.index` (the semantic `<ol>` slot) · `data-motion` via `watchReducedMotion` |
 | **Gate / Accept** | as C.6, plus `workbench.test.ts`: roving tabindex + **manual** activation · `Home`/`End` · focus does **not** move into the tabpanel on switch · `dock(id)` returns `undefined` for hidden and unknown ids · **`update()` is idempotent and does not rebuild slot nodes** — under live this has a second meaning: an `update()` called per frame silently unmounts every child presenter once per frame, so **assert that a `clock` tick calls `tick()` and never `update()`** · with `phase` neither `playing` nor `listening`, **no rAF is scheduled** · `motion` resolving to `stepped` starts **no loop at all** and instead emits a `continuous: false` tick per `subscribe` notification · `handle.index` is a **direct child of the mount host, a sibling of the workbench frame** (this is what keeps `elements.test.ts`'s **direct-`<ol>`-child** case (`:207-210` today) and `:339` both green) · `chrome:'bare'` renders stage only |
@@ -1649,8 +1649,8 @@ the two groups; an earlier split put `renderRomanStrip` on the wrong side of it.
 | **Must not** | delegate to `mountFlowLane`, `mountChipStrip`, `mountWheel` or `mountNameplate` · add motion of any kind · add a `@deprecated` tag (they are not superseded by a same-shape replacement; it would be a lie, and it only buys `ts(6385)` noise) |
 | **Gate** | `npx eslint packages/ui/src && npm run typecheck -w @webmusic/ui && npm run typecheck:tests && npm test -w @webmusic/ui && npm run check:architecture && npm run build -w @webmusic/ui && npm test -w @webmusic/score && npm test -w @webmusic/audio` (~20 s) |
 | **Accept — still the hard bar, now a cheap one** | `packages/ui/test/analysis.test.ts` **unchanged, character for character** and green: exactly **2** `ANALYSIS_SPAN_SELECTOR` nodes for 2 chord segments and **no other** span-carrying node under the root (`:29-30`) · `readAnalysisSpans(rows[0])` deep-equals `[{startQuarters:0, endQuarters:4}]` with **no `data-spans` on the same node** (`:31`) · document order == input order (`:32`) · motif spans PARSED — `readAnalysisSpans(rows[0])` deep-equals `[{0,3},{8,11}]` (`:47-50`); the `data-spans` STRING `'0:3 4:7 8:11'` is at `:219` and belongs to the rhythm case, not this one · voice-leading `{2,2}` clamps to `[{2,3}]` (`:59-60`) · every node's `ownerDocument === foreign` (`:126-130`) |
-| **Also unchanged** | `new-elements.test.ts` · `packages/audio/test/analyze/analyze-elements.test.ts` · `playhead.test.ts` · the published class table at `uikit/views-analysis/analysis.mdx:156-165` |
-| **Docs** | `uikit/views-analysis/analysis.mdx` — say what these six now are (the four above plus `renderKeyView` and `renderLiveChordPanel`, which this commit only re-skins): **one-shot painters; for a live surface use `mountFlowLane` / `mountChipStrip` / `mountNameplate` / `mountWheel`**. Do not write "deprecated" |
+| **Also unchanged** | `new-elements.test.ts` · `packages/audio/test/analyze/analyze-elements.test.ts` · `playhead.test.ts` · the published class table at `uikit/api.mdx:156-165` |
+| **Docs** | `uikit/api.mdx` — say what these six now are (the four above plus `renderKeyView` and `renderLiveChordPanel`, which this commit only re-skins): **one-shot painters; for a live surface use `mountFlowLane` / `mountChipStrip` / `mountNameplate` / `mountWheel`**. Do not write "deprecated" |
 
 ---
 
@@ -1789,7 +1789,7 @@ should "fix" `chord-spelling.ts` to match them:
 | **Modify** | `packages/score/src/analyze/element/analysis-timeline.ts:24-29` — drop `rootColor`'s string hash for `progressionTone(pitchClass)`; set `TimelineRegion.selected` from the playhead (`#snapshot()` `:155-165` never sets it today, so regions are inert while the line sweeps); approach shading on `--wui-harmony-motion-chip`; lane crossfade instead of teardown. **`element-composition-policy.mjs:23` gains `'harmony'` in this same commit** (A.2.17) |
 | **Modify** | audio's three analyze elements + `<audio-analysis-timeline>` — `chrome:'bare'`, tone table, and the `--waa-*` bridge's four shape properties falling back **before** `--wui-harmony-*`. **No live turn for audio** (D3) |
 | **Rewrite in this commit** | 🔴 `elements.test.ts`'s **`<score-analysis>` renders nothing** case (`:185` today) — `<score-analysis>` with no score now renders an `idle` skeleton, so `host.children` is no longer empty. Assert the idle phase instead (`[data-phase="idle"]` present, no `<dl>`) **and say why in the commit message**: rendering literally nothing is the worst possible idle state, because the reader cannot tell it from a typo. The alternative — deferring the shell until a score arrives — keeps the line green and throws away the only honest upgrade this element gets |
-| **Docs** | `score-analysis.mdx:33` — replace "The card is static" with *"The card states whole-piece facts; they do not change while the piece plays — the live key read-out is `<analysis-view type=\"key\">`."* **Saying why is worth more than the sentence it replaces.** `:42`'s token list · `analysis-timeline.mdx:36` (the hash is gone; name the 12-tone table **and the two motion models**, design §0.2) and `:48` · `score/element/analyze/index.mdx:31` · `uikit/views-analysis/analysis.mdx:124-125`, `:133-150` |
+| **Docs** | `score-analysis.mdx:33` — replace "The card is static" with *"The card states whole-piece facts; they do not change while the piece plays — the live key read-out is `<analysis-view type=\"key\">`."* **Saying why is worth more than the sentence it replaces.** `:42`'s token list · `analysis-timeline.mdx:36` (the hash is gone; name the 12-tone table **and the two motion models**, design §0.2) and `:48` · `score/element/analyze/index.mdx:31` · `uikit/api.mdx:124-125`, `:133-150` |
 | **Prose sweep (ungated, all now false at 21)** | `README.md:8` · `packages/ui/README.md:430`, `:432-453`, `:280` · `ARCHITECTURE.md:243-263`, `:352`, `:501-503` · `apps/doc/shared/ui-presenter-catalog.ts:114` · `uikit/index.mdx:31`, `:206` · `uikit/catalog.mdx:3` · `uikit/api.mdx:3`, `:36`, `:60`, `:106` · `dev/UIKIT-PAGE-TEMPLATE.md:5` and its "all eighteen pages" line · `dev/DEVELOPMENT.md:17`, `:42` · `apps/doc/webmusic/src/lib/params/index.ts:1` says "30 elements" and is **already** stale (31) |
 | **Optional free fix** | `dev/DEVELOPMENT.md:125` claims CI runs `npm run audit:production` "beside the gate" — `.github/workflows/ci.yml` has no audit step |
 | **Gate** | `npm run check && npm run docs:build` |
@@ -2099,8 +2099,8 @@ design's decisions** (listed because the pre-turn plan assumed it breaks, or bec
 | `score/element/analyze/analysis-timeline.mdx:48` | `--wm-timeline-*` only — the tone table is `--wui-progression-tone-*`. |
 | `score/element/analyze/analysis-view.mdx` | API table 7 rows → ~20; Styling rewritten; the eight `--webscore-analyze-*` names at `:64` (A.3.3). |
 | `score/element/analyze/index.mdx:31` | the seven `--wm-analysis-*` names as the family's whole token story. |
-| `uikit/views-analysis/analysis.mdx:124-125` | *"Timelines and repeated-pattern output use real ordered lists"* — still true of these six; must now say the live surfaces live elsewhere. |
-| `uikit/views-analysis/analysis.mdx:133-150` | the nine-row `--wm-analysis-*` token table. |
+| `uikit/api.mdx:124-125` | *"Timelines and repeated-pattern output use real ordered lists"* — still true of these six; must now say the live surfaces live elsewhere. |
+| `uikit/api.mdx:133-150` | the nine-row `--wm-analysis-*` token table. |
 | **A.3.3 trap** | every `--wui-*` name backticked on any page must already appear as `var(--x`, `--x:` or `setProperty('--x'` in `packages/{score,audio,ui}/src`. `--wm-*` is exempt; **`--wui-*` is not.** Document the flow, motion and ghost/heard tokens only in the commit that declares them. |
 
 ### G.4 Reduced motion, per element, non-negotiable

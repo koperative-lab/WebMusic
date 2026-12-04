@@ -270,8 +270,9 @@ alternative specification:
   adjustment cards inside the component over a scrim, no visible scrollbars,
   no explanatory text in the component; Component demos show the default
   composition without Parameters, Headless demos show the instance with its
-  defaults and no Parameters either, and only UI Kit presenter demo settings
-  go in Parameters. It is the default theme (DEC-101): it governs what the
+  defaults and no Parameters either, and a UI Kit family shows all its
+  objects with their defaults in one canvas, also without Parameters
+  (DEC-110). It is the default theme (DEC-101): it governs what the
   packages, the documentation site and an editor draw themselves, not a style
   an author gives a component through [Styling](dev/design/STYLING.md). A
   part a presenter or Element paints is declared in its style contract.

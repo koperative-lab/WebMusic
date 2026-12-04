@@ -196,8 +196,11 @@ the line colour. No demo-only checkboxes, hint text or event logs
 inside the canvas; a failed load may show one error line. Headless demos follow
 the same rule: the object works in its default configuration, with only the
 controls that operate it (play, a note, an edit and its undo) in the canvas,
-and no Parameters, code readout or Copy/Reset. UI Kit presenter demos keep their
-external Parameters for configuration.
+and no Parameters, code readout or Copy/Reset. UI Kit demos follow it too
+(DEC-110): one canvas per family of objects, every object of the family
+mounted with its defaults over one store and worked by its own gestures, with
+no State or Options strip; a family of read-outs follows Arabesque No. 1 on a
+visual clock.
 
 ## Styling mechanics
 
@@ -249,6 +252,6 @@ inversion.
       off and nothing overlaps.
 - [ ] No scrollbars are visible; labels of scrolling content are sticky.
 - [ ] No explanatory text inside the component or the demo canvas.
-- [ ] Element demos show the default composition without Parameters, plus a type switch when the element has several drawings, surfaces or recipes; Headless demos show the object with its defaults and no Parameters; presenter demo configuration is in Parameters.
+- [ ] Element demos show the default composition without Parameters, plus a type switch when the element has several drawings, surfaces or recipes; Headless demos show the object with its defaults and no Parameters; a UI Kit family shows its objects with their defaults in one canvas and no Parameters.
 - [ ] Checked in a browser beside an existing component, at a narrow width and
       with keyboard focus; dark-scheme fallbacks are present.

@@ -1,0 +1,62 @@
+import {
+  mountButton, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
+  mountPresetGrid, mountRangeSlider, mountSlider, mountTabs, mountToggle,
+  type ButtonHandle, type ControlHandle,
+} from '@webmusic/ui/controls';
+import {createDemoStore, objectGrid, type UiObjectDemoHandle} from './types';
+
+/**
+ * Every value object over one store, with its defaults: the button and the
+ * message box flash the toggle's state on, and every value the objects set is
+ * read back from the store, the way a component's objects share one owner.
+ */
+export function mountValuesFamily(host: HTMLElement): UiObjectDemoHandle {
+  const store = createDemoStore({
+    on: false, number: 64, slider: 64, low: 36, high: 84, dial: 0.5, index: 1,
+    values: [0.2, 0.6, 0.4, 0.9, 0.3, 0.7, 0.5, 0.1] as readonly number[],
+    cells: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as readonly number[],
+    stored: [1, 3] as readonly number[], current: 1,
+  });
+  const {subscribe} = store;
+  const {grid, slot} = objectGrid(host, '9rem');
+  const button: ButtonHandle = mountButton(slot(), {snapshot: () => ({}), press: () => store.set({on: !store.get().on})});
+  const handles: ControlHandle[] = [
+    button,
+    mountToggle(slot(), {snapshot: () => ({on: store.get().on}), setOn: (on) => store.set({on}), subscribe}),
+    mountNumber(slot(), {snapshot: () => ({value: store.get().number, min: 0, max: 127}), setValue: (number) => store.set({number}), subscribe}),
+    mountSlider(slot(), {snapshot: () => ({value: store.get().slider, min: 0, max: 127}), setValue: (slider) => store.set({slider}), subscribe}),
+    mountRangeSlider(slot(), {snapshot: () => ({low: store.get().low, high: store.get().high, min: 0, max: 127}), setSpan: (low, high) => store.set({low, high}), subscribe}),
+    mountDial(slot(), {snapshot: () => ({value: store.get().dial, min: 0, max: 1, float: true}), setValue: (dial) => store.set({dial}), subscribe}),
+    mountMessage(slot(), {snapshot: () => ({text: store.get().dial.toFixed(2)}), press: () => button.flash(), subscribe}),
+    mountMenu(slot(), {snapshot: () => ({items: ['sine', 'square', 'sawtooth', 'triangle'], index: store.get().index}), select: (index) => store.set({index}), subscribe}, {cardHost: grid}),
+    mountTabs(slot(), {snapshot: () => ({items: ['1', '2', '3', '4'], index: store.get().index}), select: (index) => store.set({index}), subscribe}),
+    mountMultislider(slot(), {snapshot: () => ({values: store.get().values, min: 0, max: 1, float: true}), setValues: (values) => store.set({values: [...values]}), subscribe}),
+    mountMatrix(slot(), {
+      snapshot: () => ({columns: 4, rows: 4, cells: store.get().cells}),
+      setCell: (column, row, on) => {
+        const cells = [...store.get().cells];
+        cells[row * 4 + column] = on ? 1 : 0;
+        store.set({cells});
+      },
+      subscribe,
+    }),
+    // Eight slots are wider than a column; the grid gives the preset grid its own row.
+    mountPresetGrid(slot(true), {
+      snapshot: () => ({count: 8, stored: store.get().stored, current: store.get().current}),
+      recall: (current) => store.set({current}),
+      store: (current) => store.set({current, stored: [...new Set([...store.get().stored, current])]}),
+      clear: (slot) => store.set({stored: store.get().stored.filter((stored) => stored !== slot)}),
+      subscribe,
+    }),
+  ];
+  let destroyed = false;
+  return {
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      for (const handle of handles) handle.destroy();
+      store.clear();
+      grid.remove();
+    },
+  };
+}

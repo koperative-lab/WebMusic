@@ -346,7 +346,7 @@ doc/src/
   content/docs/                   page prose
   lib/params/                     element attribute catalogs
   lib/headless-params/            implemented Headless panel catalogs
-  lib/ui-presenter-demos/         presenter demo bindings
+  lib/ui-object-demos/            UI Kit family canvases
   components/                    shared canvas, panels, and catalog renderers
   components/elements/           element or workflow demos
   components/headless/           Headless instance demos

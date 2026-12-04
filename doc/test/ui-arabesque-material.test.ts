@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {loadScore} from '@webmusic/score/io';
 import {Pitch, Rational, isPitchedNote} from '@webmusic/score';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {projectArabesqueMaterial, sourceSpanAt} from '../src/lib/ui-presenter-demos/arabesque-material';
+import {projectArabesqueMaterial, sourceSpanAt} from '../src/lib/ui-object-demos/arabesque-material';
 
 const boundaries = vi.hoisted(() => ({load: vi.fn()}));
 vi.mock('../src/components/headless/arabesque-score', () => ({loadArabesqueScore: boundaries.load}));
@@ -42,7 +42,7 @@ describe('UI presenter Arabesque material', () => {
 
   it('does not mount a destroyed borrower when shared loading completes', async () => {
     vi.resetModules();
-    const {mountArabesqueMaterial} = await import('../src/lib/ui-presenter-demos/arabesque-material');
+    const {mountArabesqueMaterial} = await import('../src/lib/ui-object-demos/arabesque-material');
     let finish!: (score: Awaited<typeof scorePromise>) => void;
     boundaries.load.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     const host = document.createElement('div'); document.body.append(host);
@@ -54,43 +54,38 @@ describe('UI presenter Arabesque material', () => {
     expect(host.childElementCount).toBe(0);
   });
 
-  it('retries an asset failure and applies controls selected during loading', async () => {
+  it('retries an asset failure from the one line it shows', async () => {
     vi.resetModules();
-    const {mountArabesqueMaterial} = await import('../src/lib/ui-presenter-demos/arabesque-material');
+    const {mountArabesqueMaterial} = await import('../src/lib/ui-object-demos/arabesque-material');
     boundaries.load.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(await scorePromise);
     const host = document.createElement('div'); document.body.append(host);
-    const inner = {destroy: vi.fn(), setState: vi.fn(), setOption: vi.fn()};
+    const inner = {destroy: vi.fn()};
     const mount = vi.fn(() => inner);
     const handle = mountArabesqueMaterial(host, mount);
-    handle.setState?.('position', 'half'); handle.setOption?.('stylesheet', false);
     for (let i = 0; i < 8; i++) await Promise.resolve();
     expect(host.textContent).toContain('offline');
+    expect(host.dataset.objectDemoError).toBe('offline');
     host.querySelector('button')!.click();
     for (let i = 0; i < 8; i++) await Promise.resolve();
     expect(boundaries.load).toHaveBeenLastCalledWith('mxl');
     expect(mount).toHaveBeenCalledOnce();
-    expect(inner.setState).toHaveBeenCalledWith('position', 'half');
-    expect(inner.setOption).toHaveBeenCalledWith('stylesheet', false);
+    expect(host.querySelector('[role="status"]')).toBeNull();
     handle.destroy(); expect(inner.destroy).toHaveBeenCalledOnce();
   });
 
-  it('releases a partial mount when replaying a control fails and permits retry', async () => {
+  it('releases a mount that throws and permits retry', async () => {
     vi.resetModules();
-    const {mountArabesqueMaterial} = await import('../src/lib/ui-presenter-demos/arabesque-material');
+    const {mountArabesqueMaterial} = await import('../src/lib/ui-object-demos/arabesque-material');
     boundaries.load.mockResolvedValue(await scorePromise);
     const host = document.createElement('div'); document.body.append(host);
-    const failed = {destroy: vi.fn(), setOption: vi.fn(() => { throw new Error('option failed'); })};
-    const replacement = {destroy: vi.fn(), setOption: vi.fn()};
-    const mount = vi.fn().mockReturnValueOnce(failed).mockReturnValueOnce(replacement);
+    const replacement = {destroy: vi.fn()};
+    const mount = vi.fn().mockImplementationOnce(() => { throw new Error('mount failed'); }).mockReturnValueOnce(replacement);
     const handle = mountArabesqueMaterial(host, mount);
-    handle.setOption?.('label', 'Arabesque');
     for (let i = 0; i < 8; i++) await Promise.resolve();
-    expect(failed.destroy).toHaveBeenCalledOnce();
-    expect(host.textContent).toContain('option failed');
+    expect(host.textContent).toContain('mount failed');
     host.querySelector('button')!.click();
     for (let i = 0; i < 8; i++) await Promise.resolve();
     expect(mount).toHaveBeenCalledTimes(2);
-    expect(replacement.setOption).toHaveBeenCalledWith('label', 'Arabesque');
     handle.destroy(); expect(replacement.destroy).toHaveBeenCalledOnce();
   });
 });

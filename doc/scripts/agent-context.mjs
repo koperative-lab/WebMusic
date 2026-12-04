@@ -20,7 +20,7 @@ const rawInputs = new Set([
 // These components are interactive controls, not reference content. Their
 // owning pages retain the actual import/API examples and link to live demos.
 const demoComponents = new Set([
-  'QuickStartPlayerDemo', 'ProgrammaticRackDemo', 'ProgrammaticPlayerControllerDemo',
+  'QuickStartPlayerDemo', 'ProgrammaticRackDemo', 'ProgrammaticPlayerControllerDemo', 'UiObjectFamily',
   'ScorePlayerPlayground', 'ProgrammaticMetronomeDemo',
   'ProgrammaticInteractivePlayerDemo', 'ScoreWindowPlayground', 'PlaybackFollowersPlayground',
   'ProgrammaticEffectDemo', 'ProgrammaticSoundDemo', 'ProgrammaticProcessorDemo',
@@ -108,9 +108,9 @@ function pageOutput(relative) { return `agent-context/${relative.replace(/\.mdx?
 /** Declared generated routes, relative to the site's base, for source checks. */
 export async function declaredAgentContextPaths({root = defaultRoot, extension} = {}) {
   const pages = (await publicPages(root, extension)).map((relative) => ({route: pageRoute(relative), output: pageOutput(relative)}));
-  const presenters = await catalogValues(root, 'doc/shared/ui-presenter-catalog.ts', ['UI_PRESENTER_CATALOG']);
+  const presenters = await catalogValues(root, 'doc/shared/ui-presenter-catalog.ts', ['UI_PRESENTER_CATALOG', 'UI_OBJECT_FAMILIES']);
   const composition = await catalogValues(root, 'doc/shared/ui-catalog.ts', ['UI_COMPOSITION_CATALOG']);
-  const catalog = componentCatalog(pages, presenters.UI_PRESENTER_CATALOG, composition.UI_COMPOSITION_CATALOG, extension);
+  const catalog = componentCatalog(pages, presenters.UI_PRESENTER_CATALOG, composition.UI_COMPOSITION_CATALOG, extension, presenters.UI_OBJECT_FAMILIES);
   return new Set([
     ...Object.values(contextFiles).map((output) => `/${output}`),
     '/agent-context/manifest.json', `/${catalogOutput}`, `/${licenseOutput}`,
@@ -161,9 +161,10 @@ async function catalogValues(root, relative, names, inputs) {
       let initializer = declaration.initializer;
       while (ts.isAsExpression(initializer) || ts.isSatisfiesExpression(initializer)) initializer = initializer.expression;
       if (!ts.isArrayLiteralExpression(initializer)) throw new Error(`${relative}: catalog must be a literal array`);
-      const fields = declaration.name.text === 'UI_PRESENTER_CATALOG'
-        ? ['presenter', 'classSlug', 'summary', 'consumerTags']
-        : ['tag', 'headless', 'ui', 'status', 'href'];
+      const fields = {
+        UI_PRESENTER_CATALOG: ['presenter', 'level', 'summary', 'consumerTags'],
+        UI_OBJECT_FAMILIES: ['slug', 'label', 'summary', 'objects'],
+      }[declaration.name.text] ?? ['tag', 'headless', 'ui', 'status', 'href'];
       values[declaration.name.text] = initializer.elements.map((entry) => {
         if (!ts.isObjectLiteralExpression(entry)) throw new Error(`${relative}: catalog entries must be literal objects`);
         return Object.fromEntries(fields.map((field) => {
@@ -291,24 +292,6 @@ export async function extractAgentMarkdown(source, {
       }
       if (node.children.length) throw new Error(`${location(node)}: ${node.name} children require an explicit renderer`);
       if (demoComponents.has(node.name) || extension?.demoComponents.includes(node.name)) return `[Interactive example on the documentation page](${canonical})`;
-      if (node.name === 'UiPresenterCatalog' && catalogs) {
-        return table(['Presenter', 'Group', 'Purpose'], catalogs.presenters.map((entry) => [`[\`@webmusic/ui/${entry.presenter}\`](${resolveLink(`/uikit/${entry.classSlug}/${entry.presenter}/`)})`, entry.classSlug, entry.summary]));
-      }
-      if (node.name === 'UiCompositionCatalog' && catalogs) {
-        return table(['Element', 'Headless / model', 'UI composition', 'Status'], catalogs.composition.map((entry) => [`[\`<${entry.tag}>\`](${resolveLink(entry.href)})`, entry.headless, entry.ui, entry.status]));
-      }
-      if (node.name === 'UiPresenterRelated' && catalogs) {
-        const entry = catalogs.presenters.find((candidate) => candidate.presenter === attrs.presenter);
-        if (!entry) throw new Error(`${location(node)}: unknown presenter ${attrs.presenter}`);
-        const consumers = entry.consumerTags.map((tag) => {
-          const consumer = catalogs.composition.find((candidate) => candidate.tag === tag);
-          if (!consumer) throw new Error(`${location(node)}: unknown consumer ${tag}`);
-          return `- [\`<${tag}>\`](${resolveLink(consumer.href)})`;
-        });
-        const related = catalogs.presenters.filter((candidate) => candidate.presenter !== entry.presenter && candidate.classSlug === entry.classSlug)
-          .map((candidate) => `- [\`@webmusic/ui/${candidate.presenter}\`](${resolveLink(`/uikit/${candidate.classSlug}/${candidate.presenter}/`)})`);
-        return `## Used by\n\n${consumers.join('\n') || 'Mount this presenter with application-owned state and bindings.'}\n\n## Related presenters\n\n${related.join('\n')}`;
-      }
       if (node.name === 'UiStyleContracts') {
         // The tables are read from the package's own data when the page is built; this text names that data.
         const names = typeof attrs.names === 'string' ? attrs.names.split(/\s+/).filter(Boolean) : [];
@@ -383,7 +366,7 @@ export async function generateAgentContext({root = defaultRoot, site = 'https://
     'scripts/element-composition-policy.mjs', 'scripts/package-policy.mjs',
     ...(extension?.inputs ?? []),
   ], read);
-  const presenters = await catalogValues(root, 'doc/shared/ui-presenter-catalog.ts', ['UI_PRESENTER_CATALOG'], inputs);
+  const presenters = await catalogValues(root, 'doc/shared/ui-presenter-catalog.ts', ['UI_PRESENTER_CATALOG', 'UI_OBJECT_FAMILIES'], inputs);
   const composition = await catalogValues(root, 'doc/shared/ui-catalog.ts', ['UI_COMPOSITION_CATALOG'], inputs);
   const files = new Map();
   const pages = [];
@@ -403,7 +386,7 @@ export async function generateAgentContext({root = defaultRoot, site = 'https://
     pages.push(record);
     files.set(output, `# ${page.title}\n\n${page.description ? `> ${page.description}\n\n` : ''}Canonical documentation: ${canonical}\n\n${extension ? extension.provenance(release, owner) : `Release compatibility: ${Object.entries(owner ? {[owner]: packageVersions[owner]} : packageVersions).map(([name, version]) => `${name}@${version}`).join(', ')}. Source baseline: ${release.commit}.`}\n\n${page.body}`);
   }
-  const catalog = componentCatalog(pages, presenters.UI_PRESENTER_CATALOG, composition.UI_COMPOSITION_CATALOG, extension);
+  const catalog = componentCatalog(pages, presenters.UI_PRESENTER_CATALOG, composition.UI_COMPOSITION_CATALOG, extension, presenters.UI_OBJECT_FAMILIES);
   const runtimeSources = catalogSourcePaths(catalog);
   for (const source of runtimeSources) assertPublicRuntimeSource(source, release);
   const runtimeContents = await readInBatches(runtimeSources, read);
@@ -430,7 +413,7 @@ export async function generateAgentContext({root = defaultRoot, site = 'https://
   files.set(contextFiles.index, index);
   const patterns = [...patternSelection, ...(extension?.patterns ?? [])];
   const componentOutputs = new Set(catalog.components.flatMap(({docs}) => docs));
-  const componentPages = pages.filter((page) => componentOutputs.has(page.output) || ['/score/element/', '/score/headless/', '/uikit/catalog/', ...(extension?.componentInventories ?? [])].includes(page.route));
+  const componentPages = pages.filter((page) => componentOutputs.has(page.output) || ['/score/element/', '/score/headless/', '/uikit/api/', ...(extension?.componentInventories ?? [])].includes(page.route));
   const bundles = [
     {id: 'full', output: contextFiles.full, title: 'WebMusic complete documentation', description: 'All public documentation pages, including setup, API, components and Agent Toolkit guidance.', pages: pages.map(({output}) => output)},
     {id: 'components', output: contextFiles.components, title: 'WebMusic component references', description: 'Component, Headless and UI presenter contracts, examples, lifecycle and styling.', pages: componentPages.map(({output}) => output)},

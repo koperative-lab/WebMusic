@@ -1,0 +1,70 @@
+---
+// The one canvas of a UI Kit family (DEC-110): every object of the family,
+// mounted with its defaults over one caller-owned store and worked by its own
+// gestures. There is no State or Options strip, readout, Copy or Reset; the
+// page below documents each object.
+import {uiObjectFamily} from '../../shared/ui-presenter-catalog';
+import LiveDemoCanvas from './LiveDemoCanvas.astro';
+
+interface Props {
+  family: string;
+}
+
+const family = uiObjectFamily(Astro.props.family);
+const entries = [...new Set(family.objects.map((object) => `@webmusic/ui/${object.entry}`))];
+---
+
+<div class="wui-panel wui-panel--flow not-content wm-pg" data-object-family={family.slug}>
+  <div class="wui-panel__title"><span>{entries.join(' · ')}</span><strong>{family.label}</strong></div>
+  <LiveDemoCanvas label={`${family.label} canvas`}>
+    <div class="object-family__host" data-object-family-host></div>
+  </LiveDemoCanvas>
+  <p class="wm-pg__note object-family__feedback" data-object-family-feedback role="status" hidden></p>
+</div>
+
+<script>
+  import {mountUiObjectFamily} from '../lib/ui-object-demos';
+  import type {UiObjectDemoHandle} from '../lib/ui-object-demos/types';
+
+  interface ObjectFamilyWindow extends Window {
+    __webmusicObjectFamilyCleanup?: () => void;
+  }
+
+  const familyWindow = window as ObjectFamilyWindow;
+  familyWindow.__webmusicObjectFamilyCleanup?.();
+  const handles: UiObjectDemoHandle[] = [];
+  const cleanup = (): void => {
+    for (const handle of handles.splice(0)) {
+      try {
+        handle.destroy();
+      } catch {
+        // One faulty canvas must not strand the others.
+      }
+    }
+    if (familyWindow.__webmusicObjectFamilyCleanup === cleanup) delete familyWindow.__webmusicObjectFamilyCleanup;
+  };
+  familyWindow.__webmusicObjectFamilyCleanup = cleanup;
+
+  for (const panel of document.querySelectorAll<HTMLElement>('[data-object-family]')) {
+    const host = panel.querySelector<HTMLElement>('[data-object-family-host]');
+    const feedback = panel.querySelector<HTMLElement>('[data-object-family-feedback]');
+    if (!host || !panel.dataset.objectFamily) continue;
+    host.replaceChildren();
+    try {
+      handles.push(mountUiObjectFamily(panel.dataset.objectFamily, host));
+    } catch (error) {
+      if (feedback) {
+        feedback.textContent = error instanceof Error ? error.message : String(error);
+        feedback.hidden = false;
+      }
+    }
+  }
+
+  document.addEventListener('astro:before-swap', cleanup, {once: true});
+</script>
+
+<style is:global>
+  .object-family__host { display: block; width: 100%; min-width: 0; }
+  .object-family__feedback[hidden] { display: none !important; }
+  .object-family__feedback { margin: .5rem 0 0; overflow-wrap: anywhere; }
+</style>

@@ -1,4 +1,4 @@
-import {UI_PRESENTER_CLASSES} from '../../shared/ui-presenter-catalog';
+import {UI_OBJECT_FAMILIES, uiObjectFamilyHref} from '../../shared/ui-presenter-catalog';
 import type {BreadcrumbSidebarEntry} from './breadcrumbs';
 
 /**
@@ -100,9 +100,10 @@ export const SITE_NAVIGATION: readonly Spec[] = [
   ]),
   group('UI Kit', [
     link('Overview', '/uikit/'),
-    link('Catalog', '/uikit/catalog/'),
-    // Presenter classes come from the catalog, so labels and order stay one list.
-    ...UI_PRESENTER_CLASSES.map((entry) => group(entry.label, [directory(`uikit/${entry.slug}`)], true)),
+    // The object families come from the catalog, so labels and order stay one list (DEC-110).
+    ...UI_OBJECT_FAMILIES.map((family) => link(family.label, uiObjectFamilyHref(family))),
+    link('Theming', '/uikit/theming/'),
+    link('Styling and skins', '/uikit/styling/'),
     link('@webmusic/ui', '/uikit/api/'),
   ]),
   group('Kernel', [

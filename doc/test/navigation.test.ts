@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {UI_PRESENTER_CLASSES} from '../shared/ui-presenter-catalog';
+import {UI_OBJECT_FAMILIES} from '../shared/ui-presenter-catalog';
 import {docId, holds, links, navigationSections, navigationTree, pager, sectionFor, type NavGroup, type NavPage} from '../src/site/navigation';
 
 const page = (id: string, title: string, sidebar: NavPage['sidebar'] = {}): NavPage => ({id, title, sidebar});
@@ -10,7 +10,6 @@ function fixture(extra: NavPage[] = []): NavPage[] {
     ...['score', 'audio'].flatMap((family) => ['element', 'headless'].flatMap((form) =>
       ['play', 'analyze', 'view'].map((capability) => `${family}/${form}/${capability}`))),
     'bridge/headless',
-    ...UI_PRESENTER_CLASSES.map((entry) => `uikit/${entry.slug}`),
   ];
   return [...directories.map((directory) => page(`${directory}/only`, `${directory} only`)), ...extra];
 }
@@ -36,10 +35,13 @@ describe('documentation navigation', () => {
     expect(play.collapsed).toBe(true);
   });
 
-  it('takes the UI Kit groups from the presenter catalog', () => {
+  it('lists the UI Kit object families from the catalog, one page each', () => {
     const uikit = navigationTree(fixture()).find((entry): entry is NavGroup => entry.type === 'group' && entry.label === 'UI Kit')!;
-    const groups = uikit.entries.filter((entry) => entry.type === 'group').map((entry) => entry.label);
-    expect(groups).toEqual(UI_PRESENTER_CLASSES.map((entry) => entry.label));
+    expect(uikit.entries.every((entry) => entry.type === 'link')).toBe(true);
+    expect(uikit.entries.map((entry) => entry.label)).toEqual([
+      'Overview', ...UI_OBJECT_FAMILIES.map((family) => family.label), 'Theming', 'Styling and skins', '@webmusic/ui',
+    ]);
+    expect(links(uikit.entries).map((entry) => entry.href)).toContain('/uikit/values/');
   });
 
   it('fails when a listed directory has no pages', () => {

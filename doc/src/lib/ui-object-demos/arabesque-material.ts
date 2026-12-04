@@ -2,7 +2,7 @@ import {Pitch, Rational, type Score} from '@webmusic/score';
 import {inspectScoreChords} from '@webmusic/score/analyze';
 import type {HarmonyVoice} from '@webmusic/ui/harmony';
 import {loadArabesqueScore} from '../../components/headless/arabesque-score';
-import type {UiPresenterDemoHandle} from './types';
+import type {UiObjectDemoHandle} from './types';
 
 export interface DemoTone {
   midi: number;
@@ -125,60 +125,48 @@ export function sourceSpanAt(spans: readonly DemoSpan[], seconds: number): numbe
   return spans.findIndex((span) => span.start <= seconds && seconds < span.end);
 }
 
-/** Shared load is cached; disposing one borrower prevents its late UI installation. */
+/**
+ * Shared load is cached; disposing one borrower prevents its late UI
+ * installation. A failed load, or a mount that throws, shows one line with a
+ * Retry button in the host — the one line a canvas may carry (DEC-071).
+ */
 export function mountArabesqueMaterial(
   host: HTMLElement,
-  mount: (host: HTMLElement, data: ArabesqueMaterial) => UiPresenterDemoHandle,
-): UiPresenterDemoHandle {
+  mount: (host: HTMLElement, data: ArabesqueMaterial) => UiObjectDemoHandle,
+): UiObjectDemoHandle {
   let destroyed = false;
   let pending = false;
-  let inner: UiPresenterDemoHandle | undefined;
-  let off: (() => void) | undefined;
-  const listeners = new Set<() => void>();
-  const state = new Map<string, unknown>();
-  const options = new Map<string, unknown>();
+  let inner: UiObjectDemoHandle | undefined;
   const status = host.ownerDocument.createElement('p');
   status.setAttribute('role', 'status');
   host.append(status);
-  const notify = () => { for (const listener of listeners) listener(); };
   const load = async () => {
     if (destroyed || pending || inner) return;
     pending = true;
     status.textContent = 'Loading Arabesque No. 1…';
-    delete host.dataset.presenterDemoError;
+    delete host.dataset.objectDemoError;
     try {
       const data = await loadArabesqueMaterial();
       if (destroyed) return;
       inner = mount(host, data);
-      for (const [name, value] of state) inner.setState?.(name, value);
-      for (const [name, value] of options) inner.setOption?.(name, value);
-      off = inner.subscribe?.(notify);
       status.remove();
-      notify();
     } catch (error) {
       if (destroyed) return;
-      off?.(); off = undefined; inner?.destroy(); inner = undefined;
-      host.dataset.presenterDemoError = error instanceof Error ? error.message : String(error);
-      status.textContent = `Could not load Arabesque No. 1: ${host.dataset.presenterDemoError}. `;
+      inner?.destroy(); inner = undefined;
+      host.dataset.objectDemoError = error instanceof Error ? error.message : String(error);
+      status.textContent = `Could not load Arabesque No. 1: ${host.dataset.objectDemoError}. `;
       const retry = host.ownerDocument.createElement('button');
       retry.type = 'button'; retry.textContent = 'Retry'; retry.onclick = () => { void load(); };
       status.append(retry);
+      if (!status.isConnected) host.append(status);
     } finally { pending = false; }
   };
   void load();
   return {
-    setState(name, value) { if (!destroyed) { state.set(name, value); inner?.setState?.(name, value); } },
-    setOption(name, value) { if (!destroyed) { options.set(name, value); inner?.setOption?.(name, value); } },
-    reset() { if (!destroyed) { state.clear(); options.clear(); if (inner) inner.reset?.(); else void load(); } },
-    snapshot: () => inner?.snapshot?.() ?? Object.fromEntries(state),
-    subscribe(listener) {
-      if (destroyed) return () => {};
-      listeners.add(listener); return () => { listeners.delete(listener); };
-    },
     destroy() {
       if (destroyed) return;
-      destroyed = true; off?.(); inner?.destroy(); listeners.clear(); status.remove();
-      delete host.dataset.presenterDemoError;
+      destroyed = true; inner?.destroy(); inner = undefined; status.remove();
+      delete host.dataset.objectDemoError;
     },
   };
 }

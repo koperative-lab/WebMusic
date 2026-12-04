@@ -46,7 +46,7 @@ UI Kit provides presentation; Kernel exposes shared platform contracts.
 |---|---|---|
 | Site | Introduction, Quick Start, Agent Toolkit | Orientation, first working examples and main-owned agent integration guidance |
 | Domain family | Score, Audio | Family page, Components, Headless, API |
-| Presenter layer | UI Kit | Overview, Catalog, functional presenter classes, root API |
+| Presenter layer | UI Kit | Overview, object families, Theming, Styling, root API |
 | Platform package | Bridge, Kernel | Overview, API; Bridge also has a domain Headless group |
 
 Within each family's Components and Headless groups, capabilities are ordered
@@ -113,40 +113,29 @@ member reference.
 
 | Page/group | URL | Responsibility |
 |---|---|---|
-| Overview | `/uikit/` | Layer role, use paths, and shared theming |
-| Catalog | `/uikit/catalog/` | Presenter browsing and element composition inventory |
-| Transport and navigation | `/uikit/transport-time/<presenter>/` | Presenter pages |
-| Parameters and modulation | `/uikit/parameters-gestures/<presenter>/` | Presenter pages |
-| Mixing and capture | `/uikit/mixing-capture/<presenter>/` | Presenter pages |
-| Note input | `/uikit/notes/<presenter>/` | Presenter pages |
-| Views and analysis | `/uikit/views-analysis/<presenter>/` | Presenter pages |
-| Layout and feedback | `/uikit/layout-feedback/<presenter>/` | Presenter pages |
-| Root API | `/uikit/api/` | Root entry inventory and the shared presenter shape |
+| Overview | `/uikit/` | What the kit is for, a first object mounted against application state, and the three integration choices |
+| Values | `/uikit/values/` | One canvas of every value object, then each one's import, binding, options and style contract |
+| Drawn controls | `/uikit/drawn/` | The same for the drawn controls |
+| Readouts | `/uikit/readouts/` | The same for the read-outs, on Arabesque No. 1 |
+| Theming | `/uikit/theming/` | The shared `--wm-*` roles, surfaces, geometry and colour scheme |
+| Styling and skins | `/uikit/styling/` | Style contracts, part names, zero specificity, skins and tooltips |
+| Root API | `/uikit/api/` | Entry inventory, the deprecated component-level entries, the shared presenter shape and the release boundary |
 
-DEC-023 accepts six functional UI groups: Transport and navigation, Parameters
-and modulation, Mixing and capture, Note input, Views and analysis, and Layout
-and feedback. The catalog, site navigation, public pages and moved-page
-redirects follow that classification. Panel, Stage, Status and Workbench belong
-to Layout and feedback; Track list belongs to Transport and navigation. Audio
-consumers extend composition references within these existing groups.
+DEC-110 makes the UI Kit the kit of objects. A family groups objects by what
+they are — a value, a drawn control or a read-out — not by the entry that
+exports them, and its page shows them all in one canvas with their defaults.
+`UI_OBJECT_FAMILIES` in `doc/shared/ui-presenter-catalog.ts` owns the families,
+their labels and their objects; `UI_PRESENTER_CATALOG` owns the entries, each
+`object` or `component` level. The architecture check reconciles both with the
+published entries and their exports, and the navigation lists the families from
+that one source. Do not add a family in a page.
 
-`UI_PRESENTER_CLASSES` in `doc/shared/ui-presenter-catalog.ts` owns display
-labels. The architecture classification policy constrains presenter membership;
-checks reconcile those declarations with published entries and pages.
-`astro.config.mjs` mirrors category labels for navigation. Do not silently
-resolve a mismatch by creating a new category in a page.
-
-Classify by the interaction or presentation responsibility, not by the current
-Element consumer. Transport and navigation owns row selection as well as time;
-Parameters and modulation owns value editors; Layout and feedback owns panels,
-render hosts, workbench shells and status. Note input remains separate from
-passive Pitch readouts. Category changes preserve npm subpaths; moved public
-pages receive redirects while all maintained links point directly to the new
-owner. DEC-023 records this refinement.
-
-Presenter classes expand directly to their pages, without a class Overview
-page. Per-presenter State/Binding/Options/Handle and styling live on that
-presenter's page; the shared contract is not copied into every leaf page.
+The twenty component-level entries are deprecated (DEC-110 rule 4): they have
+no page, and the root API page lists each with what replaces it. A link to one
+from an Element or Headless page goes to its row there,
+`/uikit/api/#component-level-entries`. A family page is the only page for its
+objects: its sections own their import, binding, options and handle, and its
+styling is the style contract as `STYLE_CONTRACTS` renders it.
 
 ### Bridge and Kernel
 
@@ -254,21 +243,14 @@ No demos or complete object references here. The Headless template describes
 how authors reconcile the inventory; existing gates cover only part of that
 requirement.
 
-### UI Kit Overview and Catalog
+### UI Kit Overview
 
-The Overview owns the presenter's place in the product's supported use paths,
-shared theming, exclusions, and links to the root API's shared shape and the
-Catalog. Lead with npm installation and a direct presenter mount against
+The Overview owns the kit's place in the product: it holds objects, and a
+component's interface is written from them by the component's author
+(DEC-110). Lead with npm installation and one object mounted against
 application-owned state. Explain Components, Headless and API + UI as the
-three integration choices; Element subclassing is an advanced customization.
-Keep individual presenter API, token/part inventories and accessibility on their pages.
-
-The Catalog renders `UI_PRESENTER_CATALOG` for browsing and
-`UI_COMPOSITION_CATALOG` for element/presenter relationships. Its page provides
-the frame and explanatory legend, not another handwritten presenter list.
-Keep Element composition details secondary to presenter browsing. No current
-Element consumer does not mean an unsupported presenter; a behavior-only Element
-has no applicable UI, rather than a pending UI implementation.
+three integration choices, link each family, and leave tokens to Theming and
+member reference to the family pages.
 
 ### Platform Overview — `/bridge/`, `/kernel/`
 
@@ -282,7 +264,7 @@ per-export details or a domain object's demo.
 ### URLs, titles, and navigation
 
 Use package vocabulary in family URLs: `element`, `headless`, and capability
-names. Site-only segments such as `api`, `quick-start`, and UI Kit classes
+names. Site-only segments such as `api`, `quick-start`, and UI Kit families
 express navigation; they do not imply npm subpaths. Slugs name the primary tag,
 stable object name, or documented entry.
 
@@ -294,7 +276,7 @@ Titles need not be unique across the site.
 
 Autogenerate groups of leaf pages; hand-list stable orientation and API links.
 A capability group expands directly to its leaves, densely ordered from 1: a
-domain capability has no Overview leaf, and neither does a UI presenter class.
+domain capability has no Overview leaf. UI Kit families are pages, not groups.
 
 ### Site shell
 
@@ -345,7 +327,8 @@ controls the component needs, and no Parameters strip, markup readout, Copy or
 Reset. Interactive adjustment and code generation belong to a separate
 component library, not to the documentation site. Headless demos likewise show
 the object working with its defaults and no Parameters, code readout or
-Copy/Reset. UI Kit presenter demos keep their Parameters.
+Copy/Reset. A UI Kit family page shows all its objects with their defaults in
+one canvas and no Parameters either (DEC-110).
 Inventories and the Score family page carry no demo; the Audio family page
 may carry its reviewed workbench. Quick Start provides compact working examples.
 Shared `LiveDemoCanvas` owns the stage chrome; templates own the detailed
@@ -369,7 +352,7 @@ inside this plan or individual page templates.
 ### Audio and Bridge additions
 
 Audio and Bridge own their extra public pages. Their use of shared presenters is
-listed in the canonical UI catalog; actual added State, Binding, Options, Handle
-and lifecycle contracts belong in the same presenter references. Keep main's
-shared orientation, six functional groups and import paths. Application gallery
+listed in the canonical UI catalog. An object they add is documented on its
+family page; a component-level presenter is deprecated (DEC-110) and has no
+page. Keep main's shared orientation, object families and import paths. Application gallery
 experiments do not define this site's package surface.

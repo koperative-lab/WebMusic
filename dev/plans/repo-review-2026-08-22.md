@@ -236,7 +236,7 @@ New findings the gap list does not know (candidates for DOCS-SITE-PLAN
 2. **`/ui/` overview is off-contract**: renders `<UiKitGallery/>` and
    `<UiCompositionCatalog/>` and carries `## Published UI surface`,
    `## Accessibility contract`, `## Lifecycle and ownership` — content the
-   plan assigns to `/uikit/catalog/` and `/uikit/api/`. The no-demos check
+   plan assigns to `/uikit/` and `/uikit/api/`. The no-demos check
    is scoped to element overviews only, so this passes.
 3. **No page anywhere has the API template's mandatory `## Entry map`**;
    nothing checks section order.

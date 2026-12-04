@@ -839,7 +839,7 @@ The second argument is notes per pattern, a positive safe integer; invalid value
 
 Call these functions again with the next immutable score when an editor or importer changes it. They describe the supplied score rather than the player's current position. [`createAnalysisSession`](/score/headless/analyze/analysis-session/) separately maintains key, chord, Roman, melodic-motif and voice-leading results across score edits; its `result` does not contain summary, histogram or rhythmic-vocabulary fields.
 
-For a custom visual report, pass these plain values to [`renderSummaryCard`, `renderHistogram` or `renderRhythmPatternList`](/uikit/views-analysis/analysis/). DOM ownership and presenter cleanup remain in the application or demo, outside the Headless calculation.
+For a custom visual report, pass these plain values to [`renderSummaryCard`, `renderHistogram` or `renderRhythmPatternList`](/uikit/api/#component-level-entries). DOM ownership and presenter cleanup remain in the application or demo, outside the Headless calculation.
 
 <details class="component-section">
 <summary>API</summary>
@@ -856,7 +856,7 @@ For a custom visual report, pass these plain values to [`renderSummaryCard`, `re
 
 ### Report Related
 
-Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Analyze Components](/score/element/#analyze) for performance-following surfaces. The [analysis UI presenters](/uikit/views-analysis/analysis/) can render reports without an Element wrapper.
+Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Analyze Components](/score/element/#analyze) for performance-following surfaces. The [analysis UI presenters](/uikit/api/#component-level-entries) can render reports without an Element wrapper.
 
 ## API Reference
 
@@ -971,7 +971,7 @@ frame; playback only changes values. Gaps preserve labels and clear values.
 The chord projection retains its existing symbol and note rows.
 
 Application-owned presenters choose track layout; the four Elements use the
-[visible-track layout](/uikit/views-analysis/harmony/) to hide rows
+[visible-track layout](/uikit/readouts/#harmony-read-outs) to hide rows
 whose material is outside the current viewport.
 The returned data owns no DOM or transport. Invalid musical options propagate
 the underlying inspection error; application UI chooses how to display it.

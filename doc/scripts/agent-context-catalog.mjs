@@ -25,7 +25,7 @@ const themeSources = ['styles', 'internal/palette', 'internal/surface', 'interna
   .map((name) => `packages/ui/src/${name}.ts`);
 
 /** Public catalog records derive from the same reviewed catalogs as the site. */
-export function componentCatalog(pages, presenters, composition, extension) {
+export function componentCatalog(pages, presenters, composition, extension, families = []) {
   const byRoute = new Map(pages.map((page) => [page.route, page]));
   const requirePage = (route) => {
     const page = byRoute.get(route);
@@ -37,7 +37,7 @@ export function componentCatalog(pages, presenters, composition, extension) {
     docs: [page.output], source: sources.map(sourceOutput),
     // These are documented public styling contracts, not an executable CSS
     // download or a promise that private source selectors are public API.
-    styles: styles ? [page.output, 'agent-context/uikit/index.md'] : [],
+    styles: styles ? [page.output, 'agent-context/uikit/theming.md'] : [],
   });
   const components = composition.map((entry) => {
     const policy = elementCompositionPolicy.find(({tag}) => tag === entry.tag);
@@ -53,8 +53,13 @@ export function componentCatalog(pages, presenters, composition, extension) {
     const sources = (headlessSources[`${family}/${name}`] ?? [name]).map((module) => `packages/score/src/${family}/headless/${module}.ts`);
     components.push(record(`headless/${name}`, 'headless', page, sources, {styles: false}));
   }
+  // DEC-110: an object entry is documented on its objects' family page; a
+  // deprecated component-level entry is listed on the root API page.
   for (const entry of presenters) {
-    components.push(record(`ui/${entry.presenter}`, 'ui', requirePage(`/uikit/${entry.classSlug}/${entry.presenter}/`), [`packages/ui/src/${entry.presenter}.ts`], {description: entry.summary}));
+    const family = families.find((candidate) => candidate.objects.some((object) => object.entry === entry.presenter));
+    const route = entry.level === 'object' && family ? `/uikit/${family.slug}/` : '/uikit/api/';
+    const description = entry.level === 'object' ? entry.summary : `Deprecated component-level entry (DEC-110): ${entry.summary}`;
+    components.push(record(`ui/${entry.presenter}`, 'ui', requirePage(route), [`packages/ui/src/${entry.presenter}.ts`], {description}));
   }
   components.push(...(extension?.components(pages, record) ?? []));
   components.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -65,7 +70,7 @@ export function componentCatalog(pages, presenters, composition, extension) {
     license: {id: 'Apache-2.0', output: licenseOutput},
     stylesFormat: 'public-documentation',
     components,
-    theme: {docs: ['agent-context/uikit/index.md'], source: themeSources.map(sourceOutput)},
+    theme: {docs: ['agent-context/uikit/theming.md'], source: themeSources.map(sourceOutput)},
   };
 }
 
@@ -91,7 +96,8 @@ export const patternSelection = [
   {title: 'Follow analysis and navigate musical positions', page: 'score/headless/analyze/analysis-follower.mdx', sections: ['Import', 'Data and time ownership', 'Navigation outcomes']},
   {title: 'Compose React state and components', page: 'score/api/react.mdx', sections: ['Install', 'Customize With Provider', 'Customize With Hooks', 'Customize Individual Components']},
   {title: 'Bind an independent presenter', page: 'uikit/api.mdx', sections: ['The shared presenter shape']},
-  {title: 'Style a custom music interface', page: 'uikit/index.mdx', sections: ['Use UI Kit directly', 'Theme with CSS custom properties', 'Customization depth']},
+  {title: 'Compose an interface from objects', page: 'uikit/index.mdx', sections: ['Use UI Kit directly', 'The objects']},
+  {title: 'Style a custom music interface', page: 'uikit/theming.mdx', sections: ['Shared roles', 'Surfaces', 'Control geometry']},
   {title: 'Load, convert and parse music in a worker', page: 'score/api/io.mdx', sections: ['Install', 'Load and detect formats', 'Parse and serialize directly', 'Parse in a Worker']},
 ];
 
@@ -99,9 +105,9 @@ export const patternSelection = [
 export function functionalIndexGroup(page) {
   const route = page.route;
   if (route.startsWith('/agent-toolkit/')) return 'Set up an AI coding agent';
-  if (/^\/score\/(?:element|headless)\/play\/|^\/score\/api\/play\/|^\/uikit\/(?:transport-time|mixing-capture)\//.test(route)) return 'Play music, control time and capture input';
-  if (/^\/score\/(?:element|headless)\/view\/|^\/score\/api\/view\/|^\/uikit\/(?:notes|layout-feedback)\//.test(route)) return 'Display and edit scores, pitches and application state';
-  if (/^\/score\/(?:element|headless)\/analyze\/|^\/score\/api\/analyze\/|^\/uikit\/views-analysis\//.test(route)) return 'Analyze harmony and follow playback';
+  if (/^\/score\/(?:element|headless)\/play\/|^\/score\/api\/play\//.test(route)) return 'Play music, control time and capture input';
+  if (/^\/score\/(?:element|headless)\/view\/|^\/score\/api\/view\//.test(route)) return 'Display and edit scores, pitches and application state';
+  if (/^\/score\/(?:element|headless)\/analyze\/|^\/score\/api\/analyze\//.test(route)) return 'Analyze harmony and follow playback';
   if (route === '/score/api/io/') return 'Load, parse and export music';
   if (route === '/score/api/react/') return 'Compose a React application';
   if (route.startsWith('/uikit/')) return 'Build and theme custom UI';

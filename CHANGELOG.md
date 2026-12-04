@@ -8,6 +8,20 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The UI Kit holds objects (DEC-110). **Deprecated:** twenty
+  `@webmusic/ui` entries that draw a component's interface rather than one
+  object — `/analysis`, `/level-analyzer`, `/lfo`, `/macro`, `/meter`,
+  `/minimap`, `/mixer`, `/note`, `/oscilloscope`, `/panel`, `/parameter`,
+  `/playlist`, `/recorder`, `/spectrum-analyzer`, `/stage`, `/status`,
+  `/track-list`, `/transient-analyzer`, `/transport` and `/workbench`. They
+  stay exported and unchanged while the official Components compose them;
+  the `@webmusic/ui` reference lists what replaces each. **Changed:** the
+  documentation shows the objects of `/controls`, `/envelope`, `/eq`,
+  `/timeline`, `/pitch` and `/harmony` in three families — Values, Drawn
+  controls and Readouts — each in one canvas with its defaults and no State
+  or Options strip, with Theming and Styling as guides of their own; the
+  per-presenter pages and the Catalog are withdrawn, and their addresses
+  lead to the new pages.
 - A processor takes and sends messages of a graph, and two more sliders
   (DEC-109). **Added:** in Kernel, `messageInput` and `messageOutput` on a
   `ProcessorDefinition` — a message input `messages`, whose messages reach

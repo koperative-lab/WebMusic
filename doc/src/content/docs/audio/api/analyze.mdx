@@ -31,7 +31,7 @@ The `@webmusic/audio/analyze` root is the stateless API; `/element` is the opt-i
 
 Whole-clip key, tempo, loudness, chroma, summary and pitch-track results are
 static data. Compute them here and render a custom report with application UI or
-the [UI Kit analysis presenter](/uikit/views-analysis/analysis/). A cached
+the [UI Kit analysis presenter](/uikit/api/#component-level-entries). A cached
 [analysis session](/audio/headless/analyze/audio-analysis-session/) supports
 repeated work after edits, and the [Worker client](#analysis-in-a-worker) moves
 large offline jobs away from the UI thread. For a live signal with custom UI,

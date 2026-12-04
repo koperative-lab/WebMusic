@@ -184,7 +184,7 @@ async function checkParams(sources) {
 
 async function checkCatalogs(pages, paramsCatalog) {
   const {UI_COMPOSITION_CATALOG} = await load('doc/shared/ui-catalog.ts');
-  const {UI_PRESENTER_CATALOG, UI_PRESENTER_CLASSES} = await load('doc/shared/ui-presenter-catalog.ts');
+  const {UI_PRESENTER_CATALOG, UI_OBJECT_FAMILIES} = await load('doc/shared/ui-presenter-catalog.ts');
 
   const tags = new Set(UI_COMPOSITION_CATALOG.map((entry) => entry.tag));
   for (const entry of UI_COMPOSITION_CATALOG) {
@@ -200,11 +200,15 @@ async function checkCatalogs(pages, paramsCatalog) {
     if (!tags.has(tag)) fail('catalog', `<${tag}> is in the parameter catalog but not in ui-catalog`);
   }
 
-  const classes = new Set(UI_PRESENTER_CLASSES.map((entry) => entry.slug));
+  // DEC-110: a family is one page; an entry has no page of its own.
+  for (const family of UI_OBJECT_FAMILIES) {
+    const href = `/uikit/${family.slug}/`;
+    if (!pages.has(href)) fail('catalog', `UI object family ${family.slug} has no page at ${href}`);
+  }
   for (const entry of UI_PRESENTER_CATALOG) {
-    if (!classes.has(entry.classSlug)) fail('catalog', `presenter ${entry.presenter}: unknown class ${entry.classSlug}`);
-    const href = `/uikit/${entry.classSlug}/${entry.presenter}/`;
-    if (!pages.has(href)) fail('catalog', `presenter ${entry.presenter} has no page at ${href}`);
+    if (entry.level === 'component' && !entry.replacement) {
+      fail('catalog', `deprecated presenter ${entry.presenter} names nothing that replaces it`);
+    }
     for (const tag of entry.consumerTags) {
       if (!tags.has(tag)) fail('catalog', `presenter ${entry.presenter}: consumer <${tag}> is not a catalog tag`);
     }
@@ -357,13 +361,13 @@ function checkCapabilityGroups(files) {
   }
 }
 
-/** The UI Kit class labels have one source; the navigation lists its groups from it. */
+/** The UI Kit family labels have one source; the navigation lists its family pages from it. */
 async function checkUiKitLabels() {
   const navigation = read('doc/src/site/navigation.ts');
   const start = navigation.indexOf("group('UI Kit'");
   const group = navigation.slice(start, navigation.indexOf("group('Kernel'", start));
-  if (start < 0 || !/UI_PRESENTER_CLASSES\.map\(\(entry\) => group\(entry\.label, \[directory\(`uikit\/\$\{entry\.slug\}`\)\]/.test(group)) {
-    fail('plan', 'src/site/navigation.ts must list the UI Kit groups from UI_PRESENTER_CLASSES (label and directory slug)');
+  if (start < 0 || !/UI_OBJECT_FAMILIES\.map\(\(family\) => link\(family\.label, uiObjectFamilyHref\(family\)\)\)/.test(group)) {
+    fail('plan', 'src/site/navigation.ts must list the UI Kit family pages from UI_OBJECT_FAMILIES (label and href)');
   }
 }
 
@@ -603,9 +607,7 @@ function astroRedirects() {
  * the .mdx headings. Keep this list short: each entry is a page whose anchors
  * this checker cannot see.
  */
-const COMPONENT_ANCHORS = new Map([
-  ['/uikit/catalog/', /^presenter-class-(transport-time|parameters-gestures|mixing-capture|notes|views-analysis|layout-feedback)$/],
-]);
+const COMPONENT_ANCHORS = new Map();
 
 /** Files served straight out of `public/` — links to them are not page links. */
 function publicAssets() {

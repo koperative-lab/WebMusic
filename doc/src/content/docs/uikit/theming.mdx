@@ -1,0 +1,149 @@
+---
+title: 'Theming'
+description: 'The shared --wm-* roles every UI Kit object resolves its own tokens through: surfaces, colour, geometry, drawing sizes, type, depth and motion.'
+sidebar:
+  label: 'Theming'
+  order: 4
+---
+
+A theme is a set of inherited CSS custom properties. Every object resolves
+its own `--wm-<object>-*` tokens through the shared `--wm-*` roles below and
+ends in a literal, so a page that sets nothing still paints, and a page that
+sets a role restyles every object at once. Changing a custom property does
+not remount an object, reset playback or rebuild an audio graph, and no
+theme provider, registry or JavaScript runtime is required. To style one
+part of one object, use its [style contract](/uikit/styling/).
+
+## Shared roles
+
+Applications theme every object through inherited `--wm-*` custom properties:
+
+```css
+:root {
+  --wm-component-background: #fff;
+  --wm-component-border: 1px solid #d8d8d8;
+  --wm-component-radius: 0;
+  --wm-foreground: #171717;
+  --wm-foreground-muted: #666;
+  --wm-accent: #111;
+  --wm-accent-foreground: #fff;
+  --wm-font-family: system-ui, sans-serif;
+}
+```
+
+## Surfaces
+
+Presenters expose a shared outer-surface contract. Most default to a neutral card; Harmony,
+Pitch and a bare Workbench default to an unframed transparent surface. These four inherited
+tokens customize either form without changing the binding or remounting:
+
+| Token | Typical fallback | Controls |
+| --- | --- | --- |
+| `--wm-component-background` | `--wm-surface`, then presenter default | Outer background; accepts `transparent`. |
+| `--wm-component-border` | `1px solid` in `--wm-border`, or `0` for an unframed surface | Complete border shorthand, including `0` or `none`. |
+| `--wm-component-padding` | `.6rem`, the presenter's existing inset, or `0` for a strip of controls such as the transport | Space between the outer surface and its content. |
+| `--wm-component-radius` | `0` | Outer component corner radius. |
+
+Use the global names for a coherent application surface, or the corresponding
+`--wm-<presenter>-surface-background`, `-border`, `-padding`, and `-radius` names for one
+presenter (for example `--wm-transport-surface-background`). Older component variables such as
+`--wm-stage-background` and `--wm-meter-background` remain supported for their existing inner
+viewport or compatibility role. `--wm-surface`, `--wm-border`, and `--wm-control-radius` remain
+semantic palette fallbacks. `--wm-control-border` is the shared line color for non-primary inner
+controls and hairline dividers; it falls back through `--wm-border` to
+`light-dark(#d8d8d8, #333)`. Primary actions, active states, and
+focus rings keep their own stronger tokens instead of inheriting that soft line. The
+`--wm-component-*` quartet is the direct outer-surface API.
+
+Set `--wm-foreground` for text and drawing ink, `--wm-foreground-muted` for secondary text,
+`--wm-accent` for active fills and `--wm-accent-foreground` for their labels. Icon buttons in the
+analysis, recorder, playlist, mixer and note presenters are muted and unframed when idle, use a
+`--wm-surface-muted` hover fill, invert to a `--wm-foreground` fill with
+`--wm-accent-foreground` content when pressed or expanded, and drop to 30% opacity when disabled;
+their names are in `aria-label` and `title`. `--wm-focus-ring` (default
+`2px solid var(--wm-foreground)`) is the focus outline these controls draw inside their edge.
+`--wm-recording` (default `light-dark(#c62828, #ef5350)`) is the shared recording colour used by
+the recorder. Surface tokens
+never intentionally provide selected text colour. In particular, transparent Analyze backgrounds
+no longer make selected labels transparent; set the explicit accent foreground to customize them.
+Musical palettes (`--wm-degree-*`, `--wm-progression-tone-*`), inverse surfaces, note-key faces,
+and loading overlays retain their dedicated tokens so independent visual roles remain legible.
+Envelope, EQ and LFO plots share the component surface: they default to `--wm-surface` with
+`--wm-foreground` ink. Their own `--wm-envelope-*`, `--wm-eq-*` and `--wm-lfo-wave-*` background
+and curve tokens still let a theme invert them.
+Use `--wm-font-family` for UI text and `--wm-font-mono` for fixed-width readouts;
+presenter-specific font overrides retain precedence.
+
+Every neutral fallback is a `light-dark()` pair: a surface, a line and the
+text drawn on them follow the used `color-scheme` together. A page that never
+sets `color-scheme` gets the light side, as before; one that declares
+`color-scheme: light dark` or `dark` on the page or on an ancestor of a
+presenter gets the dark side with no token set. A colour that carries meaning
+on either ground, such as a playhead's red, is one value. The shared roles
+are also data: [`THEME_TOKENS`](/uikit/api/#shared-exports) lists each with
+its kind and fallback, for a theme editor or an inspector.
+
+For one transparent outer frame, set `--wm-component-background: transparent`. To also clear
+ordinary inner surfaces, set `--wm-surface: transparent`; an explicitly configured inner or
+inverse surface still takes precedence. `--wm-border` is a **colour** for inner edges, while
+`--wm-component-border` is a complete outer-border declaration.
+
+When a Workbench or another presenter already owns the outer frame, pass `surface: 'none'`
+to nested Harmony or Pitch mounts. It suppresses only their outer background, border, padding
+and radius, on both stylesheet paths; their musical marks, controls and palette remain active.
+This prevents duplicate borders and translucent backgrounds being painted twice. Workbench's
+public `frame` part is the painted box; its root remains the unpainted query container.
+
+`stylesheet: false` always skips installation, including owned child presenters. Harmony, Pitch,
+Workbench and Transport retain inline declarations; other presenters expect the caller to supply
+the exported stylesheet or replacement CSS. Pseudo states, focus rules, native control pseudo
+elements and container queries require stylesheet rules even when inline geometry is supplied.
+Private `--wui-*` properties are implementation or data values; new themes should use `--wm-*`.
+
+## Control geometry
+
+Shared control tokens establish the default size and radius for row controls such
+as transport buttons and seek controls. Presenter-specific overrides and the
+control's function can require different geometry.
+
+| Token | Default | Controls |
+| --- | --- | --- |
+| `--wm-control-size` | `2rem` | Shared row-control height where the presenter supports it. |
+| `--wm-control-radius` | `0` | Shared control corner radius; square is the default. |
+
+A vertical fader's length sets its travel, a rotary dial retains its circular
+shape, and note keys preserve their musical layout. Consult the presenter's
+Styling section for its size overrides and minimum dimensions.
+
+A drawing surface is not a control either. An envelope, an EQ curve, an LFO waveform, a piano board
+and a timeline lane need room, and how much room is an editorial choice, so they share one scale
+instead of each carrying its own number:
+
+| Token | Default | Used by |
+| --- | --- | --- |
+| `--wm-surface-sm` | `72px` | LFO waveform, timeline lane. |
+| `--wm-surface-md` | `144px` | Envelope, EQ curve, piano board. |
+| `--wm-surface-lg` | `216px` | Available for a taller drawing; no presenter defaults to it. |
+
+Set a tier to re-proportion every drawing at once, or give one presenter any length you like
+through its own `--wm-<presenter>-height` — the tier is only the default behind it.
+
+## Roles beyond colour
+
+The shared roles also set line width, shape, depth, type, spacing and motion.
+`THEME_TOKENS` lists every role with its kind and fallback; each of these
+ends in the value presenters drew before it was listed, so nothing changes
+until one is set. The single-value controls, the knob and the fader read
+them today; the other presenters follow.
+
+| Token | Default | Sets |
+| --- | --- | --- |
+| `--wm-line-width` | `1px` | The width of frames, dividers and fields. |
+| `--wm-mark-radius` | `0` | Corners of thumbs, caps and handles. |
+| `--wm-control-background` | `--wm-surface` | The background of buttons, cells and fields; may be a gradient. |
+| `--wm-shadow-raised` · `--wm-shadow-sunken` | `none` | The shadow of a control at rest, and of one that is pressed or on. |
+| `--wm-shadow-floating` | `0 8px 24px rgb(0 0 0 / 18%)` | The shadow under an adjustment card. |
+| `--wm-font-size` · `--wm-font-weight` | `.75rem` · `500` | Control text. |
+| `--wm-caption-size` · `--wm-caption-spacing` · `--wm-caption-transform` | `.6875rem` · `.08em` · `uppercase` | Captions and readouts. |
+| `--wm-motion-duration` · `--wm-motion-easing` | `0s` · `ease` | How a state change is animated. |
+| `--wm-focus` | `--wm-foreground` | A focus outline a presenter draws itself. |

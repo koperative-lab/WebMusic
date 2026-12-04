@@ -1,4 +1,3 @@
-import {UI_PRESENTER_CLASSES} from '../../shared/ui-presenter-catalog';
 
 export interface Breadcrumb {
   label: string;
@@ -107,11 +106,9 @@ export function getBreadcrumbs({pathname, base, title, sidebar = []}: Breadcrumb
   if (section === 'uikit') {
     if (path === '/uikit') return current('UI Kit');
     if (!trail) return current();
+    // Every UI Kit page sits directly under the overview; a family is a page,
+    // not a group of pages (DEC-110).
     ancestor(groupLabels[0] ?? 'UI Kit', '/uikit/');
-    const presenterClass = UI_PRESENTER_CLASSES.find((entry) => entry.slug === form);
-    if (presenterClass) {
-      ancestor(presenterClass.label, `/uikit/catalog/#presenter-class-${presenterClass.slug}`);
-    }
     return current();
   }
 

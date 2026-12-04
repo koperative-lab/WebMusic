@@ -6,7 +6,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {elementCompositionPolicy} from './element-composition-policy.mjs';
 import {UI_COMPOSITION_CATALOG} from '../doc/shared/ui-catalog.ts';
-import {UI_PRESENTER_CATALOG} from '../doc/shared/ui-presenter-catalog.ts';
+import {UI_OBJECT_FAMILIES, UI_PRESENTER_CATALOG} from '../doc/shared/ui-presenter-catalog.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = 'doc/src/content/docs';
@@ -66,13 +66,24 @@ function elementPurpose(entry, page) {
   return clean(frontmatter(source, 'description') || entry.ui);
 }
 
+/** The family page that documents an object entry's first object. */
+function uiEntryPage(presenter) {
+  const family = UI_OBJECT_FAMILIES.find((candidate) => candidate.objects.some((object) => object.entry === presenter));
+  if (!family) throw new Error(`UI object entry ${presenter} has no family`);
+  return `${DOCS}/uikit/${family.slug}.mdx`;
+}
+
 function referenceForEntry(manifest, entry) {
   const family = manifest.name.split('/')[1];
   if (family === 'kernel') return `${DOCS}/kernel/api.mdx`;
   if (family === 'bridge') return `${DOCS}/bridge/api.mdx`;
   if (family === 'ui') {
+    // DEC-110: an object entry is documented on its objects' family page; a
+    // deprecated component-level entry in the root page's list.
     const presenter = UI_PRESENTER_CATALOG.find((p) => `./${p.presenter}` === entry);
-    return presenter ? `${DOCS}/uikit/${presenter.classSlug}/${presenter.presenter}.mdx` : `${DOCS}/uikit/api.mdx`;
+    if (!presenter) return `${DOCS}/uikit/api.mdx`;
+    if (presenter.level === 'component') return `${DOCS}/uikit/api.mdx#component-level-entries`;
+    return uiEntryPage(presenter.presenter);
   }
   if (entry === '.') return `${DOCS}/${family}/api/index.mdx`;
   const [capability, form] = entry.slice(2).split('/');
@@ -128,10 +139,10 @@ async function componentIndex(files) {
       }
     }
   }
-  lines.push('## UI presenters', '', '| Entry | Responsibility | Demo state / options | Contract and implementation |', '|---|---|---|---|');
+  lines.push('## UI presenters', '', 'Under DEC-110 the UI Kit holds objects: an object entry is documented on its family page, and a component-level entry is deprecated and listed on the `@webmusic/ui` page with what replaces it.', '', '| Entry | Responsibility | Level | Contract and implementation |', '|---|---|---|---|');
   for (const presenter of UI_PRESENTER_CATALOG) {
-    const page = `${DOCS}/uikit/${presenter.classSlug}/${presenter.presenter}.mdx`;
-    lines.push(`| ${code(`@webmusic/ui/${presenter.presenter}`)} | ${clean(presenter.summary)} | State: ${list((presenter.state ?? []).map((p) => p.name))} Options: ${list((presenter.options ?? []).map((p) => p.name))} | ${link(output, page, 'Reference')} · ${link(output, `packages/ui/src/${presenter.presenter}.ts`, 'Source')} |`);
+    const page = presenter.level === 'object' ? uiEntryPage(presenter.presenter) : `${DOCS}/uikit/api.mdx`;
+    lines.push(`| ${code(`@webmusic/ui/${presenter.presenter}`)} | ${clean(presenter.summary)} | ${presenter.level === 'object' ? 'Object' : 'Component (deprecated)'} | ${link(output, page, 'Reference')} · ${link(output, `packages/ui/src/${presenter.presenter}.ts`, 'Source')} |`);
   }
   lines.push('', '## Headless classes and related helpers', '', 'These are the currently documented ownership pages, not a proof that every exported member has complete reference coverage. See STATUS for catalog and template alignment work.', '', '| Reference owner | Task | Public source entry |', '|---|---|---|');
   for (const file of headlessPages) {
@@ -236,7 +247,7 @@ const DECISION_TOPICS = [
   ['Editing', [53, 55, 57, 58, 60, 61, 96]],
   ['Score components', [12, 13, 14, 15, 16, 19, 24, 32, 34, 38, 39, 40, 41, 42, 43, 47, 48, 49, 50, 54, 56, 67]],
   ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62]],
-  ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109]],
+  ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109, 110]],
   ['Documentation and demos', [10, 20, 22, 33, 66, 70, 71, 72]],
   ['Packaging and release scope', [21, 45, 46]],
 ];

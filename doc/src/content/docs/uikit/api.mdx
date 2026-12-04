@@ -1,23 +1,22 @@
 ---
 title: '@webmusic/ui'
-description: 'The @webmusic/ui root: presenter entries, their shared contracts and deliberate differences, and the release boundary.'
+description: 'The @webmusic/ui root: its object entries, the deprecated component-level entries, the shared exports, the shape every presenter shares and the release boundary.'
 sidebar:
   label: '@webmusic/ui'
   order: 6
 ---
 
-import UiStyleContracts from '../../../components/UiStyleContracts.astro';
+`@webmusic/ui` is the domain-neutral kit of objects for Score and custom
+interfaces: DOM presenters and semantic styling hooks with **no** dependency
+on kernel, score or audio, and no custom-element registration. Every entry
+below is an import path of the one package, not a separate npm package.
 
-`@webmusic/ui` is the domain-neutral presenter layer for Score and custom interfaces:
-DOM presenters and semantic styling hooks with **no** dependency on kernel,
-score or audio, and no custom-element registration. Every entry below is an
-import path of the one package, not a separate npm package.
-
-This page is the root reference — the entry list, the shape they share, and
-what the release boundary admits. Positioning and theming live on the
-[UI Kit overview](/uikit/); the browse surface is the
-[Catalog](/uikit/catalog/); each entry's own State, Binding, Options, Handle,
-tokens and parts live on its page.
+This page is the root reference — the entry lists, the shared exports, the
+shape every presenter shares and what the release boundary admits. What the
+kit is for is on the [overview](/uikit/); each object's binding, options,
+handle and style contract is on its family's page; the shared roles are on
+[Theming](/uikit/theming/) and style contracts and skins on
+[Styling](/uikit/styling/).
 
 ## Install
 
@@ -33,49 +32,67 @@ It has no dependencies and no required peers. Score declares it as an
 **optional** peer: package roots and `/headless` entries never reach it, so a
 headless-only install does not pull it in.
 
-## Package subpaths
+## Object entries
 
-The root re-exports every entry below; import a subpath to keep the rest out of
-your bundle.
+These entries export the kit's objects (DEC-110). The root re-exports every
+entry; import a subpath to keep the rest out of your bundle.
 
-| Entry | Class | What it presents |
+| Entry | Objects | Family |
 | --- | --- | --- |
-| [`@webmusic/ui/analysis`](/uikit/views-analysis/analysis/) | Views and analysis | Score and audio analysis result views rendered from plain result objects. |
-| [`@webmusic/ui/envelope`](/uikit/parameters-gestures/envelope/) | Parameters and modulation | Accessible ADSR editor over a structural envelope binding. |
-| [`@webmusic/ui/eq`](/uikit/parameters-gestures/eq/) | Parameters and modulation | Accessible graphic-EQ presenter over a structural band/response binding. |
-| [`@webmusic/ui/harmony`](/uikit/views-analysis/harmony/) | Views and analysis | Flow lane, nameplate, chip strip and wheel: read-outs that show an analysis happening. |
-| [`@webmusic/ui/controls`](/uikit/parameters-gestures/controls/) | Parameters and modulation | Single-value controls: button, toggle, number, slider, dial, message, menu, tabs, multislider and matrix. |
-| [`@webmusic/ui/level-analyzer`](/uikit/views-analysis/level-analyzer/) | Views and analysis | Live RMS and sample-peak history with threshold, freeze and peak-hold controls. |
-| [`@webmusic/ui/lfo`](/uikit/parameters-gestures/lfo/) | Parameters and modulation | Accessible LFO controls and waveform over a structural modulation binding. |
-| [`@webmusic/ui/macro`](/uikit/parameters-gestures/macro/) | Parameters and modulation | Macro control with target readouts, composed over the parameter rack. |
-| [`@webmusic/ui/meter`](/uikit/mixing-capture/meter/) | Mixing and capture | Level/spectrum presenter and structural meter binding; pulls and `redraw()`s. |
-| [`@webmusic/ui/minimap`](/uikit/transport-time/minimap/) | Transport and navigation | DPR-aware overview canvas with an accessible viewport range brush. |
-| [`@webmusic/ui/mixer`](/uikit/mixing-capture/mixer/) | Mixing and capture | Master/channel fader presenter over a structural mixer binding. |
-| [`@webmusic/ui/note`](/uikit/notes/note/) | Note input | Piano/grid/chord note-surface presenter over a structural note binding. |
-| [`@webmusic/ui/oscilloscope`](/uikit/views-analysis/oscilloscope/) | Views and analysis | Trigger-aligned time-domain waveform with timebase, freeze and probe controls. |
-| [`@webmusic/ui/panel`](/uikit/layout-feedback/panel/) | Layout and feedback | Semantic section panel that owns section and presenter-slot hosts. |
-| [`@webmusic/ui/parameter`](/uikit/parameters-gestures/parameter/) | Parameters and modulation | `mountParameterRack()`, its structural binding and side-effect-free style text. |
-| [`@webmusic/ui/pitch`](/uikit/views-analysis/pitch/) | Views and analysis | Keyboard, grand stave and fretboard read-outs coloured by the role each pitch is given. |
-| [`@webmusic/ui/playlist`](/uikit/transport-time/playlist/) | Transport and navigation | Transport-and-track-list presenter over a structural playlist binding. |
-| [`@webmusic/ui/recorder`](/uikit/mixing-capture/recorder/) | Mixing and capture | Record/playback/export presenter over a structural recorder binding. |
-| [`@webmusic/ui/stage`](/uikit/layout-feedback/stage/) | Layout and feedback | Framed rendering surface whose binding paints a caller-owned view. |
-| [`@webmusic/ui/status`](/uikit/layout-feedback/status/) | Layout and feedback | Generic loading, empty and error status surface over structural state. |
-| [`@webmusic/ui/spectrum-analyzer`](/uikit/views-analysis/spectrum-analyzer/) | Views and analysis | Log-frequency FFT plot with a probe, freeze and peak hold. |
-| [`@webmusic/ui/timeline`](/uikit/transport-time/timeline/) | Transport and navigation | Numeric ruler, regions, ranges, playhead and seek surface. |
-| [`@webmusic/ui/track-list`](/uikit/transport-time/track-list/) | Transport and navigation | Accessible named-row index with one current item. |
-| [`@webmusic/ui/transient-analyzer`](/uikit/views-analysis/transient-analyzer/) | Views and analysis | Caller-supplied attack strength and hit history with sensitivity, freeze and clear actions. |
-| [`@webmusic/ui/transport`](/uikit/transport-time/transport/) | Transport and navigation | Structural transport binding plus `mountTransport()` and its named `controls`. |
-| [`@webmusic/ui/workbench`](/uikit/layout-feedback/workbench/) | Layout and feedback | The shell an analysis view sits in: tabs, a stage, docks, a status bar, one clock. |
+| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; the mapping overlay and tooltips | [Values](/uikit/values/), [Drawn controls](/uikit/drawn/) |
+| `@webmusic/ui/envelope` | envelope | [Drawn controls](/uikit/drawn/#envelope) |
+| `@webmusic/ui/eq` | EQ | [Drawn controls](/uikit/drawn/#eq) |
+| `@webmusic/ui/timeline` | timeline | [Readouts](/uikit/readouts/#timeline) |
+| `@webmusic/ui/pitch` | keyboard, staff, fretboard | [Readouts](/uikit/readouts/#keyboard-staff-and-fretboard) |
+| `@webmusic/ui/harmony` | flow lane, nameplate, chip strip, wheel | [Readouts](/uikit/readouts/#harmony-read-outs) |
 
-`@webmusic/ui` (the root) is the stable aggregate of these entries. Presenter
-styles are exported by their owning entries; there is no separate stylesheet subpath.
+`@webmusic/ui` (the root) is the stable aggregate of every entry. Presenter
+styles are exported by their owning entries; there is no separate stylesheet
+subpath.
+
+## Component-level entries
+
+These entries draw a component's interface rather than one object, and are
+**deprecated** (DEC-110). They stay exported and unchanged while the official
+Components still compose them, and leave the public entries in the minor
+release after the last of them no longer does. A component's interface is its
+author's: compose it from objects in your own code.
+
+| Entry | What it draws | Replace it with |
+| --- | --- | --- |
+| `@webmusic/ui/analysis` | One-shot cards, timelines, summaries and a reusable analysis playhead controller. | Not an object: report rendering moves to its domain's Analyze views. |
+| `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history plot (stage 2) with a toggle to freeze, a button to reset, a slider for the threshold and numbers. |
+| `@webmusic/ui/lfo` | Oscillator run, shape, rate and depth controls with a live phase waveform. | Tabs for the shape, a toggle to run, dials for rate and depth, and a wavetable as its picture. |
+| `@webmusic/ui/macro` | A macro control or compound macro rack with read-only destination values. | A dial, and a number for each destination. |
+| `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level meter and a spectrum plot (stage 2). |
+| `@webmusic/ui/minimap` | A DPR-aware overview canvas with a draggable and keyboard-accessible range brush. | A range over the caller's own drawing. |
+| `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | A slider and two toggles, mute and solo, for each strip. |
+| `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | A keyboard that is played (stage 2), a matrix for the grid and tabs or buttons for chords. |
+| `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A scope plot (stage 2) with a toggle to freeze, a dial for the timebase and tabs for the trigger edge. |
+| `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's. |
+| `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial or a slider for each parameter. |
+| `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list (stage 2), buttons to step, a toggle to play and a slider to seek. |
+| `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles to record and play, a number for the time, buttons to export and a level meter (stage 2). |
+| `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectrum plot (stage 2) with toggles to freeze and hold peaks and a button to reset them. |
+| `@webmusic/ui/stage` | Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles. | Not an object: hosting a caller's canvas stays as API. |
+| `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Not an object: a part every object and component shows. |
+| `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list (stage 2). |
+| `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history plot (stage 2) with a toggle to freeze, a button to clear and a slider for the sensitivity. |
+| `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle to play, a slider to seek, a number for the time and a slider for the volume. |
+| `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. |
+
+Objects marked stage 2 are not built yet (STATUS UIKIT-01). Until then, the
+deprecated entry is what draws that part of the official Components, and each
+one's types remain its reference.
+
+## Shared exports
 
 The root also exports the kit's shared style roles, which belong to no one
 presenter:
 
 | Export | Kind | Contract |
 | --- | --- | --- |
-| `THEME_TOKENS` | constant | The shared `--wm-<role>` tokens every presenter resolves its own tokens through, in the order the [theming section](/uikit/#theme-with-css-custom-properties) describes them. Each entry is frozen: `name`, `kind`, `role` (what it paints) and `fallback` (the CSS value in effect while nothing sets it; a neutral colour is a `light-dark()` pair). The kinds are `'color'`, `'length'`, `'border'`, `'font'`, and, for the roles that reach more than colour, `'paint'` (a background: a colour or a gradient), `'shadow'`, `'number'`, `'time'`, `'easing'` and `'keyword'`. |
+| `THEME_TOKENS` | constant | The shared `--wm-<role>` tokens every presenter resolves its own tokens through, in the order the [Theming](/uikit/theming/) page describes them. Each entry is frozen: `name`, `kind`, `role` (what it paints) and `fallback` (the CSS value in effect while nothing sets it; a neutral colour is a `light-dark()` pair). The kinds are `'color'`, `'length'`, `'border'`, `'font'`, and, for the roles that reach more than colour, `'paint'` (a background: a colour or a gradient), `'shadow'`, `'number'`, `'time'`, `'easing'` and `'keyword'`. |
 | `themeToken(name)` | function | The entry named `name`, or `undefined` for a presenter's own token. |
 | `ThemeToken` · `ThemeTokenKind` | types | The entry and its kinds. |
 
@@ -88,153 +105,12 @@ for (const token of THEME_TOKENS) {
 }
 ```
 
-The root also exports the **style contract**: what of each presenter can be
-styled, as data. A host lists it to a person or checks a rule against it, and
-does not read a presenter's stylesheet to find out what there is. The kit's
-tests hold each presenter to its contract.
-
-| Export | Kind | Contract |
-| --- | --- | --- |
-| `STYLE_CONTRACTS` | constant | One frozen entry per presenter: `name`, `parts`, `states`, `tokens`, and where they apply `uses` (the presenters it is made of, or a family of tokens it reads), `skin` (how a replaceable drawing is driven) and `attributes`. An entry with no parts is such a family: `harmony` holds the palette, type scale and motion budget the harmony and pitch read-outs and the workbench share. |
-| `styleContract(name)` | function | The entry named `name`, or `undefined`. |
-| `styleContractsOf(of)` | function | A contract with the ones it names in `uses`, its own first: a dial's and then its knob's, a macro rack's, its macro's and the parameter rack's. `of` is a presenter's name or a contract that is not in the list, such as an [element's](#elements). Empty for an unknown name. |
-| `STYLE_PROPERTIES` | constant | The CSS properties a rule may set on a part, each with its `group` (`fill`, `stroke`, `shape`, `depth`, `type`, `space`, `size`, `motion`, `paint`, `show`) and the `kinds` of part it applies to. Properties that change what a part is or where it sits, such as `position` and `z-index`, are not in it. One is, with a single value: `display` has `values` of `['none']`, so a rule may take any part out and do nothing else to how it is laid out (DEC-103); a host writes such a declaration `!important`, so that it holds whatever the presenter's stylesheet lays the part out as. |
-| `styleProperty(name)` · `stylePropertiesOf(kind)` | functions | One property by name, or `undefined`; and the properties that apply to a part of `kind`. |
-| `StyleContract` · `StylePart` · `StyleState` · `StyleToken` · `StyleProperty` · `StylePartKind` · `StylePropertyGroup` · `StyleValueKind` · `SkinKind` | types | A part has a `name` (its `part` token), a `kind` (`'box'`, `'text'`, `'shape'`, `'icon'` or `'canvas'`), a `role` (what it shows), the `states` it can be styled in and the properties `driven` by the presenter's data, which a rule cannot change. A state is a `selector` the presenter already sets, `on` the root or the part. A token has its `kind`, the `part` that reads it, the tokens it falls back through (`via`) and the literal after them (`fallback`). |
-
-```ts
-import {styleContractsOf, stylePropertiesOf} from '@webmusic/ui';
-
-// An inspector lists every part of a dial, and the properties each can be given.
-for (const contract of styleContractsOf('dial')) {
-  for (const part of contract.parts) {
-    console.log(part.name, part.states ?? [], stylePropertiesOf(part.kind).map((property) => property.name));
-  }
-}
-```
-
-### Part names
-
-A part's name is `<presenter>-<role>`, and its first part is
-`<presenter>-root`: `mixer-root`, `mixer-strip`, `mixer-label`. No other
-presenter uses the name, so a selector or a rule for `[part~="mixer-label"]`
-reaches a mixer's labels and nothing else, on the page or inside a presenter
-the mixer holds. The node also carries the short token it has always had —
-`root`, `strip`, `label`, and the control's own name on a control's root — so
-`::part(label)` and a caller's own tokens in a presenter's `parts` option
-select as before:
-
-```html
-<div class="wui-mixer__label" part="label mixer-label">Piano</div>
-```
-
-Match a part by token (`[part~="…"]`, `::part(…)`), not by the whole
-attribute: a node carries several.
-
-### Zero specificity
-
-Every stylesheet the kit installs has zero specificity: each selector is
-inside `:where()`, with only its pseudo-elements outside, and the rules stand
-in the order the cascade gave them. Any selector an application writes
-therefore wins, whatever the kit's selector was, and so does a later
-stylesheet of the kit: a presenter that holds another puts its own stylesheet
-after it.
-
-### Elements
-
-A Score or Audio element is not in `STYLE_CONTRACTS`: its class declares its
-own contract as the static `styleContract`, whose `uses` name the presenters
-it mounts. `styleContractsOf` takes that contract as it takes a name, and
-returns it with theirs:
-
-```ts
-import {AudioPlayerElement} from '@webmusic/audio/play/element';
-import {styleContractsOf} from '@webmusic/ui';
-
-styleContractsOf(AudioPlayerElement.styleContract).map((contract) => contract.name);
-// ['audio-player', 'status', 'transport', 'fader', 'knob']
-```
-
-An element's token names the part that reads it, which may be a part of a
-presenter it mounts (`transport-root` reads `--wm-audio-player-surface-border`),
-or no part where the element itself or its canvas reads it. Its `attributes`
-are the ones that give it a look and nothing else.
-
-### Skins
-
-A skin replaces how a control is drawn and nothing else. The knob, the fader
-and the slider, dial, toggle, button and message of
-[`/controls`](/uikit/parameters-gestures/controls/#skins) take one as their
-`skin` option; the control keeps its focusable root, its ARIA, its gestures
-and its focus ring, and paints the skin with a frame whenever its value or
-state changes. The kit ships no pictures, textures, fonts or finished skins:
-a skin's material is the application's.
-
-| Export | Kind | Contract |
-| --- | --- | --- |
-| `ControlSkin` · `SkinView` · `SkinFrame` | types | A skin has `mount(host)`, which adds its nodes to the control's root and returns a view with `paint(frame)` and `destroy()`, and an optional `size` (`width`, `height` in CSS pixels), the control's natural size. A frame is `value` on `0…1` (a knob's or a fader's level, `1` for a toggle that is on or a button while it flashes), `on`, `disabled`, and `text`, the value as the control reads it out; a button and a toggle give no text. A slider or a dial whose value is modulated adds `modulation` (`from`, `to`), how far the modulation can carry it, and `modulated`, where it is now, on the same `0…1` (DEC-104). |
-| `createLayeredSkin(definition, assets?)` | function | A skin made of data: one inline SVG at the definition's design size, scaled to the control's box with its proportions kept. `assets` gives each asset name its address, as a record or a function; a layer whose asset has none draws nothing, and a definition's own text is never taken for an address. A definition that is no skin draws nothing. |
-| `normalizeLayeredSkin(value)` | function | The reading `createLayeredSkin` makes of untrusted data: a frozen `LayeredSkinDefinition` with the well-formed layers, at most 64 of them, sizes within `1…4096`, a strip of at most 1024 frames and names of lower-case letters, digits and hyphens; `undefined` for what has no size or no list of layers. |
-| `SKIN_LAYER_KINDS` | constant | `image`, `strip`, `rotate`, `slide`, `fill`, `arc`, `shape`, `text`. |
-| `LayeredSkinDefinition` · `SkinLayer` · `SkinLayerKind` · `SkinAssets` and one type for each kind of layer | types | `width`, `height` and `layers`, back to front. Every layer takes `name`, a box (`x`, `y`, `width`, `height`: the whole design unless given), `opacity`, `show` (`'on'` or `'off'`: drawn only in that state) and `follows`: `'value'` unless given; `'modulated'` draws the layer at the frame's `modulated`, or at its value where there is none; and on an `arc`, `'modulation'` draws the part of the arc between the frame's `modulation.from` and `to`, and nothing without one (DEC-104). |
-
-| Layer | Fields | Draws |
-| --- | --- | --- |
-| `image` | `asset` | A picture. |
-| `strip` | `asset`, `frames`, `axis` (`'vertical'` unless given) | One frame of a film strip, chosen by the value. |
-| `rotate` | `asset` or `path`; `from`, `to` in degrees; `origin` as fractions of its box, the centre unless given | A picture or a shape turned between two angles. |
-| `slide` | `asset` or `path`; `from`, `to` as points of the design | A picture or a shape moved between two points. |
-| `fill` | `asset` or `color`; `direction` (`'up'` unless given, `'down'`, `'left'`, `'right'`) | A picture or a colour revealed by the value. |
-| `arc` | `radius`; `from`, `to` in degrees, clockwise from twelve o'clock; `origin` as fractions of its box, the centre unless given; `stroke` (`currentColor` unless given), `strokeWidth` (2 unless given), `linecap` (`'round'` or the flat end) | An arc that grows with the value from `from` toward `to` (DEC-103): nothing at the least value, the whole arc at the greatest. |
-| `shape` | `path` | An SVG path. |
-| `text` | `color`, `size`, `font`, `align` | The frame's `text`, centred in its box. |
-
-A layer drawn from a `path` takes `fill` (`currentColor` unless given),
-`stroke` and `strokeWidth`.
-
-```ts
-import {createLayeredSkin, type LayeredSkinDefinition} from '@webmusic/ui';
-import {mountDial} from '@webmusic/ui/controls';
-
-const definition: LayeredSkinDefinition = {
-  width: 64,
-  height: 80,
-  layers: [
-    {kind: 'image', name: 'plate', asset: 'plate'},
-    {kind: 'rotate', name: 'cap', asset: 'cap', x: 8, y: 4, width: 48, height: 48, from: -135, to: 135},
-    {kind: 'text', name: 'value', y: 58, height: 18, size: 12},
-  ],
-};
-// The application's own pictures, by the names the definition uses.
-const skin = createLayeredSkin(definition, (name) => pictures.get(name));
-
-const dial = mountDial(host, {
-  snapshot: () => ({value: store.cutoff, min: 0, max: 127}),
-  setValue: (value) => store.setCutoff(value),
-}, {label: 'Cutoff', skin});
-// At teardown the dial removes its skin with itself.
-dial.destroy();
-```
-
-A layered skin is itself styled through parts: its SVG is `skin-root`, every
-layer is `skin-layer`, and a named layer has `skin-layer-<name>` beside it.
-The root says `data-on` and `data-disabled`. A layer follows the value
-through attributes and takes its paints as presentation attributes, so a
-rule for the part wins over them:
-
-```css
-[part~="skin-layer-value"] { fill: crimson; }
-[part~="skin-root"][data-disabled="true"] { opacity: .4; }
-```
-
-A skin written in code implements `ControlSkin` directly, and draws with
-whatever it likes inside the root it is given.
-
-### Every contract
-
-Each entry below is read from `STYLE_CONTRACTS` when this page is built.
-
-<UiStyleContracts />
+It also exports the style contract of every presenter — `STYLE_CONTRACTS`,
+`styleContract`, `styleContractsOf`, `STYLE_PROPERTIES`, `styleProperty`,
+`stylePropertiesOf` and their types — and the skin API — `ControlSkin`,
+`createLayeredSkin`, `normalizeLayeredSkin`, `SKIN_LAYER_KINDS` and the
+layered-skin types. [Styling and skins](/uikit/styling/#style-contracts)
+documents both.
 
 ## The shared presenter shape
 
@@ -278,16 +154,16 @@ interchangeable bindings:
 
 | Entry | Difference |
 | --- | --- |
-| [meter](/uikit/mixing-capture/meter/) | Pulls frame data through `readLevel` or `readSpectrum`; exposes `redraw()` and optional animation. |
-| [level-analyzer](/uikit/views-analysis/level-analyzer/) | Receives action callbacks and caller-paced `update(state)` rather than a snapshot/subscription binding. |
-| [note](/uikit/notes/note/) | Uses a note-surface snapshot and optional synchronous interaction ports for note holds and release. |
-| [oscilloscope](/uikit/views-analysis/oscilloscope/) | Uses a snapshot and commands, with optional subscription; the caller supplies each sampled trace and source identity. |
-| [transient-analyzer](/uikit/views-analysis/transient-analyzer/) | Accepts an `HTMLElement` and action callbacks, then caller-paced `update(state)`; it has no mount options, subscription or `onError` callback. |
-| [analysis](/uikit/views-analysis/analysis/) | Renders caller-owned report output through one-shot helpers; the caller replaces/removes it and updates any retained painter or playhead. |
-| [stage](/uikit/layout-feedback/stage/) | Uses `render(surface)` for retained DOM or `draw(frame)` for canvas; its surface-slider helper augments an existing element. |
-| [panel](/uikit/layout-feedback/panel/) | Receives section descriptors rather than a state binding; returns stable slots whose child mounts the caller owns. |
+| `meter` | Pulls frame data through `readLevel` or `readSpectrum`; exposes `redraw()` and optional animation. |
+| `level-analyzer` | Receives action callbacks and caller-paced `update(state)` rather than a snapshot/subscription binding. |
+| `note` | Uses a note-surface snapshot and optional synchronous interaction ports for note holds and release. |
+| `oscilloscope` | Uses a snapshot and commands, with optional subscription; the caller supplies each sampled trace and source identity. |
+| `transient-analyzer` | Accepts an `HTMLElement` and action callbacks, then caller-paced `update(state)`; it has no mount options, subscription or `onError` callback. |
+| `analysis` | Renders caller-owned report output through one-shot helpers; the caller replaces/removes it and updates any retained painter or playhead. |
+| `stage` | Uses `render(surface)` for retained DOM or `draw(frame)` for canvas; its surface-slider helper augments an existing element. |
+| `panel` | Receives section descriptors rather than a state binding; returns stable slots whose child mounts the caller owns. |
 
-Each owning page describes its complete state, cleanup and styling contract.
+An object's family page describes its complete state, cleanup and styling; the deprecated entries are described by their TypeScript declarations.
 
 ## Release boundary
 

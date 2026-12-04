@@ -1,0 +1,236 @@
+---
+title: 'Values'
+description: 'Objects that each show one value — button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix and preset grid — over a structural binding.'
+sidebar:
+  label: 'Values'
+  order: 1
+---
+
+import UiObjectFamily from '../../../components/UiObjectFamily.astro';
+import UiStyleContracts from '../../../components/UiStyleContracts.astro';
+
+<UiObjectFamily family="values" />
+
+Each of these objects shows one value: a bang, an on/off, a number, a level,
+a span with two ends, a message, a choice, a list of values, a grid of cells
+or a stored slot. All of them come from `@webmusic/ui/controls`. Each mounts
+against a structural binding — a `snapshot()`, one command and an optional
+`subscribe` — and imports no domain or Kernel type, so the same object drives
+a Kernel value module (`@webmusic/kernel/message`), an application store or a
+framework state. The canvas above drives all twelve from one store.
+
+## Import
+
+```ts
+import {mountToggle, mountNumber, mountMenu} from '@webmusic/ui/controls';
+
+const toggle = mountToggle(host, {
+  snapshot: () => ({on: store.running}),
+  setOn: (on) => store.setRunning(on),
+  subscribe: (notify) => store.subscribe(notify),
+});
+const tempo = mountNumber(otherHost, {
+  snapshot: () => ({value: store.bpm, min: 20, max: 300}),
+  setValue: (value) => store.setBpm(value),
+});
+const wave = mountMenu(menuHost, {
+  snapshot: () => ({items: ['sine', 'square', 'sawtooth', 'triangle'], index: store.wave}),
+  select: (index) => store.setWave(index),
+}, {label: 'Waveform', cardHost: componentWindow});
+// At teardown, remove each view. The store keeps its application owner.
+toggle.destroy(); tempo.destroy(); wave.destroy();
+```
+
+To show a Kernel module that offers a control, such as a `Toggle` or a
+`NumberValue`, read it with `moduleControlOf(runtime.getModule(id))` from
+`@webmusic/kernel/module`, map `snapshot()` to the object's state and send
+each command back as a message through `interact()`.
+
+## Interaction and ownership
+
+Every object re-reads its binding on mount, on each notification and on
+`update()`; it keeps no second copy of the value. A command may return a
+promise; a thrown or rejected command reaches `onError` and the object keeps
+showing the binding's value.
+
+| Object | Pointer | Keyboard |
+| --- | --- | --- |
+| Button, message | Click presses and flashes | Enter or Space |
+| Toggle | Click flips | Enter or Space |
+| Number | Drag up or down (Shift: finer); click to type | Arrow keys and Page Up/Down step; type, then Enter; Escape cancels |
+| Slider | Press or drag along the track | Arrow keys, Page Up/Down, Home and End |
+| Range | Press the track: the nearer handle goes there; drag a handle, which stops at the other; with Shift a drag moves both | On a handle: arrow keys step it, Page Up/Down by ten steps, Home and End as far as it can go |
+| Dial | Drag: up or right raises the value, down or left lowers it; a press alone changes nothing | Arrow keys, Page Up/Down, Home and End |
+| Menu | Click opens the choices as a card over a scrim in `cardHost`, or steps to the next item without one | Arrow keys step; in the card, arrows move, Tab cycles, Escape closes |
+| Tabs | Click a cell | Arrow keys choose and move |
+| Multislider | Draw across the bars | Arrow Left/Right move between bars; Up/Down and Page Up/Down change one |
+| Matrix | Click a cell to switch it | Arrow keys move between cells; Enter or Space switches |
+| Preset grid | Click recalls a stored slot or stores into an empty one; Shift-click stores; Alt-click clears | Arrow keys move; Enter recalls; Shift+Enter stores; Delete clears |
+
+A button or message box flashes for `flashMs` after a press, and
+`handle.flash()` flashes it when its value arrives from elsewhere, as when a
+graph sends it a bang. Mounting any object again on the same host destroys
+the previous one.
+
+## Origins, spans and modulation
+
+A slider whose state has an `origin` (DEC-109) fills from there to its value,
+to either side: with 0 in a range from below zero to above it, a bipolar
+slider, as a pan or the amount of a modulation is read. Its root has
+`data-bipolar="true"`. `mountRangeSlider` is a slider with two handles over
+one track, filled between them: each handle is a `slider` named `<label>
+from` and `<label> to` that runs as far as the other, and they read the
+fader's tokens.
+
+A slider or a dial whose state has a `modulation` wider than a point draws
+its reach as the part `fader-modulation` or `knob-modulation` (DEC-104).
+Where the binding also has `live()`, the object asks it once a frame for as
+long as the state has a `modulation`, and draws a mark there
+(`fader-modulated`, `knob-modulated`); a `live()` that answers nothing leaves
+the mark out. Neither is drawn, and nothing is asked, while the state has no
+`modulation`.
+
+While the state's `modulation` says `editing` and the binding has
+`setDepth`, the object's root says `data-modulation-edit="true"` and a drag
+on it sets the modulation's depth and not the value: the end of the reach,
+`value + depth`, starts where it is and moves as far as the value would for
+the same drag, on the object's own scale, and `setDepth` is given the new
+depth — below zero once the end passes under the value. The value is never
+written by that drag; the keyboard still sets it. An object whose binding
+has no `setDepth`, or that is disabled, is not turned.
+
+`mountDial` takes one option of its own: `caption`, a name shown under the
+dial as the part `dial-caption` (DEC-103). Without it nothing is shown. The
+caption is for the eye and is hidden from assistive technology; the dial's
+accessible name stays `label`.
+
+The slider, the dial, the toggle, the button and the message take a `skin`
+option that draws the object in place of its own drawing; see
+[Skins](/uikit/styling/#skins).
+
+<details class="component-section">
+<summary>API</summary>
+
+Every `mount…(host, binding, options?)` accepts an `HTMLElement` or open
+`ShadowRoot` and returns a handle with `element`, `update()` and `destroy()`.
+`mountButton` and `mountMessage` return a handle that also has `flash()`.
+Importing the entry needs no DOM.
+
+**Bindings**
+
+| Mount | Snapshot | Command |
+| --- | --- | --- |
+| `mountButton` | `ButtonState`: `active?`, `disabled?` | `press()` |
+| `mountToggle` | `ToggleState`: `on`, `disabled?` | `setOn(on: boolean)` |
+| `mountNumber` | `NumberState`: `value`, `min?`, `max?`, `step?`, `float?`, `disabled?` | `setValue(value: number)` |
+| `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — `origin?`, where a slider's fill starts, and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to, with `depth?` and `editing?` while a drag sets that depth | `setValue(value: number)`; optional `live()`, the value now; optional `setDepth(depth: number)` |
+| `mountRangeSlider` | `SpanState`: `low`, `high`, `min`, `max`, `step?`, `float?`, `disabled?` | `setSpan(low, high)`: both ends, never crossed |
+| `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press()` |
+| `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
+| `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
+| `mountMatrix` | `MatrixState`: `columns`, `rows`, `cells` (row-major, 1 is on), `disabled?` | `setCell(column, row, on)` |
+| `mountPresetGrid` | `PresetGridState`: `count`, `stored` (slot numbers), `current`, `disabled?` | `recall(slot)`, `store(slot)`, optional `clear(slot)` |
+
+Every binding may add `subscribe(notify)`, returning its unsubscribe function.
+Values without `float` are whole numbers: number boxes, sliders, dials and
+multisliders round what they send. `step` defaults to 1 for whole numbers and
+0.01 for a float number box.
+
+**Options**
+
+| Member | Default | Contract |
+| --- | --- | --- |
+| `label` | per object (`'Bang'`, `'Toggle'`, `'Number'`…) | Accessible name. |
+| `className`, `part` | — | Extra class and part token on the root. |
+| `stylesheet` | `true` | Install `controlsStyle` beside the object; false leaves styling to the host. `'shared'` installs it once in the document's head or the shadow root the host is in, marked `data-webmusic-shared`, for every object mounted there, and leaves it when they are destroyed; a host outside any document gets its own copy, and one moved to another root afterwards is mounted again (DEC-094). |
+| `onError` | — | Receives command, snapshot and subscription failures. |
+| `fill` | `false` | The object takes its host's whole width and height instead of its natural size: the cell, track, knob or grid stretches and a button's or toggle's glyph scales with it. The host must have a size of its own. |
+| `flashMs` (button, message) | `120` | How long a press shows inverted. |
+| `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader. `'auto'` follows the object's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
+| `skin` (slider, dial, toggle, button, message) | — | A [`ControlSkin`](/uikit/styling/#skins) that draws the object in place of its own drawing. |
+| `caption` (dial) | — | A name shown under the dial. |
+| `cardHost` (menu) | — | The component window the choice card covers. |
+
+`formatControlNumber(value, float)` formats a value as the objects show it.
+
+**Accessibility.** Buttons, toggles and matrix cells are native buttons with
+`aria-pressed`; the number box is a `spinbutton`; sliders, dials and
+multislider bars are `slider`s that speak their value; tabs are a `radiogroup`;
+the menu card is a modal `dialog` with a `listbox`, returning focus to its
+trigger. Groups use a roving tab stop.
+
+</details>
+
+## Over the objects
+
+Two layers of `@webmusic/ui/controls` lie over a group of objects rather than
+showing a value of their own.
+
+`mountMappingOverlay(host, binding)` takes an `HTMLElement` host that is
+positioned; it outlines each target's element relative to the host while
+`active`, dashed when unmapped, solid with its source text when mapped,
+inverted while learning. It draws nothing while inactive. Click a target, or
+press Enter on it, to learn its control; Delete removes the mapping.
+
+| Binding | Contract |
+| --- | --- |
+| `snapshot()` | `MappingOverlayState`: `active`, `targets` (`id`, `label`, `element`, `mapped?`), `learning?` |
+| `learn(id)`, `unmap(id)` | Start learning a target's control; remove its mapping. |
+
+`mountTooltips(document)` names the icon button the pointer rests on in a
+small ink box beside the pointer, at once, in place of the platform's delayed
+`title` tooltip. Only an element that shows no words is named — its `title`,
+or a control's `aria-label`; text, cards and components get no box. It serves
+the whole document — every component's icon buttons, including those inside
+open shadow roots — so a page mounts it once. In help mode an element's
+`aria-description` joins its name, whether or not it shows text.
+
+```ts
+import {mountTooltips} from '@webmusic/ui/controls';
+
+const tooltips = mountTooltips(document);
+helpButton.addEventListener('click', () => {
+  tooltips.setHelp(!tooltips.help);
+  helpButton.setAttribute('aria-pressed', String(tooltips.help));
+});
+// When the page no longer wants them:
+tooltips.dispose();
+```
+
+Keyboard focus shows the box under the focused control; a press hides it
+until the pointer leaves; touch shows none.
+
+| Member | Contract |
+| --- | --- |
+| `mountTooltips(document?, {help?})` | Mounts the document's tooltips, or shares the ones already mounted, and returns a `TooltipHandle`. `document` defaults to the global one; `help` sets help mode. |
+| `handle.help`, `handle.setHelp(on)` | Help mode, one per document and shared by every handle. While on, `<html>` carries `data-wm-help`. |
+| `handle.dispose()` | Releases this handle; the last release removes the box, its stylesheet and its listeners, and turns help off. Repeated calls do nothing. |
+| `tooltipContent(element, help?)` | The `{name, description}` a tooltip would show for an element, or `undefined`. |
+
+While its box is shown, an element's `title` is lifted off it, so the
+platform's own tooltip never follows, and put back when the box hides; a
+title changed meanwhile is followed and the new one put back. An icon control
+whose title was its only name carries it as `aria-label` meanwhile. The box is
+`aria-hidden`: names and descriptions already reach assistive technology from
+the element.
+
+## Styling
+
+Every object installs `controlsStyle`, which carries the fader's and the
+knob's own stylesheets first. All of it is at zero specificity, so any
+selector an application writes wins, and nothing that says how a part looks
+is written inline: a rule for a part restyles it. The objects follow
+[Theming](/uikit/theming/): square cells one control height tall, a 1px
+line, pressed and selected cells inverted, a 2px ink focus ring inside the
+object and 30% opacity when disabled.
+
+A part is named `<object>-<role>`: `button-cell`, `menu-choice`,
+`dial-readout`, and `button-root` for a button's own box. Each node also
+carries the short token beside it (`cell`, `choice`, `readout`), and an
+object's root the object's name. A slider is drawn by the kit's fader and a
+dial by its knob, so their contracts are listed too; a knob or a fader made
+with `createKnob` or `createFader` outside these objects needs `knobStyle` or
+`faderStyle` in its root. An object mounted with `fill` carries
+`data-fill="true"` on its root.
+
+<UiStyleContracts names="button toggle number slider range dial message menu tabs multislider matrix preset knob fader mapping tooltip" />

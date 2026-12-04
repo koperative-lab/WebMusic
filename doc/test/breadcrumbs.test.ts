@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {UI_PRESENTER_CLASSES} from '../shared/ui-presenter-catalog';
+import {UI_OBJECT_FAMILIES} from '../shared/ui-presenter-catalog';
 import {getBreadcrumbs, type BreadcrumbSidebarEntry} from '../src/site/breadcrumbs';
 
 const group = (label: string, entries: BreadcrumbSidebarEntry[]): BreadcrumbSidebarEntry => ({type: 'group', label, entries});
@@ -22,9 +22,8 @@ function sidebar(base = '/'): BreadcrumbSidebarEntry[] {
     ]),
     group('UI Kit', [
       page('Overview', '/uikit/'),
-      page('Catalog', '/uikit/catalog/'),
+      ...UI_OBJECT_FAMILIES.map((family) => page(family.label, `/uikit/${family.slug}/`)),
       page('@webmusic/ui', '/uikit/api/'),
-      ...UI_PRESENTER_CLASSES.map((entry) => group(entry.label, [page('Presenter', `/uikit/${entry.slug}/example/`)])),
     ]),
     group('Agent Toolkit', [page('Overview', '/agent-toolkit/'), page('Skills', '/agent-toolkit/skills/')]),
     group('Kernel', [page('Overview', '/kernel/'), page('@webmusic/kernel', '/kernel/api/')]),
@@ -72,19 +71,17 @@ describe('documentation breadcrumbs', () => {
     expect(getBreadcrumbs({pathname: '/score/api', base: '/', title: '@webmusic/score', sidebar: sidebar()}).at(-1)).toEqual({label: 'API'});
   });
 
-  it('links every UI category to its owning catalog section', () => {
-    for (const entry of UI_PRESENTER_CLASSES) {
-      expect(getBreadcrumbs({pathname: `/uikit/${entry.slug}/example/`, base: '/', title: 'Presenter', sidebar: sidebar()})).toEqual([
+  it('puts every UI object family directly under the UI Kit', () => {
+    for (const family of UI_OBJECT_FAMILIES) {
+      expect(getBreadcrumbs({pathname: `/uikit/${family.slug}/`, base: '/', title: family.label, sidebar: sidebar()})).toEqual([
         {label: 'WebMusic', href: '/'},
         {label: 'UI Kit', href: '/uikit/'},
-        {label: entry.label, href: `/uikit/catalog/#presenter-class-${entry.slug}`},
-        {label: 'Presenter'},
+        {label: family.label},
       ]);
     }
   });
 
   it.each([
-    ['/uikit/catalog/', 'Catalog', 'UI Kit', '/uikit/'],
     ['/uikit/api/', '@webmusic/ui', 'UI Kit', '/uikit/'],
     ['/kernel/api/', '@webmusic/kernel', 'Kernel', '/kernel/'],
     ['/agent-toolkit/skills/', 'Skills', 'Agent Toolkit', '/agent-toolkit/'],

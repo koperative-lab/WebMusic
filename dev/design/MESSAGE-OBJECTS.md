@@ -18,7 +18,7 @@ Source: [platform/kernel/src/module/message.ts](../../platform/kernel/src/module
 [platform/kernel/src/message/](../../platform/kernel/src/message/) and
 [packages/ui/src/controls.ts](../../packages/ui/src/controls.ts).
 Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
-[UI Kit controls](../../doc/src/content/docs/uikit/parameters-gestures/controls.mdx).
+[UI Kit controls](../../doc/src/content/docs/uikit/values.mdx).
 Delivery owner: [STATUS](../STATUS.md), MSG-01.
 
 Max patches are mostly made of messages: objects pass bangs, numbers, symbols

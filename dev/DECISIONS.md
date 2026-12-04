@@ -730,7 +730,7 @@ cancellation/replacement paths release capture and pending presentation work.
 Main's first-release package scope is unchanged.
 
 **Owner:** [Audio View design](design/AUDIO-VIEW-COMPONENTS.md), AudioView's public
-reference and the [Stage presenter](../doc/src/content/docs/uikit/layout-feedback/stage.mdx).
+reference and the [Stage presenter](../doc/src/content/docs/uikit/api.mdx).
 
 **Verification implications:** exercise defaults, both directions, final release,
 clamps/loops, coalescing, pointer ownership, follow, annotation, mode/source/zoom
@@ -1747,7 +1747,7 @@ evidence remains available independently of presentation.
 **Owner:** [Score Analyze design](design/ANALYZE-COMPONENTS.md),
 [Analyze API](../doc/src/content/docs/score/api/analyze.mdx), the
 [four Element references](../doc/src/content/docs/score/element/index.mdx#analyze)
-and the [Harmony presenter reference](../doc/src/content/docs/uikit/views-analysis/harmony.mdx).
+and the [Harmony presenter reference](../doc/src/content/docs/uikit/readouts.mdx).
 
 **Verification implications:** preserve simultaneous-default regressions and
 test metrical collection of arpeggios, sustained overlaps, passing tones,
@@ -1863,7 +1863,7 @@ recorded in STATUS when the correction is verified on the site.
 the [chord](../doc/src/content/docs/score/element/analyze/score-chord-analysis.mdx)
 and [rhythm](../doc/src/content/docs/score/element/analyze/score-rhythm-analysis.mdx)
 Element references and the
-[Harmony presenter reference](../doc/src/content/docs/uikit/views-analysis/harmony.mdx).
+[Harmony presenter reference](../doc/src/content/docs/uikit/readouts.mdx).
 
 **Verification implications:** cover mixed 4/4, 5/8 and 7/8 scores with one
 and several lists, equal-sum rejection, a conventional meter replaced by a
@@ -2037,8 +2037,8 @@ surface under the waiting indicator, not the indicator alone
 ([DEC-082](#dec-082--a-component-without-its-data-still-shows-itself)).
 
 **Owner:** [Design principles](DESIGN-PRINCIPLES.md),
-[Status presenter](../doc/src/content/docs/uikit/layout-feedback/status.mdx),
-[Workbench](../doc/src/content/docs/uikit/layout-feedback/workbench.mdx),
+[Status presenter](../doc/src/content/docs/uikit/api.mdx),
+[Workbench](../doc/src/content/docs/uikit/api.mdx),
 and the affected Element references.
 
 **Verification implications:** loading/waiting/ready/error transitions, source replacement,
@@ -2872,7 +2872,7 @@ demo uses one player and independently mounted keyboards at opposite edges.
 **Owner:** [View families](design/VIEW-COMPONENTS.md),
 [ScoreView](../doc/src/content/docs/score/element/view/score-view.mdx),
 [PitchView](../doc/src/content/docs/score/element/view/score-pitch-view.mdx)
-and [UIKit pitch](../doc/src/content/docs/uikit/views-analysis/pitch.mdx).
+and [UIKit pitch](../doc/src/content/docs/uikit/readouts.mdx).
 
 **Verification implications:** all four directions, default and invalid values,
 property/attribute precedence, unchanged bindings and source identity, exact
@@ -3617,7 +3617,7 @@ than the six view kinds need a fitting of their own before they can follow a
 box.
 
 **Owner:** [Organization](design/ORGANIZATION.md#layout); the control
-contract is in the [controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx).
+contract is in the [controls reference](../doc/src/content/docs/uikit/values.mdx).
 
 **Verification:** UI Kit tests for the drag gesture, `fill` and the automatic
 slider; Bridge tests for natural sizes, an unsized cell and view fitting;
@@ -3927,7 +3927,7 @@ where help should explain something; an element without one shows only its
 name in help mode. Touch input shows no box.
 
 **Owner:** [Visual design](design/VISUAL-DESIGN.md#icons); the API is in the
-[controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx).
+[controls reference](../doc/src/content/docs/uikit/values.mdx).
 
 **Verification:** UI Kit tests for naming only what shows no text, the lifted
 title, shadow roots, press, touch, help mode and release; application tests
@@ -6194,7 +6194,7 @@ are not here; STATUS PARAM-01 lists them.
 
 **Owner:** [Parameters](design/PARAMETERS.md#what-is-drawn) for the
 contract and the acceptance scenarios; the
-[controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx)
+[controls reference](../doc/src/content/docs/uikit/values.mdx)
 for the presenters.
 
 ## DEC-106 — A modulation matrix is a control of depths, and a module may ask its project for one more modulation
@@ -6274,7 +6274,7 @@ control (STATUS PARAM-01).
 
 **Owner:** [Parameters](design/PARAMETERS.md#a-matrix-of-modulation-depths)
 for the contract and the acceptance scenarios; the
-[controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx)
+[controls reference](../doc/src/content/docs/uikit/values.mdx)
 for the presenter.
 
 ## DEC-109 — A processor takes and sends messages of a graph, and a slider has two handles or fills from an origin
@@ -6348,5 +6348,117 @@ and the fader writes one more property.
 **Owner:** [Parameters](design/PARAMETERS.md#messages-into-a-processor)
 for the contract and the acceptance scenarios;
 [Processor modules](design/PROCESSOR-MODULES.md) for the processor's side;
-the [controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx)
+the [controls reference](../doc/src/content/docs/uikit/values.mdx)
 for the presenters.
+
+## DEC-110 — The UI Kit holds objects; a component's interface is its author's, and a family of objects is shown in one canvas
+
+**Date / status:** 2026-12-03; accepted by the repository owner while
+reviewing the UI Kit documentation. The owner asked that the UI Kit hold only
+object-level presenters, that the interface of a component be written by
+whoever writes the component, that a demo show no state to adjust and put the
+objects of one kind in one canvas, and that every component-level presenter
+be broken into objects. This decision records the direction and delivers its
+first stage, the documentation; STATUS UIKIT-01 owns the rest. It refines
+DEC-071, DEC-081 and DEC-097 and keeps DEC-101.
+
+**Problem:** DEC-081 names UI Kit presenters as a package counterpart of the
+object layer, but the kit grew both kinds. Of its 26 entries, six draw what
+an object draws: a value, a drawn control or a read-out bound to one binding
+(`/controls`, `/envelope`, `/eq`, `/timeline`, `/pitch`, `/harmony`). Twenty
+draw the whole interface of a component — a transport strip, a mixer desk, a
+recorder, a playlist, an analyzer with its toolbar, a workbench — or the
+layout and feedback round one. The documentation listed all 26 in six classes
+that mixed the two, so a developer looking for the parts to build a component
+from found other components' interfaces, already composed, beside them. Each
+page also carried a live demo with a State and an Options strip, one
+presenter per canvas, and copied the presenter's tokens and parts into tables
+that the style contract (DEC-101) already holds as data.
+
+**Decision:**
+
+1. **The UI Kit holds objects.** A presenter belongs in it only if it draws
+   one object: one value, one drawn control or one read-out, over one
+   binding. A strip of several controls, a toolbar over a drawing, a layout
+   and its loading or failure feedback are a component's interface, not the
+   kit's.
+2. **A component's interface is its author's.** An official Component
+   composes its interface from UI Kit objects in its own Element code, in its
+   own domain package; a developer's component does the same in their code;
+   a component built in Studio is a graph of objects (DEC-081 rule 2).
+3. **The objects are shown by family, not by entry.** Today's objects are
+   grouped as **Values** (button, toggle, number, slider, range, dial,
+   message, menu, tabs, multislider, matrix, preset grid), **Drawn controls**
+   (curve, pad, nodes, wavetable, modulation matrix, envelope, EQ) and
+   **Readouts** (timeline; keyboard, staff and fretboard; flow lane,
+   nameplate, chip strip and wheel). A family's page holds them whichever
+   entry exports them; the import path stays the entry's.
+4. **The twenty component-level entries are deprecated:** `/analysis`,
+   `/level-analyzer`, `/lfo`, `/macro`, `/meter`, `/minimap`, `/mixer`,
+   `/note`, `/oscilloscope`, `/panel`, `/parameter`, `/playlist`,
+   `/recorder`, `/spectrum-analyzer`, `/stage`, `/status`, `/track-list`,
+   `/transient-analyzer`, `/transport` and `/workbench`. They stay exported
+   and unchanged while the official Components compose them, and leave the
+   public entries in the minor release after the last official Component no
+   longer does. Their reference pages are withdrawn: the `@webmusic/ui` page
+   lists each with what it draws, the Components that still use it and what
+   replaces it. Their style contracts stay in `STYLE_CONTRACTS`, because the
+   Elements' contracts name them in `uses`.
+5. **Breaking a component's interface into objects.** Each deprecated entry
+   is either made of objects that exist (a transport is a toggle, a slider
+   and a number; a parameter rack, a macro and an LFO are dials, sliders and
+   tabs over a wavetable picture), or yields a new object the kit lacks — a
+   list with one current row, a keyboard that is played, a level meter, a
+   scope plot, a spectrum plot and a history plot — or is not an object at
+   all: `/panel` and `/workbench` lay out, `/stage` hosts a caller's canvas
+   and stays as API, `/status` is a part every object and component shows,
+   and `/analysis` renders reports for its domain's Analyze views. The new
+   objects are named when they are built; the graph's component names
+   `keys`, `scope`, `meter`, `spectrum` and `roll` keep their meaning
+   (DEC-081 rule 3).
+6. **A UI Kit demo is one canvas per family.** Every object of the family is
+   mounted with its defaults over one caller-owned store and works through
+   its own gestures; there is no State or Options strip, markup readout,
+   Copy or Reset — DEC-071's rule for Component and Headless demos now holds
+   for the UI Kit too. The Readouts canvas follows Arabesque No. 1 on a
+   visual clock that plays no sound.
+7. **A family page documents, the data styles.** A family page holds its
+   canvas, then each object's import, binding, options and handle, and its
+   style contract as `STYLE_CONTRACTS` renders it; tokens and parts are not
+   copied into hand-written tables. Theming and styling — the shared roles,
+   style contracts, skins and tooltips — are guides of their own, and the
+   `@webmusic/ui` page keeps the entry list, the shared presenter shape and
+   the release boundary.
+
+**Alternatives considered:** changing the documentation alone and leaving
+the component-level entries public for good, which keeps two kinds in one
+package and tells developers the opposite of rule 2; a second "Components"
+group inside the UI Kit, which documents the same twenty under a new name;
+removing the twenty now, which breaks `0.4.0` users and every official
+Component in one step; a separate package for them, which moves the second
+kind without removing it, as DEC-097 rejected for objects.
+
+**Consequences:** Three stages. First this decision and the documentation:
+three family pages with one canvas each, Theming and Styling guides, the
+`@webmusic/ui` page with the deprecated entries, and the twenty reference
+pages, the Catalog page and their demos withdrawn; Element pages link a
+deprecated entry's row. Second the missing objects, each with its Kernel
+module where a graph places it, unit tests and runner checks. Third the
+official Components rewritten to compose objects, each Element's style
+contract updated with its new parts and Studio's saved rules migrated, then
+the deprecated entries removed. Score and Audio each keep the small
+composition they need, such as a transport strip, because neither depends on
+the other. The UI Kit page template, the site plan and the documentation and
+architecture checks follow the families.
+
+**Owner:** [UI Kit page template](docs/UIKIT-PAGE-TEMPLATE.md) for the page
+and demo shape; the [site plan](docs/DOCS-SITE-PLAN.md) for the routes;
+STATUS UIKIT-01 for the stages; the
+[`@webmusic/ui` reference](../doc/src/content/docs/uikit/api.mdx) for the
+deprecated entries.
+
+**Verification:** the architecture check fails when a published presenter
+entry is neither in a family nor listed as deprecated, or a family names an
+object its entry does not export; the documentation check fails when a family
+has no page or the navigation does not list the families; the site builds;
+the three canvases are checked in a browser.

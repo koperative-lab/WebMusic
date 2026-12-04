@@ -137,7 +137,7 @@ describe('agent context release and output contracts', () => {
     for (const relative of ['index.mdx', 'quick-start.mdx', 'score/api/index.mdx', 'agent-toolkit/index.mdx', 'audio/api.mdx', 'bridge/index.mdx', '.private/secrets.mdx']) {
       await write(directory, `doc/src/content/docs/${relative}`, document('Public content'));
     }
-    await write(directory, 'doc/shared/ui-presenter-catalog.ts', 'export const UI_PRESENTER_CATALOG = [];');
+    await write(directory, 'doc/shared/ui-presenter-catalog.ts', 'export const UI_PRESENTER_CATALOG = [];\nexport const UI_OBJECT_FAMILIES = [];');
     await write(directory, 'doc/shared/ui-catalog.ts', 'export const UI_COMPOSITION_CATALOG = [];');
     const routes = await declaredAgentContextPaths({root: directory});
     expect([...routes]).toEqual(expect.arrayContaining(['/llms.txt', '/llms-full.txt', '/llms-components.txt', '/llms-patterns.txt', '/agent-context/manifest.json', '/agent-context/catalog.json', '/agent-context/agent-toolkit/index.md', '/agent-context/index.md', '/agent-context/quick-start.md', '/agent-context/score/api/index.md']));
@@ -198,8 +198,9 @@ describe('agent context release and output contracts', () => {
     expect(pages.files.get('llms.txt')).toContain('https://docs.example.test/WebMusic/agent-context/quick-start.md');
     expect(plain.files.get('llms.txt')).toContain('https://docs.example.test/agent-context/quick-start.md');
     expect(pages.files.get('agent-context/quick-start.md')).toContain('https://docs.example.test/WebMusic/mxl/Arabesque%20No.1.mxl');
-    expect(pages.files.get('agent-context/uikit/catalog.md')).toContain('| Presenter | Group | Purpose |');
-    expect(pages.files.get('agent-context/uikit/catalog.md')).toContain('@webmusic/ui/transport');
+    expect(pages.files.has('agent-context/uikit/catalog.md')).toBe(false);
+    expect(pages.files.get('agent-context/uikit/values.md')).toContain('[Interactive example on the documentation page]');
+    expect(pages.files.get('agent-context/uikit/api.md')).toContain('`@webmusic/ui/transport`');
     expect(pages.files.get('agent-context/score/api/play.md')).toContain('renderScoreToBuffer');
     for (const tag of ['audio-meter', 'audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer']) {
       const page = pages.files.get(`agent-context/audio/element/analyze/${tag}.md`);
@@ -315,9 +316,9 @@ describe('agent context release and output contracts', () => {
     for (const page of manifest.pages) expect(full).toContain(files.get(page.output));
     expect(bundles.components.pages).toContain('agent-context/score/headless/play/score-player.md');
     expect(bundles.components.pages).toContain('agent-context/audio/headless/view/audio-clip-editor.md');
-    expect(bundles.components.pages).toContain('agent-context/uikit/transport-time/transport.md');
+    expect(bundles.components.pages).toContain('agent-context/uikit/values.md');
     expect(bundles.components.pages).not.toContain('agent-context/score/api/io.md');
-    expect(bundles.patterns.sections.find(({title}) => title === 'Style a custom music interface').headings).toContain('Theme with CSS custom properties');
+    expect(bundles.patterns.sections.find(({title}) => title === 'Style a custom music interface').headings).toContain('Shared roles');
     expect(patterns).toContain('<score-view input="#shared-player">');
     expect(patterns).toContain('## Customize With Hooks');
     expect(patterns).toContain('## Parse in a Worker');
@@ -364,7 +365,8 @@ describe('agent context release and output contracts', () => {
       source: ['agent-context/source/packages/audio/src/analyze/element/audio-meter.ts.txt'],
     });
     expect(catalog.components.find(({id}) => id === 'element/score-rack-part').styles).toEqual([]);
-    expect(catalog.components.find(({id}) => id === 'ui/transport').styles).toContain('agent-context/uikit/index.md');
+    expect(catalog.components.find(({id}) => id === 'ui/transport')).toMatchObject({docs: ['agent-context/uikit/api.md'], styles: expect.arrayContaining(['agent-context/uikit/theming.md'])});
+    expect(catalog.components.find(({id}) => id === 'ui/controls').docs).toEqual(['agent-context/uikit/values.md']);
     for (const output of manifest.outputs) expect(digest(files.get(output.path))).toBe(output.sha256);
     expect(() => assertPublicRuntimeSource('.dev/STATUS.md', {packages: [{directory: 'packages/ui'}]})).toThrow(/outside verified runtime/);
     expect(() => assertPublicRuntimeSource('packages/ui/src/../private.ts', {packages: [{directory: 'packages/ui'}]})).toThrow(/outside verified runtime/);

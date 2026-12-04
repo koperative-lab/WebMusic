@@ -2009,7 +2009,7 @@ static get observedAttributes(): string[] { return ['src', 'format', 'type', 'pl
 | 13 | `params/score-analyze.ts` 与 `observedAttributes` 的**同序**等值 | 两处各加两个（view）与一个（histogram），**同一笔提交** |
 | 14 | 三个新子路径的 13 处登记（硬编码计数 18 → 21） | 每个子路径**原子提交**。**live 转向没有增加子路径**（§3.0） |
 | 15 | `packages/ui/test/ssr.test.ts` 与 `stylesheet-option.test.ts` 两张**手写**表 | 每个新 mount 各加一行，否则它静默地没有 SSR 与双路径覆盖 |
-| 16 | 文档页 | `analysis-view.mdx` / `analysis-histogram.mdx` / `rhythm-patterns.mdx` / `analysis-timeline.mdx` / `score-analysis.mdx` / `uikit/views-analysis/analysis.mdx` 都要改，清单在 brief §G.3 |
+| 16 | 文档页 | `analysis-view.mdx` / `analysis-histogram.mdx` / `rhythm-patterns.mdx` / `analysis-timeline.mdx` / `score-analysis.mdx` / `uikit/api.mdx` 都要改，清单在 brief §G.3 |
 
 **不破坏**：`@webmusic/score` 的任何公开 API、`AnalysisResult`、worker 协议、`useScoreAnalysis`、
 `createAnalysisSession`、`bindAnalysisPlayer` 的**既有调用形态**（新参数是可选的第二个）、

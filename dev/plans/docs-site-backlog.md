@@ -81,7 +81,7 @@ peers. Before this, both were bullet lists that linked **only** to `play`;
 
 ## 2. UI Kit URL move — **closed 2026-08-23**
 
-`/ui/` → `/uikit/` (overview), `/uikit/` → `/uikit/catalog/` (catalog),
+`/ui/` → `/uikit/` (overview), `/uikit/` → `/uikit/` (catalog),
 `/ui/presenters/` → `/uikit/api/` (the `@webmusic/ui` root, API template).
 The `/ui/` prefix is gone from the content tree.
 
