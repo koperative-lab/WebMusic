@@ -117,6 +117,7 @@ member reference.
 | Values | `/uikit/values/` | One canvas of every value object, then each one's import, binding, options and style contract |
 | Drawn controls | `/uikit/drawn/` | The same for the drawn controls |
 | Readouts | `/uikit/readouts/` | The same for the read-outs, on Arabesque No. 1 |
+| Signals | `/uikit/signals/` | The same for the read-outs of an audio signal, on Arabesque No. 1's recording |
 | Theming | `/uikit/theming/` | The shared `--wm-*` roles, surfaces, geometry and colour scheme |
 | Styling and skins | `/uikit/styling/` | Style contracts, part names, zero specificity, skins and tooltips |
 | Root API | `/uikit/api/` | Entry inventory, the deprecated component-level entries, the shared presenter shape and the release boundary |

@@ -169,6 +169,15 @@ const CONTROLS: readonly StyleContract[] = [
     tokens: [height('tabs-cell')],
   }),
   contract({
+    name: 'list',
+    parts: [
+      part('list-root', 'box', 'The control: a column of rows that scrolls past its height'),
+      part('list-cell', 'box', 'One row', ['hover', 'focus', 'selected', 'disabled']),
+    ],
+    states: [HOVER, FOCUS, state('selected', '[aria-selected="true"]'), DISABLED],
+    tokens: [height('list-cell'), token('--wm-list-height', 'length', 'list-root', [], 'none')],
+  }),
+  contract({
     name: 'multislider',
     parts: [
       part('multislider-root', 'box', 'The control: the frame round its bars', ['disabled']),
@@ -385,6 +394,76 @@ const HARMONY: StyleContract = contract({
 });
 
 const PRESENTERS: readonly StyleContract[] = [
+  // The signal objects (DEC-111): read-outs of an audio signal, each drawn from what its binding reads.
+  contract({
+    name: 'level',
+    parts: [
+      part('level-root', 'box', 'The meter: its channels side by side'),
+      part('level-channel', 'box', 'The track of one channel'),
+      part('level-fill', 'box', 'How loud the channel is', undefined, ['width', 'height']),
+      part('level-peak', 'box', 'The line at the channel\'s held peak'),
+    ],
+    states: [],
+    tokens: [
+      token('--wm-level-track', 'color', 'level-channel', ['--wm-surface-muted'], 'light-dark(#f3f3f3, #1c1c1c)'),
+      token('--wm-level-fill', 'color', 'level-fill', ['--wm-foreground'], 'light-dark(#111, #eee)'),
+      token('--wm-level-peak', 'color', 'level-peak', ['--wm-foreground'], 'light-dark(#111, #eee)'),
+      token('--wm-level-thickness', 'length', 'level-channel', [], '.5rem'),
+      token('--wm-level-height', 'length', 'level-root', ['--wm-surface-sm'], '72px'),
+      token('--wm-level-gap', 'length', 'level-root', [], '2px'),
+      token('--wm-surface-sm', 'length', 'level-root', [], '72px'),
+    ],
+  }),
+  contract({
+    name: 'trace',
+    parts: [
+      part('trace-root', 'box', 'The waveform trace'),
+      part('trace-plot', 'canvas', 'The drawing'),
+    ],
+    states: [],
+    tokens: [
+      token('--wm-trace-background', 'color', 'trace-plot', ['--wm-surface-muted'], 'light-dark(#f3f3f3, #1c1c1c)'),
+      token('--wm-trace-ink', 'color', 'trace-plot', ['--wm-foreground'], 'light-dark(#111, #eee)'),
+      token('--wm-trace-grid', 'color', 'trace-plot', ['--wm-control-border', '--wm-border'], 'light-dark(#d8d8d8, #333)'),
+      token('--wm-trace-width', 'length', 'trace-plot', [], '1.5px'),
+      token('--wm-trace-height', 'length', 'trace-plot', ['--wm-surface-sm'], '72px'),
+      token('--wm-surface-sm', 'length', 'trace-plot', [], '72px'),
+    ],
+  }),
+  contract({
+    name: 'spectroscope',
+    parts: [
+      part('spectroscope-root', 'box', 'The spectroscope'),
+      part('spectroscope-plot', 'canvas', 'The drawing'),
+    ],
+    states: [],
+    tokens: [
+      token('--wm-spectroscope-background', 'color', 'spectroscope-plot', ['--wm-surface-muted'], 'light-dark(#f3f3f3, #1c1c1c)'),
+      token('--wm-spectroscope-ink', 'color', 'spectroscope-plot', ['--wm-foreground'], 'light-dark(#111, #eee)'),
+      token('--wm-spectroscope-grid', 'color', 'spectroscope-plot', ['--wm-control-border', '--wm-border'], 'light-dark(#d8d8d8, #333)'),
+      token('--wm-spectroscope-width', 'length', 'spectroscope-plot', [], '1.5px'),
+      token('--wm-spectroscope-height', 'length', 'spectroscope-plot', ['--wm-surface-sm'], '72px'),
+      token('--wm-surface-sm', 'length', 'spectroscope-plot', [], '72px'),
+      token('--wm-spectroscope-fill', 'color', 'spectroscope-plot', [], 'color-mix(in srgb, var(--wm-spectroscope-ink, var(--wm-foreground, light-dark(#111, #eee))) 18%, transparent)'),
+    ],
+  }),
+  contract({
+    name: 'history',
+    parts: [
+      part('history-root', 'box', 'The history of values'),
+      part('history-plot', 'canvas', 'The drawing'),
+    ],
+    states: [],
+    tokens: [
+      token('--wm-history-background', 'color', 'history-plot', ['--wm-surface-muted'], 'light-dark(#f3f3f3, #1c1c1c)'),
+      token('--wm-history-ink', 'color', 'history-plot', ['--wm-foreground'], 'light-dark(#111, #eee)'),
+      token('--wm-history-grid', 'color', 'history-plot', ['--wm-control-border', '--wm-border'], 'light-dark(#d8d8d8, #333)'),
+      token('--wm-history-width', 'length', 'history-plot', [], '1.5px'),
+      token('--wm-history-height', 'length', 'history-plot', ['--wm-surface-sm'], '72px'),
+      token('--wm-surface-sm', 'length', 'history-plot', [], '72px'),
+      token('--wm-history-threshold', 'color', 'history-plot', ['--wm-foreground-muted'], 'light-dark(#777, #aaa)'),
+    ],
+  }),
   contract({
     name: 'envelope',
     parts: [
@@ -961,15 +1040,17 @@ const PRESENTERS: readonly StyleContract[] = [
     parts: [
       part('keyboard-root', 'box', 'The keyboard'),
       part('keyboard-board', 'box', 'The row of keys'),
-      part('keyboard-key', 'box', 'One key', ['active'], ['width']),
+      part('keyboard-key', 'box', 'One key', ['active', 'held', 'focus'], ['width']),
       part('keyboard-mark', 'box', 'The mark on a sounding key'),
       part('keyboard-label', 'text', 'The name on a key'),
       part('keyboard-ruler', 'box', 'The row of octave names'),
       part('keyboard-octave', 'text', 'An octave name under the keys'),
     ],
-    states: [state('active', '[data-active="true"]')],
+    // A played keyboard (DEC-111): a held key and the key focus would play.
+    states: [state('active', '[data-active="true"]'), state('held', '[data-held="true"]'), state('focus', '[data-focus="true"]')],
     tokens: [
       token('--wm-note-border', 'color', 'keyboard-key', ['--wm-control-border', '--wm-border'], 'light-dark(#d8d8d8, #333)'),
+      token('--wm-pitch-key-held', 'color', 'keyboard-key', ['--wm-accent'], 'light-dark(#999, #777)'),
       token('--wm-note-key', 'color', 'keyboard-key', ['--wm-surface'], 'light-dark(#fff, #282828)'),
       token('--wm-note-key-alt', 'color', 'keyboard-key', ['--wm-surface-inverse'], 'light-dark(#222, #111)'),
       token('--wm-note-label', 'color', 'keyboard-mark', ['--wm-foreground-muted', '--wm-foreground'], 'light-dark(#666, #aaa)'),

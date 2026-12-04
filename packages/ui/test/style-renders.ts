@@ -5,9 +5,9 @@
 import {vi} from 'vitest';
 import {
   mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard,
-  mountLevelAnalyzer, mountLfo, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountMeter,
+  mountHistory, mountLevel, mountLevelAnalyzer, mountLfo, mountList, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountMeter,
   mountMinimap, mountMixer, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
-  mountPad, mountParameterRack, mountPlaylist, mountPresetGrid, mountRangeSlider, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
+  mountPad, mountSpectroscope, mountTrace, mountParameterRack, mountPlaylist, mountPresetGrid, mountRangeSlider, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
   mountStage, mountStatus, mountStatusOver, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
   mountWorkbench, pianoKeyLayout,
 } from '../src';
@@ -113,6 +113,14 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     return {...rendered, roots: [...rendered.roots, ...cardHost.children]};
   },
   tabs: () => render((host) => mountTabs(host, choice)),
+  level: () => render(
+    (host) => mountLevel(host, {read: () => ({channels: [{level: .5, peak: .8}, {level: .25}]})}, {animate: false}),
+    (host) => mountLevel(host, {read: () => ({channels: [{level: .5, peak: .7}]})}, {animate: false, orientation: 'horizontal'}),
+  ),
+  trace: () => render((host) => mountTrace(host, {read: () => ({samples: [0, 1, 0, -1]})}, {animate: false})),
+  spectroscope: () => render((host) => mountSpectroscope(host, {read: () => ({magnitudes: [0, .5, .25], sampleRate: 48000})}, {animate: false})),
+  history: () => render((host) => mountHistory(host, {read: () => ({values: [.2, .8], threshold: .5})}, {animate: false})),
+  list: () => render((host) => mountList(host, choice)),
   multislider: () => render((host) => mountMultislider(host, {snapshot: () => ({values: [.2, .8], min: 0, max: 1, float: true}), setValues: noop})),
   matrix: () => render((host) => mountMatrix(host, {snapshot: () => ({columns: 2, rows: 2, cells: [1, 0, 0, 1]}), setCell: noop})),
   preset: () => render((host) => mountPresetGrid(host, {snapshot: () => ({count: 4, stored: [1], current: 1}), recall: noop, store: noop})),
@@ -213,6 +221,13 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   keyboard: () => render(
     (host) => mountKeyboard(host, {snapshot: () => ({low: 48, high: 72, marks: [{midi: 60, role: 'root', label: 'C'}], ghostPitchClasses: [4], labels: 'all', octaveLabels: new Map([[60, 'C4']])})}),
     (host) => mountKeyboard(host, {snapshot: () => ({marks: [{midi: 60, role: 'root', label: 'C'}], octaveLabels: new Map([[60, 'C4']])})}, {orientation: 'vertical'} as never),
+    // A played keyboard (DEC-111): one key held and one focused.
+    (host) => {
+      const handle = mountKeyboard(host, {snapshot: () => ({low: 60, high: 64, marks: []}), setNote: noop});
+      handle.element.dispatchEvent(new FocusEvent('focus'));
+      handle.element.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true}));
+      return handle;
+    },
   ),
   staff: () => render(
     (host) => mountStaff(host, {snapshot: () => ({

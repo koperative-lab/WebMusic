@@ -125,8 +125,8 @@ describe('a control of a typed parameter (DEC-100)', () => {
 
   it('offers every kind of control, and refuses one there is not', () => {
     const {control} = setup();
-    for (const kind of ['number', 'slider', 'dial', 'toggle', 'menu', 'tab', 'button']) expect(control('wave', kind).module.kind).toBe(kind);
-    expect(() => new ParameterControl({control: 'knob' as never})).toThrow('toggle, menu, tab or button');
+    for (const kind of ['number', 'slider', 'dial', 'toggle', 'menu', 'tab', 'list', 'button']) expect(control('wave', kind).module.kind).toBe(kind);
+    expect(() => new ParameterControl({control: 'knob' as never})).toThrow('toggle, menu, tab, list or button');
   });
 
   it('lists an enum\'s choices for a menu, and takes an index', () => {
@@ -140,6 +140,11 @@ describe('a control of a typed parameter (DEC-100)', () => {
     expect(tabs.state()).toMatchObject({items: ['1', '2', '3', '4'], index: 1, type: 'integer'});
     tabs.interact(intMessage(3));
     expect(value('steps')).toBe(4);
+    // A list (DEC-111) is the third view of the same choices, and takes the same index.
+    const list = control('wave', 'list');
+    expect(list.state()).toMatchObject({items: WAVES, index: 1});
+    list.interact(intMessage(3));
+    expect(value('wave')).toBe(3);
     // A plain number has no list.
     expect(control('level', 'menu').state()).toMatchObject({items: [], index: 0, float: true});
   });

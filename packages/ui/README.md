@@ -546,11 +546,12 @@ not change the npm subpath.
 | Entry | Objects | Family |
 |---|---|---|
 | `@webmusic/ui` | complete stable surface (barrel over published subpaths), with `THEME_TOKENS`, `STYLE_CONTRACTS` and the skin API | — |
-| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; mapping overlay and tooltips | Values, Drawn controls |
+| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; mapping overlay and tooltips | Values, Drawn controls |
 | `@webmusic/ui/envelope` | ADSR envelope dragged by its handles | Drawn controls |
 | `@webmusic/ui/eq` | EQ response curve and draggable bands | Drawn controls |
 | `@webmusic/ui/timeline` | ruler, regions, loop, selection, playhead and seek | Readouts |
-| `@webmusic/ui/pitch` | keyboard, staff and fretboard read-outs coloured by caller-supplied tone roles | Readouts |
+| `@webmusic/ui/pitch` | keyboard, staff and fretboard read-outs coloured by caller-supplied tone roles; the keyboard is played when its binding has `setNote` | Readouts |
+| `@webmusic/ui/signal` | level meter, waveform trace, spectroscope and history of an audio signal | Signals |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip and wheel: read-outs for material that is still arriving | Readouts |
 
 These entries draw a component's interface and are **deprecated**. They stay

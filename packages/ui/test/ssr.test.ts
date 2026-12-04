@@ -51,10 +51,14 @@ import {
 // two chances to reach for a global a server does not have.
 import {mountWorkbench, workbenchStyle} from "../src/workbench";
 import {joinFrameLoop} from "../src/internal/frame";
+// The signal objects (DEC-111) open a frame loop and observe their size: both only once mounted.
+import {mountHistory, mountLevel, mountSpectroscope, mountTrace, signalStyle} from "../src/signal";
 
 describe("SSR-safe module surface", () => {
   it("imports without evaluating browser globals", () => {
     expect(typeof document).toBe("undefined");
+    for (const mount of [mountLevel, mountTrace, mountSpectroscope, mountHistory]) expect(typeof mount).toBe("function");
+    expect(signalStyle).toContain(".wui-level__fill");
     expect(typeof mountEnvelope).toBe("function");
     expect(typeof mountCanvasStage).toBe("function");
     expect(typeof mountLfo).toBe("function");

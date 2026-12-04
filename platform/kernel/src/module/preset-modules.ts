@@ -27,7 +27,7 @@ function controlValue(module: ModuleHandle): {value: number | number[]; restore(
     case 'toggle': return {value: snapshot.on ? 1 : 0, restore: value => message('int', [intAtom(Number(value) >= 0.5 ? 1 : 0)])};
     case 'number': case 'slider': case 'dial':
       return typeof snapshot.value === 'number' ? {value: snapshot.value, restore: value => message(float ? 'float' : 'int', [number(Number(value))])} : undefined;
-    case 'menu': case 'tab':
+    case 'menu': case 'tab': case 'list':
       return typeof snapshot.index === 'number' ? {value: snapshot.index, restore: value => message('int', [intAtom(Math.round(Number(value)))])} : undefined;
     case 'multislider':
       return Array.isArray(snapshot.values) ? {value: snapshot.values.map(Number), restore: value => message('list', (value as readonly number[]).map(number))} : undefined;

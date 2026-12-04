@@ -32,7 +32,7 @@ const rootManifest = JSON.parse(await readFile(path.join(root, 'package.json'), 
 // is deprecated and has no page. Keep both lists explicit so moving an entry
 // between them is a reviewed change.
 const uiEntryLevelPolicy = Object.freeze({
-  object: ['controls', 'envelope', 'eq', 'harmony', 'pitch', 'timeline'],
+  object: ['controls', 'envelope', 'eq', 'harmony', 'pitch', 'signal', 'timeline'],
   component: [
     'analysis', 'level-analyzer', 'lfo', 'macro', 'meter', 'minimap', 'mixer', 'note', 'oscilloscope', 'panel',
     'parameter', 'playlist', 'recorder', 'spectrum-analyzer', 'stage', 'status', 'track-list', 'transient-analyzer',

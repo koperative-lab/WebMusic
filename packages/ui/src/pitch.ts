@@ -15,6 +15,7 @@ import {
 import {addClassNames, clamp, markEmptyState, setParts, partTokens} from './internal/dom';
 import {resolveMotion, type MotionMode} from './internal/frame';
 import {claimHost, createErrorSink} from './internal/lifecycle';
+import {PointerSurface} from './internal/pointer-surface';
 import {neutralColor} from './internal/palette';
 import {installStyle, paint, zeroSpecificity} from './internal/style';
 import {componentSurfaceDeclarations, embeddedSurfaceDeclarations} from './internal/surface';
@@ -241,6 +242,9 @@ const DEFAULT_RELEASE_MS = 140;
  * and nothing reads is a promise the surface does not keep.
  */
 const AGE_FADE = 'calc(var(--wui-pitch-weight, 1) * (1 - var(--wui-harmony-age, 0) * .35))';
+/** A held key of a played keyboard (DEC-111): a bar along its front edge, seen on a white and a black key alike. */
+const KEY_HELD = 'var(--wm-pitch-key-held, var(--wm-accent, light-dark(#999, #777)))';
+const HELD_SHADOW = `inset 0 -.35rem 0 ${KEY_HELD}`;
 
 /** `0`…`1`, and nothing at all at full weight, so the default writes no property. */
 function markWeight(weight: number | undefined): string | undefined {
@@ -431,6 +435,15 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-pitch-keyboard__key[data-phase="release"]', {opacity: '.72'}),
   harmonyRule('.wui-pitch-keyboard__key[data-ghost="true"]', {'border-style': 'dashed'}),
   harmonyRule('.wui-pitch-keyboard__key[data-active="true"]', {opacity: AGE_FADE}),
+  // A played keyboard (DEC-111): keys take the pointer, a held key shows its bar,
+  // and focus marks the key Space or Enter would play, inside its edge.
+  harmonyRule('.wui-pitch-keyboard[data-playable="true"] .wui-pitch-keyboard__board', {'touch-action': 'none'}),
+  harmonyRule('.wui-pitch-keyboard[data-playable="true"] .wui-pitch-keyboard__key', {cursor: 'pointer'}),
+  harmonyRule('.wui-pitch-keyboard[data-playable="true"]:focus-visible', {outline: 'none'}),
+  harmonyRule('.wui-pitch-keyboard__key[data-held="true"]', {'box-shadow': HELD_SHADOW}),
+  harmonyRule('.wui-pitch-keyboard:focus-visible .wui-pitch-keyboard__key[data-focus="true"]', {
+    outline: 'var(--wm-focus-ring, 2px solid var(--wm-foreground, light-dark(#111, #eee)))', 'outline-offset': '-2px',
+  }),
 
   harmonyRule('.wui-pitch-staff', pitchParts.staffRoot),
   harmonyRule('.wui-pitch-staff__svg', pitchParts.staffSvg),
@@ -670,7 +683,8 @@ function pitchScroll(root: HTMLElement, content: Element, onResize?: () => void,
     if (destroyed) return;
     const size = vertical ? root.clientHeight : root.clientWidth;
     const extent = vertical ? root.scrollHeight : root.scrollWidth;
-    if (size > 0 && extent > size + 1) setAttr(root, 'tabindex', '0');
+    // A played keyboard always takes focus (DEC-111); a read-out only while it scrolls.
+    if (root.dataset.playable === 'true' || (size > 0 && extent > size + 1)) setAttr(root, 'tabindex', '0');
     else root.removeAttribute('tabindex');
   };
   const resized = (): void => {onResize?.(); refresh();};
@@ -733,6 +747,15 @@ export interface KeyboardState {
 export interface KeyboardBinding {
   snapshot(): KeyboardState;
   subscribe?(notify: () => void): () => void;
+  /**
+   * Play a key (DEC-111). With it the keyboard is played as well as read: a
+   * press on a key sounds it, a drag slides from key to key, and focus with
+   * the arrow keys, then Space or Enter held, plays one without a pointer.
+   * `on` is true once when a key is first held and false once when the last
+   * hold on it ends; every held key is released when the keyboard is
+   * destroyed. What sounds, and whether it is drawn as a mark, is the caller's.
+   */
+  setNote?(midi: number, on: boolean): unknown;
 }
 
 export interface KeyboardClassNames {
@@ -785,6 +808,11 @@ export interface KeyboardOptions {
   scheme?: HarmonyScheme;
   /** Install the exported stylesheet into the host. Defaults to true. */
   stylesheet?: boolean;
+  /**
+   * The accessible name of a key a played keyboard gives assistive technology.
+   * The kit spells no pitch, so without it a key is named `MIDI 60`.
+   */
+  keyName?: (midi: number) => string;
 }
 
 export interface KeyboardHandle {
@@ -813,6 +841,112 @@ interface Sounding {
 const mountedKeyboards = new WeakMap<PitchHost, KeyboardHandle>();
 
 /** Mount a passive keyboard read-out that presses and releases with its input. */
+let keyboardCount = 0;
+
+/**
+ * The play layer of a keyboard whose binding has `setNote` (DEC-111). Pointer
+ * presses, drags and every outstanding release go through the kit's
+ * `PointerSurface`; the keyboard path moves a focused key with the arrow keys,
+ * Home and End, and holds it with Space or Enter. A held key says
+ * `data-held="true"` and `aria-pressed="true"`.
+ */
+function keyboardPlay(
+  root: HTMLElement,
+  board: HTMLElement,
+  keys: ReadonlyMap<number, KeyNode>,
+  binding: KeyboardBinding,
+  report: (error: unknown) => void,
+  inline: boolean,
+): {rebuilt(): void; destroy(): void} {
+  const held = (midi: number, on: boolean): void => {
+    const node = keys.get(midi)?.root;
+    if (node) {
+      setData(node, 'held', on ? 'true' : undefined);
+      node.setAttribute('aria-pressed', String(on));
+      // A host that installed no stylesheet still sees what is held.
+      if (inline) node.style.boxShadow = on ? HELD_SHADOW : '';
+    }
+    try {
+      const result = binding.setNote?.(midi, on);
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function') void Promise.resolve(result).catch(report);
+    } catch (error) {
+      report(error);
+    }
+  };
+  const pointer = new PointerSurface({
+    root: () => root.getRootNode() as Document | ShadowRoot,
+    keySelector: '.wui-pitch-keyboard__key',
+    fire: held,
+  });
+  pointer.attach(board);
+  let focused: number | undefined;
+  let typed: number | undefined;
+  const ordered = (): number[] => [...keys.keys()].sort((a, b) => a - b);
+  const focus = (midi: number | undefined): void => {
+    if (focused !== undefined) {
+      const previous = keys.get(focused)?.root;
+      if (previous) setData(previous, 'focus', undefined);
+    }
+    focused = midi;
+    const node = midi === undefined ? undefined : keys.get(midi)?.root;
+    if (node) setData(node, 'focus', 'true');
+    setAttr(root, 'aria-activedescendant', node?.id);
+  };
+  const lift = (): void => {
+    if (typed === undefined) return;
+    pointer.release(typed, keys.get(typed)?.root);
+    typed = undefined;
+  };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const all = ordered();
+    if (all.length === 0) return;
+    const at = focused === undefined ? -1 : all.indexOf(focused);
+    const step = ({ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1} as Record<string, number>)[event.key];
+    if (step !== undefined || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const index = event.key === 'Home' ? 0 : event.key === 'End' ? all.length - 1
+        : Math.max(0, Math.min(all.length - 1, at < 0 ? Math.floor(all.length / 2) : at + step!));
+      if (all[index] !== focused) lift();
+      focus(all[index]);
+      return;
+    }
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.preventDefault();
+    if (event.repeat || typed !== undefined) return;
+    if (focused === undefined || !keys.has(focused)) focus(all[Math.floor(all.length / 2)]);
+    typed = focused!;
+    pointer.press(typed, keys.get(typed)?.root);
+  };
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (event.key === ' ' || event.key === 'Enter') lift();
+  };
+  const onFocus = (): void => {
+    // Start in the middle of the range, where a hand would.
+    if (focused === undefined || !keys.has(focused)) {
+      const all = ordered();
+      focus(all[Math.floor(all.length / 2)]);
+    }
+  };
+  root.addEventListener('keydown', onKeyDown);
+  root.addEventListener('keyup', onKeyUp);
+  root.addEventListener('focus', onFocus);
+  root.addEventListener('blur', lift);
+  return {
+    rebuilt(): void {
+      focus(focused !== undefined && keys.has(focused) ? focused : undefined);
+    },
+    destroy(): void {
+      lift();
+      pointer.releaseAll();
+      pointer.detach();
+      root.removeEventListener('keydown', onKeyDown);
+      root.removeEventListener('keyup', onKeyUp);
+      root.removeEventListener('focus', onFocus);
+      root.removeEventListener('blur', lift);
+    },
+  };
+}
+
 export function mountKeyboard(
   host: PitchHost,
   binding: KeyboardBinding,
@@ -837,15 +971,22 @@ export function mountKeyboard(
   const blackKeyHeight = positivePixels(options.blackKeyHeight);
   const keyDepth = whiteKeyHeight === undefined ? KEYBOARD_HEIGHT : `${whiteKeyHeight}px`;
 
+  const playable = typeof binding.setNote === 'function';
   const root = document.createElement('div');
   root.className = 'wui-pitch-keyboard';
-  root.setAttribute('role', 'img');
+  // A played keyboard is a group of keys that holds focus; a read-out is one image.
+  root.setAttribute('role', playable ? 'group' : 'img');
   // Named HERE and not only in `update()`. `update()` runs the caller's
   // `snapshot()`, and a snapshot that throws on its first call leaves a
   // `role="img"` with no accessible name at all — an unnamed image, which is
   // the one thing a screen reader cannot skip and cannot read. The derived
   // sentence below replaces this the moment there is something to say.
-  setLabel(root, options.label ?? 'Sounding pitches');
+  setLabel(root, options.label ?? (playable ? 'Keyboard' : 'Sounding pitches'));
+  if (playable) {
+    root.setAttribute('aria-roledescription', 'keyboard');
+    root.tabIndex = 0;
+    root.dataset.playable = 'true';
+  }
   root.dataset.motion = motion;
   root.dataset.direction = direction;
   addClassNames(root, options.classNames?.root);
@@ -892,6 +1033,7 @@ export function mountKeyboard(
   const scroll = fitToWidth ? undefined : pitchScroll(root, board, () => reveal(), vertical);
 
   const keys = new Map<number, KeyNode>();
+  const keyIds = `wui-keyboard-${++keyboardCount}`;
   let sounding = new Map<number, Sounding>();
   const releasing = new Map<number, number>();
   let boardSignature = '';
@@ -909,6 +1051,12 @@ export function mountKeyboard(
     const node = document.createElement('div');
     node.className = `wui-pitch-keyboard__key wui-pitch-keyboard__key--${key.black ? 'black' : 'white'}`; node.setAttribute('part', 'keyboard-key');
     node.dataset.midi = String(key.midi);
+    if (playable) {
+      node.id = `${keyIds}-${key.midi}`;
+      node.setAttribute('role', 'button');
+      node.setAttribute('aria-label', options.keyName?.(key.midi) ?? `MIDI ${key.midi}`);
+      node.setAttribute('aria-pressed', 'false');
+    }
     dress(node, pitchParts.keyboardKey, key.black ? pitchParts.keyboardBlack : pitchParts.keyboardWhite);
     const blackDepth = blackKeyHeight === undefined ? KEY_BLACK_HEIGHT : whiteKeyHeight === undefined
       ? `min(${blackKeyHeight}px, 100%)` : `${Math.min(blackKeyHeight, whiteKeyHeight)}px`;
@@ -991,6 +1139,7 @@ export function mountKeyboard(
     // changes — never on a repaint, because moving a node restarts its
     // transitions just as surely as recreating it.
     board.replaceChildren(...ordered);
+    play?.rebuilt();
   };
 
   const rebuildRuler = (lo: number, hi: number, labels: ReadonlyMap<number, string>): void => {
@@ -1204,7 +1353,9 @@ export function mountKeyboard(
       sounding = next;
       if (attacked) beat.settle(promote);
       armSweep();
-      setLabel(root, options.label ?? describe('Sounding', names));
+      // A played keyboard keeps its name and says what sounds as its description.
+      if (playable) setAttr(root, 'aria-description', describe('Sounding', names));
+      else setLabel(root, options.label ?? describe('Sounding', names));
     } catch (error) {
       report(error);
     }
@@ -1246,11 +1397,13 @@ export function mountKeyboard(
       } catch (error) {
         report(error);
       }
+      play?.destroy();
       claim.release();
       root.remove();
       style?.remove();
     },
   };
+  const play = playable ? keyboardPlay(root, board, keys, binding, report, inline) : undefined;
 
   // Claim the host before destroying the previous surface: its cleanup may
   // mount a replacement, and that replacement must win.

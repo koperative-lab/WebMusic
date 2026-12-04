@@ -23,7 +23,7 @@ import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamMeter} from './param-audio';
 import {isWholeParameter, type ParamHandle, type ParamSnapshot} from './parameter';
 
-export type ParameterControlKind = 'number' | 'slider' | 'dial' | 'toggle' | 'menu' | 'tab' | 'button';
+export type ParameterControlKind = 'number' | 'slider' | 'dial' | 'toggle' | 'menu' | 'tab' | 'list' | 'button';
 
 export interface ParameterControlOptions extends GraphModuleOptions {
   /** The module whose parameter this shows: a module ID in the control's own context. Without one the control is disabled. */
@@ -34,7 +34,7 @@ export interface ParameterControlOptions extends GraphModuleOptions {
   readonly control?: ParameterControlKind;
 }
 
-const KINDS: readonly string[] = ['number', 'slider', 'dial', 'toggle', 'menu', 'tab', 'button'];
+const KINDS: readonly string[] = ['number', 'slider', 'dial', 'toggle', 'menu', 'tab', 'list', 'button'];
 
 const name = (label: string, value: unknown): string => {
   if (value === undefined) return '';
@@ -79,7 +79,7 @@ export class ParameterControl extends ControlModule {
 
   constructor(options: ParameterControlOptions = {}) {
     super(ParameterControl.type, options);
-    if (options.control !== undefined && !KINDS.includes(options.control)) throw new TypeError('A parameter is shown as number, slider, dial, toggle, menu, tab or button.');
+    if (options.control !== undefined && !KINDS.includes(options.control)) throw new TypeError('A parameter is shown as number, slider, dial, toggle, menu, tab, list or button.');
     this.kind = options.control ?? 'dial';
     this.module = name('module', options.module);
     this.parameter = name('parameter', options.parameter);
@@ -228,7 +228,7 @@ export class ParameterControl extends ControlModule {
     // `depth` sets how far the chosen modulation carries the parameter, and leaves the parameter where it is.
     if (input.selector === 'depth') { this.setDepth(number); return; }
     const {min, max} = handle.descriptor.range;
-    const value = this.kind === 'toggle' ? (number > 0 ? max : min) : this.kind === 'menu' || this.kind === 'tab' ? min + Math.round(number) : number;
+    const value = this.kind === 'toggle' ? (number > 0 ? max : min) : this.kind === 'menu' || this.kind === 'tab' || this.kind === 'list' ? min + Math.round(number) : number;
     this.set(value, {silent: input.selector === 'set', time: input.time});
   }
 

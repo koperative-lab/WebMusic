@@ -17,6 +17,9 @@ const STRINGS: readonly string[] = ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'];
 /** The open pitch of each string; a tuning is the caller's. */
 const TUNING: readonly number[] = [64, 59, 55, 50, 45, 40];
 const INLAYS: readonly number[] = [3, 5, 7, 9, 12, 15, 17, 19, 21];
+/** How the canvas spells a key it is asked to name: its own choice, since the kit spells none. */
+const KEY_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const keyName = (midi: number): string => `${KEY_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 /** The wheel's reference ring: twelve labels in the order it draws them clockwise. */
 const FIFTHS: readonly string[] = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
 /** How often the canvas re-reads its own clock. The flow lane's frame loop is its own. */
@@ -95,16 +98,26 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   }, {formatPosition: (position) => `${position.toFixed(1)} s`});
 
   const tones = () => span().chord.tones;
+  // The keyboard is also played (DEC-111): a held key joins the marks, and plays no sound here.
+  const played = new Set<number>();
   const keyboard = mountKeyboard(keyboardHost, {
     snapshot: (): KeyboardState => ({
       low: material.low, high: material.high,
-      marks: tones().map((tone) => ({midi: tone.midi, label: tone.label, role: tone.role, since: span().start})),
+      marks: [
+        ...tones().filter((tone) => !played.has(tone.midi)).map((tone) => ({midi: tone.midi, label: tone.label, role: tone.role, since: span().start})),
+        ...[...played].map((midi) => ({midi, role: 'other' as const})),
+      ],
       ghostPitchClasses: material.pitchClasses,
       octaveLabels: OCTAVES,
       now,
     }),
     subscribe,
-  }, {fitToWidth: true});
+    setNote: (midi, on) => {
+      if (on) played.add(midi);
+      else played.delete(midi);
+      emit(pulses);
+    },
+  }, {fitToWidth: true, keyName});
   // Every column is drawn at once and the sounding one is the anchor, so the
   // music moves past a fixed line.
   const staff = mountStaff(staffHost, {

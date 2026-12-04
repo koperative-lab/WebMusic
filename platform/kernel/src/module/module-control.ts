@@ -51,7 +51,7 @@ export function moduleControlOf(module: ModuleHandle | undefined): ModuleControl
  */
 export const CONTROL_VALUE = '#value';
 
-const VALUE_CONTROLS: readonly string[] = ['toggle', 'number', 'slider', 'dial', 'menu', 'tab'];
+const VALUE_CONTROLS: readonly string[] = ['toggle', 'number', 'slider', 'dial', 'menu', 'tab', 'list'];
 
 /**
  * The value a control module holds, as something a mapping writes: its range
@@ -76,7 +76,7 @@ export function controlValueParameter(module: ModuleHandle | undefined): Mappabl
   if (state.disabled === true) return undefined;
   const finite = (value: JsonValue | undefined, fallback: number): number => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
   const range = control.kind === 'toggle' ? {min: 0, max: 1}
-    : control.kind === 'menu' || control.kind === 'tab' ? {min: 0, max: Math.max(0, (Array.isArray(state.items) ? state.items.length : 1) - 1)}
+    : control.kind === 'menu' || control.kind === 'tab' || control.kind === 'list' ? {min: 0, max: Math.max(0, (Array.isArray(state.items) ? state.items.length : 1) - 1)}
     : {min: finite(state.min, 0), max: finite(state.max, 127)};
   return {
     descriptor: {range},

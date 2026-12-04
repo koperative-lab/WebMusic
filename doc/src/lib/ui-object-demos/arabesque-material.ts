@@ -126,13 +126,15 @@ export function sourceSpanAt(spans: readonly DemoSpan[], seconds: number): numbe
 }
 
 /**
- * Shared load is cached; disposing one borrower prevents its late UI
- * installation. A failed load, or a mount that throws, shows one line with a
- * Retry button in the host — the one line a canvas may carry (DEC-071).
+ * Mount `mount` once `load` has what it needs. A shared load is cached by the
+ * caller; disposing this borrower prevents its late UI installation. A failed
+ * load, or a mount that throws, shows one line with a Retry button in the
+ * host — the one line a canvas may carry (DEC-071).
  */
-export function mountArabesqueMaterial(
+export function mountLoaded<T>(
   host: HTMLElement,
-  mount: (host: HTMLElement, data: ArabesqueMaterial) => UiObjectDemoHandle,
+  load: () => Promise<T>,
+  mount: (host: HTMLElement, data: T) => UiObjectDemoHandle,
 ): UiObjectDemoHandle {
   let destroyed = false;
   let pending = false;
@@ -140,13 +142,13 @@ export function mountArabesqueMaterial(
   const status = host.ownerDocument.createElement('p');
   status.setAttribute('role', 'status');
   host.append(status);
-  const load = async () => {
+  const attempt = async () => {
     if (destroyed || pending || inner) return;
     pending = true;
     status.textContent = 'Loading Arabesque No. 1…';
     delete host.dataset.objectDemoError;
     try {
-      const data = await loadArabesqueMaterial();
+      const data = await load();
       if (destroyed) return;
       inner = mount(host, data);
       status.remove();
@@ -156,12 +158,12 @@ export function mountArabesqueMaterial(
       host.dataset.objectDemoError = error instanceof Error ? error.message : String(error);
       status.textContent = `Could not load Arabesque No. 1: ${host.dataset.objectDemoError}. `;
       const retry = host.ownerDocument.createElement('button');
-      retry.type = 'button'; retry.textContent = 'Retry'; retry.onclick = () => { void load(); };
+      retry.type = 'button'; retry.textContent = 'Retry'; retry.onclick = () => { void attempt(); };
       status.append(retry);
       if (!status.isConnected) host.append(status);
     } finally { pending = false; }
   };
-  void load();
+  void attempt();
   return {
     destroy() {
       if (destroyed) return;
@@ -169,4 +171,12 @@ export function mountArabesqueMaterial(
       delete host.dataset.objectDemoError;
     },
   };
+}
+
+/** The score material of Arabesque No. 1's opening, loaded once and shared. */
+export function mountArabesqueMaterial(
+  host: HTMLElement,
+  mount: (host: HTMLElement, data: ArabesqueMaterial) => UiObjectDemoHandle,
+): UiObjectDemoHandle {
+  return mountLoaded(host, loadArabesqueMaterial, mount);
 }

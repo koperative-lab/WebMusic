@@ -253,11 +253,15 @@ describe('mountComponent', () => {
     expect(controlSize('message', {text: '42'}).width).toBe(48);
     expect(controlSize('message', {text: 'loop 2 4'}).width).toBeGreaterThan(48);
     expect(controlSize('tab', {items: ['one', 'two', 'three']}).width).toBeGreaterThan(controlSize('tab', {items: ['one', 'two']}).width);
+    // A list (DEC-111) is as wide as its longest item and as tall as eight rows at most.
+    expect(controlSize('list', {items: ['a', 'b']})).toEqual({width: 96, height: 64});
+    expect(controlSize('list', {items: Array.from({length: 12}, (_, index) => `item ${index}`)}).height).toBe(256);
+    expect(controlSize('list', {items: ['x'.repeat(80)]}).width).toBe(320);
     expect(controlSize('message', {text: 'x'.repeat(400)}).width).toBe(320);
     // Which control a record shows comes from its module type and options, not from its label.
     expect([object('a', 'dial', '0 100'), object('b', 'slider'), object('c', 'number'), object('d', 'tab', 'one two'), object('e', 'menu', 'one'),
-      object('f', 'message', 'go'), object('g', 'multislider'), object('h', 'metro', '4n')].map(controlKindOf))
-      .toEqual(['dial', 'slider', 'number', 'tab', 'menu', 'message', 'multislider', undefined]);
+      object('f', 'message', 'go'), object('g', 'multislider'), object('h', 'metro', '4n'), object('i', 'list', 'one two')].map(controlKindOf))
+      .toEqual(['dial', 'slider', 'number', 'tab', 'menu', 'message', 'multislider', undefined, 'list']);
     expect(findComponentManifest('keys')!.width).toBe(320);
     expect(findComponentManifest('meter')!.width).toBeLessThan(findComponentManifest('scope')!.width);
   });

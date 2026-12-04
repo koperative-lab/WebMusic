@@ -3,7 +3,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
-  mountCurve, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountToggle, mountWavetable,
+  mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountToggle, mountWavetable,
 } from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
@@ -365,6 +365,41 @@ describe('single-value controls', () => {
     expect(state.get().index).toBe(2);
     cells[0]!.click();
     expect(state.get().index).toBe(0);
+  });
+
+  it('list is a listbox: one row selected, arrows, Home and End choose, a disabled list takes nothing', () => {
+    const state = store({items: ['Opening', 'Theme', 'Coda'], index: 1, disabled: false});
+    const select = vi.fn((index: number) => state.set({...state.get(), index}));
+    const handle = mountList(host(), {snapshot: () => state.get(), select, subscribe: state.subscribe}, {label: 'Sections'});
+    expect(handle.element.getAttribute('role')).toBe('listbox');
+    expect(handle.element.getAttribute('aria-label')).toBe('Sections');
+    expect(handle.element.getAttribute('part')).toContain('list-root');
+    const rows = () => [...handle.element.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(rows().map(row => row.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+    expect(rows().map(row => row.tabIndex)).toEqual([-1, 0, -1]);
+    expect(rows()[0]!.getAttribute('part')).toBe('cell list-cell');
+    key(rows()[1]!, 'ArrowDown');
+    expect(state.get().index).toBe(2);
+    key(rows()[2]!, 'ArrowDown');
+    expect(state.get().index).toBe(2);
+    key(rows()[2]!, 'Home');
+    expect(state.get().index).toBe(0);
+    key(rows()[0]!, 'End');
+    expect(state.get().index).toBe(2);
+    rows()[1]!.click();
+    expect(state.get().index).toBe(1);
+    // New items rebuild the rows; the index the binding holds stays the selection.
+    state.set({...state.get(), items: ['A', 'B']});
+    expect(rows().map(row => row.textContent)).toEqual(['A', 'B']);
+    expect(rows()[1]!.getAttribute('aria-selected')).toBe('true');
+    state.set({...state.get(), disabled: true});
+    expect(handle.element.hasAttribute('aria-disabled')).toBe(true);
+    expect(rows().every(row => row.disabled)).toBe(true);
+    select.mockClear();
+    rows()[0]!.click();
+    expect(select).not.toHaveBeenCalled();
+    handle.destroy();
+    expect(handle.element.isConnected).toBe(false);
   });
 
   it('multislider sets a bar from the keyboard and reports its values', () => {

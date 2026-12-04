@@ -30,6 +30,7 @@ export type UiPresenterName =
   | 'pitch'
   | 'playlist'
   | 'recorder'
+  | 'signal'
   | 'spectrum-analyzer'
   | 'stage'
   | 'status'
@@ -53,7 +54,7 @@ export interface UiPresenterEntry {
   replacement?: string;
 }
 
-export type UiObjectFamilySlug = 'values' | 'drawn' | 'readouts';
+export type UiObjectFamilySlug = 'values' | 'drawn' | 'readouts' | 'signals';
 
 export interface UiObject {
   /** The object's style contract name in `STYLE_CONTRACTS`. */
@@ -87,6 +88,7 @@ export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
       {name: 'message', label: 'Message', entry: 'controls', mount: 'mountMessage'},
       {name: 'menu', label: 'Menu', entry: 'controls', mount: 'mountMenu'},
       {name: 'tabs', label: 'Tabs', entry: 'controls', mount: 'mountTabs'},
+      {name: 'list', label: 'List', entry: 'controls', mount: 'mountList'},
       {name: 'multislider', label: 'Multislider', entry: 'controls', mount: 'mountMultislider'},
       {name: 'matrix', label: 'Matrix', entry: 'controls', mount: 'mountMatrix'},
       {name: 'preset', label: 'Preset grid', entry: 'controls', mount: 'mountPresetGrid'},
@@ -109,7 +111,7 @@ export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
   {
     slug: 'readouts',
     label: 'Readouts',
-    summary: 'Read-outs of what is sounding and where: a timeline, a keyboard, a staff and a fretboard, and four read-outs of an analysis as it happens.',
+    summary: 'Read-outs of what is sounding and where: a timeline, a keyboard that can also be played, a staff and a fretboard, and four read-outs of an analysis as it happens.',
     objects: [
       {name: 'timeline', label: 'Timeline', entry: 'timeline', mount: 'mountTimeline'},
       {name: 'keyboard', label: 'Keyboard', entry: 'pitch', mount: 'mountKeyboard'},
@@ -119,6 +121,17 @@ export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
       {name: 'nameplate', label: 'Nameplate', entry: 'harmony', mount: 'mountNameplate'},
       {name: 'chip-strip', label: 'Chip strip', entry: 'harmony', mount: 'mountChipStrip'},
       {name: 'wheel', label: 'Wheel', entry: 'harmony', mount: 'mountWheel'},
+    ],
+  },
+  {
+    slug: 'signals',
+    label: 'Signals',
+    summary: 'Read-outs of an audio signal: the level of each channel, the wave, its spectrum and a history of recent values.',
+    objects: [
+      {name: 'level', label: 'Level', entry: 'signal', mount: 'mountLevel'},
+      {name: 'trace', label: 'Trace', entry: 'signal', mount: 'mountTrace'},
+      {name: 'spectroscope', label: 'Spectroscope', entry: 'signal', mount: 'mountSpectroscope'},
+      {name: 'history', label: 'History', entry: 'signal', mount: 'mountHistory'},
     ],
   },
 ] as const;
@@ -137,7 +150,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     presenter: 'controls',
     level: 'object',
     label: 'Controls',
-    summary: 'The value and drawn controls: button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix, preset grid, curve, pad, nodes, wavetable and modulation matrix, with a mapping overlay and page tooltips.',
+    summary: 'The value and drawn controls: button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid, curve, pad, nodes, wavetable and modulation matrix, with a mapping overlay and page tooltips.',
     consumerTags: [],
   },
   {
@@ -167,7 +180,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Level analyzer',
     summary: 'Live dBFS RMS and sample-peak history with hold, threshold and freeze controls.',
     consumerTags: ['audio-level-analyzer'],
-    replacement: 'A history plot (stage 2) with a toggle to freeze, a button to reset, a slider for the threshold and numbers.',
+    replacement: 'A history and a level from `/signal`, with a toggle to freeze, a button to reset, a slider for the threshold and numbers.',
   },
   {
     presenter: 'lfo',
@@ -191,7 +204,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Meter',
     summary: 'A self-driven level or spectrum meter that pulls per-frame data from its binding.',
     consumerTags: ['audio-view'],
-    replacement: 'A level meter and a spectrum plot (stage 2).',
+    replacement: 'A level, or a spectroscope, from `/signal`.',
   },
   {
     presenter: 'minimap',
@@ -215,7 +228,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Note surface',
     summary: 'Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction.',
     consumerTags: ['score-note-input'],
-    replacement: 'A keyboard that is played (stage 2), a matrix for the grid and tabs or buttons for chords.',
+    replacement: 'The keyboard of `/pitch` played through `setNote`, a matrix for the grid and tabs or buttons for chords.',
   },
   {
     presenter: 'oscilloscope',
@@ -223,7 +236,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Oscilloscope',
     summary: 'Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls.',
     consumerTags: ['audio-oscilloscope'],
-    replacement: 'A scope plot (stage 2) with a toggle to freeze, a dial for the timebase and tabs for the trigger edge.',
+    replacement: 'A trace from `/signal`, with a toggle to freeze, a dial for the timebase and tabs for the trigger edge.',
   },
   {
     presenter: 'panel',
@@ -245,7 +258,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     presenter: 'pitch',
     level: 'object',
     label: 'Pitch read-outs',
-    summary: 'A keyboard, a staff and a fretboard that press, spell and slide with the pitches they are given.',
+    summary: 'A keyboard, a staff and a fretboard that press, spell and slide with the pitches they are given; the keyboard is also played when its binding has setNote.',
     consumerTags: ['score-pitch-view'],
   },
   {
@@ -254,7 +267,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Playlist',
     summary: 'Playlist transport, track selection and per-entry loading or error state.',
     consumerTags: ['audio-playlist'],
-    replacement: 'A list (stage 2), buttons to step, a toggle to play and a slider to seek.',
+    replacement: 'A list, buttons to step, a toggle to play and a slider to seek.',
   },
   {
     presenter: 'recorder',
@@ -262,7 +275,14 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Recorder',
     summary: 'Record, playback and export controls with live input level and take status.',
     consumerTags: ['score-recorder', 'audio-recorder'],
-    replacement: 'Toggles to record and play, a number for the time, buttons to export and a level meter (stage 2).',
+    replacement: 'Toggles to record and play, a number for the time, buttons to export and a level from `/signal`.',
+  },
+  {
+    presenter: 'signal',
+    level: 'object',
+    label: 'Signal read-outs',
+    summary: 'A level meter, a waveform trace, a spectroscope and a history, each drawn from what its binding reads.',
+    consumerTags: [],
   },
   {
     presenter: 'spectrum-analyzer',
@@ -270,7 +290,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Spectrum analyzer',
     summary: 'Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold.',
     consumerTags: ['audio-spectrum-analyzer'],
-    replacement: 'A spectrum plot (stage 2) with toggles to freeze and hold peaks and a button to reset them.',
+    replacement: 'A spectroscope from `/signal`, with toggles to freeze and hold peaks and a button to reset them.',
   },
   {
     presenter: 'stage',
@@ -301,7 +321,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Track list',
     summary: 'An accessible index of named, keyboard-operable rows with one current item.',
     consumerTags: [],
-    replacement: 'A list (stage 2).',
+    replacement: 'A list.',
   },
   {
     presenter: 'transient-analyzer',
@@ -309,7 +329,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Transient analyzer',
     summary: 'Recent attack-strength and hit history with sensitivity, freeze and clear actions.',
     consumerTags: ['audio-transient-analyzer'],
-    replacement: 'A history plot (stage 2) with a toggle to freeze, a button to clear and a slider for the sensitivity.',
+    replacement: 'A history from `/signal`, with a toggle to freeze, a button to clear and a slider for the sensitivity.',
   },
   {
     presenter: 'transport',

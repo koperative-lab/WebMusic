@@ -146,6 +146,127 @@ describe('fretPositionsFor', () => {
 
 // ---------------------------------------------------------------------------
 
+describe('mountKeyboard played (DEC-111)', () => {
+  const pointer = (type: string, pointerId: number): Event => {
+    const event = new MouseEvent(type, {bubbles: true, clientX: 1, clientY: 1});
+    Object.defineProperty(event, 'pointerId', {value: pointerId});
+    return event;
+  };
+  const press = (target: Element, key: string, init: KeyboardEventInit = {}) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, ...init}));
+  const lift = (target: Element, key: string) => target.dispatchEvent(new KeyboardEvent('keyup', {key, bubbles: true}));
+
+  it('stays one image without setNote', () => {
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []})});
+    expect(handle.element.getAttribute('role')).toBe('img');
+    expect(handle.element.tabIndex).toBe(-1);
+    expect(handle.key(60)!.hasAttribute('role')).toBe(false);
+    handle.destroy();
+  });
+
+  it('is a focusable group of named keys, and keeps its name while what sounds is its description', () => {
+    const handle = mountKeyboard(host(), {
+      snapshot: () => ({low: 60, high: 64, marks: [{midi: 62, label: 'D4'}]}),
+      setNote: vi.fn(),
+    }, {keyName: (midi) => `Key ${midi}`});
+    expect(handle.element.getAttribute('role')).toBe('group');
+    expect(handle.element.getAttribute('aria-roledescription')).toBe('keyboard');
+    expect(handle.element.getAttribute('aria-label')).toBe('Keyboard');
+    expect(handle.element.getAttribute('aria-description')).toContain('D4');
+    expect(handle.element.tabIndex).toBe(0);
+    expect(handle.key(61)!.getAttribute('role')).toBe('button');
+    expect(handle.key(61)!.getAttribute('aria-label')).toBe('Key 61');
+    expect(handle.key(61)!.getAttribute('aria-pressed')).toBe('false');
+    handle.destroy();
+    const unnamed = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 60, marks: []}), setNote: vi.fn()});
+    expect(unnamed.key(60)!.getAttribute('aria-label')).toBe('MIDI 60');
+    unnamed.destroy();
+  });
+
+  it('plays a press, slides on a drag and releases on lift', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    let hit: HTMLElement = handle.key(60)!;
+    Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: () => hit});
+    handle.board.dispatchEvent(pointer('pointerdown', 1));
+    expect(handle.key(60)!.dataset.held).toBe('true');
+    expect(handle.key(60)!.getAttribute('aria-pressed')).toBe('true');
+    hit = handle.key(62)!;
+    handle.board.dispatchEvent(pointer('pointermove', 1));
+    handle.board.dispatchEvent(pointer('pointerup', 1));
+    expect(setNote.mock.calls).toEqual([[60, true], [60, false], [62, true], [62, false]]);
+    expect(handle.key(62)!.dataset.held).toBeUndefined();
+    expect(handle.key(62)!.getAttribute('aria-pressed')).toBe('false');
+    handle.destroy();
+  });
+
+  it('plays the focused key with Space or Enter, moved by the arrows, Home and End', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    const root = handle.element;
+    root.dispatchEvent(new FocusEvent('focus'));
+    // Focus starts in the middle of the range.
+    expect(root.getAttribute('aria-activedescendant')).toBe(handle.key(62)!.id);
+    expect(handle.key(62)!.dataset.focus).toBe('true');
+    press(root, 'ArrowRight');
+    expect(root.getAttribute('aria-activedescendant')).toBe(handle.key(63)!.id);
+    expect(handle.key(62)!.dataset.focus).toBeUndefined();
+    press(root, ' ');
+    press(root, ' ', {repeat: true});
+    lift(root, ' ');
+    press(root, 'Home');
+    press(root, 'Enter');
+    // Moving away while a key is held releases it.
+    press(root, 'End');
+    expect(setNote.mock.calls).toEqual([[63, true], [63, false], [60, true], [60, false]]);
+    expect(root.getAttribute('aria-activedescendant')).toBe(handle.key(64)!.id);
+    handle.destroy();
+  });
+
+  it('releases every held key when it loses focus or is destroyed', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    handle.element.dispatchEvent(new FocusEvent('focus'));
+    press(handle.element, ' ');
+    handle.element.dispatchEvent(new FocusEvent('blur'));
+    expect(setNote.mock.calls).toEqual([[62, true], [62, false]]);
+    let hit: HTMLElement = handle.key(60)!;
+    Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: () => hit});
+    handle.board.dispatchEvent(pointer('pointerdown', 1));
+    handle.destroy();
+    expect(setNote.mock.calls.slice(2)).toEqual([[60, true], [60, false]]);
+    hit = handle.key(61)!;
+    handle.board.dispatchEvent(pointer('pointerdown', 2));
+    expect(setNote).toHaveBeenCalledTimes(4);
+  });
+
+  it('reports a failing setNote and keeps playing', () => {
+    const onError = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 62, marks: []}), setNote: () => { throw new Error('no sound'); }}, {onError});
+    handle.element.dispatchEvent(new FocusEvent('focus'));
+    press(handle.element, ' ');
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({message: 'no sound'}));
+    expect(handle.key(61)!.dataset.held).toBe('true');
+    handle.destroy();
+  });
+
+  it('paints a held key inline when it installs no stylesheet', () => {
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 62, marks: []}), setNote: vi.fn()}, {stylesheet: false});
+    handle.element.dispatchEvent(new FocusEvent('focus'));
+    press(handle.element, ' ');
+    expect(handle.key(61)!.style.boxShadow).toContain('--wm-pitch-key-held');
+    lift(handle.element, ' ');
+    expect(handle.key(61)!.style.boxShadow).toBe('');
+    handle.destroy();
+  });
+
+  it('declares its held, focus and played states in the stylesheet', () => {
+    expect(pitchStyle).toContain('.wui-pitch-keyboard__key[data-held="true"]');
+    expect(pitchStyle).toContain('.wui-pitch-keyboard:focus-visible .wui-pitch-keyboard__key[data-focus="true"]');
+    expect(pitchStyle).toContain('.wui-pitch-keyboard[data-playable="true"] .wui-pitch-keyboard__board');
+  });
+});
+
 describe('mountKeyboard', () => {
   it('answers key() only for pitches it actually drew', () => {
     const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 72, marks: []})});

@@ -232,6 +232,14 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__cell[data-skin-size="true"]) { width: var(--wui-skin-width); height: var(--wui-skin-height); }
 :where(.wui-control[data-fill="true"] > .wui-control__cell[data-skinned="true"]) { width: auto; height: auto; }
 :where(.wui-control__cell[data-skinned="true"] > svg) { position: static; inset: auto; width: 100%; height: 100%; fill: initial; stroke: initial; stroke-width: initial; stroke-linecap: initial; stroke-linejoin: initial; }
+/* A list (DEC-111): rows one control height tall, the current one inverted. It is a declared scrolling
+   surface (DEC-099): past --wm-list-height, or past its host's height with fill, it scrolls with no bar. */
+:where(.wui-control--list) { flex-direction: column; width: 100%; max-height: var(--wm-list-height, none); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+:where(.wui-control--list)::-webkit-scrollbar { display: none; }
+:where(.wui-control--list .wui-control__cell) { flex: none; justify-content: flex-start; width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+:where(.wui-control--list .wui-control__cell + .wui-control__cell) { border-top-width: 0; }
+:where(.wui-control--list[data-fill="true"]) { max-height: none; }
+:where(.wui-control--list[data-fill="true"] > .wui-control__cell) { flex: none; width: 100%; height: ${SIZE}; }
 `);
 
 const ICONS = {
@@ -938,6 +946,68 @@ export function mountTabs(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
         button.tabIndex = current || (state.index < 0 && index === 0) ? 0 : -1;
         button.disabled = state.disabled === true;
       });
+    };
+    return {paint};
+  });
+}
+
+// --- list --------------------------------------------------------------------------
+
+/**
+ * A choice shown as a column of rows, one of them current (DEC-111): the third
+ * view of a choice beside the menu and the tabs. Click a row, or move with the
+ * arrow keys, Home and End; the current row is kept in view.
+ */
+export function mountList(host: HTMLElement | ShadowRoot, binding: ChoiceBinding, options: ControlOptions = {}): ControlHandle {
+  return mountControl('list', host, binding, options, (root, report) => {
+    root.setAttribute('role', 'listbox');
+    root.setAttribute('aria-label', options.label ?? 'List');
+    let rows: HTMLButtonElement[] = [];
+    let shown = '';
+    let current = -2;
+    const choose = (index: number) => command(report, () => binding.select(index));
+    const paint = () => {
+      const state = binding.snapshot();
+      const key = JSON.stringify(state.items);
+      if (key !== shown) {
+        shown = key;
+        current = -2;
+        rows = state.items.map((item, index) => {
+          const row = cell(root.ownerDocument, 'list', item);
+          row.textContent = item;
+          row.title = item;
+          row.setAttribute('role', 'option');
+          row.addEventListener('click', () => choose(index));
+          row.addEventListener('keydown', event => {
+            const last = rows.length - 1;
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
+              : {ArrowDown: index + 1, ArrowRight: index + 1, ArrowUp: index - 1, ArrowLeft: index - 1}[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            const target = Math.max(0, Math.min(last, next));
+            choose(target);
+            rows[target]?.focus();
+          });
+          return row;
+        });
+        root.replaceChildren(...rows);
+      }
+      root.toggleAttribute('aria-disabled', state.disabled === true);
+      rows.forEach((row, index) => {
+        const selected = index === state.index;
+        row.setAttribute('aria-selected', String(selected));
+        row.tabIndex = selected || (state.index < 0 && index === 0) ? 0 : -1;
+        row.disabled = state.disabled === true;
+      });
+      // Keep a newly current row in view, inside the list only: never scroll the page.
+      if (state.index !== current) {
+        current = state.index;
+        const row = rows[state.index];
+        if (row && root.clientHeight > 0) {
+          if (row.offsetTop < root.scrollTop) root.scrollTop = row.offsetTop;
+          else if (row.offsetTop + row.offsetHeight > root.scrollTop + root.clientHeight) root.scrollTop = row.offsetTop + row.offsetHeight - root.clientHeight;
+        }
+      }
     };
     return {paint};
   });

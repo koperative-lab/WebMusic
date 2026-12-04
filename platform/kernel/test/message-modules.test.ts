@@ -196,8 +196,8 @@ describe('message modules in a project', () => {
   it('holds interface values, with set changing them silently', async () => {
     const {send, printed, runtime} = await run(
       [['t', 'toggle'], ['n', 'number 0 10'], ['f', 'slider 0. 1.'], ['m', 'message $1 times, done'], ['menu', 'menu low mid high'],
-        ['ms', 'multislider 3 0 10'], ['x', 'matrix 2 2'], ['log', 'print']],
-      [['t:0', 'log:0'], ['n:0', 'log:0'], ['f:0', 'log:0'], ['m:0', 'log:0'], ['menu:0', 'log:0'], ['menu:1', 'log:0'], ['ms:0', 'log:0'], ['x:0', 'log:0']]);
+        ['ms', 'multislider 3 0 10'], ['x', 'matrix 2 2'], ['l', 'list intro theme coda'], ['log', 'print']],
+      [['t:0', 'log:0'], ['n:0', 'log:0'], ['f:0', 'log:0'], ['m:0', 'log:0'], ['menu:0', 'log:0'], ['menu:1', 'log:0'], ['ms:0', 'log:0'], ['x:0', 'log:0'], ['l:1', 'log:0']]);
     const view = (id: string) => moduleControlOf(runtime.getModule(id))!;
     view('t').interact(parseMessage('bang'));
     send('t', 'set 0');
@@ -207,8 +207,12 @@ describe('message modules in a project', () => {
     view('menu').interact(parseMessage('2'));
     view('ms').interact(parseMessage('1 20 3'));
     view('x').interact(parseMessage('1 0 1'));
+    // A list (DEC-111) is a choice shown as rows: it sends the item it is set to.
+    view('l').interact(parseMessage('1'));
+    expect(view('l').kind).toBe('list');
+    expect(view('l').snapshot()).toEqual({items: ['intro', 'theme', 'coda'], index: 1});
     expect(printed).toEqual(['print: 1', 'print: 10', 'print: 0.25', 'print: 3 times', 'print: done', 'print: high', 'print: 2',
-      'print: 1 10 3', 'print: 1 0 1']);
+      'print: 1 10 3', 'print: 1 0 1', 'print: theme']);
     expect([view('t').snapshot(), view('n').snapshot(), view('menu').snapshot(), view('x').snapshot()]).toEqual([
       {on: false}, {value: 10, min: 0, max: 10, float: false}, {items: ['low', 'mid', 'high'], index: 2}, {columns: 2, rows: 2, cells: [0, 1, 0, 0]}]);
     expect(formatMessage(parseMessage('3 times'))).toBe('3 times');

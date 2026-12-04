@@ -1,6 +1,6 @@
 ---
 title: 'Values'
-description: 'Objects that each show one value — button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix and preset grid — over a structural binding.'
+description: 'Objects that each show one value — button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix and preset grid — over a structural binding.'
 sidebar:
   label: 'Values'
   order: 1
@@ -12,12 +12,14 @@ import UiStyleContracts from '../../../components/UiStyleContracts.astro';
 <UiObjectFamily family="values" />
 
 Each of these objects shows one value: a bang, an on/off, a number, a level,
-a span with two ends, a message, a choice, a list of values, a grid of cells
-or a stored slot. All of them come from `@webmusic/ui/controls`. Each mounts
+a span with two ends, a message, a choice — as a menu, tabs or a list of
+rows — a list of values, a grid of cells or a stored slot. All of them come from `@webmusic/ui/controls`. Each mounts
 against a structural binding — a `snapshot()`, one command and an optional
 `subscribe` — and imports no domain or Kernel type, so the same object drives
 a Kernel value module (`@webmusic/kernel/message`), an application store or a
-framework state. The canvas above drives all twelve from one store.
+framework state. The canvas above drives all thirteen from one store; the
+menu, the tabs and the list are three views of one choice, so they move
+together.
 
 ## Import
 
@@ -63,6 +65,7 @@ showing the binding's value.
 | Dial | Drag: up or right raises the value, down or left lowers it; a press alone changes nothing | Arrow keys, Page Up/Down, Home and End |
 | Menu | Click opens the choices as a card over a scrim in `cardHost`, or steps to the next item without one | Arrow keys step; in the card, arrows move, Tab cycles, Escape closes |
 | Tabs | Click a cell | Arrow keys choose and move |
+| List | Click a row | Arrow keys choose and move; Home and End go to the first and last row |
 | Multislider | Draw across the bars | Arrow Left/Right move between bars; Up/Down and Page Up/Down change one |
 | Matrix | Click a cell to switch it | Arrow keys move between cells; Enter or Space switches |
 | Preset grid | Click recalls a stored slot or stores into an empty one; Shift-click stores; Alt-click clears | Arrow keys move; Enter recalls; Shift+Enter stores; Delete clears |
@@ -99,6 +102,13 @@ depth — below zero once the end passes under the value. The value is never
 written by that drag; the keyboard still sets it. An object whose binding
 has no `setDepth`, or that is disabled, is not turned.
 
+`mountList` (DEC-111) draws a choice as a column of rows, one control height
+each, the current one inverted. It is a declared scrolling surface: past
+`--wm-list-height`, or past its host's height when mounted with `fill`, the
+rows scroll with no bar, and a newly current row is scrolled into view inside
+the list, never the page. A Kernel `Choice` or `ParameterControl` whose
+`control` is `list` is drawn with it in a component.
+
 `mountDial` takes one option of its own: `caption`, a name shown under the
 dial as the part `dial-caption` (DEC-103). Without it nothing is shown. The
 caption is for the eye and is hidden from assistive technology; the dial's
@@ -126,7 +136,7 @@ Importing the entry needs no DOM.
 | `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — `origin?`, where a slider's fill starts, and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to, with `depth?` and `editing?` while a drag sets that depth | `setValue(value: number)`; optional `live()`, the value now; optional `setDepth(depth: number)` |
 | `mountRangeSlider` | `SpanState`: `low`, `high`, `min`, `max`, `step?`, `float?`, `disabled?` | `setSpan(low, high)`: both ends, never crossed |
 | `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press()` |
-| `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
+| `mountMenu`, `mountTabs`, `mountList` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
 | `mountMatrix` | `MatrixState`: `columns`, `rows`, `cells` (row-major, 1 is on), `disabled?` | `setCell(column, row, on)` |
 | `mountPresetGrid` | `PresetGridState`: `count`, `stored` (slot numbers), `current`, `disabled?` | `recall(slot)`, `store(slot)`, optional `clear(slot)` |
@@ -157,7 +167,8 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 `aria-pressed`; the number box is a `spinbutton`; sliders, dials and
 multislider bars are `slider`s that speak their value; tabs are a `radiogroup`;
 the menu card is a modal `dialog` with a `listbox`, returning focus to its
-trigger. Groups use a roving tab stop.
+trigger. The list is a `listbox` of `option` rows with `aria-selected`.
+Groups use a roving tab stop.
 
 </details>
 
@@ -233,4 +244,4 @@ with `createKnob` or `createFader` outside these objects needs `knobStyle` or
 `faderStyle` in its root. An object mounted with `fill` carries
 `data-fill="true"` on its root.
 
-<UiStyleContracts names="button toggle number slider range dial message menu tabs multislider matrix preset knob fader mapping tooltip" />
+<UiStyleContracts names="button toggle number slider range dial message menu tabs list multislider matrix preset knob fader mapping tooltip" />

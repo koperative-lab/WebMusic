@@ -60,6 +60,7 @@ export const expectedPublicEntries = Object.freeze({
     "./pitch",
     "./playlist",
     "./recorder",
+    "./signal",
     "./spectrum-analyzer",
     "./transient-analyzer",
     "./stage",

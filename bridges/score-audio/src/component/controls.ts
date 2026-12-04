@@ -14,7 +14,7 @@ import {
   type Message, type ModuleControl, type PadResponse,
 } from '@webmusic/kernel/module';
 import {
-  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountNumber, mountPad, mountPresetGrid, mountRangeSlider, mountSlider,
+  mountButton, mountCurve, mountDial, mountList, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountNumber, mountPad, mountPresetGrid, mountRangeSlider, mountSlider,
   mountTabs, mountToggle, mountWavetable,
   type ButtonHandle, type ControlHandle, type PadAxisState,
 } from '@webmusic/ui/controls';
@@ -57,7 +57,7 @@ const parameterState = (state: Snapshot) => {
 };
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
-export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
+export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'list', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
   'curve', 'pad', 'wavetable', 'modmatrix', 'range']);
 
 /** How many places along a pad its filter response is drawn at. */
@@ -90,12 +90,12 @@ export function padResponseTrace(response: PadResponse, x: Pick<PadAxisState, 'v
 
 type Config = Readonly<Record<string, unknown>>;
 /** The controls that can show a parameter: a number's three, and a switch, a menu, tabs and a button for the parameters that are not plain numbers. */
-const PARAMETER_CONTROLS: readonly string[] = ['number', 'slider', 'dial', 'toggle', 'menu', 'tab', 'button'];
+const PARAMETER_CONTROLS: readonly string[] = ['number', 'slider', 'dial', 'toggle', 'menu', 'tab', 'list', 'button'];
 const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string)>> = Object.freeze({
   [Button.type]: 'button',
   [Toggle.type]: 'toggle',
   [NumberValue.type]: (config: Config) => config.control === 'slider' || config.control === 'dial' ? config.control : 'number',
-  [Choice.type]: (config: Config) => config.control === 'tab' ? 'tab' : 'menu',
+  [Choice.type]: (config: Config) => config.control === 'tab' || config.control === 'list' ? config.control : 'menu',
   [MessageBox.type]: 'message',
   [ValueList.type]: 'multislider',
   [Matrix.type]: 'matrix',
@@ -150,6 +150,8 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
     case 'dial': return {width: 48, height: 64 + named};
     case 'message': return {width: within(wide(typeof config.text === 'string' ? config.text.length : 0), 48, 320), height: CELL};
     case 'tab': return {width: within(items.reduce((sum, item) => sum + wide(item.length), 0), 64, 480), height: CELL};
+    // A list (DEC-111) is as wide as its longest item and shows up to eight rows; more scroll inside it.
+    case 'list': return {width: within(wide(Math.max(0, ...items.map((item) => item.length))), 96, 320), height: within(items.length, 1, 8) * CELL};
     case 'multislider': return {width: 128, height: 96};
     case 'matrix': return {width: count(config.columns, 4, 32) * CELL, height: count(config.rows, 4, 32) * CELL};
     case 'preset': { const slots = count(config.count, 16, 64); return {width: Math.min(8, slots) * CELL, height: Math.ceil(slots / 8) * CELL}; }
@@ -237,12 +239,14 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
       handle = mountMessage(host, {snapshot: () => ({text: String(snapshot().text ?? ''), disabled: disabled()}), press: () => send(bang()), subscribe}, common);
       break;
     case 'menu':
-    case 'tab': {
+    case 'tab':
+    case 'list': {
       const binding = {snapshot: () => {
         const state = snapshot();
         return {items: Array.isArray(state.items) ? state.items.map(String) : [], index: number(state.index), disabled: disabled()};
       }, select: (index: number) => send(intMessage(index)), subscribe};
-      handle = kind === 'menu' ? mountMenu(host, binding, {...common, cardHost: options.cardHost}) : mountTabs(host, binding, common);
+      handle = kind === 'menu' ? mountMenu(host, binding, {...common, cardHost: options.cardHost})
+        : kind === 'list' ? mountList(host, binding, common) : mountTabs(host, binding, common);
       break;
     }
     case 'multislider':

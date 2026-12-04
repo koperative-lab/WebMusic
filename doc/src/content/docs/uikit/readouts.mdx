@@ -228,10 +228,12 @@ answer, because `F#4` and `Gb4` are one key on a keyboard and two lines on a sta
 caller knows which it meant. Clefs go one step further: the caller passes the glyph **string** and
 the kit only positions it, so a mount given no `clefs` produces no text node at all.
 
-These three own no gestures: a keyboard that is played is
-[`<score-note-input>`](/score/element/play/score-note-input/). In the canvas
-the fretboard shows the playable places of the sounding pitches, not a
-recommended fingering or barre.
+The staff and the fretboard own no gestures. The keyboard is played as well
+as read when its binding has `setNote` (DEC-111); see
+[A keyboard that is played](#a-keyboard-that-is-played). In the canvas the
+fretboard shows the playable places of the sounding pitches, not a
+recommended fingering or barre, and a key pressed on the keyboard joins its
+marks without a sound.
 
 
 ### Import
@@ -274,6 +276,40 @@ fretPositionsFor(60, [64, 59, 55, 50, 45, 40], {firstFret: 3, fretCount: 5});
 keyboard.key(60)?.dataset.phase; // 'attack', then 'sustain', then 'release'
 staff.destroy();
 ```
+
+### A keyboard that is played
+
+```ts
+import {mountKeyboard} from '@webmusic/ui/pitch';
+
+const keys = mountKeyboard(host, {
+  snapshot: () => ({low: 48, high: 72, marks: store.held.map((midi) => ({midi}))}),
+  // Called once when a key is first held and once when its last hold ends.
+  setNote: (midi, on) => (on ? synth.noteOn(midi) : synth.noteOff(midi)),
+  subscribe: (notify) => store.subscribe(notify),
+}, {keyName: (midi) => store.spell(midi)});
+// At teardown every held key is released through setNote first.
+keys.destroy();
+```
+
+With `setNote` the keyboard takes the pointer and focus (DEC-111). A press
+on a key sounds it, a drag slides from key to key, several pointers hold
+several keys, and every hold is released on lift, on cancel and on
+`destroy()`. Without a pointer, focus the keyboard: the arrow keys move a
+marked key — up and right are higher — Home and End go to the ends, and
+Space or Enter holds the marked key until it is let go; moving away or
+leaving the keyboard lets it go. `setNote` is called once when a key is
+first held and once when the last hold on it ends, whichever pointer or key
+held it.
+
+A held key says `data-held="true"` and `aria-pressed="true"` and draws a bar
+along its front edge (`--wm-pitch-key-held`); the marked key is outlined
+while the keyboard has focus. The keyboard is then a `group` described as a
+keyboard, named by `label` (`'Keyboard'` by default), with what sounds as its
+`aria-description`, and each key a `button` named by `keyName` — the kit
+spells no pitch, so without it a key is `MIDI 60`. What sounds, and whether a
+held key is also drawn as a mark, is the caller's: the binding stays the one
+owner of the marks.
 
 <details class="component-section">
 <summary>API</summary>
@@ -349,8 +385,11 @@ keyboard and a whole one on the staff.
 | `density` | `'comfortable' \| 'compact'` | `'comfortable'` | The compact tier: same information, less room. |
 | `scheme` | `'inherit' \| 'system' \| 'light' \| 'dark'` | `'inherit'` | Pin the colour scheme instead of following the page. |
 | `stylesheet` | `boolean` | `true` | `false` paints the identical declarations onto the nodes instead. |
+| `keyName` | `(midi: number) => string` | `MIDI <n>` | The accessible name of each key of a played keyboard. |
 
-`KeyboardHandle` is `{element, board, key(midi), update(), destroy()}`.
+`KeyboardBinding` is `{snapshot(), subscribe?(notify), setNote?(midi, on)}`;
+with `setNote` the keyboard is played (DEC-111). `KeyboardHandle` is
+`{element, board, key(midi), update(), destroy()}`.
 `KeyboardDirection` is exported from `@webmusic/ui/pitch`. Direction belongs to
 mount options; remounting changes geometry while the caller retains musical state.
 

@@ -1,5 +1,5 @@
 import {
-  mountButton, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
+  mountButton, mountDial, mountList, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
   mountPresetGrid, mountRangeSlider, mountSlider, mountTabs, mountToggle,
   type ButtonHandle, type ControlHandle,
 } from '@webmusic/ui/controls';
@@ -32,6 +32,8 @@ export function mountValuesFamily(host: HTMLElement): UiObjectDemoHandle {
     // The choice card covers the menu's own card, as it would a component's window.
     mountMenu(body('menu'), {snapshot: () => ({items: ['sine', 'square', 'sawtooth', 'triangle'], index: store.get().index}), select: (index) => store.set({index}), subscribe}, {cardHost: body('menu')}),
     mountTabs(body('tabs'), {snapshot: () => ({items: ['1', '2', '3', '4'], index: store.get().index}), select: (index) => store.set({index}), subscribe}),
+    // The menu, the tabs and the list are three views of one choice, so they move together.
+    mountList(body('list'), {snapshot: () => ({items: ['sine', 'square', 'sawtooth', 'triangle'], index: store.get().index}), select: (index) => store.set({index}), subscribe}),
     mountMultislider(body('multislider'), {snapshot: () => ({values: store.get().values, min: 0, max: 1, float: true}), setValues: (values) => store.set({values: [...values]}), subscribe}),
     mountMatrix(body('matrix'), {
       snapshot: () => ({columns: 4, rows: 4, cells: store.get().cells}),

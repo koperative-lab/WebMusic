@@ -235,18 +235,18 @@ export class SpanValue extends ControlModule {
 // --- choice ------------------------------------------------------------------------
 
 export interface ChoiceOptions extends GraphModuleOptions {
-  /** Which control shows it. Default `menu`. */
-  readonly control?: 'menu' | 'tab';
+  /** Which control shows it: a menu, tabs or a list of rows (DEC-111). Default `menu`. */
+  readonly control?: 'menu' | 'tab' | 'list';
   /** The items to choose among; at least one. */
   readonly items: readonly string[];
   /** The index chosen at the start. Default 0. */
   readonly value?: number;
 }
 
-/** One of several named items, shown as a menu or as tabs. */
+/** One of several named items, shown as a menu, as tabs or as a list. */
 export class Choice extends ControlModule {
   static readonly type = 'webmusic.choice';
-  readonly kind: 'menu' | 'tab';
+  readonly kind: 'menu' | 'tab' | 'list';
   readonly inputs = {index: this.input('index', 'index to choose and output, set, bang', value => this.receive(value))};
   readonly outputs = {index: this.output('index', 'index'), item: this.output('item', 'item')};
   readonly items: readonly string[];
@@ -254,7 +254,7 @@ export class Choice extends ControlModule {
 
   constructor(options: ChoiceOptions) {
     super(Choice.type, options);
-    if (options.control !== undefined && options.control !== 'menu' && options.control !== 'tab') throw new TypeError('A choice is shown as menu or tab.');
+    if (options.control !== undefined && options.control !== 'menu' && options.control !== 'tab' && options.control !== 'list') throw new TypeError('A choice is shown as menu, tab or list.');
     this.kind = options.control ?? 'menu';
     if (!Array.isArray(options.items) || !options.items.length || !options.items.every(item => typeof item === 'string')) {
       throw new TypeError(`${this.kind} needs at least one item.`);

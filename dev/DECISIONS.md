@@ -6464,3 +6464,72 @@ entry is neither in a family nor listed as deprecated, or a family names an
 object its entry does not export; the documentation check fails when a family
 has no page or the navigation does not list the families; the site builds;
 the three canvases are checked in a browser.
+
+## DEC-111 — The objects the kit lacked: a list, a keyboard that is played and four read-outs of a signal
+
+**Date / status:** 2026-12-03; built at the repository owner's request as
+stage 2 of DEC-110. The names, the entry, the families and the bindings are
+the implementer's choice and stand until the owner changes them. It extends
+DEC-110 and DEC-101; it keeps DEC-081, DEC-097 and DEC-099.
+
+**Problem:** DEC-110 rule 5 found six objects the component-level presenters
+are made of and the kit did not have: a list with one current row (the track
+list, the playlist), a keyboard that is played (the note surface), a level
+meter (the meter, the recorder), a plot of a wave (the oscilloscope), a plot
+of a spectrum (the spectrum analyzer) and a plot of recent values (the level
+and transient analyzers). Until they exist, a component's interface cannot
+be written from objects alone.
+
+**Decision:**
+
+1. **A list is the third view of a choice.** `mountList` in
+   `@webmusic/ui/controls` draws a `ChoiceState` as a column of rows, one
+   control height each, the current one inverted: a `listbox` that is a
+   declared scrolling surface past `--wm-list-height` or its host's height.
+   Kernel's `Choice` and `ParameterControl` take `control: 'list'`, the
+   Bridge has the control kind `list`, and Studio's word is `list`.
+2. **The read-out keyboard is played.** `mountKeyboard` in `/pitch` takes an
+   optional `setNote(midi, on)` in its binding. With it the keyboard takes
+   the pointer — presses, glissandi and several pointers through the kit's
+   `PointerSurface`, now internal and still exported by `/note` — and focus:
+   the arrow keys mark a key, Space or Enter holds it. Without it the
+   keyboard is the read-out it was. A graph keeps placing `keys` for a
+   played keyboard; no module is added.
+3. **Four read-outs of a signal are a new entry,** `@webmusic/ui/signal`:
+   `mountLevel` (a bar per channel with a held peak), `mountTrace` (samples
+   on −1…1), `mountSpectroscope` (magnitudes on a log or linear frequency
+   axis) and `mountHistory` (recent values as columns, with a threshold).
+   Each pulls `read()` once per animation frame, or on `redraw()`, on the
+   caller's 0…1 scale, and owns no audio. They are named apart from the
+   graph's `meter`, `scope` and `spectrum`, which stay official components
+   (DEC-081 rule 3); a graph places those, so no module is added.
+4. **Families.** The list joins Values, the keyboard stays in Readouts, and
+   the four signal objects are a fourth family, **Signals**, whose canvas
+   reads the opening of Arabesque No. 1's recording on a visual clock that
+   plays no sound, its spectrum from `computeSpectrogram`.
+
+**Alternatives considered:** a list as the deprecated track list renamed,
+which carries its row details and its own binding; a new playable keyboard
+beside the read-out, which draws the same keys twice; one plot object with a
+`kind` option, which gives four drawings one binding that fits none; naming
+the plots `meter`, `scope` and `spectrum`, which would give one word two
+layers; graph modules for each new object, which the graph does not need
+while `keys`, `meter`, `scope` and `spectrum` are placed as components.
+
+**Consequences:** Additive. `@webmusic/ui` gains the entry `/signal` and
+the members `mountList`, `KeyboardBinding.setNote` and
+`KeyboardOptions.keyName`; the style contracts gain `list`, `level`,
+`trace`, `spectroscope` and `history`, and the keyboard's the states `held`
+and `focus` and the token `--wm-pitch-key-held`. A project that uses
+`control: 'list'` is refused by `0.4.0`. Stage 3 composes the official
+Components from these objects.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx),
+[Readouts](../doc/src/content/docs/uikit/readouts.mdx) and
+[Signals](../doc/src/content/docs/uikit/signals.mdx) pages for the objects;
+STATUS UIKIT-01 for the stages.
+
+**Verification:** unit tests of each object, of the list kind in Kernel and
+the Bridge, and of the contracts; the four family canvases in a browser; the
+runner's checks for the list in a component, the played keyboard and the
+signal objects.

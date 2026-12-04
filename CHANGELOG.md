@@ -8,6 +8,16 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The objects the kit lacked (DEC-111). **Added:** in UI Kit `/controls`,
+  `mountList`, a choice as a column of rows with the style contract `list`;
+  in `/pitch`, `setNote` on a keyboard's binding, which makes it played by
+  pointer and keyboard, with the `keyName` option, the states `held` and
+  `focus` and the token `--wm-pitch-key-held`; and the entry `/signal`, with
+  `mountLevel`, `mountTrace`, `mountSpectroscope` and `mountHistory`, read-outs
+  of an audio signal that pull `read()` once a frame. In Kernel,
+  `control: 'list'` on `Choice` and `ParameterControl`; in Bridge
+  `/component`, the control kind `list`. The documentation gains the Signals
+  family. A project that uses `control: 'list'` is not read by `0.4.0`.
 - The UI Kit holds objects (DEC-110). **Deprecated:** twenty
   `@webmusic/ui` entries that draw a component's interface rather than one
   object — `/analysis`, `/level-analyzer`, `/lfo`, `/macro`, `/meter`,

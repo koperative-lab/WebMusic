@@ -39,11 +39,12 @@ entry; import a subpath to keep the rest out of your bundle.
 
 | Entry | Objects | Family |
 | --- | --- | --- |
-| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; the mapping overlay and tooltips | [Values](/uikit/values/), [Drawn controls](/uikit/drawn/) |
+| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; the mapping overlay and tooltips | [Values](/uikit/values/), [Drawn controls](/uikit/drawn/) |
 | `@webmusic/ui/envelope` | envelope | [Drawn controls](/uikit/drawn/#envelope) |
 | `@webmusic/ui/eq` | EQ | [Drawn controls](/uikit/drawn/#eq) |
 | `@webmusic/ui/timeline` | timeline | [Readouts](/uikit/readouts/#timeline) |
-| `@webmusic/ui/pitch` | keyboard, staff, fretboard | [Readouts](/uikit/readouts/#keyboard-staff-and-fretboard) |
+| `@webmusic/ui/pitch` | keyboard, which is also played, staff, fretboard | [Readouts](/uikit/readouts/#keyboard-staff-and-fretboard) |
+| `@webmusic/ui/signal` | level, trace, spectroscope, history | [Signals](/uikit/signals/) |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip, wheel | [Readouts](/uikit/readouts/#harmony-read-outs) |
 
 `@webmusic/ui` (the root) is the stable aggregate of every entry. Presenter
@@ -61,29 +62,29 @@ author's: compose it from objects in your own code.
 | Entry | What it draws | Replace it with |
 | --- | --- | --- |
 | `@webmusic/ui/analysis` | One-shot cards, timelines, summaries and a reusable analysis playhead controller. | Not an object: report rendering moves to its domain's Analyze views. |
-| `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history plot (stage 2) with a toggle to freeze, a button to reset, a slider for the threshold and numbers. |
+| `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history and a level from `/signal`, with a toggle to freeze, a button to reset, a slider for the threshold and numbers. |
 | `@webmusic/ui/lfo` | Oscillator run, shape, rate and depth controls with a live phase waveform. | Tabs for the shape, a toggle to run, dials for rate and depth, and a wavetable as its picture. |
 | `@webmusic/ui/macro` | A macro control or compound macro rack with read-only destination values. | A dial, and a number for each destination. |
-| `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level meter and a spectrum plot (stage 2). |
+| `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level, or a spectroscope, from `/signal`. |
 | `@webmusic/ui/minimap` | A DPR-aware overview canvas with a draggable and keyboard-accessible range brush. | A range over the caller's own drawing. |
 | `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | A slider and two toggles, mute and solo, for each strip. |
-| `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | A keyboard that is played (stage 2), a matrix for the grid and tabs or buttons for chords. |
-| `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A scope plot (stage 2) with a toggle to freeze, a dial for the timebase and tabs for the trigger edge. |
+| `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | The keyboard of `/pitch` played through `setNote`, a matrix for the grid and tabs or buttons for chords. |
+| `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A trace from `/signal`, with a toggle to freeze, a dial for the timebase and tabs for the trigger edge. |
 | `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's. |
 | `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial or a slider for each parameter. |
-| `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list (stage 2), buttons to step, a toggle to play and a slider to seek. |
-| `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles to record and play, a number for the time, buttons to export and a level meter (stage 2). |
-| `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectrum plot (stage 2) with toggles to freeze and hold peaks and a button to reset them. |
+| `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list, buttons to step, a toggle to play and a slider to seek. |
+| `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles to record and play, a number for the time, buttons to export and a level from `/signal`. |
+| `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectroscope from `/signal`, with toggles to freeze and hold peaks and a button to reset them. |
 | `@webmusic/ui/stage` | Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles. | Not an object: hosting a caller's canvas stays as API. |
 | `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Not an object: a part every object and component shows. |
-| `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list (stage 2). |
-| `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history plot (stage 2) with a toggle to freeze, a button to clear and a slider for the sensitivity. |
+| `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list. |
+| `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal`, with a toggle to freeze, a button to clear and a slider for the sensitivity. |
 | `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle to play, a slider to seek, a number for the time and a slider for the volume. |
 | `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. |
 
-Objects marked stage 2 are not built yet (STATUS UIKIT-01). Until then, the
-deprecated entry is what draws that part of the official Components, and each
-one's types remain its reference.
+Every object these name exists (DEC-111). Until the official Components are
+composed from them (STATUS UIKIT-01), each deprecated entry is what draws
+that part of them, and its types remain its reference.
 
 ## Shared exports
 
@@ -155,6 +156,7 @@ interchangeable bindings:
 | Entry | Difference |
 | --- | --- |
 | `meter` | Pulls frame data through `readLevel` or `readSpectrum`; exposes `redraw()` and optional animation. |
+| `signal` | Each object pulls `read()` once per animation frame, or on `redraw()` with `animate: false`, and returns a `SignalHandle` with `redraw()` and no `update()`. |
 | `level-analyzer` | Receives action callbacks and caller-paced `update(state)` rather than a snapshot/subscription binding. |
 | `note` | Uses a note-surface snapshot and optional synchronous interaction ports for note holds and release. |
 | `oscilloscope` | Uses a snapshot and commands, with optional subscription; the caller supplies each sampled trace and source identity. |
