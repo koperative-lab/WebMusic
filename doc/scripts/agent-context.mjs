@@ -186,15 +186,10 @@ function fence(value, language = 'ts') {
   return `${delimiter}${language}\n${value.replace(/\n$/, '')}\n${delimiter}`;
 }
 
-function table(headers, rows) {
-  const cell = (value) => String(value).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-  return [headers, headers.map(() => '---'), ...rows].map((row) => `| ${row.map(cell).join(' | ')} |`).join('\n');
-}
-
 /** Parse MDX without executing it; preserve original Markdown and code spans. */
 export async function extractAgentMarkdown(source, {
   filename = 'fixture.mdx', root = defaultRoot, canonical = 'https://example.test/',
-  resolveLink = (value) => value, inputs = new Map(), catalogs, extension,
+  resolveLink = (value) => value, inputs = new Map(), extension,
 } = {}) {
   let tree;
   try { tree = parseAgentMarkdown(source); } catch (error) { throw new Error(`${filename}: cannot parse MDX: ${error.message}`, {cause: error}); }
@@ -378,7 +373,6 @@ export async function generateAgentContext({root = defaultRoot, site = 'https://
     const canonical = url.absolute(pageRoute(relative));
     const page = await extractAgentMarkdown(documents[index], {
       filename, root, canonical, resolveLink: url.link, inputs, extension,
-      catalogs: {presenters: presenters.UI_PRESENTER_CATALOG, composition: composition.UI_COMPOSITION_CATALOG},
     });
     const owner = relative.startsWith('score/') ? '@webmusic/score' : relative.startsWith('uikit/') ? '@webmusic/ui' : relative.startsWith('kernel/') ? '@webmusic/kernel' : extension?.owner(relative) ?? null;
     const output = pageOutput(relative);
