@@ -1,11 +1,14 @@
 // ============================================================================
-// renderLoudnessMeter — compatibility facade over the shared meter presenter.
+// renderLoudnessMeter — a live meter drawn with the UI Kit's level object
+// (DEC-110, DEC-117).
 //
 // The public signature and RenderedAudioVisualizer contract remain stable.
-// AudioMeterController borrows the analyser; @webmusic/ui owns DOM and rAF.
+// AudioMeterController borrows the analyser; the level object owns its DOM
+// and its animation frames. Level mode is one channel filled to the level
+// with its held peak; spectrum mode is a channel for each band, side by side.
 // ============================================================================
 
-import {mountMeter, type MeterHandle} from '@webmusic/ui/meter';
+import {mountLevel, type SignalHandle} from '@webmusic/ui/signal';
 import type {Region} from '../../core';
 import {AudioMeterController} from '../headless/meter';
 import type {AnalyserSource, MeterRenderOptions, RenderedAudioVisualizer} from '../core/types';
@@ -23,6 +26,23 @@ function resolveAnalyser(source: AnalyserNode | AnalyserSource): AnalyserNode {
 }
 
 /**
+ * The meter's paints, each the option given or the `--wm-meter-*` token it
+ * read before it was drawn with the level object, then the legacy
+ * `--wameter-*` alias before it, then the shared role.
+ */
+const PAINTS = {
+  fill: 'var(--wameter-fill, var(--wm-meter-fill, var(--wm-accent, light-dark(#999, #777))))',
+  peak: 'var(--wameter-peak, var(--wm-meter-peak, var(--wm-danger, light-dark(#444, #ccc))))',
+  track: 'var(--wameter-track, var(--wm-meter-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))))',
+  gap: 'var(--wm-meter-gap, 2px)',
+};
+
+const countBars = (value: unknown): number => {
+  const number = Number(value);
+  return Math.max(4, Math.floor(Number.isFinite(number) ? number : DEFAULTS.bars));
+};
+
+/**
  * Render a live loudness/spectrum meter into `container`, driven by an
  * `AnalyserNode` (or any `{analyser}` source).
  */
@@ -34,49 +54,32 @@ export function renderLoudnessMeter(
   const controller = new AudioMeterController({analyser: resolveAnalyser(source)});
   const height = options.height ?? DEFAULTS.height;
   const backgroundColor = options.backgroundColor ?? DEFAULTS.backgroundColor;
-  // Each renderer gets a private presenter host. The public renderer has
-  // always allowed multiple independent meters in the same caller container,
-  // while mountMeter intentionally enforces one presenter per host.
+  const spectrum = (options.mode ?? DEFAULTS.mode) === 'spectrum';
+  const bars = countBars(options.bars);
+  // Each renderer gets a private host, so several meters can share one container.
   const host = container.ownerDocument.createElement('div');
   host.style.position = 'relative';
   host.style.width = '100%';
   host.style.height = `${height}px`;
   host.style.overflow = 'hidden';
   host.style.background = backgroundColor;
+  host.style.setProperty('--wm-level-fill', options.color ?? PAINTS.fill);
+  host.style.setProperty('--wm-level-peak', options.peakColor ?? PAINTS.peak);
+  host.style.setProperty('--wm-level-track', options.backgroundColor ?? PAINTS.track);
+  host.style.setProperty('--wm-level-gap', PAINTS.gap);
   container.append(host);
 
-  let presenter: MeterHandle;
+  let presenter: SignalHandle;
   try {
-    presenter = mountMeter(
-      host,
-      {
-        readLevel: () => controller.readLevel(),
-        readSpectrum: (bars) => controller.readSpectrum(bars),
-      },
-      {
-        mode: options.mode ?? DEFAULTS.mode,
-        bars: options.bars ?? DEFAULTS.bars,
-        height,
-        color: options.color,
-        peakColor: options.peakColor,
-        backgroundColor,
-        label: options.mode === 'spectrum' ? 'Spectrum' : 'Audio level',
-      },
-    );
-    // This meter is the functional viewport inside an already-framed
-    // <audio-view> stage. Neutralize the presenter's outer card at its canonical
-    // surface layer so a page-wide --wm-component-* theme cannot reintroduce a
-    // nested border or padding around the meter geometry.
-    presenter.element.style.setProperty('--wm-meter-surface-background', backgroundColor);
-    presenter.element.style.setProperty('--wm-meter-surface-border', '0');
-    presenter.element.style.setProperty('--wm-meter-surface-padding', '0');
-    presenter.element.style.setProperty('--wm-meter-surface-radius', '0');
-    // Keep the legacy semantic hooks aligned for older themes.
-    presenter.element.style.setProperty('--wm-meter-padding', '0');
-    presenter.element.style.setProperty('--wm-meter-radius', '0');
-    if (options.backgroundColor !== undefined) {
-      presenter.element.style.setProperty('--wm-meter-track', options.backgroundColor);
-    }
+    presenter = spectrum
+      ? mountLevel(host, {read: () => ({channels: Array.from(controller.readSpectrum(bars), (level) => ({level}))})},
+        {orientation: 'vertical', fill: true, label: 'Spectrum'})
+      : mountLevel(host, {
+        read: () => {
+          const state = controller.readLevel();
+          return {channels: [{level: state.level, peak: state.peakHold ?? state.peak ?? state.level}]};
+        },
+      }, {orientation: 'horizontal', fill: true, label: 'Audio level'});
   } catch (error) {
     host.remove();
     controller.dispose();

@@ -65,7 +65,7 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold — as `<audio-level-analyzer>` draws it (DEC-116). |
 | `@webmusic/ui/lfo` | Oscillator run, shape, rate and depth controls with a live phase waveform. | Tabs for the shape, a toggle to run, dials for rate and depth, and a wavetable as its picture. |
 | `@webmusic/ui/macro` | A macro control or compound macro rack with read-only destination values. | A dial, and a number for each destination. |
-| `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level, or a spectroscope, from `/signal`. |
+| `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum — as `<audio-view type="meter">` draws it (DEC-117). |
 | `@webmusic/ui/minimap` | A DPR-aware overview canvas with a draggable and keyboard-accessible range brush. | A range over the caller's own drawing. |
 | `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | An upright slider and two toggles with `text` `M` and `S` for each strip, and buttons for the transport — as the desks draw it (DEC-114). |
 | `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | The keyboard of `/pitch` played through `setNote`, a matrix for the grid and tabs or buttons for chords. |
@@ -83,8 +83,8 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. |
 
 Every object these name exists (DEC-111). The players' transports, the
-recorders, the mixing desks, the playlist and the four live analysers are
-already composed from them (DEC-112–116);
+recorders, the mixing desks, the playlist, the four live analysers and the
+meter `<audio-view>` draws are already composed from them (DEC-112–117);
 until the other official Components are (STATUS UIKIT-01), each deprecated
 entry is what draws that part of them, and its types remain its reference.
 

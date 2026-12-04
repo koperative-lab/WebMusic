@@ -20,7 +20,9 @@ function analyser(): AnalyserNode {
 }
 
 describe('renderLoudnessMeter', () => {
-  it('keeps its public facade while reusing the presenter and borrowed controller', () => {
+  const host = (container: HTMLElement) => container.querySelector<HTMLElement>('[part~="level-root"]')!.parentElement!;
+
+  it('keeps its public facade while drawing with the level object and borrowing the controller (DEC-117)', () => {
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 9));
     const cancel = vi.fn();
     vi.stubGlobal('cancelAnimationFrame', cancel);
@@ -37,51 +39,56 @@ describe('renderLoudnessMeter', () => {
     });
     rendered.redraw();
 
-    const meter = container.querySelector<HTMLElement>('.wui-meter')!;
+    const meter = container.querySelector<HTMLElement>('[part~="level-root"]')!;
     expect(meter.getAttribute('role')).toBe('meter');
-    expect(meter.style.getPropertyValue('--wui-meter-height')).toBe('72px');
-    expect(meter.style.getPropertyValue('--wm-meter-surface-background')).toBe('black');
-    expect(meter.style.getPropertyValue('--wm-meter-surface-border')).toBe('0');
-    expect(meter.style.getPropertyValue('--wm-meter-surface-padding')).toBe('0');
-    expect(meter.style.getPropertyValue('--wm-meter-surface-radius')).toBe('0');
-    expect(meter.style.getPropertyValue('--wm-meter-padding')).toBe('0');
-    expect(meter.style.getPropertyValue('--wm-meter-radius')).toBe('0');
-    expect(meter.style.getPropertyValue('--wm-meter-track')).toBe('black');
-    expect(source.getByteTimeDomainData).toHaveBeenCalledOnce();
+    expect(meter.getAttribute('aria-label')).toBe('Audio level');
+    expect(meter.dataset.orientation).toBe('horizontal');
+    // One channel filled to the level, its held peak marked.
+    expect(meter.querySelectorAll('[part~="level-channel"]')).toHaveLength(1);
+    expect(meter.querySelector<HTMLElement>('[part~="level-peak"]')!.hidden).toBe(false);
+    const box = host(container);
+    expect(box.style.height).toBe('72px');
+    expect(box.style.background).toBe('black');
+    expect(box.style.getPropertyValue('--wm-level-fill')).toBe('lime');
+    expect(box.style.getPropertyValue('--wm-level-peak')).toBe('red');
+    expect(box.style.getPropertyValue('--wm-level-track')).toBe('black');
+    expect(source.getByteTimeDomainData).toHaveBeenCalled();
     expect(rendered.hitTest(0, 0)).toEqual({seconds: 0});
 
     rendered.dispose();
     rendered.dispose();
     expect(container.firstElementChild).toBe(existing);
-    expect(container.querySelector('.wui-meter')).toBeNull();
+    expect(container.querySelector('[part~="level-root"]')).toBeNull();
     expect(source.disconnect).not.toHaveBeenCalled();
     expect(cancel).toHaveBeenCalledWith(9);
   });
 
-  it('leaves unspecified palette options available to the inherited presenter theme', () => {
+  it('leaves unspecified palette options to the meter tokens and their legacy aliases', () => {
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 2));
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
     const container = document.createElement('div');
-    container.style.setProperty('--wm-meter-fill', 'purple');
-    container.style.setProperty('--wm-meter-track', 'ivory');
     const rendered = renderLoudnessMeter(container, analyser());
-    const meter = container.querySelector<HTMLElement>('.wui-meter')!;
-    expect(meter.style.getPropertyValue('--wui-meter-fill')).toBe('');
-    expect(meter.style.getPropertyValue('--wui-meter-peak')).toBe('');
-    expect(meter.style.getPropertyValue('--wm-meter-track')).toBe('');
-    expect(meter.style.getPropertyValue('--wm-meter-surface-background')).toBe('transparent');
+    const box = host(container);
+    expect(box.style.getPropertyValue('--wm-level-fill')).toBe('var(--wameter-fill, var(--wm-meter-fill, var(--wm-accent, light-dark(#999, #777))))');
+    expect(box.style.getPropertyValue('--wm-level-peak')).toBe('var(--wameter-peak, var(--wm-meter-peak, var(--wm-danger, light-dark(#444, #ccc))))');
+    expect(box.style.getPropertyValue('--wm-level-track')).toContain('var(--wm-meter-track');
+    expect(box.style.getPropertyValue('--wm-level-gap')).toBe('var(--wm-meter-gap, 2px)');
+    expect(box.style.background).toBe('transparent');
     rendered.dispose();
   });
 
-  it('maps spectrum options to the presenter', () => {
+  it('draws spectrum mode as a channel for each band, side by side', () => {
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 2));
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
     const container = document.createElement('div');
     const rendered = renderLoudnessMeter(container, {analyser: analyser()}, {mode: 'spectrum', bars: 6});
 
     rendered.redraw();
-    expect(container.querySelectorAll('.wui-meter__bar')).toHaveLength(6);
-    expect(container.querySelector('.wui-meter')?.getAttribute('aria-label')).toBe('Spectrum');
+    const meter = container.querySelector<HTMLElement>('[part~="level-root"]')!;
+    expect(meter.querySelectorAll('[part~="level-channel"]')).toHaveLength(6);
+    expect(meter.dataset.orientation).toBe('vertical');
+    expect(meter.getAttribute('aria-label')).toBe('Spectrum');
+    expect([...meter.querySelectorAll<HTMLElement>('[part~="level-peak"]')].every((peak) => peak.hidden)).toBe(true);
     rendered.dispose();
   });
 
@@ -92,10 +99,10 @@ describe('renderLoudnessMeter', () => {
     const first = renderLoudnessMeter(container, analyser());
     const second = renderLoudnessMeter(container, analyser());
 
-    expect(container.querySelectorAll('.wui-meter')).toHaveLength(2);
+    expect(container.querySelectorAll('[part~="level-root"]')).toHaveLength(2);
     first.dispose();
-    expect(container.querySelectorAll('.wui-meter')).toHaveLength(1);
+    expect(container.querySelectorAll('[part~="level-root"]')).toHaveLength(1);
     second.dispose();
-    expect(container.querySelectorAll('.wui-meter')).toHaveLength(0);
+    expect(container.querySelectorAll('[part~="level-root"]')).toHaveLength(0);
   });
 });

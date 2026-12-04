@@ -8,6 +8,14 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The meter is a level object (DEC-117). **Changed:** `renderLoudnessMeter`
+  and `<audio-view type="meter">` draw with the level of `@webmusic/ui/signal`
+  in place of `@webmusic/ui/meter`: one channel across with its held peak, or
+  a channel for each band. `mode`, `bars`, `height`, `color`, `peakColor`,
+  `backgroundColor` and the `--wm-meter-*` and `--wameter-*` tokens keep their
+  meaning; the parts are the level's (`level-root`, `level-channel`,
+  `level-fill`, `level-peak`), and a style rule on a `meter-*` part or a
+  `.wui-meter*` class no longer applies.
 - The live analysers are panels of objects (DEC-116). **Added:** in UI Kit
   `/signal`, a cursor on a trace and a spectroscope — a frame's `cursor` and
   `cursorText`, and the binding's `setCursor`, which makes the object a

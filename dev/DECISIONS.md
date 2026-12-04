@@ -6893,3 +6893,49 @@ STATUS UIKIT-01 for stage 3.
 held magnitudes, peaks, marks and the key step; the analyser suites and the
 Elements' contract tests against the new DOM; the Bridge's host-fit test;
 the four panels checked in a browser; runner checks K13–K16.
+
+## DEC-117 — The meter is a level object
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Meter next") as the sixth step of DEC-110 stage 3. The choice of drawing
+stands until the owner changes it. It follows DEC-112–116.
+
+**Problem:** `renderLoudnessMeter` — the drawing of `<audio-view
+type="meter">` and a public function of `@webmusic/audio/view/render` — drew
+with the deprecated `@webmusic/ui/meter`: a bar across with a peak tick, or a
+row of upright bars for a spectrum. `<audio-meter>` draws on a canvas stage
+and never used it.
+
+**Decision:**
+
+1. **The meter is the level object of `/signal`.** In `level` mode it is one
+   channel laid across the surface, filled to the RMS level, with a line at
+   its held peak; in `spectrum` mode it is a channel for each of the `bars`
+   bands, standing side by side. The level object owns its frame loop; the
+   controller is still borrowed and disposed with the drawing.
+2. **The options and tokens keep their meaning.** `color`, `peakColor` and
+   `backgroundColor` become the level's fill, peak and track on the meter's
+   own box; omitted, they follow `--wm-meter-fill`, `--wm-meter-peak`,
+   `--wm-meter-track` and `--wm-meter-gap`, each after its legacy
+   `--wameter-*` alias, as before. `mode`, `bars` and `height` are unchanged.
+3. **`<audio-view>` declares what it reads**: the level object among the
+   contracts it uses, and the four meter tokens.
+
+**Alternatives considered:** a spectroscope for the spectrum mode, which
+would drop `bars` and turn a bar graph into a curve; a history, whose columns
+are times, not bands.
+
+**Consequences:** `@webmusic/audio` no longer imports `@webmusic/ui/meter`.
+The meter's parts are the level's — `level-root`, `level-channel`,
+`level-fill`, `level-peak` — in place of `meter-*` and the `.wui-meter*`
+classes, and its inline `--wui-meter-*` and `--wm-meter-surface-*`
+properties are gone. The peak line is one line width, not two pixels. A
+spectrum is a `meter` valued at its loudest band.
+
+**Owner:** the [View API](../doc/src/content/docs/audio/api/view.mdx) page
+for `renderLoudnessMeter`; the [`<audio-view>`](../doc/src/content/docs/audio/element/view/audio-view.mdx)
+page for the meter type; STATUS UIKIT-01 for stage 3.
+
+**Verification:** the renderer's tests against the level object, the View
+suite and `<audio-view>`'s contract test; both modes checked in a browser;
+runner check K17.

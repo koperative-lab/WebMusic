@@ -304,7 +304,7 @@ Inspect live attack cues with sensitivity, a refractory interval, freeze and cle
 Waveform, spectrogram and meter views that follow a player, and draw an edited document read-only with revision-aware playback.
 
 - Behavior/data collaboration: AudioTimeline + renderer binding.
-- Reviewed UI composition: `@webmusic/ui/stage`, `@webmusic/ui/status`, `@webmusic/ui/meter`.
+- Reviewed UI composition: `@webmusic/ui/stage`, `@webmusic/ui/status`, `@webmusic/ui/signal`.
 - Attribute controls: `src`, `peaks-src`, `format`, `type`, `loading`, `input`, `interactive`, `drag-mode`, `annotate`, `follow`, `scrollable`, `virtualization`, `width`, `pixels-per-second`, `height`, `amplitude`, `device-pixel-ratio`, `min-freq`, `max-freq`, `min-db`, `max-db`, `bars`, `bands`, `history`, `wave-color`, `progress-color`, `playhead-color`, `background-color`, `color-map`, `color-mode`, `channel-layout`, `color`, `peak-color`, `mode`
 - Properties and methods: `loading`, `editor`, `interactionSession`, `clip`, `peaks`, `spectrogram`, `frequencyData`, `regions`, `options`, `zoom`, `visibleRange()`, `panTo()`, `setZoom()`
 - Events: `webaudio:seek`, `webaudio:regionchange`, `webaudio:viewportchange`, `webaudio:error`

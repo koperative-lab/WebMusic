@@ -203,8 +203,8 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Meter',
     summary: 'A self-driven level or spectrum meter that pulls per-frame data from its binding.',
-    consumerTags: ['audio-view'],
-    replacement: 'A level, or a spectroscope, from `/signal`.',
+    consumerTags: [],
+    replacement: 'A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum — as `<audio-view type="meter">` draws it (DEC-117).',
   },
   {
     presenter: 'minimap',
@@ -282,7 +282,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Signal read-outs',
     summary: 'A level meter, a waveform trace, a spectroscope and a history, each drawn from what its binding reads.',
-    consumerTags: ['score-recorder', 'audio-recorder', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer'],
+    consumerTags: ['score-recorder', 'audio-recorder', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'audio-view'],
   },
   {
     presenter: 'spectrum-analyzer',
