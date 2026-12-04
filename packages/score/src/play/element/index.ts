@@ -108,12 +108,12 @@ export {
   mountControllerPlayer,
   mountPresetPlayer,
   mountRackPlayer,
-  createPlayerIcon,
   type ControllerPlayerOptions,
   type PresetPlayerHandle,
   type PresetPlayerOptions,
   type RackPlayerOptions,
 } from "./internal/preset-player";
+export { createPlayerIcon } from "./internal/player-icon";
 
 // ---- Pure helpers shared with custom UIs ----
 export { pianoKeys, type PianoKey } from "../core/piano-keys";

@@ -272,16 +272,18 @@ looping, effects and borrowed-context behavior.
 
 ## API + UI
 
-The UI presenter can instead borrow an already created player. Its binding uses
-clip seconds and returns a cleanup that releases only the presentation resources.
-The application still owns and eventually disposes the player.
+UI Kit objects can instead borrow an already created player: a toggle plays
+and pauses it, and a slider seeks it once a drag is let go. Their bindings use
+the player's state and return a cleanup that releases only the presentation
+resources. The application still owns and eventually disposes the player.
 
 ```ts
 import type { AudioClipPlayer } from "@webmusic/audio/play/headless";
-import { mountTransport } from "@webmusic/ui/transport";
+import { mountSlider, mountToggle } from "@webmusic/ui/controls";
 
 export function mountAudioTransport(
-  host: HTMLElement,
+  playHost: HTMLElement,
+  seekHost: HTMLElement,
   player: AudioClipPlayer,
   reportError: (error: unknown) => void,
 ) {
@@ -289,51 +291,53 @@ export function mountAudioTransport(
   const notify = () => {
     for (const listener of listeners) listener();
   };
-  const ui = mountTransport(
-    host,
+  const subscribe = (listener: () => void) => {
+    const offTime = player.on("timeupdate", listener);
+    const offEnd = player.on("end", listener);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      offTime();
+      offEnd();
+    };
+  };
+  const toggle = mountToggle(
+    playHost,
     {
-      snapshot: () => ({
-        playing: player.playing,
-        seconds: player.seconds,
-        duration: player.duration,
-        progress: player.progress,
-      }),
-      play: async () => {
-        await player.play();
+      snapshot: () => ({ on: player.playing }),
+      setOn: async (on) => {
+        if (on) await player.play();
+        else player.pause();
         notify();
       },
-      pause: () => {
-        player.pause();
-        notify();
-      },
-      seekFraction: (fraction) => {
+      subscribe,
+    },
+    { glyph: "play", labels: { off: "Play", on: "Pause" }, onError: reportError },
+  );
+  const seek = mountSlider(
+    seekHost,
+    {
+      snapshot: () => ({ value: player.progress, min: 0, max: 1, float: true }),
+      setValue: (fraction) => {
         player.seekFraction(fraction);
         notify();
       },
-      subscribe: (listener) => {
-        const offTime = player.on("timeupdate", listener);
-        const offEnd = player.on("end", listener);
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-          offTime();
-          offEnd();
-        };
-      },
+      subscribe,
     },
-    { label: "Audio", onError: reportError },
+    { label: "Audio seek", orientation: "horizontal", commit: "release", onError: reportError },
   );
   return () => {
-    ui.destroy();
+    toggle.destroy();
+    seek.destroy();
     listeners.clear();
   };
 }
 ```
 
-Commands issued through this binding refresh paused state immediately. If other
+Commands issued through these bindings refresh paused state immediately. If other
 application controls mutate this Audio player while paused, route those commands
-through the same application notification function. The renderer does not own a
-second transport. See [Transport](/uikit/api/#component-level-entries) and the
+through the same application notification function. The objects own no second
+transport. See [Values](/uikit/values/) for the toggle and the slider, and the
 [Score/Audio composition](/bridge/composition/) for a coordinated group.
 
 ## Analyze

@@ -106,6 +106,16 @@ describe('single-value controls', () => {
     expect(named.element.querySelector('.wui-knob')!.getAttribute('aria-label')).toBe('Filter cutoff');
   });
 
+  it('a dial without its readout is the knob alone and still speaks its value (DEC-112)', () => {
+    const state = store({value: 0.5, min: 0, max: 1, float: true});
+    const binding = {snapshot: () => state.get(), setValue: (value: number) => state.set({...state.get(), value}), subscribe: state.subscribe};
+    const bare = mountDial(host(), binding, {label: 'Volume', readout: false});
+    expect([...bare.element.children].map(node => node.className)).toEqual(['wui-knob']);
+    expect(bare.element.querySelector('[role="slider"]')!.getAttribute('aria-valuetext')).toBe('0.5');
+    state.set({...state.get(), value: 0.25});
+    expect(bare.element.querySelector('[role="slider"]')!.getAttribute('aria-valuetext')).toBe('0.25');
+  });
+
   it('a drag sets the depth of the modulation being set, and leaves the value alone (DEC-104)', () => {
     type Reach = {min: number; max: number; depth?: number; editing?: boolean};
     const state = store<{value: number; min: number; max: number; float: boolean; modulation?: Reach}>({value: 40, min: 0, max: 100, float: true, modulation: {min: 30, max: 50}});
@@ -354,6 +364,46 @@ describe('single-value controls', () => {
     (window.querySelectorAll<HTMLButtonElement>('[role="option"]')[2]!).click();
     expect(state.get().index).toBe(2);
     expect(window.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('toggle draws play and pause and is named for what a press does, with labels (DEC-112)', () => {
+    const state = store({on: false});
+    const handle = mountToggle(host(), {snapshot: () => state.get(), setOn: on => state.set({on}), subscribe: state.subscribe},
+      {glyph: 'play', labels: {off: 'Play', on: 'Pause'}});
+    const button = handle.element.querySelector('button')!;
+    expect([button.getAttribute('aria-label'), button.hasAttribute('aria-pressed'), handle.element.dataset.on]).toEqual(['Play', false, 'false']);
+    expect(button.querySelector('path')!.getAttribute('d')).toBe('M7 5v14l11-7z');
+    button.click();
+    expect([button.getAttribute('aria-label'), button.title, handle.element.dataset.on]).toEqual(['Pause', 'Pause', 'true']);
+    expect(button.querySelector('path')!.getAttribute('d')).toBe('M8 5v14M16 5v14');
+    // Without labels it says whether it is on, as before.
+    const plain = mountToggle(host(), {snapshot: () => state.get(), setOn: on => state.set({on}), subscribe: state.subscribe});
+    expect(plain.element.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
+    handle.destroy(); plain.destroy();
+  });
+
+  it('slider sets the value once a drag is let go, with commit: release, and reads out its own text (DEC-112)', () => {
+    const state = store({value: 0, min: 0, max: 1, float: true});
+    const setValue = vi.fn((value: number) => state.set({...state.get(), value}));
+    const handle = mountSlider(host(), {snapshot: () => state.get(), setValue, subscribe: state.subscribe},
+      {commit: 'release', valueText: value => `${Math.round(value * 90)} s`});
+    const track = handle.element.querySelector<HTMLElement>('[role="slider"]')!;
+    track.getBoundingClientRect = () => ({x: 0, y: 0, top: 0, left: 0, right: 200, bottom: 20, width: 200, height: 20, toJSON: () => ({})}) as DOMRect;
+    const pointer = (type: string, x: number) => {
+      const event = new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: 10});
+      Object.defineProperty(event, 'pointerId', {value: 1});
+      track.dispatchEvent(event);
+    };
+    pointer('pointerdown', 40);
+    pointer('pointermove', 100);
+    // The binding moves on (a playhead) while the drag is held; the slider shows the drag.
+    state.set({...state.get(), value: .05});
+    expect(setValue).not.toHaveBeenCalled();
+    expect(track.getAttribute('aria-valuetext')).toBe('45 s');
+    pointer('pointerup', 100);
+    expect(setValue.mock.calls).toEqual([[.5]]);
+    expect(track.getAttribute('aria-valuetext')).toBe('45 s');
+    handle.destroy();
   });
 
   it('tabs are a radio group with the current cell inverted', () => {

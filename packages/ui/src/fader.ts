@@ -54,7 +54,15 @@ export interface FaderOptions {
    * then not in the document.
    */
   skin?: ControlSkin;
-  /** Receives the clamped `0…1` level on every move of the control. */
+  /**
+   * When a pointer drag commits. `'move'` (the default) sends every move to
+   * `onInput`; `'release'` (DEC-112) shows the drag on the fader and sends one
+   * level when the pointer is let go, as a seek bar must, and keeps the level
+   * it shows while a drag is held even if the owner repaints it. The keyboard
+   * commits each step either way.
+   */
+  commitOn?: 'move' | 'release';
+  /** Receives the clamped `0…1` level on every move of the control, or once on release. */
   onInput?: (value: number) => void;
   /** Receives pointer, keyboard and cleanup failures. */
   onError?: (error: unknown) => void;
@@ -240,8 +248,10 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
   };
 
   let slider: SurfaceSliderHandle | undefined;
+  // A drag that commits on release holds the level it shows until it is let go.
+  let holding = false;
   const paint = (value: number, nextDisabled?: boolean, nextOrigin?: number | null): void => {
-    level = clamp01(value);
+    if (!holding) level = clamp01(value);
     if (nextDisabled !== undefined) disabled = nextDisabled;
     if (nextOrigin !== undefined) origin = nextOrigin === null || !Number.isFinite(nextOrigin) ? undefined : clamp01(nextOrigin);
     paintPixels();
@@ -260,14 +270,26 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
           : 1 - point.y / (point.rect.height || 1),
       commit: (value) => {
         const next = clamp01(value);
+        holding = false;
         // Paint from the control's own move first: the owner may reject it, and
         // its next paint() puts the handle back.
         paint(next);
         options.onInput?.(next);
       },
+      ...(options.commitOn === 'release' ? {
+        preview: (value: number) => {
+          holding = true;
+          level = clamp01(value);
+          paintPixels();
+          slider?.update();
+        },
+        // A drag let go without a commit, or cancelled, gives the level back to the owner.
+        gesture: (phase: 'start' | 'end' | 'cancel') => { if (phase !== 'start') holding = false; },
+      } : {}),
     },
     {
       label: options.label,
+      commitOn: options.commitOn === 'release' ? 'release' : 'move',
       orientation: horizontal ? 'horizontal' : 'vertical',
       keyboardStep: options.keyboardStep ?? 0.05,
       formatValue: format,

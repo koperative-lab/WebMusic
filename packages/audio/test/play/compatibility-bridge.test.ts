@@ -72,11 +72,12 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     document.body.append(element);
     const css = sheet(element);
 
-    expect(css).toContain('--cp-text:var(--wap-fg');
-    expect(css).toContain('--cp-button-color:var(--wap-fg');
-    // `--wm-transport-accent` has no reader anywhere in @webmusic/ui; the fill
-    // token is the one the seek gradient reads.
-    expect(css).toContain('--cp-fill:var(--wap-accent');
+    // The strip is built from objects (DEC-112): it sets the objects' tokens.
+    expect(css).toContain('color:var(--wap-fg');
+    expect(css).toContain('--wm-foreground:var(--wap-fg');
+    // `--wm-transport-accent` has no reader anywhere in @webmusic/ui; the seek
+    // slider's fill reads the fader's fill token.
+    expect(css).toContain('--wm-fader-fill:var(--wap-accent');
     expect(css).not.toContain('--wm-transport-accent');
 
     element.remove();
@@ -123,8 +124,8 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     document.body.append(player, recorder, meter);
 
     // One control high unless the legacy alias asks for more, with the button flush against the track.
-    expect(sheet(player)).toContain('min-height:var(--wap-height,0);height:auto');
-    expect(sheet(player)).toContain('--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,0));');
+    expect(sheet(player)).toContain('min-height:var(--wap-height,0);');
+    expect(sheet(player)).toContain('gap:var(--wm-transport-gap,var(--wm-control-gap,0));');
     expect(sheet(recorder)).toContain('--wui-recorder-track:var(--war-track');
     expect(sheet(recorder)).toContain(
       '--wui-recorder-button-border:var(--war-button-border,var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))',

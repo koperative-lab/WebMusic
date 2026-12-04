@@ -133,7 +133,8 @@ describe('native single-score player with independent Analyze components', () =>
     await vi.waitFor(() => expect(sheet.querySelector('.wui-status')).toBeNull());
     const engraving = sheet.querySelector('[part~="pages"]');
     expect(engraving).not.toBeNull();
-    const control = source.querySelector('[part~="play"]');
+    const control = source.querySelector('[part~="score-player-play"]');
+    expect(control).not.toBeNull();
     const score = source.resolvedScore;
     source.loading = true;
     expect(source.playback.snapshot().readiness).toBe('loading');
@@ -149,7 +150,7 @@ describe('native single-score player with independent Analyze components', () =>
     expect(view.querySelector('[data-kind="loading"], [data-kind="waiting"]')).toBeNull();
     expect(pitch.querySelector<HTMLElement>('[part~="pitch-status"]')?.hidden).toBe(true);
     expect(sheet.querySelector('[part~="pages"]')).toBe(engraving);
-    expect(source.querySelector('[part~="play"]')).toBe(control);
+    expect(source.querySelector('[part~="score-player-play"]')).toBe(control);
     expect(source.resolvedScore).toBe(score);
     expect(source.playback.snapshot().nominalSeconds).toBe(1);
     expect(io.load).toHaveBeenCalledOnce();

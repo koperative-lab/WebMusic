@@ -79,12 +79,13 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Not an object: a part every object and component shows. |
 | `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list. |
 | `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal`, with a toggle to freeze, a button to clear and a slider for the sensitivity. |
-| `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle to play, a slider to seek, a number for the time and a slider for the volume. |
+| `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-112). |
 | `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. |
 
-Every object these name exists (DEC-111). Until the official Components are
-composed from them (STATUS UIKIT-01), each deprecated entry is what draws
-that part of them, and its types remain its reference.
+Every object these name exists (DEC-111). The players' transports are
+already composed from them (DEC-112); until the other official Components are
+(STATUS UIKIT-01), each deprecated entry is what draws that part of them, and
+its types remain its reference.
 
 ## Shared exports
 

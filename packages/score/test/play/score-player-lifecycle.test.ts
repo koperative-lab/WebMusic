@@ -66,7 +66,8 @@ describe('score-player lifecycle with real transport owners', () => {
     document.body.append(host);
     await flush();
     await host.seekNominal(0.5);
-    const control = host.querySelector('[part~="play"]');
+    const control = host.querySelector('[part~="score-player-play"]');
+    expect(control).not.toBeNull();
     const chrome = host.querySelector<HTMLElement>('[data-rack-transport]')!;
     expect(host.loading).toBe(false);
     host.loading = true;
@@ -80,7 +81,7 @@ describe('score-player lifecycle with real transport owners', () => {
     expect(host.getAttribute('loading')).toBe('false');
     expect(host.playback.snapshot()).toMatchObject({readiness: 'ready', score: music, nominalSeconds: 0.5});
     expect(chrome.hidden).toBe(false);
-    expect(host.querySelector('[part~="play"]')).toBe(control);
+    expect(host.querySelector('[part~="score-player-play"]')).toBe(control);
     expect(host.querySelector('[data-kind="loading"]')).toBeNull();
     host.setAttribute('loading', '');
     expect(host.loading).toBe(true);
@@ -179,7 +180,7 @@ describe('score-player lifecycle with real transport owners', () => {
     finishSecond(score());
     await vi.waitFor(() => expect(host.playback.snapshot().readiness).toBe('ready'));
     expect(host.querySelector('[role="status"]')).toBeNull();
-    expect(host.querySelector('[part~="play"]')).not.toBeNull();
+    expect(host.querySelector('[part~="score-player-play"]')).not.toBeNull();
     expect(authored.parentElement).toBe(host);
     host.remove();
     await Promise.resolve();
@@ -217,7 +218,7 @@ describe('score-player lifecycle with real transport owners', () => {
     finish(score());
     await flush();
     expect(host.playback.snapshot().readiness).toBe('disposed');
-    expect(host.querySelector('[part~="play"]')).toBeNull();
+    expect(host.querySelector('[part~="score-player-play"]')).toBeNull();
   });
 
   it('keeps a borrowed controller rate across connection, reconnection and attribute initialization', async () => {

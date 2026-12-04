@@ -6533,3 +6533,80 @@ STATUS UIKIT-01 for the stages.
 the Bridge, and of the contracts; the four family canvases in a browser; the
 runner's checks for the list in a component, the played keyboard and the
 signal objects.
+
+## DEC-112 — The players' transports are strips of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Start with transport") as the first step of DEC-110 stage 3. The names,
+the options and the strip's parts are the implementer's choice and stand
+until the owner changes them. It applies DEC-110 and keeps DEC-081, DEC-098,
+DEC-099 and DEC-101.
+
+**Problem:** `<score-player>`, `<audio-player>`, the Score transports that
+`mountPresetPlayer`, `mountRackPlayer` and `mountControllerPlayer` mount and
+the Session transport of a modular `<score-player>` drew their interface with
+the deprecated `@webmusic/ui/transport`, a component-level presenter. Under
+DEC-110 a component's interface is its author's, written from objects; the
+kit's toggle could only draw a cross, and its slider sent a value on every
+move, so a seek bar built from them would restart the piece as it was dragged.
+
+**Decision:**
+
+1. **Each player's transport is a strip of objects that its package owns:**
+   a toggle that plays and pauses, a slider that seeks, the clock as text,
+   and for Score a slider or a dial for the volume when `volume-control`
+   asks. Score and Audio each have their own strip, as the two packages stay
+   independent; Studio's bottom bar and the documentation's Bridge demo
+   compose the same two objects themselves.
+2. **The toggle takes `glyph` and `labels`.** `glyph: 'play'` draws a play
+   glyph while off and a pause glyph while on. `labels: {off, on}` names it
+   for what a press does and sets no `aria-pressed`; the root's `data-on`,
+   the contract's `on` state, says whether it is on either way.
+3. **The slider takes `commit` and `valueText`.** `commit: 'release'` shows a
+   drag as it goes and sends one `setValue` when it is let go, holding the
+   shown value against repaints meanwhile; keys still send at once. The
+   fader under it takes the same as `commitOn`. `valueText` is what the
+   slider speaks, such as `0:12 of 1:30`. The dial takes `readout: false`,
+   the knob alone, for a strip whose value is read elsewhere.
+4. **A strip paints only through its own parts and the objects' tokens.**
+   Its stylesheet is installed once in the document or the shadow root,
+   after the objects', at zero specificity. Score's parts are
+   `score-player-strip`, `-play`, `-seek`, `-time`, `-elapsed`, `-total` and
+   `-volume`; Audio's are the same under `audio-player-`. Every documented
+   token stays: `--webscore-play-*`, `--wap-*` and
+   `--wm-audio-player-surface-*`, each falling back through the
+   `--wm-transport-*` token it read before, which the Elements' contracts now
+   declare, then the shared roles. The objects keep their own focus and
+   disabled feedback.
+5. **The players keep their handles.** `PresetPlayerHandle` keeps `element`,
+   `button`, `progress` and `progressFill`, now the toggle's button, the
+   slider's track and its fill; `<audio-player>`'s protected
+   `createTransportBinding()` and `mountTransportUI()` keep their shape,
+   typed structurally. `createPlayerIcon`, which no player draws with any
+   more, is deprecated and leaves with `/transport`.
+
+**Alternatives considered:** a transport strip as a kit object, which is a
+component's interface by DEC-110's test; one strip in the Bridge for both
+players, which neither player depends on; seeking on every move, as the
+audio player's native range did, which restarts scheduling once per pointer
+event; keeping the old part names on the objects' nodes, which would put a
+retired presenter's parts on another presenter's nodes.
+
+**Consequences:** `@webmusic/score`, `@webmusic/audio` and Studio no longer
+import `@webmusic/ui/transport`. A seek by drag now happens once, on release,
+in every player. The players draw the kit's stroked play and pause glyphs.
+The transport presenter's parts no longer appear inside a player
+(`transport-*`, and `<audio-player>`'s `wrap`, `play`, `bar`, `fill` and
+`time`); a saved style rule on one of them is left out, as any rule on an
+undeclared part is, and its selectors move to the strip's parts or the
+objects'. `<audio-player>`'s seek is a slider, no longer a range input.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+the options; the [`<score-player>`](../doc/src/content/docs/score/element/play/score-player.mdx)
+and [`<audio-player>`](../doc/src/content/docs/audio/element/play/audio-player.mdx)
+pages for the strips; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the toggle, slider, fader and dial options;
+the Score and Audio player suites and the Elements' contract tests against
+the new DOM; the players, the Bridge demo and Studio's bar played and
+dragged in a browser; runner checks K5–K7.

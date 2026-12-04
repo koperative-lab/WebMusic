@@ -10,7 +10,7 @@
  * presenter.
  */
 export const elementCompositionPolicy = Object.freeze([
-  entry('Score', 'Play', 'score-player', 'packages/score/src/play/element/score-player.ts', ['transport', 'status']),
+  entry('Score', 'Play', 'score-player', 'packages/score/src/play/element/score-player.ts', ['controls', 'status']),
   entry('Score', 'Play', 'score-rack-control', 'packages/score/src/play/element/score-rack-control.ts', ['mixer']),
   // Declaration only: it renders nothing, so it has no presenter to reach.
   entry('Score', 'Play', 'score-rack-part', 'packages/score/src/play/element/score-rack-part.ts', [], true),
@@ -29,7 +29,7 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'View', 'score-sheet-view', 'packages/score/src/view/element/score-sheet-view.ts', ['status']),
   entry('Score', 'View', 'score-pitch-view', 'packages/score/src/view/element/score-pitch-view.ts', ['pitch', 'status']),
 
-  entry('Audio', 'Play', 'audio-player', 'packages/audio/src/play/element/audio-player.ts', ['transport', 'status']),
+  entry('Audio', 'Play', 'audio-player', 'packages/audio/src/play/element/audio-player.ts', ['controls', 'status']),
   entry('Audio', 'Play', 'audio-playlist', 'packages/audio/src/play/element/audio-playlist.ts', ['playlist']),
   entry('Audio', 'Play', 'audio-mixer', 'packages/audio/src/play/element/audio-mixer.ts', ['mixer']),
   entry('Audio', 'Play', 'audio-effect', 'packages/audio/src/play/element/audio-effect.ts', [], true),
@@ -46,7 +46,7 @@ export const elementCompositionPolicy = Object.freeze([
 ]);
 
 /** Main presenters available without a domain Element consumer. */
-export const standaloneUiPresenters = Object.freeze(['minimap', 'playlist', 'meter', 'track-list', 'timeline', 'controls', 'signal']);
+export const standaloneUiPresenters = Object.freeze(['minimap', 'playlist', 'meter', 'track-list', 'timeline', 'controls', 'signal', 'transport']);
 
 /**
  * Musical editing surfaces own their focus entry and keyboard interpretation.

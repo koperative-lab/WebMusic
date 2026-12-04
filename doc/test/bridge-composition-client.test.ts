@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScorePlaybackSource } from "@webmusic/score";
-import type { TransportBinding } from "@webmusic/ui/transport";
+import type { RangeBinding, ToggleBinding } from "@webmusic/ui/controls";
 import { mountDemos } from "../src/components/demo-lifecycle";
 import { mountBridgeComposition } from "../src/components/bridges/bridge-composition-client";
 
@@ -10,7 +10,8 @@ const boundaries = vi.hoisted(() => ({
   render: vi.fn(),
   pair: vi.fn(),
   waveform: vi.fn(),
-  transport: vi.fn(),
+  toggle: vi.fn(),
+  slider: vi.fn(),
 }));
 vi.mock("../src/components/headless/arabesque-score", () => ({
   loadArabesqueScore: boundaries.loadScore,
@@ -30,13 +31,17 @@ vi.mock("@webmusic/bridge", () => ({
   createScoreAudioSession: boundaries.pair,
   renderScoreToClip: boundaries.render,
 }));
-vi.mock("@webmusic/ui/transport", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@webmusic/ui/transport")>();
+vi.mock("@webmusic/ui/controls", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@webmusic/ui/controls")>();
   return {
     ...actual,
-    mountTransport: (...args: Parameters<typeof actual.mountTransport>) => {
-      boundaries.transport(...args);
-      return actual.mountTransport(...args);
+    mountToggle: (...args: Parameters<typeof actual.mountToggle>) => {
+      boundaries.toggle(...args);
+      return actual.mountToggle(...args);
+    },
+    mountSlider: (...args: Parameters<typeof actual.mountSlider>) => {
+      boundaries.slider(...args);
+      return actual.mountSlider(...args);
     },
   };
 });
@@ -117,7 +122,8 @@ let contexts: Array<{
   close: ReturnType<typeof vi.fn>;
 }>;
 let stop: (() => void) | undefined;
-let binding: TransportBinding;
+/** The transport's two objects, as the demo binds them. */
+let binding: { play(): unknown; seekFraction(value: number): unknown };
 let pairs: ReturnType<typeof newPair>[];
 let waves: Array<{
   redraw: ReturnType<typeof vi.fn>;
@@ -172,11 +178,18 @@ beforeEach(() => {
     waves.push(wave);
     return wave;
   });
-  boundaries.transport
-    .mockReset()
-    .mockImplementation((_host, supplied: TransportBinding) => {
-      binding = supplied;
-    });
+  let toggle: ToggleBinding | undefined;
+  let slider: RangeBinding | undefined;
+  binding = {
+    play: () => toggle!.setOn(true),
+    seekFraction: (value) => slider!.setValue(value),
+  };
+  boundaries.toggle.mockReset().mockImplementation((_host, supplied: ToggleBinding) => {
+    toggle = supplied;
+  });
+  boundaries.slider.mockReset().mockImplementation((_host, supplied: RangeBinding) => {
+    slider = supplied;
+  });
 });
 afterEach(async () => {
   stop?.();
@@ -203,7 +216,7 @@ describe("reference playback composition lifecycle", () => {
     expect(contexts[0].close).toHaveBeenCalledOnce();
   });
 
-  it("destroys the actual public transport presenter when its scope is released", () => {
+  it("destroys the transport's UI Kit objects when its scope is released", () => {
     const root = mount();
     const host = root.querySelector<HTMLElement>("[data-transport]")!;
     expect(host.querySelector("button")).not.toBeNull();

@@ -58,11 +58,7 @@ import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeCh
 import {AUDIO_PLAYER_OWNER} from './internal/player-connection';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease} from '@webmusic/kernel/session';
 import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
-import {
-  mountTransport,
-  type TransportBinding,
-  type TransportHandle,
-} from '@webmusic/ui/transport';
+import {mountAudioPlayerStrip, type AudioPlayerStripBinding, type AudioPlayerStripHandle} from './internal/player-strip';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 const PROPS = ['loading', 'clip', 'player', 'effect', 'audioContext', 'editor'] as const;
@@ -148,7 +144,7 @@ export class AudioPlayerElement extends WebMusicElement {
   private selectedTransport?: AudioPlayerTransport;
   private sourceCommit?: {clip: AudioClip | undefined};
 
-  private transportHandle?: TransportHandle;
+  private transportHandle?: AudioPlayerStripHandle;
   private statusHandle?: StatusHandle;
   private statusHost?: HTMLElement;
   private _loadError?: Error;
@@ -656,9 +652,9 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /**
    * Structural UI contract for subclasses that want to retain the stock
-   * transport DOM while changing where its values come from.
+   * transport strip while changing where its values come from.
    */
-  protected createTransportBinding(): TransportBinding {
+  protected createTransportBinding(): AudioPlayerStripBinding {
     return {
       snapshot: () => ({
         playing: this.playing,
@@ -678,12 +674,14 @@ export class AudioPlayerElement extends WebMusicElement {
     };
   }
 
-  /** Replace this hook to provide a completely custom UI while retaining ownership. */
-  protected mountTransportUI(root: ShadowRoot): TransportHandle {
-    return mountTransport(root, this.createTransportBinding(), {
+  /**
+   * Replace this hook to provide a completely custom UI while retaining
+   * ownership. The stock one is a strip of UI Kit objects (DEC-112): a play
+   * toggle, a seek slider that commits on release, and the clock.
+   */
+  protected mountTransportUI(root: ShadowRoot): AudioPlayerStripHandle {
+    return mountAudioPlayerStrip(root, this.createTransportBinding(), {
       label: this.getAttribute('aria-label') ?? undefined,
-      classNames: {root: 'wrap', play: 'play', track: 'bar', seek: 'fill', time: 'time'},
-      parts: {root: 'wrap', play: 'play', track: 'bar', seek: 'fill', time: 'time'},
       onError: (error) => this.onPlayerError(error),
     });
   }
@@ -1580,23 +1578,9 @@ export class AudioPlayerElement extends WebMusicElement {
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-transport.wrap){' +
-        'min-height:var(--wap-height,0);height:auto;box-sizing:border-box;' +
-        '--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,0));' +
-        'background:var(--wm-audio-player-surface-background,var(--wm-transport-surface-background,var(--wm-component-background,var(--wap-bg,var(--wm-surface,light-dark(#fff,#111))))));' +
-        'border:var(--wm-audio-player-surface-border,var(--wm-transport-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
-        'padding:var(--wm-audio-player-surface-padding,var(--wm-transport-surface-padding,var(--wm-component-padding,0)));' +
-        'border-radius:var(--wm-audio-player-surface-radius,var(--wm-transport-surface-radius,var(--wm-component-radius,var(--wap-radius,var(--wm-control-radius,0)))));' +
-        // A bridge has to feed the presenter's TOKENS. `color` alone reaches
-        // only the root: the kit gives the clock and the button glyph their own
-        // colour rules, and `--wm-transport-accent` has no reader at all — the
-        // fill token is `--wm-transport-fill`. Feed the private compatibility
-        // seam so inherited public tokens still work when no legacy alias is set.
-        '--cp-text:var(--wap-fg,var(--wm-transport-foreground,var(--wm-component-foreground,var(--wm-foreground-muted,light-dark(#444,#ccc)))));' +
-        '--cp-button-color:var(--wap-fg,var(--wm-transport-button-foreground,var(--wm-accent-foreground,light-dark(#fff,#111))));' +
-        '--cp-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#999,#777))));' +
-        '--cp-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))))}' +
-        ':host([data-controls="hidden"]) .wui-transport{display:none}' +
+        // The strip paints itself from its own stylesheet; the host's box and its visibility are this element's.
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}' +
+        ':host([data-controls="hidden"]) .wap-strip{display:none}' +
         ':where(.audio-player-status-host){flex:0 0 auto;inline-size:var(--wm-status-indicator-size,1.25rem);min-inline-size:0;max-inline-size:100%}' +
         ':where(.audio-player-status-host[data-kind="error"]){flex-basis:100%;inline-size:auto}';
     }

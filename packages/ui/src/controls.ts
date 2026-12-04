@@ -3,7 +3,7 @@ import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
-import {iconMarkup, visuallyHiddenDeclarations} from './internal/icons';
+import {ICON_PATHS, iconMarkup, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
 import {attachSkin} from './internal/skin';
 import type {ControlSkin, SkinView} from './skin';
@@ -377,12 +377,29 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
 
 export interface ToggleState { on: boolean; disabled?: boolean }
 export interface ToggleBinding extends Subscribable { snapshot(): ToggleState; setOn(on: boolean): unknown }
+/** A toggle's options: those of any control, what it draws and how it is named in each state (DEC-112). */
+export interface ToggleOptions extends ControlOptions {
+  /**
+   * What it draws. `'cross'` (the default) draws a cross while it is on and
+   * nothing while it is off; `'play'` draws a play glyph while off and a pause
+   * glyph while on, for a toggle that starts and stops something.
+   */
+  glyph?: 'cross' | 'play';
+  /**
+   * Its accessible name in each state, such as `{off: 'Play', on: 'Pause'}`.
+   * With it the name says what a press does and the toggle sets no
+   * `aria-pressed`; without it the name is `label` and `aria-pressed` says
+   * whether it is on.
+   */
+  labels?: {off: string; on: string};
+}
 
 /** A square on/off switch drawn with a cross when on. */
-export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBinding, options: ControlOptions = {}): ControlHandle {
+export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBinding, options: ToggleOptions = {}): ControlHandle {
   return mountControl('toggle', host, binding, options, (root, report) => {
-    const button = cell(root.ownerDocument, 'toggle', options.label ?? 'Toggle');
+    const button = cell(root.ownerDocument, 'toggle', options.label ?? options.labels?.off ?? 'Toggle');
     const skinned = options.skin ? attachSkin(button, options.skin) : undefined;
+    const play = options.glyph === 'play';
     button.addEventListener('click', () => command(report, () => binding.setOn(!binding.snapshot().on)));
     root.append(button);
     let shown: boolean | undefined;
@@ -390,9 +407,18 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
       paint: () => {
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
-        button.setAttribute('aria-pressed', String(state.on));
+        if (options.labels) {
+          const name = state.on ? options.labels.on : options.labels.off;
+          button.setAttribute('aria-label', name);
+          button.title = name;
+        } else button.setAttribute('aria-pressed', String(state.on));
+        root.dataset.on = String(state.on);
         if (skinned) { skinned.paint({value: state.on ? 1 : 0, on: state.on, disabled: button.disabled}); return; }
-        if (shown !== state.on) { shown = state.on; if (state.on) setIcon(button, ICONS.cross, 'toggle'); else button.replaceChildren(); }
+        if (shown === state.on) return;
+        shown = state.on;
+        if (play) setIcon(button, state.on ? ICON_PATHS.pause : ICON_PATHS.play, 'toggle');
+        else if (state.on) setIcon(button, ICONS.cross, 'toggle');
+        else button.replaceChildren();
       },
       destroy: () => skinned?.destroy(),
     };
@@ -533,6 +559,16 @@ export interface RangeBinding extends Subscribable {
 }
 export interface SliderOptions extends ControlOptions {
   /**
+   * When a drag sets the value (DEC-112). `'continuous'` (the default) sends
+   * every move to `setValue`; `'release'` shows the drag on the slider and
+   * sends one value when the pointer is let go — what a seek bar needs, since
+   * each value starts work — and keeps showing the drag while the binding
+   * repaints. The keyboard sets each step either way.
+   */
+  commit?: 'continuous' | 'release';
+  /** What assistive technology reads for a value, such as `0:12 of 1:30`. Defaults to the number. */
+  valueText?: (value: number) => string;
+  /**
    * Track direction. `'auto'` follows the control's own shape: upright when it
    * is taller than it is wide, level otherwise, and again whenever its size
    * changes. Meant for use with `fill`.
@@ -646,7 +682,10 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
         label: options.label ?? 'Slider',
         orientation,
         ...(options.skin ? {skin: options.skin} : {}),
-        formatValue: level => formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
+        ...(options.commit === 'release' ? {commitOn: 'release' as const} : {}),
+        formatValue: level => options.valueText
+          ? options.valueText(fromFraction(binding.snapshot(), level))
+          : formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
         onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
         onError: report,
       });
@@ -699,6 +738,12 @@ export interface DialOptions extends ControlOptions {
    * for the eye, so that a row of dials can be told apart.
    */
   caption?: string;
+  /**
+   * Show the value under the knob (DEC-112). `false` draws the knob alone,
+   * for a dial in a strip whose value is read elsewhere; it still speaks
+   * its value.
+   */
+  readout?: boolean;
 }
 
 export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding, options: DialOptions = {}): ControlHandle {
@@ -717,7 +762,7 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
     setParts(readout, 'readout dial-readout');
     readout.setAttribute('aria-hidden', 'true');
     // A skin draws the whole dial, its value included where it has a layer for it.
-    if (options.skin) root.append(knob.element); else root.append(knob.element, readout);
+    if (options.skin || options.readout === false) root.append(knob.element); else root.append(knob.element, readout);
     const caption = typeof options.caption === 'string' ? options.caption.trim() : '';
     if (caption) {
       const name = root.ownerDocument.createElement('span');

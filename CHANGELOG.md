@@ -8,6 +8,22 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The players' transports are strips of objects (DEC-112). **Added:** in UI
+  Kit `/controls`, the toggle's `glyph` (`'play'` draws play and pause) and
+  `labels` (its name in each state), the slider's `commit: 'release'` (one
+  `setValue` when a drag is let go) and `valueText`, the fader's `commitOn`,
+  and the dial's `readout: false`. **Changed:** `<score-player>`, the
+  transports of `mountPresetPlayer`, `mountRackPlayer` and
+  `mountControllerPlayer`, and `<audio-player>` draw a toggle, a seek slider
+  and the clock (and Score's volume slider or dial) in place of
+  `@webmusic/ui/transport`. A drag on the seek bar seeks once, on release;
+  the play glyph is the kit's. Their documented tokens stay, falling back
+  through the `--wm-transport-*` tokens as before; their parts are now
+  `score-player-*` and `audio-player-*` beside the objects' own, and a style
+  rule on a retired `transport-*` part, or on `<audio-player>`'s `wrap`,
+  `play`, `bar`, `fill` or `time`, no longer applies. **Deprecated:**
+  `createPlayerIcon` in `@webmusic/score/play/element`; a custom control
+  uses a toggle with `glyph: 'play'`.
 - The objects the kit lacked (DEC-111). **Added:** in UI Kit `/controls`,
   `mountList`, a choice as a column of rows with the style contract `list`;
   in `/pitch`, `setNote` on a keyboard's binding, which makes it played by

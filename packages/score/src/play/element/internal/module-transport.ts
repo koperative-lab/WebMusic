@@ -1,6 +1,6 @@
-import {mountTransport, type TransportBinding} from '@webmusic/ui/transport';
 import type {ModuleSession} from '@webmusic/kernel/session';
 import type {ScorePlayerModule} from '../../headless/score-module';
+import {mountPlayerStrip, type PlayerStripBinding} from './player-strip';
 import type {PresetPlayerHandle, TimeControl, VolumeControl} from './preset-player';
 
 /** The inline `display` a node had before it was first hidden here. */
@@ -9,7 +9,7 @@ const shownDisplay = new WeakMap<HTMLElement, string>();
 /**
  * Author layout rules can override the user-agent [hidden] declaration, so a
  * hidden node also gets `display: none`. Showing it restores the inline value
- * it had before: an inline-painted presenter keeps its own `display: flex`.
+ * it had before.
  */
 export function setModuleTransportVisibility(element: HTMLElement, visible: boolean): void {
   if (!shownDisplay.has(element)) shownDisplay.set(element, element.style.display === 'none' ? '' : element.style.display);
@@ -74,7 +74,7 @@ export function mountModuleTransport(
     if (duration === null) return;
     await seek(Math.max(0, Math.min(1, value)) * duration);
   };
-  const binding: TransportBinding = {
+  const binding: PlayerStripBinding = {
     snapshot: () => {
       const state = session.snapshot;
       const duration = state.durationSeconds ?? 0;
@@ -93,21 +93,15 @@ export function mountModuleTransport(
     ...(module ? {setVolume: (value: number) => options.onVolumeChange(value)} : {}),
     subscribe: (notify) => followSession(session, notify),
   };
-  const ui = mountTransport(container, binding, {
-    label: 'Score session', showTime: true, seekControl: 'surface', onError: options.onError,
-  });
+  const ui = mountPlayerStrip(container, binding, {label: 'Score session', onError: options.onError});
   setModuleTransportVisibility(ui.element, options.visible);
-  const setChrome: PresetPlayerHandle['setChrome'] = (chrome) => {
-    if (chrome.time !== undefined && ui.controls.time) setModuleTransportVisibility(ui.controls.time, chrome.time !== 'off');
-    if (chrome.time !== undefined && ui.controls.timeTotal) setModuleTransportVisibility(ui.controls.timeTotal, chrome.time === 'full');
-    if (chrome.volume !== undefined) ui.setVolumeControl(chrome.volume === 'off' ? false : chrome.volume);
-  };
+  const setChrome: PresetPlayerHandle['setChrome'] = (chrome) => ui.setChrome(chrome);
   setChrome({time: options.time, volume: options.volume});
   return {
-    element: ui.element as HTMLDivElement,
-    button: ui.controls.play,
-    progress: ui.controls.track as HTMLDivElement,
-    progressFill: ui.controls.fill!,
+    element: ui.element,
+    button: ui.button,
+    progress: ui.progress,
+    progressFill: ui.progressFill,
     player: module?.player,
     play,
     pause: binding.pause,

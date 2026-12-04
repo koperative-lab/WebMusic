@@ -35,6 +35,9 @@ import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
   .composition-demo__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; width: 100%; min-width: 0; }
   .composition-demo__body [data-wave-surface] :global(canvas) { display: block; max-width: 100%; }
   .composition-demo__body > .wui-row { flex-wrap: wrap; }
+  .composition-demo__body [data-transport] { display: flex; height: 2rem; min-width: 0; }
+  .composition-demo__body [data-transport] > :global(span:first-child) { flex: none; width: 2rem; }
+  .composition-demo__body [data-transport] > :global(span:last-child) { flex: 1 1 auto; min-width: 0; }
   .composition-demo__body output { display: block; }
   .composition-demo__body output:empty { display: none; }
   .composition-demo__views { min-width: 0; overflow-x: auto; scrollbar-width: none; }

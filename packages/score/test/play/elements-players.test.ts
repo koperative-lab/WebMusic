@@ -4,7 +4,6 @@
 // (shadow root, createElement, attributes, listeners) is grafted onto the
 // instances via lightweight stubs, mirroring packages/view/test/elements.test.ts.
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {transportStateStyle} from '@webmusic/ui/transport';
 import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../../src/core';
 
 // Elements that resolve a `src` URL go through loadScoreFromUrl —
@@ -21,6 +20,7 @@ import {RackControlElement, defineRackControlElement} from '../../src/play/eleme
 import {RackPartElement} from '../../src/play/element/score-rack-part';
 import {ScoreRecorderElement, defineScoreRecorderElement} from '../../src/play/element/score-recorder';
 import {mountControllerPlayer, mountPresetPlayer, mountRackPlayer} from '../../src/play/element/internal/preset-player';
+import {playerStripStyle} from '../../src/play/element/internal/player-strip';
 import {Effect, PlayerController, ScorePlayer, Sound, type Rack} from '../../src/play/headless';
 import {loadScoreFromUrl} from '../../src/io/load';
 
@@ -449,19 +449,19 @@ describe('mountRackPlayer lifecycle', () => {
       pauseLabel: 'Hold rack',
     });
 
-    expect((handle.button as unknown as StubNode).attrs['aria-label']).toBe('Start rack');
+    const button = handle.button as unknown as StubNode;
+    // The toggle (DEC-112) is named for what a press does, and its root says whether it is on.
+    expect(button.attrs['aria-label']).toBe('Start rack');
+    expect(button.attrs['aria-pressed']).toBeUndefined();
     expect((handle.progress as unknown as StubNode).attrs['aria-label']).toBe('Rack player seek');
-    expect(stubClasses((handle.button as unknown as StubNode).children[0]!)).toContain('webscore-play-preset__icon');
+    expect(button.children[0]?.attrs.part).toBe('icon toggle-icon');
     const pending = handle.play();
-    expect((handle.button as unknown as StubNode).attrs['aria-label']).toBe('Hold rack');
-    expect((handle.button as unknown as StubNode).children[0]?.children.map((child) => child.attrs.x)).toEqual([
-      '6',
-      '14',
-    ]);
+    expect(button.attrs['aria-label']).toBe('Hold rack');
+    expect(button.parentNode?.dataset.on).toBe('true');
     await pending;
     handle.pause();
-    expect((handle.button as unknown as StubNode).attrs['aria-label']).toBe('Start rack');
-    expect((handle.button as unknown as StubNode).children[0]?.children[0]?.attrs.d).toBe('M7 4v16l13-8z');
+    expect(button.attrs['aria-label']).toBe('Start rack');
+    expect(button.parentNode?.dataset.on).toBe('false');
     handle.destroy();
   });
 
@@ -493,39 +493,33 @@ describe('mountRackPlayer lifecycle', () => {
 
     expect(container.children).toEqual([root]);
     expect(findAll(container, (node) => node.tagName === 'INPUT')).toEqual([]);
+    // The strip's own stylesheet, once, beside the kit's own for its objects
+    // (DEC-112); outside a document each carries its copy with it.
     const styles = findAll(container, (node) => node.tagName === 'STYLE');
-    expect(styles).toHaveLength(1);
-    expect(styles[0]?.textContent).toBe(transportStateStyle);
-    expect(progress.children).toEqual([fill]);
+    expect(styles.filter((node) => node.dataset.webscoreStrip === '').map((node) => node.textContent)).toEqual([playerStripStyle]);
+    // The historic classes ride on the objects' own nodes.
+    expect(stubClasses(root)).toContain('webscore-strip');
+    expect(stubClasses(root)).toContain('webscore-play-preset');
+    expect(stubClasses(button)).toContain('webscore-play-preset__button');
+    expect(stubClasses(progress)).toContain('webscore-play-preset__progress');
+    expect(stubClasses(fill)).toContain('webscore-play-preset__progress-fill');
+    expect(button.attrs.part).toBe('cell toggle-cell');
+    expect(progress.attrs.part).toBe('fader fader-root');
+    expect(progress.children[0]).toBe(fill);
     expect({
       role: progress.attrs.role,
       label: progress.attrs['aria-label'],
       min: progress.attrs['aria-valuemin'],
       max: progress.attrs['aria-valuemax'],
       now: progress.attrs['aria-valuenow'],
+      text: progress.attrs['aria-valuetext'],
       // The shared slider writes the attribute; a real DOM reflects it to
       // `.tabIndex`, and this stub does not.
       tabIndex: progress.attrs.tabindex,
-    }).toEqual({role: 'slider', label: 'Rack player seek', min: '0', max: '100', now: '20', tabIndex: '0'});
-    expect(button.children[0]?.children[0]?.tagName).toBe('PATH');
-    expect(button.children[0]?.children[0]?.attrs.d).toBe('M7 4v16l13-8z');
-    expect(button.children[0]?.attrs.width).toBe('var(--webscore-play-icon-size, 1.25rem)');
-    // The preset mounts with `stylesheet: false`, so the glyph has to carry the
-    // link to the button's own `color` itself.
-    expect(button.children[0]?.attrs.fill).toBe('currentColor');
-    // The facade bridges its own variables onto the kit's `--cp-*` layer and
-    // paints nothing itself; the presenter writes the box from the very same
-    // records its stylesheet is generated from. Both halves are asserted here,
-    // because a facade that starts re-declaring properties is exactly how the
-    // two drifted apart before.
-    // A strip: with no token set, the button and the track sit edge to edge.
-    expect(root.style.props['--cp-gap']).toBe(
-      'var(--webscore-play-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)))',
-    );
-    expect(root.style.props.padding).toBe('var(--wm-transport-surface-padding, var(--wm-component-padding, 0))');
-    expect(root.style.props.gap).toBe('var(--wui-transport-gap)');
-    expect(root.style.props['--cp-track-height']).toContain('--webscore-play-progress-height');
-    expect(progress.style.props.height).toBe('var(--wui-transport-track-height)');
+    }).toEqual({role: 'slider', label: 'Rack player seek', min: '0', max: '1', now: '0.2', text: '0:02 of 0:10', tabIndex: '0'});
+    expect(button.children[0]?.attrs.part).toBe('icon toggle-icon');
+    // The strip paints nothing inline: its look is its stylesheet's tokens.
+    expect(root.style.props).toEqual({});
 
     const preventDefault = vi.fn();
     progress.dispatch('pointerdown', {button: 0, clientX: 10, pointerId: 7, preventDefault});
@@ -533,7 +527,7 @@ describe('mountRackPlayer lifecycle', () => {
     expect(player.seek).not.toHaveBeenCalled();
     // The fill's width is a value the update writes, not a declaration the box
     // carries — so it is a plain percentage and nothing else declares it.
-    expect((fill.style as unknown as {width?: string}).width).toBe('60%');
+    expect((fill.style as unknown as {width?: string}).width).toBe('60.0%');
     expect(fill.style.props.width).toBeUndefined();
 
     progress.dispatch('pointerup', {clientX: 60, pointerId: 7, preventDefault});
@@ -542,7 +536,7 @@ describe('mountRackPlayer lifecycle', () => {
 
     progress.dispatch('keydown', {key: 'ArrowRight', preventDefault});
     expect(player.seek).toHaveBeenLastCalledWith(6.5);
-    expect(progress.attrs['aria-valuenow']).toBe('65');
+    expect(progress.attrs['aria-valuenow']).toBe('0.65');
     // pointerdown, pointermove and keydown: the shared slider also suppresses
     // the default on a move, so a scrub cannot select text or scroll the page.
     expect(preventDefault).toHaveBeenCalledTimes(3);
@@ -620,7 +614,7 @@ describe('mountRackPlayer lifecycle', () => {
       vi.advanceTimersByTime(181);
 
       expect(rack.play).toHaveBeenCalledTimes(2);
-      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('40%');
+      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('40.0%');
       handle.destroy();
       expect(vi.getTimerCount()).toBe(0);
     } finally {
@@ -744,28 +738,35 @@ describe('mount transport progress', () => {
     });
     const root = handle.element as unknown as StubNode;
     const part = (name: string) => findAll(root, (node) => stubClasses(node).includes(name))[0];
+    const shown = (node: StubNode) => (node as unknown as {hidden?: boolean}).hidden !== true;
     const time = part('webscore-play-preset__time')!;
 
     // `full` is the elapsed time and the total, in two nodes so `simple` can
     // drop the second without a remount.
-    expect(time.style.display).toBe('');
+    expect(shown(time)).toBe(true);
     const halves = time.children.map((child) => child.textContent);
     expect(halves).toHaveLength(2);
     expect(halves[1]).toContain('/');
 
-    // No volume control was asked for, so none was built.
-    expect(part('webscore-play-preset__volume')).toBeUndefined();
+    // No volume control was asked for, so its slot is empty and hidden.
+    const slot = part('webscore-play-preset__volume')!;
+    expect(shown(slot)).toBe(false);
+    expect(slot.children.filter((child) => child.tagName !== 'STYLE')).toEqual([]);
 
     handle.setChrome({volume: 'fader', time: 'simple'});
     // The clock stays, minus its total half.
-    expect(time.style.display).toBe('');
-    expect(time.children[1]!.style.display).toBe('none');
+    expect(shown(time)).toBe(true);
+    expect(shown(time.children[1]!)).toBe(false);
 
-    // The volume control is the UI Kit fader: an ARIA slider drawn from plain
-    // elements, so it needs no stylesheet this light-DOM facade cannot install.
-    const fader = part('webscore-play-preset__volume')!;
+    // The volume control is the UI Kit slider (DEC-112): a fader drawn from
+    // plain elements, coloured through the tokens the strip's stylesheet sets.
+    expect(shown(slot)).toBe(true);
+    const slider = slot.children.find((child) => child.tagName !== 'STYLE')!;
+    expect(slider.attrs.part).toBe('slider slider-root');
+    const fader = slider.children[0]!;
     expect(stubClasses(fader)).toContain('wui-fader--horizontal');
     expect(fader.attrs.role).toBe('slider');
+    expect(fader.attrs['aria-label']).toBe('Volume');
     expect(fader.children.map((child) => stubClasses(child))).toEqual([
       'wui-fader__fill',
       'wui-fader__thumb',
@@ -774,30 +775,27 @@ describe('mount transport progress', () => {
       'wui-fader__modulated',
     ]);
     expect(fader.children.slice(2).every((child) => (child as unknown as {hidden?: boolean}).hidden === true)).toBe(true);
-    // Its colours and sizes reach the preset's own variables THROUGH the kit:
-    // the presenter feeds `--wm-fader-*` from its own tokens, and the facade's
-    // bridge points those at `--webscore-play-*` on the root.
-    expect(fader.style.props['--wm-fader-fill']).toBe('var(--wui-transport-fill)');
-    expect(root.style.props['--cp-fill']).toContain('--webscore-play-progress-fill');
+    expect(playerStripStyle).toContain('--wm-fader-fill: var(--webscore-play-progress-fill');
     // The swap repaints from the volume the owner already applied.
     expect(fader.attrs['aria-valuenow']).toBe('0.5');
 
     fader.dispatch('keydown', {key: 'Home', preventDefault: () => {}});
     expect(onVolumeChange).toHaveBeenCalledWith(0);
 
-    // A knob replaces the fader rather than joining it, and carries the same
-    // bridge in its own vocabulary.
+    // A dial replaces the slider rather than joining it.
     handle.setChrome({volume: 'knob'});
-    expect(part('webscore-play-preset__volume')).not.toBe(fader);
-    const knob = part('webscore-play-preset__volume')!;
+    const dial = slot.children.find((child) => child.tagName !== 'STYLE')!;
+    expect(dial).not.toBe(slider);
+    expect(dial.attrs.part).toBe('dial dial-root');
+    const knob = findAll(dial, (node) => node.attrs.role === 'slider')[0]!;
     expect(stubClasses(knob)).toContain('wui-knob');
-    expect(knob.attrs.role).toBe('slider');
-    expect(knob.style.props['--wm-knob-arc']).toBe('var(--wui-transport-fill)');
+    expect(playerStripStyle).toContain('--wm-knob-arc: var(--webscore-play-progress-fill');
     expect(knob.attrs['aria-valuenow']).toBe('0');
 
     handle.setChrome({volume: 'off', time: 'off'});
-    expect(part('webscore-play-preset__volume')).toBeUndefined();
-    expect(time.style.display).toBe('none');
+    expect(shown(slot)).toBe(false);
+    expect(slot.children.filter((child) => child.tagName !== 'STYLE')).toEqual([]);
+    expect(shown(time)).toBe(false);
 
     handle.destroy();
   });
@@ -809,7 +807,7 @@ describe('mount transport progress', () => {
     handle.player!.setRate(2);
     handle.player!.seekFraction(0.5);
 
-    expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('50%');
+    expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('50.0%');
     handle.destroy();
   });
 
@@ -945,9 +943,9 @@ describe('mount transport progress', () => {
 
       expect(play).toHaveBeenCalledTimes(2);
       expect((handle.button as unknown as StubNode).attrs['aria-label']).toBe('Play');
-      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('40%');
+      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('40.0%');
       vi.advanceTimersByTime(181);
-      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('40%');
+      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('40.0%');
       expect(reported).toHaveBeenCalled();
     } finally {
       handle.destroy();
@@ -1052,7 +1050,7 @@ describe('mount transport progress', () => {
       expect(frame).toBeTypeOf('function');
       frame?.(0);
 
-      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('50%');
+      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('50.0%');
       handle.destroy();
     } finally {
       if (previousRaf === undefined) delete globals.requestAnimationFrame;
@@ -1135,7 +1133,7 @@ describe('mountControllerPlayer borrowed-controller composition', () => {
 
     expect((handle.button as unknown as StubNode).attrs['aria-label']).toBe('Play');
     expect((handle.progressFill as unknown as StubNode).style.props).toBeDefined();
-    expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('20%');
+    expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('20.0%');
     expect(handle.isPlaying()).toBe(false);
     // The engine belongs to the controller's owner, never to this facade.
     expect(handle.player).toBeUndefined();

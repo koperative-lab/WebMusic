@@ -22,6 +22,7 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/score/src/play/element/internal/base.ts',
     'packages/score/src/play/element/internal/lazy-module-soundfont.ts',
     'packages/score/src/play/element/internal/module-transport.ts',
+    'packages/score/src/play/element/internal/player-strip.ts',
     'packages/score/src/play/element/internal/preset-player.ts',
     'packages/score/src/play/element/internal/rack-part.ts',
     'packages/score/src/play/element/internal/session-preload.ts',

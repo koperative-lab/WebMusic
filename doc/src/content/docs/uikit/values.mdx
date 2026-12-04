@@ -156,15 +156,20 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `onError` | — | Receives command, snapshot and subscription failures. |
 | `fill` | `false` | The object takes its host's whole width and height instead of its natural size: the cell, track, knob or grid stretches and a button's or toggle's glyph scales with it. The host must have a size of its own. |
 | `flashMs` (button, message) | `120` | How long a press shows inverted. |
+| `glyph` (toggle) | `'cross'` | `'cross'` draws a cross while it is on; `'play'` draws a play glyph while off and a pause glyph while on, for a toggle that starts and stops something (DEC-112). |
+| `labels` (toggle) | — | `{off, on}`: its accessible name in each state, saying what a press does. With it the toggle sets no `aria-pressed`; its root's `data-on` still says whether it is on. |
+| `commit` (slider) | `'continuous'` | `'release'` shows a drag as it goes and sends one `setValue` when it is let go, holding the shown value against repaints meanwhile — a seek that should not restart playback on every move. Keys still send at once. |
+| `valueText` (slider) | — | `(value) => string`: what the slider speaks for a value, such as `'0:12 of 1:30'`, in place of the number. |
 | `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader. `'auto'` follows the object's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
 | `skin` (slider, dial, toggle, button, message) | — | A [`ControlSkin`](/uikit/styling/#skins) that draws the object in place of its own drawing. |
 | `caption` (dial) | — | A name shown under the dial. |
+| `readout` (dial) | `true` | `false` draws the knob alone, without the value under it; it still speaks its value (DEC-112). |
 | `cardHost` (menu) | — | The component window the choice card covers. |
 
 `formatControlNumber(value, float)` formats a value as the objects show it.
 
 **Accessibility.** Buttons, toggles and matrix cells are native buttons with
-`aria-pressed`; the number box is a `spinbutton`; sliders, dials and
+`aria-pressed` — a toggle with `labels` is named for what a press does instead; the number box is a `spinbutton`; sliders, dials and
 multislider bars are `slider`s that speak their value; tabs are a `radiogroup`;
 the menu card is a modal `dialog` with a `listbox`, returning focus to its
 trigger. The list is a `listbox` of `option` rows with `aria-selected`.

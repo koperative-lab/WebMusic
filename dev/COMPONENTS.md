@@ -19,7 +19,7 @@ Static data has no running clock. The component design contract requires each sc
 The Score transport widget — play/pause and a draggable seek bar over a file, an assigned Score, a whole Rack, or a controller you already own.
 
 - Behavior/data collaboration: ScorePlayer / RackTransportController.
-- Reviewed UI composition: `@webmusic/ui/transport`, `@webmusic/ui/status`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
 - Attribute controls: `src`, `format`, `loading`, `sound-font`, `volume`, `rate`, `pan`, `loop`, `time-control`, `volume-control`, `session`, `preload`, `controls`
 - Properties and methods: `module`, `sessionTransport`, `loading`, `score`, `editor`, `documentBinding`, `waitForDocumentRevision(target) / retryDocumentApplication()`, `playback`, `resolvedScore`, `getPlaybackSnapshot()`, `seekNominal(seconds)`, `rack`, `controller`, `sound`, `effect`, `audioContext`, `destination`, `rate`, `volume`, `pan`, `loop`, `currentTime`, `duration`, `play()`
 - Events: `webscore:noteon`, `webscore:noteoff`, `webscore:timeupdate`, `webscore:scorechange`, `webscore:statechange`, `webscore:seek`, `webscore:stop`, `webscore:end`, `webscore:documentstatechange`, `webscore:error`
@@ -190,7 +190,7 @@ Engraved sheet music in pages or a continuous column, editable like a notation p
 Central play/pause, seek and time controls for a selected audio clip, playlist or mix.
 
 - Behavior/data collaboration: AudioPlayer + selected clip/queue/mix backend.
-- Reviewed UI composition: `@webmusic/ui/transport`, `@webmusic/ui/status`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
 - Attribute controls: `src`, `loading`, `format`, `controls`, `loop`, `engine`, `preserves-pitch`, `volume`, `rate`, `pan`, `preload`, `session`
 - Properties and methods: `module`, `sessionTransport`, `loading`, `loadError`, `editor`, `source`, `documentBinding`, `waitForDocumentRevision()`, `retryDocumentApplication()`, `clip`, `player`, `effect`, `audioContext`, `clock`, `analyser`, `beginScratch()`, `scratching`
 - Events: `webaudio:loadstatechange`, `webaudio:sourcechange`, `webaudio:documentstatechange`, `webaudio:playerchange`, `webaudio:statechange`, `webaudio:timeupdate`, `webaudio:loaded`, `webaudio:end`, `webaudio:seek`, `webaudio:regionenter`, `webaudio:regionleave`, `webaudio:beat`, `webaudio:error`

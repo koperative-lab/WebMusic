@@ -100,11 +100,12 @@ const CONTROLS: readonly StyleContract[] = [
   contract({
     name: 'toggle', skin: 'switch',
     parts: [
-      part('toggle-root', 'box', 'The control'),
+      part('toggle-root', 'box', 'The control', ['on']),
       part('toggle-cell', 'box', 'The button that is switched', CELL),
-      part('toggle-icon', 'icon', 'The mark shown while it is on', CELL),
+      part('toggle-icon', 'icon', 'The mark shown while it is on, or the play or pause glyph', CELL),
     ],
-    states: [HOVER, FOCUS, PRESSED, DISABLED],
+    // `on` is said on the root whether or not the toggle sets aria-pressed (DEC-112).
+    states: [HOVER, FOCUS, PRESSED, DISABLED, state('on', '[data-on="true"]', 'root')],
     tokens: [height('toggle-cell')],
   }),
   contract({

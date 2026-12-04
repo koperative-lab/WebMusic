@@ -123,7 +123,7 @@ describe('a component\'s frame (DEC-094, DEC-098)', () => {
     expect([extent.style.width, extent.style.height]).toEqual(['48px', `${layout.contentHeight}px`]);
     // The frame holds the stage alone: a component that is played places a player or a playbar (DEC-098).
     expect([...root.children]).toEqual([stage]);
-    expect(host.querySelector('.wui-transport')).toBeNull();
+    expect(host.querySelector('.webscore-strip, .wap-strip')).toBeNull();
     const frameStyle = host.querySelector('style')!.textContent!;
     expect(frameStyle).not.toContain('wmc__bar');
     expect(frameStyle).not.toMatch(/\.wmc \{[^}]*min-width/);
@@ -719,14 +719,14 @@ describe('players and desks in a graph (DEC-084)', () => {
     // Its transport is there and enabled at once: it waits for no score and for no member.
     // It shows the Session's clock unless a setting turns it off.
     expect(player.getAttribute('time-control')).toBe('full');
-    const play = player.querySelector('.wui-transport__play') as HTMLButtonElement;
+    const play = player.querySelector('[part~="score-player-play"] button') as HTMLButtonElement;
     expect([play.disabled, player.querySelector('.wui-status')]).toEqual([false, null]);
     play.click();
     await vi.waitFor(() => expect(handle.runtime.session!.snapshot.paused).toBe(false));
     play.click();
     await vi.waitFor(() => expect(handle.runtime.session!.snapshot.paused).toBe(true));
     // The component drew no transport of its own: the only one is the box's.
-    expect(host.querySelectorAll('.wui-transport')).toHaveLength(1);
+    expect(host.querySelectorAll('.webscore-strip, .wap-strip')).toHaveLength(1);
   });
 
   it('hands a player\'s own module to the companion its source cord reaches', async () => {

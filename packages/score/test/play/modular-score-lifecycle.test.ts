@@ -104,7 +104,7 @@ describe('Score modular scope and source lifecycle', () => {
     box.append(waiting, conducting); document.body.append(box); await settle();
     // Neither has a score, and nothing else is in the Session.
     expect([waiting.sessionTransport, conducting.sessionTransport, f.session.participantCount]).toEqual([f.session, f.session, 0]);
-    const button = (player: Element) => player.querySelector('.wui-transport__play') as HTMLButtonElement;
+    const button = (player: Element) => player.querySelector('[part~="toggle-cell"]') as HTMLButtonElement;
     // Without the attribute a source-free player waits: its transport is there, disabled, under the indicator.
     expect([button(waiting).disabled, waiting.querySelector('.wui-status') !== null]).toEqual([true, true]);
     // Told to conduct, it is the borrowed Session's transport at once and registers no participant of its own.

@@ -241,15 +241,15 @@ describe('Score module graph and Session integration', () => {
     document.body.append(root);
     await settle();
     const style = document.createElement('style');
-    style.textContent = '.wui-transport { display: flex; }';
+    style.textContent = '.webscore-strip { display: flex; }';
     document.body.append(style);
     const session = requestModuleContext(child)!.session!;
     expect(session.snapshot.participantCount).toBe(1);
     expect(root.module?.getPort?.('output')).toBeUndefined();
     expect(root.resolvedScore).toBeUndefined();
     expect(context.createGain).not.toHaveBeenCalled();
-    const rootControls = root.querySelector<HTMLElement>(':scope > [data-rack-transport] > .wui-transport')!;
-    const childControls = child.querySelector<HTMLElement>(':scope > [data-rack-transport] > .wui-transport')!;
+    const rootControls = root.querySelector<HTMLElement>(':scope > [data-rack-transport] > .webscore-strip')!;
+    const childControls = child.querySelector<HTMLElement>(':scope > [data-rack-transport] > .webscore-strip')!;
     expect(rootControls.hidden).toBe(false);
     expect(getComputedStyle(rootControls).display).toBe('flex');
     expect(childControls.hidden).toBe(true);

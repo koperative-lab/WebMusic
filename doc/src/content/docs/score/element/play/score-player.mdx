@@ -387,14 +387,13 @@ must release those while respecting the selected mode's borrowed resources.
 <details class="component-section">
 <summary>Styling</summary>
 
-The transport is light DOM, so the host is styleable like any block element. The controls themselves read one custom property each, and each falls back through the shared `@webmusic/ui` transport tokens before reaching its built-in default — so setting `--wm-accent` once re-skins this element along with every other WebMusic control, while a `--webscore-play-*` value overrides it here only.
+The transport is light DOM, so the host is styleable like any block element. It is a strip of [UI Kit objects](/uikit/values/) (DEC-112): a toggle that plays and pauses, a slider that seeks once a drag is let go, the clock as text, and a slider or a dial for the volume when `volume-control` asks for one. Each part reads one custom property, and each falls back through the `--wm-transport-*` token it read before the strip was built from objects and then the shared roles — so setting `--wm-accent` once re-skins this element along with every other WebMusic control, while a `--webscore-play-*` value overrides it here only.
 
 The transport is a strip: the button meets the frame and the seek bar, with no
-inset round them and no gap between them unless a token asks for one.
-UIKit owns the wrapping layout and inline control geometry. The facade also
-mounts UIKit's shared `transportStateStyle` for keyboard focus and disabled
-feedback, including volume faders and knobs. That style node survives chrome
-changes and is removed with the mounted transport.
+inset round them and no gap between them unless a token asks for one. The
+strip's stylesheet is installed once in the document, at zero specificity, so
+any rule a page writes wins; the objects keep their own focus and disabled
+feedback.
 
 [Status](/uikit/api/#component-level-entries) owns loading, waiting and source-error
 appearance through the shared status tokens and public parts.
@@ -404,8 +403,12 @@ and `--wm-component-radius: 12px` to style the outer surface. Use
 `--wm-control-radius` for button, seek-track and volume-control rounding;
 `--wm-accent` and `--wm-accent-foreground` recolor the button and active fill.
 The same variables work on the demo wrappers.
-For structural overrides, select public light-DOM parts such as
-`score-player [part~="play"]`; this element has no Shadow DOM for `::part()`.
+For structural overrides, select public light-DOM parts: the strip's own
+`score-player-strip`, `score-player-play`, `score-player-seek`,
+`score-player-time` (`score-player-elapsed`, `score-player-total`) and
+`score-player-volume`, and inside them the objects' parts, such as
+`score-player [part~="toggle-cell"]` or `[part~="fader-fill"]`. This element has
+no Shadow DOM for `::part()`.
 
 ```css
 score-player {
@@ -429,13 +432,13 @@ score-player {
 | `--webscore-play-time-color` | `--wm-transport-foreground` → `--wm-foreground-muted` → `--wm-foreground` | `#444` | `time-control` readout colour |
 | `--webscore-play-time-font` | — | `0.72rem/1.2 --wm-font-mono` | `time-control` readout font; the same face as `<audio-player>` |
 | `--webscore-play-volume-width` | `--wm-transport-volume-width` | `4.5rem` | `volume-control="fader"` length |
-| `--webscore-play-volume-height` | `--webscore-play-progress-height` → common control height | `2rem` | `volume-control="fader"` thickness — the seek bar's own height, so the two match |
-| `--webscore-play-volume-size` | `--webscore-play-progress-height` → common control height | `2rem` | `volume-control="knob"` diameter |
+| `--webscore-play-volume-height` | `--webscore-play-progress-height` → `--webscore-play-height` | `2rem` | `volume-control="fader"` thickness — the seek bar's own height, so the two match |
+| `--webscore-play-volume-size` | `--webscore-play-progress-height` → `--webscore-play-height` | `2rem` | `volume-control="knob"` size |
 | `--webscore-play-volume-thumb` | `--wm-transport-thumb` → `--wm-foreground-muted` | `light-dark(#777, #aaa)` | Fader handle, and the knob's pointer; muted like the seek handle |
 | `--webscore-play-progress-bg` | `--wm-transport-track` → `--wm-surface-muted` | `#f3f3f3` | Unplayed seek track |
 | `--webscore-play-progress-fill` | `--wm-transport-fill` → `--wm-accent` | `#999` | Played fill |
 | `--webscore-play-progress-height` | `--webscore-play-height` → `--wm-transport-height` → `--wm-control-size` | `2rem` | Seek bar height |
-| — | `--wm-transport-radius` → `--wm-control-radius` | `0` | Corner radius. There is no `--webscore-play-*` name for it: rounding is only reachable through the shared tokens. |
+| — | `--wm-transport-radius` → `--wm-control-radius` | `0` | Seek and volume track radius; the button follows `--wm-control-radius`. There is no `--webscore-play-*` name for it: rounding is only reachable through the shared tokens. |
 
 </details>
 

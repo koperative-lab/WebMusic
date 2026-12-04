@@ -91,7 +91,7 @@ function mount(attributes: Record<string, string> = {}, tag = 'audio-player'): A
 }
 
 function transportOf(element: AudioPlayerElement): Element {
-  const root = element.shadowRoot?.querySelector('.wui-transport');
+  const root = element.shadowRoot?.querySelector('.wap-strip');
   if (!root) throw new Error('transport not mounted');
   return root;
 }
@@ -687,9 +687,12 @@ describe('<audio-player>', () => {
       seeks.push((event as CustomEvent<AudioPlayerSeekDetail>).detail);
     });
 
-    const seek = element.shadowRoot!.querySelector<HTMLInputElement>('.wui-transport__seek')!;
-    seek.value = '500';
-    seek.dispatchEvent(new Event('input'));
+    // The seek slider commits once, when the drag is let go (DEC-112).
+    const seek = element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-player-seek"] [role="slider"]')!;
+    vi.spyOn(seek, 'getBoundingClientRect').mockReturnValue({left: 0, top: 0, width: 100, height: 20} as DOMRect);
+    seek.dispatchEvent(new MouseEvent('pointerdown', {clientX: 50, button: 0, bubbles: true}));
+    expect(seeks).toHaveLength(0);
+    seek.dispatchEvent(new MouseEvent('pointerup', {clientX: 50, button: 0, bubbles: true}));
 
     expect(seeks).toHaveLength(1);
     expect(seeks[0]!.progress).toBe(0.5);

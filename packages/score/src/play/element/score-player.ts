@@ -35,11 +35,11 @@ import {audioAvailable, keepSessionPreloaded, preloadEnabled} from './internal/s
 import {ScorePlayerModule} from '../headless/score-module';
 import {ScorePlayer} from '../headless/score-player';
 import {mountModuleTransport, setModuleTransportVisibility} from './internal/module-transport';
+import {mountPlayerStrip} from './internal/player-strip';
 import {createModuleSoundfont} from './internal/lazy-module-soundfont';
 
 let nextElementModuleId = 0;
 import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
-import {mountTransport} from '@webmusic/ui/transport';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /**
@@ -1074,10 +1074,11 @@ export class ScorePlayerElement extends WebMusicElement {
     this.clearStatus();
     const host = this.ensureTransportHost();
     host.style.position = 'relative';
-    const transport = mountTransport(host, {
+    const transport = mountPlayerStrip(host, {
       snapshot: () => ({playing: false, seconds: 0, progress: 0, disabled: true}),
       play: () => {}, pause: () => {}, seekFraction: () => {}, subscribe: () => () => {},
     }, {label: this.getAttribute('aria-label') ?? 'Score player', onError: (error) => this.reportPlaybackError(error)});
+    transport.setChrome({time: 'off'});
     const over = mountStatusOver(host, {snapshot: () => ({kind: 'waiting', message})});
     this.status = {...over, destroy: () => { over.destroy(); transport.destroy(); }};
     this.syncPreparationStatus();
