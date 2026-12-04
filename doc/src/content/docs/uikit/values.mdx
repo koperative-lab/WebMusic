@@ -65,7 +65,7 @@ showing the binding's value.
 | Dial | Drag: up or right raises the value, down or left lowers it; a press alone changes nothing | Arrow keys, Page Up/Down, Home and End |
 | Menu | Click opens the choices as a card over a scrim in `cardHost`, or steps to the next item without one | Arrow keys step; in the card, arrows move, Tab cycles, Escape closes |
 | Tabs | Click a cell | Arrow keys choose and move |
-| List | Click a row | Arrow keys choose and move; Home and End go to the first and last row |
+| List | Click a row | Arrow keys choose and move; Home and End go to the first and last row. With `followFocus: false` they only move, and Enter or Space chooses |
 | Multislider | Draw across the bars | Arrow Left/Right move between bars; Up/Down and Page Up/Down change one |
 | Matrix | Click a cell to switch it | Arrow keys move between cells; Enter or Space switches |
 | Preset grid | Click recalls a stored slot or stores into an empty one; Shift-click stores; Alt-click clears | Arrow keys move; Enter recalls; Shift+Enter stores; Delete clears |
@@ -109,6 +109,17 @@ rows scroll with no bar, and a newly current row is scrolled into view inside
 the list, never the page. A Kernel `Choice` or `ParameterControl` whose
 `control` is `list` is drawn with it in a component.
 
+A row can say more than its text (DEC-115). An item may be a `ListItem`,
+`{label, detail?, mark?}`: the `detail` is short mono text at the row's end,
+such as a duration; a `mark` of `loading` puts the loading squares in its
+place and dims the row, and `error` puts a cross there and turns the row the
+danger colour (`--wm-list-error`; on the current row only the cross).
+Both are added to the row's accessible name, and a marked row can still be
+chosen. With `numbered` each row starts with its number. A detail or a mark
+that changes is written onto the same row, so the focus stays where it is.
+For a list whose choice starts work — playing an entry — pass
+`followFocus: false`: the arrow keys then move the focus without choosing.
+
 `mountDial` takes one option of its own: `caption`, a name shown under the
 dial as the part `dial-caption` (DEC-103). Without it nothing is shown. The
 caption is for the eye and is hidden from assistive technology; the dial's
@@ -136,7 +147,8 @@ Importing the entry needs no DOM.
 | `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — `origin?`, where a slider's fill starts, and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to, with `depth?` and `editing?` while a drag sets that depth | `setValue(value: number)`; optional `live()`, the value now; optional `setDepth(depth: number)` |
 | `mountRangeSlider` | `SpanState`: `low`, `high`, `min`, `max`, `step?`, `float?`, `disabled?` | `setSpan(low, high)`: both ends, never crossed |
 | `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press()` |
-| `mountMenu`, `mountTabs`, `mountList` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
+| `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
+| `mountList` | `ListState`: `items` — each a string or a `ListItem` `{label, detail?, mark?}` with `mark` `'loading'` or `'error'` — `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
 | `mountMatrix` | `MatrixState`: `columns`, `rows`, `cells` (row-major, 1 is on), `disabled?` | `setCell(column, row, on)` |
 | `mountPresetGrid` | `PresetGridState`: `count`, `stored` (slot numbers), `current`, `disabled?` | `recall(slot)`, `store(slot)`, optional `clear(slot)` |
@@ -168,6 +180,9 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `caption` (dial) | — | A name shown under the dial. |
 | `readout` (dial) | `true` | `false` draws the knob alone, without the value under it; it still speaks its value (DEC-112). |
 | `cardHost` (menu) | — | The component window the choice card covers. |
+| `numbered` (list) | `false` | Each row starts with its number from 1, the part `list-number`, hidden from assistive technology (DEC-115). |
+| `followFocus` (list) | `true` | `false`: the arrow keys, Home and End move the focus and the tab stop only, and a click, Enter or Space chooses (DEC-115). |
+| `markLabels` (list) | `{loading: 'loading', error: 'failed to load'}` | What a marked row adds to its accessible name. |
 
 `formatControlNumber(value, float)` formats a value as the objects show it.
 A glyph is a `ControlGlyph`: `bang`, `cross`, `play`, `pause`, `stop`,

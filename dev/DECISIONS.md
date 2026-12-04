@@ -6739,3 +6739,73 @@ pages for the desks; STATUS UIKIT-01 for stage 3.
 the Bridge's rules for a Rack part's box and the Elements' contract tests
 against the new DOM; both desks muted, soloed and faded in a browser; runner
 checks K10 and K11.
+
+## DEC-115 — The playlist is a queue of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Playlist next") as the fourth step of DEC-110 stage 3. The names, the
+options and the queue's parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-112–114 and keeps DEC-099 and DEC-101.
+
+**Problem:** `<audio-playlist>` drew its queue with the deprecated
+`@webmusic/ui/playlist`. Its rows show a number, a name, a duration and, while
+an entry loads or after it failed, a mark in the duration's place. The list
+object of DEC-111 drew a row's text only, and its arrow keys chose the row
+they moved to, which for a queue loads and plays every entry passed over.
+
+**Decision:**
+
+1. **The queue is the package's own composition of objects:** buttons with
+   the glyphs `previous` and `next`, a toggle with `glyph: 'play'`, a slider
+   that seeks in the current entry with `commit: 'release'`, then a list of
+   the entries and the status. Linked to a player it shows the list and the
+   status only; the player shows the transport. Audio alone has a queue.
+2. **A list row can say more than its text.** An item may be a `ListItem`
+   `{label, detail?, mark?}`: `detail` is short mono text at the row's end;
+   `mark` `loading` puts the loading squares in its place and dims the row,
+   and `error` a cross in the danger colour. Both are said in the row's
+   name; a marked row can still be chosen. `numbered` starts each row with
+   its number. The rows are rebuilt only when their labels change; a detail
+   or a mark is written onto the same row, so the focus stays on it.
+3. **A list can leave choosing to a press.** With `followFocus: false` the
+   arrow keys, Home and End move the focus and the tab stop only, and a
+   click, Enter or Space chooses. Leaving the list hands the tab stop back to
+   the current row. The default is unchanged.
+4. **The queue paints through its parts and the objects' tokens.** The
+   buttons and the toggle are a toolbar's; the rows sit on the surface with
+   no frame, the current one inverted ink. Every documented token stays —
+   the `--wm-playlist-*` tokens, the surface tokens and the legacy `--wapl-*`
+   aliases, which come first as they did — and the Element's contract
+   declares the ones it reads. The parts are `audio-playlist-queue`,
+   `-transport`, `-previous`, `-play`, `-next`, `-seek`, `-entries` and
+   `-status`; the list adds `list-number`, `list-label`, `list-detail`,
+   `list-mark` and `list-mark-square`, and the states `loading` and `failed`.
+
+**Alternatives considered:** each entry as a toggle with its name as text,
+which would say "pressed" for the current entry where a list says
+"selected"; status objects inside the rows, which would put a block inside a
+row's button; a playlist row as a kit object, which is a component's
+interface by DEC-110's test; keeping the list's arrows choosing, which loads
+each entry passed over.
+
+**Consequences:** `@webmusic/audio` no longer imports `@webmusic/ui/playlist`.
+The playlist presenter's parts no longer appear inside `<audio-playlist>`
+(`playlist-*`); a saved style rule on one is left out. A row says it is
+current with `aria-selected`, not `aria-current`, and is marked with
+`data-mark`, not `data-status`. Rows are no longer each a tab stop: the list
+is one, and the arrow keys move inside it. The tokens `--wm-playlist-button`,
+`-button-border`, `-button-text` and `-primary-background`, `-border` and
+`-foreground`, which the Element set and nothing drew with, are no longer
+declared. A row shows the current entry's length from its player when its
+clip does not know it yet, and no duration rather than `0:00` until one does. The desks of DEC-114 now place each strip
+before its objects mount, as the queue does, so the objects in one root
+share its one stylesheet instead of each carrying a copy.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+the list's options; the [`<audio-playlist>`](../doc/src/content/docs/audio/element/play/audio-playlist.mdx)
+page for the queue; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the list's numbers, details, marks and focus;
+the playlist suite and the Element's contract tests against the new DOM; the
+queue played, stepped, sought and chosen in a browser, linked and alone;
+runner check K12.

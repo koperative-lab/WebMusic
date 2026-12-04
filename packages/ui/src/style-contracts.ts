@@ -175,10 +175,15 @@ const CONTROLS: readonly StyleContract[] = [
     name: 'list',
     parts: [
       part('list-root', 'box', 'The control: a column of rows that scrolls past its height'),
-      part('list-cell', 'box', 'One row', ['hover', 'focus', 'selected', 'disabled']),
+      part('list-cell', 'box', 'One row', ['hover', 'focus', 'selected', 'disabled', 'loading', 'failed']),
+      part('list-number', 'text', 'A row\'s number, in a numbered list'),
+      part('list-label', 'text', 'A row\'s text'),
+      part('list-detail', 'text', 'The short text at a row\'s end'),
+      part('list-mark', 'box', 'A row\'s loading squares or failure cross'),
+      part('list-mark-square', 'box', 'One of the loading squares'),
     ],
-    states: [HOVER, FOCUS, state('selected', '[aria-selected="true"]'), DISABLED],
-    tokens: [height('list-cell'), token('--wm-list-height', 'length', 'list-root', [], 'none')],
+    states: [HOVER, FOCUS, state('selected', '[aria-selected="true"]'), DISABLED, state('loading', '[data-mark="loading"]'), state('failed', '[data-mark="error"]')],
+    tokens: [height('list-cell'), token('--wm-list-height', 'length', 'list-root', [], 'none'), token('--wm-list-error', 'color', 'list-cell', ['--wm-danger'], 'light-dark(#b42318, #f97066)')],
   }),
   contract({
     name: 'multislider',

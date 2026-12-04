@@ -227,6 +227,18 @@ describe('<audio-mixer>', () => {
     expect(strips(element)).toEqual(['drums', 'bass']);
   });
 
+  it('mounts every object of the desk into its shadow root, so they share one stylesheet there', () => {
+    const element = mount();
+    const mixer = new AudioMixer();
+    mixer.add({id: 'drums', player: fakePlayer()});
+    element.mixer = mixer;
+    mixer.add({id: 'bass', player: fakePlayer()});
+    expect(strips(element)).toEqual(['drums', 'bass']);
+    // Strips, sliders, toggles and buttons mounted outside the root would each carry their own copy.
+    const sheets = [...element.shadowRoot!.querySelectorAll('style')].filter((style) => style.textContent?.includes('.wui-control--slider'));
+    expect(sheets).toHaveLength(1);
+  });
+
   it('repaints an external master change without a command round-trip', () => {
     const element = mount();
     const drums = fakePlayer();

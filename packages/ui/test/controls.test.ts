@@ -498,6 +498,51 @@ describe('single-value controls', () => {
     expect(handle.element.isConnected).toBe(false);
   });
 
+  it('list rows can be numbered, carry a detail and a mark, and leave choosing to a press (DEC-115)', () => {
+    const state = store<{items: ({label: string; detail?: string; mark?: 'loading' | 'error'})[]; index: number}>({
+      items: [{label: 'Intro', detail: '1:00'}, {label: 'Verse', mark: 'loading'}, {label: 'Coda', mark: 'error'}], index: 0,
+    });
+    const select = vi.fn((index: number) => state.set({...state.get(), index}));
+    const handle = mountList(host(), {snapshot: () => state.get(), select, subscribe: state.subscribe}, {label: 'Queue', numbered: true, followFocus: false});
+    const rows = () => [...handle.element.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    const part = (row: Element, name: string) => row.querySelector<HTMLElement>(`[part~="${name}"]`);
+    expect(rows().map(row => part(row, 'list-number')!.textContent)).toEqual(['1', '2', '3']);
+    expect(part(rows()[0]!, 'list-number')!.getAttribute('aria-hidden')).toBe('true');
+    expect(rows().map(row => part(row, 'list-label')!.textContent)).toEqual(['Intro', 'Verse', 'Coda']);
+    expect(part(rows()[0]!, 'list-detail')!.textContent).toBe('1:00');
+    // A mark takes the detail's place and is said in the row's name.
+    expect(rows().map(row => row.dataset.mark)).toEqual([undefined, 'loading', 'error']);
+    expect(rows()[1]!.hasAttribute('aria-busy')).toBe(true);
+    expect(part(rows()[1]!, 'list-mark')!.querySelectorAll('[part="list-mark-square"]')).toHaveLength(4);
+    expect(part(rows()[2]!, 'list-mark')!.querySelector('svg')).not.toBeNull();
+    expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['Intro, 1:00', 'Verse, loading', 'Coda, failed to load']);
+    // The arrow keys move the focus and the tab stop, and choose nothing.
+    key(rows()[0]!, 'ArrowDown');
+    expect(select).not.toHaveBeenCalled();
+    expect(rows().map(row => row.tabIndex)).toEqual([-1, 0, -1]);
+    key(rows()[1]!, 'End');
+    expect(rows().map(row => row.tabIndex)).toEqual([-1, -1, 0]);
+    expect(select).not.toHaveBeenCalled();
+    rows()[2]!.click();
+    expect(select).toHaveBeenCalledWith(2);
+    // Leaving the list hands the tab stop back to the current row.
+    key(rows()[2]!, 'Home');
+    expect(rows().map(row => row.tabIndex)).toEqual([0, -1, -1]);
+    rows()[0]!.dispatchEvent(new FocusEvent('focusout', {bubbles: true, relatedTarget: null}));
+    expect(rows().map(row => row.tabIndex)).toEqual([-1, -1, 0]);
+    // A detail or a mark that changes is patched onto the same row.
+    const row = rows()[1]!;
+    state.set({...state.get(), items: [{label: 'Intro', detail: '1:00'}, {label: 'Verse', detail: '0:42'}, {label: 'Coda', mark: 'error'}]});
+    expect(rows()[1]).toBe(row);
+    expect(row.dataset.mark).toBeUndefined();
+    expect(row.hasAttribute('aria-busy')).toBe(false);
+    expect(part(row, 'list-mark')!.hidden).toBe(true);
+    expect(part(row, 'list-detail')!.hidden).toBe(false);
+    expect(part(row, 'list-detail')!.textContent).toBe('0:42');
+    expect(row.getAttribute('aria-label')).toBe('Verse, 0:42');
+    handle.destroy();
+  });
+
   it('multislider sets a bar from the keyboard and reports its values', () => {
     const state = store({values: [0, 5, 10], min: 0, max: 10});
     const handle = mountMultislider(host(), {snapshot: () => state.get(), setValues: values => state.set({...state.get(), values: [...values]}), subscribe: state.subscribe});

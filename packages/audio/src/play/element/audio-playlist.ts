@@ -9,7 +9,7 @@
 // Events (webaudio:*, {bubbles, composed}):
 //   trackchange {id, index}  trackend {id, index}  playlistend
 //   timeupdate {seconds, duration, progress}  seek {seconds, progress}  error
-// CSS vars: --wapl-bg --wapl-fg --wapl-accent --wapl-active --wapl-radius
+// CSS vars: --wapl-bg --wapl-fg --wapl-accent --wapl-active --wapl-muted --wapl-border --wapl-radius
 // ============================================================================
 
 import type {AudioClip} from '../../core';
@@ -32,10 +32,11 @@ import {
   upgradeProperties,
 } from './internal/base';
 import {
-  mountPlaylist,
-  type PlaylistHandle,
-  type PlaylistItem,
-} from '@webmusic/ui/playlist';
+  mountAudioPlaylistQueue,
+  type AudioPlaylistQueueHandle,
+  type AudioPlaylistQueueItem,
+  type AudioPlaylistQueueState,
+} from './internal/playlist-queue';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 const ENGINES: ReadonlySet<string> = new Set(['auto', 'buffer', 'media']);
@@ -108,7 +109,7 @@ export class AudioPlaylistElement extends WebMusicElement {
   private readonly connection = new AudioPlayerConnection(
     this, (player) => this.attachPlayer(player), (error) => this.dispatch('error', error),
   );
-  private ui?: PlaylistHandle;
+  private ui?: AudioPlaylistQueueHandle;
   private explicitEntries?: readonly AudioPlaylistEntry[];
   private compatibilityStyle?: HTMLStyleElement;
   private readonly subscribers = new Set<() => void>();
@@ -351,14 +352,19 @@ export class AudioPlaylistElement extends WebMusicElement {
     this.notifyUI();
   }
 
+  /**
+   * The queue's interface, built from UI Kit objects (DEC-115). Linked to a
+   * player it shows only the entries; the player shows the transport.
+   */
   private render(): void {
     if (!this.root) return;
     this.ui?.destroy();
-    this.ui = mountPlaylist(
+    this.ui = mountAudioPlaylistQueue(
       this.root,
       {
         snapshot: () => this.snapshot(),
-        toggle: () => this.playing ? this.pause() : this.play(),
+        play: () => this.play(),
+        pause: () => this.pause(),
         previous: () => this.previous(),
         next: () => this.next(),
         seek: (fraction) => this.seekFraction(fraction),
@@ -373,16 +379,19 @@ export class AudioPlaylistElement extends WebMusicElement {
     this.appendCompatibilityStyle();
   }
 
-  private snapshot() {
+  private snapshot(): AudioPlaylistQueueState {
     const queue = this.queue;
     const currentId = queue?.current?.id;
-    const items: PlaylistItem[] = (queue?.entries ?? []).map((entry) => {
+    const items: AudioPlaylistQueueItem[] = (queue?.entries ?? []).map((entry) => {
       const status = queue?.statusOf(entry.id);
       const clip = entry.clip ?? queue?.clipOf(entry.id);
+      const length = clip && clip.duration > 0 ? clip.duration : entry.id === currentId ? queue?.duration ?? 0 : 0;
       return {
         id: entry.id,
         label: labelFor(entry),
-        ...(clip ? {duration: formatTime(clip.duration)} : {}),
+        // A streamed entry's clip may not know its length; the current one's player does once its
+        // metadata arrives. Until one of them knows, the row shows no duration rather than 0:00.
+        ...(length > 0 ? {duration: formatTime(length)} : {}),
         active: entry.id === currentId,
         ...(status === 'loading' || status === 'error' ? {status} : {}),
       };
@@ -391,6 +400,7 @@ export class AudioPlaylistElement extends WebMusicElement {
       playing: queue?.playing ?? false,
       disabled: this.connection.requested && !this.owner,
       progress: queue?.progress ?? 0,
+      duration: queue?.duration ?? 0,
       status: this.connection.requested && !this.owner
         ? {kind: 'waiting' as const, message: 'Waiting for the playback owner.'}
         : {kind: items.length ? 'ready' as const : 'waiting' as const, message: 'Waiting for playlist entries.'},
@@ -408,28 +418,16 @@ export class AudioPlaylistElement extends WebMusicElement {
   }
 
   /**
-   * Re-append the ONE compatibility style node — the presenter's destroy()
-   * removes only its own nodes, so a per-render style would accumulate.
+   * Re-append the ONE host style node — the queue's destroy() removes only its
+   * own nodes, so a per-render style would accumulate. The queue's look is its
+   * own stylesheet; this sizes the host only.
    */
   private appendCompatibilityStyle(): void {
     if (!this.root?.ownerDocument) return;
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-playlist){' +
-        'box-sizing:border-box;' +
-        'background:var(--wm-audio-playlist-surface-background,var(--wm-playlist-surface-background,var(--wm-component-background,var(--wapl-bg,var(--wm-playlist-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
-        'border:var(--wm-audio-playlist-surface-border,var(--wm-playlist-surface-border,var(--wm-component-border,var(--wapl-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))))));' +
-        'padding:var(--wm-audio-playlist-surface-padding,var(--wm-playlist-surface-padding,var(--wm-component-padding,0)));' +
-        'border-radius:var(--wm-audio-playlist-surface-radius,var(--wm-playlist-surface-radius,var(--wm-component-radius,var(--wapl-radius,var(--wm-control-radius,0)))));' +
-        'color:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
-        '--wui-playlist-text:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
-        '--wui-playlist-primary-background:var(--wapl-accent,var(--wm-playlist-primary-background,var(--wm-playlist-button,var(--wm-accent,light-dark(#111,#eee)))));' +
-        '--wui-playlist-primary-border:var(--wapl-accent,var(--wm-playlist-primary-border,var(--wm-playlist-button-border,var(--wm-accent,light-dark(#111,#eee)))));' +
-        '--wui-playlist-primary-foreground:var(--wapl-bg,var(--wm-playlist-primary-foreground,var(--wm-playlist-button-text,var(--wm-accent-foreground,light-dark(#fff,#111)))));' +
-        '--wui-playlist-accent:var(--wapl-accent,var(--wm-playlist-accent,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
-                '--wui-playlist-muted:var(--wapl-muted,var(--wm-playlist-muted,var(--wm-component-foreground-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)))));' +
-        '--wui-playlist-radius:var(--wapl-radius,var(--wm-playlist-radius,var(--wm-control-radius,0)))}';
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}';
     }
     this.root.append(this.compatibilityStyle);
   }

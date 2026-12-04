@@ -244,6 +244,26 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--list .wui-control__cell + .wui-control__cell) { border-top-width: 0; }
 :where(.wui-control--list[data-fill="true"]) { max-height: none; }
 :where(.wui-control--list[data-fill="true"] > .wui-control__cell) { flex: none; width: 100%; height: ${SIZE}; }
+/* A list row's number, label, detail and mark (DEC-115): the label takes the room and is cut short, the
+   number and the detail are muted mono, and on the current row they take its ink. */
+:where(.wui-control--list .wui-control__cell) { gap: .6rem; }
+:where(.wui-control__label) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(.wui-control__number, .wui-control__detail) { flex: none; color: ${MUTED}; font-variant-numeric: tabular-nums; }
+:where(.wui-control__cell[aria-selected="true"]) :where(.wui-control__number, .wui-control__detail) { color: inherit; }
+:where(.wui-control__mark) { flex: none; display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); gap: 20%; width: .75rem; height: .75rem; }
+:where(.wui-control__mark > span) { background: currentColor; animation: wui-list-loading var(--wm-status-loading-duration, 1.2s) ease-in-out infinite; }
+:where(.wui-control__mark > span:nth-child(2)) { animation-delay: calc(var(--wm-status-loading-duration, 1.2s) * -.75); }
+:where(.wui-control__mark > span:nth-child(3)) { animation-delay: calc(var(--wm-status-loading-duration, 1.2s) * -.25); }
+:where(.wui-control__mark > span:nth-child(4)) { animation-delay: calc(var(--wm-status-loading-duration, 1.2s) * -.5); }
+:where(.wui-control__mark[data-mark="error"]) { display: flex; }
+:where(.wui-control__mark > svg) { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; }
+:where(.wui-control__cell[data-mark="loading"]) { opacity: .7; }
+:where(.wui-control__cell[data-mark="error"], .wui-control__cell[data-mark="error"] .wui-control__mark) { color: var(--wm-list-error, var(--wm-danger, light-dark(#b42318, #f97066))); }
+/* On the current row the text keeps the inverted ink, so it stays legible; the cross alone is the danger colour. */
+:where(.wui-control__cell[data-mark="error"][aria-selected="true"]) { color: ${ON_INK}; }
+@keyframes wui-list-loading { 0%, 60%, 100% { opacity: .22; } 30% { opacity: .9; } }
+:where([data-motion="none"], [data-motion="stepped"]) :where(.wui-control__mark > span) { animation: none; opacity: .65; }
+@media (prefers-reduced-motion: reduce) { :where(.wui-control__mark > span) { animation: none; opacity: .65; } }
 `);
 
 const ICONS = {
@@ -1055,30 +1075,93 @@ export function mountTabs(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
 // --- list --------------------------------------------------------------------------
 
 /**
+ * A row of a list that says more than its text (DEC-115): a detail at its
+ * end, and a mark while it is loading or after it failed.
+ */
+export interface ListItem {
+  label: string;
+  /** Short text at the row's end, in mono: a duration, a size, a count. */
+  detail?: string;
+  /**
+   * `loading` draws the loading squares in place of the detail and dims the
+   * row; `error` draws a cross there in the danger colour. A marked row can
+   * still be chosen.
+   */
+  mark?: 'loading' | 'error';
+}
+export interface ListState { items: readonly (string | ListItem)[]; index: number; disabled?: boolean }
+export interface ListBinding extends Subscribable { snapshot(): ListState; select(index: number): unknown }
+export interface ListOptions extends ControlOptions {
+  /** Number the rows from 1 before their text. Default false. */
+  numbered?: boolean;
+  /**
+   * Default true: the arrow keys, Home and End choose the row they move to,
+   * as the menu and the tabs do. False: they only move the focus, and a click,
+   * Enter or Space chooses — for a list whose choice starts work, such as
+   * playing an entry.
+   */
+  followFocus?: boolean;
+  /** What a marked row adds to its name for assistive technology. Default `loading` and `failed to load`. */
+  markLabels?: {loading?: string; error?: string};
+}
+
+interface ListRow { row: HTMLButtonElement; label: string; detail?: HTMLSpanElement; mark?: HTMLSpanElement; shown: string }
+
+/**
  * A choice shown as a column of rows, one of them current (DEC-111): the third
  * view of a choice beside the menu and the tabs. Click a row, or move with the
- * arrow keys, Home and End; the current row is kept in view.
+ * arrow keys, Home and End; the current row is kept in view. A row may be
+ * numbered and carry a detail and a mark (DEC-115); the rows are rebuilt only
+ * when their labels change, so a detail or a mark that changes keeps the focus
+ * where it is.
  */
-export function mountList(host: HTMLElement | ShadowRoot, binding: ChoiceBinding, options: ControlOptions = {}): ControlHandle {
+export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, options: ListOptions = {}): ControlHandle {
   return mountControl('list', host, binding, options, (root, report) => {
+    const document = root.ownerDocument;
     root.setAttribute('role', 'listbox');
     root.setAttribute('aria-label', options.label ?? 'List');
-    let rows: HTMLButtonElement[] = [];
+    const follow = options.followFocus !== false;
+    const markLabel = {loading: options.markLabels?.loading ?? 'loading', error: options.markLabels?.error ?? 'failed to load'};
+    let rows: ListRow[] = [];
     let shown = '';
     let current = -2;
+    /** The row the keyboard is on, when it is not the current one. */
+    let focus = -1;
     const choose = (index: number) => command(report, () => binding.select(index));
+    const span = (className: string, part: string): HTMLSpanElement => {
+      const node = document.createElement('span');
+      node.className = className;
+      setParts(node, part);
+      return node;
+    };
+    const roving = (state: ListState) => {
+      const active = focus >= 0 && focus < rows.length ? focus : state.index;
+      rows.forEach(({row}, index) => {
+        row.tabIndex = index === active || (active < 0 && index === 0) ? 0 : -1;
+      });
+    };
     const paint = () => {
       const state = binding.snapshot();
-      const key = JSON.stringify(state.items);
+      const items = state.items.map((item): ListItem => (typeof item === 'string' ? {label: item} : {...item, label: String(item?.label ?? '')}));
+      const key = JSON.stringify(items.map(item => item.label));
       if (key !== shown) {
         shown = key;
         current = -2;
-        rows = state.items.map((item, index) => {
-          const row = cell(root.ownerDocument, 'list', item);
-          row.textContent = item;
-          row.title = item;
+        focus = -1;
+        rows = items.map((item, index) => {
+          const row = cell(document, 'list', item.label);
           row.setAttribute('role', 'option');
+          if (options.numbered) {
+            const number = span('wui-control__number', 'list-number');
+            number.textContent = String(index + 1);
+            number.setAttribute('aria-hidden', 'true');
+            row.append(number);
+          }
+          const text = span('wui-control__label', 'list-label');
+          text.textContent = item.label;
+          row.append(text);
           row.addEventListener('click', () => choose(index));
+          row.addEventListener('focus', () => { focus = index; });
           row.addEventListener('keydown', event => {
             const last = rows.length - 1;
             const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
@@ -1086,31 +1169,69 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
             if (next === undefined) return;
             event.preventDefault();
             const target = Math.max(0, Math.min(last, next));
-            choose(target);
-            rows[target]?.focus();
+            focus = target;
+            if (follow) choose(target);
+            else roving(binding.snapshot());
+            rows[target]?.row.focus();
           });
-          return row;
+          return {row, label: item.label, shown: ''};
         });
-        root.replaceChildren(...rows);
+        root.replaceChildren(...rows.map(entry => entry.row));
       }
       root.toggleAttribute('aria-disabled', state.disabled === true);
-      rows.forEach((row, index) => {
+      if (follow) focus = -1;
+      rows.forEach((entry, index) => {
+        const item = items[index] ?? {label: entry.label};
+        const {row} = entry;
         const selected = index === state.index;
         row.setAttribute('aria-selected', String(selected));
-        row.tabIndex = selected || (state.index < 0 && index === 0) ? 0 : -1;
         row.disabled = state.disabled === true;
+        // The detail and the mark are patched onto the row, never rebuilt.
+        const mark = item.mark === 'loading' || item.mark === 'error' ? item.mark : undefined;
+        const detail = item.detail === undefined || item.detail === null ? '' : String(item.detail);
+        const look = `${mark ?? ''}\u0000${detail}`;
+        if (look === entry.shown) return;
+        entry.shown = look;
+        if (mark) row.dataset.mark = mark;
+        else delete row.dataset.mark;
+        row.toggleAttribute('aria-busy', mark === 'loading');
+        if (detail || mark) {
+          entry.detail ??= row.appendChild(span('wui-control__detail', 'list-detail'));
+          entry.detail.textContent = mark ? '' : detail;
+          entry.detail.hidden = !!mark;
+        } else if (entry.detail) entry.detail.hidden = true;
+        if (mark) {
+          if (!entry.mark) {
+            entry.mark = row.appendChild(span('wui-control__mark', 'list-mark'));
+            entry.mark.setAttribute('aria-hidden', 'true');
+          }
+          entry.mark.dataset.mark = mark;
+          entry.mark.innerHTML = mark === 'loading' ? '<span part="list-mark-square"></span>'.repeat(4) : iconMarkup(ICONS.cross);
+          entry.mark.hidden = false;
+        } else if (entry.mark) entry.mark.hidden = true;
+        const name = [entry.label, mark ? '' : detail, mark ? markLabel[mark] : ''].filter(Boolean).join(', ');
+        row.setAttribute('aria-label', name);
       });
+      roving(state);
       // Keep a newly current row in view, inside the list only: never scroll the page.
       if (state.index !== current) {
         current = state.index;
-        const row = rows[state.index];
+        const row = rows[state.index]?.row;
         if (row && root.clientHeight > 0) {
           if (row.offsetTop < root.scrollTop) root.scrollTop = row.offsetTop;
           else if (row.offsetTop + row.offsetHeight > root.scrollTop + root.clientHeight) root.scrollTop = row.offsetTop + row.offsetHeight - root.clientHeight;
         }
       }
     };
-    return {paint};
+    // Leaving the list hands its tab stop back to the current row.
+    const leave = (event: Event) => {
+      const next = (event as FocusEvent).relatedTarget as Node | null;
+      if (next && root.contains(next)) return;
+      focus = -1;
+      try { roving(binding.snapshot()); } catch (error) { report(error); }
+    };
+    root.addEventListener('focusout', leave);
+    return {paint, destroy: () => root.removeEventListener('focusout', leave)};
   });
 }
 

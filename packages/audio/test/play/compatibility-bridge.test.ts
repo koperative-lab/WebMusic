@@ -138,9 +138,13 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
 
     const playlist = document.createElement(PLAYLIST_TAG);
     document.body.append(playlist);
-    expect(sheet(playlist)).toContain('--wui-playlist-primary-background:var(--wapl-accent');
-    expect(sheet(playlist)).toContain('--wui-playlist-primary-border:var(--wapl-accent');
-    expect(sheet(playlist)).toContain('--wui-playlist-primary-foreground:var(--wapl-bg');
+    // The queue is built from objects (DEC-115): its aliases feed the seek slider's fill and the
+    // muted ink of the rows' numbers and durations, and it redeclares no public token.
+    expect(sheet(playlist)).toContain('color:var(--wapl-fg,var(--wm-playlist-text');
+    expect(sheet(playlist)).toContain('--wm-fader-fill:var(--wapl-accent,var(--wm-playlist-accent');
+    expect(sheet(playlist)).toContain('--wapl-queue-muted:var(--wapl-muted,var(--wm-playlist-muted');
+    expect(sheet(playlist)).not.toContain('--wui-playlist-');
+    expect(sheet(playlist)).not.toContain('--wm-playlist-text:');
     expect(sheet(playlist)).not.toContain('--wm-playlist-button:var(--wapl-accent');
     expect(sheet(playlist)).not.toContain('--wm-playlist-button-border:var(--wapl-accent');
     expect(sheet(playlist)).not.toContain('--wm-playlist-button-text:var(--wapl-bg');

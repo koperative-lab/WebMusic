@@ -202,6 +202,9 @@ export function mountScoreRackDesk(
     const faderHost = node('span', 'wrc-desk__fader', 'score-rack-control-fader');
     const label = node('div', 'wrc-desk__label', 'score-rack-control-label');
     strip.append(faderHost, label);
+    // In place before its objects mount, so they share the desk's one stylesheet.
+    if (master) board.insertBefore(strip, channels);
+    else channels.append(strip);
     const handles: ControlHandle[] = [];
     handles.push(mountSlider(faderHost, {
       snapshot: () => ({value: clamp01(current.value), min: 0, max: 1, float: true, disabled}),
@@ -268,6 +271,10 @@ export function mountScoreRackDesk(
   let unsubscribe: (() => void) | undefined;
   let ownStyle: HTMLStyleElement | undefined;
   try {
+    // The desk is in its root before any object mounts, so they all share one stylesheet there.
+    board.append(channels);
+    element.append(transport, board, statusHost);
+    host.append(element);
     for (const [kind, glyph, label, work] of [
       ['play', 'play', 'Play', binding.play],
       ['pause', 'pause', 'Pause', binding.pause],
@@ -280,10 +287,8 @@ export function mountScoreRackDesk(
         subscribe,
       }, {...common, label, glyph}));
     }
+    if (!transport.childElementCount) transport.remove();
     masterStrip = options.master === false ? undefined : createStrip({id: 'master', label: 'master', value: state.master}, true);
-    board.append(...(masterStrip ? [masterStrip.element] : []), channels);
-    element.append(...(transport.childElementCount ? [transport] : []), board, statusHost);
-    host.append(element);
     status = mountStatus(statusHost, {snapshot: () => statusState}, {
       stylesheet: false, classNames: {root: 'wui-status--embedded'}, parts: {root: 'status', message: 'status-message', indicator: 'status-indicator'}, onError: report,
     });

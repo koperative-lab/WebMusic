@@ -201,7 +201,7 @@ Central play/pause, seek and time controls for a selected audio clip, playlist o
 A queue: play an ordered set of clips one after another, with auto-advance, previous/next/select, list loop and prefetch of the next entry — all through one shared AudioContext.
 
 - Behavior/data collaboration: AudioPlaylist.
-- Reviewed UI composition: `@webmusic/ui/playlist`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
 - Attribute controls: `input`, `src`, `loop`, `autoplay`, `volume`, `rate`, `prefetch`, `engine`, `skip-failed`
 - Properties and methods: `player`, `entries`, `playlist`, `loading`, `loadError`, `activePlayer`, `index`, `clip`, `analyser`
 - Events: `webaudio:trackchange`, `webaudio:loadstatechange`, `webaudio:sourcechange`, `webaudio:playerchange`, `webaudio:trackend`, `webaudio:playlistend`, `webaudio:timeupdate`, `webaudio:seek`, `webaudio:error`

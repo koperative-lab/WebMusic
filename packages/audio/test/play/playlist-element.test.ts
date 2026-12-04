@@ -77,6 +77,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The entries' rows: the options of the queue's list object. */
+const entryRows = (element: AudioPlaylistElement): HTMLButtonElement[] =>
+  [...element.shadowRoot!.querySelectorAll<HTMLButtonElement>('[part~="audio-playlist-entries"] [role="option"]')];
+
 describe('<audio-playlist>', () => {
   it('registers once and is idempotent', () => {
     defineAudioPlaylistElement();
@@ -90,9 +94,12 @@ describe('<audio-playlist>', () => {
 
     expect(element.entries.map((entry) => entry.id)).toEqual(['a.mp3', 'verse']);
     expect(element.entries[0]!.label).toBe('Intro');
-    const rows = element.shadowRoot!.querySelectorAll('.wui-playlist__item');
+    const rows = entryRows(element);
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toContain('Intro');
+    // The queue is a numbered list of objects (DEC-115): the number is for the eye, the name for everyone.
+    expect(rows[0]!.querySelector('[part~="list-number"]')!.textContent).toBe('1');
+    expect(rows[0]!.getAttribute('role')).toBe('option');
   });
 
   it('reads entries from a comma separated src attribute', () => {
@@ -122,14 +129,14 @@ describe('<audio-playlist>', () => {
     await element.play();
     await flush();
 
-    const rows = () => [...element.shadowRoot!.querySelectorAll('.wui-playlist__item')];
-    expect(rows()[0]!.getAttribute('aria-current')).toBe('true');
+    const rows = () => entryRows(element);
+    expect(rows()[0]!.getAttribute('aria-selected')).toBe('true');
 
     await element.next();
     await flush();
     expect(element.index).toBe(1);
-    expect(rows()[1]!.getAttribute('aria-current')).toBe('true');
-    expect(rows()[0]!.getAttribute('aria-current')).toBe('false');
+    expect(rows()[1]!.getAttribute('aria-selected')).toBe('true');
+    expect(rows()[0]!.getAttribute('aria-selected')).toBe('false');
   });
 
   it('dispatches trackchange and playlistend, never webaudio:end', async () => {
@@ -158,11 +165,34 @@ describe('<audio-playlist>', () => {
     ];
     await flush();
 
-    const rows = [...element.shadowRoot!.querySelectorAll<HTMLElement>('.wui-playlist__item')];
+    const rows = entryRows(element);
+    // The arrow keys move the focus only: choosing an entry loads it, so only a click, Enter or Space chooses.
+    rows[0]!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));
+    await flush();
+    expect(element.index).toBe(0);
+    expect(rows[1]!.tabIndex).toBe(0);
     rows[1]!.click();
     await flush();
 
     expect(element.index).toBe(1);
+  });
+
+  it('mounts every object of the queue into its shadow root, so they share one stylesheet there', async () => {
+    const element = mount();
+    element.entries = [{id: 'a', label: 'A', clip: clip()}, {id: 'b', label: 'B', clip: clip()}];
+    await flush();
+    const sheets = [...element.shadowRoot!.querySelectorAll('style')].filter((style) => style.textContent?.includes('.wui-control--slider'));
+    expect(sheets).toHaveLength(1);
+  });
+
+  it('shows no duration for an entry whose length is not known yet', async () => {
+    const element = mount();
+    element.entries = [{id: 'known', label: 'Known', clip: clip(3)}, {id: 'unknown', label: 'Unknown', clip: clip(0)}];
+    await flush();
+    const rows = entryRows(element);
+    expect(rows[0]!.querySelector('[part~="list-detail"]')!.textContent).toBe('0:03');
+    expect(rows[1]!.querySelector('[part~="list-detail"]')).toBeNull();
+    expect(rows[1]!.getAttribute('aria-label')).toBe('Unknown');
   });
 
   it('plays and pauses from the presenter toggle', async () => {
@@ -170,7 +200,7 @@ describe('<audio-playlist>', () => {
     element.entries = [{id: 'a', label: 'A', clip: clip()}];
     await flush();
 
-    const toggle = element.shadowRoot!.querySelector<HTMLButtonElement>('.wui-playlist__button.play')!;
+    const toggle = element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="audio-playlist-play"] [part~="toggle-cell"]')!;
     toggle.click();
     await flush();
     expect(element.playing).toBe(true);
@@ -190,9 +220,12 @@ describe('<audio-playlist>', () => {
     await element.play();
     await flush();
 
-    const seek = element.shadowRoot!.querySelector<HTMLInputElement>('.wui-playlist__seek')!;
-    seek.value = '500';
-    seek.dispatchEvent(new Event('input'));
+    // The seek slider commits once, when the drag is let go (DEC-115).
+    const seek = element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-playlist-seek"] [role="slider"]')!;
+    vi.spyOn(seek, 'getBoundingClientRect').mockReturnValue({left: 0, top: 0, width: 100, height: 20} as DOMRect);
+    seek.dispatchEvent(new MouseEvent('pointerdown', {clientX: 50, button: 0, bubbles: true}));
+    expect(seeks).toHaveLength(0);
+    seek.dispatchEvent(new MouseEvent('pointerup', {clientX: 50, button: 0, bubbles: true}));
     await flush();
 
     expect(seeks).toHaveLength(1);
@@ -212,8 +245,9 @@ describe('<audio-playlist>', () => {
     await element.play();
     await flush();
 
-    const row = element.shadowRoot!.querySelector<HTMLElement>('.wui-playlist__item')!;
-    expect(row.dataset.status).toBe('error');
+    const row = entryRows(element)[0]!;
+    expect(row.dataset.mark).toBe('error');
+    expect(row.getAttribute('aria-label')).toBe('Broken, failed to load');
     expect(errors).toHaveLength(1);
   });
 
@@ -321,7 +355,7 @@ describe('playlist companion binding', () => {
     await flush();
     expect(element.player).toBe(ownerElement.player);
     expect(ownerElement.player!.transport).toBe(element.playlist);
-    expect(element.shadowRoot!.querySelector('.wui-playlist__bar')).toBeNull();
+    expect(element.shadowRoot!.querySelector('[part~="audio-playlist-transport"]')).toBeNull();
     await ownerElement.play();
     expect(element.playing).toBe(true);
     ownerElement.pause();
@@ -349,7 +383,7 @@ describe('playlist companion binding', () => {
     element.entries = [{id: 'a', clip: first}, {id: 'b', clip: second}];
     document.body.append(element);
     expect(owner.transport).toBe(element.playlist);
-    expect(element.shadowRoot!.querySelector('.wui-playlist__bar')).toBeNull();
+    expect(element.shadowRoot!.querySelector('[part~="audio-playlist-transport"]')).toBeNull();
     await owner.play();
     expect(element.playing).toBe(true);
     expect(owner.clip).toBe(first);
@@ -392,7 +426,7 @@ describe('playlist companion binding', () => {
     await element.play();
     expect(element.playing).toBe(false);
     expect(element.activePlayer).toBeUndefined();
-    expect(element.shadowRoot!.querySelector('.wui-playlist__bar')).toBeNull();
+    expect(element.shadowRoot!.querySelector('[part~="audio-playlist-transport"]')).toBeNull();
   });
 
   it('follows a unique late target, replacement, and playerchange without disposing borrowed owners', async () => {
@@ -420,7 +454,7 @@ describe('playlist companion binding', () => {
     await flush();
     expect(third.transport).toBeUndefined();
     expect(element.player).toBeUndefined();
-    expect(element.shadowRoot!.querySelector('.wui-playlist__bar')).toBeNull();
+    expect(element.shadowRoot!.querySelector('[part~="audio-playlist-transport"]')).toBeNull();
     first.dispose(); second.dispose(); third.dispose();
   });
 
@@ -488,7 +522,7 @@ describe('<audio-playlist> passive source feedback', () => {
     expect(sources.map((source) => source.clip)).toEqual([first, second, replacement]);
     expect(sources.map((source) => source.revision)).toEqual([1, 2, 3]);
     expect(element.clip).toBe(replacement);
-    expect(element.shadowRoot!.querySelector('.wui-playlist__item')!.textContent).toContain('replacement');
+    expect(entryRows(element)[0]!.textContent).toContain('replacement');
   });
 
   it('shares selected loading, failure and retry with its central player without blocking for prefetch', async () => {
@@ -541,22 +575,26 @@ describe('<audio-playlist> passive source feedback', () => {
     let resolve!: (value: AudioClip) => void;
     vi.spyOn(load, 'loadClipFromUrl').mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
     element.entries = [{id: 'one', label: 'One', src: '/one.wav'}];
-    const row = element.shadowRoot!.querySelector<HTMLElement>('.wui-playlist__item')!;
+    const row = entryRows(element)[0]!;
     const pending = element.play();
     expect(element.loading).toBe(true);
     expect(states.at(-1)?.loading).toBe(true);
-    expect(row.querySelector('[data-kind="loading"]')).not.toBeNull();
+    expect(row.dataset.mark).toBe('loading');
+    expect(row.getAttribute('aria-busy')).not.toBeNull();
+    expect(row.querySelector<HTMLElement>('[part~="list-mark"]')!.hidden).toBe(false);
     await flush();
     resolve(clip(3));
     await pending;
     expect(element.loading).toBe(false);
     expect(element.loadError).toBeUndefined();
     expect(states.at(-1)?.loading).toBe(false);
-    expect(element.shadowRoot!.querySelector('.wui-playlist__item')).toBe(row);
-    expect(row.querySelector<HTMLElement>('.wui-playlist__duration')!.hidden).toBe(false);
-    expect(row.querySelector<HTMLElement>('.wui-playlist__duration')!.textContent).toBe('0:03');
+    // The detail and the mark are patched onto the row: it is the same node, so the focus stays on it.
+    expect(entryRows(element)[0]).toBe(row);
+    expect(row.querySelector<HTMLElement>('[part~="list-detail"]')!.hidden).toBe(false);
+    expect(row.querySelector<HTMLElement>('[part~="list-detail"]')!.textContent).toBe('0:03');
     element.pause();
-    expect(row.querySelector<HTMLElement>('.wui-status')!.hidden).toBe(true);
+    expect(row.querySelector<HTMLElement>('[part~="list-mark"]')!.hidden).toBe(true);
+    expect(row.dataset.mark).toBeUndefined();
     element.entries = [];
     expect(element.shadowRoot!.querySelector('[data-kind="waiting"]')).not.toBeNull();
   });

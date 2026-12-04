@@ -8,6 +8,24 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The playlist is a queue of objects (DEC-115). **Added:** in UI Kit
+  `/controls`, a list row as a `ListItem` `{label, detail?, mark?}` (the
+  parts `list-label`, `list-detail`, `list-mark` and `list-mark-square`, the
+  states `loading` and `failed`, and the token `--wm-list-error`), and the
+  list options `numbered` (the part `list-number`), `followFocus` and
+  `markLabels`. **Changed:** `<audio-playlist>` draws buttons for the previous
+  and the next entry, a play toggle, a seek slider that commits on release,
+  a numbered list of its entries and the status, in place of
+  `@webmusic/ui/playlist`. Its tokens and the `--wapl-*` aliases stay; its
+  parts are now `audio-playlist-*` beside the objects' own, and a style rule
+  on a retired `playlist-*` part no longer applies. The current row has
+  `aria-selected` in place of `aria-current` and a marked one `data-mark` in
+  place of `data-status`; the arrow keys move between rows without choosing.
+  The never-read `--wm-playlist-button*` and `--wm-playlist-primary-*`
+  tokens are no longer declared. **Fixed:** a streamed entry shows its length
+  once its player knows it, not `0:00`; the mixing desks mount their objects
+  where they stay, so a desk's shadow root holds one copy of the controls
+  stylesheet.
 - The mixing desks are strips of objects (DEC-114). **Added:** in UI Kit
   `/controls`, a toggle's `text` (the part `toggle-text`). **Changed:** an
   upright slider is as wide as its fader. `<score-rack-control>` and

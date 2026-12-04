@@ -10,7 +10,8 @@ afterEach(() => { document.body.replaceChildren(); });
 describe('the list as a control kind (DEC-111)', () => {
   it('is a kind of its own with the list\'s parts', () => {
     expect(CONTROL_KINDS).toContain('list');
-    expect(controlStyleContract('list')!.parts.map(part => part.name)).toEqual(['list-root', 'list-cell']);
+    // A row's number, label, detail and mark are parts of their own (DEC-115).
+    expect(controlStyleContract('list')!.parts.map(part => part.name)).toEqual(['list-root', 'list-cell', 'list-number', 'list-label', 'list-detail', 'list-mark', 'list-mark-square']);
   });
 
   it('shows the module\'s items as rows, the current one selected, and sends the index a row is chosen by', () => {

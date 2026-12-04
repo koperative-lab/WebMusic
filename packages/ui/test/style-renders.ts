@@ -120,7 +120,14 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   trace: () => render((host) => mountTrace(host, {read: () => ({samples: [0, 1, 0, -1]})}, {animate: false})),
   spectroscope: () => render((host) => mountSpectroscope(host, {read: () => ({magnitudes: [0, .5, .25], sampleRate: 48000})}, {animate: false})),
   history: () => render((host) => mountHistory(host, {read: () => ({values: [.2, .8], threshold: .5})}, {animate: false})),
-  list: () => render((host) => mountList(host, choice)),
+  list: () => render(
+    (host) => mountList(host, choice),
+    // A numbered list whose rows carry a detail and the two marks (DEC-115).
+    (host) => mountList(host, {
+      snapshot: () => ({items: [{label: 'One', detail: '1:00'}, {label: 'Two', mark: 'loading'}, {label: 'Three', mark: 'error'}], index: 0}),
+      select: () => undefined,
+    }, {numbered: true, followFocus: false}),
+  ),
   multislider: () => render((host) => mountMultislider(host, {snapshot: () => ({values: [.2, .8], min: 0, max: 1, float: true}), setValues: noop})),
   matrix: () => render((host) => mountMatrix(host, {snapshot: () => ({columns: 2, rows: 2, cells: [1, 0, 0, 1]}), setCell: noop})),
   preset: () => render((host) => mountPresetGrid(host, {snapshot: () => ({count: 4, stored: [1], current: 1}), recall: noop, store: noop})),
