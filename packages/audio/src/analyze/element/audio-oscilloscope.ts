@@ -203,7 +203,7 @@ export class AudioOscilloscopeElement extends WebMusicElement {
   }
 
   #mount(): void {
-    // The panel is built from UI Kit objects (DEC-116).
+    // The panel is built from UI Kit objects (DEC-119).
     this.#presenter = mountOscilloscopePanel(this, {
       snapshot: () => ({
         trace: this.#trace,

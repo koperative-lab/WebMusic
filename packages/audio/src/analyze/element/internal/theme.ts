@@ -13,7 +13,7 @@ function applyAnalysisHostLayout(host: HTMLElement, root: HTMLElement): void {
 
 /**
  * Keep the light-DOM host fluid around a freshly rendered panel. The panel's
- * surface is its own stylesheet's (DEC-116), not inline style on its root.
+ * surface is its own stylesheet's (DEC-119), not inline style on its root.
  */
 export function applyAnalysisTheme(host: HTMLElement, root: HTMLElement): void {
   applyAnalysisHostLayout(host, root);

@@ -391,7 +391,7 @@ export class AudioRecorderElement extends WebMusicElement {
 
   /**
    * Replace this hook to provide a completely custom UI while retaining
-   * ownership. The stock one is a strip of UI Kit objects (DEC-113): toggles
+   * ownership. The stock one is a strip of UI Kit objects (DEC-116): toggles
    * to record and to play the take, the time recorded, the input level and a
    * button to export.
    */
@@ -574,7 +574,7 @@ export class AudioRecorderElement extends WebMusicElement {
     if (!this.root?.ownerDocument) return;
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
-      // The host's box; the strip paints itself from its own stylesheet (DEC-113).
+      // The host's box; the strip paints itself from its own stylesheet (DEC-116).
       this.compatibilityStyle.textContent =
         ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}';
     }

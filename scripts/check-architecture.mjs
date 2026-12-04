@@ -1227,7 +1227,7 @@ async function checkElementComposition() {
     }
 
     // <score-note-input> has a reviewed interaction boundary: its composition
-    // (internal/note-input-surface, DEC-119) and the kit's objects in it own
+    // (internal/note-input-surface, DEC-122) and the kit's objects in it own
     // every node lookup, pointer/key/focus listener, pressed/ARIA mutation and
     // pointer holder. Keep this deliberately source-specific until the
     // remaining legacy elements have migrated, so source/player binding

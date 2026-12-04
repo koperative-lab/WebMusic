@@ -319,7 +319,7 @@ export class AudioMixerElement extends WebMusicElement {
 
   /**
    * Replace this hook to provide a completely custom desk. The stock one is a
-   * row of strips of UI Kit objects (DEC-114).
+   * row of strips of UI Kit objects (DEC-117).
    */
   protected mountMixerUI(root: ShadowRoot, mixer: AudioMixer | undefined): AudioMixerDeskHandle {
     return mountAudioMixerDesk(root, this.createMixerBinding(mixer), {
@@ -671,7 +671,7 @@ export class AudioMixerElement extends WebMusicElement {
     if (!this.root?.ownerDocument) return;
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
-      // The host's box; the desk of objects paints itself from its own stylesheet (DEC-114).
+      // The host's box; the desk of objects paints itself from its own stylesheet (DEC-117).
       this.compatibilityStyle.textContent =
         ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}';
     }

@@ -56,7 +56,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     const element = document.createElement(MIXER_TAG);
     document.body.append(element);
 
-    // The desk is built from objects (DEC-114): its aliases feed the faders' tokens, and it
+    // The desk is built from objects (DEC-117): its aliases feed the faders' tokens, and it
     // redeclares no public token, so the caller can still theme --wm-mixer-text on an ancestor.
     expect(sheet(element)).toContain('color:var(--wam-fg,var(--wm-mixer-text');
     expect(sheet(element)).toContain('--wm-fader-fill:var(--wam-accent');
@@ -73,7 +73,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     document.body.append(element);
     const css = sheet(element);
 
-    // The strip is built from objects (DEC-112): it sets the objects' tokens.
+    // The strip is built from objects (DEC-115): it sets the objects' tokens.
     expect(css).toContain('color:var(--wap-fg');
     expect(css).toContain('--wm-foreground:var(--wap-fg');
     // `--wm-transport-accent` has no reader anywhere in @webmusic/ui; the seek
@@ -127,7 +127,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     // One control high unless the legacy alias asks for more, with the button flush against the track.
     expect(sheet(player)).toContain('min-height:var(--wap-height,0);');
     expect(sheet(player)).toContain('gap:var(--wm-transport-gap,var(--wm-control-gap,0));');
-    // The recorder is a strip of objects (DEC-113): its aliases feed the level's track and the lines between its groups.
+    // The recorder is a strip of objects (DEC-116): its aliases feed the level's track and the lines between its groups.
     expect(sheet(recorder)).toContain('--wm-level-track:var(--war-track');
     expect(sheet(recorder)).toContain('border-inline-start:var(--wm-line-width, 1px) solid var(--war-button-border,var(--wm-recorder-button-border,var(--war-strip-line)))');
     expect(sheet(recorder)).toContain('--war-strip-line:var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))');
@@ -138,7 +138,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
 
     const playlist = document.createElement(PLAYLIST_TAG);
     document.body.append(playlist);
-    // The queue is built from objects (DEC-115): its aliases feed the seek slider's fill and the
+    // The queue is built from objects (DEC-118): its aliases feed the seek slider's fill and the
     // muted ink of the rows' numbers and durations, and it redeclares no public token.
     expect(sheet(playlist)).toContain('color:var(--wapl-fg,var(--wm-playlist-text');
     expect(sheet(playlist)).toContain('--wm-fader-fill:var(--wapl-accent,var(--wm-playlist-accent');

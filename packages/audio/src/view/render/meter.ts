@@ -1,6 +1,6 @@
 // ============================================================================
 // renderLoudnessMeter — a live meter drawn with the UI Kit's level object
-// (DEC-110, DEC-117).
+// (DEC-110, DEC-120).
 //
 // The public signature and RenderedAudioVisualizer contract remain stable.
 // AudioMeterController borrows the analyser; the level object owns its DOM

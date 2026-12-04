@@ -616,7 +616,7 @@ view.options = {
 | `color` | `--wm-meter-fill` → `--wm-accent` | **Meter.** Bar / fill colour |
 | `peak-color` | `--wm-meter-peak` → `--wm-danger` → `#c0392b` | **Meter.** Peak-hold line |
 
-Those colours style the **inner drawing**, independently of the component-owned outer surface. The waveform renderer retains neutral black defaults for direct callers; the meter is the UI Kit's [level](/uikit/signals/#level) object (DEC-117) and follows the `--wm-meter-*` tokens. See the [API page](/audio/api/view/) for those render contracts. Theme-token changes repaint the default waveform palette without replacing its timeline; explicit paint options remain authoritative.
+Those colours style the **inner drawing**, independently of the component-owned outer surface. The waveform renderer retains neutral black defaults for direct callers; the meter is the UI Kit's [level](/uikit/signals/#level) object (DEC-120) and follows the `--wm-meter-*` tokens. See the [API page](/audio/api/view/) for those render contracts. Theme-token changes repaint the default waveform palette without replacing its timeline; explicit paint options remain authoritative.
 
 Changing a colour, size or zoom attribute rebuilds into the **same** stage surface: the scroll position, the window and anything you mounted beside the canvas survive. Changing the *data* (`.peaks`, `.clip`, `.spectrogram`, `.options`) is a real rebuild and does not.
 

@@ -1,4 +1,4 @@
-// The level analyser's panel, composed from UI Kit objects (DEC-110, DEC-116):
+// The level analyser's panel, composed from UI Kit objects (DEC-110, DEC-119):
 // readouts of RMS, held peak and crest, a history of the recent RMS with a
 // tick at each sample peak and a dashed line at the threshold, a toggle to
 // freeze, a button to reset the hold and a slider for the threshold.

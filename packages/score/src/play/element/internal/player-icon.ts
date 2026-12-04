@@ -4,7 +4,7 @@ import {createTransportIcon} from '@webmusic/ui/transport';
  * Historic standalone icon helper retained for source compatibility: a
  * filled play triangle or pause bars sized by `--webscore-play-icon-size`.
  *
- * @deprecated The players draw the play toggle's own glyph (DEC-112); a
+ * @deprecated The players draw the play toggle's own glyph (DEC-115); a
  * custom control uses a toggle with `glyph: 'play'` from
  * `@webmusic/ui/controls`. This helper leaves with `@webmusic/ui/transport`.
  */

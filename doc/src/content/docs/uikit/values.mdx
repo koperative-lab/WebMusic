@@ -73,7 +73,7 @@ showing the binding's value.
 A button or message box flashes for `flashMs` after a press, and
 `handle.flash()` flashes it when its value arrives from elsewhere, as when a
 graph sends it a bang. A button whose binding has `release()` is held, as a
-pad is (DEC-119): `press()` when a pointer goes down on it or Space or Enter
+pad is (DEC-122): `press()` when a pointer goes down on it or Space or Enter
 is pressed on it, `release()` when that pointer lifts or is lost, the key is
 let go or the button loses focus. It shows pressed while it is held, or while
 its state is `active`, and does not flash. Mounting any object again on the same host destroys
@@ -106,14 +106,14 @@ depth — below zero once the end passes under the value. The value is never
 written by that drag; the keyboard still sets it. An object whose binding
 has no `setDepth`, or that is disabled, is not turned.
 
-`mountList` (DEC-111) draws a choice as a column of rows, one control height
+`mountList` (DEC-114) draws a choice as a column of rows, one control height
 each, the current one inverted. It is a declared scrolling surface: past
 `--wm-list-height`, or past its host's height when mounted with `fill`, the
 rows scroll with no bar, and a newly current row is scrolled into view inside
 the list, never the page. A Kernel `Choice` or `ParameterControl` whose
 `control` is `list` is drawn with it in a component.
 
-A row can say more than its text (DEC-115). An item may be a `ListItem`,
+A row can say more than its text (DEC-118). An item may be a `ListItem`,
 `{label, detail?, mark?}`: the `detail` is short mono text at the row's end,
 such as a duration; a `mark` of `loading` puts the loading squares in its
 place and dims the row, and `error` puts a cross there and turns the row the
@@ -145,7 +145,7 @@ Importing the entry needs no DOM.
 
 | Mount | Snapshot | Command |
 | --- | --- | --- |
-| `mountButton` | `ButtonState`: `active?`, `disabled?` | `press()`; optional `release()`, which makes it a held button (DEC-119) |
+| `mountButton` | `ButtonState`: `active?`, `disabled?` | `press()`; optional `release()`, which makes it a held button (DEC-122) |
 | `mountToggle` | `ToggleState`: `on`, `disabled?` | `setOn(on: boolean)` |
 | `mountNumber` | `NumberState`: `value`, `min?`, `max?`, `step?`, `float?`, `disabled?` | `setValue(value: number)` |
 | `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — `origin?`, where a slider's fill starts, and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to, with `depth?` and `editing?` while a drag sets that depth | `setValue(value: number)`; optional `live()`, the value now; optional `setDepth(depth: number)` |
@@ -172,23 +172,23 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `onError` | — | Receives command, snapshot and subscription failures. |
 | `fill` | `false` | The object takes its host's whole width and height instead of its natural size: the cell, track, knob or grid stretches and a button's or toggle's glyph scales with it. The host must have a size of its own. |
 | `flashMs` (button, message) | `120` | How long a press shows inverted. |
-| `glyph` (toggle) | `'cross'` | `'cross'` draws a cross while it is on; `'play'` draws a play glyph while off and a pause glyph while on, for a toggle that starts and stops something (DEC-112). A pair `{off, on}` of glyph names draws one in each state, such as `{off: 'record', on: 'stop'}`; a state left out draws nothing (DEC-113). |
-| `glyph` (button) | `'bang'` | The glyph it draws (DEC-113); `'keyboard'` is the mark of musical typing (DEC-119). |
-| `text` (button) | — | A few characters after the glyph, such as `WAV`: the part `button-text`, for the eye only. The button widens to hold them (DEC-113). With text and no `glyph` it draws no glyph, as a pad named `q1` or a chord named `Dm` does (DEC-119). |
-| `text` (toggle) | — | A few characters it shows, such as `M` for a mute: the part `toggle-text`, after any glyph, for the eye only. With text and no `glyph` it draws no glyph (DEC-114). |
+| `glyph` (toggle) | `'cross'` | `'cross'` draws a cross while it is on; `'play'` draws a play glyph while off and a pause glyph while on, for a toggle that starts and stops something (DEC-115). A pair `{off, on}` of glyph names draws one in each state, such as `{off: 'record', on: 'stop'}`; a state left out draws nothing (DEC-116). |
+| `glyph` (button) | `'bang'` | The glyph it draws (DEC-116); `'keyboard'` is the mark of musical typing (DEC-122). |
+| `text` (button) | — | A few characters after the glyph, such as `WAV`: the part `button-text`, for the eye only. The button widens to hold them (DEC-116). With text and no `glyph` it draws no glyph, as a pad named `q1` or a chord named `Dm` does (DEC-122). |
+| `text` (toggle) | — | A few characters it shows, such as `M` for a mute: the part `toggle-text`, after any glyph, for the eye only. With text and no `glyph` it draws no glyph (DEC-117). |
 | `labels` (toggle) | — | `{off, on}`: its accessible name in each state, saying what a press does. With it the toggle sets no `aria-pressed`; its root's `data-on` still says whether it is on. |
 | `commit` (slider) | `'continuous'` | `'release'` shows a drag as it goes and sends one `setValue` when it is let go, holding the shown value against repaints meanwhile — a seek that should not restart playback on every move. Keys still send at once. |
 | `valueText` (slider) | — | `(value) => string`: what the slider speaks for a value, such as `'0:12 of 1:30'`, in place of the number. |
-| `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader, the object as wide as the fader (DEC-114). `'auto'` follows the object's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
-| `keyStep` (slider) | a twentieth of the range | How far an arrow key moves the value, in the slider's own units, such as one decibel (DEC-116). |
+| `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader, the object as wide as the fader (DEC-117). `'auto'` follows the object's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
+| `keyStep` (slider) | a twentieth of the range | How far an arrow key moves the value, in the slider's own units, such as one decibel (DEC-119). |
 | `skin` (slider, dial, toggle, button, message) | — | A [`ControlSkin`](/uikit/styling/#skins) that draws the object in place of its own drawing. |
 | `caption` (dial) | — | A name shown under the dial. |
-| `readout` (dial) | `true` | `false` draws the knob alone, without the value under it; it still speaks its value (DEC-112). |
-| `valueText` (dial) | — | `(value) => string`: what the dial shows under its knob and speaks for a value, such as `'440 Hz'` or a choice's name (DEC-118). |
-| `keyStep` (dial) | a twentieth of the range | How far an arrow key turns the value, in the dial's own units (DEC-118). |
+| `readout` (dial) | `true` | `false` draws the knob alone, without the value under it; it still speaks its value (DEC-115). |
+| `valueText` (dial) | — | `(value) => string`: what the dial shows under its knob and speaks for a value, such as `'440 Hz'` or a choice's name (DEC-121). |
+| `keyStep` (dial) | a twentieth of the range | How far an arrow key turns the value, in the dial's own units (DEC-121). |
 | `cardHost` (menu) | — | The component window the choice card covers. |
-| `numbered` (list) | `false` | Each row starts with its number from 1, the part `list-number`, hidden from assistive technology (DEC-115). |
-| `followFocus` (list) | `true` | `false`: the arrow keys, Home and End move the focus and the tab stop only, and a click, Enter or Space chooses (DEC-115). |
+| `numbered` (list) | `false` | Each row starts with its number from 1, the part `list-number`, hidden from assistive technology (DEC-118). |
+| `followFocus` (list) | `true` | `false`: the arrow keys, Home and End move the focus and the tab stop only, and a click, Enter or Space chooses (DEC-118). |
 | `markLabels` (list) | `{loading: 'loading', error: 'failed to load'}` | What a marked row adds to its accessible name. |
 
 `formatControlNumber(value, float)` formats a value as the objects show it.

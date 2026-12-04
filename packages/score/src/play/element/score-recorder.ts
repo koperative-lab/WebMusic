@@ -47,7 +47,7 @@ interface NoteEventDetail {
   velocity?: number;
 }
 
-// The host's box; the strip paints itself from its own stylesheet (DEC-113).
+// The host's box; the strip paints itself from its own stylesheet (DEC-116).
 const RECORDER_HOST_STYLE = `
 :host{min-width:0;max-width:100%;box-sizing:border-box}
 :host(:not([hidden])){display:block}

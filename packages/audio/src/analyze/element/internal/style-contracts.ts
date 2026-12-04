@@ -21,7 +21,7 @@ function contract(value: StyleContract): StyleContract {
 export const AUDIO_ANALYZE_STYLE_CONTRACTS = {
   'audio-level-analyzer': contract({
     name: 'audio-level-analyzer',
-    // Its panel is built from objects (DEC-116); the tokens it read before are kept.
+    // Its panel is built from objects (DEC-119); the tokens it read before are kept.
     uses: ['status', 'toggle', 'button', 'slider', 'history'],
     parts: [
       {name: 'audio-level-analyzer-root', kind: 'box', role: 'The panel: its readouts, its drawing, its controls and its status'},
@@ -76,7 +76,7 @@ export const AUDIO_ANALYZE_STYLE_CONTRACTS = {
   }),
   'audio-transient-analyzer': contract({
     name: 'audio-transient-analyzer',
-    // Its panel is built from objects (DEC-116); the tokens it read before are kept.
+    // Its panel is built from objects (DEC-119); the tokens it read before are kept.
     uses: ['status', 'toggle', 'button', 'slider', 'history'],
     parts: [
       {name: 'audio-transient-analyzer-root', kind: 'box', role: 'The panel: its readouts, its drawing, its controls and its status'},
@@ -129,7 +129,7 @@ export const AUDIO_ANALYZE_STYLE_CONTRACTS = {
   }),
   'audio-oscilloscope': contract({
     name: 'audio-oscilloscope',
-    // Its panel is built from objects (DEC-116); the tokens it read before are kept.
+    // Its panel is built from objects (DEC-119); the tokens it read before are kept.
     uses: ['status', 'toggle', 'slider', 'tabs', 'trace'],
     parts: [
       {name: 'audio-oscilloscope-root', kind: 'box', role: 'The panel: its readouts, its drawing, its controls and its status'},
@@ -189,7 +189,7 @@ export const AUDIO_ANALYZE_STYLE_CONTRACTS = {
   }),
   'audio-spectrum-analyzer': contract({
     name: 'audio-spectrum-analyzer',
-    // Its panel is built from objects (DEC-116); the tokens it read before are kept.
+    // Its panel is built from objects (DEC-119); the tokens it read before are kept.
     uses: ['status', 'toggle', 'button', 'spectroscope'],
     parts: [
       {name: 'audio-spectrum-analyzer-root', kind: 'box', role: 'The panel: its readouts, its drawing, its controls and its status'},

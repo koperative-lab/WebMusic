@@ -1,5 +1,5 @@
 // The Score player's transport strip, composed from UI Kit objects (DEC-110,
-// DEC-112): a toggle that plays and pauses, a slider that seeks once a drag is
+// DEC-115): a toggle that plays and pauses, a slider that seeks once a drag is
 // let go, the clock as text, and a slider or a dial for the volume when asked.
 // The strip is this package's own interface; the objects are the kit's.
 import {mountDial, mountSlider, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
@@ -76,7 +76,7 @@ export interface PlayerStrip {
  * The strip's look: the box of each of its own parts, and the tokens that
  * paint the objects in them. Each reads the player's documented
  * `--webscore-play-*` token, then the `--wm-transport-*` token it read before
- * the strip was built from objects (DEC-112), then the shared role. The
+ * the strip was built from objects (DEC-115), then the shared role. The
  * objects are recoloured only through their tokens, so their own rules stay
  * theirs. Every rule is inside `:where()`, so any rule a page writes wins.
  */

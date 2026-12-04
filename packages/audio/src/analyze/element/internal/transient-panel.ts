@@ -1,5 +1,5 @@
 // The transient analyser's panel, composed from UI Kit objects (DEC-110,
-// DEC-116): readouts of strength, hits and the last interval, a history of
+// DEC-119): readouts of strength, hits and the last interval, a history of
 // recent attack strength with the hits marked and a dashed line at the
 // threshold, a toggle to freeze, a button to clear and a slider for the
 // sensitivity.

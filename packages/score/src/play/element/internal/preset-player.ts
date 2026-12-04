@@ -136,7 +136,7 @@ function notifyPlayError(source: string, callback: ((error: unknown) => void) | 
 }
 
 /**
- * Mount the player's strip of UI Kit objects (DEC-112) while retaining every
+ * Mount the player's strip of UI Kit objects (DEC-115) while retaining every
  * historic imperative DOM hook and class exposed by mountPresetPlayer and
  * mountRackPlayer.
  */
@@ -206,7 +206,7 @@ function mountCompatibilityTransport(
 /**
  * Compatibility facade for a score transport. Scheduling remains in the
  * DOM-free ScorePlayer; DOM, accessibility and input behavior come from
- * the strip of UI Kit objects it mounts (DEC-112).
+ * the strip of UI Kit objects it mounts (DEC-115).
  */
 export function mountPresetPlayer(
   score: Score,

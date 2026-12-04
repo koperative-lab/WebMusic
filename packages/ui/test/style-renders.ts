@@ -122,7 +122,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   history: () => render((host) => mountHistory(host, {read: () => ({values: [.2, .8], threshold: .5})}, {animate: false})),
   list: () => render(
     (host) => mountList(host, choice),
-    // A numbered list whose rows carry a detail and the two marks (DEC-115).
+    // A numbered list whose rows carry a detail and the two marks (DEC-118).
     (host) => mountList(host, {
       snapshot: () => ({items: [{label: 'One', detail: '1:00'}, {label: 'Two', mark: 'loading'}, {label: 'Three', mark: 'error'}], index: 0}),
       select: () => undefined,
@@ -228,7 +228,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   keyboard: () => render(
     (host) => mountKeyboard(host, {snapshot: () => ({low: 48, high: 72, marks: [{midi: 60, role: 'root', label: 'C'}], ghostPitchClasses: [4], labels: 'all', octaveLabels: new Map([[60, 'C4']])})}),
     (host) => mountKeyboard(host, {snapshot: () => ({marks: [{midi: 60, role: 'root', label: 'C'}], octaveLabels: new Map([[60, 'C4']])})}, {orientation: 'vertical'} as never),
-    // A played keyboard (DEC-111): one key held and one focused.
+    // A played keyboard (DEC-114): one key held and one focused.
     (host) => {
       const handle = mountKeyboard(host, {snapshot: () => ({low: 60, high: 64, marks: []}), setNote: noop});
       handle.element.dispatchEvent(new FocusEvent('focus'));

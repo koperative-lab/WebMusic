@@ -253,7 +253,7 @@ describe('mountComponent', () => {
     expect(controlSize('message', {text: '42'}).width).toBe(48);
     expect(controlSize('message', {text: 'loop 2 4'}).width).toBeGreaterThan(48);
     expect(controlSize('tab', {items: ['one', 'two', 'three']}).width).toBeGreaterThan(controlSize('tab', {items: ['one', 'two']}).width);
-    // A list (DEC-111) is as wide as its longest item and as tall as eight rows at most.
+    // A list (DEC-114) is as wide as its longest item and as tall as eight rows at most.
     expect(controlSize('list', {items: ['a', 'b']})).toEqual({width: 96, height: 64});
     expect(controlSize('list', {items: Array.from({length: 12}, (_, index) => `item ${index}`)}).height).toBe(256);
     expect(controlSize('list', {items: ['x'.repeat(80)]}).width).toBe(320);

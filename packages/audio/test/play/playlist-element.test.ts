@@ -97,7 +97,7 @@ describe('<audio-playlist>', () => {
     const rows = entryRows(element);
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toContain('Intro');
-    // The queue is a numbered list of objects (DEC-115): the number is for the eye, the name for everyone.
+    // The queue is a numbered list of objects (DEC-118): the number is for the eye, the name for everyone.
     expect(rows[0]!.querySelector('[part~="list-number"]')!.textContent).toBe('1');
     expect(rows[0]!.getAttribute('role')).toBe('option');
   });
@@ -220,7 +220,7 @@ describe('<audio-playlist>', () => {
     await element.play();
     await flush();
 
-    // The seek slider commits once, when the drag is let go (DEC-115).
+    // The seek slider commits once, when the drag is let go (DEC-118).
     const seek = element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-playlist-seek"] [role="slider"]')!;
     vi.spyOn(seek, 'getBoundingClientRect').mockReturnValue({left: 0, top: 0, width: 100, height: 20} as DOMRect);
     seek.dispatchEvent(new MouseEvent('pointerdown', {clientX: 50, button: 0, bubbles: true}));

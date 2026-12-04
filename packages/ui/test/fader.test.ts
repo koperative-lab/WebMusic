@@ -69,7 +69,7 @@ describe('createFader', () => {
     fader.destroy();
   });
 
-  it('commits once on release, and holds the dragged level against the owner\'s repaints (DEC-112)', () => {
+  it('commits once on release, and holds the dragged level against the owner\'s repaints (DEC-115)', () => {
     const onInput = vi.fn();
     const fader = createFader(document, {label: 'Seek', orientation: 'horizontal', value: 0, commitOn: 'release', onInput});
     withRect(fader.element, {width: 200, height: 14});

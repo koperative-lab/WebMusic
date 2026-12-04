@@ -110,7 +110,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__field:focus) { cursor: text; }
 :where(.wui-control--number) { width: 100%; }
 :where(.wui-control--slider) { align-items: center; width: 100%; min-width: 6rem; }
-/* An upright slider is as wide as its fader (DEC-114). */
+/* An upright slider is as wide as its fader (DEC-117). */
 :where(.wui-control--slider[data-orientation="vertical"]) { justify-content: center; width: auto; min-width: 0; }
 :where(.wui-control--dial) { flex-direction: column; align-items: center; gap: .25rem; }
 :where(.wui-control__readout) { color: ${MUTED}; font-size: ${CAPTION_SIZE}; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -236,7 +236,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__cell[data-skin-size="true"]) { width: var(--wui-skin-width); height: var(--wui-skin-height); }
 :where(.wui-control[data-fill="true"] > .wui-control__cell[data-skinned="true"]) { width: auto; height: auto; }
 :where(.wui-control__cell[data-skinned="true"] > svg) { position: static; inset: auto; width: 100%; height: 100%; fill: initial; stroke: initial; stroke-width: initial; stroke-linecap: initial; stroke-linejoin: initial; }
-/* A list (DEC-111): rows one control height tall, the current one inverted. It is a declared scrolling
+/* A list (DEC-114): rows one control height tall, the current one inverted. It is a declared scrolling
    surface (DEC-099): past --wm-list-height, or past its host's height with fill, it scrolls with no bar. */
 :where(.wui-control--list) { flex-direction: column; width: 100%; max-height: var(--wm-list-height, none); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 :where(.wui-control--list)::-webkit-scrollbar { display: none; }
@@ -244,7 +244,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--list .wui-control__cell + .wui-control__cell) { border-top-width: 0; }
 :where(.wui-control--list[data-fill="true"]) { max-height: none; }
 :where(.wui-control--list[data-fill="true"] > .wui-control__cell) { flex: none; width: 100%; height: ${SIZE}; }
-/* A list row's number, label, detail and mark (DEC-115): the label takes the room and is cut short, the
+/* A list row's number, label, detail and mark (DEC-118): the label takes the room and is cut short, the
    number and the detail are muted mono, and on the current row they take its ink. */
 :where(.wui-control--list .wui-control__cell) { gap: .6rem; }
 :where(.wui-control__label) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -273,7 +273,7 @@ const ICONS = {
 };
 
 /**
- * The glyphs a button or a toggle can draw (DEC-113): the kit's bang and
+ * The glyphs a button or a toggle can draw (DEC-116): the kit's bang and
  * cross, and the transport and action marks of its icon set.
  */
 export type ControlGlyph = 'bang' | 'cross' | 'play' | 'pause' | 'stop' | 'record' | 'previous' | 'next' | 'download' | 'reset' | 'clear' | 'freeze' | 'hold' | 'keyboard';
@@ -365,7 +365,7 @@ export interface ButtonBinding extends Subscribable {
   snapshot(): ButtonState;
   press(): unknown;
   /**
-   * With it the button is held (DEC-119), as a pad is: `press()` when a
+   * With it the button is held (DEC-122), as a pad is: `press()` when a
    * pointer goes down on it or Space or Enter is pressed on it, `release()`
    * when that pointer lifts or is lost, the key is let go or the button loses
    * focus. It shows pressed while it is held, or while the binding says it is
@@ -376,13 +376,13 @@ export interface ButtonBinding extends Subscribable {
 export interface ButtonOptions extends ControlOptions {
   /** How long a press or {@link ButtonHandle.flash} shows inverted, in ms. Defaults to 120. */
   flashMs?: number;
-  /** What it draws (DEC-113). Defaults to `'bang'`, a circle. */
+  /** What it draws (DEC-116). Defaults to `'bang'`, a circle. */
   glyph?: ControlGlyph;
   /**
-   * A few characters after the glyph, such as `WAV` (DEC-113): the part
+   * A few characters after the glyph, such as `WAV` (DEC-116): the part
    * `button-text`, for the eye only, since `label` stays the accessible name.
    * The button widens to hold it. With text and no `glyph` it draws no
-   * glyph (DEC-119), as the toggle does.
+   * glyph (DEC-122), as the toggle does.
    */
   text?: string;
 }
@@ -414,7 +414,7 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
     skinned = options.skin ? attachSkin(button, options.skin) : undefined;
     if (!skinned) {
       const text = typeof options.text === 'string' ? options.text.trim() : '';
-      // Text alone draws no glyph (DEC-119).
+      // Text alone draws no glyph (DEC-122).
       if (options.glyph !== undefined || !text) setIcon(button, glyphPaths(options.glyph) ?? ICONS.bang, 'button');
       if (text) {
         const readout = root.ownerDocument.createElement('span');
@@ -426,7 +426,7 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
         button.dataset.text = 'true';
       }
     }
-    // A held button (DEC-119) sounds while it is held; a bang button presses on a click and flashes.
+    // A held button (DEC-122) sounds while it is held; a bang button presses on a click and flashes.
     const holding = typeof binding.release === 'function';
     let pointer: number | undefined;
     let key = false;
@@ -496,13 +496,13 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
 
 export interface ToggleState { on: boolean; disabled?: boolean }
 export interface ToggleBinding extends Subscribable { snapshot(): ToggleState; setOn(on: boolean): unknown }
-/** A toggle's options: those of any control, what it draws and how it is named in each state (DEC-112). */
+/** A toggle's options: those of any control, what it draws and how it is named in each state (DEC-115). */
 export interface ToggleOptions extends ControlOptions {
   /**
    * What it draws. `'cross'` (the default) draws a cross while it is on and
    * nothing while it is off; `'play'` draws a play glyph while off and a pause
    * glyph while on, for a toggle that starts and stops something. A pair
-   * `{off, on}` draws one glyph in each state (DEC-113), such as
+   * `{off, on}` draws one glyph in each state (DEC-116), such as
    * `{off: 'record', on: 'stop'}`; a state left out draws nothing.
    */
   glyph?: 'cross' | 'play' | {off?: ControlGlyph; on?: ControlGlyph};
@@ -514,7 +514,7 @@ export interface ToggleOptions extends ControlOptions {
    */
   labels?: {off: string; on: string};
   /**
-   * A few characters it shows, such as `M` for a mute (DEC-114): the part
+   * A few characters it shows, such as `M` for a mute (DEC-117): the part
    * `toggle-text`, after the glyph, for the eye only. With text and no
    * `glyph` it draws no glyph.
    */
@@ -699,7 +699,7 @@ export interface RangeBinding extends Subscribable {
 }
 export interface SliderOptions extends ControlOptions {
   /**
-   * When a drag sets the value (DEC-112). `'continuous'` (the default) sends
+   * When a drag sets the value (DEC-115). `'continuous'` (the default) sends
    * every move to `setValue`; `'release'` shows the drag on the slider and
    * sends one value when the pointer is let go — what a seek bar needs, since
    * each value starts work — and keeps showing the drag while the binding
@@ -716,7 +716,7 @@ export interface SliderOptions extends ControlOptions {
   orientation?: 'horizontal' | 'vertical' | 'auto';
   /**
    * How far an arrow key moves the value, in the slider's own units, such as
-   * one decibel (DEC-116). Defaults to a twentieth of the range. On a
+   * one decibel (DEC-119). Defaults to a twentieth of the range. On a
    * logarithmic slider it is taken as a share of the range all the same.
    */
   keyStep?: number;
@@ -889,18 +889,18 @@ export interface DialOptions extends ControlOptions {
    */
   caption?: string;
   /**
-   * Show the value under the knob (DEC-112). `false` draws the knob alone,
+   * Show the value under the knob (DEC-115). `false` draws the knob alone,
    * for a dial in a strip whose value is read elsewhere; it still speaks
    * its value.
    */
   readout?: boolean;
   /**
    * What the dial says and shows for a value, such as `'440 Hz'` or the name
-   * of a choice (DEC-118). Defaults to the number.
+   * of a choice (DEC-121). Defaults to the number.
    */
   valueText?: (value: number) => string;
   /**
-   * How far an arrow key turns the value, in the dial's own units (DEC-118).
+   * How far an arrow key turns the value, in the dial's own units (DEC-121).
    * Defaults to a twentieth of the range.
    */
   keyStep?: number;
@@ -1167,7 +1167,7 @@ export function mountTabs(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
 // --- list --------------------------------------------------------------------------
 
 /**
- * A row of a list that says more than its text (DEC-115): a detail at its
+ * A row of a list that says more than its text (DEC-118): a detail at its
  * end, and a mark while it is loading or after it failed.
  */
 export interface ListItem {
@@ -1200,10 +1200,10 @@ export interface ListOptions extends ControlOptions {
 interface ListRow { row: HTMLButtonElement; label: string; detail?: HTMLSpanElement; mark?: HTMLSpanElement; shown: string }
 
 /**
- * A choice shown as a column of rows, one of them current (DEC-111): the third
+ * A choice shown as a column of rows, one of them current (DEC-114): the third
  * view of a choice beside the menu and the tabs. Click a row, or move with the
  * arrow keys, Home and End; the current row is kept in view. A row may be
- * numbered and carry a detail and a mark (DEC-115); the rows are rebuilt only
+ * numbered and carry a detail and a mark (DEC-118); the rows are rebuilt only
  * when their labels change, so a detail or a mark that changes keeps the focus
  * where it is.
  */

@@ -2,7 +2,7 @@
 // <score-note-input> — discrete-note performance surface.
 //
 // The custom element owns host lifecycle, headless mapping and event dispatch.
-// Its surface is composed from UI Kit objects (DEC-110, DEC-119) in
+// Its surface is composed from UI Kit objects (DEC-110, DEC-122) in
 // internal/note-input-surface: a played keyboard, held buttons for pads and
 // chords, and a toggle for musical typing. Every layout emits
 // `webscore:noteon` / `webscore:noteoff` with `{id, midi, velocity, routed}`.

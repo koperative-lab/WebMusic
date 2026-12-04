@@ -146,7 +146,7 @@ describe('fretPositionsFor', () => {
 
 // ---------------------------------------------------------------------------
 
-describe('mountKeyboard played (DEC-111)', () => {
+describe('mountKeyboard played (DEC-114)', () => {
   const pointer = (type: string, pointerId: number): Event => {
     const event = new MouseEvent(type, {bubbles: true, clientX: 1, clientY: 1});
     Object.defineProperty(event, 'pointerId', {value: pointerId});
@@ -260,7 +260,7 @@ describe('mountKeyboard played (DEC-111)', () => {
     handle.destroy();
   });
 
-  it('prints a key\'s own name and draws keys held elsewhere as held (DEC-119)', () => {
+  it('prints a key\'s own name and draws keys held elsewhere as held (DEC-122)', () => {
     let held: number[] = [62];
     let notify = () => {};
     const handle = mountKeyboard(host(), {
@@ -281,7 +281,7 @@ describe('mountKeyboard played (DEC-111)', () => {
     handle.destroy();
   });
 
-  it('lets go every held key on release(), each once (DEC-119)', () => {
+  it('lets go every held key on release(), each once (DEC-122)', () => {
     const setNote = vi.fn();
     const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
     Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: () => handle.key(60)});

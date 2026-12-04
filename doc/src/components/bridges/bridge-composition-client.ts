@@ -151,7 +151,7 @@ export function mountBridgeComposition(
       if (scope.active && expected === generation && current === pair) refresh();
     }
   };
-  // The transport is two UI Kit objects (DEC-112): a toggle that plays and
+  // The transport is two UI Kit objects (DEC-115): a toggle that plays and
   // pauses, and a slider that seeks once a drag is let go. Both read the
   // Session's snapshot and send it commands; the position is the readout below.
   const playback = () => {

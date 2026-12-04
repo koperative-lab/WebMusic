@@ -1,5 +1,5 @@
 // ============================================================================
-// @webmusic/ui/signal — read-outs of an audio signal, one object each (DEC-111):
+// @webmusic/ui/signal — read-outs of an audio signal, one object each (DEC-114):
 // a level meter, a waveform trace, a spectroscope and a history of values.
 //
 // Each draws what its binding hands it and nothing else: the caller owns the
@@ -65,7 +65,7 @@ const canvasTokens = (kind: string, ink: string, extra = ''): string => `
     border-left-color 1ms, border-right-color 1ms, border-top-color 1ms; }
 :where(.wui-${kind}[data-fill="true"] .wui-${kind}__plot) { height: 100%; }`;
 
-/** The cursor of an object whose binding can set it (DEC-116): a slider over the drawing. */
+/** The cursor of an object whose binding can set it (DEC-119): a slider over the drawing. */
 const cursorTokens = (kind: string): string => `
 :where(.wui-${kind}__plot) { border-right-color: var(--wm-${kind}-cursor, ${INK}); }
 :where(.wui-${kind}[role="slider"]) { cursor: crosshair; touch-action: none; }
@@ -352,7 +352,7 @@ const cursorLine = (context: CanvasRenderingContext2D, fraction: number, width: 
 };
 
 /**
- * Make an object's root a slider over its drawing (DEC-116): a press or a drag
+ * Make an object's root a slider over its drawing (DEC-119): a press or a drag
  * puts the cursor under the pointer, and the arrow keys, Page Up and Down,
  * Home and End move it. Positions are fractions of the width; the object
  * turns them into its own units. Returns what repaints its value, and its teardown.
@@ -425,9 +425,9 @@ function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) 
 export interface TraceFrame {
   /** Samples on −1…1, oldest first, drawn across the whole width. */
   samples: ArrayLike<number>;
-  /** A value on −1…1 drawn as a dashed line across the trace, such as a trigger level (DEC-116). */
+  /** A value on −1…1 drawn as a dashed line across the trace, such as a trigger level (DEC-119). */
   level?: number;
-  /** Where the cursor is, `0…1` across the trace, drawn as a dashed line (DEC-116). */
+  /** Where the cursor is, `0…1` across the trace, drawn as a dashed line (DEC-119). */
   cursor?: number;
   /** What the cursor says to assistive technology, such as `'4.20 ms, +0.31'`. */
   cursorText?: string;
@@ -437,7 +437,7 @@ export interface TraceBinding {
   /** Pulled once per animation frame, or on `redraw()`; nothing draws a flat line. */
   read(): TraceFrame | undefined;
   /**
-   * With it the trace is a slider (DEC-116): a press, a drag or the keys move
+   * With it the trace is a slider (DEC-119): a press, a drag or the keys move
    * the cursor and send its position, `0…1` across the trace.
    */
   setCursor?(position: number): void;
@@ -535,9 +535,9 @@ export interface SpectroscopeFrame {
   /** One magnitude per bin on 0…1, the bins evenly spaced from 0 Hz to half `sampleRate`. */
   magnitudes: ArrayLike<number>;
   sampleRate: number;
-  /** Held magnitudes on the same bins, drawn as a dashed line: a peak hold (DEC-116). */
+  /** Held magnitudes on the same bins, drawn as a dashed line: a peak hold (DEC-119). */
   held?: ArrayLike<number>;
-  /** Where the cursor is, in hertz, drawn as a dashed line (DEC-116). */
+  /** Where the cursor is, in hertz, drawn as a dashed line (DEC-119). */
   cursor?: number;
   /** What the cursor says to assistive technology, such as `'1.0 kHz, −42 dB'`. */
   cursorText?: string;
@@ -547,7 +547,7 @@ export interface SpectroscopeBinding {
   /** Pulled once per animation frame, or on `redraw()`; nothing draws an empty plot. */
   read(): SpectroscopeFrame | undefined;
   /**
-   * With it the spectroscope is a slider (DEC-116): a press, a drag or the
+   * With it the spectroscope is a slider (DEC-119): a press, a drag or the
    * keys move the cursor along the frequency axis and send its frequency in hertz.
    */
   setCursor?(frequency: number): void;
@@ -653,9 +653,9 @@ export interface HistoryFrame {
   values: ArrayLike<number>;
   /** A value drawn as a dashed line across the columns, such as a gate or a detection threshold. */
   threshold?: number;
-  /** A peak for each column on 0…1, drawn as a short line across it, such as a sample peak over an RMS level (DEC-116). */
+  /** A peak for each column on 0…1, drawn as a short line across it, such as a sample peak over an RMS level (DEC-119). */
   peaks?: ArrayLike<number>;
-  /** The columns drawn in the mark ink, such as the frames that were hits (DEC-116). */
+  /** The columns drawn in the mark ink, such as the frames that were hits (DEC-119). */
   marks?: ArrayLike<boolean>;
 }
 

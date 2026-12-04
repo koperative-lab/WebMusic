@@ -353,7 +353,7 @@ export class AudioPlaylistElement extends WebMusicElement {
   }
 
   /**
-   * The queue's interface, built from UI Kit objects (DEC-115). Linked to a
+   * The queue's interface, built from UI Kit objects (DEC-118). Linked to a
    * player it shows only the entries; the player shows the transport.
    */
   private render(): void {

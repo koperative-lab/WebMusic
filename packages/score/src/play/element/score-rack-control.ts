@@ -18,7 +18,7 @@ import {ScorePlayerModule} from '../headless/score-module';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 import {mountScoreRackDesk, type ScoreRackDeskBinding, type ScoreRackDeskHandle} from './internal/rack-desk';
 
-// The host's box; the desk of objects paints itself from its own stylesheet (DEC-114).
+// The host's box; the desk of objects paints itself from its own stylesheet (DEC-117).
 const STYLE = `
 :host { display:block; box-sizing:border-box; inline-size:100%; min-inline-size:0; max-inline-size:100%; }
 :host([hidden]) { display:none; }
@@ -408,7 +408,7 @@ export class RackControlElement extends WebMusicElement {
     };
   }
 
-  /** The stock desk is a row of strips of UI Kit objects (DEC-114); replace this hook for a desk of your own. */
+  /** The stock desk is a row of strips of UI Kit objects (DEC-117); replace this hook for a desk of your own. */
   protected mountMixerUI(root: ShadowRoot, binding: ScoreRackDeskBinding): ScoreRackDeskHandle {
     const handle = mountScoreRackDesk(root, binding, {
       master: boolAttr(this, "master", true),

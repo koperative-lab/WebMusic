@@ -140,7 +140,7 @@ describe('a control of a typed parameter (DEC-100)', () => {
     expect(tabs.state()).toMatchObject({items: ['1', '2', '3', '4'], index: 1, type: 'integer'});
     tabs.interact(intMessage(3));
     expect(value('steps')).toBe(4);
-    // A list (DEC-111) is the third view of the same choices, and takes the same index.
+    // A list (DEC-114) is the third view of the same choices, and takes the same index.
     const list = control('wave', 'list');
     expect(list.state()).toMatchObject({items: WAVES, index: 1});
     list.interact(intMessage(3));

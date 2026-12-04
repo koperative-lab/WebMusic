@@ -242,7 +242,7 @@ const DEFAULT_RELEASE_MS = 140;
  * and nothing reads is a promise the surface does not keep.
  */
 const AGE_FADE = 'calc(var(--wui-pitch-weight, 1) * (1 - var(--wui-harmony-age, 0) * .35))';
-/** A held key of a played keyboard (DEC-111): a bar along its front edge, seen on a white and a black key alike. */
+/** A held key of a played keyboard (DEC-114): a bar along its front edge, seen on a white and a black key alike. */
 const KEY_HELD = 'var(--wm-pitch-key-held, var(--wm-accent, light-dark(#999, #777)))';
 const HELD_SHADOW = `inset 0 -.35rem 0 ${KEY_HELD}`;
 
@@ -435,7 +435,7 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-pitch-keyboard__key[data-phase="release"]', {opacity: '.72'}),
   harmonyRule('.wui-pitch-keyboard__key[data-ghost="true"]', {'border-style': 'dashed'}),
   harmonyRule('.wui-pitch-keyboard__key[data-active="true"]', {opacity: AGE_FADE}),
-  // A played keyboard (DEC-111): keys take the pointer, a held key shows its bar,
+  // A played keyboard (DEC-114): keys take the pointer, a held key shows its bar,
   // and focus marks the key Space or Enter would play, inside its edge.
   harmonyRule('.wui-pitch-keyboard[data-playable="true"] .wui-pitch-keyboard__board', {'touch-action': 'none'}),
   harmonyRule('.wui-pitch-keyboard[data-playable="true"] .wui-pitch-keyboard__key', {cursor: 'pointer'}),
@@ -683,7 +683,7 @@ function pitchScroll(root: HTMLElement, content: Element, onResize?: () => void,
     if (destroyed) return;
     const size = vertical ? root.clientHeight : root.clientWidth;
     const extent = vertical ? root.scrollHeight : root.scrollWidth;
-    // A played keyboard always takes focus (DEC-111); a read-out only while it scrolls.
+    // A played keyboard always takes focus (DEC-114); a read-out only while it scrolls.
     if (root.dataset.playable === 'true' || (size > 0 && extent > size + 1)) setAttr(root, 'tabindex', '0');
     else root.removeAttribute('tabindex');
   };
@@ -743,13 +743,13 @@ export interface KeyboardState {
   /** The caller's current position, on the same ruler as `PitchMark.since`. */
   now?: number;
   /**
-   * A name printed on each listed key whatever `labels` says (DEC-119), such
+   * A name printed on each listed key whatever `labels` says (DEC-122), such
    * as the letter of a computer keyboard that plays it. A sounding mark's own
    * label comes first.
    */
   keyLabels?: ReadonlyMap<number, string>;
   /**
-   * Keys held elsewhere (DEC-119) — by typing, or by a chord — drawn as a key
+   * Keys held elsewhere (DEC-122) — by typing, or by a chord — drawn as a key
    * held under the pointer is: `data-held="true"`, and `aria-pressed` on a
    * played keyboard.
    */
@@ -760,7 +760,7 @@ export interface KeyboardBinding {
   snapshot(): KeyboardState;
   subscribe?(notify: () => void): () => void;
   /**
-   * Play a key (DEC-111). With it the keyboard is played as well as read: a
+   * Play a key (DEC-114). With it the keyboard is played as well as read: a
    * press on a key sounds it, a drag slides from key to key, and focus with
    * the arrow keys, then Space or Enter held, plays one without a pointer.
    * `on` is true once when a key is first held and false once when the last
@@ -833,7 +833,7 @@ export interface KeyboardHandle {
   /** The key node for one pitch, or nothing when it is outside the range. */
   key(midi: number): HTMLElement | undefined;
   /**
-   * Let go every key a played keyboard holds (DEC-119), under a pointer or
+   * Let go every key a played keyboard holds (DEC-122), under a pointer or
    * on Space or Enter: each sends `setNote(midi, false)` once. A read-out
    * holds nothing.
    */
@@ -861,7 +861,7 @@ const mountedKeyboards = new WeakMap<PitchHost, KeyboardHandle>();
 /** Mount a passive keyboard read-out that presses and releases with its input. */
 let keyboardCount = 0;
 
-/** Draw a key held, or not: under the pointer, or elsewhere (DEC-119). */
+/** Draw a key held, or not: under the pointer, or elsewhere (DEC-122). */
 function paintHeld(node: HTMLElement, on: boolean, inline: boolean, playable: boolean): void {
   if ((node.dataset.held === 'true') === on) return;
   setData(node, 'held', on ? 'true' : undefined);
@@ -871,7 +871,7 @@ function paintHeld(node: HTMLElement, on: boolean, inline: boolean, playable: bo
 }
 
 /**
- * The play layer of a keyboard whose binding has `setNote` (DEC-111). Pointer
+ * The play layer of a keyboard whose binding has `setNote` (DEC-114). Pointer
  * presses, drags and every outstanding release go through the kit's
  * `PointerSurface`; the keyboard path moves a focused key with the arrow keys,
  * Home and End, and holds it with Space or Enter. A held key says
@@ -1002,7 +1002,7 @@ export function mountKeyboard(
   const keyDepth = whiteKeyHeight === undefined ? KEYBOARD_HEIGHT : `${whiteKeyHeight}px`;
 
   const playable = typeof binding.setNote === 'function';
-  /** Keys the binding says are held elsewhere (DEC-119). */
+  /** Keys the binding says are held elsewhere (DEC-122). */
   let heldElsewhere: ReadonlySet<number> = new Set<number>();
   const root = document.createElement('div');
   root.className = 'wui-pitch-keyboard';
@@ -1413,7 +1413,7 @@ export function mountKeyboard(
       const white = node.root.classList.contains('wui-pitch-keyboard__key--white');
       text = marked ?? (white ? (fallback ?? '') : '');
     } else if (mode === 'all') text = marked ?? fallback ?? '';
-    // A key's own name (DEC-119) prints whatever the mode, after a sounding mark's.
+    // A key's own name (DEC-122) prints whatever the mode, after a sounding mark's.
     if (keyLabel && !marked) text = keyLabel;
     setText(node.label, text);
     setAttr(node.label, 'title', text || undefined);

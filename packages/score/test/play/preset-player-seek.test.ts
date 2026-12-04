@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe('native preset seek controls', () => {
-  it('styles its strip from one stylesheet in the document that stays through control swaps (DEC-112)', () => {
+  it('styles its strip from one stylesheet in the document that stays through control swaps (DEC-115)', () => {
     const container = document.createElement('div');
     document.body.append(container);
     const handle = mountPresetPlayer(music(), container, {volumeControl: 'fader'});

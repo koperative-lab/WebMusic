@@ -1,5 +1,5 @@
 // The Audio player's transport strip, composed from UI Kit objects (DEC-110,
-// DEC-112): a toggle that plays and pauses, a slider that seeks once a drag is
+// DEC-115): a toggle that plays and pauses, a slider that seeks once a drag is
 // let go, and the clock as text. The strip is this package's own interface;
 // the objects are the kit's.
 import {mountSlider, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
@@ -48,7 +48,7 @@ export interface AudioPlayerStrip extends AudioPlayerStripHandle {
  * The strip's look: the surface `<audio-player>` documents, the box of each
  * of its parts, and the tokens that paint the objects in them. Each reads the
  * element's own token, then the `--wm-transport-*` token it read before the
- * strip was built from objects (DEC-112), then the shared role, with the
+ * strip was built from objects (DEC-115), then the shared role, with the
  * legacy `--wap-*` aliases where it had them. The objects are recoloured only
  * through their tokens. Every rule is inside `:where()`, so any rule a page
  * writes wins.

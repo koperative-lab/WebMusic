@@ -56,7 +56,7 @@ export interface FaderOptions {
   skin?: ControlSkin;
   /**
    * When a pointer drag commits. `'move'` (the default) sends every move to
-   * `onInput`; `'release'` (DEC-112) shows the drag on the fader and sends one
+   * `onInput`; `'release'` (DEC-115) shows the drag on the fader and sends one
    * level when the pointer is let go, as a seek bar must, and keeps the level
    * it shows while a drag is held even if the owner repaints it. The keyboard
    * commits each step either way.

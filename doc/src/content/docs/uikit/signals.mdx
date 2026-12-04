@@ -13,7 +13,7 @@ import UiStyleContracts from '../../../components/UiStyleContracts.astro';
 
 A signal object draws what an audio signal is doing now: how loud each
 channel is, the shape of its wave, its spectrum, and a history of recent
-values. All four come from `@webmusic/ui/signal` (DEC-111). Each draws only
+values. All four come from `@webmusic/ui/signal` (DEC-114). Each draws only
 what its binding reads — the caller owns the audio, the analysis behind it
 and the scale its numbers are on — and owns no audio node, no clock and no
 analyser. A component's interface for a signal, with its freeze, its timebase
@@ -81,7 +81,7 @@ crossing, as the canvas does, or to a trigger — is the caller's, which keeps
 the trace a picture of whatever window it is handed. A frame's `level`, on
 −1…1, is drawn as a dashed line across it, such as a trigger level, and
 `divisions` rules the trace into that many columns and rows, as a scope's
-graticule (DEC-116).
+graticule (DEC-119).
 
 ## Spectroscope
 
@@ -91,7 +91,7 @@ runs from `minFrequency` to `maxFrequency` (20 Hz and 20 kHz), logarithmic by
 default so each octave has the same width, or `scale: 'linear'`; a rule marks
 each power of ten hertz. Between two bins the magnitude is interpolated. A
 frame's `held` magnitudes, on the same bins, are drawn as a dashed line: a
-peak hold the caller keeps (DEC-116).
+peak hold the caller keeps (DEC-119).
 
 ## History
 
@@ -101,11 +101,11 @@ one — a gate, or the strength an onset must pass. The caller keeps the
 values: a level per block, a transient's strength per hit. A frame's `peaks`
 draw a short line across each column at its peak, such as a sample peak over
 an RMS level, and its `marks` draw the columns they flag in the mark ink,
-such as the frames that were hits (DEC-116).
+such as the frames that were hits (DEC-119).
 
 ## Cursor
 
-A trace and a spectroscope can carry a cursor (DEC-116). A frame's `cursor`
+A trace and a spectroscope can carry a cursor (DEC-119). A frame's `cursor`
 is drawn as a dashed line: across the trace as a fraction of its width,
 `0…1`, and on the spectroscope in hertz. When the binding has `setCursor`,
 the object is a slider over its drawing: a press or a drag puts the cursor

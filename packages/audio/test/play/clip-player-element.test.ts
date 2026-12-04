@@ -687,7 +687,7 @@ describe('<audio-player>', () => {
       seeks.push((event as CustomEvent<AudioPlayerSeekDetail>).detail);
     });
 
-    // The seek slider commits once, when the drag is let go (DEC-112).
+    // The seek slider commits once, when the drag is let go (DEC-115).
     const seek = element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-player-seek"] [role="slider"]')!;
     vi.spyOn(seek, 'getBoundingClientRect').mockReturnValue({left: 0, top: 0, width: 100, height: 20} as DOMRect);
     seek.dispatchEvent(new MouseEvent('pointerdown', {clientX: 50, button: 0, bubbles: true}));

@@ -676,7 +676,7 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /**
    * Replace this hook to provide a completely custom UI while retaining
-   * ownership. The stock one is a strip of UI Kit objects (DEC-112): a play
+   * ownership. The stock one is a strip of UI Kit objects (DEC-115): a play
    * toggle, a seek slider that commits on release, and the clock.
    */
   protected mountTransportUI(root: ShadowRoot): AudioPlayerStripHandle {

@@ -180,7 +180,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Level analyzer',
     summary: 'Live dBFS RMS and sample-peak history with hold, threshold and freeze controls.',
     consumerTags: [],
-    replacement: 'A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold — as `<audio-level-analyzer>` draws it (DEC-116).',
+    replacement: 'A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold — as `<audio-level-analyzer>` draws it (DEC-119).',
   },
   {
     presenter: 'lfo',
@@ -188,7 +188,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'LFO',
     summary: 'Oscillator run, shape, rate and depth controls with a live phase waveform.',
     consumerTags: [],
-    replacement: 'Tabs for the shape, a toggle to run, dials with a `valueText` for rate and depth, and a trace of one cycle with its phase as the cursor — as `<score-synth-panel>` draws it (DEC-118).',
+    replacement: 'Tabs for the shape, a toggle to run, dials with a `valueText` for rate and depth, and a trace of one cycle with its phase as the cursor — as `<score-synth-panel>` draws it (DEC-121).',
   },
   {
     presenter: 'macro',
@@ -196,7 +196,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Macro controls',
     summary: 'A macro control or compound macro rack with read-only destination values.',
     consumerTags: [],
-    replacement: 'A dial, and the value it gives each target as text — as `<score-synth-panel>` draws it (DEC-118).',
+    replacement: 'A dial, and the value it gives each target as text — as `<score-synth-panel>` draws it (DEC-121).',
   },
   {
     presenter: 'meter',
@@ -204,7 +204,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Meter',
     summary: 'A self-driven level or spectrum meter that pulls per-frame data from its binding.',
     consumerTags: [],
-    replacement: 'A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum — as `<audio-view type="meter">` draws it (DEC-117).',
+    replacement: 'A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum — as `<audio-view type="meter">` draws it (DEC-120).',
   },
   {
     presenter: 'minimap',
@@ -220,7 +220,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Mixer',
     summary: 'Master and channel faders with optional mute, solo and transport commands.',
     consumerTags: [],
-    replacement: 'An upright slider and two toggles with `text` `M` and `S` for each strip, and buttons for the transport — as the desks draw it (DEC-114).',
+    replacement: 'An upright slider and two toggles with `text` `M` and `S` for each strip, and buttons for the transport — as the desks draw it (DEC-117).',
   },
   {
     presenter: 'note',
@@ -228,7 +228,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Note surface',
     summary: 'Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction.',
     consumerTags: [],
-    replacement: 'The keyboard of `/pitch` played through `setNote`, with `held` and `keyLabels` for typed notes, and a held button — one with `release()` — for each pad and chord — as `<score-note-input>` draws it (DEC-119).',
+    replacement: 'The keyboard of `/pitch` played through `setNote`, with `held` and `keyLabels` for typed notes, and a held button — one with `release()` — for each pad and chord — as `<score-note-input>` draws it (DEC-122).',
   },
   {
     presenter: 'oscilloscope',
@@ -236,7 +236,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Oscilloscope',
     summary: 'Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls.',
     consumerTags: [],
-    replacement: 'A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge — as `<audio-oscilloscope>` draws it (DEC-116).',
+    replacement: 'A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge — as `<audio-oscilloscope>` draws it (DEC-119).',
   },
   {
     presenter: 'panel',
@@ -244,7 +244,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Section panel',
     summary: 'A compound section-and-slot skeleton for composing specialized presenters.',
     consumerTags: [],
-    replacement: "Not an object: layout is the component author's, as `<score-synth-panel>` lays out its own sections (DEC-118).",
+    replacement: "Not an object: layout is the component author's, as `<score-synth-panel>` lays out its own sections (DEC-121).",
   },
   {
     presenter: 'parameter',
@@ -252,7 +252,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Parameter rack',
     summary: 'An accessible rotary-control rack with stable per-item input and node accessors.',
     consumerTags: [],
-    replacement: 'A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` draws it (DEC-118).',
+    replacement: 'A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` draws it (DEC-121).',
   },
   {
     presenter: 'pitch',
@@ -267,7 +267,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Playlist',
     summary: 'Playlist transport, track selection and per-entry loading or error state.',
     consumerTags: [],
-    replacement: "A list with `numbered`, `followFocus: false` and a `detail` or a `mark` on each row; buttons with the glyphs `previous` and `next`; a toggle with `glyph: 'play'`; and a slider with `commit: 'release'` to seek — as the playlist draws it (DEC-115).",
+    replacement: "A list with `numbered`, `followFocus: false` and a `detail` or a `mark` on each row; buttons with the glyphs `previous` and `next`; a toggle with `glyph: 'play'`; and a slider with `commit: 'release'` to seek — as the playlist draws it (DEC-118).",
   },
   {
     presenter: 'recorder',
@@ -275,7 +275,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Recorder',
     summary: 'Record, playback and export controls with live input level and take status.',
     consumerTags: [],
-    replacement: 'Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-113).',
+    replacement: 'Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-116).',
   },
   {
     presenter: 'signal',
@@ -290,7 +290,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Spectrum analyzer',
     summary: 'Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold.',
     consumerTags: [],
-    replacement: 'A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them — as `<audio-spectrum-analyzer>` draws it (DEC-116).',
+    replacement: 'A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them — as `<audio-spectrum-analyzer>` draws it (DEC-119).',
   },
   {
     presenter: 'stage',
@@ -329,7 +329,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Transient analyzer',
     summary: 'Recent attack-strength and hit history with sensitivity, freeze and clear actions.',
     consumerTags: [],
-    replacement: 'A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient-analyzer>` draws it (DEC-116).',
+    replacement: 'A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient-analyzer>` draws it (DEC-119).',
   },
   {
     presenter: 'transport',
@@ -337,7 +337,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Transport',
     summary: 'Play/pause, seek and elapsed-time controls backed by caller-owned state.',
     consumerTags: [],
-    replacement: "A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-112).",
+    replacement: "A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115).",
   },
   {
     presenter: 'workbench',

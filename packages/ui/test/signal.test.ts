@@ -27,7 +27,7 @@ function recordingCanvas(width = 100, height = 50) {
   return {calls, count: (name: string) => calls.filter((call) => call[0] === name).length};
 }
 
-describe('level (DEC-111)', () => {
+describe('level (DEC-114)', () => {
   it('fills one bar per channel, marks a held peak and is valued at the loudest channel', () => {
     let channels = [{level: .5, peak: .8}, {level: .25}];
     const handle = mountLevel(host(), {read: () => ({channels})}, {animate: false, label: 'Bus'});
@@ -94,7 +94,7 @@ describe('level (DEC-111)', () => {
   });
 });
 
-describe('trace (DEC-111)', () => {
+describe('trace (DEC-114)', () => {
   it('draws the samples across the width round a centre rule', () => {
     const canvas = recordingCanvas(100, 50);
     const handle = mountTrace(host(), {read: () => ({samples: [0, 1, 0, -1, 0]})}, {animate: false});
@@ -130,7 +130,7 @@ describe('trace (DEC-111)', () => {
   });
 });
 
-describe('spectroscope (DEC-111)', () => {
+describe('spectroscope (DEC-114)', () => {
   it('draws a rule at each power of ten in range, and a line over its filled area', () => {
     const canvas = recordingCanvas(300, 60);
     const magnitudes = new Float32Array(1024);
@@ -162,7 +162,7 @@ describe('spectroscope (DEC-111)', () => {
   });
 });
 
-describe('history (DEC-111)', () => {
+describe('history (DEC-114)', () => {
   it('draws a column for each value above zero, the newest at the right, and a dashed threshold', () => {
     const canvas = recordingCanvas(40, 20);
     const handle = mountHistory(host(), {read: () => ({values: [0, .5, 1, .25], threshold: .5})}, {animate: false});
@@ -175,7 +175,7 @@ describe('history (DEC-111)', () => {
   });
 });
 
-describe('cursors, levels, held lines, peaks and marks (DEC-116)', () => {
+describe('cursors, levels, held lines, peaks and marks (DEC-119)', () => {
   const key = (target: Element, name: string) => target.dispatchEvent(new KeyboardEvent('keydown', {key: name, bubbles: true, cancelable: true}));
 
   it('makes a trace a slider when its binding can set the cursor, and draws the cursor and a level line', () => {

@@ -1,4 +1,4 @@
-// The oscilloscope's panel, composed from UI Kit objects (DEC-110, DEC-116):
+// The oscilloscope's panel, composed from UI Kit objects (DEC-110, DEC-119):
 // readouts of the time and the amplitude under the cursor, a trace with a
 // graticule, the trigger level dashed across it and a cursor that a press, a
 // drag or the keys move, then a toggle to freeze, sliders for the timebase and

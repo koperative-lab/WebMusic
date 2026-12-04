@@ -22,7 +22,7 @@ function analyser(): AnalyserNode {
 describe('renderLoudnessMeter', () => {
   const host = (container: HTMLElement) => container.querySelector<HTMLElement>('[part~="level-root"]')!.parentElement!;
 
-  it('keeps its public facade while drawing with the level object and borrowing the controller (DEC-117)', () => {
+  it('keeps its public facade while drawing with the level object and borrowing the controller (DEC-120)', () => {
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 9));
     const cancel = vi.fn();
     vi.stubGlobal('cancelAnimationFrame', cancel);

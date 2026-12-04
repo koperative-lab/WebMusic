@@ -8,7 +8,7 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
-- The note input is a keyboard and held buttons (DEC-119). **Added:** in UI
+- The note input is a keyboard and held buttons (DEC-122). **Added:** in UI
   Kit `/pitch`, a keyboard state's `held` and `keyLabels` and its handle's
   `release()`; in `/controls`, a held button — one whose binding has
   `release()` — a button with text and no glyph, and the glyph `keyboard`.
@@ -22,7 +22,7 @@ say what a host upgrading from `0.4.0` has to know.
   are not played by sliding across them; `--wm-note-key-min-width`,
   `--wm-note-key-alt-border`, `--wm-note-label-alt`, `--wm-note-focus` and
   `::part(viewport)` are no longer read.
-- The synth panel is a panel of objects (DEC-118). **Added:** in UI Kit
+- The synth panel is a panel of objects (DEC-121). **Added:** in UI Kit
   `/controls`, a dial's `valueText` and `keyStep`. **Changed:**
   `<score-synth-panel>` lays out its own sections and draws a dial for each
   parameter and macro and an LFO of a run toggle, shape tabs, rate and depth
@@ -33,7 +33,7 @@ say what a host upgrading from `0.4.0` has to know.
   `parameter-rack-*`, `macro-*`, `lfo-*`, `.lfo-row`, `.shape`, `.rate`…) no
   longer applies. The LFO's box, chip, track, thumb and button tokens are no
   longer read.
-- The meter is a level object (DEC-117). **Changed:** `renderLoudnessMeter`
+- The meter is a level object (DEC-120). **Changed:** `renderLoudnessMeter`
   and `<audio-view type="meter">` draw with the level of `@webmusic/ui/signal`
   in place of `@webmusic/ui/meter`: one channel across with its held peak, or
   a channel for each band. `mode`, `bars`, `height`, `color`, `peakColor`,
@@ -41,7 +41,7 @@ say what a host upgrading from `0.4.0` has to know.
   meaning; the parts are the level's (`level-root`, `level-channel`,
   `level-fill`, `level-peak`), and a style rule on a `meter-*` part or a
   `.wui-meter*` class no longer applies.
-- The live analysers are panels of objects (DEC-116). **Added:** in UI Kit
+- The live analysers are panels of objects (DEC-119). **Added:** in UI Kit
   `/signal`, a cursor on a trace and a spectroscope — a frame's `cursor` and
   `cursorText`, and the binding's `setCursor`, which makes the object a
   slider over its drawing — a trace's `level` and `divisions`, a
@@ -59,7 +59,7 @@ say what a host upgrading from `0.4.0` has to know.
   `plot` and the like, no longer applies. The surface is a stylesheet, no
   longer inline style. A probe moves while pressed, not on hover; the trigger
   edge is a radio group; the scope and the spectrum draw no axis numbers.
-- The playlist is a queue of objects (DEC-115). **Added:** in UI Kit
+- The playlist is a queue of objects (DEC-118). **Added:** in UI Kit
   `/controls`, a list row as a `ListItem` `{label, detail?, mark?}` (the
   parts `list-label`, `list-detail`, `list-mark` and `list-mark-square`, the
   states `loading` and `failed`, and the token `--wm-list-error`), and the
@@ -77,7 +77,7 @@ say what a host upgrading from `0.4.0` has to know.
   once its player knows it, not `0:00`; the mixing desks mount their objects
   where they stay, so a desk's shadow root holds one copy of the controls
   stylesheet.
-- The mixing desks are strips of objects (DEC-114). **Added:** in UI Kit
+- The mixing desks are strips of objects (DEC-117). **Added:** in UI Kit
   `/controls`, a toggle's `text` (the part `toggle-text`). **Changed:** an
   upright slider is as wide as its fader. `<score-rack-control>` and
   `<audio-mixer>` draw an upright slider, the name and mute and solo toggles
@@ -87,7 +87,7 @@ say what a host upgrading from `0.4.0` has to know.
   beside the objects' own, and a style rule on a retired `mixer-*` part or on
   `rack-control-root`, `-fader`, `-input` or `-label` no longer applies. The
   channels row is no longer a tab stop.
-- The recorders are strips of objects (DEC-113). **Added:** in UI Kit
+- The recorders are strips of objects (DEC-116). **Added:** in UI Kit
   `/controls`, the type `ControlGlyph`, a toggle's `glyph` as a pair
   `{off, on}` of glyph names, and a button's `glyph` and `text` (the part
   `button-text`). **Changed:** `<score-recorder>` and `<audio-recorder>` draw
@@ -100,7 +100,7 @@ say what a host upgrading from `0.4.0` has to know.
   `export` or `status`, no longer applies. `--war-muted` and
   `--war-button-border` colour the idle icons and the lines between groups
   again.
-- The players' transports are strips of objects (DEC-112). **Added:** in UI
+- The players' transports are strips of objects (DEC-115). **Added:** in UI
   Kit `/controls`, the toggle's `glyph` (`'play'` draws play and pause) and
   `labels` (its name in each state), the slider's `commit: 'release'` (one
   `setValue` when a drag is let go) and `valueText`, the fader's `commitOn`,
@@ -116,7 +116,7 @@ say what a host upgrading from `0.4.0` has to know.
   `play`, `bar`, `fill` or `time`, no longer applies. **Deprecated:**
   `createPlayerIcon` in `@webmusic/score/play/element`; a custom control
   uses a toggle with `glyph: 'play'`.
-- The objects the kit lacked (DEC-111). **Added:** in UI Kit `/controls`,
+- The objects the kit lacked (DEC-114). **Added:** in UI Kit `/controls`,
   `mountList`, a choice as a column of rows with the style contract `list`;
   in `/pitch`, `setNote` on a keyboard's binding, which makes it played by
   pointer and keyboard, with the `keyName` option, the states `held` and

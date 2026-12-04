@@ -1,4 +1,4 @@
-// The note input's surface, composed from UI Kit objects (DEC-110, DEC-119):
+// The note input's surface, composed from UI Kit objects (DEC-110, DEC-122):
 // a played keyboard for the piano, a grid of held buttons for the pads and a
 // row of held buttons for the chords, under a toolbar with a toggle for
 // musical typing and the octave it plays. Typing, the octave shift and the
@@ -75,7 +75,7 @@ const INSET = 'var(--wm-note-surface-padding,var(--wm-component-padding,.6rem))'
  * The surface's look: the frame `<score-note-input>` documents, the toolbar
  * running edge to edge across it, and the hairline grid of pads and chords.
  * Each object is recoloured only through its tokens, from the `--wm-note-*`
- * token the surface read before it was built from objects (DEC-119). Every
+ * token the surface read before it was built from objects (DEC-122). Every
  * rule is inside `:where()`, so any rule a page writes wins.
  */
 export const noteInputSurfaceStyle = [

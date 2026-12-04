@@ -85,7 +85,7 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
     this.ownerDocument.addEventListener('visibilitychange', onVisibility);
     this.own(() => this.ownerDocument.removeEventListener('visibilitychange', onVisibility));
     upgradeProperties(this, ['inputModule', 'analyser']);
-    // The panel is built from UI Kit objects (DEC-116).
+    // The panel is built from UI Kit objects (DEC-119).
     this.#handle = mountTransientPanel(this, {
       onSensitivityChange: (value) => { this.sensitivity = value; },
       onFreezeChange: (value) => this.#setFrozen(value),

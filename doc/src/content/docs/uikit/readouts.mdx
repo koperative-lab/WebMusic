@@ -229,7 +229,7 @@ caller knows which it meant. Clefs go one step further: the caller passes the gl
 the kit only positions it, so a mount given no `clefs` produces no text node at all.
 
 The staff and the fretboard own no gestures. The keyboard is played as well
-as read when its binding has `setNote` (DEC-111); see
+as read when its binding has `setNote` (DEC-114); see
 [A keyboard that is played](#a-keyboard-that-is-played). In the canvas the
 fretboard shows the playable places of the sounding pitches, not a
 recommended fingering or barre, and a key pressed on the keyboard joins its
@@ -292,7 +292,7 @@ const keys = mountKeyboard(host, {
 keys.destroy();
 ```
 
-With `setNote` the keyboard takes the pointer and focus (DEC-111). A press
+With `setNote` the keyboard takes the pointer and focus (DEC-114). A press
 on a key sounds it, a drag slides from key to key, several pointers hold
 several keys, and every hold is released on lift, on cancel and on
 `destroy()`. Without a pointer, focus the keyboard: the arrow keys move a
@@ -313,7 +313,7 @@ owner of the marks.
 
 A key can be held elsewhere — typed on a computer keyboard, or sounding in a
 chord — and the state's `held` draws it as a key held under the pointer is
-(DEC-119). `keyLabels` prints a name on each listed key whatever `labels`
+(DEC-122). `keyLabels` prints a name on each listed key whatever `labels`
 says, such as the letter that types it; a sounding mark's own label comes
 first. `release()` lets go every key the keyboard holds, each through
 `setNote(midi, false)` once, as an owner does before it moves the range.
@@ -372,8 +372,8 @@ keyboard and a whole one on the staff.
 | `labels` | `'none' \| 'marked' \| 'white' \| 'all'` | `'marked'` | Which keys may print a name. |
 | `octaveLabels` | `ReadonlyMap<number, string>` | — | The ruler's text. Whether middle C is called C4 is a convention, not a fact, so the caller supplies it. |
 | `now` | `number` | — | The caller's current position. |
-| `keyLabels` | `ReadonlyMap<number, string>` | — | A name printed on each listed key whatever `labels` says, such as the letter that types it; a sounding mark's own label comes first (DEC-119). |
-| `held` | `readonly number[]` | — | Keys held elsewhere, drawn as a key held under the pointer is: `data-held="true"`, and `aria-pressed` on a played keyboard (DEC-119). |
+| `keyLabels` | `ReadonlyMap<number, string>` | — | A name printed on each listed key whatever `labels` says, such as the letter that types it; a sounding mark's own label comes first (DEC-122). |
+| `held` | `readonly number[]` | — | Keys held elsewhere, drawn as a key held under the pointer is: `data-held="true"`, and `aria-pressed` on a played keyboard (DEC-122). |
 
 | `KeyboardOptions` | Kind | Default | Description |
 |---|---|---|---|
@@ -397,9 +397,9 @@ keyboard and a whole one on the staff.
 | `keyName` | `(midi: number) => string` | `MIDI <n>` | The accessible name of each key of a played keyboard. |
 
 `KeyboardBinding` is `{snapshot(), subscribe?(notify), setNote?(midi, on)}`;
-with `setNote` the keyboard is played (DEC-111). `KeyboardHandle` is
+with `setNote` the keyboard is played (DEC-114). `KeyboardHandle` is
 `{element, board, key(midi), release(), update(), destroy()}`; `release()`
-lets go every key a played keyboard holds (DEC-119).
+lets go every key a played keyboard holds (DEC-122).
 `KeyboardDirection` is exported from `@webmusic/ui/pitch`. Direction belongs to
 mount options; remounting changes geometry while the caller retains musical state.
 

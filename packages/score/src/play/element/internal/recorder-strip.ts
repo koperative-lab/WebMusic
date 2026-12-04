@@ -1,5 +1,5 @@
 // The Score recorder's interface, composed from UI Kit objects (DEC-110,
-// DEC-113): a toggle that records and stops, the time recorded, a toggle that
+// DEC-116): a toggle that records and stops, the time recorded, a toggle that
 // plays the take, the input level, a button for each export format, and the
 // status. The strip is this package's own interface; the objects are the kit's.
 import {mountButton, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
@@ -58,7 +58,7 @@ const LINE = 'var(--rec-btn-border,var(--wm-recorder-button-border,var(--wsr-lin
  * The strip's look: the surface `<score-recorder>` documents, the box of each
  * of its parts, and the tokens that paint the objects in them. Each reads the
  * legacy `--rec-*` alias, then the element's own token, then the
- * `--wm-recorder-*` token it read before it was built from objects (DEC-113),
+ * `--wm-recorder-*` token it read before it was built from objects (DEC-116),
  * then the shared role. The objects are recoloured only through their tokens.
  * Every rule is inside `:where()`, so any rule a page writes wins.
  */

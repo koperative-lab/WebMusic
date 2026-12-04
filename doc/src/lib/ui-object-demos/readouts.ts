@@ -98,7 +98,7 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   }, {formatPosition: (position) => `${position.toFixed(1)} s`});
 
   const tones = () => span().chord.tones;
-  // The keyboard is also played (DEC-111): a held key joins the marks, and plays no sound here.
+  // The keyboard is also played (DEC-114): a held key joins the marks, and plays no sound here.
   const played = new Set<number>();
   const keyboard = mountKeyboard(keyboardHost, {
     snapshot: (): KeyboardState => ({

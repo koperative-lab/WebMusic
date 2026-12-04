@@ -21,7 +21,7 @@ function contract(value: StyleContract): StyleContract {
 export const SCORE_PLAY_STYLE_CONTRACTS = {
   'score-player': contract({
     name: 'score-player',
-    // Its strip is built from objects (DEC-112): a toggle, a slider to seek, and a slider or a dial for the volume.
+    // Its strip is built from objects (DEC-115): a toggle, a slider to seek, and a slider or a dial for the volume.
     uses: ['status', 'toggle', 'slider', 'dial'],
     parts: [
       {name: 'score-player-transport', kind: 'box', role: 'The place of the transport bar of the rack or preset it plays'},
@@ -34,7 +34,7 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
       {name: 'score-player-volume', kind: 'box', role: 'The place of the volume control, when one is shown'},
     ],
     states: [],
-    // The transport tokens the strip read before it was built from objects, kept as the fallbacks of its own (DEC-112).
+    // The transport tokens the strip read before it was built from objects, kept as the fallbacks of its own (DEC-115).
     tokens: [
       {name: '--wm-transport-surface-background', kind: 'color', part: 'score-player-strip', via: ['--wm-component-background', '--wm-surface'], fallback: 'light-dark(#fff, #111)'},
       {name: '--wm-transport-surface-border', kind: 'border', part: 'score-player-strip', via: ['--wm-component-border'], fallback: 'var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))'},
@@ -57,7 +57,7 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
   }),
   'score-rack-control': contract({
     name: 'score-rack-control',
-    // Its desk is built from objects (DEC-114): an upright slider per strip, toggles to mute and solo, buttons for the transport, and the status.
+    // Its desk is built from objects (DEC-117): an upright slider per strip, toggles to mute and solo, buttons for the transport, and the status.
     uses: ['status', 'slider', 'toggle'],
     parts: [
       {name: 'score-rack-control-desk', kind: 'box', role: 'The desk: its transport, its strips and its status'},
@@ -74,7 +74,7 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
       {name: 'score-rack-control-status', kind: 'box', role: 'The place of the status message'},
     ],
     states: [],
-    // The mixer tokens it read before it was built from objects are kept (DEC-114).
+    // The mixer tokens it read before it was built from objects are kept (DEC-117).
     tokens: [
       {name: '--wm-mixer-active-text', kind: 'color', part: 'score-rack-control-desk', via: ['--wm-accent-foreground'], fallback: 'light-dark(#fff,#111)'},
       {name: '--wm-mixer-background', kind: 'color', part: 'score-rack-control-desk', via: ['--wm-surface'], fallback: 'light-dark(#fff,#111)'},
@@ -118,7 +118,7 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
   }),
   'score-recorder': contract({
     name: 'score-recorder',
-    // Its strip is built from objects (DEC-113): toggles to record and play, the level, buttons to export, and the status.
+    // Its strip is built from objects (DEC-116): toggles to record and play, the level, buttons to export, and the status.
     uses: ['status', 'toggle', 'button', 'level'],
     parts: [
       {name: 'score-recorder-strip', kind: 'box', role: 'The row of the recorder\'s controls, its level and its status'},
@@ -132,7 +132,7 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
       {name: 'score-recorder-status-text', kind: 'text', role: 'The status in words'},
     ],
     states: [{name: 'recording', selector: '[data-recording="true"]', on: 'part'}],
-    // The recorder tokens it read before it was built from objects are kept (DEC-113).
+    // The recorder tokens it read before it was built from objects are kept (DEC-116).
     tokens: [
       {name: '--wm-recorder-accent', kind: 'color', part: 'score-recorder-record', via: ['--wm-recording'], fallback: 'light-dark(#c62828,#ef5350)'},
       {name: '--wm-recorder-accent-text', kind: 'color', part: 'score-recorder-record', via: ['--wm-accent-foreground'], fallback: 'light-dark(#fff,#111)'},
@@ -157,7 +157,7 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
   }),
   'score-note-input': contract({
     name: 'score-note-input',
-    // Its keyboard, pads, chords and typing toggle are the kit's objects (DEC-119); the tokens it read before are kept.
+    // Its keyboard, pads, chords and typing toggle are the kit's objects (DEC-122); the tokens it read before are kept.
     uses: ['keyboard', 'button', 'toggle'],
     parts: [
       {name: 'score-note-input-root', kind: 'box', role: 'The note input: its toolbar and its keys, pads or chords'},
@@ -198,7 +198,7 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
   }),
   'score-synth-panel': contract({
     name: 'score-synth-panel',
-    // Its sections, parameter and macro dials and LFO are built from objects (DEC-118); the tokens it read before are kept.
+    // Its sections, parameter and macro dials and LFO are built from objects (DEC-121); the tokens it read before are kept.
     uses: ['envelope', 'eq', 'status', 'dial', 'toggle', 'tabs', 'trace'],
     parts: [
       {name: 'score-synth-panel-root', kind: 'box', role: 'The panel: its sections, the one outer frame'},

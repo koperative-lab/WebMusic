@@ -88,7 +88,7 @@ describe('a component drawn by the Element that holds it (DEC-103)', () => {
     expect(part.container?.tag).toBe('score-rack-control');
     const contract = componentStyleContract(part)!;
     expect(contract.name).toBe('score-rack-part');
-    // The rack's desk is built from objects (DEC-114): an upright slider and toggles in each strip.
+    // The rack's desk is built from objects (DEC-117): an upright slider and toggles in each strip.
     expect(contract.uses).toEqual(expect.arrayContaining(['slider', 'toggle']));
     // The same contract each time, so a host may keep what it derives from it.
     expect(componentStyleContract(part)).toBe(contract);

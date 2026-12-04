@@ -137,7 +137,7 @@ function strips(element: AudioMixerElement): string[] {
 }
 
 /**
- * The strip's level control is the UI Kit's slider (DEC-114) — an ARIA slider drawn
+ * The strip's level control is the UI Kit's slider (DEC-117) — an ARIA slider drawn
  * from elements, so its level is `aria-valuenow` rather than a native `.value`.
  */
 function masterFaderLevel(element: AudioMixerElement): string | null {

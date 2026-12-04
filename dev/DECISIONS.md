@@ -6465,7 +6465,7 @@ object its entry does not export; the documentation check fails when a family
 has no page or the navigation does not list the families; the site builds;
 the three canvases are checked in a browser.
 
-## DEC-111 — The objects the kit lacked: a list, a keyboard that is played and four read-outs of a signal
+## DEC-114 — The objects the kit lacked: a list, a keyboard that is played and four read-outs of a signal
 
 **Date / status:** 2026-12-03; built at the repository owner's request as
 stage 2 of DEC-110. The names, the entry, the families and the bindings are
@@ -6534,7 +6534,7 @@ the Bridge, and of the contracts; the four family canvases in a browser; the
 runner's checks for the list in a component, the played keyboard and the
 signal objects.
 
-## DEC-112 — The players' transports are strips of objects
+## DEC-115 — The players' transports are strips of objects
 
 **Date / status:** 2026-12-04; built at the repository owner's request
 ("Start with transport") as the first step of DEC-110 stage 3. The names,
@@ -6611,12 +6611,12 @@ the Score and Audio player suites and the Elements' contract tests against
 the new DOM; the players, the Bridge demo and Studio's bar played and
 dragged in a browser; runner checks K5–K7.
 
-## DEC-113 — The recorders are strips of objects
+## DEC-116 — The recorders are strips of objects
 
 **Date / status:** 2026-12-04; built at the repository owner's request
 ("Recorder next") as the second step of DEC-110 stage 3. The names, the
 options and the strips' parts are the implementer's choice and stand until
-the owner changes them. It follows DEC-112 and keeps DEC-101 and DEC-111.
+the owner changes them. It follows DEC-115 and keeps DEC-101 and DEC-114.
 
 **Problem:** `<score-recorder>` and `<audio-recorder>` drew their interface
 with the deprecated `@webmusic/ui/recorder`. A toggle could draw only a cross
@@ -6676,12 +6676,12 @@ text; the recorder suites and the Elements' contract tests against the new
 DOM; both recorders recorded, played and exported in a browser; runner checks
 K8 and K9.
 
-## DEC-114 — The mixing desks are strips of objects
+## DEC-117 — The mixing desks are strips of objects
 
 **Date / status:** 2026-12-04; built at the repository owner's request
 ("Mixer next") as the third step of DEC-110 stage 3. The names, the option
 and the desks' parts are the implementer's choice and stand until the owner
-changes them. It follows DEC-112 and DEC-113 and keeps DEC-099 and DEC-101.
+changes them. It follows DEC-115 and DEC-116 and keeps DEC-099 and DEC-101.
 
 **Problem:** `<score-rack-control>` and `<audio-mixer>` drew their desks with
 the deprecated `@webmusic/ui/mixer`. Its mute and solo buttons show letters,
@@ -6740,17 +6740,17 @@ the Bridge's rules for a Rack part's box and the Elements' contract tests
 against the new DOM; both desks muted, soloed and faded in a browser; runner
 checks K10 and K11.
 
-## DEC-115 — The playlist is a queue of objects
+## DEC-118 — The playlist is a queue of objects
 
 **Date / status:** 2026-12-04; built at the repository owner's request
 ("Playlist next") as the fourth step of DEC-110 stage 3. The names, the
 options and the queue's parts are the implementer's choice and stand until
-the owner changes them. It follows DEC-112–114 and keeps DEC-099 and DEC-101.
+the owner changes them. It follows DEC-115–117 and keeps DEC-099 and DEC-101.
 
 **Problem:** `<audio-playlist>` drew its queue with the deprecated
 `@webmusic/ui/playlist`. Its rows show a number, a name, a duration and, while
 an entry loads or after it failed, a mark in the duration's place. The list
-object of DEC-111 drew a row's text only, and its arrow keys chose the row
+object of DEC-114 drew a row's text only, and its arrow keys chose the row
 they moved to, which for a queue loads and plays every entry passed over.
 
 **Decision:**
@@ -6797,7 +6797,7 @@ is one, and the arrow keys move inside it. The tokens `--wm-playlist-button`,
 `-button-border`, `-button-text` and `-primary-background`, `-border` and
 `-foreground`, which the Element set and nothing drew with, are no longer
 declared. A row shows the current entry's length from its player when its
-clip does not know it yet, and no duration rather than `0:00` until one does. The desks of DEC-114 now place each strip
+clip does not know it yet, and no duration rather than `0:00` until one does. The desks of DEC-117 now place each strip
 before its objects mount, as the queue does, so the objects in one root
 share its one stylesheet instead of each carrying a copy.
 
@@ -6810,18 +6810,18 @@ the playlist suite and the Element's contract tests against the new DOM; the
 queue played, stepped, sought and chosen in a browser, linked and alone;
 runner check K12.
 
-## DEC-116 — The live analysers are panels of objects
+## DEC-119 — The live analysers are panels of objects
 
 **Date / status:** 2026-12-04; built at the repository owner's request
 ("Analyzers next") as the fifth step of DEC-110 stage 3. The names, the
 options and the panels' parts are the implementer's choice and stand until
-the owner changes them. It follows DEC-112–115 and keeps DEC-099, DEC-101 and
+the owner changes them. It follows DEC-115–118 and keeps DEC-099, DEC-101 and
 DEC-103. The meter that `<audio-view>` draws is not part of it.
 
 **Problem:** `<audio-level-analyzer>`, `<audio-transient-analyzer>`,
 `<audio-oscilloscope>` and `<audio-spectrum-analyzer>` drew themselves with
 the deprecated `@webmusic/ui/level-analyzer`, `/transient-analyzer`,
-`/oscilloscope` and `/spectrum-analyzer`. The signal objects of DEC-111 drew
+`/oscilloscope` and `/spectrum-analyzer`. The signal objects of DEC-114 drew
 one series each: no sample peak over an RMS column, no hit among the frames,
 no trigger level, no held spectrum and no cursor to inspect a time or a
 frequency. The slider moved a twentieth of its range at each arrow key, where
@@ -6894,11 +6894,11 @@ held magnitudes, peaks, marks and the key step; the analyser suites and the
 Elements' contract tests against the new DOM; the Bridge's host-fit test;
 the four panels checked in a browser; runner checks K13–K16.
 
-## DEC-117 — The meter is a level object
+## DEC-120 — The meter is a level object
 
 **Date / status:** 2026-12-04; built at the repository owner's request
 ("Meter next") as the sixth step of DEC-110 stage 3. The choice of drawing
-stands until the owner changes it. It follows DEC-112–116.
+stands until the owner changes it. It follows DEC-115–119.
 
 **Problem:** `renderLoudnessMeter` — the drawing of `<audio-view
 type="meter">` and a public function of `@webmusic/audio/view/render` — drew
@@ -6940,12 +6940,12 @@ page for the meter type; STATUS UIKIT-01 for stage 3.
 suite and `<audio-view>`'s contract test; both modes checked in a browser;
 runner check K17.
 
-## DEC-118 — The synth panel is a panel of objects
+## DEC-121 — The synth panel is a panel of objects
 
 **Date / status:** 2026-12-04; built at the repository owner's request
 ("Synth panel next") as the seventh step of DEC-110 stage 3. The names, the
 options and the panel's parts are the implementer's choice and stand until
-the owner changes them. It follows DEC-112–117.
+the owner changes them. It follows DEC-115–120.
 
 **Problem:** `<score-synth-panel>` laid out its sections with the deprecated
 `@webmusic/ui/panel` and drew its parameters, its macros and its LFO with
@@ -7001,17 +7001,17 @@ synth panel, LFO, envelope, modulation and preload suites and the Element's
 contract test against the new DOM; the panel checked in a browser; runner
 check K18.
 
-## DEC-119 — The note input is a keyboard and held buttons
+## DEC-122 — The note input is a keyboard and held buttons
 
 **Date / status:** 2026-12-04; built at the repository owner's request
 ("Note input next") as the eighth step of DEC-110 stage 3. The names, the
 options and the surface's parts are the implementer's choice and stand until
-the owner changes them. It follows DEC-112–118.
+the owner changes them. It follows DEC-115–121.
 
 **Problem:** `<score-note-input>` drew its piano, grid and chords with the
 deprecated `@webmusic/ui/note`, which held its own piano geometry, pointer
 surface, chord holding and QWERTY typing in one presenter. The keyboard of
-`/pitch` could be played (DEC-111) but not show a key typed elsewhere or the
+`/pitch` could be played (DEC-114) but not show a key typed elsewhere or the
 letter that types it, nor let go of everything it held; a button could only
 be clicked, not held as a pad is.
 

@@ -80,7 +80,7 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
     this.ownerDocument.addEventListener('visibilitychange', onVisibility);
     this.own(() => this.ownerDocument.removeEventListener('visibilitychange', onVisibility));
     upgradeProperties(this, ['inputModule', 'analyser']);
-    // The panel is built from UI Kit objects (DEC-116).
+    // The panel is built from UI Kit objects (DEC-119).
     this.#handle = mountLevelPanel(this, {
       onThresholdChange: (value) => { this.thresholdDbfs = value; },
       onFreezeChange: (frozen) => { this.#frozen = frozen; this.#render(); },

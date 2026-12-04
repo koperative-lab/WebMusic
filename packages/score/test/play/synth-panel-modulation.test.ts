@@ -53,7 +53,7 @@ describe('attached parameter modulation controls', () => {
     expect(detune.snapshot.baseValue).toBe(100);
     expect(detune.snapshot.modulationRange).toEqual({min: 60, max: 140});
     expect(second.lfo).toMatchObject({running: true, rate: 3, depth: 0.5});
-    // The LFO's rate is a dial of the UI Kit (DEC-118).
+    // The LFO's rate is a dial of the UI Kit (DEC-121).
     expect(second.shadowRoot?.querySelector('[part~="score-synth-panel-lfo-rate"] [part~="dial-readout"]')?.textContent).toBe('3.00Hz');
     second.lfoAmount = 120;
     first.sections = ['sound', 'lfo'];
@@ -93,7 +93,7 @@ describe('attached parameter modulation controls', () => {
     const first = panel(target);
     const second = panel(target);
     expect(first.lfoAmount).toBe(1);
-    // The amount is a dial (DEC-118): End takes it to the top of its range.
+    // The amount is a dial (DEC-121): End takes it to the top of its range.
     const amount = first.shadowRoot!.querySelector<HTMLElement>('[part~="score-synth-panel-dial"][data-parameter="amount"] [role="slider"]')!;
     amount.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
     expect(first.lfoAmount).toBeGreaterThan(1);
@@ -349,7 +349,7 @@ describe('attached parameter modulation controls', () => {
     first.parameterMacros = second.parameterMacros = [config];
     expect(gain.snapshot.baseValue).toBeCloseTo(0.35);
     expect(detune.snapshot.baseValue).toBe(-50);
-    // The macro is a dial (DEC-118): End turns it to its top.
+    // The macro is a dial (DEC-121): End turns it to its top.
     const knob = first.shadowRoot!.querySelector<HTMLElement>('.sec-macros [part~="score-synth-panel-macro-dial"] [role="slider"]')!;
     knob.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
     expect(gain.snapshot.baseValue).toBeCloseTo(0.8);

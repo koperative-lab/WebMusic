@@ -17,7 +17,7 @@ effects / EQ bus to the audio graph you already own. This keeps the panel reusab
 `OscillatorSynth`, a worklet, a sampler, or an application-specific engine.
 
 The Element lays out its own sections and composes them from UI Kit objects
-(DEC-118): a [dial](/uikit/values/) for each parameter and each macro, the
+(DEC-121): a [dial](/uikit/values/) for each parameter and each macro, the
 [envelope and EQ](/uikit/drawn/), and an LFO of a toggle, tabs, two dials and a
 [trace](/uikit/signals/#trace) of one cycle. Parameter descriptors, `LfoController`, `EqController` and the DOM-free
 [`SynthPanelAudioGraph`](/score/headless/play/sound/#synth-backends-synthpanelaudiograph) own the
@@ -296,7 +296,7 @@ padding. Sections carry their own `.6rem` inset and are divided by hairlines; pa
 macros and the envelope, EQ and LFO inside leave their own frames to the panel. Parameter groups and
 macro readouts wrap; envelope and EQ values occupy rows below their plots.
 
-The panel is built from [UI Kit objects](/uikit/values/) (DEC-118). Each parameter is a dial with
+The panel is built from [UI Kit objects](/uikit/values/) (DEC-121). Each parameter is a dial with
 its name under it and its value — the unit, or the choice's name — below the knob; an arrow key
 moves it one step of the parameter. Each macro is a dial, `0…100%`, beside the value it gives each
 target. The LFO is a toggle to run it, tabs for its shape, dials for its rate and depth, and a

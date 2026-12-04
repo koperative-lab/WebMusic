@@ -1,4 +1,4 @@
-// The Score Rack's desk, composed from UI Kit objects (DEC-110, DEC-114):
+// The Score Rack's desk, composed from UI Kit objects (DEC-110, DEC-117):
 // buttons to play, pause and stop, then a master strip and a strip for each
 // channel — an upright slider, the channel's name, and toggles to mute and to
 // solo it — and the status. The desk is this package's own interface; the
@@ -53,7 +53,7 @@ const LINE = 'var(--wrc-desk-line)';
  * The desk's look: the surface `<score-rack-control>` documents, the box of each of
  * its parts, and the tokens that paint the objects in them. Each reads the
  * legacy `--rc-*` alias, then the element's own token, then the
- * `--wm-mixer-*` token it read before it was built from objects (DEC-114),
+ * `--wm-mixer-*` token it read before it was built from objects (DEC-117),
  * then the shared role. The objects are recoloured only through their tokens.
  * Every rule is inside `:where()`, so any rule a page writes wins.
  */

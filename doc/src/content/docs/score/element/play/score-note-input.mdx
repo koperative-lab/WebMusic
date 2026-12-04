@@ -9,7 +9,7 @@ import NoteInputDemo from '../../../../../components/NoteInputDemo.astro';
 
 <NoteInputDemo />
 
-`<score-note-input>` is the discrete-note performance surface. Its `layout` attribute picks the rendering and interaction model — `piano`, `grid` or `chords`; use the type switch above the demo to try each one. All layouts share multi-touch, per-note reference counting and the same output contract (`webscore:noteon` / `webscore:noteoff` + `.onNote`), and each accepts the boolean `keyboard` attribute for QWERTY musical typing. The surface is built from [UI Kit objects](/uikit/values/) (DEC-119): the piano is a played [keyboard](/uikit/readouts/), and each pad and chord is a held button.
+`<score-note-input>` is the discrete-note performance surface. Its `layout` attribute picks the rendering and interaction model — `piano`, `grid` or `chords`; use the type switch above the demo to try each one. All layouts share multi-touch, per-note reference counting and the same output contract (`webscore:noteon` / `webscore:noteoff` + `.onNote`), and each accepts the boolean `keyboard` attribute for QWERTY musical typing. The surface is built from [UI Kit objects](/uikit/values/) (DEC-122): the piano is a played [keyboard](/uikit/readouts/), and each pad and chord is a held button.
 
 Its mapping rules and layout templates are separate from DOM lifecycle and
 held-note state. In a modular composition it can play the nearest instrument
@@ -156,7 +156,7 @@ holds the Musical typing toggle (`aria-pressed` while focus is in the surface) a
 readout; the typing instructions are visually hidden. Changing container width does not remount
 the surface.
 
-The surface is built from [UI Kit objects](/uikit/values/) (DEC-119): a played
+The surface is built from [UI Kit objects](/uikit/values/) (DEC-122): a played
 [keyboard](/uikit/readouts/), held buttons and a toggle. Reach them with `::part()`:
 `score-note-input-root`, `-bar`, `-typing`, `-octave`, `-hint`, `-piano`, `-grid`, `-pad`,
 `-chords` and `-chord`, with the objects' own parts inside them, such as `keyboard-key`,

@@ -207,7 +207,7 @@ describe('message modules in a project', () => {
     view('menu').interact(parseMessage('2'));
     view('ms').interact(parseMessage('1 20 3'));
     view('x').interact(parseMessage('1 0 1'));
-    // A list (DEC-111) is a choice shown as rows: it sends the item it is set to.
+    // A list (DEC-114) is a choice shown as rows: it sends the item it is set to.
     view('l').interact(parseMessage('1'));
     expect(view('l').kind).toBe('list');
     expect(view('l').snapshot()).toEqual({items: ['intro', 'theme', 'coda'], index: 1});

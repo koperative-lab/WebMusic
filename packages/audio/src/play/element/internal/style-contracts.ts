@@ -21,7 +21,7 @@ function contract(value: StyleContract): StyleContract {
 export const AUDIO_PLAY_STYLE_CONTRACTS = {
   'audio-player': contract({
     name: 'audio-player',
-    // Its strip is built from objects (DEC-112): a toggle to play and a slider to seek.
+    // Its strip is built from objects (DEC-115): a toggle to play and a slider to seek.
     uses: ['status', 'toggle', 'slider'],
     parts: [
       {name: 'audio-player-strip', kind: 'box', role: 'The strip of the play toggle, the seek slider, the clock and the loading or error mark'},
@@ -33,7 +33,7 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
       {name: 'audio-player-status', kind: 'box', role: 'The place of the loading or error mark, at the end of the transport bar'},
     ],
     states: [],
-    // The transport tokens the strip read before it was built from objects are kept as fallbacks (DEC-112).
+    // The transport tokens the strip read before it was built from objects are kept as fallbacks (DEC-115).
     tokens: [
       {name: '--wm-audio-player-surface-background', kind: 'color', part: 'audio-player-strip', via: ['--wm-transport-surface-background', '--wm-component-background', '--wm-surface'], fallback: 'light-dark(#fff,#111)'},
       {name: '--wm-audio-player-surface-border', kind: 'border', part: 'audio-player-strip', via: ['--wm-transport-surface-border', '--wm-component-border'], fallback: 'var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))'},
@@ -60,7 +60,7 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
   }),
   'audio-playlist': contract({
     name: 'audio-playlist',
-    // Its queue is built from objects (DEC-115): buttons for the previous and the next entry, a toggle to play, a slider to seek, a numbered list of entries, and the status.
+    // Its queue is built from objects (DEC-118): buttons for the previous and the next entry, a toggle to play, a slider to seek, a numbered list of entries, and the status.
     uses: ['status', 'button', 'toggle', 'slider', 'list'],
     parts: [
       {name: 'audio-playlist-queue', kind: 'box', role: 'The queue: its transport, its entries and its status'},
@@ -73,7 +73,7 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
       {name: 'audio-playlist-status', kind: 'box', role: 'The place of the status message'},
     ],
     states: [],
-    // The playlist tokens it read before it was built from objects are kept (DEC-115).
+    // The playlist tokens it read before it was built from objects are kept (DEC-118).
     tokens: [
       {name: '--wm-audio-playlist-surface-background', kind: 'color', part: 'audio-playlist-queue', via: ['--wm-playlist-surface-background', '--wm-component-background', '--wm-playlist-background', '--wm-surface'], fallback: 'light-dark(#fff,#111)'},
       {name: '--wm-audio-playlist-surface-border', kind: 'border', part: 'audio-playlist-queue', via: ['--wm-playlist-surface-border', '--wm-component-border'], fallback: 'var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))'},
@@ -104,7 +104,7 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
   }),
   'audio-mixer': contract({
     name: 'audio-mixer',
-    // Its desk is built from objects (DEC-114): an upright slider per strip, toggles to mute and solo, buttons for the transport, and the status.
+    // Its desk is built from objects (DEC-117): an upright slider per strip, toggles to mute and solo, buttons for the transport, and the status.
     uses: ['status', 'slider', 'toggle', 'button'],
     parts: [
       {name: 'audio-mixer-desk', kind: 'box', role: 'The desk: its transport, its strips and its status'},
@@ -125,7 +125,7 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
       {name: 'audio-mixer-status', kind: 'box', role: 'The place of the status message'},
     ],
     states: [],
-    // The mixer tokens it read before it was built from objects are kept (DEC-114).
+    // The mixer tokens it read before it was built from objects are kept (DEC-117).
     tokens: [
       {name: '--wm-audio-mixer-surface-background', kind: 'color', part: 'audio-mixer-desk', via: ['--wm-mixer-surface-background', '--wm-component-background', '--wm-mixer-background', '--wm-surface'], fallback: 'light-dark(#fff,#111)'},
       {name: '--wm-audio-mixer-surface-border', kind: 'border', part: 'audio-mixer-desk', via: ['--wm-mixer-surface-border', '--wm-component-border'], fallback: 'var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))'},
@@ -153,7 +153,7 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
   }),
   'audio-recorder': contract({
     name: 'audio-recorder',
-    // Its strip is built from objects (DEC-113): toggles to record and play, the level, buttons to export, and the status.
+    // Its strip is built from objects (DEC-116): toggles to record and play, the level, buttons to export, and the status.
     uses: ['status', 'toggle', 'button', 'level'],
     parts: [
       {name: 'audio-recorder-strip', kind: 'box', role: 'The row of the recorder\'s controls, its level and its status'},
@@ -167,7 +167,7 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
       {name: 'audio-recorder-status-text', kind: 'text', role: 'The status in words'},
     ],
     states: [{name: 'recording', selector: '[data-recording="true"]', on: 'part'}],
-    // The recorder tokens it read before it was built from objects are kept (DEC-113).
+    // The recorder tokens it read before it was built from objects are kept (DEC-116).
     tokens: [
       {name: '--wm-audio-recorder-surface-background', kind: 'color', part: 'audio-recorder-strip', via: ['--wm-recorder-surface-background', '--wm-component-background', '--wm-recorder-background', '--wm-surface'], fallback: 'light-dark(#fff,#111)'},
       {name: '--wm-audio-recorder-surface-border', kind: 'border', part: 'audio-recorder-strip', via: ['--wm-recorder-surface-border', '--wm-component-border'], fallback: 'var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))'},

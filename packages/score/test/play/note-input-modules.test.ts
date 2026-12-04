@@ -17,7 +17,7 @@ describe('note-input module boundaries', () => {
     expect(model.normalizeNoteInputLayout('unknown')).toBe('piano');
   });
 
-  it('composes piano, grid and chords from the kit\'s objects and rebuilds the board only when its layout changes (DEC-119)', () => {
+  it('composes piano, grid and chords from the kit\'s objects and rebuilds the board only when its layout changes (DEC-122)', () => {
     const host = document.createElement('div');
     document.body.append(host);
     let state: NoteInputSurfaceState = {

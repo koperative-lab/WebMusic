@@ -106,7 +106,7 @@ describe('single-value controls', () => {
     expect(named.element.querySelector('.wui-knob')!.getAttribute('aria-label')).toBe('Filter cutoff');
   });
 
-  it('a dial without its readout is the knob alone and still speaks its value (DEC-112)', () => {
+  it('a dial without its readout is the knob alone and still speaks its value (DEC-115)', () => {
     const state = store({value: 0.5, min: 0, max: 1, float: true});
     const binding = {snapshot: () => state.get(), setValue: (value: number) => state.set({...state.get(), value}), subscribe: state.subscribe};
     const bare = mountDial(host(), binding, {label: 'Volume', readout: false});
@@ -366,7 +366,7 @@ describe('single-value controls', () => {
     expect(window.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('toggle draws play and pause and is named for what a press does, with labels (DEC-112)', () => {
+  it('toggle draws play and pause and is named for what a press does, with labels (DEC-115)', () => {
     const state = store({on: false});
     const handle = mountToggle(host(), {snapshot: () => state.get(), setOn: on => state.set({on}), subscribe: state.subscribe},
       {glyph: 'play', labels: {off: 'Play', on: 'Pause'}});
@@ -382,7 +382,7 @@ describe('single-value controls', () => {
     handle.destroy(); plain.destroy();
   });
 
-  it('toggle draws the glyph its pair names in each state (DEC-113)', () => {
+  it('toggle draws the glyph its pair names in each state (DEC-116)', () => {
     const state = store({on: false});
     const binding = {snapshot: () => state.get(), setOn: (on: boolean) => state.set({on}), subscribe: state.subscribe};
     const record = mountToggle(host(), binding, {glyph: {off: 'record', on: 'stop'}, labels: {off: 'Record', on: 'Stop recording'}});
@@ -395,7 +395,7 @@ describe('single-value controls', () => {
     record.destroy(); onlyOn.destroy();
   });
 
-  it('toggle shows a few characters in place of a glyph and keeps them as it is switched (DEC-114)', () => {
+  it('toggle shows a few characters in place of a glyph and keeps them as it is switched (DEC-117)', () => {
     const state = store({on: false});
     const mute = mountToggle(host(), {snapshot: () => state.get(), setOn: (on: boolean) => state.set({on}), subscribe: state.subscribe},
       {label: 'Mute Piano', text: 'M'});
@@ -411,7 +411,7 @@ describe('single-value controls', () => {
     mute.destroy();
   });
 
-  it('button draws a named glyph and a few characters after it, which are not its name (DEC-113)', () => {
+  it('button draws a named glyph and a few characters after it, which are not its name (DEC-116)', () => {
     const press = vi.fn();
     const plain = mountButton(host(), {snapshot: () => ({}), press});
     const download = mountButton(host(), {snapshot: () => ({}), press}, {label: 'Download WAV', glyph: 'download', text: ' WAV '});
@@ -428,7 +428,7 @@ describe('single-value controls', () => {
     plain.destroy(); download.destroy();
   });
 
-  it('slider sets the value once a drag is let go, with commit: release, and reads out its own text (DEC-112)', () => {
+  it('slider sets the value once a drag is let go, with commit: release, and reads out its own text (DEC-115)', () => {
     const state = store({value: 0, min: 0, max: 1, float: true});
     const setValue = vi.fn((value: number) => state.set({...state.get(), value}));
     const handle = mountSlider(host(), {snapshot: () => state.get(), setValue, subscribe: state.subscribe},
@@ -498,7 +498,7 @@ describe('single-value controls', () => {
     expect(handle.element.isConnected).toBe(false);
   });
 
-  it('list rows can be numbered, carry a detail and a mark, and leave choosing to a press (DEC-115)', () => {
+  it('list rows can be numbered, carry a detail and a mark, and leave choosing to a press (DEC-118)', () => {
     const state = store<{items: ({label: string; detail?: string; mark?: 'loading' | 'error'})[]; index: number}>({
       items: [{label: 'Intro', detail: '1:00'}, {label: 'Verse', mark: 'loading'}, {label: 'Coda', mark: 'error'}], index: 0,
     });
@@ -543,7 +543,7 @@ describe('single-value controls', () => {
     handle.destroy();
   });
 
-  it('dial says a value in its own words and turns by its own step (DEC-118)', () => {
+  it('dial says a value in its own words and turns by its own step (DEC-121)', () => {
     const state = store({value: 1, min: 0, max: 3, float: false});
     const handle = mountDial(host(), {snapshot: () => state.get(), setValue: value => state.set({...state.get(), value}), subscribe: state.subscribe},
       {label: 'Wave', valueText: value => ['sine', 'triangle', 'square', 'saw'][Math.round(value)]!, keyStep: 1});
@@ -556,7 +556,7 @@ describe('single-value controls', () => {
     handle.destroy();
   });
 
-  it('holds a button that has release, and draws text alone without a glyph (DEC-119)', () => {
+  it('holds a button that has release, and draws text alone without a glyph (DEC-122)', () => {
     const calls: string[] = [];
     let active = false;
     const handle = mountButton(host(), {snapshot: () => ({active}), press: () => calls.push('press'), release: () => calls.push('release')}, {label: 'Pad A1', text: 'A1'});

@@ -51,7 +51,7 @@ import {
 // two chances to reach for a global a server does not have.
 import {mountWorkbench, workbenchStyle} from "../src/workbench";
 import {joinFrameLoop} from "../src/internal/frame";
-// The signal objects (DEC-111) open a frame loop and observe their size: both only once mounted.
+// The signal objects (DEC-114) open a frame loop and observe their size: both only once mounted.
 import {mountHistory, mountLevel, mountSpectroscope, mountTrace, signalStyle} from "../src/signal";
 
 describe("SSR-safe module surface", () => {

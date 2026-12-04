@@ -114,7 +114,7 @@ describe('<audio-oscilloscope>', () => {
       .dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
     expect(probes.at(-1)?.timeMs).toBe(scope.trace?.timebaseMs);
     expect(probes.at(-1)?.amplitude).toBe(1);
-    // The trigger edge is tabs of the UI Kit (DEC-116): a radio group of square cells, not a native select.
+    // The trigger edge is tabs of the UI Kit (DEC-119): a radio group of square cells, not a native select.
     const off = scope.querySelector<HTMLButtonElement>('[part~="audio-oscilloscope-trigger-edge"] button[aria-label="Off"]')!;
     off.click();
     expect(off.getAttribute('aria-checked')).toBe('true');

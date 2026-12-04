@@ -150,7 +150,7 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
     case 'dial': return {width: 48, height: 64 + named};
     case 'message': return {width: within(wide(typeof config.text === 'string' ? config.text.length : 0), 48, 320), height: CELL};
     case 'tab': return {width: within(items.reduce((sum, item) => sum + wide(item.length), 0), 64, 480), height: CELL};
-    // A list (DEC-111) is as wide as its longest item and shows up to eight rows; more scroll inside it.
+    // A list (DEC-114) is as wide as its longest item and shows up to eight rows; more scroll inside it.
     case 'list': return {width: within(wide(Math.max(0, ...items.map((item) => item.length))), 96, 320), height: within(items.length, 1, 8) * CELL};
     case 'multislider': return {width: 128, height: 96};
     case 'matrix': return {width: count(config.columns, 4, 32) * CELL, height: count(config.rows, 4, 32) * CELL};

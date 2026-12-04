@@ -1,4 +1,4 @@
-// The Audio playlist's queue, composed from UI Kit objects (DEC-110, DEC-115):
+// The Audio playlist's queue, composed from UI Kit objects (DEC-110, DEC-118):
 // buttons for the previous and the next entry, a toggle that plays and
 // pauses, a slider that seeks in the current entry once a drag is let go,
 // then the list of entries — numbered, each with its duration, or the loading
@@ -57,7 +57,7 @@ const LINE = 'var(--wapl-queue-line)';
  * The queue's look: the surface `<audio-playlist>` documents, the box of each
  * of its parts, and the tokens that paint the objects in them. Each reads the
  * legacy `--wapl-*` alias, then the element's own token, then the
- * `--wm-playlist-*` token it read before it was built from objects (DEC-115),
+ * `--wm-playlist-*` token it read before it was built from objects (DEC-118),
  * then the shared role. The objects are recoloured only through their tokens.
  * Every rule is inside `:where()`, so any rule a page writes wins.
  */

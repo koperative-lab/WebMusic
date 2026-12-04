@@ -106,7 +106,7 @@ const CONTROLS: readonly StyleContract[] = [
       part('toggle-icon', 'icon', 'The mark it shows in its state: a cross while on, or the glyph its pair names', CELL),
       part('toggle-text', 'text', 'The few characters it shows, when it has them', CELL),
     ],
-    // `on` is said on the root whether or not the toggle sets aria-pressed (DEC-112).
+    // `on` is said on the root whether or not the toggle sets aria-pressed (DEC-115).
     states: [HOVER, FOCUS, PRESSED, DISABLED, state('on', '[data-on="true"]', 'root')],
     tokens: [height('toggle-cell')],
   }),
@@ -402,7 +402,7 @@ const HARMONY: StyleContract = contract({
 });
 
 const PRESENTERS: readonly StyleContract[] = [
-  // The signal objects (DEC-111): read-outs of an audio signal, each drawn from what its binding reads.
+  // The signal objects (DEC-114): read-outs of an audio signal, each drawn from what its binding reads.
   contract({
     name: 'level',
     parts: [
@@ -1060,7 +1060,7 @@ const PRESENTERS: readonly StyleContract[] = [
       part('keyboard-ruler', 'box', 'The row of octave names'),
       part('keyboard-octave', 'text', 'An octave name under the keys'),
     ],
-    // A played keyboard (DEC-111): a held key and the key focus would play.
+    // A played keyboard (DEC-114): a held key and the key focus would play.
     states: [state('active', '[data-active="true"]'), state('held', '[data-held="true"]'), state('focus', '[data-focus="true"]')],
     tokens: [
       token('--wm-note-border', 'color', 'keyboard-key', ['--wm-control-border', '--wm-border'], 'light-dark(#d8d8d8, #333)'),

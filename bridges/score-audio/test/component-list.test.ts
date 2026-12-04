@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A choice shown as a list of rows in a component (DEC-111): a control kind of
+// A choice shown as a list of rows in a component (DEC-114): a control kind of
 // its own, sized by its items, mounted with the UI Kit list over the module.
 import {afterEach, describe, expect, it} from 'vitest';
 import type {Message, ModuleControl} from '@webmusic/kernel/module';
@@ -7,10 +7,10 @@ import {CONTROL_KINDS, controlStyleContract, mountModuleControl} from '../src/co
 
 afterEach(() => { document.body.replaceChildren(); });
 
-describe('the list as a control kind (DEC-111)', () => {
+describe('the list as a control kind (DEC-114)', () => {
   it('is a kind of its own with the list\'s parts', () => {
     expect(CONTROL_KINDS).toContain('list');
-    // A row's number, label, detail and mark are parts of their own (DEC-115).
+    // A row's number, label, detail and mark are parts of their own (DEC-118).
     expect(controlStyleContract('list')!.parts.map(part => part.name)).toEqual(['list-root', 'list-cell', 'list-number', 'list-label', 'list-detail', 'list-mark', 'list-mark-square']);
   });
 

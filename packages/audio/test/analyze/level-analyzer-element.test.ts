@@ -53,7 +53,7 @@ describe('audio-level-analyzer', () => {
     expect(readings[0]!.rmsDbfs).toBeCloseTo(20 * Math.log10(0.2));
     expect(readings[0]!.crestDb).toBeCloseTo(0);
     expect(element.heldPeakDbfs).toBeCloseTo(readings[0]!.rmsDbfs);
-    // The panel is built from objects (DEC-116): the recent levels are a history.
+    // The panel is built from objects (DEC-119): the recent levels are a history.
     expect(element.querySelector('[part~="audio-level-analyzer-plot"] [part~="history-root"]')).not.toBeNull();
 
     source.setAmplitude(0.1);

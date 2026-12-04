@@ -1,5 +1,5 @@
 // The synth panel's own interface, composed from UI Kit objects (DEC-110,
-// DEC-118): the skeleton of its sections, a dial for each parameter, a dial
+// DEC-121): the skeleton of its sections, a dial for each parameter, a dial
 // for each macro with the values it gives its targets, and the LFO — a toggle
 // to run it, tabs for its shape, dials for its rate and depth and a trace of
 // one cycle with its phase. Each keeps the call of the presenter it replaces,

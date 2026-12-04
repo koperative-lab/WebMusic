@@ -64,7 +64,7 @@ describe('<audio-transient-analyzer>', () => {
     expect(hits[0]!.timeMs).toBe(50);
     expect(hits[0]!.strength).toBeGreaterThan(0);
     expect(element.hitCount).toBe(1);
-    // The panel is built from objects (DEC-116): the hits are counted beside the history that marks them.
+    // The panel is built from objects (DEC-119): the hits are counted beside the history that marks them.
     expect(Number(element.querySelector('[part~="audio-transient-analyzer-hits"]')!.textContent)).toBeGreaterThan(0);
     const freeze = element.querySelector<HTMLButtonElement>('[part~="audio-transient-analyzer-freeze"] button')!;
     freeze.click();

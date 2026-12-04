@@ -20,7 +20,7 @@ function pointer(type: string, pointerId = 1): Event {
 
 afterEach(() => document.body.replaceChildren());
 
-describe('<score-note-input> composed from UI Kit objects (DEC-119)', () => {
+describe('<score-note-input> composed from UI Kit objects (DEC-122)', () => {
   const tag = define(NoteInputElement, 'score-note-composition');
   const part = (root: ParentNode, name: string): HTMLElement | null => root.querySelector<HTMLElement>(`[part~="${name}"]`);
   const all = (root: ParentNode, name: string): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(`[part~="${name}"]`)];
@@ -238,12 +238,12 @@ describe('<score-synth-panel> UI Kit composition', () => {
     // Graphs default to the panel surface with ink, and nothing is colour without meaning.
     expect(style).not.toContain('--wm-surface-inverse');
     expect(style).not.toContain('#c0392b');
-    // The LFO is drawn with objects (DEC-118): its phase is the trace's cursor, read through the same chain.
+    // The LFO is drawn with objects (DEC-121): its phase is the trace's cursor, read through the same chain.
     expect(own).toContain('--wm-trace-cursor:var(--synth-accent,var(--wm-lfo-head,var(--wm-foreground,light-dark(#111,#eee))))');
     expect(own).not.toMatch(/--synth-[\w-]+\s*:/);
   });
 
-  it('turns a standalone dial and a macro and shows each new value once its write settles (DEC-118)', async () => {
+  it('turns a standalone dial and a macro and shows each new value once its write settles (DEC-121)', async () => {
     const element = document.createElement(tag) as SynthPanelElement;
     element.setAttribute('sections', 'sound,macros');
     const applied: number[] = [];
@@ -285,7 +285,7 @@ describe('<score-synth-panel> UI Kit composition', () => {
       [true, false],
       [false, true],
     ]);
-    // The parameters and the macros are dials of the UI Kit (DEC-118).
+    // The parameters and the macros are dials of the UI Kit (DEC-121).
     expect(root.querySelector('.sound-host > [part~="score-synth-panel-dials"] [part~="score-synth-panel-dial"] [part~="dial-root"]')).not.toBeNull();
     expect(root.querySelector('.macros-host > [part~="score-synth-panel-macros"] [part~="score-synth-panel-macro-dial"] [part~="dial-root"]')).not.toBeNull();
     expect(root.querySelector('.sound-knob, .macro-knob')).toBeNull();

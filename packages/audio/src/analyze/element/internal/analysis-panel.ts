@@ -1,5 +1,5 @@
 // The frame the four live analysers share, composed from UI Kit objects
-// (DEC-110, DEC-116): readouts of numbers, the place of the drawing, a row of
+// (DEC-110, DEC-119): readouts of numbers, the place of the drawing, a row of
 // controls — toggles and buttons in groups, and sliders with their name and
 // value — and the status. Each analyser's own file builds its panel in this
 // frame; the frame is this package's interface, the objects are the kit's.

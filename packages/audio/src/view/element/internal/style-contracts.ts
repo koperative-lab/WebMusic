@@ -21,7 +21,7 @@ function contract(value: StyleContract): StyleContract {
 export const AUDIO_VIEW_STYLE_CONTRACTS = {
   'audio-view': contract({
     name: 'audio-view',
-    // The meter type is the level object (DEC-117).
+    // The meter type is the level object (DEC-120).
     uses: ['stage', 'status', 'level'],
     parts: [
     ],
@@ -34,7 +34,7 @@ export const AUDIO_VIEW_STYLE_CONTRACTS = {
       {name: '--wm-audio-view-surface-padding', kind: 'length', part: 'stage-root', via: ['--wm-stage-surface-padding', '--wm-component-padding'], fallback: '.6rem'},
       {name: '--wm-audio-view-surface-radius', kind: 'length', part: 'stage-root', via: ['--wm-stage-surface-radius', '--wm-component-radius', '--wm-control-radius'], fallback: '0'},
       {name: '--wm-component-foreground', kind: 'color', part: 'stage-root', via: ['--wm-foreground'], fallback: 'light-dark(#444, #ccc)'},
-      // The meter type is drawn with the level object (DEC-117); the meter tokens it read before are kept.
+      // The meter type is drawn with the level object (DEC-120); the meter tokens it read before are kept.
       {name: '--wm-meter-fill', kind: 'color', via: ['--wm-accent'], fallback: 'light-dark(#999, #777)'},
       {name: '--wm-meter-gap', kind: 'length', via: [], fallback: '2px'},
       {name: '--wm-meter-peak', kind: 'color', via: ['--wm-danger'], fallback: 'light-dark(#c0392b, #f87171)'},

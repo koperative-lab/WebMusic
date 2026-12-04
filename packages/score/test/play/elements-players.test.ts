@@ -450,7 +450,7 @@ describe('mountRackPlayer lifecycle', () => {
     });
 
     const button = handle.button as unknown as StubNode;
-    // The toggle (DEC-112) is named for what a press does, and its root says whether it is on.
+    // The toggle (DEC-115) is named for what a press does, and its root says whether it is on.
     expect(button.attrs['aria-label']).toBe('Start rack');
     expect(button.attrs['aria-pressed']).toBeUndefined();
     expect((handle.progress as unknown as StubNode).attrs['aria-label']).toBe('Rack player seek');
@@ -494,7 +494,7 @@ describe('mountRackPlayer lifecycle', () => {
     expect(container.children).toEqual([root]);
     expect(findAll(container, (node) => node.tagName === 'INPUT')).toEqual([]);
     // The strip's own stylesheet, once, beside the kit's own for its objects
-    // (DEC-112); outside a document each carries its copy with it.
+    // (DEC-115); outside a document each carries its copy with it.
     const styles = findAll(container, (node) => node.tagName === 'STYLE');
     expect(styles.filter((node) => node.dataset.webscoreStrip === '').map((node) => node.textContent)).toEqual([playerStripStyle]);
     // The historic classes ride on the objects' own nodes.
@@ -758,7 +758,7 @@ describe('mount transport progress', () => {
     expect(shown(time)).toBe(true);
     expect(shown(time.children[1]!)).toBe(false);
 
-    // The volume control is the UI Kit slider (DEC-112): a fader drawn from
+    // The volume control is the UI Kit slider (DEC-115): a fader drawn from
     // plain elements, coloured through the tokens the strip's stylesheet sets.
     expect(shown(slot)).toBe(true);
     const slider = slot.children.find((child) => child.tagName !== 'STYLE')!;
@@ -1526,7 +1526,7 @@ describe('<score-rack-control>', () => {
       .map((node) => node.textContent)
       .join('');
 
-    // The strip's control is the kit's slider (DEC-114), whose fader paints its
+    // The strip's control is the kit's slider (DEC-117), whose fader paints its
     // own track; the desk feeds the fader's tokens rather than its properties.
     expect(sheet).toContain('--wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width');
     expect(sheet).toContain('--wm-fader-track:var(--rc-track,var(--wm-mixer-track');
@@ -1563,7 +1563,7 @@ describe('<score-rack-control>', () => {
     host.disconnect();
   });
 
-  it("names the desk's nodes with its own parts, around the objects' own (DEC-114)", () => {
+  it("names the desk's nodes with its own parts, around the objects' own (DEC-117)", () => {
     const host = withRack(fakeRack([{id: 'piano'}]));
     host.connect();
 
@@ -1801,7 +1801,7 @@ describe('<score-recorder>', () => {
       host.root,
       (node) => node.tagName === 'STYLE' && node.dataset.webmusicCompatibility === 'score-recorder',
     )[0]?.textContent;
-    // The host's box only: the strip of objects paints itself (DEC-113).
+    // The host's box only: the strip of objects paints itself (DEC-116).
     expect(css).toContain(':host([hidden]){display:none}');
     expect(css).not.toContain('--wm-recorder-');
     // Outside a document the strip carries its own stylesheet, and takes it away with it.

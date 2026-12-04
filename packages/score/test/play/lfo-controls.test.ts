@@ -72,7 +72,7 @@ function installRaf(initialMilliseconds = 0): {
   };
 }
 
-/** The LFO is composed from UI Kit objects (DEC-118): these read it by its parts. */
+/** The LFO is composed from UI Kit objects (DEC-121): these read it by its parts. */
 const lfoPart = (root: ParentNode, name: string) => root.querySelector<HTMLElement>(`[part~="score-synth-panel-lfo-${name}"]`);
 const run = (root: ParentNode) => lfoPart(root, 'run')?.querySelector<HTMLButtonElement>('button') ?? null;
 const shapeOn = (root: ParentNode) => lfoPart(root, 'shapes')?.querySelector('[aria-checked="true"]')?.textContent?.toLowerCase();
@@ -228,7 +228,7 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     document.body.append(parent);
     const root = panel.shadowRoot!;
 
-    // The shape is a tab, the rate and the depth dials, each a step at a key (DEC-118).
+    // The shape is a tab, the rate and the depth dials, each a step at a key (DEC-121).
     shapeButton(root, 'Saw').click();
     press(dialKnob(root, 'rate'), 'ArrowRight');
     press(dialKnob(root, 'depth'), 'ArrowLeft');

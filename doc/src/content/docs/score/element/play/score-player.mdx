@@ -387,7 +387,7 @@ must release those while respecting the selected mode's borrowed resources.
 <details class="component-section">
 <summary>Styling</summary>
 
-The transport is light DOM, so the host is styleable like any block element. It is a strip of [UI Kit objects](/uikit/values/) (DEC-112): a toggle that plays and pauses, a slider that seeks once a drag is let go, the clock as text, and a slider or a dial for the volume when `volume-control` asks for one. Each part reads one custom property, and each falls back through the `--wm-transport-*` token it read before the strip was built from objects and then the shared roles — so setting `--wm-accent` once re-skins this element along with every other WebMusic control, while a `--webscore-play-*` value overrides it here only.
+The transport is light DOM, so the host is styleable like any block element. It is a strip of [UI Kit objects](/uikit/values/) (DEC-115): a toggle that plays and pauses, a slider that seeks once a drag is let go, the clock as text, and a slider or a dial for the volume when `volume-control` asks for one. Each part reads one custom property, and each falls back through the `--wm-transport-*` token it read before the strip was built from objects and then the shared roles — so setting `--wm-accent` once re-skins this element along with every other WebMusic control, while a `--webscore-play-*` value overrides it here only.
 
 The transport is a strip: the button meets the frame and the seek bar, with no
 inset round them and no gap between them unless a token asks for one. The

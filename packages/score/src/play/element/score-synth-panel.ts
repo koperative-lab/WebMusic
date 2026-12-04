@@ -36,7 +36,7 @@
 // This file is the element coordinator. Pure mapping rules live in
 // internal/synth-panel-model, Web Audio ownership is the public headless
 // SynthPanelAudioGraph, and its interface is composed from UI Kit objects in
-// internal/synth-ui (DEC-118), with the envelope, EQ and status objects.
+// internal/synth-ui (DEC-121), with the envelope, EQ and status objects.
 // ============================================================================
 
 import {mountStatus, type StatusHandle} from "@webmusic/ui/status";
@@ -975,7 +975,7 @@ export class SynthPanelElement extends WebMusicElement {
     const ownerDocument = (this.root as unknown as {ownerDocument?: Document}).ownerDocument;
     if (!ownerDocument) return false;
 
-    // The sections are this package's skeleton (DEC-118); each slot holds what
+    // The sections are this package's skeleton (DEC-121); each slot holds what
     // its section shows, composed from UI Kit objects.
     try {
       this.panelHandle = mountSynthSections(
@@ -1545,7 +1545,7 @@ export class SynthPanelElement extends WebMusicElement {
     this.retainedLfoState = { shape, rate, depth, phase };
   }
 
-  /** Subclass seam for application-owned markup: the default is the LFO composed from UI Kit objects (DEC-118). */
+  /** Subclass seam for application-owned markup: the default is the LFO composed from UI Kit objects (DEC-121). */
   protected mountSynthLfoUI(host: HTMLElement, binding: LfoBinding): LfoHandle {
     return mountLfoPanel(host, binding, {onError: (error) => this.reportLfoError(error)});
   }

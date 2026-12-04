@@ -1,5 +1,5 @@
 // The spectrum analyser's panel, composed from UI Kit objects (DEC-110,
-// DEC-116): readouts of the frequency and the level under the cursor, a
+// DEC-119): readouts of the frequency and the level under the cursor, a
 // spectroscope on a logarithmic axis with the held peaks dashed and a cursor
 // that a press, a drag or the keys move, then toggles to freeze and to hold
 // peaks and a button to reset them.

@@ -235,7 +235,7 @@ export class SpanValue extends ControlModule {
 // --- choice ------------------------------------------------------------------------
 
 export interface ChoiceOptions extends GraphModuleOptions {
-  /** Which control shows it: a menu, tabs or a list of rows (DEC-111). Default `menu`. */
+  /** Which control shows it: a menu, tabs or a list of rows (DEC-114). Default `menu`. */
   readonly control?: 'menu' | 'tab' | 'list';
   /** The items to choose among; at least one. */
   readonly items: readonly string[];
