@@ -35,7 +35,7 @@ function mount() {
     <select data-aligned-width><option selected>32/20</option><option>40/25</option></select>
     <select data-aligned-time-scale><option selected>64</option><option>96</option></select>
     <select data-aligned-key-height><option selected>80</option><option>112</option></select>
-    <div data-aligned-track><score-pitch-view></score-pitch-view><score-view></score-view><score-pitch-view></score-pitch-view></div>`;
+    <div data-aligned-track><score-pitch></score-pitch><score-view></score-view><score-pitch></score-pitch></div>`;
   document.body.append(root);
   const player = root.querySelector('score-player') as HTMLElement & {score?: Score; loading: boolean};
   const unsubscribe = vi.fn();
@@ -64,8 +64,8 @@ function mount() {
     control.dispatchEvent(new Event('change'));
   };
   return {player, unsubscribe, change,
-    view: root.querySelector('score-view')!, keyboard: root.querySelector('score-pitch-view')!,
-    keyboards: [...root.querySelectorAll<HTMLElement>('score-pitch-view')],
+    view: root.querySelector('score-view')!, keyboard: root.querySelector('score-pitch')!,
+    keyboards: [...root.querySelectorAll<HTMLElement>('score-pitch')],
     track: root.querySelector<HTMLElement>('[data-aligned-track]')!,
   };
 }

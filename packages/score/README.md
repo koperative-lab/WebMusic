@@ -88,7 +88,7 @@ these API entries are DOM-free.
 | `@webmusic/score/view` | Stateless view API: layout geometry, note sequences, types, plus atomic note operations, document contracts and position maps for editing. |
 | `@webmusic/score/view/headless` | Score windows, map navigation and held-pitch state with optional borrowed playback, and the persistent `ScoreEditor` (bounded history, checkpoints, draft/selection sessions); no DOM. |
 | `@webmusic/score/view/render` | Imperative browser visualizers (SVG / canvas), the piano-roll grid and engraved sheet pages. |
-| `@webmusic/score/view/element` | `<score-view>`, `<score-grid-view>`, `<score-pitch-view>` and `<score-sheet-view>` Components. |
+| `@webmusic/score/view/element` | `<score-view>`, `<score-grid>`, `<score-pitch>` and `<score-sheet>` Components. |
 | `@webmusic/score/play` | Stateless playback API: SFZ data helpers, offline render types. |
 | `@webmusic/score/play/headless` | Players, synths, `Sound`, `Effect`, `Rack`, `LfoController`, offline rendering. |
 | `@webmusic/score/play/drivers` | Pointer / scroll / orientation / value transport adapters. |
@@ -279,8 +279,8 @@ Effective timing edits make written time authoritative for changed notes while
 preserving their effective velocity. Unchanged notes keep their performed timing.
 Native ScorePlayer borrows the editor through `setDocumentSource(editor)`.
 `loadScoreEditor(url)` loads a file into a new editor. Assign it to
-`score-player`, `score-grid-view` and `score-view` through `.editor`; the
-application owns and disposes it. `<score-grid-view editable>` is a DAW-style
+`score-player`, `score-grid` and `score-view` through `.editor`; the
+application owns and disposes it. `<score-grid editable>` is a DAW-style
 piano-roll grid with a toolbar: select, drag, resize, draw and delete notes,
 edit velocity in a lane, snap and zoom. Its `tools` attribute chooses which of
 those features exist. `<score-view>` is read-only and draws the editor's content.
@@ -337,7 +337,7 @@ defineAllViewElements();
 ```html
 <score-player id="p" src="/midi/Arabesque%20No.1.mid"></score-player>
 <score-view type="piano-roll" input="#p"></score-view>
-<score-pitch-view type="keyboard" input="#p" low="48" high="84"></score-pitch-view>
+<score-pitch type="keyboard" input="#p" low="48" high="84"></score-pitch>
 ```
 
 - **`<score-view>`** selects `piano-roll` (default), `staff` or `waterfall`.
@@ -346,10 +346,10 @@ defineAllViewElements();
   (`show-annotations`, default true). For a navigation map or a static
   preview, compose Headless `createScoreMapView` with `@webmusic/ui/timeline`,
   or the `/view/render` thumbnail renderer.
-- **`<score-pitch-view>`** selects `keyboard` (default), current-pitch `staff` or
+- **`<score-pitch>`** selects `keyboard` (default), current-pitch `staff` or
   `fretboard`. It borrows held notes through `player` (or legacy `source`), owns
   no Score, and sends no note or transport commands. Type changes retain activity.
-- **`<score-sheet-view>`** engraves the score in justified systems on pages
+- **`<score-sheet>`** engraves the score in justified systems on pages
   (`layout="page"`) or in a continuous column (`layout="flow"`) with the
   package's own VexFlow engraver. With a borrowed `.editor` and `editable` it
   edits like a notation program: select, move pitches, note input mode and
@@ -703,8 +703,8 @@ defineAllAnalysisElements();
 ```html
 <score-player id="p" src="/midi/Arabesque%20No.1.mid"></score-player>
 <score-chord input="#p"></score-chord>
-<score-pitch-view type="keyboard" input="#p" low="48" high="84"></score-pitch-view>
-<score-pitch-view type="staff" input="#p"></score-pitch-view>
+<score-pitch type="keyboard" input="#p" low="48" high="84"></score-pitch>
+<score-pitch type="staff" input="#p"></score-pitch>
 ```
 
 The analysis tool and pitch views are explicit siblings. Register the View tags

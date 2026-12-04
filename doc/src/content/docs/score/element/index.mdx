@@ -90,8 +90,8 @@ Whole-score summaries, histograms and rhythmic-vocabulary reports use the [Headl
 
 <score-player id="piece" src="/midi/Arabesque%20No.1.mid"></score-player>
 <score-chord input="#piece"></score-chord>
-<score-pitch-view type="keyboard" input="#piece" low="48" high="84"></score-pitch-view>
-<score-pitch-view type="staff" input="#piece" system="grand"></score-pitch-view>
+<score-pitch type="keyboard" input="#piece" low="48" high="84"></score-pitch>
+<score-pitch type="staff" input="#piece" system="grand"></score-pitch>
 ```
 
 The player loads once. Score-based companions borrow its resolved data and position; pitch views borrow its held notes. Each is an ordinary sibling that can be placed, styled or omitted independently. Configuration belongs to each tag’s attributes and application-owned controls. Each tag-owned live demo pairs that Analyze component with one player; the example above shows an optional composition. No Analyze component mounts an internal keyboard, staff, fretboard, tab bar or settings dock.
@@ -140,14 +140,14 @@ use.
 | Element | Representations | Register |
 | --- | --- | --- |
 | [`<score-view>`](/score/element/view/score-view/) | Read-only `piano-roll`, `staff` and `waterfall` over a whole Score. | `defineScoreViewElement(tag?)` |
-| [`<score-grid-view>`](/score/element/view/score-grid-view/) | DAW-style piano-roll grid; edits a borrowed editor with a switchable toolbar. | `defineScoreGridViewElement(tag?)` |
-| [`<score-pitch-view>`](/score/element/view/score-pitch-view/) | `keyboard`, `staff` and `fretboard` for currently held MIDI pitches. | `definePitchViewElement(tag?)` |
-| [`<score-sheet-view>`](/score/element/view/score-sheet-view/) | Engraved sheet music in pages or a continuous column, editable like a notation program. | `defineSheetViewElement(tag?)` |
+| [`<score-grid>`](/score/element/view/score-grid/) | DAW-style piano-roll grid; edits a borrowed editor with a switchable toolbar. | `defineScoreGridViewElement(tag?)` |
+| [`<score-pitch>`](/score/element/view/score-pitch/) | `keyboard`, `staff` and `fretboard` for currently held MIDI pitches. | `definePitchViewElement(tag?)` |
+| [`<score-sheet>`](/score/element/view/score-sheet/) | Engraved sheet music in pages or a continuous column, editable like a notation program. | `defineSheetViewElement(tag?)` |
 
 `defineAllViewElements()` from `@webmusic/score/view/element` registers all four.
 Each type stays on its owning page.
-`score-view`, `score-grid-view` and `score-sheet-view` borrow resolved score data and position;
-`score-pitch-view` borrows held notes. Each connects to an enclosing player or Rack part by
+`score-view`, `score-grid` and `score-sheet` borrow resolved score data and position;
+`score-pitch` borrows held notes. Each connects to an enclosing player or Rack part by
 containment, or to the player named by `input`.
 
 Editing is part of View. Load an editor with
@@ -155,7 +155,7 @@ Editing is part of View. Load an editor with
 one with `createScoreEditor`) and assign it to the `.editor` property of a player
 or view; there is no `editor` attribute. Your application owns and disposes the
 editor; borrowers release their subscriptions. Note editing belongs to
-[`<score-grid-view>`](/score/element/view/score-grid-view/);
+[`<score-grid>`](/score/element/view/score-grid/);
 [`<score-view>`](/score/element/view/score-view/#follow-an-editor) follows an
 editor read-only.
 
@@ -163,7 +163,7 @@ editor read-only.
 <score-player id="p" src="/mxl/Arabesque%20No.1.mxl"></score-player>
 <score-view type="staff" input="#p"></score-view>
 <score-view type="waterfall" input="#p"></score-view>
-<score-pitch-view type="keyboard" input="#p" low="48" high="84"></score-pitch-view>
+<score-pitch type="keyboard" input="#p" low="48" high="84"></score-pitch>
 ```
 
 No follower creates another player. Each component can be placed or omitted
@@ -223,9 +223,9 @@ of the component background.
 | Channel mixer | [Rack control](/score/element/play/score-rack-control/) |
 | Parameters, envelope, EQ, LFO and macros | [Synth panel](/score/element/play/score-synth-panel/) |
 | Score drawings and active notes | [Score view](/score/element/view/score-view/) |
-| Piano-roll grid and editing toolbar | [Score grid view](/score/element/view/score-grid-view/) |
-| Keyboard, staff and fretboard readouts | [Pitch view](/score/element/view/score-pitch-view/) |
-| Engraved paper and ink | [Sheet view](/score/element/view/score-sheet-view/) |
+| Piano-roll grid and editing toolbar | [Score grid view](/score/element/view/score-grid/) |
+| Keyboard, staff and fretboard readouts | [Pitch view](/score/element/view/score-pitch/) |
+| Engraved paper and ink | [Sheet view](/score/element/view/score-sheet/) |
 | Live analysis | Each [Analyze component](#analyze) and its UIKit Harmony/Workbench tokens |
 
 Existing legacy variables and explicit renderer color options retain their
@@ -260,8 +260,8 @@ for (const contract of styleContractsOf(ScoreGridViewElement.styleContract)) {
 ScoreGridViewElement.styleContract.attributes; // ['width', 'height', 'note-height', 'note-color', 'active-note-color']
 ```
 
-An element's own parts are named `<tag>-<role>` — `score-grid-view-toolbar`,
-`score-sheet-view-page` — beside the short token each has always carried
+An element's own parts are named `<tag>-<role>` — `score-grid-toolbar`,
+`score-sheet-page` — beside the short token each has always carried
 (`toolbar`, `page`); the boxes of the staff engraver, which more than one
 view draws with, are `score-staff-<role>`. A line an element draws reads
 `--wm-line-width`, as the presenters' lines do.

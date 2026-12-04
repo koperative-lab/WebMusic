@@ -4,7 +4,7 @@ vi.mock('@webmusic/ui/pitch', () => import('../../../ui/src/pitch'));
 import {createModuleHandle, SOURCE_SCHEMAS, SourcePublisher, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type Score, type ScorePlaybackNote, type ScorePlaybackSnapshot,
   type ScorePlaybackSource} from '../../src/core';
-import {definePitchViewElement, type PitchViewElement} from '../../src/view/element/score-pitch-view';
+import {definePitchViewElement, type PitchViewElement} from '../../src/view/element/score-pitch';
 import {defineChordAnalysisElement} from '../../src/analyze/element/score-chord';
 
 definePitchViewElement();
@@ -42,7 +42,7 @@ function sourceModule(id: string) {
 }
 
 function pitchView(): PitchViewElement {
-  const view = document.createElement('score-pitch-view') as PitchViewElement;
+  const view = document.createElement('score-pitch') as PitchViewElement;
   view.setAttribute('type', 'keyboard');
   view.setAttribute('data-motion', 'none');
   return view;

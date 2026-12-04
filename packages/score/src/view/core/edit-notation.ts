@@ -33,7 +33,7 @@ function assertSimple(note: Note): void {
 
 // Stem, rest-position and tie-side hints are display defaults; a replacement simply does not keep them.
 function assertReplaceable(note: Note): void {
-  if (note.articulations?.length || note.ornaments?.length || note.dynamic || note.lyric || note.tags?.length) {
+  if (note.articulations?.length || note.ornaments?.length || note.dynamic || note.lyric || note.guitar || note.tags?.length) {
     unsupported(`Replacing ${note.id} would discard authored notation; use a dedicated notation command`);
   }
 }

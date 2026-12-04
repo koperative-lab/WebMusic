@@ -21,7 +21,7 @@ function mount() {
     <score-player id="piece"></score-player>
     <p role="status"></p>
     <score-view input="#piece" type="staff"></score-view>
-    <score-pitch-view input="#piece" type="keyboard" low="48" high="84" fit-to-width="true" white-key-height="128" black-key-height="80"></score-pitch-view>`;
+    <score-pitch input="#piece" type="keyboard" low="48" high="84" fit-to-width="true" white-key-height="128" black-key-height="80"></score-pitch>`;
   const player = document.querySelector<ScorePlayerElement>('score-player')!;
   const status = document.querySelector<HTMLElement>('[role="status"]')!;
   const detach = mountQuickStartStatus(player, status);
@@ -76,11 +76,11 @@ describe('Quick Start with native public elements', () => {
     const view = document.querySelector<ScoreViewElement>('score-view')!;
     await vi.waitFor(() => expect(view.score).toBe(score));
     await vi.waitFor(() => expect(view.querySelector('svg')).not.toBeNull());
-    expect(document.querySelector('score-pitch-view [data-midi="48"]')).not.toBeNull();
-    expect(document.querySelector('score-pitch-view [data-midi="84"]')).not.toBeNull();
-    expect(document.querySelectorAll('score-pitch-view [data-midi]')).toHaveLength(37);
-    expect(document.querySelector<HTMLElement>('score-pitch-view [part~="board"]')!.style.height).toBe('128px');
-    expect(document.querySelector<HTMLElement>('score-pitch-view [data-midi="49"]')!.style.height).toBe('80px');
+    expect(document.querySelector('score-pitch [data-midi="48"]')).not.toBeNull();
+    expect(document.querySelector('score-pitch [data-midi="84"]')).not.toBeNull();
+    expect(document.querySelectorAll('score-pitch [data-midi]')).toHaveLength(37);
+    expect(document.querySelector<HTMLElement>('score-pitch [part~="board"]')!.style.height).toBe('128px');
+    expect(document.querySelector<HTMLElement>('score-pitch [data-midi="49"]')!.style.height).toBe('80px');
     await player.seekNominal(2.4);
     expect(view.currentTime).toBeCloseTo(2.4);
     expect(fetch).toHaveBeenCalledTimes(2); // Views reuse the player's parsed file.

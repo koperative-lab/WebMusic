@@ -310,15 +310,15 @@ and out of its `output`, in the graph's AudioContext.
 | `keys` | `<score-note-input>` | `notes` note out | `low` `high` (48 72) |
 | `pads` | `<score-note-input layout="grid">`, thirty pads from C2 | `notes` note out | — |
 | `chordpad` | `<score-note-input layout="chords">` | `notes` note out | — |
-| `roll` | `<score-grid-view>` | `source` source in | — |
+| `roll` | `<score-grid>` | `source` source in | — |
 | `scope` | `<audio-oscilloscope>` | `input` audio in | milliseconds (10) |
 | `meter` | `<audio-meter>` | `input` audio in | — |
 | `spectrum` | `<audio-spectrum-analyzer>` | `input` audio in | — |
 | `level` | `<audio-level-analyzer>` | `input` audio in | threshold dBFS (-12) |
 | `clip` | `<audio-clip-view>` | — | the name of a shared buffer; without one it shows nothing until named |
-| `sheet` | `<score-sheet-view>` in flow layout | `source` source in | — |
+| `sheet` | `<score-sheet>` in flow layout | `source` source in | — |
 | `view` | `<score-view>` | `source` source in | type: `staff`, `piano-roll` or `waterfall` (staff) |
-| `pitch` | `<score-pitch-view>` | `source` source in; `notes` note in | type: `keyboard`, `staff` or `fretboard` (keyboard) |
+| `pitch` | `<score-pitch>` | `source` source in; `notes` note in | type: `keyboard`, `staff` or `fretboard` (keyboard) |
 | `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in; `notes` note in | — |
 | `intervals` | `<score-interval>` | `source` source in | — |
 | `rhythm` | `<score-rhythm>` | `source` source in | — |

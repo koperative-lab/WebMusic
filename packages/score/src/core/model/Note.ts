@@ -55,6 +55,67 @@ export interface SlurMark {
 export type SlurValue = Slur | SlurMark | ReadonlyArray<SlurMark>;
 
 /**
+ * How a guitarist plays a note (DEC-130): its place on the neck and what the
+ * hand does with it, as MusicXML's `<technical>` and tablature write it. Every
+ * member is optional; a note without them is played where an arrangement
+ * puts it, struck plainly.
+ */
+export interface GuitarTechnique {
+  /** The string, numbered from the highest as guitarists number them: 1 is the top string. */
+  readonly string?: number;
+  /** The fret, 0 for the open string. */
+  readonly fret?: number;
+  /** Reached from the note before it on its string without striking: hammered on, pulled off or slid to. */
+  readonly from?: 'hammer-on' | 'pull-off' | 'slide';
+  /** Bent up by `semitones` (2 is a whole step, written "full"); struck already bent (`preBend`), or let back down (`release`). */
+  readonly bend?: {readonly semitones: number; readonly preBend?: boolean; readonly release?: boolean};
+  /** Shaken by the fretting hand. */
+  readonly vibrato?: boolean;
+  /** Sounded as a harmonic: touched over a fret (`natural`) or fretted and touched an octave up (`artificial`). */
+  readonly harmonic?: 'natural' | 'artificial';
+  /** Damped by the picking hand at the bridge (P.M.). */
+  readonly palmMute?: boolean;
+  /** Left to ring past its written length. */
+  readonly letRing?: boolean;
+}
+
+const GUITAR_KEYS = new Set(['string', 'fret', 'from', 'bend', 'vibrato', 'harmonic', 'palmMute', 'letRing']);
+
+/** Validate and freeze a guitar technique; throws on anything a tablature cannot mean. */
+function snapshotGuitar(value: GuitarTechnique | undefined): GuitarTechnique | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('note guitar must be an object');
+  for (const key of Object.keys(value)) if (!GUITAR_KEYS.has(key)) throw new TypeError(`note guitar has no member ${key}`);
+  if (value.string !== undefined && (!Number.isSafeInteger(value.string) || value.string < 1 || value.string > 12)) {
+    throw new RangeError('note guitar string must be an integer from 1 to 12');
+  }
+  if (value.fret !== undefined && (!Number.isSafeInteger(value.fret) || value.fret < 0 || value.fret > 36)) {
+    throw new RangeError('note guitar fret must be an integer from 0 to 36');
+  }
+  if (value.from !== undefined && !['hammer-on', 'pull-off', 'slide'].includes(value.from)) {
+    throw new TypeError('note guitar from must be hammer-on, pull-off or slide');
+  }
+  if (value.harmonic !== undefined && value.harmonic !== 'natural' && value.harmonic !== 'artificial') {
+    throw new TypeError('note guitar harmonic must be natural or artificial');
+  }
+  for (const key of ['vibrato', 'palmMute', 'letRing'] as const) {
+    if (value[key] !== undefined && typeof value[key] !== 'boolean') throw new TypeError(`note guitar ${key} must be a boolean`);
+  }
+  let bend: GuitarTechnique['bend'];
+  if (value.bend !== undefined) {
+    const {semitones, preBend, release} = value.bend ?? {} as NonNullable<GuitarTechnique['bend']>;
+    if (!value.bend || typeof value.bend !== 'object' || typeof semitones !== 'number' || !(semitones > 0) || semitones > 6) {
+      throw new RangeError('note guitar bend needs semitones above 0 and at most 6');
+    }
+    if ((preBend !== undefined && typeof preBend !== 'boolean') || (release !== undefined && typeof release !== 'boolean')) {
+      throw new TypeError('note guitar bend preBend and release must be booleans');
+    }
+    bend = Object.freeze({semitones, ...(preBend !== undefined ? {preBend} : {}), ...(release !== undefined ? {release} : {})});
+  }
+  return Object.freeze({...value, ...(bend ? {bend} : {})});
+}
+
+/**
  * Grace-note attributes. `grace: true` is shorthand for `{}` (an unslashed
  * grace note with unspecified steal time).
  */
@@ -141,6 +202,8 @@ export interface NoteData {
   slur?: SlurValue;
   dynamic?: string;
   lyric?: string;
+  /** How a guitarist plays it: string, fret and technique (DEC-130). */
+  guitar?: GuitarTechnique;
 
   // --- Misc ---
   /** Staff number for multi-staff instruments (piano: 1=treble, 2=bass). */
@@ -255,6 +318,7 @@ export class Note implements Readonly<NoteData> {
   readonly slur?: SlurValue;
   readonly dynamic?: string;
   readonly lyric?: string;
+  readonly guitar?: GuitarTechnique;
   readonly staff?: number;
   readonly tags?: ReadonlyArray<string>;
 
@@ -318,6 +382,7 @@ export class Note implements Readonly<NoteData> {
     this.slur = snapshotSlur(data.slur);
     this.dynamic = data.dynamic;
     this.lyric = data.lyric;
+    this.guitar = snapshotGuitar(data.guitar);
     this.staff = data.staff;
     this.tags = data.tags && Object.freeze([...data.tags]);
     Object.freeze(this);
@@ -386,6 +451,7 @@ export class Note implements Readonly<NoteData> {
       slur: this.slur,
       dynamic: this.dynamic,
       lyric: this.lyric,
+      guitar: this.guitar,
       staff: this.staff,
       tags: this.tags,
     };

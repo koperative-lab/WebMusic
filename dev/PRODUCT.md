@@ -58,7 +58,7 @@ Headless API and lend it to those Elements; there is no document Element.
 The [editing design](design/EDIT-COMPONENTS.md) specifies this contract;
 [STATUS](STATUS.md), EDIT-01, records delivery. Score editing, native document-bound playback, editor loading and piano-roll
 interaction are documented in the [Score View API](../doc/src/content/docs/score/api/view.mdx)
-and [Score grid View](../doc/src/content/docs/score/element/view/score-grid-view.mdx).
+and [Score grid View](../doc/src/content/docs/score/element/view/score-grid.mdx).
 Audio sequence editing, local processing and WAV export are documented in
 the [Audio View API](../doc/src/content/docs/audio/api/view.mdx),
 [Audio Play export](../doc/src/content/docs/audio/api/play.mdx) and

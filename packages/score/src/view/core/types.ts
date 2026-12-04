@@ -10,7 +10,7 @@ export interface ViewLayoutOptions {
 }
 
 /** Domain-level score view mode shared by code and element layers. */
-export type ScoreViewType = 'piano-roll' | 'staff' | 'waterfall';
+export type ScoreViewType = 'piano-roll' | 'staff' | 'waterfall' | 'tab';
 
 /** Physical time direction for a piano roll, or landing edge for a waterfall. */
 export type ScoreViewDirection = 'up' | 'down' | 'left' | 'right';
@@ -71,15 +71,26 @@ export interface StaffRenderOptions extends Omit<VisualizerRenderOptions, 'direc
   splitStaves?: boolean;
 }
 
+/** Guitar tablature (DEC-129): the notes on the strings and frets `arrangeForGuitar` chooses. */
+export interface TabRenderOptions extends Omit<VisualizerRenderOptions, 'direction'> {
+  /** Open-string MIDI pitches, lowest-sounding first; standard guitar (E2 A2 D3 G3 B3 E4) by default. */
+  tuning?: readonly number[];
+  /** The highest fret a note may take; default 19. */
+  frets?: number;
+  /** Page (0, default), note (1) or bar (2) following, as on the staff. */
+  scrollType?: number;
+}
+
 /** Renderer options selected by a concrete view mode. */
 export interface ScoreViewOptionsByType {
   /** Editor-bound piano rolls also read written-quarter geometry; passive renderers ignore it. */
   'piano-roll': VisualizerRenderOptions;
   staff: StaffRenderOptions;
   waterfall: WaterfallRenderOptions;
+  tab: TabRenderOptions;
 }
 
-type AllScoreViewOptionKeys = keyof WaterfallRenderOptions | keyof StaffRenderOptions | keyof ScoreViewOptionsByType['piano-roll'];
+type AllScoreViewOptionKeys = keyof WaterfallRenderOptions | keyof StaffRenderOptions | keyof TabRenderOptions | keyof ScoreViewOptionsByType['piano-roll'];
 
 /**
  * An atomic mode/options change. Options belonging to another mode are rejected,

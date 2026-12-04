@@ -1,5 +1,5 @@
 ---
-title: '<score-grid-view>'
+title: '<score-grid>'
 description: 'A DAW-style piano-roll grid that follows a player and, with a borrowed editor, edits notes from a switchable toolbar.'
 sidebar:
   order: 2
@@ -9,7 +9,7 @@ import ScoreGridViewDemo from '../../../../../components/elements/ScoreGridViewD
 
 <ScoreGridViewDemo />
 
-`<score-grid-view>` draws a score as a piano-roll grid: written-pitch rows over
+`<score-grid>` draws a score as a piano-roll grid: written-pitch rows over
 bar, beat and snap lines, with piano keys on the left, a bar ruler on top and an
 optional velocity lane below. It follows a bound player's playhead and sounding
 notes. Positions are written quarters, so the grid stays aligned with the bar
@@ -42,22 +42,22 @@ and **note-height** on the element. Reloading the page discards edits.
   // Your page owns the editor; dispose it after detaching the elements.
   const editor = await loadScoreEditor('/midi/Arabesque%20No.1.mid');
   const player = /** @type {import('@webmusic/score/play/element').ScorePlayerElement | null} */ (document.getElementById('grid-player'));
-  const grid = /** @type {import('@webmusic/score/view/element').ScoreGridViewElement | null} */ (document.querySelector('score-grid-view'));
+  const grid = /** @type {import('@webmusic/score/view/element').ScoreGridViewElement | null} */ (document.querySelector('score-grid'));
   if (player) player.editor = editor;
   if (grid) grid.editor = editor;
 </script>
 
 <score-player id="grid-player"></score-player>
-<score-grid-view input="#grid-player" editable snap="1/16" velocity-lane></score-grid-view>
+<score-grid input="#grid-player" editable snap="1/16" velocity-lane></score-grid>
 ```
 
 `defineAllViewElements()` from the same entry also registers this tag. A
-read-only grid needs no editor: `<score-grid-view input="#p">` borrows the
+read-only grid needs no editor: `<score-grid input="#p">` borrows the
 player's score, and `src` or `.score` supply one directly.
 
 ## Ports and composition
 
-`<score-grid-view>` is a **View** companion. It declares no ports and provides no module
+`<score-grid>` is a **View** companion. It declares no ports and provides no module
 context to children. It borrows the position, sounding notes and, without an editor, the `webmusic.score` source of one Score playback owner — a
 `<score-player>` or a `<score-rack-part>` — and sends no transport commands. It
 never registers with or creates a Session.
@@ -78,7 +78,7 @@ member with `input`.
 
 ```html
 <score-player src="/midi/Arabesque%20No.1.mid">
-  <score-grid-view></score-grid-view>
+  <score-grid></score-grid>
 </score-player>
 ```
 
@@ -276,7 +276,7 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 import {defineScoreGridViewElement, type ScoreGridSettingsChangeDetail, type ScoreGridViewElement} from '@webmusic/score/view/element';
 
 defineScoreGridViewElement();
-const grid = document.querySelector<ScoreGridViewElement>('score-grid-view')!;
+const grid = document.querySelector<ScoreGridViewElement>('score-grid')!;
 grid.tools = ['move', 'resize', 'history'];
 grid.addEventListener('webscore:gridsettingschange', (event) => {
   const {settings, changed} = (event as CustomEvent<ScoreGridSettingsChangeDetail>).detail;
@@ -312,7 +312,7 @@ alone. A read-only grid is one labeled image outside the tab order.
 <summary>Styling</summary>
 
 The grid is light DOM, so style its parts with ordinary attribute selectors
-such as `score-grid-view [part~="toolbar"]`, not `::part()`. The host is a
+such as `score-grid [part~="toolbar"]`, not `::part()`. The host is a
 block filling its container; `width` and `height` size it.
 
 | Part | Element |
@@ -360,7 +360,7 @@ the note tokens for one element. The loading, waiting and error states use the
 the non-color selection, draft and sounding cues when restyling the grid.
 
 ```css
-score-grid-view {
+score-grid {
   --wm-score-grid-max-height: 24rem;
   --wm-score-view-note: #2563eb;
   --wm-score-view-background: #f8fafc;

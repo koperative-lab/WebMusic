@@ -204,9 +204,9 @@ Current rules link to source/configuration. Package-local legacy notes, expansio
 | [doc/src/content/docs/score/element/play/score-rack-control.mdx](<../doc/src/content/docs/score/element/play/score-rack-control.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/score/element/play/score-recorder.mdx](<../doc/src/content/docs/score/element/play/score-recorder.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/score/element/play/score-synth-panel.mdx](<../doc/src/content/docs/score/element/play/score-synth-panel.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/score/element/view/score-grid-view.mdx](<../doc/src/content/docs/score/element/view/score-grid-view.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/score/element/view/score-pitch-view.mdx](<../doc/src/content/docs/score/element/view/score-pitch-view.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/score/element/view/score-sheet-view.mdx](<../doc/src/content/docs/score/element/view/score-sheet-view.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/score/element/view/score-grid.mdx](<../doc/src/content/docs/score/element/view/score-grid.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/score/element/view/score-pitch.mdx](<../doc/src/content/docs/score/element/view/score-pitch.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/score/element/view/score-sheet.mdx](<../doc/src/content/docs/score/element/view/score-sheet.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/score/element/view/score-view.mdx](<../doc/src/content/docs/score/element/view/score-view.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/score/headless/analyze/analysis-follower.mdx](<../doc/src/content/docs/score/headless/analyze/analysis-follower.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/score/headless/analyze/analysis-session.mdx](<../doc/src/content/docs/score/headless/analyze/analysis-session.mdx>) | Public reference / orientation; page type governed by dev templates |

@@ -1,10 +1,10 @@
 // @webmusic/score/view/element — every observed attribute of the View tags.
 // Checked against `static get observedAttributes()` in
-// packages/score/src/view/element/*.ts. `<score-view>` and `<score-grid-view>`
+// packages/score/src/view/element/*.ts. `<score-view>` and `<score-grid>`
 // begin with SCORE_VIEW_BASE_ATTRIBUTES (internal/score-view-base.ts);
 // `<score-view>`'s last ten names are spread from NUMERIC_OPTION_ATTRS /
-// COLOR_OPTION_ATTRS in score-view.ts, `<score-grid-view>`'s from
-// GRID_ATTRIBUTES in score-grid-view.ts, and
+// COLOR_OPTION_ATTRS in score-view.ts, `<score-grid>`'s from
+// GRID_ATTRIBUTES in score-grid.ts, and
 // the fallbacks below include the Element's responsive and theme defaults;
 // the standalone renderer retains its own fixed-size defaults.
 
@@ -57,7 +57,7 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
       {
         name: 'type',
         kind: 'enum',
-        options: ['piano-roll', 'staff', 'waterfall'],
+        options: ['piano-roll', 'staff', 'waterfall', 'tab'],
         switch: true,
         fallback: 'piano-roll',
         note: 'Which drawing is rendered; changing it disposes the old visualizer and re-renders. An unknown value (including the removed map and thumbnail) falls back to piano-roll.',
@@ -79,11 +79,11 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
       },
       {
         name: 'scroll-type',
-        when: scoreTypes('staff'),
+        when: scoreTypes('staff', 'tab'),
         kind: 'enum',
         options: ['page', 'note', 'bar'],
         fallback: 'page',
-        note: 'Staff only: how the staff follows the playhead. An unrecognised value is ignored, leaving the default.',
+        note: 'Staff and tab: how the drawing follows the playhead. An unrecognised value is ignored, leaving the default.',
       },
       {
         name: 'split-staves',
@@ -91,6 +91,14 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
         kind: 'bool',
         fallback: 'on — preserve source staff assignments',
         note: 'Staff only: preserve the score’s separate staves. Set false to combine staves within each part; parts remain separate. Changing this display option preserves the score and playback position.',
+      },
+      {
+        name: 'tuning',
+        when: scoreTypes('tab'),
+        kind: 'text',
+        placeholder: '40 45 50 55 59 64',
+        fallback: 'standard — E2 A2 D3 G3 B3 E4',
+        note: 'Tab only: open-string MIDI numbers, lowest first, that the score is arranged for. An invalid list falls back to standard tuning.',
       },
       {
         name: 'pixels-per-second',
@@ -102,11 +110,11 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
       },
       {
         name: 'note-height',
-        when: scoreTypes('piano-roll', 'staff'),
+        when: scoreTypes('piano-roll', 'staff', 'tab'),
         kind: 'number',
         placeholder: '6',
         fallback: '6',
-        note: 'Piano-roll pitch-lane breadth (height for left/right, width for up/down) or staff notation scale in px.',
+        note: 'Piano-roll pitch-lane breadth (height for left/right, width for up/down), staff notation scale, or tablature scale (6 draws strings 12 px apart) in px.',
       },
       {
         name: 'note-spacing',
@@ -160,8 +168,17 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
         note: 'Staff only: fallback chromatic major-key index, 0–11 (0 = C, 1 = D♭, 2 = D), used when the score carries none.',
       },
       {
+        name: 'frets',
+        when: scoreTypes('tab'),
+        kind: 'number',
+        step: 1,
+        placeholder: '19',
+        fallback: '19',
+        note: 'Tab only: the highest fret a note may take; notes above it move down by octaves.',
+      },
+      {
         name: 'note-color',
-        when: scoreTypes('piano-roll', 'staff', 'waterfall'),
+        when: scoreTypes('piano-roll', 'staff', 'waterfall', 'tab'),
         kind: 'text',
         placeholder: '#2563eb',
         fallback: '--wm-score-view-note, else --wm-foreground',
@@ -169,7 +186,7 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
       },
       {
         name: 'active-note-color',
-        when: scoreTypes('piano-roll', 'staff', 'waterfall'),
+        when: scoreTypes('piano-roll', 'staff', 'waterfall', 'tab'),
         kind: 'text',
         placeholder: '#f59e0b',
         fallback: '--wm-score-view-active-note, else red rgb(240, 84, 119)',
@@ -189,8 +206,8 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
     ],
   },
 
-  'score-grid-view': {
-    tag: 'score-grid-view',
+  'score-grid': {
+    tag: 'score-grid',
     entry: ENTRY,
     params: [
       {...SRC, fallback: 'borrow input data, else await .score or .editor'},
@@ -245,8 +262,8 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
     ],
   },
 
-  'score-sheet-view': {
-    tag: 'score-sheet-view',
+  'score-sheet': {
+    tag: 'score-sheet',
     entry: ENTRY,
     params: [
       SRC,
@@ -292,8 +309,8 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
     ],
   },
 
-  'score-pitch-view': {
-    tag: 'score-pitch-view', entry: ENTRY,
+  'score-pitch': {
+    tag: 'score-pitch', entry: ENTRY,
     params: [
       {name: 'type', kind: 'enum', options: ['keyboard', 'staff', 'fretboard'], switch: true, fallback: 'keyboard', note: 'One passive sounding-pitch surface; switching preserves the current held notes.'},
       {name: 'direction', kind: 'enum', options: ['up', 'down', 'left', 'right'], fallback: 'down', note: 'Keyboard only: key-front direction. Low pitches stay left on horizontal keyboards and bottom on vertical keyboards; set a CSS height for left/right.', when: pitchTypes('keyboard')},

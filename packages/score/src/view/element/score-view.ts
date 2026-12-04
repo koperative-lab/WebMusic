@@ -12,9 +12,11 @@ import type {
   ScoreViewDirection,
   ScoreViewConfiguration,
   StaffRenderOptions,
+  TabRenderOptions,
   VisualizerRenderOptions,
   WaterfallRenderOptions,
 } from '../core/types';
+import {parseViewTuning} from '../core/pitch-readout';
 import {boolAttr, defineOnce, numAttr, upgradeProperties} from './base';
 import {mountScrollRegion, mountStage, type ScrollRegionHandle, type StageHandle} from '@webmusic/ui/stage';
 import {SCORE_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
@@ -25,15 +27,15 @@ const ELEMENT_ACTIVE_NOTE_RGB = '240, 84, 119';
 export type {ScoreViewType, ScoreViewDirection} from '../core/types';
 export type {ScoreViewConfiguration, ScoreViewOptionsByType} from '../core/types';
 
-/** `<score-view>` draws exactly the three renderer types. */
+/** `<score-view>` draws exactly the four renderer types. */
 export type ScoreViewElementType = ScoreViewType;
 
 /**
- * Every render option `<score-view>` can forward — the union of the three
+ * Every render option `<score-view>` can forward — the union of the four
  * views' option bags. Keys that a view does not understand are ignored by its
- * renderer, so one bag can safely describe all three `type`s.
+ * renderer, so one bag can safely describe every `type`.
  */
-export type ScoreViewRenderOptions = VisualizerRenderOptions & WaterfallRenderOptions & StaffRenderOptions;
+export type ScoreViewRenderOptions = VisualizerRenderOptions & WaterfallRenderOptions & StaffRenderOptions & TabRenderOptions;
 
 /** Numeric layout attributes forwarded to the renderer (kebab → camel). */
 const NUMERIC_OPTION_ATTRS: ReadonlyArray<readonly [attr: string, key: keyof ScoreViewRenderOptions]> = [
@@ -48,6 +50,8 @@ const NUMERIC_OPTION_ATTRS: ReadonlyArray<readonly [attr: string, key: keyof Sco
   ['black-note-width', 'blackNoteWidth'],
   // Staff: key signature fallback (chromatic pitch class, 0 = C).
   ['default-key', 'defaultKey'],
+  // Tab: the highest fret a note may take.
+  ['frets', 'frets'],
 ];
 
 /** Colour attributes forwarded to the renderer as `"r, g, b"` strings. */
@@ -56,7 +60,7 @@ const COLOR_OPTION_ATTRS: ReadonlyArray<readonly [attr: string, key: keyof Score
   ['active-note-color', 'activeNoteRGB'],
 ];
 
-/** Staff `scroll-type` attribute values → `ScrollType` enum numbers. */
+/** Staff and tab `scroll-type` attribute values → `ScrollType` enum numbers. */
 const SCROLL_TYPES: Record<string, number> = {page: 0, note: 1, bar: 2};
 
 /**
@@ -87,9 +91,9 @@ export function parseColorAttr(raw: string | null): string | undefined {
 
 /**
  * `<score-view>` — the single WebScore visualization element. The `type`
- * attribute picks the drawing (`piano-roll` by default, `staff` or
- * `waterfall`). Switching it disposes the old presentation and reuses the
- * resolved score.
+ * attribute picks the drawing (`piano-roll` by default, `staff`,
+ * `waterfall` or `tab`). Switching it disposes the old presentation and
+ * reuses the resolved score.
  *
  * ```html
  * <score-view type="waterfall" src="song.mid"
@@ -113,7 +117,7 @@ export function parseColorAttr(raw: string | null): string | undefined {
  *   the waterfall, `show-only-octaves-used` trims the columns to the octaves
  *   the score actually uses.
  * - **Pitch-column geometry** (waterfall) — `white-note-width` and
- *   `black-note-width`. Compose a separate `<score-pitch-view>` for a keyboard.
+ *   `black-note-width`. Compose a separate `<score-pitch>` for a keyboard.
  * - **Colours** — `note-color` / `active-note-color` (hex, `rgb()`, or a raw
  *   `r, g, b` triple).
  * - **Direction** — `direction` selects up/down/left/right for piano-roll and
@@ -124,6 +128,9 @@ export function parseColorAttr(raw: string | null): string | undefined {
  * - **Staff** — `default-key` (chromatic key index), `scroll-type`
  *   (`page` · `note` · `bar`), and `split-staves` (default true; false combines
  *   source staves within each part).
+ * - **Tab** — guitar tablature of the score arranged for guitar (DEC-129):
+ *   `tuning` (open-string MIDI numbers, lowest first; standard by default),
+ *   `frets` (the highest fret a note may take, default 19) and `scroll-type`.
  *
  * All numeric attributes are NaN-safe: absent, empty or non-numeric values
  * fall back to the renderer default instead of poisoning the layout.
@@ -135,7 +142,7 @@ export function parseColorAttr(raw: string | null): string | undefined {
  *
  * `<score-view>` is read-only. Assign `.editor` to draw an editor's current
  * content (including another view's shared draft) without editing it; use
- * `<score-grid-view editable>` to edit notes.
+ * `<score-grid editable>` to edit notes.
  */
 export class ScoreViewElement extends ScoreViewElementBase {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
@@ -151,6 +158,7 @@ export class ScoreViewElement extends ScoreViewElementBase {
       'show-only-octaves-used',
       'scroll-type',
       'split-staves',
+      'tuning',
       ...NUMERIC_OPTION_ATTRS.map(([attr]) => attr),
       ...COLOR_OPTION_ATTRS.map(([attr]) => attr),
     ];
@@ -219,7 +227,7 @@ export class ScoreViewElement extends ScoreViewElementBase {
   /** Reflects the `type` attribute; unknown values fall back to `piano-roll`. */
   get type(): ScoreViewElementType {
     const raw = this.getAttribute('type');
-    return raw === 'staff' || raw === 'waterfall' ? raw : 'piano-roll';
+    return raw === 'staff' || raw === 'waterfall' || raw === 'tab' ? raw : 'piano-roll';
   }
 
   set type(type: ScoreViewElementType) {
@@ -375,6 +383,9 @@ export class ScoreViewElement extends ScoreViewElementBase {
     }
     if (this.getAttribute('split-staves') != null) {
       options.splitStaves = boolAttr(this, 'split-staves');
+    }
+    if (this.getAttribute('tuning') != null) {
+      options.tuning = parseViewTuning(this.getAttribute('tuning'));
     }
 
     const scrollType = this.getAttribute('scroll-type')?.trim().toLowerCase();

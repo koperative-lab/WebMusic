@@ -12,6 +12,7 @@ const modeKeys: Record<ScoreViewType, readonly string[]> = {
     ...commonKeys, 'direction', 'whiteNoteWidth',
     'blackNoteWidth', 'showOnlyOctavesUsed',
   ],
+  tab: [...commonKeys, 'tuning', 'frets', 'scrollType'],
 };
 
 /**
@@ -22,7 +23,7 @@ const modeKeys: Record<ScoreViewType, readonly string[]> = {
 export function validateScoreViewConfiguration(value: ScoreViewConfiguration): void {
   if (!value || typeof value !== 'object') throw new TypeError('A score view configuration is required.');
   const {type, options} = value as {type?: unknown; options?: unknown};
-  if (type !== 'piano-roll' && type !== 'staff' && type !== 'waterfall') {
+  if (type !== 'piano-roll' && type !== 'staff' && type !== 'waterfall' && type !== 'tab') {
     throw new TypeError(`Unknown score view type: ${String(type)}.`);
   }
   if (options === undefined) return;

@@ -20,8 +20,8 @@ export {
   type ScoreGridSettingsChangeDetail,
   type ScoreGridSnap,
   type ScoreGridTool,
-} from './score-grid-view';
-export {PitchViewElement, definePitchViewElement, type PitchViewType, type PitchViewDirection} from './score-pitch-view';
+} from './score-grid';
+export {PitchViewElement, definePitchViewElement, type PitchViewType, type PitchViewDirection} from './score-pitch';
 export {
   SheetViewElement,
   SHEET_VIEW_FEATURES,
@@ -31,12 +31,12 @@ export {
   type ScoreSheetLayout,
   type ScoreSheetSettings,
   type ScoreSheetSettingsChangeDetail,
-} from './score-sheet-view';
+} from './score-sheet';
 
 import {defineScoreViewElement} from './score-view';
-import {defineScoreGridViewElement} from './score-grid-view';
-import {definePitchViewElement} from './score-pitch-view';
-import {defineSheetViewElement} from './score-sheet-view';
+import {defineScoreGridViewElement} from './score-grid';
+import {definePitchViewElement} from './score-pitch';
+import {defineSheetViewElement} from './score-sheet';
 
 /** Register every score View Element. Idempotent and SSR-safe. */
 export function defineAllViewElements(): void {

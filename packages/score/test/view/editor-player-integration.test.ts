@@ -4,7 +4,7 @@ import {Duration, NoteId, Pitch, Rational, ScoreBuilder} from '../../src/core';
 import {createScoreEditor, type ScoreEditor} from '../../src/view/headless';
 import {ScorePlayerElement} from '../../src/play/element/score-player';
 import {ScoreViewElement} from '../../src/view/element/score-view';
-import {ScoreGridViewElement} from '../../src/view/element/score-grid-view';
+import {ScoreGridViewElement} from '../../src/view/element/score-grid';
 
 customElements.define('integration-score-player', ScorePlayerElement);
 customElements.define('integration-score-view', ScoreViewElement);
@@ -182,7 +182,7 @@ describe('editor, native Player and score grid integration', () => {
     expect(player.resolvedScore).toBe(editor.score);
   });
 
-  it.each(['score-view', 'score-grid-view'] as const)('treats the removed editor attribute as inert beside a Score and a player on %s', async (tag) => {
+  it.each(['score-view', 'score-grid'] as const)('treats the removed editor attribute as inert beside a Score and a player on %s', async (tag) => {
     expect(ScoreViewElement.observedAttributes).not.toContain('editor');
     expect(ScoreGridViewElement.observedAttributes).not.toContain('editor');
     const editor = createScoreEditor(music()); editors.push(editor);

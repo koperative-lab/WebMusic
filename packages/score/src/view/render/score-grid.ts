@@ -240,38 +240,38 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   // Instructions and status are read by assistive technology, not drawn in the window.
   const offscreen = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0';
   const element = owner.createElement('section');
-  element.setAttribute('part', 'grid score-grid-view-grid');
+  element.setAttribute('part', 'grid score-grid-grid');
   element.dataset.scoreGrid = '';
   const style = owner.createElement('style');
   style.textContent = GRID_STYLE;
   const toolbar = owner.createElement('div');
-  toolbar.setAttribute('part', 'toolbar score-grid-view-toolbar');
+  toolbar.setAttribute('part', 'toolbar score-grid-toolbar');
   toolbar.setAttribute('role', 'group');
   toolbar.setAttribute('aria-label', 'Grid editing tools');
   const instructions = owner.createElement('p');
   instructions.id = makeId('score-grid-help');
-  instructions.setAttribute('part', 'editing-instructions score-grid-view-editing-instructions');
+  instructions.setAttribute('part', 'editing-instructions score-grid-editing-instructions');
   instructions.style.cssText = offscreen;
   const viewport = owner.createElement('div');
-  viewport.setAttribute('part', 'viewport score-grid-view-viewport');
+  viewport.setAttribute('part', 'viewport score-grid-viewport');
   // One scrolled canvas: the note surface underneath, then sticky ruler, keys and
   // velocity lane above it. The browser keeps sticky layers in place while scrolling.
   const canvas = owner.createElement('div');
-  canvas.setAttribute('part', 'canvas score-grid-view-canvas');
+  canvas.setAttribute('part', 'canvas score-grid-canvas');
   canvas.style.cssText = 'position:relative';
   const svg = owner.createElementNS(SVG, 'svg') as SVGSVGElement;
-  svg.setAttribute('part', 'surface score-grid-view-surface');
+  svg.setAttribute('part', 'surface score-grid-surface');
   svg.setAttribute('aria-label', 'Piano roll grid, written pitch and quarter notes');
   svg.style.cssText = 'position:absolute;left:0;top:0;display:block;touch-action:none;outline-offset:-2px;user-select:none';
   const layer = (part: string, css: string): HTMLDivElement => {
     const node = owner.createElement('div');
-    node.setAttribute('part', `${part} score-grid-view-${part}`);
+    node.setAttribute('part', `${part} score-grid-${part}`);
     node.style.cssText = `pointer-events:none;${css}`;
     return node;
   };
   const corner = (css: string): HTMLDivElement => {
     const node = owner.createElement('div');
-    node.setAttribute('part', 'score-grid-view-corner');
+    node.setAttribute('part', 'score-grid-corner');
     node.style.cssText = `position:sticky;left:0;z-index:1;flex:none;box-sizing:border-box;width:${KEY_WIDTH}px;background:${background};border-right:var(--wm-line-width, 1px) solid ${line};${css}`;
     return node;
   };
@@ -286,7 +286,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const rulerSvg = overlaySvg();
   ruler.append(corner(''), rulerSvg);
   const keys = owner.createElementNS(SVG, 'svg') as SVGSVGElement;
-  keys.setAttribute('part', 'keys score-grid-view-keys');
+  keys.setAttribute('part', 'keys score-grid-keys');
   keys.setAttribute('aria-hidden', 'true');
   keys.style.cssText = `position:sticky;left:0;z-index:3;display:block;pointer-events:none;border-right:var(--wm-line-width, 1px) solid ${line};background:${background}`;
   const lane = layer('velocity-lane', `position:sticky;bottom:0;z-index:4;display:flex;height:${LANE_HEIGHT}px;background:${background};border-top:var(--wm-line-width, 1px) solid ${line};box-sizing:border-box`);
@@ -298,7 +298,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   canvas.append(svg, ruler, keys, lane);
   viewport.append(canvas);
   const feedback = owner.createElement('div');
-  feedback.setAttribute('part', 'editing-status score-grid-view-editing-status');
+  feedback.setAttribute('part', 'editing-status score-grid-editing-status');
   feedback.setAttribute('role', 'status');
   feedback.setAttribute('aria-live', 'polite');
   feedback.style.cssText = offscreen;
@@ -315,21 +315,21 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const group = (label: string): HTMLElement => {
     const node = owner.createElement('span');
     node.setAttribute('role', 'group'); node.setAttribute('aria-label', label);
-    node.setAttribute('part', 'score-grid-view-group');
+    node.setAttribute('part', 'score-grid-group');
     node.dataset.gridGroup = '';
     toolbar.append(node); return node;
   };
   const divider = (): HTMLElement => {
     const node = owner.createElement('span');
     node.setAttribute('aria-hidden', 'true');
-    node.setAttribute('part', 'score-grid-view-divider');
+    node.setAttribute('part', 'score-grid-divider');
     node.dataset.gridDivider = '';
     toolbar.append(node); return node;
   };
   const toolButton = (parent: HTMLElement, name: string, label: string, part: string, action: () => void): HTMLButtonElement => {
     const button = owner.createElement('button');
     button.type = 'button'; button.title = label;
-    button.setAttribute('aria-label', label); button.setAttribute('part', `${part} score-grid-view-${part}`); button.dataset.icon = name;
+    button.setAttribute('aria-label', label); button.setAttribute('part', `${part} score-grid-${part}`); button.dataset.icon = name;
     button.dataset.gridButton = '';
     button.append(icon(name));
     button.addEventListener('click', action);
@@ -347,7 +347,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   snapButton.setAttribute('aria-haspopup', 'dialog');
   const snapValue = owner.createElement('span');
   snapValue.dataset.gridValue = '';
-  snapValue.setAttribute('part', 'score-grid-view-snap-value');
+  snapValue.setAttribute('part', 'score-grid-snap-value');
   snapButton.append(snapValue);
   const laneGroup = group('Lanes');
   const laneToggle = toolButton(laneGroup, 'velocity', 'Show velocity lane', 'lane-toggle', () => change({velocityLane: !settings.velocityLane}, 'velocityLane'));
@@ -363,36 +363,36 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const historyGroup = group('History');
   const undoButton = toolButton(historyGroup, 'undo', 'Undo', 'history-button', () => travelHistory('undo'));
   const redoButton = toolButton(historyGroup, 'redo', 'Redo', 'history-button', () => travelHistory('redo'));
-  const spacer = owner.createElement('span'); spacer.dataset.gridSpacer = ''; spacer.setAttribute('part', 'score-grid-view-spacer'); toolbar.append(spacer);
+  const spacer = owner.createElement('span'); spacer.dataset.gridSpacer = ''; spacer.setAttribute('part', 'score-grid-spacer'); toolbar.append(spacer);
   const valuesGroup = group('Note values');
   const valuesToggle = toolButton(valuesGroup, 'values', 'Note values and keyboard alternatives', 'values-toggle', () => togglePanel('values', valuesToggle));
   valuesToggle.setAttribute('aria-haspopup', 'dialog');
 
   // ---- Adjustment card: opens inside the grid window over a dimmed scrim ----
   const overlay = owner.createElement('div');
-  overlay.setAttribute('part', 'overlay score-grid-view-overlay');
+  overlay.setAttribute('part', 'overlay score-grid-overlay');
   overlay.hidden = true;
   const card = owner.createElement('div');
-  card.setAttribute('part', 'card score-grid-view-card');
+  card.setAttribute('part', 'card score-grid-card');
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
   const cardHeader = owner.createElement('div');
   cardHeader.dataset.gridCardHeader = '';
-  cardHeader.setAttribute('part', 'score-grid-view-card-header');
+  cardHeader.setAttribute('part', 'score-grid-card-header');
   const cardTitle = owner.createElement('h2');
   cardTitle.id = makeId('score-grid-card');
-  cardTitle.setAttribute('part', 'score-grid-view-card-title');
+  cardTitle.setAttribute('part', 'score-grid-card-title');
   card.setAttribute('aria-labelledby', cardTitle.id);
   toolButton(cardHeader, 'close', 'Close', 'card-close', () => closePanel());
   cardHeader.prepend(cardTitle);
   const snapOptions = owner.createElement('div');
-  snapOptions.setAttribute('part', 'snap-options score-grid-view-snap-options');
+  snapOptions.setAttribute('part', 'snap-options score-grid-snap-options');
   snapOptions.setAttribute('role', 'group');
   snapOptions.setAttribute('aria-label', 'Snap grid');
   const snapChoices = SCORE_GRID_SNAPS.map((value) => {
     const option = owner.createElement('button');
     option.type = 'button'; option.dataset.value = value; option.dataset.gridOption = '';
-    option.setAttribute('part', 'snap-option score-grid-view-snap-option');
+    option.setAttribute('part', 'snap-option score-grid-snap-option');
     option.textContent = snapLabel(value);
     option.setAttribute('aria-label', value === 'off' ? 'Snap off' : `Snap to ${value.endsWith('t') ? `${value.slice(0, -1)} triplet` : value}`);
     option.addEventListener('click', () => { change({snap: value}, 'snap'); closePanel(); });
@@ -401,13 +401,13 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   });
   // Blank cells complete the last row so the hairline grid stays rectangular.
   for (let index = SCORE_GRID_SNAPS.length; index % 4; index++) {
-    const blank = owner.createElement('span'); blank.dataset.gridBlank = ''; blank.setAttribute('part', 'score-grid-view-snap-blank'); blank.setAttribute('aria-hidden', 'true'); snapOptions.append(blank);
+    const blank = owner.createElement('span'); blank.dataset.gridBlank = ''; blank.setAttribute('part', 'score-grid-snap-blank'); blank.setAttribute('aria-hidden', 'true'); snapOptions.append(blank);
   }
 
   // ---- Numeric note values: the non-pointer path for every pointer edit ----
   const details = owner.createElement('div');
   details.id = makeId('score-grid-values');
-  details.setAttribute('part', 'note-properties score-grid-view-note-properties');
+  details.setAttribute('part', 'note-properties score-grid-note-properties');
   details.setAttribute('role', 'group');
   details.setAttribute('aria-label', 'Note values');
   valuesToggle.setAttribute('aria-controls', details.id);
@@ -415,11 +415,11 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   let panelReturn: HTMLElement | undefined;
   const form = owner.createElement('form');
   form.dataset.gridForm = '';
-  form.setAttribute('part', 'score-grid-view-note-form');
+  form.setAttribute('part', 'score-grid-note-form');
   const existingLabel = owner.createElement('label'); existingLabel.textContent = 'Note';
   existingLabel.dataset.span = '';
-  existingLabel.setAttribute('part', 'score-grid-view-field');
-  const existing = owner.createElement('select'); existing.setAttribute('aria-label', 'Select existing note'); existing.setAttribute('part', 'score-grid-view-select');
+  existingLabel.setAttribute('part', 'score-grid-field');
+  const existing = owner.createElement('select'); existing.setAttribute('aria-label', 'Select existing note'); existing.setAttribute('part', 'score-grid-select');
   existingLabel.append(existing); form.append(existingLabel);
   existing.addEventListener('change', () => {
     if (!editable() || !editing) return;
@@ -433,9 +433,9 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const input = (label: string, caption: string, type: string, value: string): HTMLInputElement => {
     const wrapper = owner.createElement('label');
     wrapper.textContent = caption;
-    wrapper.setAttribute('part', 'score-grid-view-field');
+    wrapper.setAttribute('part', 'score-grid-field');
     const field = owner.createElement('input');
-    field.setAttribute('part', 'score-grid-view-input');
+    field.setAttribute('part', 'score-grid-input');
     field.type = type; field.value = value; field.setAttribute('aria-label', label);
     wrapper.append(field); form.append(wrapper); fields.push(wrapper);
     return field;
@@ -444,11 +444,11 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const duration = input('Duration (quarters)', 'Length', 'text', '1');
   const pitch = input('Written MIDI pitch', 'Pitch', 'number', '60'); pitch.min = '0'; pitch.max = '127'; pitch.step = '1';
   const velocity = input('Velocity', 'Velocity', 'number', '80'); velocity.min = '1'; velocity.max = '127'; velocity.step = '1';
-  const partLabel = owner.createElement('label'); partLabel.textContent = 'Part'; partLabel.dataset.span = ''; partLabel.setAttribute('part', 'score-grid-view-field');
-  const part = owner.createElement('select'); part.setAttribute('aria-label', 'Insert into part'); part.setAttribute('part', 'score-grid-view-select'); partLabel.append(part); form.append(partLabel);
-  const actions = owner.createElement('div'); actions.dataset.gridActions = ''; actions.setAttribute('part', 'score-grid-view-actions'); form.append(actions);
+  const partLabel = owner.createElement('label'); partLabel.textContent = 'Part'; partLabel.dataset.span = ''; partLabel.setAttribute('part', 'score-grid-field');
+  const part = owner.createElement('select'); part.setAttribute('aria-label', 'Insert into part'); part.setAttribute('part', 'score-grid-select'); partLabel.append(part); form.append(partLabel);
+  const actions = owner.createElement('div'); actions.dataset.gridActions = ''; actions.setAttribute('part', 'score-grid-actions'); form.append(actions);
   const formButton = (label: string, caption: string, primary: boolean, action: () => void): HTMLButtonElement => {
-    const result = owner.createElement('button'); result.type = 'button'; result.textContent = caption; result.setAttribute('part', 'score-grid-view-action');
+    const result = owner.createElement('button'); result.type = 'button'; result.textContent = caption; result.setAttribute('part', 'score-grid-action');
     result.setAttribute('aria-label', label); result.dataset.gridAction = primary ? 'primary' : '';
     result.addEventListener('click', action); actions.append(result); return result;
   };

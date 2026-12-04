@@ -239,7 +239,7 @@ const NOW_PULSE_MS = 90;
 /** A wheel scrub commits this long after the last notch. */
 const WHEEL_SETTLE_MS = 140;
 /**
- * Zoom per wheel delta pixel, the same rate `<score-grid-view>` uses. Chromium
+ * Zoom per wheel delta pixel, the same rate `<score-grid>` uses. Chromium
  * reports a trackpad pinch as Ctrl+wheel with deltaY = −100 × ln(scale), so the
  * reel follows the fingers; one event's delta is clamped so a mouse-wheel notch
  * zooms about 1.5×, never a jump to the end of the range.

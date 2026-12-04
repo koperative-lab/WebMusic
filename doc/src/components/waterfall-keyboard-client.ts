@@ -7,7 +7,7 @@ import {mountQuickStartStatus} from './quick-start-player-client';
 export function mountWaterfallKeyboardDemo(root: HTMLElement, scope: DemoScope): void {
   const player = root.querySelector<ScorePlayerElement>('score-player')!;
   const view = root.querySelector<HTMLElement>('score-view')!;
-  const keyboards = [...root.querySelectorAll<HTMLElement>('score-pitch-view')];
+  const keyboards = [...root.querySelectorAll<HTMLElement>('score-pitch')];
   const direction = root.querySelector<HTMLSelectElement>('[data-aligned-direction]')!;
   const track = root.querySelector<HTMLElement>('[data-aligned-track]')!;
   const width = root.querySelector<HTMLSelectElement>('[data-aligned-width]')!;

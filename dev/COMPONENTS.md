@@ -152,16 +152,16 @@ Show where the written attacks of a score fall against its beats and their divis
 
 #### `<score-view>`
 
-One score, three views: piano roll, staff or waterfall.
+One score, four views: piano roll, staff, waterfall or guitar tab.
 
 - Behavior/data collaboration: createScoreView + read-only createScoreViewEditing + createPianoRollLayout + player binding.
 - Reviewed UI composition: `@webmusic/ui/stage`, `@webmusic/ui/status`.
-- Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `type`, `direction`, `show-annotations`, `show-only-octaves-used`, `scroll-type`, `split-staves`, `pixels-per-second`, `note-height`, `note-spacing`, `min-pitch`, `max-pitch`, `white-note-width`, `black-note-width`, `default-key`, `note-color`, `active-note-color`
+- Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `type`, `direction`, `show-annotations`, `show-only-octaves-used`, `scroll-type`, `split-staves`, `tuning`, `pixels-per-second`, `note-height`, `note-spacing`, `min-pitch`, `max-pitch`, `white-note-width`, `black-note-width`, `default-key`, `frets`, `note-color`, `active-note-color`
 - Properties and methods: `score`, `editor`, `interactionSession`, `currentTime`, `active`, `configure(configuration)`, `options`, `type`, `direction`
 - Events: None declared in this catalog.
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-view.mdx>) · [Element source](<../packages/score/src/view/element/score-view.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)
 
-#### `<score-grid-view>`
+#### `<score-grid>`
 
 A DAW-style piano-roll grid that follows a player and, with a borrowed editor, edits notes from a switchable toolbar.
 
@@ -170,9 +170,9 @@ A DAW-style piano-roll grid that follows a player and, with a borrowed editor, e
 - Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `editable`, `tools`, `tool`, `snap`, `velocity-lane`, `pixels-per-quarter`, `note-height`, `min-pitch`, `max-pitch`, `note-color`, `active-note-color`
 - Properties and methods: `score`, `editor`, `interactionSession`, `editable`, `tools`, `tool / snap / velocityLane`, `pixelsPerQuarter / noteHeight`, `currentTime`
 - Events: `webscore:editpreview`, `webscore:editcommit`, `webscore:editerror`, `webscore:gridsettingschange`
-- [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-grid-view.mdx>) · [Element source](<../packages/score/src/view/element/score-grid-view.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)
+- [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-grid.mdx>) · [Element source](<../packages/score/src/view/element/score-grid.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)
 
-#### `<score-pitch-view>`
+#### `<score-pitch>`
 
 Current sounding pitches as a keyboard, staff or fretboard, selected by type.
 
@@ -181,9 +181,9 @@ Current sounding pitches as a keyboard, staff or fretboard, selected by type.
 - Attribute controls: `type`, `direction`, `input`, `port`, `low`, `high`, `system`, `spelling`, `density`, `scheme`, `tuning`, `first-fret`, `frets`, `follow`, `scroll`, `fit-to-width`, `white-key-width`, `black-key-width`, `white-key-height`, `black-key-height`, `fret-width`, `string-spacing`, `string-width`
 - Properties and methods: `active`, `type`, `direction`, `low`, `high`, `system`, `spelling`, `density`, `scheme`, `tuning`, `firstFret`, `frets`, `whiteKeyWidth / blackKeyWidth / whiteKeyHeight / blackKeyHeight`, `fretWidth / stringSpacing / stringWidth`, `follow`, `scrollable`, `fitToWidth`
 - Events: None declared in this catalog.
-- [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-pitch-view.mdx>) · [Element source](<../packages/score/src/view/element/score-pitch-view.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)
+- [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-pitch.mdx>) · [Element source](<../packages/score/src/view/element/score-pitch.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)
 
-#### `<score-sheet-view>`
+#### `<score-sheet>`
 
 Engraved sheet music in pages or a continuous column, editable like a notation program: select notes, move pitches, write notes in input mode and change durations.
 
@@ -192,7 +192,7 @@ Engraved sheet music in pages or a continuous column, editable like a notation p
 - Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `editable`, `tools`, `layout`, `zoom`, `follow-cursor`, `note-color`, `active-note-color`
 - Properties and methods: `score`, `editor`, `interactionSession`, `editable`, `tools`, `layout / zoom / followCursor`, `currentTime`
 - Events: `webscore:editpreview`, `webscore:editcommit`, `webscore:editerror`, `webscore:sheetsettingschange`
-- [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-sheet-view.mdx>) · [Element source](<../packages/score/src/view/element/score-sheet-view.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)
+- [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-sheet.mdx>) · [Element source](<../packages/score/src/view/element/score-sheet.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)
 
 ### Audio / Play
 

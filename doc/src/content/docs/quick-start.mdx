@@ -48,7 +48,7 @@ and sound; the two `input="#piece"` selectors attach views to that same instance
 <main id="music-demo">
   <score-player id="piece" src="/arabesque.mxl" time-control="full"></score-player>
   <score-view input="#piece" type="staff"></score-view>
-  <score-pitch-view input="#piece" type="keyboard" low="48" high="84" fit-to-width="true" white-key-height="128" black-key-height="80"></score-pitch-view>
+  <score-pitch input="#piece" type="keyboard" low="48" high="84" fit-to-width="true" white-key-height="128" black-key-height="80"></score-pitch>
 </main>
 <script type="module" src="/src/main.ts"></script>
 
@@ -81,7 +81,7 @@ definePitchViewElement();
 | `<score-player id="piece" src="…">` | Loads the MusicXML once and owns playback, sound and the current position. Its controls let you play, pause and seek. |
 | `time-control="full"` | Shows elapsed time and total duration beside the player controls. |
 | `<score-view input="#piece" type="staff">` | Borrows the loaded score and playback position to draw notation with a following playhead and active-note highlights. |
-| `<score-pitch-view input="#piece" type="keyboard">` | Borrows the same player's sounding notes and highlights their piano keys. |
+| `<score-pitch input="#piece" type="keyboard">` | Borrows the same player's sounding notes and highlights their piano keys. |
 | `low="48" high="84"` | Sets the keyboard's MIDI endpoints to C3 and C6: a three-octave span with both end keys included, for 37 keys. |
 | `white-key-height="128" black-key-height="80"` | Sets white keys to 128 px tall and black keys to 80 px tall. |
 | `fit-to-width="true"` | Fits all three octaves to the container width without horizontal scrolling; key heights stay unchanged. |
@@ -98,7 +98,7 @@ elsewhere in the layout. Both are the same module composition the rest of the
 library uses ([Score Elements](/score/element/)).
 
 The staff view provides lightweight notation. For detailed engraving, see
-[`<score-sheet-view>`](/score/element/view/score-sheet-view/).
+[`<score-sheet>`](/score/element/view/score-sheet/).
 
 <details>
 <summary>Add loading and error feedback</summary>
@@ -155,7 +155,7 @@ Use the [Score setup](/score/) for other formats, registration and integration o
 
 Full references: [Score player](/score/element/play/score-player/) ·
 [Score view](/score/element/view/score-view/) ·
-[Pitch view](/score/element/view/score-pitch-view/).
+[Pitch view](/score/element/view/score-pitch/).
 
 To build with a coding agent, see [Agent Toolkit](/agent-toolkit/) for reference
 selection, task prompts and project instructions.

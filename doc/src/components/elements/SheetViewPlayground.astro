@@ -1,5 +1,5 @@
 ---
-// <score-sheet-view> engraves Arabesque No. 1 from its MusicXML, the format
+// <score-sheet> engraves Arabesque No. 1 from its MusicXML, the format
 // that carries clefs, key signatures, voices and staff assignment. The page
 // owns one editor and lends it to the player and the sheet.
 import ElementDemo from '../ElementDemo.astro';
@@ -9,11 +9,11 @@ const source = `${import.meta.env.BASE_URL}mxl/Arabesque%20No.1.mxl`;
 const features = ['pitch', 'input', 'duration', 'tie', 'accidental', 'delete', 'history', 'zoom'];
 ---
 
-<ElementDemo tag="score-sheet-view">
+<ElementDemo tag="score-sheet">
   <section data-sheet-demo data-sheet-src={source} aria-label="Score sheet editing">
     <ElementComposition>
       <score-player data-sheet-player id="sheet-player" time-control="full"></score-player>
-      <score-sheet-view data-sheet-view input="#sheet-player" editable tools={features.join(' ')}></score-sheet-view>
+      <score-sheet data-sheet-view input="#sheet-player" editable tools={features.join(' ')}></score-sheet>
     </ElementComposition>
     <p data-sheet-status role="alert" hidden></p>
   </section>

@@ -71,7 +71,7 @@ describe('the contracts a rule may name (DEC-101)', () => {
     expect(meter.name).toBe('audio-meter');
     expect(componentStyleContract({tag: 'no-such-element'})).toBeUndefined();
     const names = componentStyleContracts().map(contract => contract.name);
-    expect(names).toEqual(expect.arrayContaining(['component', 'knob', 'mixer', 'audio-meter', 'score-grid-view', 'score-note-input']));
+    expect(names).toEqual(expect.arrayContaining(['component', 'knob', 'mixer', 'audio-meter', 'score-grid', 'score-note-input']));
     expect(new Set(names).size).toBe(names.length);
     // A box may name the frame's parts, its own and those of what it is made of; no other presenter's.
     const box = boxStyleContracts(controlStyleContract('dial')).map(contract => contract.name);

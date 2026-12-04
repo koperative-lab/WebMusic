@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {PitchViewElement, definePitchViewElement, type PitchViewType} from '../../src/view/element/score-pitch-view';
-import {currentFretMarks, currentStaffMarks, parseViewTuning} from '../../src/view/core/pitch-readout';
+import {PitchViewElement, definePitchViewElement, type PitchViewType} from '../../src/view/element/score-pitch';
+import {currentFretMarks, currentFretFingering, currentStaffMarks, parseViewTuning} from '../../src/view/core/pitch-readout';
 
 definePitchViewElement();
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -21,7 +21,7 @@ function player(midis: readonly number[] = []) {
 }
 
 function mount(type: PitchViewType) {
-  const element = document.createElement('score-pitch-view') as PitchViewElement;
+  const element = document.createElement('score-pitch') as PitchViewElement;
   element.setAttribute('type', type);
   element.setAttribute('input', '#player');
   element.setAttribute('data-motion', 'none');
@@ -40,7 +40,7 @@ function drawn(element: Element): number[] {
 
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
 
-describe('passive score-pitch-view types', () => {
+describe('passive score-pitch types', () => {
   it('draws the same initial notes in three sibling surfaces without nesting controls', () => {
     const source = player([60, 64, 67]);
     const keyboard = mount('keyboard');
@@ -49,7 +49,7 @@ describe('passive score-pitch-view types', () => {
     for (const surface of [keyboard, staff, fretboard]) {
       expect(surface.active).toEqual([60, 64, 67]);
       expect(drawn(surface)).toEqual([60, 64, 67]);
-      expect(surface.querySelector('button, input, score-pitch-view, [role="tablist"]')).toBeNull();
+      expect(surface.querySelector('button, input, score-pitch, [role="tablist"]')).toBeNull();
       expect(surface.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('C4');
     }
     expect(staff.querySelectorAll('svg')).toHaveLength(1);
@@ -137,8 +137,9 @@ describe('passive score-pitch-view types', () => {
     expect(staff.querySelector('[data-midi="61"]')?.getAttribute('data-diatonic')).toBe('29');
     expect(staff.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('Db4');
     staff.setAttribute('system', 'bass');
-    expect(staff.querySelectorAll('.wui-pitch-staff__line')).toHaveLength(5);
-    expect(staff.querySelectorAll('.wui-pitch-staff__clef')).toHaveLength(1);
+    // Engraved as <score-view> engraves: one VexFlow staff and its clef.
+    expect(staff.querySelectorAll('.vf-stave')).toHaveLength(1);
+    expect(staff.querySelectorAll('.vf-clef')).toHaveLength(1);
     staff.setAttribute('density', 'compact');
     expect(staff.active).toEqual([61]);
     expect(staff.querySelector('[data-density="compact"]')).not.toBeNull();
@@ -146,18 +147,21 @@ describe('passive score-pitch-view types', () => {
     expect(staff.active).toEqual([]);
   });
 
-  it('maps exact pitches in a custom reentrant tuning and reports a window with no positions', () => {
-    player([67]);
+  it('maps exact pitches in a custom reentrant tuning, one place each, and reports a window with no positions', () => {
+    const owner = player([67]);
     const fretboard = mount('fretboard');
     fretboard.setAttribute('tuning', '67,60,64,69');
     fretboard.setAttribute('frets', '5');
     expect(fretboard.tuning).toEqual([67, 60, 64, 69]);
-    const open = fretboard.querySelector('[data-midi="67"][data-fret="0"]');
-    expect(open).not.toBeNull();
-    expect(fretboard.querySelector('[data-midi="67"][data-fret="3"]')).not.toBeNull();
-    expect(fretboard.querySelector('[data-midi="67"][data-fret="7"]')).toBeNull();
+    // One place for the note: the open G string, not also the C string's third fret.
+    expect(fretboard.querySelector('[data-midi="67"][data-fret="0"]')).not.toBeNull();
+    expect(fretboard.querySelector('[data-midi="67"][data-fret="3"]')).toBeNull();
+    // An open string is always within reach, whatever the window.
     fretboard.setAttribute('first-fret', '20');
-    expect(fretboard.active).toEqual([67]);
+    expect(fretboard.querySelector('[data-midi="67"][data-fret="0"]')).not.toBeNull();
+    owner.dispatchEvent(new CustomEvent('webscore:noteoff', {detail: {midi: 67}}));
+    owner.dispatchEvent(new CustomEvent('webscore:noteon', {detail: {midi: 68}}));
+    expect(fretboard.active).toEqual([68]);
     expect(drawn(fretboard)).toEqual([]);
     expect(fretboard.textContent).toContain('No sounding pitches in this fret range');
     fretboard.setAttribute('tuning', 'bad');
@@ -232,7 +236,7 @@ describe('pitch-view composition and lifetime', () => {
     surface.setAttribute('frets', '3');
     expect(surface.querySelector('[role="img"]')).toBe(keyboard);
     surface.setAttribute('type', 'staff');
-    expect(surface.querySelectorAll('.wui-pitch-staff__line')).toHaveLength(5);
+    expect(surface.querySelectorAll('.vf-stave')).toHaveLength(1);
     surface.setAttribute('type', 'fretboard');
     expect(surface.querySelector('[data-midi="61"][data-fret="1"]')).not.toBeNull();
     expect(surface.tuning).toEqual([60]);
@@ -268,9 +272,9 @@ describe('pitch-view composition and lifetime', () => {
     const surface = mount('keyboard');
     expect(surface.style.display).toBe('');
     expect(surface.style.inlineSize).toBe('');
-    const layout = [...surface.querySelectorAll('style')].find((style) => style.textContent?.includes(':where(score-pitch-view)'))!;
+    const layout = [...surface.querySelectorAll('style')].find((style) => style.textContent?.includes(':where(score-pitch)'))!;
     expect(layout.textContent).toContain('inline-size: 100%; min-inline-size: 0;');
-    expect(layout.textContent).toContain(':where(score-pitch-view:not([hidden]))');
+    expect(layout.textContent).toContain(':where(score-pitch:not([hidden]))');
     surface.style.inlineSize = '240px';
     surface.style.display = 'inline-block';
     surface.setAttribute('type', 'staff');
@@ -305,8 +309,60 @@ it('upgrades a type property assigned before custom-element registration', async
   expect(Object.hasOwn(element, 'type')).toBe(false);
   expect(element.type).toBe('staff');
   expect(element.getAttribute('type')).toBe('staff');
-  expect(element.querySelector('.wui-pitch-staff')).not.toBeNull();
+  expect(element.querySelector('.webscore-pitch-staff')).not.toBeNull();
   element.type = 'fretboard';
   expect(element.getAttribute('type')).toBe('fretboard');
   expect(drawn(element)).toEqual([60]);
+});
+
+describe('currentFretFingering', () => {
+  const shape = (fingering: ReturnType<typeof currentFretFingering>, strings = 6) =>
+    Array.from({length: strings}, (_unused, index) => fingering.muted.includes(index) ? 'x'
+      : String(fingering.marks.find((mark) => mark.stringIndex === index)?.fret ?? '-')).join('');
+
+  it('plays an open C chord as a guitarist does: x32010', () => {
+    const fingering = currentFretFingering([48, 52, 55, 60, 64]);
+    expect(shape(fingering)).toBe('x32010');
+    expect(fingering.unplaced).toEqual([]);
+  });
+
+  it('puts a single note in one place only, open where it can, and mutes the rest', () => {
+    const fingering = currentFretFingering([64]);
+    expect(fingering.marks).toEqual([expect.objectContaining({midi: 64, stringIndex: 5, fret: 0})]);
+    expect(fingering.muted).toEqual([0, 1, 2, 3, 4]);
+    expect(currentFretFingering([66]).marks).toEqual([expect.objectContaining({stringIndex: 5, fret: 2})]);
+  });
+
+  it('keeps one note to a string and the fretted notes within a hand\'s span', () => {
+    // E major: 022100.
+    expect(shape(currentFretFingering([40, 47, 52, 56, 59, 64]))).toBe('022100');
+    // F major, no open strings: a barre shape at the first fret, every string distinct.
+    const f = currentFretFingering([41, 48, 53, 57, 60, 65]);
+    expect(new Set(f.marks.map((mark) => mark.stringIndex)).size).toBe(f.marks.length);
+    const fretted = f.marks.map((mark) => mark.fret).filter((fret) => fret > 0);
+    expect(Math.max(...fretted) - Math.min(...fretted)).toBeLessThanOrEqual(4);
+  });
+
+  it('leaves out what no string can take, and stays silent in silence', () => {
+    // Seven notes on six strings: one is left out.
+    const crowded = currentFretFingering([40, 45, 50, 55, 59, 64, 69]);
+    expect([crowded.marks.length, crowded.unplaced.length]).toEqual([6, 1]);
+    expect(currentFretFingering([])).toEqual({marks: [], muted: [], unplaced: []});
+    // Fretted notes stay in the window; open strings are always there.
+    const high = currentFretFingering([47, 64], undefined, 5, 4);
+    expect(high.marks.map((mark) => [mark.stringIndex, mark.fret])).toEqual([[0, 7], [5, 0]]);
+  });
+});
+
+describe('a live fretboard', () => {
+  it('keeps a live note where it was put while it sounds', () => {
+    const owner = player();
+    const fretboard = mount('fretboard');
+    owner.dispatchEvent(new CustomEvent('webscore:noteon', {detail: {midi: 64}}));
+    expect(fretboard.querySelector('[data-midi="64"]')?.getAttribute('data-fret')).toBe('0');
+    owner.dispatchEvent(new CustomEvent('webscore:noteon', {detail: {midi: 71}}));
+    // Alone, E4 and B4 would sit at the fifth and seventh frets; the E4 already down stays open.
+    expect(fretboard.querySelector('[data-midi="64"]')?.getAttribute('data-fret')).toBe('0');
+    expect(fretboard.querySelectorAll('[data-midi]')).toHaveLength(2);
+  });
 });

@@ -1,5 +1,5 @@
 ---
-title: '<score-sheet-view>'
+title: '<score-sheet>'
 description: 'Engraved sheet music in pages or a continuous column, editable like a notation program: select notes, move pitches, write notes in input mode and change durations.'
 sidebar:
   order: 4
@@ -9,13 +9,13 @@ import SheetViewPlayground from '../../../../../components/elements/SheetViewPla
 
 <SheetViewPlayground />
 
-`<score-sheet-view>` engraves a score as sheet music. Measures are broken into
+`<score-sheet>` engraves a score as sheet music. Measures are broken into
 systems that fill the line, each system restates its clef and key, and systems
 are laid out on paper pages or in one continuous column. With a borrowed
 editor and `editable`, it works like a notation program: select notes and
 rests, move pitches, write notes in input mode and change durations. For a
 compact scrolling staff use [`<score-view type="staff">`](/score/element/view/score-view/);
-for DAW-style note editing use [`<score-grid-view>`](/score/element/view/score-grid-view/).
+for DAW-style note editing use [`<score-grid>`](/score/element/view/score-grid/).
 
 The demo loads Arabesque No. 1 from MusicXML (`public/mxl/Arabesque No.1.mxl`)
 into one editor. The page owns that editor and lends it to the player and the
@@ -34,21 +34,21 @@ sheet. The toolbar's layout and zoom buttons and Ctrl/Cmd + and − update
   // Your page owns the editor; dispose it after detaching the elements.
   const editor = await loadScoreEditor('/mxl/Arabesque%20No.1.mxl');
   const player = /** @type {import('@webmusic/score/play/element').ScorePlayerElement | null} */ (document.getElementById('sheet-player'));
-  const sheet = /** @type {import('@webmusic/score/view/element').SheetViewElement | null} */ (document.querySelector('score-sheet-view'));
+  const sheet = /** @type {import('@webmusic/score/view/element').SheetViewElement | null} */ (document.querySelector('score-sheet'));
   if (player) player.editor = editor;
   if (sheet) sheet.editor = editor;
 </script>
 
 <score-player id="sheet-player"></score-player>
-<score-sheet-view input="#sheet-player" editable></score-sheet-view>
+<score-sheet input="#sheet-player" editable></score-sheet>
 ```
 
-A read-only sheet needs only data: `<score-sheet-view src="/mxl/Arabesque%20No.1.mxl"></score-sheet-view>`.
+A read-only sheet needs only data: `<score-sheet src="/mxl/Arabesque%20No.1.mxl"></score-sheet>`.
 No optional peer is involved; engraving uses the package's own staff engraver.
 
 ## Ports and composition
 
-`<score-sheet-view>` is a **View** companion. It declares no ports and provides no module
+`<score-sheet>` is a **View** companion. It declares no ports and provides no module
 context to children. It borrows the position, sounding notes and, without an editor, the `webmusic.score` source of one Score playback owner — a
 `<score-player>` or a `<score-rack-part>` — and sends no transport commands. It
 never registers with or creates a Session.
@@ -69,7 +69,7 @@ member with `input`.
 
 ```html
 <score-player src="/mxl/Arabesque%20No.1.mxl">
-  <score-sheet-view layout="flow"></score-sheet-view>
+  <score-sheet layout="flow"></score-sheet>
 </score-player>
 ```
 
@@ -147,7 +147,7 @@ take the active ink and a cursor marks the position in its system;
 `follow-cursor` (default on) scrolls the sounding system into view. The sheet
 never sends playback commands. With an editor, the player contributes time only
 while its applied document matches the editor's committed revision, as for
-[`<score-grid-view>`](/score/element/view/score-grid-view/#playback).
+[`<score-grid>`](/score/element/view/score-grid/#playback).
 
 <details class="component-section">
 <summary>API</summary>
@@ -169,7 +169,7 @@ while its applied document matches the editor's committed revision, as for
 | `.editor` | writable property | none | Borrow any `ScoreEditorPort`; never disposed. `undefined` detaches it. |
 | `.interactionSession` | writable property | sheet-owned session | Borrow a same-document session to share selection and drafts, for example with a grid. |
 | `.currentTime` | read-only property | 0 | Current nominal score position in seconds. |
-| `data-editor-state` / `data-editable-state` / `data-playback-state` / `data-player-state` | reflected state | absent | As on [`<score-grid-view>`](/score/element/view/score-grid-view/). |
+| `data-editor-state` / `data-editable-state` / `data-playback-state` / `data-player-state` | reflected state | absent | As on [`<score-grid>`](/score/element/view/score-grid/). |
 
 **Events.** All are `CustomEvent`s that bubble and are composed.
 
@@ -184,7 +184,7 @@ while its applied document matches the editor's committed revision, as for
 import {defineSheetViewElement, type ScoreSheetSettingsChangeDetail, type SheetViewElement} from '@webmusic/score/view/element';
 
 defineSheetViewElement();
-const sheet = document.querySelector<SheetViewElement>('score-sheet-view')!;
+const sheet = document.querySelector<SheetViewElement>('score-sheet')!;
 sheet.tools = ['pitch', 'delete', 'history'];
 sheet.addEventListener('webscore:sheetsettingschange', (event) => {
   const {settings, changed} = (event as CustomEvent<ScoreSheetSettingsChangeDetail>).detail;
@@ -217,7 +217,7 @@ rely on color. A read-only sheet is outside the tab order.
 <summary>Styling</summary>
 
 The sheet is light DOM, so style its parts with ordinary attribute selectors
-such as `score-sheet-view [part~="page"]`.
+such as `score-sheet [part~="page"]`.
 
 | Part | Element |
 | --- | --- |
@@ -247,7 +247,7 @@ The sheet part reflects `data-layout` and, while editable, `data-editable`.
 | `--wm-control-size`, `--wm-control-radius`, `--wm-font-mono`, `--wm-focus-ring` | Toolbar geometry, captions and focus outlines. |
 
 ```css
-score-sheet-view {
+score-sheet {
   --wm-score-sheet-max-height: 28rem;
   --wm-score-sheet-paper: #fffdf7;
 }
@@ -257,7 +257,7 @@ score-sheet-view {
 
 ## Related
 
-- [`<score-grid-view>`](/score/element/view/score-grid-view/) — piano-roll grid editing.
+- [`<score-grid>`](/score/element/view/score-grid/) — piano-roll grid editing.
 - [`<score-view>`](/score/element/view/score-view/) — a scrolling staff and other drawings.
 - [`ScoreEditor`](/score/headless/view/score-editor/) — the Headless editor this view borrows.
 - [Editable document playback](/score/element/play/score-player/#play-an-editable-document) — hear committed edits.

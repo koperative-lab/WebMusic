@@ -39,7 +39,7 @@ Parts.
 
 ## Related
 
-- [\`<score-grid-view>\`](/score/element/view/score-grid-view/) — edit notes in a grid.
+- [\`<score-grid>\`](/score/element/view/score-grid/) — edit notes in a grid.
 `;
 const page = (content = body, file = pageFile) => ({file, source: `---\ntitle: '<score-view>'\n---\n${content}`});
 const direct = `---\nimport ElementDemo from './ElementDemo.astro';\n---\n<ElementDemo tag="score-view"><score-view></score-view></ElementDemo>`;
@@ -87,7 +87,7 @@ test('sections run Import, Ports, topics, API, Styling, Related', () => {
 });
 
 test('Related is a bullet list of links', () => {
-  const inline = body.replace(/- \[`<score-grid-view>`\][^\n]*/, '[Grid](/score/element/view/score-grid-view/) · [Sheet](/score/element/view/score-sheet-view/)');
+  const inline = body.replace(/- \[`<score-grid>`\][^\n]*/, '[Grid](/score/element/view/score-grid/) · [Sheet](/score/element/view/score-sheet/)');
   assert.ok(check([page(inline)]).some((failure) => failure.includes('bullet list')));
 });
 

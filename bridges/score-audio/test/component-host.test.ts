@@ -73,14 +73,14 @@ describe('a colour an attribute gives, under inherit (DEC-094)', () => {
     const handle = mountComponent(host, project, {audio: environment(), onError: () => {}});
     handles.push(handle);
     await handle.ready;
-    const element = host.querySelector('score-grid-view')!;
+    const element = host.querySelector('score-grid')!;
     const read = () => [element.getAttribute('note-color'), element.getAttribute('snap')];
     expect(read()).toEqual(['#c00000', '1/8']);
     handle.setStyling('inherit');
     expect(read()).toEqual([null, '1/8']);
     handle.setStyling('own');
     expect(read()).toEqual(['#c00000', '1/8']);
-    expect(host.querySelector('score-grid-view')).toBe(element);
+    expect(host.querySelector('score-grid')).toBe(element);
     // Inheriting changes what is shown, not what is saved.
     handle.setStyling('inherit');
     expect((await handle.save()).modules[0]!.config).toEqual({attributes: {'note-color': '#c00000', snap: '1/8'}});

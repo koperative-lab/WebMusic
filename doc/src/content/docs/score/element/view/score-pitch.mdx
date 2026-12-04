@@ -1,5 +1,5 @@
 ---
-title: '<score-pitch-view>'
+title: '<score-pitch>'
 description: 'Current sounding pitches as a keyboard, staff or fretboard, selected by type.'
 sidebar:
   order: 3
@@ -9,7 +9,7 @@ import PitchViewPlayground from '../../../../../components/elements/PitchViewPla
 
 <PitchViewPlayground />
 
-`<score-pitch-view>` shows the currently held notes from one player or structural note source. Choose `type="keyboard"` (default), `staff` or `fretboard`; every type shares the same note state and owns no playback resources. Use the type switch above the demo to see each one while the piece plays.
+`<score-pitch>` shows the currently held notes from one player or structural note source. Choose `type="keyboard"` (default), `staff` or `fretboard`; every type shares the same note state and owns no playback resources. Use the type switch above the demo to see each one while the piece plays.
 
 Without a resolved input, the view draws its keyboard, staff or fretboard
 with nothing sounding, under the shared outlined-square waiting animation. A native source that is loading shows the four-square loading animation;
@@ -30,14 +30,14 @@ technology; reduced-motion preferences stop the animation.
 </script>
 
 <score-player id="piece" src="/midi/Arabesque%20No.1.mid"></score-player>
-<score-pitch-view input="#piece" type="keyboard"></score-pitch-view>
+<score-pitch input="#piece" type="keyboard"></score-pitch>
 ```
 
 The demo contains one player and one pitch view in its default type. Attributes that apply to one type are retained, and ignored, while another type is shown.
 
 ## Ports and composition
 
-`<score-pitch-view>` is a **View** companion. It declares no ports and provides no module
+`<score-pitch>` is a **View** companion. It declares no ports and provides no module
 context to children. It borrows the held notes and playback state of one Score playback owner — a
 `<score-player>` or a `<score-rack-part>` — and sends no transport commands. It
 never registers with or creates a Session.
@@ -58,7 +58,7 @@ member with `input`. The view has no `src` or `.score`.
 
 ```html
 <score-player src="/midi/Arabesque%20No.1.mid">
-  <score-pitch-view type="keyboard" low="48" high="84"></score-pitch-view>
+  <score-pitch type="keyboard" low="48" high="84"></score-pitch>
 </score-player>
 ```
 
@@ -123,11 +123,11 @@ key alignment; the piano-roll renderer has equal semitone lanes.
 
 ## Staff
 
-`type="staff"` places current pitches on a `grand`, `treble` or `bass` staff. This is a sounding-pitch readout. To read notation over score time, choose [`<score-view type="staff">`](/score/element/view/score-view/#staff); for full engraving use [`<score-sheet-view>`](/score/element/view/score-sheet-view/).
+`type="staff"` engraves the current pitches as one chord on a `grand`, `treble` or `bass` staff, as [`<score-view>`](/score/element/view/score-view/#staff) engraves a score: VexFlow with the Bravura font, accidentals and ledger lines as notation sets them. The staff is only as wide as its clef and chord and stands centred in its frame. Following a player whose score names its sounding notes, each is drawn as the score writes it — its value and dots, spelling, staff and voice, two voices stemmed apart — so the arpeggios of Arabesque read as the sixteenths they are; a MIDI-only source draws whole notes in the readout spelling, and a grand staff then splits at middle C. The staff keeps one width and the chord one place whatever sounds, so nothing shifts as notes come and go. This is a sounding-pitch readout. To read notation over score time, choose [`<score-view type="staff">`](/score/element/view/score-view/#staff); for full engraving use [`<score-sheet>`](/score/element/view/score-sheet/).
 
 ## Fretboard
 
-`type="fretboard"` marks every exact-MIDI location in the selected fret window. It does not choose a playable fingering or infer a chord voicing. Open-string tuning order is preserved, including reentrant instruments. Notes outside the window remain in `.active`; when none fit, the view reports “No sounding pitches in this fret range”.
+`type="fretboard"` shows the hand, not a list of positions. Following a player with a score, it reads the score's [guitar arrangement](/score/api/view/#guitar-arrangement): the shape the hand holds at the playhead is drawn faint and the notes sounding in it full, as a hand holds a chord through an arpeggio, and strings the hand does not use carry no mark; the window follows the shape unless `first-fret` is set. With a MIDI-only source each held note is placed where a guitarist would play it — one note to a string, within a hand's span, open strings wherever they serve — and stays there while it sounds. An open string is ringed (O) before the nut. Fretted positions stay inside the selected window; an open string is always available. Open-string tuning order is preserved, including reentrant instruments. Notes no string can take remain in `.active`; when none fit, the view reports “No sounding pitches in this fret range”. [`currentFretFingering`](/score/api/view/#current-pitch-projections) is the same choice as data, and `currentFretMarks` still lists every position.
 
 `fret-width` sets the distance between fret wires, `string-spacing` sets the
 distance between strings, and `string-width` sets their line thickness, all in
@@ -196,7 +196,7 @@ local scrolling; in that mode, `follow="active"` reveals newly sounding pitches
 while repeated snapshots and note releases leave manual scrolling in place.
 The fretboard preserves readable marker sizes and scrolls locally when its
 range does not fit. Wider fretboards expand fret spacing without enlarging
-the dots. Staff lines fill the container while noteheads retain their staff-space size. An
+the dots. The staff is engraved at the frame's height and centred, as wide as its clef and chord. An
 overflowing surface is one keyboard focus stop for native scrolling; the musical input is unchanged.
 
 
@@ -206,7 +206,7 @@ The light-DOM component uses the public [pitch presenter tokens](/uikit/readouts
 
 All three types inherit `--wm-component-background`, `--wm-component-border` (complete shorthand) and `--wm-component-radius`, overridden by `--wm-pitch-surface-background`, `--wm-pitch-surface-border` and `--wm-pitch-surface-radius`. The default frame remains transparent and borderless. Set `--wm-surface: transparent` for transparent nested surfaces. `--wm-foreground` and `--wm-accent` control shared ink and highlights; specific note/pitch paint tokens take precedence.
 
-Keyboard keys use `--wm-note-key`, `--wm-note-key-alt`, `--wm-note-border`, `--wm-note-label` and `--wm-note-radius`. Staff lines use `--wm-pitch-staff-line`. Fretboard geometry uses `--wm-pitch-fret-neck`, `--wm-pitch-fret-wire`, `--wm-pitch-fret-nut`, `--wm-pitch-fret-string` and `--wm-pitch-fret-inlay`. Theme changes on the host or an ancestor apply directly to the existing DOM/SVG without replacing the note tracker or held notes. Select exposed parts using ordinary light-DOM selectors such as `score-pitch-view [part~="board"]`.
+Keyboard keys use `--wm-note-key`, `--wm-note-key-alt`, `--wm-note-border`, `--wm-note-label` and `--wm-note-radius`. The staff takes `--wm-score-pitch-staff-height` (default `9rem`), `--wm-score-pitch-staff-ink` (the engraving, from `--wm-foreground`) and `--wm-score-pitch-staff-background`, `-border`, `-padding` and `-radius` (from the shared `--wm-component-*` tokens), on the part `score-pitch-staff`. Fretboard geometry uses `--wm-pitch-fret-neck`, `--wm-pitch-fret-wire`, `--wm-pitch-fret-nut`, `--wm-pitch-fret-string` and `--wm-pitch-fret-inlay`. Theme changes on the host or an ancestor apply directly to the existing DOM/SVG without replacing the note tracker or held notes. Select exposed parts using ordinary light-DOM selectors such as `score-pitch [part~="board"]`.
 
 Key outlines fall back from `--wm-note-border` through `--wm-control-border` and `--wm-border`
 to `#d8d8d8` in a light scheme, matching component frames, or `#333` in a dark scheme.
@@ -218,6 +218,6 @@ ancestor to give a player, score view and keyboard the same border color.
 ## Related
 
 - [`<score-view>`](/score/element/view/score-view/) — whole-score drawings over time.
-- [`<score-sheet-view>`](/score/element/view/score-sheet-view/) — engraved sheet music.
+- [`<score-sheet>`](/score/element/view/score-sheet/) — engraved sheet music.
 - [Headless PitchView](/score/headless/view/pitch-view/) — the model behind this element.
 - [Analyze composition](/score/element/#compose-a-performance) — pitch views beside analysis lanes.

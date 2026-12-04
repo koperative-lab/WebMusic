@@ -169,13 +169,17 @@ export default defineConfig({
     '/score/element/analyze/live-chord-analysis': withDocsBase('/score/element/analyze/score-chord/'),
     '/score/element/analyze/score-live-chord-analysis': withDocsBase('/score/element/analyze/score-chord/'),
     '/score/element/analyze/chord-analysis': withDocsBase('/score/element/analyze/score-chord/'),
-    '/score/element/view/pitch-view': withDocsBase('/score/element/view/score-pitch-view/'),
+    '/score/element/view/pitch-view': withDocsBase('/score/element/view/score-pitch/'),
     // Analyze tags follow Play's pattern, the domain and the subject (DEC-112).
     '/score/element/analyze/score-chord-analysis': withDocsBase('/score/element/analyze/score-chord/'),
     '/score/element/analyze/score-interval-analysis': withDocsBase('/score/element/analyze/score-interval/'),
     '/score/element/analyze/score-scale-analysis': withDocsBase('/score/element/analyze/score-scale/'),
     '/score/element/analyze/score-rhythm-analysis': withDocsBase('/score/element/analyze/score-rhythm/'),
-    '/score/element/view/sheet-view': withDocsBase('/score/element/view/score-sheet-view/'),
+    // View tags follow the same pattern (DEC-128).
+    '/score/element/view/score-grid-view': withDocsBase('/score/element/view/score-grid/'),
+    '/score/element/view/score-pitch-view': withDocsBase('/score/element/view/score-pitch/'),
+    '/score/element/view/score-sheet-view': withDocsBase('/score/element/view/score-sheet/'),
+    '/score/element/view/sheet-view': withDocsBase('/score/element/view/score-sheet/'),
     // Recording is configured from note input, so both elements now share one
     // workflow page and live demo. Preserve the former standalone bookmark.
     '/score/programmatic/play': withDocsBase('/score/headless'),
@@ -204,9 +208,9 @@ export default defineConfig({
     '/score/headless/play/sound--timbres': withDocsBase('/score/headless/play/sound'),
     // `<score-view>` used to spend separate sidebar entries on its `type` values.
     // Those representations now share their owning element page.
-    '/score/element/view/keyboard-view': withDocsBase('/score/element/view/score-pitch-view#keyboard'),
-    '/score/element/view/staff-view': withDocsBase('/score/element/view/score-pitch-view#staff'),
-    '/score/element/view/fretboard-view': withDocsBase('/score/element/view/score-pitch-view#fretboard'),
+    '/score/element/view/keyboard-view': withDocsBase('/score/element/view/score-pitch#keyboard'),
+    '/score/element/view/staff-view': withDocsBase('/score/element/view/score-pitch#staff'),
+    '/score/element/view/fretboard-view': withDocsBase('/score/element/view/score-pitch#fretboard'),
     '/score/element/view/score-map': withDocsBase('/score/element/view/score-view#map'),
     '/score/element/view/score-thumbnail': withDocsBase('/score/element/view/score-view#thumbnail'),
     '/score/element/view/piano-roll': withDocsBase('/score/element/view/score-view'),
@@ -228,6 +232,9 @@ export default defineConfig({
         'fft.js',
         'meyda',
         'music-tempo',
+        // Score's staff engraving: without it the first notation page meets a
+        // late re-optimisation and its view chunk asks for an outdated copy.
+        '@webmusic/score > vexflow/bravura',
       ],
     },
     // Score and Audio workers use code splitting.

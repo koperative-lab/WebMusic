@@ -43,7 +43,7 @@ capability pages below document what is inside each entry.
 | `@webmusic/score/view` | [capability root](/score/api/view/) | Layout and projection helpers, pure edit operations, document contracts and position maps. |
 | `@webmusic/score/view/headless` | [Headless](/score/headless/#view) | `createScoreView`, map/pitch/editing models, `createActiveNoteTracker`, `ScoreEditor` and `loadScoreEditor`. |
 | `@webmusic/score/view/render` | code-only sub-entry | Imperative DOM/canvas/SVG renderers and the player binding. |
-| `@webmusic/score/view/element` | [Components](/score/element/#view) | `<score-view>`, `<score-grid-view>`, `<score-pitch-view>` and `<score-sheet-view>`. |
+| `@webmusic/score/view/element` | [Components](/score/element/#view) | `<score-view>`, `<score-grid>`, `<score-pitch>` and `<score-sheet>`. |
 | `@webmusic/score/react` | [capability root](/score/api/react/) | React components and hooks for the existing I/O, Play, Analyze and View composition; React is an optional peer. |
 
 Score has no `/view/auto` or `/view/global`, and no `/analyze/auto`.
@@ -341,10 +341,13 @@ not change playback timing or allocate a renderer.
 | `slur` | `start`, `continue`, or `stop`; a `SlurMark` with optional `number` (`1…6`) and `placement: 'above' \| 'below'`; or an array of numbered marks for overlapping slurs. |
 | `tiePlacement` | `above` or `below`; authored tie side, independent of the `tie` start/continue/stop state. |
 | `articulations` | Array of `staccato`, `accent`, `tenuto`, `marcato`, or `staccatissimo`. MusicXML maps `strong-accent` to `marcato`; engraving placement is not retained by this string-based field. |
+| `guitar` | `GuitarTechnique`, how a guitarist plays the note: `string` (`1…12`, `1` the highest), `fret` (`0…36`), `from` (`hammer-on`, `pull-off` or `slide`: reached from the note before it on its string without striking), `bend` (`{semitones, preBend?, release?}`, semitones above `0` and at most `6`; `2` is written "full"), `vibrato`, `harmonic` (`natural` or `artificial`), `palmMute` and `letRing`. Any other member rejects. [Guitar tablature](/score/element/view/score-view/#tab) draws them; MusicXML reads and writes them as `<technical>`, slides and vibrato lines. |
 
-Beam and tuplet arrays and their entries are copied and frozen by `Note`.
-Invalid beam levels, duplicate levels, stem values and tuplet marks reject at
-construction. `Note.with`, Score editing, and JSON serialization preserve the
+Beam and tuplet arrays and their entries are copied and frozen by `Note`, and
+so is `guitar`.
+Invalid beam levels, duplicate levels, stem values, tuplet marks and guitar
+techniques reject at construction. Rewriting a note's pitch in a sheet edit
+keeps its guitar technique but drops its `fret`, which no longer matches. `Note.with`, Score editing, and JSON serialization preserve the
 metadata. Rendering support belongs to the selected [View](/score/api/view/).
 
 ## Clefs
@@ -542,7 +545,7 @@ instance types.
 | Types | Owning contract |
 |---|---|
 | `DurationOpts`, `Step`, `Alter`, `Octave`, `MidiNumber` | Musical primitives and their validated values. |
-| `NoteData`, `PerformedAttributes`, `Articulation`, `Ornament`, `Tie`, `Slur`, `SlurMark`, `SlurValue`, `GraceNote`, `BeamMark`, `StemDirection`, `TupletMark`, `RestDisplay` | Note construction, notation and performed timing; see [notated rhythm and grouping](#notated-rhythm-and-grouping). |
+| `NoteData`, `PerformedAttributes`, `Articulation`, `Ornament`, `Tie`, `Slur`, `SlurMark`, `SlurValue`, `GraceNote`, `GuitarTechnique`, `BeamMark`, `StemDirection`, `TupletMark`, `RestDisplay` | Note construction, notation, guitar technique and performed timing; see [notated rhythm and grouping](#notated-rhythm-and-grouping). |
 | `MeasureData`, `MeasureRepeat`, `Clef`, `BarlineStyle`, `PartData`, `PartClefChange`, `DirectionPosition`, `PartDirection`, `Transpose`, `ScoreData` | Model construction, timed notation and repeat/transposition metadata. |
 | `TimeSignature`, `KeySignature`, `Mode`, `Tempo`, `ScoreMetadata` | Shared score metadata. |
 | `TempoEntry`, `MeterEntry`, `MBS`, `MeasureRef`, `TimelineMapping` | TimeMap entries, measure/beat/subbeat and the neutral mapping adapter. |

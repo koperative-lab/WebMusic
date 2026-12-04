@@ -5,10 +5,10 @@ const playerId = 'pg-pitch-view-player';
 const SRC = `${import.meta.env.BASE_URL}midi/Arabesque%20No.1.mid`;
 ---
 
-<ElementDemo tag="score-pitch-view">
+<ElementDemo tag="score-pitch">
   <ElementComposition>
     <score-player id={playerId} src={SRC}></score-player>
-    <score-pitch-view input={`#${playerId}`}></score-pitch-view>
+    <score-pitch input={`#${playerId}`}></score-pitch>
   </ElementComposition>
 </ElementDemo>
 

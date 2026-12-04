@@ -3,7 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type ScoreEditOperation} from '../../src/core';
 import {createScoreEditor, createScoreViewEditing, type ScoreEditor} from '../../src/view/headless';
 import {SCORE_GRID_FEATURES, mountScoreGrid, parseScoreGridFeatures, type ScoreGridFeature} from '../../src/view/render/score-grid';
-import {ScoreGridViewElement, type ScoreGridSettingsChangeDetail} from '../../src/view/element/score-grid-view';
+import {ScoreGridViewElement, type ScoreGridSettingsChangeDetail} from '../../src/view/element/score-grid';
 import {ScorePlayerElement} from '../../src/play/element/score-player';
 
 customElements.define('grid-test-view', ScoreGridViewElement);

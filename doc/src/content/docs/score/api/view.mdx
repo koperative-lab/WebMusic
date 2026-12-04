@@ -4,7 +4,7 @@ description: Score visualization and document editing — stateless layout and e
 ---
 
 
-`@webmusic/score/view` turns `Score` objects into layout data and visual renderings, and owns [document editing](#document-editing). Its visual Components are `<score-view>` for read-only score-position views, `<score-grid-view>` for a piano-roll grid that edits notes, `<score-pitch-view>` for sounding pitches, and `<score-sheet-view>` for optional full engraving. An editable document is a [`ScoreEditor`](/score/headless/view/score-editor/) that your application owns and lends to views and players.
+`@webmusic/score/view` turns `Score` objects into layout data and visual renderings, and owns [document editing](#document-editing). Its visual Components are `<score-view>` for read-only score-position views, `<score-grid>` for a piano-roll grid that edits notes, `<score-pitch>` for sounding pitches, and `<score-sheet>` for optional full engraving. An editable document is a [`ScoreEditor`](/score/headless/view/score-editor/) that your application owns and lends to views and players.
 
 Playback lives in [`@webmusic/score/play`](/score/api/play/). Views borrow player data or events according to their owning contracts; the static thumbnail renderer is a passive whole-score preview. Imperative renderers expose `redraw` for application-driven highlighting.
 
@@ -24,13 +24,13 @@ The view capability has four entry points — the [package subpath table](/score
 
 The `@webmusic/score/view` root is the **stateless API** (serializable layout data, the note-sequence view model and the pure edit operations). `/headless` provides [score-window, map-navigation, held-pitch, editing and editor models](/score/headless/#view): they own reusable view behavior and optional playback subscriptions without creating UI or choosing visual styles. Imperative SVG/Canvas renderers live explicitly on `/render`, while the custom elements live on `/element`.
 
-The browser renderer implementation is also separated by responsibility: shared sizing/lifecycle, SVG virtualization, piano-roll, waterfall, staff, and the public factory each live in their own internal module. These internals are not package subpaths; consumers should use `/render`.
+The browser renderer implementation is also separated by responsibility: shared sizing/lifecycle, SVG virtualization, piano-roll, waterfall, staff, tab, and the public factory each live in their own internal module. These internals are not package subpaths; consumers should use `/render`.
 
 ---
 
 ## Components
 
-`<score-view>`, `<score-grid-view>`, `<score-pitch-view>` and `<score-sheet-view>` live on `@webmusic/score/view/element`. Their owning pages under [Components › View](/score/element/#view) document each tag’s types, attributes, events, player binding and styling. This page owns the code-facing APIs they compose.
+`<score-view>`, `<score-grid>`, `<score-pitch>` and `<score-sheet>` live on `@webmusic/score/view/element`. Their owning pages under [Components › View](/score/element/#view) document each tag’s types, attributes, events, player binding and styling. This page owns the code-facing APIs they compose.
 
 Views are companions, not modules. Headless views and the View Elements
 consume the payload of a Score module's `source` port (`ScorePlaybackSource`,
@@ -236,7 +236,7 @@ No built-in surface issues `enter-notation`; submit it through
 
 ### Sheet editing operations
 
-[`<score-sheet-view>`](/score/element/view/score-sheet-view/) edits through
+[`<score-sheet>`](/score/element/view/score-sheet/) edits through
 four operations that act locally on the notes they name, so they work in real
 scores with beams, slurs, chords, several voices and tuplets elsewhere in the
 measure. Anything they cannot rewrite exactly fails with
@@ -373,14 +373,14 @@ rendered.clearActiveNotes();
 ### Mount a score grid
 
 `mountScoreGrid(host, content, options?)` mounts the DAW-style piano-roll grid
-used by [`<score-grid-view>`](/score/element/view/score-grid-view/): written
+used by [`<score-grid>`](/score/element/view/score-grid/): written
 pitch rows over bar, beat and snap lines, piano keys, a bar ruler, an optional
 velocity lane and a playback overlay. `content` is either `{score}`, drawn
 read-only, or `{editing}`, a
 [`ScoreViewEditing`](/score/headless/view/score-view/#follow-an-editing-document)
 controller over a borrowed Core editor port. While that controller is available
 and editable, the grid shows its editing toolbar and accepts the gestures and
-keys described on the [Element page](/score/element/view/score-grid-view/#gestures-and-keyboard).
+keys described on the [Element page](/score/element/view/score-grid/#gestures-and-keyboard).
 It creates no editor, player or clock. Plain seconds-based note drawing remains
 on `renderPianoRollVisualizer`.
 
@@ -435,7 +435,7 @@ position; `seconds: null` hides it, and without `activeNoteIds` the sounding
 notes are derived from the score. A playback-only update repaints the playhead
 and sounding notes on the existing drawing. Passing `undefined` removes the
 overlay. The caller decides whether a player's position is compatible with the
-editor's revision; `<score-grid-view>` applies the same document-revision
+editor's revision; `<score-grid>` applies the same document-revision
 check as `<score-view>`.
 
 `cancel()` discards this grid's gesture and the session draft. Idempotent
@@ -453,7 +453,7 @@ written quarters, even when imported notes have performed microtiming.
 ### Mount a score sheet
 
 `mountScoreSheet(host, content, options?)` mounts the engraved sheet used by
-[`<score-sheet-view>`](/score/element/view/score-sheet-view/). It measures each
+[`<score-sheet>`](/score/element/view/score-sheet/). It measures each
 measure's natural width with the staff engraver, breaks measures into systems
 at the line width, justifies each system and stacks the systems on A4 pages
 (`layout: 'page'`) or in a continuous column (`'flow'`). `content` is `{score}`,
@@ -461,7 +461,7 @@ drawn read-only, or `{editing}`, a
 [`ScoreViewEditing`](/score/headless/view/score-view/#follow-an-editing-document)
 controller. While that controller is available and editable, the sheet shows
 its toolbar and accepts the keys and gestures described on the
-[Element page](/score/element/view/score-sheet-view/#editing), through the
+[Element page](/score/element/view/score-sheet/#editing), through the
 [sheet editing operations](#sheet-editing-operations). It creates no editor,
 player or clock.
 
@@ -723,8 +723,32 @@ the renderer.
 it has no keyboard presenter port. `whiteNoteHeight` and `blackNoteHeight` are
 not supported render options and `configure()` rejects them. Applications that
 also need a keyboard compose a separate
-[`<score-pitch-view type="keyboard">`](/score/element/view/score-pitch-view/) or UIKit pitch
+[`<score-pitch type="keyboard">`](/score/element/view/score-pitch/) or UIKit pitch
 presenter around the same borrowed player state.
+
+## Render guitar tablature
+
+`renderTabVisualizer` draws the score as scrolling guitar tablature: the fret
+of each note on its string, at the place
+[`arrangeForGuitar`](#guitar-arrangement) chooses, with bars at a fixed scale
+and the rhythm of the attacks below the strings. `tuning` (open-string MIDI
+numbers, lowest first) and `frets` (default 19) go to the arrangement;
+`scrollType` follows the score position as on the staff; `noteHeight` scales
+the drawing (6 draws the strings 12px apart). The handle's `scrollViewport` is
+the window that scrolls; `redrawAtTime(seconds)` lights the sounding notes and
+`dispose()` releases its resize observer and owned DOM. It draws no
+annotations and never changes the score.
+
+```ts
+import { renderTabVisualizer } from '@webmusic/score/view/render';
+
+const container = document.querySelector<HTMLDivElement>('#tab')!;
+const rendered = renderTabVisualizer(score, container, {
+  tuning: [38, 45, 50, 55, 59, 64],
+});
+
+rendered.redrawAtTime?.(12.5, true);
+```
 
 `VisualizerRenderOptions.noteColor` and `activeNoteColor` accept full CSS colors, including custom-property expressions. They override the corresponding `noteRGB` / `activeNoteRGB` channel strings. The imperative renderers retain neutral defaults: `noteRGB: '96, 96, 96'` and `activeNoteRGB: '32, 32, 32'`.
 
@@ -889,12 +913,13 @@ The arrays deduplicate and sort supplied MIDI pitches; tuning order is preserved
 No pitch is moved to another octave and no guitar fingering is inferred.
 
 ```ts
-import {currentStaffMarks, currentFretMarks, readoutPitch} from '@webmusic/score/view';
+import {currentStaffMarks, currentFretMarks, currentFretFingering, readoutPitch} from '@webmusic/score/view';
 
 const midis = [60, 63, 67];
 console.log(readoutPitch(63, 'flat').toString()); // Eb4
 console.log(currentStaffMarks(midis, 'flat'));
 console.log(currentFretMarks(midis, [40, 45, 50, 55, 59, 64], 0, 12, 'flat'));
+console.log(currentFretFingering([48, 52, 55, 60, 64]).muted); // [0]: an open C chord, x32010
 ```
 
 | Export | Contract |
@@ -902,6 +927,7 @@ console.log(currentFretMarks(midis, [40, 45, 50, 55, 59, 64], 0, 12, 'flat'));
 | `readoutPitch(midi, spelling = 'sharp')` | Returns a root-model `Pitch` in the requested sharp/flat spelling. |
 | `currentStaffMarks(midis, spelling = 'sharp')` | Returns `CurrentStaffMark[]`: MIDI, stable ID, written label, diatonic step, optional accidental, `active: true` and `column: 0`. |
 | `currentFretMarks(midis, tuning = STANDARD_VIEW_TUNING, firstFret = 0, frets = 12, spelling = 'sharp')` | Returns every exact-MIDI position within the inclusive fret interval `[firstFret, firstFret + frets]`. A pitch outside that window has no mark. |
+| `currentFretFingering(midis, tuning = STANDARD_VIEW_TUNING, firstFret = 0, frets = 12, spelling = 'sharp')` | Returns `{marks, muted, unplaced}`: one position per note, at most one note to a string, fretted notes within four frets of each other and inside the window, open strings always available. Among the arrangements that place the most notes it prefers no crossed strings, then the narrowest span, the lowest position and the fewest frets. `muted` lists the silent strings while anything sounds; `unplaced` the notes no string could take. |
 | `STANDARD_VIEW_TUNING` | Frozen low-to-high open-string MIDI array `[40, 45, 50, 55, 59, 64]`. |
 | `PitchReadoutSpelling` | `'sharp' \| 'flat'`; no automatic key inference. |
 | `CurrentStaffMark` | `{midi, id, label, diatonic, accidental?, active: true, column: 0}`. `diatonic` is octave × 7 plus the C-based letter index; accidental is `'sharp'` or `'flat'`. |
@@ -911,6 +937,31 @@ MIDI inputs must be integers in `0…127`; tuning has 1–12 such values.
 `firstFret` must be an integer in `0…24`, and `frets` an integer in `1…24`.
 Invalid pitches, tuning, spelling or fret geometry throw `RangeError` before
 returning a projection. The helpers own no subscriptions or disposal work.
+
+
+## Guitar arrangement
+
+`arrangeForGuitar(score, options?)` places every note of a score on a guitar: one string and fret each, chosen across the whole piece as a player would. Notes struck together take one shape — one note to a string, the fretted notes within four frets, open strings where they serve — and the path through the piece keeps the hand's four-fret window still and avoids cutting off a note still ringing on its string. Notes beyond the guitar move by octaves (`foldOctaves`, default `true`); what six strings cannot hold at once is left out, the bass and the top kept first.
+
+A note whose [`guitar` technique](/score/api/#notated-rhythm-and-grouping) names a string is played there, at its fret or the one its pitch needs, and is never left out unless another note struck with it holds that string. A note hammered, pulled or slid from the note before it stays on that note's string. A slur joining two single notes of a voice that the arrangement puts on one string, the second starting as the first ends and within four frets of it, is read as a hammer-on going up or a pull-off coming down; it is the only technique the arrangement adds.
+
+```ts
+import {arrangeForGuitar} from '@webmusic/score/view';
+import {loadScoreFromUrl} from '@webmusic/score/io';
+
+const score = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
+const guitar = arrangeForGuitar(score, {frets: 19});
+const first = guitar.shapes[0];
+console.log(first?.position, first?.positions.map((place) => `${place.string}:${place.fret}`));
+```
+
+| Member | Meaning |
+| --- | --- |
+| `tuning`, `frets`, `foldOctaves` | Options: open strings (standard guitar), the highest fret (19) and octave folding. |
+| `.positions` | A `Map` from `partId/noteId` to `{partId, noteId, string, fret, midi, fold, startQuarters, endQuarters, technique?, from?}`; `string` counts from the lowest-tuned string at `0`, `fold` counts octaves moved, `technique` is the note's own and `from` is its hammer-on, pull-off or slide, written or read from a slur. |
+| `.omitted` | `partId/noteId` of notes no string could take. |
+| `.shapes` | Runs the hand plays without moving, within a bar: `{startQuarters, endQuarters, position, positions}`, `position` the first finger's fret. |
+| `.shapeAt(quarters)` | The shape held at a quarter-note position. |
 
 ## Convert to a note sequence
 
@@ -976,13 +1027,13 @@ Output:
 | API | Kind | Use it for |
 | --- | --- | --- |
 | `defineScoreViewElement(tag?)` | Component | Register `<score-view>` with piano-roll, staff and waterfall types. |
-| `definePitchViewElement(tag?)` | Component | Register `<score-pitch-view>` with keyboard, current staff and fretboard types. |
-| `defineSheetViewElement(tag?)` | Component | Register `<score-sheet-view>`, engraved pages with notation editing. |
-| `defineScoreGridViewElement(tag?)` | Component | Register `<score-grid-view>`, the piano-roll grid with an editing toolbar. |
+| `definePitchViewElement(tag?)` | Component | Register `<score-pitch>` with keyboard, current staff and fretboard types. |
+| `defineSheetViewElement(tag?)` | Component | Register `<score-sheet>`, engraved pages with notation editing. |
+| `defineScoreGridViewElement(tag?)` | Component | Register `<score-grid>`, the piano-roll grid with an editing toolbar. |
 | `defineAllViewElements()` | Component | Register the four default View tags. |
 | `ScoreViewElement`, `ScoreGridViewElement`, `PitchViewElement`, `SheetViewElement` | Component | Classes from `@webmusic/score/view/element`; owning [Element references](/score/element/#view) describe properties, attributes and lifecycle. |
-| `ScoreGridFeature`, `ScoreGridTool`, `ScoreGridSnap`, `ScoreGridSettings`, `ScoreGridSettingsChangeDetail` | Element types | [Grid features, settings and the `webscore:gridsettingschange` detail](/score/element/view/score-grid-view/). |
-| `SHEET_VIEW_FEATURES`, `ScoreSheetFeature`, `ScoreSheetLayout`, `ScoreSheetDuration`, `ScoreSheetSettings`, `ScoreSheetSettingsChangeDetail` | Element exports | [Sheet features, settings and the `webscore:sheetsettingschange` detail](/score/element/view/score-sheet-view/). |
+| `ScoreGridFeature`, `ScoreGridTool`, `ScoreGridSnap`, `ScoreGridSettings`, `ScoreGridSettingsChangeDetail` | Element types | [Grid features, settings and the `webscore:gridsettingschange` detail](/score/element/view/score-grid/). |
+| `SHEET_VIEW_FEATURES`, `ScoreSheetFeature`, `ScoreSheetLayout`, `ScoreSheetDuration`, `ScoreSheetSettings`, `ScoreSheetSettingsChangeDetail` | Element exports | [Sheet features, settings and the `webscore:sheetsettingschange` detail](/score/element/view/score-sheet/). |
 | `ScoreViewDirection` | Type | `up`, `down`, `left` or `right`; exported by the View API and Element entries. Piano-roll uses increasing-time direction; waterfall uses note-travel direction. |
 | `PitchViewDirection` | Type | Keyboard key-front direction, exported by the Element entry; the same four string values. |
 | `ScoreViewElementType` | Type | Alias of `ScoreViewType`: `piano-roll`, `staff` or `waterfall`. |
@@ -1003,6 +1054,7 @@ Output:
 | `ScoreGridOptions`, `ScoreGridHandle`, `ScoreGridContent`, `ScoreGridPlayback`, `ScoreGridSettings`, `ScoreGridFeature`, `ScoreGridTool`, `ScoreGridSnap` | Render types | Grid options, handle, content, playback overlay and settings, from `/render`. |
 | `renderStaffVisualizer(score, container, config?)` | Visualizer | Render scrolling SVG staff notation from written Score data (from `@webmusic/score/view/render`). |
 | `renderWaterfallVisualizer(score, container, config?)` | Visualizer | Render falling notes on piano-style pitch columns, without an embedded keyboard (from `@webmusic/score/view/render`). |
+| `renderTabVisualizer(score, container, config?)` | Visualizer | Render [scrolling guitar tablature](#render-guitar-tablature) of the score's arrangement for guitar (from `@webmusic/score/view/render`). |
 | `renderScoreThumbnail(surface, notes, options?)` | Renderer | Append a static fitted note preview with optional original Score directions; returns its SVG (from `@webmusic/score/view/render`). |
 | `ScoreThumbnailRenderOptions` | Render type | Thumbnail color, accessible label, original Score and annotation visibility (from `@webmusic/score/view/render`). |
 | `ScoreVisualizerHandle` | Render type | Built-in renderer handle with an optional native `scrollViewport`; DOM details stay in the render entry. |
@@ -1013,7 +1065,8 @@ Output:
 | `createPianoRollLayout(score, opts?)` | Layout | Return serializable piano-roll note rectangles. |
 | `createStaffLayout(score, opts?)` | Layout | Return serializable staff glyph positions. |
 | `createWaterfallLayout(score, opts?)` | Layout | Return serializable waterfall note rectangles. |
-| `readoutPitch`, `currentStaffMarks`, `currentFretMarks`, `STANDARD_VIEW_TUNING` | Projection/helpers | [Current-pitch data](#current-pitch-projections), exported by this root. |
+| `arrangeForGuitar` | Arrangement | [Guitar arrangement](#guitar-arrangement), exported by this root. |
+| `readoutPitch`, `currentStaffMarks`, `currentFretMarks`, `currentFretFingering`, `STANDARD_VIEW_TUNING` | Projection/helpers | [Current-pitch data](#current-pitch-projections), exported by this root. |
 | `PitchViewOptions`, `PitchViewState` | Type | [PitchView construction and state](/score/headless/view/pitch-view/), type-only exports from this root. |
 | `PitchReadoutSpelling`, `CurrentStaffMark`, `CurrentFretMark` | Type | [Current-pitch projection inputs/results](#current-pitch-projections). |
 | `createScoreMap(score, options?)` | Layout | Project a whole score onto one strip: note density per bar, bar and rehearsal landmarks; compose it with your own UI. |
@@ -1027,7 +1080,7 @@ Output:
 | `RenderedScoreVisualizer` | Type | The [renderer handle](#renderer-handle), including optional `redrawAtTime` for exact nominal-time activity. |
 | `PianoRollNote`, `WaterfallNote`, `StaffGlyph` | Type | Layout result shapes — geometry plus `startSeconds` / `durationSeconds`. |
 | `ScoreMap`, `ScoreMapCell`, `ScoreMapMark`, `ScoreMapOptions` | Type | Result and option shapes for `createScoreMap`. |
-| `ViewLayoutOptions`, `VisualizerRenderOptions`, `StaffRenderOptions`, `WaterfallRenderOptions` | Type | Layout options and renderer geometry/paint options; `showAnnotations` (default true) is a `StaffRenderOptions` member only. |
+| `ViewLayoutOptions`, `VisualizerRenderOptions`, `StaffRenderOptions`, `WaterfallRenderOptions`, `TabRenderOptions` | Type | Layout options and renderer geometry/paint options; `showAnnotations` (default true) is a `StaffRenderOptions` member only; `tuning` and `frets` belong to `TabRenderOptions`. |
 | `applyScoreOperations(score, operations)` | Edit operation | [Compute an atomic candidate](#atomic-note-operations) without a document owner. |
 | `ScoreEditError` | Error | Coded edit failure; `.code` is a `ScoreEditErrorCode`. |
 | `isScoreDocumentSource`, `isScoreEditorPort` | Type guards | [Validate a document read port or the complete command/session port](#document-ports-and-commands). |

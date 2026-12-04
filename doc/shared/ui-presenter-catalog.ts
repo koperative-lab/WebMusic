@@ -259,7 +259,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Pitch read-outs',
     summary: 'A keyboard, a staff and a fretboard that press, spell and slide with the pitches they are given; the keyboard is also played when its binding has setNote.',
-    consumerTags: ['score-pitch-view'],
+    consumerTags: ['score-pitch'],
   },
   {
     presenter: 'playlist',
@@ -297,14 +297,14 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'shared',
     label: 'Stage',
     summary: 'Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles.',
-    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet-view', 'audio-view', 'audio-live-view', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer'],
+    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet', 'audio-view', 'audio-live-view', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer'],
   },
   {
     presenter: 'status',
     level: 'shared',
     label: 'Status',
     summary: 'Square loading and waiting animations, empty and error feedback, with live-region semantics.',
-    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid-view', 'score-pitch-view', 'score-sheet-view', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip-view', 'audio-live-view', 'audio-meter', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'audio-microphone'],
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid', 'score-pitch', 'score-sheet', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip-view', 'audio-live-view', 'audio-meter', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'audio-microphone'],
   },
   {
     presenter: 'timeline',

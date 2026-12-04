@@ -351,7 +351,7 @@ function validateViewport(viewport: ScoreViewTimeRange): Readonly<ScoreViewTimeR
 }
 
 function validateType(type: ScoreViewType): ScoreViewType {
-  if (type !== 'piano-roll' && type !== 'staff' && type !== 'waterfall') {
+  if (type !== 'piano-roll' && type !== 'staff' && type !== 'waterfall' && type !== 'tab') {
     throw new RangeError(`Unsupported score view type: ${String(type)}`);
   }
   return type;

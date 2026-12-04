@@ -330,6 +330,9 @@ export function applyWriteNotation(score: Score, write: ScoreNotationWrite, affe
       ...(previous.dynamic ? {dynamic: previous.dynamic} : {}),
       ...(previous.lyric ? {lyric: previous.lyric} : {}),
       ...(previous.tags ? {tags: previous.tags} : {}),
+      // A new pitch moves the note off its authored fret; its string and technique stay.
+      ...(previous.guitar ? {guitar: previous.pitch.midi === Pitch.fromJSON(input.pitch!).midi ? previous.guitar
+        : Object.fromEntries(Object.entries(previous.guitar).filter(([key]) => key !== 'fret'))} : {}),
     } : {};
     const data: NoteData = input.pitch === null
       ? {id: input.id, rest: true, voice: write.voice, staff, onsetQuarters: onset, duration}

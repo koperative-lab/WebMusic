@@ -25,7 +25,7 @@ describe('parameter groups', () => {
 
   it('files appearance-only attributes as style', () => {
     for (const [tag, name] of [['score-view', 'note-color'], ['score-view', 'height'], ['audio-view', 'wave-color'], ['audio-view', 'amplitude'],
-      ['audio-view', 'color'], ['audio-meter', 'theme'], ['score-pitch-view', 'white-key-width'], ['score-chord', 'theme']] as const) {
+      ['audio-view', 'color'], ['audio-meter', 'theme'], ['score-pitch', 'white-key-width'], ['score-chord', 'theme']] as const) {
       expect(groupOf(tag, name), `${tag} ${name}`).toBe('style');
     }
   });

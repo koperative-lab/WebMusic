@@ -12,6 +12,7 @@ import {
   type BeamMark,
   type Clef,
   type GraceNote,
+  type GuitarTechnique,
   type KeySignature,
   type PartDirection,
   type Score,
@@ -245,6 +246,7 @@ function parsePartNotes(
   const state = { divisions: 1 };
   const measures = childList(part, 'measure');
   const tupletGroups = new MusicXmlTupletGroups(String(partId));
+  const guitar = new MusicXmlGuitarState();
   let unmatchedMeasureStart =
     masterGrid.length > 0
       ? masterGrid[masterGrid.length - 1].onsetQuarters.add(masterGrid[masterGrid.length - 1].durationQuarters)
@@ -265,8 +267,10 @@ function parsePartNotes(
         return;
       }
       if (event.kind === 'direction') {
-        for (const direction of parseDirections(event.node, measureStartQuarters.add(event.atQuarters), () =>
-          diagnostics.warnUnsupportedDirection(String(partId), measureNumber))) builder.addDirection(partId, direction);
+        const onset = measureStartQuarters.add(event.atQuarters);
+        const guitarDashes = guitar.direction(event.node, onset);
+        for (const direction of parseDirections(event.node, onset, () =>
+          diagnostics.warnUnsupportedDirection(String(partId), measureNumber), guitarDashes)) builder.addDirection(partId, direction);
         return;
       }
       if (event.kind !== 'note') return;
@@ -288,6 +292,8 @@ function parsePartNotes(
         slur: parseSlurs(event.node),
         articulations: parseArticulations(event.node),
       };
+      const technique = event.isRest ? undefined
+        : guitar.note(event.node, event.voiceLabel, common.onsetQuarters, common.staff);
       if (event.isRest) {
         const rest = childOf(event.node, 'rest')!;
         const step = childText(rest, 'display-step');
@@ -310,6 +316,7 @@ function parsePartNotes(
         chord: event.isChord,
         tie: parseTie(childList(event.node, 'tie')),
         tiePlacement: parseTiePlacement(event.node),
+        ...(technique ? {guitar: technique} : {}),
       });
     });
     if (masterMeasure) {
@@ -620,13 +627,15 @@ function parseTiePlacement(node: OrderedXmlNode): 'above' | 'below' | undefined 
   return attrs?.orientation === 'over' ? 'above' : attrs?.orientation === 'under' ? 'below' : undefined;
 }
 
-function parseDirections(node: OrderedXmlNode, onsetQuarters: Rational, unsupported: () => void): PartDirection[] {
+function parseDirections(node: OrderedXmlNode, onsetQuarters: Rational, unsupported: () => void, guitarDashes = false): PartDirection[] {
   const result: PartDirection[] = [];
   const parent = attrsOf(node);
   const staff = childText(node, 'staff');
   for (const directionType of childList(node, 'direction-type')) for (const child of childrenOf(directionType)) {
     const kind = tagOf(child);
     if (!kind) continue;
+    // The dashed line of a P.M. or let ring is read as the notes' technique (DEC-130).
+    if (kind === 'dashes' && guitarDashes) continue;
     const attrs = {...parent, ...attrsOf(child)};
     const common = {
       onsetQuarters,
@@ -670,6 +679,96 @@ function parseDirections(node: OrderedXmlNode, onsetQuarters: Rational, unsuppor
     } else unsupported();
   }
   return result;
+}
+
+const PALM_MUTE = /^\s*(p\.?\s*m\.?|palm[\s-]*mut(e|ing))[\s.-]*$/i;
+const LET_RING = /^\s*let[\s-]*ring[\s.-]*$/i;
+type MutableTechnique = {-readonly [Key in keyof GuitarTechnique]: GuitarTechnique[Key]};
+
+/**
+ * What MusicXML says of how a guitarist plays each note (DEC-130): its
+ * `<technical>` marks, slides, vibrato lines, and P.M. or let ring written as
+ * words, alone or with a dashed line over the notes they hold for.
+ */
+class MusicXmlGuitarState {
+  /** Wavy lines open in each source voice, by number. */
+  private readonly vibrato = new Map<string, Set<number>>();
+  /** P.M. and let ring lines open, by dashes number. */
+  private readonly spans = new Map<number, {kind: 'palmMute' | 'letRing'; staff?: number}>();
+  /** P.M. and let ring written without a line: they hold for the notes struck where they stand. */
+  private points: {kind: 'palmMute' | 'letRing'; staff?: number; at: Rational}[] = [];
+
+  /** Read a direction's P.M. or let ring; true when its dashes belong to one. */
+  direction(node: OrderedXmlNode, onset: Rational): boolean {
+    const staffText = childText(node, 'staff');
+    const staff = staffText == null ? undefined : Number(staffText);
+    const kinds: ('palmMute' | 'letRing')[] = [];
+    const dashes: {type?: string; number: number}[] = [];
+    for (const directionType of childList(node, 'direction-type')) for (const child of childrenOf(directionType)) {
+      const tag = tagOf(child);
+      if (tag === 'words') {
+        const text = textOf(child) ?? '';
+        if (PALM_MUTE.test(text)) kinds.push('palmMute');
+        else if (LET_RING.test(text)) kinds.push('letRing');
+      } else if (tag === 'dashes') {
+        const attrs = attrsOf(child);
+        dashes.push({type: typeof attrs.type === 'string' ? attrs.type : undefined, number: attrs.number == null ? 1 : Number(attrs.number)});
+      }
+    }
+    let handled = false;
+    for (const dash of dashes) {
+      if (dash.type === 'start' && kinds.length) { this.spans.set(dash.number, {kind: kinds[0]!, staff}); handled = true; }
+      else if (dash.type === 'stop' && this.spans.has(dash.number)) { this.spans.delete(dash.number); handled = true; }
+      else if (dash.type === 'continue' && this.spans.has(dash.number)) handled = true;
+    }
+    if (kinds.length && !dashes.some((dash) => dash.type === 'start')) for (const kind of kinds) this.points.push({kind, staff, at: onset});
+    return handled;
+  }
+
+  /** The technique of one note, or undefined when MusicXML says nothing of it. */
+  note(node: OrderedXmlNode, voice: string, onset: Rational, staff: number | undefined): GuitarTechnique | undefined {
+    const technique: MutableTechnique = {};
+    let semitones = 0;
+    let preBend = false;
+    let release = false;
+    for (const technical of notationChildren(node, 'technical')) for (const mark of childrenOf(technical)) {
+      const tag = tagOf(mark);
+      const value = Number(textOf(mark));
+      if (tag === 'string' && Number.isSafeInteger(value) && value >= 1 && value <= 12) technique.string = value;
+      else if (tag === 'fret' && Number.isSafeInteger(value) && value >= 0 && value <= 36) technique.fret = value;
+      else if ((tag === 'hammer-on' || tag === 'pull-off') && attrsOf(mark).type === 'stop') technique.from = tag;
+      else if (tag === 'bend') {
+        const alter = Number(childText(mark, 'bend-alter'));
+        // A release is its own <release/>, or in older files a bend back by a negative alter.
+        if (childOf(mark, 'release') || alter < 0) release = true;
+        else if (alter > 0) semitones = Math.max(semitones, Math.min(6, alter));
+        if (childOf(mark, 'pre-bend')) preBend = true;
+      } else if (tag === 'harmonic') technique.harmonic = childOf(mark, 'artificial') ? 'artificial' : 'natural';
+      else if (tag === 'other-technical') {
+        const text = textOf(mark) ?? '';
+        if (PALM_MUTE.test(text)) technique.palmMute = true;
+        else if (LET_RING.test(text)) technique.letRing = true;
+      }
+    }
+    if (semitones > 0) technique.bend = {semitones, ...(preBend ? {preBend} : {}), ...(release ? {release} : {})};
+    for (const slide of [...notationChildren(node, 'slide'), ...notationChildren(node, 'glissando')]) {
+      if (attrsOf(slide).type === 'stop') technique.from = 'slide';
+    }
+    let open = this.vibrato.get(voice);
+    if (open?.size) technique.vibrato = true;
+    for (const ornaments of notationChildren(node, 'ornaments')) for (const line of childList(ornaments, 'wavy-line')) {
+      const attrs = attrsOf(line);
+      const number = attrs.number == null ? 1 : Number(attrs.number);
+      technique.vibrato = true;
+      if (attrs.type === 'start') { if (!open) this.vibrato.set(voice, open = new Set()); open.add(number); }
+      else if (attrs.type === 'stop') open?.delete(number);
+    }
+    const holds = (each: {staff?: number}) => each.staff === undefined || staff === undefined || each.staff === staff;
+    for (const span of this.spans.values()) if (holds(span)) technique[span.kind] = true;
+    this.points = this.points.filter((point) => !point.at.lt(onset));
+    for (const point of this.points) if (point.at.eq(onset) && holds(point)) technique[point.kind] = true;
+    return Object.keys(technique).length ? technique : undefined;
+  }
 }
 
 /** Tuplet numbers repeat; pair endpoints independently in each source voice. */

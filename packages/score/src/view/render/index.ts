@@ -4,6 +4,7 @@
 export {
   renderPianoRollVisualizer,
   renderStaffVisualizer,
+  renderTabVisualizer,
   renderWaterfallVisualizer,
 } from './renderers/factory';
 export {ScrollType} from './renderers/staff';
