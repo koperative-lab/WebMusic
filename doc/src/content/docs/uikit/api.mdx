@@ -62,29 +62,29 @@ author's: compose it from objects in your own code.
 | Entry | What it draws | Replace it with |
 | --- | --- | --- |
 | `@webmusic/ui/analysis` | One-shot cards, timelines, summaries and a reusable analysis playhead controller. | Not an object: report rendering moves to its domain's Analyze views. |
-| `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history and a level from `/signal`, with a toggle to freeze, a button to reset, a slider for the threshold and numbers. |
+| `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold — as `<audio-level-analyzer>` draws it (DEC-116). |
 | `@webmusic/ui/lfo` | Oscillator run, shape, rate and depth controls with a live phase waveform. | Tabs for the shape, a toggle to run, dials for rate and depth, and a wavetable as its picture. |
 | `@webmusic/ui/macro` | A macro control or compound macro rack with read-only destination values. | A dial, and a number for each destination. |
 | `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level, or a spectroscope, from `/signal`. |
 | `@webmusic/ui/minimap` | A DPR-aware overview canvas with a draggable and keyboard-accessible range brush. | A range over the caller's own drawing. |
 | `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | An upright slider and two toggles with `text` `M` and `S` for each strip, and buttons for the transport — as the desks draw it (DEC-114). |
 | `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | The keyboard of `/pitch` played through `setNote`, a matrix for the grid and tabs or buttons for chords. |
-| `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A trace from `/signal`, with a toggle to freeze, a dial for the timebase and tabs for the trigger edge. |
+| `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge — as `<audio-oscilloscope>` draws it (DEC-116). |
 | `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's. |
 | `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial or a slider for each parameter. |
 | `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list with `numbered`, `followFocus: false` and a `detail` or a `mark` on each row; buttons with the glyphs `previous` and `next`; a toggle with `glyph: 'play'`; and a slider with `commit: 'release'` to seek — as the playlist draws it (DEC-115). |
 | `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-113). |
-| `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectroscope from `/signal`, with toggles to freeze and hold peaks and a button to reset them. |
+| `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them — as `<audio-spectrum-analyzer>` draws it (DEC-116). |
 | `@webmusic/ui/stage` | Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles. | Not an object: hosting a caller's canvas stays as API. |
 | `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Not an object: a part every object and component shows. |
 | `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list. |
-| `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal`, with a toggle to freeze, a button to clear and a slider for the sensitivity. |
+| `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient-analyzer>` draws it (DEC-116). |
 | `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-112). |
 | `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. |
 
 Every object these name exists (DEC-111). The players' transports, the
-recorders, the mixing desks and the playlist are already composed from them
-(DEC-112–115);
+recorders, the mixing desks, the playlist and the four live analysers are
+already composed from them (DEC-112–116);
 until the other official Components are (STATUS UIKIT-01), each deprecated
 entry is what draws that part of them, and its types remain its reference.
 

@@ -78,7 +78,10 @@ oldest first. Where there are more samples than pixels, each column is drawn
 from its lowest to its highest sample, so a dense window keeps its envelope.
 Nothing to read draws a flat line. Aligning the window — to a rising zero
 crossing, as the canvas does, or to a trigger — is the caller's, which keeps
-the trace a picture of whatever window it is handed.
+the trace a picture of whatever window it is handed. A frame's `level`, on
+−1…1, is drawn as a dashed line across it, such as a trigger level, and
+`divisions` rules the trace into that many columns and rows, as a scope's
+graticule (DEC-116).
 
 ## Spectroscope
 
@@ -86,14 +89,32 @@ the trace a picture of whatever window it is handed.
 0 Hz to half the `sampleRate`, as a line over the area under it. The axis
 runs from `minFrequency` to `maxFrequency` (20 Hz and 20 kHz), logarithmic by
 default so each octave has the same width, or `scale: 'linear'`; a rule marks
-each power of ten hertz. Between two bins the magnitude is interpolated.
+each power of ten hertz. Between two bins the magnitude is interpolated. A
+frame's `held` magnitudes, on the same bins, are drawn as a dashed line: a
+peak hold the caller keeps (DEC-116).
 
 ## History
 
 `mountHistory` draws `values` on 0…1, oldest first, as a column each with the
 newest at the right, and a dashed line at `threshold` where the frame has
 one — a gate, or the strength an onset must pass. The caller keeps the
-values: a level per block, a transient's strength per hit.
+values: a level per block, a transient's strength per hit. A frame's `peaks`
+draw a short line across each column at its peak, such as a sample peak over
+an RMS level, and its `marks` draw the columns they flag in the mark ink,
+such as the frames that were hits (DEC-116).
+
+## Cursor
+
+A trace and a spectroscope can carry a cursor (DEC-116). A frame's `cursor`
+is drawn as a dashed line: across the trace as a fraction of its width,
+`0…1`, and on the spectroscope in hertz. When the binding has `setCursor`,
+the object is a slider over its drawing: a press or a drag puts the cursor
+under the pointer, the arrow keys move it by a hundredth of the width, Page
+Up and Down by a tenth, and Home and End to either end. It sends the new
+position to `setCursor` — a fraction for the trace, hertz for the
+spectroscope — and draws it once the caller hands it back in the next frame,
+so the caller owns the cursor, its units and what it reads there. The frame's
+`cursorText`, such as `'4.20 ms, +0.31'`, is what the slider says.
 
 <details class="component-section">
 <summary>API</summary>
@@ -105,9 +126,13 @@ open `ShadowRoot`, and returns a `SignalHandle`: `element`, `redraw()` and
 | Mount | `read()` returns | Options of its own |
 | --- | --- | --- |
 | `mountLevel` | `LevelState`: `channels`, each a `LevelChannel` — `level`, `peak?` | `orientation` (`'vertical'`) |
-| `mountTrace` | `TraceFrame \| undefined`: `samples` | — |
-| `mountSpectroscope` | `SpectroscopeFrame \| undefined`: `magnitudes`, `sampleRate` | `minFrequency` (20), `maxFrequency` (20000), `scale` (`'log'`) |
-| `mountHistory` | `HistoryFrame \| undefined`: `values`, `threshold?` | — |
+| `mountTrace` | `TraceFrame \| undefined`: `samples`, `level?`, `cursor?`, `cursorText?` | `divisions` (none) |
+| `mountSpectroscope` | `SpectroscopeFrame \| undefined`: `magnitudes`, `sampleRate`, `held?`, `cursor?` (Hz), `cursorText?` | `minFrequency` (20), `maxFrequency` (20000), `scale` (`'log'`) |
+| `mountHistory` | `HistoryFrame \| undefined`: `values`, `threshold?`, `peaks?`, `marks?` | — |
+
+A trace's or a spectroscope's binding may add `setCursor(position)`: a
+fraction of the width for the trace, hertz for the spectroscope. With it the
+object is a slider.
 
 Values out of range are clamped; a value that is not a finite number is 0.
 
@@ -125,8 +150,10 @@ Values out of range are clamped; a value that is not a finite number is 0.
 **Accessibility.** The level is a `meter` whose `aria-valuenow` and
 `aria-valuetext` are its loudest channel as a percent. The trace, the
 spectroscope and the history are each one `img` named by `label`; their
-canvas is hidden from assistive technology. None takes focus or the pointer:
-a control that inspects a signal is composed beside them.
+canvas is hidden from assistive technology. A trace or a spectroscope whose
+binding has `setCursor` is a `slider` instead, named by `label`, one tab stop,
+valued at the cursor's place across it as a percent and speaking its
+`cursorText`.
 
 </details>
 

@@ -1,5 +1,5 @@
 import type {ModuleHandle} from '@webmusic/kernel/module';
-import {mountLevelAnalyzer, type LevelAnalyzerHandle, type LevelAnalyzerSample} from '@webmusic/ui/level-analyzer';
+import {mountLevelPanel, type LevelAnalyzerHandle, type LevelAnalyzerSample} from './internal/level-panel';
 import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from '../headless/realtime';
 import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
 import {bindAnalysisPlayer, type AnalysisPlayerSnapshot, type AnalysisPlayerTarget, type AnalysisPlayerUpdate} from './internal/player-binding';
@@ -26,7 +26,7 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-level-analyzer'];
   /** How a host makes it as tall as a box: the plot takes the height the readout, the scale and the controls leave (DEC-103). */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="level-analyzer-root"]', surface: '[part~="level-analyzer-plot"]', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="audio-level-analyzer-root"]', surface: '[part~="audio-level-analyzer-plot"]', least: 32} as const);
   static get observedAttributes(): string[] { return ['input', 'port', 'threshold-dbfs']; }
 
   #inputModule?: ModuleHandle | null;
@@ -80,12 +80,13 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
     this.ownerDocument.addEventListener('visibilitychange', onVisibility);
     this.own(() => this.ownerDocument.removeEventListener('visibilitychange', onVisibility));
     upgradeProperties(this, ['inputModule', 'analyser']);
-    this.#handle = mountLevelAnalyzer(this, {
+    // The panel is built from UI Kit objects (DEC-116).
+    this.#handle = mountLevelPanel(this, {
       onThresholdChange: (value) => { this.thresholdDbfs = value; },
       onFreezeChange: (frozen) => { this.#frozen = frozen; this.#render(); },
       onResetHold: () => { this.#heldPeakDbfs = this.#sample?.peakDbfs; this.#render(); },
-    });
-    applyAnalysisTheme(this, this.#handle.element, 'audio-level-analyzer');
+    }, (error) => this.#report(error));
+    applyAnalysisTheme(this, this.#handle.element);
     this.#render();
     this.#bind();
   }

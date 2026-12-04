@@ -53,21 +53,22 @@ describe('audio-level-analyzer', () => {
     expect(readings[0]!.rmsDbfs).toBeCloseTo(20 * Math.log10(0.2));
     expect(readings[0]!.crestDb).toBeCloseTo(0);
     expect(element.heldPeakDbfs).toBeCloseTo(readings[0]!.rmsDbfs);
-    expect(element.querySelectorAll('.wui-level-analyzer__column')).toHaveLength(64);
+    // The panel is built from objects (DEC-116): the recent levels are a history.
+    expect(element.querySelector('[part~="audio-level-analyzer-plot"] [part~="history-root"]')).not.toBeNull();
 
     source.setAmplitude(0.1);
     vi.advanceTimersByTime(50);
     expect(element.sample!.peakDbfs).toBeCloseTo(-20);
     expect(element.heldPeakDbfs).toBeCloseTo(20 * Math.log10(0.2));
 
-    const threshold = element.querySelector<HTMLElement>('[role="slider"][part~="threshold"]')!;
+    const threshold = element.querySelector<HTMLElement>('[part~="audio-level-analyzer-threshold"] [role="slider"]')!;
     threshold.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home', bubbles: true}));
     for (let step = 0; step < 36; step += 1) {
       threshold.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
     }
     expect(element.thresholdDbfs).toBe(-24);
     expect(threshold.getAttribute('aria-valuetext')).toBe('-24 dBFS');
-    expect(element.querySelector<HTMLElement>('.wui-level-analyzer__plot')!.dataset.over).toBe('true');
+    expect(element.querySelector<HTMLElement>('[part~="audio-level-analyzer-plot"]')!.dataset.over).toBe('true');
 
     element.querySelector<HTMLButtonElement>('button')!.click();
     expect(element.frozen).toBe(true);

@@ -425,10 +425,10 @@ const PRESENTERS: readonly StyleContract[] = [
   contract({
     name: 'trace',
     parts: [
-      part('trace-root', 'box', 'The waveform trace'),
+      part('trace-root', 'box', 'The waveform trace; a slider over it where its binding can set the cursor', ['focus']),
       part('trace-plot', 'canvas', 'The drawing'),
     ],
-    states: [],
+    states: [FOCUS],
     tokens: [
       token('--wm-trace-background', 'color', 'trace-plot', ['--wm-surface-muted'], 'light-dark(#f3f3f3, #1c1c1c)'),
       token('--wm-trace-ink', 'color', 'trace-plot', ['--wm-foreground'], 'light-dark(#111, #eee)'),
@@ -436,15 +436,17 @@ const PRESENTERS: readonly StyleContract[] = [
       token('--wm-trace-width', 'length', 'trace-plot', [], '1.5px'),
       token('--wm-trace-height', 'length', 'trace-plot', ['--wm-surface-sm'], '72px'),
       token('--wm-surface-sm', 'length', 'trace-plot', [], '72px'),
+      token('--wm-trace-level', 'color', 'trace-plot', ['--wm-foreground-muted'], 'light-dark(#777, #aaa)'),
+      token('--wm-trace-cursor', 'color', 'trace-plot', ['--wm-foreground'], 'light-dark(#111, #eee)'),
     ],
   }),
   contract({
     name: 'spectroscope',
     parts: [
-      part('spectroscope-root', 'box', 'The spectroscope'),
+      part('spectroscope-root', 'box', 'The spectroscope; a slider over it where its binding can set the cursor', ['focus']),
       part('spectroscope-plot', 'canvas', 'The drawing'),
     ],
-    states: [],
+    states: [FOCUS],
     tokens: [
       token('--wm-spectroscope-background', 'color', 'spectroscope-plot', ['--wm-surface-muted'], 'light-dark(#f3f3f3, #1c1c1c)'),
       token('--wm-spectroscope-ink', 'color', 'spectroscope-plot', ['--wm-foreground'], 'light-dark(#111, #eee)'),
@@ -453,6 +455,8 @@ const PRESENTERS: readonly StyleContract[] = [
       token('--wm-spectroscope-height', 'length', 'spectroscope-plot', ['--wm-surface-sm'], '72px'),
       token('--wm-surface-sm', 'length', 'spectroscope-plot', [], '72px'),
       token('--wm-spectroscope-fill', 'color', 'spectroscope-plot', [], 'color-mix(in srgb, var(--wm-spectroscope-ink, var(--wm-foreground, light-dark(#111, #eee))) 18%, transparent)'),
+      token('--wm-spectroscope-held', 'color', 'spectroscope-plot', ['--wm-foreground-muted'], 'light-dark(#777, #aaa)'),
+      token('--wm-spectroscope-cursor', 'color', 'spectroscope-plot', ['--wm-foreground'], 'light-dark(#111, #eee)'),
     ],
   }),
   contract({
@@ -470,6 +474,8 @@ const PRESENTERS: readonly StyleContract[] = [
       token('--wm-history-height', 'length', 'history-plot', ['--wm-surface-sm'], '72px'),
       token('--wm-surface-sm', 'length', 'history-plot', [], '72px'),
       token('--wm-history-threshold', 'color', 'history-plot', ['--wm-foreground-muted'], 'light-dark(#777, #aaa)'),
+      token('--wm-history-mark', 'color', 'history-plot', ['--wm-foreground'], 'light-dark(#111, #eee)'),
+      token('--wm-history-peak', 'color', 'history-plot', ['--wm-foreground'], 'light-dark(#111, #eee)'),
     ],
   }),
   contract({

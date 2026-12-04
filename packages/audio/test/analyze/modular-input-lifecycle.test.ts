@@ -65,7 +65,7 @@ function clean(input: ReturnType<typeof source>) {
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {},
-    lineTo() {}, stroke() {}, fillText() {}, setLineDash() {},
+    lineTo() {}, stroke() {}, fill() {}, fillText() {}, setLineDash() {},
   } as unknown as CanvasRenderingContext2D);
 });
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
@@ -147,7 +147,7 @@ describe.each(tags)('%s modular input ownership', (tag) => {
     const element = document.createElement(tag) as AnalyzerElement;
     element.inputModule = input.module;
     document.body.append(element);
-    const originalSurface = element.querySelector('[part~=surface]');
+    const originalSurface = element.querySelector(`[part~="${tag}-root"]`);
     expect(originalSurface).not.toBeNull();
     input.hooks.unsubscribe = () => {
       delete input.hooks.unsubscribe;
@@ -155,13 +155,13 @@ describe.each(tags)('%s modular input ownership', (tag) => {
     };
     element.remove();
     expect(element.isConnected).toBe(true);
-    expect(element.querySelectorAll('[part~=surface]')).toHaveLength(1);
-    expect(element.querySelector('[part~=surface]')).not.toBe(originalSurface);
+    expect(element.querySelectorAll(`[part~="${tag}-root"]`)).toHaveLength(1);
+    expect(element.querySelector(`[part~="${tag}-root"]`)).not.toBe(originalSurface);
     expect(originalSurface!.isConnected).toBe(false);
     expect(input.listeners.size).toBe(1);
     expect(input.connections.size).toBe(1);
     element.remove();
-    expect(element.querySelectorAll('[part~=surface]')).toHaveLength(0);
+    expect(element.querySelectorAll(`[part~="${tag}-root"]`)).toHaveLength(0);
     clean(input);
   });
 

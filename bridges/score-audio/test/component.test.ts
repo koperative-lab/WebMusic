@@ -231,7 +231,7 @@ describe('mountComponent', () => {
     expect(declared('keys')).toEqual({own: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24}, element: undefined});
     // A component whose Element declares none keeps its own height in a resized box.
     expect(declared('mixer')).toEqual({own: undefined, element: undefined});
-    expect(declared('level').element).toEqual({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="level-analyzer-root"]', surface: '[part~="level-analyzer-plot"]', least: 32});
+    expect(declared('level').element).toEqual({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="audio-level-analyzer-root"]', surface: '[part~="audio-level-analyzer-plot"]', least: 32});
   });
 
   it('declares which components scroll their music; every other shows all of itself in its box (DEC-099)', () => {
@@ -282,9 +282,9 @@ describe('mountComponent', () => {
       const box = document.createElement('div');
       const scope = document.createElement('div');
       const body = document.createElement('div');
-      body.setAttribute('part', 'root surface');
-      const plot = document.createElement('canvas');
-      plot.setAttribute('part', 'plot');
+      body.setAttribute('part', 'audio-oscilloscope-root');
+      const plot = document.createElement('div');
+      plot.setAttribute('part', 'audio-oscilloscope-plot');
       body.append(plot);
       scope.append(body);
       box.append(scope);
@@ -295,7 +295,7 @@ describe('mountComponent', () => {
       sized(body, 'offsetHeight', () => plotHeight() + 70);
       // The stand-ins below are plain boxes: each is given the fit its component's Element declares (DEC-094).
       const fitted = (name: string) => { const manifest = findComponentManifest(name)!; return {...manifest, fit: elementFitOf(createComponentElement(manifest, {}))!}; };
-      expect(fitted('scope').fit).toEqual({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32});
+      expect(fitted('scope').fit).toEqual({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="audio-oscilloscope-root"]', surface: '[part~="audio-oscilloscope-plot"]', least: 32});
       const release = fitComponentElement(scope, fitted('scope'));
       run();
       expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('230px');

@@ -83,6 +83,8 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   ],
   'audio-level-analyzer': [
     'packages/audio/src/analyze/element/audio-level-analyzer.ts',
+    'packages/audio/src/analyze/element/internal/analysis-panel.ts',
+    'packages/audio/src/analyze/element/internal/level-panel.ts',
     'packages/audio/src/analyze/element/internal/base.ts',
     'packages/audio/src/analyze/element/internal/player-binding.ts',
     'packages/audio/src/analyze/element/internal/theme.ts',
@@ -91,6 +93,8 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   ],
   'audio-transient-analyzer': [
     'packages/audio/src/analyze/element/audio-transient-analyzer.ts',
+    'packages/audio/src/analyze/element/internal/analysis-panel.ts',
+    'packages/audio/src/analyze/element/internal/transient-panel.ts',
     'packages/audio/src/analyze/element/internal/base.ts',
     'packages/audio/src/analyze/element/internal/player-binding.ts',
     'packages/audio/src/analyze/element/internal/theme.ts',
@@ -99,6 +103,8 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   ],
   'audio-oscilloscope': [
     'packages/audio/src/analyze/element/audio-oscilloscope.ts',
+    'packages/audio/src/analyze/element/internal/analysis-panel.ts',
+    'packages/audio/src/analyze/element/internal/oscilloscope-panel.ts',
     'packages/audio/src/analyze/element/internal/base.ts',
     'packages/audio/src/analyze/element/internal/player-binding.ts',
     'packages/audio/src/analyze/element/internal/theme.ts',
@@ -107,6 +113,8 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   ],
   'audio-spectrum-analyzer': [
     'packages/audio/src/analyze/element/audio-spectrum-analyzer.ts',
+    'packages/audio/src/analyze/element/internal/analysis-panel.ts',
+    'packages/audio/src/analyze/element/internal/spectrum-panel.ts',
     'packages/audio/src/analyze/element/internal/base.ts',
     'packages/audio/src/analyze/element/internal/player-binding.ts',
     'packages/audio/src/analyze/element/internal/theme.ts',

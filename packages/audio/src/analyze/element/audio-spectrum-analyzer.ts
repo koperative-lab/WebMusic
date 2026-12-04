@@ -1,10 +1,10 @@
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {
-  mountSpectrumAnalyzer,
+  mountSpectrumPanel,
   type SpectrumAnalyzerFrame,
   type SpectrumAnalyzerHandle,
   type SpectrumAnalyzerState,
-} from '@webmusic/ui/spectrum-analyzer';
+} from './internal/spectrum-panel';
 import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from '../headless/realtime';
 import {WebMusicElement, boolAttr, defineOnce, upgradeProperties} from './internal/base';
 import {
@@ -26,7 +26,7 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-spectrum-analyzer'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its height token sizes the plot, under its readouts. */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-spectrum-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-spectrum-height', content: '[part~="audio-spectrum-analyzer-root"]', surface: '[part~="audio-spectrum-analyzer-plot"]', least: 32} as const);
   static get observedAttributes(): string[] {
     return ['input', 'port', 'frozen', 'peak-hold', 'min-frequency', 'max-frequency', 'aria-label'];
   }
@@ -142,7 +142,8 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
   resetPeaks(): void { this.#presenter?.resetPeaks(); }
 
   #mount(): void {
-    this.#presenter = mountSpectrumAnalyzer(this, {
+    // The panel is built from UI Kit objects (DEC-116).
+    this.#presenter = mountSpectrumPanel(this, {
       snapshot: () => ({
         frame: this.#frame,
         sourceRevision: this.#sourceRevision,
@@ -166,7 +167,7 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
       label: this.getAttribute('aria-label') ?? 'Spectrum analyzer',
       onError: (error) => this.#report(error),
     });
-    applyAnalysisTheme(this, this.#presenter.element, 'audio-spectrum-analyzer');
+    applyAnalysisTheme(this, this.#presenter.element);
   }
 
   #bind(): void {

@@ -10,8 +10,8 @@ import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/Au
 <AudioAnalyzeFeaturePlayground tag="audio-spectrum-analyzer" />
 
 `<audio-spectrum-analyzer>` is an inspectable live frequency plot beside one
-[`<audio-player>`](/audio/element/play/audio-player/). Hover or use the
-keyboard to probe a frequency, freeze the visual frame, or compare held
+[`<audio-player>`](/audio/element/play/audio-player/). Press or drag on
+the plot, or use the keyboard, to probe a frequency, freeze the visual frame, or compare held
 per-bin peaks. For a
 time-axis spectrogram of a decoded clip, use
 [`computeSpectrogram`](/audio/api/analyze/#spectrogram) with
@@ -34,8 +34,8 @@ time-axis spectrogram of a decoded clip, use
 The demo pairs one player with the plot. Start playback for live frames;
 Freeze, Peak hold, Reset peaks and the focusable frequency probe act on the
 real tool.
-The probe accepts pointer movement, Arrow keys, Home/End for range ends, and
-Shift+Arrow for octave steps.
+The probe follows a press or a drag, the arrow keys, Page Up/Down for larger
+steps and Home/End for the range ends.
 
 ## Ports and composition
 
@@ -121,10 +121,12 @@ technology and respects reduced motion. Input failures dispatch
 | `webaudio:spectrumprobe` | event | `{frequency, decibels?}` after a pointer or keyboard probe; bubbles and is composed. |
 | `webaudio:error` | event | `{error: Error}` for an input, frame or presenter failure; bubbles and is composed. |
 
-**Accessibility.** The frequency plot is a labelled slider with Hz bounds and
-a frequency/dB `aria-valuetext`. Arrow keys move by a semitone, Shift by an
-octave, and Home/End select the bounds. Freeze and Peak hold are native
-`aria-pressed` icon buttons named in `aria-label` and `title`. Fixed Frequency and Level outputs use `aria-live="off"`;
+**Accessibility.** The frequency plot is a labelled slider valued at the
+cursor's place along the axis as a percent, with a frequency/dB
+`aria-valuetext`. Arrow keys move by a hundredth of the axis — about a
+semitone from 20 Hz to 20 kHz — Page Up/Down by a tenth, about an octave, and
+Home/End select the bounds. Freeze and Peak hold are native `aria-pressed`
+toggles named in `aria-label` and `title`. The Frequency and Level readouts are not live regions;
 waiting and unavailable feedback remains outside the plot.
 
 </details>
@@ -132,16 +134,31 @@ waiting and unavailable feedback remains outside the plot.
 <details class="component-section">
 <summary>Styling</summary>
 
-The full-width host honors native `hidden`. Its outer surface uses the
-`--wm-component-*` tokens, with `--wm-audio-spectrum-analyzer-surface-*`
-overrides for this tag. The [spectrum presenter](/uikit/api/#component-level-entries) exposes
-`--wm-spectrum-height`, `--wm-spectrum-plot-background` and related
-`--wm-spectrum-*` colors for the plot and controls. Defaults are gray and ink;
-the live trace uses foreground and the dashed held trace uses muted ink.
-`--wm-analysis-control-height` (then `--wm-control-size`, then `2rem`) sets the
-icon-button height. Public
-parts are `root surface`, `toolbar`, `freeze`, `peak-hold`, `reset-peaks`,
-`readout`, `plot` and `status`.
+The panel is built from [UI Kit objects](/uikit/values/) (DEC-116): a
+[spectroscope](/uikit/signals/#cursor) on a logarithmic axis with the held
+peaks dashed and a cursor to inspect, toggles to freeze and to hold peaks,
+and a button to reset them. The spectroscope draws no numbers; the Frequency
+and Level readouts above it say what the cursor reads. These are light-DOM
+parts, reached with ordinary selectors such as
+`[part~="audio-spectrum-analyzer-plot"]`: `audio-spectrum-analyzer-root`,
+`-readouts`, `-readout`, `-term`, `-value`, `-frequency`, `-level`, `-plot`,
+`-controls`, `-freeze-group`, `-freeze`, `-peak-group`, `-peak-hold`,
+`-reset-peaks`, and `-status` with its `-message` and `-feedback`, with the
+objects' own parts inside them. The root carries `data-state` as the
+oscilloscope's does.
+
+The full-width host honors native `hidden`. Its outer surface uses
+`--wm-component-background`, `--wm-component-border`,
+`--wm-component-padding` and `--wm-component-radius`, through the shared
+`--wm-analysis-*` tokens; the `--wm-audio-spectrum-analyzer-surface-*` tokens override this tag.
+These are the panel's own stylesheet now, not inline style on its root, so a
+rule a page writes wins. `--wm-spectrum-height` sets the
+spectroscope's height, `--wm-spectrum-plot-background` its ground, and
+`--wm-spectrum-trace`, `-trace-width`, `-grid`, `-peak` (the held line) and
+`-cursor` its paints; `--wm-spectrum-muted` the readouts' terms and
+`--wm-spectrum-border` the lines between the controls. Defaults are gray and
+ink. `--wm-analysis-control-height` (then `--wm-control-size`, then `2rem`)
+sets the height of the row of controls.
 
 </details>
 

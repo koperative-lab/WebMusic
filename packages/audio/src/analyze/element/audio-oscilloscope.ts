@@ -1,11 +1,11 @@
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {
-  mountOscilloscope,
+  mountOscilloscopePanel,
   type OscilloscopeHandle,
   type OscilloscopeState,
   type OscilloscopeTrace,
   type OscilloscopeTriggerEdge,
-} from '@webmusic/ui/oscilloscope';
+} from './internal/oscilloscope-panel';
 import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from '../headless/realtime';
 import {WebMusicElement, boolAttr, defineOnce, upgradeProperties} from './internal/base';
 import {
@@ -81,7 +81,7 @@ export class AudioOscilloscopeElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-oscilloscope'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its height token sizes the plot, under its readouts. */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="audio-oscilloscope-root"]', surface: '[part~="audio-oscilloscope-plot"]', least: 32} as const);
   static get observedAttributes(): string[] {
     return ['input', 'port', 'frozen', 'timebase-ms', 'trigger-level', 'trigger-edge', 'aria-label'];
   }
@@ -203,7 +203,8 @@ export class AudioOscilloscopeElement extends WebMusicElement {
   }
 
   #mount(): void {
-    this.#presenter = mountOscilloscope(this, {
+    // The panel is built from UI Kit objects (DEC-116).
+    this.#presenter = mountOscilloscopePanel(this, {
       snapshot: () => ({
         trace: this.#trace,
         availableTimeMs: this.#availableTimeMs(),
@@ -228,7 +229,7 @@ export class AudioOscilloscopeElement extends WebMusicElement {
       label: this.getAttribute('aria-label') ?? 'Oscilloscope',
       onError: (error) => this.#report(error),
     });
-    applyAnalysisTheme(this, this.#presenter.element, 'audio-oscilloscope');
+    applyAnalysisTheme(this, this.#presenter.element);
   }
 
   #bind(): void {

@@ -247,7 +247,7 @@ A record button with a live level bar — opens the microphone, captures the tak
 Inspect sampled RMS, sample peak, crest and a peak threshold from a live audio graph.
 
 - Behavior/data collaboration: createRealtimeAnalyzer + borrowed player analyser.
-- Reviewed UI composition: `@webmusic/ui/level-analyzer`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
 - Attribute controls: `input`, `port`, `threshold-dbfs`
 - Properties and methods: `inputModule`, `analyser`, `thresholdDbfs`, `sample`, `heldPeakDbfs`, `frozen`
 - Events: `webaudio:levelchange`, `webaudio:error`
@@ -269,7 +269,7 @@ Monitor a live signal as a VU dial, loudness bars, waveform, oscilloscope, spect
 Inspect a trigger-aligned live waveform window with timebase, freeze and time-amplitude probing.
 
 - Behavior/data collaboration: createRealtimeAnalyzer + borrowed player analyser.
-- Reviewed UI composition: `@webmusic/ui/oscilloscope`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
 - Attribute controls: `input`, `port`, `frozen`, `timebase-ms`, `trigger-level`, `trigger-edge`, `aria-label`
 - Properties and methods: `inputModule`, `analyser`, `frozen / timebaseMs / triggerLevel / triggerEdge`, `trace`, `selectedTimeMs`
 - Events: `webaudio:oscilloscopeprobe`, `webaudio:error`
@@ -280,7 +280,7 @@ Inspect a trigger-aligned live waveform window with timebase, freeze and time-am
 Probe a live log-frequency FFT spectrum, freeze a frame and hold peaks.
 
 - Behavior/data collaboration: createRealtimeAnalyzer + borrowed player analyser.
-- Reviewed UI composition: `@webmusic/ui/spectrum-analyzer`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
 - Attribute controls: `input`, `port`, `frozen`, `peak-hold`, `min-frequency`, `max-frequency`, `aria-label`
 - Properties and methods: `inputModule`, `analyser`, `frozen / peakHold`, `minFrequency / maxFrequency`, `selectedFrequency`, `frame`, `resetPeaks()`
 - Events: `webaudio:spectrumprobe`, `webaudio:error`
@@ -291,7 +291,7 @@ Probe a live log-frequency FFT spectrum, freeze a frame and hold peaks.
 Inspect live attack cues with sensitivity, a refractory interval, freeze and clear controls.
 
 - Behavior/data collaboration: createTransientDetector + borrowed player analyser.
-- Reviewed UI composition: `@webmusic/ui/transient-analyzer`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
 - Attribute controls: `input`, `port`, `sensitivity`, `min-interval-ms`
 - Properties and methods: `inputModule`, `analyser`, `sensitivity / minIntervalMs`, `sample`, `hitCount / frozen`, `reset()`
 - Events: `webaudio:transient`, `webaudio:error`

@@ -64,8 +64,9 @@ describe('<audio-transient-analyzer>', () => {
     expect(hits[0]!.timeMs).toBe(50);
     expect(hits[0]!.strength).toBeGreaterThan(0);
     expect(element.hitCount).toBe(1);
-    expect(element.querySelector('.wui-transient-analyzer__column[data-hit="true"]')).not.toBeNull();
-    const freeze = element.querySelector<HTMLButtonElement>('[part~="freeze"]')!;
+    // The panel is built from objects (DEC-116): the hits are counted beside the history that marks them.
+    expect(Number(element.querySelector('[part~="audio-transient-analyzer-hits"]')!.textContent)).toBeGreaterThan(0);
+    const freeze = element.querySelector<HTMLButtonElement>('[part~="audio-transient-analyzer-freeze"] button')!;
     freeze.click();
     expect(element.frozen).toBe(true);
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
@@ -74,14 +75,14 @@ describe('<audio-transient-analyzer>', () => {
     freeze.click();
     expect(element.frozen).toBe(false);
     expect(realtime.runners).toHaveLength(2);
-    const sensitivity = element.querySelector<HTMLElement>('[role="slider"][part~="sensitivity"]')!;
+    const sensitivity = element.querySelector<HTMLElement>('[part~="audio-transient-analyzer-sensitivity"] [role="slider"]')!;
     sensitivity.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
     for (let step = 0; step < 20; step += 1) {
       sensitivity.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}));
     }
     expect(element.sensitivity).toBe(.8);
     expect(sensitivity.getAttribute('aria-valuetext')).toBe('80%');
-    element.querySelector<HTMLButtonElement>('[part~="clear"]')!.click();
+    element.querySelector<HTMLButtonElement>('[part~="audio-transient-analyzer-clear"] button')!.click();
     expect(element.hitCount).toBe(0);
     expect(element.sample).toBeUndefined();
     owner.playing = false;

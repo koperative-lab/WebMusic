@@ -6809,3 +6809,87 @@ page for the queue; STATUS UIKIT-01 for stage 3.
 the playlist suite and the Element's contract tests against the new DOM; the
 queue played, stepped, sought and chosen in a browser, linked and alone;
 runner check K12.
+
+## DEC-116 — The live analysers are panels of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Analyzers next") as the fifth step of DEC-110 stage 3. The names, the
+options and the panels' parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-112–115 and keeps DEC-099, DEC-101 and
+DEC-103. The meter that `<audio-view>` draws is not part of it.
+
+**Problem:** `<audio-level-analyzer>`, `<audio-transient-analyzer>`,
+`<audio-oscilloscope>` and `<audio-spectrum-analyzer>` drew themselves with
+the deprecated `@webmusic/ui/level-analyzer`, `/transient-analyzer`,
+`/oscilloscope` and `/spectrum-analyzer`. The signal objects of DEC-111 drew
+one series each: no sample peak over an RMS column, no hit among the frames,
+no trigger level, no held spectrum and no cursor to inspect a time or a
+frequency. The slider moved a twentieth of its range at each arrow key, where
+the analysers' sliders moved one decibel or one per cent.
+
+**Decision:**
+
+1. **Each analyser is a panel its package owns**, in one frame the four
+   share: readouts of numbers, the place of the drawing, a row of controls —
+   toggles and buttons in groups, sliders between their name and their value,
+   tabs — and the status. The level and transient analysers draw a history,
+   the oscilloscope a trace, the spectrum analyser a spectroscope. Each panel
+   takes the binding and the state the presenter it replaces took, so the
+   Elements change only in what they mount.
+2. **A trace and a spectroscope can carry a cursor.** A frame's `cursor` —
+   a fraction of the width on a trace, hertz on a spectroscope — is drawn
+   dashed. With `setCursor` on the binding the object is a slider over its
+   drawing: a press or a drag puts the cursor under the pointer, the arrow
+   keys move it a hundredth of the width, Page Up and Down a tenth, Home and
+   End to the ends; the caller hands the new place back and says it in
+   `cursorText`.
+3. **The signal objects draw more of a signal.** A trace's frame may carry a
+   `level`, drawn dashed, and the trace may be ruled into `divisions`; a
+   spectroscope's may carry `held` magnitudes, drawn dashed; a history's may
+   carry `peaks`, a tick across each column, and `marks`, columns drawn in the
+   mark ink. Each paint has its token: `--wm-trace-level`, `-cursor`,
+   `--wm-spectroscope-held`, `-cursor`, `--wm-history-peak`, `-mark`.
+4. **A slider takes a `keyStep`**, how far an arrow key moves it in its own
+   units. Without it the step stays a twentieth of the range.
+5. **The panels paint through their parts and the objects' tokens.** Every
+   token the analysers documented stays — the `--wm-level-analyzer-*`,
+   `--wm-transient-analyzer-*`, `--wm-oscilloscope-*` and `--wm-spectrum-*`
+   tokens, `--wm-analysis-control-height` and the surface tokens — and each
+   Element's contract declares the ones it reads. The surface is the panel's
+   stylesheet, no longer inline style on its root. The parts are the
+   Element's own, such as `audio-oscilloscope-root`, `-plot`, `-time`,
+   `-freeze`, `-timebase` and `-trigger-edge`.
+
+**Alternatives considered:** a slider beside the drawing to move the cursor,
+which takes a row the plot did not need and parts the inspection from what it
+inspects; a slider laid over the drawing, a box over another; keeping the
+probe that followed the pointer without a press, which a slider does not do
+and a touch screen cannot; keeping the numbers the old scope and spectrum
+drew inside their canvas, which the readouts already give in words; a dial
+for the timebase, where the analysers have always had a row of sliders.
+
+**Consequences:** `@webmusic/audio` no longer imports the four presenters.
+Their parts no longer appear in the Elements (`level-analyzer-*`,
+`transient-analyzer-*`, `oscilloscope-*`, `spectrum-analyzer-*`, and the bare
+`root`, `surface`, `plot`, `header`, `readout`, `toolbar`, `controls`,
+`freeze`, `reset`, `clear`, `threshold`, `sensitivity`, `timebase`,
+`trigger-level`, `trigger-edge`, `peak-hold`, `reset-peaks` and `status`); a
+saved style rule on one is left out, and the Elements' `hostFit` names the
+new root and plot. The probes move only while pressed. The trigger edge is a
+radio group of three cells in place of three pressed buttons, and its cells
+are named Rising, Falling and Off. The old presenters' own surface tokens
+(`--wm-level-analyzer-background`, `-foreground`, `-padding`, the
+transient analyser's alike), which the Elements' inline surface always
+overrode, are no longer read. The trace and the spectroscope draw no axis
+numbers. The level and transient histories draw on a canvas.
+
+**Owner:** the [Signals](../doc/src/content/docs/uikit/signals.mdx) page
+for the cursor and the new frame members, the
+[Values](../doc/src/content/docs/uikit/values.mdx) page for `keyStep`; the
+four analysers' pages under `doc/src/content/docs/audio/element/analyze/`;
+STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the cursor, the level line, the graticule,
+held magnitudes, peaks, marks and the key step; the analyser suites and the
+Elements' contract tests against the new DOM; the Bridge's host-fit test;
+the four panels checked in a browser; runner checks K13–K16.

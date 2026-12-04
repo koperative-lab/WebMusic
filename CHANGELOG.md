@@ -8,6 +8,24 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The live analysers are panels of objects (DEC-116). **Added:** in UI Kit
+  `/signal`, a cursor on a trace and a spectroscope — a frame's `cursor` and
+  `cursorText`, and the binding's `setCursor`, which makes the object a
+  slider over its drawing — a trace's `level` and `divisions`, a
+  spectroscope's `held` magnitudes, a history's `peaks` and `marks`, and
+  their tokens `--wm-trace-level`, `--wm-trace-cursor`,
+  `--wm-spectroscope-held`, `--wm-spectroscope-cursor`, `--wm-history-peak`
+  and `--wm-history-mark`; in `/controls`, a slider's `keyStep`.
+  **Changed:** `<audio-level-analyzer>`, `<audio-transient-analyzer>`,
+  `<audio-oscilloscope>` and `<audio-spectrum-analyzer>` draw panels of
+  readouts, a history, a trace or a spectroscope, toggles, buttons, sliders
+  and tabs in place of the four presenters. Their documented tokens stay; their
+  parts are now `audio-level-analyzer-*`, `audio-transient-analyzer-*`,
+  `audio-oscilloscope-*` and `audio-spectrum-analyzer-*` beside the objects'
+  own, and a style rule on a retired part, or on the bare `root`, `surface`,
+  `plot` and the like, no longer applies. The surface is a stylesheet, no
+  longer inline style. A probe moves while pressed, not on hover; the trigger
+  edge is a radio group; the scope and the spectrum draw no axis numbers.
 - The playlist is a queue of objects (DEC-115). **Added:** in UI Kit
   `/controls`, a list row as a `ListItem` `{label, detail?, mark?}` (the
   parts `list-label`, `list-detail`, `list-mark` and `list-mark-square`, the

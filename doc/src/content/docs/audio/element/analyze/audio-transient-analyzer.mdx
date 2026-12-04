@@ -88,9 +88,9 @@ retried without disposing the borrowed graph.
 Strength, Hits and Last interval stay in fixed positions above the history.
 The default surface is monochrome, without a repeated title or routine Live,
 Paused and Frozen messages. Listening and No signal stay in
-the status region but are visually hidden, and the plot's axis captions are
-visually hidden too; unavailable feedback remains visible. Freeze and Clear are
-icon buttons; Freeze reports its state through its pressed appearance.
+the status region but are visually hidden; unavailable feedback remains
+visible. Freeze is a toggle and Clear a button, both icons; Freeze reports its
+state through its pressed appearance.
 
 While waiting for an input, its prepared port or playback, the shared
 outlined-square animation keeps its description accessible to assistive
@@ -122,8 +122,8 @@ tool's polling cadence. The threshold is an internal visual/detection
 quantity, not a gain or playback control.
 
 **Accessibility.** Freeze and Clear are native icon buttons named in
-`aria-label` and `title`; Freeze exposes `aria-pressed` and keeps the same name. Sensitivity is a rectangular horizontal
-UIKit fader with a labelled slider role, a visible percentage and `0..100%`
+`aria-label` and `title`; Freeze exposes `aria-pressed` and keeps the same name. Sensitivity is a horizontal
+slider with a labelled slider role, a visible percentage and `0..100%`
 ARIA bounds. Arrow keys change it by one percentage point, and Home/End
 select the bounds. The `sensitivity` property remains `0..1`. The plot has a
 text alternative reporting current strength, threshold and hit count; status
@@ -134,17 +134,28 @@ and numeric readouts remain outside the visual bars.
 <details class="component-section">
 <summary>Styling</summary>
 
-The host's neutral outer surface honors shared `--wm-component-*` tokens and
-`--wm-audio-transient-analyzer-surface-*` overrides. The
-[transient presenter](/uikit/api/#component-level-entries) exposes
-`--wm-transient-analyzer-foreground`, `--wm-transient-analyzer-background`,
-`--wm-transient-analyzer-border`, `--wm-transient-analyzer-padding`,
-`--wm-transient-analyzer-strength`, `--wm-transient-analyzer-hit` and
-`--wm-transient-analyzer-threshold` tokens. Public parts are `root surface`,
-`plot`, `freeze`, `clear` and `sensitivity`; structural `wui-*` child classes
-are not additional styling contracts. The fader also exposes `fader`; use
-`[part~="sensitivity"]`. `--wm-analysis-control-height` (then `--wm-control-size`, then `2rem`) sets the
-icon-button height and fader thickness, and `--wm-fader-*` styles the shared horizontal fader.
+The panel is built from [UI Kit objects](/uikit/values/) (DEC-116): a toggle
+to freeze, a button to clear, a slider for the sensitivity, and a
+[history](/uikit/signals/#history) of recent attack strength with the hits
+marked and a dashed line at the threshold. These are light-DOM parts, reached
+with ordinary selectors such as `[part~="audio-transient-analyzer-plot"]`:
+`audio-transient-analyzer-root`, `-readouts`, `-readout`, `-term`, `-value`,
+`-strength`, `-hits`, `-interval`, `-unit`, `-plot`, `-controls`, `-actions`,
+`-freeze`, `-clear`, `-sensitivity` with its `-label`, `-slider` and `-value`,
+and `-status` with its `-message` and `-feedback`, with the objects' own parts
+inside them.
+
+The full-width host honors native `hidden`. Its outer surface uses
+`--wm-component-background`, `--wm-component-border`,
+`--wm-component-padding` and `--wm-component-radius`, through the shared
+`--wm-analysis-*` tokens; the `--wm-audio-transient-analyzer-surface-*` tokens override this tag.
+These are the panel's own stylesheet now, not inline style on its root, so a
+rule a page writes wins. `--wm-transient-analyzer-height` sets
+the history's height; `--wm-transient-analyzer-strength`,
+`--wm-transient-analyzer-hit` and `--wm-transient-analyzer-threshold` paint
+its columns, the hits and the threshold. `--wm-analysis-control-height`
+(then `--wm-control-size`, then `2rem`) sets the height of the row of
+controls, and the slider takes the `--wm-fader-*` tokens.
 
 </details>
 

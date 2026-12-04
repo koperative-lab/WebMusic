@@ -112,9 +112,9 @@ technology and respects reduced motion. Input failures dispatch
 The threshold is visual feedback against the sampled peak; crossing it does
 not mute, compress or otherwise change the signal.
 
-**Accessibility.** Freeze is an icon button named in `aria-label` and `title`
-that exposes `aria-pressed`; the Reset icon button has the accessible name
-"Reset hold". The horizontal UIKit threshold fader has
+**Accessibility.** Freeze is a toggle named in `aria-label` and `title`
+that exposes `aria-pressed`; the Reset button has the accessible name
+"Reset hold". The horizontal threshold slider has
 a visible dBFS value and a labelled slider role with `-60..0` bounds. Arrow
 keys change it by 1 dB, and Home/End select the bounds. Numeric
 readings and diagnostic status remain available outside the history plot.
@@ -124,16 +124,29 @@ readings and diagnostic status remain available outside the history plot.
 <details class="component-section">
 <summary>Styling</summary>
 
+The panel is built from [UI Kit objects](/uikit/values/) (DEC-116): a toggle
+to freeze, a button to reset the hold, a slider for the threshold, and a
+[history](/uikit/signals/#history) of recent RMS with a tick at each sample
+peak and a dashed line at the threshold. These are light-DOM parts, reached
+with ordinary selectors such as `[part~="audio-level-analyzer-plot"]`:
+`audio-level-analyzer-root`, `-readouts`, `-readout`, `-term`, `-value`,
+`-rms`, `-peak`, `-crest`, `-unit`, `-plot`, `-scale`, `-scale-label`,
+`-controls`, `-actions`, `-freeze`, `-reset`, `-threshold` with its `-label`,
+`-slider` and `-value`, and `-status` with its `-message` and `-feedback`,
+with the objects' own parts inside them. The plot carries
+`data-over="true"` while the sample peak is at or over the threshold.
+
 The full-width host honors native `hidden`. Its outer surface uses
 `--wm-component-background`, `--wm-component-border`,
-`--wm-component-padding` and `--wm-component-radius`; the
-`--wm-audio-level-analyzer-surface-*` tokens override this tag. The
-[level presenter](/uikit/api/#component-level-entries) exposes `--wm-level-analyzer-rms`,
-`--wm-level-analyzer-peak` and `--wm-level-analyzer-threshold` for its graph.
-The default colors are gray and ink. `--wm-analysis-control-height` (then `--wm-control-size`, then `2rem`) sets the
-icon-button height and fader thickness; `--wm-fader-*` styles the horizontal threshold
-fader. Public parts are `root surface`, `freeze`, `reset` and `threshold`; the
-slider also has `fader`, so use `[part~="threshold"]`.
+`--wm-component-padding` and `--wm-component-radius`, through the shared
+`--wm-analysis-*` tokens; the `--wm-audio-level-analyzer-surface-*` tokens override this tag.
+These are the panel's own stylesheet now, not inline style on its root, so a
+rule a page writes wins. `--wm-level-analyzer-height` sets the
+history's height; `--wm-level-analyzer-rms`, `--wm-level-analyzer-peak` and
+`--wm-level-analyzer-threshold` paint its columns, ticks and threshold, gray
+and ink by default. `--wm-analysis-control-height` (then `--wm-control-size`,
+then `2rem`) sets the height of the row of controls, and the slider takes
+the `--wm-fader-*` tokens.
 
 </details>
 

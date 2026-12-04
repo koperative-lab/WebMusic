@@ -120,36 +120,52 @@ synchronization with playback or an external signal. The probe reports a
 nearest displayed sample when one exists; its amplitude is omitted while the
 trace is unavailable.
 
-**Accessibility.** The canvas is a focusable slider named "Inspect waveform
-time", with its selected time and amplitude in `aria-valuetext`. Arrow keys
-move the probe by one percent of the visible window, Shift+Arrow by ten
-percent, and Home/End select its ends. Timebase and trigger use rectangular
-horizontal UIKit faders with actual-unit slider ARIA and visible values.
+**Accessibility.** The trace is a focusable slider named "Inspect waveform
+time", valued at the cursor's place across the window as a percent, with its
+selected time and amplitude in `aria-valuetext`. A press or a drag puts the
+probe under the pointer; arrow keys move it by one percent of the visible
+window, Page Up/Down by ten percent, and Home/End select its ends. Timebase
+and trigger are horizontal sliders with visible values.
 Arrow keys change timebase by `0.5` ms and trigger by `0.05`; Home/End select
 the bounds. Timebase remains bounded by the available
-samples, including windows shorter than 1 ms. The trigger-edge cells and the
-Freeze button are native `aria-pressed` buttons named in `aria-label` and
-`title`, and remain keyboard-operable. Probe outputs use `aria-live="off"`;
-diagnostic status remains outside the canvas.
+samples, including windows shorter than 1 ms. The trigger edge is a radio
+group of three cells, Rising, Falling and Off; Freeze is a native
+`aria-pressed` toggle named in `aria-label` and `title`. The Time and
+Amplitude readouts are not live regions; diagnostic status remains outside
+the trace.
 
 </details>
 
 <details class="component-section">
 <summary>Styling</summary>
 
-The full-width host honors native `hidden` and uses the shared
-`--wm-component-*` outer-surface tokens, with
-`--wm-audio-oscilloscope-surface-*` overrides. The
-[oscilloscope presenter](/uikit/api/#component-level-entries) exposes
-`--wm-oscilloscope-height`, foreground, muted, border and selected-background
-tokens. Its public parts are `root surface`, `header`, `readout`,
-`plot`, `controls`, `freeze`, `timebase`, `trigger-level`, `trigger-edge` and
-`status`. The timebase and trigger sliders also expose the shared `fader` part;
-use `[part~="timebase"]` or `[part~="trigger-level"]`.
-`--wm-analysis-control-height` (then `--wm-control-size`, then `2rem`) sets the
-icon-button height and fader thickness, and `--wm-fader-*` styles the
-horizontal controls. Canvas foreground and muted colors follow the presenter
-tokens; its transparent clear preserves the configured plot background.
+The panel is built from [UI Kit objects](/uikit/values/) (DEC-116): a
+[trace](/uikit/signals/#cursor) ruled into four columns and rows with the
+trigger level dashed across it and a cursor to inspect, a toggle to freeze,
+sliders for the timebase and the trigger level, and tabs for the trigger
+edge. The trace draws no numbers; the Time and Amplitude readouts above it
+say what the cursor reads. These are light-DOM parts, reached with ordinary
+selectors such as `[part~="audio-oscilloscope-plot"]`:
+`audio-oscilloscope-root`, `-readouts`, `-readout`, `-term`, `-value`,
+`-time`, `-amplitude`, `-plot`, `-controls`, `-actions`, `-freeze`,
+`-timebase` and `-trigger-level` each with its `-label`, `-slider` and
+`-value`, `-trigger-edge`, and `-status` with its `-message` and
+`-feedback`, with the objects' own parts inside them. The root carries
+`data-state`: `loading`, `waiting`, `live`, `paused`, `unavailable` or
+`frozen`.
+
+The full-width host honors native `hidden`. Its outer surface uses
+`--wm-component-background`, `--wm-component-border`,
+`--wm-component-padding` and `--wm-component-radius`, through the shared
+`--wm-analysis-*` tokens; the `--wm-audio-oscilloscope-surface-*` tokens override this tag.
+These are the panel's own stylesheet now, not inline style on its root, so a
+rule a page writes wins. `--wm-oscilloscope-height` sets the trace's
+height, `--wm-oscilloscope-plot-background` its ground, and
+`--wm-oscilloscope-trace`, `-trace-width`, `-grid`, `-axis` (the trigger
+level) and `-cursor` its paints; `--wm-oscilloscope-muted` the readouts'
+terms and `--wm-oscilloscope-border` the lines between the controls.
+`--wm-analysis-control-height` (then `--wm-control-size`, then `2rem`) sets
+the height of the row of controls.
 
 </details>
 

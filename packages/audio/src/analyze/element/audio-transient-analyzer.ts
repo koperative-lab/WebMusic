@@ -1,9 +1,9 @@
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {
-  mountTransientAnalyzer,
+  mountTransientPanel,
   type TransientAnalyzerHandle,
   type TransientAnalyzerSample,
-} from '@webmusic/ui/transient-analyzer';
+} from './internal/transient-panel';
 import {createTransientDetector} from '../headless/transient';
 import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from '../headless/realtime';
 import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
@@ -31,7 +31,7 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-transient-analyzer'];
   /** How a host makes it as tall as a box: the plot takes the height the readout, the scale and the controls leave (DEC-103). */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-transient-analyzer-height', content: '[part~="transient-analyzer-root"]', surface: '[part~="transient-analyzer-plot"]', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-transient-analyzer-height', content: '[part~="audio-transient-analyzer-root"]', surface: '[part~="audio-transient-analyzer-plot"]', least: 32} as const);
   static get observedAttributes(): string[] { return ['input', 'port', 'sensitivity', 'min-interval-ms']; }
 
   #inputModule?: ModuleHandle | null;
@@ -85,12 +85,13 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
     this.ownerDocument.addEventListener('visibilitychange', onVisibility);
     this.own(() => this.ownerDocument.removeEventListener('visibilitychange', onVisibility));
     upgradeProperties(this, ['inputModule', 'analyser']);
-    this.#handle = mountTransientAnalyzer(this, {
+    // The panel is built from UI Kit objects (DEC-116).
+    this.#handle = mountTransientPanel(this, {
       onSensitivityChange: (value) => { this.sensitivity = value; },
       onFreezeChange: (value) => this.#setFrozen(value),
       onClear: () => this.reset(),
-    });
-    applyAnalysisTheme(this, this.#handle.element, 'audio-transient-analyzer');
+    }, (error) => this.#report(error));
+    applyAnalysisTheme(this, this.#handle.element);
     this.#render();
     this.#bind();
   }

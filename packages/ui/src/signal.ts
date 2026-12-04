@@ -61,8 +61,15 @@ const canvasTokens = (kind: string, ink: string, extra = ''): string => `
   color: var(--wm-${kind}-ink, ${ink});
   caret-color: var(--wm-${kind}-grid, ${LINE});
   stroke-width: var(--wm-${kind}-width, 1.5px);${extra}
-  transition: color 1ms, caret-color 1ms, stroke-width 1ms, column-rule-color 1ms, text-decoration-color 1ms; }
+  transition: color 1ms, caret-color 1ms, stroke-width 1ms, column-rule-color 1ms, text-decoration-color 1ms,
+    border-left-color 1ms, border-right-color 1ms, border-top-color 1ms; }
 :where(.wui-${kind}[data-fill="true"] .wui-${kind}__plot) { height: 100%; }`;
+
+/** The cursor of an object whose binding can set it (DEC-116): a slider over the drawing. */
+const cursorTokens = (kind: string): string => `
+:where(.wui-${kind}__plot) { border-right-color: var(--wm-${kind}-cursor, ${INK}); }
+:where(.wui-${kind}[role="slider"]) { cursor: crosshair; touch-action: none; }
+:where(.wui-${kind}[role="slider"]:focus-visible) { outline: var(--wm-focus-ring, 2px solid ${INK}); outline-offset: -2px; }`;
 
 export const signalStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-level, .wui-level *, .wui-trace, .wui-spectroscope, .wui-history) { box-sizing: border-box; }
@@ -84,11 +91,17 @@ export const signalStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-level[data-orientation="horizontal"] .wui-level__fill) { top: 0; width: 0; height: 100%; }
 :where(.wui-level[data-orientation="horizontal"] .wui-level__peak) { top: 0; width: var(--wm-line-width, 1px); height: 100%; }
 :where(.wui-level__peak[hidden]) { display: none; }
-${canvasTokens('trace', INK)}
+${canvasTokens('trace', INK, `
+  text-decoration-color: var(--wm-trace-level, ${MUTED});`)}
+${cursorTokens('trace')}
 ${canvasTokens('spectroscope', INK, `
-  column-rule-color: var(--wm-spectroscope-fill, color-mix(in srgb, var(--wm-spectroscope-ink, ${INK}) 18%, transparent));`)}
+  column-rule-color: var(--wm-spectroscope-fill, color-mix(in srgb, var(--wm-spectroscope-ink, ${INK}) 18%, transparent));
+  border-left-color: var(--wm-spectroscope-held, ${MUTED});`)}
+${cursorTokens('spectroscope')}
 ${canvasTokens('history', INK, `
-  text-decoration-color: var(--wm-history-threshold, ${MUTED});`)}
+  text-decoration-color: var(--wm-history-threshold, ${MUTED});
+  border-left-color: var(--wm-history-mark, ${INK});
+  border-top-color: var(--wm-history-peak, ${INK});`)}
 @media (forced-colors: active) {
   :where(.wui-level__fill, .wui-level__peak) { background: CanvasText; }
   :where(.wui-trace__plot, .wui-spectroscope__plot, .wui-history__plot) { border: 1px solid CanvasText; background: Canvas; }
@@ -255,6 +268,12 @@ interface Paints {
   width: number;
   fill: string;
   threshold: string;
+  /** The cursor of a trace or a spectroscope. */
+  cursor: string;
+  /** Marked columns of a history; the held line of a spectroscope. */
+  mark: string;
+  /** The peak ticks of a history. */
+  peak: string;
 }
 
 /**
@@ -290,6 +309,9 @@ function canvasPlot(root: HTMLElement, kind: string, label: string) {
         width: Math.min(16, Math.max(.5, Number.parseFloat(canvasPaint(canvas, 'stroke-width', '1.5')) || 1.5)),
         fill: canvasPaint(canvas, 'column-rule-color', 'rgba(17, 17, 17, .18)'),
         threshold: canvasPaint(canvas, 'text-decoration-color', '#777'),
+        cursor: canvasPaint(canvas, 'border-right-color', '#111'),
+        mark: canvasPaint(canvas, 'border-left-color', '#111'),
+        peak: canvasPaint(canvas, 'border-top-color', '#111'),
       };
       const ratio = Math.max(1, view?.devicePixelRatio || 1);
       const pixelWidth = Math.round(size.width * ratio);
@@ -315,16 +337,115 @@ const rule = (context: CanvasRenderingContext2D, y: number, width: number): void
   context.stroke();
 };
 
+/** A dashed vertical line at a fraction of the plot's width: the cursor. */
+const cursorLine = (context: CanvasRenderingContext2D, fraction: number, width: number, height: number, paint: string): void => {
+  if (isClearPaint(paint)) return;
+  const x = Math.round(clamp01(fraction) * (width - 1)) + .5;
+  context.lineWidth = 1;
+  context.strokeStyle = paint;
+  context.setLineDash([3, 3]);
+  context.beginPath();
+  context.moveTo(x, 0);
+  context.lineTo(x, height);
+  context.stroke();
+  context.setLineDash([]);
+};
+
+/**
+ * Make an object's root a slider over its drawing (DEC-116): a press or a drag
+ * puts the cursor under the pointer, and the arrow keys, Page Up and Down,
+ * Home and End move it. Positions are fractions of the width; the object
+ * turns them into its own units. Returns what repaints its value, and its teardown.
+ */
+function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) => void, report: (error: unknown) => void) {
+  let fraction = 0;
+  let pointer: number | undefined;
+  root.setAttribute('role', 'slider');
+  root.setAttribute('aria-label', label);
+  root.setAttribute('aria-orientation', 'horizontal');
+  root.setAttribute('aria-valuemin', '0');
+  root.setAttribute('aria-valuemax', '100');
+  root.tabIndex = 0;
+  const send = (next: number): void => {
+    try { set(clamp01(next)); } catch (error) { report(error); }
+  };
+  const at = (event: PointerEvent): number => {
+    const box = root.getBoundingClientRect();
+    return box.width > 0 ? (event.clientX - box.left) / box.width : 0;
+  };
+  const down = (event: PointerEvent): void => {
+    if (event.button !== undefined && event.button !== 0) return;
+    pointer = event.pointerId;
+    try { root.setPointerCapture?.(event.pointerId); } catch { /* A synthetic pointer has nothing to capture. */ }
+    try { root.focus({preventScroll: true}); } catch { root.focus(); }
+    event.preventDefault();
+    send(at(event));
+  };
+  const move = (event: PointerEvent): void => { if (pointer === event.pointerId) send(at(event)); };
+  const up = (event: PointerEvent): void => {
+    if (pointer !== event.pointerId) return;
+    pointer = undefined;
+    try { root.releasePointerCapture?.(event.pointerId); } catch { /* Released already. */ }
+  };
+  const key = (event: KeyboardEvent): void => {
+    const step = {ArrowLeft: -.01, ArrowDown: -.01, ArrowRight: .01, ArrowUp: .01, PageDown: -.1, PageUp: .1}[event.key];
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : step === undefined ? undefined : fraction + step;
+    if (next === undefined) return;
+    event.preventDefault();
+    send(next);
+  };
+  root.addEventListener('pointerdown', down);
+  root.addEventListener('pointermove', move);
+  root.addEventListener('pointerup', up);
+  root.addEventListener('pointercancel', up);
+  root.addEventListener('keydown', key);
+  let shown = '';
+  return {
+    paint(next: number | undefined, text: string | undefined): void {
+      fraction = clamp01(next ?? 0);
+      const now = String(Math.round(fraction * 100));
+      const spoken = text ?? `${now}%`;
+      if (`${now}\u0000${spoken}` === shown) return;
+      shown = `${now}\u0000${spoken}`;
+      root.setAttribute('aria-valuenow', now);
+      root.setAttribute('aria-valuetext', spoken);
+    },
+    destroy(): void {
+      root.removeEventListener('pointerdown', down);
+      root.removeEventListener('pointermove', move);
+      root.removeEventListener('pointerup', up);
+      root.removeEventListener('pointercancel', up);
+      root.removeEventListener('keydown', key);
+    },
+  };
+}
+
 // --- trace --------------------------------------------------------------------------
 
 export interface TraceFrame {
   /** Samples on −1…1, oldest first, drawn across the whole width. */
   samples: ArrayLike<number>;
+  /** A value on −1…1 drawn as a dashed line across the trace, such as a trigger level (DEC-116). */
+  level?: number;
+  /** Where the cursor is, `0…1` across the trace, drawn as a dashed line (DEC-116). */
+  cursor?: number;
+  /** What the cursor says to assistive technology, such as `'4.20 ms, +0.31'`. */
+  cursorText?: string;
 }
 
 export interface TraceBinding {
   /** Pulled once per animation frame, or on `redraw()`; nothing draws a flat line. */
   read(): TraceFrame | undefined;
+  /**
+   * With it the trace is a slider (DEC-116): a press, a drag or the keys move
+   * the cursor and send its position, `0…1` across the trace.
+   */
+  setCursor?(position: number): void;
+}
+
+export interface TraceOptions extends SignalOptions {
+  /** Divide the trace into this many columns and rows with grid lines, as a scope's graticule. Default none: the centre line only. */
+  divisions?: number;
 }
 
 /**
@@ -332,11 +453,15 @@ export interface TraceBinding {
  * Where there are more samples than pixels each column is drawn from its
  * lowest to its highest sample, so a dense window keeps its envelope.
  */
-export function mountTrace(host: SignalHost, binding: TraceBinding, options: SignalOptions = {}): SignalHandle {
-  return mountSignal('trace', host, options, (root) => {
-    const plot = canvasPlot(root, 'trace', options.label ?? 'Waveform');
+export function mountTrace(host: SignalHost, binding: TraceBinding, options: TraceOptions = {}): SignalHandle {
+  const divisions = Math.max(0, Math.floor(finite(options.divisions)));
+  return mountSignal('trace', host, options, (root, report) => {
+    const label = options.label ?? 'Waveform';
+    const plot = canvasPlot(root, 'trace', label);
+    const slider = binding.setCursor ? cursorSlider(root, label, (position) => binding.setCursor!(position), report) : undefined;
     const paint = (): void => {
       const frame = binding.read();
+      slider?.paint(frame?.cursor, frame?.cursorText);
       const begun = plot.begin();
       if (!begun) return;
       const {context, width, height, paints} = begun;
@@ -347,6 +472,21 @@ export function mountTrace(host: SignalHost, binding: TraceBinding, options: Sig
         context.lineWidth = 1;
         context.strokeStyle = paints.grid;
         rule(context, middle, width);
+        for (let index = 1; index < divisions; index += 1) {
+          if (index * 2 !== divisions) rule(context, middle - reach + 2 * reach * index / divisions, width);
+          const x = Math.round(width * index / divisions) + .5;
+          context.beginPath();
+          context.moveTo(x, 0);
+          context.lineTo(x, height);
+          context.stroke();
+        }
+      }
+      if (frame?.level !== undefined && !isClearPaint(paints.threshold)) {
+        context.lineWidth = 1;
+        context.strokeStyle = paints.threshold;
+        context.setLineDash([4, 3]);
+        rule(context, middle - Math.max(-1, Math.min(1, finite(frame.level))) * reach, width);
+        context.setLineDash([]);
       }
       const samples = frame?.samples;
       const count = samples?.length ?? 0;
@@ -383,8 +523,9 @@ export function mountTrace(host: SignalHost, binding: TraceBinding, options: Sig
         }
       }
       context.stroke();
+      if (frame?.cursor !== undefined) cursorLine(context, frame.cursor, width, height, paints.cursor);
     };
-    return {paint, destroy: plot.destroy};
+    return {paint, destroy: () => { slider?.destroy(); plot.destroy(); }};
   });
 }
 
@@ -394,11 +535,22 @@ export interface SpectroscopeFrame {
   /** One magnitude per bin on 0…1, the bins evenly spaced from 0 Hz to half `sampleRate`. */
   magnitudes: ArrayLike<number>;
   sampleRate: number;
+  /** Held magnitudes on the same bins, drawn as a dashed line: a peak hold (DEC-116). */
+  held?: ArrayLike<number>;
+  /** Where the cursor is, in hertz, drawn as a dashed line (DEC-116). */
+  cursor?: number;
+  /** What the cursor says to assistive technology, such as `'1.0 kHz, −42 dB'`. */
+  cursorText?: string;
 }
 
 export interface SpectroscopeBinding {
   /** Pulled once per animation frame, or on `redraw()`; nothing draws an empty plot. */
   read(): SpectroscopeFrame | undefined;
+  /**
+   * With it the spectroscope is a slider (DEC-116): a press, a drag or the
+   * keys move the cursor along the frequency axis and send its frequency in hertz.
+   */
+  setCursor?(frequency: number): void;
 }
 
 export interface SpectroscopeOptions extends SignalOptions {
@@ -424,10 +576,13 @@ export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding
   const frequencyAt = (x: number, width: number): number => logarithmic
     ? low * (high / low) ** (x / width)
     : low + (high - low) * x / width;
-  return mountSignal('spectroscope', host, options, (root) => {
-    const plot = canvasPlot(root, 'spectroscope', options.label ?? 'Spectrum');
+  return mountSignal('spectroscope', host, options, (root, report) => {
+    const label = options.label ?? 'Spectrum';
+    const plot = canvasPlot(root, 'spectroscope', label);
+    const slider = binding.setCursor ? cursorSlider(root, label, (position) => binding.setCursor!(frequencyAt(position, 1)), report) : undefined;
     const paint = (): void => {
       const frame = binding.read();
+      slider?.paint(frame?.cursor === undefined ? undefined : xAt(Math.max(low, finite(frame.cursor)), 1), frame?.cursorText);
       const begun = plot.begin();
       if (!begun) return;
       const {context, width, height, paints} = begun;
@@ -443,28 +598,41 @@ export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding
           context.stroke();
         }
       }
-      const magnitudes = frame?.magnitudes;
-      const count = magnitudes?.length ?? 0;
       const nyquist = finite(frame?.sampleRate) / 2;
-      const yAt = (x: number): number => {
-        if (!magnitudes || count < 2 || nyquist <= 0) return height - inset;
-        const position = frequencyAt(x, width) / nyquist * (count - 1);
-        const index = Math.floor(position);
-        if (index >= count - 1) return height - inset - clamp01(magnitudes[count - 1]) * (height - 2 * inset);
-        const fraction = position - index;
-        const value = clamp01(magnitudes[index]) * (1 - fraction) + clamp01(magnitudes[index + 1]) * fraction;
-        return height - inset - value * (height - 2 * inset);
+      const curve = (magnitudes: ArrayLike<number> | undefined): number[] => {
+        const count = magnitudes?.length ?? 0;
+        const yAt = (x: number): number => {
+          if (!magnitudes || count < 2 || nyquist <= 0) return height - inset;
+          const position = frequencyAt(x, width) / nyquist * (count - 1);
+          const index = Math.floor(position);
+          if (index >= count - 1) return height - inset - clamp01(magnitudes[count - 1]) * (height - 2 * inset);
+          const fraction = position - index;
+          const value = clamp01(magnitudes[index]) * (1 - fraction) + clamp01(magnitudes[index + 1]) * fraction;
+          return height - inset - value * (height - 2 * inset);
+        };
+        const points: number[] = [];
+        for (let x = 0; x <= width; x += 1) points.push(yAt(x));
+        return points;
       };
-      const points: number[] = [];
-      for (let x = 0; x <= width; x += 1) points.push(yAt(x));
+      const points = curve(frame?.magnitudes);
       if (!isClearPaint(paints.fill)) {
         context.fillStyle = paints.fill;
         context.beginPath();
         context.moveTo(0, height);
         points.forEach((y, x) => context.lineTo(x, y));
         context.lineTo(width, height);
-        context.closePath();
+        // fill() closes the path itself.
         context.fill();
+      }
+      if (frame?.held && frame.held.length > 1 && !isClearPaint(paints.mark)) {
+        const held = curve(frame.held);
+        context.lineWidth = 1;
+        context.strokeStyle = paints.mark;
+        context.setLineDash([4, 3]);
+        context.beginPath();
+        held.forEach((y, x) => (x === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+        context.stroke();
+        context.setLineDash([]);
       }
       context.lineWidth = paints.width;
       context.strokeStyle = paints.ink;
@@ -472,8 +640,9 @@ export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding
       context.beginPath();
       points.forEach((y, x) => (x === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
       context.stroke();
+      if (frame?.cursor !== undefined) cursorLine(context, xAt(Math.max(low, finite(frame.cursor)), 1), width, height, paints.cursor);
     };
-    return {paint, destroy: plot.destroy};
+    return {paint, destroy: () => { slider?.destroy(); plot.destroy(); }};
   });
 }
 
@@ -484,6 +653,10 @@ export interface HistoryFrame {
   values: ArrayLike<number>;
   /** A value drawn as a dashed line across the columns, such as a gate or a detection threshold. */
   threshold?: number;
+  /** A peak for each column on 0…1, drawn as a short line across it, such as a sample peak over an RMS level (DEC-116). */
+  peaks?: ArrayLike<number>;
+  /** The columns drawn in the mark ink, such as the frames that were hits (DEC-116). */
+  marks?: ArrayLike<boolean>;
 }
 
 export interface HistoryBinding {
@@ -509,15 +682,23 @@ export function mountHistory(host: SignalHost, binding: HistoryBinding, options:
       if (values && count > 0) {
         const column = width / count;
         const gap = column >= 4 ? 1 : 0;
-        context.fillStyle = paints.ink;
+        const marks = frame?.marks;
+        const peaks = frame?.peaks;
         for (let index = 0; index < count; index += 1) {
-          const value = clamp01(values[index]);
-          if (value <= 0) continue;
           const x = Math.floor(index * column);
           const next = Math.floor((index + 1) * column);
           const bar = Math.max(1, next - x - gap);
-          const top = Math.round(height - value * height);
-          context.fillRect(x, top, bar, height - top);
+          const value = clamp01(values[index]);
+          if (value > 0) {
+            context.fillStyle = marks?.[index] === true && !isClearPaint(paints.mark) ? paints.mark : paints.ink;
+            const top = Math.round(height - value * height);
+            context.fillRect(x, top, bar, height - top);
+          }
+          const peak = peaks?.[index];
+          if (peak !== undefined && Number.isFinite(peak) && peak > 0 && !isClearPaint(paints.peak)) {
+            context.fillStyle = paints.peak;
+            context.fillRect(x, Math.min(height - 2, Math.round(height - clamp01(peak) * height)), bar, 2);
+          }
         }
       }
       if (frame?.threshold !== undefined && !isClearPaint(paints.threshold)) {

@@ -175,11 +175,85 @@ describe('history (DEC-111)', () => {
   });
 });
 
+describe('cursors, levels, held lines, peaks and marks (DEC-116)', () => {
+  const key = (target: Element, name: string) => target.dispatchEvent(new KeyboardEvent('keydown', {key: name, bubbles: true, cancelable: true}));
+
+  it('makes a trace a slider when its binding can set the cursor, and draws the cursor and a level line', () => {
+    const canvas = recordingCanvas(100, 50);
+    let cursor = .25;
+    const setCursor = vi.fn((position: number) => { cursor = position; });
+    const handle = mountTrace(host(), {read: () => ({samples: [0, 1, 0], level: .5, cursor, cursorText: `${cursor.toFixed(2)} of the window`}), setCursor}, {animate: false, label: 'Inspect time'});
+    const root = handle.element;
+    expect(root.getAttribute('role')).toBe('slider');
+    expect(root.getAttribute('aria-label')).toBe('Inspect time');
+    expect(root.tabIndex).toBe(0);
+    expect(root.getAttribute('aria-valuenow')).toBe('25');
+    expect(root.getAttribute('aria-valuetext')).toBe('0.25 of the window');
+    // The dashed level, then the dashed cursor a quarter of the way across.
+    const dashes = canvas.calls.filter((call) => call[0] === 'setLineDash' && call.length > 1);
+    expect(dashes).toEqual([['setLineDash', 4, 3], ['setLineDash', 3, 3]]);
+    expect(canvas.calls.filter((call) => call[0] === 'moveTo').at(-1)).toEqual(['moveTo', 25.5, 0]);
+    key(root, 'ArrowRight');
+    expect(setCursor).toHaveBeenLastCalledWith(.26);
+    key(root, 'End');
+    expect(setCursor).toHaveBeenLastCalledWith(1);
+    handle.redraw();
+    key(root, 'PageDown');
+    expect(setCursor).toHaveBeenLastCalledWith(.9);
+    vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({left: 0, top: 0, width: 100, height: 50} as DOMRect);
+    root.dispatchEvent(new MouseEvent('pointerdown', {clientX: 40, button: 0, bubbles: true}));
+    expect(setCursor).toHaveBeenLastCalledWith(.4);
+    handle.destroy();
+    setCursor.mockClear();
+    key(root, 'Home');
+    expect(setCursor).not.toHaveBeenCalled();
+  });
+
+  it('keeps a trace without setCursor an image, and divides it into a graticule', () => {
+    const canvas = recordingCanvas(100, 50);
+    const handle = mountTrace(host(), {read: () => ({samples: [0, 0]})}, {animate: false, divisions: 4});
+    expect(handle.element.getAttribute('role')).toBe('img');
+    expect(handle.element.tabIndex).toBe(-1);
+    // The centre rule, two more rows and three columns, then the trace.
+    expect(canvas.count('stroke')).toBe(1 + 2 + 3 + 1);
+    handle.destroy();
+  });
+
+  it('moves a spectroscope cursor along its log axis in hertz, and draws held magnitudes dashed', () => {
+    const canvas = recordingCanvas(300, 60);
+    const magnitudes = new Float32Array(1024);
+    const setCursor = vi.fn();
+    const handle = mountSpectroscope(host(), {read: () => ({magnitudes, sampleRate: 48000, held: magnitudes, cursor: 1000}), setCursor}, {animate: false, minFrequency: 100, maxFrequency: 10000});
+    const root = handle.element;
+    // 1 kHz is half way along 100 Hz…10 kHz.
+    expect(root.getAttribute('aria-valuenow')).toBe('50');
+    expect(canvas.calls.filter((call) => call[0] === 'setLineDash' && call.length > 1)).toEqual([['setLineDash', 4, 3], ['setLineDash', 3, 3]]);
+    key(root, 'Home');
+    expect(setCursor).toHaveBeenLastCalledWith(100);
+    key(root, 'End');
+    expect(setCursor.mock.lastCall![0]).toBeCloseTo(10000, 6);
+    handle.destroy();
+  });
+
+  it('draws a history\'s marked columns in the mark ink and a tick at each peak', () => {
+    const canvas = recordingCanvas(40, 20);
+    const handle = mountHistory(host(), {read: () => ({values: [.5, .5], peaks: [1, .75], marks: [false, true]})}, {animate: false});
+    const rects = canvas.calls.filter((call) => call[0] === 'fillRect');
+    // A column and its peak tick, twice; a tick is two pixels high at the peak.
+    expect(rects).toEqual([['fillRect', 0, 10, 19, 10], ['fillRect', 0, 0, 19, 2], ['fillRect', 20, 10, 19, 10], ['fillRect', 20, 5, 19, 2]]);
+    handle.destroy();
+  });
+});
+
 describe('the signal stylesheet', () => {
   it('reads each canvas paint from a token through a property the canvas does not use, and hides nothing by scrolling', () => {
     expect(signalStyle).toContain('var(--wm-trace-ink');
     expect(signalStyle).toContain('caret-color: var(--wm-spectroscope-grid');
     expect(signalStyle).toContain('text-decoration-color: var(--wm-history-threshold');
+    expect(signalStyle).toContain('border-right-color: var(--wm-trace-cursor');
+    expect(signalStyle).toContain('border-left-color: var(--wm-spectroscope-held');
+    expect(signalStyle).toContain('border-left-color: var(--wm-history-mark');
+    expect(signalStyle).toContain('border-top-color: var(--wm-history-peak');
     expect(signalStyle).not.toContain('overflow: auto');
     expect(signalStyle).not.toContain('overflow: scroll');
   });

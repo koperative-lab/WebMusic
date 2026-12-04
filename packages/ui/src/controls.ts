@@ -650,6 +650,12 @@ export interface SliderOptions extends ControlOptions {
    * changes. Meant for use with `fill`.
    */
   orientation?: 'horizontal' | 'vertical' | 'auto';
+  /**
+   * How far an arrow key moves the value, in the slider's own units, such as
+   * one decibel (DEC-116). Defaults to a twentieth of the range. On a
+   * logarithmic slider it is taken as a share of the range all the same.
+   */
+  keyStep?: number;
 }
 
 const byRatio = (state: RangeState) => state.scale === 'logarithmic' && state.min > 0 && state.max > state.min;
@@ -759,6 +765,10 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
         orientation,
         ...(options.skin ? {skin: options.skin} : {}),
         ...(options.commit === 'release' ? {commitOn: 'release' as const} : {}),
+        ...(options.keyStep !== undefined && options.keyStep > 0 ? {keyboardStep: () => {
+          const state = binding.snapshot();
+          return options.keyStep! / Math.max(Number.EPSILON, Math.abs(state.max - state.min));
+        }} : {}),
         formatValue: level => options.valueText
           ? options.valueText(fromFraction(binding.snapshot(), level))
           : formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
