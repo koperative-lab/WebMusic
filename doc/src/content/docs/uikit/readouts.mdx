@@ -22,8 +22,11 @@ The canvas above follows the opening sixteen quarter notes of
 [Arabesque No. 1](/mxl/Arabesque%20No.1.mxl) on one visual clock that plays
 no sound. Its written pitches supply every mark; spans whose notes spell a
 complete chord are named, and other spans keep their pitch names. The
-timeline and the flow lane seek the clock, and the other read-outs follow it;
-the chip strip ranks the six collections heard most so far.
+timeline shows the excerpt's four bars, the keyboard whole octaves, the staff
+the notes sounding now and the fretboard the hand a guitarist holds — the
+arrangement `<score-pitch type="fretboard">` shows (DEC-129). The timeline and
+the flow lane seek the clock, and the other read-outs follow it; the chip
+strip ranks the six collections heard most so far.
 
 ## Timeline
 
@@ -164,7 +167,10 @@ Its own tokens, listed with their fallbacks in the style contract under Styling,
 The installed stylesheet resolves presenter-specific `--wm-timeline-*` tokens through shared
 `--wm-*` values and then literals. A region's `color` is written to the internal
 `--wui-timeline-region-color`; it takes precedence over the theme's region fill and border
-source. Region borders use an inset shadow so they do not alter geometry. Forced-colors mode
+source. A region is unfilled — `--wm-timeline-region` over `--wm-surface-muted`, with a hairline
+— until it is selected, when it is inverted: `--wm-timeline-region-selected` over `--wm-accent`,
+with `--wm-timeline-region-selected-foreground`. Region borders use an inset shadow so they do
+not alter geometry. Forced-colors mode
 uses an inward outline, including a distinct selected/focus outline, because shadows may be suppressed. `--wm-timeline-marker-width` is read from each marker's inline width declaration.
 
 **Classes**
@@ -752,8 +758,10 @@ wheel.destroy();
 <summary>API</summary>
 
 All four mount options accept `surface?: 'default' | 'none'` (default `'default'`).
-Use `'none'` when a containing presenter owns the outer frame; it retains musical data,
-palette, interaction and lifecycle while omitting the child's outer paint.
+By default each draws the frame every object draws — the shared hairline and a `.6rem` inset,
+through `--wm-harmony-surface-border` and `--wm-harmony-surface-padding`. Use `'none'` when a
+containing presenter owns the outer frame; it retains musical data, palette, interaction and
+lifecycle while omitting the child's outer paint.
 
 Four mounts, one shared vocabulary. Every one follows the kit's shape: `mountX(host, binding,
 options?)`, a binding that answers `snapshot()` and may offer `subscribe()`, and a handle whose

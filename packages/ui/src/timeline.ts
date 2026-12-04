@@ -192,18 +192,28 @@ ${componentSurfaceCss('timeline')}
   padding: 0;
   overflow: hidden;
   border: 0;
-  box-shadow: inset 0 0 0 1px var(--wm-timeline-region-border, color-mix(in srgb, var(--wui-timeline-region-color, var(--wm-accent, light-dark(#111, #eee))) 70%, #000));
+  /* Unfilled until it is the current one (Visual design → Controls): many regions stay readable side by side. */
+  box-shadow: inset 0 0 0 1px var(--wm-timeline-region-border, var(--wm-border, light-dark(#d8d8d8, #333)));
   border-radius: var(--wm-timeline-region-radius, var(--wm-control-radius, 0));
-  background: var(--wui-timeline-region-color, var(--wm-timeline-region, var(--wm-accent, light-dark(#111, #eee))));
-  color: var(--wm-timeline-region-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
+  background: var(--wui-timeline-region-color, var(--wm-timeline-region, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))));
+  color: var(--wm-timeline-region-foreground, var(--wm-foreground, light-dark(#111, #eee)));
   cursor: pointer;
+}
+
+/* A region the caller colours keeps its colour, with the ink that reads on it. */
+.wui-timeline__region[data-colored="true"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wui-timeline-region-color) 70%, #000);
+  color: var(--wm-timeline-region-selected-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
 }
 
 .wui-timeline__marker {
   min-width: 2px;
 }
 
+/* The current region is inverted. */
 .wui-timeline__region[aria-pressed="true"] {
+  background: var(--wui-timeline-region-color, var(--wm-timeline-region-selected, var(--wm-accent, light-dark(#111, #eee))));
+  color: var(--wm-timeline-region-selected-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
   box-shadow: inset 0 0 0 2px var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee)));
 }
 
@@ -532,6 +542,7 @@ export function mountTimeline(
         : `${positionPercent(visibleEnd) - positionPercent(visibleStart)}%`;
       if (region.color) {
         button.style.setProperty('--wui-timeline-region-color', region.color);
+        button.dataset.colored = 'true';
       }
       button.disabled =
         state.disabled === true ||

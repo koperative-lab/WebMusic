@@ -1,5 +1,6 @@
 import {Pitch, Rational, type Score} from '@webmusic/score';
 import {inspectScoreChords} from '@webmusic/score/analyze';
+import {arrangeForGuitar, type GuitarArrangement} from '@webmusic/score/view';
 import type {HarmonyVoice} from '@webmusic/ui/harmony';
 import {loadArabesqueScore} from '../../components/headless/arabesque-score';
 import type {UiObjectDemoHandle} from './types';
@@ -8,6 +9,8 @@ export interface DemoTone {
   midi: number;
   diatonic: number;
   label: string;
+  /** The written accidental, as a staff draws it beside the note. */
+  accidental?: 'sharp' | 'flat' | 'double-sharp' | 'double-flat';
   role?: HarmonyVoice['role'];
 }
 export interface DemoChord {
@@ -30,8 +33,21 @@ export interface DemoSpan {
   stampStart: number;
   stampEnd: number;
 }
+/** One bar of the excerpt, in seconds and in quarters. */
+export interface DemoBar {
+  number: number;
+  start: number;
+  end: number;
+  stampStart: number;
+  stampEnd: number;
+}
+
 export interface ArabesqueMaterial {
   spans: readonly DemoSpan[];
+  /** The excerpt's bars, as the score measures them. */
+  bars: readonly DemoBar[];
+  /** Where a guitarist's hand plays each note (DEC-129), as `<score-pitch type="fretboard">` shows it. */
+  arrangement: GuitarArrangement;
   chords: readonly DemoChord[];
   duration: number;
   quarters: number;
@@ -55,7 +71,8 @@ export function projectArabesqueMaterial(score: Score): ArabesqueMaterial {
     const tones = pitches.map((pitch): DemoTone => {
       const degree = (7 + 'CDEFGAB'.indexOf(pitch.step) - 'CDEFGAB'.indexOf(root.step)) % 7;
       const role = primary ? ({0: 'root', 2: 'third', 4: 'fifth', 6: 'seventh'} as const)[degree as 0 | 2 | 4 | 6] : undefined;
-      return {midi: pitch.midi, diatonic: pitch.octave * 7 + 'CDEFGAB'.indexOf(pitch.step), label: pitch.toString(), ...(role ? {role} : {})};
+      const accidental = ({1: 'sharp', [-1]: 'flat', 2: 'double-sharp', [-2]: 'double-flat'} as const)[pitch.alter as 1 | -1 | 2 | -2];
+      return {midi: pitch.midi, diatonic: pitch.octave * 7 + 'CDEFGAB'.indexOf(pitch.step), label: pitch.toString(), ...(accidental ? {accidental} : {}), ...(role ? {role} : {})};
     });
     // Keep distinct voicings distinct: every displayed tone belongs to this span.
     const key = JSON.stringify(span.pitches);
@@ -105,8 +122,13 @@ export function projectArabesqueMaterial(score: Score): ArabesqueMaterial {
     start: previousSeconds, end: duration, stampStart: previousQuarters, stampEnd: quarters,
   });
   const midis = spans.flatMap((span) => span.chord.tones.map((tone) => tone.midi));
+  const seconds = (at: number) => score.timeMap.quartersToSeconds(Rational.from(at));
+  const bars = score.measures
+    .map((measure) => ({number: measure.number, stampStart: measure.onsetQuarters.toFloat(), stampEnd: measure.onsetQuarters.add(measure.durationQuarters).toFloat()}))
+    .filter((bar) => bar.stampStart < quarters)
+    .map((bar): DemoBar => ({...bar, stampEnd: Math.min(bar.stampEnd, quarters), start: seconds(bar.stampStart), end: seconds(Math.min(bar.stampEnd, quarters))}));
   return {
-    spans, chords: [...chords.values()], quarters, duration,
+    spans, bars, arrangement: arrangeForGuitar(score), chords: [...chords.values()], quarters, duration,
     pitchClasses: [...new Set(midis.map((midi) => ((midi % 12) + 12) % 12))],
     low: Math.min(...midis), high: Math.max(...midis),
   };

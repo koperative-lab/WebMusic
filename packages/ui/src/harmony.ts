@@ -269,8 +269,13 @@ const TICK_MAJOR_OPACITY = '.9';
 /** A row the caller asked to be drawn dimmed, its bands with it. */
 const MUTED_LANE_OPACITY = '.45';
 
+/**
+ * Each read-out stands alone on a page (DEC-110), so it draws the frame every
+ * object draws — the shared hairline and inset — unless `surface: 'none'`
+ * hands its paint to a containing presenter.
+ */
 const harmonySurface = componentSurfaceDeclarations('harmony', {
-  padding: '0', border: '0', background: SURFACE,
+  padding: '.6rem', background: SURFACE,
 });
 
 const flowParts = {

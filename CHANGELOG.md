@@ -8,6 +8,15 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The read-outs look like the other objects. **Changed:** in UI Kit
+  `/harmony`, the flow lane, nameplate, chip strip and wheel draw the shared
+  hairline frame and a `.6rem` inset by default (`surface: 'none'` still
+  leaves the frame to a host); in `/timeline`, a region is unfilled until it
+  is selected, when it is inverted, with the new tokens
+  `--wm-timeline-region-selected` and
+  `--wm-timeline-region-selected-foreground`. The Readouts canvas shows the
+  excerpt's bars, whole octaves on the keyboard, the sounding chord on the
+  staff and the guitarist's hand on the fretboard.
 - A note carries how a guitarist plays it, and the tab writes it (DEC-130).
   **Added:** `Note.guitar` (`GuitarTechnique`): string, fret, hammer-on,
   pull-off or slide from the note before, bend with pre-bend and release,
