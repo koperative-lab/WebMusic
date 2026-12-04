@@ -8,6 +8,24 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- What a player draws is a control (DEC-105). **Added:** in Kernel, a curve
+  as data — `CurvePoint`, `normalizeCurve`, `curveValueAt`, `sampleCurve`,
+  `curveToList` and `curveFromList` — and `Curve` (`webmusic.curve`), the
+  module that holds one and sends it on as a list; `ParameterPad`
+  (`webmusic.parameter-pad`), a control of two parameters of a module beside
+  it as one point, which may say they are a filter's cutoff and resonance;
+  `ParameterWavetable` (`webmusic.parameter-wavetable`), a control of a table
+  position shown as the wave there, over tables that are its own options; and
+  a fifth `SessionLFO` waveform, `custom`, which plays a drawn `shape` and
+  keeps a free oscillator's phase while it is redrawn. In UI Kit `/controls`,
+  `mountCurve`, `mountPad` and `mountWavetable`, each with a style contract,
+  drawing the reach of a modulation and the value now where their bindings
+  give them. In Bridge `/component`, the control kinds `curve`, `pad` and
+  `wavetable`, `padResponseTrace` for the filter response a pad draws, and a
+  `shape` input on `webmusic.lfo` that takes a curve as the oscillator's
+  cycle. **Changed:** `webmusic.lfo` has one more inlet, and its `waveform`
+  parameter counts five choices. A project that uses any of these is not
+  read by `0.4.0`.
 - One parameter surface for every module (DEC-100). **Added:** an input for
   every parameter in Kernel's editor state, set by a message cord;
   `ParameterControl`, a dial, slider, number, toggle, menu, tabs or button

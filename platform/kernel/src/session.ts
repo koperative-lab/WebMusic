@@ -652,5 +652,5 @@ function readDuration(options: SessionParticipantOptions): number | null {
   return duration;
 }
 
-export {attachSessionAutomation, SessionLFO} from './session-modulation';
+export {attachSessionAutomation, SessionLFO, SESSION_LFO_WAVEFORMS, type SessionLFOWaveform} from './session-modulation';
 export type {SessionAutomationPoint, SessionAutomationLease, SessionAutomationOptions, SessionModulationOptions, SessionLFOOptions} from './session-modulation';

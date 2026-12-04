@@ -81,9 +81,9 @@ describe('message modules in a project', () => {
       'webmusic.scale', 'webmusic.random', 'webmusic.print', 'webmusic.load-bang', 'webmusic.metro', 'webmusic.delay', 'webmusic.pipe',
       'webmusic.line', 'webmusic.counter', 'webmusic.gate', 'webmusic.switch', 'webmusic.control-source', 'webmusic.control-ramp',
       'webmusic.button', 'webmusic.toggle', 'webmusic.number', 'webmusic.choice', 'webmusic.message-box', 'webmusic.value-list',
-      'webmusic.matrix', 'webmusic.transport-readout', 'webmusic.gamepad', 'webmusic.hid', 'webmusic.osc-in', 'webmusic.osc-out',
+      'webmusic.matrix', 'webmusic.curve', 'webmusic.transport-readout', 'webmusic.gamepad', 'webmusic.hid', 'webmusic.osc-in', 'webmusic.osc-out',
       'webmusic.script', 'webmusic.note-maker', 'webmusic.nested', 'webmusic.poly', 'webmusic.inlet', 'webmusic.outlet', 'webmusic.voice',
-      'webmusic.preset', 'webmusic.nodes', 'webmusic.mc.pack', 'webmusic.mc.unpack', 'webmusic.parameter-control', 'webmusic.parameter-envelope', 'webmusic.modulation-depth', 'webmusic.modulation-edit',
+      'webmusic.preset', 'webmusic.nodes', 'webmusic.mc.pack', 'webmusic.mc.unpack', 'webmusic.parameter-control', 'webmusic.parameter-envelope', 'webmusic.parameter-pad', 'webmusic.parameter-wavetable', 'webmusic.modulation-depth', 'webmusic.modulation-edit',
       'webmusic.parameter', 'webmusic.sequencer']);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.some(id => id.includes('object'))).toBe(false);

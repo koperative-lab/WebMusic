@@ -1,18 +1,26 @@
 import {
-  mountButton, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountSlider, mountTabs, mountToggle,
-  type ButtonHandle, type ControlHandle, type ControlOptions,
+  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountPad, mountSlider, mountTabs, mountToggle, mountWavetable,
+  type ButtonHandle, type ControlHandle, type ControlOptions, type CurvePointState,
 } from '@webmusic/ui/controls';
 import type {UiPresenterDemoHandle} from './types';
 
+/** A table of two frames for the wavetable control: one cycle of a sine, and of a square. */
+const TABLE: readonly (readonly number[])[] = [
+  Array.from({length: 32}, (_, index) => Math.sin(2 * Math.PI * index / 32)),
+  Array.from({length: 32}, (_, index) => index < 16 ? 1 : -1),
+];
+
 /**
- * This reference page shows the ten controls over one caller-owned store, the
- * way a component's objects drive them: the button and message box flash the
- * toggle, and every value the controls set is read back from the store.
+ * This reference page shows the ten controls and the three drawn ones over
+ * one caller-owned store, the way a component's objects drive them: the
+ * button and message box flash the toggle, and every value the controls set
+ * is read back from the store.
  */
 export function mountControlsDemo(host: HTMLElement): UiPresenterDemoHandle {
   const initial = () => ({
     on: false, number: 64, slider: 64, dial: 0.5, text: '0.5', index: 1,
     values: [0.2, 0.6, 0.4, 0.9, 0.3, 0.7, 0.5, 0.1], cells: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    points: [{x: 0, y: 0}, {x: 0.25, y: 1, bend: 0.5}, {x: 1, y: 0}] as CurvePointState[], cutoff: 1200, resonance: 0.3, position: 0.25,
   });
   let state = initial();
   let options: ControlOptions = {};
@@ -43,6 +51,11 @@ export function mountControlsDemo(host: HTMLElement): UiPresenterDemoHandle {
       mountMultislider(slot(), {snapshot: () => ({values: state.values, min: 0, max: 1, float: true}), setValues: values => set({values: [...values]}), subscribe}, options),
       mountMatrix(slot(), {snapshot: () => ({columns: 4, rows: 4, cells: state.cells}), subscribe,
         setCell: (column, row, on) => { const cells = [...state.cells]; cells[row * 4 + column] = on ? 1 : 0; set({cells}); }}, options),
+      mountCurve(slot(), {snapshot: () => ({points: state.points}), setPoints: points => set({points}), subscribe}, options),
+      mountPad(slot(), {snapshot: () => ({
+        x: {value: state.cutoff, min: 20, max: 20000, scale: 'logarithmic' as const, label: 'Cutoff', unit: 'Hz'}, y: {value: state.resonance, min: 0, max: 1, label: 'Resonance'},
+      }), setValue: (cutoff, resonance) => set({cutoff, resonance}), subscribe}, options),
+      mountWavetable(slot(), {snapshot: () => ({frames: TABLE, value: state.position, min: 0, max: 1}), setValue: position => set({position}), subscribe}, options),
     ];
   };
   mount();

@@ -3,7 +3,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
-  mountSlider, mountTabs, mountToggle,
+  mountCurve, mountPad, mountSlider, mountTabs, mountToggle, mountWavetable,
 } from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
@@ -491,5 +491,201 @@ describe('a shared stylesheet (DEC-094)', () => {
     toggle(detached, 'shared');
     expect(sheets(detached)).toHaveLength(1);
     expect(sheets(document.head)).toHaveLength(0);
+  });
+});
+
+describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
+  /** A plot 200 by 100 px at the page's corner, as a browser would lay one out. */
+  const box = (element: Element, width = 200, height = 100) => {
+    element.getBoundingClientRect = () => ({left: 0, top: 0, right: width, bottom: height, width, height, x: 0, y: 0, toJSON: () => ({})}) as DOMRect;
+  };
+  const pointer = (target: Element, type: string, x: number, y: number, init: MouseEventInit = {}) => {
+    const event = new MouseEvent(type, {clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true, ...init});
+    Object.defineProperty(event, 'pointerId', {value: 1});
+    target.dispatchEvent(event);
+  };
+
+  it('curve draws its points in order and moves one between its neighbours', () => {
+    const state = store({points: [{x: 0, y: 0}, {x: 0.5, y: 1}, {x: 1, y: 0}] as {x: number; y: number; bend?: number}[]});
+    const handle = mountCurve(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setPoints: points => state.set({points})}, {label: 'Shape'});
+    const frame = handle.element.querySelector<HTMLElement>('[part~="curve-plot"]')!, area = handle.element.querySelector<HTMLElement>('[part~="curve-area"]')!;
+    box(area);
+    expect([frame.getAttribute('aria-label'), frame.getAttribute('role')]).toEqual(['Shape', 'group']);
+    const dots = () => [...handle.element.querySelectorAll<HTMLElement>('[part~="curve-point"]')];
+    expect(dots().map(dot => [dot.style.left, dot.style.top, dot.getAttribute('aria-label')])).toEqual([['0%', '100%', 'Point 1 of 3'], ['50%', '0%', 'Point 2 of 3'], ['100%', '100%', 'Point 3 of 3']]);
+    expect(handle.element.querySelector('[part~="curve-line"]')!.getAttribute('d')).toBe('M0 100L50 0L100 100');
+    // A drag: the middle point goes where the pointer is, and never past a neighbour.
+    pointer(dots()[1]!, 'pointerdown', 100, 0);
+    pointer(dots()[1]!, 'pointermove', 50, 25);
+    expect(state.get().points[1]).toEqual({x: 0.25, y: 0.75, bend: 0});
+    pointer(dots()[1]!, 'pointermove', 400, 50);
+    expect(state.get().points[1]!.x).toBe(1);
+    // With Shift it lands on the grid: four divisions along, two up, and the lines between them.
+    pointer(dots()[1]!, 'pointermove', 61, 22, {shiftKey: true});
+    expect(state.get().points[1]).toMatchObject({x: 0.25, y: 0.75});
+    pointer(dots()[1]!, 'pointerup', 61, 22);
+    // An end keeps its place along; its level moves.
+    pointer(dots()[0]!, 'pointerdown', 0, 100);
+    pointer(dots()[0]!, 'pointermove', 80, 40);
+    pointer(dots()[0]!, 'pointerup', 80, 40);
+    expect(state.get().points[0]).toMatchObject({x: 0, y: 0.6});
+    handle.destroy();
+  });
+
+  it('curve adds a point on a double click, takes one out, and bends a segment', () => {
+    const state = store({points: [{x: 0, y: 0}, {x: 1, y: 1}] as {x: number; y: number; bend?: number}[], most: 3});
+    const handle = mountCurve(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setPoints: points => state.set({...state.get(), points})});
+    const frame = handle.element.querySelector<HTMLElement>('[part~="curve-plot"]')!, area = handle.element.querySelector<HTMLElement>('[part~="curve-area"]')!;
+    box(area);
+    pointer(frame, 'dblclick', 100, 80);
+    expect(state.get().points.map(point => [point.x, point.y])).toEqual([[0, 0], [0.5, 0.2], [1, 1]]);
+    // No more than it may hold.
+    pointer(frame, 'dblclick', 20, 20);
+    expect(state.get().points).toHaveLength(3);
+    // The dot in the middle of a segment bends it: up bulges a rise up, which is an early turn.
+    const bends = () => [...handle.element.querySelectorAll<HTMLElement>('[part~="curve-bend"]')];
+    expect(bends()).toHaveLength(2);
+    pointer(bends()[0]!, 'pointerdown', 50, 90);
+    pointer(bends()[0]!, 'pointermove', 50, 60);
+    pointer(bends()[0]!, 'pointerup', 50, 60);
+    expect(state.get().points[0]!.bend).toBeCloseTo(-0.5);
+    expect(handle.element.querySelector('[part~="curve-line"]')!.getAttribute('d')!.split('L').length).toBeGreaterThan(16);
+    key(bends()[0]!, 'Home');
+    expect(state.get().points[0]!.bend).toBe(0);
+    key(bends()[0]!, 'ArrowUp');
+    expect(state.get().points[0]!.bend).toBeCloseTo(0.1);
+    // A double click on a point takes it out; the ends stay.
+    const dots = () => [...handle.element.querySelectorAll<HTMLElement>('[part~="curve-point"]')];
+    pointer(dots()[1]!, 'dblclick', 100, 80);
+    pointer(dots()[0]!, 'dblclick', 0, 100);
+    expect(state.get().points.map(point => point.x)).toEqual([0, 1]);
+    expect(dots()).toHaveLength(2);
+    handle.destroy();
+  });
+
+  it('curve is worked from the keyboard, shows where its cycle is, and is still when disabled', () => {
+    const state = store({points: [{x: 0, y: 0.5}, {x: 0.5, y: 0.5}, {x: 1, y: 0.5}] as {x: number; y: number; bend?: number}[], disabled: false});
+    let phase: number | undefined = 0.25;
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.push(callback); return frames.length; });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const handle = mountCurve(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setPoints: points => state.set({...state.get(), points}), phase: () => phase});
+    const dots = () => [...handle.element.querySelectorAll<HTMLElement>('[part~="curve-point"]')];
+    key(dots()[1]!, 'ArrowUp', {shiftKey: true});
+    key(dots()[1]!, 'ArrowLeft');
+    expect(state.get().points[1]).toMatchObject({x: 0.49, y: 0.6});
+    expect(dots()[1]!.getAttribute('aria-valuetext')).toBe('49% along, level 60%');
+    key(dots()[1]!, 'Enter');
+    expect(state.get().points.map(point => point.x)).toEqual([0, 0.49, 0.745, 1]);
+    key(dots()[2]!, 'Delete');
+    key(dots()[0]!, 'Delete');
+    expect(state.get().points.map(point => point.x)).toEqual([0, 0.49, 1]);
+    // The cursor follows what plays the curve, a frame at a time, and goes when nothing does.
+    const cursor = handle.element.querySelector('[part~="curve-cursor"]')!;
+    expect([cursor.getAttribute('x1'), cursor.getAttribute('visibility')]).toEqual(['25', 'visible']);
+    phase = 0.5;
+    frames.at(-1)!(0);
+    expect(cursor.getAttribute('x1')).toBe('50');
+    phase = undefined;
+    frames.at(-1)!(0);
+    expect(cursor.getAttribute('visibility')).toBe('hidden');
+    // Disabled: drawn, and not moved.
+    state.set({...state.get(), disabled: true});
+    key(dots()[1]!, 'ArrowUp');
+    expect(state.get().points[1]!.y).toBe(0.6);
+    expect(handle.element.querySelector('[part~="curve-plot"]')!.getAttribute('aria-disabled')).toBe('true');
+    handle.destroy();
+    vi.unstubAllGlobals();
+  });
+
+  it('pad puts its point where it is pressed, by ratio on a logarithmic direction, and says both values', () => {
+    const state = store({x: {value: 200, min: 20, max: 20000, scale: 'logarithmic' as const, label: 'Cutoff', unit: 'Hz'}, y: {value: 0.5, min: 0, max: 1, label: 'Resonance'}});
+    const handle = mountPad(host(), {snapshot: () => state.get(), subscribe: state.subscribe,
+      setValue: (x, y) => state.set({x: {...state.get().x, value: x}, y: {...state.get().y, value: y}})}, {label: 'Filter'});
+    const frame = handle.element.querySelector<HTMLElement>('[part~="pad-plot"]')!, area = handle.element.querySelector<HTMLElement>('[part~="pad-area"]')!;
+    box(area);
+    const point = handle.element.querySelector<HTMLElement>('[part~="pad-point"]')!;
+    expect([frame.getAttribute('role'), frame.getAttribute('aria-label'), frame.getAttribute('aria-valuetext')]).toEqual(['slider', 'Filter', 'Cutoff 200 Hz, Resonance 0.5']);
+    expect([point.style.left, point.style.top]).toEqual(['33.33%', '50%']);
+    // Two thirds along a range of three decades is a hundred times its start.
+    pointer(frame, 'pointerdown', 200 * 2 / 3, 25);
+    expect(state.get().x.value).toBeCloseTo(2000, 0);
+    expect(state.get().y.value).toBeCloseTo(0.75);
+    pointer(frame, 'pointermove', 0, 100);
+    pointer(frame, 'pointerup', 0, 100);
+    expect([state.get().x.value, state.get().y.value]).toEqual([20, 0]);
+    pointer(frame, 'pointermove', 100, 50);
+    expect(state.get().y.value).toBe(0);
+    key(frame, 'ArrowUp', {shiftKey: true});
+    key(frame, 'ArrowRight');
+    expect(state.get().y.value).toBeCloseTo(0.1);
+    expect(state.get().x.value).toBeCloseTo(20 * Math.pow(1000, 0.01));
+    handle.destroy();
+  });
+
+  it('pad draws a trace under its point, the reach of a modulation and where the two are now', () => {
+    let now: {x?: number; y?: number} | undefined = {x: 0.75};
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.push(callback); return frames.length; });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const state = store({x: {value: 0.5, min: 0, max: 1, modulation: {min: 0.25, max: 0.75}}, y: {value: 0.5, min: 0, max: 1}, trace: [{x: 0, y: 0.5}, {x: 0.5, y: 0.5}, {x: 1, y: 0}]});
+    const handle = mountPad(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setValue: () => {}, live: () => now});
+    expect(handle.element.querySelector('[part~="pad-trace"]')!.getAttribute('d')).toBe('M0 50L50 50L100 100');
+    const reach = handle.element.querySelector('[part~="pad-reach"]')!, live = handle.element.querySelector<HTMLElement>('[part~="pad-live"]')!;
+    expect([reach.getAttribute('visibility'), reach.getAttribute('x'), reach.getAttribute('width')]).toEqual(['visible', '25', '50']);
+    expect([live.hidden, live.style.left, live.style.top]).toEqual([false, '75%', '50%']);
+    now = {x: 0.3, y: 1};
+    frames.at(-1)!(0);
+    expect([live.style.left, live.style.top]).toEqual(['30%', '0%']);
+    // Nothing to read: the dot goes, and it is asked again while there is a reach.
+    now = undefined;
+    const before = frames.length;
+    frames.at(-1)!(0);
+    expect([live.hidden, frames.length]).toEqual([true, before + 1]);
+    handle.destroy();
+    vi.unstubAllGlobals();
+  });
+
+  it('wave draws the cycle between two frames at its position, and a drag moves the position', () => {
+    const SINE = [0, 1, 0, -1], SQUARE = [1, 1, -1, -1];
+    const state = store({frames: [SINE, SQUARE] as readonly (readonly number[])[], value: 0, min: 0, max: 1});
+    const handle = mountWavetable(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setValue: value => state.set({...state.get(), value})}, {label: 'Oscillator A'});
+    const frame = handle.element.querySelector<HTMLElement>('[part~="wavetable-plot"]')!, area = handle.element.querySelector<HTMLElement>('[part~="wavetable-area"]')!;
+    box(area, 200, 200);
+    const line = handle.element.querySelector('[part~="wavetable-line"]')!;
+    expect([frame.getAttribute('role'), frame.getAttribute('aria-label'), frame.getAttribute('aria-valuetext')]).toEqual(['slider', 'Oscillator A', 'Position 0%']);
+    // One cycle, closed by its first sample: zero is the middle, +1 the top.
+    expect(line.getAttribute('d')).toBe('M0 50L25 0L50 50L75 100L100 50');
+    expect(handle.element.querySelectorAll('[part~="wavetable-frames"] path')).toHaveLength(2);
+    // Up by half the height is half the table.
+    pointer(frame, 'pointerdown', 10, 150);
+    pointer(frame, 'pointermove', 10, 50);
+    pointer(frame, 'pointerup', 10, 50);
+    expect(state.get().value).toBeCloseTo(0.5);
+    expect(line.getAttribute('d')).toBe('M0 25L25 0L50 75L75 100L100 25');
+    key(frame, 'End');
+    key(frame, 'ArrowDown', {shiftKey: true});
+    expect(state.get().value).toBeCloseTo(0.9);
+    handle.destroy();
+  });
+
+  it('wave follows a modulated position, and is a picture when it cannot be moved', () => {
+    let now: number | undefined = 1;
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.push(callback); return frames.length; });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const table = [[0, 1, 0, -1], [1, 1, -1, -1]];
+    const handle = mountWavetable(host(), {snapshot: () => ({frames: table, value: 0, min: 0, max: 1, modulation: {min: 0, max: 1}}), live: () => now});
+    const frame = handle.element.querySelector<HTMLElement>('[part~="wavetable-plot"]')!, live = handle.element.querySelector('[part~="wavetable-live"]')!;
+    expect([frame.getAttribute('role'), frame.tabIndex]).toEqual(['img', -1]);
+    expect([live.getAttribute('visibility'), live.getAttribute('d')]).toEqual(['visible', 'M0 0L25 0L50 100L75 100L100 0']);
+    now = undefined;
+    frames.at(-1)!(0);
+    expect(live.getAttribute('visibility')).toBe('hidden');
+    // A long table shows twelve of its frames at most.
+    const long = mountWavetable(host(), {snapshot: () => ({frames: Array.from({length: 40}, () => [0, 0]), value: 0, min: 0, max: 1})});
+    expect(long.element.querySelectorAll('[part~="wavetable-frames"] path').length).toBeLessThanOrEqual(12);
+    handle.destroy(); long.destroy();
+    vi.unstubAllGlobals();
   });
 });

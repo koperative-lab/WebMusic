@@ -207,8 +207,8 @@ describe('standard WebMusic project factories', () => {
     expect(() => wrong.module.prepare!()).toThrow('session, free or note');
     // With a note it has a note input, and runs from the first note held to the last one let go.
     const gated = await make('gated', {frequency: 2, run: 'note'});
-    expect(gated.ports).toEqual([{id: 'output', direction: 'output', kind: 'control'}, {id: 'notes', direction: 'input', kind: 'note'}]);
-    expect(free.ports).toEqual([{id: 'output', direction: 'output', kind: 'control'}]);
+    expect(gated.ports).toEqual([{id: 'output', direction: 'output', kind: 'control'}, {id: 'notes', direction: 'input', kind: 'note'}, {id: 'shape', direction: 'input', kind: 'message'}]);
+    expect(free.ports).toEqual([{id: 'output', direction: 'output', kind: 'control'}, {id: 'shape', direction: 'input', kind: 'message'}]);
     gated.module.prepare!();
     const input = gated.module.ports!().find(port => port.id === 'notes') as unknown as {accept(event: object): void};
     const note = (occurrenceId: string, gate: 'on' | 'off') => input.accept({occurrenceId, sourceId: 'keys', pitch: {midi: 60}, velocity: 0.8, gate, axis: 'audio-context-seconds', time: 0, epoch: 0});

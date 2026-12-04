@@ -1,5 +1,6 @@
 import {createTickSource, type TickSourceOptions} from './tick';
 import {createConnectionLease, type ConnectionLease} from './module/lease';
+import {DEFAULT_CURVE, normalizeCurve, sampleCurve, type CurvePoint} from './module/curve';
 import {ParamHandle} from './module/parameter';
 import type {ControlSignal, ParamAutomationEvent} from './module/param-audio';
 import type {SessionScheduleSegment, SessionSchedulingBinding} from './session-scheduling';
@@ -135,7 +136,14 @@ export function attachSessionAutomation(binding: SessionSchedulingBinding, conte
 export interface SessionLFOOptions extends SessionModulationOptions {
   /** Cycles per binding-axis second, scaled by Session playback rate. */
   readonly frequency?: number;
-  readonly waveform?: 'sine' | 'square' | 'triangle' | 'sawtooth';
+  readonly waveform?: SessionLFOWaveform;
+  /**
+   * The cycle a `custom` waveform plays (DEC-105): a drawn curve, its level
+   * 0 at the bottom of the oscillator's swing and 1 at the top. Kept whatever
+   * the waveform is, and played when it is `custom`; a rise to the top at the
+   * middle and a fall back until one is given.
+   */
+  readonly shape?: readonly CurvePoint[];
   /** Initial phase in cycles, [0, 1]. */
   readonly phase?: number;
   /**
@@ -156,8 +164,9 @@ export interface SessionLFOOptions extends SessionModulationOptions {
 /** How long a gated oscillator's output takes to come up, and to go, in seconds: long enough that a parameter does not jump. */
 const GATE_OPEN_SECONDS = 0.01, GATE_CLOSE_SECONDS = 0.03;
 
-/** The waveforms a Session LFO makes, in the order its `waveform` parameter counts them. */
-export const SESSION_LFO_WAVEFORMS = Object.freeze(['sine', 'square', 'triangle', 'sawtooth'] as const);
+/** The waveforms a Session LFO makes, in the order its `waveform` parameter counts them; `custom` plays its `shape` (DEC-105). */
+export const SESSION_LFO_WAVEFORMS = Object.freeze(['sine', 'square', 'triangle', 'sawtooth', 'custom'] as const);
+export type SessionLFOWaveform = typeof SESSION_LFO_WAVEFORMS[number];
 
 /**
  * Native waveform segments whose phase is derived from the shared Session
@@ -174,7 +183,11 @@ export class SessionLFO {
   private readonly sources = new Map<AudioBufferSourceNode, number>();
   private readonly lookahead: number;
   private buffer: AudioBuffer;
-  private shape: NonNullable<SessionLFOOptions['waveform']>;
+  private shape: SessionLFOWaveform;
+  /** The drawn cycle a `custom` waveform plays. */
+  private drawn: readonly CurvePoint[];
+  /** When the one looping source of a free oscillator was at which phase, to start another where this one is. */
+  private anchor?: {time: number; phase: number};
   private cycles: number;
   private phaseOffset: number;
   private scheduledUntil = -Infinity;
@@ -196,6 +209,7 @@ export class SessionLFO {
     this.gated = options.run === 'note';
     this.shape = options.waveform ?? 'sine';
     validateWaveform(this.shape);
+    this.drawn = normalizeCurve(options.shape ?? DEFAULT_CURVE);
     this.cycles = options.frequency ?? 1;
     this.phaseOffset = options.phase ?? 0;
     if (!Number.isFinite(this.cycles) || this.cycles < 0.001 || this.cycles > 1000) throw new RangeError('Session LFO frequency must be in [0.001, 1000] cycles per axis second.');
@@ -214,10 +228,13 @@ export class SessionLFO {
       }});
     this.frequency = new ParamHandle({id: 'frequency', label: 'Rate', unit: 'cycles/axis-second', range: {min: 0.001, max: 1000}, displayRange: {min: 0.01, max: 20}, defaultValue: 1,
       scale: 'logarithmic', updateTiming: 'synchronous', modulation: 'none'}, {baseValue: this.cycles, apply: value => {
-        this.cycles = value;
         // A free oscillator keeps its phase and turns at the new rate; one on the Session is placed again.
-        if (this.free && this.running) this.running.playbackRate.value = value * this.buffer.duration;
-        else this.rearm();
+        if (this.free && this.running) {
+          // Where it is now is where the new rate starts from.
+          this.anchor = {time: this.context.currentTime, phase: this.phaseNow()};
+          this.cycles = value;
+          this.running.playbackRate.value = value * this.buffer.duration;
+        } else { this.cycles = value; this.rearm(); }
       }});
     this.phase = new ParamHandle({id: 'phase', label: 'Phase', unit: 'cycles', range: {min: 0, max: 1}, defaultValue: 0,
       updateTiming: 'synchronous', modulation: 'none'}, {baseValue: this.phaseOffset, apply: value => { this.phaseOffset = value; this.rearm(); }});
@@ -235,7 +252,9 @@ export class SessionLFO {
     } catch (error) { this.dispose(); throw error; }
   }
 
-  get waveform(): NonNullable<SessionLFOOptions['waveform']> { return this.shape; }
+  get waveform(): SessionLFOWaveform { return this.shape; }
+  /** The drawn cycle a `custom` waveform plays (DEC-105): normalized, frozen and replaced whole by `setShape`. */
+  get customShape(): readonly CurvePoint[] { return this.drawn; }
   /** Whether an oscillator that runs with a note is running now; always false for the others. */
   get gateOpen(): boolean { return this.gated && this.open; }
 
@@ -271,11 +290,29 @@ export class SessionLFO {
   }
   get error(): unknown { return this.failure; }
 
-  setWaveform(waveform: NonNullable<SessionLFOOptions['waveform']>): void {
+  setWaveform(waveform: SessionLFOWaveform): void {
     if (this.stopped) throw new Error('Session LFO is disposed.');
     validateWaveform(waveform);
     // The parameter holds it: a menu of the waveform and this call are one write.
     this.shapeParam.setBaseValue(SESSION_LFO_WAVEFORMS.indexOf(waveform));
+  }
+
+  /**
+   * Give the cycle a `custom` waveform plays (DEC-105), as a drawn curve.
+   * While the waveform is `custom` the oscillator plays it from where it is:
+   * one that runs free keeps its phase, so a shape that is being drawn is
+   * heard as it is drawn. With another waveform the shape is kept for when
+   * `custom` is chosen.
+   */
+  setShape(shape: readonly Partial<CurvePoint>[]): void {
+    if (this.stopped) throw new Error('Session LFO is disposed.');
+    this.drawn = normalizeCurve(shape);
+    if (this.shape !== 'custom') return;
+    const phase = this.free && this.running ? this.phaseNow() : undefined;
+    this.buffer = this.makeBuffer();
+    if (phase === undefined) { this.rearm(); return; }
+    this.cancel();
+    this.startFree(phase);
   }
 
   dispose(): void {
@@ -317,22 +354,30 @@ export class SessionLFO {
     if (failure) throw failure;
   }
 
-  /** One looping source from now, at the phase the oscillator was given. */
-  private startFree(): void {
+  /** The phase of a free oscillator's one source now, in cycles from 0 to 1. */
+  private phaseNow(): number {
+    const anchor = this.anchor;
+    return anchor ? modulo(anchor.phase + Math.max(0, this.context.currentTime - anchor.time) * this.cycles) : modulo(this.phaseOffset);
+  }
+
+  /** One looping source from now, at the phase the oscillator was given, or at `phase`. */
+  private startFree(phase = modulo(this.phaseOffset)): void {
     const source = this.context.createBufferSource();
     source.buffer = this.buffer;
     source.loop = true;
     source.loopStart = 0; source.loopEnd = this.buffer.duration;
     source.playbackRate.value = this.cycles * this.buffer.duration;
+    const now = this.context.currentTime;
     try {
       source.connect(this.output);
-      source.start(this.context.currentTime, modulo(this.phaseOffset) * this.buffer.duration);
+      source.start(now, modulo(phase) * this.buffer.duration);
     } catch (error) {
       source.disconnect();
       throw error;
     }
     this.sources.set(source, Infinity);
     this.running = source;
+    this.anchor = {time: now, phase: modulo(phase)};
   }
 
   private fill(): void {
@@ -372,6 +417,12 @@ export class SessionLFO {
   private makeBuffer(): AudioBuffer {
     const buffer = this.context.createBuffer(1, 4096, this.context.sampleRate);
     const data = buffer.getChannelData(0);
+    if (this.shape === 'custom') {
+      // A drawn cycle: its level 0 is the bottom of the swing and 1 the top.
+      const levels = sampleCurve(this.drawn, data.length, true);
+      for (let index = 0; index < data.length; index++) data[index] = 2 * levels[index]! - 1;
+      return buffer;
+    }
     for (let index = 0; index < data.length; index++) {
       const phase = index / data.length;
       data[index] = this.shape === 'sine' ? Math.sin(2 * Math.PI * phase)
@@ -438,6 +489,6 @@ function valueAt(points: readonly SessionAutomationPoint[], baseline: number, po
 }
 
 function validateWaveform(waveform: string): void {
-  if (!['sine', 'square', 'triangle', 'sawtooth'].includes(waveform)) throw new TypeError('Unsupported Session LFO waveform.');
+  if (!(SESSION_LFO_WAVEFORMS as readonly string[]).includes(waveform)) throw new TypeError('Unsupported Session LFO waveform.');
 }
 function modulo(value: number): number { return ((value % 1) + 1) % 1; }

@@ -233,9 +233,74 @@ its parameter's range and scale place it — a logarithmic time by its ratio,
 as a dial of it turns — and said in its unit; sustain is drawn as a part of
 its parameter's range, whatever unit that is in.
 
-The packages ship no editor of free curves (DEC-095). A curve of free
-points that drives an authored processor needs a message path into the
-processor, which is open work (STATUS PARAM-01).
+A curve of free points is a control of its own (DEC-105, below). One that
+drives an authored processor still needs a message path into the processor,
+which is open work (STATUS PARAM-01).
+
+## What is drawn
+
+Three controls draw what a row of dials cannot (DEC-105). Each is something
+the person playing the instrument works, so each is the packages' (DEC-095):
+a module with no DOM, a UI Kit `/controls` presenter, and a control kind the
+Bridge mounts.
+
+| Module (Kernel) | Type | Control kind | Shows and sets |
+|---|---|---|---|
+| `Curve` (`/message`) | `webmusic.curve` | `curve` | A curve of up to 64 points it holds itself, sent on as a list |
+| `ParameterPad` (`/module`) | `webmusic.parameter-pad` | `pad` | Two parameters of a module beside it, as one point |
+| `ParameterWavetable` (`/module`) | `webmusic.parameter-wavetable` | `wavetable` | A table position of a module beside it, as the wave there |
+
+**A curve** is `CurvePoint[]`: each point a place on the unit square, with a
+`bend` from −1 to 1 for the segment that leaves it — 0 a straight line,
+above it a late turn, below it an early one. `normalizeCurve` keeps points
+in order with the ends at 0 and 1, `curveValueAt` and `sampleCurve` read it,
+and `curveToList` / `curveFromList` are the list of `x y bend` a message
+carries. `Curve` takes that list at its `curve` input, stores it and sends
+it on; `set` stores silently, a bang sends, and `point i x y`, `bend i
+amount`, `add x y` and `remove i` change one point. Its options are its
+`points`, as `[x, y]` or `[x, y, bend]`.
+
+What takes the list says what the curve is of. `webmusic.lfo` has a `shape`
+input: a curve that arrives is the cycle the oscillator plays from then on,
+level 0 the bottom of its swing and 1 the top, as its fifth waveform,
+`custom`. The oscillator keeps the shape in its own options, so a project
+opens playing it with no curve sent, and a free oscillator keeps its phase
+while the shape is redrawn.
+
+```ts
+const shape = new Curve({points: [[0, 0], [0.25, 1, 0.5], [1, 0]], context});
+const lfo = new SessionLFO(audioContext, session.scheduling, {run: 'free', waveform: 'custom', shape: shape.points});
+shape.outputs.curve.subscribe(message => lfo.setShape(curveFromList(message.atoms.map(atom => atom.value))!));
+```
+
+**A pad** follows `x` and `y`, two parameters of `module`. Its snapshot has
+each direction's `value`, `min`, `max`, `unit`, `scale` and `label`, and
+under `modulation` how far each can be carried; `live()` answers the two
+values now. Two numbers at its input set both as one write and are sent
+once; `x` or `y` with a number sets one. With `response` — `lowpass`,
+`bandpass`, `highpass` or `notch` — or with `type`, a parameter whose whole
+value counts `responses`, it says the first parameter is a filter's corner
+and the second its resonance, and the Bridge draws that response under the
+point: `padResponseTrace`, the gain of a second-order filter with a quality
+of 0.5 at the bottom of the second parameter's range and 12.5 at the top,
+from +24 dB at the top of the pad to −36 dB at the bottom. It is a picture
+for the eye, not a measurement of the module behind the pad.
+
+**A wavetable** follows `parameter`, the position, over `frames` — one
+table, each frame one cycle as 2 to 512 samples from −1 to 1 — or `tables`,
+several, of which `table` names the parameter that chooses one. The position
+runs from the first frame at the parameter's lowest value to the last at its
+highest; `wavetableAt(frames, position)` is the mix of the two frames beside
+it. The tables are the control's own: an author who writes a synthesizer's
+tables writes them here as well, and nothing checks that the two agree.
+
+| Rule | Reason |
+|---|---|
+| A pad and a wavetable hold no value | The values are their parameters': a dial of the same parameter, a preset and a cord all show |
+| A curve holds its value | It is no parameter of anything; what it is cabled to gives it a meaning |
+| Drawing a shape into an LFO chooses it | A person who draws expects to hear what is drawn; the waveform menu goes back |
+| The response a pad draws is computed, not measured | Kernel has no response for a filter it did not make; a measured one would be another model beside the audio |
+| A presenter's grid and snap are not data | They help a hand, and another presenter may help otherwise |
 
 ## Published parameters
 
@@ -536,6 +601,10 @@ so.
 | PARAM-A17 | While a source is chosen, a drag on a dial of a parameter it modulates writes that modulation's depth and not the parameter; a dial of a parameter it does not modulate writes its value; the choice is one at a time and is not saved |
 | PARAM-A18 | An LFO that runs with a note is still until a note is held, starts from its phase, runs to the last note let go, and is not opened by the Session |
 | PARAM-A16 | A depth control shows the depth of the modulation it names, writes it with nothing rebuilt, follows a write made elsewhere, and is disabled while that modulation is not there; the parameter's controls draw the new reach |
+| PARAM-A19 | A curve keeps its points in order with its ends at the ends, is read anywhere along it, goes to a list and back, and is saved by the module that holds it |
+| PARAM-A20 | An LFO plays a curve drawn into it as its cycle from then on, keeps its phase while one that runs free is redrawn, and opens again playing it |
+| PARAM-A21 | A pad shows two parameters of a module as one point, writes both as one change, follows a write made elsewhere, saves no value and says which filter response it shows |
+| PARAM-A22 | A wavetable control shows the wave at a position of the table it holds, the table a second parameter chooses, sets the position and saves no value |
 
 Kernel tests cover PARAM-A1–A6, A8, A10 and A11, and Bridge tests A7, A9, A10
 in a mounted component and the assets of A11. A11's processor is restored
@@ -546,4 +615,8 @@ through its project in a browser's offline AudioContext on 2026-12-02; no
 third-party WAM host has loaded one. Kernel tests cover A13–A18 over
 stand-ins for the audio graph, and Bridge tests the dial, the slider and the
 envelope that draw them; a meter read a real modulation in a browser on
-2026-12-03, in Studio.
+2026-12-03, in Studio. Kernel tests cover A19–A22, UI Kit tests the three
+presenters, and a Bridge test a mounted component in which a pad sets a
+filter, a wavetable its position and a curve an oscillator's cycle; in
+Studio's Run view on 2026-12-03 a drawn shape moved the three displays while
+a key was held.

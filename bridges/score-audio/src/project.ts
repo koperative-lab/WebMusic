@@ -6,12 +6,12 @@ import {AudioClipPlayer, createBufferPlugins} from '@webmusic/audio/play/headles
 import {InsertChain} from '@webmusic/kernel/effect';
 import {createMessagePlugins} from '@webmusic/kernel/message';
 import {
-  AudioOutputPort, NoteInputPort, ParamHandle, ParamSurface, createStructurePlugins, routeModuleOutput,
-  type ConnectionLease, type ModuleEnvironment, type ModuleHandle, type ProjectFactoryRequest,
+  AudioOutputPort, MessageInputPort, NoteInputPort, ParamHandle, ParamSurface, atomsOf, createStructurePlugins, curveFromList, isNumberAtom, normalizeCurve, routeModuleOutput,
+  type ConnectionLease, type CurvePoint, type ModuleEnvironment, type ModuleHandle, type ProjectFactoryRequest,
   type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory,
 } from '@webmusic/kernel/module';
 import {sequencerPlugin} from '@webmusic/kernel/sequence';
-import {SessionLFO} from '@webmusic/kernel/session';
+import {SESSION_LFO_WAVEFORMS, SessionLFO, type SessionLFOWaveform} from '@webmusic/kernel/session';
 
 const version = '1.0.0';
 const audioOutput = Object.freeze([{id: 'output', direction: 'output' as const, kind: 'audio' as const}]);
@@ -227,10 +227,19 @@ function createLfo({context, record}: ProjectFactoryRequest): ProjectModuleInsta
     // A cord taken away takes its notes with it.
     disconnect: () => { held.clear(); follow(); },
   }, {id: 'notes'}) : undefined;
+  // The cycle it plays when its waveform is `custom` (DEC-105): saved with the module, and drawn into it by a curve
+  // cabled to `shape`. A curve that arrives is what the oscillator plays from then on, so drawing one is choosing it.
+  let drawn: readonly CurvePoint[] | undefined = savedShape(record.config.shape);
+  const shape = new MessageInputPort(value => {
+    const curve = curveFromList(atomsOf(value).filter(isNumberAtom).map(atom => atom.value));
+    if (!curve) return;
+    drawn = curve;
+    try { lfo?.setShape(curve); if (value.selector !== 'set') lfo?.setWaveform('custom'); } catch { /* It may be disposed under a curve that is still being drawn. */ }
+  }, {id: 'shape'});
   const module: ModuleHandle = {
     id: record.id,
     get params() { return params; },
-    ...(notes ? {ports: () => [notes]} : {}),
+    ports: () => notes ? [notes, shape] : [shape],
     prepare: () => {
       if (disposed) throw new Error('Project LFO has been disposed.');
       if (lfo) return;
@@ -245,7 +254,7 @@ function createLfo({context, record}: ProjectFactoryRequest): ProjectModuleInsta
       try {
         const candidate = new SessionLFO(context.audio.prepare(), context.session.scheduling, {
           frequency: number(record.config, 'frequency', 1), phase: number(record.config, 'phase', 0),
-          waveform: waveform(record.config.waveform), loop, run,
+          waveform: lfoWaveform(record.config.waveform), loop, run, ...(drawn ? {shape: drawn} : {}),
         });
         if (disposed) { candidate.dispose(); throw new Error('Project LFO preparation was cancelled.'); }
         lfo = candidate;
@@ -256,10 +265,12 @@ function createLfo({context, record}: ProjectFactoryRequest): ProjectModuleInsta
   };
   const registration = context.registry.register(module);
   return {
-    module, ports: [{id: 'output', direction: 'output', kind: 'control'}, ...(notes ? [{id: 'notes', direction: 'input' as const, kind: 'note' as const}] : [])],
+    module, ports: [{id: 'output', direction: 'output', kind: 'control'}, ...(notes ? [{id: 'notes', direction: 'input' as const, kind: 'note' as const}] : []),
+      {id: 'shape', direction: 'input', kind: 'message'}],
     getControl: name => name === 'output' ? lfo?.signal : undefined,
-    exportConfig: () => ({...record.config, waveform: lfo?.waveform ?? waveform(record.config.waveform)}),
-    dispose: () => { if (disposed) return; disposed = true; held.clear(); clean([() => registration.release(), () => notes?.dispose(), () => lfo?.dispose()]); },
+    exportConfig: () => ({...record.config, waveform: lfo?.waveform ?? lfoWaveform(record.config.waveform),
+      ...(drawn ? {shape: drawn.map(point => point.bend ? [point.x, point.y, point.bend] : [point.x, point.y])} : {})}),
+    dispose: () => { if (disposed) return; disposed = true; held.clear(); clean([() => registration.release(), () => notes?.dispose(), () => shape.dispose(), () => lfo?.dispose()]); },
   };
 }
 
@@ -292,6 +303,22 @@ function waveform(value: unknown): Exclude<OscillatorType, 'custom'> {
   const accepted = value ?? 'sine';
   if (!['sine', 'square', 'sawtooth', 'triangle'].includes(String(accepted))) throw new TypeError('Unsupported oscillator waveform.');
   return accepted as Exclude<OscillatorType, 'custom'>;
+}
+
+/** An LFO's waveform: an oscillator's, or `custom` for the cycle drawn into it (DEC-105). */
+function lfoWaveform(value: unknown): SessionLFOWaveform {
+  const accepted = value ?? 'sine';
+  if (!(SESSION_LFO_WAVEFORMS as readonly unknown[]).includes(accepted)) throw new TypeError('Unsupported LFO waveform.');
+  return accepted as SessionLFOWaveform;
+}
+
+/** The drawn cycle an LFO was saved with: points as `[x, y]` or `[x, y, bend]`; none when the record has none. */
+function savedShape(value: unknown): readonly CurvePoint[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every(point => Array.isArray(point) && point.length >= 2 && point.length <= 3 && point.every(item => typeof item === 'number' && Number.isFinite(item)))) {
+    throw new TypeError('An LFO\'s shape is a list of [x, y] or [x, y, bend].');
+  }
+  return normalizeCurve((value as number[][]).map(([x, y, bend]) => ({x: x!, y: y!, bend: bend ?? 0})));
 }
 
 function clean(callbacks: readonly (() => void)[]): void {

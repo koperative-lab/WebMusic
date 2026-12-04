@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {SessionTransport, SessionLFO, attachSessionAutomation, type SessionSchedulingBinding} from '../src/session';
+import {SESSION_LFO_WAVEFORMS, SessionTransport, SessionLFO, attachSessionAutomation, type SessionSchedulingBinding} from '../src/session';
 import {ParamHandle} from '../src/module/parameter';
 import {createConnectionLease} from '../src/module/lease';
 
@@ -461,6 +461,47 @@ describe('Session-relative automation and native phase', () => {
     expect(lfo.signal.output).toBe(output);
     lfo.dispose(); session.dispose();
   });
+  it('plays a drawn cycle as its custom waveform, and keeps its phase while the cycle is redrawn (DEC-105)', () => {
+    const {context, session} = fixture();
+    context.currentTime = 10;
+    const lfo = new SessionLFO(context.native, session.scheduling, {frequency: 0.5, run: 'free', waveform: 'custom', shape: [{x: 0, y: 0}, {x: 1, y: 1}], tick});
+    expect([SESSION_LFO_WAVEFORMS, lfo.waveform, lfo.shapeParam.descriptor.range]).toEqual([['sine', 'square', 'triangle', 'sawtooth', 'custom'], 'custom', {min: 0, max: 4}]);
+    // A rise from the bottom to the top is a ramp from −1 up to 1 over the cycle.
+    const ramp = context.buffers[0].buffer!.getChannelData(0);
+    expect([ramp[0], ramp[ramp.length / 2], ramp.length]).toEqual([-1, 0, 4096]);
+    expect(ramp[ramp.length - 1]).toBeCloseTo(1, 2);
+    // Half a second on, at half a cycle a second, it is a quarter through: the new shape starts there.
+    context.currentTime = 10.5;
+    lfo.setShape([{x: 0, y: 1}, {x: 0.5, y: 1}, {x: 0.5, y: 0}, {x: 1, y: 0}]);
+    expect(context.buffers).toHaveLength(2);
+    expect(context.buffers[0].stops).toHaveLength(1);
+    const next = context.buffers[1];
+    expect(next.starts[0]).toEqual([10.5, expect.closeTo(0.25 * next.buffer!.duration)]);
+    const step = next.buffer!.getChannelData(0);
+    expect([step[0], step[1000], step[3000]]).toEqual([1, 1, -1]);
+    expect(lfo.customShape.map(point => [point.x, point.y])).toEqual([[0, 1], [0.5, 1], [0.5, 0], [1, 0]]);
+    // A rate change moves the anchor, so the next redraw still starts where the oscillator is.
+    lfo.frequency.setBaseValue(1);
+    context.currentTime = 10.75;
+    lfo.setShape([{x: 0, y: 0.5}, {x: 1, y: 0.5}]);
+    expect(context.buffers[2].starts[0]).toEqual([10.75, expect.closeTo(0.5 * next.buffer!.duration)]);
+    // With another waveform the shape is kept and nothing starts again; choosing custom plays it.
+    lfo.setWaveform('sine');
+    const count = context.buffers.length;
+    lfo.setShape([{x: 0, y: 0}, {x: 0.5, y: 1}, {x: 1, y: 0}]);
+    expect(context.buffers).toHaveLength(count);
+    lfo.setWaveform('custom');
+    const drawn = context.buffers.at(-1)!.buffer!.getChannelData(0);
+    expect([drawn[0], drawn[2048]]).toEqual([-1, 1]);
+    // No shape given: a rise to the top at the middle and a fall back.
+    const plain = new SessionLFO(context.native, session.scheduling, {run: 'free', waveform: 'custom', tick});
+    expect(plain.customShape.map(point => [point.x, point.y])).toEqual([[0, 0], [0.5, 1], [1, 0]]);
+    expect(() => new SessionLFO(context.native, session.scheduling, {waveform: 'noise' as never, tick})).toThrow('Unsupported Session LFO waveform');
+    plain.dispose(); lfo.dispose();
+    expect(() => lfo.setShape([])).toThrow('disposed');
+    session.dispose();
+  });
+
   it('runs free of the Session when asked: from when it is made, through pause, seek and rate, until disposed (DEC-104)', async () => {
     const {context, session} = fixture();
     context.currentTime = 2;
@@ -492,7 +533,7 @@ describe('Session-relative automation and native phase', () => {
     const next = context.buffers[1];
     expect(next.playbackRate.value).toBeCloseTo(4 * next.buffer!.duration);
     // The waveform is a parameter too: a menu of it and `setWaveform` are one write.
-    expect([lfo.waveform, lfo.shapeParam.snapshot.baseValue, lfo.shapeParam.descriptor.choices]).toEqual(['square', 1, ['sine', 'square', 'triangle', 'sawtooth']]);
+    expect([lfo.waveform, lfo.shapeParam.snapshot.baseValue, lfo.shapeParam.descriptor.choices]).toEqual(['square', 1, ['sine', 'square', 'triangle', 'sawtooth', 'custom']]);
     lfo.shapeParam.setBaseValue(3);
     expect([lfo.waveform, context.buffers.length]).toEqual(['sawtooth', 3]);
     lfo.shapeParam.setBaseValue(3);

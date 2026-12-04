@@ -1,6 +1,6 @@
 ---
 title: '@webmusic/ui/controls'
-description: 'Single-value controls — button, toggle, number, slider, dial, message, menu, tabs, multislider and matrix — plus a preset grid, an interpolation pad, a mapping overlay and page tooltips, over structural bindings.'
+description: 'Single-value controls — button, toggle, number, slider, dial, message, menu, tabs, multislider and matrix — plus a preset grid, an interpolation pad, drawn controls (a curve, a pad and a wavetable), a mapping overlay and page tooltips, over structural bindings.'
 sidebar:
   label: 'controls'
   order: 7
@@ -13,7 +13,8 @@ import UiStyleContracts from '../../../../components/UiStyleContracts.astro';
 `@webmusic/ui/controls` draws one value per control: a bang button, an on/off
 toggle, a number box, a slider, a dial, a clickable message box, a menu, tabs,
 a multislider and a routing matrix, with a preset grid, an interpolation pad
-(nodes) and a mapping-mode overlay. Each mounts against a structural binding —
+(nodes), three controls that are drawn — a curve of points, a pad over two
+values and a wavetable (DEC-105) — and a mapping-mode overlay. Each mounts against a structural binding —
 a `snapshot()`, one command and an optional `subscribe` — and imports no
 domain or Kernel type, so the same control drives a Kernel value module
 (`@webmusic/kernel/message`), an application store or a framework state.
@@ -67,6 +68,9 @@ showing the binding's value.
 | Matrix | Click a cell to switch it | Arrow keys move between cells; Enter or Space switches |
 | Preset grid | Click recalls a stored slot or stores into an empty one; Shift-click stores; Alt-click clears | Arrow keys move; Enter recalls; Shift+Enter stores; Delete clears |
 | Nodes | Drag the cursor; with `moveNode`, Shift-drag a node | Arrow keys move the cursor (Shift: farther) |
+| Curve | Drag a point — Shift lands it on the grid; drag the dot in the middle of a segment to bend it; double-click the surface to add a point, a point to take it out, a bend dot to straighten it | On a point: arrow keys move it (Shift: farther), Enter adds a point halfway to the next, Delete takes it out. On a bend dot: arrow keys bend, Home straightens |
+| Pad | Press or drag anywhere: the point goes there | Arrow keys move the point (Shift: farther) |
+| Wavetable | With `setValue`: drag up or down to move the position | Arrow keys, Page Up/Down, Home and End |
 | Mapping overlay | Click a target to learn its control | Enter learns; Delete removes the mapping |
 
 A button or message box flashes for `flashMs` after a press, and
@@ -94,7 +98,7 @@ dial as the part `dial-caption` (DEC-103). Without it nothing is shown. The
 caption is for the eye and is hidden from assistive technology; the dial's
 accessible name stays `label`.
 
-<UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes mapping knob fader skin tooltip" />
+<UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes curve pad wavetable mapping knob fader skin tooltip" />
 
 The tokens, by what each sets:
 
@@ -219,7 +223,26 @@ Importing the entry needs no DOM.
 | `mountMatrix` | `MatrixState`: `columns`, `rows`, `cells` (row-major, 1 is on), `disabled?` | `setCell(column, row, on)` |
 | `mountPresetGrid` | `PresetGridState`: `count`, `stored` (slot numbers), `current`, `disabled?` | `recall(slot)`, `store(slot)`, optional `clear(slot)` |
 | `mountNodes` | `NodesState`: `nodes` (`x`, `y`, `radius` on the unit square), `cursor`, `weights?`, `disabled?` | `setCursor(x, y)`, optional `moveNode(index, x, y)` |
+| `mountCurve` | `CurveState`: `points` (`x`, `y` on the unit square and `bend?` from −1 to 1, in order of `x`, the first at 0 and the last at 1), `most?` (64), `disabled?` | `setPoints(points)`: every edit is the whole curve; optional `phase()`, where something that plays the curve as a cycle is now |
+| `mountPad` | `PadState`: `x` and `y`, each a `PadAxisState` — `value`, `min`, `max`, `scale?`, `label?`, `unit?`, `modulation?` — `trace?` (places on the unit square) and `disabled?` | `setValue(x, y)`; optional `live()`, the two values now |
+| `mountWavetable` | `WavetableState`: `frames` (each one cycle as samples from −1 to 1), `value`, `min`, `max`, `modulation?`, `disabled?` | optional `setValue(value)`; optional `live()`, the position now |
 | `mountMappingOverlay` | `MappingOverlayState`: `active`, `targets` (`id`, `label`, `element`, `mapped?`), `learning?` | `learn(id)`, `unmap(id)` |
+
+The three drawn controls (DEC-105) paint in a plot that keeps what it draws
+six pixels clear of its frame, so a point at an edge is whole. `mountCurve`
+takes `columns` and `rows` (4 and 2), the divisions of its grid, which a
+point dragged with Shift held lands on; a curve's ends stay at the ends, and
+a point stays between its neighbours. `curveBend(part, bend)` is the curve a
+bend gives a segment, exported for a caller that samples the same shape.
+`mountPad` places each direction by its own range, by ratio where its
+`scale` is `logarithmic`, and draws `trace` under the point — a filter's
+response, say — the reach of each direction's `modulation` as the part
+`pad-reach`, and where `live()` has the two as `pad-live`. `mountWavetable`
+draws the cycle between the two frames beside its position over the frames
+themselves, at most twelve of a long table, and where `live()` has the
+position as `wavetable-live`; without `setValue` it is a picture and takes
+no focus. Each asks `live()` or `phase()` once a frame only while there is
+something to follow.
 
 `mountMappingOverlay(host, …)` takes an `HTMLElement` host that is positioned;
 it outlines each target's element relative to the host while `active`, dashed

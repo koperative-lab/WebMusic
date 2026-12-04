@@ -6106,3 +6106,93 @@ A drag sets the depth by where the end of the reach is on the control, so on
 a logarithmic control the same drag is more hertz higher up, as it is for
 the value. A parameter the chosen source does not modulate keeps its control
 as it was: a drag makes no modulation where there is none.
+
+## DEC-105 — What a player draws is a control: a curve of points, two parameters as a point on a pad, and a table position as its wave
+
+**Date / status:** 2026-12-03; built at the repository owner's request — to
+enrich the UI Kit's interactions with what a synthesizer of the Serum kind
+draws beside its dials, an envelope and an LFO shape and a wave display, to
+say what else of that kind belongs there, and to put them on the instrument
+built for DEC-103 and DEC-104. Which three, and their contracts, are the
+implementer's choice and stand until the owner changes them. It extends
+DEC-100 and DEC-104; it keeps DEC-095, DEC-097 and DEC-101.
+
+**Problem:** DEC-104 made an envelope one curve and showed what moves a
+parameter on its dial, and left three things an instrument of that kind
+still shows as rows of dials or not at all. A shape that is drawn by hand —
+the cycle of an LFO — had no data, no control and nowhere to go: DEC-104
+left it open for want of a message path. Two parameters that are worked
+together, a filter's cutoff and resonance or two table positions, were two
+dials. And a position in a table of waves was a number, where an instrument
+shows the wave it stands for.
+
+**Decision:**
+
+1. **A drawn thing a player works is a control, and so the packages'.**
+   DEC-095 keeps editors out of the packages by one test: what an exported
+   component needs while it runs is theirs. A curve the person playing the
+   instrument redraws passes it, as the envelope curve of DEC-104 does. A
+   tool that is used only while a component is being built does not, and
+   none is added.
+2. **A curve is data.** Kernel `/module` has `CurvePoint` — a place on the
+   unit square and a `bend` from −1 to 1 for the segment that leaves it —
+   with `normalizeCurve`, `curveValueAt`, `sampleCurve`, `curveToList` and
+   `curveFromList`. A curve has its first point at 0 and its last at 1, at
+   most 64 points, and two points at one place are a step. As a message it
+   is a list of `x y bend` for each point.
+3. **`Curve` holds one.** Kernel `/message` has the module `webmusic.curve`,
+   a value with a control like the others there: a list at its input is
+   stored and sent on, `set` stores it silently, a bang sends it, and
+   `point`, `bend`, `add` and `remove` change one point. What takes the list
+   says what the curve is of.
+4. **An LFO plays a drawn cycle.** `SessionLFO` takes the waveform `custom`
+   and a `shape`; `setShape` gives another, and an oscillator that runs free
+   keeps its phase through it, so a shape is heard as it is drawn. The
+   `webmusic.lfo` module has a message input `shape`: a curve that arrives is
+   kept, saved with the module, and played from then on — drawing one is
+   choosing it; `set` before the list keeps it without choosing it.
+5. **A pad is a control of two parameters.** `ParameterPad`
+   (`webmusic.parameter-pad`) follows two parameters of a module beside it,
+   the first along and the second up. Like `ParameterControl` it holds no
+   value. It may say that the two are a filter's cutoff and resonance —
+   `response`, or `type`, a third parameter that chooses among `responses` —
+   so that a presenter draws that filter's response under the point. It
+   reports the reach of each direction's modulation and the two values now.
+6. **A wavetable is a control of a table position.** `ParameterWavetable`
+   (`webmusic.parameter-wavetable`) follows the position's parameter and,
+   optionally, one that chooses among several tables. The tables are its own
+   options — frames of one cycle each — because what the module it points at
+   plays is that module's business. It holds no value, reports the reach of
+   the position's modulation and the position now.
+7. **Each has a presenter and a control kind.** UI Kit `/controls` gains
+   `mountCurve`, `mountPad` and `mountWavetable`, over structural bindings
+   like the rest, each with a style contract. The Bridge shows the three
+   modules as the control kinds `curve`, `pad` and `wavetable`, and draws a
+   pad's response with `padResponseTrace`: a picture of a second-order
+   filter of that kind, not a measurement of the module behind the pad.
+
+**Alternatives considered:** Leaving a drawn LFO shape until an authored
+processor can take messages: the oscillator the packages already have plays
+one buffer a cycle, which a curve fills, so the shape needs no processor.
+Drawing the tables from the processor's own memory: a control would then
+reach into another module's audio thread; the author who writes the tables
+writes them twice instead, and the two may disagree, which the control's
+reference says. A filter display that measures the filter: Kernel has no
+response for an authored processor. An XY pad as two controls laid over each
+other: one drag would be two undo steps and two messages. A grid and snap
+kept in the curve module: they are how a presenter helps a hand, not data.
+
+**Consequences:** Additive. A project with `webmusic.curve`,
+`webmusic.parameter-pad` or `webmusic.parameter-wavetable` is refused by
+`0.4.0`, and so is an LFO whose waveform is `custom`. `webmusic.lfo` gains
+one inlet; its `waveform` parameter counts five choices where it counted
+four. The `controls` stylesheet grows by the three presenters. The cursor a
+curve presenter can draw where its cycle is has no source yet: an LFO does
+not report its phase to a control. A table drawn by hand into an authored
+processor, a matrix of sources against targets and a range of two handles
+are not here; STATUS PARAM-01 lists them.
+
+**Owner:** [Parameters](design/PARAMETERS.md#what-is-drawn) for the
+contract and the acceptance scenarios; the
+[controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx)
+for the presenters.

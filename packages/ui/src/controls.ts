@@ -150,6 +150,28 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__pad svg) { display: block; width: 100%; height: 100%; overflow: hidden; }
 :where(.wui-control__pad circle) { fill: ${INK}; stroke: ${INK}; stroke-width: .5; vector-effect: non-scaling-stroke; }
 :where(.wui-control__cursor line) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
+:where(.wui-control--curve, .wui-control--pad, .wui-control--wavetable) { width: 100%; }
+:where(.wui-control__plot) { position: relative; width: 100%; min-width: 8rem; height: calc(${SIZE} * 3); border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; }
+:where(.wui-control__plot[data-drag="any"]) { cursor: crosshair; }
+:where(.wui-control__plot[data-drag="up"]) { cursor: ns-resize; }
+:where(.wui-control__plot[aria-disabled="true"]) { opacity: .3; cursor: default; }
+/* What is drawn keeps clear of the frame, so a point at an edge is whole. */
+:where(.wui-control__plot-area) { position: absolute; inset: 6px; }
+:where(.wui-control__plot-area > svg) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+:where(.wui-control__plot-grid line, .wui-control__plot-axis) { stroke: ${LINE}; stroke-width: 1; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-line) { fill: none; stroke: ${INK}; stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-fill) { fill: ${INK}; fill-opacity: .08; stroke: none; }
+:where(.wui-control__plot-ghost) { fill: none; stroke: ${MUTED}; stroke-width: 1; stroke-opacity: .3; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-live) { fill: none; stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-reach) { fill: ${INK}; fill-opacity: .12; stroke: none; }
+:where(.wui-control__plot-cursor) { stroke: ${MUTED}; stroke-width: 1; vector-effect: non-scaling-stroke; }
+:where(.wui-control__dot) {
+  position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; padding: 0; border: ${HAIR} solid ${INK}; border-radius: 50%; background: ${INK}; cursor: grab; touch-action: none;
+}
+:where(.wui-control__dot[data-dot="bend"]) { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: ${FACE}; cursor: ns-resize; }
+:where(.wui-control__dot[data-dot="live"]) { background: transparent; border-color: ${MUTED}; pointer-events: none; }
+:where(.wui-control__dot:focus-visible) { outline-offset: 2px; }
+:where(.wui-control--curve[data-fill="true"] .wui-control__plot, .wui-control--pad[data-fill="true"] .wui-control__plot, .wui-control--wavetable[data-fill="true"] .wui-control__plot) { min-width: 0; height: 100%; }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
   position: absolute; min-width: 0; padding: 0 .25rem; border: var(--wm-line-width, 1px) dashed ${INK}; background: transparent; color: ${INK};
@@ -1172,6 +1194,507 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       pad.setAttribute('aria-disabled', String(state.disabled === true));
     };
     return {paint};
+  });
+}
+
+// --- drawn controls: a curve, a pad and a wavetable (DEC-105) ---------------------------------
+
+/** A plot a drawn control paints in: the frame, the area inside it that keeps clear of the frame, and an SVG over that area. */
+function plot(root: HTMLElement, kind: string, label: string): {frame: HTMLElement; area: HTMLElement; svg: SVGSVGElement} {
+  const document = root.ownerDocument;
+  const frame = document.createElement('div');
+  frame.className = 'wui-control__plot';
+  setParts(frame, `plot ${kind}-plot`);
+  frame.tabIndex = 0;
+  frame.setAttribute('aria-label', label);
+  const area = document.createElement('div');
+  area.className = 'wui-control__plot-area';
+  setParts(area, `area ${kind}-area`);
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  area.append(svg);
+  frame.append(area);
+  root.append(frame);
+  return {frame, area, svg};
+}
+
+const shape = (svg: SVGSVGElement, tag: 'path' | 'line' | 'rect' | 'g', className: string, parts: string): SVGElement => {
+  const node = svg.ownerDocument.createElementNS(SVG_NS, tag);
+  node.setAttribute('class', className);
+  node.setAttribute('part', parts);
+  svg.append(node);
+  return node;
+};
+
+/** A point's place in an area, 0 to 1 along and 0 to 1 up, from a pointer event. */
+const placeIn = (area: HTMLElement, event: {clientX: number; clientY: number}): {x: number; y: number} => {
+  const rect = area.getBoundingClientRect();
+  // To a ten-thousandth: finer than a pixel of any plot, and a number that is saved as it reads.
+  const fine = (value: number) => Math.round(unit(value) * 10000) / 10000;
+  return {x: fine((event.clientX - rect.left) / (rect.width || 1)), y: fine(1 - (event.clientY - rect.top) / (rect.height || 1))};
+};
+const unit = (value: number): number => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+const at = (value: number): string => String(Math.round(value * 10000) / 100);
+
+/** Ask `draw` once a frame while it answers true; `start()` begins again after a change. */
+function eachFrame(root: HTMLElement, draw: () => boolean, report: (error: unknown) => void): {start(): void; stop(): void} {
+  const view = root.ownerDocument.defaultView;
+  let frame = 0, stopped = false;
+  const tick = (): void => {
+    frame = 0;
+    if (stopped) return;
+    let again = false;
+    try { again = draw(); } catch (error) { report(error); }
+    if (again && typeof view?.requestAnimationFrame === 'function') frame = view.requestAnimationFrame(tick);
+  };
+  return {
+    start: () => { if (!frame && !stopped) tick(); },
+    stop: () => { stopped = true; if (frame) view?.cancelAnimationFrame?.(frame); frame = 0; },
+  };
+}
+
+// --- curve ----------------------------------------------------------------------------
+
+/** One point of a drawn curve: its place on the unit square, and how the segment that leaves it is bent, −1 to 1. */
+export interface CurvePointState { x: number; y: number; bend?: number }
+export interface CurveState {
+  /** The points in order of `x`, the first at 0 and the last at 1. */
+  points: readonly CurvePointState[];
+  /** The most points the curve may hold; no point is added past it. Defaults to 64. */
+  most?: number;
+  disabled?: boolean;
+}
+export interface CurveBinding extends Subscribable {
+  snapshot(): CurveState;
+  /** Replace the curve: every edit is one call with all of its points. */
+  setPoints(points: CurvePointState[]): unknown;
+  /** Optional: where something that plays the curve as a cycle is now, 0 to 1; read once a frame while it answers. */
+  phase?(): number | undefined;
+}
+export interface CurveOptions extends ControlOptions {
+  /** How many divisions the grid has along and up; a point dragged with Shift held lands on a line. Defaults to 4 and 2. */
+  columns?: number;
+  rows?: number;
+}
+
+/** How far along a bent segment the level has come at `part` of its length: the curve a bend of −1 to 1 gives. */
+export function curveBend(part: number, bend: number): number {
+  const t = unit(part);
+  if (!bend) return t;
+  const k = 6 * Math.min(1, Math.max(-1, bend));
+  return (Math.exp(k * t) - 1) / (Math.exp(k) - 1);
+}
+
+/**
+ * A curve that is drawn: points joined in order, each segment straight or
+ * bent. Drag a point to move it — Shift lands it on the grid — and the dot
+ * in the middle of a segment to bend it; double-click the surface to add a
+ * point, and a point to take it out. The ends stay at the ends.
+ */
+export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding, options: CurveOptions = {}): ControlHandle {
+  return mountControl('curve', host, binding, options, (root, report) => {
+    const document = root.ownerDocument;
+    const {frame, area, svg} = plot(root, 'curve', options.label ?? 'Curve');
+    frame.setAttribute('role', 'group');
+    const columns = Math.max(1, Math.round(options.columns ?? 4)), rows = Math.max(1, Math.round(options.rows ?? 2));
+    const grid = shape(svg, 'g', 'wui-control__plot-grid', 'grid curve-grid');
+    for (let index = 1; index < columns; index++) { const line = document.createElementNS(SVG_NS, 'line'); line.setAttribute('x1', at(index / columns)); line.setAttribute('x2', at(index / columns)); line.setAttribute('y1', '0'); line.setAttribute('y2', '100'); grid.append(line); }
+    for (let index = 1; index < rows; index++) { const line = document.createElementNS(SVG_NS, 'line'); line.setAttribute('y1', at(index / rows)); line.setAttribute('y2', at(index / rows)); line.setAttribute('x1', '0'); line.setAttribute('x2', '100'); grid.append(line); }
+    const fill = shape(svg, 'path', 'wui-control__plot-fill', 'fill curve-fill');
+    const line = shape(svg, 'path', 'wui-control__plot-line', 'line curve-line');
+    const cursor = shape(svg, 'line', 'wui-control__plot-cursor', 'cursor curve-cursor');
+    cursor.setAttribute('y1', '0'); cursor.setAttribute('y2', '100');
+    let points: HTMLElement[] = [], bends: HTMLElement[] = [];
+    const read = (): CurvePointState[] => binding.snapshot().points.map(point => ({x: unit(point.x), y: unit(point.y), bend: Math.min(1, Math.max(-1, finite(point.bend)))}));
+    const write = (next: CurvePointState[]) => command(report, () => binding.setPoints(next));
+    const off = () => binding.snapshot().disabled === true;
+    const snap = (value: number, divisions: number) => Math.round(value * divisions * 2) / (divisions * 2);
+
+    const dot = (kind: 'point' | 'bend', index: number): HTMLElement => {
+      const node = document.createElement('div');
+      node.className = 'wui-control__dot';
+      node.dataset.dot = kind;
+      setParts(node, `dot curve-${kind}`);
+      node.tabIndex = 0;
+      node.setAttribute('role', 'slider');
+      let drag: {pointer: number; y: number; bend: number} | undefined;
+      node.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || off()) return;
+        event.stopPropagation();
+        drag = {pointer: event.pointerId, y: event.clientY, bend: read()[index]?.bend ?? 0};
+        try { node.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+      });
+      node.addEventListener('pointermove', event => {
+        if (!drag || drag.pointer !== event.pointerId) return;
+        const now = read(), point = now[index];
+        if (!point) return;
+        if (kind === 'bend') {
+          const next = now[index + 1];
+          if (!next) return;
+          // Up bulges the segment up: early for a rise, late for a fall.
+          const rise = next.y >= point.y ? -1 : 1;
+          now[index] = {...point, bend: Math.min(1, Math.max(-1, drag.bend + rise * (drag.y - event.clientY) / 60))};
+        } else {
+          const where = placeIn(area, event);
+          const low = index === 0 ? 0 : now[index - 1]!.x, high = index === now.length - 1 ? 1 : now[index + 1]!.x;
+          const x = index === 0 ? 0 : index === now.length - 1 ? 1 : Math.min(high, Math.max(low, event.shiftKey ? snap(where.x, columns) : where.x));
+          now[index] = {...point, x, y: event.shiftKey ? snap(where.y, rows) : where.y};
+        }
+        write(now);
+      });
+      const end = (event: PointerEvent) => { if (drag?.pointer === event.pointerId) drag = undefined; };
+      node.addEventListener('pointerup', end);
+      node.addEventListener('pointercancel', end);
+      node.addEventListener('dblclick', event => {
+        event.stopPropagation();
+        if (off()) return;
+        const now = read();
+        if (kind === 'bend') { if (now[index]) { now[index] = {...now[index]!, bend: 0}; write(now); } return; }
+        if (index === 0 || index === now.length - 1) return;
+        now.splice(index, 1);
+        write(now);
+      });
+      node.addEventListener('keydown', event => {
+        if (off()) return;
+        const now = read(), point = now[index];
+        if (!point) return;
+        const step = event.shiftKey ? 0.1 : 0.01;
+        if (kind === 'bend') {
+          const move = {ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1}[event.key];
+          if (move === undefined && event.key !== 'Home') return;
+          event.preventDefault();
+          now[index] = {...point, bend: move === undefined ? 0 : Math.min(1, Math.max(-1, Math.round(((point.bend ?? 0) + move) * 10) / 10))};
+          write(now);
+          return;
+        }
+        if (event.key === 'Delete' || event.key === 'Backspace') {
+          if (index === 0 || index === now.length - 1) return;
+          event.preventDefault();
+          now.splice(index, 1);
+          write(now);
+          points[Math.min(index, now.length - 1)]?.focus();
+          return;
+        }
+        if (event.key === 'Enter') {
+          // A point halfway to the next, on the line as it is drawn.
+          const next = now[index + 1];
+          if (!next || now.length >= (binding.snapshot().most ?? 64)) return;
+          event.preventDefault();
+          now.splice(index + 1, 0, {x: (point.x + next.x) / 2, y: point.y + (next.y - point.y) * curveBend(0.5, point.bend ?? 0), bend: 0});
+          write(now);
+          return;
+        }
+        const move = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step]}[event.key];
+        if (!move) return;
+        event.preventDefault();
+        const low = index === 0 ? 0 : now[index - 1]!.x, high = index === now.length - 1 ? 1 : now[index + 1]!.x;
+        const x = index === 0 ? 0 : index === now.length - 1 ? 1 : Math.min(high, Math.max(low, point.x + move[0]!));
+        now[index] = {...point, x, y: unit(point.y + move[1]!)};
+        write(now);
+      });
+      return node;
+    };
+    frame.addEventListener('dblclick', event => {
+      if (off()) return;
+      const now = read();
+      if (now.length >= (binding.snapshot().most ?? 64)) return;
+      const where = placeIn(area, event);
+      const index = now.findIndex(point => point.x > where.x);
+      now.splice(index < 0 ? now.length - 1 : index, 0, {x: where.x, y: where.y, bend: 0});
+      write(now);
+    });
+
+    const follow = eachFrame(root, () => {
+      const phase = binding.phase?.();
+      if (phase === undefined || !Number.isFinite(phase)) { cursor.setAttribute('visibility', 'hidden'); return false; }
+      cursor.setAttribute('visibility', 'visible');
+      cursor.setAttribute('x1', at(unit(phase))); cursor.setAttribute('x2', at(unit(phase)));
+      return true;
+    }, report);
+
+    const paint = () => {
+      const state = binding.snapshot(), now = read();
+      frame.setAttribute('aria-disabled', String(state.disabled === true));
+      if (points.length !== now.length) {
+        for (const node of [...points, ...bends]) node.remove();
+        points = now.map((_, index) => dot('point', index));
+        bends = now.slice(0, -1).map((_, index) => dot('bend', index));
+        // The bends first: a point over a bend is the one that is taken.
+        area.append(...bends, ...points);
+      }
+      let path = '';
+      now.forEach((point, index) => {
+        path += `${index ? 'L' : 'M'}${at(point.x)} ${at(1 - point.y)}`;
+        const next = now[index + 1];
+        if (!next) return;
+        const bend = point.bend ?? 0;
+        if (bend && next.x > point.x) for (let step = 1; step < 16; step++) path += `L${at(point.x + (next.x - point.x) * step / 16)} ${at(1 - (point.y + (next.y - point.y) * curveBend(step / 16, bend)))}`;
+      });
+      line.setAttribute('d', path);
+      fill.setAttribute('d', path ? `${path}L100 100L0 100Z` : '');
+      now.forEach((point, index) => {
+        const node = points[index]!;
+        node.style.left = `${at(point.x)}%`; node.style.top = `${at(1 - point.y)}%`;
+        node.setAttribute('aria-label', `Point ${index + 1} of ${now.length}`);
+        node.setAttribute('aria-valuemin', '0'); node.setAttribute('aria-valuemax', '100'); node.setAttribute('aria-valuenow', String(Math.round(point.y * 100)));
+        node.setAttribute('aria-valuetext', `${Math.round(point.x * 100)}% along, level ${Math.round(point.y * 100)}%`);
+        node.setAttribute('aria-disabled', String(state.disabled === true));
+        const bendNode = bends[index], next = now[index + 1];
+        if (!bendNode || !next) return;
+        const bend = point.bend ?? 0;
+        bendNode.style.left = `${at((point.x + next.x) / 2)}%`; bendNode.style.top = `${at(1 - (point.y + (next.y - point.y) * curveBend(0.5, bend)))}%`;
+        // A segment with no length along has nothing to bend.
+        bendNode.hidden = !(next.x > point.x) || next.y === point.y;
+        bendNode.setAttribute('aria-label', `Bend of segment ${index + 1}`);
+        bendNode.setAttribute('aria-valuemin', '-100'); bendNode.setAttribute('aria-valuemax', '100'); bendNode.setAttribute('aria-valuenow', String(Math.round(bend * 100)));
+        bendNode.setAttribute('aria-disabled', String(state.disabled === true));
+      });
+      follow.start();
+    };
+    return {paint, destroy: () => follow.stop()};
+  });
+}
+
+// --- pad ------------------------------------------------------------------------------
+
+/** One direction of a pad: a value in a range, which may turn by ratio, and how far something else can carry it. */
+export interface PadAxisState {
+  value: number;
+  min: number;
+  max: number;
+  scale?: 'linear' | 'logarithmic';
+  /** Said in the pad's value text, with `unit`. */
+  label?: string;
+  unit?: string;
+  /** The lowest and highest value its modulation can carry it to (DEC-104); the pad draws the reach. */
+  modulation?: {min: number; max: number};
+}
+export interface PadState {
+  x: PadAxisState;
+  y: PadAxisState;
+  /** A line drawn under the point, such as a filter's response: places on the unit square, `x` along and `y` up. */
+  trace?: readonly {x: number; y: number}[];
+  disabled?: boolean;
+}
+export interface PadBinding extends Subscribable {
+  snapshot(): PadState;
+  setValue(x: number, y: number): unknown;
+  /** Optional: where the two are now under their modulation; read once a frame while there is a reach to follow. */
+  live?(): {x?: number; y?: number} | undefined;
+}
+
+const axisRatio = (axis: PadAxisState): boolean => axis.scale === 'logarithmic' && axis.min > 0 && axis.max > axis.min;
+const axisPlace = (axis: PadAxisState, value: number): number => {
+  if (!(axis.max > axis.min)) return 0;
+  const bounded = Math.min(axis.max, Math.max(axis.min, value));
+  return unit(axisRatio(axis) ? Math.log(bounded / axis.min) / Math.log(axis.max / axis.min) : (bounded - axis.min) / (axis.max - axis.min));
+};
+const axisValue = (axis: PadAxisState, place: number): number => axisRatio(axis) ? axis.min * Math.pow(axis.max / axis.min, unit(place)) : axis.min + unit(place) * (axis.max - axis.min);
+const axisText = (axis: PadAxisState, fallback: string): string => `${axis.label || fallback} ${Number(finite(axis.value).toPrecision(4))}${axis.unit ? ` ${axis.unit}` : ''}`;
+
+/**
+ * A pad: one point that sets two values, the first along and the second up.
+ * Press or drag anywhere to put the point there; the arrow keys move it.
+ * With a `trace` it draws that line under the point, and with a modulation
+ * the reach of each direction and where the two are now.
+ */
+export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, options: ControlOptions = {}): ControlHandle {
+  return mountControl('pad', host, binding, options, (root, report) => {
+    const document = root.ownerDocument;
+    const {frame, area, svg} = plot(root, 'pad', options.label ?? 'Pad');
+    frame.setAttribute('role', 'slider');
+    frame.dataset.drag = 'any';
+    const reach = shape(svg, 'rect', 'wui-control__plot-reach', 'reach pad-reach');
+    const trace = shape(svg, 'path', 'wui-control__plot-line', 'trace pad-trace');
+    const cursor = shape(svg, 'g', 'wui-control__plot-cursor', 'cursor pad-cursor');
+    const across = document.createElementNS(SVG_NS, 'line'), up = document.createElementNS(SVG_NS, 'line');
+    cursor.append(across, up);
+    const live = document.createElement('div');
+    live.className = 'wui-control__dot'; live.dataset.dot = 'live';
+    setParts(live, 'dot pad-live');
+    const point = document.createElement('div');
+    point.className = 'wui-control__dot'; point.dataset.dot = 'point';
+    setParts(point, 'dot pad-point');
+    area.append(live, point);
+    let drag: number | undefined;
+    const put = (event: PointerEvent) => {
+      const state = binding.snapshot(), where = placeIn(area, event);
+      command(report, () => binding.setValue(axisValue(state.x, where.x), axisValue(state.y, where.y)));
+    };
+    frame.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || binding.snapshot().disabled) return;
+      drag = event.pointerId;
+      try { frame.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+      put(event);
+    });
+    frame.addEventListener('pointermove', event => { if (drag === event.pointerId) put(event); });
+    const end = (event: PointerEvent) => { if (drag === event.pointerId) drag = undefined; };
+    frame.addEventListener('pointerup', end);
+    frame.addEventListener('pointercancel', end);
+    frame.addEventListener('keydown', event => {
+      const state = binding.snapshot();
+      if (state.disabled) return;
+      const step = event.shiftKey ? 0.1 : 0.01;
+      const move = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step]}[event.key];
+      if (!move) return;
+      event.preventDefault();
+      command(report, () => binding.setValue(axisValue(state.x, axisPlace(state.x, state.x.value) + move[0]!), axisValue(state.y, axisPlace(state.y, state.y.value) + move[1]!)));
+    });
+    const follow = eachFrame(root, () => {
+      const state = binding.snapshot();
+      const now = (state.x.modulation || state.y.modulation) && typeof binding.live === 'function' ? binding.live() : undefined;
+      if (!now || (now.x === undefined && now.y === undefined)) { live.hidden = true; return Boolean(state.x.modulation || state.y.modulation) && typeof binding.live === 'function'; }
+      live.hidden = false;
+      live.style.left = `${at(axisPlace(state.x, now.x ?? state.x.value))}%`;
+      live.style.top = `${at(1 - axisPlace(state.y, now.y ?? state.y.value))}%`;
+      return true;
+    }, report);
+    const paint = () => {
+      const state = binding.snapshot();
+      const x = axisPlace(state.x, state.x.value), y = axisPlace(state.y, state.y.value);
+      point.style.left = `${at(x)}%`; point.style.top = `${at(1 - y)}%`;
+      across.setAttribute('x1', '0'); across.setAttribute('x2', '100'); across.setAttribute('y1', at(1 - y)); across.setAttribute('y2', at(1 - y));
+      up.setAttribute('y1', '0'); up.setAttribute('y2', '100'); up.setAttribute('x1', at(x)); up.setAttribute('x2', at(x));
+      const points = state.trace ?? [];
+      trace.setAttribute('d', points.map((item, index) => `${index ? 'L' : 'M'}${at(unit(item.x))} ${at(1 - unit(item.y))}`).join(''));
+      // The reach of each direction that is modulated; one that is not is as thin as the point.
+      const span = (axis: PadAxisState, value: number): [number, number] => axis.modulation && axis.modulation.max > axis.modulation.min
+        ? [axisPlace(axis, axis.modulation.min), axisPlace(axis, axis.modulation.max)] : [value, value];
+      const [left, right] = span(state.x, x), [low, high] = span(state.y, y);
+      const shown = right > left || high > low;
+      reach.setAttribute('visibility', shown ? 'visible' : 'hidden');
+      reach.setAttribute('x', at(Math.max(0, left - (right > left ? 0 : 0.01)))); reach.setAttribute('width', at(right > left ? right - left : 0.02));
+      reach.setAttribute('y', at(Math.max(0, 1 - high - (high > low ? 0 : 0.01)))); reach.setAttribute('height', at(high > low ? high - low : 0.02));
+      frame.setAttribute('aria-valuetext', `${axisText(state.x, 'x')}, ${axisText(state.y, 'y')}`);
+      frame.setAttribute('aria-valuenow', String(Math.round(x * 100)));
+      frame.setAttribute('aria-valuemin', '0'); frame.setAttribute('aria-valuemax', '100');
+      frame.setAttribute('aria-disabled', String(state.disabled === true));
+      follow.start();
+    };
+    return {paint, destroy: () => follow.stop()};
+  });
+}
+
+// --- wavetable -----------------------------------------------------------------------------
+
+export interface WavetableState {
+  /** The frames of a table in order, each one cycle as samples from −1 to 1; one frame is a single wave. */
+  frames: readonly (readonly number[])[];
+  /** The position in the table: `min` at the first frame, `max` at the last. */
+  value: number;
+  min: number;
+  max: number;
+  /** The lowest and highest position its modulation can carry it to (DEC-104). */
+  modulation?: {min: number; max: number};
+  disabled?: boolean;
+}
+export interface WavetableBinding extends Subscribable {
+  snapshot(): WavetableState;
+  /** Optional: set the position. Without it the wave is shown and not moved. */
+  setValue?(value: number): unknown;
+  /** Optional: the position now under its modulation; read once a frame while there is a reach to follow. */
+  live?(): number | undefined;
+}
+
+const waveMix = (frames: readonly (readonly number[])[], place: number): number[] => {
+  if (!frames.length) return [];
+  const where = unit(place) * (frames.length - 1), low = Math.min(frames.length - 1, Math.floor(where)), high = Math.min(frames.length - 1, low + 1), part = where - low;
+  const from = frames[low]!, to = frames[high]!;
+  return from.map((sample, index) => sample + ((to[index] ?? sample) - sample) * part);
+};
+/** One cycle as a path across the plot: the last sample is followed by the first, which closes the cycle. */
+const wavePath = (samples: readonly number[]): string => {
+  if (samples.length < 2) return '';
+  let path = '';
+  for (let index = 0; index <= samples.length; index++) {
+    const sample = Math.min(1, Math.max(-1, finite(samples[index % samples.length])));
+    path += `${index ? 'L' : 'M'}${at(index / samples.length)} ${at((1 - sample) / 2)}`;
+  }
+  return path;
+};
+
+/**
+ * A wave from a table: the cycle at a position between the table's frames,
+ * over the frames it lies between, drawn faintly. With `setValue`, drag up
+ * or down — or use the arrow keys — to move the position; with a modulation
+ * it also draws the wave where the position is now.
+ */
+export function mountWavetable(host: HTMLElement | ShadowRoot, binding: WavetableBinding, options: ControlOptions = {}): ControlHandle {
+  return mountControl('wavetable', host, binding, options, (root, report) => {
+    const {frame, area, svg} = plot(root, 'wavetable', options.label ?? 'Wavetable');
+    const movable = typeof binding.setValue === 'function';
+    frame.setAttribute('role', movable ? 'slider' : 'img');
+    if (movable) frame.dataset.drag = 'up'; else frame.tabIndex = -1;
+    const axis = shape(svg, 'line', 'wui-control__plot-axis', 'axis wavetable-axis');
+    axis.setAttribute('x1', '0'); axis.setAttribute('x2', '100'); axis.setAttribute('y1', '50'); axis.setAttribute('y2', '50');
+    const ghosts = shape(svg, 'g', 'wui-control__plot-ghosts', 'frames wavetable-frames');
+    const now = shape(svg, 'path', 'wui-control__plot-live', 'live wavetable-live');
+    const line = shape(svg, 'path', 'wui-control__plot-line', 'line wavetable-line');
+    const place = (state: WavetableState, value: number): number => state.max > state.min ? unit((value - state.min) / (state.max - state.min)) : 0;
+    let drag: {pointer: number; y: number; place: number} | undefined;
+    const move = (state: WavetableState, to: number) => command(report, () => binding.setValue!(state.min + unit(to) * (state.max - state.min)));
+    if (movable) {
+      frame.addEventListener('pointerdown', event => {
+        const state = binding.snapshot();
+        if (event.button !== 0 || state.disabled) return;
+        drag = {pointer: event.pointerId, y: event.clientY, place: place(state, state.value)};
+        try { frame.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+      });
+      frame.addEventListener('pointermove', event => {
+        if (!drag || drag.pointer !== event.pointerId) return;
+        // The whole table in the height of the plot, or 120 px where the plot is lower.
+        const travel = Math.max(120, area.getBoundingClientRect().height || 0);
+        move(binding.snapshot(), drag.place + (drag.y - event.clientY) / travel);
+      });
+      const end = (event: PointerEvent) => { if (drag?.pointer === event.pointerId) drag = undefined; };
+      frame.addEventListener('pointerup', end);
+      frame.addEventListener('pointercancel', end);
+      frame.addEventListener('keydown', event => {
+        const state = binding.snapshot();
+        if (state.disabled) return;
+        const step = event.shiftKey ? 0.1 : 0.01;
+        const to = {ArrowUp: step, ArrowRight: step, ArrowDown: -step, ArrowLeft: -step, PageUp: 0.1, PageDown: -0.1}[event.key];
+        if (to === undefined && event.key !== 'Home' && event.key !== 'End') return;
+        event.preventDefault();
+        move(state, event.key === 'Home' ? 0 : event.key === 'End' ? 1 : place(state, state.value) + to!);
+      });
+    }
+    const follow = eachFrame(root, () => {
+      const state = binding.snapshot();
+      const reached = state.modulation && state.modulation.max > state.modulation.min && typeof binding.live === 'function';
+      const value = reached ? binding.live!() : undefined;
+      if (value === undefined || !Number.isFinite(value)) { now.setAttribute('visibility', 'hidden'); return Boolean(reached); }
+      now.setAttribute('visibility', 'visible');
+      now.setAttribute('d', wavePath(waveMix(state.frames, place(state, value))));
+      return true;
+    }, report);
+    let drawn: readonly (readonly number[])[] | undefined;
+    const paint = () => {
+      const state = binding.snapshot();
+      if (state.frames !== drawn) {
+        drawn = state.frames;
+        // Every frame of a short table, and at most twelve of a long one: enough to see where the table goes.
+        const every = Math.max(1, Math.ceil(state.frames.length / 12));
+        ghosts.replaceChildren(...state.frames.filter((_, index) => index % every === 0).map(samples => {
+          const path = root.ownerDocument.createElementNS(SVG_NS, 'path');
+          path.setAttribute('class', 'wui-control__plot-ghost');
+          path.setAttribute('d', wavePath(samples));
+          return path;
+        }));
+      }
+      const where = place(state, state.value);
+      line.setAttribute('d', wavePath(waveMix(state.frames, where)));
+      frame.setAttribute('aria-disabled', String(state.disabled === true));
+      if (movable) {
+        frame.setAttribute('aria-valuemin', '0'); frame.setAttribute('aria-valuemax', '100');
+        frame.setAttribute('aria-valuenow', String(Math.round(where * 100)));
+        frame.setAttribute('aria-valuetext', `Position ${Math.round(where * 100)}%`);
+      }
+      follow.start();
+    };
+    return {paint, destroy: () => follow.stop()};
   });
 }
 

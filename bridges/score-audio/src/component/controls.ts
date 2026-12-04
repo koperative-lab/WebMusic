@@ -7,15 +7,16 @@
 // A control fills its host (DEC-080): the host is a box of the size the
 // author gave it, or of the control's natural size from `controlSize`.
 
-import {Button, Choice, Matrix, MessageBox, NumberValue, Toggle, ValueList} from '@webmusic/kernel/message';
+import {Button, Choice, Curve, Matrix, MessageBox, NumberValue, Toggle, ValueList} from '@webmusic/kernel/message';
 import {
-  ModulationDepth, ModulationEdit, NodesModule, ParameterControl, ParameterEnvelope, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
-  type Message, type ModuleControl,
+  ModulationDepth, ModulationEdit, NodesModule, PAD_RESPONSES, ParameterControl, ParameterEnvelope, ParameterPad, ParameterWavetable, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage,
+  message, parseMessage,
+  type Message, type ModuleControl, type PadResponse,
 } from '@webmusic/kernel/module';
 import {
-  mountButton, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNodes, mountNumber, mountPresetGrid, mountSlider,
-  mountTabs, mountToggle,
-  type ButtonHandle, type ControlHandle,
+  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNodes, mountNumber, mountPad, mountPresetGrid, mountSlider,
+  mountTabs, mountToggle, mountWavetable,
+  type ButtonHandle, type ControlHandle, type PadAxisState,
 } from '@webmusic/ui/controls';
 import {mountEnvelope} from '@webmusic/ui/envelope';
 import type {ControlSkin} from '@webmusic/ui';
@@ -54,7 +55,36 @@ const parameterState = (state: Snapshot) => {
 };
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
-export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'envelope']);
+export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
+  'curve', 'pad', 'wavetable']);
+
+/** How many places along a pad its filter response is drawn at. */
+const RESPONSE_STEPS = 64;
+/** The gain the top and the bottom of a pad stand for when it draws a response, in decibels. */
+const RESPONSE_TOP = 24, RESPONSE_BOTTOM = -36;
+
+/**
+ * The line a pad draws for a filter response (DEC-105): the gain of a
+ * second-order filter of that kind over the pad's first direction, with its
+ * corner where `x` stands and its resonance from where `y` stands — a
+ * quality of 0.5 at the bottom of `y`'s range and 12.5 at the top. It is a
+ * picture of such a filter for the eye, from +24 dB at the top of the pad to
+ * −36 dB at the bottom, not a measurement of the module behind the pad.
+ */
+export function padResponseTrace(response: PadResponse, x: Pick<PadAxisState, 'value' | 'min' | 'max' | 'scale'>, y: Pick<PadAxisState, 'value' | 'min' | 'max'>): {x: number; y: number}[] {
+  const ratio = x.scale === 'logarithmic' && x.min > 0 && x.max > x.min;
+  const at = (place: number) => ratio ? x.min * Math.pow(x.max / x.min, place) : x.min + place * (x.max - x.min);
+  const corner = Math.max(1e-9, Math.min(Math.max(x.min, x.max), Math.max(Math.min(x.min, x.max), x.value)));
+  const up = y.max > y.min ? Math.min(1, Math.max(0, (y.value - y.min) / (y.max - y.min))) : 0;
+  const quality = 0.5 + 12 * up * up;
+  return Array.from({length: RESPONSE_STEPS + 1}, (_, index) => {
+    const place = index / RESPONSE_STEPS, w = Math.max(1e-9, at(place)) / corner;
+    const under = Math.hypot(1 - w * w, w / quality);
+    const gain = (response === 'lowpass' ? 1 : response === 'highpass' ? w * w : response === 'bandpass' ? w / quality : Math.abs(1 - w * w)) / under;
+    const decibels = 20 * Math.log10(Math.max(1e-6, gain));
+    return {x: place, y: Math.min(1, Math.max(0, (decibels - RESPONSE_BOTTOM) / (RESPONSE_TOP - RESPONSE_BOTTOM)))};
+  });
+}
 
 type Config = Readonly<Record<string, unknown>>;
 /** The controls that can show a parameter: a number's three, and a switch, a menu, tabs and a button for the parameters that are not plain numbers. */
@@ -77,6 +107,10 @@ const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string
   [ModulationDepth.type]: (config: Config) => config.control === 'slider' || config.control === 'number' ? config.control : 'dial',
   // The switch that chooses a modulation source, so that a drag on a dial it modulates sets its depth (DEC-104).
   [ModulationEdit.type]: 'toggle',
+  // What is drawn (DEC-105): a curve of points, two parameters as a point on a pad, and a table position as its wave.
+  [Curve.type]: 'curve',
+  [ParameterPad.type]: 'pad',
+  [ParameterWavetable.type]: 'wavetable',
 });
 
 /** Which control shows a module record, from its type and options; undefined for a module that shows none. */
@@ -115,6 +149,9 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
     case 'preset': { const slots = count(config.count, 16, 64); return {width: Math.min(8, slots) * CELL, height: Math.ceil(slots / 8) * CELL}; }
     case 'nodes': return {width: 160, height: 160};
     case 'envelope': return {width: 192, height: 128};
+    case 'curve': return {width: 192, height: 96};
+    case 'pad': return {width: 160, height: 96};
+    case 'wavetable': return {width: 128, height: 64};
     default: return {width: CELL, height: CELL};
   }
 }
@@ -258,6 +295,68 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
         },
         setEnvelope: next => { send(message('list', [floatAtom(next.attack), floatAtom(next.decay), floatAtom(valueAt('sustain', next.sustain)), floatAtom(next.release)])); },
         place, valueAt, format: words, subscribe,
+      }, {label: options.label, fill: true, stylesheet: 'shared', onError: base.onError});
+      break;
+    }
+    case 'curve': {
+      type Point = {x?: unknown; y?: unknown; bend?: unknown};
+      handle = mountCurve(host, {
+        snapshot: () => {
+          const state = snapshot();
+          const points = Array.isArray(state.points) ? (state.points as Point[]).map(point => ({x: number(point?.x), y: number(point?.y), bend: number(point?.bend)})) : [];
+          return {points, most: number(state.most, 64), disabled: disabled()};
+        },
+        // Every edit is the whole curve, as the list a curve module takes: x y bend for each point.
+        setPoints: points => send(message('list', points.flatMap(point => [floatAtom(point.x), floatAtom(point.y), floatAtom(point.bend ?? 0)]))),
+        subscribe,
+      }, {label: options.label, fill: true, stylesheet: 'shared', onError: base.onError});
+      break;
+    }
+    case 'pad': {
+      type Axis = {value?: unknown; min?: unknown; max?: unknown; scale?: unknown; label?: unknown; unit?: unknown};
+      const axis = (name: 'x' | 'y'): PadAxisState => {
+        const state = snapshot(), item = (state[name] ?? {}) as Axis;
+        const reach = ((state.modulation ?? {}) as Record<string, {min?: unknown; max?: unknown} | undefined>)[name];
+        return {value: number(item.value), min: number(item.min), max: number(item.max, 1), ...(item.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}),
+          label: typeof item.label === 'string' ? item.label : '', unit: typeof item.unit === 'string' ? item.unit : '',
+          ...(reach && typeof reach.min === 'number' && typeof reach.max === 'number' && reach.max > reach.min ? {modulation: {min: reach.min, max: reach.max}} : {})};
+      };
+      handle = mountPad(host, {
+        snapshot: () => {
+          const x = axis('x'), y = axis('y'), response = snapshot().response;
+          const drawn = (PAD_RESPONSES as readonly unknown[]).includes(response) ? padResponseTrace(response as PadResponse, x, y) : undefined;
+          return {x, y, disabled: disabled(), ...(drawn ? {trace: drawn} : {})};
+        },
+        setValue: (x, y) => send(message('list', [floatAtom(x), floatAtom(y)])),
+        subscribe,
+        live: () => {
+          const now = iface?.live?.() as {x?: unknown; y?: unknown} | undefined;
+          if (!now || typeof now !== 'object') return undefined;
+          return {...(typeof now.x === 'number' ? {x: now.x} : {}), ...(typeof now.y === 'number' ? {y: now.y} : {})};
+        },
+      }, {label: options.label, fill: true, stylesheet: 'shared', onError: base.onError});
+      break;
+    }
+    case 'wavetable': {
+      // The frames are the same arrays until the table shown is another one, so the presenter draws them once.
+      let table = -1, frames: number[][] = [];
+      const shown = (state: Snapshot): number[][] => {
+        const which = number(state.table, 0);
+        if (which !== table || !frames.length) {
+          table = which;
+          frames = Array.isArray(state.frames) ? (state.frames as unknown[]).map(frame => Array.isArray(frame) ? frame.map(sample => number(sample)) : []).filter(frame => frame.length > 1) : [];
+        }
+        return frames;
+      };
+      handle = mountWavetable(host, {
+        snapshot: () => {
+          const state = snapshot(), reach = state.modulation as {min?: unknown; max?: unknown} | undefined;
+          return {frames: shown(state), value: number(state.value), min: number(state.min), max: number(state.max, 1), disabled: disabled(),
+            ...(reach && typeof reach.min === 'number' && typeof reach.max === 'number' && reach.max > reach.min ? {modulation: {min: reach.min, max: reach.max}} : {})};
+        },
+        setValue: value => send(floatMessage(value)),
+        subscribe,
+        live: () => { const now = iface?.live?.() as {value?: unknown} | undefined; return typeof now?.value === 'number' ? now.value : undefined; },
       }, {label: options.label, fill: true, stylesheet: 'shared', onError: base.onError});
       break;
     }

@@ -4,11 +4,11 @@
 
 import {vi} from 'vitest';
 import {
-  mountButton, mountCanvasStage, mountChipStrip, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard,
+  mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard,
   mountLevelAnalyzer, mountLfo, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountMeter,
   mountMinimap, mountMixer, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
-  mountParameterRack, mountPlaylist, mountPresetGrid, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
-  mountStage, mountStatus, mountStatusOver, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWheel,
+  mountPad, mountParameterRack, mountPlaylist, mountPresetGrid, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
+  mountStage, mountStatus, mountStatusOver, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
   mountWorkbench, pianoKeyLayout,
 } from '../src';
 import {createFader, faderStyle} from '../src/fader';
@@ -116,6 +116,13 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   multislider: () => render((host) => mountMultislider(host, {snapshot: () => ({values: [.2, .8], min: 0, max: 1, float: true}), setValues: noop})),
   matrix: () => render((host) => mountMatrix(host, {snapshot: () => ({columns: 2, rows: 2, cells: [1, 0, 0, 1]}), setCell: noop})),
   preset: () => render((host) => mountPresetGrid(host, {snapshot: () => ({count: 4, stored: [1], current: 1}), recall: noop, store: noop})),
+  curve: () => render((host) => mountCurve(host, {snapshot: () => ({points: [{x: 0, y: 0}, {x: .5, y: 1, bend: .5}, {x: 1, y: 0}]}), setPoints: noop, phase: () => .25})),
+  pad: () => render((host) => mountPad(host, {
+    snapshot: () => ({x: {value: .5, min: 0, max: 1, modulation: {min: .25, max: .75}}, y: {value: .5, min: 0, max: 1}, trace: [{x: 0, y: .5}, {x: 1, y: 0}]}), setValue: noop, live: () => ({x: .6}),
+  })),
+  wavetable: () => render((host) => mountWavetable(host, {
+    snapshot: () => ({frames: [[0, 1, 0, -1], [1, 1, -1, -1]], value: .5, min: 0, max: 1, modulation: {min: .25, max: .75}}), setValue: noop, live: () => .6,
+  })),
   nodes: () => render((host) => mountNodes(host, {
     snapshot: () => ({nodes: [{x: .2, y: .2, radius: .3}], cursor: {x: .5, y: .5}, weights: [1]}), setCursor: noop, moveNode: noop,
   })),

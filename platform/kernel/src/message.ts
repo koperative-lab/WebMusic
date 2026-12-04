@@ -19,6 +19,7 @@ export {
   Button, Choice, Matrix, MessageBox, NumberValue, Toggle, ValueList,
   type ChoiceOptions, type MatrixOptions, type MessageBoxOptions, type NumberValueOptions, type ToggleOptions, type ValueListOptions,
 } from './message/values';
+export {Curve, type CurveOptions} from './message/curve';
 export {
   ControlRamp, ControlSource, GamepadSource, HidSource, OscSink, OscSource, TransportReadout, fromOsc, toOsc,
   type ControlSourceOptions, type GamepadSourceOptions, type OscOptions,
