@@ -30,7 +30,7 @@ The Score transport widget — play/pause and a draggable seek bar over a file, 
 Mixer element for a shared Rack — a master fader plus per-member volume faders, re-rendering whenever members are added or removed.
 
 - Behavior/data collaboration: Rack.
-- Reviewed UI composition: `@webmusic/ui/mixer`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
 - Attribute controls: `master`, `mute`, `solo`, `preload`
 - Properties and methods: `module`, `rack`, `effect`
 - Events: `webscore:error`
@@ -212,7 +212,7 @@ A queue: play an ordered set of clips one after another, with auto-advance, prev
 A mixer companion for audio-player, with master/member volume, mute and solo.
 
 - Behavior/data collaboration: AudioMixer.
-- Reviewed UI composition: `@webmusic/ui/mixer`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
 - Attribute controls: `input`, `master-volume`, `autoplay`, `solo`, `loading`
 - Properties and methods: `module`, `loading`, `player`, `mixer`, `members`, `audioContext`, `destination`, `masterVolume`
 - Events: `webaudio:end`, `webaudio:memberend`, `webaudio:error`

@@ -6675,3 +6675,67 @@ pages for the strips; STATUS UIKIT-01 for stage 3.
 text; the recorder suites and the Elements' contract tests against the new
 DOM; both recorders recorded, played and exported in a browser; runner checks
 K8 and K9.
+
+## DEC-114 — The mixing desks are strips of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Mixer next") as the third step of DEC-110 stage 3. The names, the option
+and the desks' parts are the implementer's choice and stand until the owner
+changes them. It follows DEC-112 and DEC-113 and keeps DEC-099 and DEC-101.
+
+**Problem:** `<score-rack-control>` and `<audio-mixer>` drew their desks with
+the deprecated `@webmusic/ui/mixer`. Its mute and solo buttons show letters,
+which no toggle could draw, and an upright slider kept the 6rem minimum width
+of a level one, so a strip of objects could not be as narrow as a fader.
+
+**Decision:**
+
+1. **Each desk is a row of strips of objects that its package owns:** for
+   each strip an upright slider and the strip's name, and for each channel
+   toggles to mute and to solo it; the master strip first unless `master` is
+   off; buttons to play, pause and stop above them where the binding has
+   those commands; and the status, shown alone while there is nothing to mix.
+   Strips are kept and repainted in place, so a drag or the focus on one
+   survives the repaint its command causes. Score and Audio each have their
+   own.
+2. **A toggle shows text.** `text` adds the part `toggle-text` after any
+   glyph, for the eye only; with text and no `glyph` it draws no glyph. A
+   mute is `{label: 'Mute Piano', text: 'M'}` and says it is on with
+   `aria-pressed` and its inverted cell.
+3. **An upright slider is as wide as its fader:** the slider's root drops the
+   minimum width a level slider keeps.
+4. **The desks paint through their parts and the objects' tokens.** The
+   toggles and buttons are a toolbar's; an engaged mute or solo is inverted
+   through the desk's on colour. Every documented token stays — the
+   `--wm-mixer-*` tokens, the surface tokens and the legacy `--rc-*` and
+   `--wam-*` aliases, which come first as they did — and each Element's
+   contract declares the ones it reads. The parts are `score-rack-control-*`
+   and `audio-mixer-*`: `desk`, `transport`, `play`, `pause`, `stop`, `board`,
+   `master`, `channels`, `strip`, `channel`, `fader`, `label`, `actions`,
+   `mute`, `solo` and `status`.
+5. **The Elements keep their hooks.** `createMixerBinding()` and
+   `mountMixerUI()` keep their shape, typed structurally.
+
+**Alternatives considered:** a mute and a solo glyph, which no icon set draws
+as clearly as the letters a desk has always shown; a channel strip as a kit
+object, which is a component's interface by DEC-110's test; keeping the
+channels row focusable, which the Element layer may not do and which nothing
+needs now that it does not scroll.
+
+**Consequences:** `@webmusic/score` and `@webmusic/audio` no longer import
+`@webmusic/ui/mixer`. The mixer presenter's parts no longer appear inside a
+desk (`mixer-*`, and the `rack-control-root`, `rack-control-fader`,
+`rack-control-input` and `rack-control-label` tokens given to it); a saved
+style rule on one is left out, and a rule for a Rack part's box names the
+desk's parts instead. The channels row is no longer a tab stop; each slider
+and toggle in it is.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+the options; the [`<score-rack-control>`](../doc/src/content/docs/score/element/play/score-rack-control.mdx)
+and [`<audio-mixer>`](../doc/src/content/docs/audio/element/play/audio-mixer.mdx)
+pages for the desks; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the toggle's text; the mixer and Rack suites,
+the Bridge's rules for a Rack part's box and the Elements' contract tests
+against the new DOM; both desks muted, soloed and faded in a browser; runner
+checks K10 and K11.

@@ -256,7 +256,7 @@ describe('Score modular scope and source lifecycle', () => {
     const part = document.createElement('score-rack-part') as RackPartElement;
     part.id = 'lead'; part.score = score(); part.sound = synth; desk.append(part); root.append(desk); document.body.append(root); await settle();
     await requestModuleContext(part)!.session!.preload();
-    expect(Array.from(desk.shadowRoot!.querySelectorAll('[part~=rack-control-label]')).map(e => e.textContent)).toContain('lead');
+    expect(Array.from(desk.shadowRoot!.querySelectorAll('[part~=score-rack-control-label]')).map(e => e.textContent)).toContain('lead');
   });
 
   it('a root audioContext replacement is used by its replacement engine', async () => {
@@ -385,7 +385,7 @@ describe('Score modular scope and source lifecycle', () => {
     desk.append(bass); await settle();
     bassLoad.resolve(score()); await settle(); leadLoad.resolve(score()); await settle();
     await root.sessionTransport!.preload();
-    const labels = () => Array.from(desk.shadowRoot!.querySelectorAll('[part~=rack-control-label]')).map(element => element.textContent);
+    const labels = () => Array.from(desk.shadowRoot!.querySelectorAll('[part~=score-rack-control-label]')).map(element => element.textContent);
     expect(labels()).toEqual(['master', 'lead', 'bass']);
     const module = lead.module!;
     const rack = desk.module as ScoreRackModule;

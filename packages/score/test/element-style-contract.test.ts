@@ -33,6 +33,7 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/score/src/play/element/internal/rack-part.ts',
     'packages/score/src/play/element/internal/session-preload.ts',
     'packages/score/src/play/element/score-rack-control.ts',
+    'packages/score/src/play/element/internal/rack-desk.ts',
   ],
   'score-rack-part': [
     'packages/score/src/play/element/internal/base.ts',

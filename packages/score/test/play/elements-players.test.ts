@@ -1526,10 +1526,8 @@ describe('<score-rack-control>', () => {
       .map((node) => node.textContent)
       .join('');
 
-    // The strip's control is the kit's shared fader, which paints its own track
-    // with INLINE geometry so it stays correct in a light-DOM host. An inline
-    // style beats this sheet, so the bridge has to feed the fader's tokens —
-    // setting `width`/`background` here would be silently dead.
+    // The strip's control is the kit's slider (DEC-114), whose fader paints its
+    // own track; the desk feeds the fader's tokens rather than its properties.
     expect(sheet).toContain('--wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width');
     expect(sheet).toContain('--wm-fader-track:var(--rc-track,var(--wm-mixer-track');
     expect(sheet).toContain('--wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))');
@@ -1565,14 +1563,14 @@ describe('<score-rack-control>', () => {
     host.disconnect();
   });
 
-  it('styles mixer nodes through caller-owned part tokens', () => {
+  it("names the desk's nodes with its own parts, around the objects' own (DEC-114)", () => {
     const host = withRack(fakeRack([{id: 'piano'}]));
     host.connect();
 
-    // Box and range collapsed into one fader node, so both hooks land on it.
-    expect(byAria(host.root, 'piano volume').attrs.part).toContain('rack-control-input');
-    expect(byAria(host.root, 'master volume').attrs.part).toContain('rack-control-fader');
-    expect(findAll(host.root, (node) => node.attrs.part?.includes('rack-control-label'))).toHaveLength(2);
+    expect(byAria(host.root, 'piano volume').attrs.part).toBe('fader fader-root');
+    expect(byAria(host.root, 'master volume').attrs.part).toBe('fader fader-root');
+    expect(findAll(host.root, (node) => node.attrs.part?.split(' ').includes('score-rack-control-fader') === true)).toHaveLength(2);
+    expect(findAll(host.root, (node) => node.attrs.part?.split(' ').includes('score-rack-control-label') === true).map((node) => node.textContent)).toEqual(['master', 'piano']);
     host.disconnect();
   });
 });

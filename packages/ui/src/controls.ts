@@ -101,7 +101,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control :focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
 :where(.wui-control__cell > svg, .wui-control__cell > span > svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
 :where(.wui-control--button .wui-control__cell, .wui-control--toggle .wui-control__cell) { width: ${SIZE}; padding: 0; }
-:where(.wui-control--button .wui-control__cell[data-text="true"]) { gap: .25rem; width: auto; padding: 0 .375rem; }
+:where(.wui-control--button .wui-control__cell[data-text="true"], .wui-control--toggle .wui-control__cell[data-text="true"]) { gap: .25rem; width: auto; padding: 0 .375rem; }
 :where(.wui-control__text) { font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: nowrap; }
 :where(.wui-control__field) {
   width: 100%; min-width: 4.5rem; height: ${SIZE}; margin: 0; padding: 0 .5rem; border: ${HAIR} solid ${LINE}; border-radius: var(--wm-control-radius, 0);
@@ -110,6 +110,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__field:focus) { cursor: text; }
 :where(.wui-control--number) { width: 100%; }
 :where(.wui-control--slider) { align-items: center; width: 100%; min-width: 6rem; }
+/* An upright slider is as wide as its fader (DEC-114). */
+:where(.wui-control--slider[data-orientation="vertical"]) { justify-content: center; width: auto; min-width: 0; }
 :where(.wui-control--dial) { flex-direction: column; align-items: center; gap: .25rem; }
 :where(.wui-control__readout) { color: ${MUTED}; font-size: ${CAPTION_SIZE}; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :where(.wui-control__caption) { flex: none; max-width: 100%; overflow: hidden; color: ${MUTED}; font-size: ${CAPTION_SIZE}; line-height: 1.25; letter-spacing: var(--wm-caption-spacing, .08em); text-transform: var(--wm-caption-transform, uppercase); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
@@ -427,6 +429,12 @@ export interface ToggleOptions extends ControlOptions {
    * whether it is on.
    */
   labels?: {off: string; on: string};
+  /**
+   * A few characters it shows, such as `M` for a mute (DEC-114): the part
+   * `toggle-text`, after the glyph, for the eye only. With text and no
+   * `glyph` it draws no glyph.
+   */
+  text?: string;
 }
 
 /** A square on/off switch drawn with a cross when on. */
@@ -436,6 +444,17 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
     const skinned = options.skin ? attachSkin(button, options.skin) : undefined;
     const pair = options.glyph === 'play' ? {off: 'play' as const, on: 'pause' as const}
       : typeof options.glyph === 'object' && options.glyph ? options.glyph : undefined;
+    const text = typeof options.text === 'string' ? options.text.trim() : '';
+    const readout = text ? root.ownerDocument.createElement('span') : undefined;
+    if (readout) {
+      readout.className = 'wui-control__text';
+      setParts(readout, 'text toggle-text');
+      readout.setAttribute('aria-hidden', 'true');
+      readout.textContent = text;
+      button.dataset.text = 'true';
+    }
+    // Text in place of a glyph, unless a glyph is asked for as well.
+    const crossed = !readout || options.glyph === 'cross';
     button.addEventListener('click', () => command(report, () => binding.setOn(!binding.snapshot().on)));
     root.append(button);
     let shown: boolean | undefined;
@@ -452,9 +471,10 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
         if (skinned) { skinned.paint({value: state.on ? 1 : 0, on: state.on, disabled: button.disabled}); return; }
         if (shown === state.on) return;
         shown = state.on;
-        const paths = pair ? glyphPaths(state.on ? pair.on : pair.off) : state.on ? ICONS.cross : undefined;
+        const paths = pair ? glyphPaths(state.on ? pair.on : pair.off) : state.on && crossed ? ICONS.cross : undefined;
         if (paths) setIcon(button, paths, 'toggle');
         else button.replaceChildren();
+        if (readout) button.append(readout);
       },
       destroy: () => skinned?.destroy(),
     };

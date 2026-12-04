@@ -395,6 +395,22 @@ describe('single-value controls', () => {
     record.destroy(); onlyOn.destroy();
   });
 
+  it('toggle shows a few characters in place of a glyph and keeps them as it is switched (DEC-114)', () => {
+    const state = store({on: false});
+    const mute = mountToggle(host(), {snapshot: () => state.get(), setOn: (on: boolean) => state.set({on}), subscribe: state.subscribe},
+      {label: 'Mute Piano', text: 'M'});
+    const cell = mute.element.querySelector<HTMLButtonElement>('[part~="toggle-cell"]')!;
+    const shown = () => [cell.querySelector('svg') !== null, cell.querySelector('[part~="toggle-text"]')?.textContent, cell.getAttribute('aria-pressed')];
+    expect(shown()).toEqual([false, 'M', 'false']);
+    expect([cell.getAttribute('aria-label'), cell.dataset.text]).toEqual(['Mute Piano', 'true']);
+    cell.click();
+    // No cross over the letter: the inverted cell says it is on.
+    expect(shown()).toEqual([false, 'M', 'true']);
+    cell.click();
+    expect(shown()).toEqual([false, 'M', 'false']);
+    mute.destroy();
+  });
+
   it('button draws a named glyph and a few characters after it, which are not its name (DEC-113)', () => {
     const press = vi.fn();
     const plain = mountButton(host(), {snapshot: () => ({}), press});

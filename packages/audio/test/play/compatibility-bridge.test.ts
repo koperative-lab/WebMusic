@@ -56,13 +56,14 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     const element = document.createElement(MIXER_TAG);
     document.body.append(element);
 
-    // The presenter consumes its private bridge without redeclaring the public
-    // token, so the caller can still theme --wm-mixer-text on an ancestor.
-    expect(sheet(element)).toContain('--wui-mixer-text:var(--wam-fg');
-    expect(sheet(element)).toContain('--wui-mixer-fill:var(--wam-accent');
+    // The desk is built from objects (DEC-114): its aliases feed the faders' tokens, and it
+    // redeclares no public token, so the caller can still theme --wm-mixer-text on an ancestor.
+    expect(sheet(element)).toContain('color:var(--wam-fg,var(--wm-mixer-text');
+    expect(sheet(element)).toContain('--wm-fader-fill:var(--wam-accent');
     expect(sheet(element)).toContain(
-      '--wui-mixer-track-border:var(--wam-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))',
+      '--wm-fader-track-border:var(--wam-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))',
     );
+    expect(sheet(element)).not.toContain('--wm-mixer-text:');
 
     element.remove();
   });

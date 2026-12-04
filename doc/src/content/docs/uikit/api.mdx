@@ -67,7 +67,7 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/macro` | A macro control or compound macro rack with read-only destination values. | A dial, and a number for each destination. |
 | `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level, or a spectroscope, from `/signal`. |
 | `@webmusic/ui/minimap` | A DPR-aware overview canvas with a draggable and keyboard-accessible range brush. | A range over the caller's own drawing. |
-| `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | A slider and two toggles, mute and solo, for each strip. |
+| `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | An upright slider and two toggles with `text` `M` and `S` for each strip, and buttons for the transport — as the desks draw it (DEC-114). |
 | `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | The keyboard of `/pitch` played through `setNote`, a matrix for the grid and tabs or buttons for chords. |
 | `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A trace from `/signal`, with a toggle to freeze, a dial for the timebase and tabs for the trigger edge. |
 | `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's. |
@@ -82,11 +82,10 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-112). |
 | `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. |
 
-Every object these name exists (DEC-111). The players' transports and the
-recorders are already composed from them (DEC-112, DEC-113); until the other
-official Components are
-(STATUS UIKIT-01), each deprecated entry is what draws that part of them, and
-its types remain its reference.
+Every object these name exists (DEC-111). The players' transports, the
+recorders and the mixing desks are already composed from them (DEC-112–114);
+until the other official Components are (STATUS UIKIT-01), each deprecated
+entry is what draws that part of them, and its types remain its reference.
 
 ## Shared exports
 

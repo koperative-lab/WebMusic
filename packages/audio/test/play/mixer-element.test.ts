@@ -132,23 +132,23 @@ function mount(tag = 'audio-mixer'): AudioMixerElement {
 
 /** The member strips, in desk order (the master fader lives outside them). */
 function strips(element: AudioMixerElement): string[] {
-  const labels = element.shadowRoot?.querySelectorAll('.wui-mixer__channels .wui-mixer__label');
+  const labels = element.shadowRoot?.querySelectorAll('[part~="audio-mixer-channels"] [part~="audio-mixer-label"]');
   return [...(labels ?? [])].map((node) => node.textContent ?? '');
 }
 
 /**
- * The strip's level control is the UI Kit's shared fader — an ARIA slider drawn
+ * The strip's level control is the UI Kit's slider (DEC-114) — an ARIA slider drawn
  * from elements, so its level is `aria-valuenow` rather than a native `.value`.
  */
 function masterFaderLevel(element: AudioMixerElement): string | null {
   return element
-    .shadowRoot!.querySelector<HTMLElement>('.wui-mixer__master .wui-mixer__input')!
+    .shadowRoot!.querySelector<HTMLElement>('[part~="audio-mixer-master"] [role="slider"]')!
     .getAttribute('aria-valuenow');
 }
 
 function soloButton(element: AudioMixerElement, index: number): HTMLButtonElement {
   return element.shadowRoot!.querySelectorAll<HTMLButtonElement>(
-    '.wui-mixer__channels .wui-mixer__button.solo',
+    '[part~="audio-mixer-solo"] button',
   )[index]!;
 }
 
@@ -390,11 +390,11 @@ describe('<audio-mixer>', () => {
 
 describe('<audio-mixer> shared Headless state', () => {
   function channelLevel(element: AudioMixerElement): string | null {
-    return element.shadowRoot!.querySelector('.wui-mixer__channels .wui-mixer__input')!
+    return element.shadowRoot!.querySelector('[part~="audio-mixer-channels"] [role="slider"]')!
       .getAttribute('aria-valuenow');
   }
   function mutedState(element: AudioMixerElement): string | null {
-    return element.shadowRoot!.querySelector('.wui-mixer__button.mute')!.getAttribute('aria-pressed');
+    return element.shadowRoot!.querySelector('[part~="audio-mixer-mute"] button')!.getAttribute('aria-pressed');
   }
 
   it('reads a borrowed mix without overwriting its initial settings', () => {
@@ -429,7 +429,7 @@ describe('<audio-mixer> shared Headless state', () => {
       expect(masterFaderLevel(element)).toBe('0.4');
       expect(soloButton(element, 0).getAttribute('aria-pressed')).toBe('true');
     }
-    first.shadowRoot!.querySelector<HTMLButtonElement>('.wui-mixer__button.mute')!.click();
+    first.shadowRoot!.querySelector<HTMLButtonElement>('[part~="audio-mixer-mute"] button')!.click();
     expect(mutedState(second)).toBe('true');
     first.remove();
     mixer.remove('a');
@@ -457,7 +457,7 @@ describe('mixer companion binding', () => {
     element.members = [{id: 'stem', clip: clip(3)}];
     element.player = owner;
     expect(owner.transport).toBe(element.mixer!.transport);
-    expect(element.shadowRoot!.querySelector('.wui-mixer__transport')).toBeNull();
+    expect(element.shadowRoot!.querySelector('[part~="audio-mixer-transport"]')).toBeNull();
     expect(strips(element)).toEqual(['stem']);
     await owner.play();
     expect(owner.playing).toBe(true);
@@ -496,7 +496,7 @@ describe('mixer companion binding', () => {
     document.body.append(element);
     await flush();
     expect(source.calls).not.toContain('play');
-    expect(element.shadowRoot!.querySelector('.wui-mixer__transport')).toBeNull();
+    expect(element.shadowRoot!.querySelector('[part~="audio-mixer-transport"]')).toBeNull();
   });
 
   it('borrows a caller-owned mixer and never disposes it on companion removal', () => {
@@ -564,7 +564,7 @@ describe('<audio-mixer> passive source feedback', () => {
     expect(strips(element)).toEqual(['one']);
     element.setAttribute('input', '#missing-mixer-owner');
     expect(feedback().dataset.kind).toBe('waiting');
-    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-mixer__board')!.hidden).toBe(false);
+    expect(element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-mixer-board"]')!.hidden).toBe(false);
     element.removeAttribute('input');
     expect(feedback().hidden).toBe(true);
     element.members = [];

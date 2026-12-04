@@ -88,14 +88,15 @@ describe('a component drawn by the Element that holds it (DEC-103)', () => {
     expect(part.container?.tag).toBe('score-rack-control');
     const contract = componentStyleContract(part)!;
     expect(contract.name).toBe('score-rack-part');
-    expect(contract.uses).toContain('mixer');
+    // The rack's desk is built from objects (DEC-114): an upright slider and toggles in each strip.
+    expect(contract.uses).toEqual(expect.arrayContaining(['slider', 'toggle']));
     // The same contract each time, so a host may keep what it derives from it.
     expect(componentStyleContract(part)).toBe(contract);
     const reached = boxStyleContracts(contract).flatMap(item => item.parts.map(each => each.name));
-    expect(reached).toEqual(expect.arrayContaining(['component-box', 'mixer-root', 'mixer-strip', 'mixer-label']));
+    expect(reached).toEqual(expect.arrayContaining(['component-box', 'score-rack-control-desk', 'score-rack-control-strip', 'score-rack-control-label', 'fader-root']));
     // So a rule of the box may take a part of the strip out, or paint it.
-    expect(compileStyleRules([{part: 'mixer-label', declarations: {display: 'none', color: 'teal'}}], boxStyleContracts(contract)))
-      .toBe(':where([part~="mixer-label"]) { display: none !important; color: teal; }');
+    expect(compileStyleRules([{part: 'score-rack-control-label', declarations: {display: 'none', color: 'teal'}}], boxStyleContracts(contract)))
+      .toBe(':where([part~="score-rack-control-label"]) { display: none !important; color: teal; }');
     // A component that holds itself is as it was.
     const scope = findComponentManifest('scope')!;
     expect(componentStyleContract(scope)!.name).toBe('audio-oscilloscope');

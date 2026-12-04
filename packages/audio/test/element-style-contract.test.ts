@@ -36,6 +36,7 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/audio/src/play/element/internal/base.ts',
     'packages/audio/src/play/element/internal/browser-media-adapter.ts',
     'packages/audio/src/play/element/internal/player-connection.ts',
+    'packages/audio/src/play/element/internal/mixer-desk.ts',
   ],
   'audio-recorder': [
     'packages/audio/src/play/element/audio-recorder.ts',

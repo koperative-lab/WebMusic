@@ -8,6 +8,16 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The mixing desks are strips of objects (DEC-114). **Added:** in UI Kit
+  `/controls`, a toggle's `text` (the part `toggle-text`). **Changed:** an
+  upright slider is as wide as its fader. `<score-rack-control>` and
+  `<audio-mixer>` draw an upright slider, the name and mute and solo toggles
+  for each strip, and buttons for the transport, in place of
+  `@webmusic/ui/mixer`. Their tokens and the `--rc-*` and `--wam-*` aliases
+  stay; their parts are now `score-rack-control-*` and `audio-mixer-*`
+  beside the objects' own, and a style rule on a retired `mixer-*` part or on
+  `rack-control-root`, `-fader`, `-input` or `-label` no longer applies. The
+  channels row is no longer a tab stop.
 - The recorders are strips of objects (DEC-113). **Added:** in UI Kit
   `/controls`, the type `ControlGlyph`, a toggle's `glyph` as a pair
   `{off, on}` of glyph names, and a button's `glyph` and `text` (the part

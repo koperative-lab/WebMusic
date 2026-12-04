@@ -1,4 +1,3 @@
-import {mountMixer, type MixerBinding, type MixerHandle} from "@webmusic/ui/mixer";
 import type {Rack} from "../headless/rack";
 import type {Effect} from "../headless/effects";
 import {
@@ -17,25 +16,12 @@ import {audioAvailable, keepSessionPreloaded, preloadEnabled} from './internal/s
 import {ScoreRackModule} from '../headless/score-rack-module';
 import {ScorePlayerModule} from '../headless/score-module';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
+import {mountScoreRackDesk, type ScoreRackDeskBinding, type ScoreRackDeskHandle} from './internal/rack-desk';
 
+// The host's box; the desk of objects paints itself from its own stylesheet (DEC-114).
 const STYLE = `
 :host { display:block; box-sizing:border-box; inline-size:100%; min-inline-size:0; max-inline-size:100%; }
 :host([hidden]) { display:none; }
-:where([part~="rack-control-root"]) {
-  box-sizing:border-box;
-  background:var(--wm-rack-control-surface-background,var(--wm-mixer-surface-background,var(--wm-component-background,var(--wm-mixer-background,var(--wm-surface,light-dark(#fff,#111))))));
-  border:var(--wm-rack-control-surface-border,var(--wm-mixer-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--rc-border,var(--wm-mixer-border,var(--wm-border,light-dark(#d8d8d8,#333)))))));
-  /* The desk's rows run edge to edge inside the frame; strips carry their own inset. */
-  padding:var(--wm-rack-control-surface-padding,var(--wm-mixer-surface-padding,var(--wm-component-padding,var(--wm-mixer-padding,0))));
-  border-radius:var(--wm-rack-control-surface-radius,var(--wm-mixer-surface-radius,var(--wm-component-radius,var(--wm-mixer-radius,var(--wm-control-radius,0)))));
-}
-/* Feed the strip's own tokens rather than setting properties on it: the shared
-   fader paints its track with inline geometry so it is correct in a light-DOM
-   host, and an inline style beats any rule here. */
-:where([part~="rack-control-fader"]) { --wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width,2rem)); --wm-fader-height:var(--rc-fader-height,var(--wm-mixer-fader-height,96px)); --wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))))); --wm-fader-track:var(--rc-track,var(--wm-mixer-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c)))); --wm-fader-radius:var(--rc-radius,var(--wm-mixer-radius,var(--wm-control-radius,0))); }
-/* A level is neutral ink, not an accent colour (Visual design → Palette). */
-:where([part~="rack-control-input"]) { --wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa)))); --wm-fader-thumb:var(--rc-thumb,var(--wm-mixer-thumb,var(--wm-foreground,light-dark(#111,#eee)))); --wm-fader-handle:var(--rc-handle,var(--wm-mixer-handle,.7rem)); }
-:where([part~="rack-control-label"]) { color:var(--rc-text,var(--wm-mixer-text,var(--wm-foreground-muted,light-dark(#777,#aaa)))); }
 `;
 
 export interface RackControlErrorDetail { operation: "rack-control"; error: unknown; }
@@ -75,7 +61,7 @@ export class RackControlElement extends WebMusicElement {
   }
 
   private root?: ShadowRoot;
-  private handle?: MixerHandle;
+  private handle?: ScoreRackDeskHandle;
   private compatibilityStyle?: HTMLStyleElement;
   private observer?: MutationObserver;
   private assignedRack?: Rack;
@@ -373,7 +359,7 @@ export class RackControlElement extends WebMusicElement {
       .map(({member}) => member);
   }
 
-  protected createMixerBinding(): MixerBinding {
+  protected createMixerBinding(): ScoreRackDeskBinding {
     return {
       // Rendered FROM the rack, not from a copy: a member's level is readable
       // now, so nothing here can drift from the gain node it controls.
@@ -403,7 +389,7 @@ export class RackControlElement extends WebMusicElement {
       ...(boolAttr(this, "mute", true) ? {setMuted: (id: string, muted: boolean) => { (this.assignedRack ?? this.moduleRack)?.mute(id, muted); }} : {}),
       // Mute and solo appear only when the binding can act on them, so the
       // attributes that show them are spelled as the commands being present.
-      // The presenter's solo is EXCLUSIVE and clears with `null`, while the
+      // The desk's solo is EXCLUSIVE and clears with `null`, while the
       // rack's is per member — so the desk translates rather than forwarding a
       // null id the rack would silently ignore.
       ...(boolAttr(this, "solo", true)
@@ -422,14 +408,9 @@ export class RackControlElement extends WebMusicElement {
     };
   }
 
-  protected mountMixerUI(root: ShadowRoot, binding: MixerBinding): MixerHandle {
-    const handle = mountMixer(root, binding, {
-      parts: {
-        root: "rack-control-root",
-        fader: "rack-control-fader",
-        input: "rack-control-input",
-        label: "rack-control-label",
-      },
+  /** The stock desk is a row of strips of UI Kit objects (DEC-114); replace this hook for a desk of your own. */
+  protected mountMixerUI(root: ShadowRoot, binding: ScoreRackDeskBinding): ScoreRackDeskHandle {
+    const handle = mountScoreRackDesk(root, binding, {
       master: boolAttr(this, "master", true),
       onError: (error) => this.reportError(error),
     });
@@ -446,7 +427,7 @@ export class RackControlElement extends WebMusicElement {
       if (this.isConnected) this.syncSessionPreload();
       return;
     }
-    // Each of these decides whether a control EXISTS, which the presenter
+    // Each of these decides whether a control EXISTS, which the desk
     // settles at mount — so the surface is rebuilt rather than repainted.
     if (this.isConnected) this.mountUI();
   }

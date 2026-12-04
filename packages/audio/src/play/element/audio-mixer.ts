@@ -34,11 +34,11 @@ import {
 import {type Effect} from '../core/effect';
 import {browserMediaAdapterFactory} from './internal/browser-media-adapter';
 import {
-  mountMixer,
-  type MixerBinding,
-  type MixerHandle,
-  type MixerState,
-} from '@webmusic/ui/mixer';
+  mountAudioMixerDesk,
+  type AudioMixerDeskBinding,
+  type AudioMixerDeskHandle,
+  type AudioMixerDeskState,
+} from './internal/mixer-desk';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /**
@@ -74,7 +74,7 @@ export class AudioMixerElement extends WebMusicElement {
   private ownsMixer = false;
   private memberSpecs?: AudioMixerMemberSpec[];
   private offFns: Array<() => void> = [];
-  private mixerHandle?: MixerHandle;
+  private mixerHandle?: AudioMixerDeskHandle;
   /** Created once and re-appended; a per-render node would accumulate. */
   private compatibilityStyle?: HTMLStyleElement;
   /** Construction input only; a mounted mixer's snapshot owns live values. */
@@ -282,7 +282,7 @@ export class AudioMixerElement extends WebMusicElement {
    * Structural UI contract for subclasses that want to retain the stock desk
    * DOM while changing where its values come from.
    */
-  protected createMixerBinding(mixer: AudioMixer | undefined): MixerBinding {
+  protected createMixerBinding(mixer: AudioMixer | undefined): AudioMixerDeskBinding {
     return {
       snapshot: () => this.snapshot(mixer),
       setMaster: (value) => this.applyMasterVolume(value),
@@ -317,9 +317,12 @@ export class AudioMixerElement extends WebMusicElement {
     };
   }
 
-  /** Replace this hook to provide a completely custom desk. */
-  protected mountMixerUI(root: ShadowRoot, mixer: AudioMixer | undefined): MixerHandle {
-    return mountMixer(root, this.createMixerBinding(mixer), {
+  /**
+   * Replace this hook to provide a completely custom desk. The stock one is a
+   * row of strips of UI Kit objects (DEC-114).
+   */
+  protected mountMixerUI(root: ShadowRoot, mixer: AudioMixer | undefined): AudioMixerDeskHandle {
+    return mountAudioMixerDesk(root, this.createMixerBinding(mixer), {
       onError: (error) => this.onMixerError(error),
     });
   }
@@ -639,7 +642,7 @@ export class AudioMixerElement extends WebMusicElement {
     if (this.modular && !this.root.querySelector('slot')) this.root.append(this.ownerDocument.createElement('slot'));
   }
 
-  private snapshot(mixer: AudioMixer | undefined): MixerState {
+  private snapshot(mixer: AudioMixer | undefined): AudioMixerDeskState {
     const state = mixer?.snapshot();
     return {
       master: state?.masterVolume ?? this.initialMasterVolume,
@@ -668,19 +671,9 @@ export class AudioMixerElement extends WebMusicElement {
     if (!this.root?.ownerDocument) return;
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
+      // The host's box; the desk of objects paints itself from its own stylesheet (DEC-114).
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-mixer){' +
-        'box-sizing:border-box;' +
-        'background:var(--wm-audio-mixer-surface-background,var(--wm-mixer-surface-background,var(--wm-component-background,var(--wam-bg,var(--wm-mixer-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
-        'border:var(--wm-audio-mixer-surface-border,var(--wm-mixer-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
-        'padding:var(--wm-audio-mixer-surface-padding,var(--wm-mixer-surface-padding,var(--wm-component-padding,0)));' +
-        'border-radius:var(--wm-audio-mixer-surface-radius,var(--wm-mixer-surface-radius,var(--wm-component-radius,var(--wm-control-radius,0))));' +
-        'color:var(--wam-fg,var(--wm-mixer-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
-        '--wui-mixer-text:var(--wam-fg,var(--wm-mixer-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
-        '--wui-mixer-fill:var(--wam-accent,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
-        '--wui-mixer-active-background:var(--wam-accent,var(--wm-mixer-fill,var(--wm-foreground,light-dark(#111,#eee))));' +
-        '--wui-mixer-track:var(--wam-track,var(--wm-mixer-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))));' +
-        '--wui-mixer-track-border:var(--wam-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))}';
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}';
     }
     this.root.append(this.compatibilityStyle);
   }

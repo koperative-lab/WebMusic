@@ -159,10 +159,11 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `glyph` (toggle) | `'cross'` | `'cross'` draws a cross while it is on; `'play'` draws a play glyph while off and a pause glyph while on, for a toggle that starts and stops something (DEC-112). A pair `{off, on}` of glyph names draws one in each state, such as `{off: 'record', on: 'stop'}`; a state left out draws nothing (DEC-113). |
 | `glyph` (button) | `'bang'` | The glyph it draws (DEC-113). |
 | `text` (button) | — | A few characters after the glyph, such as `WAV`: the part `button-text`, for the eye only. The button widens to hold them (DEC-113). |
+| `text` (toggle) | — | A few characters it shows, such as `M` for a mute: the part `toggle-text`, after any glyph, for the eye only. With text and no `glyph` it draws no glyph (DEC-114). |
 | `labels` (toggle) | — | `{off, on}`: its accessible name in each state, saying what a press does. With it the toggle sets no `aria-pressed`; its root's `data-on` still says whether it is on. |
 | `commit` (slider) | `'continuous'` | `'release'` shows a drag as it goes and sends one `setValue` when it is let go, holding the shown value against repaints meanwhile — a seek that should not restart playback on every move. Keys still send at once. |
 | `valueText` (slider) | — | `(value) => string`: what the slider speaks for a value, such as `'0:12 of 1:30'`, in place of the number. |
-| `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader. `'auto'` follows the object's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
+| `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader, the object as wide as the fader (DEC-114). `'auto'` follows the object's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
 | `skin` (slider, dial, toggle, button, message) | — | A [`ControlSkin`](/uikit/styling/#skins) that draws the object in place of its own drawing. |
 | `caption` (dial) | — | A name shown under the dial. |
 | `readout` (dial) | `true` | `false` draws the knob alone, without the value under it; it still speaks its value (DEC-112). |
