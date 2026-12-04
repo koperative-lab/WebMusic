@@ -46,6 +46,7 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   ],
   'score-recorder': [
     'packages/score/src/play/element/internal/base.ts',
+    'packages/score/src/play/element/internal/recorder-strip.ts',
     'packages/score/src/play/element/internal/score-recorder-export.ts',
     'packages/score/src/play/element/score-recorder.ts',
   ],

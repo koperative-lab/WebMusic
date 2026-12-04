@@ -28,7 +28,7 @@ describe('recorder input ownership', () => {
     recorder.stop();
     const pending: Array<(error: Error) => void> = [];
     vi.spyOn(ScorePlayer.prototype, 'play').mockImplementation(() => new Promise<void>((_resolve, reject) => { pending.push(reject); }));
-    const play = () => recorder.shadowRoot!.querySelector<HTMLButtonElement>('[part~="play"]')!.click();
+    const play = () => recorder.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-recorder-play"] button')!.click();
     const errors = vi.fn();
     recorder.addEventListener('webscore:error', errors);
     play();
@@ -60,8 +60,8 @@ describe('recorder input ownership', () => {
     recordTake();
     let resolve!: () => void;
     vi.spyOn(ScorePlayer.prototype, 'play').mockImplementation(() => new Promise<void>((done) => { resolve = done; }));
-    const root = () => recorder.shadowRoot!.querySelector<HTMLElement>('[part~="root"]')!;
-    const play = () => recorder.shadowRoot!.querySelector<HTMLButtonElement>('[part~="play"]')!.click();
+    const root = () => recorder.shadowRoot!.querySelector<HTMLElement>('[part~="score-recorder-strip"]')!;
+    const play = () => recorder.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-recorder-play"] button')!.click();
     play();
     expect(root().getAttribute('aria-busy')).toBe('true');
     resolve();

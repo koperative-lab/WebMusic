@@ -382,6 +382,36 @@ describe('single-value controls', () => {
     handle.destroy(); plain.destroy();
   });
 
+  it('toggle draws the glyph its pair names in each state (DEC-113)', () => {
+    const state = store({on: false});
+    const binding = {snapshot: () => state.get(), setOn: (on: boolean) => state.set({on}), subscribe: state.subscribe};
+    const record = mountToggle(host(), binding, {glyph: {off: 'record', on: 'stop'}, labels: {off: 'Record', on: 'Stop recording'}});
+    const onlyOn = mountToggle(host(), binding, {glyph: {on: 'stop'}});
+    const path = (handle: {element: HTMLElement}) => handle.element.querySelector('path')?.getAttribute('d') ?? null;
+    expect([path(record), path(onlyOn)]).toEqual(['M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12z', null]);
+    expect(record.element.querySelector('svg')!.getAttribute('part')).toBe('icon toggle-icon');
+    state.set({on: true});
+    expect([path(record), path(onlyOn)]).toEqual(['M6 6h12v12H6z', 'M6 6h12v12H6z']);
+    record.destroy(); onlyOn.destroy();
+  });
+
+  it('button draws a named glyph and a few characters after it, which are not its name (DEC-113)', () => {
+    const press = vi.fn();
+    const plain = mountButton(host(), {snapshot: () => ({}), press});
+    const download = mountButton(host(), {snapshot: () => ({}), press}, {label: 'Download WAV', glyph: 'download', text: ' WAV '});
+    const cellOf = (handle: {element: HTMLElement}) => handle.element.querySelector<HTMLButtonElement>('[part~="button-cell"]')!;
+    // The default is the bang, and no text.
+    expect(cellOf(plain).querySelector('path')!.getAttribute('d')).toBe('M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z');
+    expect([cellOf(plain).dataset.text, plain.element.querySelector('[part~="button-text"]')]).toEqual([undefined, null]);
+    const cell = cellOf(download);
+    const text = cell.querySelector('[part~="button-text"]')!;
+    expect([cell.getAttribute('aria-label'), cell.dataset.text, text.textContent, text.getAttribute('aria-hidden')]).toEqual(['Download WAV', 'true', 'WAV', 'true']);
+    expect(cell.querySelector('path')!.getAttribute('d')).toBe('M12 4v11M7 10l5 5 5-5');
+    cell.click();
+    expect(press).toHaveBeenCalledOnce();
+    plain.destroy(); download.destroy();
+  });
+
   it('slider sets the value once a drag is let go, with commit: release, and reads out its own text (DEC-112)', () => {
     const state = store({value: 0, min: 0, max: 1, float: true});
     const setValue = vi.fn((value: number) => state.set({...state.get(), value}));

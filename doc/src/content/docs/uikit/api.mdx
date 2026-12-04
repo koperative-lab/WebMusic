@@ -73,7 +73,7 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's. |
 | `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial or a slider for each parameter. |
 | `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list, buttons to step, a toggle to play and a slider to seek. |
-| `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles to record and play, a number for the time, buttons to export and a level from `/signal`. |
+| `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-113). |
 | `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectroscope from `/signal`, with toggles to freeze and hold peaks and a button to reset them. |
 | `@webmusic/ui/stage` | Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles. | Not an object: hosting a caller's canvas stays as API. |
 | `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Not an object: a part every object and component shows. |
@@ -82,8 +82,9 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-112). |
 | `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. |
 
-Every object these name exists (DEC-111). The players' transports are
-already composed from them (DEC-112); until the other official Components are
+Every object these name exists (DEC-111). The players' transports and the
+recorders are already composed from them (DEC-112, DEC-113); until the other
+official Components are
 (STATUS UIKIT-01), each deprecated entry is what draws that part of them, and
 its types remain its reference.
 

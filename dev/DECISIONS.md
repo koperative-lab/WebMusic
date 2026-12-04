@@ -6610,3 +6610,68 @@ pages for the strips; STATUS UIKIT-01 for stage 3.
 the Score and Audio player suites and the Elements' contract tests against
 the new DOM; the players, the Bridge demo and Studio's bar played and
 dragged in a browser; runner checks K5–K7.
+
+## DEC-113 — The recorders are strips of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Recorder next") as the second step of DEC-110 stage 3. The names, the
+options and the strips' parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-112 and keeps DEC-101 and DEC-111.
+
+**Problem:** `<score-recorder>` and `<audio-recorder>` drew their interface
+with the deprecated `@webmusic/ui/recorder`. A toggle could draw only a cross
+or play and pause, and a button only its bang, so the record and stop, play
+and stop, and download marks of a recorder had no object to draw them.
+
+**Decision:**
+
+1. **Each recorder is a strip of objects that its package owns:** a toggle
+   that records and stops, the time recorded as text while it records, a
+   toggle that plays the take, the input level from `/signal` while the
+   binding reports one, a button for each export format, and the status line
+   — announced, and drawn only as an error. Score and Audio each have their
+   own; Score's reports no level and no time, so it shows neither.
+2. **A toggle draws any glyph pair.** Its `glyph` takes `{off, on}` of
+   `ControlGlyph` names — `bang`, `cross`, `play`, `pause`, `stop`, `record`,
+   `previous`, `next`, `download`, `reset`, `clear`, `freeze` and `hold` — and
+   a state left out draws nothing; `'play'` stays the pair play and pause.
+3. **A button draws a named glyph and a few characters after it.** `glyph`
+   defaults to `bang`; `text` adds the part `button-text`, for the eye only,
+   and widens the button.
+4. **The strips paint through their parts and the objects' tokens.** The
+   buttons are a toolbar's: no face or frame until hovered or on. Recording
+   colours the record toggle and the level through `--wm-recorder-accent`
+   and `--wm-recording`. Every documented token stays — the `--wm-recorder-*`
+   tokens, the surface tokens and the legacy `--rec-*` and `--war-*` aliases,
+   which come first as they did — and each Element's contract declares the
+   ones it reads. The parts are `score-recorder-*` and `audio-recorder-*`:
+   `strip`, `record`, `time`, `play`, `meter`, `exports`, `export`, `status`
+   and `status-text`.
+5. **`<audio-recorder>` keeps its hooks.** `createRecorderBinding()` and
+   `mountRecorderUI()` keep their shape, typed structurally.
+
+**Alternatives considered:** a record toggle and a play toggle as new kit
+objects, which are toggles with other glyphs; an icon option taking SVG
+markup, which would let a binding inject markup into the kit's nodes; the
+elapsed time inside the record button, which a toggle's cell does not hold;
+one strip shared by both packages, which neither may depend on for the other.
+
+**Consequences:** `@webmusic/score` and `@webmusic/audio` no longer import
+`@webmusic/ui/recorder`. `ControlGlyph`, the toggle's glyph pairs and the
+button's `glyph` and `text` are added to `/controls`; the button's contract
+gains `button-text`. The recorder presenter's parts no longer appear inside a
+recorder (`recorder-*`, and `::part(root)`, `record`, `play`, `meter`, `level`,
+`exports`, `export` and `status`); a saved style rule on one is left out, and
+its selectors move to the strips' parts or the objects'. The record and play
+toggles are named for what a press does and set no `aria-pressed`; each
+root's `data-on` says whether it records or plays.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+the options; the [`<score-recorder>`](../doc/src/content/docs/score/element/play/score-recorder.mdx)
+and [`<audio-recorder>`](../doc/src/content/docs/audio/element/play/audio-recorder.mdx)
+pages for the strips; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the glyph pairs and the button's glyph and
+text; the recorder suites and the Elements' contract tests against the new
+DOM; both recorders recorded, played and exported in a browser; runner checks
+K8 and K9.

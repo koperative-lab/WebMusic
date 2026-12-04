@@ -97,7 +97,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     (host) => { const fader = createFader(document, {label: 'Level', value: .4}); host.append(fader.element); return fader; },
     (host) => { const fader = createFader(document, {label: 'Level', value: .4, orientation: 'horizontal'}); host.append(fader.element); return fader; },
   ), css: faderStyle}),
-  button: () => render((host) => mountButton(host, {snapshot: () => ({}), press: noop})),
+  button: () => render((host) => mountButton(host, {snapshot: () => ({}), press: noop}, {glyph: 'download', text: 'WAV'})),
   toggle: () => render((host) => mountToggle(host, {snapshot: () => ({on: true}), setOn: noop})),
   number: () => render((host) => mountNumber(host, {snapshot: () => ({value: 3}), setValue: noop})),
   slider: () => render((host) => mountSlider(host, range, {orientation: 'vertical'})),

@@ -1803,13 +1803,18 @@ describe('<score-recorder>', () => {
       host.root,
       (node) => node.tagName === 'STYLE' && node.dataset.webmusicCompatibility === 'score-recorder',
     )[0]?.textContent;
-    expect(css).toContain(
-      '--wui-recorder-host-button-border:var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))))',
-    );
-    expect(css).toContain('--wm-recorder-button-border:var(--rec-btn-border,var(--wui-recorder-host-button-border))');
-    expect(css).not.toContain('--wm-recorder-button-border:var(--rec-btn-border,#111)');
-    expect(css).toContain('--wui-recorder-host-accent:var(--wm-recorder-accent,var(--wm-recording,light-dark(#c62828,#ef5350)))');
-    expect(css).not.toContain('--wm-accent,');
+    // The host's box only: the strip of objects paints itself (DEC-113).
+    expect(css).toContain(':host([hidden]){display:none}');
+    expect(css).not.toContain('--wm-recorder-');
+    // Outside a document the strip carries its own stylesheet, and takes it away with it.
+    host.connect();
+    const strip = findAll(host.root, (node) => node.tagName === 'STYLE' && node.dataset.wsrStrip === '')[0]?.textContent;
+    // Explicit legacy `--rec-*` values come before the recorder tokens they used to feed.
+    expect(strip).toContain('var(--rec-rec,var(--wm-recorder-accent,var(--wm-recording,light-dark(#c62828,#ef5350))))');
+    expect(strip).toContain('var(--rec-btn-border,var(--wm-recorder-button-border,var(--wsr-line)))');
+    expect(strip).not.toContain('--wm-accent,');
+    host.disconnect();
+    expect(findAll(host.root, (node) => node.tagName === 'STYLE' && node.dataset.wsrStrip === '')).toEqual([]);
   });
 
   it('hands a single-route Sound from live monitoring to take playback', async () => {
@@ -1858,7 +1863,7 @@ describe('<score-recorder>', () => {
     expect(routes).toBe(2);
     expect(cleanups).toBe(1);
     expect(host.events.filter((event) => event.type === 'webscore:error')).toEqual([]);
-    expect(byAria(host.root, 'Play take').classList.contains('on')).toBe(true);
+    expect(byAria(host.root, 'Play take').parentNode?.dataset.on).toBe('true');
     host.disconnect();
     expect(cleanups).toBe(2);
   });
@@ -1875,11 +1880,10 @@ describe('<score-recorder>', () => {
 
     const play = byAria(host.root, 'Play take');
     play.click();
-    expect(play.classList.contains('on')).toBe(true);
+    expect(play.parentNode?.dataset.on).toBe('true');
     await flush();
 
-    expect(play.classList.contains('on')).toBe(false);
-    expect(play.getAttribute('aria-pressed')).toBe('false');
+    expect(play.parentNode?.dataset.on).toBe('false');
     const errors = host.events.filter((event) => event.type === 'webscore:error');
     expect(errors).toHaveLength(1);
     expect(errors[0].detail).toEqual({operation: 'play', error: failure});

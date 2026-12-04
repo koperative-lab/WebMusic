@@ -156,7 +156,9 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `onError` | — | Receives command, snapshot and subscription failures. |
 | `fill` | `false` | The object takes its host's whole width and height instead of its natural size: the cell, track, knob or grid stretches and a button's or toggle's glyph scales with it. The host must have a size of its own. |
 | `flashMs` (button, message) | `120` | How long a press shows inverted. |
-| `glyph` (toggle) | `'cross'` | `'cross'` draws a cross while it is on; `'play'` draws a play glyph while off and a pause glyph while on, for a toggle that starts and stops something (DEC-112). |
+| `glyph` (toggle) | `'cross'` | `'cross'` draws a cross while it is on; `'play'` draws a play glyph while off and a pause glyph while on, for a toggle that starts and stops something (DEC-112). A pair `{off, on}` of glyph names draws one in each state, such as `{off: 'record', on: 'stop'}`; a state left out draws nothing (DEC-113). |
+| `glyph` (button) | `'bang'` | The glyph it draws (DEC-113). |
+| `text` (button) | — | A few characters after the glyph, such as `WAV`: the part `button-text`, for the eye only. The button widens to hold them (DEC-113). |
 | `labels` (toggle) | — | `{off, on}`: its accessible name in each state, saying what a press does. With it the toggle sets no `aria-pressed`; its root's `data-on` still says whether it is on. |
 | `commit` (slider) | `'continuous'` | `'release'` shows a drag as it goes and sends one `setValue` when it is let go, holding the shown value against repaints meanwhile — a seek that should not restart playback on every move. Keys still send at once. |
 | `valueText` (slider) | — | `(value) => string`: what the slider speaks for a value, such as `'0:12 of 1:30'`, in place of the number. |
@@ -167,6 +169,9 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `cardHost` (menu) | — | The component window the choice card covers. |
 
 `formatControlNumber(value, float)` formats a value as the objects show it.
+A glyph is a `ControlGlyph`: `bang`, `cross`, `play`, `pause`, `stop`,
+`record`, `previous`, `next`, `download`, `reset`, `clear`, `freeze` or
+`hold`.
 
 **Accessibility.** Buttons, toggles and matrix cells are native buttons with
 `aria-pressed` — a toggle with `labels` is named for what a press does instead; the number box is a `spinbutton`; sliders, dials and

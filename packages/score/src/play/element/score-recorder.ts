@@ -18,7 +18,7 @@ import {
   ScoreRecorderSession,
   type ScoreRecorderRecordedDetail,
 } from '../headless/recorder';
-import {mountRecorder, type RecorderHandle} from '@webmusic/ui/recorder';
+import {mountScoreRecorderStrip, type ScoreRecorderStripHandle} from './internal/recorder-strip';
 import {observeModuleContext, observeModuleInput} from '@webmusic/kernel/element';
 import {
   AudioOutputPort,
@@ -47,25 +47,11 @@ interface NoteEventDetail {
   velocity?: number;
 }
 
-const RECORDER_THEME = [
-  ['background', 'bg', 'var(--wm-surface,light-dark(#fff,#111))'],
-  ['border', 'border', 'var(--wm-border,light-dark(#d8d8d8,#333))'],
-  ['text', 'text', 'var(--wm-foreground,light-dark(#111,#eee))'],
-  // Recording is a listed colour meaning, so it has its own token rather than
-  // borrowing an accent (Visual design → Palette).
-  ['accent', 'rec', 'var(--wm-recording,light-dark(#c62828,#ef5350))'],
-  ['accent-text', 'rec-color', 'var(--wm-accent-foreground,light-dark(#fff,#111))'],
-  ['button', 'btn', 'var(--wm-surface,light-dark(#fff,#111))'],
-  ['button-border', 'btn-border', 'var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))'],
-  ['muted', 'label', 'var(--wm-foreground-muted,light-dark(#777,#aaa))'],
-  ['radius', 'radius', 'var(--wm-control-radius,0)'],
-];
-// Preserve inherited public tokens before mapping the legacy --rec-* names.
-const RECORDER_COMPATIBILITY_STYLE = `
-:host{min-width:0;max-width:100%;box-sizing:border-box;${RECORDER_THEME.map(([name, , fallback]) => `--wui-recorder-host-${name}:var(--wm-recorder-${name},${fallback});`).join('')}}
+// The host's box; the strip paints itself from its own stylesheet (DEC-113).
+const RECORDER_HOST_STYLE = `
+:host{min-width:0;max-width:100%;box-sizing:border-box}
 :host(:not([hidden])){display:block}
 :host([hidden]){display:none}
-:where([part~="root"]){background:var(--wm-score-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--wm-recorder-background,var(--wm-surface,light-dark(#fff,#111))))));border:var(--wm-score-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-recorder-border,var(--wm-border,light-dark(#d8d8d8,#333))))));${RECORDER_THEME.map(([name, legacy]) => `--wm-recorder-${name}:var(--rec-${legacy},var(--wui-recorder-host-${name}));`).join('')}}
 `;
 
 /**
@@ -102,7 +88,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private auditionSequence = 0;
 
   private root?: ShadowRoot;
-  private ui?: RecorderHandle;
+  private ui?: ScoreRecorderStripHandle;
   private compatibilityStyle?: HTMLStyleElement;
   private readonly session = new ScoreRecorderSession();
   private live?: InteractivePlayer;
@@ -515,7 +501,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private render(): void {
     if (!this.root) return;
     this.ui?.destroy();
-    this.ui = mountRecorder(this.root, {
+    this.ui = mountScoreRecorderStrip(this.root, {
       snapshot: () => ({
         recording: this.session.active,
         playing: this.playing,
@@ -542,7 +528,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.dataset.webmusicCompatibility = 'score-recorder';
-      this.compatibilityStyle.textContent = RECORDER_COMPATIBILITY_STYLE;
+      this.compatibilityStyle.textContent = RECORDER_HOST_STYLE;
     }
     this.root.append(this.compatibilityStyle);
     this.refresh();

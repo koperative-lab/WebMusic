@@ -93,6 +93,7 @@ const CONTROLS: readonly StyleContract[] = [
       part('button-root', 'box', 'The control'),
       part('button-cell', 'box', 'The button that is pressed', [...CELL, 'flash']),
       part('button-icon', 'icon', 'The mark inside the button', [...CELL, 'flash']),
+      part('button-text', 'text', 'The few characters after the mark, when it has them', [...CELL, 'flash']),
     ],
     states: [HOVER, FOCUS, PRESSED, DISABLED, FLASH],
     tokens: [height('button-cell')],
@@ -102,7 +103,7 @@ const CONTROLS: readonly StyleContract[] = [
     parts: [
       part('toggle-root', 'box', 'The control', ['on']),
       part('toggle-cell', 'box', 'The button that is switched', CELL),
-      part('toggle-icon', 'icon', 'The mark shown while it is on, or the play or pause glyph', CELL),
+      part('toggle-icon', 'icon', 'The mark it shows in its state: a cross while on, or the glyph its pair names', CELL),
     ],
     // `on` is said on the root whether or not the toggle sets aria-pressed (DEC-112).
     states: [HOVER, FOCUS, PRESSED, DISABLED, state('on', '[data-on="true"]', 'root')],

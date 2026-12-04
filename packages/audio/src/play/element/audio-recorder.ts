@@ -34,11 +34,11 @@ import {clipToBlob, type ClipToWavOptions} from '../api/export';
 import {formatTime} from '../core/format';
 import {WebMusicElement, boolAttr, defineOnce, numAttr, upgradeProperties} from './internal/base';
 import {
-  mountRecorder,
-  type RecorderBinding,
-  type RecorderHandle,
-  type RecorderState,
-} from '@webmusic/ui/recorder';
+  mountAudioRecorderStrip,
+  type AudioRecorderStripBinding,
+  type AudioRecorderStripHandle,
+  type AudioRecorderStripState,
+} from './internal/recorder-strip';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /**
@@ -81,7 +81,7 @@ export class AudioRecorderElement extends WebMusicElement {
 
   protected root?: ShadowRoot;
   private engine?: AudioRecorder;
-  private ui?: RecorderHandle;
+  private ui?: AudioRecorderStripHandle;
   private offFns: Array<() => void> = [];
   private capturing = false;
   private starting = false;
@@ -371,10 +371,10 @@ export class AudioRecorderElement extends WebMusicElement {
   }
 
   /**
-   * Structural UI contract for subclasses that want the stock recorder DOM with
-   * different behaviour behind the buttons.
+   * Structural UI contract for subclasses that want the stock recorder strip
+   * with different behaviour behind the buttons.
    */
-  protected createRecorderBinding(): RecorderBinding {
+  protected createRecorderBinding(): AudioRecorderStripBinding {
     return {
       snapshot: () => this.snapshot(),
       toggleRecording: () => this.toggle(),
@@ -389,9 +389,14 @@ export class AudioRecorderElement extends WebMusicElement {
     };
   }
 
-  /** Replace this hook to provide a completely custom UI while retaining ownership. */
-  protected mountRecorderUI(root: ShadowRoot): RecorderHandle {
-    return mountRecorder(root, this.createRecorderBinding(), {
+  /**
+   * Replace this hook to provide a completely custom UI while retaining
+   * ownership. The stock one is a strip of UI Kit objects (DEC-113): toggles
+   * to record and to play the take, the time recorded, the input level and a
+   * button to export.
+   */
+  protected mountRecorderUI(root: ShadowRoot): AudioRecorderStripHandle {
+    return mountAudioRecorderStrip(root, this.createRecorderBinding(), {
       exportFormats: EXPORT_FORMATS,
       stopPlaybackLabel: 'Stop playback',
       onError: (error) => this.onRecorderError(error),
@@ -510,7 +515,7 @@ export class AudioRecorderElement extends WebMusicElement {
 
   // --- presentation ---
 
-  private snapshot(): RecorderState {
+  private snapshot(): AudioRecorderStripState {
     const take = this.lastTake;
     const idle = !this.capturing && !this.starting;
     return {
@@ -569,20 +574,9 @@ export class AudioRecorderElement extends WebMusicElement {
     if (!this.root?.ownerDocument) return;
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
+      // The host's box; the strip paints itself from its own stylesheet (DEC-113).
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-recorder){' +
-        'box-sizing:border-box;' +
-        'background:var(--wm-audio-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--war-bg,var(--wm-recorder-background,var(--wm-surface,light-dark(#fff,#111)))))));' +
-        'border:var(--wm-audio-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
-        // The presenter is one edge-to-edge icon row, so the frame has no inset.
-        'padding:var(--wm-audio-recorder-surface-padding,var(--wm-recorder-surface-padding,var(--wm-component-padding,0)));' +
-        'border-radius:var(--wm-audio-recorder-surface-radius,var(--wm-recorder-surface-radius,var(--wm-component-radius,var(--wm-control-radius,0))));' +
-        'color:var(--war-fg,var(--wm-recorder-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
-        // Recording is a listed colour meaning with its own token, not an accent.
-        '--wui-recorder-accent:var(--war-accent,var(--wm-recorder-accent,var(--wm-recording,light-dark(#c62828,#ef5350))));' +
-        '--wui-recorder-track:var(--war-track,var(--wm-recorder-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))));' +
-        '--wui-recorder-button-border:var(--war-button-border,var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))));' +
-        '--wui-recorder-muted:var(--war-muted,var(--wm-recorder-muted,var(--wm-component-foreground-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)))))}';
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}';
     }
     this.root.append(this.compatibilityStyle);
   }

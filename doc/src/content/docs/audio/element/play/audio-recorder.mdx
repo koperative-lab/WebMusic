@@ -122,13 +122,20 @@ Wire `webaudio:recorded` to do something else with the take — feed it to an [`
 The host fills its container width by default, can shrink inside flex/grid
 layouts, and respects `hidden`. Set host width in your application for a narrower
 control; spacing between components belongs to their composition. The
-[UIKit Recorder](/uikit/api/#component-level-entries) draws one edge-to-edge row of icon buttons —
-record (a stop icon with an elapsed-time mono readout while recording), play take, the level bar
-and a download button with the `WAV` readout — and the frame's padding falls back to `0`
+recorder is one edge-to-edge strip of [UI Kit objects](/uikit/values/)
+(DEC-113): a toggle that records and stops, the time recorded while it records,
+a toggle that plays the take, the input [level](/uikit/signals/) and a button with
+the download glyph and `WAV` after it. Its buttons are a toolbar's, with no face
+or frame until hovered or on. The frame's padding falls back to `0`
 (`--wm-audio-recorder-surface-padding` → `--wm-recorder-surface-padding` →
-`--wm-component-padding` → `0`). Status text is announced but visually hidden; only an error line
-is drawn. The recording colour resolves `--war-accent` → `--wm-recorder-accent` → `--wm-recording`
-→ `light-dark(#c62828, #ef5350)`.
+`--wm-component-padding` → `0`). Status text is announced but visually hidden;
+only an error line is drawn. The recording colour resolves `--war-accent` →
+`--wm-recorder-accent` → `--wm-recording` → `light-dark(#c62828, #ef5350)`.
+Reach the strip's parts with `::part()`: `audio-recorder-strip`,
+`audio-recorder-record`, `audio-recorder-time`, `audio-recorder-play`,
+`audio-recorder-meter`, `audio-recorder-exports`, `audio-recorder-export` and
+`audio-recorder-status`, with the objects' own parts inside them, such as
+`toggle-cell`, `button-text` and `level-fill`.
 
 The default surface uses the same neutral UI tokens as Score. These optional legacy aliases
 demonstrate an explicit dark customization; they do not define the default palette.
@@ -142,8 +149,8 @@ audio-recorder {
 }
 ```
 
-The idle icon buttons have no border or fill, so `--war-button-border` and `--war-muted` no
-longer change the presenter's appearance.
+`--war-muted` colours the idle icons and the level, and `--war-button-border` the lines between
+the record and play toggles, the level and the export button.
 
 </details>
 

@@ -101,6 +101,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control :focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
 :where(.wui-control__cell > svg, .wui-control__cell > span > svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
 :where(.wui-control--button .wui-control__cell, .wui-control--toggle .wui-control__cell) { width: ${SIZE}; padding: 0; }
+:where(.wui-control--button .wui-control__cell[data-text="true"]) { gap: .25rem; width: auto; padding: 0 .375rem; }
+:where(.wui-control__text) { font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: nowrap; }
 :where(.wui-control__field) {
   width: 100%; min-width: 4.5rem; height: ${SIZE}; margin: 0; padding: 0 .5rem; border: ${HAIR} solid ${LINE}; border-radius: var(--wm-control-radius, 0);
   background: ${FACE}; color: ${INK}; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize;
@@ -248,6 +250,17 @@ const ICONS = {
   chevron: '<path d="M7 10l5 5 5-5"/>',
 };
 
+/**
+ * The glyphs a button or a toggle can draw (DEC-113): the kit's bang and
+ * cross, and the transport and action marks of its icon set.
+ */
+export type ControlGlyph = 'bang' | 'cross' | 'play' | 'pause' | 'stop' | 'record' | 'previous' | 'next' | 'download' | 'reset' | 'clear' | 'freeze' | 'hold';
+
+const glyphPaths = (glyph: ControlGlyph | undefined): string | undefined =>
+  glyph === undefined ? undefined
+    : glyph === 'bang' || glyph === 'cross' ? ICONS[glyph]
+      : (ICON_PATHS as Record<string, string>)[glyph];
+
 /** An icon inside `element`, as the `icon` part (DEC-101). */
 const setIcon = (element: Element, paths: string, kind: string): void => {
   element.innerHTML = iconMarkup(paths);
@@ -330,6 +343,14 @@ export interface ButtonBinding extends Subscribable { snapshot(): ButtonState; p
 export interface ButtonOptions extends ControlOptions {
   /** How long a press or {@link ButtonHandle.flash} shows inverted, in ms. Defaults to 120. */
   flashMs?: number;
+  /** What it draws (DEC-113). Defaults to `'bang'`, a circle. */
+  glyph?: ControlGlyph;
+  /**
+   * A few characters after the glyph, such as `WAV` (DEC-113): the part
+   * `button-text`, for the eye only, since `label` stays the accessible name.
+   * The button widens to hold it.
+   */
+  text?: string;
 }
 export interface ButtonHandle extends ControlHandle {
   /** Show the inverted state briefly, as when the button receives a bang. */
@@ -357,7 +378,19 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
   const handle = mountControl('button', host, binding, options, (root, report) => {
     button = cell(root.ownerDocument, 'button', options.label ?? 'Bang');
     skinned = options.skin ? attachSkin(button, options.skin) : undefined;
-    if (!skinned) setIcon(button, ICONS.bang, 'button');
+    if (!skinned) {
+      setIcon(button, glyphPaths(options.glyph) ?? ICONS.bang, 'button');
+      const text = typeof options.text === 'string' ? options.text.trim() : '';
+      if (text) {
+        const readout = root.ownerDocument.createElement('span');
+        readout.className = 'wui-control__text';
+        setParts(readout, 'text button-text');
+        readout.setAttribute('aria-hidden', 'true');
+        readout.textContent = text;
+        button.append(readout);
+        button.dataset.text = 'true';
+      }
+    }
     button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
     root.append(button);
     return {
@@ -382,9 +415,11 @@ export interface ToggleOptions extends ControlOptions {
   /**
    * What it draws. `'cross'` (the default) draws a cross while it is on and
    * nothing while it is off; `'play'` draws a play glyph while off and a pause
-   * glyph while on, for a toggle that starts and stops something.
+   * glyph while on, for a toggle that starts and stops something. A pair
+   * `{off, on}` draws one glyph in each state (DEC-113), such as
+   * `{off: 'record', on: 'stop'}`; a state left out draws nothing.
    */
-  glyph?: 'cross' | 'play';
+  glyph?: 'cross' | 'play' | {off?: ControlGlyph; on?: ControlGlyph};
   /**
    * Its accessible name in each state, such as `{off: 'Play', on: 'Pause'}`.
    * With it the name says what a press does and the toggle sets no
@@ -399,7 +434,8 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
   return mountControl('toggle', host, binding, options, (root, report) => {
     const button = cell(root.ownerDocument, 'toggle', options.label ?? options.labels?.off ?? 'Toggle');
     const skinned = options.skin ? attachSkin(button, options.skin) : undefined;
-    const play = options.glyph === 'play';
+    const pair = options.glyph === 'play' ? {off: 'play' as const, on: 'pause' as const}
+      : typeof options.glyph === 'object' && options.glyph ? options.glyph : undefined;
     button.addEventListener('click', () => command(report, () => binding.setOn(!binding.snapshot().on)));
     root.append(button);
     let shown: boolean | undefined;
@@ -416,8 +452,8 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
         if (skinned) { skinned.paint({value: state.on ? 1 : 0, on: state.on, disabled: button.disabled}); return; }
         if (shown === state.on) return;
         shown = state.on;
-        if (play) setIcon(button, state.on ? ICON_PATHS.pause : ICON_PATHS.play, 'toggle');
-        else if (state.on) setIcon(button, ICONS.cross, 'toggle');
+        const paths = pair ? glyphPaths(state.on ? pair.on : pair.off) : state.on ? ICONS.cross : undefined;
+        if (paths) setIcon(button, paths, 'toggle');
         else button.replaceChildren();
       },
       destroy: () => skinned?.destroy(),

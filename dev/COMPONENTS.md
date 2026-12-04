@@ -63,7 +63,7 @@ A nonvisual declaration of one realized insert effect in a module chain.
 Capture note events as a Score, replay the completed take, and export MIDI or MusicXML.
 
 - Behavior/data collaboration: ScoreRecorderSession + recordedNotesToScore.
-- Reviewed UI composition: `@webmusic/ui/recorder`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
 - Attribute controls: `bpm`, `quantize`, `input`, `port`
 - Properties and methods: `input()`, `source`, `sound`, `audioContext`, `inputModule`, `module`, `record()`, `stop()`, `take`, `recordingActive`, `player`
 - Events: `webscore:recorded`, `webscore:error`
@@ -234,7 +234,7 @@ A nonvisual declaration of one realized insert effect in a module chain.
 A record button with a live level bar — opens the microphone, captures the take into an AudioClip, and dispatches it on stop via webaudio:recorded.
 
 - Behavior/data collaboration: AudioRecorder.
-- Reviewed UI composition: `@webmusic/ui/recorder`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
 - Attribute controls: `input`, `device-id`, `echo-cancellation`, `sample-rate`, `max-seconds`, `auto-export`
 - Properties and methods: `player`, `recorder`, `take`, `recording`, `playing`, `level`
 - Events: `webaudio:recordingstart`, `webaudio:level`, `webaudio:recorded`, `webaudio:exported`, `webaudio:error`

@@ -8,6 +8,19 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The recorders are strips of objects (DEC-113). **Added:** in UI Kit
+  `/controls`, the type `ControlGlyph`, a toggle's `glyph` as a pair
+  `{off, on}` of glyph names, and a button's `glyph` and `text` (the part
+  `button-text`). **Changed:** `<score-recorder>` and `<audio-recorder>` draw
+  toggles to record and to play the take, the time recorded, the input level
+  of `/signal`, buttons to export and the status line in place of
+  `@webmusic/ui/recorder`. Their tokens and the `--rec-*` and `--war-*`
+  aliases stay; their parts are now `score-recorder-*` and `audio-recorder-*`
+  beside the objects' own, and a style rule on a retired `recorder-*` part,
+  or on `::part(root)`, `record`, `play`, `meter`, `level`, `exports`,
+  `export` or `status`, no longer applies. `--war-muted` and
+  `--war-button-border` colour the idle icons and the lines between groups
+  again.
 - The players' transports are strips of objects (DEC-112). **Added:** in UI
   Kit `/controls`, the toggle's `glyph` (`'play'` draws play and pause) and
   `labels` (its name in each state), the slider's `commit: 'release'` (one

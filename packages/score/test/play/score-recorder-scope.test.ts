@@ -117,7 +117,7 @@ describe('score-recorder in a module scope (DEC-068)', () => {
     notes.emit(event('a', 'off'));
     take.stop();
     const failed = new Promise<CustomEvent>((resolve) => take.addEventListener('webscore:error', (value) => resolve(value as CustomEvent), {once: true}));
-    take.shadowRoot!.querySelector<HTMLButtonElement>('[part~="play"]')!.click();
+    take.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-recorder-play"] button')!.click();
     expect((await failed).detail.error.message).toBe('no audio in jsdom');
     expect(prepare).toHaveBeenCalled();
     expect(context.registry.snapshot()).toHaveLength(0);
@@ -161,7 +161,7 @@ describe('score-recorder in a module scope (DEC-068)', () => {
     const bus = admitted[0]!.port.node;
     expect(getModulePort(take.module, 'output', 'audio', 'output')).toBe(admitted[0]!.port);
     take.stop();
-    take.shadowRoot!.querySelector<HTMLButtonElement>('[part~="play"]')!.click();
+    take.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-recorder-play"] button')!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     // The audition borrows the same bus instead of opening a channel of its own.
     expect(admitted).toHaveLength(1);

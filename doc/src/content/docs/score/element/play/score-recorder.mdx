@@ -191,11 +191,16 @@ meter.
 <summary>Styling</summary>
 
 The host follows its available width and respects native `hidden`. The
-[UIKit Recorder](/uikit/api/#component-level-entries) draws a row of icon buttons
-with no inner padding; on a host too narrow for one row they wrap onto another and nothing scrolls. Resizing does not change
-the take or playback state. Use its public `--wm-recorder-*` tokens and
-`::part(root)`, `::part(record)`, `::part(play)`, `::part(exports)`,
-`::part(export)` and `::part(status)`.
+recorder is a strip of [UI Kit objects](/uikit/values/) (DEC-113) with no inner
+padding: a toggle that records and stops, a toggle that plays the take, and a
+button for each export with the download glyph and `MID` or `XML` after it. On a
+host too narrow for one row they wrap onto another and nothing scrolls. Resizing
+does not change the take or playback state. Use the `--wm-recorder-*` tokens it
+kept and its parts `::part(score-recorder-strip)`, `::part(score-recorder-record)`,
+`::part(score-recorder-play)`, `::part(score-recorder-exports)`,
+`::part(score-recorder-export)` and `::part(score-recorder-status)`, with the
+objects' own parts inside them, such as `::part(toggle-cell)` and
+`::part(button-text)`.
 
 `--wm-component-background`, `--wm-component-border` and `--wm-component-radius`
 style the outer frame; `--wm-control-radius` styles buttons. The recording colour
