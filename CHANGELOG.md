@@ -8,6 +8,17 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The synth panel is a panel of objects (DEC-118). **Added:** in UI Kit
+  `/controls`, a dial's `valueText` and `keyStep`. **Changed:**
+  `<score-synth-panel>` lays out its own sections and draws a dial for each
+  parameter and macro and an LFO of a run toggle, shape tabs, rate and depth
+  dials and a trace of one cycle, in place of `@webmusic/ui/panel`,
+  `/parameter`, `/macro` and `/lfo`. Its documented tokens and the `--synth-*`
+  aliases stay; its parts are now `score-synth-panel-*` beside the objects'
+  own, and a rule on a retired part or class (`section-panel-*`,
+  `parameter-rack-*`, `macro-*`, `lfo-*`, `.lfo-row`, `.shape`, `.rate`…) no
+  longer applies. The LFO's box, chip, track, thumb and button tokens are no
+  longer read.
 - The meter is a level object (DEC-117). **Changed:** `renderLoudnessMeter`
   and `<audio-view type="meter">` draw with the level of `@webmusic/ui/signal`
   in place of `@webmusic/ui/meter`: one channel across with its held peak, or

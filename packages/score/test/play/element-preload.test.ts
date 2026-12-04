@@ -78,7 +78,7 @@ describe('Element preload (DEC-069)', () => {
     // The part has its desk channel and the effect panel its knobs before any play.
     expect((rack.module as RackModule).list().map((channel) => channel.id)).toEqual(['piano']);
     expect(panel.bindingState).toBe('ready');
-    const values = [...panel.shadowRoot!.querySelectorAll('.wui-parameter-rack__value')].map((node) => node.textContent);
+    const values = [...panel.shadowRoot!.querySelectorAll('[part~="score-synth-panel-dial"] [part~="dial-readout"]')].map((node) => node.textContent);
     expect(values).toEqual(['0.40']);
     expect(panel.shadowRoot!.textContent).not.toContain('Module target unavailable');
     // Nothing plays and the suspended context waits for the first play's gesture.

@@ -180,6 +180,8 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `skin` (slider, dial, toggle, button, message) | — | A [`ControlSkin`](/uikit/styling/#skins) that draws the object in place of its own drawing. |
 | `caption` (dial) | — | A name shown under the dial. |
 | `readout` (dial) | `true` | `false` draws the knob alone, without the value under it; it still speaks its value (DEC-112). |
+| `valueText` (dial) | — | `(value) => string`: what the dial shows under its knob and speaks for a value, such as `'440 Hz'` or a choice's name (DEC-118). |
+| `keyStep` (dial) | a twentieth of the range | How far an arrow key turns the value, in the dial's own units (DEC-118). |
 | `cardHost` (menu) | — | The component window the choice card covers. |
 | `numbered` (list) | `false` | Each row starts with its number from 1, the part `list-number`, hidden from assistive technology (DEC-115). |
 | `followFocus` (list) | `true` | `false`: the arrow keys, Home and End move the focus and the tab stop only, and a click, Enter or Space chooses (DEC-115). |

@@ -85,7 +85,7 @@ Play notes from piano, grid, chord or QWERTY surfaces through one shared note-ev
 One control panel for every knob and curve surface — the sections attribute picks sound, effects, envelope, eq, lfo and macros, in order.
 
 - Behavior/data collaboration: ParamLfoController + ParameterMacroController + shared ParamSurface · legacy LfoController + EqController + SynthPanelAudioGraph.
-- Reviewed UI composition: `@webmusic/ui/panel`, `@webmusic/ui/parameter`, `@webmusic/ui/macro`, `@webmusic/ui/envelope`, `@webmusic/ui/eq`, `@webmusic/ui/lfo`, `@webmusic/ui/status`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/envelope`, `@webmusic/ui/eq`, `@webmusic/ui/status`.
 - Attribute controls: `sections`, `target`, `mode`, `lfo-parameter`
 - Properties and methods: `moduleTarget`, `module`, `bindingState`, `sound`, `context`, `effects`, `input`, `output`, `envelope`, `ranges`, `apply`, `bands`, `target`, `lfo`, `lfoAmount`, `parameterMacros`, `macros`
 - Events: `webscore:envelope`, `webscore:macro`, `webscore:lfo`, `webscore:error`

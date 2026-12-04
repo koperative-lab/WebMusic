@@ -6939,3 +6939,64 @@ page for the meter type; STATUS UIKIT-01 for stage 3.
 **Verification:** the renderer's tests against the level object, the View
 suite and `<audio-view>`'s contract test; both modes checked in a browser;
 runner check K17.
+
+## DEC-118 — The synth panel is a panel of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Synth panel next") as the seventh step of DEC-110 stage 3. The names, the
+options and the panel's parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-112–117.
+
+**Problem:** `<score-synth-panel>` laid out its sections with the deprecated
+`@webmusic/ui/panel` and drew its parameters, its macros and its LFO with
+`/parameter`, `/macro` and `/lfo`. The dial object could not say a value in
+its unit or a choice by its name, and moved a twentieth of its range at each
+arrow key where a parameter moves one step.
+
+**Decision:**
+
+1. **The panel lays out its own sections**, each with the slot that holds
+   what it shows, and the sections inside a section for a shared envelope or
+   LFO; a section's explanation is for assistive technology only.
+2. **Each parameter is a dial** with its name as its caption and its value
+   below the knob — the number with the unit a reader needs, or the choice's
+   name — in groups divided by a hairline. Each macro is a dial, `0…100%`,
+   beside the value it gives each target. The dials are kept while the
+   parameters keep their ids, names and groups.
+3. **The LFO is a toggle to run it, tabs for its shape, dials for its rate
+   (0.05–12 Hz) and depth, and a trace** of one cycle at its depth with its
+   phase as the cursor; the wave carries `data-phase`. The
+   `mountSynthLfoUI(host, binding)` seam keeps its shape.
+4. **A dial takes `valueText` and `keyStep`**, as the slider does: what it
+   shows and says for a value, and how far an arrow key turns it in its own
+   units.
+5. **Every token the panel documented stays** — `--wm-panel-*`,
+   `--wm-parameter-*`, `--wm-macro-*`, the LFO's wave, head and foreground
+   tokens and the legacy `--synth-*` aliases — handed to the objects through
+   their tokens, and the Element's contract declares them.
+
+**Alternatives considered:** a menu or tabs for a parameter with choices,
+which would set those parameters apart from the dials beside them; a
+wavetable as the LFO's picture, which is a control one draws on, where the
+LFO's wave is only read; sliders for the rate and the depth, where every
+other value of the panel is a dial.
+
+**Consequences:** `@webmusic/score` no longer imports `/panel`,
+`/parameter`, `/macro` or `/lfo`. Their parts and classes no longer appear in
+the panel (`section-panel-*`, `parameter-rack-*`, `macro-*`, `lfo-*`,
+`.wui-*`), nor the LFO's legacy classes (`.lfo-row`, `.shape`, `.rate`,
+`.depth`, `.val`, `.wave`, `.lfo-curve`, `.head`, `.run`); a rule on one is
+left out. A parameter's name is under its dial, not above it. The LFO's shape
+is a radio group named Sine, Triangle, Square and Saw, its rate and depth
+dials rather than range inputs, and its box, chip, track and thumb tokens
+(`--wm-lfo-surface-*`, `--wm-lfo-chip-*`, `--wm-lfo-track`, `--wm-lfo-thumb`,
+`--wm-lfo-button-*`, `--wm-lfo-label`) are no longer read.
+
+**Owner:** the [`<score-synth-panel>`](../doc/src/content/docs/score/element/play/score-synth-panel.mdx)
+page for the panel; the [Values](../doc/src/content/docs/uikit/values.mdx)
+page for the dial's options; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the dial's value text and key step; the
+synth panel, LFO, envelope, modulation and preload suites and the Element's
+contract test against the new DOM; the panel checked in a browser; runner
+check K18.

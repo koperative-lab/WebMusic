@@ -830,6 +830,16 @@ export interface DialOptions extends ControlOptions {
    * its value.
    */
   readout?: boolean;
+  /**
+   * What the dial says and shows for a value, such as `'440 Hz'` or the name
+   * of a choice (DEC-118). Defaults to the number.
+   */
+  valueText?: (value: number) => string;
+  /**
+   * How far an arrow key turns the value, in the dial's own units (DEC-118).
+   * Defaults to a twentieth of the range.
+   */
+  keyStep?: number;
 }
 
 export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding, options: DialOptions = {}): ControlHandle {
@@ -839,7 +849,14 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
       gesture: 'drag',
       dragDistance: DIAL_DRAG_DISTANCE,
       ...(options.skin ? {skin: options.skin} : {}),
-      formatValue: level => formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
+      ...(options.keyStep !== undefined && options.keyStep > 0 ? {keyboardStep: () => {
+        const state = binding.snapshot();
+        return options.keyStep! / Math.max(Number.EPSILON, Math.abs(state.max - state.min));
+      }} : {}),
+      formatValue: level => {
+        const value = fromFraction(binding.snapshot(), level);
+        return options.valueText ? options.valueText(value) : formatControlNumber(value, binding.snapshot().float);
+      },
       onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
       onError: report,
     });
@@ -865,7 +882,8 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
       paint: () => {
         const state = binding.snapshot();
         knob.paint(fraction(state), state.disabled === true);
-        readout.textContent = formatControlNumber(state.value, state.float);
+        const text = options.valueText ? options.valueText(state.value) : formatControlNumber(state.value, state.float);
+        if (readout.textContent !== text) readout.textContent = text;
         modulation.paint();
       },
       destroy: () => { modulation.destroy(); knob.destroy(); },

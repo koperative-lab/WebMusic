@@ -16,8 +16,10 @@ accepts descriptors and callbacks, then connects its optional
 effects / EQ bus to the audio graph you already own. This keeps the panel reusable with
 `OscillatorSynth`, a worklet, a sampler, or an application-specific engine.
 
-The Element composes published UIKit section-panel, parameter-rack, envelope, EQ, LFO and
-macro presenters. Parameter descriptors, `LfoController`, `EqController` and the DOM-free
+The Element lays out its own sections and composes them from UI Kit objects
+(DEC-118): a [dial](/uikit/values/) for each parameter and each macro, the
+[envelope and EQ](/uikit/drawn/), and an LFO of a toggle, tabs, two dials and a
+[trace](/uikit/signals/#trace) of one cycle. Parameter descriptors, `LfoController`, `EqController` and the DOM-free
 [`SynthPanelAudioGraph`](/score/headless/play/sound/#synth-backends-synthpanelaudiograph) own the
 behavior behind those controls. The panel borrows its AudioContext and target callbacks;
 it creates no player or synth voice.
@@ -75,7 +77,7 @@ attached mode resolves the target's capabilities as described below.
 | `envelope` | `.envelope`, `.ranges`, `.apply` | An accessible draggable ADSR curve. |
 | `eq` | `.context` + `.bands` | A draggable frequency-response editor and three-band Web Audio graph. |
 | `lfo` | `.lfo` + `.target` | Shape, rate, depth, phase and run controls for a borrowed modulation target. |
-| `macros` | `.macros` | Knobs that map one normalized value onto several targets. |
+| `macros` | `.macros` | Dials that map one normalized value onto several targets. |
 
 The other sections are configured from JavaScript, as the property table below describes:
 `.sound` replaces the sound descriptor array, `.bands` rebuilds the equalizer, `.effects` assigns real
@@ -280,7 +282,7 @@ panel.macros = [{ label: 'OPEN', targets: [
 | `webscore:macro` | event | `detail = { index, label, value }`. |
 | `webscore:chainchange` | event | `{input, output}` of the standalone insert chain, when they are built, rebuilt on another context or torn down (both `undefined`); a host that wires the insert into a graph listens for it (DEC-094). |
 | `webscore:lfo` | event | Full `.lfo` snapshot after a shape / rate / depth / running control change. Animation-frame phase changes and phase-only assignments do not emit an event. |
-| `webscore:error` | event | Bubbling, composed error boundary for presenter, sound-parameter callback, envelope and LFO failures. `SynthPanelEnvelopeErrorDetail` and `SynthPanelLfoErrorDetail` contain `{ operation: 'synth-panel', error }`. Direct audio-configuration property assignments can throw construction or connection errors. |
+| `webscore:error` | event | Bubbling, composed error boundary for control, sound-parameter callback, envelope and LFO failures. `SynthPanelEnvelopeErrorDetail` and `SynthPanelLfoErrorDetail` contain `{ operation: 'synth-panel', error }`. Direct audio-configuration property assignments can throw construction or connection errors. |
 
 </details>
 
@@ -291,17 +293,28 @@ The host fills its container and can shrink inside flex/grid layouts; the native
 attribute hides it. The panel draws the component's one outer frame, a 1px hairline in the line
 colour (`--wm-control-border`, then `--wm-border`, then `light-dark(#d8d8d8, #333)`), with no outer
 padding. Sections carry their own `.6rem` inset and are divided by hairlines; parameter groups,
-macro items and the EQ, envelope and LFO presenters mounted inside leave their own frames to the
-panel. Parameter groups and macro readouts wrap; envelope and EQ values occupy rows below their
-plots. The plot-height tokens control the SVG only, so the component grows to include its readouts.
+macros and the envelope, EQ and LFO inside leave their own frames to the panel. Parameter groups and
+macro readouts wrap; envelope and EQ values occupy rows below their plots.
+
+The panel is built from [UI Kit objects](/uikit/values/) (DEC-118). Each parameter is a dial with
+its name under it and its value — the unit, or the choice's name — below the knob; an arrow key
+moves it one step of the parameter. Each macro is a dial, `0…100%`, beside the value it gives each
+target. The LFO is a toggle to run it, tabs for its shape, dials for its rate and depth, and a
+trace of one cycle at its depth with its phase as the cursor; the wave carries `data-phase`. Reach
+them with `::part()`: `score-synth-panel-root`, `-section`, `-slot`, `-subpanel`, `-dials`,
+`-dial-group`, `-dial-group-label`, `-dial-items`, `-dial`, `-empty`, `-macros`, `-macro`,
+`-macro-dial`, `-macro-targets`, `-macro-target`, `-macro-target-label`, `-macro-target-value`,
+`-lfo`, `-lfo-row`, `-lfo-run`, `-lfo-shapes`, `-lfo-rate`, `-lfo-depth` and `-lfo-wave`, with the
+objects' own parts inside them, such as `dial-readout` and `trace-plot`. The `synth-<section>-section`
+and `synth-<section>-slot` parts stay on each section.
 
 Plots share the panel surface: the envelope, EQ and LFO graphs default to `--wm-surface` with
-`--wm-foreground` ink, and the LFO phase head is ink. Readouts below the plots use
-`--wm-foreground-muted`. To invert the graphs, set `--wm-envelope-background`, `--wm-eq-background`
-and `--wm-lfo-wave-background` with their curve tokens, or the legacy `--synth-graph-bg` and
-`--synth-graph` overrides together. Use `--wm-component-background`, `--wm-component-border` and
-`--wm-component-radius` for the panel surface, and `--wm-control-radius` for controls. Specific
-presenter tokens and legacy overrides remain available for independent sections.
+`--wm-foreground` ink, and the LFO phase is ink. To invert the graphs, set
+`--wm-envelope-background`, `--wm-eq-background` and `--wm-lfo-wave-background` with their curve
+tokens (`--wm-lfo-wave`, `--wm-lfo-head`), or the legacy `--synth-graph-bg`, `--synth-graph` and
+`--synth-accent` overrides together. `--wm-lfo-height` sets the height of the LFO's trace. Use
+`--wm-component-background`, `--wm-component-border` and `--wm-component-radius` for the panel
+surface, and `--wm-control-radius` for controls.
 
 ```css
 score-synth-panel {
@@ -313,31 +326,30 @@ score-synth-panel {
   --synth-graph: light-dark(#fff, #111);
   --synth-graph-grid: light-dark(#333, #ccc);
   --synth-graph-fill: light-dark(#222, #ddd);
-  --synth-accent: light-dark(#fff, #111);          /* LFO phase head */
+  --synth-accent: light-dark(#fff, #111);          /* LFO phase */
   --synth-radius: 0;
 }
 ```
 
 Waiting sections expose `synth-status`, `synth-status-indicator` and `synth-status-message` parts and inherit the shared `--wm-status-*` tokens.
 
-The shared envelope and LFO sections expose the same stable parts as their standalone presenters.
-Envelope exposes `root`, `svg`, `grid`, `area`, `curve`, `handle`, `readout`, `inputs` and `input`;
-LFO exposes `root`, `row`, `run`, `shapes`, `shape`, `control`, `label`, `rate-control`,
-`depth-control`, `input`, `rate`, `depth`, `value`, `rate-value`, `depth-value`, `wave`, `curve` and
-`head`.
+The shared envelope exposes the same stable parts as its standalone presenter: `root`, `svg`,
+`grid`, `area`, `curve`, `handle`, `readout`, `inputs` and `input`.
 
-For inner graphs and controls, explicit `--synth-*` values retain precedence
-where they map onto the shared presenters. Outer boxes first read their
-`--wm-*-surface-*` and `--wm-component-*` values, then their legacy fallback.
-The Element supplies no default legacy values: without an explicit override, the relevant
-`--wm-panel-*`, `--wm-envelope-*`, `--wm-eq-*` and `--wm-lfo-*` tokens apply, followed by
-their shared UIKit tokens and built-in fallbacks. Parameter and macro controls use their
-`--wm-parameter-*` and `--wm-macro-*` tokens directly; inside the panel, the parameter rack, macro
-rack, envelope and EQ boxes read `--wm-parameter-surface-*`, `--wm-macro-rack-surface-*`,
-`--wm-envelope-surface-*` and `--wm-eq-surface-*` (padding, border, radius, background), which
-default to no frame. Section and macro-item dividers use `--synth-box-border`, then the line
+The dials read `--wm-parameter-size`, `--wm-parameter-track`, `--wm-parameter-fill`,
+`--wm-parameter-pointer`, `--wm-parameter-modulation` and `--wm-parameter-label`, after the legacy
+`--synth-track`, `--synth-fill`, `--synth-thumb` and `--synth-label` where they had one; a pressed
+LFO toggle or shape takes `--synth-thumb` too. Groups read `--wm-parameter-heading`,
+`--wm-parameter-gap`, `--wm-parameter-group-gap`, `--wm-parameter-item-gap` and
+`--wm-parameter-item-width`; macros `--wm-macro-label`, `--wm-macro-foreground` and
+`--wm-macro-rack-gap`. Inside the panel, the dials, macros, envelope and EQ boxes read
+`--wm-parameter-surface-*`, `--wm-macro-rack-surface-*`, `--wm-envelope-surface-*` and
+`--wm-eq-surface-*` (padding, border, radius, background), which default to no frame. Section,
+group and macro dividers use `--synth-box-border`, then `--wm-parameter-item-border`, then the line
 colour. Panel border, padding and section gap can be set with `--wm-panel-border`,
-`--wm-panel-padding` and `--wm-panel-gap` (default `0`).
+`--wm-panel-padding` and `--wm-panel-gap` (default `0`). The Element supplies no default legacy
+values: without an explicit override, the `--wm-*` tokens apply, followed by their shared UI Kit
+tokens and built-in fallbacks.
 
 </details>
 

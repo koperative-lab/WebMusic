@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {ParameterRackBinding} from '@webmusic/ui/parameter';
+import type {ParameterRackBinding} from '../../src/play/element/internal/synth-ui';
 import type {Effect, EffectNode} from '../../src/play/headless/effects';
 import {SynthPanelElement} from '../../src/play/element/score-synth-panel';
 
 const captured = vi.hoisted(() => ({bindings: [] as unknown[]}));
-vi.mock('@webmusic/ui/parameter', () => ({
-  mountParameterRack: (host: HTMLElement, binding: ParameterRackBinding) => {
+vi.mock('../../src/play/element/internal/synth-ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/play/element/internal/synth-ui')>(),
+  mountParameterDials: (host: HTMLElement, binding: ParameterRackBinding) => {
     captured.bindings.push(binding);
     const element = document.createElement('div');
     host.append(element);

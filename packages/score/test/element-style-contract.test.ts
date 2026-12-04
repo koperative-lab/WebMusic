@@ -62,6 +62,7 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/score/src/play/element/internal/envelope-emit.ts',
     'packages/score/src/play/element/internal/number-format.ts',
     'packages/score/src/play/element/internal/synth-panel-model.ts',
+    'packages/score/src/play/element/internal/synth-ui.ts',
     'packages/score/src/play/element/score-synth-panel.ts',
   ],
   'score-chord-analysis': [

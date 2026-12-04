@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {LfoBinding, LfoHandle} from '@webmusic/ui/lfo';
+import type {LfoBinding, LfoHandle} from '../../src/play/element/internal/synth-ui';
 import {LfoController, type LfoTarget} from '../../src/play/headless/lfo';
 import {
   SynthPanelElement,
@@ -72,10 +72,16 @@ function installRaf(initialMilliseconds = 0): {
   };
 }
 
-function setRange(input: HTMLInputElement, value: number): void {
-  input.value = String(value);
-  input.dispatchEvent(new Event('input', {bubbles: true, composed: true}));
-}
+/** The LFO is composed from UI Kit objects (DEC-118): these read it by its parts. */
+const lfoPart = (root: ParentNode, name: string) => root.querySelector<HTMLElement>(`[part~="score-synth-panel-lfo-${name}"]`);
+const run = (root: ParentNode) => lfoPart(root, 'run')?.querySelector<HTMLButtonElement>('button') ?? null;
+const shapeOn = (root: ParentNode) => lfoPart(root, 'shapes')?.querySelector('[aria-checked="true"]')?.textContent?.toLowerCase();
+const shapeButton = (root: ParentNode, name: string) => lfoPart(root, 'shapes')!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+const dialText = (root: ParentNode, name: 'rate' | 'depth') => lfoPart(root, name)?.querySelector('[part~="dial-readout"]')?.textContent;
+const dialKnob = (root: ParentNode, name: 'rate' | 'depth') => lfoPart(root, name)!.querySelector<HTMLElement>('[role="slider"]')!;
+const phaseOf = (root: ParentNode) => lfoPart(root, 'wave')?.dataset.phase;
+const press = (target: Element, key: string) => target.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+
 
 function eventsOf<T>(
   element: HTMLElement,
@@ -129,19 +135,17 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
 
     expect(root.mode).toBe('open');
     expect(
-      root.querySelector('.sec-lfo > .lfo-host > .wui-lfo.lfo'),
+      root.querySelector('.sec-lfo > .lfo-host > [part~="score-synth-panel-lfo"]'),
     ).not.toBeNull();
-    expect(root.querySelector('.lfo-row')).not.toBeNull();
-    expect(root.querySelectorAll('.shape')).toHaveLength(4);
-    expect(root.querySelector('.shape.on')?.getAttribute('data-s')).toBe(
-      'sine',
-    );
-    expect(root.querySelector('.rate')).not.toBeNull();
-    expect(root.querySelector('.depth')).not.toBeNull();
-    expect(root.querySelector('.val.ratev')?.textContent).toBe('1.00Hz');
-    expect(root.querySelector('.val.depthv')?.textContent).toBe('60%');
-    expect(root.querySelector('.wave .lfo-curve')).not.toBeNull();
-    expect(root.querySelector('.wave .head')).not.toBeNull();
+    expect(lfoPart(root, 'row')).not.toBeNull();
+    expect(lfoPart(root, 'shapes')!.querySelectorAll('button')).toHaveLength(4);
+    expect(shapeOn(root)).toBe('sine');
+    expect(lfoPart(root, 'rate')?.querySelector('[part~="dial-root"]')).not.toBeNull();
+    expect(lfoPart(root, 'depth')?.querySelector('[part~="dial-root"]')).not.toBeNull();
+    expect(dialText(root, 'rate')).toBe('1.00Hz');
+    expect(dialText(root, 'depth')).toBe('60%');
+    expect(lfoPart(root, 'wave')?.querySelector('[part~="trace-root"]')).not.toBeNull();
+    expect(phaseOf(root)).toBe('0.000');
     expect(panel.controller).toBeInstanceOf(LfoController);
     expect(panel.binding?.snapshot()).toMatchObject({
       shape: 'sine',
@@ -150,15 +154,10 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
       running: false,
     });
 
-    const style = root.querySelector<HTMLStyleElement>(
-      'style[data-webmusic-ui="panel-rules"]',
-    )?.textContent;
-    expect(style).toContain(
-      'var(--synth-graph-bg, var(--wm-lfo-wave-background',
-    );
-    expect(style).toContain(
-      'var(--synth-radius, var(--wm-lfo-surface-radius, var(--wm-component-radius, var(--wm-lfo-radius, var(--wm-control-radius, 0)))))',
-    );
+    // The legacy graph hooks reach the trace through its tokens.
+    const style = root.querySelector<HTMLStyleElement>('style[data-wsp-synth]')?.textContent;
+    expect(style).toContain('--wm-trace-background:var(--synth-graph-bg,var(--wm-lfo-wave-background');
+    expect(style).toContain('--wm-trace-ink:var(--synth-graph,var(--wm-lfo-wave');
   });
 
   it('exposes a typed read/write LFO state and updates the mounted presenter', () => {
@@ -188,13 +187,11 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
       running: true,
     });
     const root = panel.shadowRoot!;
-    expect(root.querySelector('.shape.on')?.getAttribute('data-s')).toBe(
-      'triangle',
-    );
-    expect(root.querySelector<HTMLInputElement>('.rate')?.value).toBe('4');
-    expect(root.querySelector<HTMLInputElement>('.depth')?.value).toBe('0.25');
-    expect(root.querySelector('.run')?.getAttribute('aria-label')).toBe('Stop');
-    expect(root.querySelector('.head')?.getAttribute('x1')).toBe('12.5');
+    expect(shapeOn(root)).toBe('triangle');
+    expect(dialText(root, 'rate')).toBe('4.00Hz');
+    expect(dialText(root, 'depth')).toBe('25%');
+    expect(run(root)?.getAttribute('aria-label')).toBe('Stop');
+    expect(phaseOf(root)).toBe('0.125');
     expect(scheduler.pending).toEqual([1]);
     expect(events).toHaveLength(1);
     expect(events[0]?.detail).toEqual(panel.lfo);
@@ -209,11 +206,11 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     // Phase is observable and writable, but is not a semantic control event.
     panel.lfo = {phase: 0.5};
     expect(panel.lfo.phase).toBe(0.5);
-    expect(root.querySelector('.head')?.getAttribute('x1')).toBe('50.0');
+    expect(phaseOf(root)).toBe('0.500');
     expect(events).toHaveLength(1);
 
     panel.lfo = {running: false};
-    expect(root.querySelector('.run')?.getAttribute('aria-label')).toBe('Run');
+    expect(run(root)?.getAttribute('aria-label')).toBe('Run');
     expect(scheduler.cancelled).toEqual([1]);
     expect(events).toHaveLength(2);
     expect(events[1]?.detail).toEqual(panel.lfo);
@@ -231,23 +228,24 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     document.body.append(parent);
     const root = panel.shadowRoot!;
 
-    root.querySelector<HTMLButtonElement>('[data-s="saw"]')!.click();
-    setRange(root.querySelector<HTMLInputElement>('.rate')!, 3);
-    setRange(root.querySelector<HTMLInputElement>('.depth')!, 0.4);
-    root.querySelector<HTMLButtonElement>('.run')!.click();
+    // The shape is a tab, the rate and the depth dials, each a step at a key (DEC-118).
+    shapeButton(root, 'Saw').click();
+    press(dialKnob(root, 'rate'), 'ArrowRight');
+    press(dialKnob(root, 'depth'), 'ArrowLeft');
+    run(root)!.click();
 
     expect(events).toHaveLength(4);
     expect(events.map((event) => event.detail)).toEqual([
       {shape: 'saw', rate: 1, depth: 0.6, running: false, phase: 0},
-      {shape: 'saw', rate: 3, depth: 0.6, running: false, phase: 0},
-      {shape: 'saw', rate: 3, depth: 0.4, running: false, phase: 0},
-      {shape: 'saw', rate: 3, depth: 0.4, running: true, phase: 0},
+      {shape: 'saw', rate: 1.05, depth: 0.6, running: false, phase: 0},
+      {shape: 'saw', rate: 1.05, depth: 0.59, running: false, phase: 0},
+      {shape: 'saw', rate: 1.05, depth: 0.59, running: true, phase: 0},
     ]);
     expect(events.every((event) => event.bubbles && event.composed)).toBe(true);
 
     setNow(250);
     scheduler.fire(1);
-    expect(panel.lfo.phase).toBeCloseTo(0.75);
+    expect(panel.lfo.phase).toBeCloseTo(0.2625);
     expect(events).toHaveLength(4);
   });
 
@@ -276,7 +274,7 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
 
     document.body.append(panel);
     expect(panel.lfo.running).toBe(true);
-    expect(panel.shadowRoot?.querySelector('.run')?.getAttribute('aria-label')).toBe(
+    expect(run(panel.shadowRoot!)?.getAttribute('aria-label')).toBe(
       'Stop',
     );
     expect(scheduler.pending).toEqual([1]);
@@ -294,7 +292,7 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
 
     document.body.append(panel);
     expect(panel.lfo.running).toBe(false);
-    expect(panel.shadowRoot?.querySelector('.run')?.getAttribute('aria-label')).toBe(
+    expect(run(panel.shadowRoot!)?.getAttribute('aria-label')).toBe(
       'Run',
     );
     expect(scheduler.pending).toEqual([]);
@@ -314,14 +312,12 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     document.body.append(panel);
     expect(target.apply).not.toHaveBeenCalled();
 
-    panel.shadowRoot!.querySelector<HTMLButtonElement>('.run')!.click();
+    run(panel.shadowRoot!)!.click();
     setNow(250);
     scheduler.fire(1);
 
     expect(target.apply).toHaveBeenCalledExactlyOnceWith(8);
-    expect(panel.shadowRoot?.querySelector('.head')?.getAttribute('x1')).toBe(
-      '25.0',
-    );
+    expect(phaseOf(panel.shadowRoot!)).toBe('0.250');
     expect(panel.binding?.snapshot().phase).toBeCloseTo(0.25);
   });
 
@@ -334,12 +330,12 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     panel.sections = ['lfo'];
     panel.target = target;
     document.body.append(panel);
-    panel.shadowRoot!.querySelector<HTMLButtonElement>('.run')!.click();
+    run(panel.shadowRoot!)!.click();
     setNow(250);
     scheduler.fire(1);
 
     panel.sections = ['macros'];
-    expect(panel.shadowRoot?.querySelector('.wui-lfo')).toBeNull();
+    expect(panel.shadowRoot?.querySelector('[part~="score-synth-panel-lfo"]')).toBeNull();
     expect(scheduler.pending).toEqual([2]);
     setNow(500);
     scheduler.fire(2);
@@ -347,17 +343,15 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
 
     panel.sections = ['lfo'];
 
-    expect(panel.shadowRoot?.querySelectorAll('.wui-lfo')).toHaveLength(1);
+    expect(panel.shadowRoot?.querySelectorAll('[part~="score-synth-panel-lfo"]')).toHaveLength(1);
     expect(panel.binding?.snapshot()).toMatchObject({
       running: true,
       phase: 0.5,
     });
-    expect(panel.shadowRoot?.querySelector('.run')?.getAttribute('aria-label')).toBe(
+    expect(run(panel.shadowRoot!)?.getAttribute('aria-label')).toBe(
       'Stop',
     );
-    expect(panel.shadowRoot?.querySelector('.head')?.getAttribute('x1')).toBe(
-      '50.0',
-    );
+    expect(phaseOf(panel.shadowRoot!)).toBe('0.500');
     expect(scheduler.pending).toEqual([3]);
   });
 
@@ -371,10 +365,10 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     panel.target = target;
     document.body.append(panel);
     const root = panel.shadowRoot!;
-    root.querySelector<HTMLButtonElement>('[data-s="saw"]')!.click();
-    setRange(root.querySelector<HTMLInputElement>('.rate')!, 4);
-    setRange(root.querySelector<HTMLInputElement>('.depth')!, 0.25);
-    root.querySelector<HTMLButtonElement>('.run')!.click();
+    shapeButton(root, 'Saw').click();
+    panel.binding!.setRate(4);
+    panel.binding!.setDepth(0.25);
+    run(root)!.click();
     setNow(125);
     scheduler.fire(1);
     expect(panel.binding?.snapshot().phase).toBeCloseTo(0.5);
@@ -391,7 +385,7 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
       phase: 0.5,
     });
     expect(panel.shadowRoot).toBe(root);
-    expect(panel.shadowRoot?.querySelector('.run')?.getAttribute('aria-label')).toBe(
+    expect(run(panel.shadowRoot!)?.getAttribute('aria-label')).toBe(
       'Run',
     );
     expect(scheduler.pending).toEqual([]);
@@ -429,8 +423,8 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     panel.remove();
 
     expect(panel.isConnected).toBe(true);
-    expect(panel.shadowRoot?.querySelectorAll('.wui-lfo')).toHaveLength(1);
-    panel.shadowRoot!.querySelector<HTMLButtonElement>('.run')!.click();
+    expect(panel.shadowRoot?.querySelectorAll('[part~="score-synth-panel-lfo"]')).toHaveLength(1);
+    run(panel.shadowRoot!)!.click();
     expect(scheduler.pending).toHaveLength(1);
   });
 
@@ -454,7 +448,7 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     const errors = eventsOf<SynthPanelLfoErrorDetail>(parent, 'webscore:error');
     parent.append(panel);
     document.body.append(parent);
-    panel.shadowRoot!.querySelector<HTMLButtonElement>('.run')!.click();
+    run(panel.shadowRoot!)!.click();
     setNow(100);
     scheduler.fire(1);
 
@@ -510,7 +504,7 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
 
     expect(staleDestroy).toHaveBeenCalledOnce();
     expect(panel.shadowRoot?.querySelector('.stale-lfo')).toBeNull();
-    expect(panel.shadowRoot?.querySelectorAll('.wui-lfo')).toHaveLength(1);
+    expect(panel.shadowRoot?.querySelectorAll('[part~="score-synth-panel-lfo"]')).toHaveLength(1);
     expect(panel.binding?.snapshot()).toMatchObject({running: false});
   });
 
@@ -536,10 +530,10 @@ describe('<score-synth-panel sections="lfo"> direct Headless + UI composition', 
     expect(errors.map((event) => event.detail)).toEqual([
       {operation: 'synth-panel', error: failure},
     ]);
-    expect(panel.shadowRoot?.querySelector('.wui-lfo')).toBeNull();
+    expect(panel.shadowRoot?.querySelector('[part~="score-synth-panel-lfo"]')).toBeNull();
 
     panel.remove();
     document.body.append(panel);
-    expect(panel.shadowRoot?.querySelectorAll('.wui-lfo')).toHaveLength(1);
+    expect(panel.shadowRoot?.querySelectorAll('[part~="score-synth-panel-lfo"]')).toHaveLength(1);
   });
 });

@@ -17,7 +17,7 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'Play', 'score-effect', 'packages/score/src/play/element/score-effect.ts', [], true),
   entry('Score', 'Play', 'score-recorder', 'packages/score/src/play/element/score-recorder.ts', ['controls', 'signal', 'status']),
   entry('Score', 'Play', 'score-note-input', 'packages/score/src/play/element/score-note-input.ts', ['note']),
-  entry('Score', 'Play', 'score-synth-panel', 'packages/score/src/play/element/score-synth-panel.ts', ['panel', 'parameter', 'macro', 'envelope', 'eq', 'lfo', 'status']),
+  entry('Score', 'Play', 'score-synth-panel', 'packages/score/src/play/element/score-synth-panel.ts', ['controls', 'signal', 'envelope', 'eq', 'status']),
 
   entry('Score', 'Analyze', 'score-chord-analysis', 'packages/score/src/analyze/element/score-chord-analysis.ts', ['analysis', 'harmony', 'workbench']),
   entry('Score', 'Analyze', 'score-interval-analysis', 'packages/score/src/analyze/element/score-interval-analysis.ts', ['analysis', 'harmony', 'workbench']),
@@ -46,7 +46,7 @@ export const elementCompositionPolicy = Object.freeze([
 ]);
 
 /** Main presenters available without a domain Element consumer. */
-export const standaloneUiPresenters = Object.freeze(['minimap', 'playlist', 'track-list', 'timeline', 'controls', 'signal', 'transport', 'recorder', 'mixer', 'level-analyzer', 'oscilloscope', 'spectrum-analyzer', 'transient-analyzer', 'meter']);
+export const standaloneUiPresenters = Object.freeze(['minimap', 'playlist', 'track-list', 'timeline', 'controls', 'signal', 'transport', 'recorder', 'mixer', 'level-analyzer', 'oscilloscope', 'spectrum-analyzer', 'transient-analyzer', 'meter', 'panel', 'parameter', 'macro', 'lfo']);
 
 /**
  * Musical editing surfaces own their focus entry and keyboard interpretation.

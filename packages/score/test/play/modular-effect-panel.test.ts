@@ -4,15 +4,16 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {InsertChain} from '@webmusic/kernel/effect';
 import {ModuleAudioEnvironment, ModuleContext, ParamHandle, ParamSurface, type ModuleHandle} from '@webmusic/kernel/module';
 import {notifyModuleContext, provideModuleContext} from '@webmusic/kernel/element';
-import type {ParameterRackBinding} from '@webmusic/ui/parameter';
+import type {ParameterRackBinding} from '../../src/play/element/internal/synth-ui';
 import {Effect} from '../../src/play/headless/effects';
 import {Sound} from '../../src/play/headless/sound';
 import {SCORE_EFFECT_TYPES, ScoreEffectElement} from '../../src/play/element/score-effect';
 import {SynthPanelElement} from '../../src/play/element/score-synth-panel';
 
 const captured = vi.hoisted(() => ({bindings: new Map<Element, ParameterRackBinding>()}));
-vi.mock('@webmusic/ui/parameter', () => ({
-  mountParameterRack: (host: HTMLElement, binding: ParameterRackBinding) => {
+vi.mock('../../src/play/element/internal/synth-ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/play/element/internal/synth-ui')>(),
+  mountParameterDials: (host: HTMLElement, binding: ParameterRackBinding) => {
     const owner = (host.getRootNode() as ShadowRoot).host;
     captured.bindings.set(owner, binding);
     const element = document.createElement('div');
@@ -116,7 +117,7 @@ describe('attached synth panels and declarative effect identity', () => {
     binding(envelope).setValue(stages[0].id, 0.25);
     expect(sound.params.get('attackSeconds')?.snapshot.baseValue).toBe(0.25);
     // The explanation is for assistive technology only: present, but not shown.
-    const note = envelope.shadowRoot?.querySelector<HTMLElement>('.wui-section-panel__description');
+    const note = envelope.shadowRoot?.querySelector<HTMLElement>('[part~="score-synth-panel-description"]');
     expect(note?.textContent).toContain('Envelope settings apply to new notes');
     expect(note?.dataset.description).toBe('availability');
     binding(envelope).setValue(stages[1].id, 0.3);

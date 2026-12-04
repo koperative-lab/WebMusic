@@ -543,6 +543,19 @@ describe('single-value controls', () => {
     handle.destroy();
   });
 
+  it('dial says a value in its own words and turns by its own step (DEC-118)', () => {
+    const state = store({value: 1, min: 0, max: 3, float: false});
+    const handle = mountDial(host(), {snapshot: () => state.get(), setValue: value => state.set({...state.get(), value}), subscribe: state.subscribe},
+      {label: 'Wave', valueText: value => ['sine', 'triangle', 'square', 'saw'][Math.round(value)]!, keyStep: 1});
+    const knob = handle.element.querySelector<HTMLElement>('[role="slider"]')!;
+    expect(handle.element.querySelector('[part~="dial-readout"]')!.textContent).toBe('triangle');
+    expect(knob.getAttribute('aria-valuetext')).toBe('triangle');
+    key(knob, 'ArrowRight');
+    expect(state.get().value).toBe(2);
+    expect(handle.element.querySelector('[part~="dial-readout"]')!.textContent).toBe('square');
+    handle.destroy();
+  });
+
   it('multislider sets a bar from the keyboard and reports its values', () => {
     const state = store({values: [0, 5, 10], min: 0, max: 10});
     const handle = mountMultislider(host(), {snapshot: () => state.get(), setValues: values => state.set({...state.get(), values: [...values]}), subscribe: state.subscribe});

@@ -134,7 +134,8 @@ describe('<score-synth-panel> UI Kit composition', () => {
     const element = document.createElement(tag) as SynthPanelElement;
     element.sections = ['sound', 'envelope', 'eq', 'lfo', 'macros'];
     document.body.append(element);
-    const style = element.shadowRoot!.querySelector<HTMLStyleElement>('style[data-webmusic-ui="panel-rules"]')!.textContent!;
+    const style = element.shadowRoot!.querySelector<HTMLStyleElement>('style[data-wsp-rules]')!.textContent!;
+    const own = element.shadowRoot!.querySelector<HTMLStyleElement>('style[data-wsp-synth]')!.textContent!;
     // Host-level defaults would hide an application's inherited modern theme
     // before the legacy-to-UIKit fallback chains have a chance to resolve.
     expect(style).not.toMatch(/--synth-[\w-]+\s*:/);
@@ -145,7 +146,34 @@ describe('<score-synth-panel> UI Kit composition', () => {
     // Graphs default to the panel surface with ink, and nothing is colour without meaning.
     expect(style).not.toContain('--wm-surface-inverse');
     expect(style).not.toContain('#c0392b');
-    expect(style).toContain('var(--synth-accent, var(--wm-lfo-head, var(--wm-foreground, light-dark(#111, #eee))))');
+    // The LFO is drawn with objects (DEC-118): its phase is the trace's cursor, read through the same chain.
+    expect(own).toContain('--wm-trace-cursor:var(--synth-accent,var(--wm-lfo-head,var(--wm-foreground,light-dark(#111,#eee))))');
+    expect(own).not.toMatch(/--synth-[\w-]+\s*:/);
+  });
+
+  it('turns a standalone dial and a macro and shows each new value once its write settles (DEC-118)', async () => {
+    const element = document.createElement(tag) as SynthPanelElement;
+    element.setAttribute('sections', 'sound,macros');
+    const applied: number[] = [];
+    element.sound = [{name: 'wave', value: 1, min: 0, max: 3, options: ['sine', 'triangle', 'square', 'saw'], apply: (value: number) => { applied.push(value); }}];
+    element.macros = [{label: 'MORPH', value: 0.5, targets: [{name: 'cutoff', min: 200, max: 8000, unit: 'Hz', apply: vi.fn()}]}];
+    document.body.append(element);
+    const root = element.shadowRoot!;
+    const press = (target: Element, key: string) => target.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+    const dial = root.querySelector('[part~="score-synth-panel-dial"]')!;
+    expect(dial.querySelector('[part~="dial-readout"]')!.textContent).toBe('triangle');
+    // A choice steps by one, and the dial says the choice by its name.
+    press(dial.querySelector('[role="slider"]')!, 'ArrowRight');
+    expect(applied).toEqual([2]);
+    await Promise.resolve(); await Promise.resolve();
+    expect(dial.querySelector('[part~="dial-readout"]')!.textContent).toBe('square');
+    expect(dial.querySelector('[role="slider"]')!.getAttribute('aria-valuetext')).toBe('square');
+    const macro = root.querySelector('[part~="score-synth-panel-macro"]')!;
+    press(macro.querySelector('[role="slider"]')!, 'End');
+    await Promise.resolve();
+    expect(macro.querySelector('[part~="dial-readout"]')!.textContent).toBe('100%');
+    expect(macro.querySelector('[part~="score-synth-panel-macro-target-value"]')!.textContent).toBe('8000 Hz');
+    element.remove();
   });
 
   it('mounts every specialized presenter into compound panel-owned slots', () => {
@@ -156,8 +184,8 @@ describe('<score-synth-panel> UI Kit composition', () => {
     document.body.append(element);
 
     const root = element.shadowRoot!;
-    expect(root.querySelector('.wui-section-panel')).not.toBeNull();
-    expect(root.querySelector('style[data-webmusic-ui="panel"]')).not.toBeNull();
+    expect(root.querySelector('[part~="score-synth-panel-root"]')).not.toBeNull();
+    expect(root.querySelector('style[data-wsp-synth]')).not.toBeNull();
     expect([...root.querySelectorAll('.sec')].map((section) => [
       section.classList.contains('sec-sound'),
       section.classList.contains('sec-macros'),
@@ -165,9 +193,9 @@ describe('<score-synth-panel> UI Kit composition', () => {
       [true, false],
       [false, true],
     ]);
-    expect(root.querySelector('.sound-host > .wui-parameter-rack')).not.toBeNull();
-    expect(root.querySelector('.macros-host > .wui-macro-rack')).not.toBeNull();
-    expect(root.querySelector('.wui-macro-rack__item > .wui-macro')).not.toBeNull();
+    // The parameters and the macros are dials of the UI Kit (DEC-118).
+    expect(root.querySelector('.sound-host > [part~="score-synth-panel-dials"] [part~="score-synth-panel-dial"] [part~="dial-root"]')).not.toBeNull();
+    expect(root.querySelector('.macros-host > [part~="score-synth-panel-macros"] [part~="score-synth-panel-macro-dial"] [part~="dial-root"]')).not.toBeNull();
     expect(root.querySelector('.sound-knob, .macro-knob')).toBeNull();
 
     const css = [...root.querySelectorAll('style')]
@@ -179,10 +207,8 @@ describe('<score-synth-panel> UI Kit composition', () => {
     // One frame: sections are divided by a hairline and nested presenters drop their own.
     expect(css).toContain(':where(.panel > .sec + .sec) { border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))); }');
     expect(css).toContain('border: var(--wm-envelope-surface-border, 0);');
-    expect(css).toContain('border: var(--wm-parameter-surface-border, 0);');
-    expect(css).toContain(
-      'border-color: var(--synth-box-border, var(--wm-lfo-chip-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))))',
-    );
-    expect(css).not.toContain('border-color: var(--synth-thumb, var(--wm-lfo-chip-border');
+    expect(css).toContain('border:var(--wm-parameter-surface-border,0)');
+    expect(css).toContain('--wm-knob-track:var(--synth-track,var(--wm-parameter-track,');
+    expect(css).toContain('--wsp-line:var(--synth-box-border,var(--wm-parameter-item-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))');
   });
 });
