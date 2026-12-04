@@ -57,6 +57,7 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   'audio-panel': [
     'packages/audio/src/play/element/audio-panel.ts',
     'packages/audio/src/play/element/internal/base.ts',
+    'packages/audio/src/play/element/internal/parameter-dials.ts',
   ],
   'audio-view': [
     'packages/audio/src/play/element/internal/companion-target.ts',

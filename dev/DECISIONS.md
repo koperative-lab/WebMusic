@@ -7465,3 +7465,44 @@ page for the deprecated entries; STATUS UIKIT-01 for stage 3.
 
 **Verification:** the demo checked in a browser for each report; the
 documentation checks.
+
+## DEC-124 — Audio's panel is dials
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("先做 audio-panel") as the tenth step of DEC-110 stage 3. The names and the
+panel's parts are the implementer's choice and stand until the owner changes
+them. It follows DEC-121 and keeps DEC-108.
+
+**Problem:** `<audio-panel>`, added under DEC-108, drew the parameters of its
+target and of each insert with the deprecated `@webmusic/ui/parameter` rack,
+the last official Component that composed it.
+
+**Decision:**
+
+1. **Each parameter is a dial**, named and captioned by its label, its value
+   below the knob as the number with the unit a reader needs or the choice's
+   name, an arrow key moving it one step of the parameter — as in
+   `<score-synth-panel>` (DEC-121).
+2. **The dials sit in a group for the target and one for each insert**, each
+   under its name, divided by hairlines, in the panel's one frame. They are
+   kept while the parameters keep their ids, names and groups.
+3. **Audio keeps its own copy of the layout** in
+   `play/element/internal/parameter-dials.ts`: Score's synth panel has the
+   same, and neither package depends on the other.
+4. **The rack's `--wm-parameter-*` tokens stay**, handed to the dials through
+   their tokens, and the Element's contract declares them.
+
+**Alternatives considered:** sliders, where every other panel of parameters
+is dials; sharing Score's composition, which would make Audio depend on Score.
+
+**Consequences:** `@webmusic/audio` no longer imports `/parameter`, and no
+official Component does. The rack's parts (`parameter-rack-*`) no longer
+appear in the panel; a rule on one is left out. The parts are
+`audio-panel-*` beside the dials' own. Studio's inspector still draws with
+`/parameter` and `/panel` (STATUS UIKIT-01).
+
+**Owner:** the [`<audio-panel>`](../doc/src/content/docs/audio/element/play/audio-panel.mdx)
+page; STATUS UIKIT-01 for stage 3.
+
+**Verification:** the panel's suite against the new DOM and the Element's
+contract test; the panel checked in a browser; runner check K20.

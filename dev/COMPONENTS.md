@@ -267,7 +267,7 @@ Open the microphone as an audio source that an analyzer, a view or a meter taps,
 Dials for the parameters of an Audio player and of each insert on its chain.
 
 - Behavior/data collaboration: The borrowed ParamSurface of a target and of each InsertChain instance.
-- Reviewed UI composition: `@webmusic/ui/parameter`.
+- Reviewed UI composition: `@webmusic/ui/controls`.
 - Attribute controls: `target`
 - Properties and methods: `moduleTarget`, `target`, `groups`
 - Events: `webaudio:error`

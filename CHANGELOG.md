@@ -8,6 +8,11 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Audio's panel is dials (DEC-124). **Changed:** `<audio-panel>`, new in
+  this release (DEC-108), draws a dial for each parameter, in a captioned
+  group for its target and one for each insert, with the parts
+  `audio-panel-*`, in place of `@webmusic/ui/parameter`; the
+  `--wm-parameter-*` tokens keep their meaning.
 - The note input is a keyboard and held buttons (DEC-122). **Added:** in UI
   Kit `/pitch`, a keyboard state's `held` and `keyLabels` and its handle's
   `release()`; in `/controls`, a held button — one whose binding has

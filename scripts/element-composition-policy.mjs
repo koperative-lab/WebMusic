@@ -38,7 +38,7 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Audio', 'Play', 'audio-recorder', 'packages/audio/src/play/element/audio-recorder.ts', ['controls', 'signal', 'status']),
   // DEC-108: the microphone as a source a tool taps, and the parameters of a player and its inserts.
   entry('Audio', 'Play', 'audio-microphone', 'packages/audio/src/play/element/audio-microphone.ts', ['status']),
-  entry('Audio', 'Play', 'audio-panel', 'packages/audio/src/play/element/audio-panel.ts', ['parameter']),
+  entry('Audio', 'Play', 'audio-panel', 'packages/audio/src/play/element/audio-panel.ts', ['controls']),
   entry('Audio', 'Analyze', 'audio-level-analyzer', 'packages/audio/src/analyze/element/audio-level-analyzer.ts', ['controls', 'signal', 'status']),
   entry('Audio', 'Analyze', 'audio-meter', 'packages/audio/src/analyze/element/audio-meter.ts', ['stage']),
   entry('Audio', 'Analyze', 'audio-oscilloscope', 'packages/audio/src/analyze/element/audio-oscilloscope.ts', ['controls', 'signal', 'status']),

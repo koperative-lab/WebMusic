@@ -151,7 +151,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Controls',
     summary: 'The value and drawn controls: button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid, curve, pad, nodes, wavetable and modulation matrix, with a mapping overlay and page tooltips.',
-    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'score-metronome'],
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'score-metronome', 'audio-panel'],
   },
   {
     presenter: 'envelope',
@@ -251,8 +251,8 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Parameter rack',
     summary: 'An accessible rotary-control rack with stable per-item input and node accessors.',
-    consumerTags: ['audio-panel'],
-    replacement: 'A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` draws it (DEC-121).',
+    consumerTags: [],
+    replacement: 'A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` and `<audio-panel>` draw it (DEC-121, DEC-124).',
   },
   {
     presenter: 'pitch',

@@ -71,7 +71,7 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | The keyboard of `/pitch` played through `setNote`, with `held` and `keyLabels` for typed notes, and a held button — one with `release()` — for each pad and chord — as `<score-note-input>` draws it (DEC-122). |
 | `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge — as `<audio-oscilloscope>` draws it (DEC-119). |
 | `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's, as `<score-synth-panel>` lays out its own sections (DEC-121). |
-| `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` draws it (DEC-121). |
+| `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` and `<audio-panel>` draw it (DEC-121, DEC-124). |
 | `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list with `numbered`, `followFocus: false` and a `detail` or a `mark` on each row; buttons with the glyphs `previous` and `next`; a toggle with `glyph: 'play'`; and a slider with `commit: 'release'` to seek — as the playlist draws it (DEC-118). |
 | `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-116). |
 | `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them — as `<audio-spectrum-analyzer>` draws it (DEC-119). |
@@ -84,8 +84,8 @@ author's: compose it from objects in your own code.
 
 Every object these name exists (DEC-114). The players' transports, the
 recorders, the mixing desks, the playlist, the four live analysers, the
-meter `<audio-view>` draws, the synth panel and the note input are already
-composed from them (DEC-115–122), and Score's Analyze tools draw on a canvas
+meter `<audio-view>` draws, the synth panel, the note input and Audio's panel
+are already composed from them (DEC-115–122, DEC-124), and Score's Analyze tools draw on a canvas
 without the workbench (DEC-113, DEC-123);
 until the other official Components are (STATUS UIKIT-01), each deprecated
 entry is what draws that part of them, and its types remain its reference.
