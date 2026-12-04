@@ -143,8 +143,8 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Analysis',
     summary: 'One-shot cards, timelines, summaries and a reusable analysis playhead controller.',
-    consumerTags: ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'],
-    replacement: 'Not an object: report rendering moves to its domain\'s Analyze views.',
+    consumerTags: [],
+    replacement: "Not an object: report rendering moves to its domain's Analyze views. Score's Analyze tools draw on a canvas (DEC-113), and the Score API page draws the data a report returns itself (DEC-123).",
   },
   {
     presenter: 'controls',
@@ -172,7 +172,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Harmony read-outs',
     summary: 'A flow lane, a nameplate, a chip strip and a wheel that show an analysis happening.',
-    consumerTags: ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'],
+    consumerTags: [],
   },
   {
     presenter: 'level-analyzer',
@@ -344,8 +344,8 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Analysis workbench',
     summary: 'The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock.',
-    consumerTags: ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'],
-    replacement: 'Not an object: layout is the component author\'s.',
+    consumerTags: [],
+    replacement: "Not an object: layout is the component author's. Score's Analyze tools no longer sit in it (DEC-113, DEC-123).",
   },
 ] as const;
 

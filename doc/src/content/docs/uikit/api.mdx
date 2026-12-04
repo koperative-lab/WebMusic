@@ -61,7 +61,7 @@ author's: compose it from objects in your own code.
 
 | Entry | What it draws | Replace it with |
 | --- | --- | --- |
-| `@webmusic/ui/analysis` | One-shot cards, timelines, summaries and a reusable analysis playhead controller. | Not an object: report rendering moves to its domain's Analyze views. |
+| `@webmusic/ui/analysis` | One-shot cards, timelines, summaries and a reusable analysis playhead controller. | Not an object: report rendering moves to its domain's Analyze views. Score's Analyze tools draw on a canvas (DEC-113), and the Score API page draws the data a report returns itself (DEC-123). |
 | `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold — as `<audio-level-analyzer>` draws it (DEC-119). |
 | `@webmusic/ui/lfo` | Oscillator run, shape, rate and depth controls with a live phase waveform. | Tabs for the shape, a toggle to run, dials with a `valueText` for rate and depth, and a trace of one cycle with its phase as the cursor — as `<score-synth-panel>` draws it (DEC-121). |
 | `@webmusic/ui/macro` | A macro control or compound macro rack with read-only destination values. | A dial, and the value it gives each target as text — as `<score-synth-panel>` draws it (DEC-121). |
@@ -80,12 +80,13 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list. |
 | `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient-analyzer>` draws it (DEC-119). |
 | `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115). |
-| `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. |
+| `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. Score's Analyze tools no longer sit in it (DEC-113, DEC-123). |
 
 Every object these name exists (DEC-114). The players' transports, the
 recorders, the mixing desks, the playlist, the four live analysers, the
 meter `<audio-view>` draws, the synth panel and the note input are already
-composed from them (DEC-115–122);
+composed from them (DEC-115–122), and Score's Analyze tools draw on a canvas
+without the workbench (DEC-113, DEC-123);
 until the other official Components are (STATUS UIKIT-01), each deprecated
 entry is what draws that part of them, and its types remain its reference.
 

@@ -7420,3 +7420,48 @@ for stage 3.
 the keyboard's held keys, names and release; the note-input composition,
 routing, recording and module suites and the Element's contract test against
 the new DOM; the surface checked in a browser; runner check K19.
+
+## DEC-123 — The workbench and the report presenters have no Component left
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Workbench next", then: continue from what has landed) as the ninth step of
+DEC-110 stage 3, after `dev`'s DEC-112 and DEC-113 rebuilt Score's Analyze
+tools. It follows DEC-115–122.
+
+**Problem:** `/workbench` and `/analysis` were drawn by the four Score
+analysis Elements. DEC-113 replaced those with `<score-chord>`,
+`<score-interval>`, `<score-scale>` and `<score-rhythm>`, which draw on a
+canvas through `/stage` and use neither. One use was left: the report demo
+of the Score API page drew `createScoreReport`, `distributions` and
+`rhythmPatterns` with `/analysis`'s summary card, histogram and pattern
+list.
+
+**Decision:**
+
+1. **Nothing is rebuilt for the workbench.** Its layout of tabs, a stage,
+   docks and a status bar was the old analysis Elements', and no official
+   Component composes it now.
+2. **The report demo draws the data each call returns** in the page's own
+   markup: a report's facts as a table, a distribution as labelled bars and
+   patterns as a numbered list, in the page's monochrome type. Report
+   rendering is not a UI Kit object (DEC-110): a reader's own page draws the
+   data as it needs.
+3. **`/analysis`, `/workbench` and `/harmony` name no consumer** in the
+   documentation's catalogue, which had kept the old Elements' new tags.
+
+**Alternatives considered:** composing the report from the list object,
+whose rows are a choice where a report's facts are read, not chosen; the
+history of `/signal` for a histogram, which draws columns without the names
+a distribution needs; rebuilding the old analysis Elements from objects on
+this branch, which DEC-113 had already removed.
+
+**Consequences:** No package imports `/workbench` or `/analysis`, and the
+documentation no longer does. The report demo shows the same data; its
+drawing no longer carries `/analysis`'s parts, classes or tokens.
+
+**Owner:** the [Score Analyze API](../doc/src/content/docs/score/api/analyze.mdx)
+page for the demo; the [`@webmusic/ui`](../doc/src/content/docs/uikit/api.mdx)
+page for the deprecated entries; STATUS UIKIT-01 for stage 3.
+
+**Verification:** the demo checked in a browser for each report; the
+documentation checks.
