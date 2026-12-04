@@ -42,8 +42,9 @@ Here, `src/` paths are relative to `doc/`.
 | File | Responsibility |
 | --- | --- |
 | `doc/shared/ui-presenter-catalog.ts` | `UI_PRESENTER_CATALOG`: every entry, its level, summary, consumers and, for a component entry, its replacement. `UI_OBJECT_FAMILIES`: each family's slug, label, summary and objects (style contract name, entry and mount) |
-| `src/lib/ui-object-demos/<family>.ts` | The family canvas: one caller-owned store, every object mounted with its defaults, and cleanup |
-| `src/components/UiObjectFamily.astro` | The panel title, the shared canvas, the client mount and one feedback line |
+| `src/lib/ui-object-demos/<family>.ts` | The family canvas: one caller-owned store, every object mounted with its defaults in its card, and cleanup |
+| `src/lib/ui-object-demos/types.ts` | `objectCards`: one card per catalog object, in catalog order |
+| `src/components/UiObjectFamily.astro` | The panel title, the shared canvas, the card sizes, the client mount and one feedback line |
 | `src/components/UiStyleContracts.astro` | Each named object's parts, states and tokens, read from `STYLE_CONTRACTS` |
 
 Verify members against `packages/ui/src/<entry>.ts` and its stylesheet. The
@@ -106,18 +107,27 @@ a section of their own, each with its Import and API block.
 ## The canvas
 
 The canvas follows Visual design's demo rule: every object of the family is
-mounted with its defaults over one store, works through its own gestures and
-stands 0.5rem from the next. There is no State or Options strip, markup
-readout, Copy or Reset, and no hint, caption or event log inside the canvas;
-a failed load may show one line with Retry. Objects that read the same value
-read it from the one store, so a reader sees them agree. A family of
-read-outs follows Arabesque No. 1 on a visual clock that plays no sound, and
-its seeking objects move that clock.
+mounted with its defaults over one store and works through its own gestures.
+`objectCards` gives each object of the catalog a card of its own — its name,
+then a body — and every card on every family page has the same width and
+height (`--object-card-width`, `--object-card-body` in
+`UiObjectFamily.astro`), 0.5rem from the next. An object with a size of its
+own stands in the middle of its card; a drawing takes `fill`, and a read-out
+with no width of its own is stretched to the card's (`data-stretch`). Fit an
+object that is larger than its card through its own options — a narrower
+host, `fitToWidth`, a compact density, a shorter plot — never by clipping
+it. There is no State or Options strip, markup readout, Copy or Reset, and no
+hint or event log; a failed load may show one line with Retry. Objects that
+read the same value read it from the one store, so a reader sees them agree.
+A family of read-outs follows Arabesque No. 1 on a visual clock that plays no
+sound, and its seeking objects move that clock.
 
 ```text
 @webmusic/ui/controls                                         Values
 ┌───────────────────────────────────────────────────────────────┐
-│ every object of the family, with its defaults, over one store  │
+│ ┌ BUTTON ──────┐ ┌ TOGGLE ──────┐ ┌ NUMBER ──────┐             │
+│ │      ○       │ │      □       │ │ [ 64       ] │  …           │
+│ └──────────────┘ └──────────────┘ └──────────────┘             │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -150,12 +160,14 @@ copy tokens or parts into a hand-written table. Compatibility classes
 ## Acceptance
 
 - The catalog, the canvas and the source agree: every object in a family is
-  mounted in its canvas, exported by its entry and listed in the page's
-  `UiStyleContracts`. The architecture check enforces the last two.
+  mounted in its own card, exported by its entry and listed in the page's
+  `UiStyleContracts`. `doc/test/ui-object-families.test.ts` holds the first;
+  the architecture check enforces the other two.
 - Import, the API blocks, Accessibility and Styling are present; verify every
   member, default, class and part against source.
-- Mount the canvas in a browser: every object answers its gestures, objects
-  that share a value agree, the menu's card opens inside the canvas, and a
-  page change destroys every object.
+- Mount the canvas in a browser, wide and at phone width: every card has the
+  same size and holds its whole object, every object answers its gestures,
+  objects that share a value agree, the menu's choice card opens inside its
+  own card, and a page change destroys every object.
 - Follow [Conventions](DOCS-CONVENTIONS.md) for automated and manual checks;
   record remaining work in STATUS.

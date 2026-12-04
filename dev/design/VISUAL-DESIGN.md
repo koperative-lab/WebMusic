@@ -198,9 +198,9 @@ the same rule: the object works in its default configuration, with only the
 controls that operate it (play, a note, an edit and its undo) in the canvas,
 and no Parameters, code readout or Copy/Reset. UI Kit demos follow it too
 (DEC-110): one canvas per family of objects, every object of the family
-mounted with its defaults over one store and worked by its own gestures, with
-no State or Options strip; a family of read-outs follows Arabesque No. 1 on a
-visual clock.
+mounted with its defaults over one store and worked by its own gestures, each
+in a card of one width and height that names it, with no State or Options
+strip; a family of read-outs follows Arabesque No. 1 on a visual clock.
 
 ## Styling mechanics
 

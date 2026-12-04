@@ -6,7 +6,8 @@ import {
 import {mountFretboard, mountKeyboard, mountStaff, type FretboardState, type KeyboardState, type StaffState} from '@webmusic/ui/pitch';
 import {mountTimeline, type TimelineState} from '@webmusic/ui/timeline';
 import {mountArabesqueMaterial, sourceSpanAt, type ArabesqueMaterial, type DemoSpan} from './arabesque-material';
-import {objectGrid, type UiObjectDemoHandle} from './types';
+import {uiObjectFamily} from '../../../shared/ui-presenter-catalog';
+import {objectCards, type UiObjectDemoHandle} from './types';
 
 /** Whether middle C is called C4 is a convention, so the caller supplies it. */
 const OCTAVES: ReadonlyMap<number, string> = new Map([[48, 'C3'], [60, 'C4'], [72, 'C5'], [84, 'C6']]);
@@ -65,17 +66,20 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
     notify();
   };
 
-  const {grid, slot} = objectGrid(host, '14rem');
-  const timelineHost = slot(true);
-  const keyboardHost = slot(true);
-  const staffHost = slot(true);
-  const fretboardHost = slot(true);
-  const laneHost = slot(true);
-  const plateHost = slot();
-  const wheelHost = slot();
-  // The strip ranks every collection heard; across the whole width it wraps
-  // into a few rows instead of one tall column.
-  const chipHost = slot(true);
+  const {grid, body} = objectCards(host, uiObjectFamily('readouts'));
+  const timelineHost = body('timeline');
+  const keyboardHost = body('keyboard');
+  const staffHost = body('staff');
+  const fretboardHost = body('fretboard');
+  const laneHost = body('flow-lane');
+  const plateHost = body('nameplate');
+  const chipHost = body('chip-strip');
+  for (const host of [timelineHost, keyboardHost, staffHost, fretboardHost, laneHost, plateHost, chipHost]) host.dataset.stretch = '';
+  // The wheel is as tall as it is wide: a narrower box keeps it, and its
+  // centre line, inside the card.
+  const wheelHost = document.createElement('div');
+  wheelHost.style.width = 'min(100%, 6.5rem)';
+  body('wheel').append(wheelHost);
 
   const timeline = mountTimeline(timelineHost, {
     snapshot: (): TimelineState => ({
@@ -100,7 +104,7 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
       now,
     }),
     subscribe,
-  });
+  }, {fitToWidth: true});
   // Every column is drawn at once and the sounding one is the anchor, so the
   // music moves past a fixed line.
   const staff = mountStaff(staffHost, {
@@ -123,7 +127,7 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
       stringLabels: STRINGS, inlays: INLAYS, now,
     }),
     subscribe,
-  });
+  }, {density: 'compact'});
 
   const flow = mountFlowLane(laneHost, {
     snapshot: (): FlowLaneState => ({
@@ -177,6 +181,7 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   const heard = () => spans.slice(0, index + 1);
   const chips = mountChipStrip(chipHost, {
     snapshot: (): ChipStripState => ({
+      // A ranking: the six collections heard most so far, most first.
       items: chords.map((chord): ChipItem => {
         const every = spans.filter((entry) => entry.chord === chord);
         const soFar = heard().filter((entry) => entry.chord === chord);
@@ -190,7 +195,9 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
           meterGhost: every.length / spans.length,
           tone: chord.rootPitchClass,
         };
-      }),
+      }).filter((item) => item.occurrences?.length)
+        .sort((a, b) => (b.occurrences?.length ?? 0) - (a.occurrences?.length ?? 0) || a.start - b.start)
+        .slice(0, 6),
     }),
     selectItem: (_id, item) => {
       const first = spans.find((entry) => entry.stampStart === item.occurrences?.[0]);

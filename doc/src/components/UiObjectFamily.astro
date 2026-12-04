@@ -65,6 +65,46 @@ const entries = [...new Set(family.objects.map((object) => `@webmusic/ui/${objec
 
 <style is:global>
   .object-family__host { display: block; width: 100%; min-width: 0; }
+  /* One card per object, every card the same size on every family page (DEC-110). */
+  .object-cards {
+    --object-card-width: 15rem;
+    --object-card-body: 12.5rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--object-card-width)), 1fr));
+    gap: .5rem;
+    min-width: 0;
+  }
+  .object-card {
+    display: grid;
+    grid-template-rows: auto var(--object-card-body);
+    min-width: 0;
+    border: 1px solid var(--wui-line-mid);
+    background: var(--wui-surface);
+  }
+  .object-card__name {
+    padding: .45rem .6rem;
+    border-bottom: 1px solid var(--wui-line-mid);
+    color: var(--wui-ink-mute);
+    font-family: var(--wui-font-mono);
+    font-size: .6rem;
+    letter-spacing: .08em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .object-card__body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-width: 0;
+    min-height: 0;
+    padding: .75rem;
+    overflow: hidden;
+  }
+  .object-card__body > * { max-width: 100%; }
+  /* A read-out has no width of its own: it takes the card's. */
+  .object-card__body[data-stretch] { align-items: stretch; }
   .object-family__feedback[hidden] { display: none !important; }
   .object-family__feedback { margin: .5rem 0 0; overflow-wrap: anywhere; }
 </style>

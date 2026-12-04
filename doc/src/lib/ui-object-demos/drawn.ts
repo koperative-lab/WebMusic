@@ -4,7 +4,8 @@ import {
 } from '@webmusic/ui/controls';
 import {mountEnvelope, type EnvelopeState} from '@webmusic/ui/envelope';
 import {mountEq, type EqBandState, type EqResponsePoint} from '@webmusic/ui/eq';
-import {createDemoStore, objectGrid, type UiObjectDemoHandle} from './types';
+import {uiObjectFamily} from '../../../shared/ui-presenter-catalog';
+import {createDemoStore, objectCards, type UiObjectDemoHandle} from './types';
 
 /** A table of two frames for the wavetable: one cycle of a sine, and of a square. */
 const TABLE: readonly (readonly number[])[] = [
@@ -49,40 +50,45 @@ export function mountDrawnFamily(host: HTMLElement): UiObjectDemoHandle {
     ] as readonly EqBandState[],
   });
   const {subscribe} = store;
-  const nodes = [{x: 0.2, y: 0.25, radius: 0.35}, {x: 0.8, y: 0.3, radius: 0.35}, {x: 0.5, y: 0.8, radius: 0.35}];
+  const nodes = [{x: 0.25, y: 0.3, radius: 0.25}, {x: 0.75, y: 0.3, radius: 0.25}, {x: 0.5, y: 0.72, radius: 0.25}];
   const weights = (): number[] => {
     const {cursor} = store.get();
     const raw = nodes.map((node) => Math.max(0, 1 - Math.hypot(cursor.x - node.x, cursor.y - node.y) / node.radius));
     const total = raw.reduce((sum, weight) => sum + weight, 0);
     return raw.map((weight) => total ? weight / total : 0);
   };
-  const {grid, slot} = objectGrid(host, '14rem');
+  const {grid, body} = objectCards(host, uiObjectFamily('drawn'));
+  // A drawing takes its card's whole body.
+  const fill = {fill: true};
   const controls: ControlHandle[] = [
-    mountCurve(slot(), {snapshot: () => ({points: store.get().points}), setPoints: (points) => store.set({points}), subscribe}),
-    mountPad(slot(), {
+    mountCurve(body('curve'), {snapshot: () => ({points: store.get().points}), setPoints: (points) => store.set({points}), subscribe}, fill),
+    mountPad(body('pad'), {
       snapshot: () => ({
         x: {value: store.get().cutoff, min: 20, max: 20000, scale: 'logarithmic' as const, label: 'Cutoff', unit: 'Hz'},
         y: {value: store.get().resonance, min: 0, max: 1, label: 'Resonance'},
       }),
       setValue: (cutoff, resonance) => store.set({cutoff, resonance}),
       subscribe,
-    }),
-    mountNodes(slot(), {snapshot: () => ({nodes, cursor: store.get().cursor, weights: weights()}), setCursor: (x, y) => store.set({cursor: {x, y}}), subscribe}),
-    mountWavetable(slot(), {snapshot: () => ({frames: TABLE, value: store.get().position, min: 0, max: 1}), setValue: (position) => store.set({position}), subscribe}),
-    mountModulationMatrix(slot(), {
+    }, fill),
+    mountNodes(body('nodes'), {snapshot: () => ({nodes, cursor: store.get().cursor, weights: weights()}), setCursor: (x, y) => store.set({cursor: {x, y}}), subscribe}, fill),
+    mountWavetable(body('wavetable'), {snapshot: () => ({frames: TABLE, value: store.get().position, min: 0, max: 1}), setValue: (position) => store.set({position}), subscribe}, fill),
+    mountModulationMatrix(body('modmatrix'), {
       snapshot: () => ({rows: [{label: 'LFO 1'}, {label: 'LFO 2'}], columns: [{label: 'Cutoff'}, {label: 'Pitch'}, {label: 'Level'}], depths: store.get().depths}),
       setDepth: (column, row, depth) => store.set({
         depths: store.get().depths.map((line, at) => at === row ? line.map((value, index) => index === column ? depth : value) : line),
       }),
       subscribe,
-    }),
+    }, fill),
   ];
-  const envelope = mountEnvelope(slot(), {
+  const envelope = mountEnvelope(body('envelope'), {
     snapshot: () => ({envelope: store.get().envelope, ranges: {attackMax: 2, decayMax: 2, releaseMax: 4}}),
     setEnvelope: (next) => store.set({envelope: {...next}}),
     subscribe,
-  });
-  const eq = mountEq(slot(), {
+  }, fill);
+  // The EQ has no fill option: its plot is shortened so the plot and its
+  // read-out of the bands fit the card together.
+  body('eq').style.setProperty('--wm-eq-height', '96px');
+  const eq = mountEq(body('eq'), {
     snapshot: () => ({bands: [...store.get().bands], response: eqResponse(store.get().bands), ready: true}),
     setBand: (index, band) => store.set({bands: store.get().bands.map((entry, at) => at === index ? {...entry, ...band} : entry)}),
     subscribe,

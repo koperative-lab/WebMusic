@@ -1,3 +1,5 @@
+import type {UiObjectFamily} from '../../../shared/ui-presenter-catalog';
+
 /** A family canvas, or one part of it, as the page mounts and removes it. */
 export interface UiObjectDemoHandle {
   destroy(): void;
@@ -28,24 +30,47 @@ export function createDemoStore<T extends object>(initial: T): DemoStore<T> {
   };
 }
 
+export interface ObjectCards {
+  /** The grid of cards, the one node the family adds to its host. */
+  grid: HTMLElement;
+  /** The body of the card for the object of this style contract name. */
+  body(name: string): HTMLElement;
+}
+
 /**
- * The canvas's grid: objects stand 0.5rem apart (Visual design) and fill the
- * width in columns no narrower than `column`. A wide object spans every column.
+ * One card per object of the family, in the catalog's order: its name, then a
+ * body of one size for every card (DEC-110). The catalog decides which cards
+ * exist, so a family canvas cannot leave an object out without an empty card
+ * showing it. Sizes and frames are the page's (`UiObjectFamily.astro`).
  */
-export function objectGrid(host: HTMLElement, column: string): {grid: HTMLElement; slot(wide?: boolean): HTMLElement} {
+export function objectCards(host: HTMLElement, family: UiObjectFamily): ObjectCards {
   const document = host.ownerDocument;
   const grid = document.createElement('div');
-  grid.dataset.objectGrid = '';
-  grid.style.cssText = `display:grid;grid-template-columns:repeat(auto-fill,minmax(${column},1fr));gap:.5rem;align-items:start;position:relative;min-width:0`;
+  grid.className = 'object-cards';
+  grid.dataset.objectCards = family.slug;
+  const bodies = new Map<string, HTMLElement>();
+  for (const object of family.objects) {
+    const card = document.createElement('section');
+    card.className = 'object-card';
+    card.dataset.object = object.name;
+    card.setAttribute('aria-label', object.label);
+    const name = document.createElement('div');
+    name.className = 'object-card__name';
+    name.textContent = object.label;
+    name.setAttribute('aria-hidden', 'true');
+    const body = document.createElement('div');
+    body.className = 'object-card__body';
+    card.append(name, body);
+    grid.append(card);
+    bodies.set(object.name, body);
+  }
   host.append(grid);
   return {
     grid,
-    slot(wide = false) {
-      const element = document.createElement('div');
-      element.style.minWidth = '0';
-      if (wide) element.style.gridColumn = '1 / -1';
-      grid.append(element);
-      return element;
+    body(name) {
+      const body = bodies.get(name);
+      if (!body) throw new Error(`The ${family.slug} family has no object named ${name}`);
+      return body;
     },
   };
 }

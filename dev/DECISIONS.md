@@ -6418,10 +6418,12 @@ that the style contract (DEC-101) already holds as data.
    (DEC-081 rule 3).
 6. **A UI Kit demo is one canvas per family.** Every object of the family is
    mounted with its defaults over one caller-owned store and works through
-   its own gestures; there is no State or Options strip, markup readout,
-   Copy or Reset — DEC-071's rule for Component and Headless demos now holds
-   for the UI Kit too. The Readouts canvas follows Arabesque No. 1 on a
-   visual clock that plays no sound.
+   its own gestures, each in a card of its own that carries its name; every
+   card has the same width and height, on every family page, and an object
+   that has no size of its own fills its card. There is no State or Options
+   strip, markup readout, Copy or Reset — DEC-071's rule for Component and
+   Headless demos now holds for the UI Kit too. The Readouts canvas follows
+   Arabesque No. 1 on a visual clock that plays no sound.
 7. **A family page documents, the data styles.** A family page holds its
    canvas, then each object's import, binding, options and handle, and its
    style contract as `STYLE_CONTRACTS` renders it; tokens and parts are not
