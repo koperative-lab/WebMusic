@@ -1,5 +1,5 @@
 import {
-  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNumber, mountPad, mountSlider, mountTabs, mountToggle, mountWavetable,
+  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNumber, mountPad, mountRangeSlider, mountSlider, mountTabs, mountToggle, mountWavetable,
   type ButtonHandle, type ControlHandle, type ControlOptions, type CurvePointState,
 } from '@webmusic/ui/controls';
 import type {UiPresenterDemoHandle} from './types';
@@ -11,8 +11,9 @@ const TABLE: readonly (readonly number[])[] = [
 ];
 
 /**
- * This reference page shows the ten controls, the three drawn ones and the
- * matrix of modulation depths over one caller-owned store, the way a component's objects drive them: the
+ * This reference page shows the ten controls, the three drawn ones, a slider
+ * with two handles, one that fills from zero and the matrix of modulation
+ * depths over one caller-owned store, the way a component's objects drive them: the
  * button and message box flash the toggle, and every value the controls set
  * is read back from the store.
  */
@@ -21,7 +22,7 @@ export function mountControlsDemo(host: HTMLElement): UiPresenterDemoHandle {
     on: false, number: 64, slider: 64, dial: 0.5, text: '0.5', index: 1,
     values: [0.2, 0.6, 0.4, 0.9, 0.3, 0.7, 0.5, 0.1], cells: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
     points: [{x: 0, y: 0}, {x: 0.25, y: 1, bend: 0.5}, {x: 1, y: 0}] as CurvePointState[], cutoff: 1200, resonance: 0.3, position: 0.25,
-    depths: [[0.5, -0.25, 0], [0, 0.75, 0]],
+    depths: [[0.5, -0.25, 0], [0, 0.75, 0]], low: 36, high: 84, pan: -0.25,
   });
   let state = initial();
   let options: ControlOptions = {};
@@ -57,6 +58,8 @@ export function mountControlsDemo(host: HTMLElement): UiPresenterDemoHandle {
         x: {value: state.cutoff, min: 20, max: 20000, scale: 'logarithmic' as const, label: 'Cutoff', unit: 'Hz'}, y: {value: state.resonance, min: 0, max: 1, label: 'Resonance'},
       }), setValue: (cutoff, resonance) => set({cutoff, resonance}), subscribe}, options),
       mountWavetable(slot(), {snapshot: () => ({frames: TABLE, value: state.position, min: 0, max: 1}), setValue: position => set({position}), subscribe}, options),
+      mountRangeSlider(slot(), {snapshot: () => ({low: state.low, high: state.high, min: 0, max: 127}), setSpan: (low, high) => set({low, high}), subscribe}, options),
+      mountSlider(slot(), {snapshot: () => ({value: state.pan, min: -1, max: 1, float: true, origin: 0}), setValue: pan => set({pan}), subscribe}, options),
       mountModulationMatrix(slot(), {snapshot: () => ({rows: [{label: 'LFO 1'}, {label: 'LFO 2'}], columns: [{label: 'Cutoff'}, {label: 'Pitch'}, {label: 'Level'}], depths: state.depths}), subscribe,
         setDepth: (column, row, depth) => set({depths: state.depths.map((line, at) => at === row ? line.map((value, index) => index === column ? depth : value) : line)})}, options),
     ];

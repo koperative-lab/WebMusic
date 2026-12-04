@@ -3,6 +3,7 @@ import {checkModuleConformance} from '../src/module/conformance';
 import {ModuleAudioEnvironment, ModuleContext} from '../src/module/context';
 import {createConnectionLease} from '../src/module/lease';
 import {NoteOutputPort, type NoteEvent} from '../src/module/note-port';
+import {floatAtom, intAtom, message, parseMessage} from '../src/module/message';
 import {SessionTransport} from '../src/session';
 import {
   createProcessorModule, isProcessorPrepared, prepareProcessor, PROCESSOR_PROTOCOL_VERSION,
@@ -138,6 +139,40 @@ describe('createProcessorModule', () => {
     expect(nodes[0].posted).toEqual([{type: 'config', data: {curve: 'hard'}}]);
     module.dispose();
     expect(() => module.configure({})).toThrow(/disposed/);
+  });
+
+  it('takes messages of a graph at `messages` and sends what the processor reports as one from `reports` (DEC-109)', async () => {
+    const talking: ProcessorDefinition = {id: 'test.table', version: '1.0.0', messageInput: true, messageOutput: true};
+    const {context, createNode, nodes} = await setup(talking);
+    const onReport = vi.fn();
+    const module = createProcessorModule(context, talking, {id: 'synth', createNode, onReport});
+    expect(module.ports().map(port => [port.id, port.family, port.direction])).toEqual([['messages', 'message', 'input'], ['output', 'audio', 'output'], ['reports', 'message', 'output']]);
+    // A message crosses as its selector and the values of its atoms: plain data a thread can be posted.
+    module.messages!.receive(parseMessage('0 0.5 0 1 1 0'));
+    module.messages!.receive(parseMessage('table 2 saw'));
+    module.messages!.receive(parseMessage('bang'));
+    expect(nodes[0].posted).toEqual([
+      {type: 'config', data: {selector: 'list', values: [0, 0.5, 0, 1, 1, 0]}},
+      {type: 'config', data: {selector: 'table', values: [2, 'saw']}},
+      {type: 'config', data: {selector: 'bang', values: []}}]);
+    // What the processor reports in that shape is a message of the graph; anything else is only a report.
+    const sent = vi.fn();
+    module.reports!.subscribe(sent);
+    nodes[0].receive({type: 'data', data: {selector: 'frames', values: [4, 2, 0, 0.25, -1]}});
+    nodes[0].receive({type: 'data', data: {peak: 0.5}});
+    nodes[0].receive({type: 'data', data: {selector: 'x', values: [Number.NaN]}});
+    expect(sent.mock.calls).toEqual([[message('frames', [intAtom(4), intAtom(2), intAtom(0), floatAtom(0.25), intAtom(-1)])]]);
+    expect(onReport).toHaveBeenCalledTimes(3);
+    // A processor that failed takes no more; a disposed module has let its ports go.
+    nodes[0].receive({type: 'error', message: 'boom'});
+    module.messages!.receive(parseMessage('bang'));
+    expect(nodes[0].posted).toHaveLength(3);
+    module.dispose();
+    // Neither port is there unless the definition asks for it.
+    const plain = await setup();
+    const quiet = createProcessorModule(plain.context, gain, {id: 'fx', createNode: plain.createNode});
+    expect([quiet.messages, quiet.reports]).toEqual([undefined, undefined]);
+    quiet.dispose();
   });
 
   it('reports processor failure once and keeps its routes', async () => {

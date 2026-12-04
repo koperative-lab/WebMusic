@@ -76,6 +76,24 @@ export interface ProcessorCloseMessage {
   readonly type: 'close';
 }
 
+/**
+ * A message of a graph as it crosses to and from a processor (DEC-109): its
+ * selector — `list`, `float`, `bang` or a word — and the values of its atoms
+ * in order. Plain data, so it is cloned between the threads.
+ */
+export interface ProcessorGraphMessage {
+  readonly selector: string;
+  readonly values: readonly (number | string)[];
+}
+
+/** Whether `data` is a `ProcessorGraphMessage`. */
+export function isProcessorGraphMessage(data: unknown): data is ProcessorGraphMessage {
+  if (data === null || typeof data !== 'object') return false;
+  const {selector, values} = data as {selector?: unknown; values?: unknown};
+  return typeof selector === 'string' && selector.length > 0 && Array.isArray(values)
+    && values.every(value => typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)));
+}
+
 /** Everything the main thread can post to a processor. */
 export type ProcessorMessage = ProcessorConfigMessage | ProcessorNoteMessage | ProcessorTransportMessage | ProcessorFlushMessage | ProcessorCloseMessage;
 

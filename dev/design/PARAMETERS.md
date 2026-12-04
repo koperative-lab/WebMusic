@@ -234,8 +234,8 @@ as a dial of it turns — and said in its unit; sustain is drawn as a part of
 its parameter's range, whatever unit that is in.
 
 A curve of free points is a control of its own (DEC-105, below). One that
-drives an authored processor still needs a message path into the processor,
-which is open work (STATUS PARAM-01).
+drives an authored processor is cabled to the processor's message input
+(DEC-109, [Messages into a processor](#messages-into-a-processor)).
 
 ## What is drawn
 
@@ -351,6 +351,53 @@ modulation: `MODULATION_ROUTES`, a capability with one command.
 | A module asks; the project connects | What a person routes is then saved, exported and shown as a cord, and a host that lends no capability keeps its graph as it was built |
 | Nothing is connected when an end is not there | A record that connects nothing is a fault in a document, made by a drag on what was in front of a person |
 | A row is a module, not a signal's level | A source does not report itself to a control (STATUS PARAM-01): the grid shows how far, not where |
+
+## Messages into a processor
+
+A parameter is a number at every block. A table, a curve or a name is none,
+and reaches an authored processor as a message (DEC-109).
+
+| Part | Role |
+|---|---|
+| `ProcessorDefinition.messageInput` | The module has a message input, `messages`. Each message is posted to the audio thread as `{selector, values}` and given to the implementation's `message(state, data)` between blocks |
+| `ProcessorDefinition.messageOutput` | The module has a message output, `reports`. A `{selector, values}` the processor hands to `setup.report` is sent from it |
+| `@webmusic/kernel/processor-worklet` | Also exports `curveFromList`, `normalizeCurve`, `curveValueAt` and `sampleCurve`, for a processor that is sent a curve |
+| `ParameterWavetable` message `frames table count samples…` | Another table in place of that one, or after the last; `setTable(index, frames)` in code. Saved with the control |
+
+A drawn wavetable is then three cords: a `Curve` into the processor's
+`messages`, the processor's `reports` into a wavetable control, and a
+`LoadBang` into the curve, so the processor is sent the saved curve when the
+graph loads.
+
+```js
+// In the worklet: a curve that arrives is one cycle of the table.
+message(state, data) {
+  const curve = data.selector === 'list' ? curveFromList(data.values) : undefined;
+  if (!curve) return;
+  state.cycle.set(sampleCurve(curve, state.cycle.length, true));
+  state.report({selector: 'frames', values: [0, 1, ...picture(state.cycle)]});
+}
+```
+
+| Rule | Reason |
+|---|---|
+| A message is configuration, not control | It is cloned between threads and lands between blocks; what must be exact to the frame is a parameter or a note |
+| `message` does little | It runs on the audio thread: a table is analysed there and rebuilt a part a block in `process` |
+| The processor does not save what it was sent | The module that holds the value does, and sends it again at load |
+| The display shows what the processor reports | The picture and the sound then have one source; the tables in the control's options are what it opens with |
+
+## A range and a slider from zero
+
+`SpanValue` (`webmusic.span`, Kernel `/message`, control kind `range`) is
+two ends of a part of a range (DEC-109): `min` and `max`, `low` and `high`,
+`float`. Two numbers at its `span` input set both ends, `low` or `high` and
+a number one; it sends `high`, `low` and then the pair from `span`. The ends
+never cross. UI Kit `mountRangeSlider` shows it as a track with two handles.
+
+A slider fills from its lowest value unless its state has an `origin`: then
+the fill runs from there to the value, to either side. `NumberValue` takes
+`origin` as an option, and a `ModulationDepth` says 0, since a depth below
+zero turns its signal over.
 
 ## Published parameters
 
@@ -656,6 +703,10 @@ so.
 | PARAM-A21 | A pad shows two parameters of a module as one point, writes both as one change, follows a write made elsewhere, saves no value and says which filter response it shows |
 | PARAM-A22 | A wavetable control shows the wave at a position of the table it holds, the table a second parameter chooses, sets the position and saves no value |
 | PARAM-A23 | A matrix shows the depth of each source on each parameter, writes one where it is, follows a write made elsewhere, saves no depth, and disables what is not there or takes no modulation |
+| PARAM-A25 | A processor whose definition asks for it has a message input and output; a message crosses as its selector and values, and what the processor reports in that shape is sent on |
+| PARAM-A26 | A wavetable control takes a table as a message in place of one or after the last, shows it and saves it; frames that are no table change nothing |
+| PARAM-A27 | A span holds two ends that never cross, sends each and the pair, and a range slider moves the nearer handle, stops one at the other and moves both with Shift |
+| PARAM-A28 | A slider whose state has an origin fills from there to its value on either side; a depth shown as a slider fills from zero |
 | PARAM-A24 | A depth other than zero in an empty cell is one more modulation of the project, connected with nothing rebuilt, saved and restored; an end that is not there changes nothing |
 
 Kernel tests cover PARAM-A1–A6, A8, A10 and A11, and Bridge tests A7, A9, A10
@@ -676,3 +727,9 @@ runtime; a UI Kit test covers the presenter and a Bridge test a mounted
 component in which a drag in an empty cell is one more modulation of the
 project. In Studio on 2026-12-03 such a drag drew the control cord, and a
 drag in a connected cell turned the depth dial of the same modulation.
+Kernel tests cover A25–A27 and the module side of A28, one of them a project
+in which a curve is cabled into a processor and its report into a wavetable
+control; UI Kit tests cover the two presenters and Bridge tests the two
+control kinds. In Studio on 2026-12-03, on a copy of the instrument whose
+`dsp` box was given a fifth, drawn table, a curve sent to the box came back
+as that table's picture in the wave display, and the box kept running.

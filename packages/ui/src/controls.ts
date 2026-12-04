@@ -172,6 +172,19 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__dot[data-dot="live"]) { background: transparent; border-color: ${MUTED}; pointer-events: none; }
 :where(.wui-control__dot:focus-visible) { outline-offset: 2px; }
 :where(.wui-control--curve[data-fill="true"] .wui-control__plot, .wui-control--pad[data-fill="true"] .wui-control__plot, .wui-control--wavetable[data-fill="true"] .wui-control__plot) { min-width: 0; height: 100%; }
+:where(.wui-control--range) { width: 100%; min-width: 6rem; }
+:where(.wui-control__span) {
+  position: relative; width: 100%; height: ${SIZE}; border: ${HAIR} solid var(--wm-fader-track-border, transparent); border-radius: var(--wm-fader-radius, var(--wm-control-radius, 0));
+  background: var(--wm-fader-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))); overflow: hidden; touch-action: none; cursor: ew-resize;
+}
+:where(.wui-control__span[aria-disabled="true"]) { opacity: .3; cursor: default; }
+:where(.wui-control__span-fill) { position: absolute; top: 0; bottom: 0; background: var(--wm-fader-fill, var(--wm-accent, light-dark(#999, #777))); pointer-events: none; }
+:where(.wui-control__span-end) {
+  position: absolute; top: 0; bottom: 0; width: var(--wm-fader-handle, 10px); margin-left: calc(var(--wm-fader-handle, 10px) / -2);
+  border-radius: var(--wm-fader-thumb-radius, var(--wm-mark-radius, 0)); background: var(--wm-fader-thumb, ${INK}); cursor: ew-resize; touch-action: none;
+}
+:where(.wui-control__span-end:focus-visible) { outline: ${FOCUS}; outline-offset: -2px; z-index: 1; }
+:where(.wui-control--range[data-fill="true"] .wui-control__span) { height: 100%; min-height: 0; }
 :where(.wui-control--modmatrix) { display: inline-grid; gap: 0; align-items: stretch; }
 /* The names of the columns come first, and leave the corner over the names of the rows empty. */
 :where(.wui-control--modmatrix > :first-child) { grid-column-start: 2; }
@@ -471,6 +484,13 @@ export interface RangeState {
   /** `logarithmic` turns equal distances into equal ratios, for a range above zero; anything else is linear. */
   scale?: 'linear' | 'logarithmic';
   /**
+   * Where a slider's fill starts (DEC-109), in the value's own unit: the
+   * fill runs from there to the value, to either side. Zero in a range from
+   * below zero to above it makes a bipolar slider. Without it the fill
+   * starts at `min`. A dial ignores it.
+   */
+  origin?: number;
+  /**
    * How far the value's modulation can carry it (DEC-104), in the value's
    * own unit: the control draws that reach beside the value it is set to.
    * Absent when nothing modulates it.
@@ -631,7 +651,13 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
     // Along the fader: rightward on its side, upward when it stands.
     const modulation = followModulation(root, binding, reach => fader.modulate(reach), report,
       (dx, dy, box) => upright ? -dy / Math.max(1, box.height) : dx / Math.max(1, box.width));
-    const paint = () => { const state = binding.snapshot(); fader.paint(fraction(state), state.disabled === true); modulation.paint(); };
+    const paint = () => {
+      const state = binding.snapshot();
+      const origin = typeof state.origin === 'number' && Number.isFinite(state.origin) ? fraction({...state, value: state.origin}) : null;
+      fader.paint(fraction(state), state.disabled === true, origin);
+      root.dataset.bipolar = String(origin !== null);
+      modulation.paint();
+    };
     // An automatic slider turns to follow its shape; the fader is rebuilt, the value is the binding's.
     const view = root.ownerDocument.defaultView;
     const observer = options.orientation === 'auto' && view && typeof view.ResizeObserver === 'function'
@@ -1714,6 +1740,147 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
       follow.start();
     };
     return {paint, destroy: () => follow.stop()};
+  });
+}
+
+// --- range slider -------------------------------------------------------------------
+
+export interface SpanState {
+  /** The lower and the upper end of what is chosen; `low` is never above `high`. */
+  low: number; high: number;
+  min: number; max: number;
+  /** The step the ends move by; 1 for whole numbers, none for `float`. */
+  step?: number;
+  float?: boolean;
+  disabled?: boolean;
+}
+export interface SpanBinding extends Subscribable {
+  snapshot(): SpanState;
+  /** Set both ends; the presenter never passes `low` above `high`. */
+  setSpan(low: number, high: number): unknown;
+}
+
+/**
+ * A slider with two handles (DEC-109): a part of a range, such as the keys
+ * or the velocities something answers to. Press the track and the nearer
+ * handle goes there; drag a handle, which stops at the other. With Shift, a
+ * drag moves both and keeps their distance. On a focused handle the arrow
+ * keys step it, Page Up and Page Down by ten steps, Home and End go as far
+ * as it can.
+ */
+export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBinding, options: ControlOptions = {}): ControlHandle {
+  return mountControl('range', host, binding, options, (root, report) => {
+    const document = root.ownerDocument;
+    const track = document.createElement('div');
+    track.className = 'wui-control__span';
+    setParts(track, 'track range-track');
+    track.setAttribute('role', 'group');
+    track.setAttribute('aria-label', options.label ?? 'Range');
+    const fill = document.createElement('span');
+    fill.className = 'wui-control__span-fill';
+    setParts(fill, 'fill range-fill');
+    const end = (which: 'low' | 'high'): HTMLElement => {
+      const node = document.createElement('span');
+      node.className = 'wui-control__span-end';
+      node.dataset.end = which;
+      setParts(node, 'thumb range-thumb');
+      node.setAttribute('role', 'slider');
+      node.setAttribute('aria-orientation', 'horizontal');
+      node.setAttribute('aria-label', `${options.label ?? 'Range'} ${which === 'low' ? 'from' : 'to'}`);
+      return node;
+    };
+    const ends = {low: end('low'), high: end('high')};
+    track.append(fill, ends.low, ends.high);
+    root.append(track);
+    const read = (): SpanState => {
+      const state = binding.snapshot();
+      const min = Math.min(finite(state.min), finite(state.max)), max = Math.max(finite(state.min), finite(state.max));
+      const low = Math.min(max, Math.max(min, finite(state.low))), high = Math.min(max, Math.max(low, finite(state.high)));
+      return {...state, min, max, low, high};
+    };
+    const stepOf = (state: SpanState): number => state.step ?? (state.float ? 0 : 1);
+    const snap = (state: SpanState, value: number): number => {
+      const step = stepOf(state), bounded = Math.min(state.max, Math.max(state.min, value));
+      const snapped = step > 0 ? state.min + Math.round((bounded - state.min) / step) * step : bounded;
+      return state.float ? Number(snapped.toPrecision(12)) : Math.round(snapped);
+    };
+    const set = (low: number, high: number): void => {
+      const state = read();
+      if (state.disabled) return;
+      const from = snap(state, low), to = snap(state, high);
+      if (from === state.low && to === state.high) return;
+      command(report, () => binding.setSpan(Math.min(from, to), Math.max(from, to)));
+    };
+    const move = (which: 'low' | 'high', value: number): void => {
+      const state = read();
+      // An end stops at the other: they never cross.
+      if (which === 'low') set(Math.min(value, state.high), state.high); else set(state.low, Math.max(value, state.low));
+    };
+    const valueAt = (state: SpanState, clientX: number): number => {
+      const box = track.getBoundingClientRect();
+      return state.min + (box.width ? Math.min(1, Math.max(0, (clientX - box.left) / box.width)) : 0) * (state.max - state.min);
+    };
+    let drag: {pointer: number; which: 'low' | 'high'; x: number; low: number; high: number} | undefined;
+    track.addEventListener('pointerdown', event => {
+      const state = read();
+      if (event.button !== 0 || state.disabled) return;
+      event.preventDefault();
+      const at = valueAt(state, event.clientX);
+      const target = event.target instanceof Element ? (event.target as HTMLElement).dataset.end as 'low' | 'high' | undefined : undefined;
+      // On a handle, that handle; on the track, the nearer one, the upper when they stand together and the press is above.
+      const which = target ?? (Math.abs(at - state.low) < Math.abs(at - state.high) || (state.low === state.high && at < state.low) ? 'low' : 'high');
+      drag = {pointer: event.pointerId, which, x: event.clientX, low: state.low, high: state.high};
+      ends[which].focus();
+      try { track.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+      if (!target && !event.shiftKey) move(which, at);
+    });
+    track.addEventListener('pointermove', event => {
+      if (!drag || drag.pointer !== event.pointerId) return;
+      const state = read();
+      if (event.shiftKey) {
+        // Both, as far as the nearer limit lets them, their distance kept.
+        const box = track.getBoundingClientRect();
+        const wanted = box.width ? (event.clientX - drag.x) / box.width * (state.max - state.min) : 0;
+        const by = Math.min(state.max - drag.high, Math.max(state.min - drag.low, wanted));
+        set(drag.low + by, drag.high + by);
+      } else move(drag.which, valueAt(state, event.clientX));
+    });
+    const release = (event: PointerEvent): void => {
+      if (!drag || drag.pointer !== event.pointerId) return;
+      drag = undefined;
+      try { track.releasePointerCapture?.(event.pointerId); } catch { /* It may be gone already. */ }
+    };
+    track.addEventListener('pointerup', release);
+    track.addEventListener('pointercancel', release);
+    for (const which of ['low', 'high'] as const) {
+      ends[which].addEventListener('keydown', event => {
+        const state = read();
+        const unit = stepOf(state) || (state.max - state.min) / 100;
+        const delta = {ArrowRight: unit, ArrowUp: unit, ArrowLeft: -unit, ArrowDown: -unit, PageUp: unit * 10, PageDown: -unit * 10}[event.key];
+        const to = delta !== undefined ? state[which] + delta : event.key === 'Home' ? state.min : event.key === 'End' ? state.max : undefined;
+        if (to === undefined) return;
+        event.preventDefault();
+        move(which, to);
+      });
+    }
+    const paint = () => {
+      const state = read();
+      const place = (value: number) => state.max === state.min ? 0 : (value - state.min) / (state.max - state.min) * 100;
+      fill.style.left = `${place(state.low).toFixed(2)}%`;
+      fill.style.width = `${(place(state.high) - place(state.low)).toFixed(2)}%`;
+      track.setAttribute('aria-disabled', String(state.disabled === true));
+      for (const which of ['low', 'high'] as const) {
+        const node = ends[which];
+        node.style.left = `${place(state[which]).toFixed(2)}%`;
+        node.tabIndex = state.disabled ? -1 : 0;
+        node.setAttribute('aria-valuemin', String(which === 'low' ? state.min : state.low));
+        node.setAttribute('aria-valuemax', String(which === 'low' ? state.high : state.max));
+        node.setAttribute('aria-valuenow', String(state[which]));
+        node.setAttribute('aria-valuetext', formatControlNumber(state[which], state.float));
+        node.setAttribute('aria-disabled', String(state.disabled === true));
+      }
+    };
+    return {paint};
   });
 }
 

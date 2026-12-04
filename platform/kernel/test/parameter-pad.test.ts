@@ -1,6 +1,6 @@
 // ParameterPad and ParameterWavetable (DEC-105): controls of the parameters of a
 // module beside them, drawn as a point on a surface and as a wave.
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   CONTROL_VALUE, MODULE_CONTROL, ModuleAudioEnvironment, ModuleContext, PAD_RESPONSES, ParamHandle, ParamSurface, ParameterPad, ParameterWavetable, checkModuleConformance, controlValueParameter,
   parseMessage, wavetableAt, type Message, type ModuleHandle,
@@ -125,6 +125,28 @@ describe('ParameterWavetable (DEC-105)', () => {
     expect(wavetableAt([SINE, SQUARE], 0.5)).toEqual([0.5, 1, -0.5, -1]);
     expect(wavetableAt([SINE, SQUARE, SAW], 0.75)).toEqual([0, 0.25, -0.25, 0]);
     expect([wavetableAt([SINE], 0.4), wavetableAt([], 0.4), wavetableAt([SINE, SQUARE], 9)]).toEqual([SINE, [], SQUARE]);
+  });
+
+  it('takes another table as a message, in place of one or after the last, and keeps it (DEC-109)', () => {
+    const {context} = scope();
+    const control = wave(context, {frames: [SINE, SQUARE]});
+    const changed = vi.fn();
+    control.capabilities.get(MODULE_CONTROL)!.subscribe(changed);
+    // A table, how many frames, then the samples of each frame one after another.
+    control.inputs.value.receive(parseMessage('frames 0 2 -1 -0.5 0.5 1 1 1 -1 -1'));
+    expect([control.tables, changed.mock.calls.length > 0]).toEqual([[[SAW, SQUARE]], true]);
+    expect(control.exportOptions()).toMatchObject({frames: [SAW, SQUARE]});
+    // One more table after the last makes it a control of several.
+    control.setTable(1, [SINE]);
+    expect([control.tables.length, control.exportOptions()]).toEqual([2, {module: 'synth', parameter: 'pos', tables: [[SAW, SQUARE], [SINE]]}]);
+    // What is no table changes nothing.
+    const faults: unknown[] = [];
+    const strict = new ParameterWavetable({module: 'synth', parameter: 'pos', context, frames: [SINE], onError: error => faults.push(error)});
+    disposables.push(strict);
+    strict.inputs.value.receive(parseMessage('frames 0 2 1 0 1'));
+    strict.inputs.value.receive(parseMessage('frames 3 1 0 1'));
+    strict.inputs.value.receive(parseMessage('frames 0 1 0'));
+    expect([strict.tables, faults.length]).toEqual([[[SINE]], 3]);
   });
 
   it('shows the position of a module beside it over the table it was given, and sets it', () => {

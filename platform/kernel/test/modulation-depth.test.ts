@@ -47,7 +47,7 @@ describe('a control of how far a modulation carries a parameter (DEC-104)', () =
     const sweep = cutoff.connectModulation(signal(audio), {depth: 300, id: 'sweep'});
     expect(cutoff.modulations.map(mapping => [mapping.id, mapping.depth])).toEqual([['wobble', 50], ['sweep', 300]]);
     // It runs over the span a control of the parameter shows, both ways: below zero the signal is turned over.
-    expect(state(control)).toEqual({value: 300, min: -4000, max: 4000, float: true, label: 'Cutoff depth', unit: 'hertz', scale: 'linear', disabled: false,
+    expect(state(control)).toEqual({value: 300, min: -4000, max: 4000, origin: 0, float: true, label: 'Cutoff depth', unit: 'hertz', scale: 'linear', disabled: false,
       target: {module: 'synth', parameter: 'cutoff', modulation: 'sweep'}});
     expect(changed).toHaveBeenCalled();
     expect(sent).toHaveBeenLastCalledWith(floatMessage(300));

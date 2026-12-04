@@ -332,6 +332,25 @@ Not established: other browsers and devices, ring throughput under load, and
 the documentation site's behaviour, which is never isolated on GitHub Pages
 (the guide says so).
 
+## Messages of a graph (DEC-109)
+
+Added after the eight steps, on the path step 1 left for configuration.
+`messageInput` gives the module a message input, `messages`: each message is
+posted as a `ProcessorGraphMessage`, `{selector, values}`, and reaches the
+implementation's `message` callback, as `configure(data)` does.
+`messageOutput` gives it a message output, `reports`: a report of that shape
+is sent on as a message, and every report still reaches `onReport`.
+
+| Decision | Reason |
+|---|---|
+| Messages are not placed on the audio clock | A table or a name is not an event at a frame; what must be exact is a note or a parameter |
+| The two flags are outside `processorSignature` | The class the worklet registers is the same with or without them: only the module's ports differ |
+| A failed processor takes no messages | Web Audio has stopped calling it; a post would be kept by nothing |
+| The worklet entry exports the curve functions | A processor that is sent a curve must read it as the module that drew it does, and the functions are pure |
+
+[Parameters](PARAMETERS.md#messages-into-a-processor) has the use of it
+and the acceptance scenarios (PARAM-A25, A26).
+
 ## Development sequence
 
 Each step is one reviewable change. It ends with its tests failing without the

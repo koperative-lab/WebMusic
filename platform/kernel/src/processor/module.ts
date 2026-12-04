@@ -5,6 +5,7 @@ import {createControlPort, type ControlPort} from '../module/control-port';
 import type {ConnectionLease} from '../module/lease';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import {NoteInputPort, type NoteEvent, type NoteInputHandler} from '../module/note-port';
+import {MessageInputPort, MessageOutputPort, floatAtom, intAtom, message as graphMessage, symbolAtom} from '../module/message';
 import {PortListeners} from '../module/port';
 import type {ModuleHandle, ModulePort} from '../module/registry';
 import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProcessorDefinition} from './definition';
@@ -12,7 +13,7 @@ import {bindProcessorParams, createProcessorNode, listenToProcessor, processorRi
 import type {ProcessorRing} from './ring';
 import {isProcessorPrepared} from './prepare';
 import type {SessionSchedulingBinding, SessionSchedulingEvent} from '../session-scheduling';
-import {PROCESSOR_IMMEDIATE_FRAME, type ProcessorMessage, type ProcessorNoteMessage} from './protocol';
+import {PROCESSOR_IMMEDIATE_FRAME, isProcessorGraphMessage, type ProcessorGraphMessage, type ProcessorMessage, type ProcessorNoteMessage} from './protocol';
 
 export type {ProcessorNodeFactory} from './node';
 
@@ -174,6 +175,10 @@ export class ProcessorModule implements ModuleHandle {
   readonly latencySeconds: number;
   /** The `notes` input when the definition declares note input. */
   readonly notes?: NoteInputPort;
+  /** The `messages` input when the definition declares message input (DEC-109): each message is posted to the processor. */
+  readonly messages?: MessageInputPort;
+  /** The `reports` output when the definition declares message output: what the processor reports as a graph message. */
+  readonly reports?: MessageOutputPort;
   /** The reader side of the node's shared ring; absent unless the definition requests one and memory can be shared. */
   get ring(): ProcessorRing | undefined { return processorRingOf(this.node); }
   readonly #inputs: readonly AudioInputPort[];
@@ -197,6 +202,8 @@ export class ProcessorModule implements ModuleHandle {
     outputs: readonly AudioOutputPort[];
     control?: ControlPort;
     notes?: NoteInputPort;
+    messages?: MessageInputPort;
+    reports?: MessageOutputPort;
     cleanups: (() => void)[];
     onCleanupError?: (error: unknown) => void;
   }) {
@@ -208,8 +215,11 @@ export class ProcessorModule implements ModuleHandle {
     this.#inputs = parts.inputs;
     this.#outputs = parts.outputs;
     this.notes = parts.notes;
+    this.messages = parts.messages;
+    this.reports = parts.reports;
     this.#ports = Object.freeze([
-      ...parts.inputs, ...(parts.notes ? [parts.notes] : []), ...parts.outputs, ...(parts.control ? [parts.control] : []),
+      ...parts.inputs, ...(parts.notes ? [parts.notes] : []), ...(parts.messages ? [parts.messages] : []),
+      ...parts.outputs, ...(parts.reports ? [parts.reports] : []), ...(parts.control ? [parts.control] : []),
     ]);
     this.#cleanups = parts.cleanups;
     this.#onCleanupError = parts.onCleanupError;
@@ -222,7 +232,7 @@ export class ProcessorModule implements ModuleHandle {
   /** Note changes the processor played after their frame, as reported so far. Zero means every note was on time. */
   get lateNotes(): number { return this.#lateNotes; }
 
-  /** Every port: audio inputs, `notes` with note input, audio outputs, then `params` when the definition has parameters. */
+  /** Every port: audio inputs, `notes` with note input, `messages` with message input, audio outputs, `reports` with message output, then `params` when the definition has parameters. */
   ports(): readonly ModulePort[] { return this.#ports; }
   /** An audio output by its definition ID. */
   getPort(name: string): AudioOutputPort | undefined { return this.#outputs.find(port => port.id === name); }
@@ -343,10 +353,31 @@ export function createProcessorModule(
     cleanups.push(() => node.disconnect());
     // The module does not exist yet; reports arriving first have nothing to fail.
     const owner: {module?: ProcessorModule} = {};
+    // What the processor reports as a graph message leaves by `reports` (DEC-109); every report still reaches `onReport`.
+    const reports = resolved.messageOutput ? new MessageOutputPort({id: 'reports', onListenerError: options.onCleanupError}) : undefined;
+    if (reports) cleanups.push(() => reports.dispose());
     cleanups.push(listenToProcessor(node, {
       fail: message => owner.module?.fail(message), late: count => owner.module?.late(count),
-      data: options.onReport, report: options.onCleanupError,
+      data: reports || options.onReport ? data => {
+        if (reports && isProcessorGraphMessage(data)) {
+          reports.send(graphMessage(data.selector, data.values.map(value => typeof value === 'string' ? symbolAtom(value) : Number.isInteger(value) ? intAtom(value) : floatAtom(value))));
+        }
+        options.onReport?.(data);
+      } : undefined,
+      report: options.onCleanupError,
     }));
+    // A message of the graph is posted as it is, off the audio thread's clock: configuration, not per-block control.
+    let messages: MessageInputPort | undefined;
+    if (resolved.messageInput) {
+      const port = new MessageInputPort(value => {
+        if (owner.module?.state !== 'ready') return;
+        const data: ProcessorGraphMessage = {selector: value.selector, values: value.atoms.flatMap(atom => atom.type === 'dict' || atom.type === 'array' ? [] : [atom.value])};
+        owner.module.configure(data);
+      }, {id: 'messages'});
+      cleanups.push(() => port.dispose());
+      messages = port;
+    }
+
 
     bindProcessorParams(audio, node, resolved, handles, cleanups);
 
@@ -387,7 +418,7 @@ export function createProcessorModule(
     const created = new ProcessorModule({
       id: options.id, definition: resolved, node, params, latencySeconds, inputs, outputs,
       control: handles.length ? createControlPort(params) : undefined,
-      notes, cleanups, onCleanupError: options.onCleanupError,
+      notes, messages, reports, cleanups, onCleanupError: options.onCleanupError,
     });
     owner.module = created;
 

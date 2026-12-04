@@ -11,7 +11,7 @@
 // the module that owns them are borrowed through the context's registry.
 
 import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
-import {floatMessage, numberOf, type JsonValue, type Message} from './message';
+import {floatMessage, isNumberAtom, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
 import {watchParameter, type WatchedParameter} from './parameter-watch';
 
@@ -74,14 +74,15 @@ export class ParameterWavetable extends ControlModule {
   /** The position's parameter, and the one that chooses the table; either is empty when not named. */
   readonly parameters: Readonly<{position: string; table: string}>;
   /** Every table it holds; one when it was given `frames`. */
-  readonly tables: readonly (readonly (readonly number[])[])[];
+  get tables(): readonly (readonly (readonly number[])[])[] { return this.#tables; }
+  #tables: readonly (readonly (readonly number[])[])[];
   /** It holds no value: what drives it drives its parameter. */
   override get ofParameter(): boolean { return true; }
-  readonly inputs = {value: this.input('value', 'a number sets the position, set, bang', value => this.receive(value))};
+  readonly inputs = {value: this.input('value', 'a number sets the position, set, bang; frames, a table and its frames, replaces one table', value => this.receive(value))};
   readonly outputs = {value: this.output('value', 'the position, on every change')};
   readonly #position: WatchedParameter;
   readonly #table?: WatchedParameter;
-  readonly #several: boolean;
+  #several: boolean;
   #silent = false;
   #time?: number;
 
@@ -92,8 +93,8 @@ export class ParameterWavetable extends ControlModule {
     this.#several = options.tables !== undefined;
     if (options.tables !== undefined) {
       if (!Array.isArray(options.tables) || options.tables.length < 1 || options.tables.length > WAVETABLE_MOST_TABLES) throw new TypeError(`A wavetable control holds 1 to ${WAVETABLE_MOST_TABLES} tables.`);
-      this.tables = Object.freeze(options.tables.map((item, index) => table(item, `table ${index + 1}`)));
-    } else this.tables = Object.freeze([options.frames === undefined ? SILENCE : table(options.frames, 'the table')]);
+      this.#tables = Object.freeze(options.tables.map((item, index) => table(item, `table ${index + 1}`)));
+    } else this.#tables = Object.freeze([options.frames === undefined ? SILENCE : table(options.frames, 'the table')]);
     this.#position = watchParameter(this.context, {module: this.module, parameter: this.parameters.position}, this, base => {
       if (this.disposed) return;
       this.changed();
@@ -121,6 +122,22 @@ export class ParameterWavetable extends ControlModule {
     try { return this.#position.write(value); }
     catch (error) { this.fail(error); return false; }
     finally { this.#silent = false; this.#time = undefined; }
+  }
+
+  /**
+   * Give it another table in place of the one at `index`, counted from 0, or
+   * one more after the last (DEC-109): what plays a table may be the one
+   * that says what it is. The table is the control's own from then on and
+   * is saved with it. Throws for frames that are no table and for an index
+   * past the next free one.
+   */
+  setTable(index: number, frames: readonly (readonly number[])[]): void {
+    if (!Number.isInteger(index) || index < 0 || index > this.#tables.length || index >= WAVETABLE_MOST_TABLES) throw new RangeError(`A wavetable control has no table ${index} to replace or add.`);
+    const next = [...this.#tables];
+    next[index] = table(frames, `table ${index + 1}`);
+    if (next.length > 1) this.#several = true;
+    this.#tables = Object.freeze(next);
+    this.changed();
   }
 
   /**
@@ -152,9 +169,22 @@ export class ParameterWavetable extends ControlModule {
       ...(this.#several ? {tables: this.tables.map(item => item.map(frame => [...frame]))} : this.tables[0] === SILENCE ? {} : {frames: this.tables[0]!.map(frame => [...frame])})};
   }
 
-  /** A number sets the position; `set` before it writes without sending; a bang sends the position as it is. */
+  /**
+   * A number sets the position; `set` before it writes without sending; a
+   * bang sends the position as it is. `frames table count` and then the
+   * samples of `count` frames of one length, one after another, is another
+   * table in place of that one.
+   */
   protected receive(input: Message): void {
     if (input.selector === 'bang') { this.#send(input.time); return; }
+    if (input.selector === 'frames') {
+      const numbers = input.atoms.filter(isNumberAtom).map(atom => atom.value);
+      const [index, count] = numbers, samples = numbers.slice(2);
+      if (index === undefined || count === undefined || !Number.isInteger(count) || count < 1 || samples.length % count !== 0) throw new TypeError('frames is a table, how many frames, and the samples of that many frames of one length.');
+      const size = samples.length / count;
+      this.setTable(index, Array.from({length: count}, (_, frame) => samples.slice(frame * size, (frame + 1) * size)));
+      return;
+    }
     const value = numberOf(input);
     if (value !== undefined) this.set(value, {silent: input.selector === 'set', time: input.time});
   }

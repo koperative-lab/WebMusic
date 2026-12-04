@@ -1,7 +1,8 @@
 // A processor a project carries itself (DEC-100, PARAM-A11): its definition
 // in the module's options and its worklet module in a project asset.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, type ModuleProject, type ProjectAssetReference} from '../src/module';
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, createStructurePlugins, moduleControlOf, parseMessage, parseModuleProject, type ModuleProject, type ProjectAssetReference} from '../src/module';
+import {createMessagePlugins} from '../src/message';
 import {
   PROCESSOR_MODULE_TYPE, PROCESSOR_WASM_ROLE, PROCESSOR_WORKLET_ROLE, isProcessorPrepared, processorSourceVersion, projectProcessorPlugin,
   type ProcessorDefinition, type ProcessorNodeFactory,
@@ -141,5 +142,40 @@ describe('a processor restored from a project (DEC-100, PARAM-A11)', () => {
     await task.runtime.retryMissing();
     expect(task.runtime.snapshot().modules[0]!.status).toBe('ready');
     expect(task.runtime.getModule('fold')!.params!.get('drive')!.snapshot.baseValue).toBe(6);
+  });
+
+  it('takes a curve cabled to its messages and sends the table it made on to a wavetable control (DEC-109)', async () => {
+    const talking = {...definition, id: 'user.table', messageInput: true, messageOutput: true};
+    const audio = new FakeContext();
+    audio.state = 'running';
+    const nodes: FakeWorkletNode[] = [];
+    const plugins = new ProjectPluginRegistry();
+    for (const plugin of [...createStructurePlugins(), ...createMessagePlugins()]) plugins.register(plugin);
+    plugins.register(projectProcessorPlugin({moduleUrl: () => 'blob:test/table', createNode: (received, name, nodeOptions) => {
+      const node = new FakeWorkletNode(received as unknown as FakeContext, name, nodeOptions, [{id: 'drive', rate: 'a-rate'}, {id: 'mix', rate: 'k-rate'}]);
+      nodes.push(node);
+      return node as unknown as AudioWorkletNode;
+    }}));
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins, resolveAsset: () => WORKLET});
+    runtimes.push(runtime);
+    await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'drawn-table', contexts: [{id: 'root'}],
+      assets: [{id: 'code', uri: 'processors/table.js', mediaType: 'text/javascript'}],
+      modules: [
+        {id: 'synth', contextId: 'root', plugin: {id: PROCESSOR_MODULE_TYPE, version: '1.0.0'}, config: {definition: talking as never}, assets: {[PROCESSOR_WORKLET_ROLE]: 'code'}},
+        {id: 'shape', contextId: 'root', plugin: {id: 'webmusic.curve', version: '1.0.0'}, config: {points: [[0, 0], [0.5, 1], [1, 0]]}},
+        {id: 'wave', contextId: 'root', plugin: {id: 'webmusic.parameter-wavetable', version: '1.0.0'}, config: {module: 'synth', parameter: 'mix', frames: [[0, 0]]}},
+      ],
+      connections: [
+        {id: 'c1', kind: 'message', from: {moduleId: 'shape', port: 'curve'}, to: {moduleId: 'synth', port: 'messages'}},
+        {id: 'c2', kind: 'message', from: {moduleId: 'synth', port: 'reports'}, to: {moduleId: 'wave', port: 'value'}},
+      ]}));
+    expect(runtime.snapshot().unresolved).toEqual([]);
+    // The curve, sent, is posted to the processor as a list.
+    moduleControlOf(runtime.getModule('shape'))!.interact(parseMessage('0 0 0 0.25 1 0 1 0 0'));
+    expect(nodes[0]!.posted.at(-1)).toEqual({type: 'config', data: {selector: 'list', values: [0, 0, 0, 0.25, 1, 0, 1, 0, 0]}});
+    // What the processor made of it comes back as a table, and the control shows that table from then on.
+    nodes[0]!.receive({type: 'data', data: {selector: 'frames', values: [0, 2, 0, 1, 0, -1, 1, 1, -1, -1]}});
+    expect((moduleControlOf(runtime.getModule('wave'))!.snapshot() as {frames: number[][]}).frames).toEqual([[0, 1, 0, -1], [1, 1, -1, -1]]);
+    expect(runtime.exportProject().modules.find(record => record.id === 'wave')!.config).toMatchObject({frames: [[0, 1, 0, -1], [1, 1, -1, -1]]});
   });
 });

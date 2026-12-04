@@ -8,6 +8,22 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- A processor takes and sends messages of a graph, and two more sliders
+  (DEC-109). **Added:** in Kernel, `messageInput` and `messageOutput` on a
+  `ProcessorDefinition` — a message input `messages`, whose messages reach
+  the implementation's `message` callback as `{selector, values}`, and a
+  message output `reports` for what the processor hands to `setup.report`
+  in that shape — with the curve functions exported from
+  `/processor-worklet`; `ParameterWavetable.setTable` and its message
+  `frames`, so a processor that makes a table shows the control what it
+  plays; `SpanValue` (`webmusic.span`), two ends of a part of a range; and
+  `origin` on `NumberValue`, where a slider's fill starts. In UI Kit
+  `/controls`, `mountRangeSlider` with the style contract `range`, and
+  `RangeState.origin`, which makes `mountSlider` fill from there to either
+  side; `createFader`'s `paint` takes that origin. In Bridge `/component`,
+  the control kind `range`. **Changed:** a `ModulationDepth`'s state has
+  `origin` 0, so a depth shown as a slider fills from its middle. A project
+  that uses any of these is not read by `0.4.0`.
 - A matrix of modulation depths, and a module that asks its project for one
   more modulation (DEC-106). **Added:** in Kernel, `ModulationMatrix`
   (`webmusic.modulation-matrix`), a control of how far each of several

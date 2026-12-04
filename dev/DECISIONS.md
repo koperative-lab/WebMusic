@@ -6276,3 +6276,77 @@ control (STATUS PARAM-01).
 for the contract and the acceptance scenarios; the
 [controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx)
 for the presenter.
+
+## DEC-109 — A processor takes and sends messages of a graph, and a slider has two handles or fills from an origin
+
+**Date / status:** 2026-12-03; built at the repository owner's request — the
+remaining candidates of DEC-105: a table drawn by hand that becomes the
+sound, a slider with two handles and a bipolar slider. The port names, the
+shape a message crosses in and the contracts of the two sliders are the
+implementer's choice and stand until the owner changes them. It extends
+DEC-073, DEC-100 and DEC-105; it keeps DEC-095, DEC-097 and DEC-101.
+
+**Problem:** DEC-105 made a curve a control and left it nowhere to go but
+an LFO: an authored processor takes audio, notes and parameters, and a
+drawn cycle is none of them, so a wavetable that is drawn could be shown and
+not heard. The table a wavetable control shows was its author's copy of what
+the processor plays, and nothing held the two together. And two things an
+instrument sets had no control: a part of a range — the keys or the
+velocities something answers to — and a value that is read from zero to
+either side.
+
+**Decision:**
+
+1. **A processor may take messages.** A `ProcessorDefinition` with
+   `messageInput` gives its module a message input, `messages`. A message
+   that arrives is posted to the audio thread as a `ProcessorGraphMessage`,
+   `{selector, values}`, and reaches the implementation's `message`
+   callback, by the path `configure(data)` already had. It is
+   configuration: cloned between threads and applied between blocks, with
+   no place on the audio clock. Per-block control stays a parameter.
+2. **A processor may send them.** With `messageOutput` the module has a
+   message output, `reports`; a `ProcessorGraphMessage` the processor hands
+   to `setup.report` is sent from it. Every report still reaches
+   `onReport`.
+3. **A curve is read where it is played.** The worklet entry exports the
+   curve functions of DEC-105, so a processor that is sent a curve samples
+   it as the module that drew it does.
+4. **A wavetable control takes a table.** `ParameterWavetable.setTable`,
+   and the message `frames table count samples…`, give it another table in
+   place of one or after the last, saved with it. A processor that makes a
+   table reports its picture, and the display shows what is played: the
+   copy an author wrote by hand becomes the starting picture.
+5. **A part of a range is a value of two ends.** `SpanValue`
+   (`webmusic.span`, Kernel `/message`) holds a lower and an upper end that
+   never cross and sends each and the pair; UI Kit `mountRangeSlider` shows
+   it as one track with two handles, the control kind `range`.
+6. **A slider may fill from an origin.** `RangeState.origin`, and
+   `NumberValue`'s option of the same name, is where the fill starts: the
+   fill runs from there to the value, to either side. A `ModulationDepth`
+   says 0, so a depth slider is bipolar without being told.
+
+**Alternatives considered:** A table as an asset the processor loads: a
+drawn wave changes under the hand, and an asset is a file. A parameter for
+each sample: 1,024 parameters for one cycle. A shared buffer the control
+writes: the page must be able to share memory, and the processor would read
+a table half drawn. Keeping the message on the audio clock, as a note is: a
+table is not an event at a frame, and a processor that needs one uses
+parameters. A separate bipolar slider presenter: it is the slider with one
+more number. Two sliders laid over each other for a range: two focus rings
+on one track that can cross.
+
+**Consequences:** Additive. A definition without the two flags is as it
+was; `processorSignature` does not include them, since the audio thread's
+side is the same class either way. A processor with `messageInput` whose
+`message` does long work is heard as a gap: the reference says to spread
+it over blocks. What a processor was sent is not saved by the processor:
+the module that holds the value sends it again when the graph loads. A
+project with `webmusic.span`, or a processor definition with either flag,
+is refused by `0.4.0`. The `controls` stylesheet grows by one presenter,
+and the fader writes one more property.
+
+**Owner:** [Parameters](design/PARAMETERS.md#messages-into-a-processor)
+for the contract and the acceptance scenarios;
+[Processor modules](design/PROCESSOR-MODULES.md) for the processor's side;
+the [controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx)
+for the presenters.

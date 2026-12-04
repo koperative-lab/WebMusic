@@ -1,6 +1,6 @@
 ---
 title: '@webmusic/ui/controls'
-description: 'Single-value controls — button, toggle, number, slider, dial, message, menu, tabs, multislider and matrix — plus a preset grid, an interpolation pad, drawn controls (a curve, a pad and a wavetable), a matrix of modulation depths, a mapping overlay and page tooltips, over structural bindings.'
+description: 'Single-value controls — button, toggle, number, slider, dial, message, menu, tabs, multislider and matrix — plus a preset grid, an interpolation pad, drawn controls (a curve, a pad and a wavetable), a matrix of modulation depths, a slider with two handles, a mapping overlay and page tooltips, over structural bindings.'
 sidebar:
   label: 'controls'
   order: 7
@@ -14,7 +14,7 @@ import UiStyleContracts from '../../../../components/UiStyleContracts.astro';
 toggle, a number box, a slider, a dial, a clickable message box, a menu, tabs,
 a multislider and a routing matrix, with a preset grid, an interpolation pad
 (nodes), three controls that are drawn — a curve of points, a pad over two
-values and a wavetable (DEC-105) — a matrix of modulation depths (DEC-106) and a mapping-mode overlay. Each mounts against a structural binding —
+values and a wavetable (DEC-105) — a matrix of modulation depths (DEC-106), a slider with two handles (DEC-109) and a mapping-mode overlay. Each mounts against a structural binding —
 a `snapshot()`, one command and an optional `subscribe` — and imports no
 domain or Kernel type, so the same control drives a Kernel value module
 (`@webmusic/kernel/message`), an application store or a framework state.
@@ -61,6 +61,7 @@ showing the binding's value.
 | Toggle | Click flips | Enter or Space |
 | Number | Drag up or down (Shift: finer); click to type | Arrow keys and Page Up/Down step; type, then Enter; Escape cancels |
 | Slider | Press or drag along the track | Arrow keys, Page Up/Down, Home and End |
+| Range slider | Press the track: the nearer handle goes there; drag a handle, which stops at the other; with Shift a drag moves both | On a handle: arrow keys step it, Page Up/Down by ten steps, Home and End as far as it can go |
 | Dial | Drag: up or right raises the value, down or left lowers it; a press alone changes nothing | Arrow keys, Page Up/Down, Home and End |
 | Menu | Click opens the choices as a card over a scrim in `cardHost`, or steps to the next item without one | Arrow keys step; in the card, arrows move, Tab cycles, Escape closes |
 | Tabs | Click a cell | Arrow keys choose and move |
@@ -99,7 +100,7 @@ dial as the part `dial-caption` (DEC-103). Without it nothing is shown. The
 caption is for the eye and is hidden from assistive technology; the dial's
 accessible name stays `label`.
 
-<UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes curve pad wavetable modmatrix mapping knob fader skin tooltip" />
+<UiStyleContracts names="button toggle number slider range dial message menu tabs multislider matrix preset nodes curve pad wavetable modmatrix mapping knob fader skin tooltip" />
 
 The tokens, by what each sets:
 
@@ -217,7 +218,8 @@ Importing the entry needs no DOM.
 | `mountButton` | `ButtonState`: `active?`, `disabled?` | `press()` |
 | `mountToggle` | `ToggleState`: `on`, `disabled?` | `setOn(on: boolean)` |
 | `mountNumber` | `NumberState`: `value`, `min?`, `max?`, `step?`, `float?`, `disabled?` | `setValue(value: number)` |
-| `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to, with `depth?` and `editing?` while a drag sets that depth | `setValue(value: number)`; optional `live()`, the value now; optional `setDepth(depth: number)` |
+| `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — `origin?`, where a slider's fill starts, and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to, with `depth?` and `editing?` while a drag sets that depth | `setValue(value: number)`; optional `live()`, the value now; optional `setDepth(depth: number)` |
+| `mountRangeSlider` | `SpanState`: `low`, `high`, `min`, `max`, `step?`, `float?`, `disabled?` | `setSpan(low, high)`: both ends, never crossed |
 | `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press()` |
 | `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
@@ -245,6 +247,14 @@ themselves, at most twelve of a long table, and where `live()` has the
 position as `wavetable-live`; without `setValue` it is a picture and takes
 no focus. Each asks `live()` or `phase()` once a frame only while there is
 something to follow.
+
+A slider whose state has an `origin` (DEC-109) fills from there to its value,
+to either side: with 0 in a range from below zero to above it, a bipolar
+slider, as a pan or the amount of a modulation is read. Its root has
+`data-bipolar="true"`. `mountRangeSlider` is a slider with two handles over
+one track, filled between them: each handle is a `slider` named `<label>
+from` and `<label> to` that runs as far as the other, and they read the
+fader's tokens.
 
 `mountModulationMatrix` (DEC-106) draws a row for each source of modulation
 and a column for each thing it moves, with their names before and over them,

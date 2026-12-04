@@ -28,6 +28,18 @@ export interface ProcessorDefinition {
   /** Receive the Session anchor on the audio thread. Default false. */
   readonly transport?: boolean;
   /**
+   * Take messages from a graph (DEC-109): the module has a message input
+   * `messages`, and each message reaches the implementation's `message`
+   * callback as a `ProcessorGraphMessage`. Default false.
+   */
+  readonly messageInput?: boolean;
+  /**
+   * Send messages into a graph (DEC-109): the module has a message output
+   * `reports`, and a `ProcessorGraphMessage` the processor hands to
+   * `setup.report` is sent from it. Default false.
+   */
+  readonly messageOutput?: boolean;
+  /**
    * Every parameter is an `AudioParam` of the node. `modulation: 'audio-rate'`
    * makes it a-rate (one value per frame); anything else makes it k-rate (one
    * value per block).
@@ -70,6 +82,8 @@ export interface ResolvedProcessorDefinition {
   readonly audioOutputs: readonly ProcessorAudioPort[];
   readonly noteInput: boolean;
   readonly transport: boolean;
+  readonly messageInput: boolean;
+  readonly messageOutput: boolean;
   readonly params: readonly ParamDescriptor[];
   readonly latencySamples: number;
   readonly tailSeconds: number;
@@ -171,6 +185,8 @@ export function resolveProcessorDefinition(definition: ProcessorDefinition | Res
     audioOutputs,
     noteInput: definition.noteInput === true,
     transport: definition.transport === true,
+    messageInput: definition.messageInput === true,
+    messageOutput: definition.messageOutput === true,
     params: params(definition.params),
     latencySamples,
     tailSeconds,

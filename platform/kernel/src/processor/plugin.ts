@@ -11,7 +11,9 @@ function portsOf(resolved: ResolvedProcessorDefinition): readonly ProjectPortDes
   return Object.freeze([
     ...resolved.audioInputs.map(port => Object.freeze({id: port.id, kind: 'audio' as const, direction: 'input' as const})),
     ...(resolved.noteInput ? [Object.freeze({id: 'notes', kind: 'note' as const, direction: 'input' as const})] : []),
+    ...(resolved.messageInput ? [Object.freeze({id: 'messages', kind: 'message' as const, direction: 'input' as const})] : []),
     ...resolved.audioOutputs.map(port => Object.freeze({id: port.id, kind: 'audio' as const, direction: 'output' as const})),
+    ...(resolved.messageOutput ? [Object.freeze({id: 'reports', kind: 'message' as const, direction: 'output' as const})] : []),
   ]);
 }
 

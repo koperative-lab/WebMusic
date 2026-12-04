@@ -20,7 +20,7 @@ describe('processor definition', () => {
     expect(resolved).toEqual({
       id: 'test.tone', version: '1.0.0', name: 'test.tone@1.0.0',
       audioInputs: [], audioOutputs: [{id: 'output', channels: 2}],
-      noteInput: false, transport: false, params: [], latencySamples: 0, tailSeconds: 0,
+      noteInput: false, transport: false, messageInput: false, messageOutput: false, params: [], latencySamples: 0, tailSeconds: 0,
       wasm: false, sharedRing: null,
     });
     expect(Object.isFrozen(resolved)).toBe(true);

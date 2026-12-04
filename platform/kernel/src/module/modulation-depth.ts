@@ -107,7 +107,8 @@ export class ModulationDepth extends ControlModule {
 
   /**
    * The number control's state: `value`, the depth, from `min` to `max` —
-   * the parameter's whole span downward and upward, since a depth below zero
+   * the parameter's whole span downward and upward, with `origin` 0 for a
+   * slider that fills from its middle (DEC-109), since a depth below zero
    * turns the signal over — with `float`, the parameter's `unit`, a `label`,
    * the `target` it names and `disabled` while that modulation is not there.
    */
@@ -118,7 +119,7 @@ export class ModulationDepth extends ControlModule {
       return {value: 0, min: -1, max: 1, float: true, label: this.parameter, unit: '', scale: 'linear', disabled: true, target};
     }
     const span = Math.max(this.#span(handle), Math.abs(mapping.depth));
-    return {value: mapping.depth, min: -span, max: span, float: true, label: `${handle.descriptor.label ?? handle.descriptor.id} depth`, unit: handle.descriptor.unit,
+    return {value: mapping.depth, min: -span, max: span, origin: 0, float: true, label: `${handle.descriptor.label ?? handle.descriptor.id} depth`, unit: handle.descriptor.unit,
       scale: 'linear', disabled: false, target};
   }
 

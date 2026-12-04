@@ -7,14 +7,14 @@
 // A control fills its host (DEC-080): the host is a box of the size the
 // author gave it, or of the control's natural size from `controlSize`.
 
-import {Button, Choice, Curve, Matrix, MessageBox, NumberValue, Toggle, ValueList} from '@webmusic/kernel/message';
+import {Button, Choice, Curve, Matrix, MessageBox, NumberValue, SpanValue, Toggle, ValueList} from '@webmusic/kernel/message';
 import {
   ModulationDepth, ModulationEdit, ModulationMatrix, NodesModule, PAD_RESPONSES, ParameterControl, ParameterEnvelope, ParameterPad, ParameterWavetable, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage,
   message, parseMessage,
   type Message, type ModuleControl, type PadResponse,
 } from '@webmusic/kernel/module';
 import {
-  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountNumber, mountPad, mountPresetGrid, mountSlider,
+  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountNumber, mountPad, mountPresetGrid, mountRangeSlider, mountSlider,
   mountTabs, mountToggle, mountWavetable,
   type ButtonHandle, type ControlHandle, type PadAxisState,
 } from '@webmusic/ui/controls';
@@ -49,6 +49,8 @@ const parameterState = (state: Snapshot) => {
   return {
     ...(typeof state.step === 'number' && state.step > 0 ? {step: state.step} : {}),
     ...(state.scale === 'logarithmic' ? {scale: 'logarithmic' as const} : {}),
+    // Where a slider's fill starts (DEC-109): a number's own origin.
+    ...(typeof state.origin === 'number' ? {origin: state.origin} : {}),
     ...(reach && typeof reach.min === 'number' && typeof reach.max === 'number' && (reach.max > reach.min || editing)
       ? {modulation: {min: reach.min, max: reach.max, ...(editing ? {depth: reach.depth as number, editing: true} : {})}} : {}),
   };
@@ -56,7 +58,7 @@ const parameterState = (state: Snapshot) => {
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
 export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
-  'curve', 'pad', 'wavetable', 'modmatrix']);
+  'curve', 'pad', 'wavetable', 'modmatrix', 'range']);
 
 /** How many places along a pad its filter response is drawn at. */
 const RESPONSE_STEPS = 64;
@@ -113,6 +115,8 @@ const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string
   [ParameterWavetable.type]: 'wavetable',
   // The depths of several sources on several parameters as one grid (DEC-106).
   [ModulationMatrix.type]: 'modmatrix',
+  // Two ends of a part of a range, as a slider with two handles (DEC-109).
+  [SpanValue.type]: 'range',
 });
 
 /** Which control shows a module record, from its type and options; undefined for a module that shows none. */
@@ -142,7 +146,7 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
   const within = (value: number, least: number, most: number) => Math.min(most, Math.max(least, value));
   switch (kind) {
     case 'number': return {width: 96, height: CELL};
-    case 'slider': case 'menu': return {width: 128, height: CELL};
+    case 'slider': case 'menu': case 'range': return {width: 128, height: CELL};
     case 'dial': return {width: 48, height: 64 + named};
     case 'message': return {width: within(wide(typeof config.text === 'string' ? config.text.length : 0), 48, 320), height: CELL};
     case 'tab': return {width: within(items.reduce((sum, item) => sum + wide(item.length), 0), 64, 480), height: CELL};
@@ -347,6 +351,13 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
       }, {label: options.label, fill: true, stylesheet: 'shared', onError: base.onError});
       break;
     }
+    case 'range':
+      handle = mountRangeSlider(host, {snapshot: () => {
+        const state = snapshot();
+        return {low: number(state.low), high: number(state.high, 127), min: number(state.min), max: number(state.max, 127), float: state.float === true, disabled: disabled()};
+      }, setSpan: (low, high) => { const float = snapshot().float === true; send(message('list', [float ? floatAtom(low) : intAtom(Math.round(low)), float ? floatAtom(high) : intAtom(Math.round(high))])); },
+      subscribe}, {label: options.label, fill: true, stylesheet: 'shared', onError: base.onError});
+      break;
     case 'modmatrix': {
       // A cell is drawn as its part of the most its column can be set to, and read out in its parameter's unit.
       type Axis = {label: string; disabled: boolean; span: number; unit: string};

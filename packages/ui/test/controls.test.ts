@@ -3,7 +3,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
-  mountCurve, mountModulationMatrix, mountPad, mountSlider, mountTabs, mountToggle, mountWavetable,
+  mountCurve, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountToggle, mountWavetable,
 } from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
@@ -687,6 +687,80 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     expect(long.element.querySelectorAll('[part~="wavetable-frames"] path').length).toBeLessThanOrEqual(12);
     handle.destroy(); long.destroy();
     vi.unstubAllGlobals();
+  });
+
+  it('slider fills from an origin to either side of it, and from the start of its track without one (DEC-109)', () => {
+    const state = store({value: 0.5, min: -1, max: 1, float: true, origin: 0} as {value: number; min: number; max: number; float: boolean; origin?: number});
+    const handle = mountSlider(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setValue: () => {}});
+    const fill = handle.element.querySelector<HTMLElement>('[part~="fader-fill"]')!;
+    expect([handle.element.dataset.bipolar, fill.style.left, fill.style.width]).toEqual(['true', '50%', '25%']);
+    state.set({...state.get(), value: -0.5});
+    expect([fill.style.left, fill.style.width]).toEqual(['25%', '25%']);
+    state.set({...state.get(), value: 0});
+    expect(fill.style.width).toBe('0%');
+    // An origin elsewhere than the middle; and none again.
+    state.set({value: 1, min: -1, max: 1, float: true, origin: -1});
+    expect([fill.style.left, fill.style.width]).toEqual(['0%', '100%']);
+    state.set({value: 0.5, min: -1, max: 1, float: true});
+    expect([handle.element.dataset.bipolar, fill.style.left, fill.style.width]).toEqual(['false', '', '75%']);
+    handle.destroy();
+  });
+
+  it('range slider moves the nearer of two handles, never lets them cross, and moves both with Shift (DEC-109)', () => {
+    const state = store({low: 40, high: 80, min: 0, max: 100});
+    const setSpan = vi.fn((low: number, high: number) => state.set({...state.get(), low, high}));
+    const handle = mountRangeSlider(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setSpan}, {label: 'Keys'});
+    const track = handle.element.querySelector<HTMLElement>('[part~="range-track"]')!, fill = handle.element.querySelector<HTMLElement>('[part~="range-fill"]')!;
+    const [low, high] = [...handle.element.querySelectorAll<HTMLElement>('[part~="range-thumb"]')] as [HTMLElement, HTMLElement];
+    box(track, 200, 32);
+    expect([track.getAttribute('role'), track.getAttribute('aria-label'), low.getAttribute('aria-label'), high.getAttribute('aria-label')]).toEqual(['group', 'Keys', 'Keys from', 'Keys to']);
+    expect([fill.style.left, fill.style.width, low.style.left, high.style.left]).toEqual(['40%', '40%', '40%', '80%']);
+    // Each handle is a slider that runs as far as the other.
+    expect([low.getAttribute('aria-valuenow'), low.getAttribute('aria-valuemax'), high.getAttribute('aria-valuemin'), high.getAttribute('aria-valuemax')]).toEqual(['40', '80', '40', '100']);
+    // A press on the track takes the nearer handle there.
+    pointer(track, 'pointerdown', 20, 10);
+    expect(setSpan).toHaveBeenLastCalledWith(10, 80);
+    // Dragged past the other it stops at it.
+    pointer(track, 'pointermove', 190, 10);
+    expect(setSpan).toHaveBeenLastCalledWith(80, 80);
+    pointer(track, 'pointerup', 190, 10);
+    pointer(track, 'pointermove', 0, 10);
+    expect(state.get()).toMatchObject({low: 80, high: 80});
+    // A press on a handle only takes hold of it; with Shift a drag moves both and keeps their distance, as far as the range lets them.
+    state.set({low: 40, high: 80, min: 0, max: 100});
+    setSpan.mockClear();
+    pointer(high, 'pointerdown', 160, 10);
+    expect(setSpan).not.toHaveBeenCalled();
+    pointer(track, 'pointermove', 180, 10, {shiftKey: true});
+    expect(setSpan).toHaveBeenLastCalledWith(50, 90);
+    pointer(track, 'pointermove', 400, 10, {shiftKey: true});
+    expect(setSpan).toHaveBeenLastCalledWith(60, 100);
+    pointer(track, 'pointerup', 400, 10);
+    // Keys step the focused handle, by ten with the page keys, and Home and End go as far as it can.
+    state.set({low: 40, high: 80, min: 0, max: 100});
+    key(low, 'ArrowRight');
+    key(low, 'PageUp');
+    expect(state.get().low).toBe(51);
+    key(low, 'End');
+    expect(state.get()).toMatchObject({low: 80, high: 80});
+    key(high, 'Home');
+    key(high, 'ArrowLeft');
+    expect(state.get()).toMatchObject({low: 80, high: 80});
+    key(low, 'Home');
+    expect(state.get().low).toBe(0);
+    // Disabled it takes nothing and is no stop.
+    setSpan.mockClear();
+    state.set({...state.get(), disabled: true} as never);
+    pointer(track, 'pointerdown', 100, 10);
+    key(low, 'ArrowRight');
+    expect([setSpan.mock.calls.length, low.tabIndex, track.getAttribute('aria-disabled')]).toEqual([0, -1, 'true']);
+    handle.destroy();
+    // A range of fractions moves by a hundredth of itself without a step.
+    const fine = store({low: 0.2, high: 0.8, min: 0, max: 1, float: true});
+    const other = mountRangeSlider(host(), {snapshot: () => fine.get(), subscribe: fine.subscribe, setSpan: (from, to) => fine.set({...fine.get(), low: from, high: to})});
+    key(other.element.querySelector<HTMLElement>('[data-end="high"]')!, 'ArrowLeft');
+    expect(fine.get().high).toBeCloseTo(0.79);
+    other.destroy();
   });
 
   // A grid of modulation depths (DEC-106).

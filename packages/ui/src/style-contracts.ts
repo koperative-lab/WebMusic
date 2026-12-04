@@ -253,6 +253,26 @@ const CONTROLS: readonly StyleContract[] = [
     tokens: [token('--wm-control-height', 'length', 'wavetable-plot', ['--wm-control-size'], '2rem')],
   }),
   contract({
+    name: 'range',
+    parts: [
+      part('range-root', 'box', 'The control'),
+      part('range-track', 'box', 'The track the two handles move along', ['disabled']),
+      part('range-fill', 'box', 'The track between the two handles', [], ['width']),
+      part('range-thumb', 'box', 'One handle: a focusable end of what is chosen', ['focus', 'disabled']),
+    ],
+    states: [FOCUS, state('disabled', '[aria-disabled="true"]')],
+    tokens: [
+      height('range-track'),
+      token('--wm-fader-track', 'paint', 'range-track', ['--wm-surface-muted'], 'light-dark(#f3f3f3, #1c1c1c)'),
+      token('--wm-fader-track-border', 'color', 'range-track', [], 'transparent'),
+      token('--wm-fader-radius', 'length', 'range-track', ['--wm-control-radius'], '0'),
+      token('--wm-fader-fill', 'paint', 'range-fill', ['--wm-accent'], 'light-dark(#999, #777)'),
+      token('--wm-fader-thumb', 'paint', 'range-thumb', ['--wm-foreground'], 'light-dark(#111, #eee)'),
+      token('--wm-fader-thumb-radius', 'length', 'range-thumb', ['--wm-mark-radius'], '0'),
+      token('--wm-fader-handle', 'length', 'range-thumb', [], '10px'),
+    ],
+  }),
+  contract({
     name: 'modmatrix',
     parts: [
       part('modmatrix-root', 'box', 'The control', ['disabled']),

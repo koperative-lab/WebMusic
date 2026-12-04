@@ -82,6 +82,13 @@ export interface NumberValueOptions extends GraphModuleOptions {
   readonly float?: boolean;
   /** The value it starts with. Default 0, moved into the range. */
   readonly value?: number;
+  /**
+   * Where a slider's fill starts (DEC-109): the fill runs from there to the
+   * value, to either side, so 0 in a range from below zero to above it is a
+   * bipolar slider. Moved into the range. Without it the fill starts at
+   * `min`. A number box and a dial ignore it.
+   */
+  readonly origin?: number;
 }
 
 const NUMBER_CONTROLS: readonly string[] = ['number', 'slider', 'dial'];
@@ -95,6 +102,8 @@ export class NumberValue extends ControlModule {
   readonly min: number;
   readonly max: number;
   readonly float: boolean;
+  /** Where a slider's fill starts; undefined for one that fills from its lowest value. */
+  readonly origin?: number;
   #value: number;
 
   constructor(options: NumberValueOptions = {}) {
@@ -106,6 +115,10 @@ export class NumberValue extends ControlModule {
     this.max = finite(options.max) ? options.max : box ? Infinity : 127;
     this.float = options.float === true;
     this.#value = this.#clamp(finite(options.value) ? options.value : Math.min(Math.max(0, Math.min(this.min, this.max)), Math.max(this.min, this.max)));
+    if (options.origin !== undefined) {
+      if (!finite(options.origin)) throw new TypeError('A number\'s origin is a number.');
+      this.origin = Math.min(Math.max(this.min, this.max), Math.max(Math.min(this.min, this.max), options.origin));
+    }
   }
 
   get value(): number { return this.#value; }
@@ -115,9 +128,10 @@ export class NumberValue extends ControlModule {
     this.changed();
     if (!options.silent) this.outputs.value.send(numberMessage(this.#value, this.float, options.time));
   }
-  snapshot(): JsonValue { return {value: this.#value, min: this.min, max: this.max, float: this.float}; }
+  snapshot(): JsonValue { return {value: this.#value, min: this.min, max: this.max, float: this.float, ...(this.origin !== undefined ? {origin: this.origin} : {})}; }
   exportOptions(): ModuleOptionsJson {
-    return {control: this.kind, ...(Number.isFinite(this.min) ? {min: this.min} : {}), ...(Number.isFinite(this.max) ? {max: this.max} : {}), float: this.float, value: this.#value};
+    return {control: this.kind, ...(Number.isFinite(this.min) ? {min: this.min} : {}), ...(Number.isFinite(this.max) ? {max: this.max} : {}), float: this.float, value: this.#value,
+      ...(this.origin !== undefined ? {origin: this.origin} : {})};
   }
   protected receive(input: Message): void {
     const number = numberOf(input);
@@ -128,6 +142,93 @@ export class NumberValue extends ControlModule {
   #clamp(value: number): number {
     const bounded = Math.min(Math.max(this.min, this.max), Math.max(Math.min(this.min, this.max), value));
     return this.float ? bounded : Math.round(bounded);
+  }
+}
+
+// --- span --------------------------------------------------------------------------
+
+export interface SpanValueOptions extends GraphModuleOptions {
+  /** The lowest value either end can have. Default 0. */
+  readonly min?: number;
+  /** The highest. Default 127. */
+  readonly max?: number;
+  /** Hold and send floats; otherwise the ends are whole numbers. Default false. */
+  readonly float?: boolean;
+  /** The lower end it starts with. Default `min`. */
+  readonly low?: number;
+  /** The upper end it starts with. Default `max`. */
+  readonly high?: number;
+}
+
+/**
+ * Two numbers that are the ends of a part of a range (DEC-109) — the keys or
+ * the velocities something answers to — shown as a slider with two handles.
+ * The lower end is never above the upper.
+ */
+export class SpanValue extends ControlModule {
+  static readonly type = 'webmusic.span';
+  readonly kind = 'range';
+  readonly inputs = {span: this.input('span', 'two numbers set the lower and the upper end; low or high and a number set one; set, bang', value => this.receive(value))};
+  readonly outputs = {span: this.output('span', 'the two ends as a list'), low: this.output('low', 'the lower end'), high: this.output('high', 'the upper end')};
+  readonly min: number;
+  readonly max: number;
+  readonly float: boolean;
+  #low: number;
+  #high: number;
+
+  constructor(options: SpanValueOptions = {}) {
+    super(SpanValue.type, options);
+    const min = finite(options.min) ? options.min : 0, max = finite(options.max) ? options.max : 127;
+    this.min = Math.min(min, max);
+    this.max = Math.max(min, max);
+    this.float = options.float === true;
+    this.#low = this.#clamp(finite(options.low) ? options.low : this.min);
+    this.#high = Math.max(this.#low, this.#clamp(finite(options.high) ? options.high : this.max));
+  }
+
+  get low(): number { return this.#low; }
+  get high(): number { return this.#high; }
+  /**
+   * Set either end or both, each moved into the range, and send them;
+   * `silent` stores them without sending. Given in the wrong order they are
+   * taken in the right one; one end alone stops at the other.
+   */
+  set(ends: {low?: number; high?: number}, options: {silent?: boolean; time?: number} = {}): void {
+    let low = finite(ends.low) ? this.#clamp(ends.low) : this.#low, high = finite(ends.high) ? this.#clamp(ends.high) : this.#high;
+    if (low > high) {
+      if (finite(ends.low) && finite(ends.high)) [low, high] = [high, low];
+      else if (finite(ends.low)) low = high;
+      else high = low;
+    }
+    this.#low = low;
+    this.#high = high;
+    this.changed();
+    if (!options.silent) this.#send(options.time);
+  }
+  snapshot(): JsonValue { return {low: this.#low, high: this.#high, min: this.min, max: this.max, float: this.float}; }
+  exportOptions(): ModuleOptionsJson { return {min: this.min, max: this.max, float: this.float, low: this.#low, high: this.#high}; }
+  protected receive(input: Message): void {
+    if (input.selector === 'bang') { this.#send(input.time); return; }
+    const silent = input.selector === 'set';
+    const atoms = silent ? input.atoms : atomsOf(input);
+    const first = atoms[0];
+    const named = input.selector === 'low' || input.selector === 'high' ? input.selector
+      : first?.type === 'symbol' && (first.value === 'low' || first.value === 'high') ? first.value : undefined;
+    const numbers = (named && input.selector === named ? input.atoms : atoms).filter(isNumberAtom).map(atom => atom.value);
+    if (!numbers.length) return;
+    if (named) this.set({[named]: numbers[0]}, {silent, time: input.time});
+    else if (numbers.length > 1) this.set({low: numbers[0], high: numbers[1]}, {silent, time: input.time});
+  }
+  #clamp(value: number): number {
+    const bounded = Math.min(this.max, Math.max(this.min, value));
+    return this.float ? bounded : Math.round(bounded);
+  }
+  #send(time?: number): void {
+    const atom = (value: number) => this.float ? floatAtom(value) : intAtom(value);
+    // Right to left, as a box's outlets fire: the single ends first, then the pair.
+    this.outputs.high.send(numberMessage(this.#high, this.float, time));
+    this.outputs.low.send(numberMessage(this.#low, this.float, time));
+    this.outputs.span.send(message('list', [atom(this.#low), atom(this.#high)], time));
   }
 }
 

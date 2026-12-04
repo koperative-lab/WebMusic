@@ -7,7 +7,7 @@ import {
   mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard,
   mountLevelAnalyzer, mountLfo, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountMeter,
   mountMinimap, mountMixer, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
-  mountPad, mountParameterRack, mountPlaylist, mountPresetGrid, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
+  mountPad, mountParameterRack, mountPlaylist, mountPresetGrid, mountRangeSlider, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
   mountStage, mountStatus, mountStatusOver, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
   mountWorkbench, pianoKeyLayout,
 } from '../src';
@@ -123,6 +123,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   wavetable: () => render((host) => mountWavetable(host, {
     snapshot: () => ({frames: [[0, 1, 0, -1], [1, 1, -1, -1]], value: .5, min: 0, max: 1, modulation: {min: .25, max: .75}}), setValue: noop, live: () => .6,
   })),
+  range: () => render((host) => mountRangeSlider(host, {snapshot: () => ({low: 36, high: 72, min: 0, max: 127}), setSpan: noop})),
   modmatrix: () => render((host) => mountModulationMatrix(host, {
     snapshot: () => ({rows: [{label: 'LFO 1'}, {label: 'LFO 2', disabled: true}], columns: [{label: 'Cutoff'}, {label: 'Pitch'}], depths: [[.5, -.25], [0, 0]]}), setDepth: noop,
   })),

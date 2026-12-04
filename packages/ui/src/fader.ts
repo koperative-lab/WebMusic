@@ -73,8 +73,13 @@ export interface FaderHandle {
   modulated: HTMLSpanElement;
   /** The level the control currently shows. */
   readonly value: number;
-  /** Repaint from the owner's state, without emitting `onInput`. */
-  paint: (value: number, disabled?: boolean) => void;
+  /**
+   * Repaint from the owner's state, without emitting `onInput`. With
+   * `origin`, a level from 0 to 1, the fill runs from there to the value —
+   * to either side of it — and not from the start of the track; `null`
+   * takes the origin away, and leaving it out keeps what it was.
+   */
+  paint: (value: number, disabled?: boolean, origin?: number | null) => void;
   /**
    * Show what modulates the value (DEC-104), on the fader's own `0…1`: the
    * reach `from`…`to`, and `at`, where it is now. Without `at` only the
@@ -160,6 +165,7 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
   const horizontal = options.orientation === 'horizontal';
   let level = clamp01(options.value ?? 1);
   let disabled = options.disabled === true;
+  let origin: number | undefined;
 
   const element = document.createElement('div');
   element.className = `wui-fader${horizontal ? ' wui-fader--horizontal' : ''}`;
@@ -199,12 +205,16 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
     }
     // Kept in step for callers that would rather paint from CSS than geometry.
     element.style.setProperty('--wui-fader-fill', percent);
+    // From the start of the track, or from an origin to whichever side the value is on.
+    const from = origin === undefined ? 0 : Math.min(origin, level), size = `${((origin === undefined ? level : Math.abs(level - origin)) * 100).toFixed(1)}%`;
     if (horizontal) {
-      fill.style.width = percent;
+      fill.style.left = origin === undefined ? '' : `${(from * 100).toFixed(1)}%`;
+      fill.style.width = size;
       // `calc` keeps the whole handle inside the track at both ends.
       thumb.style.left = `calc(${percent} - ${HANDLE} * ${level.toFixed(3)})`;
     } else {
-      fill.style.height = percent;
+      fill.style.bottom = origin === undefined ? '' : `${(from * 100).toFixed(1)}%`;
+      fill.style.height = size;
       thumb.style.bottom = `calc(${percent} - ${HANDLE} * ${level.toFixed(3)})`;
     }
   };
@@ -230,9 +240,10 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
   };
 
   let slider: SurfaceSliderHandle | undefined;
-  const paint = (value: number, nextDisabled?: boolean): void => {
+  const paint = (value: number, nextDisabled?: boolean, nextOrigin?: number | null): void => {
     level = clamp01(value);
     if (nextDisabled !== undefined) disabled = nextDisabled;
+    if (nextOrigin !== undefined) origin = nextOrigin === null || !Number.isFinite(nextOrigin) ? undefined : clamp01(nextOrigin);
     paintPixels();
     // Re-reads the snapshot below, which repaints role/value/disabled ARIA.
     slider?.update();
