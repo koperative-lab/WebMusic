@@ -6,6 +6,7 @@ import type {TransportCommit} from '../sync';
 import type {AudioOutputPort} from './audio-port';
 import {ModuleContext} from './context';
 import {ModuleCapabilities} from './capability';
+import {MODULATION_ROUTES, type ModulationRoute} from './modulation-routes';
 import {MUSICAL_TIME, createMusicalTimeSource} from './musical-time';
 import {COMPONENT_BOUNDARY} from './nested';
 import {createMusicalTempo, type MusicalTempo} from '../transport';
@@ -459,7 +460,9 @@ export class ModuleProjectRuntime {
     } finally { this.#finishEdit(committed); }
   }
 
-  async connectModulation(record: ProjectModulationRecord): Promise<ProjectRuntimeSnapshot> {
+  async connectModulation(record: ProjectModulationRecord): Promise<ProjectRuntimeSnapshot> { return this.#connectModulationNow(record); }
+  /** The whole of `connectModulation`, which waits for nothing: a module that asks for a modulation is given it at once (DEC-106). */
+  #connectModulationNow(record: ProjectModulationRecord): ProjectRuntimeSnapshot {
     const graph = this.#requireEditable();
     const generation = this.#generation;
     this.#editing = true;
@@ -480,6 +483,23 @@ export class ModuleProjectRuntime {
       return committed;
     } catch (error) { this.#retire(lease); throw error; }
     finally { this.#finishEdit(committed); }
+  }
+  /**
+   * What a module asked to have connected (DEC-106), as one more modulation
+   * of the project under an ID nothing has. Nothing is changed when an end
+   * is not there: a module asks about what is in front of a user, and a
+   * record that connects nothing would only be a fault in the document.
+   */
+  #route(graph: Graph, route: ModulationRoute): ParamMapping | undefined {
+    if (this.#graph !== graph || graph.disposed) return undefined;
+    if (!graph.instances.get(route.source.moduleId)?.getControl?.(route.source.port) || !this.#parameter(graph, route.target)) return undefined;
+    const used = new Set([...graph.project.connections, ...graph.project.modulations].map(item => item.id));
+    let count = 1;
+    while (used.has(`m${count}`)) count += 1;
+    const id = `m${count}`;
+    this.#connectModulationNow({id, source: {moduleId: route.source.moduleId, port: route.source.port}, target: {moduleId: route.target.moduleId, param: route.target.param},
+      depth: route.depth, ...(route.polarity ? {polarity: route.polarity} : {})});
+    return graph.modulationLeases.get(id);
   }
   disconnectModulation(id: string): ProjectRuntimeSnapshot {
     const graph = this.#requireEditable();
@@ -671,9 +691,10 @@ export class ModuleProjectRuntime {
     const musical = createMusicalTimeSource(session, () => this.#graphTempo(graph));
     const context = new ModuleContext({id: root.id, audio: this.#options.audio, session, destination: () => gate,
       // A host may lend the project an outside (DEC-100): its top-level inlets and outlets then reach it.
-      capabilities: this.#options.boundary
+      // A module may ask for one more modulation (DEC-106), which is then the project's.
+      capabilities: (this.#options.boundary
         ? new ModuleCapabilities().with(MUSICAL_TIME, musical).with(COMPONENT_BOUNDARY, this.#options.boundary)
-        : new ModuleCapabilities().with(MUSICAL_TIME, musical)});
+        : new ModuleCapabilities().with(MUSICAL_TIME, musical)).with(MODULATION_ROUTES, Object.freeze({connect: (route: ModulationRoute) => this.#route(graph, route)}))});
     const graph: Graph = {project, controller, gate, session, context, contexts: new Map([[root.id, context]]), defaultOwners: new Map([[root.id, undefined]]),
       instances: new Map(), handles: new Map(), macros: new Map(), leases: [], moduleLeases: new Map(), connectionLeases: new Map(), modulationLeases: new Map(), automationLeases: new Map(), diagnostics: [], disposed: false, looks: new Map()};
     graph.musicalListeners = new Set([() => musical.notify()]);

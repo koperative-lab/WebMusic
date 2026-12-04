@@ -28,6 +28,8 @@ export * from './module/parameter-wavetable';
 export * from './module/curve';
 export * from './module/modulation-depth';
 export * from './module/modulation-edit';
+export * from './module/modulation-routes';
+export * from './module/modulation-matrix';
 export * from './module/published-parameter';
 export * from './module/structure-plugins';
 export * from './module/source-port';

@@ -3,7 +3,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
-  mountCurve, mountPad, mountSlider, mountTabs, mountToggle, mountWavetable,
+  mountCurve, mountModulationMatrix, mountPad, mountSlider, mountTabs, mountToggle, mountWavetable,
 } from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
@@ -687,5 +687,99 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     expect(long.element.querySelectorAll('[part~="wavetable-frames"] path').length).toBeLessThanOrEqual(12);
     handle.destroy(); long.destroy();
     vi.unstubAllGlobals();
+  });
+
+  // A grid of modulation depths (DEC-106).
+  const matrix = (depths: number[][], more: {disabled?: boolean; texts?: string[][]} = {}) => store({
+    rows: [{label: 'LFO 1'}, {label: 'LFO 2'}] as {label: string; disabled?: boolean}[],
+    columns: [{label: 'Cutoff'}, {label: 'Pitch'}, {label: 'Voices', disabled: true}] as {label: string; disabled?: boolean}[], depths, ...more});
+
+  it('modulation matrix names its rows and columns and draws each depth as a bar from the middle of its cell', () => {
+    const state = matrix([[0.5, -0.25, 0], [0, 2, 0]], {texts: [['2000 Hz', '-3 st', ''], ['0 Hz', '12 st', '']]});
+    const handle = mountModulationMatrix(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setDepth: () => {}});
+    const root = handle.element;
+    expect([root.getAttribute('role'), root.getAttribute('aria-label'), root.style.gridTemplateColumns]).toEqual(['group', 'Modulation matrix', 'auto repeat(3, auto)']);
+    // The names of the columns, then each row: its name and its cells.
+    expect([...root.children].map(node => node.getAttribute('part')!.split(' ').at(-1))).toEqual([
+      'modmatrix-column', 'modmatrix-column', 'modmatrix-column', 'modmatrix-row', 'modmatrix-cell', 'modmatrix-cell', 'modmatrix-cell',
+      'modmatrix-row', 'modmatrix-cell', 'modmatrix-cell', 'modmatrix-cell']);
+    expect([...root.querySelectorAll('[part~="modmatrix-column"]')].map(node => [node.textContent, node.getAttribute('aria-disabled')])).toEqual([['Cutoff', 'false'], ['Pitch', 'false'], ['Voices', 'true']]);
+    expect([...root.querySelectorAll('[part~="modmatrix-row"]')].map(node => node.textContent)).toEqual(['LFO 1', 'LFO 2']);
+    const cells = [...root.querySelectorAll<HTMLElement>('[part~="modmatrix-cell"]')], fills = [...root.querySelectorAll<HTMLElement>('[part~="modmatrix-fill"]')];
+    // Half the cell is the whole of a depth; a depth past the end is drawn at the end.
+    expect(fills.map(fill => [fill.dataset.side, fill.style.width])).toEqual([['above', '25%'], ['below', '12.5%'], ['above', '0%'], ['above', '0%'], ['above', '50%'], ['above', '0%']]);
+    expect(cells.slice(0, 2).map(cell => [cell.getAttribute('role'), cell.getAttribute('aria-label'), cell.getAttribute('aria-valuenow'), cell.getAttribute('aria-valuetext')]))
+      .toEqual([['slider', 'LFO 1 to Cutoff', '50', '2000 Hz'], ['slider', 'LFO 1 to Pitch', '-25', '-3 st']]);
+    // A cell of a column that is not there is no stop; each row has one tab stop.
+    expect(cells.map(cell => [cell.getAttribute('aria-disabled'), cell.tabIndex])).toEqual([['false', 0], ['false', -1], ['true', -1], ['false', 0], ['false', -1], ['true', -1]]);
+    // Without texts a depth is read out as a percent; the whole grid can be disabled.
+    state.set({...state.get(), texts: undefined, disabled: true});
+    expect([cells[1]!.getAttribute('aria-valuetext'), root.dataset.disabled, cells[0]!.getAttribute('aria-disabled')]).toEqual(['-25%', 'true', 'true']);
+    // Another shape is built again: one row, two columns.
+    state.set({rows: [{label: 'Envelope'}], columns: [{label: 'Level'}, {label: 'Pan'}], depths: [[1, -1]]});
+    expect([root.querySelectorAll('[part~="modmatrix-cell"]').length, root.style.gridTemplateColumns]).toEqual([2, 'auto repeat(2, auto)']);
+    expect([...root.querySelectorAll<HTMLElement>('[part~="modmatrix-fill"]')].map(fill => [fill.dataset.side, fill.style.width])).toEqual([['above', '50%'], ['below', '50%']]);
+    handle.destroy();
+    const filled = mountModulationMatrix(host(), {snapshot: () => matrix([[0, 0, 0], [0, 0, 0]]).get(), setDepth: () => {}}, {fill: true, label: 'Routing'});
+    expect([filled.element.getAttribute('aria-label'), filled.element.style.gridTemplateColumns, filled.element.style.gridTemplateRows])
+      .toEqual(['Routing', 'fit-content(40%) repeat(3, minmax(0, 1fr))', 'auto repeat(2, minmax(0, 1fr))']);
+    filled.destroy();
+    // Filling its host it is still a grid: its rule comes after the one that lays every filling control out as a row.
+    expect(controlsStyle.indexOf('.wui-control--modmatrix[data-fill="true"]')).toBeGreaterThan(controlsStyle.indexOf(':where(.wui-control[data-fill="true"])'));
+  });
+
+  it('modulation matrix sets a depth by a drag sideways, zeroes it on a double click, and is stepped and walked with the keys', () => {
+    const state = matrix([[0.5, 0, 0], [0, 0, 0]]);
+    const setDepth = vi.fn((column: number, row: number, depth: number) => {
+      state.set({...state.get(), depths: state.get().depths.map((line, at) => at === row ? line.map((value, index) => index === column ? depth : value) : line)});
+    });
+    const handle = mountModulationMatrix(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setDepth});
+    const cells = [...handle.element.querySelectorAll<HTMLElement>('[part~="modmatrix-cell"]')];
+    for (const cell of cells) box(cell, 48, 32);
+    // A small cell is still set finely: the whole of a depth is 96 px of travel, from where it was.
+    pointer(cells[0]!, 'pointerdown', 10, 10);
+    expect(setDepth).not.toHaveBeenCalled();
+    pointer(cells[0]!, 'pointermove', 34, 10);
+    expect(setDepth).toHaveBeenLastCalledWith(0, 0, 0.75);
+    pointer(cells[0]!, 'pointermove', -182, 10);
+    expect(setDepth).toHaveBeenLastCalledWith(0, 0, -1);
+    // With Shift the same travel is a tenth of it.
+    pointer(cells[0]!, 'pointermove', 106, 10, {shiftKey: true});
+    expect(setDepth).toHaveBeenLastCalledWith(0, 0, 0.6);
+    pointer(cells[0]!, 'pointerup', 106, 10);
+    setDepth.mockClear();
+    pointer(cells[0]!, 'pointermove', 200, 10);
+    expect(setDepth).not.toHaveBeenCalled();
+    // A wide cell is dragged as it is drawn: half its width is the whole of a depth.
+    box(cells[4]!, 400, 32);
+    pointer(cells[4]!, 'pointerdown', 200, 10);
+    pointer(cells[4]!, 'pointermove', 300, 10);
+    expect(setDepth).toHaveBeenLastCalledWith(1, 1, 0.5);
+    pointer(cells[4]!, 'pointercancel', 300, 10);
+    cells[4]!.dispatchEvent(new MouseEvent('dblclick', {bubbles: true}));
+    expect(setDepth).toHaveBeenLastCalledWith(1, 1, 0);
+    // A cell of a column that is not there takes nothing.
+    setDepth.mockClear();
+    pointer(cells[2]!, 'pointerdown', 10, 10);
+    pointer(cells[2]!, 'pointermove', 60, 10);
+    key(cells[2]!, 'ArrowUp');
+    expect(setDepth).not.toHaveBeenCalled();
+    // Up and down step the focused cell, the page keys by more, Delete zeroes it.
+    key(cells[0]!, 'ArrowUp');
+    expect(setDepth).toHaveBeenLastCalledWith(0, 0, 0.61);
+    key(cells[0]!, 'PageDown');
+    expect(setDepth).toHaveBeenLastCalledWith(0, 0, 0.51);
+    key(cells[0]!, 'Delete');
+    expect(setDepth).toHaveBeenLastCalledWith(0, 0, 0);
+    // Left and right move along the row, and the row's tab stop moves with the focus.
+    cells[0]!.focus();
+    key(cells[0]!, 'ArrowRight');
+    expect([document.activeElement, cells[0]!.tabIndex, cells[1]!.tabIndex]).toEqual([cells[1], -1, 0]);
+    // The other row keeps its own: the cell it was last pressed in.
+    expect([cells[3]!.tabIndex, cells[4]!.tabIndex]).toEqual([-1, 0]);
+    key(cells[1]!, 'ArrowLeft');
+    key(cells[0]!, 'ArrowLeft');
+    expect(document.activeElement).toBe(cells[0]);
+    handle.destroy();
   });
 });

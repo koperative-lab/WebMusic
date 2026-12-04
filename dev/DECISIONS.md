@@ -6196,3 +6196,83 @@ are not here; STATUS PARAM-01 lists them.
 contract and the acceptance scenarios; the
 [controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx)
 for the presenters.
+
+## DEC-106 — A modulation matrix is a control of depths, and a module may ask its project for one more modulation
+
+**Date / status:** 2026-12-03; built at the repository owner's request — of
+the candidates DEC-105 left, the matrix of modulation sources against
+targets first. Its contract, that a depth of zero keeps its modulation, and
+the capability a project lends are the implementer's choice and stand until
+the owner changes them. It extends DEC-100, DEC-104 and DEC-105; it keeps
+DEC-095, DEC-097 and DEC-101.
+
+**Problem:** DEC-104 gave each modulation a depth dial and let a drag on a
+parameter's own dial set it. Both set a modulation that is there. Which
+source moves which parameter was decided where the graph is built — a cord
+in an editor, a record in a project — so the person playing an exported
+instrument could turn a modulation down and never route one. And an
+instrument with two sources and five parameters shows ten dials, where an
+instrument of that kind shows one grid.
+
+**Decision:**
+
+1. **A matrix is a control of depths and holds none.** `ModulationMatrix`
+   (`webmusic.modulation-matrix`, Kernel `/module`) has a row for each
+   source — a module that makes a control signal — and a column for each
+   parameter of a module beside it. A cell is the depth of that source's
+   first modulation of that parameter, in the parameter's unit, over a span
+   either way that is the column's own: the one it was given, or the width
+   of the range a control of the parameter shows. Like `ModulationDepth` it
+   is a view: a write goes to the mapping, a depth set anywhere else is
+   shown and sent on, and a project saves each depth once, in its
+   modulation record. A column whose parameter is not there or takes no
+   modulation, and a row whose module is not there, are disabled.
+2. **A module may ask for one more modulation.** A context may lend
+   `MODULATION_ROUTES`: `connect` takes a source's outlet, a parameter and
+   a depth, and returns the mapping, borrowed. `ModuleProjectRuntime` lends
+   it to every module of its project, and what is asked for is then the
+   project's — a modulation record under an ID nothing has, connected at
+   once with nothing rebuilt, saved and exported like one that was cabled.
+   Asked about an end that is not there, it changes nothing. A matrix asks
+   when a cell nothing is connected in is given a depth that is not zero.
+   Without a lender such a cell stays empty.
+3. **Zero keeps the modulation.** A depth of zero leaves its modulation
+   connected, as a depth dial at zero does: a drag through zero is not two
+   edits of the graph, and a cord an author drew is not taken away by the
+   person playing. Whoever owns the project disconnects one.
+4. **It has a presenter and a control kind.** UI Kit `/controls` gains
+   `mountModulationMatrix`, over a structural binding like the rest, with
+   the style contract `modmatrix`: names over the columns and before the
+   rows, and in each cell a bar from its middle — to the right above zero,
+   to the left below. The Bridge shows the module as the control kind
+   `modmatrix`, draws each cell as its part of its column's span and reads
+   it out in the parameter's unit.
+
+**Alternatives considered:** Routing by the boolean `Matrix` that is there
+and a row of depth dials: two controls for one decision, and a cell that is
+on at no depth. Giving the matrix the modulations to own, saved in its
+options: a project would then hold a modulation twice, and an editor's cord
+and the matrix's cell could disagree. Letting the module connect the signal
+itself, outside the project: what a person routed would not be saved.
+Disconnecting at zero: see 3. A list of rows to which a person adds a
+source and a target from menus, as some instruments have: it needs the
+names of every source and parameter of a graph at run time, which a
+component's author chooses and its player need not see; the grid of what
+the author named is the smaller control, and the list can be built on the
+same capability.
+
+**Consequences:** Additive. A project with `webmusic.modulation-matrix` is
+refused by `0.4.0`. A modulation a matrix made is in the project's
+`modulations` like any other: an editor draws it as a cord and may delete
+it, and a restore connects it. The capability makes one more thing a module
+can do to its project; it is lent by the runtime alone, makes nothing but a
+modulation record, and a host that wants none of it lends a context without
+it. `ProjectRuntime.connectModulation` is unchanged. The `controls`
+stylesheet grows by one presenter. A matrix does not show the level of a
+source or where a parameter is now: a source does not report itself to a
+control (STATUS PARAM-01).
+
+**Owner:** [Parameters](design/PARAMETERS.md#a-matrix-of-modulation-depths)
+for the contract and the acceptance scenarios; the
+[controls reference](../doc/src/content/docs/uikit/parameters-gestures/controls.mdx)
+for the presenter.

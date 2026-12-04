@@ -8,6 +8,20 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- A matrix of modulation depths, and a module that asks its project for one
+  more modulation (DEC-106). **Added:** in Kernel, `ModulationMatrix`
+  (`webmusic.modulation-matrix`), a control of how far each of several
+  control sources carries each of several parameters — a row for each
+  source, a column for each parameter, a depth in each cell that is its
+  modulation's own — and `MODULATION_ROUTES`, a capability with one command,
+  `connect`, which `ModuleProjectRuntime` lends the modules of its project:
+  what a module asks for is a modulation record of the project, connected
+  with nothing rebuilt and saved like one that was cabled. A depth other
+  than zero in an empty cell of a matrix asks for one. In UI Kit `/controls`,
+  `mountModulationMatrix` with the style contract `modmatrix`: a bar from
+  the middle of each cell, set by a drag sideways. In Bridge `/component`,
+  the control kind `modmatrix`. A project that uses the module is not read
+  by `0.4.0`.
 - What a player draws is a control (DEC-105). **Added:** in Kernel, a curve
   as data — `CurvePoint`, `normalizeCurve`, `curveValueAt`, `sampleCurve`,
   `curveToList` and `curveFromList` — and `Curve` (`webmusic.curve`), the

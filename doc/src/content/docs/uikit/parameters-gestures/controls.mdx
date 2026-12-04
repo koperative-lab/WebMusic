@@ -1,6 +1,6 @@
 ---
 title: '@webmusic/ui/controls'
-description: 'Single-value controls — button, toggle, number, slider, dial, message, menu, tabs, multislider and matrix — plus a preset grid, an interpolation pad, drawn controls (a curve, a pad and a wavetable), a mapping overlay and page tooltips, over structural bindings.'
+description: 'Single-value controls — button, toggle, number, slider, dial, message, menu, tabs, multislider and matrix — plus a preset grid, an interpolation pad, drawn controls (a curve, a pad and a wavetable), a matrix of modulation depths, a mapping overlay and page tooltips, over structural bindings.'
 sidebar:
   label: 'controls'
   order: 7
@@ -14,7 +14,7 @@ import UiStyleContracts from '../../../../components/UiStyleContracts.astro';
 toggle, a number box, a slider, a dial, a clickable message box, a menu, tabs,
 a multislider and a routing matrix, with a preset grid, an interpolation pad
 (nodes), three controls that are drawn — a curve of points, a pad over two
-values and a wavetable (DEC-105) — and a mapping-mode overlay. Each mounts against a structural binding —
+values and a wavetable (DEC-105) — a matrix of modulation depths (DEC-106) and a mapping-mode overlay. Each mounts against a structural binding —
 a `snapshot()`, one command and an optional `subscribe` — and imports no
 domain or Kernel type, so the same control drives a Kernel value module
 (`@webmusic/kernel/message`), an application store or a framework state.
@@ -71,6 +71,7 @@ showing the binding's value.
 | Curve | Drag a point — Shift lands it on the grid; drag the dot in the middle of a segment to bend it; double-click the surface to add a point, a point to take it out, a bend dot to straighten it | On a point: arrow keys move it (Shift: farther), Enter adds a point halfway to the next, Delete takes it out. On a bend dot: arrow keys bend, Home straightens |
 | Pad | Press or drag anywhere: the point goes there | Arrow keys move the point (Shift: farther) |
 | Wavetable | With `setValue`: drag up or down to move the position | Arrow keys, Page Up/Down, Home and End |
+| Modulation matrix | Drag a cell sideways: right raises its depth, left lowers it and past the middle turns it over (Shift: a tenth of the travel); double-click for zero | Arrow Up/Down and Page Up/Down change the focused cell; Delete zeroes it; Arrow Left/Right move along its row; Tab moves to the next row |
 | Mapping overlay | Click a target to learn its control | Enter learns; Delete removes the mapping |
 
 A button or message box flashes for `flashMs` after a press, and
@@ -98,7 +99,7 @@ dial as the part `dial-caption` (DEC-103). Without it nothing is shown. The
 caption is for the eye and is hidden from assistive technology; the dial's
 accessible name stays `label`.
 
-<UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes curve pad wavetable mapping knob fader skin tooltip" />
+<UiStyleContracts names="button toggle number slider dial message menu tabs multislider matrix preset nodes curve pad wavetable modmatrix mapping knob fader skin tooltip" />
 
 The tokens, by what each sets:
 
@@ -226,6 +227,7 @@ Importing the entry needs no DOM.
 | `mountCurve` | `CurveState`: `points` (`x`, `y` on the unit square and `bend?` from −1 to 1, in order of `x`, the first at 0 and the last at 1), `most?` (64), `disabled?` | `setPoints(points)`: every edit is the whole curve; optional `phase()`, where something that plays the curve as a cycle is now |
 | `mountPad` | `PadState`: `x` and `y`, each a `PadAxisState` — `value`, `min`, `max`, `scale?`, `label?`, `unit?`, `modulation?` — `trace?` (places on the unit square) and `disabled?` | `setValue(x, y)`; optional `live()`, the two values now |
 | `mountWavetable` | `WavetableState`: `frames` (each one cycle as samples from −1 to 1), `value`, `min`, `max`, `modulation?`, `disabled?` | optional `setValue(value)`; optional `live()`, the position now |
+| `mountModulationMatrix` | `ModulationMatrixState`: `rows` and `columns`, each a `ModulationMatrixAxis` — `label`, `disabled?` — `depths` by row and then column, each from −1 to 1, `texts?`, how each is read out, and `disabled?` | `setDepth(column, row, depth)`, from −1 to 1 |
 | `mountMappingOverlay` | `MappingOverlayState`: `active`, `targets` (`id`, `label`, `element`, `mapped?`), `learning?` | `learn(id)`, `unmap(id)` |
 
 The three drawn controls (DEC-105) paint in a plot that keeps what it draws
@@ -243,6 +245,18 @@ themselves, at most twelve of a long table, and where `live()` has the
 position as `wavetable-live`; without `setValue` it is a picture and takes
 no focus. Each asks `live()` or `phase()` once a frame only while there is
 something to follow.
+
+`mountModulationMatrix` (DEC-106) draws a row for each source of modulation
+and a column for each thing it moves, with their names before and over them,
+and in each cell a bar from its middle: to the right for a depth above zero,
+to the left below, half the cell being the whole of a depth. A depth is its
+part of the most its column can be set to, so the caller decides what a full
+cell means; `texts` says each in its own unit for assistive technology, and
+a percent is read out without it. A drag is relative — the whole of a depth
+is half the cell's width of travel and never less than 96 pixels — so a
+press alone changes nothing. A cell whose row or column is `disabled` takes
+neither the pointer nor focus. Each cell is a `slider` from −100 to 100
+named `<row> to <column>`.
 
 `mountMappingOverlay(host, …)` takes an `HTMLElement` host that is positioned;
 it outlines each target's element relative to the host while `active`, dashed

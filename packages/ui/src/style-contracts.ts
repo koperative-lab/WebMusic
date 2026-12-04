@@ -253,6 +253,18 @@ const CONTROLS: readonly StyleContract[] = [
     tokens: [token('--wm-control-height', 'length', 'wavetable-plot', ['--wm-control-size'], '2rem')],
   }),
   contract({
+    name: 'modmatrix',
+    parts: [
+      part('modmatrix-root', 'box', 'The control', ['disabled']),
+      part('modmatrix-column', 'box', 'The name over one column', ['disabled']),
+      part('modmatrix-row', 'box', 'The name before one row', ['disabled']),
+      part('modmatrix-cell', 'box', 'One depth: the track its bar runs along', ['hover', 'focus', 'disabled']),
+      part('modmatrix-fill', 'box', 'The bar from the middle of a cell to its depth', ['below'], ['width']),
+    ],
+    states: [HOVER, FOCUS, state('disabled', '[aria-disabled="true"]'), state('below', '[data-side="below"]')],
+    tokens: [height('modmatrix-cell')],
+  }),
+  contract({
     name: 'mapping',
     parts: [
       part('mapping-root', 'box', 'The overlay'),

@@ -172,6 +172,23 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__dot[data-dot="live"]) { background: transparent; border-color: ${MUTED}; pointer-events: none; }
 :where(.wui-control__dot:focus-visible) { outline-offset: 2px; }
 :where(.wui-control--curve[data-fill="true"] .wui-control__plot, .wui-control--pad[data-fill="true"] .wui-control__plot, .wui-control--wavetable[data-fill="true"] .wui-control__plot) { min-width: 0; height: 100%; }
+:where(.wui-control--modmatrix) { display: inline-grid; gap: 0; align-items: stretch; }
+/* The names of the columns come first, and leave the corner over the names of the rows empty. */
+:where(.wui-control--modmatrix > :first-child) { grid-column-start: 2; }
+:where(.wui-control__depth-name) { display: block; min-width: 0; overflow: hidden; color: ${MUTED}; font-size: ${CAPTION_SIZE}; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
+:where(.wui-control__depth-name[data-axis="column"]) { padding: 0 .125rem .25rem; text-align: center; }
+:where(.wui-control__depth-name[data-axis="row"]) { align-self: center; padding: 0 .5rem 0 0; }
+:where(.wui-control__depth-name[aria-disabled="true"]) { opacity: .3; }
+/* A cell: a hairline at its middle, where no depth is, and a bar from there. */
+:where(.wui-control__depth) {
+  position: relative; width: calc(${SIZE} * 1.5); height: ${SIZE}; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); border: ${HAIR} solid ${LINE};
+  background: linear-gradient(${LINE}, ${LINE}) center / ${HAIR} 100% no-repeat ${FACE}; overflow: hidden; touch-action: none; cursor: ew-resize;
+}
+:where(.wui-control__depth:hover:not([aria-disabled="true"])) { background-color: ${RAISED}; }
+:where(.wui-control__depth:focus-visible) { z-index: 1; }
+:where(.wui-control__depth[aria-disabled="true"]) { opacity: .3; cursor: default; }
+:where(.wui-control__depth-fill) { position: absolute; top: 0; bottom: 0; left: 50%; background: ${INK}; pointer-events: none; }
+:where(.wui-control__depth-fill[data-side="below"]) { left: auto; right: 50%; }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
   position: absolute; min-width: 0; padding: 0 .25rem; border: var(--wm-line-width, 1px) dashed ${INK}; background: transparent; color: ${INK};
@@ -195,6 +212,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--matrix[data-fill="true"], .wui-control--preset[data-fill="true"]) { display: grid; grid-auto-rows: minmax(0, 1fr); padding: ${HAIR} 0 0 ${HAIR}; }
 :where(.wui-control--preset[data-fill="true"]) { grid-template-columns: repeat(var(--wui-preset-columns, 8), minmax(0, 1fr)); }
 :where(.wui-control--matrix[data-fill="true"] .wui-control__cell, .wui-control--preset[data-fill="true"] .wui-control__cell) { width: auto; min-width: 0; height: auto; }
+:where(.wui-control--modmatrix[data-fill="true"]) { display: grid; padding: ${HAIR} 0 0 ${HAIR}; }
+:where(.wui-control--modmatrix[data-fill="true"] .wui-control__depth) { width: auto; min-width: 0; height: auto; min-height: 0; }
 :where(.wui-control--nodes[data-fill="true"] .wui-control__pad) { min-width: 0; height: 100%; aspect-ratio: auto; }
 :where(.wui-control__cell[data-skinned="true"]) { padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
 :where(.wui-control__cell[data-skin-size="true"]) { width: var(--wui-skin-width); height: var(--wui-skin-height); }
@@ -1695,6 +1714,158 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
       follow.start();
     };
     return {paint, destroy: () => follow.stop()};
+  });
+}
+
+// --- modulation matrix --------------------------------------------------------------
+
+/** One row or one column of a modulation matrix. */
+export interface ModulationMatrixAxis { label: string; disabled?: boolean }
+export interface ModulationMatrixState {
+  /** The sources of modulation, top to bottom. */
+  rows: readonly ModulationMatrixAxis[];
+  /** What they move, left to right. */
+  columns: readonly ModulationMatrixAxis[];
+  /**
+   * Each depth by row and then column, from −1 to 1: its part of the most
+   * its column can be set to, below zero for a source that is turned over.
+   */
+  depths: readonly (readonly number[])[];
+  /** Each depth as it is read out, such as `300 Hz`, by row and then column. A percent where there is none. */
+  texts?: readonly (readonly string[])[];
+  disabled?: boolean;
+}
+export interface ModulationMatrixBinding extends Subscribable {
+  snapshot(): ModulationMatrixState;
+  /** Set one depth, from −1 to 1. */
+  setDepth(column: number, row: number, depth: number): unknown;
+}
+
+/** The least the pointer travels for the whole of a depth, in CSS pixels: a small cell is still set finely. */
+const DEPTH_TRAVEL = 96;
+
+/**
+ * A grid of depths: a row for each source of modulation, a column for each
+ * thing it moves, and in each cell a bar from the middle — to the right for
+ * a depth above zero, to the left below. Drag a cell sideways to set it,
+ * with Shift for a tenth of the travel; double-click it for zero. With the
+ * keyboard, up and down set the focused cell, Page Up and Page Down by more,
+ * Delete zeroes it, left and right move along its row, and each row is one
+ * tab stop.
+ */
+export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: ModulationMatrixBinding, options: ControlOptions = {}): ControlHandle {
+  return mountControl('modmatrix', host, binding, options, (root, report) => {
+    const document = root.ownerDocument;
+    root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', options.label ?? 'Modulation matrix');
+    let cells: {cell: HTMLElement; fill: HTMLElement}[][] = [];
+    let names: {columns: HTMLElement[]; rows: HTMLElement[]} = {columns: [], rows: []};
+    let shape = '';
+    /** The column each row was last focused in: the row's one tab stop. */
+    let focus: number[] = [];
+    let drag: {pointer: number; column: number; row: number; x: number; from: number; travel: number} | undefined;
+    const bounded = (value: number): number => Math.min(1, Math.max(-1, Number.isFinite(value) ? value : 0));
+    const depthOf = (state: ModulationMatrixState, column: number, row: number): number => bounded(state.depths[row]?.[column] ?? 0);
+    const off = (state: ModulationMatrixState, column: number, row: number): boolean =>
+      state.disabled === true || state.rows[row]?.disabled === true || state.columns[column]?.disabled === true;
+    const set = (column: number, row: number, depth: number): void => {
+      if (off(binding.snapshot(), column, row)) return;
+      // To a ten-thousandth, so that a drag and a key leave a number a readout shows whole.
+      command(report, () => binding.setDepth(column, row, Math.round(bounded(depth) * 1e4) / 1e4));
+    };
+    const name = (axis: 'column' | 'row'): HTMLElement => {
+      const node = document.createElement('span');
+      node.className = 'wui-control__depth-name';
+      node.dataset.axis = axis;
+      setParts(node, `${axis} modmatrix-${axis}`);
+      return node;
+    };
+    const cell = (column: number, row: number): {cell: HTMLElement; fill: HTMLElement} => {
+      const node = document.createElement('div');
+      node.className = 'wui-control__depth';
+      setParts(node, 'cell modmatrix-cell');
+      node.setAttribute('role', 'slider');
+      node.setAttribute('aria-orientation', 'horizontal');
+      node.setAttribute('aria-valuemin', '-100');
+      node.setAttribute('aria-valuemax', '100');
+      const fill = document.createElement('span');
+      fill.className = 'wui-control__depth-fill';
+      setParts(fill, 'fill modmatrix-fill');
+      node.append(fill);
+      node.addEventListener('focus', () => { focus[row] = column; for (const [index, other] of (cells[row] ?? []).entries()) other.cell.tabIndex = index === column ? 0 : -1; });
+      node.addEventListener('pointerdown', event => {
+        const state = binding.snapshot();
+        if (event.button !== 0 || off(state, column, row)) return;
+        event.preventDefault();
+        node.focus();
+        const width = node.getBoundingClientRect().width;
+        drag = {pointer: event.pointerId, column, row, x: event.clientX, from: depthOf(state, column, row), travel: Math.max(DEPTH_TRAVEL, width / 2)};
+        try { node.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+      });
+      node.addEventListener('pointermove', event => {
+        if (!drag || drag.pointer !== event.pointerId || drag.column !== column || drag.row !== row) return;
+        set(column, row, drag.from + (event.clientX - drag.x) / drag.travel * (event.shiftKey ? .1 : 1));
+      });
+      const end = (event: PointerEvent): void => {
+        if (!drag || drag.pointer !== event.pointerId) return;
+        drag = undefined;
+        try { node.releasePointerCapture?.(event.pointerId); } catch { /* It may be gone already. */ }
+      };
+      node.addEventListener('pointerup', end);
+      node.addEventListener('pointercancel', end);
+      node.addEventListener('dblclick', () => set(column, row, 0));
+      node.addEventListener('keydown', event => {
+        const state = binding.snapshot();
+        const step = {ArrowUp: .01, ArrowDown: -.01, PageUp: .1, PageDown: -.1}[event.key];
+        if (step !== undefined) { event.preventDefault(); set(column, row, depthOf(state, column, row) + step); return; }
+        if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); set(column, row, 0); return; }
+        const move = {ArrowRight: 1, ArrowLeft: -1}[event.key];
+        if (move === undefined) return;
+        event.preventDefault();
+        cells[row]?.[Math.max(0, Math.min(state.columns.length - 1, column + move))]?.cell.focus();
+      });
+      return {cell: node, fill};
+    };
+    const paint = () => {
+      const state = binding.snapshot();
+      const columns = state.columns.length, rows = state.rows.length;
+      if (shape !== `${columns}x${rows}`) {
+        shape = `${columns}x${rows}`;
+        drag = undefined;
+        root.style.gridTemplateColumns = options.fill ? `fit-content(40%) repeat(${columns}, minmax(0, 1fr))` : `auto repeat(${columns}, auto)`;
+        root.style.gridTemplateRows = options.fill ? `auto repeat(${rows}, minmax(0, 1fr))` : '';
+        names = {columns: state.columns.map(() => name('column')), rows: state.rows.map(() => name('row'))};
+        cells = state.rows.map((_, row) => state.columns.map((_, column) => cell(column, row)));
+        focus = state.rows.map((_, row) => Math.min(focus[row] ?? 0, Math.max(0, columns - 1)));
+        root.replaceChildren(...names.columns, ...state.rows.flatMap((_, row) => [names.rows[row]!, ...cells[row]!.map(item => item.cell)]));
+      }
+      root.dataset.disabled = String(state.disabled === true);
+      names.columns.forEach((node, column) => {
+        const axis = state.columns[column]!;
+        if (node.textContent !== axis.label) { node.textContent = axis.label; node.title = axis.label; }
+        node.setAttribute('aria-disabled', String(axis.disabled === true));
+      });
+      names.rows.forEach((node, row) => {
+        const axis = state.rows[row]!;
+        if (node.textContent !== axis.label) { node.textContent = axis.label; node.title = axis.label; }
+        node.setAttribute('aria-disabled', String(axis.disabled === true));
+      });
+      cells.forEach((line, row) => line.forEach(({cell: node, fill}, column) => {
+        const depth = depthOf(state, column, row);
+        // From the middle: to the right above zero, to the left below.
+        fill.dataset.side = depth < 0 ? 'below' : 'above';
+        fill.style.width = `${Math.abs(depth) * 50}%`;
+        const percent = Math.round(depth * 100);
+        const label = `${state.rows[row]!.label} to ${state.columns[column]!.label}`;
+        node.setAttribute('aria-label', label);
+        node.title = label;
+        node.setAttribute('aria-valuenow', String(percent));
+        node.setAttribute('aria-valuetext', state.texts?.[row]?.[column] ?? `${percent}%`);
+        node.setAttribute('aria-disabled', String(off(state, column, row)));
+        node.tabIndex = off(state, column, row) ? -1 : column === focus[row] ? 0 : -1;
+      }));
+    };
+    return {paint};
   });
 }
 

@@ -302,6 +302,56 @@ tables writes them here as well, and nothing checks that the two agree.
 | The response a pad draws is computed, not measured | Kernel has no response for a filter it did not make; a measured one would be another model beside the audio |
 | A presenter's grid and snap are not data | They help a hand, and another presenter may help otherwise |
 
+## A matrix of modulation depths
+
+A depth dial sets one modulation that is there. A matrix (DEC-106) shows the
+depths of several sources on several parameters as one grid, and makes a
+modulation where there was none.
+
+`ModulationMatrix` (`webmusic.modulation-matrix`, Kernel `/module`, control
+kind `modmatrix`) has `sources` — each a module that makes a control signal,
+by its ID, optionally with the `port` it leaves by (`output`) and a `label`
+— and `targets`, each a `module` and a `parameter`, optionally with a
+`label` and a `span`. At most 8 sources and 16 targets. A cell is the depth
+of the first modulation of that parameter the source makes, in the
+parameter's unit; nothing connected reads zero. A column runs over its
+`span` either way — by default the width of the range a control of the
+parameter shows — and a depth set past it elsewhere widens what the column
+shows.
+
+```ts
+const matrix = new ModulationMatrix({
+  sources: [{module: 'lfo1', label: 'LFO 1'}, {module: 'lfo2', label: 'LFO 2'}],
+  targets: [{module: 'synth', parameter: 'cutoff', span: 4000}, {module: 'synth', parameter: 'position'}],
+  context,
+});
+matrix.set(0, 1, -1200); // LFO 2 on the cutoff, turned over
+```
+
+`column row depth` at its `cell` input sets one depth and is sent on from
+its `cell` output; `set` before the three sets it silently, `clear` sets
+every connected cell to zero, and a bang sends every connected cell. Its
+snapshot has the `rows` and `columns` with their labels and whether each is
+`disabled`, and `depths` by row and then column.
+
+A write to a cell a modulation is in goes to the mapping, as a depth dial's
+does. A write other than zero to an empty cell asks the context for one more
+modulation: `MODULATION_ROUTES`, a capability with one command.
+
+| Part | Role |
+|---|---|
+| `ModulationRoutes.connect(route)` | Connect `route.source` — a module's ID and its control outlet — to `route.target`, a module's ID and a parameter, at `route.depth`. Returns the mapping, borrowed; `undefined`, with nothing changed, when the source has no such signal or the parameter is not there. Throws when the lender cannot take an edit now |
+| `ModuleProjectRuntime` | Lends it to every module of its project. What is connected is a modulation record of the project under an ID no connection or modulation has, connected with nothing rebuilt, in `exportProject()` from then on, and restored like one that was cabled |
+| A context without it | An empty cell stays empty: `set` answers `false`. A cell a modulation is in is still set |
+
+| Rule | Reason |
+|---|---|
+| A matrix holds no depth | A depth is its modulation's: a depth dial, an editor's field and the cell all show one number, saved once |
+| A depth of zero keeps its modulation | A drag through zero would otherwise edit the graph twice, and a cord an author drew would be taken away by the person playing |
+| A module asks; the project connects | What a person routes is then saved, exported and shown as a cord, and a host that lends no capability keeps its graph as it was built |
+| Nothing is connected when an end is not there | A record that connects nothing is a fault in a document, made by a drag on what was in front of a person |
+| A row is a module, not a signal's level | A source does not report itself to a control (STATUS PARAM-01): the grid shows how far, not where |
+
 ## Published parameters
 
 A component made of modules publishes parameters as it has inlets and
@@ -605,6 +655,8 @@ so.
 | PARAM-A20 | An LFO plays a curve drawn into it as its cycle from then on, keeps its phase while one that runs free is redrawn, and opens again playing it |
 | PARAM-A21 | A pad shows two parameters of a module as one point, writes both as one change, follows a write made elsewhere, saves no value and says which filter response it shows |
 | PARAM-A22 | A wavetable control shows the wave at a position of the table it holds, the table a second parameter chooses, sets the position and saves no value |
+| PARAM-A23 | A matrix shows the depth of each source on each parameter, writes one where it is, follows a write made elsewhere, saves no depth, and disables what is not there or takes no modulation |
+| PARAM-A24 | A depth other than zero in an empty cell is one more modulation of the project, connected with nothing rebuilt, saved and restored; an end that is not there changes nothing |
 
 Kernel tests cover PARAM-A1–A6, A8, A10 and A11, and Bridge tests A7, A9, A10
 in a mounted component and the assets of A11. A11's processor is restored
@@ -619,4 +671,8 @@ envelope that draw them; a meter read a real modulation in a browser on
 presenters, and a Bridge test a mounted component in which a pad sets a
 filter, a wavetable its position and a curve an oscillator's cycle; in
 Studio's Run view on 2026-12-03 a drawn shape moved the three displays while
-a key was held.
+a key was held. Kernel tests cover A23 and A24, the second over a project
+runtime; a UI Kit test covers the presenter and a Bridge test a mounted
+component in which a drag in an empty cell is one more modulation of the
+project. In Studio on 2026-12-03 such a drag drew the control cord, and a
+drag in a connected cell turned the depth dial of the same modulation.

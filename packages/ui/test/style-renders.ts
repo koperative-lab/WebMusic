@@ -6,7 +6,7 @@ import {vi} from 'vitest';
 import {
   mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard,
   mountLevelAnalyzer, mountLfo, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountMeter,
-  mountMinimap, mountMixer, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
+  mountMinimap, mountMixer, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
   mountPad, mountParameterRack, mountPlaylist, mountPresetGrid, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
   mountStage, mountStatus, mountStatusOver, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
   mountWorkbench, pianoKeyLayout,
@@ -122,6 +122,9 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   })),
   wavetable: () => render((host) => mountWavetable(host, {
     snapshot: () => ({frames: [[0, 1, 0, -1], [1, 1, -1, -1]], value: .5, min: 0, max: 1, modulation: {min: .25, max: .75}}), setValue: noop, live: () => .6,
+  })),
+  modmatrix: () => render((host) => mountModulationMatrix(host, {
+    snapshot: () => ({rows: [{label: 'LFO 1'}, {label: 'LFO 2', disabled: true}], columns: [{label: 'Cutoff'}, {label: 'Pitch'}], depths: [[.5, -.25], [0, 0]]}), setDepth: noop,
   })),
   nodes: () => render((host) => mountNodes(host, {
     snapshot: () => ({nodes: [{x: .2, y: .2, radius: .3}], cursor: {x: .5, y: .5}, weights: [1]}), setCursor: noop, moveNode: noop,

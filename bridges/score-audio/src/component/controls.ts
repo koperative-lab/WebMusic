@@ -9,12 +9,12 @@
 
 import {Button, Choice, Curve, Matrix, MessageBox, NumberValue, Toggle, ValueList} from '@webmusic/kernel/message';
 import {
-  ModulationDepth, ModulationEdit, NodesModule, PAD_RESPONSES, ParameterControl, ParameterEnvelope, ParameterPad, ParameterWavetable, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage,
+  ModulationDepth, ModulationEdit, ModulationMatrix, NodesModule, PAD_RESPONSES, ParameterControl, ParameterEnvelope, ParameterPad, ParameterWavetable, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage,
   message, parseMessage,
   type Message, type ModuleControl, type PadResponse,
 } from '@webmusic/kernel/module';
 import {
-  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNodes, mountNumber, mountPad, mountPresetGrid, mountSlider,
+  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountNumber, mountPad, mountPresetGrid, mountSlider,
   mountTabs, mountToggle, mountWavetable,
   type ButtonHandle, type ControlHandle, type PadAxisState,
 } from '@webmusic/ui/controls';
@@ -56,7 +56,7 @@ const parameterState = (state: Snapshot) => {
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
 export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
-  'curve', 'pad', 'wavetable']);
+  'curve', 'pad', 'wavetable', 'modmatrix']);
 
 /** How many places along a pad its filter response is drawn at. */
 const RESPONSE_STEPS = 64;
@@ -111,6 +111,8 @@ const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string
   [Curve.type]: 'curve',
   [ParameterPad.type]: 'pad',
   [ParameterWavetable.type]: 'wavetable',
+  // The depths of several sources on several parameters as one grid (DEC-106).
+  [ModulationMatrix.type]: 'modmatrix',
 });
 
 /** Which control shows a module record, from its type and options; undefined for a module that shows none. */
@@ -152,9 +154,17 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
     case 'curve': return {width: 192, height: 96};
     case 'pad': return {width: 160, height: 96};
     case 'wavetable': return {width: 128, height: 64};
+    // A cell for each source on each parameter, a line of names over them and a column of names before them.
+    case 'modmatrix': {
+      const many = (value: unknown, most: number) => Math.min(most, Math.max(1, Array.isArray(value) ? value.length : 1));
+      return {width: MATRIX_NAMES + many(config.targets, 16) * 48, height: 16 + many(config.sources, 8) * CELL};
+    }
     default: return {width: CELL, height: CELL};
   }
 }
+
+/** The room the names of a modulation matrix's rows take before them, in pixels. */
+const MATRIX_NAMES = 56;
 
 /** The room a dial's caption takes under it, in pixels. */
 const CAPTION_LINE = 14;
@@ -334,6 +344,30 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
           if (!now || typeof now !== 'object') return undefined;
           return {...(typeof now.x === 'number' ? {x: now.x} : {}), ...(typeof now.y === 'number' ? {y: now.y} : {})};
         },
+      }, {label: options.label, fill: true, stylesheet: 'shared', onError: base.onError});
+      break;
+    }
+    case 'modmatrix': {
+      // A cell is drawn as its part of the most its column can be set to, and read out in its parameter's unit.
+      type Axis = {label: string; disabled: boolean; span: number; unit: string};
+      const axis = (value: unknown): Axis[] => (Array.isArray(value) ? value : []).map(item => {
+        const entry = (item !== null && typeof item === 'object' ? item : {}) as Snapshot, span = number(entry.span, 1);
+        return {label: typeof entry.label === 'string' ? entry.label : '', disabled: entry.disabled === true, span: span > 0 ? span : 1, unit: typeof entry.unit === 'string' ? entry.unit : ''};
+      });
+      handle = mountModulationMatrix(host, {
+        snapshot: () => {
+          const state = snapshot(), rows = axis(state.rows), columns = axis(state.columns);
+          const given = Array.isArray(state.depths) ? state.depths as unknown[] : [];
+          const depths = rows.map((_, row) => columns.map((_, column) => { const line = given[row]; return Array.isArray(line) ? number(line[column]) : 0; }));
+          return {
+            rows: rows.map(({label, disabled}) => ({label, disabled})), columns: columns.map(({label, disabled}) => ({label, disabled})),
+            depths: depths.map(line => line.map((depth, column) => depth / columns[column]!.span)),
+            texts: depths.map(line => line.map((depth, column) => `${Number(depth.toPrecision(3))}${columns[column]!.unit ? ` ${columns[column]!.unit}` : ''}`)),
+            disabled: disabled(),
+          };
+        },
+        setDepth: (column, row, part) => send(message('list', [intAtom(column), intAtom(row), floatAtom(part * (axis(snapshot().columns)[column]?.span ?? 1))])),
+        subscribe,
       }, {label: options.label, fill: true, stylesheet: 'shared', onError: base.onError});
       break;
     }
