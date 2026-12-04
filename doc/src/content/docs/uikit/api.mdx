@@ -47,9 +47,11 @@ entry; import a subpath to keep the rest out of your bundle.
 | `@webmusic/ui/signal` | level, trace, spectroscope, history | [Signals](/uikit/signals/) |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip, wheel | [Readouts](/uikit/readouts/#harmony-read-outs) |
 
-`@webmusic/ui/status` is the kit's [status part](#the-status-part): not an
-object and not deprecated, it is what every object and component shows while
-it loads, waits, has nothing to show or has failed (DEC-126).
+Two entries are neither objects nor deprecated: what every object and
+component builds on. `@webmusic/ui/status` is the kit's
+[status part](#the-status-part), shown while something loads, waits, has
+nothing to show or has failed (DEC-126); `@webmusic/ui/stage` is the
+[stage](#the-stage) a drawing is hosted in (DEC-127).
 
 `@webmusic/ui` (the root) is the stable aggregate of every entry. Presenter
 styles are exported by their owning entries; there is no separate stylesheet
@@ -79,7 +81,6 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list with `numbered`, `followFocus: false` and a `detail` or a `mark` on each row; buttons with the glyphs `previous` and `next`; a toggle with `glyph: 'play'`; and a slider with `commit: 'release'` to seek — as the playlist draws it (DEC-118). |
 | `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-116). |
 | `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them — as `<audio-spectrum-analyzer>` draws it (DEC-119). |
-| `@webmusic/ui/stage` | Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles. | Not an object: hosting a caller's canvas stays as API. |
 | `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list. |
 | `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient-analyzer>` draws it (DEC-119). |
 | `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115); `createControlGlyph` draws the play or pause glyph alone (DEC-125). |
@@ -148,6 +149,38 @@ const status = mountStatus(host, {snapshot: () => state});
 // Once the score has loaded:
 state = {kind: 'ready'};
 status.update();
+```
+
+### The stage
+
+`@webmusic/ui/stage` hosts a drawing that is the caller's own (DEC-127): a box
+it renders into or a canvas it draws on, sized to its host and redrawn at the
+device's pixel ratio, and a slider a caller draws on any surface. The kit's
+slider and dial are built on it, and so are the views and Analyze displays of
+Score and Audio. It is API, not an object, and it is not deprecated.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `mountStage(host, binding, options?)` | function | A box with a `surface` the binding's `render(surface)` fills, and re-renders on each notification; `fill`, `surfaceMinWidth`, `background` and `overflow` size and crop it. |
+| `mountCanvasStage(host, binding, options?)` | function | A canvas sized to its box at the device's pixel ratio; the binding's `draw(frame)` receives the context, the size in CSS pixels, the ratio and the time, once per change or every frame with `animate`, and its `status?()` shows the status part over it. |
+| `mountSurfaceSlider(element, binding, options?)` | function | Makes `element` a slider over a caller's drawing: the binding turns a pointer's place into a value (`valueAt`) and receives it (`commit`, or `preview` and one commit on release); keys step it, and it carries the slider's role and values for assistive technology. |
+| `mountScrollRegion(element, options?)` | function | Makes `element` a focusable box that scrolls — a named region when given a `label` — its bar hidden with `hideScrollbar`. |
+| `stageStyle` | constant | The stages' stylesheet, for a host that installs it itself. |
+
+Their parts are `stage-root` and `stage-surface`, and `canvas-stage-root`,
+`canvas-stage-canvas`, `canvas-stage-status` and `canvas-stage-status-host`.
+
+```ts
+import {mountCanvasStage} from '@webmusic/ui/stage';
+
+const stage = mountCanvasStage(host, {
+  draw: ({context, width, height}) => {
+    context.clearRect(0, 0, width, height);
+    context.fillRect(0, height / 2, width, 1);
+  },
+});
+// When the drawing's data changes:
+stage.redraw();
 ```
 
 ## The shared presenter shape

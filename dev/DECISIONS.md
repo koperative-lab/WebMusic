@@ -7598,3 +7598,47 @@ page for the status part; STATUS UIKIT-01 for stage 3.
 
 **Verification:** the architecture check's entry policy and the documentation
 checks with the new level; the `@webmusic/ui` page read in a browser.
+
+## DEC-127 — `/stage` is the API a drawing is hosted in, not a deprecated entry
+
+**Date / status:** 2026-12-04; decided at the repository owner's request
+("定 /stage") as the last step of DEC-110 stage 3, the same way DEC-126 kept
+`/status`. It refines DEC-110 rule 4 for one entry and carries out its rule 5,
+which said `/stage` "hosts a caller's canvas and stays as API".
+
+**Problem:** DEC-110 listed `/stage` among the deprecated entries while saying
+it stays as API. The kit's own slider and dial are built on it, and so are the
+views of Score and Audio and Score's Analyze displays (DEC-113), so it could
+not be broken into objects and then removed.
+
+**Decision:**
+
+1. **`@webmusic/ui/stage` is a shared entry**, as `/status` is: neither an
+   object of a family nor deprecated, the API a drawing that is the caller's
+   own is hosted in. `mountStage`, `mountCanvasStage`, `mountSurfaceSlider`,
+   `mountScrollRegion`, `stageStyle`, their types, parts and tokens are
+   unchanged.
+2. **The `shared` level names what every object and component builds on**:
+   the status part and the stage. Both are documented among the shared
+   exports of the `@webmusic/ui` page.
+3. **Eighteen entries remain deprecated** and leave in a later minor release.
+   Stage 3 has no entry left to break into objects.
+
+**Alternatives considered:** moving the stage into `/signal` or `/controls`,
+whose objects are what a page places, while a stage holds a drawing that is
+the caller's; a separate `api` level beside `shared`, a second name for the
+same thing — an entry the packages build on that a page places no object of.
+
+**Consequences:** The packages keep importing `/stage`. Every entry of the
+UI Kit is now an object entry, one of the two shared entries, or a
+deprecated entry that no official Component, documentation page or Studio
+code imports. What remains of DEC-110 is the owner's acceptance, whether
+saved rules on retired parts are migrated, the merge into `dev`, and the
+removal of the eighteen entries in the next minor release (STATUS UIKIT-01).
+
+**Owner:** the [`@webmusic/ui`](../doc/src/content/docs/uikit/api.mdx#the-stage)
+page for the stage; STATUS UIKIT-01 for what is left.
+
+**Verification:** the architecture check's entry policy and the documentation
+checks; the stage's example compiled against the built declarations; the
+`@webmusic/ui` page read in a browser.

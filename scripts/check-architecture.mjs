@@ -29,15 +29,16 @@ const rootManifest = JSON.parse(await readFile(path.join(root, 'package.json'), 
 
 // The UI Kit holds objects (DEC-110). An object entry exports objects that one
 // family page each documents; a component entry draws a component's interface,
-// is deprecated and has no page; a shared entry is a part every object and
-// component shows, documented on the root page (DEC-126). Keep the lists
+// is deprecated and has no page; a shared entry is what every object and
+// component builds on — the status part, the stage a drawing is hosted in —
+// documented on the root page (DEC-126, DEC-127). Keep the lists
 // explicit so moving an entry between them is a reviewed change.
 const uiEntryLevelPolicy = Object.freeze({
   object: ['controls', 'envelope', 'eq', 'harmony', 'pitch', 'signal', 'timeline'],
-  shared: ['status'],
+  shared: ['stage', 'status'],
   component: [
     'analysis', 'level-analyzer', 'lfo', 'macro', 'meter', 'minimap', 'mixer', 'note', 'oscilloscope', 'panel',
-    'parameter', 'playlist', 'recorder', 'spectrum-analyzer', 'stage', 'track-list', 'transient-analyzer',
+    'parameter', 'playlist', 'recorder', 'spectrum-analyzer', 'track-list', 'transient-analyzer',
     'transport', 'workbench',
   ],
 });

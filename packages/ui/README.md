@@ -555,8 +555,10 @@ not change the npm subpath.
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip and wheel: read-outs for material that is still arriving | Readouts |
 
 `@webmusic/ui/status` is the shared ready/loading/waiting/empty/error status
-part every object and component shows (DEC-126): not an object of a family, and
-not deprecated.
+part every object and component shows (DEC-126), and `@webmusic/ui/stage` the
+API a drawing is hosted in — a DPR-aware canvas or DOM stage and a slider drawn
+on any surface (DEC-127). Neither is an object of a family, and neither is
+deprecated.
 
 These entries draw a component's interface and are **deprecated**. They stay
 exported while the official Score and Audio Components still compose them,
@@ -582,7 +584,6 @@ and leave the public entries in a later minor release; the
 | `@webmusic/ui/spectrum-analyzer` | inspectable log-frequency spectrum with freeze and peak hold |
 | `@webmusic/ui/transient-analyzer` | caller-supplied attack-strength history with sensitivity, freeze and clear actions |
 | `@webmusic/ui/panel` | compound section/slot skeleton for composing specialized presenters |
-| `@webmusic/ui/stage` | generic surface, DPR/resize/rAF-owned canvas stage, status overlay and reusable surface-slider interaction |
 | `@webmusic/ui/workbench` | tabbed shell, stable content hosts and a shared presentation clock |
 
 Canonical `part` tokens per presenter, plus every semantic custom property, are

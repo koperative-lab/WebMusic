@@ -40,7 +40,7 @@ export type UiPresenterName =
   | 'transport'
   | 'workbench';
 
-/** An object a family page shows, a part every object and component shows (DEC-126), or a deprecated component-level entry. */
+/** An object a family page shows; what every object and component builds on — the status part, the stage (DEC-126, DEC-127); or a deprecated component-level entry. */
 export type UiPresenterLevel = 'object' | 'shared' | 'component';
 
 export interface UiPresenterEntry {
@@ -294,11 +294,10 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
   },
   {
     presenter: 'stage',
-    level: 'component',
+    level: 'shared',
     label: 'Stage',
     summary: 'Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles.',
     consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet-view', 'audio-view', 'audio-live-view', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer'],
-    replacement: 'Not an object: hosting a caller\'s canvas stays as API.',
   },
   {
     presenter: 'status',
