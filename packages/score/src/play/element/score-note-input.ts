@@ -111,10 +111,18 @@ export class NoteInputElement extends HTMLElementBase {
 
   /** Optional callback fired on every press/release. */
   onNote?: (midi: number, velocity: number, on: boolean) => void;
-  /** Override the chord set (layout="chords"). */
-  chords: NoteInputChord[] = DEFAULT_CHORDS;
-  /** Override the grid pad map (`layout="grid"`). */
-  pads?: NoteInputPad[];
+  #chords: NoteInputChord[] = DEFAULT_CHORDS;
+  #pads?: NoteInputPad[];
+  /** Override the chord set (layout="chords"). Setting it repaints the surface. */
+  get chords(): NoteInputChord[] { return this.#chords; }
+  set chords(chords: NoteInputChord[]) { this.#chords = chords; this.handle?.update(); }
+  /**
+   * Override the grid pad map (`layout="grid"`): `{midi, label}` per cell,
+   * bottom-left first. A label other than the cell's address is drawn as the
+   * cell's name, such as a SoundFont's sound. Setting it repaints the surface.
+   */
+  get pads(): NoteInputPad[] | undefined { return this.#pads; }
+  set pads(pads: NoteInputPad[] | undefined) { this.#pads = pads; this.handle?.update(); }
 
   private root?: ShadowRoot;
   private handle?: NoteSurfaceHandle;
@@ -349,9 +357,12 @@ export class NoteInputElement extends HTMLElementBase {
         const code = QWERTY_GRID_KEYS[row][column].code;
         const index = gridPadIndex(QWERTY_GRID_ROWS, QWERTY_GRID_COLS, row, column);
         const pad = pads?.[index];
+        const ref = gridIndexToRef(row, column);
         cells.push({
           code,
-          ref: gridIndexToRef(row, column),
+          ref,
+          // A pad's own name, such as a SoundFont's sound; a map gives each pad its address, which `ref` already shows.
+          ...(pad?.label && pad.label !== ref && pad.midi != null ? {label: pad.label} : {}),
           midi: this.qwertyEnabled
             ? gridQwertyCellMidi(this.baseC, index, code, pad, mapOnly) ?? undefined
             : gridPadMidi(index, pad) ?? undefined,

@@ -1,0 +1,89 @@
+---
+title: '<score-metronome>'
+description: 'Click on every beat, type or tap the tempo; in a graph or an app it follows the Session and sets its tempo.'
+sidebar:
+  order: 7
+---
+
+import ScoreMetronomeDemo from '../../../../../components/ScoreMetronomeDemo.astro';
+
+<ScoreMetronomeDemo />
+
+`<score-metronome>` clicks on every beat, higher on the first of each bar, and
+shows the beat that has just sounded. Type a tempo into its field, or press its
+tap button in time: two taps or more set the tempo to their average.
+
+Alone on a page it keeps its own tempo. Inside a module scope that lends the
+Session's musical time — a graph or an app — it follows that Session: it clicks
+on the Session's beats while the Session plays, shows its tempo and meter, and a
+tempo typed or tapped into it becomes the Session's.
+
+## Import
+
+```html
+<script type="module">
+  import {defineScoreMetronomeElement} from '@webmusic/score/play/element';
+  defineScoreMetronomeElement();
+</script>
+
+<score-metronome bpm="96" beats="3"></score-metronome>
+```
+
+## Ports and composition
+
+`<score-metronome>` is a **Source** of clicks. Its clicks are scheduled ahead on
+the audio clock, a little more than a tenth of a second at a time, so they keep
+time whatever the main thread does; the beat shown follows them. They play into
+the scope's destination, or into the audio context's own when it stands alone.
+
+In a scope with `MUSICAL_TIME` it reads the Session's tempo, meter, position and
+the audio time of each beat, and asks for no transport of its own: it neither
+starts nor stops the Session. A seek, a pause or a new tempo drops what was
+scheduled ahead and schedules again. Where the Session lends `setTempo`, a tempo
+set on the metronome is the Session's; a project saves it. Where it does not,
+the field and the tap button are disabled.
+
+In a graph the box is `metronome`, with an `output` that reaches the graph like
+a player's.
+
+<details class="component-section">
+<summary>API</summary>
+
+| Member | Kind | Contract |
+| --- | --- | --- |
+| `bpm` | attribute | Quarter notes per minute while it keeps its own tempo; default 120, 20–300. |
+| `beats` | attribute | Beats in a bar while it keeps its own tempo; default 4, 1–16. |
+| `.bpm` | property | The tempo now. Setting it writes the Session's tempo where it may be changed, else `bpm`; clamped to 20–300 and applied from the next beat. |
+| `.beats` | read-only property | Beats in a bar, the Session's or its own. |
+| `.running` | read-only property | `true` while it clicks, or clicks whenever the Session plays. |
+| `.followsSession` | read-only property | `true` inside a scope that lends the Session's musical time. |
+| `start()` / `stop()` | methods | Start or stop the clicks; stopping silences a click scheduled ahead. |
+| `tap(atSeconds?)` | method | One tap. Taps more than two seconds apart start a new measurement. |
+| `webscore:beat` | event | `{beat, bar, time}` once a click has sounded; `beat` and `bar` count from 1. |
+| `webscore:tempochange` | event | `{bpm}` after a tempo is typed, tapped or set. |
+| `webscore:error` | event | The audio context could not be prepared, or the Session refused a tempo. |
+
+The class is `ScoreMetronomeElement`; register it with
+`defineScoreMetronomeElement(tag = 'score-metronome')`.
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+The Element is one strip in a single frame: the start button, a cell per beat,
+the tempo field — the UI Kit's [number control](/uikit/values/) —
+and the tap button. It reads only the shared roles; the first beat of a bar is
+shaded with `--wm-surface-muted` and the beat that has sounded is inverted with
+`--wm-foreground`. Its parts are `score-metronome-strip`, `score-metronome-toggle`
+(pressed while running), `score-metronome-beats`, `score-metronome-beat`
+(`data-accent` on the first, `data-current` on the one that sounded),
+`score-metronome-tempo` and `score-metronome-tap`.
+
+</details>
+
+## Related
+
+- [Musical time](/kernel/api/#musical-time-voices-osc-and-channels) — `MUSICAL_TIME`, which a Session lends its modules.
+- [`<score-player>`](/score/element/play/score-player/) — a player in the same Session.
+- [Components in a graph](/bridge/api/#components-in-a-graph) — the `metronome` box.

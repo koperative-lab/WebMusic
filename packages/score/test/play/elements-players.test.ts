@@ -24,6 +24,9 @@ import {mountControllerPlayer, mountPresetPlayer, mountRackPlayer} from '../../s
 import {Effect, PlayerController, ScorePlayer, Sound, type Rack} from '../../src/play/headless';
 import {loadScoreFromUrl} from '../../src/io/load';
 
+/** The fill's width at a progress: one handle's width plus that share of the rest of the track (the UI Kit transport). */
+const fillAt = (fraction: number) => `calc(var(--wui-transport-handle) + (100% - var(--wui-transport-handle)) * ${fraction})`;
+
 // CustomEvent is global only from Node 19 — keep the suite Node-18 safe.
 // Extend the native Event so instances pass EventTarget.dispatchEvent's
 // `instanceof Event` check (a plain class is rejected with ERR_INVALID_ARG_TYPE).
@@ -532,8 +535,8 @@ describe('mountRackPlayer lifecycle', () => {
     progress.dispatch('pointermove', {clientX: 60, pointerId: 7, preventDefault});
     expect(player.seek).not.toHaveBeenCalled();
     // The fill's width is a value the update writes, not a declaration the box
-    // carries — so it is a plain percentage and nothing else declares it.
-    expect((fill.style as unknown as {width?: string}).width).toBe('60%');
+    // carries — so it is the progress the update computed and nothing else declares it.
+    expect((fill.style as unknown as {width?: string}).width).toBe(fillAt(0.6));
     expect(fill.style.props.width).toBeUndefined();
 
     progress.dispatch('pointerup', {clientX: 60, pointerId: 7, preventDefault});
@@ -620,7 +623,7 @@ describe('mountRackPlayer lifecycle', () => {
       vi.advanceTimersByTime(181);
 
       expect(rack.play).toHaveBeenCalledTimes(2);
-      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('40%');
+      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe(fillAt(0.4));
       handle.destroy();
       expect(vi.getTimerCount()).toBe(0);
     } finally {
@@ -809,7 +812,7 @@ describe('mount transport progress', () => {
     handle.player!.setRate(2);
     handle.player!.seekFraction(0.5);
 
-    expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('50%');
+    expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe(fillAt(0.5));
     handle.destroy();
   });
 
@@ -945,9 +948,9 @@ describe('mount transport progress', () => {
 
       expect(play).toHaveBeenCalledTimes(2);
       expect((handle.button as unknown as StubNode).attrs['aria-label']).toBe('Play');
-      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('40%');
+      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe(fillAt(0.4));
       vi.advanceTimersByTime(181);
-      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('40%');
+      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe(fillAt(0.4));
       expect(reported).toHaveBeenCalled();
     } finally {
       handle.destroy();
@@ -1052,7 +1055,7 @@ describe('mount transport progress', () => {
       expect(frame).toBeTypeOf('function');
       frame?.(0);
 
-      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('50%');
+      expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe(fillAt(0.5));
       handle.destroy();
     } finally {
       if (previousRaf === undefined) delete globals.requestAnimationFrame;
@@ -1135,7 +1138,7 @@ describe('mountControllerPlayer borrowed-controller composition', () => {
 
     expect((handle.button as unknown as StubNode).attrs['aria-label']).toBe('Play');
     expect((handle.progressFill as unknown as StubNode).style.props).toBeDefined();
-    expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe('20%');
+    expect((handle.progressFill as unknown as {style: {width: string}}).style.width).toBe(fillAt(0.2));
     expect(handle.isPlaying()).toBe(false);
     // The engine belongs to the controller's owner, never to this facade.
     expect(handle.player).toBeUndefined();

@@ -116,9 +116,13 @@ describe('attached synth panels and declarative effect identity', () => {
     binding(envelope).setValue(stages[0].id, 0.25);
     expect(sound.params.get('attackSeconds')?.snapshot.baseValue).toBe(0.25);
     // The explanation is for assistive technology only: present, but not shown.
-    const note = envelope.shadowRoot?.querySelector<HTMLElement>('.wui-section-panel__description');
-    expect(note?.textContent).toContain('Envelope settings apply to new notes');
-    expect(note?.dataset.description).toBe('availability');
+    const section = envelope.shadowRoot!.querySelector<HTMLElement>('[part~="synth-envelope-slot"]')!;
+    expect(section.getAttribute('aria-description')).toContain('Envelope settings apply to new notes');
+    // One frame, the panel's: the envelope's rack is not wrapped in a second section panel.
+    expect(envelope.shadowRoot!.querySelectorAll('[part~="section-panel-root"]')).toHaveLength(1);
+    // The rack (stubbed here) is mounted in the section itself.
+    expect(binding(envelope)).toBeDefined();
+    expect(section.children).toHaveLength(1);
     binding(envelope).setValue(stages[1].id, 0.3);
     binding(envelope).setValue(stages[2].id, 0.45);
     expect(sound.params.get('decaySeconds')?.snapshot.baseValue).toBe(0.3);

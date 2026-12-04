@@ -184,7 +184,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       interaction: {setNote: noop, canShiftOctave: () => true, requestOctaveShift: noop},
     }),
     (host) => mountNoteSurface(host, {
-      snapshot: () => ({layout: 'grid', grid: [{midi: 60, code: 'KeyA', ref: 'A'}, {}], gridColumns: 4, activeMidis: [60], keyboard: true}), interaction: {setNote: noop},
+      snapshot: () => ({layout: 'grid', grid: [{midi: 60, code: 'KeyA', ref: 'A', label: 'KIK 1'}, {}], gridColumns: 4, activeMidis: [60], keyboard: true}), interaction: {setNote: noop},
     }),
     (host) => mountNoteSurface(host, {snapshot: () => ({layout: 'chords', chords: [{label: 'C', index: 0, midis: [60, 64, 67]}], activeMidis: [60]}), interaction: {setNote: noop}}),
   ),

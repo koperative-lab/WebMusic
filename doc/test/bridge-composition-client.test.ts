@@ -303,7 +303,7 @@ describe("reference playback composition lifecycle", () => {
     expect(root.querySelector("score-view")!.getAttribute("input")).toBe(
       `#${owner.id}`,
     );
-    expect(root.querySelector("score-chord-analysis")!.hasAttribute("src")).toBe(
+    expect(root.querySelector("score-chord")!.hasAttribute("src")).toBe(
       false,
     );
     expect(owner.playback.snapshot()).toBe(

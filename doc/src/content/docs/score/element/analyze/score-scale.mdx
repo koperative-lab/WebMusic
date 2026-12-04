@@ -1,0 +1,140 @@
+---
+title: '<score-scale>'
+description: 'Show the pitch classes of a score as it plays against an explicitly chosen tonic and scale.'
+sidebar:
+  order: 3
+---
+
+import AnalysisFeaturePlayground from '../../../../../components/elements/AnalysisFeaturePlayground.astro';
+
+<AnalysisFeaturePlayground tag="score-scale" />
+
+`<score-scale>` shows the pitch classes of a score as it plays against a tonic and textbook scale that you choose. The tool never estimates a key to fill that choice: without `tonic` it draws the pitch classes from C and leaves the degrees out. Only `keyscape` estimates keys, and shows them as its reading. Altered degrees describe the spelling and are not labeled errors.
+
+## Import
+
+```html
+<script type="module">
+  import {defineScorePlayerElement} from '@webmusic/score/play/element';
+  import {defineScaleAnalysisElement} from '@webmusic/score/analyze/element';
+  defineScorePlayerElement();
+  defineScaleAnalysisElement();
+</script>
+
+<score-player id="piece" src="/mxl/Arabesque%20No.1.mxl"></score-player>
+<score-scale input="#piece" tonic="E" scale="major"></score-scale>
+```
+
+Registration is idempotent and SSR-safe. `defineAllAnalysisElements()` registers all four tools from the same entry; see the [family inventory](/score/element/#analyze). The demo pairs one player with one display.
+
+## Ports and composition
+
+`<score-scale>` is an **Analyzer** companion. It declares no ports and provides no
+module context to children; its reading stays in its own display. It borrows
+the `webmusic.score` source, position and note activity of one Score playback
+owner — a `<score-player>` or a `<score-rack-part>` — and never registers with,
+creates or commands a Session directly.
+
+| Connection | Form | Behavior |
+| --- | --- | --- |
+| Containment | Nested inside a player or Rack part | Borrows the nearest one; no attribute needed |
+| Explicit input | `input="#id"` | One unique element in the same Document or ShadowRoot |
+| Explicit module | `.inputModule = module` | Follows that module's `source` port (`webmusic.score`), or the one `port` names; `null` unbinds |
+| Module port | `port="source"` with `input` or containment | Follows the named source port on the selected or enclosing module instead of the owner element |
+| Standalone data | `.score`, `src` | Reading without playback; takes precedence over borrowed data |
+
+Playback resolves `.inputModule`, then the explicit selector, then containment, then nothing; a `port` attribute moves the selector or containment onto that module's source port. An
+`input` that is missing, invalid or ambiguous stays unbound, reported by
+`data-player-state`, and never falls back to the enclosing scope. Seek requests
+go to the borrowed owner, which commits them on its Session.
+
+```html
+<score-player src="/mxl/Arabesque%20No.1.mxl">
+  <score-scale tonic="E" scale="major"></score-scale>
+</score-player>
+```
+
+## Types
+
+The switch above the demo changes `type`. Every type reads the same musical evidence; only the picture changes, and changing it keeps the score, the player and the position.
+
+| `type` | Drawing |
+| --- | --- |
+| `chroma` (default) | A twelve-band pitch-class meter, the score's answer to a spectrum. Bands run from the tonic; each rises with how long its pitch class sounded over the last four quarters and lights while it sounds, and a hairline holds its share of the whole piece. Squares under the bands mark the scale with its degrees, the tonic's doubled. |
+| `necklace` | The twelve pitch classes as beads round a circle, the tonic at the top, and the scale as the shape its beads make, as a pitch-class clock draws a set. Each bead grows a spoke with how long its class sounded over the last four quarters and lights while it sounds; beside the circle stand the degrees sounding now, spelled from the notes, so G in E major reads `b3`. |
+| `keyscape` | Craig Sapp's picture of a piece's keys. Time runs across; the bottom row reads short windows and every row above a longer one, up to the whole piece at the apex. Each cell is the key its window's notes fit best (Krumhansl–Schmuckler profiles), faded where the fit is weak: in `mono` its shade is how far that key is from the whole piece's round the circle of fifths, in `color` the key's own hue, minor darker. Beside it stand the key of the window centred on the playhead and the whole piece's. A click or the arrow keys seek. |
+
+## Musical reading
+
+`tonic` is a spelled pitch name without octave, such as `E`, `F#` or `Bb`; `scale` is `major` (default), `natural-minor`, `harmonic-minor`, `melodic-minor-ascending` or `melodic-minor-descending`. The scale's members are spelled from the tonic, so E major names D♯ rather than E♭. Pitch classes come from the written notes, or the sounding ones with `pitch-mode="sounding"`; `part` and `voice` restrict the notes read. The demo reads Arabesque No. 1 against E major, its home key.
+
+## Binding and lifetime
+
+Explicit `.score` wins over `src`, then the input player's resolved Score. Native bindings prefer the player's `.playback` [shared source](/score/api/#shared-playback-observation), including its readiness, data, position and note identities; between the player's cursors the playhead is predicted on the frame clock and held when they stop. Late, upgraded or replaced targets are rebound, and an explicit Score different from the native player's marks `data-player-state="mismatched"` and cannot seek that owner. A failed load does not fall back to unrelated player data, and a superseded load cannot restore old input.
+
+The component owns its URL request, the analysis it memoises, its target observer, subscriptions, canvas stage and frame loop; the loop runs only while the playhead moves or a display still fades. Disconnect cancels and releases them. The player retains its lifetime, Score, sound and timeline. No Analyze component creates a player, synth, AudioContext or playback scheduler.
+
+<details class="component-section">
+<summary>API</summary>
+
+### Attributes
+
+| Attribute | Values / default | Behavior |
+| --- | --- | --- |
+| `src` | URL, absent | Explicit MIDI / MusicXML / MXL / ABC input; overrides borrowed input data. |
+| `format` | `midi` / `mxl` / `musicxml` / `abc`, inferred | Parser override for `src`; otherwise inferred from extension or bytes. |
+| `input` | selector, absent | Borrow one player's or Rack part's Score, position and note activity in the current Document or ShadowRoot. Absent, the enclosing player or Rack part is borrowed by containment. |
+| `port` | name, absent | Follow this named `webmusic.score` source port on the input (or enclosing) module instead of the owner element; also names the port of `.inputModule` (default `source`). |
+| `type` | `chroma` / `necklace` / `keyscape`, `chroma` | The drawing; an unknown value draws the default and warns once. |
+| `theme` | `mono` / `color`, `mono` | `mono` draws with the page's greys; `color` adds a hue per pitch class, neighbours on the circle of fifths sharing a family of hues. |
+| `height` | CSS length or bare pixels, adaptive | Fixes the frame's height; a host fitting the component to a box writes it. |
+| `aria-label` | text, the type's name | Accessible name of the display; its current reading follows it. |
+| `part` | part ID, absent | Read only this part. |
+| `voice` | voice ID, absent | Read only this voice. |
+| `tonic` | spelled pitch name, absent | The reference tonic; absent draws pitch classes from C without degrees. Never estimated. |
+| `scale` | `major` / `natural-minor` / `harmonic-minor` / `melodic-minor-ascending` / `melodic-minor-descending`, `major` | The reference scale form. |
+| `pitch-mode` | `written` / `sounding`, `written` | Written pitches, or each part's transposition applied. |
+
+### Properties and methods
+
+| Property | Type | Behavior |
+| --- | --- | --- |
+| `.score` | `Score \| undefined` | Explicit input; clearing resumes `src`, then borrowed input data. |
+| `.inputModule` | `ModuleHandle \| null \| undefined` | Explicit module input; follows its `source` port, or the one `port` names, before `input` and containment. `null` unbinds, `undefined` returns to discovery. |
+| `.type` | `string` | Reflects `type`; an unknown value reads as the default. |
+| `.theme` | `mono \| color` | Reflects `theme`. |
+| `.height` | `string \| undefined` | Reflects `height` as a CSS length. |
+| `.tonic` | `string \| undefined` | Reflects `tonic`. |
+| `.scale` | `ScaleKind` | Reflects `scale`. |
+| `.pitchMode` | `written \| sounding` | Reflects `pitch-mode`. |
+
+The class and `AnalysisSeekDetail` and `AnalysisTheme` types are exported from `@webmusic/score/analyze/element`.
+
+### Events and accessibility
+
+All emitted events bubble and are composed.
+
+| Event | Detail | Trigger |
+| --- | --- | --- |
+| `webscore:seek` | `AnalysisSeekDetail`: `{quarters, seconds}` | A display with a time axis moved the playhead; quarter notes and nominal score seconds. |
+
+The canvas stage is an image named by `aria-label` (or the type's name) followed by its current reading, such as `Chord name: G7 dominant seventh, V7`; passive playback changes the name without announcing it. Loading, waiting for a score and errors show the shared status over the display and are described to screen readers. A display with a time axis is the UI Kit's surface slider: it takes focus, the arrow keys move the playhead one beat, Home and End go to the ends, and a click seeks to the point under it. Its value is nominal seconds and its value text the reading.
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+The component renders in an open shadow root: one frame (`::part(frame)`, `::part(score-scale-frame)`) round the UI Kit's canvas stage (`::part(score-scale-stage)`). The frame takes `--wm-score-scale-background`, `--wm-score-scale-border`, `--wm-score-scale-padding` and `--wm-score-scale-radius`, which fall back to the shared `--wm-component-*` tokens and then to the neutral surface, a 1px line and `.6rem`. `--wm-score-scale-height` fixes the frame's height; otherwise it follows the width at the type's proportions up to `--wm-surface-lg` (216px), and never below the least height its type reads at (120 to 180px), which `--wm-score-scale-min-height` overrides. A host that fixes `height` gets exactly that height, however small.
+
+The canvas reads its colours from a hidden probe (`::part(score-scale-palette)`): `--wm-score-scale-foreground` (labels and marks, `--wm-foreground`), `--wm-score-scale-active` (what sounds now, `--wm-accent`), `--wm-score-scale-muted` (`--wm-foreground-muted`), `--wm-score-scale-line` (`--wm-border`), `--wm-score-scale-raised` (`--wm-surface-muted`) and `--wm-score-scale-playhead` (`--wm-playhead`). They are read as computed colours, so `light-dark()` and inherited themes apply. `theme="color"` adds a hue per pitch class on top of these roles.
+
+Every type adapts to its frame: a reading stands beside its figure while there is room and moves to a strip along the top when there is not, a timeline shows about one quarter per 44px, and text that would need less than 8px is left out rather than squeezed. Accidentals are set as `♯` and `♭`, and chord symbols as a lead sheet sets them, the quality smaller and raised.
+
+</details>
+
+## Related
+
+- [`<score-chord>`](/score/element/analyze/score-chord/) — the chords on this scale.
+- [`<score-interval>`](/score/element/analyze/score-interval/) — the steps between its notes.
+- [Analyze API](/score/api/analyze/) — `inspectScale` and its degrees.

@@ -109,8 +109,9 @@ describe('modular sound-font instrument capabilities', () => {
     expect(params.handles.map((handle) => handle.descriptor.id)).toEqual([
       'attackSeconds', 'decaySeconds', 'sustainLevel', 'releaseSeconds',
     ]);
-    const slider = (name: string) => f.panel.shadowRoot!.querySelector<HTMLInputElement>(`input[aria-label="${name} (next notes)"]`)!;
-    for (const [name, value] of [['attack', '0.02'], ['decay', '0.3'], ['Sustain', '0.35'], ['release', '0.2']] as const) {
+    // Each stage is labelled by its name alone.
+    const slider = (name: string) => f.panel.shadowRoot!.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+    for (const [name, value] of [['Attack', '0.02'], ['Decay', '0.3'], ['Sustain', '0.35'], ['Release', '0.2']] as const) {
       const input = slider(name);
       expect(input).not.toBeNull();
       input.value = value;

@@ -13,6 +13,8 @@ describe('Audio Play registration', () => {
     expect(customElements.get('audio-playlist')).toBe(play.AudioPlaylistElement);
     expect(customElements.get('audio-mixer')).toBe(play.AudioMixerElement);
     expect(customElements.get('audio-recorder')).toBe(play.AudioRecorderElement);
+    expect(customElements.get('audio-microphone')).toBe(play.AudioMicrophoneElement);
+    expect(customElements.get('audio-panel')).toBe(play.AudioPanelElement);
     expect(customElements.get('audio-clip-player')).toBeUndefined();
     expect(customElements.get('audio-clip-recorder')).toBeUndefined();
     expect(customElements.get('audio-meter')).toBeUndefined();

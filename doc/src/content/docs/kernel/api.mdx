@@ -918,7 +918,11 @@ A committed graph lends its root context a `MusicalTimeSource` under the
 `tempo()`, `playing()`, `position()` (Session seconds), `barsBeatsTicks()`,
 `timeAt(position)` (the AudioContext time the Session reaches a position) and
 `subscribe(listener)` for tempo, play, pause and seek. A module reads it from
-`request.context.capabilities.get(MUSICAL_TIME)`.
+`request.context.capabilities.get(MUSICAL_TIME)`. A graph's source also has
+`setTempo(tempo)` (DEC-108), which is the runtime's `updateTempo`: a module may
+change the Session's tempo and meter, as a metronome a person taps does, and the
+project saves it. It is optional on the interface; `createMusicalTimeSource`
+takes it as its third argument, and a source without it only reads.
 
 It also lends them `MODULATION_ROUTES` (DEC-106), a `ModulationRoutes` with
 one command: `connect({source: {moduleId, port}, target: {moduleId, param},

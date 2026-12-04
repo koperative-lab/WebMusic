@@ -6,7 +6,7 @@ import {
   CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN,
   componentManifestOf, componentModuleSource, componentPageSource, componentResources, configOfArguments, controlKindOf, controlSize, defineComponentElement,
   COMPONENT_FRAME, componentContents, componentFrame, componentPorts, componentStage, withComponentStage, componentUsage, findComponentManifest, fitComponentElement, isListener, manifestFor, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
-  componentSettings, configureComponentElement, createComponentElement, isStyleSetting, settableAttributes, withComponentSetting,
+  bindComponentElement, componentSettings, configureComponentElement, createComponentElement, isStyleSetting, settableAttributes, withComponentSetting,
   SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins, decodeScore, encodeScore,
   keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
 } from '../src/component';
@@ -236,7 +236,7 @@ describe('mountComponent', () => {
 
   it('declares which components scroll their music; every other shows all of itself in its box (DEC-099)', () => {
     expect(OFFICIAL_COMPONENTS.filter(manifest => manifest.scrolls).map(manifest => manifest.name))
-      .toEqual(['roll', 'clip', 'sheet', 'view', 'chords', 'intervals', 'rhythm', 'degrees']);
+      .toEqual(['roll', 'clip', 'sheet', 'view']);
   });
 
   it('gives each control a natural size from its kind and its module\'s options', () => {
@@ -489,7 +489,7 @@ describe('component manifests (DEC-081)', () => {
     expect(configOfArguments(findComponentManifest('view')!, ['waterfall'])).toEqual({config: {type: 'waterfall'}});
     expect(configOfArguments(findComponentManifest('view')!, ['grid'])).toEqual({config: {type: 'staff'},
       error: 'view type must be one of staff, piano-roll, waterfall.'});
-    expect(componentUsage(findComponentManifest('degrees')!)).toBe('degrees [scale=major] [tonic]');
+    expect(componentUsage(findComponentManifest('degrees')!)).toBe('degrees [type=chroma] [scale=major] [tonic]');
   });
 
   it('places every official component with no cords, each drawing its own Element (DEC-081, DEC-082)', async () => {
@@ -776,6 +776,123 @@ describe('players and desks in a graph (DEC-084)', () => {
     play('on', 'a'); play('off', 'a');
     expect(heard).toEqual(['on', 'off']);
     expect(handle.runtime.getModule('recorder')?.getPort?.('output')).toBeDefined();
+  });
+
+  it('places the note input\'s grid and chord layouts as boxes of their own, each playing into the graph (DEC-107)', async () => {
+    const pads = findComponentManifest('pads')!, chordpad = findComponentManifest('chordpad')!;
+    expect([pads.plugin, chordpad.plugin]).toEqual(['webmusic.component.score-note-input-grid', 'webmusic.component.score-note-input-chords']);
+    // One Element, three boxes: each is held to its layout, and its notes are the host's to forward.
+    expect(OFFICIAL_COMPONENTS.filter(manifest => manifest.tag === 'score-note-input').map(manifest => [manifest.name, manifest.attributes?.layout, manifest.locked]))
+      .toEqual([['keys', 'piano', ['layout', 'routing']], ['pads', 'grid', ['layout', 'routing']], ['chordpad', 'chords', ['layout', 'routing']]]);
+    pads.define();
+    for (const manifest of [pads, chordpad]) {
+      expect(manifest.ports, manifest.name).toEqual([{id: 'notes', family: 'note', direction: 'output', bind: 'module'}]);
+      // No setting writes what holds the box to its layout, nor the attribute its velocity parameter drives.
+      const settable = settableAttributes(manifest, customElements);
+      expect(['layout', 'routing', 'velocity'].filter(name => settable.includes(name)), manifest.name).toEqual([]);
+      expect(settable, manifest.name).toContain('keyboard');
+    }
+    // A grid plays only the cells its map names: the box starts with all thirty, a semitone apart from C2,
+    // and a setting may give another map.
+    const map = pads.attributes!.map!.split(',');
+    expect([map.length, map[0], map[9], map[10], map[29]]).toEqual([30, 'z1=36', 'z10=45', 'a1=46', 'q10=65']);
+    expect(settableAttributes(pads, customElements)).toContain('map');
+    expect([componentUsage(pads), componentUsage(chordpad)]).toEqual(['pads', 'chordpad']);
+
+    const {host, handle, errors} = await mount([placed('pads'), placed('chordpad'), placed('recorder')], [
+      {id: 'a', kind: 'note', from: {moduleId: 'pads', port: 'notes'}, to: {moduleId: 'recorder', port: 'notes'}},
+      {id: 'b', kind: 'note', from: {moduleId: 'chordpad', port: 'notes'}, to: {moduleId: 'recorder', port: 'notes'}}]);
+    expect(errors).toEqual([]);
+    expect(handle.runtime.snapshot().unresolved).toEqual([]);
+    const [grid, chords] = [...host.querySelectorAll('score-note-input')] as HTMLElement[];
+    expect([grid!.getAttribute('layout'), chords!.getAttribute('layout')]).toEqual(['grid', 'chords']);
+    // Thirty pads, every one with a pitch and none idle; and the Element's own seven chords, one button each.
+    expect([grid!.shadowRoot!.querySelectorAll('.wui-note__cell[data-midi]').length, grid!.shadowRoot!.querySelectorAll('.wui-note__cell.idle').length]).toEqual([30, 0]);
+    expect(chords!.shadowRoot!.querySelectorAll('.wui-note__chord').length).toBe(7);
+    // What the Element plays on its own module is a note on the box's output, as the keys' is.
+    type Notes = {id: string; family: string; direction: string; emit(event: unknown): void; subscribe(listener: (event: {gate: string; pitch: {midi: number}}) => void): () => void};
+    for (const [box, element, midi] of [['pads', grid!, 36], ['chordpad', chords!, 60]] as const) {
+      const output = handle.runtime.getModule(box)!.ports!()[0] as unknown as Notes;
+      expect([output.id, output.family, output.direction], box).toEqual(['notes', 'note', 'output']);
+      const heard: number[] = [];
+      output.subscribe(event => { if (event.gate === 'on') heard.push(event.pitch.midi); });
+      const played = (element as HTMLElement & {module?: {ports(): Notes[]}}).module!.ports().find(port => port.family === 'note' && port.direction === 'output')!;
+      played.emit({gate: 'on', occurrenceId: box, sourceId: 'test', pitch: {midi}, velocity: 0.8, axis: 'audio-context-seconds', time: 0, epoch: 0});
+      played.emit({gate: 'off', occurrenceId: box, sourceId: 'test', pitch: {midi}, velocity: 0, axis: 'audio-context-seconds', time: 0, epoch: 0});
+      expect(heard, box).toEqual([midi]);
+    }
+  });
+
+  it('shows the notes cabled to a pitch view and names the chord held in a chord analysis, and follows a source instead while one is cabled (DEC-107)', async () => {
+    const note = (from: string, to: string) => ({id: `${from}-${to}`, kind: 'note', from: {moduleId: from, port: 'notes'}, to: {moduleId: to, port: 'notes'}});
+    const {host, handle, errors} = await mount([placed('keys'), placed('pitch'), placed('chords'), placed('chords', 'lanes'), placed('player'), placed('chords', 'loose')],
+      [note('keys', 'pitch'), note('keys', 'chords'), note('keys', 'lanes'),
+        {id: 's', kind: 'source', from: {moduleId: 'player', port: 'source'}, to: {moduleId: 'lanes', port: 'source'}}]);
+    expect(errors).toEqual([]);
+    expect(handle.runtime.snapshot().unresolved).toEqual([]);
+    expect(findComponentManifest('pitch')!.ports.map(port => [port.id, port.family, port.direction])).toEqual([['source', 'source', 'input'], ['notes', 'note', 'input']]);
+    type Follower = HTMLElement & {inputModule?: {id: string; ports(): {id: string; family: string; schemaId?: string;
+      snapshot(): {readiness: string; value?: {snapshot(): {readiness: string; state: string; activeNotes: {midi: number}[]}}}}[]} | null; active?: readonly number[]; chord?: string};
+    const pitch = host.querySelector('score-pitch-view') as Follower;
+    const [held, lanes, loose] = [...host.querySelectorAll('score-chord')] as Follower[];
+    // The module each follows repeats the notes, and publishes what is held as a Score playback source.
+    const source = pitch.inputModule!.ports().find(port => port.family === 'source')!;
+    expect([pitch.inputModule!.ports().map(port => port.id), source.schemaId, source.snapshot().readiness]).toEqual([['notes', 'source'], 'webmusic.score', 'ready']);
+    const sounding = () => source.snapshot().value!.snapshot();
+    expect([sounding().readiness, sounding().state, sounding().activeNotes]).toEqual(['ready', 'playing', []]);
+    const play = (gate: 'on' | 'off', occurrenceId: string, midi: number) => (handle.runtime.getModule('keys')!.ports!()[0] as unknown as {emit(event: unknown): void})
+      .emit({gate, occurrenceId, sourceId: 'test', pitch: {midi}, velocity: 0.8, axis: 'audio-context-seconds', time: 0, epoch: 0});
+    play('on', 'c', 60); play('on', 'e', 64); play('on', 'g', 67);
+    expect(sounding().activeNotes.map(held => held.midi)).toEqual([60, 64, 67]);
+    // The view's own held pitches are those notes, as a player's sounding notes would be.
+    expect([pitch.getAttribute('data-player-state'), pitch.active]).toEqual(['ready', [60, 64, 67]]);
+    // A chord analysis that follows notes names the chord held: the note input holds it in live mode.
+    expect([held!.getAttribute('mode'), held!.getAttribute('data-player-state'), held!.chord]).toEqual(['live', 'ready', 'C']);
+    play('off', 'e', 64);
+    expect(sounding().activeNotes.map(held => held.midi)).toEqual([60, 67]);
+    expect(pitch.active).toEqual([60, 67]);
+    play('off', 'c', 60); play('off', 'g', 67);
+    expect([sounding().activeNotes, pitch.active, held!.chord]).toEqual([[], [], undefined]);
+    // With a source cabled as well the box follows the source, laid out in lanes as before.
+    const player = host.querySelector('score-player') as HTMLElement & {module?: unknown};
+    expect([lanes!.inputModule, lanes!.getAttribute('mode')]).toEqual([player.module, null]);
+    // With nothing cabled it follows nothing and keeps its own mode, as a box with a source input alone does.
+    expect([loose!.inputModule, loose!.getAttribute('mode')]).toEqual([null, null]);
+  });
+
+  it('gives the mode a note input holds back to its setting when a source is cabled, and keeps a setting from undoing it meanwhile (DEC-107)', () => {
+    const manifest = findComponentManifest('chords')!;
+    const box = document.createElement('div');
+    document.body.append(box);
+    const element = createComponentElement(manifest, {});
+    box.append(element);
+    const surfaces = new ComponentSurfaces();
+    const slot = surfaces.slot('chords');
+    const notes = Object.freeze({id: 'chords:notes', ports: () => []}), source = Object.freeze({id: 'player'});
+    const releaseNotes = slot.noteSource.provide(notes);
+    const release = bindComponentElement(element, manifest, slot, {});
+    const follower = element as HTMLElement & {inputModule?: unknown};
+    // The box's note input is there before any cord: until one reaches it the box follows nothing.
+    expect([follower.inputModule, element.getAttribute('mode')]).toEqual([null, null]);
+    const uncable = slot.notesCabled.provide(true);
+    expect([follower.inputModule, element.getAttribute('mode')]).toEqual([notes, 'live']);
+    // A setting for the held attribute waits: applying a config does not undo what the notes hold.
+    const config = withComponentSetting({}, 'attributes', 'mode', 'score');
+    configureComponentElement(element, manifest, config);
+    expect(element.getAttribute('mode')).toBe('live');
+    // A source cord takes over, and the attribute goes to the setting.
+    const releaseSource = slot.source.provide(source);
+    expect([follower.inputModule, element.getAttribute('mode')]).toEqual([source, 'score']);
+    // Without the setting it goes back to nothing, and the notes take it again once the cord is gone.
+    configureComponentElement(element, manifest, {});
+    expect(element.getAttribute('mode')).toBeNull();
+    releaseSource();
+    expect([follower.inputModule, element.getAttribute('mode')]).toEqual([notes, 'live']);
+    // The last note cord gone, it follows nothing again.
+    uncable();
+    expect([follower.inputModule, element.getAttribute('mode')]).toEqual([null, null]);
+    releaseNotes();
+    release();
   });
 
   it('attaches a panel to the player its cord comes from, and to nothing without a cord', async () => {

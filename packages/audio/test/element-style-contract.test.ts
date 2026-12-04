@@ -45,6 +45,15 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/audio/src/play/element/audio-effect.ts',
     'packages/audio/src/play/element/internal/base.ts',
   ],
+  'audio-microphone': [
+    'packages/audio/src/play/element/audio-microphone.ts',
+    'packages/audio/src/play/element/internal/base.ts',
+    'packages/audio/src/play/render/strip.ts',
+  ],
+  'audio-panel': [
+    'packages/audio/src/play/element/audio-panel.ts',
+    'packages/audio/src/play/element/internal/base.ts',
+  ],
   'audio-view': [
     'packages/audio/src/play/element/internal/companion-target.ts',
     'packages/audio/src/view/element/audio-view.ts',

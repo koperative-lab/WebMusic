@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {
-  ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, NoteOutputPort, ProjectPluginRegistry,
+  MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, NoteOutputPort, ProjectPluginRegistry,
   formatMessage, multichannelPlugin, parseMessage, parseModuleProject,
   type Message, type NoteEvent, type ProjectPluginFactory,
 } from '../src/module';
@@ -53,6 +53,22 @@ describe('musical time in modules', () => {
     expect(printed).toEqual([]);
     runtime.updateTempo({bpm: 60});
     expect(runtime.exportProject().session.tempo).toEqual({bpm: 60, beatsPerBar: 4, beatUnit: 4});
+  });
+
+  it('lets a module change the tempo through the musical time it is lent, and saves it (DEC-108)', async () => {
+    const {runtime} = setup();
+    await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'm', contexts: [{id: 'root'}],
+      session: {positionSeconds: 0, rate: 1, tempo: {bpm: 120, beatsPerBar: 4, beatUnit: 4}}, modules: [object('t', 'transport')]}));
+    const musical = runtime.context!.capabilities.get(MUSICAL_TIME)!;
+    const heard: number[] = [];
+    musical.subscribe(() => heard.push(musical.tempo().bpm));
+    musical.setTempo!({bpm: 90, beatsPerBar: 3});
+    // Its listeners are told, with the new tempo.
+    expect([musical.tempo(), heard.at(-1)]).toEqual([{bpm: 90, beatsPerBar: 3, beatUnit: 4}, 90]);
+    expect(runtime.exportProject().session.tempo).toEqual({bpm: 90, beatsPerBar: 3, beatUnit: 4});
+    // A tempo a Session cannot hold changes nothing.
+    expect(() => musical.setTempo!({bpm: 0})).toThrow();
+    expect(musical.tempo().bpm).toBe(90);
   });
 });
 

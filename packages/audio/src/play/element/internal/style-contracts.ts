@@ -94,4 +94,26 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
     tokens: [
     ],
   }),
+  'audio-microphone': contract({
+    name: 'audio-microphone',
+    uses: ['status'],
+    parts: [
+      {name: 'audio-microphone-strip', kind: 'box', role: 'The frame: one row of the button and the level'},
+      {name: 'audio-microphone-toggle', kind: 'box', role: 'The button that opens and closes the microphone', states: ['hover', 'focus', 'pressed', 'disabled']},
+      {name: 'audio-microphone-meter', kind: 'box', role: 'The cell of the level and the status'},
+      {name: 'audio-microphone-track', kind: 'box', role: 'The level\'s track'},
+      {name: 'audio-microphone-level', kind: 'box', role: 'The level now, as far along the track as it reaches', driven: ['width']},
+      {name: 'audio-microphone-status', kind: 'box', role: 'The place of the opening or error mark'},
+    ],
+    states: [{name: 'hover', selector: ':hover', on: 'part'}, {name: 'focus', selector: ':focus-visible', on: 'part'}, {name: 'pressed', selector: '[aria-pressed="true"]', on: 'part'}, {name: 'disabled', selector: ':disabled', on: 'part'}],
+    tokens: [
+    ],
+  }),
+  'audio-panel': contract({
+    name: 'audio-panel',
+    uses: ['parameter-rack'],
+    parts: [],
+    states: [],
+    tokens: [],
+  }),
 } as const satisfies Record<string, StyleContract>;

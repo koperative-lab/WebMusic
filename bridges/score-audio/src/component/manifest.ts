@@ -14,7 +14,8 @@
 
 import {defineAudioLevelAnalyzerElement, defineAudioMeterElement, defineAudioOscilloscopeElement, defineAudioSpectrumAnalyzerElement,
   defineAudioTransientAnalyzerElement} from '@webmusic/audio/analyze/element';
-import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMixerElement, defineAudioPlayerElement, defineAudioPlaylistElement, defineAudioRecorderElement} from '@webmusic/audio/play/element';
+import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMicrophoneElement, defineAudioMixerElement, defineAudioPanelElement, defineAudioPlayerElement, defineAudioPlaylistElement,
+  defineAudioRecorderElement} from '@webmusic/audio/play/element';
 import {defineAudioClipViewElement, defineAudioLiveViewElement, defineAudioViewElement} from '@webmusic/audio/view/element';
 import type {ElementHeightFit} from '@webmusic/kernel/element';
 import {BufferModule} from '@webmusic/audio/play/headless';
@@ -22,7 +23,7 @@ import {InletModule, NestedComponent, OutletModule, PolyComponent, numberedPort,
   publishedParametersOf, type ModuleProject, type ParamDescriptor, type ProjectAssetReference, type PublishedParameterSpec} from '@webmusic/kernel/module';
 import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmAnalysisElement,
   defineScaleAnalysisElement} from '@webmusic/score/analyze/element';
-import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScorePlayerElement, defineScoreRecorderElement,
+import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScoreMetronomeElement, defineScorePlayerElement, defineScoreRecorderElement,
   defineSynthPanelElement} from '@webmusic/score/play/element';
 import {Effect} from '@webmusic/score/play/headless';
 import {definePitchViewElement, defineScoreGridViewElement, defineScoreViewElement, defineSheetViewElement} from '@webmusic/score/view/element';
@@ -51,8 +52,16 @@ export type ComponentPortBinding =
   | (ComponentPort & {readonly family: 'source'; readonly direction: 'input'; readonly bind: 'player'})
   /** Audio in or out of an insert: the host connects the box's input to the Element's `input` and its `output` to the box's output, and gives it the graph's `context`. */
   | (ComponentPort & {readonly family: 'audio'; readonly bind: 'insert'})
-  /** Notes in: the host hands the Element's `inputModule` a module whose `notes` output repeats the cords' notes. */
-  | (ComponentPort & {readonly family: 'note'; readonly direction: 'input'; readonly bind: 'inputModule'})
+  /**
+   * Notes in: the host hands the Element's `inputModule` a module whose
+   * `notes` output repeats the cords' notes, and whose `source` port publishes
+   * the notes held as a Score playback source, so an Element that follows a
+   * player shows them (DEC-107). Beside a source input bound the same way, the
+   * Element follows the source while one is cabled and the notes otherwise.
+   * `attributes` are those the Element has while the notes are what it
+   * follows; a setting for one waits until then.
+   */
+  | (ComponentPort & {readonly family: 'note'; readonly direction: 'input'; readonly bind: 'inputModule'; readonly attributes?: Readonly<Record<string, string>>})
   /** Notes out: the host forwards the note output port of the Element's `module`. */
   | (ComponentPort & {readonly family: 'note'; readonly direction: 'output'; readonly bind: 'module'})
   /** A source out: a cord hands the Element's `module` to the `inputModule` of the companion it reaches (DEC-063). */
@@ -63,6 +72,13 @@ export type ComponentPortBinding =
    * (DEC-084). A player in it joins the graph's Session; a desk's master plays into it.
    */
   | (ComponentPort & {readonly family: 'audio'; readonly direction: 'output'; readonly bind: 'context'})
+  /**
+   * Audio out of a source (DEC-108): the host sends the audio port `id` of the
+   * Element's `module` into the box's output whenever the Element has one. The
+   * output follows no default route: it reaches only what is cabled to it,
+   * since a microphone played through the speakers would feed back.
+   */
+  | (ComponentPort & {readonly family: 'audio'; readonly direction: 'output'; readonly bind: 'source'})
   /** Audio in: the host admits the cord's audio as one channel of the Element's `module`, labelled `channel`. */
   | (ComponentPort & {readonly family: 'audio'; readonly direction: 'input'; readonly bind: 'admit'; readonly channel: string});
 
@@ -253,6 +269,17 @@ export const LEVEL_PLUGIN = 'webmusic.component.audio-level-analyzer';
 
 const audioIn = (fftSize: number): ComponentPortBinding => ({id: 'input', family: 'audio', direction: 'input', bind: 'analyser', fftSize});
 const sourceIn: ComponentPortBinding = {id: 'source', family: 'source', direction: 'input', bind: 'inputModule'};
+/** The notes a box plays into the graph: the note output of its Element's `module`. */
+const notesOut: ComponentPortBinding = {id: 'notes', family: 'note', direction: 'output', bind: 'module'};
+/** The velocity a note surface plays at, live (DEC-100); `value` is the Element's own for its layout. */
+const velocityParam = (value: number): ComponentPublishedParameter =>
+  ({name: 'velocity', label: 'Velocity', unit: 'velocity', min: 1, max: 127, value, step: 1, type: 'integer', attribute: 'velocity'});
+/**
+ * The notes a pad grid starts with (DEC-107): its three rows of ten a semitone
+ * apart from C2 at the bottom left, where a General MIDI drum kit begins. The
+ * Element plays only the cells its `map` names, so a grid with none is silent.
+ */
+const PAD_MAP = ['z', 'a', 'q'].flatMap((row, index) => Array.from({length: 10}, (_, column) => `${row}${column + 1}=${36 + index * 10 + column}`)).join(',');
 const pluginOf = (tag: string): string => `webmusic.component.${tag}`;
 const audioOut: ComponentPortBinding = {id: 'output', family: 'audio', direction: 'output', bind: 'context'};
 /** A desk's inputs: each cord is one channel strip, named by its number. */
@@ -283,16 +310,32 @@ const SCORE_EFFECTS = SCORE_EFFECT_TYPES;
 /** The packages' Components a graph can hold, in the order a library lists them. */
 export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<ComponentManifest[]>([
   {name: 'keys', summary: 'Piano keyboard: play notes into a synth', tag: 'score-note-input', plugin: KEYS_PLUGIN,
-    ports: [{id: 'notes', family: 'note', direction: 'output', bind: 'module'}],
+    ports: [notesOut],
     parameters: [
       {name: 'low', label: 'low', kind: 'number', fallback: 48, min: 0, max: 127, attribute: 'start'},
       {name: 'high', label: 'high', kind: 'number', fallback: 72, min: 0, max: 127, attribute: 'end'},
     ],
-    params: [{name: 'velocity', label: 'Velocity', unit: 'velocity', min: 1, max: 127, value: 100, step: 1, type: 'integer', attribute: 'velocity'}],
+    params: [velocityParam(100)],
     attributes: {layout: 'piano', routing: 'manual', 'aria-label': 'Keyboard'},
     // The box is a piano whose notes the host forwards: its fit and width are a piano's.
     locked: ['layout', 'routing'],
     width: 320, fit: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24},
+    define: () => defineNoteInputElement()},
+  // The note input's other two layouts (DEC-107), each a box of its own as `playbar` is of the player: a box is
+  // held to one layout, since its size is that layout's. Neither has a height of its own to follow a box with,
+  // so each keeps its height and a box too small shows it scaled down (DEC-099).
+  {name: 'pads', summary: 'Pad grid: play notes into a synth or a sampler', tag: 'score-note-input', plugin: pluginOf('score-note-input-grid'),
+    ports: [notesOut], parameters: [],
+    params: [velocityParam(110)],
+    // A setting may give another `map`: which cells play, and what.
+    attributes: {layout: 'grid', routing: 'manual', map: PAD_MAP, 'aria-label': 'Pads'},
+    locked: ['layout', 'routing'], width: 320,
+    define: () => defineNoteInputElement()},
+  {name: 'chordpad', summary: 'Chord buttons: each plays a whole chord into a synth', tag: 'score-note-input', plugin: pluginOf('score-note-input-chords'),
+    ports: [notesOut], parameters: [],
+    params: [velocityParam(100)],
+    attributes: {layout: 'chords', routing: 'manual', 'aria-label': 'Chord pad'},
+    locked: ['layout', 'routing'], width: 320,
     define: () => defineNoteInputElement()},
   {name: 'roll', summary: 'Piano roll following a score', tag: 'score-grid-view', plugin: ROLL_PLUGIN,
     ports: [{id: 'source', family: 'source', direction: 'input', bind: 'inputModule'}],
@@ -330,8 +373,8 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     attributes: {height: '120'},
     scrolls: true, width: 320,
     define: () => defineAudioClipViewElement()},
-  // Placed after the first seven: the packages' other Components that take
-  // their data from a cord.
+  // Placed after those: the packages' other Components that take their data
+  // from a cord.
   {name: 'sheet', summary: 'Engraved sheet music following a score', tag: 'score-sheet-view', plugin: pluginOf('score-sheet-view'),
     ports: [sourceIn], parameters: [], attributes: {layout: 'flow', height: '160'},
     edits: 'score',
@@ -343,28 +386,35 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     attributes: {height: '120'},
     scrolls: true, width: 320,
     define: () => defineScoreViewElement()},
+  // These two also take notes (DEC-107): what is played into the box is shown as what a player sounds is.
   {name: 'pitch', summary: 'The pitches sounding now, on keys, a staff or frets', tag: 'score-pitch-view', plugin: pluginOf('score-pitch-view'),
-    ports: [sourceIn],
+    ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule'}],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'keyboard', choices: ['keyboard', 'staff', 'fretboard'], attribute: 'type'}],
     width: 320,
     define: () => definePitchViewElement()},
-  {name: 'chords', summary: 'Chords of a score as it plays', tag: 'score-chord-analysis', plugin: pluginOf('score-chord-analysis'),
-    ports: [sourceIn], parameters: [], scrolls: true, width: 320,
+  // The four Analyze boxes keep the plugin identifiers saved projects hold, which name the tags before DEC-112.
+  // Notes have no score to lay out in lanes: while they are what the box follows, it names the chord held.
+  {name: 'chords', summary: 'Chords of a score as it plays, or the chord of the notes held', tag: 'score-chord', plugin: pluginOf('score-chord-analysis'),
+    ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule', attributes: {mode: 'live'}}],
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'name', choices: ['name', 'track', 'wheel', 'tonnetz'], attribute: 'type'}], width: 320,
     define: () => defineChordAnalysisElement()},
-  {name: 'intervals', summary: 'Intervals of a score as it plays', tag: 'score-interval-analysis', plugin: pluginOf('score-interval-analysis'),
-    ports: [sourceIn], parameters: [], scrolls: true, width: 320,
+  {name: 'intervals', summary: 'Intervals of a score as it plays', tag: 'score-interval', plugin: pluginOf('score-interval-analysis'),
+    ports: [sourceIn],
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'clock', choices: ['clock', 'ladder', 'contour'], attribute: 'type'}], width: 320,
     define: () => defineIntervalAnalysisElement()},
-  {name: 'rhythm', summary: 'Rhythm of a score against its beats', tag: 'score-rhythm-analysis', plugin: pluginOf('score-rhythm-analysis'),
-    ports: [sourceIn], parameters: [], scrolls: true, width: 320,
+  {name: 'rhythm', summary: 'Rhythm of a score against its beats', tag: 'score-rhythm', plugin: pluginOf('score-rhythm-analysis'),
+    ports: [sourceIn],
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'necklace', choices: ['necklace', 'grid', 'radar'], attribute: 'type'}], width: 320,
     define: () => defineRhythmAnalysisElement()},
-  {name: 'degrees', summary: 'Pitches of a score as degrees of a scale', tag: 'score-scale-analysis', plugin: pluginOf('score-scale-analysis'),
+  {name: 'degrees', summary: 'Pitches of a score as degrees of a scale', tag: 'score-scale', plugin: pluginOf('score-scale-analysis'),
     ports: [sourceIn],
     parameters: [
+      {name: 'type', label: 'type', kind: 'word', fallback: 'chroma', choices: ['chroma', 'necklace', 'keyscape'], attribute: 'type'},
       {name: 'scale', label: 'scale', kind: 'word', fallback: 'major',
         choices: ['major', 'natural-minor', 'harmonic-minor', 'melodic-minor-ascending', 'melodic-minor-descending'], attribute: 'scale'},
       {name: 'tonic', label: 'tonic', kind: 'word', fallback: '', attribute: 'tonic'},
     ],
-    scrolls: true, width: 320,
+    width: 320,
     define: () => defineScaleAnalysisElement()},
   {name: 'transients', summary: 'Onsets in the incoming audio', tag: 'audio-transient-analyzer', plugin: pluginOf('audio-transient-analyzer'),
     ports: [audioIn(2048)], parameters: [], width: 288,
@@ -389,6 +439,18 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     params: PLAYER_PARAMS,
     attributes: {controls: 'show', 'aria-label': 'Audio player'}, width: 320,
     define: () => defineAudioPlayerElement()},
+  // The microphone as a source (DEC-108): its box's output reaches only what it is cabled to, so it never plays
+  // through the speakers by itself. It works in the graph's AudioContext, which its box lends it.
+  {name: 'mic', summary: 'The microphone, as audio to cable to an analyzer, a view or an effect', tag: 'audio-microphone', plugin: pluginOf('audio-microphone'),
+    ports: [{id: 'output', family: 'audio', direction: 'output', bind: 'source'}], parameters: [], scope: true,
+    attributes: {'aria-label': 'Microphone'}, width: 224,
+    define: () => defineAudioMicrophoneElement()},
+  // The Session's metronome (DEC-108): it clicks on the graph's beats while the Session plays, into its own
+  // output, and a tempo typed or tapped into it is the graph's, which it saves.
+  {name: 'metronome', summary: 'Click on the beats of the graph\'s Session, and type or tap its tempo', tag: 'score-metronome', plugin: pluginOf('score-metronome'),
+    ports: [audioOut], parameters: [],
+    attributes: {'aria-label': 'Metronome'}, width: 288,
+    define: () => defineScoreMetronomeElement()},
   // A transport alone (DEC-098), named `playbar` because `transport` is the word editors give the object that
   // reads musical time: a player told to conduct the Session it is lent, so the box plays, pauses and
   // seeks whatever the graph holds, a clock with nothing timed on it included. A component draws no transport of
@@ -467,6 +529,11 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'gain', choices: AUDIO_EFFECT_TYPES, attribute: 'type'}],
     attributes: {'aria-label': 'Audio effect'}, width: 160,
     define: () => defineAudioEffectElement()},
+  // Audio's own panel (DEC-108): the parameters of the track cabled to it and of each of its inserts.
+  {name: 'audio-panel', summary: 'The parameters of the track cabled to it and of each of its inserts', tag: 'audio-panel', plugin: pluginOf('audio-panel'),
+    ports: [{id: 'target', family: 'source', direction: 'input', bind: 'moduleTarget'}], parameters: [],
+    attributes: {'aria-label': 'Audio panel'}, width: 320,
+    define: () => defineAudioPanelElement()},
   // One voice of a desk: placed in a desk of its own, which gives it a strip and plays it into the box's output.
   {name: 'part', summary: 'One voice: a score and an oscillator, with its own fader, in the graph\'s Session', tag: 'score-rack-part', plugin: pluginOf('score-rack-part'),
     ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}],

@@ -20,12 +20,20 @@ export interface MusicalTimeSource {
   timeAt(position: number): number | undefined;
   /** Notified after a tempo change and after play, pause, seek or a loop jump. */
   subscribe(listener: () => void): () => void;
+  /**
+   * Change the Session's tempo or meter (DEC-108), as a metronome a person
+   * taps or types into does. Present where whoever runs the Session lets its
+   * modules change it — a project runtime does, saving the tempo with the
+   * project — and absent where the tempo is only read.
+   */
+  setTempo?(tempo: Partial<MusicalTempo>): void;
 }
 
 export const MUSICAL_TIME: CapabilityKey<MusicalTimeSource> = createCapabilityKey<MusicalTimeSource>('webmusic.musical-time');
 
-/** A musical-time source over a Session; `notify()` reports a tempo change. */
-export function createMusicalTimeSource(session: ModuleSession, tempo: () => MusicalTempo): MusicalTimeSource & {notify(): void} {
+/** A musical-time source over a Session; `notify()` reports a tempo change, and `setTempo` makes one when given. */
+export function createMusicalTimeSource(session: ModuleSession, tempo: () => MusicalTempo,
+  setTempo?: (tempo: Partial<MusicalTempo>) => void): MusicalTimeSource & {notify(): void} {
   const listeners = new Set<() => void>();
   const notify = () => { for (const listener of [...listeners]) { try { listener(); } catch { /* Observers cannot stop a tempo change. */ } } };
   let release: (() => void) | undefined;
@@ -48,6 +56,7 @@ export function createMusicalTimeSource(session: ModuleSession, tempo: () => Mus
       };
     },
     notify,
+    ...(setTempo ? {setTempo} : {}),
   };
   return source;
 }

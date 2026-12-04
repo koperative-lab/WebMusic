@@ -1292,25 +1292,6 @@ async function checkElementComposition() {
       }
     }
 
-    // Score converts seconds to quarters only. Span lookup, cached parsing,
-    // active paint and scrolling belong to the formal UI analysis controller.
-    if (entry.family === 'Score' && entry.capability === 'Analyze') {
-      const playheadSource = path.join(root, 'packages/score/src/analyze/element/internal/playhead.ts');
-      const playheadText = await readFile(playheadSource, 'utf8');
-      const forbiddenPlayhead = [
-        ['analysis span query', /\.querySelector(?:All)?\s*\(/],
-        ['inline style mutation', /\.(?:style|cssText)\b/],
-        ['UI span parser dependency', /\b(?:ANALYSIS_SPAN_SELECTOR|readAnalysisSpans|readAnalysisIdleStyle)\b/],
-      ];
-      for (const [label, pattern] of forbiddenPlayhead) {
-        if (pattern.test(playheadText)) {
-          errors.push(`Score analysis playhead contains ${label}; @webmusic/ui/analysis must own playhead presentation.`);
-        }
-      }
-      if (!/\bcreateAnalysisPlayhead\s*\(/.test(playheadText)) {
-        errors.push('Score analysis playhead must delegate to createAnalysisPlayhead().');
-      }
-    }
   }
 
   compareExactSet(

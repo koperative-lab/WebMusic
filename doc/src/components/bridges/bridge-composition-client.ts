@@ -87,7 +87,7 @@ export function mountBridgeComposition(
       "aria-label",
       "Score view borrowing the current score player",
     );
-    const analysis = document.createElement("score-chord-analysis");
+    const analysis = document.createElement("score-chord");
     analysis.setAttribute("input", `#${owner.id}`);
     analysis.setAttribute(
       "aria-label",

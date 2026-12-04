@@ -90,7 +90,7 @@ describe('define functions', () => {
     defineChordAnalysisElement();
 
     expect(define).toHaveBeenCalledTimes(1);
-    expect(registry.get('score-chord-analysis')).toBe(ChordAnalysisElement);
+    expect(registry.get('score-chord')).toBe(ChordAnalysisElement);
     expect(registry.has('score-live-chord-analysis')).toBe(false);
   });
 
@@ -105,12 +105,14 @@ describe('define functions', () => {
     defineAllAnalysisElements();
     defineAllAnalysisElements();
 
-    expect([...registry.keys()].sort()).toEqual(['score-chord-analysis', 'score-interval-analysis', 'score-rhythm-analysis', 'score-scale-analysis']);
+    expect([...registry.keys()].sort()).toEqual(['score-chord', 'score-interval', 'score-rhythm', 'score-scale']);
     expect(define).toHaveBeenCalledTimes(4);
     for (const tag of [
       'score-analysis', 'analysis-histogram', 'rhythm-patterns', 'analysis-view', 'analysis-timeline',
       'key-analysis', 'interval-analysis', 'rhythm-analysis', 'motif-analysis', 'rhythm-pattern-analysis',
       'key-wheel', 'key-candidates', 'pitch-evidence', 'chord-history',
+      // The names before DEC-112, which took Play's pattern: no alias stays registered.
+      'score-chord-analysis', 'score-interval-analysis', 'score-scale-analysis', 'score-rhythm-analysis',
     ]) expect(registry.has(tag)).toBe(false);
   });
 });

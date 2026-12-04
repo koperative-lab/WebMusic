@@ -15,7 +15,7 @@ In native score mode, View and Analyze companions nested inside this player, or
 naming it with `input="#id"`, borrow its score, state and note events. One player can drive
 [`<score-view>`](/score/element/view/score-view/),
 [`<score-pitch-view>`](/score/element/view/score-pitch-view/) and
-[`<score-chord-analysis>`](/score/element/analyze/score-chord-analysis/) together.
+[`<score-chord>`](/score/element/analyze/score-chord/) together.
 For several Rack members, nest a [`<score-rack-control>`](/score/element/play/score-rack-control/)
 desk with nonvisual `<score-rack-part>` declarations inside this player. Applications
 that already own an engine can use [the borrowed controller mode](#four-ways-to-drive-it).
@@ -64,7 +64,7 @@ audio-clock synths (including the default oscillator) and `callback` otherwise.
   <score-effect type="reverb" wet="0.2"></score-effect>
   <score-view type="piano-roll"></score-view>
 </score-player>
-<score-chord-analysis input="#piece"></score-chord-analysis>
+<score-chord input="#piece"></score-chord>
 ```
 
 The outermost player owns a `SessionTransport` — a standalone player is a Session of one — and a nested
@@ -246,7 +246,7 @@ Companions can borrow that data without repeating `src`:
 ```html
 <score-player id="shared-player" src="/mxl/Arabesque%20No.1.mxl"></score-player>
 <score-view input="#shared-player"></score-view>
-<score-chord-analysis input="#shared-player"></score-chord-analysis>
+<score-chord input="#shared-player"></score-chord>
 ```
 
 Register each tag through its owning `/element` entry. A follower borrows the

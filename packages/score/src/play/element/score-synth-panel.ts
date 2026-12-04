@@ -384,7 +384,6 @@ export class SynthPanelElement extends WebMusicElement {
   private effectValues: Array<Record<string, number>> = [];
   private effectHandle?: ParameterRackHandle;
   private attachedEnvelopeHandle?: ParameterRackHandle;
-  private attachedEnvelopePanel?: SectionPanelHandle;
 
   // eq section
   private bandsRef: EqBand[] = DEFAULT_BANDS.map((b) => ({ ...b }));
@@ -1168,17 +1167,14 @@ export class SynthPanelElement extends WebMusicElement {
 
   private wireAttachedEnvelope(host: HTMLElement): void {
     const target = this.attachedTarget;
-    this.attachedEnvelopePanel = mountSectionPanel(host, ['controls', 'availability'], {
-      label: 'Instrument envelope', stylesheet: false,
-    });
-    const controls = this.attachedEnvelopePanel.slot('controls');
-    if (!controls) return;
-    this.attachedEnvelopeHandle = mountParameterRack(controls, parameterSurfaceBinding(
+    // The rack sits in the section as the sound rack does, captioned by its group: one frame, the panel's.
+    this.attachedEnvelopeHandle = mountParameterRack(host, parameterSurfaceBinding(
       target?.params ? [{id: target.id, label: 'Instrument envelope', params: target.params}] : [],
       isEnvelopeParameter,
     ), {layout: 'grouped', emptyLabel: 'No instrument envelope parameters available', onError: (error) => this.reportEnvelopeError(error)});
     // An explanation, so assistive technology only (no visible prose in a component).
-    if (target?.params?.handles.some(isEnvelopeParameter)) this.attachedEnvelopePanel.describe('availability', 'Envelope settings apply to new notes. Releasing a note early starts its release from the current envelope level.');
+    if (target?.params?.handles.some(isEnvelopeParameter)) host.setAttribute('aria-description', 'Envelope settings apply to new notes. Releasing a note early starts its release from the current envelope level.');
+    else host.removeAttribute('aria-description');
   }
 
   private wireEnvelope(host: HTMLElement): boolean {
@@ -1756,7 +1752,6 @@ export class SynthPanelElement extends WebMusicElement {
   private destroySharedHandles(): void {
     this.attachedLfoAmountHandle?.destroy(); this.attachedLfoAmountHandle = undefined;
     this.attachedEnvelopeHandle?.destroy(); this.attachedEnvelopeHandle = undefined;
-    this.attachedEnvelopePanel?.destroy(); this.attachedEnvelopePanel = undefined;
     for (const status of this.sectionStatuses.splice(0)) status.destroy();
     this.soundHandle?.destroy(); this.soundHandle = undefined;
     this.effectHandle?.destroy(); this.effectHandle = undefined;

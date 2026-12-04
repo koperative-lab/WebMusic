@@ -8,6 +8,38 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Score's Analyze tools draw on a canvas, each in several types (DEC-113).
+  **Added:** `type` chooses the drawing — `<score-chord>` `name` (a tuner-like
+  readout), `track` (chord blocks on a scrolling timeline that seeks, with
+  a line for each root's place on the circle of fifths), `wheel` (the circle
+  of fifths with the key's region and the way the chords came) and `tonnetz`
+  (the triad as a triangle on a lattice of fifths and thirds, a two-note move
+  named P, R or L), `<score-interval>`
+  `clock`, `ladder` (how often each size of interval occurs, down and up) and
+  `contour` (each voice's line with its moves labelled, which seeks),
+  `<score-scale>` `chroma` (a twelve-band pitch-class meter),
+  `necklace` (the scale as a shape of beads) and `keyscape` (the key
+  estimated for every window of the piece, after Craig Sapp) and
+  `<score-rhythm>` `necklace`, `grid` (a step sequencer's view of the bar,
+  which seeks) and `radar` (each attack by its place in the beat and the time
+  to the next) — with a `mono` or `color` `theme` and a
+  `height`; `.chord` also names the chord under the playhead in score mode.
+  **Removed:** the lane interface and its API: `.selection`, `.analysis`,
+  `selectRegion()`, `clearSelection()`, `selectNotes()`,
+  `webscore:analysisselect`, and the `density`, `scheme`, `motion`, `window`
+  and `alternates` attributes. The Elements render in a shadow root with the
+  parts `frame`, `score-…-frame`, `score-…-palette` and `score-…-stage`.
+- Score's Analyze tags take Play's pattern (DEC-112). **Changed:**
+  `<score-chord-analysis>`, `<score-interval-analysis>`,
+  `<score-scale-analysis>` and `<score-rhythm-analysis>` are `<score-chord>`,
+  `<score-interval>`, `<score-scale>` and `<score-rhythm>`, and the reference pages
+  move to the new routes, which the old ones redirect to. The classes, their
+  `define…Element` functions and the graph boxes' plugin identifiers keep
+  their names, so saved projects load unchanged.
+- **Fixed:** `renderScoreToBuffer` schedules a long score a window ahead of
+  the frame it has rendered instead of all at once, so voices not yet due are
+  not processed from the first frame: Arabesque No. 1 renders in about a
+  second instead of nearly a minute. The audio is the same.
 - The UI Kit holds objects (DEC-110). **Deprecated:** twenty
   `@webmusic/ui` entries that draw a component's interface rather than one
   object — `/analysis`, `/level-analyzer`, `/lfo`, `/macro`, `/meter`,
@@ -22,6 +54,33 @@ say what a host upgrading from `0.4.0` has to know.
   or Options strip, with Theming and Styling as guides of their own; the
   per-presenter pages and the Catalog are withdrawn, and their addresses
   lead to the new pages.
+- Three more official components (DEC-108; DEC-111 keeps rendering a score
+  as API, `renderScoreToBuffer`, rather than a component). **Added:** in Audio Play,
+  `<audio-microphone>`, the microphone as a source a tool taps through its
+  module's `output` port, which plays through no speaker by itself, and
+  `<audio-panel>`, dials for the parameters of a player and of each insert on
+  its chain; in Score Play, `<score-metronome>`, clicks on every beat with a
+  typed or tapped tempo, which follows the Session where one lends its musical
+  time. In
+  Kernel, an optional `setTempo` on `MusicalTimeSource`, which a project
+  runtime lends as its `updateTempo`, and a third argument to
+  `createMusicalTimeSource`. In Bridge `/component`, the boxes `mic`,
+  `metronome` and `audio-panel`, and the port binding `source`. A project that uses any of these is not read by
+  `0.4.0`.
+- Every layout of the note input is a box, and two followers take notes
+  (DEC-107). **Added:** in Bridge `/component`, the official components
+  `pads` and `chordpad` — `<score-note-input>` held to its grid and to its
+  chord buttons, as `keys` is to its piano — each with a `notes` output and
+  a published `velocity`; `pads` starts with all thirty cells mapped, a
+  semitone apart from C2. A `notes` input on `pitch` and on `chords`, so
+  what a `keys`, `pads` or `chordpad` box plays is shown, and the chord held
+  is named, with no player between them. **Changed:** the module a note
+  input hands to an Element's `inputModule` also has a `source` port, which
+  publishes the notes held as a Score playback source; `pitch` and `chords`
+  have one more inlet, follow their source while one is cabled and the notes
+  cabled to them otherwise, and a `chords` box that follows notes is in
+  `mode="live"` whatever its setting says. `ComponentPortBinding`'s note input may name
+  `attributes`. A project that uses any of these is not read by `0.4.0`.
 - A processor takes and sends messages of a graph, and two more sliders
   (DEC-109). **Added:** in Kernel, `messageInput` and `messageOutput` on a
   `ProcessorDefinition` — a message input `messages`, whose messages reach

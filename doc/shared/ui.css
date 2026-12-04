@@ -173,6 +173,12 @@
    retain their own foreground; ordinary links follow an explicit component
    scheme where present, otherwise using the sample's dark ink. */
 .wui-panel a:not(.wui-btn),
+/* The players' play keys are ink, as the packages draw them and Studio shows them:
+   the canvas's grey accent above is for the other demos. */
+:where(.wm-live-canvas :is(score-player, audio-player)) {
+  --wm-transport-button-background: light-dark(#111111, #eeeeee);
+}
+
 .wm-live-canvas a:not(.wui-btn),
 .composition__table a {
   color: var(--wm-foreground, var(--wui-ink));

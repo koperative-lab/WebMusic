@@ -146,8 +146,8 @@ export default defineConfig({
     '/score/element/analyze/analysis-histogram': withDocsBase('/score/api/analyze/#report-histograms'),
     '/score/element/analyze/rhythm-patterns': withDocsBase('/score/api/analyze/#report-rhythm-patterns'),
     '/score/element/analyze/key-analysis': withDocsBase('/score/api/analyze/#detect-key'),
-    '/score/element/analyze/interval-analysis': withDocsBase('/score/element/analyze/score-interval-analysis/'),
-    '/score/element/analyze/rhythm-analysis': withDocsBase('/score/element/analyze/score-rhythm-analysis/'),
+    '/score/element/analyze/interval-analysis': withDocsBase('/score/element/analyze/score-interval/'),
+    '/score/element/analyze/rhythm-analysis': withDocsBase('/score/element/analyze/score-rhythm/'),
     '/score/element/analyze/motif-analysis': withDocsBase('/score/api/analyze/#find-motifs'),
     '/score/element/analyze/rhythm-pattern-analysis': withDocsBase('/score/api/analyze/#find-recurring-rhythmic-phrases'),
     // Score inspection tools retain code-only Roman and voice-leading analysis.
@@ -158,7 +158,7 @@ export default defineConfig({
     '/score/element/analyze/pitch-evidence': withDocsBase('/score/headless/analyze/live-trackers/#pitch-evidence'),
     '/score/element/analyze/chord-history': withDocsBase('/score/headless/analyze/live-trackers/#chord-history'),
     '/score/element/analyze/analysis-view': withDocsBase('/score/element/#analyze'),
-    '/score/element/analyze/analysis-timeline': withDocsBase('/score/element/analyze/score-chord-analysis/'),
+    '/score/element/analyze/analysis-timeline': withDocsBase('/score/element/analyze/score-chord/'),
     '/score/web-component/view': withDocsBase('/score/element/#view'),
     '/score/element/play/simple-score-player': withDocsBase('/score/element/play/score-player/'),
     // Score's canonical Element tags now carry the family prefix. These
@@ -166,10 +166,15 @@ export default defineConfig({
     '/score/element/play/rack-control': withDocsBase('/score/element/play/score-rack-control/'),
     '/score/element/play/note-input': withDocsBase('/score/element/play/score-note-input/'),
     '/score/element/play/synth-panel': withDocsBase('/score/element/play/score-synth-panel/'),
-    '/score/element/analyze/live-chord-analysis': withDocsBase('/score/element/analyze/score-chord-analysis/'),
-    '/score/element/analyze/score-live-chord-analysis': withDocsBase('/score/element/analyze/score-chord-analysis/'),
-    '/score/element/analyze/chord-analysis': withDocsBase('/score/element/analyze/score-chord-analysis/'),
+    '/score/element/analyze/live-chord-analysis': withDocsBase('/score/element/analyze/score-chord/'),
+    '/score/element/analyze/score-live-chord-analysis': withDocsBase('/score/element/analyze/score-chord/'),
+    '/score/element/analyze/chord-analysis': withDocsBase('/score/element/analyze/score-chord/'),
     '/score/element/view/pitch-view': withDocsBase('/score/element/view/score-pitch-view/'),
+    // Analyze tags follow Play's pattern, the domain and the subject (DEC-112).
+    '/score/element/analyze/score-chord-analysis': withDocsBase('/score/element/analyze/score-chord/'),
+    '/score/element/analyze/score-interval-analysis': withDocsBase('/score/element/analyze/score-interval/'),
+    '/score/element/analyze/score-scale-analysis': withDocsBase('/score/element/analyze/score-scale/'),
+    '/score/element/analyze/score-rhythm-analysis': withDocsBase('/score/element/analyze/score-rhythm/'),
     '/score/element/view/sheet-view': withDocsBase('/score/element/view/score-sheet-view/'),
     // Recording is configured from note input, so both elements now share one
     // workflow page and live demo. Preserve the former standalone bookmark.

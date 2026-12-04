@@ -91,7 +91,7 @@ waiting, error and ready semantics, hidden prose, busy state and reduced motion.
 
 The composed-owner regressions live in
 [Audio follower readiness](../../../packages/audio/test/analyze/source-readiness-integration.test.ts),
-[Score native followers](../../../packages/score/test/analyze/native-player-followers.test.ts),
+[Score native followers](../../../packages/score/test/analyze/analysis-displays.test.ts),
 [Audio player lifecycle](../../../packages/audio/test/play/clip-player-element.test.ts)
 and [Score player lifecycle](../../../packages/score/test/play/score-player-lifecycle.test.ts).
 Actual demo scripts are exercised by

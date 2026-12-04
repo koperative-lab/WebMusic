@@ -4,7 +4,7 @@ import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type ScorePlay
 import {ScorePlayer} from '../../src/play/headless/score-player';
 import {ScorePlayerElement} from '../../src/play/element/score-player';
 import {createScoreView} from '../../src/view/headless/score-view';
-import {ChordAnalysisElement} from '../../src/analyze/element/score-chord-analysis';
+import {ChordAnalysisElement} from '../../src/analyze/element/score-chord';
 class AnalysisLaneElement extends ChordAnalysisElement {}
 import {ScoreViewElement as PreviewScoreViewElement} from '../../src/view/element/score-view';
 class ScorePreviewElement extends PreviewScoreViewElement {
@@ -134,7 +134,7 @@ describe('shared native playback source', () => {
     follower.setAttribute('input', '#owner');
     document.body.append(follower);
     await flush();
-    expect(follower.textContent).not.toBe('');
+    expect(follower.shadowRoot!.querySelector('[part~="canvas-stage-root"]')!.getAttribute('aria-label')).toMatch(/^Chord name: \S/);
     expect(before.score).toBe(first);
     const next = music('G4');
     player.score = next;
@@ -241,6 +241,7 @@ describe('shared native playback source', () => {
   it.each(['binding-score-view', 'binding-score-preview', 'binding-chord-analysis'])('releases an initial subscription when %s is removed before subscribe returns', (tag) => {
     const {player} = engine();
     const follower = document.createElement(tag);
+    follower.setAttribute('type', 'track');
     follower.setAttribute('input', '#owner');
     const cleanup = vi.fn();
     owner({snapshot: () => player.playback.snapshot(), subscribe(listener) {
@@ -258,11 +259,12 @@ describe('shared native playback source', () => {
     player.setRate(2);
     owner(player.playback);
     const follower = document.createElement(tag);
+    follower.setAttribute('type', 'track');
     follower.setAttribute('input', '#owner');
     document.body.append(follower);
     await flush();
     if (tag === 'binding-chord-analysis') {
-      const surface = follower.querySelector('[role="slider"]');
+      const surface = follower.shadowRoot!.querySelector('[role="slider"]');
       expect(surface).not.toBeNull();
       surface!.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
     } else {

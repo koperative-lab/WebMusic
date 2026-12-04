@@ -10,7 +10,7 @@ Layer and public entry: Score Elements, `@webmusic/score/analyze/element`.
 Related decisions: DEC-002, DEC-004, DEC-007, DEC-009, DEC-011 through DEC-015,
 DEC-017, DEC-034, DEC-038 through DEC-043, DEC-045, DEC-047 and DEC-048.
 Source and types: [Analyze barrel](../../packages/score/src/analyze/element/index.ts),
-[shared composition](../../packages/score/src/analyze/element/internal/analysis-component.ts),
+[shared composition](../../packages/score/src/analyze/element/internal/display/display-element.ts),
 [Headless projection](../../packages/score/src/analyze/headless/basic-inspection.ts).
 Owning references and demos: [Analyze inventory](../../doc/src/content/docs/score/element/index.mdx#analyze).
 
@@ -23,10 +23,10 @@ views are ordinary siblings selected by the application.
 
 | Component | Musical task | Meaningful result |
 |---|---|---|
-| `score-chord-analysis` | What chord structure is present? | Score/live modes; complete spelled triad/seventh, bass, inversion and optional explicit-key degree |
-| `score-interval-analysis` | What is the relationship between notes? | Written/sounding interval number, quality, direction, semitones and note provenance |
-| `score-scale-analysis` | How do notes relate to a chosen scale? | Spelled degree and alteration against an explicit tonic and scale form |
-| `score-rhythm-analysis` | Where does a written attack fall in meter? | Duration, measure, grouped beat and fractional subbeat |
+| `score-chord` | What chord structure is present? | Score/live modes; complete spelled triad/seventh, bass, inversion and optional explicit-key degree |
+| `score-interval` | What is the relationship between notes? | Written/sounding interval number, quality, direction, semitones and note provenance |
+| `score-scale` | How do notes relate to a chosen scale? | Spelled degree and alteration against an explicit tonic and scale form |
+| `score-rhythm` | Where does a written attack fall in meter? | Duration, measure, grouped beat and fractional subbeat |
 
 The chord `mode` switches the data presentation of one musical task. Default
 `score` mode collects source notes by metrical pulse (`grouping="beat"`);
@@ -119,92 +119,99 @@ and [Introduction to Non-Chord Tones §10.1](https://musictheory.pugetsound.edu/
 
 ## State and commands
 
-Clicking a score band selects its evidence and seeks. Keyboard navigation and
-pointer drag retain the lane's established semantics. `selectRegion()` chooses
-local inspection without commanding playback; interval/scale `selectNotes()`
-chooses source IDs without seeking. Neither changes the Score or siblings.
-The lane retains a full current readout even when a short band cannot fit its
-label. `.analysis` retains detailed provenance and candidates, accompanied by a
-nonvisual selection status; a separate report panel is not appended below it.
+Each tag is one musical question and `type` chooses its drawing (DEC-113), as
+`audio-meter` chooses among its meters (DEC-051). A type changes only the
+picture: the score, the followed player, the position and the memoised
+analysis stay. The four tags share one shell that owns the source (`src`,
+`.score`, the followed player's), the playhead predicted between the player's
+cursors, the notes it holds, the frame and palette, the canvas stage and the
+frame loop; a display paints one frame from one state and keeps nothing of the
+Element. The analysis is memoised per score and musical attribute and queried
+per frame by binary search over plain, DOM-free timelines.
 
-Changing chord mode remounts the owned presentation and relevant observation
-without changing playback state. Live mode updates its nameplate immediately,
-keeps fixed reading rows through empty states, and emits a named chord only
-after the configured stability delay. Reset, changed notes, mode/source change
-or disconnect cancels a pending notification. Unclassified notes remain literal
+| Tag | Types (first is the default) |
+|---|---|
+| `score-chord` | `name`, `track`, `wheel`, `tonnetz` |
+| `score-interval` | `clock`, `ladder`, `contour` |
+| `score-scale` | `chroma`, `necklace`, `keyscape` |
+| `score-rhythm` | `necklace`, `grid`, `radar` |
+
+The selection, inspection and region API of the retired lanes
+(`.selection`, `.analysis`, `selectRegion()`, `clearSelection()`,
+`selectNotes()`, `webscore:analysisselect`) and their presentation attributes
+(`density`, `scheme`, `motion`, `window`, `alternates`) are withdrawn; detailed
+evidence remains in the API and Headless projections.
+
+Changing chord mode rebinds and reloads without changing playback state. Live
+mode names the held notes at once and emits a named chord only after the
+configured stability delay; reset, changed notes, mode or source change and
+disconnect cancel a pending notification. Unclassified notes remain literal
 pitches rather than a fabricated chord.
 
-Initial native snapshots hydrate data, position and held-note occurrences. Late
-and replaced targets, source replacement, pause/seek/stop/end, overlapping equal
-pitches and reconnect follow the binding contract. Failed explicit loading does
-not fall back to borrowed data. Superseded work cannot restore old input.
+Initial native snapshots hydrate data, position and held notes. Late and
+replaced targets, source replacement, pause/seek/stop/end and reconnect follow
+the binding contract. Failed explicit loading does not fall back to borrowed
+data. Superseded work cannot restore old input.
 
 ## Session time and ownership
 
-The lanes convert quarters through the Score's time map and emit nominal-seconds
-seek requests. Commands use `seekNominal` when available or divide nominal time
-by the current rate for transport `seek`. Failed commands restore local position
-unless newer state has arrived. Native snapshots remain authoritative after
-seek, rate or source discontinuities. Live chord mode has no moving lane or
-score seek. None creates an audio clock or completes cross-domain clock injection.
+Displays with a time axis convert quarters through the Score's time map and
+emit nominal-seconds seek requests. Commands use `seekNominal` when available
+or divide nominal time by the current rate for transport `seek`. Failed
+commands restore the local position unless newer state has arrived. Live chord
+mode has no seek. None creates an audio clock.
 
 | Resource | Ownership | Release |
 |---|---|---|
 | Player, synth and AudioContext | Borrowed; never allocated by Analyze | Player owner decides |
 | Explicit URL request | Element-owned | Abort/invalidate on replacement or disconnect |
-| Derived inspection/projection | Element-owned or caller-owned plain data | Replace with input/configuration |
+| Memoised timelines | Element-owned plain data | Replace with input/configuration |
 | Target discovery/subscriptions | Element-owned | Rebind/disconnect |
-| Presenter/DOM/frame subscription | Element-owned | Remount/disconnect |
+| Canvas stage, surface slider and frame loop | Element-owned | Type change/disconnect |
 
 ## Interaction and visuals
 
-Each score lane is a named slider with keyboard/pointer interaction and a semantic
-ordered list. A prominent current reading and quieter configuration context make
-the musical result legible without depending on a tiny band's text. Named chords
-show their symbol above source pitch names with octaves; unmatched sets leave
-the symbol row empty and retain pitch names in the note row below. This applies
-to the score readout, timeline and live nameplate. Grouping belongs in settings and inspection details,
-not a repeated collection caption. Chord timeline labels wrap and their row
-height grows to fit instead of truncating with ellipses. Melodic interval pairs
-use an arrow; harmonic pairs use `+`. Rhythm labels
-use compact duration and beat notation, with exact units retained in evidence.
-Interval, scale and rhythm place their secondary facts in three fixed,
-equal-width readout slots: Notes/Motion/Semitones, Note/Reference/Relation and
-Bar/Beat/Duration (qn), respectively. Rest and tie-continuation rhythm readings
-retain the same slots; unavailable values are empty. Full-band data determines
-the space needed by the primary heading and each wrapped field on content or
-geometry changes. Playback updates values without measuring or resizing the
-readout; gaps retain field labels and slot heights while clearing values.
-These structured fields replace the visual secondary sentence for those three
-tools. The chord symbol/note hierarchy stays unchanged.
-Passive playback does not repeatedly announce a local selection. Selection
-details remain in `.analysis`; no hidden sibling analysis or pitch view runs
-inside the core tool.
+Every display is a square-cornered canvas inside one neutral frame, drawn with
+the palette roles of [Visual design](VISUAL-DESIGN.md) read from public tokens
+through a hidden probe. `theme="color"` adds a hue per pitch class, neighbours
+on the circle of fifths sharing a family of hues; `mono` (default) encodes the
+same facts as grey level, position and shape. The frame follows the width at
+the type's proportions up to the 216px surface tier and keeps a least height
+each type reads at, or takes `height` exactly. Nothing scrolls: a timeline type
+moves its window with the playhead and shows about one quarter per 44px, a
+reading stands beside its figure while there is room and in a strip along the
+top when there is not, and text that would need less than 8px is left out
+rather than squeezed. Accidentals are set as ♯ and ♭ and chord symbols as a
+lead sheet sets them.
 
-Responsive geometry belongs to UIKit's `mountFlowLane`: the Element supplies a
-visible duration in seconds, and resize preserves that duration while updating
-pointer coordinates. Track labels, ruler and reserved current readout have
-separate space. Score lanes hide tracks whose material is outside the viewport,
-retaining one empty row through gaps instead of reserving rows for overlap
-elsewhere in the score; this changes only layout, never identities or evidence.
-The live chord nameplate starts with the prominent chord name and quieter
-source notes below. It omits explanatory captions from the performance surface;
-MIDI spelling provenance remains in the owning reference. Reserved reading
-rows stay stable through silence, unnamed sets and named chords. Long readings
-remain available by horizontal scrolling without ellipses. Alternate readings
-are secondary text with no candidate buttons or redundant time caption.
+The canvas stage is an image named by the type and its current reading. A
+display with a time axis (`track`, `keyscape`, `contour`, `grid`) is the UI Kit's surface slider: focus,
+arrow keys by one beat, Home/End and a click that seeks, with nominal seconds
+as its value and the reading as its value text. Displays carry no explanatory
+prose; captions are values such as bar numbers, degrees and meters. Loading,
+waiting and errors use the shared stage status.
 
-Each component retains one neutral frame using public surface, padding, border
-and radius tokens (DEC-034). Inner presenters remain unframed. Light-DOM public
-parts and named handles remain the styling seams; private presenter selectors
-are not public API. Applications own configuration; a demo shows the default
-(DEC-071). The demo's
-full-width sibling composition and `0.5rem` gap do not alter component geometry.
+The displays borrow from established tools: the `name` readout from a tuner,
+`track` from lead-sheet chord blocks with a fifths line for harmonic motion,
+`wheel` from the circle of fifths of Scaler, Cubase's Chord Assistant and the
+Camelot wheel (majors outside, relative minors inside, the key's six triads
+raised), `tonnetz` from TonnetzViz and Neo-Riemannian theory (triads as
+triangles, a two-note move named P, R or L),
+`chroma` from a spectrum meter folded to pitch classes, the scale `necklace`
+from pitch-class clock diagrams of sets, `keyscape` from Craig Sapp's
+keyscapes (key estimates per window, shown as the reading, never as the
+tonic), the interval `ladder` from a spectrum turned on its side (sizes from
+unison to octave, down to the left and up to the right), the `contour` from a
+melody line with each move labelled, `clock` from
+pitch-class clock diagrams, `necklace` from rhythm necklaces such as the Groove Pizza, `grid` from a
+step sequencer and `radar` from Benadon's plot of beat position against the
+time to the next attack. Later types
+planned in STATUS ANALYZE-03 follow the same shell.
 
 ## Compatibility and documentation
 
 Register exactly the four tags above. Migrate old live callers to
-`score-chord-analysis mode="live"`; its old reference URL redirects to the
+`score-chord mode="live"`; its old reference URL redirects to the
 merged page without registering an alias. Interval and rhythm bookmarks route
 to their new domain-prefixed pages. Retired recurrence and specialist bookmarks
 continue to their API owners. API/Headless key and report algorithms remain

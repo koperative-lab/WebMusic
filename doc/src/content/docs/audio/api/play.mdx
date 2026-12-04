@@ -378,3 +378,27 @@ const editor = createAudioClipEditor(clipOfBuffer(buffers.get('arabesque')!));
 // …after the view commits an edit:
 buffers.set('arabesque', (await renderAudioClipEditor(editor)).toAudioBuffer(context));
 ```
+
+### Parameter groups
+
+`<audio-panel>` (DEC-108) draws the parameters of a module and of each insert on
+its chain; `@webmusic/audio/play/headless` gives the same groups to code.
+`parameterGroupsOf(module, fallbackLabel = 'Track')` returns the module's own
+parameters first, captioned with its `label`, then each `InsertChain` instance,
+in chain order, captioned with its recipe's label — a `ParameterGroup` of `key`,
+`label` and the borrowed `handles`, triggers left out. `watchParameterGroups(module,
+changed)` subscribes to the module, its chain and every handle, and calls
+`changed(true)` when the groups may differ and `changed(false)` when only a value
+moved; it returns the release. Neither builds, prepares nor disposes anything.
+
+```ts
+import {parameterGroupsOf, watchParameterGroups} from '@webmusic/audio/play/headless';
+import type {ModuleHandle} from '@webmusic/kernel/module';
+
+declare const track: ModuleHandle; // the module of an <audio-player> playing Arabesque No. 1
+
+let groups = parameterGroupsOf(track);
+const release = watchParameterGroups(track, (regroup) => { if (regroup) groups = parameterGroupsOf(track); });
+for (const group of groups) console.log(group.label, group.handles.map((handle) => handle.descriptor.id));
+release();
+```

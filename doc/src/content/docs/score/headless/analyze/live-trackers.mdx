@@ -116,7 +116,7 @@ For whole-score duration weights, use [`distributions(score).pitchClasses`](/sco
 
 `createLiveChordTracker` publishes the current name and a list of up to eight recent nonempty chord names. This list has no timestamps. For a time-based trail, the application can retain timestamped `onUpdate` values from its own chosen clock, detect transitions and apply its own retention bound and reset policy.
 
-The former Element’s 32-transition trail and eight-second coast were private presentation behavior, not a public Headless history API. They are not reproduced by `LiveChordState.history`. Use [`<score-chord-analysis mode="live">`](/score/element/analyze/score-chord-analysis/) for the ready-made current nameplate, or retain tracker updates for a custom history.
+The former Element’s 32-transition trail and eight-second coast were private presentation behavior, not a public Headless history API. They are not reproduced by `LiveChordState.history`. Use [`<score-chord mode="live">`](/score/element/analyze/score-chord/) for a ready-made display of the held chord, or retain tracker updates for a custom history.
 
 <details class="component-section">
 <summary>API</summary>
@@ -164,6 +164,6 @@ duration, velocity or recentness.
 
 ## Related
 
-- [`<score-chord-analysis mode="live">`](/score/element/analyze/score-chord-analysis/) — inspect metrical score pitch collections, simultaneous chords or held live notes.
+- [`<score-chord mode="live">`](/score/element/analyze/score-chord/) — inspect metrical score pitch collections, simultaneous chords or held live notes.
 - [createAnalysisSession](/score/headless/analyze/analysis-session/) — an analysis session over an immutable score, reusing identity-keyed caches across edits.
 - [createActiveNoteTracker](/score/headless/view/pitch-view/#active-note-tracker) — held-pitch state with optional playback attachment for application-owned keyboard, staff and fretboard views.

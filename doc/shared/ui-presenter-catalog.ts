@@ -130,7 +130,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Analysis',
     summary: 'One-shot cards, timelines, summaries and a reusable analysis playhead controller.',
-    consumerTags: ['score-chord-analysis', 'score-interval-analysis', 'score-scale-analysis', 'score-rhythm-analysis'],
+    consumerTags: ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'],
     replacement: 'Not an object: report rendering moves to its domain\'s Analyze views.',
   },
   {
@@ -138,7 +138,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Controls',
     summary: 'The value and drawn controls: button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix, preset grid, curve, pad, nodes, wavetable and modulation matrix, with a mapping overlay and page tooltips.',
-    consumerTags: [],
+    consumerTags: ['score-metronome'],
   },
   {
     presenter: 'envelope',
@@ -159,7 +159,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Harmony read-outs',
     summary: 'A flow lane, a nameplate, a chip strip and a wheel that show an analysis happening.',
-    consumerTags: ['score-chord-analysis', 'score-interval-analysis', 'score-scale-analysis', 'score-rhythm-analysis'],
+    consumerTags: ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'],
   },
   {
     presenter: 'level-analyzer',
@@ -238,7 +238,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Parameter rack',
     summary: 'An accessible rotary-control rack with stable per-item input and node accessors.',
-    consumerTags: ['score-synth-panel'],
+    consumerTags: ['score-synth-panel', 'audio-panel'],
     replacement: 'A dial or a slider for each parameter.',
   },
   {
@@ -277,7 +277,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Stage',
     summary: 'Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles.',
-    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet-view', 'audio-view', 'audio-live-view', 'audio-meter', 'score-chord-analysis', 'score-interval-analysis', 'score-scale-analysis', 'score-rhythm-analysis', 'audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer'],
+    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet-view', 'audio-view', 'audio-live-view', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer'],
     replacement: 'Not an object: hosting a caller\'s canvas stays as API.',
   },
   {
@@ -285,7 +285,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Status',
     summary: 'Square loading and waiting animations, empty and error feedback, with live-region semantics.',
-    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid-view', 'score-pitch-view', 'score-sheet-view', 'score-chord-analysis', 'score-interval-analysis', 'score-scale-analysis', 'score-rhythm-analysis', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip-view', 'audio-live-view', 'audio-meter', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer'],
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid-view', 'score-pitch-view', 'score-sheet-view', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip-view', 'audio-live-view', 'audio-meter', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'audio-microphone'],
     replacement: 'Not an object: a part every object and component shows.',
   },
   {
@@ -324,7 +324,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Analysis workbench',
     summary: 'The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock.',
-    consumerTags: ['score-chord-analysis', 'score-interval-analysis', 'score-scale-analysis', 'score-rhythm-analysis'],
+    consumerTags: ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'],
     replacement: 'Not an object: layout is the component author\'s.',
   },
 ] as const;

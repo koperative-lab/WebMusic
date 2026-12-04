@@ -70,6 +70,26 @@ const applied = new WeakMap<HTMLElement, ComponentSettings>();
 const driven = new WeakMap<HTMLElement, Map<string, string>>();
 /** What a fit writes on an Element while its box is resized: a setting for it waits until the fit lets go. */
 const held = new WeakMap<HTMLElement, {readonly attribute?: string; readonly property?: string}>();
+/** The attributes a note input writes on an Element while its notes are what the Element follows (DEC-107): a setting for one waits. */
+const noted = new WeakMap<HTMLElement, Readonly<Record<string, string>>>();
+
+/**
+ * Give an Element the attributes of the note input it follows, or with none
+ * give each back: to its setting, then to the manifest's own, then to nothing.
+ */
+function followNotes(element: HTMLElement, manifest: ComponentManifest, attributes: Readonly<Record<string, string>> | undefined): void {
+  const before = noted.get(element);
+  if (before === attributes) return;
+  if (attributes) noted.set(element, attributes); else noted.delete(element);
+  for (const name of Object.keys(before ?? {})) {
+    if (attributes && name in attributes) continue;
+    const own = applied.get(element)?.attributes[name] ?? manifest.attributes?.[name];
+    if (own === undefined) element.removeAttribute(name); else element.setAttribute(name, own);
+  }
+  for (const [name, value] of Object.entries(attributes ?? {})) {
+    if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+  }
+}
 
 /**
  * Apply a config to a component's Element in place: its settings (DEC-085),
@@ -84,13 +104,15 @@ export function configureComponentElement(placed: HTMLElement, manifest: Compone
   const settings = componentSettings(manifest, config, element.ownerDocument.defaultView?.customElements);
   const before = applied.get(element);
   const hold = held.get(element);
+  // An attribute the notes it follows hold (DEC-107) is theirs until they let go, which gives it back to its setting.
+  const followed = noted.get(element) ?? {};
   for (const name of Object.keys(before?.attributes ?? {})) {
-    if (name in settings.attributes || name === hold?.attribute) continue;
+    if (name in settings.attributes || name === hold?.attribute || name in followed) continue;
     const own = manifest.attributes?.[name];
     if (own === undefined) element.removeAttribute(name); else element.setAttribute(name, own);
   }
   for (const [name, value] of Object.entries(settings.attributes)) {
-    if (name !== hold?.attribute && element.getAttribute(name) !== value) element.setAttribute(name, value);
+    if (name !== hold?.attribute && !(name in followed) && element.getAttribute(name) !== value) element.setAttribute(name, value);
   }
   for (const name of Object.keys(before?.style ?? {})) {
     if (!(name in settings.style) && name !== hold?.property) element.style.removeProperty(name);
@@ -252,7 +274,27 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
     observer?.observe(element, {attributes: true, attributeFilter: ['editable']});
     releases.push(() => { observer?.disconnect(); if (view.editor !== undefined) { try { view.editor = undefined; } catch (error) { report(error); } } });
   }
+  // A box may take a source and notes through the one member (DEC-107): it follows the source while a cord brings
+  // one, and otherwise the notes cabled to it, with the attributes the note input names for as long as it does.
+  // With nothing cabled it follows nothing, as a box with a source input alone does.
+  const followedSource = manifest.ports.find(port => port.bind === 'inputModule' && port.family === 'source' && port.direction === 'input');
+  const followedNotes = manifest.ports.find((port): port is Extract<ComponentManifest['ports'][number], {family: 'note'; direction: 'input'}> =>
+    port.bind === 'inputModule' && port.family === 'note' && port.direction === 'input');
+  if (followedNotes) {
+    const apply = () => {
+      const source = followedSource ? slot.source.current : undefined;
+      const notes = source || (followedSource && !slot.notesCabled.current) ? undefined : slot.noteSource.current;
+      followNotes(element, manifest, notes ? followedNotes.attributes : undefined);
+      // Explicit null while nothing is there to follow: the Element then borrows nothing by containment.
+      view.inputModule = source ?? notes ?? null;
+    };
+    apply();
+    releases.push(slot.noteSource.subscribe(apply));
+    if (followedSource) releases.push(slot.source.subscribe(apply), slot.notesCabled.subscribe(apply));
+    releases.push(() => followNotes(element, manifest, undefined));
+  }
   for (const port of manifest.ports) {
+    if (port.bind === 'source') { releases.push(bindSend(element, view, port.id, slot, report)); continue; }
     if (port.bind === 'context' || port.bind === 'admit' || port.bind === 'insert' || (port.family === 'source' && port.direction === 'output')) continue;
     if (port.bind === 'player') {
       const apply = () => { view.player = slot.sourceOwner.current ?? UNLINKED; };
@@ -263,8 +305,10 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
       apply();
       releases.push(slot.analyser.subscribe(apply));
     } else if (port.bind === 'inputModule' || port.bind === 'moduleTarget') {
+      // Bound above, with the notes, when the box takes both through `inputModule`.
+      if (followedNotes && port.bind === 'inputModule') continue;
       // Explicit null while nothing is cabled: the Element then borrows nothing by containment.
-      const provided = port.family === 'note' ? slot.noteSource : slot.source;
+      const provided = slot.source;
       const member = port.bind;
       const apply = () => { view[member] = provided.current ?? null; };
       apply();
@@ -432,6 +476,29 @@ type Insert = HTMLElement & {context?: BaseAudioContext; readonly input?: AudioN
  * context does. Returns the release function, which disconnects only those
  * two edges.
  */
+/**
+ * Send the audio port `id` of the Element's module into its box's bus
+ * (DEC-108), whenever the Element has a module: a microphone opened and closed
+ * by its own button is cabled while it is open, and the send is released when
+ * it closes, so the bus reaches silence rather than a stale node.
+ */
+function bindSend(element: HTMLElement, view: Bound, id: string, slot: SurfaceSlot, report: (error: unknown) => void): () => void {
+  let sent: {module: ModuleHandle; bus: AudioNode; lease: ConnectionLease} | undefined;
+  const release = () => { const previous = sent; sent = undefined; try { previous?.lease.release(); } catch (error) { report(error); } };
+  const apply = () => {
+    const module = view.module, bus = slot.sends.current?.get(id);
+    if (module === sent?.module && bus === sent?.bus) return;
+    release();
+    const port = module && bus ? module.getPort?.(id) : undefined;
+    if (!module || !bus || !port) return;
+    try { sent = {module, bus, lease: port.send(bus)}; } catch (error) { report(error); }
+  };
+  apply();
+  const unlisten = listen(element, apply);
+  const unsubscribe = slot.sends.subscribe(apply);
+  return () => { unlisten(); unsubscribe(); release(); };
+}
+
 function bindInsert(view: Bound, slot: SurfaceSlot, report: (error: unknown) => void): () => void {
   const element = view as unknown as Insert;
   let joined: {from: AudioNode; into: AudioNode; out: AudioNode; to: AudioNode} | undefined;

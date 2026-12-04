@@ -16,10 +16,10 @@ export function createOscillatorParameters(options: OscillatorSynthOptions = {})
     detune: {value: options.detune ?? 0, min: -12000, max: 12000, unit: 'cents', label: 'Detune', step: 1},
     cutoff: {value: options.cutoff ?? 20000, min: 0, max: 48000, unit: 'Hz', label: 'Cutoff', step: 1},
     resonance: {value: options.resonance ?? 0.7, min: 0, max: 1000, unit: 'dB', label: 'Resonance', step: 0.1},
-    attackSeconds: {value: options.attackSeconds ?? 0.012, min: 0, max: 60, unit: 's', label: 'Attack (next notes)', step: 0.001},
-    decaySeconds: {value: options.decaySeconds ?? 0, min: 0, max: 60, unit: 's', label: 'Decay (next notes)', step: 0.001},
-    sustainLevel: {value: options.sustainLevel ?? 1, min: 0, max: 1, unit: 'ratio', label: 'Sustain (next notes)', step: 0.01},
-    releaseSeconds: {value: options.releaseSeconds ?? 0.08, min: 0, max: 60, unit: 's', label: 'Release (next notes)', step: 0.001},
+    attackSeconds: {value: options.attackSeconds ?? 0.012, min: 0, max: 60, unit: 's', label: 'Attack', step: 0.001},
+    decaySeconds: {value: options.decaySeconds ?? 0, min: 0, max: 60, unit: 's', label: 'Decay', step: 0.001},
+    sustainLevel: {value: options.sustainLevel ?? 1, min: 0, max: 1, unit: 'ratio', label: 'Sustain', step: 0.01},
+    releaseSeconds: {value: options.releaseSeconds ?? 0.08, min: 0, max: 60, unit: 's', label: 'Release', step: 0.001},
   };
   const displayRanges: Record<OscillatorParameterKey, {min: number; max: number}> = {
     gain: {min: 0, max: 1}, detune: {min: -1200, max: 1200},

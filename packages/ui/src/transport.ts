@@ -413,7 +413,10 @@ export function mountTransport(
     target.style.setProperty('--wui-progress', percent);
     // Compatibility with the first migrated Score element.
     target.style.setProperty('--cp-fill-pct', percent);
-    if (fill) fill.style.width = `${Number((normalized * 100).toFixed(1))}%`;
+    // The handle is drawn at the end of the fill, so the fill runs from one handle's width at the start to
+    // the whole track at the end: the handle moves from the first moment, as a native range thumb does,
+    // instead of waiting until the progress is wider than itself.
+    if (fill) fill.style.width = `calc(var(--wui-transport-handle) + (100% - var(--wui-transport-handle)) * ${Number(normalized.toFixed(4))})`;
   };
 
   const update = () => {

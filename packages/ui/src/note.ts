@@ -23,7 +23,13 @@ export type NoteSurfaceLayout = "piano" | "grid" | "chords";
 export {isBlackKey, pianoKeyLayout} from './internal/pitch-geometry';
 export type {NotePianoKey} from './internal/pitch-geometry';
 
-export interface NoteGridCell { midi?: number; code?: string; ref?: string; }
+export interface NoteGridCell {
+  midi?: number;
+  code?: string;
+  ref?: string;
+  /** What the cell plays, such as a sound's name in a SoundFont; drawn as its main text, above its `ref`. */
+  label?: string;
+}
 export interface NoteChordCell {
   label: string;
   index: number;
@@ -121,6 +127,9 @@ ${hiddenScrollbarCss('.wui-note__viewport')}.wui-note__piano { position:relative
 .wui-note__reference { color:var(--wm-note-label,var(--wm-foreground-muted,var(--wm-foreground,light-dark(#666,#aaa)))); pointer-events:none; font:600 .62rem/1 var(--wm-font-mono,ui-monospace,monospace); }
 :where(.wui-note__cell.down) { background:var(--wm-note-active,${NOTE_INK}); }.wui-note__cell.down .wui-note__reference{color:var(--wm-note-label-active,${NOTE_ON_INK})}
 :where(.wui-note__cell.idle) { pointer-events:none; cursor:not-allowed; opacity:.3; }
+/* A name is shown whole, as its source spells it: spaces kept, wrapped anywhere inside the cell rather than cut off. */
+.wui-note__cell-label { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; text-align:center; color:var(--wm-foreground,light-dark(#111,#eee)); pointer-events:none; font:600 .62rem/1.15 var(--wm-font-mono,ui-monospace,monospace); }
+.wui-note__cell.down .wui-note__cell-label { color:var(--wm-note-label-active,${NOTE_ON_INK}); }
 :where(.wui-note__chords) { display:flex; flex-wrap:wrap; gap:var(--wm-note-gap,1px); background:${NOTE_LINE}; border:var(--wm-line-width, 1px) solid ${NOTE_LINE}; user-select:none; touch-action:none; }
 :where(.wui-note__chord) {
   box-sizing:border-box; flex:1 1 5rem; min-width:0; min-height:calc(var(--wm-note-cell-height,42px) * 1.5); margin:0; padding:.6rem .5rem; overflow-wrap:anywhere;
@@ -163,7 +172,7 @@ function build(document: Document, state: NoteSurfaceState): HTMLElement {
     for (const key of state.piano ?? []) { const node = document.createElement("div"); node.className = `wui-note__key note key ${key.black ? "wui-note__black black" : "wui-note__white white"}`; node.setAttribute('part', 'note-surface-key'); node.dataset.midi = String(key.midi); node.style.left = `${key.left}%`; node.style.width = `${key.width}%`; if (key.label) { const label = document.createElement("span"); label.className = "wui-note__key-label keylab"; label.setAttribute('part', 'note-surface-key-label'); label.textContent = key.label; node.title = key.label; node.append(label); } board.append(node); }
   } else if (state.layout === "grid") {
     board = document.createElement("div"); board.className = "wui-note__grid board grid qwerty"; board.setAttribute('part', 'note-surface-grid'); board.style.setProperty('--wui-note-grid-columns', String(state.gridColumns ?? 7));
-    for (const cell of state.grid ?? []) { const node = document.createElement("div"); node.className = `wui-note__cell cell${cell.midi == null ? " idle" : " note"}`; node.setAttribute('part', 'note-surface-cell'); if (cell.midi != null) node.dataset.midi = String(cell.midi); if (cell.code) node.dataset.code = cell.code; if (cell.ref) { node.dataset.ref = cell.ref; const ref = document.createElement("span"); ref.className = "wui-note__reference ref"; ref.setAttribute('part', 'note-surface-reference'); ref.textContent = cell.ref; node.append(ref); } board.append(node); }
+    for (const cell of state.grid ?? []) { const node = document.createElement("div"); node.className = `wui-note__cell cell${cell.midi == null ? " idle" : " note"}`; node.setAttribute('part', 'note-surface-cell'); if (cell.midi != null) node.dataset.midi = String(cell.midi); if (cell.code) node.dataset.code = cell.code; if (cell.label) { const name = document.createElement("span"); name.className = "wui-note__cell-label"; name.setAttribute('part', 'note-surface-cell-label'); name.textContent = cell.label; node.title = cell.label; node.append(name); } if (cell.ref) { node.dataset.ref = cell.ref; const ref = document.createElement("span"); ref.className = "wui-note__reference ref"; ref.setAttribute('part', 'note-surface-reference'); ref.textContent = cell.ref; node.append(ref); } board.append(node); }
   } else {
     board = document.createElement("div"); board.className = "wui-note__chords board chordrow"; board.setAttribute('part', 'note-surface-chords');
     for (const chord of state.chords ?? []) { const button = document.createElement("button"); button.type = "button"; button.className = "wui-note__chord chord"; button.setAttribute('part', 'note-surface-chord'); button.dataset.i = String(chord.index); button.setAttribute("aria-pressed", "false"); const label = document.createElement("span"); label.setAttribute("part", "note-surface-chord-label"); label.textContent = chord.label; button.append(label); board.append(button); }
@@ -199,7 +208,7 @@ function structureKey(state: NoteSurfaceState): string {
   return JSON.stringify([
     state.layout, Boolean(state.keyboard), state.mapOnly === true,
     state.layout === 'piano' ? (state.piano ?? []).map(({midi, black, left, width, label}) => [midi, Boolean(black), left, width, label]) : undefined,
-    state.layout === 'grid' ? [state.gridColumns ?? 7, (state.grid ?? []).map(({midi, code, ref}) => [midi, code, ref])] : undefined,
+    state.layout === 'grid' ? [state.gridColumns ?? 7, (state.grid ?? []).map(({midi, code, ref, label}) => [midi, code, ref, label])] : undefined,
     state.layout === 'chords' ? (state.chords ?? []).map(({index, label, midis}) => [index, label, [...(midis ?? [])]]) : undefined,
   ]);
 }

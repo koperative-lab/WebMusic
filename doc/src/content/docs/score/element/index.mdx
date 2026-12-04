@@ -19,7 +19,7 @@ with the `define*` functions listed in their sections below.
 
 ## Play
 
-The elements of [`@webmusic/score/play`](/score/api/play/). **Five interactive elements and one effect declaration cover the capability**, with an individual reference and live demo for each.
+The elements of [`@webmusic/score/play`](/score/api/play/). **Seven interactive elements and one effect declaration cover the capability**, with an individual reference and live demo for each.
 
 | Element | Job |
 | --- | --- |
@@ -28,6 +28,7 @@ The elements of [`@webmusic/score/play`](/score/api/play/). **Five interactive e
 | [`<score-note-input>`](/score/element/play/score-note-input/) | **Play notes by hand.** One element with three layouts — piano / grid / chords — plus optional QWERTY control through `keyboard`. |
 | [`<score-recorder>`](/score/element/play/score-recorder/) | **Capture a performance.** Record note input into a `Score`, replay it, download MIDI / MusicXML. |
 | [`<score-synth-panel>`](/score/element/play/score-synth-panel/) | **Shape the sound.** Timbre, effect chain, ADSR, EQ, LFO and macro knobs in one panel; the `sections` attribute picks which areas render, so `sections="eq"` is an EQ on its own. |
+| [`<score-metronome>`](/score/element/play/score-metronome/) | **Keep time.** Click on every beat, type or tap the tempo; inside a graph or an app it follows the Session's beats and sets its tempo. |
 
 Transport and mixing are deliberately separate: point [`<score-player>`](/score/element/play/score-player/) and [`<score-rack-control>`](/score/element/play/score-rack-control/) at one shared `Rack`.
 
@@ -45,6 +46,7 @@ recorder page owns that composition and its recording contract.
 | [`<score-note-input>`](/score/element/play/score-note-input/) | `defineNoteInputElement(tag?)` | Discrete note surface — `layout` piano / grid / chords, `keyboard` for QWERTY. |
 | [`<score-recorder>`](/score/element/play/score-recorder/) | `defineScoreRecorderElement(tag?)` | Record note input → `Score`, replay, download MIDI / MusicXML. |
 | [`<score-synth-panel>`](/score/element/play/score-synth-panel/) | `defineSynthPanelElement(tag?)` | Control panel — `sections` sound / effects / envelope / eq / lfo / macros. |
+| [`<score-metronome>`](/score/element/play/score-metronome/) | `defineScoreMetronomeElement(tag?)` | Clicks on the beats of its own tempo or of the Session's; tap tempo. |
 | — | `defineAllElements()` | Register every element at its default tag (what `@webmusic/score/play/auto` calls). |
 
 ### Effect declarations and module scope
@@ -61,16 +63,16 @@ master inserts, attached parameter panels and output taps.
 
 ## Analyze
 
-Choose one tool for the musical question you want to inspect. Each tag renders
-one surface, can borrow an enclosing or `input`-named player, and keeps its own selection without
-editing the score.
+Choose one tool for the musical question you want to inspect. Each tag draws
+one display, chosen with `type`, and can borrow an enclosing or `input`-named
+player without editing the score.
 
 | Purpose | Component | What it does |
 | --- | --- | --- |
-| Inspect chord structure | [`<score-chord-analysis>`](/score/element/analyze/score-chord-analysis/) | Score or live mode: complete triads/sevenths, bass and inversion; degrees only with an explicit key. |
-| Compare two notes | [`<score-interval-analysis>`](/score/element/analyze/score-interval-analysis/) | Spelled melodic or harmonic intervals, direction, semitones and note provenance. |
-| Compare notes with a scale | [`<score-scale-analysis>`](/score/element/analyze/score-scale-analysis/) | Explicit tonic and major/minor form; degree and alteration without guessing a key. |
-| Locate an attack in meter | [`<score-rhythm-analysis>`](/score/element/analyze/score-rhythm-analysis/) | Duration, measure, grouped beat and subdivision in simple, compound or explicitly grouped meter. |
+| Inspect chord structure | [`<score-chord>`](/score/element/analyze/score-chord/) | Score or live mode: complete triads/sevenths, bass and inversion; degrees only with an explicit key. Types `name` and `track`. |
+| Compare two notes | [`<score-interval>`](/score/element/analyze/score-interval/) | Spelled melodic or harmonic intervals, direction and semitones. Type `clock`. |
+| Compare notes with a scale | [`<score-scale>`](/score/element/analyze/score-scale/) | Pitch classes against an explicit tonic and scale form, without guessing a key. Type `chroma`. |
+| Locate an attack in meter | [`<score-rhythm>`](/score/element/analyze/score-rhythm/) | Attacks in the bar against its beats and divisions, in simple, compound or explicitly grouped meter. Type `necklace`. |
 
 Whole-score summaries, histograms and rhythmic-vocabulary reports use the [Headless report workflow](/score/api/analyze/#reports). [Motif search](/score/api/analyze/#find-motifs), [recurring rhythmic phrases](/score/api/analyze/#find-recurring-rhythmic-phrases), [key estimates](/score/api/analyze/#detect-key), specialist [Roman analysis](/score/api/analyze/#roman-numerals) and [voice-leading checks](/score/api/analyze/#voice-leading) remain code-only building blocks. These four elementary tools describe supplied evidence; they do not guess tonal function or grade musical correctness.
 
@@ -87,7 +89,7 @@ Whole-score summaries, histograms and rhythmic-vocabulary reports use the [Headl
 </script>
 
 <score-player id="piece" src="/midi/Arabesque%20No.1.mid"></score-player>
-<score-chord-analysis input="#piece"></score-chord-analysis>
+<score-chord input="#piece"></score-chord>
 <score-pitch-view type="keyboard" input="#piece" low="48" high="84"></score-pitch-view>
 <score-pitch-view type="staff" input="#piece" system="grand"></score-pitch-view>
 ```
@@ -124,10 +126,10 @@ subscriptions, discovery and owned analysis work, without stopping the player.
 
 | Element | Register |
 | --- | --- |
-| [`<score-chord-analysis>`](/score/element/analyze/score-chord-analysis/) | `defineChordAnalysisElement(tag?)` |
-| [`<score-interval-analysis>`](/score/element/analyze/score-interval-analysis/) | `defineIntervalAnalysisElement(tag?)` |
-| [`<score-scale-analysis>`](/score/element/analyze/score-scale-analysis/) | `defineScaleAnalysisElement(tag?)` |
-| [`<score-rhythm-analysis>`](/score/element/analyze/score-rhythm-analysis/) | `defineRhythmAnalysisElement(tag?)` |
+| [`<score-chord>`](/score/element/analyze/score-chord/) | `defineChordAnalysisElement(tag?)` |
+| [`<score-interval>`](/score/element/analyze/score-interval/) | `defineIntervalAnalysisElement(tag?)` |
+| [`<score-scale>`](/score/element/analyze/score-scale/) | `defineScaleAnalysisElement(tag?)` |
+| [`<score-rhythm>`](/score/element/analyze/score-rhythm/) | `defineRhythmAnalysisElement(tag?)` |
 | — | `defineAllAnalysisElements()` registers all four. |
 
 ## View

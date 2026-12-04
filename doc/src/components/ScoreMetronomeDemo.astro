@@ -1,0 +1,18 @@
+---
+// The metronome in its default composition: alone, at its own tempo. It
+// clicks once the reader presses its start button.
+import ElementDemo from './ElementDemo.astro';
+import ElementComposition from './ElementComposition.astro';
+---
+
+<ElementDemo tag="score-metronome">
+  <ElementComposition>
+    <score-metronome></score-metronome>
+  </ElementComposition>
+</ElementDemo>
+
+<script>
+  import { defineScoreMetronomeElement } from '@webmusic/score/play/element';
+
+  defineScoreMetronomeElement();
+</script>

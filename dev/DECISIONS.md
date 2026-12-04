@@ -1860,8 +1860,8 @@ recorded in STATUS when the correction is verified on the site.
 
 **Owner:** [Score Analyze design](design/ANALYZE-COMPONENTS.md),
 [Analyze API](../doc/src/content/docs/score/api/analyze.mdx),
-the [chord](../doc/src/content/docs/score/element/analyze/score-chord-analysis.mdx)
-and [rhythm](../doc/src/content/docs/score/element/analyze/score-rhythm-analysis.mdx)
+the [chord](../doc/src/content/docs/score/element/analyze/score-chord.mdx)
+and [rhythm](../doc/src/content/docs/score/element/analyze/score-rhythm.mdx)
 Element references and the
 [Harmony presenter reference](../doc/src/content/docs/uikit/readouts.mdx).
 
@@ -6277,6 +6277,168 @@ for the contract and the acceptance scenarios; the
 [controls reference](../doc/src/content/docs/uikit/values.mdx)
 for the presenter.
 
+## DEC-107 — Every layout of the note input is a box, and a pitch view and a chord analysis take notes
+
+**Date / status:** 2026-12-03; built at the repository owner's request, after
+a review of what the official components cover found two things a graph could
+not reach. The names of the two boxes, the notes a pad grid starts with and
+the rule between a source and notes are the implementer's choice and stand
+until the owner changes them. It extends DEC-081, DEC-089 and DEC-098; it
+keeps DEC-047, DEC-063 and DEC-097.
+
+**Problem:** A manifest holds a box to what its size and ports need. `keys`
+is held to the piano layout of `<score-note-input>`, so its grid and its
+chord buttons could be placed on a page and not in a graph or an app. And of
+the official components only `recorder` had a note input: a `pitch` or a
+`chords` box followed a player's source alone, so what was played on a
+`keys` box could not be shown on a staff or named as a chord without a
+player between them — which a page does with `input="#keys"`.
+
+**Decision:**
+
+1. **One Element may be more than one box.** `playbar` beside `player` and
+   `eq` beside `panel` already are. `<score-note-input>` is three: `keys`,
+   `pads` (`layout="grid"`) and `chordpad` (`layout="chords"`), each with the
+   `notes` output and the published `velocity` of `keys`, and with `layout`
+   and `routing` locked. Their plugins are
+   `webmusic.component.score-note-input-grid` and
+   `webmusic.component.score-note-input-chords`.
+2. **A pad grid starts with every pad playing.** The Element plays only the
+   cells its `map` names. The manifest gives `pads` all thirty, a semitone
+   apart from C2 at the bottom left, where a General MIDI drum kit begins; a
+   setting may give another `map`. A chord pad starts with the Element's own
+   chords.
+3. **Neither follows a box's height.** A grid and a row of chord buttons have
+   a height per cell, not one of their own, so the two declare no fit: each
+   keeps its height, and a box too small shows it scaled down (DEC-099).
+4. **Notes held are a playback source.** The module a note input hands to
+   `inputModule` keeps its `notes` output and gains a `source` port of the
+   `webmusic.score` schema. It publishes one Score playback source whose
+   active notes are the notes held on the box's input: ready, with no score
+   and no position, and read as playing, since a follower shows the notes of
+   a source that plays. An Element that follows a player therefore follows
+   notes with the members it has, and the packages are unchanged.
+5. **`pitch` and `chords` take notes.** Each has a `notes` input beside its
+   `source` input, both bound through `inputModule`. Such a box follows its
+   source while a cord brings one, and the notes cabled to it otherwise. With
+   no cord of either kind it follows nothing, as it did: the box's note
+   input says when a cord reaches it, and its notes are followed only then.
+6. **A note input may name attributes.** They are the Element's while its
+   notes are what it follows, and a setting for one waits until then.
+   `chords` names `mode="live"`: notes have no score to lay out in lanes, so
+   the box names the chord held. With a source cabled, `mode` is the
+   setting's again.
+
+**Alternatives considered:** Unlocking `layout` on `keys` as a box argument:
+the box's fit, width and starting attributes are the piano's, so one box
+would branch on its layout. A box argument for the lowest pad: a `map`
+setting already says which cells play and what, and one more way to say it
+would have to win or lose against it. Teaching the Score Elements to follow
+a module's note output: a change of the packages' companion contract for
+something the existing source contract already carries. A second box for the
+chord held, as `playbar` is for the player: two boxes named for chords, where
+the cord cabled in already says which reading is meant. Mixing a source's
+notes with the notes cabled in: one Element follows one source, and which of
+two sets of notes it showed would not be visible.
+
+**Consequences:** Additive. A project that places `pads` or `chordpad`, or
+cables a note cord to a `pitch` or a `chords` box, is not read by `0.4.0`. A
+`pitch` and a `chords` box each have one more inlet. A `chords` box with
+notes cabled and no source shows live mode whatever its `mode` setting says.
+A host that lists the official components by name — an icon for each, a
+fixed order — has two more to draw. The other views and analyses take a
+source only: a staff, a piano roll and the interval, rhythm and scale lanes
+read a score, which notes held are not. The same review's other findings —
+the microphone as a signal a graph's analyzers can hear, a tempo and
+metronome component, a parameter panel in Audio and a component of the
+Bridge's own — are not decided here.
+
+**Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#component-manifest)
+for the manifest contract and acceptance scenarios LAYER-A8 and A9; the
+[Bridge reference](../doc/src/content/docs/bridge/api.mdx) for the boxes.
+
+## DEC-108 — The microphone, a metronome, Audio's own panel and a score rendered to audio are official components
+
+**Date / status:** 2026-12-03; built at the repository owner's request, after
+the review of official component coverage behind DEC-107 named four more
+gaps and the owner asked for all of them. Which four components, their names
+and their contracts are the implementer's choice and stand until the owner
+changes them. It extends DEC-063, DEC-077, DEC-081 and DEC-089; it keeps
+DEC-035–037, DEC-074 and DEC-097. Item 5, the `render` box of item 6 and its
+buffer kind `rendered` are withdrawn by DEC-111.
+
+**Problem:** A graph could hear the microphone only through the Studio object
+`adc`, which an app cannot hold, and a page only while `<audio-recorder>` was
+recording. Nothing showed or changed the Session's tempo, so an app had no
+metronome and no way to set one; Score's `Metronome` and `TempoController` drive
+an interactive player and play nothing. An insert on an Audio player was edited
+only by Score's `<score-synth-panel>`, so an Audio page needed the Score package.
+And the Bridge had no component: the review listed its synchronisation,
+rendering and transcription as reachable only through Headless and API.
+
+**Decision:**
+
+1. **`<audio-microphone>`** (Audio Play) opens the microphone from one button
+   and shows its level. While it is open its `.module` is the existing
+   `MicrophoneInput`, whose audio port `output` follows no default route, so
+   any tool that taps a module hears it (`input="#mic"`, `.inputModule`) and
+   nothing plays it through the speakers. Inside a scope it opens in the
+   scope's context; alone, in one of its own.
+2. **`<score-metronome>`** (Score Play) clicks on every beat, scheduled ahead
+   on the audio clock, and takes a typed or tapped tempo. Alone it keeps its
+   own `bpm` and `beats`. In a scope that lends `MUSICAL_TIME` it follows the
+   Session — its beats while it plays, its tempo and meter — and a tempo set
+   on it is the Session's.
+3. **A module may change the Session's tempo.** `MusicalTimeSource` gains an
+   optional `setTempo`, and a project runtime lends one that is its
+   `updateTempo`, so the tempo is saved with the project. A source without it
+   only reads; the metronome then disables its field and tap.
+4. **`<audio-panel>`** (Audio Play) shows, as the UI Kit's grouped parameter
+   rack, the parameters of its target and of each instance on the target's
+   `InsertChain`, found as `<audio-effect>` finds its target. It writes the
+   handles themselves and keeps no value.
+5. **`<score-render>`** (Score Play) renders a score — its own, a followed
+   player's or its `src` — offline with the oscillator synth, offers the
+   `AudioBuffer` as `.buffer` and `webscore:rendered`, and saves it as WAV.
+6. **The four are boxes.** `mic` binds its output through a new port binding,
+   `source`: the host sends the named port of the Element's module into a bus
+   with no default route. `metronome` and `audio-panel` use the bindings that
+   exist. `render` writes each render to a named shared buffer through a new
+   buffer kind, `rendered`.
+7. **The Bridge's three tasks.** Synchronising a score with a recording was
+   already a composition — a `<score-player>` and an `<audio-player>` nested
+   in one Session on a page, a `player` and a `track` in a graph — and needs
+   no component of its own. Rendering is `<score-render>`, which needs only
+   Score: an `AudioBuffer` is Web Audio's, and a graph's buffers hold one.
+   Transcription stays an API: its engine is an optional model of about ten
+   megabytes, which a component would download unasked. The Bridge therefore
+   still has no Element of its own; it is the host every component runs in.
+
+**Alternatives considered:** A monitoring mode on `<audio-recorder>`: the
+recorder's button records, and a second meaning would change a component
+pages already use. Opening the microphone in each analyzer that names it:
+Analyze components borrow a source and own none (DEC-035). A metronome that
+starts the Session: it would be a second transport (DEC-098). A metronome in
+Kernel: Kernel holds no Element. Extracting `<score-synth-panel>` into a
+domain-neutral package: the panel's sound, envelope and LFO sections are
+Score's. A Bridge Element for rendering: it would need a new public entry for
+something one domain already does. A transcription component that works only
+when the model is installed: its documentation demo could not run.
+
+**Consequences:** Additive. A project that places `mic`, `metronome`,
+`audio-panel` or `render` is not read by `0.4.0`. `ComponentPortBinding`
+gains the `source` binding and `ComponentParameter.buffer` the `rendered`
+kind; a host that switches on either has one more case. The packages ship two
+more Play Components each, with their reference pages, catalog entries and
+style contracts; `defineAllAudioElements` and `defineAllElements` register
+them. The metronome's clicks are an oscillator, not a sample. Transcription
+has no component.
+
+**Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#component-manifest)
+for the boxes and acceptance scenario LAYER-A10; [Score Play](design/PLAY-COMPONENTS.md)
+and [Audio Play](design/AUDIO-PLAY-COMPONENTS.md) for the components; the
+[Kernel reference](../doc/src/content/docs/kernel/api.mdx) for `setTempo`.
+
 ## DEC-109 — A processor takes and sends messages of a graph, and a slider has two handles or fills from an origin
 
 **Date / status:** 2026-12-03; built at the repository owner's request — the
@@ -6464,3 +6626,196 @@ entry is neither in a family nor listed as deprecated, or a family names an
 object its entry does not export; the documentation check fails when a family
 has no page or the navigation does not list the families; the site builds;
 the three canvases are checked in a browser.
+
+## DEC-111 — Rendering a score to audio is API, not a component
+
+**Date / status:** 2026-12-04; accepted at the repository owner's request
+("`<score-render>` should be headless; as a component it means nothing"). It
+withdraws item 5 of DEC-108, the `render` box of its item 6 and the buffer
+kind `rendered`, and applies DEC-097's test for a package member.
+
+**Problem:** DEC-108 made rendering a score an official component: a strip
+with a render button, a length readout and a save button over
+`renderScoreToBuffer`. Nobody plays a render: it is a computation that runs
+once on a score and gives back an `AudioBuffer`. Its only interface was a
+button a host page draws as easily itself, and alone on a page it did nothing
+a reader could hear. A graph box for it wrote each render into a shared
+buffer, which a program does with one call.
+
+**Decision:**
+
+1. **Rendering is Score's API.** `renderScoreToBuffer`, `renderScoreToWav` and
+   `bufferToWav` in `@webmusic/score/play` are the way to render a score;
+   [Score Play API](../doc/src/content/docs/score/api/play.mdx) documents them
+   with its Arabesque example. Under DEC-097 a computation on values is an API
+   function, not a Headless class, so no class is added around it.
+2. **`<score-render>` is withdrawn** with its reference page, demo, parameter
+   catalog entry and style contract. `ScoreRenderElement`,
+   `defineScoreRenderElement`, `ScoreRenderedDetail` and `ScoreRenderEventMap`
+   are no longer exported, and `defineAllElements` registers eight Score Play
+   Components.
+3. **The `render` box is withdrawn,** and with it `ComponentParameter.buffer`'s
+   kind `rendered`. A graph that needs a score as audio is a program's work
+   until a module that renders is asked for; Studio's graph places none.
+
+**Alternatives considered:** A Headless `ScoreRenderer` class holding the last
+buffer and whether a render runs: it would hold no state worth keeping beyond
+the promise the function returns, which DEC-097 does not allow as a reason for
+a member. Keeping the box alone: a box is a component in a graph (DEC-081),
+so it needs the Element this decision withdraws.
+
+**Consequences:** Nothing published changes: `<score-render>` and the
+`render` box were built after `0.4.0` and never released. A project saved
+with a `render` box since DEC-108 is restored with that box unresolved. The
+render itself keeps the change made with it: it schedules a long score a
+window ahead of the frame it has rendered, so voices not yet due are not
+processed.
+
+**Owner:** [Score Play API](../doc/src/content/docs/score/api/play.mdx) for
+rendering; [Developer tools](design/DEVELOPER-TOOLS.md#component-manifest) for
+the boxes.
+
+**Verification:** Score's registration test lists eight Components and finds
+no `ScoreRenderElement`; Bridge's tests find no `render` manifest; the offline
+render's test checks the windowed scheduling.
+
+## DEC-112 — Score's Analyze tags take Play's pattern: the domain and the subject
+
+**Date / status:** 2026-12-04; accepted at the repository owner's request to
+align the Analyze tags with Play's. It applies DEC-045's rename rules and
+changes four tags it chose.
+
+**Problem:** Score Play names a Component by its domain and its subject —
+`score-player`, `score-metronome`, `score-effect` — while the four Analyze
+Components carried a suffix besides: `score-chord-analysis`,
+`score-interval-analysis`, `score-scale-analysis` and
+`score-rhythm-analysis`. The family is already in the page's section and the
+import entry, `@webmusic/score/analyze/element`; the suffix repeated it.
+
+**Decision:**
+
+1. **The tags are `score-chord`, `score-interval`, `score-scale` and
+   `score-rhythm`.** `defineAllAnalysisElements`, `defineAllElements` and the
+   default argument of each `define…Element` register these, and no old tag
+   stays registered as an alias.
+2. **What follows the tag changes with it.** The reference pages move to the
+   tag-named routes and the old routes redirect to them; the part an Element
+   names after its tag is `score-chord-root` (and so on), and the short part
+   `root` is unchanged; the style contracts are keyed by the new tags.
+3. **What DEC-045 kept stable stays.** The classes and `define…Element`
+   functions keep their names (`ChordAnalysisElement`,
+   `defineChordAnalysisElement` and the others), as do the events, attributes
+   and Headless and API names. A host that wants an old tag registers the
+   class under it: `defineChordAnalysisElement('score-chord-analysis')`.
+4. **Saved projects keep loading.** The graph boxes `chords`, `intervals`,
+   `rhythm` and `degrees` keep their plugin identifiers
+   (`webmusic.component.score-chord-analysis` and the others), which saved
+   projects hold; the identifier names a module, not a tag.
+
+**Alternatives considered:** Keeping the old tags as registered aliases:
+DEC-045 rejected aliases, and a class registers under one tag only, so each
+would need a subclass to keep. New plugin identifiers with a restore alias:
+it would need an alias mechanism the project format does not have, for no
+gain a reader sees. Renaming Audio's `-analyzer` tags at the same time: the
+owner asked for Score's.
+
+**Consequences:** Breaking for markup, CSS and selectors written for `0.4.0`:
+`<score-chord-analysis>` and the others are not defined unless a host
+registers them under those names, and `::part(score-chord-analysis-root)`
+becomes `::part(score-chord-root)`. The [0.5.0 notes](release/0.5.0.md) list
+it for hosts upgrading from `0.4.0`.
+
+**Owner:** [Analyze components](design/ANALYZE-COMPONENTS.md) for the four
+tags; the [Score Components](../doc/src/content/docs/score/element/index.mdx)
+inventory for the pages.
+
+**Verification:** Score's registration test lists the four new tags and finds
+none of the old ones; the style-contract tests hold each Element to its
+`score-…-root` part; the documentation check finds every page at its tag's
+route and the redirects for the old routes.
+
+## DEC-113 — Score's Analyze tools draw on a canvas, each in several types
+
+**Date / status:** 2026-12-04; accepted at the repository owner's request to
+give each Score Analyze tool several drawings, as `audio-meter` has its
+meters (DEC-051), and to drop the lanes they shared. It replaces the
+presentation DEC-048 and DEC-034 gave the four tools; DEC-047's musical
+rules and DEC-112's tags stay.
+
+**Problem:** the four tools drew the same thing — a large label over a lane of
+text bands, from the same `flow-lane`, `nameplate` and `workbench`
+presenters — so a chord, an interval, a scale and a rhythm looked alike, and
+none showed the shape of its subject the way music software does: a chord's
+place on the circle of fifths, a pitch-class spectrum, a rhythm as a
+necklace.
+
+**Decision:**
+
+1. **One tag per question, `type` per drawing.** Each tag keeps its musical
+   question and attributes, and `type` chooses the drawing; the first type is
+   the default and an unknown value draws it and warns once. Changing `type`
+   keeps the score, the followed player, the position and the memoised
+   analysis. The types delivered so far: `score-chord` `name`, `track`,
+   `wheel` and `tonnetz`, `score-interval` `clock`, `ladder` and `contour`,
+   `score-scale` `chroma`,
+   `necklace` and `keyscape`, `score-rhythm` `necklace`, `grid` and `radar`. STATUS ANALYZE-03 lists those still to come.
+2. **One shell, displays that paint.** A shared Element shell owns the
+   source (`src`, `.score`, the followed player's), the playhead predicted
+   between the player's cursors, the notes it holds, the frame, the palette,
+   the UI Kit's canvas stage and a frame loop that runs only while something
+   moves. A display paints one frame from one state. The analysis is
+   memoised per score and musical attribute in DOM-free timelines that a
+   frame queries by binary search.
+3. **The default theme draws them.** Each display is a canvas in one frame,
+   coloured from the palette roles read through a hidden probe;
+   `theme="color"` adds a hue per pitch class, neighbours on the circle of
+   fifths sharing a family of hues. The frame follows the width at the type's
+   proportions up to the 216px surface tier, keeping a least height its type
+   reads at, or takes `height` exactly; each type rearranges itself for the
+   frame it gets (a reading beside its figure or above it, a timeline window
+   that narrows with the width, text left out below 8px). Nothing
+   scrolls, so the Bridge boxes no longer declare a scrolling surface and gain
+   a `type` parameter.
+4. **A time axis is the playhead's slider.** A display with one (`track`,
+   `keyscape`, `contour`, `grid`) is
+   the UI Kit's surface slider: arrow keys move one beat, Home and End go to
+   the ends and a click seeks; seeks go to the followed player as before and
+   dispatch `webscore:seek`. The stage is an image named by the type and its
+   current reading.
+5. **What the lanes had is withdrawn.** `.selection`, `.analysis`,
+   `selectRegion()`, `clearSelection()`, `selectNotes()`,
+   `webscore:analysisselect`, and the attributes `density`, `scheme`,
+   `motion`, `window` and `alternates`. Detailed evidence stays in the API and
+   Headless projections. `.chord` now names the chord under the playhead in
+   score mode as well as the held chord in live mode.
+6. **No key is inferred to fill context.** A display that needs a key or
+   tonic — degrees, the fifths line — takes the explicit one and otherwise
+   draws without it (pitch classes from C, the first chord's root as the
+   fifths reference). A display whose subject is a key estimate shows it as
+   its reading, never as a filled-in setting.
+
+**Alternatives considered:** Keeping the lanes and adding a second drawing
+beside them: the owner asked for the old interface to go, and two shells
+would double the binding code. A tag per drawing: it multiplies the same
+binding and lifecycle, as DEC-051 found for the meters. SVG instead of
+canvas: the displays redraw every frame while the playhead moves.
+
+**Consequences:** Breaking for code written against `0.4.0`'s Analyze
+surfaces: the lane, nameplate and evidence markup, the light-DOM parts
+(`root`, `presentation`, `surface`, `content`, `index`, `lane`…) and the
+`score-…-root` part are gone; the Elements render in an open shadow root with
+the parts `frame`, `score-…-frame`, `score-…-palette` and `score-…-stage`.
+The `@webmusic/ui` presenters `analysis`, `harmony` and `workbench` stay
+published but no official Component composes them. The [0.5.0
+notes](release/0.5.0.md) list the change.
+
+**Owner:** [Analyze components](design/ANALYZE-COMPONENTS.md) and the four
+reference pages under
+[Score Components](../doc/src/content/docs/score/element/index.mdx#analyze).
+
+**Verification:** Score's display tests hold the timelines, what each display
+paints, type switching and its single warning, following a player, the
+track's seek and live mode; the style-contract tests hold each tag's frame,
+probe and tokens; the architecture check holds the Elements to the stage
+presenter. Unit tests do not establish how the displays look or read: they
+are checked in a browser with Arabesque No. 1 and in the private runner.

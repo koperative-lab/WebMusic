@@ -3,7 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, locateSeconds, type Score} from '../../src/core';
 import {ScorePlayerElement} from '../../src/play/element/score-player';
 import type {PresetPlayerHandle, PresetPlayerOptions} from '../../src/play/element/internal/preset-player';
-import {ChordAnalysisElement} from '../../src/analyze/element/score-chord-analysis';
+import {ChordAnalysisElement} from '../../src/analyze/element/score-chord';
 import {bindAnalysisPlayer} from '../../src/analyze/element/internal/player-binding';
 import {ScoreViewElement as PreviewScoreViewElement} from '../../src/view/element/score-view';
 class ScorePreviewElement extends PreviewScoreViewElement {
@@ -113,7 +113,8 @@ describe('ScorePlayerElement custom mount compatibility', () => {
     expect(visual.redraw).toHaveBeenCalledWith(expect.objectContaining({pitch: 60}), true);
 
     // Companion seeks use the nominal axis and reach the legacy transport at rate 2.
-    const seek = timeline.querySelector('[role="slider"]');
+    timeline.type = 'track';
+    const seek = timeline.shadowRoot!.querySelector('[role="slider"]');
     expect(seek).not.toBeNull();
     seek!.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
     await flush();

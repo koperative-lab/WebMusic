@@ -770,6 +770,7 @@ const PRESENTERS: readonly StyleContract[] = [
       part('note-surface-key-label', 'text', 'The name on a key'),
       part('note-surface-grid', 'box', 'The grid of note cells'),
       part('note-surface-cell', 'box', 'One note cell', ['pressed']),
+      part('note-surface-cell-label', 'text', 'What a cell plays, such as a sound\'s name'),
       part('note-surface-reference', 'text', 'The key that plays a cell'),
       part('note-surface-chords', 'box', 'The row of chord buttons'),
       part('note-surface-chord', 'box', 'One chord button', ['hover', 'focus', 'pressed', 'disabled']),

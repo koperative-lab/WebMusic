@@ -4,7 +4,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../../src/core';
 import {defineScorePlayerElement, type ScorePlayerElement} from '../../src/play/element/score-player';
 import {mountPresetPlayer, type PresetPlayerHandle} from '../../src/play/element/internal/preset-player';
-import {defineChordAnalysisElement} from '../../src/analyze/element/score-chord-analysis';
+import {defineChordAnalysisElement} from '../../src/analyze/element/score-chord';
 import * as playbackEvents from '../../src/play/headless/playback-events';
 
 defineScorePlayerElement();
@@ -31,9 +31,9 @@ async function nativePlayer() {
   owner.score = music();
   owner.rate = 2;
   document.body.append(owner);
-  const follower = document.createElement('score-chord-analysis');
+  const follower = document.createElement('score-chord');
   follower.setAttribute('input', '#native-seek-owner');
-  follower.setAttribute('motion', 'stepped');
+  follower.setAttribute('type', 'track');
   document.body.append(follower);
   await flush();
   const slider = owner.querySelector<HTMLElement>('[role="slider"]')!;
@@ -81,7 +81,7 @@ describe('native preset seek controls', () => {
   it('publishes one seek and a fresh state when keyboard Home resets the chord cursor', async () => {
     const {owner, follower, slider} = await nativePlayer();
     await owner.seekNominal(1);
-    expect(follower.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('1');
+    expect(follower.shadowRoot!.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('1');
     const seeks = vi.fn();
     const states = vi.fn();
     owner.addEventListener('webscore:seek', seeks);
@@ -92,7 +92,7 @@ describe('native preset seek controls', () => {
     expect(seeks).toHaveBeenCalledOnce();
     expect(states).toHaveBeenCalledOnce();
     expect((states.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({nominalSeconds: 0, rate: 2, playing: false});
-    expect(follower.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('0');
+    expect(follower.shadowRoot!.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('0');
     expect(owner.getPlaybackSnapshot()?.nominalSeconds).toBe(0);
     await flush();
     expect(seeks).toHaveBeenCalledOnce();
@@ -106,12 +106,12 @@ describe('native preset seek controls', () => {
     slider.dispatchEvent(new MouseEvent('pointerdown', {clientX: 25, button: 0, bubbles: true}));
     slider.dispatchEvent(new MouseEvent('pointermove', {clientX: 75, button: 0, bubbles: true}));
     expect(seeks).not.toHaveBeenCalled();
-    expect(follower.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('0');
+    expect(follower.shadowRoot!.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('0');
     slider.dispatchEvent(new MouseEvent('pointerup', {clientX: 75, button: 0, bubbles: true}));
     await flush();
     expect(seeks).toHaveBeenCalledOnce();
     expect(owner.getPlaybackSnapshot()).toMatchObject({nominalSeconds: 3, transportSeconds: 1.5, progress: 0.75, rate: 2, playing: false});
-    expect(follower.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('3');
+    expect(follower.shadowRoot!.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('3');
   });
 
   it('keeps public seek methods at one event each', async () => {

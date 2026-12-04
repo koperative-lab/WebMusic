@@ -18,11 +18,13 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'Play', 'score-recorder', 'packages/score/src/play/element/score-recorder.ts', ['recorder']),
   entry('Score', 'Play', 'score-note-input', 'packages/score/src/play/element/score-note-input.ts', ['note']),
   entry('Score', 'Play', 'score-synth-panel', 'packages/score/src/play/element/score-synth-panel.ts', ['panel', 'parameter', 'macro', 'envelope', 'eq', 'lfo', 'status']),
+  // DEC-108: a metronome over the Session's musical time, and a score rendered offline to audio.
+  entry('Score', 'Play', 'score-metronome', 'packages/score/src/play/element/score-metronome.ts', ['controls']),
 
-  entry('Score', 'Analyze', 'score-chord-analysis', 'packages/score/src/analyze/element/score-chord-analysis.ts', ['analysis', 'harmony', 'workbench']),
-  entry('Score', 'Analyze', 'score-interval-analysis', 'packages/score/src/analyze/element/score-interval-analysis.ts', ['analysis', 'harmony', 'workbench']),
-  entry('Score', 'Analyze', 'score-scale-analysis', 'packages/score/src/analyze/element/score-scale-analysis.ts', ['analysis', 'harmony', 'workbench']),
-  entry('Score', 'Analyze', 'score-rhythm-analysis', 'packages/score/src/analyze/element/score-rhythm-analysis.ts', ['analysis', 'harmony', 'workbench']),
+  entry('Score', 'Analyze', 'score-chord', 'packages/score/src/analyze/element/score-chord.ts', ['stage']),
+  entry('Score', 'Analyze', 'score-interval', 'packages/score/src/analyze/element/score-interval.ts', ['stage']),
+  entry('Score', 'Analyze', 'score-scale', 'packages/score/src/analyze/element/score-scale.ts', ['stage']),
+  entry('Score', 'Analyze', 'score-rhythm', 'packages/score/src/analyze/element/score-rhythm.ts', ['stage']),
 
   entry('Score', 'View', 'score-view', 'packages/score/src/view/element/score-view.ts', ['stage', 'status']),
   entry('Score', 'View', 'score-grid-view', 'packages/score/src/view/element/score-grid-view.ts', ['status']),
@@ -34,6 +36,9 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Audio', 'Play', 'audio-mixer', 'packages/audio/src/play/element/audio-mixer.ts', ['mixer']),
   entry('Audio', 'Play', 'audio-effect', 'packages/audio/src/play/element/audio-effect.ts', [], true),
   entry('Audio', 'Play', 'audio-recorder', 'packages/audio/src/play/element/audio-recorder.ts', ['recorder']),
+  // DEC-108: the microphone as a source a tool taps, and the parameters of a player and its inserts.
+  entry('Audio', 'Play', 'audio-microphone', 'packages/audio/src/play/element/audio-microphone.ts', ['status']),
+  entry('Audio', 'Play', 'audio-panel', 'packages/audio/src/play/element/audio-panel.ts', ['parameter']),
   entry('Audio', 'Analyze', 'audio-level-analyzer', 'packages/audio/src/analyze/element/audio-level-analyzer.ts', ['level-analyzer']),
   entry('Audio', 'Analyze', 'audio-meter', 'packages/audio/src/analyze/element/audio-meter.ts', ['stage']),
   entry('Audio', 'Analyze', 'audio-oscilloscope', 'packages/audio/src/analyze/element/audio-oscilloscope.ts', ['oscilloscope']),
@@ -46,7 +51,7 @@ export const elementCompositionPolicy = Object.freeze([
 ]);
 
 /** Main presenters available without a domain Element consumer. */
-export const standaloneUiPresenters = Object.freeze(['minimap', 'playlist', 'meter', 'track-list', 'timeline', 'controls']);
+export const standaloneUiPresenters = Object.freeze(['minimap', 'playlist', 'meter', 'track-list', 'timeline', 'controls', 'analysis', 'harmony', 'workbench']);
 
 /**
  * Musical editing surfaces own their focus entry and keyboard interpretation.

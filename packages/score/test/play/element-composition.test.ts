@@ -23,6 +23,21 @@ afterEach(() => document.body.replaceChildren());
 describe('<score-note-input> UI Kit composition', () => {
   const tag = define(NoteInputElement, 'score-note-composition');
 
+  it('names each grid pad by its own label, a map\'s pads only by their keys, and leaves a pad with no pitch idle', () => {
+    const element = document.createElement(tag) as NoteInputElement;
+    element.setAttribute('layout', 'grid');
+    element.setAttribute('map', 'z1=35,z2=36');
+    document.body.append(element);
+    const root = element.shadowRoot ?? element;
+    const named = () => [...root.querySelectorAll<HTMLElement>('.wui-note__cell')].slice(20, 23)
+      .map((cell) => [cell.dataset.ref, cell.querySelector('[part~="note-surface-cell-label"]')?.textContent ?? null, cell.classList.contains('idle')]);
+    // From a map, the label is the pad's address, which its key already shows.
+    expect(named()).toEqual([['z1', null, false], ['z2', null, false], ['z3', null, true]]);
+    // Pads given after the surface is drawn repaint it at once.
+    element.pads = [{midi: 35, label: 'KIK 1'}, {midi: 36, label: 'KIK 3'}];
+    expect(named()).toEqual([['z1', 'KIK 1', false], ['z2', 'KIK 3', false], ['z3', null, true]]);
+  });
+
   it('mounts the published note surface for every layout', () => {
     for (const layout of ['piano', 'grid', 'chords'] as const) {
       const element = document.createElement(tag);

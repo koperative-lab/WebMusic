@@ -1,0 +1,90 @@
+---
+title: '<audio-microphone>'
+description: 'Open the microphone as an audio source that an analyzer, a view or a meter taps, with its level beside the button.'
+sidebar:
+  order: 6
+---
+
+import AudioMicrophoneDemo from '../../../../../components/AudioMicrophoneDemo.astro';
+
+<AudioMicrophoneDemo />
+
+`<audio-microphone>` is the microphone as an audio **Source**. Its one button
+opens and closes the microphone, and the bar beside it shows the level. While it
+is open, any tool that taps a module hears it: the spectrum analyzer in the demo
+names it with `input="#microphone-demo"`. It needs **microphone permission** —
+the browser asks on the first press — and never opens by itself.
+
+The microphone is not played through the speakers: its output follows no default
+route, so it reaches only what taps it or is wired to it. To capture a take, use
+[`<audio-recorder>`](/audio/element/play/audio-recorder/).
+
+## Import
+
+```html
+<script type="module">
+  import {defineAudioMicrophoneElement} from '@webmusic/audio/play/element';
+  import {defineAudioOscilloscopeElement} from '@webmusic/audio/analyze/element';
+  defineAudioMicrophoneElement();
+  defineAudioOscilloscopeElement();
+</script>
+
+<audio-microphone id="mic"></audio-microphone>
+<audio-oscilloscope input="#mic"></audio-oscilloscope>
+```
+
+## Ports and composition
+
+While it is open, `.module` is a `MicrophoneInput` with one `audio` output port,
+`output`. An Analyze tool, `<audio-meter>` or `<audio-live-view>` given
+`input="#mic"`, or `.inputModule = mic.module`, taps that port with an analyser of
+its own; when the microphone closes, the module goes and each tool lets go of its
+tap. The Element announces each change, so a tool named before the microphone
+opens follows it.
+
+Inside a module scope — an `<audio-player>`, a graph or an app — the microphone
+opens in that scope's audio context, so it can be wired into the scope's effects
+and analysers. Alone it makes a context of its own, which it closes when it leaves
+the page. One stream is asked for per audio context and shared; it stops with its
+last user. It registers no Session participant.
+
+In a graph the box is `mic`: its `output` reaches only what it is cabled to.
+
+<details class="component-section">
+<summary>API</summary>
+
+| Member | Kind | Contract |
+| --- | --- | --- |
+| `.module` | read-only property | The open `MicrophoneInput`, whose port `output` carries the microphone; `undefined` while closed. |
+| `.open` | read-only property | `true` while the microphone feeds the output. |
+| `.level` | read-only property | RMS level, 0–1; zero while closed. The bar shows four times this, so ordinary speech reaches its middle. |
+| `start()` | method | Ask for the microphone and open it. Resolves once it feeds the output; rejects, with `webaudio:error`, when the browser gives none or the user refuses. A call while one is under way returns the same promise. |
+| `stop()` | method | Close the microphone. |
+| `webaudio:microphonechange` | event | `{open}` after it opens or closes. |
+| `webaudio:error` | event | The browser gives no microphone, or the user refused it; the message also shows in the strip. |
+
+The microphone is asked for without echo cancellation, noise suppression or
+automatic gain, so an analyzer reads the signal as it arrives. The class is
+`AudioMicrophoneElement`; register it with `defineAudioMicrophoneElement(tag = 'audio-microphone')`.
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+The Element is one strip in a single frame: the toggle, then a cell holding the
+level and the status. It reads only the shared roles — `--wm-component-background`,
+`--wm-component-border`, `--wm-foreground`, `--wm-foreground-muted`,
+`--wm-surface-muted`, `--wm-accent` for the level, `--wm-control-size` — so a
+theme that sets them restyles it with every other component. Its parts are
+`audio-microphone-strip`, `audio-microphone-toggle` (pressed while open),
+`audio-microphone-meter`, `audio-microphone-track`, `audio-microphone-level` and
+`audio-microphone-status`.
+
+</details>
+
+## Related
+
+- [`<audio-recorder>`](/audio/element/play/audio-recorder/) — capture the microphone as a take.
+- [`<audio-spectrum-analyzer>`](/audio/element/analyze/audio-spectrum-analyzer/) — one of the tools that taps it.
+- [Components in a graph](/bridge/api/#components-in-a-graph) — the `mic` box.

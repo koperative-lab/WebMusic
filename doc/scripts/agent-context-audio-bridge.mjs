@@ -87,7 +87,7 @@ export const audioBridgeContext = Object.freeze({
     'AudioAnalysisDemo', 'AudioAnalysisTimelinePlayground', 'AudioAnalysisViewDemo',
     'HlAudioPlayerDemo', 'HlAudioClipPlayerDemo', 'HlAudioMixerDemo', 'HlAudioPlaylistDemo', 'HlAudioRecorderDemo', 'HlEffectsDemo', 'HlBufferEngineDemo',
     'HlAudioAnalysisSessionDemo', 'HlRealtimeAnalyzerDemo', 'HlAudioMeterControllerDemo', 'HlAudioTimelineDemo', 'HlLiveProjectionDemo', 'HlPeaksDemo', 'HlViewModelsDemo',
-    'AudioPlayerDemo', 'AudioRecorderDemo', 'AudioClipSummaryPlayground',
+    'AudioPlayerDemo', 'AudioRecorderDemo', 'AudioMicrophoneDemo', 'AudioPanelDemo', 'AudioClipSummaryPlayground',
     'AudioCustomStyleDemo', 'AudioHistogramPlayground',
     'AudioClipEditorHeadlessDemo', 'AudioClipViewDemo',
     'AudioLiveViewPlayground', 'AudioMixerDemo',

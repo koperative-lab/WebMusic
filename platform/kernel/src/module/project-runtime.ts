@@ -687,8 +687,8 @@ export class ModuleProjectRuntime {
     gate.gain.value = 0;
     const root = project.contexts.find(context => !context.parentId)!;
     const session = new SessionTransport(() => audio.currentTime);
-    // Every module may read the Session's musical time (DEC-077); it follows updateTempo.
-    const musical = createMusicalTimeSource(session, () => this.#graphTempo(graph));
+    // Every module may read the Session's musical time (DEC-077); it follows updateTempo, which a module may ask for (DEC-108).
+    const musical = createMusicalTimeSource(session, () => this.#graphTempo(graph), (tempo) => this.updateTempo(tempo));
     const context = new ModuleContext({id: root.id, audio: this.#options.audio, session, destination: () => gate,
       // A host may lend the project an outside (DEC-100): its top-level inlets and outlets then reach it.
       // A module may ask for one more modulation (DEC-106), which is then the project's.

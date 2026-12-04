@@ -102,7 +102,7 @@ export interface MemberSpec {
 }
 
 export interface ElementParamSpec {
-  /** Custom element tag, e.g. `score-chord-analysis`. */
+  /** Custom element tag, e.g. `score-chord`. */
   readonly tag: string;
   /** Public import entry, e.g. `@webmusic/score/analyze/element`. */
   readonly entry: string;

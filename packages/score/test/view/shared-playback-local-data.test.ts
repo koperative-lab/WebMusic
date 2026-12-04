@@ -3,7 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../../src/core';
 import {ScorePlayer} from '../../src/play/headless/score-player';
 import {ScoreViewElement} from '../../src/view/element/score-view';
-import {ChordAnalysisElement} from '../../src/analyze/element/score-chord-analysis';
+import {ChordAnalysisElement} from '../../src/analyze/element/score-chord';
 
 const io = vi.hoisted(() => ({load: vi.fn()}));
 vi.mock('../../src/io/load', () => ({loadScoreFromUrl: io.load}));
@@ -36,6 +36,7 @@ describe('shared playback with asynchronously loaded local music', () => {
     io.load.mockImplementationOnce(() => new Promise<Score>((resolve) => { finish = resolve; }));
     const follower = document.createElement(mode === 'chord' ? 'local-data-chord-analysis' : 'local-data-score-view') as ScoreViewElement | ChordAnalysisElement;
     if (follower instanceof ScoreViewElement) follower.type = mode as 'waterfall' | 'piano-roll';
+    else follower.type = 'track';
     follower.setAttribute('input', '#local-data-owner');
     follower.setAttribute('src', '/local.mid');
     document.body.append(follower);
@@ -44,7 +45,7 @@ describe('shared playback with asynchronously loaded local music', () => {
     await flush();
     expect(follower.getAttribute('data-player-state')).toBe('mismatched');
     expect(follower instanceof ScoreViewElement ? follower.currentTime
-      : Number(follower.querySelector('[role="slider"]')?.getAttribute('aria-valuenow'))).toBe(0);
+      : Number(follower.shadowRoot!.querySelector('[role="slider"]')?.getAttribute('aria-valuenow'))).toBe(0);
     expect(io.load).toHaveBeenCalledOnce();
   });
 });

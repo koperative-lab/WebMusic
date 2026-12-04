@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it} from 'vitest';
-import {mountDemos} from '../src/components/demo-lifecycle';
-import {bindTypeSwitch, defaultType, typeLabel} from '../src/components/element-demo-types';
+import {mountDemos, type DemoScope} from '../src/components/demo-lifecycle';
+import {bindTypeSwitch, defaultType, slideSideways, typeLabel} from '../src/components/element-demo-types';
 import {ELEMENT_PARAMS} from '../src/lib/params';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -16,6 +16,42 @@ function panel(markup: string, fallback = 'piano-roll'): void {
     </div>
     <div data-pg-stage>${markup}</div>
   </div>`;
+}
+
+/** A row of eight 100-pixel toggles in a 500-pixel panel, with the layout jsdom lacks stubbed in. */
+function longRow() {
+  const row = document.createElement('div');
+  const buttons = Array.from({length: 8}, (_, index) => {
+    const button = document.createElement('button');
+    button.getBoundingClientRect = () => ({left: index * 100 - row.scrollLeft, right: (index + 1) * 100 - row.scrollLeft} as DOMRect);
+    return button;
+  });
+  row.append(...buttons);
+  document.body.append(row);
+  let left = 0;
+  Object.defineProperties(row, {
+    clientWidth: {value: 500}, scrollWidth: {value: 800},
+    scrollLeft: {get: () => left, set: (value: number) => { left = Math.max(0, Math.min(300, value)); row.dispatchEvent(new Event('scroll')); }},
+  });
+  row.getBoundingClientRect = () => ({left: 0, right: 500} as DOMRect);
+  const cleanups: (() => void)[] = [];
+  const scope = {
+    active: true,
+    signal: new AbortController().signal,
+    add: (cleanup: () => void) => { cleanups.push(cleanup); },
+    listen: (target: EventTarget, event: string, listener: (event: Event) => unknown) => {
+      target.addEventListener(event, listener);
+      cleanups.push(() => target.removeEventListener(event, listener));
+    },
+  } as unknown as DemoScope;
+  return {row, buttons, scope, dispose: () => { for (const cleanup of cleanups) cleanup(); }};
+}
+
+/** A mouse pointer event at one horizontal position. */
+function pointer(target: HTMLElement, type: string, clientX: number): void {
+  const event = new MouseEvent(type, {clientX, button: 0, bubbles: true});
+  Object.assign(event, {pointerId: 1, pointerType: 'mouse'});
+  target.dispatchEvent(event);
 }
 
 let release: (() => void) | undefined;
@@ -68,11 +104,43 @@ describe('Element demo type switch', () => {
     expect(view.getAttribute('type')).toBe('waterfall');
   });
 
+  it('slides a row too long for its panel: a vertical wheel and a drag scroll it, and the ends that hide toggles are marked', () => {
+    const {row, buttons, scope, dispose} = longRow();
+    const slide = slideSideways(row, scope);
+    expect(row.dataset.more).toBe('end');
+    const wheel = new WheelEvent('wheel', {deltaY: 120, cancelable: true});
+    row.dispatchEvent(wheel);
+    expect([row.scrollLeft, wheel.defaultPrevented, row.dataset.more]).toEqual([120, true, 'start end']);
+    // At the end the wheel is left to the page.
+    row.scrollLeft = 300;
+    const past = new WheelEvent('wheel', {deltaY: 120, cancelable: true});
+    row.dispatchEvent(past);
+    expect([row.scrollLeft, past.defaultPrevented]).toEqual([300, false]);
+    // A press that travels drags the row, and the click it ends in chooses nothing.
+    row.scrollLeft = 100;
+    pointer(row, 'pointerdown', 200);
+    pointer(row, 'pointermove', 202);
+    expect([row.scrollLeft, slide.dragged()]).toEqual([100, false]);
+    pointer(row, 'pointermove', 150);
+    pointer(row, 'pointerup', 150);
+    expect([row.scrollLeft, slide.dragged()]).toEqual([150, true]);
+    pointer(row, 'pointerdown', 10);
+    pointer(row, 'pointerup', 10);
+    expect(slide.dragged()).toBe(false);
+    // A toggle beyond the right edge is brought fully into view.
+    row.scrollLeft = 0;
+    slide.reveal(buttons[7]!);
+    expect(row.scrollLeft).toBe(800 - 500);
+    slide.reveal(buttons[0]!);
+    expect(row.scrollLeft).toBe(0);
+    dispose();
+  });
+
   it('every catalog switch is an enum whose fallback names an option', () => {
     const switches = Object.values(ELEMENT_PARAMS).flatMap((spec) => spec.params.filter((param) => param.switch).map((param) => ({tag: spec.tag, param})));
     expect(switches.map(({tag}) => tag).sort()).toEqual([
       'audio-effect', 'audio-live-view', 'audio-meter', 'audio-view',
-      'score-chord-analysis', 'score-effect', 'score-interval-analysis', 'score-note-input', 'score-pitch-view', 'score-view',
+      'score-chord', 'score-effect', 'score-interval', 'score-note-input', 'score-pitch-view', 'score-rhythm', 'score-scale', 'score-view',
     ]);
     for (const {param} of switches) expect(defaultType(param.options ?? [], param.fallback)).toBeDefined();
   });

@@ -29,6 +29,7 @@ one player would duplicate those owners or make unrelated controls mandatory.
 | `score-recorder` | Capture matched note gestures into a Score | Borrow an event source or accept imperative capture; built-in live monitoring and take audition |
 | `score-synth-panel` | Edit caller-supplied sound and DSP parameters | `sections` chooses the applicable editor sections |
 | `score-rack-part` | Declare a desk's score and sound in markup | Nonvisual data declaration; no player, input or presenter |
+| `score-metronome` | Keep time: click on each beat, type or tap a tempo (DEC-108) | Its own tempo alone; inside a scope that lends `MUSICAL_TIME`, the Session's beats, and a tempo set on it is the Session's |
 
 No alias tags or a generic `type` spanning unrelated roles are introduced.
 DEC-045 retires the former `simple-score-player` compatibility tag and keeps
