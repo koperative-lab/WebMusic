@@ -20,7 +20,7 @@ your application owns the entire state/history model. Existing `score.edit`
 remains a short-lived batch primitive. [ScorePlayer](/score/headless/play/score-player/)
 can borrow this owner through `setDocumentSource(editor)`, and
 [`<score-player>`](/score/element/play/score-player/),
-[`<score-grid-view>`](/score/element/view/score-grid-view/) and
+[`<score-grid>`](/score/element/view/score-grid/) and
 [`<score-view>`](/score/element/view/score-view/#follow-an-editor) borrow it
 through their `.editor` property.
 
@@ -84,7 +84,7 @@ const editor = await loadScoreEditor('/midi/Arabesque%20No.1.mid', {
   signal: controller.signal, history: {limit: 100},
 });
 const player = document.querySelector<ScorePlayerElement>('score-player')!;
-const view = document.querySelector<ScoreGridViewElement>('score-grid-view')!;
+const view = document.querySelector<ScoreGridViewElement>('score-grid')!;
 player.editor = editor;
 view.editor = editor;
 
@@ -256,7 +256,7 @@ re-exported by `@webmusic/score/view`, with their runtime checks documented in
 
 - [Score I/O](/score/api/io/) — MIDI, MusicXML, MXL and ABC import/export for Score.
 - [Score Core](/score/api/#batch-edits-with-scoreedit) — the thin, DOM-free Score root.
-- [`<score-grid-view>`](/score/element/view/score-grid-view/) — a DAW-style piano-roll grid that follows a player and, with a borrowed editor, edits notes from a switchable toolbar.
+- [`<score-grid>`](/score/element/view/score-grid/) — a DAW-style piano-roll grid that follows a player and, with a borrowed editor, edits notes from a switchable toolbar.
 - [`<score-view>`](/score/element/view/score-view/#follow-an-editor) — one score, three views.
 - [`<score-player>`](/score/element/play/score-player/) — the Score transport widget.
 - [ScorePlayer](/score/headless/play/score-player/) — play a Score with an autonomous clock or a borrowed Session scheduling anchor, with explicit backend timing capabilities.

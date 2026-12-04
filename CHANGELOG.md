@@ -8,6 +8,48 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- A note carries how a guitarist plays it, and the tab writes it (DEC-130).
+  **Added:** `Note.guitar` (`GuitarTechnique`): string, fret, hammer-on,
+  pull-off or slide from the note before, bend with pre-bend and release,
+  vibrato, natural or artificial harmonic, P.M. and let ring, kept by JSON
+  and editing. MusicXML reads and writes them (`<technical>`, `<slide>`,
+  `<glissando>`, `<wavy-line>`, P.M. and let ring words with their dashed
+  lines). `arrangeForGuitar` plays a note where the score places it, keeps a
+  hammered note on the string of the note before, reads a slur on one string
+  as a hammer-on or pull-off, and gives each position its `technique` and
+  `from`. The tab draws arcs with H and P, slides, bends, vibrato, harmonics,
+  P.M. and let ring.
+- `<score-view type="tab">` draws a score as guitar tablature (DEC-129).
+  **Added:** the `tab` type, its `tuning` and `frets` attributes and
+  `scroll-type`; `renderTabVisualizer` and `TabRenderOptions`; the parts
+  `score-tab-viewport`, `score-tab-header` and `score-tab-playhead`. Each
+  note's fret stands on the string `arrangeForGuitar` chooses, the rhythm of
+  the attacks below the strings, and the tablature scrolls with the playhead;
+  a sounding fret is inverted. The graph's `view` box offers `tab`.
+  **Changed:** `arrangeForGuitar` weighs a hand shift above the height on
+  the neck, so a passage holds a position and crosses strings; the
+  fretboard of `<score-pitch>` follows, and arranges for 19 frets as the tab
+  does.
+- `<score-pitch>`'s staff and fretboard read as a musician reads them
+  (DEC-129). **Changed:** the staff engraves the sounding notes with VexFlow,
+  as `<score-view>` engraves a score — each as the score writes it, value,
+  dots, staff and voice — on a staff of one width whose chord never moves; the UI Kit staff and its `--wm-pitch-staff-line`
+  no longer draw it, and the part `score-pitch-staff` with its
+  `--wm-score-pitch-staff-*` tokens takes their place. The fretboard shows
+  the hand: the arranged shape at the playhead, held notes faint and
+  sounding ones full, no marks on unused strings, open strings ringed.
+  **Added:** `arrangeForGuitar` and `currentFretFingering` in
+  `@webmusic/score/view`. The UI Kit fretboard draws its muted-string cross
+  as a stroke the size of the open-string ring.
+- Score's View tags take Play's pattern too (DEC-128). **Changed:**
+  `<score-grid-view>`, `<score-pitch-view>` and `<score-sheet-view>` are
+  `<score-grid>`, `<score-pitch>` and `<score-sheet>`, their parts named
+  after the new tags (`score-grid-toolbar`), and their pages move to new
+  routes that the old ones redirect to; `<score-view>` keeps its name. The
+  classes, their `define…Element` functions and the graph boxes' plugin
+  identifiers keep theirs. **Fixed:** the documentation site pre-bundles
+  VexFlow, so a notation page no longer meets an outdated optimised
+  dependency and leaves the View Components undefined.
 - Score's Analyze tools draw on a canvas, each in several types (DEC-113).
   **Added:** `type` chooses the drawing — `<score-chord>` `name` (a tuner-like
   readout), `track` (chord blocks on a scrolling timeline that seeks, with

@@ -6,7 +6,7 @@ implemented. P3 Audio sequence/history, playback, loading, waveform editing,
 range processing and WAV export are implemented; current verification belongs to
 STATUS. P4 staff input was implemented under DEC-054 and then removed by
 [DEC-058](../DECISIONS.md#dec-058--score-editing-moves-to-a-dedicated-grid-view),
-which moves Score note editing to `<score-grid-view>` and makes `<score-view>`
+which moves Score note editing to `<score-grid>` and makes `<score-view>`
 read-only.
 Related decisions: [DEC-053](../DECISIONS.md#dec-053--document-owned-editing-and-borrowed-playback),
 [DEC-055](../DECISIONS.md#dec-055--editing-is-a-view-feature-not-a-capability), which
@@ -33,7 +33,7 @@ The Score surface is documented in the [View API](../../doc/src/content/docs/sco
 and [ScoreEditor](../../doc/src/content/docs/score/headless/view/score-editor.mdx)
 references. Score bindings are described by the
 [native player](../../doc/src/content/docs/score/headless/play/score-player.mdx)
-and the [grid View](../../doc/src/content/docs/score/element/view/score-grid-view.mdx).
+and the [grid View](../../doc/src/content/docs/score/element/view/score-grid.mdx).
 Audio public contracts are documented in the [View API](../../doc/src/content/docs/audio/api/view.mdx),
 [AudioClipEditor](../../doc/src/content/docs/audio/headless/view/audio-clip-editor.mdx)
 and the [Play export API](../../doc/src/content/docs/audio/api/play.mdx).
@@ -45,7 +45,7 @@ revision and exports MIDI. The first Audio workflow loads a single file, edits
 a contiguous sequence, applies gain/fades or explicit local processing,
 undoes/redoes, auditions and exports WAV.
 
-Score notes are edited on the dedicated `<score-grid-view>` piano-roll grid;
+Score notes are edited on the dedicated `<score-grid>` piano-roll grid;
 the existing waveform renderer gains optional editing interaction for Audio.
 `<score-view>` is read-only and can follow an editor's content. Staff and
 notation editing are outside the current contract (DEC-058). Complete engraving,
@@ -372,7 +372,7 @@ the editor through the Headless API, then lends it to Elements through the
 import {loadScoreEditor} from '@webmusic/score/view/headless';
 const editor = await loadScoreEditor('/music.mid');
 scorePlayer.editor = editor;
-grid.editor = editor;        // <score-grid-view editable>
+grid.editor = editor;        // <score-grid editable>
 staff.editor = editor;       // <score-view type="staff">, read-only follow
 // …later, after detaching borrowers:
 editor.dispose();
@@ -387,7 +387,7 @@ options. A failed or aborted load rejects and creates no editor.
 
 A View never creates an editor implicitly. `.editor` supplies content and
 commands; boolean `editable` (default false) only enables mutation gestures on
-the Views that edit: `<score-grid-view>`, `<score-sheet-view>` and
+the Views that edit: `<score-grid>`, `<score-sheet>` and
 `<audio-clip-view>`. `<score-view>` and `<audio-view>` have no `editable`; with
 `.editor` they draw the editor's visible content read-only.
 Without a ready editor, editable state is explicitly unavailable; no pretend-success gestures occur. Read-only
@@ -433,7 +433,7 @@ distinguishable beyond color.
 
 ### Score grid editing
 
-`<score-grid-view>` (renderer `mountScoreGrid`) draws written-pitch rows with
+`<score-grid>` (renderer `mountScoreGrid`) draws written-pitch rows with
 piano keys, bar, beat and snap lines from the score's time signatures (4/4
 before the first), a bar ruler and an optional velocity lane. Without an editor
 it draws `.score`, `src` or a player's score; editing needs a ready `.editor`
@@ -481,7 +481,7 @@ make a fixed toolbar or application workstation layout mandatory.
 
 ### Score sheet editing
 
-Under DEC-060 `<score-sheet-view>` (renderer `mountScoreSheet`) is the notation
+Under DEC-060 `<score-sheet>` (renderer `mountScoreSheet`) is the notation
 editing surface, modeled on the interaction of notation programs such as
 MuseScore; it shares no code with them. It engraves justified systems on pages
 (`layout="page"`) or in a column (`layout="flow"`) with the package's VexFlow
@@ -624,7 +624,7 @@ the owning tests; the table alone does not establish verification.
 | E6 / P3 | Sequence splice/undo shares PCM; allocation instrumentation covers long input, history pruning and leases; exact format rejection, range bounds, silence, envelopes, deletion anchors and lossy undo mapping |
 | E7 / P3 | Same-transport sequence source revisions publish; no fake clip or full render per commit; play/loop and WAV export match edited output; stale DSP, latency/tails, cancellation and asset release |
 | E8 / P4 | Retired by DEC-058 with staff input; the Core notation-entry operation keeps its own tests |
-| E10 / DEC-058 | `<score-grid-view>` draws without an editor; each `tools` feature gates its toolbar control, gestures, keys and numeric fields; draw, marquee, snap/unsnapped move, resize, velocity lane and zoom; settings reflection without remount; read-only `<score-view>` follows an editor and a shared draft |
+| E10 / DEC-058 | `<score-grid>` draws without an editor; each `tools` feature gates its toolbar control, gestures, keys and numeric fields; draw, marquee, snap/unsnapped move, resize, velocity lane and zoom; settings reflection without remount; read-only `<score-view>` follows an editor and a shared draft |
 | E9 / each shipped layer | Exports, dependency/layer checks, public members, demos, snippets and three integration forms match implementation; regression coverage proves old passive use remains valid |
 
 Automated gates establish code/document consistency. Audible playback/export

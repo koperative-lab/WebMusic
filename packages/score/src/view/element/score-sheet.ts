@@ -23,12 +23,12 @@ const SHEET_ATTRIBUTES = ['editable', 'tools', 'layout', 'zoom', 'follow-cursor'
 const SETTING_ATTRIBUTES = new Set(['tools', 'layout', 'zoom', 'follow-cursor']);
 
 /**
- * `<score-sheet-view>` — engraved sheet music. Measures are broken into
+ * `<score-sheet>` — engraved sheet music. Measures are broken into
  * justified systems and laid out as paper pages (`layout="page"`, the
  * default) or as a continuous column filling the element (`layout="flow"`).
  *
  * ```html
- * <score-sheet-view player="#player" editable tools="pitch input duration tie accidental delete history zoom"></score-sheet-view>
+ * <score-sheet player="#player" editable tools="pitch input duration tie accidental delete history zoom"></score-sheet>
  * ```
  *
  * Data comes from `.score`, `src`, the selected player's score, or a
@@ -42,7 +42,7 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'layout', 'zoom', 'follow-cursor'])
  */
 export class SheetViewElement extends ScoreViewElementBase {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
-  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-sheet-view'];
+  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-sheet'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the sheet's viewport. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 64} as const);
   static get observedAttributes(): string[] {
@@ -209,7 +209,7 @@ export class SheetViewElement extends ScoreViewElementBase {
 /** All sheet editing features, for applications building a `tools` list. */
 export const SHEET_VIEW_FEATURES = SCORE_SHEET_FEATURES;
 
-/** Register `<score-sheet-view>` (or a custom tag). Idempotent, SSR-safe. */
-export function defineSheetViewElement(tag = 'score-sheet-view'): void {
+/** Register `<score-sheet>` (or a custom tag). Idempotent, SSR-safe. */
+export function defineSheetViewElement(tag = 'score-sheet'): void {
   defineOnce(tag, SheetViewElement);
 }

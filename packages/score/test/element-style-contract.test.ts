@@ -122,14 +122,15 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/score/src/view/render/renderers/staff-spacing.ts',
     'packages/score/src/view/render/renderers/staff.ts',
     'packages/score/src/view/render/renderers/svg.ts',
+    'packages/score/src/view/render/renderers/tab.ts',
     'packages/score/src/view/render/renderers/waterfall.ts',
     'packages/score/src/view/render/score-visualizer.ts',
   ],
-  'score-grid-view': [
+  'score-grid': [
     'packages/score/src/view/element/base.ts',
     'packages/score/src/view/element/internal/player-binding.ts',
     'packages/score/src/view/element/internal/score-view-base.ts',
-    'packages/score/src/view/element/score-grid-view.ts',
+    'packages/score/src/view/element/score-grid.ts',
     'packages/score/src/view/element/score-view.ts',
     'packages/score/src/view/render/binding.ts',
     'packages/score/src/view/render/renderers/base.ts',
@@ -146,16 +147,17 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/score/src/view/render/score-grid.ts',
     'packages/score/src/view/render/score-visualizer.ts',
   ],
-  'score-pitch-view': [
+  'score-pitch': [
     'packages/score/src/view/element/base.ts',
     'packages/score/src/view/element/internal/player-binding.ts',
-    'packages/score/src/view/element/score-pitch-view.ts',
+    'packages/score/src/view/element/score-pitch.ts',
+    'packages/score/src/view/render/pitch-staff.ts',
   ],
-  'score-sheet-view': [
+  'score-sheet': [
     'packages/score/src/view/element/base.ts',
     'packages/score/src/view/element/internal/player-binding.ts',
     'packages/score/src/view/element/internal/score-view-base.ts',
-    'packages/score/src/view/element/score-sheet-view.ts',
+    'packages/score/src/view/element/score-sheet.ts',
     'packages/score/src/view/element/score-view.ts',
     'packages/score/src/view/render/binding.ts',
     'packages/score/src/view/render/renderers/base.ts',

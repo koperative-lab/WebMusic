@@ -206,7 +206,7 @@ describe('createScoreMap', () => {
   });
 });
 
-describe('<score-pitch-view type=keyboard>', () => {
+describe('<score-pitch type=keyboard>', () => {
   const tag = define(PitchViewElement);
 
   it('draws the requested key range', async () => {
@@ -250,7 +250,7 @@ describe('<score-pitch-view type=keyboard>', () => {
     source.dispatchEvent(new CustomEvent('webscore:noteon', {detail: {midi: 60, startTime: 0}}));
     expect(keyboard.active).toEqual([60]);
     expect(waterfall.querySelectorAll('.waterfall-notes [data-index]')).not.toHaveLength(0);
-    expect(waterfall.querySelector('.waterfall-piano, [data-midi], score-pitch-view')).toBeNull();
+    expect(waterfall.querySelector('.waterfall-piano, [data-midi], score-pitch')).toBeNull();
     expect(keyboard.querySelector('[data-midi="60"]')?.getAttribute('data-active')).toBe('true');
     waterfall.remove();
     expect(keyboard.isConnected).toBe(true);
@@ -280,7 +280,7 @@ describe('<score-pitch-view type=keyboard>', () => {
   });
 });
 
-describe('<score-sheet-view>', () => {
+describe('<score-sheet>', () => {
   const tag = define(SheetViewElement);
 
   it('engraves an assigned score into pages without an optional peer', async () => {

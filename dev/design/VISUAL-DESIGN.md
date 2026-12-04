@@ -227,10 +227,10 @@ strip; a family of read-outs follows Arabesque No. 1 on a visual clock.
 
 ## Reference
 
-`<score-grid-view>` ([renderer](../../packages/score/src/view/render/score-grid.ts))
+`<score-grid>` ([renderer](../../packages/score/src/view/render/score-grid.ts))
 implements every section above: icon toolbar, inverted pressed state, snap and
 note-value adjustment cards over a scrim, hidden scrollbars and sticky keys,
-ruler and lane. `<score-sheet-view>` ([renderer](../../packages/score/src/view/render/score-sheet.ts))
+ruler and lane. `<score-sheet>` ([renderer](../../packages/score/src/view/render/score-sheet.ts))
 follows the same toolbar, card and scrollbar rules for notation editing, and
 `<audio-clip-view>` ([renderer](../../packages/audio/src/view/render/audio-clip.ts))
 for waveform editing, with a gain HUD instead of numeric gain fields. The transport and mixer presenters in

@@ -11,6 +11,7 @@ import {
   scoreTitle,
   type Clef,
   type BarlineStyle,
+  type GuitarTechnique,
   type Note,
   type Part,
   type PartDirection,
@@ -44,6 +45,8 @@ interface SerializeContext {
   timeSignatures: ReturnType<typeof scoreTimeSignatures>;
   tempi: ReturnType<typeof scoreTempos>;
   tupletMarks: ReadonlyMap<Note, readonly TupletMark[]>;
+  /** Notes a later note is hammered, pulled or slid from, by ID: they carry the start of that mark. */
+  guitarStarts: ReadonlyMap<string, readonly NonNullable<GuitarTechnique['from']>[]>;
 }
 
 interface GridMeasure {
@@ -78,6 +81,7 @@ export function serializeMusicXML(
     timeSignatures: scoreTimeSignatures(score, ppq),
     tempi: scoreTempos(score, ppq),
     tupletMarks: inferredTupletMarks(score),
+    guitarStarts: guitarStarts(score),
   };
   const grid = measureGrid(score);
   const title = scoreTitle(score);
@@ -198,7 +202,9 @@ function serializeMeasure(
         ]));
         cursor = onsetTicks;
       }
-      content.push(serializeNote(note, label, ppq, isChord, context.tupletMarks.get(note)));
+      // A hammer, pull or slide starts where the note it leaves stops sounding: on its last tied fragment.
+      const starts = note.tie === 'start' || note.tie === 'continue' ? undefined : context.guitarStarts.get(note.id);
+      content.push(serializeNote(note, label, ppq, isChord, context.tupletMarks.get(note), starts));
       if (!isChord) {
         previousOnset = onsetTicks;
         previousDuration = durationTicks;
@@ -350,9 +356,73 @@ function notesForMeasure(notes: readonly Note[], measure: GridMeasure): Note[] {
       tupletMarks: undefined,
       slur: firstFragment ? note.slur : undefined,
       articulations: firstFragment ? note.articulations : undefined,
+      // The struck fragment carries the technique; the tied ones keep only the place on the neck.
+      guitar: firstFragment || !note.guitar ? note.guitar : placeOnNeck(note.guitar),
     }));
   }
   return out;
+}
+
+function placeOnNeck(guitar: GuitarTechnique): GuitarTechnique | undefined {
+  const place = {...(guitar.string !== undefined ? {string: guitar.string} : {}), ...(guitar.fret !== undefined ? {fret: guitar.fret} : {})};
+  return Object.keys(place).length ? place : undefined;
+}
+
+/**
+ * For each note reached by a hammer-on, pull-off or slide, the note it leaves:
+ * the latest earlier note of its voice, on its string when one says so, else
+ * the nearest in pitch.
+ */
+function guitarStarts(score: Score): ReadonlyMap<string, readonly NonNullable<GuitarTechnique['from']>[]> {
+  const starts = new Map<string, NonNullable<GuitarTechnique['from']>[]>();
+  for (const part of score.parts) {
+    const voices = new Map<string, Note[]>();
+    for (const note of part.notes) if (!note.rest && !note.grace) {
+      const list = voices.get(String(note.voice)) ?? [];
+      list.push(note);
+      voices.set(String(note.voice), list);
+    }
+    for (const notes of voices.values()) {
+      notes.sort((left, right) => left.onsetQuarters.cmp(right.onsetQuarters));
+      notes.forEach((note, index) => {
+        const from = note.guitar?.from;
+        if (!from) return;
+        let before = index - 1;
+        while (before >= 0 && notes[before]!.onsetQuarters.eq(note.onsetQuarters)) before -= 1;
+        if (before < 0) return;
+        const onset = notes[before]!.onsetQuarters;
+        const candidates = notes.filter((other) => other.onsetQuarters.eq(onset));
+        const leaves = candidates.find((other) => note.guitar?.string !== undefined && other.guitar?.string === note.guitar.string)
+          ?? candidates.reduce((best, other) => Math.abs(other.pitch.midi - note.pitch.midi) < Math.abs(best.pitch.midi - note.pitch.midi) ? other : best);
+        starts.set(leaves.id, [...starts.get(leaves.id) ?? [], from]);
+      });
+    }
+  }
+  return starts;
+}
+
+/** MusicXML marks of a note's guitar technique (DEC-130), and the starts of marks it is left by. */
+function guitarNotations(guitar: GuitarTechnique | undefined, starts: readonly NonNullable<GuitarTechnique['from']>[] = []): XmlBuildNode[] {
+  const technical: XmlBuildNode[] = [];
+  const notations: XmlBuildNode[] = [];
+  if (guitar?.string !== undefined) technical.push(leaf('string', guitar.string));
+  if (guitar?.fret !== undefined) technical.push(leaf('fret', guitar.fret));
+  for (const kind of starts) {
+    if (kind === 'slide') notations.push(element('slide', [], {type: 'start', 'line-type': 'solid'}));
+    else technical.push(leaf(kind, kind === 'hammer-on' ? 'H' : 'P', {type: 'start'}));
+  }
+  if (guitar?.from === 'slide') notations.push(element('slide', [], {type: 'stop', 'line-type': 'solid'}));
+  else if (guitar?.from) technical.push(element(guitar.from, [], {type: 'stop'}));
+  if (guitar?.bend) {
+    technical.push(element('bend', [leaf('bend-alter', guitar.bend.semitones), ...(guitar.bend.preBend ? [element('pre-bend')] : [])]));
+    if (guitar.bend.release) technical.push(element('bend', [leaf('bend-alter', -guitar.bend.semitones), element('release')]));
+  }
+  if (guitar?.harmonic) technical.push(element('harmonic', [element(guitar.harmonic)]));
+  if (guitar?.palmMute) technical.push(leaf('other-technical', 'palm mute'));
+  if (guitar?.letRing) technical.push(leaf('other-technical', 'let ring'));
+  if (guitar?.vibrato) notations.push(element('ornaments', [element('wavy-line', [], {type: 'start'}), element('wavy-line', [], {type: 'stop'})]));
+  if (technical.length) notations.push(element('technical', technical));
+  return notations;
 }
 
 function tieState(incoming: boolean, outgoing: boolean): Note['tie'] {
@@ -365,6 +435,7 @@ function tieState(incoming: boolean, outgoing: boolean): Note['tie'] {
 function serializeNote(
   note: Note, voice: string, ppq: number, isChord: boolean,
   inferredMarks?: readonly TupletMark[],
+  guitarStartMarks?: readonly NonNullable<GuitarTechnique['from']>[],
 ): XmlBuildNode {
   const durationTicks = Math.max(1, noteDurationTicks(note, ppq));
   const dots = note.duration.dots ?? 0;
@@ -430,6 +501,7 @@ function serializeNote(
     placement: mark.placement,
     'show-number': mark.showNumber,
   }));
+  if (!note.rest) notations.push(...guitarNotations(note.guitar, guitarStartMarks));
   if (notations.length > 0) children.push(element('notations', notations));
   return element('note', children, note.printObject === undefined ? undefined :
     {'print-object': note.printObject ? 'yes' : 'no'});

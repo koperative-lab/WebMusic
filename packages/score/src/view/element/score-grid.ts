@@ -24,13 +24,13 @@ const GRID_ATTRIBUTES = ['editable', 'tools', 'tool', 'snap', 'velocity-lane', '
 const SETTING_ATTRIBUTES = new Set(['tools', 'tool', 'snap', 'velocity-lane', 'pixels-per-quarter', 'note-height']);
 
 /**
- * `<score-grid-view>` — a DAW-style piano-roll grid. It draws written pitch
+ * `<score-grid>` — a DAW-style piano-roll grid. It draws written pitch
  * rows over bar, beat and snap lines, with piano keys, a bar ruler and an
  * optional velocity lane, and follows a bound player.
  *
  * ```html
- * <score-grid-view player="#player" editable tools="move resize draw delete velocity snap zoom history"
- *   snap="1/16" velocity-lane></score-grid-view>
+ * <score-grid player="#player" editable tools="move resize draw delete velocity snap zoom history"
+ *   snap="1/16" velocity-lane></score-grid>
  * ```
  *
  * Data comes from `.score`, `src`, the selected player's score, or a
@@ -43,7 +43,7 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'tool', 'snap', 'velocity-lane', 'p
  */
 export class ScoreGridViewElement extends ScoreViewElementBase {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
-  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-grid-view'];
+  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-grid'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the grid's. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 48} as const);
   static get observedAttributes(): string[] {
@@ -250,9 +250,9 @@ function clamp(value: number, low: number, high: number, fallback: number): numb
 }
 
 /**
- * Register `<score-grid-view>` (or a custom tag). Call once in the browser. A
+ * Register `<score-grid>` (or a custom tag). Call once in the browser. A
  * no-op outside the browser and when the tag is already taken.
  */
-export function defineScoreGridViewElement(tag = 'score-grid-view'): void {
+export function defineScoreGridViewElement(tag = 'score-grid'): void {
   defineOnce(tag, ScoreGridViewElement);
 }

@@ -1907,7 +1907,7 @@ into scrolling to preserve pitch-column alignment. Out-of-range sounding notes
 remain available in `.active`; fitting does not infer or expand the range.
 
 **Owner:** [View families](design/VIEW-COMPONENTS.md) and the
-[PitchView reference](../doc/src/content/docs/score/element/view/score-pitch-view.mdx).
+[PitchView reference](../doc/src/content/docs/score/element/view/score-pitch.mdx).
 
 **Verification implications:** test default endpoints, scroll and legacy
 precedence, preserved notes/subscriptions, cleanup, focus and offset resets,
@@ -2871,7 +2871,7 @@ demo uses one player and independently mounted keyboards at opposite edges.
 
 **Owner:** [View families](design/VIEW-COMPONENTS.md),
 [ScoreView](../doc/src/content/docs/score/element/view/score-view.mdx),
-[PitchView](../doc/src/content/docs/score/element/view/score-pitch-view.mdx)
+[PitchView](../doc/src/content/docs/score/element/view/score-pitch.mdx)
 and [UIKit pitch](../doc/src/content/docs/uikit/readouts.mdx).
 
 **Verification implications:** all four directions, default and invalid values,
@@ -3850,7 +3850,7 @@ players and desks, which wait in their existing waiting state without an
 asset.
 
 **Owners:** [Design principles](DESIGN-PRINCIPLES.md) for the rule, and the
-[`<score-grid-view>`](../doc/src/content/docs/score/element/view/score-grid-view.mdx),
+[`<score-grid-view>`](../doc/src/content/docs/score/element/view/score-grid.mdx),
 [`<audio-clip-view>`](../doc/src/content/docs/audio/element/view/audio-clip-view.mdx),
 [`<audio-meter>`](../doc/src/content/docs/audio/element/analyze/audio-meter.mdx)
 and other affected Element references.
@@ -6819,3 +6819,163 @@ track's seek and live mode; the style-contract tests hold each tag's frame,
 probe and tokens; the architecture check holds the Elements to the stage
 presenter. Unit tests do not establish how the displays look or read: they
 are checked in a browser with Arabesque No. 1 and in the private runner.
+
+## DEC-128 — Score's View tags take Play's pattern too
+
+**Date / status:** 2026-12-04; accepted at the repository owner's request to
+name the View Components as Play and Analyze (DEC-112) are named. It applies
+DEC-112's rules to three tags. (DEC-114 to DEC-127 are taken by the
+`uikit-objects` branch.)
+
+**Problem:** three View Components carried the family as a suffix —
+`score-grid-view`, `score-pitch-view`, `score-sheet-view` — while Play and
+Analyze name a Component by its domain and its subject.
+
+**Decision:** the tags are `score-grid`, `score-pitch` and `score-sheet`.
+`score-view` keeps its name: its subject is the view itself, drawn as a piano
+roll, staff or waterfall, as `audio-view` is Audio's. As under DEC-112, the
+parts named after a tag follow it (`score-grid-toolbar`,
+`score-sheet-page`…), the reference pages move and the old routes redirect,
+no old tag stays registered, the classes, `define…Element` functions, events
+and attributes keep their names, and the graph boxes keep their plugin
+identifiers so saved projects load.
+
+**Consequences:** breaking for markup, selectors and `::part()` rules written
+for `0.4.0`; the [0.5.0 notes](release/0.5.0.md) list it. A host that keeps
+an old tag registers the class under it, such as
+`defineScoreGridViewElement('score-grid-view')`.
+
+**Owner:** [View families](design/VIEW-COMPONENTS.md) and the
+[Score Components](../doc/src/content/docs/score/element/index.mdx) inventory.
+
+**Verification:** Score's View registration test finds the three new tags and
+none of the old; the style-contract tests hold each Element to its renamed
+parts; the documentation check finds every page at its route and the old
+routes redirect.
+
+
+## DEC-129 — A score is arranged for guitar once, and the pitch view reads it
+
+**Date / status:** 2026-12-04; accepted at the repository owner's request
+that `<score-pitch>` show the real notation and the way a guitar is really
+played, and that `<score-view>` gain guitar tablature. (DEC-114 to DEC-127
+are taken by the `uikit-objects` branch.)
+
+**Problem:** the pitch view's staff drew every sounding note as a whole note,
+and its fretboard placed each instant's notes on their own, so an arpeggio
+became one note at a time and every other string was marked; a guitarist
+holds a shape and plucks within it.
+
+**Decision:**
+
+1. **Arranging is View core.** `arrangeForGuitar(score, {tuning, frets,
+   foldOctaves})` in `@webmusic/score/view` gives every note one string and
+   fret: notes struck together take one shape (one note to a string, the
+   fretted notes within four frets, open strings where they serve), and a
+   path through the piece keeps the hand's four-fret window still — a shift
+   costs most, for moving at all and per fret, so a passage holds a position
+   and crosses strings rather than climbing one — and never cuts off a note
+   still ringing on its string unless it must. Notes beyond
+   the guitar move by octaves; what six strings cannot hold at once is
+   reported, the bass and the top kept first. Runs played without moving the
+   hand within one bar are its shapes.
+2. **The pitch view reads the score it follows.** When the followed player
+   names its sounding notes and score, the staff draws each as written —
+   value, dots, spelling, staff and voice, two voices stemmed apart — on a
+   staff of one width whose chord never moves; the fretboard shows the
+   arrangement's shape at the playhead, held notes faint and the ones
+   sounding full, and nothing on strings the hand does not use. A MIDI-only
+   source keeps its readout spelling, and its fretboard keeps each held note
+   where it was put.
+3. **Tablature follows the same arrangement.** `<score-view type="tab">`
+   (and `renderTabVisualizer`) draws the fret of each note on its string,
+   bars at a fixed scale with room for two-digit frets, the rhythm of the
+   attacks below the strings (stems, beams within a beat, dots, triplet
+   numbers) and the string names and TAB sign held at the left; it scrolls
+   with the playhead like the staff, and a sounding fret is inverted, not
+   only recoloured. `tuning` and `frets` reach the arrangement, so the neck
+   and the tab never disagree. Guitar techniques and their symbols are a
+   later step in STATUS VIEW-02.
+
+**Alternatives considered:** fingering each instant alone (what the
+fretboard did); one fixed position for the whole piece, which most music
+cannot keep; a full fingering model with finger numbers, which no
+component here draws.
+
+**Owner:** [View families](design/VIEW-COMPONENTS.md) and the
+[`<score-pitch>`](../doc/src/content/docs/score/element/view/score-pitch.mdx)
+and [View API](../doc/src/content/docs/score/api/view.mdx) references.
+
+**Verification:** the arrangement's tests hold the open C chord to x32010,
+an arpeggio to one shape whose returning notes keep their strings, octave
+folding and the six-string limit, and all of Arabesque No. 1 to strings
+that never carry two struck notes and shapes within reach; a quick rising
+arpeggio to one position across four strings, and Arabesque's shapes and
+hand travel to bounds the earlier weights broke; the pitch view's
+tests hold written values and voices, a fixed width and head position, the
+held shape and the live note kept in place; the tablature's tests hold its
+rhythm values, its bars and columns, its frets on their strings, the notes
+lit at a time and its scrolling. How it reads to a guitarist is
+the owner's to accept.
+
+## DEC-130 — A note carries how a guitarist plays it, and the tablature writes it
+
+**Date / status:** 2026-12-04; accepted at the repository owner's request
+that guitar tablature carry the symbols of guitar music. (DEC-114 to DEC-127
+are taken by the `uikit-objects` branch.)
+
+**Problem:** tablature has signs of its own — hammer-ons, pull-offs, slides,
+bends, vibrato, harmonics, palm muting, let ring — and a written string and
+fret. The note model held none of them, MusicXML's `<technical>` marks were
+dropped on import, and `<score-view type="tab">` could only draw a note where
+the arrangement put it, struck plainly.
+
+**Decision:**
+
+1. **The note holds the technique.** `Note.guitar` is a `GuitarTechnique`:
+   `string` (1 the highest), `fret`, `from` (`hammer-on`, `pull-off` or
+   `slide`: reached from the note before it on its string), `bend`
+   (`semitones`, `preBend`, `release`), `vibrato`, `harmonic` (`natural` or
+   `artificial`), `palmMute` and `letRing`. It is validated and frozen at
+   construction, kept by JSON and by editing; a sheet edit that changes the
+   pitch drops the fret, which no longer matches.
+2. **MusicXML reads and writes it.** Import takes `<technical>` string, fret,
+   hammer-on and pull-off stops, bends, harmonics and `other-technical` P.M.
+   or let ring; `<slide>` and `<glissando>` stops; `<wavy-line>` spans as
+   vibrato; and P.M. or let ring written as words, alone or with a dashed
+   line, on the notes they hold for, without reporting the line as an
+   unsupported direction. Export writes the same marks, the start of a
+   hammer-on, pull-off or slide on the note it leaves.
+3. **The arrangement follows the score.** A note whose technique names a
+   string is played there and never left out unless another note struck with
+   it holds that string; a note reached by a hammer-on, pull-off or slide is
+   kept on the string of the note before it. A slur joining two single notes
+   of a voice that the arrangement puts on one string, legato and within four
+   frets, is read as a hammer-on going up or a pull-off coming down — the
+   only technique the arrangement adds, as a guitarist plays a slur.
+4. **The tablature writes the signs.** An arc with `H` or `P`, a slide's line
+   with `sl.`, a bend's arrow with its amount and a release's arrow back, a
+   wavy line, a natural harmonic's fret in angle brackets and `A.H.`, P.M. and
+   let ring with a dashed line; the rows over the strings grow only when a
+   score has bends, vibrato, P.M. or let ring.
+
+**Alternatives considered:** a list of technique words, as articulations
+are, which cannot carry a string, a fret or a bend's amount; drawing P.M.
+and let ring from the score's text alone, which does not say which notes they
+hold for; reading every slur as legato whatever the strings, which no
+guitarist can play.
+
+**Owner:** the [Score API reference](../doc/src/content/docs/score/api/index.mdx)
+for `Note.guitar`, the [I/O reference](../doc/src/content/docs/score/api/io.mdx),
+the [View API](../doc/src/content/docs/score/api/view.mdx) for the arrangement
+and [`<score-view>`](../doc/src/content/docs/score/element/view/score-view.mdx)
+for the tablature.
+
+**Verification:** a MusicXML fixture marked with every technique is read,
+written and read again and kept through JSON; invalid techniques reject; the
+arrangement's tests hold a written place, a placed note out of the hand's
+reach, a hammered note on its predecessor's string and slurs read as
+hammer-ons and pull-offs only when legato on one string; the tablature's
+tests hold each sign where the fixture marks it and the rows over the strings
+only when needed. Dead notes, tapping, slides into or out of no note, and
+tremolo picking are not represented.

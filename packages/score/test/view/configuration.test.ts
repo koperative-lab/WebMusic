@@ -17,7 +17,7 @@ describe('mode-specific view configuration', () => {
     for (const configuration of [
       {type: 'piano-roll', options: {whiteNoteWidth: 18}},
       {type: 'piano-roll', options: {showAnnotations: false}},
-      // Written-quarter grid geometry belongs to <score-grid-view>, not the read-only piano roll.
+      // Written-quarter grid geometry belongs to <score-grid>, not the read-only piano roll.
       {type: 'piano-roll', options: {pixelsPerQuarter: 32}},
       {type: 'piano-roll', options: {editingGrid: [1, 3]}},
       {type: 'waterfall', options: {showAnnotations: true}},

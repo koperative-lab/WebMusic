@@ -15,7 +15,7 @@ for manual input and owns no audio resource or clock.
 
 It composes the counted-note behavior of
 [createActiveNoteTracker](/score/headless/view/pitch-view/#active-note-tracker) with
-source attachment and cleanup. [`<score-pitch-view>`](/score/element/view/score-pitch-view/)
+source attachment and cleanup. [`<score-pitch>`](/score/element/view/score-pitch/)
 uses this model behind its browser adapter and UIKit presenter.
 
 ## Import
@@ -50,7 +50,7 @@ paused held notes and overlapping equal pitches.
 never joins a Session. Its `playback` input is the payload of a Score module's
 `source` port (`webmusic.score`), the same `ScorePlaybackSource` as
 `player.playback`; manual `noteOn`/`noteOff` serve live input without one.
-`<score-pitch-view>` resolves that source from `input` or the nearest provider.
+`<score-pitch>` resolves that source from `input` or the nearest provider.
 
 ## State ownership
 
@@ -194,7 +194,7 @@ callback does not roll back the committed held-note counts.
 
 #### Tracker Related
 
-**Composed by.** [`<score-pitch-view>`](/score/element/view/score-pitch-view/) —
+**Composed by.** [`<score-pitch>`](/score/element/view/score-pitch/) —
 Score / View, which is why that element lights up from playback and from live
 MIDI input alike.
 

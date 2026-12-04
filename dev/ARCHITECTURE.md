@@ -182,7 +182,7 @@ and `loadAudioClipEditor`. There is no document Element (DEC-057): applications
 own the editor and lend it through each Element's `.editor` property. Rendering and WAV export
 of an edited Audio sequence belong to the Play export API. Native Score Play,
 Audio sequence Play and the editable Views borrow the Core document ports.
-Score grid editing (`<score-grid-view>`, DEC-058) and Audio waveform editing
+Score grid editing (`<score-grid>`, DEC-058) and Audio waveform editing
 share this ownership; `<score-view>` borrows an editor only to display it. The detailed contract belongs to
 [Editing components](design/EDIT-COMPONENTS.md), and [STATUS](STATUS.md), EDIT-01,
 tracks implementation.
@@ -351,7 +351,7 @@ static views remain usable without a player.
 
 For an edit-enabled composition, the editor owns committed content and Play
 borrows it through the document source. View Elements gain an optional editor
-binding; on the editing Views (`<score-grid-view>`, `<score-sheet-view>`,
+binding; on the editing Views (`<score-grid>`, `<score-sheet>`,
 `<audio-clip-view>`) `editable` enables mutation gestures against it, and
 `<score-view>` and `<audio-view>` display it read-only.
 The application creates and owns the editor (DEC-057); Elements borrow it only

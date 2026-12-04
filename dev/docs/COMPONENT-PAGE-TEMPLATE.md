@@ -103,7 +103,7 @@ CSS properties, public parts and host styling.
 
 ## Related
 
-- [`<score-grid-view>`](/score/element/view/score-grid-view/) — what a sibling adds.
+- [`<score-grid>`](/score/element/view/score-grid/) — what a sibling adds.
 - [Headless ScoreView](/score/headless/view/score-view/) — the model behind this element.
 ````
 

@@ -112,8 +112,8 @@ Consumers can use Components, Headless, or API + UI. These reuse the same
 domain resources; the four source directories are not four required usage stages.
 Editing adds no entries: operations and contracts ship from `/view`, the
 editor and `loadScoreEditor` from `/view/headless`. Note editing is the
-`mountScoreGrid` browser renderer behind `<score-grid-view>`; `<score-view>`
-and `<score-grid-view>` share one data, player and editor binding base.
+`mountScoreGrid` browser renderer behind `<score-grid>`; `<score-view>`
+and `<score-grid>` share one data, player and editor binding base.
 Prefer existing controllers and presenters before adding another engine or
 per-variant tag. Three consequences matter for implementation:
 

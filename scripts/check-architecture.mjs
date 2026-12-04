@@ -1250,7 +1250,7 @@ async function checkElementComposition() {
     }
 
     // A kit token is the PRESENTER's vocabulary. An element writing one is
-    // configuring a presenter through a name it does not own — `<score-sheet-view>`
+    // configuring a presenter through a name it does not own — `<score-sheet>`
     // set `--wm-stage-overflow` to get a scrollable stage until StageOptions
     // grew an `overflow` option for it. Ask the presenter instead.
     //

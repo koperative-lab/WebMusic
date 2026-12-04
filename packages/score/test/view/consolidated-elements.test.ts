@@ -9,8 +9,11 @@ describe('consolidated View families', () => {
     elements.defineAllViewElements();
     elements.defineAllViewElements();
     expect(customElements.get('score-view')).toBe(elements.ScoreViewElement);
-    expect(customElements.get('score-pitch-view')).toBe(elements.PitchViewElement);
-    expect(customElements.get('score-sheet-view')).toBe(elements.SheetViewElement);
+    expect(customElements.get('score-pitch')).toBe(elements.PitchViewElement);
+    expect(customElements.get('score-sheet')).toBe(elements.SheetViewElement);
+    expect(customElements.get('score-grid')).toBe(elements.ScoreGridViewElement);
+    // The names before DEC-128, which took Play's pattern: no alias stays registered.
+    for (const tag of ['score-grid-view', 'score-pitch-view', 'score-sheet-view']) expect(customElements.get(tag)).toBeUndefined();
     expect(customElements.get('pitch-view')).toBeUndefined();
     expect(customElements.get('sheet-view')).toBeUndefined();
     expect(customElements.get('score-document')).toBeUndefined();

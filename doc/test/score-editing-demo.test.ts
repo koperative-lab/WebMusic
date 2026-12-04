@@ -31,12 +31,12 @@ function editor() {
 type Editor = ReturnType<typeof editor>;
 async function mount(initial: 'ready' | 'pending' = 'ready') {
   document.body.innerHTML = `<div data-wm-pg><section data-editing-demo data-editing-src="example.mid">
-    <score-player data-editing-player></score-player><score-grid-view data-editing-grid editable></score-grid-view><score-view data-editing-staff type="staff"></score-view>
+    <score-player data-editing-player></score-player><score-grid data-editing-grid editable></score-grid><score-view data-editing-staff type="staff"></score-view>
     <p data-editing-status></p><p data-editing-result>Ready to edit.</p>
     <input data-editing-import type="file"><button data-editing-export></button><button data-editing-restore></button>
   </section></div>`;
   const player = Object.assign(document.querySelector('[data-editing-player]')!, {documentBinding: undefined as unknown, editor: undefined as unknown});
-  const views = [...document.querySelectorAll('score-grid-view, score-view')].map((view) => Object.assign(view, {editor: undefined as unknown}));
+  const views = [...document.querySelectorAll('score-grid, score-view')].map((view) => Object.assign(view, {editor: undefined as unknown}));
   const first = editor();
   const configured = deferred<Editor>();
   const headless = {
@@ -78,7 +78,7 @@ afterEach(async () => {
 describe('Score editing workflow demo', () => {
   it('loads the configured URL and lends one editor to the player, the editable grid and the read-only staff', async () => {
     const {first, headless, player, views} = await mount();
-    expect(views.map((view) => view.localName)).toEqual(['score-grid-view', 'score-view']);
+    expect(views.map((view) => view.localName)).toEqual(['score-grid', 'score-view']);
     expect(headless.loadScoreEditor).toHaveBeenCalledWith('example.mid', {signal: expect.any(AbortSignal)});
     expect(player.editor).toBe(first);
     for (const view of views) expect(view.editor).toBe(first);

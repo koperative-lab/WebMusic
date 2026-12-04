@@ -337,7 +337,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     attributes: {layout: 'chords', routing: 'manual', 'aria-label': 'Chord pad'},
     locked: ['layout', 'routing'], width: 320,
     define: () => defineNoteInputElement()},
-  {name: 'roll', summary: 'Piano roll following a score', tag: 'score-grid-view', plugin: ROLL_PLUGIN,
+  {name: 'roll', summary: 'Piano roll following a score', tag: 'score-grid', plugin: ROLL_PLUGIN,
     ports: [{id: 'source', family: 'source', direction: 'input', bind: 'inputModule'}],
     parameters: [], attributes: {height: '176', 'note-height': '6'},
     edits: 'score',
@@ -375,19 +375,20 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     define: () => defineAudioClipViewElement()},
   // Placed after those: the packages' other Components that take their data
   // from a cord.
-  {name: 'sheet', summary: 'Engraved sheet music following a score', tag: 'score-sheet-view', plugin: pluginOf('score-sheet-view'),
+  // The sheet and pitch boxes keep the plugin identifiers saved projects hold, which name the tags before DEC-128.
+  {name: 'sheet', summary: 'Engraved sheet music following a score', tag: 'score-sheet', plugin: pluginOf('score-sheet-view'),
     ports: [sourceIn], parameters: [], attributes: {layout: 'flow', height: '160'},
     edits: 'score',
     scrolls: true, width: 320,
     define: () => defineSheetViewElement()},
-  {name: 'view', summary: 'Staff, piano roll or waterfall of a score', tag: 'score-view', plugin: pluginOf('score-view'),
+  {name: 'view', summary: 'Staff, piano roll, waterfall or guitar tab of a score', tag: 'score-view', plugin: pluginOf('score-view'),
     ports: [sourceIn],
-    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'staff', choices: ['staff', 'piano-roll', 'waterfall'], attribute: 'type'}],
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'staff', choices: ['staff', 'piano-roll', 'waterfall', 'tab'], attribute: 'type'}],
     attributes: {height: '120'},
     scrolls: true, width: 320,
     define: () => defineScoreViewElement()},
   // These two also take notes (DEC-107): what is played into the box is shown as what a player sounds is.
-  {name: 'pitch', summary: 'The pitches sounding now, on keys, a staff or frets', tag: 'score-pitch-view', plugin: pluginOf('score-pitch-view'),
+  {name: 'pitch', summary: 'The pitches sounding now, on keys, a staff or frets', tag: 'score-pitch', plugin: pluginOf('score-pitch-view'),
     ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule'}],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'keyboard', choices: ['keyboard', 'staff', 'fretboard'], attribute: 'type'}],
     width: 320,

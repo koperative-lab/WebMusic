@@ -5,7 +5,7 @@ import {createScoreEditor} from '../../src/view/headless';
 import {createScoreView, createScoreViewEditing, scoreDocumentPlaybackCompatible} from '../../src/view/headless';
 import {mountScoreGrid} from '../../src/view/render/score-grid';
 import {ScoreViewElement} from '../../src/view/element/score-view';
-import {ScoreGridViewElement} from '../../src/view/element/score-grid-view';
+import {ScoreGridViewElement} from '../../src/view/element/score-grid';
 
 customElements.define('editing-score-view', ScoreViewElement);
 customElements.define('editing-score-grid-view', ScoreGridViewElement);
@@ -757,7 +757,7 @@ type PlaybackHost = HTMLDivElement & {playback: {snapshot(): ScorePlaybackSnapsh
 function gridView(): ScoreGridViewElement { return document.createElement('editing-score-grid-view') as ScoreGridViewElement; }
 const editingSurface = (view: Element) => view.querySelector('[part~="grid"][data-edit-state="ready"] [part~="surface"]');
 
-describe('score-grid-view editor composition', () => {
+describe('score-grid editor composition', () => {
   it('renders object-bound editing, commits events, rejects conflicts and releases only owned sessions', () => {
     const editor = createScoreEditor(fixture()); const view = gridView();
     view.editor = editor; view.editable = true; document.body.append(view);

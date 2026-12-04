@@ -1,21 +1,33 @@
 import {mountStatus, type StatusHandle, type StatusState} from '@webmusic/ui/status';
 import {
   mountKeyboard,
-  mountStaff,
   mountFretboard,
   type KeyboardHandle,
-  type StaffHandle,
   type FretboardHandle,
+  type FretMark,
   type KeyboardDirection,
 } from '@webmusic/ui/pitch';
 import {
-  currentStaffMarks,
-  currentFretMarks,
+  currentFretFingering,
+  type CurrentFretMark,
   parseViewTuning,
   readoutPitch,
   type PitchReadoutSpelling,
 } from '../core/pitch-readout';
 import {createPitchView} from '../headless/pitch-view';
+import {arrangeForGuitar, type GuitarArrangement, type GuitarPosition} from '../core/guitar-arrangement';
+import {mountPitchStaff, type PitchStaffHandle, type PitchStaffNote} from '../render/pitch-staff';
+import type {Note, Score} from '../../core';
+
+/** Each score's notes by part and ID, for the written value of a sounding note. */
+const WRITTEN = new WeakMap<Score, Map<string, Note>>();
+
+/** VexFlow's name for a written value in quarters: whole 4, quarter 1, sixteenth 1/4. */
+function durationName(quarters: number): string {
+  const value = 4 / quarters;
+  const nearest = 2 ** Math.round(Math.log2(Number.isFinite(value) && value > 0 ? value : 1));
+  return String(Math.max(1, Math.min(64, nearest))).replace(/^1$/, 'w').replace(/^2$/, 'h').replace(/^4$/, 'q');
+}
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {bindViewPlayer} from './internal/player-binding';
 import {HTMLElementBase, defineOnce, numAttr, boolAttr, upgradeProperty} from './base';
@@ -33,13 +45,16 @@ const FRETBOARD_GEOMETRY_ATTRIBUTES = ['fret-width', 'string-spacing', 'string-w
  */
 export class PitchViewElement extends HTMLElementBase {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
-  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-pitch-view'];
+  static readonly styleContract = SCORE_VIEW_STYLE_CONTRACTS['score-pitch'];
   static get observedAttributes(): string[] {
     return ['type', 'direction', 'input', 'port', 'low', 'high', 'system', 'spelling', 'density', 'scheme', 'tuning', 'first-fret', 'frets', 'follow', 'scroll', 'fit-to-width', ...KEYBOARD_GEOMETRY_ATTRIBUTES, ...FRETBOARD_GEOMETRY_ATTRIBUTES];
   }
 
   #notes = createPitchView();
-  #handle?: KeyboardHandle | StaffHandle | FretboardHandle;
+  #arrangement?: {score: Score; tuning: string; value: GuitarArrangement};
+  /** Where live notes were put, so a note still held stays on its string. */
+  #heldFrets: readonly CurrentFretMark[] = [];
+  #handle?: KeyboardHandle | PitchStaffHandle | FretboardHandle;
   #unbind?: () => void;
   #hostStyle?: HTMLStyleElement;
   #status?: StatusHandle;
@@ -203,14 +218,11 @@ export class PitchViewElement extends HTMLElementBase {
         whiteKeyWidth: this.whiteKeyWidth, blackKeyWidth: this.blackKeyWidth,
         whiteKeyHeight: this.whiteKeyHeight, blackKeyHeight: this.blackKeyHeight});
     } else if (this.type === 'staff') {
-      this.#handle = mountStaff(this, {
+      // Engraved as <score-view> engraves a score, on a staff as wide as its clef and chord.
+      this.#handle = mountPitchStaff(this, {
         snapshot: () => ({
           system: this.system,
-          clefs: this.system === 'bass' ? {lower: '\u{1D122}'}
-            : this.system === 'treble' ? {upper: '\u{1D11E}'}
-              : {upper: '\u{1D11E}', lower: '\u{1D122}'},
-          marks: currentStaffMarks(this.active, this.spelling),
-          emptyLabel: 'No sounding notes',
+          notes: this.#writtenNotes(),
         }),
         subscribe: (notify) => this.#notes.subscribe(notify),
       }, options);
@@ -219,12 +231,14 @@ export class PitchViewElement extends HTMLElementBase {
         snapshot: () => {
           const tuning = this.tuning;
           const active = this.active;
+          const played = this.#playedFrets(tuning);
           return {
             strings: tuning.length,
             stringLabels: tuning.map((midi) => readoutPitch(midi, this.spelling).toString()),
-            firstFret: this.firstFret,
+            // The hand's shape decides the window unless the author set one.
+            firstFret: played.arranged && !this.hasAttribute('first-fret') ? 'auto' : this.firstFret,
             fretCount: this.frets,
-            marks: currentFretMarks(active, tuning, this.firstFret, this.frets, this.spelling),
+            marks: played.marks,
             inlays: [3, 5, 7, 9, 12, 15, 17, 19, 21, 24],
             emptyLabel: active.length ? 'No sounding pitches in this fret range' : 'No sounding notes',
           };
@@ -237,6 +251,88 @@ export class PitchViewElement extends HTMLElementBase {
       const vertical = this.type === 'keyboard' && (this.direction === 'left' || this.direction === 'right');
       this.#handle.element[vertical ? 'scrollTop' : 'scrollLeft'] = this.type === 'keyboard' && this.fitToWidth ? 0 : scrollOffset;
     }
+  }
+
+  /**
+   * Where a guitarist's hand is now. With a score, the arrangement's shape at
+   * the playhead (DEC-129): every note of it held, the ones sounding lit, as
+   * a hand holds a chord through an arpeggio. Without one, the notes held,
+   * each kept where it was put while it sounds. Strings the hand does not use
+   * carry no mark either way.
+   */
+  #playedFrets(tuning: readonly number[]): {marks: FretMark[]; arranged: boolean} {
+    const playback = this.#notes.state.playback;
+    const score = playback?.score;
+    if (score && playback.activeNotes.length) {
+      const cacheKey = tuning.join(',');
+      let arrangement = this.#arrangement?.score === score && this.#arrangement.tuning === cacheKey ? this.#arrangement.value : undefined;
+      if (!arrangement) {
+        arrangement = arrangeForGuitar(score, {tuning});
+        this.#arrangement = {score, tuning: cacheKey, value: arrangement};
+      }
+      const sounding = new Set(playback.activeNotes.map((note) => `${note.partId}/${note.noteId}`));
+      const quarters = score.timeMap.secondsToQuarters(Math.max(0, playback.nominalSeconds ?? 0)).toFloat();
+      const byString = new Map<number, {position: GuitarPosition; on: boolean}>();
+      const place = (position: GuitarPosition, on: boolean) => {
+        const held = byString.get(position.string);
+        // One finger to a string: the sounding note, else the latest begun by now.
+        if (!held || (on && !held.on) || (on === held.on && position.startQuarters <= quarters && position.startQuarters > held.position.startQuarters)) {
+          byString.set(position.string, {position, on});
+        }
+      };
+      for (const position of arrangement.shapeAt(quarters)?.positions ?? []) place(position, sounding.has(`${position.partId}/${position.noteId}`));
+      for (const key of sounding) {
+        const position = arrangement.positions.get(key);
+        if (position) place(position, true);
+      }
+      const marks = [...byString.values()].map(({position, on}) => {
+        const pitch = readoutPitch(position.midi, this.spelling);
+        return {stringIndex: position.string, fret: position.fret, midi: position.midi, label: pitch.toString(),
+          mark: `${pitch.step}${pitch.alter > 0 ? '#' : pitch.alter < 0 ? 'b' : ''}`,
+          // Held notes are drawn too, faint; the one being played full.
+          active: true, weight: on ? 1 : 0.35,
+          id: `fret-${position.string}-${position.fret}`};
+      });
+      this.#heldFrets = [];
+      return {marks, arranged: true};
+    }
+    const fingering = currentFretFingering(this.active, tuning, this.firstFret, this.frets, this.spelling, {keep: this.#heldFrets});
+    this.#heldFrets = fingering.marks;
+    return {marks: [...fingering.marks], arranged: false};
+  }
+
+  /**
+   * The sounding notes as the score writes them — spelling, value, dots,
+   * staff and voice — when the followed player says which notes sound; a
+   * MIDI-only source keeps the readout spelling and a whole note.
+   */
+  #writtenNotes(): PitchStaffNote[] {
+    const playback = this.#notes.state.playback;
+    const score = playback?.score;
+    const fromMidi = (midi: number): PitchStaffNote => {
+      const pitch = readoutPitch(midi, this.spelling);
+      return {midi, step: pitch.step, alter: pitch.alter, octave: pitch.octave};
+    };
+    if (!score || !playback.activeNotes.length) return this.active.map(fromMidi);
+    let index = WRITTEN.get(score);
+    if (!index) {
+      index = new Map(score.parts.flatMap((part) => part.notes.map((note) => [`${part.id}/${note.id}`, note] as const)));
+      WRITTEN.set(score, index);
+    }
+    const seen = new Set<string>();
+    const notes: PitchStaffNote[] = [];
+    for (const active of playback.activeNotes) {
+      const key = `${active.partId}/${active.noteId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const note = index.get(key);
+      if (!note?.pitch) { notes.push(fromMidi(active.midi)); continue; }
+      notes.push({midi: active.midi, step: note.pitch.step, alter: note.pitch.alter, octave: note.pitch.octave,
+        duration: durationName(note.duration.base.toFloat()), dots: note.duration.dots,
+        ...(note.staff === undefined ? {} : {staff: note.staff}), voice: `${active.partId}/${note.voice}`,
+        onset: note.onsetQuarters.toFloat()});
+    }
+    return notes;
   }
 
   #paintStatus(): void {
@@ -284,7 +380,7 @@ export class PitchViewElement extends HTMLElementBase {
   }
 }
 
-/** Register <score-pitch-view> (or a custom tag). Idempotent and SSR-safe. */
-export function definePitchViewElement(tag = 'score-pitch-view'): void {
+/** Register <score-pitch> (or a custom tag). Idempotent and SSR-safe. */
+export function definePitchViewElement(tag = 'score-pitch'): void {
   defineOnce(tag, PitchViewElement);
 }

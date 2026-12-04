@@ -14,7 +14,7 @@ import ScorePlayerPlayground from '../../../../../components/elements/ScorePlaye
 In native score mode, View and Analyze companions nested inside this player, or
 naming it with `input="#id"`, borrow its score, state and note events. One player can drive
 [`<score-view>`](/score/element/view/score-view/),
-[`<score-pitch-view>`](/score/element/view/score-pitch-view/) and
+[`<score-pitch>`](/score/element/view/score-pitch/) and
 [`<score-chord>`](/score/element/analyze/score-chord/) together.
 For several Rack members, nest a [`<score-rack-control>`](/score/element/play/score-rack-control/)
 desk with nonvisual `<score-rack-part>` declarations inside this player. Applications
@@ -178,7 +178,7 @@ and any views. No application revision-copying code is required:
 
 ```html
 <score-player id="audition"></score-player>
-<score-grid-view input="#audition" editable></score-grid-view>
+<score-grid input="#audition" editable></score-grid>
 <script type="module">
   import {defineScorePlayerElement} from '@webmusic/score/play/element';
   import {defineScoreGridViewElement} from '@webmusic/score/view/element';
@@ -187,7 +187,7 @@ and any views. No application revision-copying code is required:
   defineScoreGridViewElement();
   const editor = await loadScoreEditor('/midi/Arabesque%20No.1.mid');
   const player = /** @type {import('@webmusic/score/play/element').ScorePlayerElement | null} */ (document.querySelector('score-player'));
-  const view = /** @type {import('@webmusic/score/view/element').ScoreGridViewElement | null} */ (document.querySelector('score-grid-view'));
+  const view = /** @type {import('@webmusic/score/view/element').ScoreGridViewElement | null} */ (document.querySelector('score-grid'));
   if (player) player.editor = editor;
   if (view) view.editor = editor;
 </script>

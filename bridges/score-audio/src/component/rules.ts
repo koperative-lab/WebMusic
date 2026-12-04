@@ -5,7 +5,7 @@
 // reach it in that box alone and follow the theme's.
 //
 // A part's name is its style contract's: `knob-arc`, `mixer-label`,
-// `score-grid-view-toolbar`. No two presenters share one, so a rule compiles
+// `score-grid-toolbar`. No two presenters share one, so a rule compiles
 // to one selector, `:where([part~="…"])`, with no ancestor to scope it, at
 // zero specificity like every stylesheet of the packages: a later rule wins,
 // and any selector a page writes wins over all of them.

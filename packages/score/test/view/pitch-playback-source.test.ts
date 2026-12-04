@@ -2,7 +2,9 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@webmusic/ui/pitch', () => import('../../../ui/src/pitch'));
 import type {ScorePlaybackNote, ScorePlaybackSnapshot, ScorePlaybackSource} from '../../src/core';
-import {definePitchViewElement, type PitchViewElement, type PitchViewType} from '../../src/view/element/score-pitch-view';
+import {definePitchViewElement, type PitchViewElement, type PitchViewType} from '../../src/view/element/score-pitch';
+import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
+import {engravePitchStaff} from '../../src/view/render/pitch-staff';
 
 definePitchViewElement();
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
@@ -41,7 +43,7 @@ function player(initial: ScorePlaybackSnapshot) {
 }
 
 function mount(type: PitchViewType = 'keyboard') {
-  const element = document.createElement('score-pitch-view') as PitchViewElement;
+  const element = document.createElement('score-pitch') as PitchViewElement;
   element.setAttribute('input', '#pitch-owner');
   element.setAttribute('type', type);
   element.setAttribute('data-motion', 'none');
@@ -180,4 +182,82 @@ describe('pitch-view shared native follower', () => {
     expect(() => view.disconnectedCallback()).not.toThrow();
     expect(owner.cleanup).toHaveBeenCalledOnce();
   });
+});
+
+describe('the pitch staff draws what the score writes', () => {
+  /** Two voices on the upper staff: a dotted half G4 in one, a quarter C5 then an eighth D5 in the other; C3 below. */
+  function written() {
+    const builder = new ScoreBuilder();
+    const part = PartId('piano');
+    builder.addPart({id: part, name: 'Piano', staves: 2});
+    const add = (id: string, pitch: string, at: number, base: number, dots: number, voice: string, staff: number) =>
+      builder.addNote(part, {id: NoteId(id), pitch: Pitch.parse(pitch), onsetQuarters: Rational.from(at),
+        duration: new Duration({base, dots}), voice: VoiceId(voice), staff});
+    add('low', 'G4', 0, 2, 1, 'lower', 1);
+    add('high', 'C5', 0, 1, 0, 'upper', 1);
+    add('eighth', 'D5', 1, 0.5, 0, 'upper', 1);
+    add('bass', 'C3', 0, 4, 0, 'bass', 2);
+    return builder.build();
+  }
+
+  it('takes each sounding note\'s written value, voice and staff from the score', () => {
+    const score = written();
+    const sounding = (ids: [string, number][]) => ids.map(([id, midi]) => ({...note(id, midi), noteId: id}));
+    const owner = player(snapshot({score, activeNotes: sounding([['low', 67], ['high', 72], ['bass', 48]])}));
+    const staff = mount('staff');
+    // A dotted half and a quarter, stems down and up, and a whole note on the lower staff.
+    expect([...staff.querySelectorAll('[data-midi]')].map((head) => head.getAttribute('data-midi')).sort()).toEqual(['48', '67', '72']);
+    expect(staff.querySelectorAll('.vf-stem')).toHaveLength(2);
+    // The dot is drawn as a bare path: the dotted half draws one more than an undotted one would.
+    const paths = (dots: number) => {
+      const host = document.createElement('div');
+      engravePitchStaff(host, {system: 'treble', notes: [{midi: 67, step: 'G', alter: 0, octave: 4, duration: 'h', dots}]});
+      return host.querySelectorAll('path').length;
+    };
+    expect(paths(1)).toBeGreaterThan(paths(0));
+    owner.emit(snapshot({revision: 1, score, activeNotes: sounding([['eighth', 74]])}));
+    expect([...staff.querySelectorAll('[data-midi]')].map((head) => head.getAttribute('data-midi'))).toEqual(['74']);
+    // An eighth: a stem and its flag, which a quarter on the same line lacks.
+    expect(staff.querySelectorAll('.vf-stem')).toHaveLength(1);
+    const flagged = (duration: string) => {
+      const host = document.createElement('div');
+      engravePitchStaff(host, {system: 'treble', notes: [{midi: 74, step: 'D', alter: 0, octave: 5, duration}]});
+      return host.querySelectorAll('path, text').length;
+    };
+    expect(flagged('8')).toBeGreaterThan(flagged('q'));
+  });
+
+  it('keeps one width and one place for the chord whatever sounds', () => {
+    const box = (notes: Parameters<typeof engravePitchStaff>[1]['notes']) => {
+      const host = document.createElement('div');
+      const size = engravePitchStaff(host, {system: 'grand', notes});
+      const head = host.querySelector('[data-midi] path')?.getAttribute('d') ?? '';
+      return [size.width, Number(/M\s*([-\d.]+)/.exec(head)?.[1] ?? Number.NaN)];
+    };
+    const plain = box([{midi: 72, step: 'C', alter: 0, octave: 5}]);
+    const sharp = box([{midi: 73, step: 'C', alter: 1, octave: 5}, {midi: 66, step: 'F', alter: 1, octave: 4}, {midi: 70, step: 'B', alter: -1, octave: 4}]);
+    expect(sharp[0]).toBe(plain[0]);
+    expect(Math.abs(sharp[1]! - plain[1]!)).toBeLessThan(0.5);
+    expect(box([])[0]).toBe(plain[0]);
+  });
+});
+
+describe('the fretboard shows the hand, not a list of positions', () => {
+  it('holds the arrangement\'s shape through an arpeggio and lights the string being played', () => {
+    const builder = new ScoreBuilder();
+    const part = PartId('piano');
+    builder.addPart({id: part, name: 'Guitar'});
+    (['C3', 'E3', 'G3', 'C4', 'E4'] as const).forEach((pitch, index) => builder.addNote(part, {id: NoteId(`n${index}`),
+      pitch: Pitch.parse(pitch), onsetQuarters: Rational.from(index / 2), duration: new Duration({base: 4 - index / 2}), voice: VoiceId('v')}));
+    const score = builder.build();
+    // 120 bpm: 1.1 s is quarter 2.2, when E4 has just been struck and the others ring.
+    player(snapshot({score, nominalSeconds: 1.1, activeNotes: [{...note('n4', 64), noteId: 'n4'}]}));
+    const fretboard = mount('fretboard');
+    const marks = [...fretboard.querySelectorAll<SVGElement>('[data-midi][data-fret]')].map((node) =>
+      `${node.getAttribute('data-midi')}@${node.getAttribute('data-fret')}:${node.style.getPropertyValue('--wui-pitch-weight') || '1'}`).sort();
+    // x32010, the open high E sounding and the rest of the shape held faintly; the low E carries no mark.
+    expect(marks).toEqual(['48@3:0.35', '52@2:0.35', '55@0:0.35', '60@1:0.35', '64@0:1']);
+    expect(fretboard.querySelectorAll('.wui-pitch-fretboard__muted')).toHaveLength(0);
+  });
+
 });

@@ -27,9 +27,9 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'Analyze', 'score-rhythm', 'packages/score/src/analyze/element/score-rhythm.ts', ['stage']),
 
   entry('Score', 'View', 'score-view', 'packages/score/src/view/element/score-view.ts', ['stage', 'status']),
-  entry('Score', 'View', 'score-grid-view', 'packages/score/src/view/element/score-grid-view.ts', ['status']),
-  entry('Score', 'View', 'score-sheet-view', 'packages/score/src/view/element/score-sheet-view.ts', ['status']),
-  entry('Score', 'View', 'score-pitch-view', 'packages/score/src/view/element/score-pitch-view.ts', ['pitch', 'status']),
+  entry('Score', 'View', 'score-grid', 'packages/score/src/view/element/score-grid.ts', ['status']),
+  entry('Score', 'View', 'score-sheet', 'packages/score/src/view/element/score-sheet.ts', ['status']),
+  entry('Score', 'View', 'score-pitch', 'packages/score/src/view/element/score-pitch.ts', ['pitch', 'status']),
 
   entry('Audio', 'Play', 'audio-player', 'packages/audio/src/play/element/audio-player.ts', ['transport', 'status']),
   entry('Audio', 'Play', 'audio-playlist', 'packages/audio/src/play/element/audio-playlist.ts', ['playlist']),
@@ -69,10 +69,10 @@ export function sourceWithoutOwnedFocusWrite(tag, source, text) {
   if (tag === 'audio-clip-view' && source === 'packages/audio/src/view/render/audio-clip.ts') {
     return text.replace("viewport.setAttribute('tabindex', '0');", '').replace("viewport.removeAttribute('tabindex');", '');
   }
-  if (tag === 'score-sheet-view' && source === 'packages/score/src/view/render/score-sheet.ts') {
+  if (tag === 'score-sheet' && source === 'packages/score/src/view/render/score-sheet.ts') {
     return text.replace("viewport.setAttribute('tabindex', '0');", '').replace("viewport.removeAttribute('tabindex');", '');
   }
-  if (tag !== 'score-grid-view' || source !== 'packages/score/src/view/render/score-grid.ts') return text;
+  if (tag !== 'score-grid' || source !== 'packages/score/src/view/render/score-grid.ts') return text;
   return text.replace("svg.setAttribute('tabindex', '0');", '').replace("svg.removeAttribute('tabindex');", '');
 }
 

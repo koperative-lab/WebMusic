@@ -11,7 +11,7 @@
 Accepted on 2026-09-06 under [DEC-011](../DECISIONS.md).
 
 On this checkout, DEC-015 consolidates the implemented View tags into
-`score-view`, `score-pitch-view` and `score-sheet-view`; see [View families](VIEW-COMPONENTS.md).
+`score-view`, `score-pitch` and `score-sheet`; see [View families](VIEW-COMPONENTS.md).
 The proposed composition below retains its original target vocabulary and is
 not the current registration or attribute reference.
 

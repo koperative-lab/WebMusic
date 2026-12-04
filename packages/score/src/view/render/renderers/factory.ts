@@ -6,10 +6,12 @@ import type {
   ScoreNoteSequence,
   ScoreSequenceNote,
   StaffRenderOptions,
+  TabRenderOptions,
   VisualizerRenderOptions,
 } from '../../core/types';
 import {PianoRollSVGVisualizer} from './piano-roll';
 import {ScrollType, StaffSVGVisualizer} from './staff';
+import {TabSVGVisualizer} from './tab';
 import {WaterfallSVGVisualizer, type WaterfallVisualizerConfig} from './waterfall';
 
 /** Browser handle; DOM details remain confined to the explicit render surface. */
@@ -47,6 +49,16 @@ export function renderStaffVisualizer(
     scrollType: config.scrollType as ScrollType | undefined,
   }, score);
   return wrapVisualizer(noteSequence, visualizer);
+}
+
+/** Guitar tablature from the score's arrangement for guitar (DEC-129). */
+export function renderTabVisualizer(
+  score: Score,
+  container: HTMLDivElement,
+  config: TabRenderOptions = {},
+): ScoreVisualizerHandle {
+  const noteSequence = scoreToNoteSequence(score);
+  return wrapVisualizer(noteSequence, new TabSVGVisualizer(noteSequence, container, config, score));
 }
 
 function wrapVisualizer<

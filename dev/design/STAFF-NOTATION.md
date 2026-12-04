@@ -29,7 +29,7 @@ A developer supplies a Score or attaches a view to a player and obtains readable
 scrolling notation: written note values, beam groups, tuplets, rests, voices,
 timed clefs, supported expressions and measure boundaries. The existing `staff` type owns this result; no
 additional Element, renderer-selection option or embedded control is needed.
-`score-sheet-view` engraves the same notation as justified systems on pages (DEC-060).
+`score-sheet` engraves the same notation as justified systems on pages (DEC-060).
 
 Opt-in staff note entry reuses this renderer under DEC-054. Its local cursor,
 voice/duration controls and document-owned semantic transactions are specified
@@ -189,7 +189,7 @@ and font fidelity remain outside the supported staff
 surface. The PDF comparison below distinguishes missing data from drawing
 limits; supported articulations, bar styles, positioned rests and cross-staff
 slurs use the original notation metadata. Retaining metadata does not establish that every stored
-mark is drawn. Page and system layout are provided by `score-sheet-view`
+mark is drawn. Page and system layout are provided by `score-sheet`
 through this engraver's system mode (DEC-060).
 
 ## Upstream comparison

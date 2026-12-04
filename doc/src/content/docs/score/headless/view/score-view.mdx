@@ -182,10 +182,10 @@ playback snapshot, selection, drafts and commits keep the local `seek()` or
 
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
-| `type` | option | `'piano-roll'` | `'piano-roll'`, `'staff'` or `'waterfall'`; picks how a renderer should read the sequence. |
+| `type` | option | `'piano-roll'` | `'piano-roll'`, `'staff'`, `'waterfall'` or `'tab'`; picks how a renderer should read the sequence. |
 | `viewport` | option | whole piece | `{startTime, endTime}` in seconds. |
 | `playback` | option | none | Borrow a `ScorePlaybackSource`; synchronously apply the initial snapshot and follow updates without DOM. |
-| `editable` | option | false | Editor input only: enable interaction commands for piano-roll/staff modes. Waterfall disables the effective flag, including later `editing.setEditable(true)` requests. |
+| `editable` | option | false | Editor input only: enable interaction commands for piano-roll/staff modes. Waterfall and tab disable the effective flag, including later `editing.setEditable(true)` requests. |
 | `interactionSession` | option | owned session | Editor input only: borrow a same-document `ScoreInteractionSession` to share selection/drafts. |
 
 **Commands**
@@ -290,7 +290,7 @@ are described by the [View API](/score/api/view/).
 
 - [`<score-view>`](/score/element/view/score-view/) — one score, three views.
 - [`@webmusic/ui/stage`](/uikit/api/#component-level-entries) — generic render hosts, native scroll-region focus, and surface-slider interaction.
-- [`<score-grid-view>`](/score/element/view/score-grid-view/) — a DAW-style piano-roll grid that follows a player and, with a borrowed editor, edits notes from a switchable toolbar.
+- [`<score-grid>`](/score/element/view/score-grid/) — a DAW-style piano-roll grid that follows a player and, with a borrowed editor, edits notes from a switchable toolbar.
 - [createActiveNoteTracker](/score/headless/view/pitch-view/#active-note-tracker) — held-pitch state with optional playback attachment for application-owned keyboard, staff and fretboard views.
 - [createScoreMapView](/score/headless/view/score-map-view/) — whole-score map state and quarter-note navigation with optional borrowed playback.
 - [createPitchView](/score/headless/view/pitch-view/) — held-pitch state with optional playback attachment for application-owned keyboard, staff and fretboard views.

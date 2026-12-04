@@ -2,11 +2,13 @@ import type {Score} from '../../core';
 import type {
   ScoreViewType,
   StaffRenderOptions,
+  TabRenderOptions,
   VisualizerRenderOptions,
 } from '../core/types';
 import {
   renderPianoRollVisualizer,
   renderStaffVisualizer,
+  renderTabVisualizer,
   renderWaterfallVisualizer,
   type ScoreVisualizerHandle,
 } from './renderers/factory';
@@ -17,7 +19,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export type ScoreVisualizerRenderOptions = VisualizerRenderOptions &
   WaterfallVisualizerConfig &
-  StaffRenderOptions;
+  StaffRenderOptions &
+  TabRenderOptions;
 
 /** Create a view-specific render surface and mount the matching renderer. */
 export function renderScoreVisualizer(
@@ -35,6 +38,14 @@ export function renderScoreVisualizer(
     container.style.overflow = 'auto';
     surface.appendChild(container);
     return renderStaffVisualizer(score, container, options);
+  }
+  if (type === 'tab') {
+    const container = document.createElement('div');
+    container.setAttribute('part', 'drawing');
+    container.style.width = '100%';
+    container.style.overflow = 'auto';
+    surface.appendChild(container);
+    return renderTabVisualizer(score, container, options);
   }
   if (type === 'waterfall') {
     const container = document.createElement('div');

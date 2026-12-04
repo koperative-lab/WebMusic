@@ -121,7 +121,7 @@ interface StyleToken { readonly name: string; readonly kind: StyleValueKind; rea
   motion budget the harmony and pitch read-outs and the workbench share.
 - An Element's contract is its own parts and tokens plus the contracts in
   `uses`, the presenters it mounts. Its name is its tag, and its own parts
-  are `<tag>-<role>` (`score-grid-view-toolbar`); a renderer more than one
+  are `<tag>-<role>` (`score-grid-toolbar`); a renderer more than one
   Element of a package draws with names its boxes for the package
   (`score-staff-playhead`). A token names the part that reads it, which may
   be a part of a presenter it mounts, and names none where the Element

@@ -2,7 +2,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
 import {createScoreEditor, type ScoreEditor} from '../../src/view/headless';
-import {ScoreGridViewElement} from '../../src/view/element/score-grid-view';
+import {ScoreGridViewElement} from '../../src/view/element/score-grid';
 import {ScoreViewElement} from '../../src/view/element/score-view';
 
 // Editing attachments live on the grid; <score-view> shares the same base binding read-only.

@@ -1,6 +1,6 @@
 ---
 title: '<score-view>'
-description: 'One score, three views: piano roll, staff or waterfall.'
+description: 'One score, four views: piano roll, staff, waterfall or guitar tab.'
 sidebar:
   order: 1
 ---
@@ -11,9 +11,9 @@ import ScoreEditingDemo from '../../../../../components/elements/ScoreEditingDem
 
 <ScoreViewDemo />
 
-`<score-view>` displays a loaded score as `piano-roll` (default), `staff` or `waterfall`. Each instance renders one surface; drawing attributes for another type are retained, and ignored, until that type is shown. Use the type switch above the demo to see each surface.
+`<score-view>` displays a loaded score as `piano-roll` (default), `staff`, `waterfall` or `tab`. Each instance renders one surface; drawing attributes for another type are retained, and ignored, until that type is shown. Use the type switch above the demo to see each surface.
 
-The view is read-only. It can [follow an editor](#follow-an-editor) and draw its current content, but it never edits notes; use [`<score-grid-view>`](/score/element/view/score-grid-view/) to edit them.
+The view is read-only. It can [follow an editor](#follow-an-editor) and draw its current content, but it never edits notes; use [`<score-grid>`](/score/element/view/score-grid/) to edit them.
 
 ## Import
 
@@ -106,7 +106,7 @@ Time, pitch and instrument dimensions are separate. Changing a note's displayed
 length does not change its duration or playback rate.
 
 The piano roll's horizontal axis is nominal seconds. For a written-quarter grid
-with bar and beat lines, use [`<score-grid-view>`](/score/element/view/score-grid-view/).
+with bar and beat lines, use [`<score-grid>`](/score/element/view/score-grid/).
 
 | Surface / dimension | Attribute | Effect |
 | --- | --- | --- |
@@ -115,10 +115,11 @@ with bar and beat lines, use [`<score-grid-view>`](/score/element/view/score-gri
 | Waterfall note width | `white-note-width` / `black-note-width` | Exact natural-note / accidental pitch breadths in px, perpendicular to time. |
 | Gap between note spans | `note-spacing` | Subtracted from piano-roll / waterfall duration length; `0` keeps the full span. |
 | Staff notation size | `note-height` | Scales staff notation; spacing also accounts for glyph clearance. |
+| Tablature size | `note-height` | Scales the tablature; the default 6 draws the strings 12px apart. |
 | Keyboard key width / length | PitchView `white-key-width`, `black-key-width` / `white-key-height`, `black-key-height` | Pitch breadth and key depth in px for a separately composed keyboard, independent of its facing direction. |
 | Fretboard width / string layout | PitchView `fret-width`, `string-spacing`, `string-width` | Fret spacing, distance between strings and string stroke thickness. |
 
-[`<score-pitch-view>`](/score/element/view/score-pitch-view/) owns the keyboard and fretboard
+[`<score-pitch>`](/score/element/view/score-pitch/) owns the keyboard and fretboard
 settings. To align a separate keyboard with waterfall notes, match their pitch
 range and pitch breadths and use one shared scroller on the pitch axis, as below.
 The piano-roll type uses equal semitone lanes; choose waterfall in any direction
@@ -188,7 +189,7 @@ These visual directions do not introduce playback automation.
 
 Cross-staff and cross-measure beams, nested tuplet layout, complete grace-note
 engraving and lyrics remain outside this scrolling renderer's supported subset.
-[`<score-sheet-view>`](/score/element/view/score-sheet-view/) lays the same
+[`<score-sheet>`](/score/element/view/score-sheet/) lays the same
 engraving out in justified systems on pages and edits it like a notation
 program. Neither needs a separate engine or additional installation.
 
@@ -209,7 +210,7 @@ the available width for time; an explicit height defines its pitch viewport. The
 retains its explicit pitch-width defaults.
 
 When an application also needs a keyboard, compose a separate
-[`<score-pitch-view>`](/score/element/view/score-pitch-view/) around the same player.
+[`<score-pitch>`](/score/element/view/score-pitch/) around the same player.
 
 #### Align a waterfall and keyboard
 
@@ -241,15 +242,15 @@ Use the same structure with a score file in your application:
 <score-player id="falling-piece" src="/midi/Arabesque%20No.1.mid"></score-player>
 <div class="shared-pan" tabindex="0" role="region" aria-label="Pan notes and keyboards together">
   <div class="pitch-track">
-    <score-pitch-view type="keyboard" direction="down" input="#falling-piece" low="48" high="83"
+    <score-pitch type="keyboard" direction="down" input="#falling-piece" low="48" high="83"
       white-key-width="32" black-key-width="20" white-key-height="80" black-key-height="50"
-      scroll="true" follow="none"></score-pitch-view>
+      scroll="true" follow="none"></score-pitch>
     <score-view type="waterfall" direction="down" input="#falling-piece"
       min-pitch="48" max-pitch="83" white-note-width="32" black-note-width="20"
       pixels-per-second="64" note-spacing="0" height="180"></score-view>
-    <score-pitch-view type="keyboard" direction="up" input="#falling-piece" low="48" high="83"
+    <score-pitch type="keyboard" direction="up" input="#falling-piece" low="48" high="83"
       white-key-width="32" black-key-width="20" white-key-height="80" black-key-height="50"
-      scroll="true" follow="none"></score-pitch-view>
+      scroll="true" follow="none"></score-pitch>
   </div>
 </div>
 
@@ -286,6 +287,49 @@ landing edge for `left`; a keyboard above a rising waterfall faces `down`.
 The topic demo applies these settings to both edge keyboards without reloading
 the score or creating another transport.
 
+### Tab
+
+`type="tab"` draws the score as guitar tablature: six lines for the strings,
+the highest on top, and on them the fret of each note at the place
+[`arrangeForGuitar`](/score/api/view/#guitar-arrangement) chooses for it, the
+same arrangement [`<score-pitch type="fretboard">`](/score/element/view/score-pitch/)
+plays. Notes struck together stand in one column; a chord the hand holds
+through an arpeggio keeps its strings, and notes beyond the guitar's range move
+by octaves. A piano score such as Arabesque No. 1 loses only what six strings
+cannot hold at once.
+
+Bars run left to right at a fixed scale, a quarter note to a steady width with
+room kept for two-digit frets, and the tablature scrolls along them, following
+the score position like the staff (`scroll-type`). The string names and the
+TAB sign stay at the left edge. The rhythm of the attacks is written below the
+strings: stems, beams within a beat, dots and triplet numbers, read from the
+time to the next attack. Sounding notes light up in `active-note-color`.
+
+A note's [guitar technique](/score/api/#notated-rhythm-and-grouping) is written as tablature writes
+it, the letters and lines in rows over the strings, which grow only when a
+score needs them:
+
+| Technique | Drawn |
+| --- | --- |
+| Hammer-on, pull-off | An arc from the fret left to the fret reached, `H` or `P` over it. A slur joining two notes on one string is read as one. |
+| Slide | A line between the two frets, rising or falling with them, `sl.` over it. |
+| Bend | An arrow from the fret up with its amount (`¼`, `½`, `full`, `1½`, `2`); a straight arrow for a pre-bend, a second arrow down for a release. |
+| Vibrato | A wavy line over the note. |
+| Harmonic | A natural harmonic's fret in angle brackets (`<12>`); `A.H.` over an artificial one. |
+| P.M., let ring | The words and a dashed line over the notes they hold for. |
+
+A string and fret written in the score are kept; Arabesque No. 1, a piano
+score, shows the slurs read as hammer-ons and pull-offs.
+
+`tuning` takes the open strings as MIDI numbers, lowest first
+(`38 45 50 55 59 64` for drop D), and `frets` the highest fret a note may take
+(default 19). The view draws the arrangement only; it never changes the score
+or its playback.
+
+```html
+<score-view input="#piece" type="tab"></score-view>
+```
+
 ## Data and playback
 
 Without an editor, source precedence is explicit `.score`, then `src`, then the input player’s resolved score. Explicit URLs load through [`@webmusic/score/io`](/score/api/io/). A view with only an input borrows data without another fetch. Changing `type` reuses the resolved score and player snapshot while replacing the old presentation.
@@ -300,7 +344,7 @@ different identity from native playback suppresses incompatible highlighting;
 use the same Score instance to share data intentionally. A custom
 target replacing its `.playback` property dispatches `webmusic:sourcechange`.
 
-Missing source data draws a blank score — a staff with one empty 4/4 bar, or an empty piano roll or waterfall frame — under a quiet square waiting animation in the `waiting` part; `.score` stays `undefined`. Loading a URL or borrowing a native player whose source is loading displays the shared square loading animation, including while a replacement source is pending. Native source failures remain visible; independent explicit view data takes precedence. Both retain a screen-reader status message and respect reduced-motion preferences. A score without notes is drawn the same way, its own staff when it has length, under a visually hidden empty status in the `empty` part, and load or drawing failures show an accessible error message. Replacing the source or drawing options retries the applicable work. Disconnect also releases the waterfall resize observer.
+Missing source data draws a blank score — a staff with one empty 4/4 bar, six empty strings for the tab, or an empty piano roll or waterfall frame — under a quiet square waiting animation in the `waiting` part; `.score` stays `undefined`. Loading a URL or borrowing a native player whose source is loading displays the shared square loading animation, including while a replacement source is pending. Native source failures remain visible; independent explicit view data takes precedence. Both retain a screen-reader status message and respect reduced-motion preferences. A score without notes is drawn the same way, its own staff when it has length, under a visually hidden empty status in the `empty` part, and load or drawing failures show an accessible error message. Replacing the source or drawing options retries the applicable work. Disconnect also releases the waterfall resize observer.
 
 ## Follow an editor
 
@@ -311,7 +355,7 @@ and redraws after every commit, undo or redo. It offers no editing gestures,
 toolbar or keyboard commands. The editor owns content and history; the view
 borrows it and never disposes it.
 
-In this composition, a [`<score-grid-view editable>`](/score/element/view/score-grid-view/)
+In this composition, a [`<score-grid editable>`](/score/element/view/score-grid/)
 edits Arabesque No. 1 (`public/midi/Arabesque No.1.mid`) and the staff follows
 the same editor. The player auditions committed revisions.
 
@@ -319,7 +363,7 @@ the same editor. The player auditions committed revisions.
 
 ```html
 <score-player id="notes-player"></score-player>
-<score-grid-view id="notes-grid" input="#notes-player" editable></score-grid-view>
+<score-grid id="notes-grid" input="#notes-player" editable></score-grid>
 <score-view id="notes-staff" input="#notes-player" type="staff"></score-view>
 <script type="module">
   import {defineScorePlayerElement} from '@webmusic/score/play/element';
@@ -370,15 +414,17 @@ while playback catches up.
 | `port` | attribute | Follow this named `webmusic.score` source port on the input (or enclosing) module instead of the owner element; also names the port of `.inputModule` (default `source`). |
 | `.editor` | writable property | Follow an editor from `loadScoreEditor`/`createScoreEditor` (any `ScoreEditorPort`) read-only; borrowed, never disposed. `undefined` detaches it. Cannot coexist with independent `.score` or `src`. There is no `editor` attribute. |
 | `.interactionSession` | writable property | Optional same-document `ScoreInteractionSession` whose draft the view draws; getter returns the supplied or View-created session. Supplied sessions are borrowed. |
-| `type` / `.type` | attribute / writable property | `piano-roll`, `staff` or `waterfall`; unknown or removed values (such as `map` or `thumbnail`) use piano-roll. |
+| `type` / `.type` | attribute / writable property | `piano-roll`, `staff`, `waterfall` or `tab`; unknown or removed values (such as `map` or `thumbnail`) use piano-roll. |
 | `width` / `height` | attributes | Bare numbers are px; CSS lengths pass through. Width defaults to 100%; height follows the drawing. A fixed height makes a taller surface scroll within its box. |
 | `direction` / `.direction` | attribute / reflected property | `up`, `down`, `left` or `right`. Piano roll: increasing time, default `right`; waterfall: note travel, default `down`. Invalid values use the mode default. Ignored by the staff. `.options.direction` wins. |
 | `show-annotations` | attribute | Staff only; default false. Absent or `false` hides score directions and their reserved space. Empty or `true` shows them. `.options.showAnnotations` takes precedence. Piano roll and waterfall never show annotations. |
 | `show-only-octaves-used` | attribute | Waterfall only; default true. Show occupied octaves; `false` selects the standard A0–C8 piano pitch range. |
-| `scroll-type` | attribute | Staff only: `page` (default), `note` or `bar`. |
+| `scroll-type` | attribute | Staff and tab: `page` (default), `note` or `bar`. |
+| `tuning` | attribute | Tab only: open-string MIDI numbers, lowest first, separated by spaces or commas; `standard` or an invalid list uses E2 A2 D3 G3 B3 E4. `.options.tuning` takes precedence. |
+| `frets` | attribute | Tab only: the highest fret a note may take; default 19. Notes above it move down by octaves. |
 | `split-staves` | attribute | Staff only; default true. Preserve source staff assignments within each part. `false` combines that part’s staves; absent, empty or `true` preserves them. `.options.splitStaves` takes precedence. |
 | `pixels-per-second` | attribute | Piano-roll/waterfall pixels per second; default 30. Staff uses notation-aware spacing; a positive value requests `value × 60 / initialQpm` pixels per quarter, with extra space where glyphs require it. |
-| `note-height` | attribute | Piano-roll pitch-lane breadth or staff notation scale; default 6px. |
+| `note-height` | attribute | Piano-roll pitch-lane breadth, staff notation scale or tablature scale; default 6px. |
 | `note-spacing` | attribute | Piano-roll/waterfall note-length gap or staff notation spacing; default 1px. |
 | `min-pitch` / `max-pitch` | attributes | Piano-roll/waterfall MIDI pitch limits; unspecified bounds come from the score. Explicit waterfall bounds are exact and take precedence over automatic octave range selection. |
 | `white-note-width` | attribute | Waterfall natural-note pitch-column width; fits the available pitch axis by default. A positive explicit natural or accidental width fixes pitch scale. |
@@ -389,14 +435,14 @@ while playback catches up.
 | `.inputModule` | writable property | Explicit module input; follows its `source` port, or the one `port` names, before `input` and containment. `null` unbinds, `undefined` returns to discovery. |
 | `data-editor-state` | reflected state | Present while `.editor` is assigned: `ready`, `unavailable`, `invalid` or `source-conflict`. `unavailable` (a disposed or not-ready editor) is pending: the view shows no stale content, only its blank score under a polite waiting status. `invalid` (the editing binding could not be created) and `source-conflict` show an error status. A `format` change does not rebind an editor-bound view. |
 | `data-playback-state` | reflected state | Editor playback compatibility: `unbound`, `ready` or `pending`. A draft does not make the player binding `mismatched`; the player is compared with committed document content. |
-| `configure(configuration)` | method | Atomically select `piano-roll`, `staff` or `waterfall` and replace optional mode-specific `.options`. Invalid modes, malformed options and unsupported keys (including `showAnnotations` outside `staff`) throw `TypeError` before changing the view. |
+| `configure(configuration)` | method | Atomically select `piano-roll`, `staff`, `waterfall` or `tab` and replace optional mode-specific `.options`. Invalid modes, malformed options and unsupported keys (including `showAnnotations` outside `staff`) throw `TypeError` before changing the view. |
 | `.options` | writable property | `ScoreViewRenderOptions` override renderer attributes; `showAnnotations` applies only to the staff; see the [renderer API](/score/api/view/). |
 | `.currentTime` | read-only property | Current nominal score position in seconds. |
 | `.active` | read-only property | MIDI pitches at the current score position. |
 
 Type-specific attributes stay on the element when another type is selected and do not affect that other surface. Missing or invalid numeric values use their corresponding defaults.
 
-`ScoreViewElement`, `ScoreViewElementType`, `ScoreViewDirection`, `ScoreViewRenderOptions`, `ScoreViewType`, `parseColorAttr` and `defineScoreViewElement(tag?)` are exported from `@webmusic/score/view/element`. `ScoreViewElementType` is an alias of `ScoreViewType`: `piano-roll | staff | waterfall`. Registration is idempotent and SSR-safe.
+`ScoreViewElement`, `ScoreViewElementType`, `ScoreViewDirection`, `ScoreViewRenderOptions`, `ScoreViewType`, `parseColorAttr` and `defineScoreViewElement(tag?)` are exported from `@webmusic/score/view/element`. `ScoreViewElementType` is an alias of `ScoreViewType`: `piano-roll | staff | waterfall | tab`. Registration is idempotent and SSR-safe.
 
 `ScoreViewConfiguration` and `ScoreViewOptionsByType` describe the three full
 renderer modes and are exported from both `@webmusic/score/view` and
@@ -411,7 +457,7 @@ configuredView.configure({type: 'staff', options: {splitStaves: true, showAnnota
 ```
 
 **Events.** `<score-view>` dispatches no editing events; the editing surface
-that changes the document, such as [`<score-grid-view>`](/score/element/view/score-grid-view/),
+that changes the document, such as [`<score-grid>`](/score/element/view/score-grid/),
 dispatches them.
 
 **Accessibility.** Each type is a labeled graphic with current-position
@@ -432,7 +478,7 @@ The component fits its containing block. Size the host with `width` / `height` o
 
 Idle notes inherit `--wm-foreground` through `--wm-score-view-note`, with neutral `#333` / `#ddd` defaults for light / dark schemes. Active notes use `--wm-score-view-active-note`, then the shared `--wm-accent`, then the existing red default `rgb(240, 84, 119)`. Explicit `note-color` / `active-note-color` attributes or `.options.noteRGB` / `.options.activeNoteRGB` override those defaults; `.options.noteColor` / `.options.activeNoteColor` accept full CSS colors, including variables. The [imperative renderers](/score/api/view/) retain their separate neutral RGB defaults.
 
-[Status](/uikit/api/#component-level-entries) owns the loading, waiting, empty and error appearance. A separately composed PitchView uses its own [pitch tokens](/score/element/view/score-pitch-view/).
+[Status](/uikit/api/#component-level-entries) owns the loading, waiting, empty and error appearance. A separately composed PitchView uses its own [pitch tokens](/score/element/view/score-pitch/).
 
 The stage frame accepts `--wm-component-background`, `--wm-component-border` (a complete border shorthand) and `--wm-component-radius`; the presenter's `--wm-stage-surface-*` tokens take precedence. Set `--wm-surface: transparent` as well when clearing nested drawing surfaces. Staff and piano-roll SVGs have transparent drawing backgrounds.
 
@@ -455,8 +501,8 @@ score-view {
 
 ## Related
 
-- [`<score-grid-view>`](/score/element/view/score-grid-view/) — edit notes in a grid.
-- [`<score-pitch-view>`](/score/element/view/score-pitch-view/) — the pitches sounding now.
-- [`<score-sheet-view>`](/score/element/view/score-sheet-view/) — engraved sheet music.
+- [`<score-grid>`](/score/element/view/score-grid/) — edit notes in a grid.
+- [`<score-pitch>`](/score/element/view/score-pitch/) — the pitches sounding now.
+- [`<score-sheet>`](/score/element/view/score-sheet/) — engraved sheet music.
 - [View API and renderers](/score/api/view/) — the renderers behind each type.
 - [Headless ScoreView](/score/headless/view/score-view/) — the model behind this element.

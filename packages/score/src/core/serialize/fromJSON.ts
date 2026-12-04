@@ -71,6 +71,32 @@ function expectEnum(j: Json, values: ReadonlyArray<string>, what: string): void 
   if (!values.includes(j)) fail(`${what} must be one of ${values.join(', ')}`);
 }
 
+/** A note's guitar technique (DEC-130), checked as the Note constructor checks it. */
+function guitarTechnique(j: Json, what: string): void {
+  expectObject(j, what);
+  for (const key of Object.keys(j)) {
+    if (!['string', 'fret', 'from', 'bend', 'vibrato', 'harmonic', 'palmMute', 'letRing'].includes(key)) fail(`${what} has no member ${key}`);
+  }
+  if (j.string !== undefined) {
+    expectPositiveSafeInteger(j.string, `${what}.string`);
+    if (j.string > 12) fail(`${what}.string must be from 1 to 12`);
+  }
+  if (j.fret !== undefined) {
+    expectSafeInteger(j.fret, `${what}.fret`);
+    if (j.fret < 0 || j.fret > 36) fail(`${what}.fret must be from 0 to 36`);
+  }
+  if (j.from !== undefined) expectEnum(j.from, ['hammer-on', 'pull-off', 'slide'], `${what}.from`);
+  if (j.harmonic !== undefined) expectEnum(j.harmonic, ['natural', 'artificial'], `${what}.harmonic`);
+  for (const key of ['vibrato', 'palmMute', 'letRing']) expectOptionalBoolean(j[key], `${what}.${key}`);
+  if (j.bend !== undefined) {
+    expectObject(j.bend, `${what}.bend`);
+    expectPositiveNumber(j.bend.semitones, `${what}.bend.semitones`);
+    if (j.bend.semitones > 6) fail(`${what}.bend.semitones must be at most 6`);
+    expectOptionalBoolean(j.bend.preBend, `${what}.bend.preBend`);
+    expectOptionalBoolean(j.bend.release, `${what}.bend.release`);
+  }
+}
+
 function expectStringArray(j: Json, what: string, allowed?: ReadonlyArray<string>): void {
   expectArray(j, what);
   j.forEach((value: Json, index: number) => {
@@ -205,6 +231,7 @@ function note(j: Json): Note {
   if (j.slur !== undefined) slur(j.slur, `note ${j.id}: slur`);
   expectOptionalString(j.dynamic, `note ${j.id}: dynamic`);
   expectOptionalString(j.lyric, `note ${j.id}: lyric`);
+  if (j.guitar !== undefined) guitarTechnique(j.guitar, `note ${j.id}: guitar`);
   if (j.staff !== undefined) expectPositiveSafeInteger(j.staff, `note ${j.id}: staff`);
   if (j.tags !== undefined) expectStringArray(j.tags, `note ${j.id}: tags`);
   return new Note({
@@ -232,6 +259,7 @@ function note(j: Json): Note {
     slur: j.slur,
     dynamic: j.dynamic,
     lyric: j.lyric,
+    guitar: j.guitar,
     staff: j.staff,
     tags: j.tags,
   });

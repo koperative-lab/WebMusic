@@ -5,11 +5,11 @@ const source = `${import.meta.env.BASE_URL}midi/Arabesque%20No.1.mid`;
 const features = ['move', 'resize', 'draw', 'delete', 'velocity', 'snap', 'zoom', 'history'];
 ---
 
-<ElementDemo tag="score-grid-view">
+<ElementDemo tag="score-grid">
   <section data-grid-demo data-grid-src={source} aria-label="Score grid editing">
     <ElementComposition>
       <score-player data-grid-player id="grid-player" time-control="full"></score-player>
-      <score-grid-view data-grid-view input="#grid-player" editable tools={features.join(' ')} velocity-lane></score-grid-view>
+      <score-grid data-grid-view input="#grid-player" editable tools={features.join(' ')} velocity-lane></score-grid>
     </ElementComposition>
     <p data-grid-status role="alert" hidden></p>
   </section>

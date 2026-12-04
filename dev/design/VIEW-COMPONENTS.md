@@ -6,7 +6,7 @@
 > DEC-045 owns the domain-prefixed tags. Source and public leaf pages own exact
 > members; STATUS owns delivery and verification gaps. DEC-053 adds the accepted
 > document-bound editing below; DEC-058 moves Score note editing to the
-> dedicated `<score-grid-view>` and makes `<score-view>` read-only.
+> dedicated `<score-grid>` and makes `<score-view>` read-only.
 
 ## Purpose and boundaries
 
@@ -17,10 +17,10 @@ they need simultaneous representations.
 
 | Component | Input and task | Types |
 |---|---|---|
-| `score-view` | A complete Score, optionally with a borrowed playback position; read-only | `piano-roll`, `staff`, `waterfall` |
-| `score-grid-view` | A complete Score on a DAW-style piano-roll grid; with a borrowed editor and `editable`, note editing | One grid; `tools` selects editing features |
-| `score-pitch-view` | Currently held MIDI pitches from one selected note source | `keyboard`, `staff`, `fretboard` |
-| `score-sheet-view` | A complete Score engraved in justified systems on pages or in a column; with a borrowed editor and `editable`, notation editing | `layout` selects `page` or `flow` |
+| `score-view` | A complete Score, optionally with a borrowed playback position; read-only | `piano-roll`, `staff`, `waterfall`, `tab` |
+| `score-grid` | A complete Score on a DAW-style piano-roll grid; with a borrowed editor and `editable`, note editing | One grid; `tools` selects editing features |
+| `score-pitch` | Currently held MIDI pitches from one selected note source | `keyboard`, `staff`, `fretboard` |
+| `score-sheet` | A complete Score engraved in justified systems on pages or in a column; with a borrowed editor and `editable`, notation editing | `layout` selects `page` or `flow` |
 
 Score staff includes musical time. Pitch staff depicts only sounding notes.
 Under DEC-056 `score-view` has no map or thumbnail type; applications compose
@@ -96,7 +96,7 @@ These visual connections and clipping add no controls.
 [DEC-053](../DECISIONS.md#dec-053--document-owned-editing-and-borrowed-playback)
 own the accepted editing behavior. [STATUS](../STATUS.md), EDIT-01, tracks
 implementation and verification. `.editor` and `editable` are documented in the
-owning public `<score-view>` and `<score-grid-view>` references.
+owning public `<score-view>` and `<score-grid>` references.
 
 An editor-bound View borrows committed content and commands from `ScoreEditor`
 through Core structural ports. The editor remains the content and history owner;
@@ -109,11 +109,14 @@ IDs. Viewport and focus remain local and outside content history.
 Under [DEC-058](../DECISIONS.md#dec-058--score-editing-moves-to-a-dedicated-grid-view)
 `<score-view>` is read-only: with `.editor` it draws the editor's visible content,
 including a shared session's draft, through its normal piano-roll, staff or
-waterfall renderer. Note editing belongs to `<score-grid-view>`, a separate
+waterfall renderer. Note editing belongs to `<score-grid>`, a separate
 Element because it adds a toolbar, piano keys, a ruler, a velocity lane and
 editing settings that none of the read-only types share. Its feature gating and
 gesture contract belong to [Editing contracts](EDIT-COMPONENTS.md#score-grid-editing).
-Staff, sheet and waterfall have no editing capability. On the grid, `editable`
+Staff, sheet, waterfall and tab have no editing capability. The tab draws
+the score's arrangement for guitar (DEC-129), the one the pitch view's
+fretboard plays, and writes each note's guitar technique (DEC-130) in the
+signs of tablature. On the grid, `editable`
 without a ready editor reports unavailable instead of creating a private editor. Independent `.score`
 or `src` alongside an editor is a configuration conflict, reported before
 replacing a working binding. Without an editor, existing data precedence and

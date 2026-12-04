@@ -4,7 +4,7 @@ export {Pitch} from './primitives/Pitch';
 export {Duration, type DurationOpts} from './primitives/Duration';
 
 // Model
-export {Note, type NoteData, type PerformedAttributes, type Articulation, type Ornament, type Tie, type Slur, type SlurMark, type SlurValue, type GraceNote, type BeamMark, type StemDirection, type TupletMark, type RestDisplay} from './model/Note';
+export {Note, type NoteData, type PerformedAttributes, type Articulation, type Ornament, type Tie, type Slur, type SlurMark, type SlurValue, type GraceNote, type GuitarTechnique, type BeamMark, type StemDirection, type TupletMark, type RestDisplay} from './model/Note';
 export {Measure, type MeasureData, type MeasureRepeat, type Clef, type BarlineStyle} from './model/Measure';
 export {Part, type PartData, type Transpose} from './model/Part';
 export type {PartClefChange, DirectionPosition, PartDirection} from './model/notation';

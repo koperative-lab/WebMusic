@@ -146,22 +146,22 @@ draws annotations only on the staff (DEC-056).
 
 ## Sheet View without OpenSheetMusicDisplay
 
-`0.2.0`'s `<score-sheet-view>` engraved through the optional
+`0.2.0`'s `<score-sheet>` engraved through the optional
 `opensheetmusicdisplay` peer. The next release engraves with the package's own
 staff engraver and can edit notation (DEC-060); the peer is no longer used.
 
 | Published 0.2.0 | Next release | Upgrade |
 | --- | --- | --- |
-| `<score-sheet-view>` engraving through OSMD | Engraves justified systems itself; `layout` and `zoom` attributes | Remove the `opensheetmusicdisplay` install unless your own code uses it |
+| `<score-sheet>` engraving through OSMD | Engraves justified systems itself; `layout` and `zoom` attributes | Remove the `opensheetmusicdisplay` install unless your own code uses it |
 | `.OpenSheetMusicDisplay` and `.osmd` element properties | Removed | Drop the injection; nothing replaces it |
 | `--wm-sheet-background`, `--wm-sheet-foreground`, `--wm-sheet-min-width` | `--wm-score-sheet-paper`, `--wm-score-sheet-note`; no minimum width (pages fit the width, `zoom` sets a size) | Rename the tokens |
 | `renderOSMDStaffVisualizer` and `OSMDStaffOptions` from `/view/render` | Removed | Use `mountScoreSheet`, or call OpenSheetMusicDisplay directly with `serializeMusicXML` output |
-| React `StaffView`/`SimpleStaff` `osmd` prop | Removed; they always draw the scrolling staff | Use `<score-sheet-view>` for page engraving |
+| React `StaffView`/`SimpleStaff` `osmd` prop | Removed; they always draw the scrolling staff | Use `<score-sheet>` for page engraving |
 | Sheet `player` following note events only | Follows the player's position like the other Views | No change needed |
 
 ## Adopt editing through the View entries
 
-Editing adds members to existing entries and one Element, `<score-grid-view>`,
+Editing adds members to existing entries and one Element, `<score-grid>`,
 registered by `defineAllViewElements()`; it adds no new subpath. The inspected
 `0.2.0` packages lack these members, so installing an older package does not
 make them available. Until an editing release is published, use this checkout's
@@ -172,7 +172,7 @@ built tarballs or workspace entries.
 | Semantic operations, position maps and document contracts | `@webmusic/score/view` | `@webmusic/audio/view` (also range-processor recipes) |
 | Persistent editor owner | `ScoreEditor` from `@webmusic/score/view/headless` | `AudioClipEditor` from `@webmusic/audio/view/headless` |
 | Load a file into a new editor | `loadScoreEditor(url, options)` from `@webmusic/score/view/headless` | `loadAudioClipEditor(url, options)` from `@webmusic/audio/view/headless` |
-| Bind an editor to Elements | Assign `.editor` on `<score-grid-view editable>` (editing), `<score-view>` (read-only display) and `<score-player>`; the application disposes the editor | Assign `.editor` on `<audio-clip-view editable>` (editing), `<audio-view>` (read-only display) and `<audio-player>`; the application disposes the editor |
+| Bind an editor to Elements | Assign `.editor` on `<score-grid editable>` (editing), `<score-view>` (read-only display) and `<score-player>`; the application disposes the editor | Assign `.editor` on `<audio-clip-view editable>` (editing), `<audio-view>` (read-only display) and `<audio-player>`; the application disposes the editor |
 | Render or export an edited sequence | — | `renderAudioSequence`, `exportAudioSequenceWav` from `@webmusic/audio/play` |
 
 There is no dedicated editing React wrapper. The package root remains Core; it
@@ -203,10 +203,10 @@ not a multitrack project. Create or decode clips with the matching Audio
 release before handing them to its editor: older clip objects lack the retained
 backing-byte accounting capability required by the new asset store.
 
-Score note editing is the new `<score-grid-view>` piano-roll grid, whose
+Score note editing is the new `<score-grid>` piano-roll grid, whose
 `tools` attribute chooses the offered features; `<score-view>` stays read-only
 and gains only the `.editor` display binding (DEC-058). Notation editing is
-`<score-sheet-view>` (DEC-060). Waveform editing is the new `<audio-clip-view>`;
+`<score-sheet>` (DEC-060). Waveform editing is the new `<audio-clip-view>`;
 `<audio-view>` stays read-only and gains only the `.editor` display binding
 (DEC-061). These entries do not imply full notation authoring, spectral repair
 or multitrack editing. The [editing contract](../design/EDIT-COMPONENTS.md) records

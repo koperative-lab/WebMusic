@@ -938,7 +938,7 @@ export function mountKeyboard(
   // A range that begins or ends on a black key used to be handled here, by
   // insetting the ROOT with padding. `pianoKeyLayout` now reserves the half
   // white key itself, which is the one place the fix reaches all three callers
-  // of the helper — this surface, `<score-pitch-view type="keyboard">` and
+  // of the helper — this surface, `<score-pitch type="keyboard">` and
   // `<score-note-input>`. The two
   // compensations are alternatives, never both: padding on top of the reserve
   // insets a black-ended board twice.
@@ -2537,18 +2537,19 @@ export function mountFretboard(
         const items: SVGElement[] = [];
         for (const index of muted) {
           const [x, y] = fixedMap(-FRET_LEAD * 0.55, index * stringGap, vertical);
-          const glyph = svg(document, 'text', {
-            x: coordinate(x),
-            y: coordinate(y),
-            'text-anchor': 'middle',
-            'dominant-baseline': 'central',
-            'font-size': 5,
-            fill: INK_MUTED,
+          // A drawn cross the size of an open string's ring, so X and O read as a pair before the nut.
+          const arm = DOT_RADIUS * 0.62;
+          const glyph = svg(document, 'path', {
+            d: `M${coordinate(x - arm)} ${coordinate(y - arm)}L${coordinate(x + arm)} ${coordinate(y + arm)}`
+              + `M${coordinate(x + arm)} ${coordinate(y - arm)}L${coordinate(x - arm)} ${coordinate(y + arm)}`,
+            fill: 'none',
+            // The root's colour is the ink token; an SVG attribute takes currentColor, not var().
+            stroke: 'currentColor',
+            'stroke-width': DOT_RING_WIDTH,
+            'stroke-linecap': 'square',
           });
           glyph.setAttribute('class', 'wui-pitch-fretboard__muted'); glyph.setAttribute('part', 'fretboard-muted');
           glyph.setAttribute('data-string', String(index));
-          // U+00D7, a latin multiplication sign — not a notation character.
-          glyph.textContent = '×';
           items.push(glyph);
         }
         // The tuning, printed at the edge of the board. A caller that hands over

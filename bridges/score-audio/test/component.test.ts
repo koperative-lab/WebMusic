@@ -454,7 +454,7 @@ describe('component manifests (DEC-081)', () => {
     await handle.ready;
     expect(handle.runtime.snapshot().modules.map(module => module.status)).toEqual(['ready', 'ready', 'ready', 'ready', 'ready']);
     expect([...host.querySelectorAll('.wmc__item > *')].map(element => element.localName))
-      .toEqual(['score-note-input', 'score-grid-view', 'audio-oscilloscope', 'audio-meter', 'audio-spectrum-analyzer']);
+      .toEqual(['score-note-input', 'score-grid', 'audio-oscilloscope', 'audio-meter', 'audio-spectrum-analyzer']);
     expect(host.querySelector('audio-oscilloscope')!.getAttribute('timebase-ms')).toBe('20');
     expect([host.querySelector('score-note-input')!.getAttribute('start'), host.querySelector('score-note-input')!.getAttribute('end')]).toEqual(['48', '72']);
   });
@@ -488,7 +488,7 @@ describe('component manifests (DEC-081)', () => {
     expect(componentUsage(findComponentManifest('clip')!)).toBe('clip [name]');
     expect(configOfArguments(findComponentManifest('view')!, ['waterfall'])).toEqual({config: {type: 'waterfall'}});
     expect(configOfArguments(findComponentManifest('view')!, ['grid'])).toEqual({config: {type: 'staff'},
-      error: 'view type must be one of staff, piano-roll, waterfall.'});
+      error: 'view type must be one of staff, piano-roll, waterfall, tab.'});
     expect(componentUsage(findComponentManifest('degrees')!)).toBe('degrees [type=chroma] [scale=major] [tonic]');
   });
 
@@ -729,7 +729,7 @@ describe('players and desks in a graph (DEC-084)', () => {
     const {host} = await mount([placed('player'), placed('roll')],
       [{id: 'c', kind: 'source', from: {moduleId: 'player', port: 'source'}, to: {moduleId: 'roll', port: 'source'}}]);
     const player = host.querySelector('score-player') as HTMLElement & {module?: unknown};
-    const roll = host.querySelector('score-grid-view') as HTMLElement & {inputModule?: unknown};
+    const roll = host.querySelector('score-grid') as HTMLElement & {inputModule?: unknown};
     expect(player.module).toBeDefined();
     expect(roll.inputModule).toBe(player.module);
   });
@@ -833,7 +833,7 @@ describe('players and desks in a graph (DEC-084)', () => {
     expect(findComponentManifest('pitch')!.ports.map(port => [port.id, port.family, port.direction])).toEqual([['source', 'source', 'input'], ['notes', 'note', 'input']]);
     type Follower = HTMLElement & {inputModule?: {id: string; ports(): {id: string; family: string; schemaId?: string;
       snapshot(): {readiness: string; value?: {snapshot(): {readiness: string; state: string; activeNotes: {midi: number}[]}}}}[]} | null; active?: readonly number[]; chord?: string};
-    const pitch = host.querySelector('score-pitch-view') as Follower;
+    const pitch = host.querySelector('score-pitch') as Follower;
     const [held, lanes, loose] = [...host.querySelectorAll('score-chord')] as Follower[];
     // The module each follows repeats the notes, and publishes what is held as a Score playback source.
     const source = pitch.inputModule!.ports().find(port => port.family === 'source')!;
@@ -1056,7 +1056,7 @@ describe('players and desks in a graph (DEC-084)', () => {
     const player = host.querySelector('score-player') as HTMLElement & {module?: {ports?(): {id: string}[]}};
     const track = host.querySelector('audio-player') as HTMLElement & {player?: unknown};
     // A roll inside follows the player outside, and a sheet outside follows it through the outlet too.
-    for (const tag of ['score-grid-view', 'score-sheet-view']) {
+    for (const tag of ['score-grid', 'score-sheet']) {
       const view = host.querySelector(tag) as HTMLElement & {inputModule?: {ports?(): {id: string}[]} | null};
       expect(sourceOrigin((view.inputModule ?? undefined) as never), tag).toBe(player.module);
       expect(view.inputModule!.ports!().map(port => port.id), tag).toEqual(player.module!.ports!().map(port => port.id));
@@ -1074,7 +1074,7 @@ describe('players and desks in a graph (DEC-084)', () => {
     const nested = host.querySelector('.wmc__nested')!;
     expect(nested.getAttribute('aria-label')).toBe('component mine');
     expect([...nested.querySelectorAll(':scope > .wmc__item > *')].map(element => element.localName).sort())
-      .toEqual(['audio-recorder', 'score-grid-view', 'score-recorder']);
+      .toEqual(['audio-recorder', 'score-grid', 'score-recorder']);
     expect(componentContents(input).map(item => `${item.kind} ${item.record.id}`).sort())
       .toEqual(['component keys', 'component player', 'component sheet', 'component track', 'nested mine']);
     const hidden = parseModuleProject({...input, modules: input.modules.map(record => record.id === 'mine' ? {...record, config: {...record.config, embed: false}} : record)});
@@ -1384,7 +1384,7 @@ describe('editing a score from a view in a graph (DEC-086)', () => {
   it('lends an editing roll the document of the score object it follows, which then plays it', async () => {
     const {host, errors, music} = await mount([source, view('roll', 'edit', ''), view('roll', 'watch')], [cord('a', 'score', 'edit'), cord('b', 'score', 'watch')]);
     expect(errors).toEqual([]);
-    const [edit, watch] = [...host.querySelectorAll('score-grid-view')] as Editing[];
+    const [edit, watch] = [...host.querySelectorAll('score-grid')] as Editing[];
     const module = edit!.inputModule as {player: {documentSource?: unknown}};
     expect(edit!.getAttribute('editable')).toBe('');
     expect(edit!.editor!.getSnapshot().content).toBe(music);
@@ -1398,7 +1398,7 @@ describe('editing a score from a view in a graph (DEC-086)', () => {
     const {host, errors} = await mount([player(), view('sheet', 'sheet', '')], [cord('a', 'player', 'sheet')]);
     expect(errors).toEqual([]);
     const element = host.querySelector('score-player') as Editing;
-    const sheet = host.querySelector('score-sheet-view') as Editing;
+    const sheet = host.querySelector('score-sheet') as Editing;
     expect(sheet.editor).toBeDefined();
     expect(element.editor).toBe(sheet.editor);
     expect(element.score).toBeUndefined();
@@ -1406,7 +1406,7 @@ describe('editing a score from a view in a graph (DEC-086)', () => {
 
   it('follows the view\'s editable attribute: off borrows nothing, on borrows the document', async () => {
     const {host, errors} = await mount([source, view('roll', 'roll')], [cord('a', 'score', 'roll')]);
-    const roll = host.querySelector('score-grid-view') as Editing;
+    const roll = host.querySelector('score-grid') as Editing;
     const module = roll.inputModule as {player: {documentSource?: unknown}};
     // No view edits: the source plays its score, untouched.
     expect([roll.editor, module.player.documentSource]).toEqual([undefined, undefined]);
@@ -1503,7 +1503,7 @@ describe('editing a score from a view in a graph (DEC-086)', () => {
 
     it('saves the edit with the score object and plays it again from the saved project', async () => {
       const {host, handle} = await mount([source, view('roll', 'edit', '')], [cord('a', 'score', 'edit')]);
-      const roll = host.querySelector('score-grid-view') as Editing;
+      const roll = host.querySelector('score-grid') as Editing;
       raise(roll.editor);
       const project = await handle.save();
       const config = configOf(project as never, 'score');
@@ -1514,7 +1514,7 @@ describe('editing a score from a view in a graph (DEC-086)', () => {
       handle.destroy();
       const again = await remount(project);
       expect(again.errors).toEqual([]);
-      const edit = again.host.querySelector('score-grid-view') as Editing;
+      const edit = again.host.querySelector('score-grid') as Editing;
       const module = edit.inputModule as {player: {documentSource?: {score: unknown}}};
       // The box plays the saved score before anyone edits, and the view that edits borrows it.
       expect(midis(module.player.documentSource!)).toEqual([62, 66, 69]);
@@ -1529,20 +1529,20 @@ describe('editing a score from a view in a graph (DEC-086)', () => {
 
     it('plays a saved score in a graph where no view edits', async () => {
       const first = await mount([source, view('roll', 'edit', '')], [cord('a', 'score', 'edit')]);
-      raise((first.host.querySelector('score-grid-view') as Editing).editor);
+      raise((first.host.querySelector('score-grid') as Editing).editor);
       const project = await first.handle.save();
       first.handle.destroy();
       const following = {...project, modules: project.modules.map(module => module.id === 'edit' ? {...module, config: {}} : module)};
       const {host, errors} = await remount(following);
       expect(errors).toEqual([]);
-      const roll = host.querySelector('score-grid-view') as Editing;
+      const roll = host.querySelector('score-grid') as Editing;
       expect(roll.editor).toBeUndefined();
       expect(midis((roll.inputModule as {player: {documentSource: {score: unknown}}}).player.documentSource)).toEqual([62, 66, 69]);
     });
 
     it('saves the edit with a player component', async () => {
       const {host, handle} = await mount([player(), view('sheet', 'sheet', '')], [cord('a', 'player', 'sheet')]);
-      raise((host.querySelector('score-sheet-view') as Editing).editor);
+      raise((host.querySelector('score-sheet') as Editing).editor);
       const project = await handle.save();
       expect((configOf(project as never, 'player').document as {format: string}).format).toBe(SAVED_SCORE_FORMAT);
       handle.destroy();
