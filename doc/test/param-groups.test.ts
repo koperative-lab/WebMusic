@@ -25,14 +25,14 @@ describe('parameter groups', () => {
 
   it('files appearance-only attributes as style', () => {
     for (const [tag, name] of [['score-view', 'note-color'], ['score-view', 'height'], ['audio-view', 'wave-color'], ['audio-view', 'amplitude'],
-      ['audio-view', 'color'], ['audio-meter', 'theme'], ['score-pitch-view', 'white-key-width'], ['score-chord-analysis', 'scheme']] as const) {
+      ['audio-view', 'color'], ['audio-meter', 'theme'], ['score-pitch-view', 'white-key-width'], ['score-chord', 'theme']] as const) {
       expect(groupOf(tag, name), `${tag} ${name}`).toBe('style');
     }
   });
 
   it('keeps behaviour, types and musical choices as param', () => {
     for (const [tag, name] of [['score-view', 'type'], ['score-note-input', 'map'], ['score-player', 'volume'], ['score-effect', 'wet'],
-      ['audio-view', 'pixels-per-second'], ['audio-meter', 'mode'], ['score-scale-analysis', 'tonic']] as const) {
+      ['audio-view', 'pixels-per-second'], ['audio-meter', 'mode'], ['score-scale', 'tonic']] as const) {
       expect(groupOf(tag, name), `${tag} ${name}`).toBe('param');
     }
   });

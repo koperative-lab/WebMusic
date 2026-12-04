@@ -10,10 +10,12 @@ import {QWERTY_GRID_COLS} from '../../core/note-input-model';
 
 export type NoteInputSurfaceLayout = 'piano' | 'grid' | 'chords';
 
-/** One pad of the grid: the physical key that types it, its address and the note it plays, if any. */
+/** One pad of the grid: the physical key that types it, its address, its own name and the note it plays, if any. */
 export interface NoteInputPadCell {
   code: string;
   ref: string;
+  /** What the pad plays, such as a sound's name in a SoundFont, shown above its address (DEC-107). */
+  label?: string;
   midi?: number;
 }
 
@@ -115,6 +117,8 @@ export const noteInputSurfaceStyle = [
   ':where([part~="score-note-input-pad"],[part~="score-note-input-chord"]){display:flex;min-width:0;height:var(--wm-note-cell-height,42px);' +
     '--wm-control-background:var(--wsni-face);--wm-control-border:transparent;--wm-foreground:var(--wsni-active);--wm-accent-foreground:var(--wsni-on)}',
   ':where([part~="score-note-input-chord"]){flex:1 1 5rem;height:calc(var(--wm-note-cell-height,42px) * 1.5)}',
+  // A pad's name is shown whole, as its source spells it, over its address: wrapped anywhere rather than cut off.
+  ':where([part~="score-note-input-pad"] [part~="button-text"]){white-space:pre-line;overflow-wrap:anywhere;text-align:center;line-height:1.15}',
 ].join('\n');
 
 const HINT = 'Type to play · Z / X octave · Esc stop';
@@ -124,7 +128,7 @@ const MAP_HINT = 'Type to play · Esc stop';
 function structureOf(state: NoteInputSurfaceState): string {
   return JSON.stringify([
     state.layout, state.keyboard, state.mapOnly,
-    state.layout === 'grid' ? (state.pads ?? []).map(({code, ref}) => [code, ref]) : undefined,
+    state.layout === 'grid' ? (state.pads ?? []).map(({code, ref, label}) => [code, ref, label ?? null]) : undefined,
     state.layout === 'chords' ? (state.chords ?? []).map(({index, label}) => [index, label]) : undefined,
   ]);
 }
@@ -330,7 +334,7 @@ export function mountNoteInputSurface(
           },
           press: () => pressPad(index),
           release: () => releasePad(index),
-        }, {...common, label: `Pad ${pad.ref}`, text: pad.ref, fill: true}));
+        }, {...common, label: pad.label ? `Pad ${pad.ref}, ${pad.label}` : `Pad ${pad.ref}`, text: pad.label ? `${pad.label}\n${pad.ref}` : pad.ref, fill: true}));
       });
     } else {
       chordRow = root.appendChild(node('div', 'score-note-input-chords'));

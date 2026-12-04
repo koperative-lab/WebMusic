@@ -113,6 +113,44 @@ describe('renderScoreToBuffer', () => {
     }
   });
 
+  it('schedules a long score a window ahead of the render, so voices not yet due are not processed', async () => {
+    const mock = installOfflineMock();
+    const proto = (globalThis as unknown as {OfflineAudioContext: {prototype: Record<string, unknown>}}).OfflineAudioContext.prototype;
+    const suspended: {at: number; resume: () => void}[] = [];
+    const scheduledAt: Record<string, number> = {};
+    const synth = recordingSynth();
+    proto.currentTime = 0;
+    proto.suspend = function (at: number) { return new Promise<void>((resume) => { suspended.push({at, resume}); }); };
+    proto.resume = async function () {};
+    const render = proto.startRendering as () => Promise<unknown>;
+    proto.startRendering = async function (this: Record<string, unknown>) {
+      scheduledAt.start = synth.ons.length;
+      // Reach each suspension in time order, as a real render does.
+      for (const point of [...suspended].sort((a, b) => a.at - b.at)) {
+        this.currentTime = point.at;
+        point.resume();
+        await new Promise((settle) => setTimeout(settle, 0));
+        scheduledAt[point.at.toFixed(1)] = synth.ons.length;
+      }
+      return render.call(this);
+    };
+    try {
+      // At 12 bpm the four quarters start at 0, 5, 10 and 15 seconds.
+      await renderScoreToBuffer(buildScore(['C4', 'D4', 'E4', 'F4']), {synth, tempo: 12, sampleRate: 12800, tailSeconds: 0.5});
+      // The render stops every half second of rendered time…
+      expect(suspended.map((point) => point.at.toFixed(1))).toEqual(Array.from({length: 40}, (_, index) => ((index + 1) * 0.5).toFixed(1)));
+      // …and each stop schedules the notes due in the next two seconds: only the first is scheduled before rendering starts.
+      expect(scheduledAt).toMatchObject({start: 1, '3.0': 1, '3.5': 2, '8.0': 2, '8.5': 3, '13.0': 3, '13.5': 4, '20.0': 4});
+      expect(synth.ons).toEqual(['C4', 'D4', 'E4', 'F4'].map((p) => Pitch.parse(p).midi));
+    } finally {
+      delete proto.currentTime;
+      delete proto.suspend;
+      delete proto.resume;
+      proto.startRendering = render;
+      mock.restore();
+    }
+  });
+
   it('disposes an injected synth only when ownership is explicitly transferred', async () => {
     const mock = installOfflineMock();
     try {

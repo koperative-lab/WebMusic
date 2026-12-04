@@ -240,7 +240,7 @@ options?)` applies the same rules to score notes. Its default
 `grouping: 'simultaneous'` inspects exact positive-duration spans between note
 boundaries; `grouping: 'beat'` explicitly collects notes by metrical pulse.
 Both preserve spelling and source-note evidence. The
-[`<score-chord-analysis>`](/score/element/analyze/score-chord-analysis/) Element
+[`<score-chord>`](/score/element/analyze/score-chord/) Element
 selects beat grouping by default; older
 `identifyChord` and `segmentChords` retain their documented heuristic behavior.
 
@@ -343,7 +343,7 @@ semitone `alteration`, a degree `label` such as `#4` or `b5`, and exact-spelling
 `inScale`. In C major, F♯ is #4 and G♭ is b5 even though they share a pitch
 class. An altered degree is not a musical error. Invalid tonic, scale,
 pitch mode or selection throws; no mutation, inferred context or resources
-are hidden in the result. The [Scale Element](/score/element/analyze/score-scale-analysis/)
+are hidden in the result. The [Scale Element](/score/element/analyze/score-scale/)
 provides the same evidence as a player-connected surface.
 
 ## Inspect selected intervals
@@ -587,7 +587,7 @@ The result reports `beatUnit`; `beat` is 1-based within the selected pulse
 model. `beatLengthQuarters`, exact `subbeat`/`subbeatExact` and subdivisions
 refer to that pulse. Pickups align at their authored measure start and the
 last pulse is truncated at an authored boundary; missing leading beats are
-not inferred. The [Rhythm Element](/score/element/analyze/score-rhythm-analysis/)
+not inferred. The [Rhythm Element](/score/element/analyze/score-rhythm/)
 uses grouped `meter` semantics by default.
 
 ## Voice leading

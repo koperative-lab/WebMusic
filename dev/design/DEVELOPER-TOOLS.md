@@ -205,7 +205,14 @@ box is shown, and removes it before releasing the binding, so it never starts
 a Session of its own. The host owns the graph's Session and preloads it as
 members join (`keepComponentSessionPreloaded`, DEC-069). A note input is bound
 through `inputModule`: the Element is handed a module whose `notes` output
-repeats the notes cabled to the box. A panel's source input is bound through
+repeats the notes cabled to the box, and whose `source` port publishes the
+notes held as a Score playback source with no score and no position
+(DEC-107), so an Element that follows a player shows them the same way. A box
+that takes a source and notes through `inputModule` follows the source while a
+cord brings one, the notes while a note cord reaches it, and nothing with no
+cord, as a box with a source input alone does; a note input may name `attributes`
+the Element has while its notes are what it follows, and a setting for one
+of them waits until then. A panel's source input is bound through
 `moduleTarget`: the upstream module, or explicit `null` without a cord. One
 generic project plugin per manifest makes the ports, and one
 generic binding connects the Element; nothing branches on which component it
@@ -214,6 +221,8 @@ is.
 | Box | Element | Ports | Fit |
 |---|---|---|---|
 | `keys` | `<score-note-input>` | `notes` note out, from `module` | `--wm-note-height` |
+| `pads` | `<score-note-input layout="grid">`, its `map` thirty pads a semitone apart from C2 | `notes` note out, from `module` | none |
+| `chordpad` | `<score-note-input layout="chords">` | `notes` note out, from `module` | none |
 | `roll` | `<score-grid-view>` | `source` source in, to `inputModule` | `height` |
 | `scope` | `<audio-oscilloscope>` | `input` audio in, to `analyser` | `--wm-oscilloscope-height` |
 | `meter` | `<audio-meter>` | `input` audio in, to `analyser` | `height` |
@@ -222,11 +231,11 @@ is.
 | `clip` | `<audio-clip-view>` | — (its optional `buffer` parameter names a shared buffer; unnamed, it binds nothing) | `height`, measured |
 | `sheet` | `<score-sheet-view>`, `layout="flow"` | `source` source in, to `inputModule` | `height` |
 | `view` | `<score-view>`; `type` staff, piano-roll or waterfall | `source` source in, to `inputModule` | `height` |
-| `pitch` | `<score-pitch-view>`; `type` keyboard, staff or fretboard | `source` source in, to `inputModule` | none |
-| `chords` | `<score-chord-analysis>` | `source` source in, to `inputModule` | none |
-| `intervals` | `<score-interval-analysis>` | `source` source in, to `inputModule` | none |
-| `rhythm` | `<score-rhythm-analysis>` | `source` source in, to `inputModule` | none |
-| `degrees` | `<score-scale-analysis>`; `scale`, then `tonic` | `source` source in, to `inputModule` | none |
+| `pitch` | `<score-pitch-view>`; `type` keyboard, staff or fretboard | `source` source in and `notes` note in, both to `inputModule` | none |
+| `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in and `notes` note in, both to `inputModule` | none |
+| `intervals` | `<score-interval>` | `source` source in, to `inputModule` | none |
+| `rhythm` | `<score-rhythm>` | `source` source in, to `inputModule` | none |
+| `degrees` | `<score-scale>`; `scale`, then `tonic` | `source` source in, to `inputModule` | none |
 | `transients` | `<audio-transient-analyzer>` | `input` audio in, to `analyser` | none |
 | `live` | `<audio-live-view>`; `type` waveform or spectrogram | `input` audio in, to `analyser` | `height` |
 | `player` | `<score-player>`, `controls="show"`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module` | none |
@@ -241,6 +250,9 @@ is.
 | `eq` | `<score-synth-panel mode="insert">`; `effects`, a comma-separated list of Score effect types, before its EQ | `input` and `output` audio, through `insert` | none |
 | `effect` | `<score-effect>`; `type` | `target` source in, to `moduleTarget`: one insert on that player | none |
 | `audio-effect` | `<audio-effect>`; `type` | `target` source in, to `moduleTarget`: one insert on that track | none |
+| `audio-panel` | `<audio-panel>`: the track's parameters and each insert's | `target` source in, to `moduleTarget` | none |
+| `mic` | `<audio-microphone>`; lent the graph's context | `output` audio out, through `source`: the Element's module's port sent into a bus with no default route | none |
+| `metronome` | `<score-metronome>`; lent the graph's context and its musical time | `output` audio out, through `context` | none |
 | `part` | `<score-rack-part>` inside a `<score-rack-control>` of its own; `sound`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module` | none |
 
 `level` is the first component outside the five view objects of DEC-078 and
@@ -270,6 +282,26 @@ from, and a part sits in a desk of its own, named by the manifest's
 `container`. A manifest's word parameter may be a comma-separated `list`, and
 its `configure` sets Element properties a config describes. Every Component of
 the packages is now placed.
+
+One Element may be more than one box, each held to one use of it by `locked`
+attributes: `playbar` beside `player`, `eq` beside `panel`, and under DEC-107
+`pads` and `chordpad` beside `keys`, so every layout of the note input is
+placed. A grid plays only the cells its `map` names, so the manifest gives
+`pads` all thirty; a setting may give another. Neither has a height of its
+own to follow a box with: each keeps its height, and a box too small shows it
+scaled down. `pitch` and `chords` take notes as well as a source (DEC-107),
+through the binding above, so what a `keys`, `pads` or `chordpad` box plays
+is shown without a player between them; a `chords` box names the chord held
+for as long as notes are what it follows.
+
+DEC-108 places three more (DEC-111 withdrew its fourth, `render`: rendering a
+score is Score's API `renderScoreToBuffer`, a computation that runs once). A
+port bound through `source` is audio out of a source: the host sends the port
+of that name on the Element's `module` into the box's bus whenever the Element
+has a module — the microphone while it is open — and the bus has no default
+route, so `mic` reaches only its cords. `metronome` needs
+nothing new: the context its box lends carries the graph's `MUSICAL_TIME`, whose
+`setTempo` makes a tempo tapped into it the project's.
 
 **The listing.** `componentPorts(record)` reads any placed component's ports:
 an official one's from its manifest, a graph-authored one's from the channel
@@ -451,10 +483,13 @@ demonstrate one element at a time as nested markup.
 | LAYER-A5 | A project whose boxes are all components runs through `mountComponent` on one Session |
 | LAYER-A6 | A `buffer` box shows nothing; a clip view bound to its name shows and edits it; a project with a presented `buffer` migrates to that pair |
 | LAYER-A7 | A Library app of a player and its companions, cabled through `module` and `inputModule`, behaves as their nested markup did and exports as one component |
+| LAYER-A8 | Every layout of the note input is a box that plays into the graph: `keys`, `pads` and `chordpad` |
+| LAYER-A9 | Notes cabled to a `pitch` box are shown and a `chords` box names the chord held, with no player between; with a source cabled as well the box follows the source |
+| LAYER-A10 | A `mic` box is heard by what it is cabled to and by nothing else; a `metronome` box clicks on the graph's beats and a tempo tapped into it is saved with the project; and an `audio-panel` box shows the inserts of the track cabled to it |
 
-Bridge tests cover LAYER-A1–A4 and A6, and A5 for components that do not own
-a player; the private runner's check O1 covers A3 and A6 in the browser. A5
-for players and A7 wait for the player components above.
+Bridge tests cover LAYER-A1–A4, A6 and A8–A10, and A5 for components that do
+not own a player; the private runner's check O1 covers A3 and A6 in the
+browser. A5 for players and A7 wait for the player components above.
 
 ### Component theme
 

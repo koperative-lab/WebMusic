@@ -16,6 +16,11 @@ import {OscillatorSynth} from './oscillator-synth';
 import {ScoreTimeline} from './score-timeline';
 import {Effect, insertEffect, resolveEffect} from './effects';
 
+/** Seconds of notes a suspendable offline render schedules ahead of the frame it has reached. */
+const SCHEDULE_WINDOW_SECONDS = 2;
+/** Rendered seconds between two of those schedulings. */
+const SCHEDULE_STEP_SECONDS = 0.5;
+
 type GlobalWithLegacyOfflineAudio = typeof globalThis & {
   webkitOfflineAudioContext?: typeof OfflineAudioContext;
 };
@@ -66,7 +71,7 @@ export async function renderScoreToBuffer(score: Score, options: RenderOptions =
   }
   // The same offline module environment that module graphs render in (DEC-068).
   const offline = createOfflineModuleEnvironment({
-    channels, sampleRate, length,
+    channels, sampleRate, length, tickSeconds: SCHEDULE_STEP_SECONDS,
     create: (count, frames, rate) => new OfflineCtor(count, frames, rate),
   });
   const context = offline.context;
@@ -93,20 +98,41 @@ export async function renderScoreToBuffer(score: Score, options: RenderOptions =
     // Keep offline output semantically identical to ScorePlayer: ties merge,
     // grace notes are skipped, transposition is applied, and performed timing
     // may extend beyond the final notated measure.
-    for (const entry of timeline.prepare()) {
-      const start = entry.start / tempoScale;
-      const end = entry.end / tempoScale;
-      const handle = synth.noteOn(
-        entry.midi,
-        entry.velocity,
-        start,
-        Math.max(0, end - start),
-      );
-      if (handle != null && synth.noteOffById) synth.noteOffById(handle, end);
-      else synth.noteOff?.(entry.midi, end);
-    }
+    const notes = [...timeline.prepare()]
+      .map((entry) => ({midi: entry.midi, velocity: entry.velocity, start: entry.start / tempoScale, end: entry.end / tempoScale}))
+      .sort((a, b) => a.start - b.start);
+    const active = synth;
+    let next = 0;
+    /** Schedule every note that starts before `until`, in order. */
+    const scheduleUntil = (until: number): void => {
+      for (; next < notes.length && notes[next]!.start < until; next += 1) {
+        const note = notes[next]!;
+        const handle = active.noteOn(note.midi, note.velocity, note.start, Math.max(0, note.end - note.start));
+        if (handle != null && active.noteOffById) active.noteOffById(handle, note.end);
+        else active.noteOff?.(note.midi, note.end);
+      }
+    };
 
-    buffer = await context.startRendering();
+    // A voice is in the graph from the moment it is scheduled until it ends,
+    // and the renderer processes it all that time. Scheduled all at once, every
+    // voice of a long score would be processed from the first frame. Where the
+    // context can suspend, the environment ticks in rendered time, and each
+    // tick schedules only the notes due within the next window.
+    const suspends = typeof context.suspend === 'function' && typeof Object.getPrototypeOf(context)?.resume === 'function';
+    let tickFailure: {error: unknown} | undefined;
+    if (suspends) {
+      scheduleUntil(SCHEDULE_WINDOW_SECONDS);
+      const ticks = offline.environment.createTickSource!(SCHEDULE_STEP_SECONDS * 1000);
+      ticks.start(() => {
+        if (tickFailure) return;
+        try { scheduleUntil(context.currentTime + SCHEDULE_WINDOW_SECONDS); } catch (error) { tickFailure = {error}; }
+      });
+      try { buffer = await offline.render(); } finally { ticks.dispose(); }
+    } else {
+      scheduleUntil(Infinity);
+      buffer = await offline.render();
+    }
+    if (tickFailure) throw tickFailure.error;
   } catch (error) {
     failed = true;
     failure = error;

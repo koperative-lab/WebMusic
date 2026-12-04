@@ -1,7 +1,8 @@
 ---
 // One real <score-note-input> demonstrates every surface. The public `layout`
-// parameter switches that same element between piano, grid, and chords; the
-// preloaded map keeps the grid playable when readers switch to it.
+// parameter switches that same element between piano, grid, and chords. The
+// grid's pads are read from the TR-808 SoundFont it plays, each named after its
+// sound; the preloaded map keeps the same keys playable until they are read.
 import {DEFAULT_TR808_GRID_MAP} from '@webmusic/score/play/element';
 import ElementDemo from './ElementDemo.astro';
 ---
@@ -21,9 +22,14 @@ import ElementDemo from './ElementDemo.astro';
   import {defineNoteInputElement, type NoteInputElement} from '@webmusic/score/play/element';
   import {mountDemos} from './demo-lifecycle';
   import {monitorNoteInput} from './note-input-monitor';
+  import {soundFontPads} from './soundfont-pads';
 
   defineNoteInputElement();
   mountDemos('score-note-input[data-ni-wire]', (node, scope) => {
-    monitorNoteInput(node as NoteInputElement, scope);
+    const input = node as NoteInputElement;
+    monitorNoteInput(input, scope);
+    // The grid plays the TR-808 kit, so its pads are that kit's sounds, named as the SoundFont names them;
+    // until they are read, the map keeps the same keys playable.
+    scope.run(soundFontPads(`${import.meta.env.BASE_URL}soundfont/TR-808.sf2`).then((pads) => { if (scope.active) input.pads = pads; }));
   });
 </script>

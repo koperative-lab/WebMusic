@@ -25,6 +25,8 @@ model. STATUS records verification.
 | AudioPlaylist / `audio-playlist` | Select entries and sequence them | Supplies its queue backend to the linked player; linked UI shows selection without another transport |
 | AudioMixer / `audio-mixer` | Control simultaneous sources and gains | Supplies its mix backend to the linked player; Headless owns member/master gain, mute and solo |
 | AudioRecorder / `audio-recorder` | Acquire microphone input and retain a take | Owns capture resources; linked take audition uses the central player |
+| MicrophoneInput / `audio-microphone` | Offer the microphone as a live source (DEC-108) | Its module's `output` port carries the microphone while it is open and follows no default route; tools tap it through `input` or `.inputModule` |
+| — / `audio-panel` | Edit the parameters of a player and its inserts (DEC-108) | Borrows the target's `ParamSurface` and each `InsertChain` instance's; owns only its subscriptions and the UI Kit parameter rack |
 
 `audio-meter` belongs to [Audio View](AUDIO-VIEW-COMPONENTS.md). Monitoring
 borrows a signal and owns no transport. Play does not import View to preserve an

@@ -346,4 +346,35 @@ export const AUDIO_PLAY_PARAMS: ElementParamCatalog = {
     ],
     events: [{name: 'webaudio:error', note: 'Invalid recipe, target or insert-chain operation; the previous working chain is retained.'}],
   },
+
+  'audio-microphone': {
+    tag: 'audio-microphone',
+    entry: ENTRY,
+    params: [],
+    properties: [
+      {name: 'module', note: 'Read-only: the open MicrophoneInput, whose audio port output carries the microphone; undefined while closed. A tool that taps a module hears it through input="#id" or .inputModule.'},
+      {name: 'open', note: 'Read-only: true while the microphone feeds the output.'},
+      {name: 'level', note: 'Read-only RMS level of the microphone, 0–1; zero while closed.'},
+      {name: 'start()', note: 'Ask for the microphone and open it. Resolves once it feeds the output; rejects with webaudio:error when the browser gives none or the user refuses.'},
+      {name: 'stop()', note: 'Close the microphone; the stream stops when nothing else in the AudioContext uses it.'},
+    ],
+    events: [
+      {name: 'webaudio:microphonechange', note: '{open} after the microphone opens or closes.'},
+      {name: 'webaudio:error', note: 'The browser gives no microphone, or the user refused it.'},
+    ],
+  },
+
+  'audio-panel': {
+    tag: 'audio-panel',
+    entry: ENTRY,
+    params: [
+      {name: 'target', kind: 'text', placeholder: '#track', fallback: 'nearest module target', note: 'Unique module selector, such as an audio-player. An explicit target that is missing shows nothing; there is no fallback to containment.'},
+    ],
+    properties: [
+      {name: 'moduleTarget', note: 'Object module target; null shows nothing and undefined resumes selector/context discovery.'},
+      {name: 'target', note: 'Read-only: the module whose parameters are shown now.'},
+      {name: 'groups', note: 'Read-only: the groups shown — the target\'s own parameters, then each insert\'s, in chain order — each with its caption and parameter IDs.'},
+    ],
+    events: [{name: 'webaudio:error', note: 'A failed write or a failed subscription to the target, its chain or a handle.'}],
+  },
 };

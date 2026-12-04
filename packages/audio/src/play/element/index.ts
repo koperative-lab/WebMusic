@@ -8,6 +8,8 @@
 //   <audio-playlist>       N clips in sequence: queue with auto-advance
 //   <audio-mixer>          N clips at once: mixing desk (volume/mute/solo)
 //   <audio-recorder>  microphone → AudioClip, emits webaudio:recorded
+//   <audio-microphone>     the microphone as an audio source a tool taps (DEC-108)
+//   <audio-panel>          the parameters of a player and its inserts (DEC-108)
 // ============================================================================
 
 export {AudioPlayerElement, defineAudioPlayerElement, type AudioPlayerSeekDetail, type AudioPlayerElementSourceDetail} from './audio-player';
@@ -25,6 +27,8 @@ export {
   type AudioRecorderRecordedDetail,
   type AudioRecorderExportedDetail,
 } from './audio-recorder';
+export {AudioMicrophoneElement, defineAudioMicrophoneElement, type AudioMicrophoneEventMap} from './audio-microphone';
+export {AudioPanelElement, defineAudioPanelElement} from './audio-panel';
 
 // Pure helpers shared with custom UIs.
 export {formatTime, parseLoopAttr} from '../core/format';
@@ -34,6 +38,8 @@ import {defineAudioPlaylistElement} from './audio-playlist';
 import {defineAudioMixerElement} from './audio-mixer';
 import {defineAudioRecorderElement} from './audio-recorder';
 import {defineAudioEffectElement} from './audio-effect';
+import {defineAudioMicrophoneElement} from './audio-microphone';
+import {defineAudioPanelElement} from './audio-panel';
 
 /**
  * Register every `@webmusic/audio/play` custom element at its default tag — the
@@ -47,6 +53,8 @@ export function defineAllAudioElements(): void {
   defineAudioMixerElement();
   defineAudioRecorderElement();
   defineAudioEffectElement();
+  defineAudioMicrophoneElement();
+  defineAudioPanelElement();
 }
 
 export type {AudioPlayerTarget} from './internal/player-connection';

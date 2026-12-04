@@ -419,4 +419,26 @@ export const SCORE_PLAY_PARAMS: ElementParamCatalog = {
     ],
     events: [{name: 'webscore:error', note: 'Invalid recipe, target or insert-chain operation; the previous working chain is retained.'}],
   },
+
+  'score-metronome': {
+    tag: 'score-metronome',
+    entry: ENTRY,
+    params: [
+      {name: 'bpm', kind: 'number', min: 20, max: 300, step: 1, fallback: '120', note: 'Quarter notes per minute while the metronome keeps its own tempo. Ignored inside a Session that lends its musical time: the Session\'s tempo is shown and set instead.'},
+      {name: 'beats', kind: 'number', min: 1, max: 16, step: 1, fallback: '4', note: 'Beats in a bar while it keeps its own tempo; the first of each bar clicks higher. Inside a Session the Session\'s meter is used.'},
+    ],
+    properties: [
+      {name: 'bpm', note: 'The tempo now. Setting it writes the Session\'s tempo where the Session may be changed, else the bpm attribute; clamped to 20–300.'},
+      {name: 'beats', note: 'Read-only: beats in a bar, the Session\'s or its own.'},
+      {name: 'running', note: 'Read-only: true while it clicks, or clicks whenever the Session it follows plays.'},
+      {name: 'followsSession', note: 'Read-only: true inside a module scope that lends the Session\'s musical time.'},
+      {name: 'start() / stop()', note: 'Start or stop the clicks. Stopping silences a click already scheduled ahead. Neither starts nor stops a Session.'},
+      {name: 'tap(atSeconds?)', note: 'One tap: two or more within two seconds of each other set the tempo to their average.'},
+    ],
+    events: [
+      {name: 'webscore:beat', note: '{beat, bar, time} when a click has sounded; beat and bar count from 1.'},
+      {name: 'webscore:tempochange', note: '{bpm} after a tempo is typed, tapped or set.'},
+      {name: 'webscore:error', note: 'The audio context could not be prepared, or a Session refused a tempo.'},
+    ],
+  },
 };

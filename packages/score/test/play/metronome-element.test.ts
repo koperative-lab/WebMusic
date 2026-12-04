@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, type MusicalTimeSource} from '@webmusic/kernel/module';
+import type {MusicalTempo} from '@webmusic/kernel/transport';
+import {provideModuleContext} from '@webmusic/kernel/element';
+import type {TickSource} from '@webmusic/kernel/tick';
+import {FakeAudioContext} from '../../../../test-support/web-audio';
+import {defineScoreMetronomeElement, type ScoreMetronomeElement, type ScoreMetronomeBeatDetail} from '../../src/play/element';
+
+/** A tick source the test drives by hand. */
+function manualTicks() {
+  let tick: (() => void) | undefined;
+  const source: TickSource = {start: (onTick: () => void) => { tick = onTick; }, stop: () => { tick = undefined; }, dispose: () => { tick = undefined; }, running: false, worker: false} as unknown as TickSource;
+  return {source, fire: () => tick?.()};
+}
+
+let audio: FakeAudioContext;
+let ticks: ReturnType<typeof manualTicks>;
+
+beforeEach(() => {
+  audio = new FakeAudioContext();
+  ticks = manualTicks();
+  defineScoreMetronomeElement();
+});
+afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
+
+/** A metronome inside a scope over the fake context, which lends musical time when given one. */
+function mount(musical?: MusicalTimeSource, attributes: Record<string, string> = {}): ScoreMetronomeElement {
+  const capabilities = musical ? new ModuleCapabilities().with(MUSICAL_TIME, musical) : undefined;
+  const environment = new ModuleAudioEnvironment({context: audio.native, createTickSource: () => ticks.source});
+  const scope = new ModuleContext({id: 'scope', audio: environment, ...(capabilities ? {capabilities} : {})});
+  const parent = document.createElement('div');
+  document.body.append(parent);
+  provideModuleContext(parent, () => scope);
+  const element = document.createElement('score-metronome') as ScoreMetronomeElement;
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  parent.append(element);
+  return element;
+}
+
+const clicks = () => audio.nodes.filter((node) => node.type === 'sine' && node.start.mock.calls.length > 0)
+  .map((node) => ({time: node.start.mock.calls[0]![0] as number, frequency: node.frequency.value}));
+
+describe('<score-metronome> on its own tempo (DEC-108)', () => {
+  it('clicks on every beat ahead of time, higher on the first of each bar, and shows the beat that has sounded', () => {
+    const element = mount(undefined, {bpm: '120', beats: '3'});
+    const beats: ScoreMetronomeBeatDetail[] = [];
+    element.addEventListener('webscore:beat', (event) => beats.push((event as CustomEvent<ScoreMetronomeBeatDetail>).detail));
+    const toggle = element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-metronome-toggle"]')!;
+    expect([element.running, toggle.getAttribute('aria-label'), element.shadowRoot!.querySelectorAll('[part~="score-metronome-beat"]').length])
+      .toEqual([false, 'Start the metronome', 3]);
+    toggle.click();
+    expect([element.running, toggle.getAttribute('aria-pressed'), toggle.getAttribute('aria-label')]).toEqual([true, 'true', 'Stop the metronome']);
+    // Only what falls in the lookahead is scheduled: the first click, 50 ms from now.
+    expect(clicks()).toEqual([{time: 0.05, frequency: 1760}]);
+    for (let step = 1; step <= 60; step += 1) { audio.currentTime = step * 0.025; ticks.fire(); }
+    // Half a second a beat at 120 bpm; the first of every three is the accent.
+    expect(clicks().map((click) => click.time)).toEqual([0.05, 0.55, 1.05, 1.55]);
+    expect(clicks().map((click) => click.frequency)).toEqual([1760, 880, 880, 1760]);
+    expect(beats.map((beat) => [beat.bar, beat.beat])).toEqual([[1, 1], [1, 2], [1, 3]]);
+    const shown = [...element.shadowRoot!.querySelectorAll('[part~="score-metronome-beat"]')].map((cell) => cell.hasAttribute('data-current'));
+    expect(shown).toEqual([false, false, true]);
+  });
+
+  it('silences what it scheduled ahead when it stops', () => {
+    const element = mount();
+    element.start();
+    const first = audio.nodes.find((node) => node.type === 'sine')!;
+    element.stop();
+    // Stopped once for its own length and once more because it had not yet sounded.
+    expect(first.stop.mock.calls.length).toBe(2);
+    expect(element.shadowRoot!.querySelector('[data-current]')).toBeNull();
+  });
+
+  it('takes its tempo from two taps or more, and from its field', () => {
+    const element = mount();
+    const changes: number[] = [];
+    element.addEventListener('webscore:tempochange', (event) => changes.push((event as CustomEvent<{bpm: number}>).detail.bpm));
+    element.tap(10);
+    element.tap(10.4);
+    expect([element.bpm, element.getAttribute('bpm')]).toEqual([150, '150']);
+    // A tap long after the last starts again.
+    element.tap(20);
+    expect(element.bpm).toBe(150);
+    const field = element.shadowRoot!.querySelector<HTMLInputElement>('input')!;
+    field.value = '96';
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+    expect([element.bpm, changes]).toEqual([96, [150, 96]]);
+    element.bpm = 1000;
+    expect(element.bpm).toBe(300);
+  });
+});
+
+describe('<score-metronome> in a Session (DEC-108)', () => {
+  /** Musical time over a Session the test plays: 60 bpm, so a beat is a second. */
+  function session(tempo: MusicalTempo = {bpm: 60, beatsPerBar: 4, beatUnit: 4}) {
+    const listeners = new Set<() => void>();
+    const state = {playing: false, position: 0, tempo};
+    const source: MusicalTimeSource = {
+      tempo: () => state.tempo,
+      playing: () => state.playing,
+      position: () => state.position,
+      barsBeatsTicks: () => ({bars: 1, beats: 1, ticks: 0}) as never,
+      timeAt: (position) => state.playing ? position + 100 - state.position : undefined,
+      subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+      setTempo: vi.fn((next: Partial<MusicalTempo>) => { state.tempo = {...state.tempo, ...next}; for (const listener of [...listeners]) listener(); }),
+    };
+    return {source, state, notify: () => { for (const listener of [...listeners]) listener(); }};
+  }
+
+  it('follows the Session: its tempo and meter, and clicks only while it plays, on its beats', () => {
+    const {source, state, notify} = session({bpm: 60, beatsPerBar: 3, beatUnit: 4});
+    audio.currentTime = 100;
+    const element = mount(source, {bpm: '200', beats: '7'});
+    expect([element.followsSession, element.bpm, element.beats, element.shadowRoot!.querySelectorAll('[part~="score-metronome-beat"]').length])
+      .toEqual([true, 60, 3, 3]);
+    element.start();
+    ticks.fire();
+    expect(clicks()).toEqual([]);
+    state.playing = true;
+    state.position = 0.95;
+    notify();
+    ticks.fire();
+    // The Session's beat 1 falls at position 1, which is 50 ms from now.
+    expect(clicks().map((click) => click.time)).toEqual([100.05]);
+    expect(clicks()[0]!.frequency).toBe(880);
+  });
+
+  it('makes a tempo typed or tapped into it the Session\'s', () => {
+    const {source} = session();
+    const element = mount(source);
+    element.tap(1);
+    element.tap(1.5);
+    expect(source.setTempo).toHaveBeenCalledWith({bpm: 120});
+    expect(element.bpm).toBe(120);
+    expect(element.getAttribute('bpm')).toBeNull();
+  });
+
+  it('only reads a tempo a Session does not let it change', () => {
+    const {source} = session();
+    const readOnly = {...source};
+    delete readOnly.setTempo;
+    const element = mount(readOnly);
+    element.bpm = 90;
+    expect(element.bpm).toBe(60);
+    expect(element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-metronome-tap"]')!.disabled).toBe(true);
+  });
+});

@@ -35,12 +35,12 @@
 
 import {AudioClip} from '@webmusic/audio';
 import {
-  AudioOutputPort, NoteInputPort, NoteOutputPort, ParamHandle, ParamSurface, SourceRelay, createConnectionLease, routeModuleOutput, sourceOrigin,
+  AudioOutputPort, NoteInputPort, NoteOutputPort, ParamHandle, ParamSurface, SOURCE_SCHEMAS, SourcePublisher, SourceRelay, createConnectionLease, routeModuleOutput, sourceOrigin,
   type ConnectionLease, type ModuleContext, type ModuleHandle, type NoteEvent, type ProjectConnector,
   ProjectModuleUnavailableError,
   type ProjectFactoryRequest, type ProjectJson, type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory, type ProjectPortDescriptor,
 } from '@webmusic/kernel/module';
-import {Score} from '@webmusic/score';
+import {Score, type ScorePlaybackNote, type ScorePlaybackSnapshot, type ScorePlaybackSource} from '@webmusic/score';
 import {createScoreEditor, type ScoreEditor} from '@webmusic/score/view/headless';
 import {decodeScore, encodeScore} from './document';
 import {OFFICIAL_COMPONENTS, componentParameterDescriptor, manifestFor, publishedParameterStart, type ComponentManifest} from './manifest';
@@ -74,6 +74,62 @@ class Provided<T> {
   }
 }
 
+/**
+ * The notes held on a box's note input, as a Score playback source (DEC-107):
+ * an Element that follows a player — a view, an analysis — follows it the
+ * same way and shows what is held. It has no score and no position, and reads
+ * as playing, since a follower shows the notes of a source that plays.
+ */
+class HeldNotes implements ScorePlaybackSource {
+  #revision = 0;
+  #notes: readonly ScorePlaybackNote[] = Object.freeze([]);
+  readonly #listeners = new Set<(snapshot: ScorePlaybackSnapshot) => void>();
+
+  snapshot(): ScorePlaybackSnapshot {
+    return Object.freeze({revision: this.#revision, sourceRevision: 0, readiness: 'ready', state: 'playing', nominalSeconds: null,
+      nominalDurationSeconds: null, transportSeconds: null, transportDurationSeconds: null, rate: null, activeNotes: this.#notes});
+  }
+
+  /** Delivers the snapshot at once, then each change. */
+  subscribe(listener: (snapshot: ScorePlaybackSnapshot) => void): () => void {
+    this.#listeners.add(listener);
+    try { listener(this.snapshot()); } catch (error) { this.#listeners.delete(listener); throw error; }
+    return () => { this.#listeners.delete(listener); };
+  }
+
+  /** Replace what is held. A pitch outside MIDI's range is not one a follower can show, and is left out. */
+  hold(held: readonly NoteEvent[]): void {
+    const notes: ScorePlaybackNote[] = [];
+    for (const event of held) {
+      const midi = Math.round(event.pitch.midi);
+      if (!(midi >= 0 && midi <= 127)) continue;
+      notes.push(Object.freeze({occurrenceId: event.occurrenceId, noteId: event.occurrenceId, partId: event.sourceId, midi, nominalStartSeconds: 0, nominalEndSeconds: 0}));
+    }
+    if (!notes.length && !this.#notes.length) return;
+    this.#notes = Object.freeze(notes);
+    const revision = this.#revision += 1;
+    const snapshot = this.snapshot();
+    for (const listener of [...this.#listeners]) {
+      // A listener that changed what is held has told the others already.
+      if (revision !== this.#revision) break;
+      if (!this.#listeners.has(listener)) continue;
+      try { listener(snapshot); } catch (error) { queueMicrotask(() => { throw error; }); }
+    }
+  }
+}
+
+/** Told when a cord reaches a box's note input or leaves it. The port is frozen, so its listener is kept beside it. */
+const cabling = new WeakMap<NoteInputPort, () => void>();
+
+/** A note input that says when its cords change, so its box knows whether notes are cabled to it (DEC-107). */
+class CabledNoteInput extends NoteInputPort {
+  override connect(output: NoteOutputPort): ConnectionLease {
+    const lease = super.connect(output);
+    cabling.get(this)?.();
+    return lease;
+  }
+}
+
 /** One desk input offered to the Element: admit `port` as the channel of `module`. */
 export interface SurfaceChannel {
   readonly module: ModuleHandle;
@@ -99,14 +155,22 @@ export class SurfaceSlot {
   readonly context = new Provided<ModuleContext>();
   /** A desk's inputs, which the Element admits as channels. */
   readonly channels = new Provided<readonly SurfaceChannel[]>();
-  /** A module whose `notes` output repeats the notes cabled to this box; the Element's `inputModule` listens to it. */
+  /**
+   * A module whose `notes` output repeats the notes cabled to this box, and
+   * whose `source` port publishes the notes held as a playback source
+   * (DEC-107); the Element's `inputModule` listens to one or follows the other.
+   */
   readonly noteSource = new Provided<ModuleHandle>();
+  /** Provided while a note cord reaches this box: a box that also takes a source follows its notes only then. */
+  readonly notesCabled = new Provided<true>();
   /** The asset the box loaded for the Element: a Score, an AudioClip, or a playlist's entries. */
   readonly asset = new Provided<Score | AudioClip | readonly SurfaceEntry[]>();
   /** The Element's own module, provided by the host; a source cord from this box carries it. */
   readonly element = new Provided<ModuleHandle>();
   /** An insert's ends: the graph's AudioContext, the node the box's input feeds and the node its output plays from. */
   readonly insert = new Provided<{readonly context: BaseAudioContext; readonly input: AudioNode; readonly output: AudioNode}>();
+  /** The bus of each audio output a source sends into (DEC-108), by the port of the Element's module it takes. */
+  readonly sends = new Provided<ReadonlyMap<string, AudioNode>>();
   /** The Element itself, provided by the host, for a companion that links to its player. */
   readonly elementOwner = new Provided<object>();
   /** The Element of the box a `source` cord comes from, for a `player` binding. */
@@ -446,9 +510,18 @@ export class ComponentSurfaces {
     const releases: (() => void)[] = [];
     const routes: (() => ConnectionLease)[] = [];
     let insertEnds: {context: BaseAudioContext; input: GainNode; output: GainNode} | undefined;
+    const sends = new Map<string, AudioNode>();
     let carried: SourceRelay | undefined;
     for (const port of manifest.ports) {
-      if (port.bind === 'context') {
+      if (port.bind === 'source') {
+        // A source's audio reaches only its cords: the port has no default route, unlike a player's.
+        const bus = context.audio.prepare().createGain();
+        const output = new AudioOutputPort(bus, {id: port.id});
+        outputs.set(port.id, output);
+        sends.set(port.id, bus);
+        releases.push(() => { output.dispose(); bus.disconnect(); });
+        ports.push({id: port.id, kind: 'audio', direction: 'output'});
+      } else if (port.bind === 'context') {
         const bus = context.audio.prepare().createGain();
         const output = new AudioOutputPort(bus, {id: port.id});
         outputs.set(port.id, output);
@@ -492,14 +565,28 @@ export class ComponentSurfaces {
       } else if (port.family === 'note' && port.direction === 'input') {
         // The cords play into the box; the box repeats them on an output the Element listens to.
         const relay = new NoteOutputPort({id: 'notes'});
-        const input = new NoteInputPort({accept: (event: NoteEvent) => {
+        // Whether a cord reaches the input, told to the slot when the first arrives and when the last leaves.
+        let cabled: (() => void) | undefined;
+        const recable = () => {
+          if (input.producers.length > 0) cabled ??= slot.notesCabled.provide(true);
+          else { cabled?.(); cabled = undefined; }
+        };
+        const input: NoteInputPort = new CabledNoteInput({accept: (event: NoteEvent) => {
           if (relay.disposed) return;
           if (event.gate !== 'on' && !relay.held.some(held => held.occurrenceId === event.occurrenceId)) return;
           relay.emit(event);
-        }}, {id: port.id, multiplicity: 'sum'});
+        }, disconnect: recable}, {id: port.id, multiplicity: 'sum'});
+        cabling.set(input, recable);
         noteInputs.push(input);
-        const release = slot.noteSource.provide(Object.freeze({id: `${record.id}:notes`, ports: () => [relay]}));
-        releases.push(() => { release(); input.dispose(); relay.dispose(); });
+        // What is held is also a playback source on the module's `source` port (DEC-107): a view or an analysis
+        // follows it as it follows a player. The relay commits a gate before it notifies, so `held` is current.
+        const held = new HeldNotes();
+        const source = new SourcePublisher<ScorePlaybackSource>(SOURCE_SCHEMAS.score);
+        source.ready(held);
+        const unhold = relay.subscribe(() => held.hold(relay.held));
+        const release = slot.noteSource.provide(Object.freeze({id: `${record.id}:notes`, ports: () => [relay, source]}));
+        // The Element lets go of the module first; what is still held is then let go with the relay.
+        releases.push(() => { release(); input.dispose(); relay.dispose(); unhold(); held.hold([]); source.dispose(); cabled?.(); cabled = undefined; });
         ports.push({id: port.id, kind: 'note', direction: 'input'});
       } else if (port.bind === 'inputModule' || port.bind === 'moduleTarget' || port.bind === 'player') {
         ports.push({id: port.id, kind: 'source', direction: 'input'});
@@ -552,6 +639,7 @@ export class ComponentSurfaces {
     // No output needs the context, but the Element works in the graph's AudioContext.
     if (manifest.scope && !manifest.ports.some(port => port.bind === 'context')) releases.push(slot.context.provide(context.derive({id: `${record.id}:component`, admit: null, target: null})));
     if (channels.length) releases.push(slot.channels.provide(Object.freeze(channels)));
+    if (sends.size) releases.push(slot.sends.provide(sends));
     if (asset !== undefined) releases.push(slot.asset.provide(asset));
     // A player's score is what a view cabled to it may edit.
     if (asset instanceof Score) releases.push(slot.score.provide(asset));

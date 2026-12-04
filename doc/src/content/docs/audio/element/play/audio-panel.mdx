@@ -1,0 +1,91 @@
+---
+title: '<audio-panel>'
+description: 'Dials for the parameters of an Audio player and of each insert on its chain.'
+sidebar:
+  order: 7
+---
+
+import AudioPanelDemo from '../../../../../components/AudioPanelDemo.astro';
+
+<AudioPanelDemo />
+
+`<audio-panel>` shows the parameters of an Audio player and of every insert on
+its chain as dials, one captioned group each. In the demo it sits inside the
+`<audio-player>`, whose chain holds a filter and a delay; play Arabesque No. 1
+and turn them. It is Audio's own panel: an Audio page needs no Score package to
+edit its inserts.
+
+The panel keeps no copy of a value. Each dial writes the parameter's own handle,
+and a change made elsewhere — code, a binding, another panel — shows on it.
+
+## Import
+
+```html
+<script type="module">
+  import {defineAudioEffectElement, defineAudioPanelElement, defineAudioPlayerElement} from '@webmusic/audio/play/element';
+  defineAudioPlayerElement();
+  defineAudioEffectElement();
+  defineAudioPanelElement();
+</script>
+
+<audio-player id="track" src="/wav/Arabesque%20No.1.wav" controls="show">
+  <audio-effect type="filter" frequency="1800"></audio-effect>
+</audio-player>
+<audio-panel target="#track"></audio-panel>
+```
+
+## Ports and composition
+
+`<audio-panel>` is a **Control** that borrows one module. It finds it in the
+order `<audio-effect>` does: `.moduleTarget`, then `target="#id"`, then
+containment — the nearest module scope's target, such as the player it is nested
+in. It shows that module's own parameters first, captioned with its label, then
+each instance on its `InsertChain`, in chain order, captioned with its recipe's
+label. Triggers are left out. Adding, replacing or removing an insert updates the
+groups at once. An explicit target that is missing shows nothing and never falls
+back to containment.
+
+The panel owns its subscriptions and its rack and nothing else: it never builds,
+prepares or disposes the target, its chain or a parameter. In a graph the box is
+`audio-panel`, cabled from a `track`.
+
+<details class="component-section">
+<summary>API</summary>
+
+| Member | Kind | Contract |
+| --- | --- | --- |
+| `target` | attribute | Unique module selector in the current root. |
+| `.moduleTarget` | property | `ModuleHandle`, `null` or `undefined`. An object wins; `null` shows nothing; `undefined` resumes selector and containment lookup. |
+| `.target` | read-only property | The module shown now. |
+| `.groups` | read-only property | The groups shown, in order: `{label, parameters}`, each `parameters` a list of parameter IDs. |
+| `webaudio:error` | event | A failed write, or a failed subscription to the target, its chain or a parameter. |
+
+Each dial shows a parameter's display range when it has one, else its legal
+range, with its unit and step; an `enum` parameter shows its choices. The class
+is `AudioPanelElement`; register it with `defineAudioPanelElement(tag = 'audio-panel')`.
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+The panel is the UI Kit's [parameter rack](/uikit/api/#component-level-entries)
+in its grouped layout, and adds no part of its own. Style it with the rack's
+tokens and parts, or with the shared roles:
+
+| Token | Use |
+| --- | --- |
+| `--wm-parameter-background` | The rack's surface. |
+| `--wm-parameter-border` | The rack's frame. |
+| `--wm-parameter-fill` | The arc of each dial's value. |
+| `--wm-parameter-foreground` | Values and labels. |
+| `--wm-parameter-heading` | The caption of each group: the track, or an insert. |
+| `--wm-parameter-group-gap` | The space between groups. |
+
+</details>
+
+## Related
+
+- [`<audio-effect>`](/audio/element/play/audio-effect/) — the inserts whose parameters it shows.
+- [`<audio-player>`](/audio/element/play/audio-player/) — the player whose chain it follows.
+- [Parameter rack](/uikit/api/#component-level-entries) — the presenter it draws with.

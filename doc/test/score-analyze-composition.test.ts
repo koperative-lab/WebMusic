@@ -7,10 +7,10 @@ import {SCORE_ANALYZE_PARAMS} from '../src/lib/params/score-analyze';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tags = [
-  'score-chord-analysis',
-  'score-interval-analysis',
-  'score-scale-analysis',
-  'score-rhythm-analysis',
+  'score-chord',
+  'score-interval',
+  'score-scale',
+  'score-rhythm',
 ] as const;
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 
@@ -44,12 +44,14 @@ describe('Score Analyze live-tool demos', () => {
   });
 
   it('offers explicit chord modes and scale context without a key-estimation control', () => {
-    expect(SCORE_ANALYZE_PARAMS['score-chord-analysis'].params.find((param) => param.name === 'mode')).toMatchObject({options: ['score', 'live'], fallback: 'score'});
-    expect(SCORE_ANALYZE_PARAMS['score-chord-analysis'].params.find((param) => param.name === 'grouping')).toMatchObject({options: ['beat', 'simultaneous'], fallback: 'beat'});
-    expect(SCORE_ANALYZE_PARAMS['score-scale-analysis'].params.find((param) => param.name === 'scale')).toMatchObject({options: ['major', 'natural-minor', 'harmonic-minor', 'melodic-minor-ascending', 'melodic-minor-descending']});
+    expect(SCORE_ANALYZE_PARAMS['score-chord'].params.find((param) => param.name === 'mode')).toMatchObject({options: ['score', 'live'], fallback: 'score'});
+    expect(SCORE_ANALYZE_PARAMS['score-chord'].params.find((param) => param.name === 'grouping')).toMatchObject({options: ['beat', 'simultaneous'], fallback: 'beat'});
+    expect(SCORE_ANALYZE_PARAMS['score-scale'].params.find((param) => param.name === 'scale')).toMatchObject({options: ['major', 'natural-minor', 'harmonic-minor', 'melodic-minor-ascending', 'melodic-minor-descending']});
     const demo = read('src/components/elements/AnalysisFeaturePlayground.astro');
     expect(demo).toContain('tonic="E" scale="major"');
-    expect(demo).toContain('window="1" grouping="beat"');
+    // The chord demo's degrees come from a key it states; the displays have no window to set (DEC-113).
+    expect(demo).toContain('<score-chord input={`#${playerId}`} key="E major">');
+    expect(demo).not.toContain('window=');
   });
 
   it('loads the bundled Arabesque MXL as a playable spelled score', async () => {

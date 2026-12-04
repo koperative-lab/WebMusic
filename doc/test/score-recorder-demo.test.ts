@@ -25,7 +25,7 @@ vi.mock('@webmusic/score/play/headless', () => ({
     dispose = vi.fn();
     constructor() { audio.players.push(this); }
   },
-  Sound: {oscillator: vi.fn((options: unknown) => ({options}))},
+  Sound: {oscillator: vi.fn((options: unknown) => ({options})), soundfont2: vi.fn((url: string, options: unknown) => ({url, options}))},
 }));
 
 type Input = Parameters<typeof monitorNoteInput>[0];

@@ -1,0 +1,138 @@
+---
+title: '<score-interval>'
+description: 'Show the spelled intervals of a score as it plays: melodic moves within a voice and notes that sound together.'
+sidebar:
+  order: 2
+---
+
+import AnalysisFeaturePlayground from '../../../../../components/elements/AnalysisFeaturePlayground.astro';
+
+<AnalysisFeaturePlayground tag="score-interval" />
+
+`<score-interval>` shows the spelled intervals of a score at the playhead: the melodic move from one note to the next in a voice, and the harmonic intervals between notes that sound together. Each keeps its diatonic size, quality, direction and semitones.
+
+## Import
+
+```html
+<script type="module">
+  import {defineScorePlayerElement} from '@webmusic/score/play/element';
+  import {defineIntervalAnalysisElement} from '@webmusic/score/analyze/element';
+  defineScorePlayerElement();
+  defineIntervalAnalysisElement();
+</script>
+
+<score-player id="piece" src="/mxl/Arabesque%20No.1.mxl"></score-player>
+<score-interval input="#piece"></score-interval>
+```
+
+Registration is idempotent and SSR-safe. `defineAllAnalysisElements()` registers all four tools from the same entry; see the [family inventory](/score/element/#analyze). The demo pairs one player with one display.
+
+## Ports and composition
+
+`<score-interval>` is an **Analyzer** companion. It declares no ports and provides no
+module context to children; its reading stays in its own display. It borrows
+the `webmusic.score` source, position and note activity of one Score playback
+owner — a `<score-player>` or a `<score-rack-part>` — and never registers with,
+creates or commands a Session directly.
+
+| Connection | Form | Behavior |
+| --- | --- | --- |
+| Containment | Nested inside a player or Rack part | Borrows the nearest one; no attribute needed |
+| Explicit input | `input="#id"` | One unique element in the same Document or ShadowRoot |
+| Explicit module | `.inputModule = module` | Follows that module's `source` port (`webmusic.score`), or the one `port` names; `null` unbinds |
+| Module port | `port="source"` with `input` or containment | Follows the named source port on the selected or enclosing module instead of the owner element |
+| Standalone data | `.score`, `src` | Reading without playback; takes precedence over borrowed data |
+
+Playback resolves `.inputModule`, then the explicit selector, then containment, then nothing; a `port` attribute moves the selector or containment onto that module's source port. An
+`input` that is missing, invalid or ambiguous stays unbound, reported by
+`data-player-state`, and never falls back to the enclosing scope. Seek requests
+go to the borrowed owner, which commits them on its Session.
+
+```html
+<score-player src="/mxl/Arabesque%20No.1.mxl">
+  <score-interval></score-interval>
+</score-player>
+```
+
+## Types
+
+The switch above the demo changes `type`. Every type reads the same musical evidence; only the picture changes, and changing it keeps the score, the player and the position.
+
+| `type` | Drawing |
+| --- | --- |
+| `clock` (default) | The twelve pitch classes round a dial, C at the top. A melodic move is a chord across the dial with its head at the new note, the last few fading behind it; notes that sound together are joined by plain chords. A chord's length is the interval's size, so a fifth always spans the same arc. The interval, its two pitches and its semitones stand beside the dial. |
+| `ladder` | The sizes of interval the piece uses, as rungs from the unison at the foot to the octave at the top, compound intervals folded in. Melodic moves down grow to the left of the rail and moves up to the right; notes that sound together grow to the right as outlines. A pale bar is the whole piece, the dark bar inside it the last two bars, and the rung of the interval now is lit and named beside the ladder. |
+| `contour` | Each voice's line moving along a timeline, pitch upward, with barlines and the playhead a third of the way in. Every move is a stroke from one note to the next with its interval written beside it, the move just made lit; notes that sound together are joined by a vertical. A pointer or the arrow keys seek. |
+
+## Musical reading
+
+Melodic intervals join consecutive notes within one voice of one part; an ambiguous attack in a chord does not invent a melodic line. Harmonic intervals join notes of the selected parts that sound together, lower to upper. `kind` chooses which the display shows: `melodic` (default), `harmonic` or `both`. A melodic move stays lit for two quarters after its second note. The ladder counts by size class, so a minor tenth joins the minor thirds and every compound octave the octave. Spelling decides the interval: C–F♯ is an augmented fourth and C–G♭ a diminished fifth. `pitch-mode="sounding"` applies each part's transposition first. `part` and `voice` restrict the notes read.
+
+## Binding and lifetime
+
+Explicit `.score` wins over `src`, then the input player's resolved Score. Native bindings prefer the player's `.playback` [shared source](/score/api/#shared-playback-observation), including its readiness, data, position and note identities; between the player's cursors the playhead is predicted on the frame clock and held when they stop. Late, upgraded or replaced targets are rebound, and an explicit Score different from the native player's marks `data-player-state="mismatched"` and cannot seek that owner. A failed load does not fall back to unrelated player data, and a superseded load cannot restore old input.
+
+The component owns its URL request, the analysis it memoises, its target observer, subscriptions, canvas stage and frame loop; the loop runs only while the playhead moves or a display still fades. Disconnect cancels and releases them. The player retains its lifetime, Score, sound and timeline. No Analyze component creates a player, synth, AudioContext or playback scheduler.
+
+<details class="component-section">
+<summary>API</summary>
+
+### Attributes
+
+| Attribute | Values / default | Behavior |
+| --- | --- | --- |
+| `src` | URL, absent | Explicit MIDI / MusicXML / MXL / ABC input; overrides borrowed input data. |
+| `format` | `midi` / `mxl` / `musicxml` / `abc`, inferred | Parser override for `src`; otherwise inferred from extension or bytes. |
+| `input` | selector, absent | Borrow one player's or Rack part's Score, position and note activity in the current Document or ShadowRoot. Absent, the enclosing player or Rack part is borrowed by containment. |
+| `port` | name, absent | Follow this named `webmusic.score` source port on the input (or enclosing) module instead of the owner element; also names the port of `.inputModule` (default `source`). |
+| `type` | `clock` / `ladder` / `contour`, `clock` | The drawing; an unknown value draws the default and warns once. |
+| `theme` | `mono` / `color`, `mono` | `mono` draws with the page's greys; `color` adds a hue per pitch class, neighbours on the circle of fifths sharing a family of hues. |
+| `height` | CSS length or bare pixels, adaptive | Fixes the frame's height; a host fitting the component to a box writes it. |
+| `aria-label` | text, the type's name | Accessible name of the display; its current reading follows it. |
+| `part` | part ID, absent | Read only this part. |
+| `voice` | voice ID, absent | Read only this voice. |
+| `kind` | `melodic` / `harmonic` / `both`, `melodic` | Moves within a voice, notes that sound together, or both. |
+| `pitch-mode` | `written` / `sounding`, `written` | Written pitches, or each part's transposition applied. |
+
+### Properties and methods
+
+| Property | Type | Behavior |
+| --- | --- | --- |
+| `.score` | `Score \| undefined` | Explicit input; clearing resumes `src`, then borrowed input data. |
+| `.inputModule` | `ModuleHandle \| null \| undefined` | Explicit module input; follows its `source` port, or the one `port` names, before `input` and containment. `null` unbinds, `undefined` returns to discovery. |
+| `.type` | `string` | Reflects `type`; an unknown value reads as the default. |
+| `.theme` | `mono \| color` | Reflects `theme`. |
+| `.height` | `string \| undefined` | Reflects `height` as a CSS length. |
+| `.kind` | `melodic \| harmonic \| both` | Reflects `kind`. |
+| `.pitchMode` | `written \| sounding` | Reflects `pitch-mode`. |
+
+The class and `AnalysisSeekDetail` and `AnalysisTheme` types are exported from `@webmusic/score/analyze/element`.
+
+### Events and accessibility
+
+All emitted events bubble and are composed.
+
+| Event | Detail | Trigger |
+| --- | --- | --- |
+| `webscore:seek` | `AnalysisSeekDetail`: `{quarters, seconds}` | A display with a time axis moved the playhead; quarter notes and nominal score seconds. |
+
+The canvas stage is an image named by `aria-label` (or the type's name) followed by its current reading, such as `Chord name: G7 dominant seventh, V7`; passive playback changes the name without announcing it. Loading, waiting for a score and errors show the shared status over the display and are described to screen readers. A display with a time axis is the UI Kit's surface slider: it takes focus, the arrow keys move the playhead one beat, Home and End go to the ends, and a click seeks to the point under it. Its value is nominal seconds and its value text the reading.
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+The component renders in an open shadow root: one frame (`::part(frame)`, `::part(score-interval-frame)`) round the UI Kit's canvas stage (`::part(score-interval-stage)`). The frame takes `--wm-score-interval-background`, `--wm-score-interval-border`, `--wm-score-interval-padding` and `--wm-score-interval-radius`, which fall back to the shared `--wm-component-*` tokens and then to the neutral surface, a 1px line and `.6rem`. `--wm-score-interval-height` fixes the frame's height; otherwise it follows the width at the type's proportions up to `--wm-surface-lg` (216px), and never below the least height its type reads at (120 to 180px), which `--wm-score-interval-min-height` overrides. A host that fixes `height` gets exactly that height, however small.
+
+The canvas reads its colours from a hidden probe (`::part(score-interval-palette)`): `--wm-score-interval-foreground` (labels and marks, `--wm-foreground`), `--wm-score-interval-active` (what sounds now, `--wm-accent`), `--wm-score-interval-muted` (`--wm-foreground-muted`), `--wm-score-interval-line` (`--wm-border`), `--wm-score-interval-raised` (`--wm-surface-muted`) and `--wm-score-interval-playhead` (`--wm-playhead`). They are read as computed colours, so `light-dark()` and inherited themes apply. `theme="color"` adds a hue per pitch class on top of these roles.
+
+Every type adapts to its frame: a reading stands beside its figure while there is room and moves to a strip along the top when there is not, a timeline shows about one quarter per 44px, and text that would need less than 8px is left out rather than squeezed. Accidentals are set as `♯` and `♭`, and chord symbols as a lead sheet sets them, the quality smaller and raised.
+
+</details>
+
+## Related
+
+- [`<score-chord>`](/score/element/analyze/score-chord/) — the chords these intervals build.
+- [`<score-scale>`](/score/element/analyze/score-scale/) — the same notes against a scale.
+- [Analyze API](/score/api/analyze/) — `analyzeIntervals` and its evidence.

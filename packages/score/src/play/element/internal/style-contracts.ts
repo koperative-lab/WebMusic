@@ -275,4 +275,19 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
       {name: '--wm-lfo-wave-background', kind: 'color', part: 'score-synth-panel-lfo-wave', via: ['--wm-surface'], fallback: 'light-dark(#fff,#111)'},
     ],
   }),
+  'score-metronome': contract({
+    name: 'score-metronome',
+    uses: ['number'],
+    parts: [
+      {name: 'score-metronome-strip', kind: 'box', role: 'The frame: one row of the button, the beats, the tempo and the tap'},
+      {name: 'score-metronome-toggle', kind: 'box', role: 'The button that starts and stops the clicks', states: ['hover', 'focus', 'pressed', 'disabled']},
+      {name: 'score-metronome-beats', kind: 'box', role: 'The row of the bar\'s beats'},
+      {name: 'score-metronome-beat', kind: 'box', role: 'One beat; the first of the bar is shaded, the one that has just sounded is inverted', states: ['accent', 'current']},
+      {name: 'score-metronome-tempo', kind: 'box', role: 'The cell of the tempo field'},
+      {name: 'score-metronome-tap', kind: 'box', role: 'The button tapped to set the tempo', states: ['hover', 'focus', 'disabled']},
+    ],
+    states: [{name: 'hover', selector: ':hover', on: 'part'}, {name: 'focus', selector: ':focus-visible', on: 'part'}, {name: 'pressed', selector: '[aria-pressed="true"]', on: 'part'},
+      {name: 'disabled', selector: ':disabled', on: 'part'}, {name: 'accent', selector: '[data-accent]', on: 'part'}, {name: 'current', selector: '[data-current]', on: 'part'}],
+    tokens: [],
+  }),
 } as const satisfies Record<string, StyleContract>;

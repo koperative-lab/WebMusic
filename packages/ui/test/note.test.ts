@@ -59,6 +59,20 @@ describe('mountNoteSurface', () => {
     handle.destroy();
   });
 
+  it('names a grid cell by what it plays above its key, and fades a cell that plays nothing', () => {
+    const host = document.createElement('div');
+    const handle = mountNoteSurface(host, {
+      snapshot: () => ({layout: 'grid', gridColumns: 3, grid: [{midi: 36, code: 'KeyZ', ref: 'z1', label: 'KIK 3'}, {midi: 38, code: 'KeyX', ref: 'z2'}, {code: 'KeyC', ref: 'z3'}]}),
+      interaction: {setNote: vi.fn()},
+    });
+    const cells = [...handle.element.querySelectorAll<HTMLElement>('.wui-note__cell')];
+    expect(cells.map((cell) => [cell.querySelector('[part~="note-surface-cell-label"]')?.textContent ?? null, cell.querySelector('[part~="note-surface-reference"]')?.textContent, cell.title]))
+      .toEqual([['KIK 3', 'z1', 'KIK 3'], [null, 'z2', ''], [null, 'z3', '']]);
+    // Only the cell with no pitch is idle, which the stylesheet fades.
+    expect(cells.map((cell) => cell.classList.contains('idle'))).toEqual([false, false, true]);
+    expect(noteStyle).toMatch(/\.wui-note__cell\.idle\)[^}]*opacity:\s*\.3/);
+  });
+
   it('scrolls the grid from its QWERTY focus without releasing a held mapped note', () => {
     const host = document.createElement('div');
     const setNote = vi.fn();

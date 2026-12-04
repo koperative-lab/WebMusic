@@ -1,0 +1,23 @@
+---
+// The microphone in its default composition: the microphone, and a spectrum
+// analyzer that names it as its input. It asks for nothing until the reader
+// presses its button and the browser grants permission; the microphone is
+// never played through the speakers.
+import ElementDemo from './ElementDemo.astro';
+import ElementComposition from './ElementComposition.astro';
+---
+
+<ElementDemo tag="audio-microphone">
+  <ElementComposition>
+    <audio-microphone id="microphone-demo"></audio-microphone>
+    <audio-spectrum-analyzer input="#microphone-demo"></audio-spectrum-analyzer>
+  </ElementComposition>
+</ElementDemo>
+
+<script>
+  import { defineAudioMicrophoneElement } from '@webmusic/audio/play/element';
+  import { defineAudioSpectrumAnalyzerElement } from '@webmusic/audio/analyze/element';
+
+  defineAudioMicrophoneElement();
+  defineAudioSpectrumAnalyzerElement();
+</script>

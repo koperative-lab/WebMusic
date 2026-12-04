@@ -22,7 +22,8 @@
 
 /* The one type switch of an Element demo: the attribute name, then one square
    toggle per value, edge to edge. It never wraps; a long list (the effect
-   recipes) scrolls sideways without a visible scrollbar. */
+   recipes) slides sideways without a visible scrollbar — by wheel, trackpad or
+   drag — and fades at each end that hides more toggles. */
 .wm-pg__types {
   display: flex;
   align-items: center;
@@ -48,6 +49,22 @@
 
 .wm-pg__types-seg::-webkit-scrollbar {
   display: none;
+}
+
+.wm-pg__types-seg[data-more~="start"] {
+  mask-image: linear-gradient(to right, transparent, #000 2rem);
+}
+
+.wm-pg__types-seg[data-more~="end"] {
+  mask-image: linear-gradient(to left, transparent, #000 2rem);
+}
+
+.wm-pg__types-seg[data-more~="start"][data-more~="end"] {
+  mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+}
+
+.wm-pg__types-seg[data-dragging] {
+  cursor: grabbing;
 }
 
 .wm-pg__types-seg .wui-btn {

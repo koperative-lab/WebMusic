@@ -1,4 +1,6 @@
 import {InteractivePlayer, Sound} from '@webmusic/score/play/headless';
+// The SoundFont engine's AudioWorklet, which Vite serves as a file of its own.
+import workletUrl from 'spessasynth_lib/dist/spessasynth_processor.min.js?url';
 import type {DemoScope} from './demo-lifecycle';
 
 type Layout = 'piano' | 'grid' | 'chords';
@@ -7,20 +9,17 @@ type Surface = HTMLElement & {
   onNote?: (midi: number, velocity: number, on: boolean) => void;
 };
 
+/** A SoundFont shipped beside the Arabesque files, by its file name, played through the engine's worklet. */
+const soundFont = (name: string): Sound => Sound.soundfont2(`${import.meta.env.BASE_URL}soundfont/${name}.sf2`, {workletUrl});
+
 export function monitorNoteInput(input: Surface, scope: DemoScope): void {
   const player = new InteractivePlayer();
-  player.addVoice(
-    'piano',
-    Sound.oscillator({type: 'triangle', gain: 0.2, releaseSeconds: 0.05}),
-  );
-  player.addVoice(
-    'grid',
-    Sound.oscillator({type: 'square', gain: 0.1, releaseSeconds: 0.04}),
-  );
-  player.addVoice(
-    'chords',
-    Sound.oscillator({type: 'sine', gain: 0.14, releaseSeconds: 0.08}),
-  );
+  // Each layout sounds as what it is played like: a grand piano for the keys,
+  // the TR-808 kit for the pads, whose default map is written for its
+  // program 0 on channel 0 (DEFAULT_TR808_GRID_MAP), and a violin for the chords.
+  player.addVoice('piano', soundFont('YamahaGP'));
+  player.addVoice('grid', soundFont('TR-808'));
+  player.addVoice('chords', soundFont('Violin'));
 
   // A layout change releases held notes after the new attribute is visible.
   // Remember their original voice so those releases reach the route that

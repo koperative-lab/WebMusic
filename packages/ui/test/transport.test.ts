@@ -142,7 +142,17 @@ describe('mountTransport', () => {
     binding.state.progress = .5;
     binding.state.seconds = 30;
     binding.emit();
-    expect(fill?.style.width).toBe('50%');
+    // The fill is one handle's width plus the progress of the rest of the track: the handle at its end
+    // moves from the first moment instead of waiting until the progress is wider than the handle.
+    const fillAt = (fraction: number) => `calc(var(--wui-transport-handle) + (100% - var(--wui-transport-handle)) * ${fraction})`;
+    expect(fill?.style.width).toBe(fillAt(0.5));
+    for (const [progress, fraction] of [[0, 0], [0.01, 0.01], [0.00012345, 0.0001], [1, 1]] as const) {
+      binding.state.progress = progress;
+      binding.emit();
+      expect(fill?.style.width, String(progress)).toBe(fillAt(fraction));
+    }
+    binding.state.progress = .5;
+    binding.emit();
     expect(track.style.getPropertyValue('--wui-progress')).toBe('50.0%');
     expect(track.getAttribute('aria-valuenow')).toBe('50');
 

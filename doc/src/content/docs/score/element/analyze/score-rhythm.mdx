@@ -1,0 +1,136 @@
+---
+title: '<score-rhythm>'
+description: 'Show where the written attacks of a score fall against its beats and their divisions.'
+sidebar:
+  order: 4
+---
+
+import AnalysisFeaturePlayground from '../../../../../components/elements/AnalysisFeaturePlayground.astro';
+
+<AnalysisFeaturePlayground tag="score-rhythm" />
+
+`<score-rhythm>` shows where the written attacks of a score fall in the bar under the playhead, against its beats and their equal divisions. It reads written placement, not performance timing.
+
+## Import
+
+```html
+<script type="module">
+  import {defineScorePlayerElement} from '@webmusic/score/play/element';
+  import {defineRhythmAnalysisElement} from '@webmusic/score/analyze/element';
+  defineScorePlayerElement();
+  defineRhythmAnalysisElement();
+</script>
+
+<score-player id="piece" src="/mxl/Arabesque%20No.1.mxl"></score-player>
+<score-rhythm input="#piece"></score-rhythm>
+```
+
+Registration is idempotent and SSR-safe. `defineAllAnalysisElements()` registers all four tools from the same entry; see the [family inventory](/score/element/#analyze). The demo pairs one player with one display.
+
+## Ports and composition
+
+`<score-rhythm>` is an **Analyzer** companion. It declares no ports and provides no
+module context to children; its reading stays in its own display. It borrows
+the `webmusic.score` source, position and note activity of one Score playback
+owner — a `<score-player>` or a `<score-rack-part>` — and never registers with,
+creates or commands a Session directly.
+
+| Connection | Form | Behavior |
+| --- | --- | --- |
+| Containment | Nested inside a player or Rack part | Borrows the nearest one; no attribute needed |
+| Explicit input | `input="#id"` | One unique element in the same Document or ShadowRoot |
+| Explicit module | `.inputModule = module` | Follows that module's `source` port (`webmusic.score`), or the one `port` names; `null` unbinds |
+| Module port | `port="source"` with `input` or containment | Follows the named source port on the selected or enclosing module instead of the owner element |
+| Standalone data | `.score`, `src` | Reading without playback; takes precedence over borrowed data |
+
+Playback resolves `.inputModule`, then the explicit selector, then containment, then nothing; a `port` attribute moves the selector or containment onto that module's source port. An
+`input` that is missing, invalid or ambiguous stays unbound, reported by
+`data-player-state`, and never falls back to the enclosing scope. Seek requests
+go to the borrowed owner, which commits them on its Session.
+
+```html
+<score-player src="/mxl/Arabesque%20No.1.mxl">
+  <score-rhythm></score-rhythm>
+</score-player>
+```
+
+## Types
+
+The switch above the demo changes `type`. Every type reads the same musical evidence; only the picture changes, and changing it keeps the score, the player and the position.
+
+| `type` | Drawing |
+| --- | --- |
+| `necklace` (default) | The bar under the playhead as a circle, its downbeat at the top and its beats and divisions marked round the rim. Each part is a ring and its attacks are beads joined into a shape; attacks already struck are filled, those to come outlined, and the previous bar's shape stays faintly behind. A hand sweeps with the playhead, and the bar, beat and meter stand beside it. |
+| `grid` | A step sequencer's view of the score: the bar under the playhead and the next in columns of beats and their divisions, a row for each part and voice (up to six). A cell fills where an attack falls on it, a thin mark stands where one falls between divisions, and an accented or syncopated attack is squared inside. The column under the playhead is raised. A pointer or the arrow keys seek. |
+| `radar` | Fernando Benadon's rhythm plot. Every attack is a dot whose angle is where it falls inside its beat, the beat itself at the top, and whose distance from the centre is the time to the next attack in its line, on a log scale from an eighth of a beat to four beats. Straight eighths gather at two points and triplets at three, while swing and rubato smear between them. A dot appears once the next attack has come; the last two bars are darkest and the latest is ringed. |
+
+## Musical reading
+
+Beats follow the meter: simple 2/3/4 meters count denominator units, compound 6/9/12 meters groups of three, and other numerators need `beat-groups`, such as `2+3` for 5/8. `subdivision` divides each beat into 1 to 4 equal parts (default 2) for the marks round the rim; attacks off those marks keep their exact position. An authored accent or marcato on an offbeat attack draws a larger bead. `part` restricts the attacks to one part. The grid and radar follow each part and voice as its own line of attacks.
+
+## Binding and lifetime
+
+Explicit `.score` wins over `src`, then the input player's resolved Score. Native bindings prefer the player's `.playback` [shared source](/score/api/#shared-playback-observation), including its readiness, data, position and note identities; between the player's cursors the playhead is predicted on the frame clock and held when they stop. Late, upgraded or replaced targets are rebound, and an explicit Score different from the native player's marks `data-player-state="mismatched"` and cannot seek that owner. A failed load does not fall back to unrelated player data, and a superseded load cannot restore old input.
+
+The component owns its URL request, the analysis it memoises, its target observer, subscriptions, canvas stage and frame loop; the loop runs only while the playhead moves or a display still fades. Disconnect cancels and releases them. The player retains its lifetime, Score, sound and timeline. No Analyze component creates a player, synth, AudioContext or playback scheduler.
+
+<details class="component-section">
+<summary>API</summary>
+
+### Attributes
+
+| Attribute | Values / default | Behavior |
+| --- | --- | --- |
+| `src` | URL, absent | Explicit MIDI / MusicXML / MXL / ABC input; overrides borrowed input data. |
+| `format` | `midi` / `mxl` / `musicxml` / `abc`, inferred | Parser override for `src`; otherwise inferred from extension or bytes. |
+| `input` | selector, absent | Borrow one player's or Rack part's Score, position and note activity in the current Document or ShadowRoot. Absent, the enclosing player or Rack part is borrowed by containment. |
+| `port` | name, absent | Follow this named `webmusic.score` source port on the input (or enclosing) module instead of the owner element; also names the port of `.inputModule` (default `source`). |
+| `type` | `necklace` / `grid` / `radar`, `necklace` | The drawing; an unknown value draws the default and warns once. |
+| `theme` | `mono` / `color`, `mono` | `mono` draws with the page's greys; `color` adds a hue per pitch class, neighbours on the circle of fifths sharing a family of hues. |
+| `height` | CSS length or bare pixels, adaptive | Fixes the frame's height; a host fitting the component to a box writes it. |
+| `aria-label` | text, the type's name | Accessible name of the display; its current reading follows it. |
+| `part` | part ID, absent | Read only this part's attacks; the beats stay the score's. |
+| `beat-groups` | `+`-joined positive integers, several groupings separated by spaces or commas, absent | Explicit pulse groups, such as `2+3` in 5/8; each applies to the numerator equal to its sum. |
+| `subdivision` | `1`–`4`, `2` | Equal divisions marked inside each beat. |
+
+### Properties and methods
+
+| Property | Type | Behavior |
+| --- | --- | --- |
+| `.score` | `Score \| undefined` | Explicit input; clearing resumes `src`, then borrowed input data. |
+| `.inputModule` | `ModuleHandle \| null \| undefined` | Explicit module input; follows its `source` port, or the one `port` names, before `input` and containment. `null` unbinds, `undefined` returns to discovery. |
+| `.type` | `string` | Reflects `type`; an unknown value reads as the default. |
+| `.theme` | `mono \| color` | Reflects `theme`. |
+| `.height` | `string \| undefined` | Reflects `height` as a CSS length. |
+| `.subdivision` | `1 \| 2 \| 3 \| 4` | Reflects `subdivision`. |
+
+The class and `AnalysisSeekDetail` and `AnalysisTheme` types are exported from `@webmusic/score/analyze/element`.
+
+### Events and accessibility
+
+All emitted events bubble and are composed.
+
+| Event | Detail | Trigger |
+| --- | --- | --- |
+| `webscore:seek` | `AnalysisSeekDetail`: `{quarters, seconds}` | A display with a time axis moved the playhead; quarter notes and nominal score seconds. |
+
+The canvas stage is an image named by `aria-label` (or the type's name) followed by its current reading, such as `Chord name: G7 dominant seventh, V7`; passive playback changes the name without announcing it. Loading, waiting for a score and errors show the shared status over the display and are described to screen readers. A display with a time axis is the UI Kit's surface slider: it takes focus, the arrow keys move the playhead one beat, Home and End go to the ends, and a click seeks to the point under it. Its value is nominal seconds and its value text the reading.
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+The component renders in an open shadow root: one frame (`::part(frame)`, `::part(score-rhythm-frame)`) round the UI Kit's canvas stage (`::part(score-rhythm-stage)`). The frame takes `--wm-score-rhythm-background`, `--wm-score-rhythm-border`, `--wm-score-rhythm-padding` and `--wm-score-rhythm-radius`, which fall back to the shared `--wm-component-*` tokens and then to the neutral surface, a 1px line and `.6rem`. `--wm-score-rhythm-height` fixes the frame's height; otherwise it follows the width at the type's proportions up to `--wm-surface-lg` (216px), and never below the least height its type reads at (120 to 180px), which `--wm-score-rhythm-min-height` overrides. A host that fixes `height` gets exactly that height, however small.
+
+The canvas reads its colours from a hidden probe (`::part(score-rhythm-palette)`): `--wm-score-rhythm-foreground` (labels and marks, `--wm-foreground`), `--wm-score-rhythm-active` (what sounds now, `--wm-accent`), `--wm-score-rhythm-muted` (`--wm-foreground-muted`), `--wm-score-rhythm-line` (`--wm-border`), `--wm-score-rhythm-raised` (`--wm-surface-muted`) and `--wm-score-rhythm-playhead` (`--wm-playhead`). They are read as computed colours, so `light-dark()` and inherited themes apply. `theme="color"` adds a hue per pitch class on top of these roles.
+
+Every type adapts to its frame: a reading stands beside its figure while there is room and moves to a strip along the top when there is not, a timeline shows about one quarter per 44px, and text that would need less than 8px is left out rather than squeezed. Accidentals are set as `♯` and `♭`, and chord symbols as a lead sheet sets them, the quality smaller and raised.
+
+</details>
+
+## Related
+
+- [`<score-metronome>`](/score/element/play/score-metronome/) — the beat these attacks fall against.
+- [`<score-chord>`](/score/element/analyze/score-chord/) — the harmony over the same bars.
+- [Analyze API](/score/api/analyze/) — `inspectScoreRhythm` and its onsets.

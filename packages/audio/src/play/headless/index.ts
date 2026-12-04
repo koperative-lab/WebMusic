@@ -96,3 +96,4 @@ export {
   BufferModule, BufferPlayer, BufferRecorder, MicrophoneInput, SharedBuffers, clipOfBuffer, createBufferPlugins, sharedBuffersFor,
   type BufferModuleOptions, type BufferUserOptions,
 } from './buffers';
+export {parameterGroupsOf, watchParameterGroups, type ParameterGroup} from './parameter-groups';

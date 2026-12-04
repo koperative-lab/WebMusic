@@ -61,7 +61,7 @@ describe('analysis element URL cancellation', () => {
   });
 
   it.each([
-    ['score-chord-analysis', ChordAnalysisElement],
+    ['score-chord', ChordAnalysisElement],
   ])('%s aborts its owned load when disconnected', async (_name, Ctor) => {
     const element = new Ctor() as InstanceType<typeof Ctor> & Record<string, unknown>;
     // The DOM lib declares these readonly or with Node-generic signatures;

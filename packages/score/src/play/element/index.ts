@@ -100,6 +100,7 @@ export {
   type RackPartErrorDetail,
 } from "./score-rack-part";
 export {SCORE_EFFECT_TYPES, ScoreEffectElement, defineScoreEffectElement, type ScoreEffectType} from './score-effect';
+export {ScoreMetronomeElement, defineScoreMetronomeElement, type ScoreMetronomeBeatDetail, type ScoreMetronomeEventMap} from './score-metronome';
 
 // Note input — `<score-note-input layout="…">` covers every discrete-note layout.
 
@@ -129,6 +130,7 @@ import {
 import { defineRackControlElement } from "./score-rack-control";
 import { defineRackPartElement } from "./score-rack-part";
 import {defineScoreEffectElement} from './score-effect';
+import {defineScoreMetronomeElement} from './score-metronome';
 
 /**
  * Register every `@webmusic/score/play` custom element at its default tag — the
@@ -144,4 +146,5 @@ export function defineAllElements(): void {
   defineRackControlElement();
   defineRackPartElement();
   defineScoreEffectElement();
+  defineScoreMetronomeElement();
 }

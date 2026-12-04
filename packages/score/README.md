@@ -621,7 +621,7 @@ Session; nested players and Racks borrow it unless `session="local"`.
   <score-effect type="reverb" wet="0.2"></score-effect>
   <score-view type="piano-roll"></score-view>
 </score-player>
-<score-chord-analysis input="#piece"></score-chord-analysis>
+<score-chord input="#piece"></score-chord>
 ```
 
 The former `<simple-score-player>` compatibility tag is retired; use
@@ -702,7 +702,7 @@ defineAllAnalysisElements();
 
 ```html
 <score-player id="p" src="/midi/Arabesque%20No.1.mid"></score-player>
-<score-chord-analysis input="#p"></score-chord-analysis>
+<score-chord input="#p"></score-chord>
 <score-pitch-view type="keyboard" input="#p" low="48" high="84"></score-pitch-view>
 <score-pitch-view type="staff" input="#p"></score-pitch-view>
 ```

@@ -35,17 +35,23 @@ export function bindTypeSwitch(group: HTMLElement, scope: DemoScope): void {
   const buttons = [...group.querySelectorAll<HTMLButtonElement>('button[data-value]')];
   const targets = (): Element[] => [...stage.querySelectorAll(tag)];
 
+  const row = buttons[0]?.parentElement;
+  const slide = row ? slideSideways(row, scope) : undefined;
+
   const sync = (): void => {
     const current = targets()[0]?.getAttribute(attribute) ?? fallback;
     for (const button of buttons) {
       const pressed = button.dataset.value === current;
       button.setAttribute('aria-pressed', String(pressed));
       button.dataset.on = String(pressed);
+      if (pressed) slide?.reveal(button);
     }
   };
 
   for (const button of buttons) {
-    scope.listen(button, 'click', () => {
+    scope.listen(button, 'focus', () => slide?.reveal(button));
+    scope.listen(button, 'click', (event) => {
+      if (slide?.dragged()) { event.preventDefault(); return; }
       const value = button.dataset.value;
       if (value === undefined) return;
       for (const target of targets()) {
@@ -59,4 +65,77 @@ export function bindTypeSwitch(group: HTMLElement, scope: DemoScope): void {
   observer.observe(stage, {subtree: true, childList: true, attributes: true, attributeFilter: [attribute]});
   scope.add(() => observer.disconnect());
   sync();
+}
+
+/** Pixels a press must travel before it drags the row instead of choosing. */
+const DRAG_SLOP = 4;
+
+/**
+ * Lets a row of toggles too long for its panel slide sideways without a
+ * scrollbar: a vertical wheel scrolls it, a press drags it, and each end that
+ * hides toggles is marked (`data-more="start end"`) for the stylesheet's fade.
+ * `reveal` scrolls one toggle fully into view; `dragged` says whether the
+ * press that ends in a click moved the row, so that click chooses nothing.
+ */
+export function slideSideways(row: HTMLElement, scope: DemoScope): {reveal(button: HTMLElement): void; dragged(): boolean} {
+  const mark = (): void => {
+    const more = [];
+    if (row.scrollLeft > 1) more.push('start');
+    if (row.scrollLeft + row.clientWidth < row.scrollWidth - 1) more.push('end');
+    if (more.length) row.dataset.more = more.join(' ');
+    else delete row.dataset.more;
+  };
+
+  scope.listen(row, 'wheel', (event) => {
+    const wheel = event as WheelEvent;
+    if (row.scrollWidth <= row.clientWidth) return;
+    // A horizontal gesture scrolls natively; only a vertical wheel is turned sideways.
+    if (Math.abs(wheel.deltaX) >= Math.abs(wheel.deltaY)) return;
+    const before = row.scrollLeft;
+    row.scrollLeft += wheel.deltaY;
+    // At either end the page scrolls on, as it would past any other strip.
+    if (row.scrollLeft !== before) wheel.preventDefault();
+  });
+
+  let press: {id: number; x: number; left: number} | undefined;
+  let moved = false;
+  scope.listen(row, 'pointerdown', (event) => {
+    const pointer = event as PointerEvent;
+    if (pointer.pointerType !== 'mouse' || pointer.button !== 0 || row.scrollWidth <= row.clientWidth) return;
+    press = {id: pointer.pointerId, x: pointer.clientX, left: row.scrollLeft};
+    moved = false;
+  });
+  scope.listen(row, 'pointermove', (event) => {
+    const pointer = event as PointerEvent;
+    if (!press || pointer.pointerId !== press.id) return;
+    const distance = pointer.clientX - press.x;
+    if (!moved && Math.abs(distance) < DRAG_SLOP) return;
+    if (!moved) { moved = true; row.setPointerCapture?.(pointer.pointerId); row.dataset.dragging = ''; }
+    row.scrollLeft = press.left - distance;
+  });
+  const end = (event: Event): void => {
+    const pointer = event as PointerEvent;
+    if (!press || pointer.pointerId !== press.id) return;
+    press = undefined;
+    delete row.dataset.dragging;
+    // The click that follows this release still reads `moved`; the next press clears it.
+  };
+  scope.listen(row, 'pointerup', end);
+  scope.listen(row, 'pointercancel', end);
+
+  scope.listen(row, 'scroll', mark);
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(mark) : undefined;
+  resize?.observe(row);
+  scope.add(() => resize?.disconnect());
+  mark();
+
+  return {
+    reveal(button) {
+      const box = row.getBoundingClientRect(), own = button.getBoundingClientRect();
+      if (own.left < box.left) row.scrollLeft -= box.left - own.left;
+      else if (own.right > box.right) row.scrollLeft += own.right - box.right;
+      mark();
+    },
+    dragged: () => moved,
+  };
 }

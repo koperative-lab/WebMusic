@@ -109,10 +109,10 @@ describe('modular sound-font instrument capabilities', () => {
     expect(params.handles.map((handle) => handle.descriptor.id)).toEqual([
       'attackSeconds', 'decaySeconds', 'sustainLevel', 'releaseSeconds',
     ]);
-    // Each stage is a dial of the UI Kit (DEC-121): a key moves it one step of its parameter.
-    const dial = (name: string) => f.panel.shadowRoot!.querySelector<HTMLElement>(`[role="slider"][aria-label="${name} (next notes)"]`)!;
+    // Each stage is a dial of the UI Kit (DEC-121), labelled by its name alone: a key moves it one step of its parameter.
+    const dial = (name: string) => f.panel.shadowRoot!.querySelector<HTMLElement>(`[role="slider"][aria-label="${name}"]`)!;
     const before = params.handles.map((handle) => handle.snapshot.baseValue);
-    for (const name of ['attack', 'decay', 'Sustain', 'release']) {
+    for (const name of ['Attack', 'Decay', 'Sustain', 'Release']) {
       const knob = dial(name);
       expect(knob).not.toBeNull();
       knob.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}));

@@ -99,7 +99,7 @@ describe('SSR safety', () => {
     expect(() => mod.defineAllElements()).not.toThrow();
   });
 
-  it('registers only the seven prefixed Play tags, once each', async () => {
+  it('registers only the nine prefixed Play tags, once each', async () => {
     const mod = await import('../../src/play/element/index');
     const target = globalThis as Record<string, unknown>;
     const previous = target.customElements;
@@ -118,6 +118,7 @@ describe('SSR safety', () => {
 
       expect([...registry.keys()].sort()).toEqual([
         'score-effect',
+        'score-metronome',
         'score-note-input',
         'score-player',
         'score-rack-control',
@@ -132,7 +133,10 @@ describe('SSR safety', () => {
       expect(registry.get('score-recorder')).toBe(mod.ScoreRecorderElement);
       expect(registry.get('score-synth-panel')).toBe(mod.SynthPanelElement);
       expect(registry.get('score-effect')).toBe(mod.ScoreEffectElement);
-      expect(define).toHaveBeenCalledTimes(7);
+      expect(registry.get('score-metronome')).toBe(mod.ScoreMetronomeElement);
+      expect(define).toHaveBeenCalledTimes(8);
+      // Rendering a score is the API's renderScoreToBuffer, not a Component.
+      expect(mod).not.toHaveProperty('ScoreRenderElement');
       expect(mod).not.toHaveProperty('SimpleScorePlayerElement');
       expect(mod).not.toHaveProperty('defineSimpleScorePlayerElement');
     } finally {

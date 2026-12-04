@@ -243,9 +243,9 @@ already holds. The box's module holds one `ParamHandle` for each as its
 `ParameterControl` sets them, and the host's binding writes each value to the
 Element and takes back a number the Element's own tools write there. Only
 what a manifest names is a parameter: a scope publishes `timebaseMs` and
-`triggerLevel`, a level analyzer `thresholdDbfs`, a keyboard `velocity`, a
-`player` and a `track` `volume` and `pan`, and a `rack` and a `mixer`
-`masterVolume`. A marked attribute is no longer a setting, and a setting
+`triggerLevel`, a level analyzer `thresholdDbfs`, a keyboard, a pad grid and
+a chord pad `velocity`, a `player` and a `track` `volume` and `pan`, and a
+`rack` and a `mixer` `masterVolume`. A marked attribute is no longer a setting, and a setting
 saved for it before it was marked is the value its parameter starts with;
 when a box argument writes the same attribute, the argument is. None takes
 modulation: a signal reaches an Element's sound through its own inserts.
@@ -264,6 +264,33 @@ output repeats the notes cabled to its box. A panel is handed the upstream
 module through `moduleTarget` and edits that module's parameters and inserts;
 without a cord it is unbound.
 
+DEC-108 adds four. `mic` is `<audio-microphone>`: its output port is bound
+through `source`, so the host sends the audio port of the Element's module into
+the box's bus whenever the microphone is open, and the bus follows no default
+route — the microphone reaches an analyzer, a view or an effect only through a
+cord, never the speakers by itself. `metronome` is `<score-metronome>` in the
+graph's context, which lends it the Session's `MUSICAL_TIME`: it clicks on the
+Session's beats into its own output, and a tempo typed or tapped into it is the
+graph's (`setTempo`, saved with the project). `audio-panel` is `<audio-panel>`,
+bound through `moduleTarget` like `panel`. Rendering a score to audio is no
+box: it is a computation that runs once, Score's
+[`renderScoreToBuffer`](/score/api/play/) (DEC-111).
+
+One Element may be more than one box, each held to one use of it by
+attributes no setting writes. `<score-note-input>` is three (DEC-107): `keys`
+its piano, `pads` its grid and `chordpad` its chord buttons. A grid plays only
+the cells its `map` names, so `pads` starts with all thirty, a semitone apart
+from C2 at the bottom left; a setting may give another `map`.
+
+`pitch` and `chords` take notes as well as a source (DEC-107). The module a
+note input hands to `inputModule` also has a `source` port, which publishes
+the notes held as a Score playback source with no score and no position, so
+the Element shows them as it shows what a player sounds. Such a box follows
+its source while a cord brings one, the notes cabled to it otherwise, and
+nothing while no cord reaches it.
+While `chords` follows notes its `mode` is `live`: it names the chord held,
+and a `mode` setting applies again once a source is cabled.
+
 `take` and `playlist` are companions of an audio player. A source cord from a
 `track` hands them that track's Element through `player`: the playlist's queue
 becomes the track's transport and one participant of the graph's Session, and
@@ -281,6 +308,8 @@ and out of its `output`, in the graph's AudioContext.
 | Box | Element | Ports | Arguments |
 | --- | --- | --- | --- |
 | `keys` | `<score-note-input>` | `notes` note out | `low` `high` (48 72) |
+| `pads` | `<score-note-input layout="grid">`, thirty pads from C2 | `notes` note out | — |
+| `chordpad` | `<score-note-input layout="chords">` | `notes` note out | — |
 | `roll` | `<score-grid-view>` | `source` source in | — |
 | `scope` | `<audio-oscilloscope>` | `input` audio in | milliseconds (10) |
 | `meter` | `<audio-meter>` | `input` audio in | — |
@@ -289,11 +318,11 @@ and out of its `output`, in the graph's AudioContext.
 | `clip` | `<audio-clip-view>` | — | the name of a shared buffer; without one it shows nothing until named |
 | `sheet` | `<score-sheet-view>` in flow layout | `source` source in | — |
 | `view` | `<score-view>` | `source` source in | type: `staff`, `piano-roll` or `waterfall` (staff) |
-| `pitch` | `<score-pitch-view>` | `source` source in | type: `keyboard`, `staff` or `fretboard` (keyboard) |
-| `chords` | `<score-chord-analysis>` | `source` source in | — |
-| `intervals` | `<score-interval-analysis>` | `source` source in | — |
-| `rhythm` | `<score-rhythm-analysis>` | `source` source in | — |
-| `degrees` | `<score-scale-analysis>` | `source` source in | scale (major), tonic |
+| `pitch` | `<score-pitch-view>` | `source` source in; `notes` note in | type: `keyboard`, `staff` or `fretboard` (keyboard) |
+| `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in; `notes` note in | — |
+| `intervals` | `<score-interval>` | `source` source in | — |
+| `rhythm` | `<score-rhythm>` | `source` source in | — |
+| `degrees` | `<score-scale>` | `source` source in | scale (major), tonic |
 | `transients` | `<audio-transient-analyzer>` | `input` audio in | — |
 | `live` | `<audio-live-view>` | `input` audio in | type: `waveform` or `spectrogram` (waveform) |
 | `player` | `<score-player>` with its transport | `output` audio out, `source` source out | — (asset `source`: a Score) |
@@ -309,6 +338,9 @@ and out of its `output`, in the graph's AudioContext.
 | `eq` | `<score-synth-panel>` in insert mode, effects then EQ | `input` audio in, `output` audio out | effects: Score effect types, separated by commas (none) |
 | `effect` | `<score-effect>`, one insert on a score player | `target` source in, from a `player` | type: `gain`, `panner`, `filter`, `delay`, `reverb`, `compressor`, `limiter`, `tremolo`, `chorus`, `distortion` or `bitcrusher` (gain) |
 | `audio-effect` | `<audio-effect>`, one insert on a track | `target` source in, from a `track` | type: `gain`, `filter`, `delay` or `compressor` (gain) |
+| `audio-panel` | `<audio-panel>`: dials for the track and each of its inserts | `target` source in, from a `track` | — |
+| `mic` | `<audio-microphone>`: the microphone, opened by its button | `output` audio out, reaching only its cords | — |
+| `metronome` | `<score-metronome>` following the graph's Session | `output` audio out | — |
 | `part` | `<score-rack-part>` in a desk of its own | `output` audio out, `source` source out | sound: `sine`, `square`, `sawtooth` or `triangle` (triangle); asset `source`, a Score |
 
 A word argument with listed choices rejects any other word and keeps its

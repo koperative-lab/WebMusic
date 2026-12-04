@@ -27,6 +27,23 @@ describe('<score-note-input> composed from UI Kit objects (DEC-122)', () => {
   const key = (code: string, type: 'keydown' | 'keyup' = 'keydown', init: KeyboardEventInit = {}): KeyboardEvent =>
     new KeyboardEvent(type, {code, bubbles: true, composed: true, cancelable: true, ...init});
 
+  it('names each grid pad by its own label, a map\'s pads only by their keys, and leaves a pad with no pitch idle', () => {
+    const element = document.createElement(tag) as NoteInputElement;
+    element.setAttribute('layout', 'grid');
+    element.setAttribute('map', 'z1=35,z2=36');
+    document.body.append(element);
+    const root = element.shadowRoot!;
+    const named = () => all(root, 'score-note-input-pad').slice(20, 23).map((pad) => {
+      const cell = part(pad, 'button-cell') as HTMLButtonElement;
+      return [cell.getAttribute('aria-label'), part(pad, 'button-text')!.textContent, cell.disabled];
+    });
+    // From a map, the label is the pad's address, which its key already shows.
+    expect(named()).toEqual([['Pad z1', 'z1', false], ['Pad z2', 'z2', false], ['Pad z3', 'z3', true]]);
+    // Pads given after the surface is drawn repaint it at once.
+    element.pads = [{midi: 35, label: 'KIK 1'}, {midi: 36, label: 'KIK 3'}];
+    expect(named()).toEqual([['Pad z1, KIK 1', 'KIK 1\nz1', false], ['Pad z2, KIK 3', 'KIK 3\nz2', false], ['Pad z3', 'z3', true]]);
+  });
+
   it('builds each layout from the kit\'s keyboard and buttons, with the typing toggle only when asked', () => {
     for (const layout of ['piano', 'grid', 'chords'] as const) {
       const element = document.createElement(tag);

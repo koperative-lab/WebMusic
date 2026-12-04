@@ -1,0 +1,27 @@
+---
+// The panel in its default composition: Arabesque No. 1 in a player with a
+// filter and a delay on its chain, and the panel nested in the player, which
+// shows the dials of each insert.
+import ElementDemo from './ElementDemo.astro';
+import ElementComposition from './ElementComposition.astro';
+
+const SRC = `${import.meta.env.BASE_URL}mp3/Arabesque%20No.1.mp3`;
+---
+
+<ElementDemo tag="audio-panel">
+  <ElementComposition>
+    <audio-player src={SRC} controls="show">
+      <audio-effect type="filter" frequency="1800"></audio-effect>
+      <audio-effect type="delay" time="0.3" feedback="0.3" wet="0.25"></audio-effect>
+      <audio-panel></audio-panel>
+    </audio-player>
+  </ElementComposition>
+</ElementDemo>
+
+<script>
+  import { defineAudioEffectElement, defineAudioPanelElement, defineAudioPlayerElement } from '@webmusic/audio/play/element';
+
+  defineAudioPlayerElement();
+  defineAudioEffectElement();
+  defineAudioPanelElement();
+</script>

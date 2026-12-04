@@ -5,7 +5,7 @@ import {createModuleHandle, SOURCE_SCHEMAS, SourcePublisher, type ModuleHandle, 
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type Score, type ScorePlaybackNote, type ScorePlaybackSnapshot,
   type ScorePlaybackSource} from '../../src/core';
 import {definePitchViewElement, type PitchViewElement} from '../../src/view/element/score-pitch-view';
-import {defineChordAnalysisElement} from '../../src/analyze/element/score-chord-analysis';
+import {defineChordAnalysisElement} from '../../src/analyze/element/score-chord';
 
 definePitchViewElement();
 defineChordAnalysisElement();
@@ -101,7 +101,7 @@ describe('Score companions bound to a module source port (DEC-068)', () => {
     const source = playbackSource(snapshot());
     const {module, port} = sourceModule('lead');
     port.ready(source.playback);
-    const analysis = document.createElement('score-chord-analysis') as HTMLElement & {inputModule?: ModuleHandle | null};
+    const analysis = document.createElement('score-chord') as HTMLElement & {inputModule?: ModuleHandle | null};
     analysis.inputModule = module;
     document.body.append(analysis);
     expect(source.playback.subscribe).toHaveBeenCalled();
@@ -120,10 +120,10 @@ describe('Score companions bound to a module source port (DEC-068)', () => {
     const source = playbackSource(snapshot({score}));
     const {module, port} = sourceModule('lead');
     port.ready(source.playback);
-    const analysis = document.createElement('score-chord-analysis') as HTMLElement & {inputModule?: ModuleHandle | null};
+    const analysis = document.createElement('score-chord') as HTMLElement & {inputModule?: ModuleHandle | null};
     analysis.inputModule = module;
     document.body.append(analysis);
-    await vi.waitFor(() => expect(analysis.querySelector('.wui-workbench')?.getAttribute('data-phase')).not.toBe('waiting'));
-    expect(analysis.querySelectorAll('.wui-harmony-flow__band').length).toBeGreaterThan(0);
+    // The bound module's score is what it reads: the first beat holds C4.
+    await vi.waitFor(() => expect(analysis.shadowRoot!.querySelector('[part~="canvas-stage-root"]')!.getAttribute('aria-label')).toBe('Chord name: C4'));
   });
 });
