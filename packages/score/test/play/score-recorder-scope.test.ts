@@ -27,7 +27,7 @@ function keys(id: string): NoteInputElement {
 }
 
 function key(host: NoteInputElement, on: boolean): void {
-  host.shadowRoot!.querySelector('.wui-note')!.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', {code: 'KeyA', bubbles: true}));
+  host.shadowRoot!.querySelector('[part~="score-note-input-root"]')!.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', {code: 'KeyA', bubbles: true}));
 }
 
 function recorder(): ScoreRecorderElement {

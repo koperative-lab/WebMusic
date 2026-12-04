@@ -2,7 +2,7 @@
 
 import {afterEach, describe, expect, it} from 'vitest';
 import {mountMacro} from '@webmusic/ui/macro';
-import {mountNoteSurface} from '@webmusic/ui/note';
+import {mountNoteInputSurface} from '../../src/play/element/internal/note-input-surface';
 import {mountParameterRack} from '@webmusic/ui/parameter';
 
 const PAYLOAD = '<img src=x onerror="globalThis.__webscoreXss=true">';
@@ -21,7 +21,10 @@ describe('published UI presenter escaping', () => {
 
   it('keeps note, parameter, and macro labels as text', () => {
     const noteHost = document.createElement('div');
-    mountNoteSurface(noteHost, {snapshot: () => ({layout: 'chords', chords: [{label: PAYLOAD, index: 0}]})});
+    mountNoteInputSurface(noteHost, {
+      snapshot: () => ({layout: 'chords', keyboard: false, mapOnly: false, octaveLabel: PAYLOAD, low: 60, high: 72, chords: [{label: PAYLOAD, index: 0, midis: [60]}]}),
+      setNote: () => undefined, midiForKey: () => null, canShiftOctave: () => false, requestOctaveShift: () => undefined,
+    });
     expectSafeHost(noteHost);
 
     const parameterHost = document.createElement('div');

@@ -74,7 +74,7 @@ Capture note events as a Score, replay the completed take, and export MIDI or Mu
 Play notes from piano, grid, chord or QWERTY surfaces through one shared note-event contract.
 
 - Behavior/data collaboration: NoteInputController · occurrence-safe module routing · note-input-model pitch mapping.
-- Reviewed UI composition: `@webmusic/ui/note`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/pitch`.
 - Attribute controls: `layout`, `start`, `end`, `velocity`, `row-interval`, `keyboard`, `map`, `target`, `routing`
 - Properties and methods: `pads`, `chords`, `moduleTarget`, `module`, `onNote`, `releaseHeld()`
 - Events: `webscore:noteon`, `webscore:noteoff`, `webscore:error`

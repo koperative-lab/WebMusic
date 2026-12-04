@@ -556,6 +556,40 @@ describe('single-value controls', () => {
     handle.destroy();
   });
 
+  it('holds a button that has release, and draws text alone without a glyph (DEC-119)', () => {
+    const calls: string[] = [];
+    let active = false;
+    const handle = mountButton(host(), {snapshot: () => ({active}), press: () => calls.push('press'), release: () => calls.push('release')}, {label: 'Pad A1', text: 'A1'});
+    const button = handle.element.querySelector('button')!;
+    expect(button.querySelector('svg')).toBeNull();
+    expect(button.querySelector('[part~="button-text"]')!.textContent).toBe('A1');
+    const pointer = (type: string, pointerId = 1) => {
+      const event = new MouseEvent(type, {bubbles: true, cancelable: true, button: 0});
+      Object.defineProperty(event, 'pointerId', {value: pointerId});
+      button.dispatchEvent(event);
+    };
+    pointer('pointerdown');
+    expect(calls).toEqual(['press']);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    button.click();
+    expect(calls).toEqual(['press']);
+    pointer('pointerup');
+    expect(calls).toEqual(['press', 'release']);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    key(button, ' ');
+    key(button, ' ', {repeat: true});
+    expect(calls).toEqual(['press', 'release', 'press']);
+    button.dispatchEvent(new KeyboardEvent('keyup', {key: ' ', bubbles: true}));
+    expect(calls).toEqual(['press', 'release', 'press', 'release']);
+    // A pad held elsewhere, as by typing, shows pressed.
+    active = true;
+    handle.update();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    pointer('pointerdown', 2);
+    handle.destroy();
+    expect(calls.at(-1)).toBe('release');
+  });
+
   it('multislider sets a bar from the keyboard and reports its values', () => {
     const state = store({values: [0, 5, 10], min: 0, max: 10});
     const handle = mountMultislider(host(), {snapshot: () => state.get(), setValues: values => state.set({...state.get(), values: [...values]}), subscribe: state.subscribe});

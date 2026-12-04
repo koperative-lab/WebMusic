@@ -227,8 +227,8 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Note surface',
     summary: 'Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction.',
-    consumerTags: ['score-note-input'],
-    replacement: 'The keyboard of `/pitch` played through `setNote`, a matrix for the grid and tabs or buttons for chords.',
+    consumerTags: [],
+    replacement: 'The keyboard of `/pitch` played through `setNote`, with `held` and `keyLabels` for typed notes, and a held button — one with `release()` — for each pad and chord — as `<score-note-input>` draws it (DEC-119).',
   },
   {
     presenter: 'oscilloscope',

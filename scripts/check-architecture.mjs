@@ -1226,10 +1226,11 @@ async function checkElementComposition() {
       }
     }
 
-    // <score-note-input> has a reviewed interaction boundary: @webmusic/ui/note owns
-    // every presenter-node lookup, pointer/key/focus listener, pressed/ARIA
-    // mutation and pointer holder. Keep this deliberately source-specific until
-    // the remaining legacy elements have migrated, so source/player binding
+    // <score-note-input> has a reviewed interaction boundary: its composition
+    // (internal/note-input-surface, DEC-119) and the kit's objects in it own
+    // every node lookup, pointer/key/focus listener, pressed/ARIA mutation and
+    // pointer holder. Keep this deliberately source-specific until the
+    // remaining legacy elements have migrated, so source/player binding
     // listeners elsewhere do not become false positives.
     if (entry.tag === 'score-note-input') {
       const sourceText = await readFile(source, 'utf8');
@@ -1244,7 +1245,7 @@ async function checkElementComposition() {
       ];
       for (const [label, pattern] of forbiddenInteraction) {
         if (pattern.test(sourceText)) {
-          errors.push(`<score-note-input> contains ${label} in ${entry.source}; @webmusic/ui/note must own note-surface interaction.`);
+          errors.push(`<score-note-input> contains ${label} in ${entry.source}; its composition in internal/note-input-surface.ts must own note interaction.`);
         }
       }
     }

@@ -53,6 +53,7 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   ],
   'score-note-input': [
     'packages/score/src/play/element/internal/base.ts',
+    'packages/score/src/play/element/internal/note-input-surface.ts',
     'packages/score/src/play/element/internal/note-names.ts',
     'packages/score/src/play/element/score-note-input.ts',
   ],

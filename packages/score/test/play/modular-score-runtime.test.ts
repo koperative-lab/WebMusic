@@ -129,7 +129,7 @@ describe('Score module graph and Session integration', () => {
     const session = requestModuleContext(child)!.session!;
     expect(context.createGain).not.toHaveBeenCalled();
     for (const element of inputs) {
-      element.shadowRoot!.querySelector('.wui-note')!.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
+      element.shadowRoot!.querySelector('[part~="score-note-input-root"]')!.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
     }
     await settle();
     expect(synth.noteOn).toHaveBeenCalledTimes(2);

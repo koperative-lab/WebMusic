@@ -68,7 +68,7 @@ author's: compose it from objects in your own code.
 | `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum — as `<audio-view type="meter">` draws it (DEC-117). |
 | `@webmusic/ui/minimap` | A DPR-aware overview canvas with a draggable and keyboard-accessible range brush. | A range over the caller's own drawing. |
 | `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | An upright slider and two toggles with `text` `M` and `S` for each strip, and buttons for the transport — as the desks draw it (DEC-114). |
-| `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | The keyboard of `/pitch` played through `setNote`, a matrix for the grid and tabs or buttons for chords. |
+| `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | The keyboard of `/pitch` played through `setNote`, with `held` and `keyLabels` for typed notes, and a held button — one with `release()` — for each pad and chord — as `<score-note-input>` draws it (DEC-119). |
 | `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge — as `<audio-oscilloscope>` draws it (DEC-116). |
 | `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's, as `<score-synth-panel>` lays out its own sections (DEC-118). |
 | `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` draws it (DEC-118). |
@@ -84,8 +84,8 @@ author's: compose it from objects in your own code.
 
 Every object these name exists (DEC-111). The players' transports, the
 recorders, the mixing desks, the playlist, the four live analysers, the
-meter `<audio-view>` draws and the synth panel are already composed from them
-(DEC-112–118);
+meter `<audio-view>` draws, the synth panel and the note input are already
+composed from them (DEC-112–119);
 until the other official Components are (STATUS UIKIT-01), each deprecated
 entry is what draws that part of them, and its types remain its reference.
 

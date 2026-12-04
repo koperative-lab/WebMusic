@@ -276,7 +276,7 @@ const ICONS = {
  * The glyphs a button or a toggle can draw (DEC-113): the kit's bang and
  * cross, and the transport and action marks of its icon set.
  */
-export type ControlGlyph = 'bang' | 'cross' | 'play' | 'pause' | 'stop' | 'record' | 'previous' | 'next' | 'download' | 'reset' | 'clear' | 'freeze' | 'hold';
+export type ControlGlyph = 'bang' | 'cross' | 'play' | 'pause' | 'stop' | 'record' | 'previous' | 'next' | 'download' | 'reset' | 'clear' | 'freeze' | 'hold' | 'keyboard';
 
 const glyphPaths = (glyph: ControlGlyph | undefined): string | undefined =>
   glyph === undefined ? undefined
@@ -361,7 +361,18 @@ const cell = (document: Document, kind: string, label: string): HTMLButtonElemen
 // --- button ---------------------------------------------------------------------
 
 export interface ButtonState { active?: boolean; disabled?: boolean }
-export interface ButtonBinding extends Subscribable { snapshot(): ButtonState; press(): unknown }
+export interface ButtonBinding extends Subscribable {
+  snapshot(): ButtonState;
+  press(): unknown;
+  /**
+   * With it the button is held (DEC-119), as a pad is: `press()` when a
+   * pointer goes down on it or Space or Enter is pressed on it, `release()`
+   * when that pointer lifts or is lost, the key is let go or the button loses
+   * focus. It shows pressed while it is held, or while the binding says it is
+   * `active`, and does not flash.
+   */
+  release?(): unknown;
+}
 export interface ButtonOptions extends ControlOptions {
   /** How long a press or {@link ButtonHandle.flash} shows inverted, in ms. Defaults to 120. */
   flashMs?: number;
@@ -370,7 +381,8 @@ export interface ButtonOptions extends ControlOptions {
   /**
    * A few characters after the glyph, such as `WAV` (DEC-113): the part
    * `button-text`, for the eye only, since `label` stays the accessible name.
-   * The button widens to hold it.
+   * The button widens to hold it. With text and no `glyph` it draws no
+   * glyph (DEC-119), as the toggle does.
    */
   text?: string;
 }
@@ -401,8 +413,9 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
     button = cell(root.ownerDocument, 'button', options.label ?? 'Bang');
     skinned = options.skin ? attachSkin(button, options.skin) : undefined;
     if (!skinned) {
-      setIcon(button, glyphPaths(options.glyph) ?? ICONS.bang, 'button');
       const text = typeof options.text === 'string' ? options.text.trim() : '';
+      // Text alone draws no glyph (DEC-119).
+      if (options.glyph !== undefined || !text) setIcon(button, glyphPaths(options.glyph) ?? ICONS.bang, 'button');
       if (text) {
         const readout = root.ownerDocument.createElement('span');
         readout.className = 'wui-control__text';
@@ -413,16 +426,67 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
         button.dataset.text = 'true';
       }
     }
-    button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
+    // A held button (DEC-119) sounds while it is held; a bang button presses on a click and flashes.
+    const holding = typeof binding.release === 'function';
+    let pointer: number | undefined;
+    let key = false;
+    let active = false;
+    const pressed = () => button.setAttribute('aria-pressed', String(active || pointer !== undefined || key));
+    const hold = (): void => { pressed(); draw(); command(report, () => binding.press()); };
+    const let_go = (): void => { pressed(); draw(); command(report, () => binding.release!()); };
+    const cleanups: Array<() => void> = [];
+    const listen = <K extends keyof HTMLElementEventMap>(type: K, listener: (event: HTMLElementEventMap[K]) => void): void => {
+      button.addEventListener(type, listener as EventListener);
+      cleanups.push(() => button.removeEventListener(type, listener as EventListener));
+    };
+    if (holding) {
+      listen('pointerdown', (event) => {
+        if (button.disabled || pointer !== undefined || (event.button !== undefined && event.button !== 0)) return;
+        pointer = event.pointerId;
+        try { button.setPointerCapture?.(event.pointerId); } catch { /* A synthetic pointer has nothing to capture. */ }
+        event.preventDefault();
+        hold();
+      });
+      const lift = (event: PointerEvent): void => {
+        if (pointer !== event.pointerId) return;
+        pointer = undefined;
+        try { button.releasePointerCapture?.(event.pointerId); } catch { /* Released already. */ }
+        let_go();
+      };
+      listen('pointerup', lift);
+      listen('pointercancel', lift);
+      listen('lostpointercapture', lift);
+      listen('keydown', (event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        event.preventDefault();
+        if (event.repeat || key || button.disabled) return;
+        key = true;
+        hold();
+      });
+      const keyUp = (): void => { if (!key) return; key = false; let_go(); };
+      listen('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') keyUp(); });
+      listen('blur', keyUp);
+      // The press has already sounded; the click a pointer or a key ends with is not another.
+      listen('click', (event) => event.preventDefault());
+    } else {
+      listen('click', () => { flash(); command(report, () => binding.press()); });
+    }
     root.append(button);
     return {
       paint: () => {
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
-        button.setAttribute('aria-pressed', String(state.active === true));
+        active = state.active === true;
+        pressed();
         draw();
       },
-      destroy: () => { if (timer) clearTimeout(timer); skinned?.destroy(); },
+      destroy: () => {
+        if (timer) clearTimeout(timer);
+        for (const cleanup of cleanups.splice(0)) cleanup();
+        // Whatever is still held is let go.
+        if (holding && (pointer !== undefined || key)) { pointer = undefined; key = false; command(report, () => binding.release!()); }
+        skinned?.destroy();
+      },
     };
   });
   return Object.assign(handle, {flash});

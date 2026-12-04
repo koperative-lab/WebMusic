@@ -9,7 +9,7 @@ import NoteInputDemo from '../../../../../components/NoteInputDemo.astro';
 
 <NoteInputDemo />
 
-`<score-note-input>` is the discrete-note performance surface. Its `layout` attribute picks the rendering and interaction model — `piano`, `grid` or `chords`; use the type switch above the demo to try each one. All layouts share multi-touch, drag glissando, per-note reference counting, and the same output contract (`webscore:noteon` / `webscore:noteoff` + `.onNote`), and each accepts the boolean `keyboard` attribute for QWERTY musical typing.
+`<score-note-input>` is the discrete-note performance surface. Its `layout` attribute picks the rendering and interaction model — `piano`, `grid` or `chords`; use the type switch above the demo to try each one. All layouts share multi-touch, per-note reference counting and the same output contract (`webscore:noteon` / `webscore:noteoff` + `.onNote`), and each accepts the boolean `keyboard` attribute for QWERTY musical typing. The surface is built from [UI Kit objects](/uikit/values/) (DEC-119): the piano is a played [keyboard](/uikit/readouts/), and each pad and chord is a held button.
 
 Its mapping rules and layout templates are separate from DOM lifecycle and
 held-note state. In a modular composition it can play the nearest instrument
@@ -76,11 +76,11 @@ route and your own synth wiring. See [the shared sound example](/bridge/modular-
 
 ### Piano
 
-An on-screen piano keyboard. Hold and drag across keys to glissando. Set `start` and `end` to choose its MIDI range.
+An on-screen piano keyboard. Hold and drag across keys to glissando. Set `start` and `end` to choose its MIDI range. Once it has focus, the arrow keys move a marked key and Space or Enter holds it.
 
 ### Grid
 
-A **10×3 Launchpad** laid out like the physical keyboard — **Q–P**, **A–;**, **Z–/** — for triggering samples or a percussion SoundFont. Map cells with the `map` attribute (`z1=35,a1=50,…`) or assign `.pads` (`{ midi, label? }` per cell, bottom-left = index `0`); only mapped cells are playable — the rest render dimmed and ignore pointer input. Row letters are **`q`** (top), **`a`** (middle), **`z`** (bottom); columns **`1`–`10`** left to right. Add `keyboard` for QWERTY musical typing.
+A **10×3 Launchpad** laid out like the physical keyboard — **Q–P**, **A–;**, **Z–/** — for triggering samples or a percussion SoundFont. Map cells with the `map` attribute (`z1=35,a1=50,…`) or assign `.pads` (`{ midi, label? }` per cell, bottom-left = index `0`); only mapped cells are playable — the rest render dimmed and disabled. Each pad is held while a pointer, or Space or Enter on the focused pad, holds it. Row letters are **`q`** (top), **`a`** (middle), **`z`** (bottom); columns **`1`–`10`** left to right. Add `keyboard` for QWERTY musical typing.
 
 ```html
 <score-note-input layout="grid" map="z1=35,a1=50,a7=75"></score-note-input>
@@ -92,7 +92,7 @@ Buttons that each trigger a **whole chord** — diatonic triads of C major by de
 
 ## Keyboard
 
-Add the boolean `keyboard` attribute on **any** layout — Piano, Grid, or Chords — for QWERTY **musical typing**: press the **Musical typing** keyboard icon button in the surface's top bar (or click or Tab to the surface) to focus it, then `A S D F …` play white keys, `W E T Y …` black keys, **Z** / **X** shift the octave, and **Esc** blurs. Blurring releases every held note and stops listening.
+Add the boolean `keyboard` attribute on **any** layout — Piano, Grid, or Chords — for QWERTY **musical typing**: press the **Musical typing** toggle in the surface's toolbar (or click or Tab into the surface), then `A S D F …` play white keys, `W E T Y …` black keys, **Z** / **X** shift the octave, and **Esc** leaves. The toggle is on while focus is in the surface; moving focus out lets every typed note go and stops listening. On the piano each key that typing plays carries its letter. A note typed and held under the pointer sounds once, until the last of them lets go.
 
 ```html
 <score-note-input layout="chords" keyboard></score-note-input>
@@ -137,7 +137,7 @@ el.onNote = (midi, velocity, on) => {
 | `webscore:error` | event | Reports automatic target preparation or note dispatch failures. The input releases only the occurrences it owns. |
 
 Disconnecting or changing layout releases held notes and removes the old
-presenter's input listeners. Events and `.onNote` callbacks preserve attack
+surface's input listeners. Events and `.onNote` callbacks preserve attack
 before release even when a listener synchronously removes the element or
 changes its layout. Each callback receives the velocity captured for the same
 event; changing `velocity` during event delivery does not change that callback's
@@ -148,33 +148,37 @@ payload. Reconnecting mounts fresh interaction state with no held notes.
 <details class="component-section">
 <summary>Styling</summary>
 
-The host follows its available width and respects native `hidden`. Piano and grid layouts show
-every key and pad in that width, and chord buttons wrap onto further rows, so nothing scrolls
-(DEC-099); set `--wm-note-key-min-width` or `--wm-note-cell-min-width` to hold keys or pads to a
-least width and scroll a wider board inside its viewport instead. Grid pads and chord buttons form a
-hairline grid, unfilled until pressed. With `keyboard`, a one-row bar along the top holds the
-Musical typing toggle (`aria-pressed` while the surface has focus) and the octave readout; the
-typing instructions are visually hidden. In
-`keyboard` mode, Left/Right scroll a viewport that was given a least key width, without releasing held notes. Without it,
-focus the viewport for native keyboard scrolling. Changing container width does not remount
+The host follows its available width and respects native `hidden`. The piano's keys fit that
+width, the pads fill ten columns and chord buttons wrap onto further rows, so nothing scrolls
+(DEC-099); set `--wm-note-cell-min-width` to hold pads to a least width. Grid pads and chord
+buttons form a hairline grid, unfilled until held. With `keyboard`, a one-row toolbar along the top
+holds the Musical typing toggle (`aria-pressed` while focus is in the surface) and the octave
+readout; the typing instructions are visually hidden. Changing container width does not remount
 the surface.
 
-The element uses the [UIKit Note tokens and parts](/uikit/api/#component-level-entries), including
-`--wm-note-key-min-width` and `--wm-note-cell-min-width` (default `0px`: fit the width),
-and `::part(viewport)`. Inherited `--wm-note-*` and shared theme tokens remain available;
-explicit legacy `--note-input-*` values below take precedence over their UIKit equivalents.
+The surface is built from [UI Kit objects](/uikit/values/) (DEC-119): a played
+[keyboard](/uikit/readouts/), held buttons and a toggle. Reach them with `::part()`:
+`score-note-input-root`, `-bar`, `-typing`, `-octave`, `-hint`, `-piano`, `-grid`, `-pad`,
+`-chords` and `-chord`, with the objects' own parts inside them, such as `keyboard-key`,
+`keyboard-label`, `button-cell`, `button-text` and `toggle-cell`. A held key, typed or under the
+pointer, says `data-held="true"` and draws a bar along its front edge; a held pad or chord is
+filled.
 
-For a transparent frame with rounded keys, set `--wm-component-background: transparent`,
-`--wm-component-radius: 12px` and `--wm-control-radius: 6px` on the element or its ancestor.
-Key fills resolve through `--wm-note-key` / `--wm-surface` and
-`--wm-note-key-alt` / `--wm-surface-inverse`; held notes use `--wm-note-active` /
-`--wm-accent`, with independent `--wm-note-label-active` / `--wm-accent-foreground`.
-These variables remain live when the layout changes.
+Inherited `--wm-note-*` and shared theme tokens remain available; explicit legacy
+`--note-input-*` values below take precedence over their UIKit equivalents. For a transparent frame
+with rounded keys, set `--wm-component-background: transparent`, `--wm-component-radius: 12px` and
+`--wm-control-radius: 6px` on the element or its ancestor. Key fills resolve through
+`--wm-note-key` / `--wm-surface` and `--wm-note-key-alt` / `--wm-surface-inverse`; a held key's
+bar and a held pad or chord use `--wm-note-active` / `--wm-accent`, with independent
+`--wm-note-label-active` / `--wm-accent-foreground` for a held pad's or chord's name. Unheld pads
+and chords take `--wm-note-surface`, the piano's height `--wm-note-height` and the pads'
+`--wm-note-cell-height` (a chord is one and a half pads tall). These variables remain live when the
+layout changes.
 
-After the explicit legacy border override, neutral key and pad outlines resolve through
-`--wm-note-border` → `--wm-control-border` → `--wm-border` → `light-dark(#d8d8d8, #333)`. Black piano keys retain their separate
-`--wm-note-key-alt-border` outline. The presenter no longer has a click-to-start overlay or a filled start
-button, so the legacy overlay and start-button aliases have no visible effect.
+After the explicit legacy border override, key, pad and toolbar lines resolve through
+`--wm-note-border` → `--wm-control-border` → `--wm-border` → `light-dark(#d8d8d8, #333)`. Focus
+rings are the objects' own (`--wm-focus-ring`). The legacy overlay and start-button aliases have no
+visible effect.
 
 ```css
 score-note-input {
@@ -188,7 +192,6 @@ score-note-input {
   --note-input-cell-height: 42px;                   /* grid / chords */
   --note-input-gap: 1px;                            /* hairline between pads */
   --note-input-radius: 0;
-  --note-input-focus: light-dark(#444, #ccc);       /* keyboard-mode focus ring */
 }
 ```
 

@@ -742,6 +742,18 @@ export interface KeyboardState {
   octaveLabels?: ReadonlyMap<number, string>;
   /** The caller's current position, on the same ruler as `PitchMark.since`. */
   now?: number;
+  /**
+   * A name printed on each listed key whatever `labels` says (DEC-119), such
+   * as the letter of a computer keyboard that plays it. A sounding mark's own
+   * label comes first.
+   */
+  keyLabels?: ReadonlyMap<number, string>;
+  /**
+   * Keys held elsewhere (DEC-119) — by typing, or by a chord — drawn as a key
+   * held under the pointer is: `data-held="true"`, and `aria-pressed` on a
+   * played keyboard.
+   */
+  held?: readonly number[];
 }
 
 export interface KeyboardBinding {
@@ -820,6 +832,12 @@ export interface KeyboardHandle {
   board: HTMLElement;
   /** The key node for one pitch, or nothing when it is outside the range. */
   key(midi: number): HTMLElement | undefined;
+  /**
+   * Let go every key a played keyboard holds (DEC-119), under a pointer or
+   * on Space or Enter: each sends `setNote(midi, false)` once. A read-out
+   * holds nothing.
+   */
+  release(): void;
   update(): void;
   destroy(): void;
 }
@@ -843,6 +861,15 @@ const mountedKeyboards = new WeakMap<PitchHost, KeyboardHandle>();
 /** Mount a passive keyboard read-out that presses and releases with its input. */
 let keyboardCount = 0;
 
+/** Draw a key held, or not: under the pointer, or elsewhere (DEC-119). */
+function paintHeld(node: HTMLElement, on: boolean, inline: boolean, playable: boolean): void {
+  if ((node.dataset.held === 'true') === on) return;
+  setData(node, 'held', on ? 'true' : undefined);
+  if (playable) node.setAttribute('aria-pressed', String(on));
+  // A host that installed no stylesheet still sees what is held.
+  if (inline) node.style.boxShadow = on ? HELD_SHADOW : '';
+}
+
 /**
  * The play layer of a keyboard whose binding has `setNote` (DEC-111). Pointer
  * presses, drags and every outstanding release go through the kit's
@@ -857,15 +884,13 @@ function keyboardPlay(
   binding: KeyboardBinding,
   report: (error: unknown) => void,
   inline: boolean,
-): {rebuilt(): void; destroy(): void} {
+  heldElsewhere: () => ReadonlySet<number>,
+): {rebuilt(): void; destroy(): void; holds(midi: number): boolean; release(): void} {
+  const pointerHeld = new Set<number>();
   const held = (midi: number, on: boolean): void => {
+    if (on) pointerHeld.add(midi); else pointerHeld.delete(midi);
     const node = keys.get(midi)?.root;
-    if (node) {
-      setData(node, 'held', on ? 'true' : undefined);
-      node.setAttribute('aria-pressed', String(on));
-      // A host that installed no stylesheet still sees what is held.
-      if (inline) node.style.boxShadow = on ? HELD_SHADOW : '';
-    }
+    if (node) paintHeld(node, on || heldElsewhere().has(midi), inline, true);
     try {
       const result = binding.setNote?.(midi, on);
       if (result && typeof (result as PromiseLike<unknown>).then === 'function') void Promise.resolve(result).catch(report);
@@ -932,6 +957,11 @@ function keyboardPlay(
   root.addEventListener('focus', onFocus);
   root.addEventListener('blur', lift);
   return {
+    holds: (midi) => pointerHeld.has(midi),
+    release(): void {
+      lift();
+      pointer.releaseAll();
+    },
     rebuilt(): void {
       focus(focused !== undefined && keys.has(focused) ? focused : undefined);
     },
@@ -972,6 +1002,8 @@ export function mountKeyboard(
   const keyDepth = whiteKeyHeight === undefined ? KEYBOARD_HEIGHT : `${whiteKeyHeight}px`;
 
   const playable = typeof binding.setNote === 'function';
+  /** Keys the binding says are held elsewhere (DEC-119). */
+  let heldElsewhere: ReadonlySet<number> = new Set<number>();
   const root = document.createElement('div');
   root.className = 'wui-pitch-keyboard';
   // A played keyboard is a group of keys that holds focus; a read-out is one image.
@@ -1282,6 +1314,9 @@ export function mountKeyboard(
         releasing.delete(midi);
       }
 
+      heldElsewhere = new Set((state.held ?? []).filter((value) => Number.isFinite(value)).map((value) => Math.round(value)));
+      const keyLabels = state.keyLabels;
+
       const ghosts = new Set(
         (state.ghostPitchClasses ?? [])
           .filter((value) => Number.isFinite(value))
@@ -1313,7 +1348,8 @@ export function mountKeyboard(
           if (inline) setStyleValue(node.root, 'opacity', AGE_FADE);
           setText(node.mark, held.mark ?? '');
           setHidden(node.mark, !held.mark);
-          paintLabel(node, labelMode, held.label, octaves.get(midi));
+          paintLabel(node, labelMode, held.label, octaves.get(midi), keyLabels?.get(midi));
+          paintHeld(node.root, heldElsewhere.has(midi) || play?.holds(midi) === true, inline, playable);
           continue;
         }
 
@@ -1341,7 +1377,8 @@ export function mountKeyboard(
         // The dashed edge is the ghost's channel for a reader who cannot see
         // the wash, so it follows the node when the sheet does not.
         if (inline) node.root.style.borderStyle = ghost ? 'dashed' : 'solid';
-        if (!fading) paintLabel(node, labelMode, undefined, octaves.get(midi));
+        if (!fading) paintLabel(node, labelMode, undefined, octaves.get(midi), keyLabels?.get(midi));
+        paintHeld(node.root, heldElsewhere.has(midi) || play?.holds(midi) === true, inline, playable);
       }
 
       // Read layout only on an arrival. Repeated snapshots and releases leave
@@ -1366,6 +1403,7 @@ export function mountKeyboard(
     mode: 'none' | 'marked' | 'white' | 'all',
     marked: string | undefined,
     fallback: string | undefined,
+    keyLabel?: string,
   ): void => {
     // The kit never invents a name: a key prints one only where the caller
     // supplied it, either on the mark or through the octave ruler's map.
@@ -1375,6 +1413,8 @@ export function mountKeyboard(
       const white = node.root.classList.contains('wui-pitch-keyboard__key--white');
       text = marked ?? (white ? (fallback ?? '') : '');
     } else if (mode === 'all') text = marked ?? fallback ?? '';
+    // A key's own name (DEC-119) prints whatever the mode, after a sounding mark's.
+    if (keyLabel && !marked) text = keyLabel;
     setText(node.label, text);
     setAttr(node.label, 'title', text || undefined);
     setHidden(node.label, text === '');
@@ -1385,6 +1425,9 @@ export function mountKeyboard(
     board,
     key(midi: number): HTMLElement | undefined {
       return keys.get(Math.round(midi))?.root;
+    },
+    release(): void {
+      if (!destroyed) play?.release();
     },
     update,
     destroy(): void {
@@ -1403,7 +1446,7 @@ export function mountKeyboard(
       style?.remove();
     },
   };
-  const play = playable ? keyboardPlay(root, board, keys, binding, report, inline) : undefined;
+  const play = playable ? keyboardPlay(root, board, keys, binding, report, inline, () => heldElsewhere) : undefined;
 
   // Claim the host before destroying the previous surface: its cleanup may
   // mount a replacement, and that replacement must win.

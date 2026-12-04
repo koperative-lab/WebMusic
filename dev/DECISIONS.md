@@ -7000,3 +7000,68 @@ page for the dial's options; STATUS UIKIT-01 for stage 3.
 synth panel, LFO, envelope, modulation and preload suites and the Element's
 contract test against the new DOM; the panel checked in a browser; runner
 check K18.
+
+## DEC-119 — The note input is a keyboard and held buttons
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Note input next") as the eighth step of DEC-110 stage 3. The names, the
+options and the surface's parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-112–118.
+
+**Problem:** `<score-note-input>` drew its piano, grid and chords with the
+deprecated `@webmusic/ui/note`, which held its own piano geometry, pointer
+surface, chord holding and QWERTY typing in one presenter. The keyboard of
+`/pitch` could be played (DEC-111) but not show a key typed elsewhere or the
+letter that types it, nor let go of everything it held; a button could only
+be clicked, not held as a pad is.
+
+**Decision:**
+
+1. **The piano is the keyboard of `/pitch` played through `setNote`**, fit to
+   the width, its keys named in note names. Its state takes `held`, keys held
+   elsewhere drawn as a key held under the pointer is, and `keyLabels`, a name
+   printed on a key whatever `labels` says; its handle takes `release()`,
+   which lets go every key it holds.
+2. **Each pad and each chord is a held button**: a button whose binding has
+   `release()` presses when a pointer goes down or Space or Enter is pressed
+   on it and releases when that pointer lifts or is lost, the key is let go or
+   it loses focus. A pad shows its address and a chord its name as `text`,
+   with no glyph; a pad with no note is disabled.
+3. **Musical typing is Score's**: with `keyboard`, a toolbar holds a toggle
+   with the keyboard glyph, on while focus is in the surface, and the octave
+   typing plays. Typing, Z and X for the octave, Escape to leave and the
+   letters on the keys stay as they were; a chord's button does not type.
+4. **The surface counts what holds each note**, so a note typed and held
+   under the pointer, or shared by two chords, sounds once and is let go when
+   the last of them lets go. An octave shift lets every note go and repaints
+   the same objects.
+5. **Every `--wm-note-*` token the surface read stays** where it still has a
+   meaning, with the legacy `--note-input-*` aliases, handed to the objects
+   through their tokens; the Element's contract declares them.
+
+**Alternatives considered:** a matrix for the grid, whose cells switch on a
+click where a pad sounds while it is held; tabs for the chords, which choose
+one where several chords can be held at once; keeping the piano's own
+geometry beside the keyboard object, a second drawing of one thing.
+
+**Consequences:** `@webmusic/score` no longer imports `/note`. Its parts and
+classes no longer appear in the note input (`note-surface-*`, `.wui-note*`);
+a rule on one is left out. The surface's parts are `score-note-input-*`
+beside the objects' own. A held piano key shows a bar along its front edge,
+as on every played keyboard, rather than a filled key. Pads are no longer
+played by sliding a pointer across them. The piano no longer scrolls inside a
+viewport: `--wm-note-key-min-width`, `--wm-note-key-alt-border`,
+`--wm-note-label-alt`, `--wm-note-focus` and `::part(viewport)` are no longer
+read, and Left and Right no longer scroll it but move the marked key once it
+has focus.
+
+**Owner:** the [`<score-note-input>`](../doc/src/content/docs/score/element/play/score-note-input.mdx)
+page for the surface; the [Values](../doc/src/content/docs/uikit/values.mdx)
+page for the held button and the [Readouts](../doc/src/content/docs/uikit/readouts.mdx)
+page for the keyboard's `held`, `keyLabels` and `release()`; STATUS UIKIT-01
+for stage 3.
+
+**Verification:** unit tests of the held button, the text-only button and
+the keyboard's held keys, names and release; the note-input composition,
+routing, recording and module suites and the Element's contract test against
+the new DOM; the surface checked in a browser; runner check K19.

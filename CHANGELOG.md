@@ -8,6 +8,20 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The note input is a keyboard and held buttons (DEC-119). **Added:** in UI
+  Kit `/pitch`, a keyboard state's `held` and `keyLabels` and its handle's
+  `release()`; in `/controls`, a held button — one whose binding has
+  `release()` — a button with text and no glyph, and the glyph `keyboard`.
+  **Changed:** `<score-note-input>` draws its piano as the played keyboard of
+  `/pitch` and its pads and chords as held buttons, under a toolbar with a
+  toggle for musical typing, in place of `@webmusic/ui/note`. Its events,
+  typing and attributes are unchanged and its documented tokens and the
+  `--note-input-*` aliases stay; its parts are now `score-note-input-*` beside
+  the objects' own, and a rule on a `note-surface-*` part or a `.wui-note*`
+  class no longer applies. A held key shows a bar along its front edge; pads
+  are not played by sliding across them; `--wm-note-key-min-width`,
+  `--wm-note-key-alt-border`, `--wm-note-label-alt`, `--wm-note-focus` and
+  `::part(viewport)` are no longer read.
 - The synth panel is a panel of objects (DEC-118). **Added:** in UI Kit
   `/controls`, a dial's `valueText` and `keyStep`. **Changed:**
   `<score-synth-panel>` lays out its own sections and draws a dial for each

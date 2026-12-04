@@ -260,6 +260,47 @@ describe('mountKeyboard played (DEC-111)', () => {
     handle.destroy();
   });
 
+  it('prints a key\'s own name and draws keys held elsewhere as held (DEC-119)', () => {
+    let held: number[] = [62];
+    let notify = () => {};
+    const handle = mountKeyboard(host(), {
+      snapshot: () => ({low: 60, high: 64, marks: [], labels: 'none', keyLabels: new Map([[60, 'A'], [62, 'S']]), held}),
+      setNote: vi.fn(),
+      subscribe: (next) => { notify = next; return () => {}; },
+    });
+    const label = (midi: number) => handle.key(midi)!.querySelector<HTMLElement>('[part~="keyboard-label"]')!;
+    expect(label(60).textContent).toBe('A');
+    expect(label(60).hidden).toBe(false);
+    expect(label(61).hidden).toBe(true);
+    expect(handle.key(62)!.dataset.held).toBe('true');
+    expect(handle.key(62)!.getAttribute('aria-pressed')).toBe('true');
+    held = [];
+    notify();
+    expect(handle.key(62)!.dataset.held).toBeUndefined();
+    expect(handle.key(62)!.getAttribute('aria-pressed')).toBe('false');
+    handle.destroy();
+  });
+
+  it('lets go every held key on release(), each once (DEC-119)', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: () => handle.key(60)});
+    handle.board.dispatchEvent(pointer('pointerdown', 1));
+    handle.element.dispatchEvent(new FocusEvent('focus'));
+    press(handle.element, ' ');
+    handle.release();
+    expect(setNote.mock.calls).toEqual([[60, true], [62, true], [62, false], [60, false]]);
+    expect(handle.key(60)!.dataset.held).toBeUndefined();
+    // The pointer that held it lifts later and sends nothing more.
+    handle.board.dispatchEvent(pointer('pointerup', 1));
+    handle.release();
+    expect(setNote).toHaveBeenCalledTimes(4);
+    handle.destroy();
+    const readout = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []})});
+    expect(() => readout.release()).not.toThrow();
+    readout.destroy();
+  });
+
   it('declares its held, focus and played states in the stylesheet', () => {
     expect(pitchStyle).toContain('.wui-pitch-keyboard__key[data-held="true"]');
     expect(pitchStyle).toContain('.wui-pitch-keyboard:focus-visible .wui-pitch-keyboard__key[data-focus="true"]');

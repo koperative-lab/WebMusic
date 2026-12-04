@@ -2,8 +2,9 @@
 // <score-note-input> — discrete-note performance surface.
 //
 // The custom element owns host lifecycle, headless mapping and event dispatch.
-// The UI presenter owns DOM, focus, pointer/key holding, pressed state and ARIA.
-// Every layout emits
+// Its surface is composed from UI Kit objects (DEC-110, DEC-119) in
+// internal/note-input-surface: a played keyboard, held buttons for pads and
+// chords, and a toggle for musical typing. Every layout emits
 // `webscore:noteon` / `webscore:noteoff` with `{id, midi, velocity, routed}`.
 // ============================================================================
 
@@ -13,13 +14,11 @@ import {observeModuleContext, observeModuleTarget} from '@webmusic/kernel/elemen
 import {NoteOutputPort, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
 import {NoteInputController, SCORE_NOTE_INPUT} from '../headless/note-input';
 import {
-  mountNoteSurface,
-  type NoteGridCell,
-  pianoKeyLayout,
-  type NotePianoKey,
-  type NoteSurfaceHandle,
-  type NoteSurfaceState,
-} from '@webmusic/ui/note';
+  mountNoteInputSurface,
+  type NoteInputPadCell,
+  type NoteInputSurfaceHandle,
+  type NoteInputSurfaceState,
+} from './internal/note-input-surface';
 import {
   DEFAULT_CHORDS,
   gridIndexToRef,
@@ -99,7 +98,7 @@ const NOTE_INPUT_COMPATIBILITY_STYLE = `
 :host{min-width:0;max-width:100%;box-sizing:border-box;${NOTE_INPUT_THEME.map(([name, , fallback]) => `--wui-note-host-${name}:var(--wm-note-${name},${fallback});`).join('')}}
 :host(:not([hidden])){display:block}
 :host([hidden]){display:none}
-:where([part~="root"]){${NOTE_INPUT_THEME.map(([name, legacy]) => `--wm-note-${name}:var(--note-input-${legacy},var(--wui-note-host-${name}));`).join('')}}
+:where([part~="score-note-input-root"]){${NOTE_INPUT_THEME.map(([name, legacy]) => `--wm-note-${name}:var(--note-input-${legacy},var(--wui-note-host-${name}));`).join('')}}
 `;
 
 export class NoteInputElement extends HTMLElementBase {
@@ -117,7 +116,7 @@ export class NoteInputElement extends HTMLElementBase {
   pads?: NoteInputPad[];
 
   private root?: ShadowRoot;
-  private handle?: NoteSurfaceHandle;
+  private handle?: NoteInputSurfaceHandle;
   private compatibilityStyle?: HTMLStyleElement;
   private octaveShift = 0;
   private renderRevision = 0;
@@ -295,15 +294,13 @@ export class NoteInputElement extends HTMLElementBase {
     this.octaveShift = 0;
     const ownerDocument = (this.root as unknown as {ownerDocument?: Document}).ownerDocument;
     if (!ownerDocument) return;
-    const handle = mountNoteSurface(this.root, {
+    const handle = mountNoteInputSurface(this.root, {
       snapshot: () => this.noteSurfaceState(),
-      interaction: {
-        setNote: (midi, on) => this.fire(midi, on),
-        midiForKey: (code) => this.qwertyMidiForCode(code),
-        canShiftOctave: (delta) => this.canShiftOctave(delta),
-        requestOctaveShift: (delta) => this.shiftOctave(delta),
-      },
-    });
+      setNote: (midi, on) => this.fire(midi, on),
+      midiForKey: (code) => this.qwertyMidiForCode(code),
+      canShiftOctave: (delta) => this.canShiftOctave(delta),
+      requestOctaveShift: (delta) => this.shiftOctave(delta),
+    }, {keyName: noteName, onError: (error) => this.reportError(error)});
     if (revision !== this.renderRevision || !this.isConnected) {
       handle.destroy();
       return;
@@ -316,34 +313,29 @@ export class NoteInputElement extends HTMLElementBase {
     this.root.append(this.compatibilityStyle);
   }
 
-  private noteSurfaceState(): NoteSurfaceState {
+  private noteSurfaceState(): NoteInputSurfaceState {
     const layout = this.layout;
+    const keyboard = this.qwertyEnabled;
     return {
       layout,
-      keyboard: this.qwertyEnabled,
+      keyboard,
       mapOnly: this.gridUsesMapOnly(),
       octaveLabel: `${noteName(this.baseC)} – ${noteName(this.baseC + QWERTY_SPAN)}`,
-      piano: layout === 'piano' ? this.pianoKeys() : undefined,
-      grid: layout === 'grid' ? this.gridCells() : undefined,
-      gridColumns: QWERTY_GRID_COLS,
+      // Typing plays the octave and a half from A; without it the range is the attributes'.
+      low: keyboard ? this.baseC : Math.min(this.startMidi, this.endMidi),
+      high: keyboard ? this.baseC + QWERTY_SPAN : Math.max(this.startMidi, this.endMidi),
+      keyLabels: keyboard && layout === 'piano' ? qwertyLabelMap(this.baseC) : undefined,
+      pads: layout === 'grid' ? this.gridCells() : undefined,
       chords: layout === 'chords'
         ? this.chords.map((chord, index) => ({label: chord.label, index, midis: chord.notes}))
         : undefined,
     };
   }
 
-  private pianoKeys(): NotePianoKey[] {
-    const keyboard = this.qwertyEnabled;
-    const lo = keyboard ? this.baseC : Math.min(this.startMidi, this.endMidi);
-    const hi = keyboard ? this.baseC + QWERTY_SPAN : Math.max(this.startMidi, this.endMidi);
-    const labels = keyboard ? qwertyLabelMap(this.baseC) : undefined;
-    return pianoKeyLayout(lo, hi, labels);
-  }
-
-  private gridCells(): NoteGridCell[] {
+  private gridCells(): NoteInputPadCell[] {
     const pads = this.resolveGridPads();
     const mapOnly = this.gridUsesMapOnly();
-    const cells: NoteGridCell[] = [];
+    const cells: NoteInputPadCell[] = [];
     for (let row = 0; row < QWERTY_GRID_ROWS; row += 1) {
       for (let column = 0; column < QWERTY_GRID_COLS; column += 1) {
         const code = QWERTY_GRID_KEYS[row][column].code;

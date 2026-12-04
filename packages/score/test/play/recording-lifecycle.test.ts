@@ -162,7 +162,7 @@ describe('note-input callback ordering', () => {
     input.addEventListener('webscore:noteon', () => calls.push('event:true'));
     input.addEventListener('webscore:noteoff', () => calls.push('event:false'));
     document.body.append(input);
-    input.shadowRoot!.querySelector('.wui-note')!.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
+    input.shadowRoot!.querySelector('[part~="score-note-input-root"]')!.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
     expect(calls).toEqual(['event:true', 'callback:true', 'event:false', 'callback:false']);
   });
 
@@ -176,14 +176,14 @@ describe('note-input callback ordering', () => {
       if (!on) input.layout = 'grid';
     };
     document.body.append(input);
-    const previous = input.shadowRoot!.querySelector('.wui-note')!;
+    const previous = input.shadowRoot!.querySelector('[part~="score-note-input-root"]')!;
     previous.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
     input.layout = 'chords';
     expect(calls).toEqual([true, false]);
     expect(previous.isConnected).toBe(false);
-    expect(input.shadowRoot!.querySelectorAll('.wui-note')).toHaveLength(1);
-    expect(input.shadowRoot!.querySelector('.wui-note__grid')).not.toBeNull();
-    expect(input.shadowRoot!.querySelector('.wui-note__chords')).toBeNull();
+    expect(input.shadowRoot!.querySelectorAll('[part~="score-note-input-root"]')).toHaveLength(1);
+    expect(input.shadowRoot!.querySelector('[part~="score-note-input-grid"]')).not.toBeNull();
+    expect(input.shadowRoot!.querySelector('[part~="score-note-input-chords"]')).toBeNull();
   });
 
   it('publishes an attack before the release caused by a synchronous event-listener disconnect', () => {
@@ -196,7 +196,7 @@ describe('note-input callback ordering', () => {
     input.addEventListener('webscore:noteon', () => { events.push(true); input.remove(); });
     input.addEventListener('webscore:noteoff', () => events.push(false));
     document.body.append(input);
-    input.shadowRoot!.querySelector('.wui-note')!.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
+    input.shadowRoot!.querySelector('[part~="score-note-input-root"]')!.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
     expect(events).toEqual([true, false]);
     expect(callback).toEqual([true, false]);
   });

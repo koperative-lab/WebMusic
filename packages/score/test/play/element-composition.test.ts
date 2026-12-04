@@ -20,22 +20,46 @@ function pointer(type: string, pointerId = 1): Event {
 
 afterEach(() => document.body.replaceChildren());
 
-describe('<score-note-input> UI Kit composition', () => {
+describe('<score-note-input> composed from UI Kit objects (DEC-119)', () => {
   const tag = define(NoteInputElement, 'score-note-composition');
+  const part = (root: ParentNode, name: string): HTMLElement | null => root.querySelector<HTMLElement>(`[part~="${name}"]`);
+  const all = (root: ParentNode, name: string): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(`[part~="${name}"]`)];
+  const key = (code: string, type: 'keydown' | 'keyup' = 'keydown', init: KeyboardEventInit = {}): KeyboardEvent =>
+    new KeyboardEvent(type, {code, bubbles: true, composed: true, cancelable: true, ...init});
 
-  it('mounts the published note surface for every layout', () => {
+  it('builds each layout from the kit\'s keyboard and buttons, with the typing toggle only when asked', () => {
     for (const layout of ['piano', 'grid', 'chords'] as const) {
       const element = document.createElement(tag);
       element.setAttribute('layout', layout);
       document.body.append(element);
       const root = element.shadowRoot!;
-      expect(root.querySelector('.wui-note')).not.toBeNull();
-      expect(root.querySelector(`.wui-note__${layout === 'chords' ? 'chords' : layout}`)).not.toBeNull();
+      expect(all(root, 'score-note-input-root')).toHaveLength(1);
+      expect(part(root, 'score-note-input-bar')).toBeNull();
+      if (layout === 'piano') expect(part(part(root, 'score-note-input-piano')!, 'keyboard-root')).not.toBeNull();
+      if (layout === 'grid') {
+        const pads = all(root, 'score-note-input-pad');
+        expect(pads).toHaveLength(30);
+        // Without a map or typing a pad has no note, and is shown disabled.
+        expect(part(pads[0]!, 'button-cell')!.hasAttribute('disabled')).toBe(true);
+        expect(part(pads[0]!, 'button-text')!.textContent).toBe('q1');
+      }
+      if (layout === 'chords') {
+        const chords = all(root, 'score-note-input-chord');
+        expect(chords).toHaveLength(7);
+        expect(part(chords[0]!, 'button-cell')!.getAttribute('aria-label')).toBe('C');
+      }
+      element.setAttribute('keyboard', '');
+      expect(part(part(root, 'score-note-input-bar')!, 'toggle-cell')!.getAttribute('aria-label')).toBe('Musical typing');
+      // One copy of the controls' stylesheet, and the surface's own after it.
+      const styles = [...root.querySelectorAll('style')];
+      expect(styles.filter((style) => style.dataset.webmusicUi === 'controls')).toHaveLength(layout === 'piano' ? 1 : 1);
+      expect(styles.indexOf(root.querySelector('style[data-score-note-input]')!)).toBeGreaterThan(
+        styles.findIndex((style) => style.dataset.webmusicUi === 'controls'));
       element.remove();
     }
   });
 
-  it('routes presenter pointer activity through the shared PointerSurface', () => {
+  it('plays a key under the pointer through the keyboard object', () => {
     const element = document.createElement(tag);
     element.setAttribute('start', '60');
     element.setAttribute('end', '60');
@@ -44,63 +68,131 @@ describe('<score-note-input> UI Kit composition', () => {
     element.addEventListener('webscore:noteoff', () => events.push('off'));
     document.body.append(element);
     const root = element.shadowRoot!;
-    const key = root.querySelector<HTMLElement>('[data-midi="60"]')!;
-    Object.assign(root, {elementFromPoint: () => key});
-    const board = root.querySelector<HTMLElement>('.wui-note__piano')!;
+    const note = root.querySelector<HTMLElement>('[part~="keyboard-key"][data-midi="60"]')!;
+    expect(note.getAttribute('aria-label')).toBe('C4');
+    Object.assign(root, {elementFromPoint: () => note});
+    const board = part(root, 'keyboard-board') ?? note.parentElement!;
     board.dispatchEvent(pointer('pointerdown'));
-    expect(key.classList.contains('down')).toBe(true);
+    expect(note.dataset.held).toBe('true');
     board.dispatchEvent(pointer('pointerup'));
     expect(events).toEqual(['on', 'off']);
   });
 
-  it('routes QWERTY mapping and commands through presenter-owned interaction', () => {
+  it('types notes, prints their letters on the keys and draws them held', () => {
     const element = document.createElement(tag) as NoteInputElement;
     element.setAttribute('keyboard', '');
     element.setAttribute('start', '60');
     const onNote = vi.fn();
     element.onNote = onNote;
     document.body.append(element);
-    const wrap = element.shadowRoot!.querySelector<HTMLElement>('.wui-note')!;
-    wrap.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
-    wrap.dispatchEvent(new KeyboardEvent('keyup', {code: 'KeyA', bubbles: true}));
-    expect(onNote).toHaveBeenNthCalledWith(1, 60, 100, true);
-    expect(onNote).toHaveBeenNthCalledWith(2, 60, 100, false);
+    const root = element.shadowRoot!;
+    const surface = part(root, 'score-note-input-root')!;
+    const c4 = root.querySelector<HTMLElement>('[part~="keyboard-key"][data-midi="60"]')!;
+    expect(part(c4, 'keyboard-label')!.textContent).toBe('A');
+    expect(part(root, 'score-note-input-octave')!.textContent).toBe('C4 – E5');
+    surface.dispatchEvent(key('KeyA'));
+    expect(c4.dataset.held).toBe('true');
+    surface.dispatchEvent(key('KeyA', 'keydown', {repeat: true}));
+    surface.dispatchEvent(key('KeyA', 'keyup'));
+    expect(c4.dataset.held).toBeUndefined();
+    expect(onNote.mock.calls).toEqual([[60, 100, true], [60, 100, false]]);
   });
 
-  it('lets the presenter own chord pointer/key pressed state and ARIA', () => {
+  it('sounds a note once while typing and the pointer both hold it', () => {
+    const element = document.createElement(tag) as NoteInputElement;
+    element.setAttribute('keyboard', '');
+    element.setAttribute('start', '60');
+    const onNote = vi.fn();
+    element.onNote = onNote;
+    document.body.append(element);
+    const root = element.shadowRoot!;
+    const surface = part(root, 'score-note-input-root')!;
+    const c4 = root.querySelector<HTMLElement>('[part~="keyboard-key"][data-midi="60"]')!;
+    Object.assign(root, {elementFromPoint: () => c4});
+    surface.dispatchEvent(key('KeyA'));
+    c4.parentElement!.dispatchEvent(pointer('pointerdown'));
+    surface.dispatchEvent(key('KeyA', 'keyup'));
+    expect(onNote.mock.calls).toEqual([[60, 100, true]]);
+    c4.parentElement!.dispatchEvent(pointer('pointerup'));
+    expect(onNote.mock.calls).toEqual([[60, 100, true], [60, 100, false]]);
+  });
+
+  it('holds a chord\'s notes while its button is held, by pointer or by key', () => {
     const element = document.createElement(tag) as NoteInputElement;
     element.setAttribute('layout', 'chords');
     const onNote = vi.fn();
     element.onNote = onNote;
     document.body.append(element);
-    const chord = element.shadowRoot!.querySelector<HTMLButtonElement>('.wui-note__chord')!;
+    const chord = part(part(element.shadowRoot!, 'score-note-input-chord')!, 'button-cell') as HTMLButtonElement;
 
     chord.dispatchEvent(pointer('pointerdown', 7));
-    expect(chord.classList.contains('down')).toBe(true);
     expect(chord.getAttribute('aria-pressed')).toBe('true');
     chord.dispatchEvent(pointer('pointerup', 7));
     expect(chord.getAttribute('aria-pressed')).toBe('false');
-    expect(onNote.mock.calls).toEqual([
-      [60, 100, true], [64, 100, true], [67, 100, true],
-      [60, 100, false], [64, 100, false], [67, 100, false],
-    ]);
+    chord.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true}));
+    chord.dispatchEvent(new KeyboardEvent('keyup', {key: ' ', bubbles: true, cancelable: true}));
+    const held = [[60, 100, true], [64, 100, true], [67, 100, true], [60, 100, false], [64, 100, false], [67, 100, false]];
+    expect(onNote.mock.calls).toEqual([...held, ...held]);
   });
 
-  it('releases held QWERTY notes before a presenter-requested octave update', () => {
+  it('plays a pad of the grid under the pointer and lights the pad its key types', () => {
+    const element = document.createElement(tag) as NoteInputElement;
+    element.setAttribute('layout', 'grid');
+    element.setAttribute('keyboard', '');
+    const onNote = vi.fn();
+    element.onNote = onNote;
+    document.body.append(element);
+    const root = element.shadowRoot!;
+    const pads = all(root, 'score-note-input-pad').map((pad) => part(pad, 'button-cell') as HTMLButtonElement);
+    // Q types no note without a map; W types the semitone above A's.
+    expect(pads[0]!.disabled).toBe(true);
+    const second = pads[1]!;
+    expect(second.disabled).toBe(false);
+    second.dispatchEvent(pointer('pointerdown', 3));
+    second.dispatchEvent(pointer('pointerup', 3));
+    expect(onNote.mock.calls).toEqual([[49, 110, true], [49, 110, false]]);
+    part(root, 'score-note-input-root')!.dispatchEvent(key('KeyW'));
+    expect(second.getAttribute('aria-pressed')).toBe('true');
+    part(root, 'score-note-input-root')!.dispatchEvent(key('KeyW', 'keyup'));
+    expect(second.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('turns typing on with the toggle, and off with Escape, letting typed notes go', () => {
     const element = document.createElement(tag) as NoteInputElement;
     element.setAttribute('keyboard', '');
     element.setAttribute('start', '60');
     const onNote = vi.fn();
     element.onNote = onNote;
     document.body.append(element);
-    const first = element.shadowRoot!.querySelector<HTMLElement>('.wui-note')!;
-    first.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
-    first.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyX', bubbles: true}));
-
+    const root = element.shadowRoot!;
+    const toggle = part(root, 'toggle-cell') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    toggle.click();
+    expect(root.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    toggle.dispatchEvent(key('KeyA'));
+    toggle.dispatchEvent(key('Escape'));
+    expect(root.activeElement).toBeNull();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
     expect(onNote.mock.calls).toEqual([[60, 100, true], [60, 100, false]]);
-    const shifted = element.shadowRoot!.querySelector<HTMLElement>('.wui-note')!;
-    expect(shifted).not.toBe(first);
-    shifted.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
+  });
+
+  it('lets every note go before Z or X shifts the octave, then types in the new one', () => {
+    const element = document.createElement(tag) as NoteInputElement;
+    element.setAttribute('keyboard', '');
+    element.setAttribute('start', '60');
+    const onNote = vi.fn();
+    element.onNote = onNote;
+    document.body.append(element);
+    const surface = part(element.shadowRoot!, 'score-note-input-root')!;
+    surface.dispatchEvent(key('KeyA'));
+    surface.dispatchEvent(key('KeyX'));
+    expect(onNote.mock.calls).toEqual([[60, 100, true], [60, 100, false]]);
+    // The octave repaints the same objects: nothing is rebuilt.
+    expect(part(element.shadowRoot!, 'score-note-input-root')).toBe(surface);
+    expect(part(element.shadowRoot!, 'score-note-input-octave')!.textContent).toBe('C5 – E6');
+    surface.dispatchEvent(key('KeyA', 'keyup'));
+    surface.dispatchEvent(key('KeyA'));
     expect(onNote).toHaveBeenLastCalledWith(72, 100, true);
   });
 });

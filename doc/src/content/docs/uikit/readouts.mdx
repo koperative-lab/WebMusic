@@ -311,6 +311,13 @@ spells no pitch, so without it a key is `MIDI 60`. What sounds, and whether a
 held key is also drawn as a mark, is the caller's: the binding stays the one
 owner of the marks.
 
+A key can be held elsewhere — typed on a computer keyboard, or sounding in a
+chord — and the state's `held` draws it as a key held under the pointer is
+(DEC-119). `keyLabels` prints a name on each listed key whatever `labels`
+says, such as the letter that types it; a sounding mark's own label comes
+first. `release()` lets go every key the keyboard holds, each through
+`setNote(midi, false)` once, as an owner does before it moves the range.
+
 <details class="component-section">
 <summary>API</summary>
 
@@ -365,6 +372,8 @@ keyboard and a whole one on the staff.
 | `labels` | `'none' \| 'marked' \| 'white' \| 'all'` | `'marked'` | Which keys may print a name. |
 | `octaveLabels` | `ReadonlyMap<number, string>` | — | The ruler's text. Whether middle C is called C4 is a convention, not a fact, so the caller supplies it. |
 | `now` | `number` | — | The caller's current position. |
+| `keyLabels` | `ReadonlyMap<number, string>` | — | A name printed on each listed key whatever `labels` says, such as the letter that types it; a sounding mark's own label comes first (DEC-119). |
+| `held` | `readonly number[]` | — | Keys held elsewhere, drawn as a key held under the pointer is: `data-held="true"`, and `aria-pressed` on a played keyboard (DEC-119). |
 
 | `KeyboardOptions` | Kind | Default | Description |
 |---|---|---|---|
@@ -389,7 +398,8 @@ keyboard and a whole one on the staff.
 
 `KeyboardBinding` is `{snapshot(), subscribe?(notify), setNote?(midi, on)}`;
 with `setNote` the keyboard is played (DEC-111). `KeyboardHandle` is
-`{element, board, key(midi), update(), destroy()}`.
+`{element, board, key(midi), release(), update(), destroy()}`; `release()`
+lets go every key a played keyboard holds (DEC-119).
 `KeyboardDirection` is exported from `@webmusic/ui/pitch`. Direction belongs to
 mount options; remounting changes geometry while the caller retains musical state.
 
