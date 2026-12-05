@@ -4,7 +4,7 @@
 // scenes, the page's schema read from untrusted data, and an exported page
 // adopted by its own script.
 import {afterEach, describe, expect, it} from 'vitest';
-import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type ModuleProject} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type Message, type ModuleProject} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
 import {appPageMarkup, appPageSource, formatAppValue, mountApp, parseAppPage, passesFilter, type AppHandle} from '../src/app';
 import {parseMessage} from '@webmusic/kernel/module';
@@ -138,6 +138,24 @@ describe('scenes, layout and motion (DEC-142, APPS-A6)', () => {
     expect(picture.style.scale).toBe('1.5');
     // The markup an export writes names the asset, and gives it no address of its own.
     expect(appPageMarkup(parseAppPage(layout))).toContain('<img alt="Pulse" data-asset="pic" data-node="pulse"');
+  });
+});
+
+describe('time for interaction on a page (DEC-143)', () => {
+  it('gives what a press sends the time of the press, and reads an action\'s grid', async () => {
+    const timed = parseModuleProject({...app({id: 'page', type: 'box', version: 2, children: [{id: 'tap', type: 'text', as: 'p', text: 'Tap'}],
+      interactions: [{id: 'tap-it', on: {press: 'tap'}, do: [{send: {module: 'grid', port: 'message', text: 'hit'}}]}]}),
+    modules: [...app({}).modules, {id: 'grid', contextId: 'root', plugin: {id: 'webmusic.quantize', version: '1.0.0'}, config: {grid: 'bar'}}]});
+    const {host, handle} = await mount(timed);
+    const heard: Message[] = [];
+    (handle.component.runtime.getModule('grid')!.ports!().find(port => port.id === 'message' && (port as {direction?: string}).direction === 'output') as unknown as {subscribe(listener: (value: Message) => void): () => void})
+      .subscribe(value => heard.push(value));
+    host.querySelector('[data-node="tap"]')!.dispatchEvent(new PointerEvent('pointerdown', {button: 0, bubbles: true}));
+    // The Session does not play, so the quantizer passes it at once — with the press's time on the audio clock.
+    expect(heard.map(value => value.selector)).toEqual(['hit']);
+    expect(typeof heard[0]!.time).toBe('number');
+    const page = parseAppPage({id: 'page', type: 'box', version: 2, children: [], interactions: [{id: 'i', on: {key: 'Space'}, do: [{session: 'play', at: 'bar'}, {session: 'stop', at: '1.1.0'}, {send: {module: 'x', port: 'y', text: 'go'}, at: '8n'}]}]});
+    expect(page.interactions![0]!.do).toEqual([{session: 'play', at: 'bar'}, {session: 'stop'}, {send: {module: 'x', port: 'y', text: 'go'}, at: '8n'}]);
   });
 });
 

@@ -27,6 +27,12 @@ export interface WaterfallVisualizerConfig extends VisualizerConfig {
   showOnlyOctavesUsed?: boolean;
   /** Fit pitch columns unless either column width is an explicit positive number. */
   fitToWidth?: boolean;
+  /**
+   * Draw the notes in this many equal lanes instead of a keyboard's columns
+   * (DEC-143): a note's lane is its pitch modulo the count, as a judge's
+   * `lane` match finds it. A chart for a game is a score drawn so.
+   */
+  lanes?: number;
 }
 
 const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10]);
@@ -58,6 +64,7 @@ export class WaterfallSVGVisualizer extends BaseSVGVisualizer {
   private blackWidthRatio = DEFAULT_BLACK_WIDTH_RATIO;
   private requestedPitchRange?: {min?: number; max?: number};
   private inferredPitchRange?: {min: number; max: number};
+  private lanes = 0;
   private lowPitch = 21;
   private highPitch = 108;
   private lastActiveTime?: number;
@@ -106,6 +113,7 @@ export class WaterfallSVGVisualizer extends BaseSVGVisualizer {
     this.fitToWidth = config.fitToWidth === true && ![config.whiteNoteWidth, config.blackNoteWidth]
       .some((width) => typeof width === 'number' && Number.isFinite(width) && width > 0);
     this.blackWidthRatio = this.config.blackNoteWidth / this.config.whiteNoteWidth;
+    this.lanes = typeof config.lanes === 'number' && Number.isFinite(config.lanes) ? Math.max(0, Math.min(16, Math.trunc(config.lanes))) : 0;
 
     this.setupDOM(parentElement);
     if (!this.svg || !this.parentElement) return;
@@ -258,8 +266,8 @@ export class WaterfallSVGVisualizer extends BaseSVGVisualizer {
     this.highPitch = high;
     let whiteNotesDrawn = 0;
     for (let midi = low; midi <= high; midi += 1) if (!isBlackPitch(midi)) whiteNotesDrawn += 1;
-    // Raised endpoints reserve half a natural column, matching pitch keyboards.
-    const units = whiteNotesDrawn + (isBlackPitch(low) ? .5 : 0) + (isBlackPitch(high) ? .5 : 0);
+    // Raised endpoints reserve half a natural column, matching pitch keyboards; lanes are two columns wide each.
+    const units = this.lanes ? this.lanes * 2 : whiteNotesDrawn + (isBlackPitch(low) ? .5 : 0) + (isBlackPitch(high) ? .5 : 0);
     const measured = this.horizontal
       ? this.hostContainer?.clientHeight || this.hostContainer?.getBoundingClientRect().height || 0
       : this.hostContainer?.clientWidth || this.hostContainer?.getBoundingClientRect().width || 0;
@@ -338,6 +346,12 @@ export class WaterfallSVGVisualizer extends BaseSVGVisualizer {
 
   private layoutPitchColumns(): void {
     this.columns.clear();
+    if (this.lanes) {
+      // Every pitch falls in its lane: equal columns, the lane being the pitch modulo their count.
+      const width = this.config.whiteNoteWidth * 2;
+      for (let midi = this.lowPitch; midi <= this.highPitch; midi += 1) this.columns.set(midi, {x: (midi % this.lanes) * width + 1, width: width - 2});
+      return;
+    }
     let x = isBlackPitch(this.lowPitch) ? this.config.whiteNoteWidth / 2 : 0;
     for (let midi = this.lowPitch; midi <= this.highPitch; midi += 1) {
       if (isBlackPitch(midi)) {
@@ -347,6 +361,26 @@ export class WaterfallSVGVisualizer extends BaseSVGVisualizer {
         x += this.config.whiteNoteWidth;
       }
     }
+  }
+
+  /**
+   * Mark what was played (DEC-143): a short bar across a pitch's column, or its
+   * lane, at the time it was played, so a player sees how near they were.
+   * Returns a function that takes the mark away.
+   */
+  public markPlayed(seconds: number, pitch: number): () => void {
+    const column = this.columns.get(Math.round(pitch)) ?? (this.lanes ? this.columns.get(this.lowPitch + (((Math.round(pitch) - this.lowPitch) % this.lanes) + this.lanes) % this.lanes) : undefined);
+    if (this.disposed || !this.svg || !column || !Number.isFinite(seconds)) return () => {};
+    const mark = document.createElementNS(SVG_NS, 'rect');
+    mark.classList.add('played-mark');
+    mark.setAttribute('data-part', 'played');
+    const at = this.timePosition(seconds);
+    const box = this.horizontal ? {x: at - 1, y: this.width - column.x - column.width, w: 2, h: column.width} : {x: column.x, y: at - 1, w: column.width, h: 2};
+    mark.setAttribute('x', String(box.x)); mark.setAttribute('y', String(box.y));
+    mark.setAttribute('width', String(box.w)); mark.setAttribute('height', String(box.h));
+    mark.setAttribute('fill', 'currentColor');
+    this.svg.appendChild(mark);
+    return () => mark.remove();
   }
 
   public clearActiveNotes(): void {

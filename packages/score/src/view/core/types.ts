@@ -57,6 +57,8 @@ export interface WaterfallRenderOptions extends VisualizerRenderOptions {
   whiteNoteWidth?: number;
   /** Fixed accidental column width in pixels; default 0.62 × whiteNoteWidth, at most the natural width. */
   blackNoteWidth?: number;
+  /** Waterfall: draw the notes in this many equal lanes (pitch modulo the count) instead of pitch columns (DEC-143). */
+  lanes?: number;
   /** Infer occupied octaves for unspecified endpoints. Explicit minPitch/maxPitch remain exact MIDI bounds. */
   showOnlyOctavesUsed?: boolean;
 }

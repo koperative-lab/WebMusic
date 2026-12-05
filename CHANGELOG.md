@@ -8,6 +8,19 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Time for interaction, phase 4 of the App layer (DEC-143). **Added:** Kernel
+  `InputClock`, `inputClockFor`, `readInputOffset`, `writeInputOffset` and
+  `INPUT_OFFSET_KEY` (transport); `Quantizer`, `TimingJudge`, `KeySource`,
+  `LatencyCheck`, `judgeTiming`, `timingGrade`, `gridSeconds`,
+  `nextGridLine` and `DEFAULT_TIMING_WINDOWS` (message), registered as
+  `webmusic.quantize`, `webmusic.judge`, `webmusic.key` and
+  `webmusic.latency`; `ModuleControl.interact(message, gesture?)`. UI Kit
+  `ControlGesture`: a button's and a message box's `press` is given the
+  click's time. Score: the player module's `scored` note output and
+  `ScorePlayer.onScheduledNote`; `<score-view type="waterfall">`'s `lanes`
+  attribute and `markPlayed`. Bridge: a page action's `at` (`AppGrid`) and
+  gesture times on what a page sends; the player component's `scored`
+  outlet and a `lanes` component.
 - Scenes, layout and motion, phase 3 of the App layer (DEC-142). **Added:** an
   `ImageNode` may name one of the project's image assets by `asset` in place
   of a `src`; `mountApp` resolves it as a style's pictures are resolved and

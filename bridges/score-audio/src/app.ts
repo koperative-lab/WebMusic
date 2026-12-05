@@ -5,7 +5,7 @@
 export {
   BOX_LAYOUTS, FACE_PROPERTIES, IMAGE_PROPERTIES, LAYOUT_PROPERTIES, SIZE_PROPERTIES, TEXT_LEVELS, TEXT_PROPERTIES,
   isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, parseAppPage, readInteraction, readSource,
-  type AppAction, type AppCondition, type AppEventRef, type AppField, type AppFilter, type AppFormat, type AppInteraction, type AppMotion, type AppPage,
+  type AppAction, type AppCondition, type AppEventRef, type AppGrid, type AppField, type AppFilter, type AppFormat, type AppInteraction, type AppMotion, type AppPage,
   type AppSessionCommand, type AppSessionReading, type AppSource, type AppTrigger, type AppValueRef, type BoxLayout, type BoxNode, type ComponentNode,
   type ImageNode, type NodeStyle, type PageNode, type TextLevel, type TextNode,
 } from './app/page';

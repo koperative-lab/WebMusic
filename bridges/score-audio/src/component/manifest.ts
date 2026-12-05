@@ -357,6 +357,14 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     edits: 'score',
     scrolls: true, width: 320,
     define: () => defineScoreGridViewElement()},
+  // A chart for a game (DEC-143): the score's notes falling in equal lanes, a note's lane its pitch modulo their count.
+  {name: 'lanes', summary: 'A score\'s notes falling in lanes, following a player: the chart of a game played on the beat', tag: 'score-view', plugin: pluginOf('lanes'),
+    ports: [{id: 'source', family: 'source', direction: 'input', bind: 'inputModule'}],
+    parameters: [{name: 'lanes', label: 'lanes', kind: 'number', fallback: 4, min: 1, max: 16, attribute: 'lanes'}],
+    attributes: {type: 'waterfall', height: '320', 'pixels-per-second': '160'},
+    locked: ['type'],
+    scrolls: true, width: 320,
+    define: () => defineScoreViewElement()},
   {name: 'scope', summary: 'Oscilloscope of the incoming audio', tag: 'audio-oscilloscope', plugin: SCOPE_PLUGIN,
     ports: [audioIn(2048)],
     parameters: [{name: 'timebaseMs', label: 'milliseconds', kind: 'number', fallback: 10, min: 1, max: 40, attribute: 'timebase-ms'}],
@@ -443,7 +451,8 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
   // Players and desks (DEC-084): each plays in the graph's Session through the
   // module context its box lends it, so its transport and the graph's are one.
   {name: 'player', summary: 'Play a score with its own transport, in the graph\'s Session', tag: 'score-player', plugin: pluginOf('score-player'),
-    ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}], parameters: [],
+    // `scored` gives out the score's notes as they are committed to sound, ahead of their time (DEC-143): what a judge expects.
+    ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}, {id: 'scored', family: 'note', direction: 'output', bind: 'module'}], parameters: [],
     asset: {role: 'source', kind: 'score', property: 'score'},
     params: PLAYER_PARAMS,
     attributes: {controls: 'show', 'aria-label': 'Score player'}, width: 320,

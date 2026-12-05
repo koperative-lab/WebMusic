@@ -56,6 +56,20 @@ const cleanups: Array<() => void> = [];
 afterEach(() => { for (const clean of cleanups.splice(0).reverse()) clean(); vi.useRealTimers(); });
 
 describe('Score consumes one Session scheduling authority', () => {
+  it('gives out its notes as a stream: each as it is committed to the synth, with the time it sounds and its gate (DEC-143)', async () => {
+    const f = fixture({notes: [{start: 0.1, duration: 0.1, midi: 62}, {start: 0.6, duration: 0.2, midi: 64}], lookahead: 0.4});
+    const heard: string[] = [];
+    const port = f.module.ports().find(item => item.id === 'scored') as unknown as {subscribe(listener: (event: {gate: string; pitch: {midi: number}; time: number}) => void): () => void};
+    port.subscribe(event => heard.push(`${event.gate} ${event.pitch.midi}@${Math.round(event.time * 1000)}`));
+    await f.session.play();
+    f.at(0.3);
+    f.at(0.5);
+    // What the stream gives out is what the synth was given, and when.
+    const synth = f.ons.map(note => [`on ${note.midi}@${Math.round(note.time * 1000)}`, `off ${note.midi}@${Math.round((note.time + note.duration) * 1000)}`]).flat();
+    expect(heard).toEqual(synth);
+    expect(heard.slice(0, 2)).toEqual(['on 62@200', 'off 62@300']);
+  });
+
   it('maps non-unit rate and offset into one shared reference origin and rejects participant writes', async () => {
     const f = fixture({offset: 0.25, scale: 2});
     await f.session.setRate(1.5);

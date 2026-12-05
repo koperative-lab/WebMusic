@@ -27,4 +27,8 @@ export {
 export {SCRIPT_PRELUDE, ScriptSandbox, scriptAtom, scriptMessage, type ScriptSandboxOptions, type ScriptWorkerLike} from './message/script';
 export {ScriptModule, type ScriptModuleOptions} from './message/script-module';
 export {SESSION_CONTROL_TEMPO, SessionControl, sessionPosition, type SessionControlOptions} from './message/session-control';
+export {
+  DEFAULT_TIMING_WINDOWS, KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, nextGridLine, timingGrade,
+  type KeySourceOptions, type LatencyCheckOptions, type QuantizerOptions, type TimedHit, type TimingGrade, type TimingJudgeOptions, type TimingResult, type TimingWindows,
+} from './message/timing';
 export {createMessagePlugins} from './message/plugins';

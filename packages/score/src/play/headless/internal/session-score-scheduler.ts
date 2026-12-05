@@ -238,6 +238,8 @@ export class SessionScoreScheduler {
     }
     voice.handle = handle;
     voice.attacked = true;
+    // Committed to sound (DEC-143): a judge or a lane view hears it now, with its time.
+    try { this.host.onScheduled?.(voice.entry, when, duration); } catch (error) { this.report('onScheduled', error); }
     if (!this.records.has(voice.key) || this.disposed || voice.epoch !== this.binding.epoch) this.release(voice, this.host.getContext()?.currentTime ?? when, true);
   }
 

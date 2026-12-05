@@ -33,6 +33,7 @@ export {
   type ScorePlayerOptions,
   type ScoreSessionRequests,
   type ScorePlayerEvents,
+  type ScoreScheduledNote,
   type PlayerOptions,
   type PlayerEvents,
   type PlayerTimeUpdate,

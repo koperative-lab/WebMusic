@@ -6,7 +6,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {InletModule, ModuleAudioEnvironment, NestedComponent, OutletModule, PublishedParameter, parseMessage, parseModuleProject,
   type Message} from '@webmusic/kernel/module';
-import {componentPorts, mountComponent, projectManifest, type ComponentHandle} from '../src/component';
+import {componentPorts, findComponentManifest, mountComponent, projectManifest, type ComponentHandle} from '../src/component';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 import {moduleRecord} from '../../../test-support/module-text';
 
@@ -49,6 +49,13 @@ describe('a component\'s face, by name (DEC-147, COMP-A2, COMP-A3)', () => {
     expect(ids([{kind: 'message', name: 'restart'}, 'audio'])).toEqual(['in0:restart', 'in1:-', 'out0:-']);
     expect(ids(['message', {kind: 'audio', name: 'input'}])).toEqual(['in0:-', 'in1:input', 'out0:-']);
     expect(ids([{kind: 'message', name: '!'}, 'audio'])).toEqual(['in1:-', 'out0:-']);
+  });
+});
+
+describe('a player gives out its score\'s notes (DEC-143)', () => {
+  it('lists a scored note outlet beside its sound and its source', () => {
+    const player = findComponentManifest('player')!;
+    expect(componentPorts({plugin: {id: player.plugin}, config: {}})!.map(port => `${port.direction} ${port.family} ${port.id}`)).toContain('output note scored');
   });
 });
 

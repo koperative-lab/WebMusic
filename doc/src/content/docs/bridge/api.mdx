@@ -244,6 +244,7 @@ revokes any object URL it made when the app is destroyed; the markup
 | --- | --- | --- |
 | `parseAppPage` | function | Read a page from untrusted data: version 1 is DEC-092's page, read unchanged; version 2 adds text fields, interactions, conditions, motion, scenes and the box layouts. A style outside the list, a value that loads, an image address that is not a web address or a path, an unknown node or action is left out or refused with a `TypeError` or `RangeError` that says what is wrong. |
 | `readSource` · `readInteraction` | functions | One source or one interaction, read the same way. |
+| `AppGrid` | type | Where a page's `send` or `session` action lands (DEC-143): `at: 'beat'`, `'bar'` or a note value such as `'8n'` — the Session's next grid line; while the Session does not play it is done at once. What a press, a release or a key sends carries the gesture's time on the audio clock. |
 | `AppPage` · `PageNode` · `BoxNode` · `TextNode` · `ImageNode` · `ComponentNode` · `TextLevel` · `BoxLayout` · `NodeStyle` | types | The page: a box with an optional `version`, `scenes` (its first-level boxes are scenes, by name) and `interactions`. Any node may carry `style`, `narrow` (the style a page 640 px wide or less adds), `shownWhile`, `motion` and `label`. A box lays out as a `column` (default), `row`, `grid` of `columns` or `stack`; it may `pin` to the top or bottom and be a `stage` of a fixed width and height scaled to fit. Text may hold `fields`. |
 | `AppSource` · `AppValueRef` · `AppEventRef` · `AppSessionReading` | types | What a field shows, a condition reads or motion follows: a parameter (`{value: {module, param}}`), the last of an event (`{event: {module, port}}`), the Session (`position`, `bar`, `beat`, `beat-phase`, `bar-phase`, `tempo`, `playing`) or the scene. |
 | `AppField` · `AppFormat` | types | `{key}` in a text replaced by its source, as a `number` with `decimals` and a `unit`, a `word`, a `position` (bar.beat) or a `time` (m:ss). |
@@ -350,6 +351,7 @@ and out of its `output`, in the graph's AudioContext.
 | `pads` | `<score-note-input layout="grid">`, thirty pads from C2 | `notes` note out | — |
 | `chordpad` | `<score-note-input layout="chords">` | `notes` note out | — |
 | `roll` | `<score-grid>` | `source` source in | — |
+| `lanes` | `<score-view type="waterfall">` in lanes (DEC-143) | `source` source in | lanes (4) |
 | `scope` | `<audio-oscilloscope>` | `input` audio in | milliseconds (10) |
 | `meter` | `<audio-meter>` | `input` audio in | — |
 | `spectrum` | `<audio-spectrum-analyzer>` | `input` audio in | — |
@@ -364,7 +366,7 @@ and out of its `output`, in the graph's AudioContext.
 | `degrees` | `<score-scale>` | `source` source in | scale (major), tonic |
 | `transients` | `<audio-transient-analyzer>` | `input` audio in | — |
 | `live` | `<audio-live-view>` | `input` audio in | type: `waveform` or `spectrogram` (waveform) |
-| `player` | `<score-player>` with its transport | `output` audio out, `source` source out | — (asset `source`: a Score) |
+| `player` | `<score-player>` with its transport | `output` audio out, `source` source out, `scored` note out (its notes as they are committed to sound, ahead of their time, DEC-143) | — (asset `source`: a Score) |
 | `track` | `<audio-player>` with its transport | `output` audio out | — (asset `source`: an AudioClip) |
 | `playbar` | `<score-player session="conduct" time-control="full">`: play, pause and seek the graph's Session, with its clock | — | — |
 | `rack` | `<score-rack-control>` | `in1`–`in4` audio in, one channel each; `output` audio out | — |

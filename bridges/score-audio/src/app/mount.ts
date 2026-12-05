@@ -11,14 +11,16 @@
 // every subscription and listener and its frame loop, and releases them in
 // `destroy()`, which is repeatable. Markup it adopted is left in place.
 
-import {MUSICAL_TIME, parseMessage, type Message, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
+import {gridSeconds, nextGridLine} from '@webmusic/kernel/message';
+import {inputClockFor} from '@webmusic/kernel/transport';
+import {MUSICAL_TIME, messageClockFor, parseMessage, type Message, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
 import {barsBeatsTicksAt} from '@webmusic/kernel/transport';
 import {componentPorts} from '../component/manifest';
 import {createStyleAssets} from '../component/style-assets';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
 import {
   isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, parseAppPage,
-  type AppAction, type AppCondition, type AppFormat, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
+  type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
 
 /** The rules every app page needs, in an editor and in an exported page alike. */
@@ -373,12 +375,37 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     void Promise.resolve(done).catch(report);
   };
   const clamp = (handle: ParamHandle, value: number) => Math.min(handle.descriptor.range.max, Math.max(handle.descriptor.range.min, value));
-  const act = (action: AppAction): void => {
+  // --- time (DEC-143): a gesture's time on the audio clock, and an action landed on the grid ----------
+  const audioContext = (): BaseAudioContext | undefined => { try { return runtime.context?.audio.prepare(); } catch { return undefined; } };
+  const gestureTime = (event?: Event): number | undefined => {
+    const context = event ? audioContext() : undefined;
+    return context && event ? inputClockFor(context).timeOfEvent(event) : undefined;
+  };
+  /** Where an action with `at` lands: the Session's next grid line after `time`; undefined while it does not play. */
+  const landing = (at: AppGrid | undefined, time?: number): number | undefined => {
+    const session = runtime.session, context = audioContext();
+    if (!at || !session || session.snapshot.paused || !context) return undefined;
+    const from = Math.max(time ?? context.currentTime, context.currentTime);
+    const grid = gridSeconds(at, runtime.context?.capabilities.get(MUSICAL_TIME)?.tempo());
+    return nextGridLine(session.scheduling.segments(from, from + grid * 2 + 1), from, grid)?.time;
+  };
+  /** Do `work` when the audio clock reaches `time`, or now without one. */
+  const when = (time: number | undefined, work: () => void) => {
+    const context = audioContext();
+    if (time === undefined || !context) { work(); return; }
+    const cancel = messageClockFor(context).schedule(time, () => { if (!destroyed) { try { work(); } catch (error) { report(error); } } });
+    releases.push(cancel);
+  };
+  const act = (action: AppAction, time?: number): void => {
     try {
       if ('send' in action) {
         const port = runtime.getModule(action.send.module)?.ports?.().find(item => item.id === action.send.port) as unknown as {receive?(value: Message): void} | undefined;
         if (!port?.receive) throw new Error(`${action.send.module} has no inlet ${action.send.port}.`);
-        port.receive(parseMessage(action.send.text));
+        const parsed = parseMessage(action.send.text);
+        // What a gesture sends carries the gesture's time; one landed on the grid, the grid line's.
+        const at = landing(action.at, time);
+        if (at !== undefined) when(at - 0.05, () => port.receive!({...parsed, time: at}));
+        else port.receive(time !== undefined ? {...parsed, time} : parsed);
       } else if ('set' in action) {
         const handle = param(action.set.module, action.set.param);
         if (handle) handle.setBaseValue(clamp(handle, action.to));
@@ -388,20 +415,21 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
       } else if ('toggle' in action) {
         const handle = param(action.toggle.module, action.toggle.param);
         if (handle) handle.setBaseValue(handle.snapshot.baseValue > handle.descriptor.range.min ? handle.descriptor.range.min : handle.descriptor.range.max);
-      } else if ('session' in action) sessionCommand(action.session);
+      } else if ('session' in action) when(landing(action.at, time), () => sessionCommand(action.session));
       else if ('scene' in action) setScene(action.scene);
       else if ('document' in action) void Promise.resolve(options.document?.(action.document, handle)).catch(report);
     } catch (error) { report(error); }
   };
-  const run = (interaction: AppInteraction, message?: Message) => {
+  const run = (interaction: AppInteraction, message?: Message, time?: number) => {
     if (!passesFilter(message, interaction.when)) return;
-    for (const action of interaction.do) act(action);
+    const at = time ?? message?.time;
+    for (const action of interaction.do) act(action, at);
   };
 
   // --- gestures and keys --------------------------------------------------------------------------
   const pressable = new Set(interactions.flatMap(item => 'press' in item.on ? [item.on.press] : 'release' in item.on ? [item.on.release] : []));
-  const press = (id: string) => { for (const item of interactions) if ('press' in item.on && item.on.press === id) run(item); };
-  const release = (id: string) => { for (const item of interactions) if ('release' in item.on && item.on.release === id) run(item); };
+  const press = (id: string, time?: number) => { for (const item of interactions) if ('press' in item.on && item.on.press === id) run(item, undefined, time); };
+  const release = (id: string, time?: number) => { for (const item of interactions) if ('release' in item.on && item.on.release === id) run(item, undefined, time); };
   for (const id of pressable) {
     const element = elements.get(id);
     const node = nodes.find(item => item.id === id);
@@ -409,10 +437,10 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     element.setAttribute('role', 'button');
     element.tabIndex = 0;
     element.setAttribute('aria-label', nodeLabel(node));
-    const down = (event: PointerEvent) => { if (event.button === 0) press(id); };
-    const up = (event: PointerEvent) => { if (event.button === 0) release(id); };
-    const keyDown = (event: KeyboardEvent) => { if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) { event.preventDefault(); press(id); } };
-    const keyUp = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); release(id); } };
+    const down = (event: PointerEvent) => { if (event.button === 0) press(id, gestureTime(event)); };
+    const up = (event: PointerEvent) => { if (event.button === 0) release(id, gestureTime(event)); };
+    const keyDown = (event: KeyboardEvent) => { if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) { event.preventDefault(); press(id, gestureTime(event)); } };
+    const keyUp = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); release(id, gestureTime(event)); } };
     element.addEventListener('pointerdown', down); element.addEventListener('pointerup', up);
     element.addEventListener('keydown', keyDown); element.addEventListener('keyup', keyUp);
     releases.push(() => {
@@ -428,7 +456,8 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
       const matched = keyed.filter(item => keyMatches((item.on as {key: string}).key, event));
       if (!matched.length) return;
       event.preventDefault();
-      for (const item of matched) run(item);
+      const time = gestureTime(event);
+      for (const item of matched) run(item, undefined, time);
     };
     document.addEventListener('keydown', onKey);
     releases.push(() => document.removeEventListener('keydown', onKey));

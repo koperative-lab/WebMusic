@@ -1,6 +1,7 @@
 import {
   ModuleCapabilities,
   NoteInputPort,
+  NoteOutputPort,
   SOURCE_SCHEMAS,
   SourcePublisher,
   createControlPort,
@@ -50,6 +51,10 @@ export class ScorePlayerModule implements ModuleHandle {
   readonly capabilities: ModuleCapabilities;
   /** Note input; events reach this player's exact voices. */
   readonly notes: NoteInputPort;
+  /** The score's notes, each as it is committed to sound, with its audio-clock time (DEC-143). */
+  readonly scored: NoteOutputPort;
+  private readonly stopScored: () => void;
+  private scoredCount = 0;
   /** Source port publishing the player's playback source. */
   readonly source: SourcePublisher<ScorePlaybackSource>;
   private readonly heldNotes = new Set<string>();
@@ -100,6 +105,16 @@ export class ScorePlayerModule implements ModuleHandle {
     this.capabilities = new ModuleCapabilities().with(SCORE_NOTE_INPUT, this.noteTarget);
     this.notes = new NoteInputPort({accept: (event) => this.acceptNote(event)}, {id: 'notes'});
     this.source = new SourcePublisher<ScorePlaybackSource>(SOURCE_SCHEMAS.score, {id: 'source'});
+    // The score's notes as a stream (DEC-143): each one as the player commits it, with the time it sounds.
+    this.scored = new NoteOutputPort({id: 'scored'});
+    this.stopScored = this.player.onScheduledNote(note => {
+      const occurrenceId = `${this.id}:${++this.scoredCount}`;
+      // A note event's velocity is 0 to 1; a score's may be written as MIDI's 0 to 127.
+      const velocity = Math.min(1, Math.max(0, note.velocity > 1 ? note.velocity / 127 : note.velocity));
+      const base = {occurrenceId, sourceId: this.id, pitch: {midi: note.midi}, velocity, axis: 'context', epoch: 0} as const;
+      this.scored.emit({...base, gate: 'on', time: note.time});
+      this.scored.emit({...base, gate: 'off', time: note.time + note.duration});
+    });
     this.source.ready(this.player.playback);
     this.refreshPorts();
     this.registration = this.context.registry.register(this);
@@ -257,7 +272,7 @@ export class ScorePlayerModule implements ModuleHandle {
     const ports: ModulePort[] = [];
     const audio = this.player.audioOutput;
     if (audio && this.route) ports.push(audio);
-    ports.push(this.notes, this.source);
+    ports.push(this.notes, this.source, this.scored);
     const transport = this.context.transport;
     if (transport) ports.push(transport);
     const params = this.player.params;
@@ -331,6 +346,8 @@ export class ScorePlayerModule implements ModuleHandle {
     this.heldNotes.clear();
     clean(() => this.notes.dispose());
     clean(() => this.source.dispose());
+    clean(() => this.stopScored());
+    clean(() => this.scored.dispose());
     clean(() => this.sessionUnsubscribe?.());
     // A borrowed player outlives this member: it must not ask a Session it has left.
     if (this.sessionRequests) clean(() => this.player.setSessionRequests(undefined));

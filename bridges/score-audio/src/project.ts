@@ -62,7 +62,8 @@ async function createScore(request: ProjectFactoryRequest): Promise<ProjectModul
       offsetSeconds: number(config, 'offsetSeconds', 0), positionScale: number(config, 'positionScale', 1),
     });
   } catch (error) { sound.dispose(); throw error; }
-  return {module, ports: audioOutput, childContext: child => child.derive({id: child.id, target: module}),
+  // Its score's notes as they are committed to sound (DEC-143), for a judge or a lane view.
+  return {module, ports: [...audioOutput, {id: 'scored', direction: 'output', kind: 'note'}], childContext: child => child.derive({id: child.id, target: module}),
     exportConfig: () => config, dispose: () => module.dispose()};
 }
 

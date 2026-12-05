@@ -536,3 +536,5 @@ export function nextGridTime(position: number, interval: number, anchor = 0): nu
   if (!(interval > 0)) throw new RangeError('A grid interval must be > 0.');
   return anchor + Math.ceil((position - anchor) / interval - 1e-9) * interval;
 }
+
+export {INPUT_OFFSET_KEY, InputClock, inputClockFor, readInputOffset, writeInputOffset, type InputClockOptions} from './input-clock';

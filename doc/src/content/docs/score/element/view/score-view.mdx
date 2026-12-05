@@ -113,6 +113,7 @@ with bar and beat lines, use [`<score-grid>`](/score/element/view/score-grid/).
 | Piano-roll note length / waterfall note length | `pixels-per-second` | Nominal seconds become pixels along the selected time axis. Larger values draw longer notes. |
 | Piano-roll note thickness | `note-height` | Breadth of each equal MIDI pitch lane in px, perpendicular to time. |
 | Waterfall note width | `white-note-width` / `black-note-width` | Exact natural-note / accidental pitch breadths in px, perpendicular to time. |
+| Waterfall lanes | `lanes` | Draw the notes in this many equal lanes (1–16), a note's lane its pitch modulo the count, in place of pitch columns (DEC-143): a chart for a game played on the beat. `markPlayed(seconds, pitch)` marks what was played at that score time in its column or lane and returns a function that takes the mark away; it does nothing on another type. |
 | Gap between note spans | `note-spacing` | Subtracted from piano-roll / waterfall duration length; `0` keeps the full span. |
 | Staff notation size | `note-height` | Scales staff notation; spacing also accounts for glyph clearance. |
 | Tablature size | `note-height` | Scales the tablature; the default 6 draws the strings 12px apart. |

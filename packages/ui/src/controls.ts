@@ -318,7 +318,9 @@ const cell = (document: Document, kind: string, label: string): HTMLButtonElemen
 // --- button ---------------------------------------------------------------------
 
 export interface ButtonState { active?: boolean; disabled?: boolean }
-export interface ButtonBinding extends Subscribable { snapshot(): ButtonState; press(): unknown }
+/** The gesture a press came from: its time on the page's clock (DEC-143). */
+export interface ControlGesture { readonly timeStamp: number }
+export interface ButtonBinding extends Subscribable { snapshot(): ButtonState; press(gesture?: ControlGesture): unknown }
 export interface ButtonOptions extends ControlOptions {
   /** How long a press or {@link ButtonHandle.flash} shows inverted, in ms. Defaults to 120. */
   flashMs?: number;
@@ -350,7 +352,7 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
     button = cell(root.ownerDocument, 'button', options.label ?? 'Bang');
     skinned = options.skin ? attachSkin(button, options.skin) : undefined;
     if (!skinned) setIcon(button, ICONS.bang, 'button');
-    button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
+    button.addEventListener('click', event => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); });
     root.append(button);
     return {
       paint: () => {
@@ -737,7 +739,7 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
 // --- message box --------------------------------------------------------------------
 
 export interface MessageBoxState { text: string; disabled?: boolean }
-export interface MessageBoxBinding extends Subscribable { snapshot(): MessageBoxState; press(): unknown }
+export interface MessageBoxBinding extends Subscribable { snapshot(): MessageBoxState; press(gesture?: ControlGesture): unknown }
 
 /** A clickable message box showing its text; pressing it issues `press()` and flashes. */
 export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBoxBinding, options: ButtonOptions = {}): ButtonHandle {
@@ -759,7 +761,7 @@ export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBox
   const handle = mountControl('message', host, binding, options, (root, report) => {
     button = cell(root.ownerDocument, 'message', options.label ?? 'Message');
     skinned = options.skin ? attachSkin(button, options.skin) : undefined;
-    button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
+    button.addEventListener('click', event => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); });
     root.append(button);
     return {
       paint: () => {

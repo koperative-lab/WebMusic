@@ -10,7 +10,7 @@ const modeKeys: Record<ScoreViewType, readonly string[]> = {
   staff: [...commonKeys, 'defaultKey', 'instruments', 'scrollType', 'splitStaves', 'showAnnotations'],
   waterfall: [
     ...commonKeys, 'direction', 'whiteNoteWidth',
-    'blackNoteWidth', 'showOnlyOctavesUsed',
+    'blackNoteWidth', 'showOnlyOctavesUsed', 'lanes',
   ],
   tab: [...commonKeys, 'tuning', 'frets', 'scrollType'],
 };

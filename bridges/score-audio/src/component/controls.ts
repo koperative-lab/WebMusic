@@ -192,7 +192,8 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
     const value = iface?.snapshot();
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Snapshot : {};
   };
-  const send = (value: Message) => iface?.interact(value);
+  /** A user action into the module; with its gesture, it carries the gesture's time (DEC-143). */
+  const send = (value: Message, gesture?: {readonly timeStamp: number}) => iface?.interact(value, gesture);
   const subscribe = (notify: () => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; };
   // A module may say it is disabled itself: a control of a parameter that is not there.
   const disabled = () => !iface || snapshot().disabled === true;
@@ -207,7 +208,7 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
   let handle: ControlHandle;
   switch (kind) {
     case 'button':
-      handle = mountButton(host, {snapshot: () => ({disabled: disabled()}), press: () => send(bang()), subscribe}, common);
+      handle = mountButton(host, {snapshot: () => ({disabled: disabled()}), press: gesture => send(bang(), gesture), subscribe}, common);
       break;
     case 'toggle':
       handle = mountToggle(host, {snapshot: () => ({on: snapshot().on === true, disabled: disabled()}), setOn: on => send(intMessage(on ? 1 : 0)), subscribe}, common);
@@ -234,7 +235,7 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
       break;
     }
     case 'message':
-      handle = mountMessage(host, {snapshot: () => ({text: String(snapshot().text ?? ''), disabled: disabled()}), press: () => send(bang()), subscribe}, common);
+      handle = mountMessage(host, {snapshot: () => ({text: String(snapshot().text ?? ''), disabled: disabled()}), press: gesture => send(bang(), gesture), subscribe}, common);
       break;
     case 'menu':
     case 'tab': {

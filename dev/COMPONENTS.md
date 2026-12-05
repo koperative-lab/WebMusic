@@ -156,7 +156,7 @@ One score, four views: piano roll, staff, waterfall or guitar tab.
 
 - Behavior/data collaboration: createScoreView + read-only createScoreViewEditing + createPianoRollLayout + player binding.
 - Reviewed UI composition: `@webmusic/ui/stage`, `@webmusic/ui/status`.
-- Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `type`, `direction`, `show-annotations`, `show-only-octaves-used`, `scroll-type`, `split-staves`, `tuning`, `pixels-per-second`, `note-height`, `note-spacing`, `min-pitch`, `max-pitch`, `white-note-width`, `black-note-width`, `default-key`, `frets`, `note-color`, `active-note-color`
+- Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `type`, `direction`, `show-annotations`, `show-only-octaves-used`, `scroll-type`, `split-staves`, `tuning`, `pixels-per-second`, `note-height`, `note-spacing`, `min-pitch`, `max-pitch`, `white-note-width`, `black-note-width`, `lanes`, `default-key`, `frets`, `note-color`, `active-note-color`
 - Properties and methods: `score`, `editor`, `interactionSession`, `currentTime`, `active`, `configure(configuration)`, `options`, `type`, `direction`
 - Events: None declared in this catalog.
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/view/score-view.mdx>) · [Element source](<../packages/score/src/view/element/score-view.ts>) · [Parameter catalog](<../doc/src/lib/params/score-view.ts>)

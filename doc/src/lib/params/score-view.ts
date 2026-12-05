@@ -159,6 +159,14 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
         note: 'Waterfall only: accidental pitch breadth in px on the selected axis; a positive explicit value disables fitting. Alone, derives natural-note breadth by dividing by 0.62.',
       },
       {
+        name: 'lanes',
+        when: scoreTypes('waterfall'),
+        kind: 'number',
+        placeholder: '4',
+        fallback: 'pitch columns',
+        note: 'Waterfall only: draw the notes in this many equal lanes (1–16), a note\'s lane its pitch modulo the count, as a chart for a game played on the beat (DEC-143).',
+      },
+      {
         name: 'default-key',
         when: scoreTypes('staff'),
         kind: 'number',

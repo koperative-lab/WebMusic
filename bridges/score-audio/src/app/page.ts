@@ -74,13 +74,18 @@ export interface AppFilter {
 /** A Session command an action gives. */
 export type AppSessionCommand = 'play' | 'pause' | 'stop' | 'toggle';
 
+/** The grid an action lands on (DEC-143): the next beat, the next bar, or the next line of a note value such as `8n`. */
+export type AppGrid = 'beat' | 'bar' | `${number}${'n' | 'nd' | 'nt'}`;
+const GRID = /^(beat|bar|\d+(n|nd|nt))$/;
+const gridOf = (value: unknown): AppGrid | undefined => typeof value === 'string' && GRID.test(value) ? value as AppGrid : undefined;
+
 /** One action of an interaction, done in order (DEC-142). */
 export type AppAction =
-  | {readonly send: AppEventRef & {readonly text: string}}
+  | {readonly send: AppEventRef & {readonly text: string}; readonly at?: AppGrid}
   | {readonly set: AppValueRef; readonly to: number}
   | {readonly step: AppValueRef; readonly by: number}
   | {readonly toggle: AppValueRef}
-  | {readonly session: AppSessionCommand; readonly at?: string}
+  | {readonly session: AppSessionCommand; readonly at?: AppGrid}
   | {readonly scene: string}
   | {readonly document: 'save' | 'open' | 'new' | 'export-audio'};
 
@@ -235,14 +240,15 @@ function readAction(value: unknown): AppAction {
     const ref = eventRef(value.send, 'A send');
     const text = (value.send as Record<string, unknown>).text;
     if (typeof text !== 'string' || text.length > 400) throw new TypeError('A send carries message text of 400 characters at most.');
-    return {send: {...ref, text}};
+    const at = gridOf(value.at);
+    return {send: {...ref, text}, ...(at ? {at} : {})};
   }
   if (value.set !== undefined) { if (!finite(value.to)) throw new TypeError('A set gives a number.'); return {set: valueRef(value.set, 'A set'), to: value.to}; }
   if (value.step !== undefined) { if (!finite(value.by)) throw new TypeError('A step gives a number.'); return {step: valueRef(value.step, 'A step'), by: value.by}; }
   if (value.toggle !== undefined) return {toggle: valueRef(value.toggle, 'A toggle')};
   if (value.session !== undefined) {
     if (!['play', 'pause', 'stop', 'toggle'].includes(value.session as string)) throw new TypeError('A Session command is play, pause, stop or toggle.');
-    const at = typeof value.at === 'string' && /^(\d+(n|nd|nt)|\d+\.\d+\.\d+)$/.test(value.at) ? value.at : undefined;
+    const at = gridOf(value.at);
     return {session: value.session as AppSessionCommand, ...(at ? {at} : {})};
   }
   if (value.scene !== undefined) { if (!NAME(value.scene, 64)) throw new TypeError('A scene is named.'); return {scene: value.scene}; }
