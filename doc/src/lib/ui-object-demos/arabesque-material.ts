@@ -1,6 +1,6 @@
 import {Pitch, Rational, type Score} from '@webmusic/score';
 import {inspectScoreChords} from '@webmusic/score/analyze';
-import {arrangeForGuitar, type GuitarArrangement} from '@webmusic/score/view';
+import {arrangeForGuitar, type GuitarArrangement, type WrittenStaffNote} from '@webmusic/score/view';
 import type {HarmonyVoice} from '@webmusic/ui/harmony';
 import {loadArabesqueScore} from '../../components/headless/arabesque-score';
 import type {UiObjectDemoHandle} from './types';
@@ -33,6 +33,11 @@ export interface DemoSpan {
   stampStart: number;
   stampEnd: number;
 }
+/** One written note of the excerpt as its score writes it, with when it sounds in seconds. */
+export interface DemoWrittenNote extends WrittenStaffNote {
+  start: number;
+  end: number;
+}
 /** One bar of the excerpt, in seconds and in quarters. */
 export interface DemoBar {
   number: number;
@@ -48,6 +53,8 @@ export interface ArabesqueMaterial {
   bars: readonly DemoBar[];
   /** Where a guitarist's hand plays each note (DEC-129), as `<score-pitch type="fretboard">` shows it. */
   arrangement: GuitarArrangement;
+  /** The excerpt's notes as written, which `<score-pitch type="staff">` engraves while they sound (DEC-139). */
+  written: readonly DemoWrittenNote[];
   chords: readonly DemoChord[];
   duration: number;
   quarters: number;
@@ -127,8 +134,18 @@ export function projectArabesqueMaterial(score: Score): ArabesqueMaterial {
     .map((measure) => ({number: measure.number, stampStart: measure.onsetQuarters.toFloat(), stampEnd: measure.onsetQuarters.add(measure.durationQuarters).toFloat()}))
     .filter((bar) => bar.stampStart < quarters)
     .map((bar): DemoBar => ({...bar, stampEnd: Math.min(bar.stampEnd, quarters), start: seconds(bar.stampStart), end: seconds(Math.min(bar.stampEnd, quarters))}));
+  const written = score.parts.flatMap((part) => part.notes.flatMap((note): DemoWrittenNote[] => {
+    const onset = note.onsetQuarters.toFloat();
+    if (note.rest || !note.pitch || onset >= quarters) return [];
+    return [{
+      midi: note.pitch.midi, step: note.pitch.step, alter: note.pitch.alter, octave: note.pitch.octave,
+      quarters: note.duration.base.toFloat(), dots: note.duration.dots,
+      ...(note.staff === undefined ? {} : {staff: note.staff}), voice: `${part.id}/${note.voice}`,
+      start: seconds(onset), end: score.timeMap.quartersToSeconds(note.onsetQuarters.add(note.duration.quarters)),
+    }];
+  }));
   return {
-    spans, bars, arrangement: arrangeForGuitar(score), chords: [...chords.values()], quarters, duration,
+    spans, bars, arrangement: arrangeForGuitar(score), written, chords: [...chords.values()], quarters, duration,
     pitchClasses: [...new Set(midis.map((midi) => ((midi % 12) + 12) % 12))],
     low: Math.min(...midis), high: Math.max(...midis),
   };

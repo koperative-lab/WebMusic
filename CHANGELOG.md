@@ -8,6 +8,21 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The UI Kit's staff is engraved by VexFlow with the Bravura font, as a
+  score is, so the Readouts canvas, `<score-pitch type="staff">` and a staff
+  in a page are one engraving (DEC-149). **Added:** `@webmusic/ui` depends on
+  `vexflow` 4.2.5, which `/pitch` and the root entry load; the staff parts
+  `staff-lines`, `staff-barline`, `staff-chords` and `staff-chord`, and
+  `data-flags` on a stem; `writtenStaffMarks`, `writtenStaffValue` and their
+  types exported from `@webmusic/score/view`. **Changed:** clefs, heads,
+  accidentals, flags, dots, ledgers, the brace and the key signature are
+  Bravura's outlines; each staff shows its own clef unless `clefs` is
+  `false` or names other slots, and clef strings are no longer drawn; a head
+  without a role is ink rather than the grey of `other`; a flag is one glyph;
+  a column dims as one, its stems and ledgers with its heads. **Fixed:** the
+  metronome's dividers before the tempo and the tap, which a transparent
+  control border had hidden, and a sheet that stopped letting go of its
+  objects when one of them threw.
 - Score draws only its domain views, and the grid's keys and ruler and the
   pitch view's staff are the UI Kit's (DEC-137–139, DEC-141). **Added:**
   `KeyboardOptions.layout: 'rows'`, `TimelineOptions.lane` and `surface`,

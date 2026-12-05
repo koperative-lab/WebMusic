@@ -6,14 +6,13 @@ import {
 import {mountFretboard, mountKeyboard, mountStaff, type FretboardState, type KeyboardState, type StaffState} from '@webmusic/ui/pitch';
 import {mountSteps} from '@webmusic/ui/signal';
 import {mountTimeline, type TimelineState} from '@webmusic/ui/timeline';
+import {writtenStaffMarks} from '@webmusic/score/view';
 import {mountArabesqueMaterial, sourceSpanAt, type ArabesqueMaterial, type DemoSpan} from './arabesque-material';
 import {uiObjectFamily} from '../../../shared/ui-presenter-catalog';
 import {objectCards, type UiObjectDemoHandle} from './types';
 
 /** Whether middle C is called C4 is a convention, so the caller supplies it. */
 const OCTAVES: ReadonlyMap<number, string> = new Map([[48, 'C3'], [60, 'C4'], [72, 'C5'], [84, 'C6']]);
-/** The clefs, as glyph strings: the staff positions them and knows nothing else. */
-const CLEFS = {upper: '\u{1D11E}', lower: '\u{1D122}'} as const;
 /** The strings low to high, named as `<score-pitch type="fretboard">` names them; a tuning is the caller's. */
 const STRINGS: readonly string[] = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
 const INLAYS: readonly number[] = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
@@ -82,10 +81,9 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   const plateHost = body('nameplate');
   const chipHost = body('chip-strip');
   for (const host of [timelineHost, keyboardHost, fretboardHost, laneHost, plateHost, chipHost]) host.dataset.stretch = '';
-  // The staff is as wide as its clef and chord, as `<score-pitch type="staff">` draws it, centred in its card.
-  const staffHost = document.createElement('div');
-  staffHost.style.width = 'min(100%, 11rem)';
-  body('staff').append(staffHost);
+  // The staff fills its card and draws itself only as wide as its clef and chord, centred, as `<score-pitch type="staff">` does.
+  const staffHost = body('staff');
+  staffHost.dataset.stretch = '';
   // The wheel is as tall as it is wide: a narrower box keeps it, and its
   // centre line, inside the card.
   const wheelHost = document.createElement('div');
@@ -140,15 +138,14 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
       emit(pulses);
     },
   }, {fitToWidth: true, keyName});
-  // The notes sounding now, in one column: a chord on a grand staff, as `<score-pitch type="staff">` shows it.
+  // The notes sounding now as the score writes them, on a grand staff: what `<score-pitch type="staff">` engraves (DEC-149).
   const staff = mountStaff(staffHost, {
     snapshot: (): StaffState => ({
-      marks: tones().map((tone) => ({midi: tone.midi, diatonic: tone.diatonic, label: tone.label, role: tone.role,
-        ...(tone.accidental ? {accidental: tone.accidental} : {}), column: 0, since: span().start})),
-      system: 'grand', clefs: CLEFS, columns: 1, activeColumn: 0, now,
+      marks: writtenStaffMarks(material.written.filter((note) => note.start <= now && now < note.end), 'grand'),
+      system: 'grand',
     }),
     subscribe,
-  });
+  }, {fit: 'content'});
   // The guitarist's hand (DEC-129): the arrangement's shape at the playhead, every note of it held and the
   // ones sounding full, each a letter in its dot, as `<score-pitch type="fretboard">` shows it.
   const fretboard = mountFretboard(fretboardHost, {

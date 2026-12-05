@@ -47,7 +47,7 @@ const MICROPHONE_STYLE = [
   ':where(.wam-strip__toggle > [data-on="true"]){--wm-control-background:var(--wm-foreground,light-dark(#111,#eee));' +
     '--wm-surface-muted:var(--wm-foreground,light-dark(#111,#eee));--wm-foreground:var(--wm-accent-foreground,light-dark(#fff,#111))}',
   ':where(.wam-strip__meter){flex:1 1 auto;align-items:center;gap:.5rem;padding:0 .5rem;' +
-    'border-inline-start:var(--wm-line-width,1px) solid var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))}',
+    'border-inline-start:var(--wm-line-width,1px) solid var(--wm-border,light-dark(#d8d8d8,#333))}',
   ':where(.wam-strip__level){flex:1 1 auto;display:flex;align-items:center;min-width:2rem;--wm-level-thickness:.375rem;' +
     '--wm-level-fill:var(--wm-accent,light-dark(#111,#eee))}',
 ].join('\n');

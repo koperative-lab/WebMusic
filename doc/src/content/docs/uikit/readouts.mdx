@@ -258,8 +258,10 @@ asks who is playing.
 The three know no music theory, and that is the boundary. A mark is *"MIDI 64, diatonic step 30,
 role `third`, labelled `E4`"* — never *"the third of Cmaj7"*. Spelling has to be the caller's
 answer, because `F#4` and `Gb4` are one key on a keyboard and two lines on a staff, and only the
-caller knows which it meant. Clefs go one step further: the caller passes the glyph **string** and
-the kit only positions it, so a mount given no `clefs` produces no text node at all.
+caller knows which it meant. The staff is engraved, not sketched (DEC-149): its lines, clefs,
+key signature, brace, heads, accidentals, stems, flags, dots and ledger lines are drawn by VexFlow
+with the Bravura font, the engraving Score gives a score, so this staff and
+`<score-pitch type="staff">` are one drawing. Every mark is an outline; no text node is drawn.
 
 The staff and the fretboard own no gestures. The keyboard is played as well
 as read when its binding has `setNote` (DEC-114); see
@@ -293,7 +295,6 @@ const staff = mountStaff(
   {
     snapshot: () => ({
       marks: [{midi: 66, diatonic: 31, accidental: 'sharp', label: 'F#4', column: 0}],
-      clefs: {upper: trebleClefGlyph},
       activeColumn: 0,
       follow: 'anchor',
     }),
@@ -368,7 +369,7 @@ displace each other.
 | Export | Kind | Description |
 |---|---|---|
 | `mountKeyboard(host, binding, options?)` | `KeyboardHandle` | A keyboard that presses and releases with its input. `key(midi)` returns that key's node, or nothing when the pitch is outside the drawn range. |
-| `mountStaff(host, binding, options?)` | `StaffHandle` | Columns of noteheads on a real staff, with ledgers and accidentals. `note(column, diatonic)` returns one notehead group. |
+| `mountStaff(host, binding, options?)` | `StaffHandle` | Columns of notes on a staff engraved by VexFlow with Bravura (DEC-149), with ledgers, accidentals and written values. `note(column, diatonic)` returns one note's group. |
 | `mountFretboard(host, binding, options?)` | `FretboardHandle` | A neck whose window slides to follow the hand. `dot(stringIndex, fret)` returns one stopped position. |
 | `staffPlacement(diatonic, system?)` | `StaffPlacement` | Where a diatonic step sits and what it has to stand on: a half-space `y` plus the `ledgers` it needs, ordered from the staff outward. The step is clamped to `C-1 … E10` — everything MIDI can name, with every ledger it needs — because a malformed `<octave>` makes a *finite* step of `1e9`, and a ledger line per line between staff and note is half a million SVG nodes. A non-finite step answers middle C. |
 | `fretPositionsFor(midi, tuning, window?)` | `FretPosition[]` | Every place inside the window that sounds one pitch. `tuning[i]` is the open pitch of string `i`. |
@@ -475,18 +476,23 @@ spelling, not the pitch), an optional `accidental` of `'sharp' | 'flat' | 'natur
 chord. Its written value is optional (DEC-139): `value` is `'whole'`, `'half'`, `'quarter'`,
 `'eighth'`, `'sixteenth'`, `'thirty-second'` or `'sixty-fourth'` — a whole or half note draws a
 hollow head, a half note and shorter a stem (`staff-stem`, `staff-stem-line`), an eighth and
-shorter its flags (`staff-flag`) — `dots` draws 0…3 dots (`staff-dot`), `voice` (default `0`)
-stems two voices on one staff apart, the lower number up, and `staff` (`'upper'` or `'lower'`)
-says which staff of a grand staff a note's stem belongs to; without it the staff splits at middle
-C. A column's marks of one voice on one staff share one stem. Without `value` a head is drawn
-filled and unstemmed, as before.
+shorter its flag (`staff-flag`, one Bravura glyph; the stem's `data-flags` counts the flags it
+stands for) — `dots` draws 0…3 dots (`staff-dot`), `voice` (default `0`) stems two voices on one
+staff apart, the lower number up, a third joining the second, and `staff` (`'upper'` or
+`'lower'`) says which staff of a grand staff a note's stem belongs to; without it the staff
+splits at middle C. A column's marks of one voice on one staff share one stem. Without `value` a
+head is drawn filled and unstemmed. VexFlow sets each column of each staff as a score would: the
+seconds, the unisons of two voices, the accidentals' columns, the dots and the ledger lines
+(`staff-ledger`, drawn with the column's chord in `staff-chord`). A head, its accidental and its
+dots are `currentColor` without a `role` and take the role's colour with one; stems and flags are
+ink.
 
 | `StaffState` | Kind | Default | Description |
 |---|---|---|---|
 | `marks` | `readonly StaffMark[]` | — | Every notehead, across every column. |
 | `system` | `'grand' \| 'treble' \| 'bass'` | `'grand'` | Which staves are drawn. |
-| `clefs` | `{upper?, lower?}` | — | Glyph **strings** the caller owns. Omit them and no text node is created. |
-| `keySignature` | `readonly {diatonic, accidental}[]` | — | Accidentals placed after the clef, in the given order. |
+| `clefs` | `false \| {upper?, lower?}` | each staff's own | Which staves show their clef, engraved in Bravura: `false` shows none, an object the slots it names. Strings are no longer drawn. |
+| `keySignature` | `readonly {diatonic, accidental}[]` | — | Bravura's accidentals after the clef, each at its step, in the given order. |
 | `columns` / `activeColumn` | `number` | widest column + 1 / `0` | How many columns exist, and which one is sounding. |
 | `follow` | `'anchor' \| 'none'` | `'none'` | `'anchor'` pins the active column at a fixed x and lets the columns flow past it. Both produce the identical noteheads with the identical attributes; only the reel's transform differs. |
 | `emptyLabel` | `string` | — | Announced when there is nothing to draw. |
@@ -495,7 +501,7 @@ filled and unstemmed, as before.
 `StaffOptions` adds `anchor` (`0…1`, default `.35`), `ageSpan` (default `4`) and `fit` to `label`,
 `motion`, `classNames`, `parts`, `onError` and `stylesheet`; `classNames` and `parts` name
 `{root?, svg?}`. `fit: 'content'` (DEC-139) draws the staff only as wide as its clef, signature
-and columns need, keeping room for five accidentals and, above and below the lines, for a stem,
+and columns need, keeping room for four sharps and, above and below the lines, for a stem,
 so it holds its size as notes come and go, centred in its frame; the root carries
 `data-fit="content"`. The default `'width'` runs the lines across the available width. `StaffHandle` is `{element, svg, note(column, diatonic), update(), destroy()}`.
 
@@ -697,9 +703,9 @@ Both of those are written as **attributes**, not only as colours, so what a surf
 be read without seeing it — and the three surfaces always agree, mid-release included: a lifted
 pitch is `data-active="false"` with `data-phase="release"` on every one of them at once.
 
-Repaints do not rebuild. A key, a notehead and a dot are diffed by identity; a notehead's children
-are rebuilt only when its GEOMETRY moves, and a change of role is a guarded `fill` on the ellipse
-that is already there. A replaced element has no previous computed style and therefore cannot
+Repaints do not rebuild. A key, a notehead and a dot are diffed by identity; a column of the staff
+is engraved again only when what it holds changes, and a change of role is a guarded `fill` on the
+head that is already there. A replaced element has no previous computed style and therefore cannot
 transition, so this is what makes the colour change a fade rather than a cut — and it is why a
 surface whose data did not change writes nothing at all.
 

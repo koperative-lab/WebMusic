@@ -14,7 +14,9 @@ panel of controls — is written from these objects by whoever writes the
 component (DEC-110). The official Score and Audio Components do the same in
 their own code; you do it in yours, or as a graph of objects in Studio.
 
-The package has no runtime dependencies or required peers. It creates no audio
+The package has no required peers and one runtime dependency, VexFlow, with
+which the staff of `@webmusic/ui/pitch` engraves as a score is engraved; only
+that entry and the root entry load it. It creates no audio
 resources, registers no Custom Elements and requires no framework or theme
 provider.
 

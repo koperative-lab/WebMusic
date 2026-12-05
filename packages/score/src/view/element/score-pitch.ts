@@ -25,8 +25,6 @@ import type {Note, Score} from '../../core';
 /** Each score's notes by part and ID, for the written value of a sounding note. */
 const WRITTEN = new WeakMap<Score, Map<string, Note>>();
 
-/** The clefs the staff draws: the UI Kit positions a clef and draws the glyph it is given. */
-const CLEFS = {grand: {upper: '\u{1D11E}', lower: '\u{1D122}'}, treble: {upper: '\u{1D11E}'}, bass: {lower: '\u{1D122}'}} as const;
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {bindViewPlayer} from './internal/player-binding';
 import {HTMLElementBase, defineOnce, numAttr, boolAttr, upgradeProperty} from './base';
@@ -217,11 +215,11 @@ export class PitchViewElement extends HTMLElementBase {
         whiteKeyWidth: this.whiteKeyWidth, blackKeyWidth: this.blackKeyWidth,
         whiteKeyHeight: this.whiteKeyHeight, blackKeyHeight: this.blackKeyHeight});
     } else if (this.type === 'staff') {
-      // The UI Kit's staff with the written values (DEC-139), only as wide as its clef and chord.
+      // The UI Kit's staff with the written values (DEC-139), only as wide as its clef and chord, engraved by
+      // VexFlow with Bravura as the score itself is (DEC-149).
       this.#handle = mountStaff(this, {
         snapshot: () => ({
           system: this.system,
-          clefs: CLEFS[this.system],
           marks: writtenStaffMarks(this.#writtenNotes(), this.system),
           emptyLabel: 'No sounding notes',
         }),

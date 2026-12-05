@@ -1225,7 +1225,8 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       preview = undefined;
       pendingZoom = undefined;
       unsubscribe?.();
-      for (const handle of objects.splice(0)) handle.destroy();
+      // One object failing to let go does not keep the others, the systems or the sheet itself on the page.
+      for (const handle of objects.splice(0)) { try { handle.destroy(); } catch (error) { options.onError?.(error); } }
       listeners.clear();
       disposeSystems();
       root.remove();

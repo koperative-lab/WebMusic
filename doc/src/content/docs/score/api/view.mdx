@@ -929,6 +929,9 @@ console.log(currentFretFingering([48, 52, 55, 60, 64]).muted); // [0]: an open C
 | `currentFretMarks(midis, tuning = STANDARD_VIEW_TUNING, firstFret = 0, frets = 12, spelling = 'sharp')` | Returns every exact-MIDI position within the inclusive fret interval `[firstFret, firstFret + frets]`. A pitch outside that window has no mark. |
 | `currentFretFingering(midis, tuning = STANDARD_VIEW_TUNING, firstFret = 0, frets = 12, spelling = 'sharp')` | Returns `{marks, muted, unplaced}`: one position per note, at most one note to a string, fretted notes within four frets of each other and inside the window, open strings always available. Among the arrangements that place the most notes it prefers no crossed strings, then the narrowest span, the lowest position and the fewest frets. `muted` lists the silent strings while anything sounds; `unplaced` the notes no string could take. |
 | `STANDARD_VIEW_TUNING` | Frozen low-to-high open-string MIDI array `[40, 45, 50, 55, 59, 64]`. |
+| `writtenStaffMarks(notes, system)` | Returns the UI Kit staff's marks for sounding notes as their score writes them, as `<score-pitch type="staff">` draws them (DEC-139): spelling, written value and dots, one chord per voice on each staff — the highest stemmed up, the others down — and a grand staff's own staff for each note, or a split at middle C when the score gives none. A note without `quarters` is a whole note. |
+| `writtenStaffValue(quarters)` | Returns the nearest `WrittenStaffValue` to a length in quarters: whole 4, quarter 1, sixteenth 1/4, clamped to whole and sixty-fourth. |
+| `WrittenStaffNote`, `WrittenStaffMark`, `WrittenStaffValue` | `{midi, step, alter, octave, quarters?, dots?, staff?, voice?}`; the mark adds `id`, `label`, `diatonic`, `accidental?`, `value`, `voice` and `staff?` for a grand staff; the value is `'whole'` to `'sixty-fourth'`. |
 | `PitchReadoutSpelling` | `'sharp' \| 'flat'`; no automatic key inference. |
 | `CurrentStaffMark` | `{midi, id, label, diatonic, accidental?, active: true, column: 0}`. `diatonic` is octave × 7 plus the C-based letter index; accidental is `'sharp'` or `'flat'`. |
 | `CurrentFretMark` | `{midi, stringIndex, fret, label, mark, active: true, id}`. String index follows supplied tuning order, fret is semitones above that string, label includes the octave and mark omits it. |
@@ -1066,9 +1069,9 @@ Output:
 | `createStaffLayout(score, opts?)` | Layout | Return serializable staff glyph positions. |
 | `createWaterfallLayout(score, opts?)` | Layout | Return serializable waterfall note rectangles. |
 | `arrangeForGuitar` | Arrangement | [Guitar arrangement](#guitar-arrangement), exported by this root. |
-| `readoutPitch`, `currentStaffMarks`, `currentFretMarks`, `currentFretFingering`, `STANDARD_VIEW_TUNING` | Projection/helpers | [Current-pitch data](#current-pitch-projections), exported by this root. |
+| `readoutPitch`, `currentStaffMarks`, `currentFretMarks`, `currentFretFingering`, `STANDARD_VIEW_TUNING`, `writtenStaffMarks`, `writtenStaffValue` | Projection/helpers | [Current-pitch data](#current-pitch-projections), exported by this root. |
 | `PitchViewOptions`, `PitchViewState` | Type | [PitchView construction and state](/score/headless/view/pitch-view/), type-only exports from this root. |
-| `PitchReadoutSpelling`, `CurrentStaffMark`, `CurrentFretMark` | Type | [Current-pitch projection inputs/results](#current-pitch-projections). |
+| `PitchReadoutSpelling`, `CurrentStaffMark`, `CurrentFretMark`, `WrittenStaffNote`, `WrittenStaffMark`, `WrittenStaffValue` | Type | [Current-pitch projection inputs/results](#current-pitch-projections). |
 | `createScoreMap(score, options?)` | Layout | Project a whole score onto one strip: note density per bar, bar and rehearsal landmarks; compose it with your own UI. |
 | `scoreToNoteSequence(score)` | View model | Convert `Score` into the visualizer note-sequence format. |
 | `findSequenceNote(sequence, pitch, startTime)` | View model | Find the sequence note matching a pitch and start time (for highlighting). |

@@ -8,6 +8,21 @@ import {mountScoreSheet, sheetPitch, type ScoreSheetHandle} from '../../src/view
 import {createScoreEditor} from '../../src/view/headless';
 import {createScoreViewEditing} from '../../src/view/headless/score-editing';
 
+/** A button of the kit whose `destroy()` throws once asked to: the sheet must let go of everything else regardless. */
+const controlsFault = vi.hoisted(() => ({fail: false}));
+vi.mock('@webmusic/ui/controls', async (original) => {
+  const actual = await original<typeof import('@webmusic/ui/controls')>();
+  return {
+    ...actual,
+    mountButton: (...args: Parameters<typeof actual.mountButton>) => {
+      const handle = actual.mountButton(...args);
+      const destroy = handle.destroy.bind(handle);
+      handle.destroy = () => { destroy(); if (controlsFault.fail) throw new Error('A button would not let go.'); };
+      return handle;
+    },
+  };
+});
+
 const p = PartId('p'); const v = VoiceId('1');
 /** Eight 4/4 measures of quarter notes in E major, two staves. */
 function fixture(measures = 8): Score {
@@ -300,6 +315,20 @@ describe('mountScoreSheet', () => {
     const {host} = mount(fixture());
     handle!.dispose();
     expect(host.querySelector('[data-score-sheet]')).toBeNull();
+    handle = undefined;
+  });
+
+  it('lets go of every object and its DOM even when one object fails to, and reports it', () => {
+    const onError = vi.fn();
+    const {host} = mount(fixture(), {onError});
+    controlsFault.fail = true;
+    try {
+      expect(() => handle!.dispose()).not.toThrow();
+    } finally {
+      controlsFault.fail = false;
+    }
+    expect(host.querySelector('[data-score-sheet]')).toBeNull();
+    expect(onError).toHaveBeenCalled();
     handle = undefined;
   });
 });

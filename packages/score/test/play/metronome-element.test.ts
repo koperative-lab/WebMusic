@@ -4,6 +4,7 @@ import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext,
 import type {MusicalTempo} from '@webmusic/kernel/transport';
 import {provideModuleContext} from '@webmusic/kernel/element';
 import type {TickSource} from '@webmusic/kernel/tick';
+import {hiddenDividers} from '../../../../test-support/style-contract';
 import {FakeAudioContext} from '../../../../test-support/web-audio';
 import {defineScoreMetronomeElement, type ScoreMetronomeElement, type ScoreMetronomeBeatDetail} from '../../src/play/element';
 
@@ -46,6 +47,19 @@ const isOn = (button: HTMLButtonElement) => button.closest('[data-on]')?.getAttr
 
 const clicks = () => audio.nodes.filter((node) => node.type === 'sine' && node.start.mock.calls.length > 0)
   .map((node) => ({time: node.start.mock.calls[0]![0] as number, frequency: node.frequency.value}));
+
+describe('<score-metronome> strip', () => {
+  it('divides the beats, the tempo and the tap with the frame\'s hairline, which none of them hides', () => {
+    const element = mount();
+    const css = [...element.shadowRoot!.querySelectorAll('style')].map((style) => style.textContent).join('\n');
+    // The tempo and the tap turn their objects' frame off; their dividers must not go with it.
+    expect(hiddenDividers(css)).toEqual([]);
+    for (const place of ['.wsm-strip__beats', '.wsm-strip__tempo', '.wsm-strip__tap']) {
+      expect(css, place).toMatch(new RegExp(`:where\\([^)]*\\${place}[^)]*\\)\\{border-inline-start:`));
+    }
+    element.remove();
+  });
+});
 
 describe('<score-metronome> on its own tempo (DEC-108)', () => {
   it('clicks on every beat ahead of time, higher on the first of each bar, and shows the beat that has sounded', () => {

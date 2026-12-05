@@ -48,7 +48,8 @@ const METRONOME_STYLE = [
   ':where(.wsm-strip__toggle > [data-on="true"]){--wm-control-background:var(--wm-foreground,light-dark(#111,#eee));' +
     '--wm-surface-muted:var(--wm-foreground,light-dark(#111,#eee));--wm-foreground:var(--wm-accent-foreground,light-dark(#fff,#111))}',
   ':where(.wsm-strip__beats){flex:1 1 auto;min-width:2rem}',
-  ':where(.wsm-strip__beats,.wsm-strip__tempo,.wsm-strip__tap){border-inline-start:var(--wm-line-width,1px) solid var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))}',
+  // The dividers are the frame's hairline, not a control's border: the tempo and the tap set their objects' border transparent.
+  ':where(.wsm-strip__beats,.wsm-strip__tempo,.wsm-strip__tap){border-inline-start:var(--wm-line-width,1px) solid var(--wm-border,light-dark(#d8d8d8,#333))}',
   ':where(.wsm-strip__tempo){flex:none;align-items:stretch;width:calc(var(--wm-control-size,2rem) * 2.5);--wm-control-border:transparent}',
 ].join('\n');
 

@@ -8235,3 +8235,75 @@ STATUS UIKIT-01.
 imports, an audio context and comments alone, read only the drawing layers,
 and give every row a reason; on the sources before DEC-139 it finds the
 pitch view's own staff.
+
+## DEC-149 — The UI Kit's staff is engraved by VexFlow, as a score is
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"uikit和test的五线谱的样式还是和<score-pitch>的不一样，直接使用staff的渲染方式"
+(the UI Kit's and the runner's staves still look unlike `<score-pitch>`'s; use
+the staff's rendering directly) — refining DEC-139. Numbered past the
+decisions prepared on `dev` at the same time (DEC-140–148).
+
+**Problem:** DEC-139 made `<score-pitch type="staff">` the kit's staff, and
+the kit drew its staff itself: ellipse heads, stroked accidentals, a drawn
+brace and clefs as text characters in the page's font. Beside a score —
+and beside the staff `<score-pitch>` had engraved with VexFlow before — it
+looked like a sketch, and a head without a role took the grey of the role
+`other` while its stem and flag were ink.
+
+**Decision:**
+
+1. **The kit's staff engraves with VexFlow and Bravura.** `@webmusic/ui`
+   depends on `vexflow` 4.2.5, the version Score's staff renderers use, and
+   `mountStaff` draws through it: the staves, clefs, brace and barlines with
+   VexFlow's `Stave` and `StaveConnector`; each column of each staff as one
+   `StaveNote` per voice, so VexFlow sets the seconds, unisons, accidentals,
+   dots, stems, flags and ledger lines as it does in a score; the key
+   signature as Bravura's accidentals at the caller's steps. Every mark is an
+   outline; no text node is drawn.
+2. **The kit keeps the layout that is its own.** Columns, the reel that
+   follows, the two stems a staff writes (a third voice joins the second),
+   `fit`, the fading, `data-when`, roles and `note(column, diatonic)` keep
+   their contracts. A column of a staff is engraved again only when what it
+   holds changes; a role, an age or the distance from now is an attribute
+   write on the nodes already drawn. A column dims as one, its stems and
+   ledgers with its heads.
+3. **Ink unless the caller gives a role.** A head, its accidental and its
+   dots are `currentColor` without a role, and take the role's colour with
+   one; stems and flags are ink.
+4. **Clefs are engraved.** Each staff shows its own clef unless `clefs` says
+   otherwise: `false` shows none, an object only the slots it names. The
+   strings are no longer drawn, so Score and the Readouts canvas pass none.
+5. **Parts.** The contract adds `staff-lines`, `staff-barline`,
+   `staff-chords` (a column of a staff) and `staff-chord` (one voice's
+   chord); `--wm-pitch-staff-line` colours the whole system; a flag is one
+   Bravura glyph in its stem, which says how many flags it stands for in
+   `data-flags`.
+6. **The Readouts canvas shows what `<score-pitch>` shows.** Score's
+   `@webmusic/score/view` exports `writtenStaffMarks` and
+   `writtenStaffValue`, which DEC-139 described, and the canvas engraves
+   Arabesque's written notes as they sound, fitted to its content.
+
+**Alternatives considered:** redrawing Bravura's outlines and VexFlow's
+proportions in the kit without VexFlow, which looks alike today and drifts
+from the score the first time either changes, and carries the font's
+outlines into the package's own source; moving the staff back into Score,
+which leaves the kit's staff unlike a score's.
+
+**Consequences:** `@webmusic/ui` has its first runtime dependency, and a page
+importing `@webmusic/ui/pitch` or the root entry loads VexFlow with Bravura
+(about a megabyte before compression); the other entries do not. A caller
+that passed no `clefs` now gets clefs.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) page,
+the [`<score-pitch>`](../doc/src/content/docs/score/element/view/score-pitch.mdx)
+reference and the [View API](../doc/src/content/docs/score/api/view.mdx);
+STATUS UIKIT-01.
+
+**Verification:** the kit's tests hold the engraved clefs and their slots,
+no text node, ledgers and accidentals with their note, ink without a role,
+reuse of the drawn head when only a role changes, accidentals that never
+cover one another, the key signature's gutter, the fitted and the
+frame-wide width, the columns dimming as one, values, dots, flags and two
+voices; in a browser the Readouts canvas, `<score-pitch>` and the runner's
+staves are one engraving.

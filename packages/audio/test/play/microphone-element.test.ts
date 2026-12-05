@@ -2,6 +2,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleContext} from '@webmusic/kernel/module';
 import {provideModuleContext} from '@webmusic/kernel/element';
+import {hiddenDividers} from '../../../../test-support/style-contract';
 import {FakeAudioContext} from '../../../../test-support/web-audio';
 import {defineAudioMicrophoneElement, type AudioMicrophoneElement} from '../../src/play/element';
 import {defineAudioLevelAnalyzerElement} from '../../src/analyze/element';
@@ -49,6 +50,14 @@ describe('<audio-microphone> is composed of the UI Kit\'s objects (DEC-110, DEC-
     expect(parseFloat(root.querySelector<HTMLElement>('[part~="level-fill"]')!.style.width)).toBe(0);
     element.remove();
     expect(root.querySelector('[part~="toggle-root"]')).toBeNull();
+  });
+
+  it('divides the toggle from the level with the frame\'s hairline, which no place hides', () => {
+    const element = mount();
+    const css = [...element.shadowRoot!.querySelectorAll('style')].map((style) => style.textContent).join('\n');
+    expect(hiddenDividers(css)).toEqual([]);
+    expect(css).toMatch(/:where\(\.wam-strip__meter\)\{[^}]*border-inline-start:var\(--wm-line-width,1px\) solid var\(--wm-border,/);
+    element.remove();
   });
 });
 

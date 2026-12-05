@@ -21,40 +21,40 @@ import {installStyle, paint, zeroSpecificity} from './internal/style';
 import {componentSurfaceDeclarations, embeddedSurfaceDeclarations} from './internal/surface';
 import {hiddenScrollbarCss, visuallyHiddenDeclarations} from './internal/icons';
 import {
-  accidentalGlyph,
   DEFAULT_FRET_COUNT,
   FRET_UNIT,
   fretDotX,
   fretWireX,
-  LEDGER_REACH,
   MAX_FIRST_FRET,
   MAX_FRET_COUNT,
   MAX_KEYBOARD_SPAN,
   MAX_STAFF_COLUMNS,
   MIDI_CEILING,
   MIDI_FLOOR,
-  NOTE_REACH,
-  NOTEHEAD_RX,
-  NOTEHEAD_RY,
   pianoKeyLayout,
   rowKeyLayout,
   resolveFretWindow,
-  SECOND_OFFSET,
-  STAFF_CLEF_X,
-  STAFF_COLUMN_WIDTH,
-  STAFF_LEAD_IN,
-  STAFF_LEFT,
-  STAFF_MARGIN,
-  STAFF_SIGNATURE_X,
   STRING_GAP,
-  staffLines,
-  staffPlacement,
-  staffY,
   type FretPosition,
   type StaffAccidental,
   type StaffPlacement,
   type StaffSystem,
 } from './internal/pitch-geometry';
+import {
+  COLUMN_WIDTH,
+  engraveChords,
+  engraveSystem,
+  HEAD_WIDTH,
+  measureSystem,
+  slotTop,
+  SPACE,
+  STAVE_X,
+  systemSlots,
+  tagHead,
+  type ChordSpec,
+  type EngravedChords,
+  type StaffSlot,
+} from './internal/staff-engraving';
 import type {Declarations} from './styles';
 const keyboardPart = partTokens('keyboard');
 const staffPart = partTokens('staff');
@@ -86,11 +86,13 @@ const fretboardPart = partTokens('fretboard');
  * because it has to be: F#4 and Gb4 are one key on the keyboard and two lines
  * on the staff, and only the caller knows which it meant.
  *
- * Clefs go one step further. A staff line, a ledger, a notehead and an
- * accidental are all reducible to geometry and this module draws them. A clef
- * is not, so the caller passes the glyph STRING and the kit only positions it.
- * Pass no `clefs` and there is no text node in the output at all — that is a
- * pinned test, and it is what keeps `packages/ui` free of notation characters.
+ * The staff is engraved, not sketched (DEC-149). Its lines, clefs, key
+ * signature, brace and barlines, its noteheads, accidentals, stems, flags,
+ * dots and ledger lines are drawn by VexFlow with the Bravura font — the
+ * engraving Score gives a score — so a staff in the kit and a staff in a score
+ * are one drawing. Every mark is an outline: there is still no text node and
+ * no notation character in the output. What the kit keeps is the layout that
+ * is its own: columns, voices, the reel, the fading and the parts.
  *
  * ## Reduced motion changes the driver, never the layout
  *
@@ -347,14 +349,18 @@ const pitchParts = {
 
   staffRoot: {...pitchViewport, color: INK, 'font-family': FONT},
   staffSvg: {display: 'block', width: '100%', overflow: 'hidden'},
+  // The engraving's lines, clefs, signature and brace take the staff-line colour (DEC-149).
+  staffSystem: {color: STAFF_LINE},
   staffReel: {transition: `transform ${MOTION_COLUMN} ${EASE}`},
+  // One column of one staff as VexFlow engraved it; its distance from now dims it, stems and ledgers with the heads.
+  staffChords: {transition: `opacity ${MOTION_TONE} ${EASE}`},
   staffNote: {transition: `opacity ${MOTION_TONE} ${EASE}`},
   // The head and the disc below carry the SAME `fill` transition the keyboard
   // spends on its `background-color`. Without them the tone colour snapped on
   // two of the three surfaces, and "all the docks change colour at once" —
   // which is the pop this family exists for — happened on one.
   staffHead: {transition: `fill ${MOTION_TONE} ${EASE}`, 'fill-opacity': AGE_FADE},
-  staffAccidental: {transition: `stroke ${MOTION_TONE} ${EASE}`},
+  staffAccidental: {transition: `fill ${MOTION_TONE} ${EASE}`},
   // No visible prose on the surface (Visual design → Type): the empty sentence
   // is a polite status for assistive technology, and the empty staff is the
   // visible state.
@@ -448,14 +454,16 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
 
   harmonyRule('.wui-pitch-staff', pitchParts.staffRoot),
   harmonyRule('.wui-pitch-staff__svg', pitchParts.staffSvg),
+  harmonyRule('.wui-pitch-staff__system', pitchParts.staffSystem),
   harmonyRule('.wui-pitch-staff__reel', pitchParts.staffReel),
+  harmonyRule('.wui-pitch-staff__chords', pitchParts.staffChords),
   harmonyRule('.wui-pitch-staff__note', pitchParts.staffNote),
   harmonyRule('.wui-pitch-staff__head', pitchParts.staffHead),
   harmonyRule('.wui-pitch-staff__accidental', pitchParts.staffAccidental),
   harmonyRule('.wui-pitch-staff__empty', pitchParts.staffEmpty),
-  harmonyRule('.wui-pitch-staff__note[data-when="next"]', {opacity: WHEN_OPACITY.next!}),
-  harmonyRule('.wui-pitch-staff__note[data-when="far"]', {opacity: WHEN_OPACITY.far!}),
-  harmonyRule('.wui-pitch-staff__note[data-when="past"]', {opacity: WHEN_OPACITY.past!}),
+  harmonyRule('.wui-pitch-staff__chords[data-when="next"]', {opacity: WHEN_OPACITY.next!}),
+  harmonyRule('.wui-pitch-staff__chords[data-when="far"]', {opacity: WHEN_OPACITY.far!}),
+  harmonyRule('.wui-pitch-staff__chords[data-when="past"]', {opacity: WHEN_OPACITY.past!}),
   harmonyRule('.wui-pitch-staff__note[data-phase="attack"]', {opacity: '0'}),
 
   harmonyRule('.wui-pitch-fretboard', pitchParts.fretboardRoot),
@@ -1550,10 +1558,13 @@ export interface StaffState {
   marks: readonly StaffMark[];
   system?: StaffSystem;
   /**
-   * The clef glyphs, as strings the caller owns. Omit them and the surface
-   * draws no text at all — the kit positions a clef, it does not know one.
+   * Which staves show their clef (DEC-149). Each staff is engraved with its
+   * own — a G clef on the upper, an F clef on the lower — unless this says
+   * otherwise: `false` engraves none, and an object engraves the slots it
+   * names with a value. The strings are no longer drawn; a caller that passed
+   * clef characters keeps its clefs, now Bravura's.
    */
-  clefs?: {upper?: string; lower?: string};
+  clefs?: false | {upper?: string | boolean; lower?: string | boolean};
   keySignature?: readonly {diatonic: number; accidental: StaffAccidental}[];
   columns?: number;
   activeColumn?: number;
@@ -1635,31 +1646,37 @@ export interface StaffHandle {
 
 const mountedStaves = new WeakMap<PitchHost, StaffHandle>();
 
-/** Where a stem meets its head, from the head's centre: its right side going up, its left going down (DEC-139). */
-const STEM_X = NOTEHEAD_RX * 0.92;
-/** A stem's length past its farthest head: three and a half spaces. */
-const STEM_LENGTH = 7;
-const STEM_WIDTH = 0.24;
-/** How far apart a stem's flags hang. */
-const FLAG_GAP = 1.6;
-const FLAGS: Readonly<Record<StaffValue, number>> = {
-  whole: 0, half: 0, quarter: 0, eighth: 1, sixteenth: 2, 'thirty-second': 3, 'sixty-fourth': 4,
-};
-const HOLLOW: ReadonlySet<StaffValue | undefined> = new Set<StaffValue | undefined>(['whole', 'half']);
-/** A whole note's head is a little wider, and upright. */
-const WHOLE_RX = NOTEHEAD_RX * 1.25;
-const STAFF_DOT_RADIUS = 0.32;
-const STAFF_DOT_GAP = 0.9;
 /**
- * With `fit: 'content'`, room is kept before the heads for this many sharps:
- * a column staggers every accidental of its chord, on both staves, so a
- * five-note chord in a key of sharps still fits (DEC-139).
+ * With `fit: 'content'`, room kept before the first column for its accidentals
+ * — four of Bravura's sharps side by side — so the staff holds its width as
+ * chords come and go (DEC-139, DEC-149). A wider chord widens it.
  */
-const FIT_ACCIDENTALS = 5;
-/** With `fit: 'content'`, room kept above and below the lines, in half-spaces: a stem from the outer line and one more, so the staff keeps its height as notes come and go (DEC-139). */
-const FIT_ROOM = STEM_LENGTH + 1;
-const staffValues = new Set<string>(Object.keys(FLAGS));
+const FIT_LEFT = 42;
+/** With `fit: 'content'`, room kept after a column's heads for a second, two dots or a flag. */
+const FIT_RIGHT = 36;
+/** Air between the clef or signature and the first column, and after the last. */
+const LEAD = 10;
+const TAIL = 12;
+/** With `fit: 'content'`, room kept above and below the staves: a stem from an outer line. */
+const FIT_ROOM = 35;
+/** Air round everything drawn. */
+const MARGIN = 8;
+const staffValues = new Set<string>(['whole', 'half', 'quarter', 'eighth', 'sixteenth', 'thirty-second', 'sixty-fourth']);
 const staffValue = (value: unknown): StaffValue | undefined => (typeof value === 'string' && staffValues.has(value) ? value as StaffValue : undefined);
+const staffAccidentals = new Set<string>(['sharp', 'flat', 'natural', 'double-sharp', 'double-flat']);
+const staffAccidental = (value: unknown): StaffAccidental | undefined =>
+  (typeof value === 'string' && staffAccidentals.has(value) ? value as StaffAccidental : undefined);
+
+/** The slots whose clef is engraved: every staff's unless the caller says otherwise. */
+function clefSlots(clefs: StaffState['clefs'], system: StaffSystem): Set<StaffSlot> {
+  const slots = systemSlots(system).map((entry) => entry.slot);
+  if (clefs === false) return new Set();
+  if (clefs === undefined || clefs === null || typeof clefs !== 'object') return new Set(slots);
+  return new Set(slots.filter((slot) => {
+    const value = (clefs as Record<string, unknown>)[slot];
+    return value !== undefined && value !== false && value !== '';
+  }));
+}
 
 /** Mount a passive staff read-out whose columns can flow past a fixed line. */
 export function mountStaff(
@@ -1710,9 +1727,11 @@ export function mountStaff(
   setParts(surface, staffPart('svg'), options.parts?.svg);
   dress(surface, pitchParts.staffSvg);
 
-  const system = svg(document, 'g');
+  // The engraving inherits its ink: the lines, clefs and brace the staff-line colour, the notes the page's.
+  const system = svg(document, 'g', {fill: 'currentColor', stroke: 'currentColor'});
   system.setAttribute('class', 'wui-pitch-staff__system'); system.setAttribute('part', 'staff-system');
-  const reel = svg(document, 'g');
+  dress(system, pitchParts.staffSystem);
+  const reel = svg(document, 'g', {fill: 'currentColor', stroke: 'currentColor'});
   reel.setAttribute('class', 'wui-pitch-staff__reel'); reel.setAttribute('part', 'staff-reel');
   dress(reel, pitchParts.staffReel);
   surface.append(system, reel);
@@ -1727,33 +1746,28 @@ export function mountStaff(
   root.append(empty);
 
   /**
-   * One drawn notehead: the group the phase and the `data-*` live on, plus the
-   * two children whose PAINT changes without their SHAPE changing.
-   *
-   * `shape` is the whole reason this is a record rather than a bare group.
-   * Rebuilding a note's children on every repaint gives a replaced element no
-   * previous computed style, so it can never transition — which is exactly the
-   * failure the keyboard's node diffing was written to avoid, one level lower
-   * down. A note is rebuilt when its GEOMETRY changes and repainted when only
-   * its role does.
+   * One engraved key: the group the phase and the `data-*` live on, and the
+   * glyphs whose PAINT changes without their shape changing. A column of one
+   * staff is engraved again only when what it holds changes; a role, an age
+   * or the column's distance from now is a guarded attribute write on the
+   * nodes that are already there, so they can fade.
    */
   interface NoteNode {
     root: SVGGElement;
-    head: SVGEllipseElement;
-    accidental?: SVGPathElement;
-    dots: SVGCircleElement[];
-    shape: string;
+    head?: Element;
+    glyphs: Element[];
+  }
+  /** One column of one staff: its chords as VexFlow engraved them. */
+  interface Cell {
+    signature: string;
+    engraved: EngravedChords;
+    notes: NoteNode[][];
   }
 
-  /** One stem with its flags (DEC-139), rebuilt when its geometry moves. */
-  interface StemNode {
-    root: SVGGElement;
-    shape: string;
-  }
-
-  const notes = new Map<string, NoteNode>();
-  const stems = new Map<string, StemNode>();
+  const cells = new Map<string, Cell>();
+  let index = new Map<string, NoteNode>();
   let systemSignature = '';
+  let measured: {key: string; noteStart: number} | undefined;
   let held = new Set<string>();
   let destroyed = false;
   let unsubscribe: (() => void) | undefined;
@@ -1766,262 +1780,16 @@ export function mountStaff(
 
   const promote = (): void => {
     if (destroyed) return;
-    for (const note of notes.values()) {
+    for (const note of index.values()) {
       if (note.root.getAttribute('data-phase') === 'attack') setData(note.root, 'phase', 'sustain');
     }
-  };
-
-  const drawSystem = (state: StaffState, width: number): void => {
-    const name = state.system ?? 'grand';
-    const signature = JSON.stringify([
-      name,
-      state.clefs?.upper ?? null,
-      state.clefs?.lower ?? null,
-      state.keySignature ?? null,
-      width,
-    ]);
-    if (signature === systemSignature) return;
-    systemSignature = signature;
-    const children: SVGElement[] = [];
-    const lines = staffLines(name);
-    for (const step of lines) {
-      const y = staffY(step);
-      const line = svg(document, 'line', {
-        x1: 0,
-        y1: coordinate(y),
-        x2: coordinate(width),
-        y2: coordinate(y),
-        stroke: STAFF_LINE,
-        'stroke-width': 0.28,
-      });
-      line.setAttribute('class', 'wui-pitch-staff__line'); line.setAttribute('part', 'staff-line');
-      line.setAttribute('data-diatonic', String(step));
-      children.push(line);
-    }
-    if (name === 'grand') {
-      const top = staffY(38);
-      const bottom = staffY(18);
-      const brace = svg(document, 'path', {
-        d: `M1.6,${coordinate(top)} C-1.4,${coordinate(top + 4)} -1.4,${coordinate(bottom - 4)} 1.6,${coordinate(bottom)}`,
-        fill: 'none',
-        stroke: STAFF_LINE,
-        'stroke-width': 0.5,
-      });
-      brace.setAttribute('class', 'wui-pitch-staff__brace'); brace.setAttribute('part', 'staff-brace');
-      children.push(brace);
-    }
-    // A clef is the one shape this module will not invent. Given none, no text
-    // node is created — which is what keeps the package free of notation.
-    for (const [slot, glyph, step] of [
-      ['upper', state.clefs?.upper, 34],
-      ['lower', state.clefs?.lower, 22],
-    ] as const) {
-      if (!glyph) continue;
-      if (slot === 'upper' && name === 'bass') continue;
-      if (slot === 'lower' && name === 'treble') continue;
-      const text = svg(document, 'text', {
-        x: STAFF_CLEF_X,
-        y: coordinate(staffY(step)),
-        fill: STAFF_LINE,
-        'dominant-baseline': 'middle',
-        'font-size': 8,
-      });
-      text.setAttribute('class', 'wui-pitch-staff__clef'); text.setAttribute('part', 'staff-clef');
-      text.setAttribute('data-clef', slot);
-      text.textContent = glyph;
-      children.push(text);
-    }
-    // Each accidental advances the run by its OWN width, and the lead-in grew
-    // to hold the total (see `leadIn` below). A fixed step and a fixed gutter
-    // put a seven-flat signature through the first chord and its last two
-    // flats off the right-hand edge of the drawing.
-    let cursor = STAFF_SIGNATURE_X;
-    for (const entry of state.keySignature ?? []) {
-      const glyph = accidentalGlyph(entry.accidental);
-      if (!glyph) continue;
-      const x = cursor + glyph.width / 2;
-      cursor += glyph.width;
-      const node = svg(document, 'path', {
-        d: glyph.path,
-        transform: `translate(${coordinate(x)} ${coordinate(staffY(entry.diatonic))})`,
-        fill: 'none',
-        stroke: STAFF_LINE,
-        'stroke-width': 0.3,
-        'stroke-linecap': 'round',
-      });
-      node.setAttribute('class', 'wui-pitch-staff__signature'); node.setAttribute('part', 'staff-signature');
-      node.setAttribute('data-diatonic', String(entry.diatonic));
-      children.push(node);
-    }
-    system.replaceChildren(...children);
-  };
-
-  /**
-   * Draw or repaint one note.
-   *
-   * The shape signature is the whole point. `replaceChildren` on every repaint
-   * hands the browser a brand-new ellipse with no previous computed style, and
-   * an element with no previous style cannot transition — so the notehead's
-   * colour would snap while the keyboard's fades, and a staff sitting still
-   * would still allocate and discard every one of its own children twenty times
-   * a second. Children are rebuilt when the GEOMETRY moves; a role change is
-   * two guarded attribute writes on the nodes that are already there.
-   */
-  const drawNote = (
-    note: NoteNode,
-    mark: StaffMark,
-    placement: StaffPlacement,
-    column: number,
-    offset: number,
-    accidentalX: number | undefined,
-    dotX: number,
-  ): void => {
-    const glyph = accidentalGlyph(mark.accidental);
-    const value = staffValue(mark.value);
-    const dots = Math.max(0, Math.min(3, whole(mark.dots, 0)));
-    const shape = [
-      coordinate(offset),
-      coordinate(placement.y),
-      placement.ledgers.join('.'),
-      mark.accidental ?? '',
-      glyph && accidentalX !== undefined ? coordinate(accidentalX) : '',
-      value ?? '',
-      dots ? `${dots}@${coordinate(dotX)}` : '',
-    ].join('|');
-    if (note.shape !== shape) {
-      note.shape = shape;
-      const children: SVGElement[] = [];
-      for (const step of placement.ledgers) {
-        const ledger = svg(document, 'line', {
-          x1: coordinate(offset - LEDGER_REACH),
-          y1: coordinate(staffY(step)),
-          x2: coordinate(offset + LEDGER_REACH),
-          y2: coordinate(staffY(step)),
-          stroke: STAFF_LINE,
-          'stroke-width': 0.28,
-        });
-        ledger.setAttribute('class', 'wui-pitch-staff__ledger'); ledger.setAttribute('part', 'staff-ledger');
-        ledger.setAttribute('data-diatonic', String(step));
-        children.push(ledger);
-      }
-      setAttr(note.head, 'cx', coordinate(offset));
-      setAttr(note.head, 'cy', coordinate(placement.y));
-      // A whole note's head is wider and upright; every other head leans.
-      setAttr(note.head, 'rx', coordinate(value === 'whole' ? WHOLE_RX : NOTEHEAD_RX));
-      setAttr(
-        note.head,
-        'transform',
-        value === 'whole' ? undefined : `rotate(-18 ${coordinate(offset)} ${coordinate(placement.y)})`,
-      );
-      setData(note.head, 'value', value);
-      children.push(note.head);
-      // A dot sits in a space: a head on a line moves its dots up into the space above.
-      const dotY = Math.round(placement.y) % 2 === 0 ? placement.y - 1 : placement.y;
-      note.dots = Array.from({length: dots}, (_, index) => {
-        const dot = note.dots[index] ?? (() => {
-          const created = svg(document, 'circle', {r: STAFF_DOT_RADIUS});
-          created.setAttribute('class', 'wui-pitch-staff__dot'); created.setAttribute('part', 'staff-dot');
-          return created;
-        })();
-        setAttr(dot, 'cx', coordinate(dotX + index * STAFF_DOT_GAP));
-        setAttr(dot, 'cy', coordinate(dotY));
-        children.push(dot);
-        return dot;
-      });
-      if (glyph && accidentalX !== undefined) {
-        const accidental =
-          note.accidental ??
-          (() => {
-            const created = svg(document, 'path', {
-              fill: 'none',
-              'stroke-width': 0.3,
-              'stroke-linecap': 'round',
-            });
-            created.setAttribute('class', 'wui-pitch-staff__accidental'); created.setAttribute('part', 'staff-accidental');
-            dress(created, pitchParts.staffAccidental);
-            note.accidental = created;
-            return created;
-          })();
-        setAttr(accidental, 'd', glyph.path);
-        setAttr(
-          accidental,
-          'transform',
-          `translate(${coordinate(accidentalX)} ${coordinate(placement.y)})`,
-        );
-        children.push(accidental);
-      }
-      note.root.replaceChildren(...children);
-    }
-    // Paint, every time and guarded: this is the one thing that may change on a
-    // note that did not move, and the one thing that has to be able to fade.
-    // A whole or half note's head is hollow: its outline in the tone, its middle empty (DEC-139).
-    const hollow = HOLLOW.has(value) && value !== undefined;
-    setAttr(note.head, 'fill', hollow ? 'none' : toneFill(mark.role));
-    setAttr(note.head, 'stroke', hollow ? toneFill(mark.role) : undefined);
-    setAttr(note.head, 'stroke-width', hollow ? (value === 'whole' ? '0.45' : '0.32') : undefined);
-    for (const dot of note.dots) setAttr(dot, 'fill', toneFill(mark.role));
-    if (glyph && note.accidental) setAttr(note.accidental, 'stroke', toneFill(mark.role));
-    setData(note.root, 'column', String(column));
-    setData(note.root, 'diatonic', String(Math.round(mark.diatonic)));
-    setData(
-      note.root,
-      'midi',
-      Number.isFinite(mark.midi) ? String(Math.round(mark.midi)) : undefined,
-    );
-    setData(note.root, 'role', mark.role ?? 'other');
-    setData(note.root, 'active', mark.active === false ? 'false' : 'true');
-  };
-
-  const buildNote = (): NoteNode => {
-    const node = svg(document, 'g');
-    node.setAttribute('class', 'wui-pitch-staff__note'); node.setAttribute('part', 'staff-note');
-    dress(node, pitchParts.staffNote);
-    const head = svg(document, 'ellipse', {rx: NOTEHEAD_RX, ry: NOTEHEAD_RY});
-    head.setAttribute('class', 'wui-pitch-staff__head'); head.setAttribute('part', 'staff-head');
-    dress(head, pitchParts.staffHead);
-    return {root: node, head, dots: [], shape: ''};
-  };
-
-  /** Draw or move one stem and its flags (DEC-139). */
-  const drawStem = (key: string, x: number, from: number, to: number, flags: number, down: boolean): StemNode => {
-    let stem = stems.get(key);
-    if (!stem) {
-      const root = svg(document, 'g');
-      root.setAttribute('class', 'wui-pitch-staff__stem'); root.setAttribute('part', 'staff-stem');
-      stem = {root, shape: ''};
-      stems.set(key, stem);
-    }
-    const shape = [coordinate(x), coordinate(from), coordinate(to), flags, down ? 'down' : 'up'].join('|');
-    if (stem.shape !== shape) {
-      stem.shape = shape;
-      const line = svg(document, 'line', {
-        x1: coordinate(x), y1: coordinate(from), x2: coordinate(x), y2: coordinate(to),
-        stroke: 'currentColor', 'stroke-width': STEM_WIDTH,
-      });
-      line.setAttribute('class', 'wui-pitch-staff__stem-line'); line.setAttribute('part', 'staff-stem-line');
-      const children: SVGElement[] = [line];
-      // Flags hang from the stem's end toward the heads, curving away from the stem.
-      const sign = down ? -1 : 1;
-      for (let index = 0; index < flags; index += 1) {
-        const y = to + sign * index * FLAG_GAP;
-        const flag = svg(document, 'path', {
-          d: `M${coordinate(x)} ${coordinate(y)} C${coordinate(x + 0.3)} ${coordinate(y + sign * 1.8)} ${coordinate(x + 2.6)} ${coordinate(y + sign * 2.4)} ${coordinate(x + 1.7)} ${coordinate(y + sign * 5)}`,
-          fill: 'none', stroke: 'currentColor', 'stroke-width': 0.42, 'stroke-linecap': 'round',
-        });
-        flag.setAttribute('class', 'wui-pitch-staff__flag'); flag.setAttribute('part', 'staff-flag');
-        children.push(flag);
-      }
-      stem.root.replaceChildren(...children);
-    }
-    setData(stem.root, 'direction', down ? 'down' : 'up');
-    return stem;
   };
 
   const update = (): void => {
     if (destroyed) return;
     try {
       const state = binding.snapshot();
-      const name = state.system ?? 'grand';
+      const name: StaffSystem = state.system === 'treble' || state.system === 'bass' ? state.system : 'grand';
       const marks = (state.marks ?? []).filter((mark) => {
         if (typeof mark?.diatonic === 'number' && Number.isFinite(mark.diatonic)) return true;
         report(new Error('Staff mark has no diatonic step; the caller spells a pitch, the kit places it.'));
@@ -2041,232 +1809,196 @@ export function mountStaff(
       // 0…5 under `columns: 3` drew three noteheads and dropped the rest, and on
       // a conveyor the column that gets dropped is the one the now-line is on.
       // `MAX_STAFF_COLUMNS` is the only real ceiling.
-      const columns = Math.min(
-        MAX_STAFF_COLUMNS,
-        Math.max(1, whole(state.columns, 0), widest + 1),
-      );
+      const columns = Math.min(MAX_STAFF_COLUMNS, Math.max(1, whole(state.columns, 0), widest + 1));
       const active = Math.max(0, Math.min(columns - 1, whole(state.activeColumn, 0)));
-      // The gutter holds the clef AND the signature, so it grows with the
-      // signature. Seven flats need more than two flats' worth of room, and a
-      // fixed nine half-spaces gave them the same.
-      let signatureWidth = 0;
-      for (const entry of state.keySignature ?? []) {
-        signatureWidth += accidentalGlyph(entry?.accidental)?.width ?? 0;
-      }
-      const accidentalWidth = Math.max(0, ...[...byColumn.values()].map((bucket) =>
-        bucket.reduce((width, mark) => width + (accidentalGlyph(mark.accidental)?.width ?? 0), 0),
-      ));
-      // With written values a down stem's second moves a head left of its column (DEC-139); fitted to its
-      // content, the staff keeps room for five sharps, so its width holds while notes come and go.
-      const valued = marks.some((mark) => staffValue(mark.value) !== undefined);
-      const reserved = (fitContent ? Math.max(accidentalWidth, FIT_ACCIDENTALS * (accidentalGlyph('sharp')?.width ?? 0)) : accidentalWidth)
-        + (valued || fitContent ? SECOND_OFFSET : 0);
-      const leadIn = Math.max(STAFF_LEAD_IN, STAFF_SIGNATURE_X + signatureWidth + 1,
-        STAFF_SIGNATURE_X + signatureWidth + reserved + NOTEHEAD_RX - STAFF_COLUMN_WIDTH / 2 + 1);
-      const contentWidth = leadIn + columns * STAFF_COLUMN_WIDTH;
+      const clefs = clefSlots(state.clefs, name);
+      const signature = (state.keySignature ?? []).flatMap((entry) => {
+        const accidental = staffAccidental(entry?.accidental);
+        return accidental && Number.isFinite(entry.diatonic) ? [{diatonic: Math.round(entry.diatonic), accidental}] : [];
+      });
+      const systemKey = JSON.stringify([name, [...clefs], signature]);
+      if (measured?.key !== systemKey) measured = {key: systemKey, noteStart: measureSystem(document, {system: name, clefs, keySignature: signature}).noteStart};
 
-      const next = new Set<string>();
-      const nextStems = new Set<string>();
-      const children: SVGGElement[] = [];
-      let structural = false;
-      let attacked = false;
-      // What was actually DRAWN, so the frame can be grown to hold it. A staff
-      // framed on its own five lines clips every note beyond a ledger or two,
-      // and the clipping is invisible — the notes are emitted in full and the
-      // viewport eats them.
-      let highest = Number.POSITIVE_INFINITY;
-      let lowest = Number.NEGATIVE_INFINITY;
+      const slotOf = (mark: StaffMark): StaffSlot =>
+        name === 'treble' ? 'upper' : name === 'bass' ? 'lower'
+          : mark.staff === 'upper' || mark.staff === 'lower' ? mark.staff : Math.round(mark.diatonic) >= 28 ? 'upper' : 'lower';
       const pitchKey = (mark: StaffMark): string =>
-        Number.isFinite(mark.midi)
-          ? `midi:${Math.round(mark.midi)}`
-          : `accidental:${mark.accidental ?? 'implicit'}`;
+        Number.isFinite(mark.midi) ? `midi:${Math.round(mark.midi)}` : `accidental:${mark.accidental ?? 'implicit'}`;
+
+      // Each column of each staff: its chords, one per voice, the keys from the lowest up.
+      interface Planned {
+        key: string;
+        column: number;
+        slot: StaffSlot;
+        signature: string;
+        chords: ChordSpec[];
+        marks: StaffMark[][];
+      }
+      const planned: Planned[] = [];
       for (let column = 0; column < columns; column += 1) {
-        // A glyph is not an identity: the signature can supply an accidental
-        // while a natural on the same step explicitly cancels it. Keep their
-        // MIDI pitches separate, but let repeated unisons share one head.
-        // Deduplicate before laying out heads and accidental spacing.
-        const spellings = new Set<string>();
-        const bucket = (byColumn.get(column) ?? [])
-          .slice()
-          .sort((a, b) => a.diatonic - b.diatonic)
-          .filter((mark) => {
-            const spelling = `${Math.round(mark.diatonic)}:${pitchKey(mark)}`;
-            if (spellings.has(spelling)) return false;
-            spellings.add(spelling);
-            return true;
-          });
-        const centre = leadIn + (column + 0.5) * STAFF_COLUMN_WIDTH;
+        const bucket = byColumn.get(column);
+        if (!bucket?.length) continue;
         // Stems (DEC-139): a column's marks of one voice on one staff share one when their written value
-        // has one. A chord stems away from the side of the staff it reaches farther into; two voices on one
-        // staff stem apart. Geometry, not theory: the values, voices and staves are the caller's.
+        // has one. Without values every mark is a filled head, all in one chord.
         const stemmed = bucket.some((mark) => staffValue(mark.value) !== undefined);
-        const staffOf = (mark: StaffMark): 'upper' | 'lower' =>
-          name === 'treble' ? 'upper' : name === 'bass' ? 'lower'
-            : mark.staff === 'upper' || mark.staff === 'lower' ? mark.staff : Math.round(mark.diatonic) >= 28 ? 'upper' : 'lower';
-        const groups = new Map<string, StaffMark[]>();
-        for (const mark of bucket) {
-          const key = stemmed ? `${staffOf(mark)}:${Math.max(0, whole(mark.voice, 0))}` : 'all';
-          const members = groups.get(key) ?? [];
-          members.push(mark);
-          groups.set(key, members);
-        }
-        const downward = new Map<string, boolean>();
-        if (stemmed) {
-          for (const [key, members] of groups) {
-            const [staff, voice] = key.split(':');
-            const voices = [...groups.keys()].filter((other) => other.startsWith(`${staff}:`)).map((other) => Number(other.split(':')[1]));
-            if (voices.length > 1) {
-              downward.set(key, Number(voice) !== Math.min(...voices));
-              continue;
-            }
-            const middle = staff === 'upper' ? 34 : 22;
-            const steps = members.map((mark) => Math.round(mark.diatonic));
-            downward.set(key, Math.max(...steps) - middle >= middle - Math.min(...steps));
+        for (const {slot} of systemSlots(name)) {
+          const voices = new Map<number, StaffMark[]>();
+          for (const mark of bucket) {
+            if (slotOf(mark) !== slot) continue;
+            const voice = stemmed ? Math.max(0, whole(mark.voice, 0)) : 0;
+            const members = voices.get(voice) ?? [];
+            members.push(mark);
+            voices.set(voice, members);
           }
+          if (!voices.size) continue;
+          // Two voices stem apart, the lower number up; a third joins the second, as two stems are all a staff writes.
+          let groups = [...voices.entries()].sort((a, b) => a[0] - b[0]).map(([, members]) => members);
+          if (groups.length > 2) groups = [groups[0]!, groups.slice(1).flat()];
+          const chordMarks = groups.map((members) => {
+            // A repeated unison of one voice is one head; different spellings on one step stay apart.
+            const seen = new Set<string>();
+            return members.slice().sort((a, b) => a.diatonic - b.diatonic || (a.midi ?? 0) - (b.midi ?? 0)).filter((mark) => {
+              const spelling = `${Math.round(mark.diatonic)}:${pitchKey(mark)}`;
+              if (seen.has(spelling)) return false;
+              seen.add(spelling);
+              return true;
+            });
+          });
+          const chords = chordMarks.map((members, voice): ChordSpec => {
+            const value = members.map((mark) => staffValue(mark.value)).find((entry) => entry !== undefined);
+            const dots = Math.max(0, ...members.map((mark) => Math.min(3, whole(mark.dots, 0))));
+            return {
+              keys: members.map((mark) => ({diatonic: mark.diatonic, ...(staffAccidental(mark.accidental) ? {accidental: staffAccidental(mark.accidental)!} : {})})),
+              ...(value ? {value} : {}),
+              dots: value ? dots : 0,
+              stem: chordMarks.length > 1 ? (voice === 0 ? 'up' : 'down') : 'auto',
+            };
+          });
+          planned.push({key: `${column}:${slot}`, column, slot, chords, marks: chordMarks,
+            signature: JSON.stringify([name, chords.map((chord) => [chord.keys.map((key) => [Math.round(key.diatonic), key.accidental ?? '']), chord.value ?? '', chord.dots, chord.stem])])});
         }
-        // A second cannot share a stem line, so one head of the pair moves to the stem's other side: the
-        // upper to the right of a stem going up, the lower to the left of one going down. A CHROMATIC pair
-        // is the same geometry: C4 and C#4 sounding together are two heads on one step, drawn side by side
-        // with an accidental each, as engravers have always drawn them.
-        const offsets = new Map<StaffMark, number>();
-        const rightmost = new Map<string, number>();
-        for (const [key, members] of groups) {
-          const down = downward.get(key) === true;
-          let previousStep: number | undefined;
-          let previousMoved = false;
-          for (const mark of down ? members.slice().reverse() : members) {
-            const step = Math.round(mark.diatonic);
-            const move: boolean = previousStep !== undefined && Math.abs(step - previousStep) <= 1 && !previousMoved;
-            const offset = move ? centre + (down ? -SECOND_OFFSET : SECOND_OFFSET) : centre;
-            offsets.set(mark, offset);
-            rightmost.set(key, Math.max(rightmost.get(key) ?? offset, offset));
-            previousStep = step;
-            previousMoved = move;
-          }
-        }
-        const groupOf = new Map<StaffMark, string>();
-        for (const [key, members] of groups) for (const mark of members) groupOf.set(mark, key);
-        // Accidentals stack leftwards from the column's leftmost head, each by its own glyph's width.
-        // Measuring from a head that a second has already displaced cancels the stagger — two sharps a step
-        // apart then land on top of each other, which is what a constant step did.
-        const leftEdge = Math.min(centre, ...offsets.values()) - NOTEHEAD_RX;
-        let lane = 0;
-        const staggered = new Map<StaffMark, number>();
-        for (const mark of bucket.slice().reverse()) {
-          const glyph = accidentalGlyph(mark.accidental);
-          if (!glyph) continue;
-          lane += glyph.width;
-          staggered.set(mark, leftEdge - lane + glyph.width / 2);
-        }
-        for (const mark of bucket) {
+      }
+
+      // Engrave what changed; keep what did not.
+      let structural = false;
+      const keep = new Set<string>();
+      for (const plan of planned) {
+        keep.add(plan.key);
+        const previous = cells.get(plan.key);
+        if (previous && previous.signature === plan.signature) continue;
+        const engraved = engraveChords(document, name, plan.slot, plan.chords);
+        const notes = engraved.heads.map((heads, chord) => heads.map((head, key) => {
+          const parts = tagHead(head, Boolean(plan.chords[chord]!.keys[key]?.accidental));
+          if (parts.head) dress(parts.head as SVGElement, pitchParts.staffHead);
+          if (parts.accidental) dress(parts.accidental as SVGElement, pitchParts.staffAccidental);
+          dress(head, pitchParts.staffNote);
+          return {root: head, ...(parts.head ? {head: parts.head} : {}),
+            glyphs: [...(parts.head ? [parts.head] : []), ...(parts.accidental ? [parts.accidental] : []), ...parts.dots]};
+        }));
+        dress(engraved.group, pitchParts.staffChords);
+        previous?.engraved.group.remove();
+        cells.set(plan.key, {signature: plan.signature, engraved, notes});
+        structural = true;
+      }
+      for (const [key, cell] of cells) {
+        if (keep.has(key)) continue;
+        cells.delete(key);
+        cell.engraved.group.remove();
+        structural = true;
+      }
+
+      // The layout: the first column after the clef and signature, with room for its accidentals.
+      const firstCells = planned.filter((plan) => plan.column === 0).map((plan) => cells.get(plan.key)!.engraved);
+      const leftRoom = Math.max(fitContent ? FIT_LEFT : 0, ...firstCells.map((cell) => cell.left));
+      const rightRoom = Math.max(fitContent ? FIT_RIGHT : 0, ...planned.map((plan) => cells.get(plan.key)!.engraved.right));
+      const firstHead = measured.noteStart + LEAD + leftRoom;
+      const headX = (column: number) => firstHead + column * COLUMN_WIDTH;
+      const contentEnd = headX(columns - 1) + rightRoom + TAIL;
+      const left = name === 'grand' ? 0 : STAVE_X - MARGIN;
+      // Lines run across the frame's width; the drawing's own width is the floor. The barline takes the last four units.
+      const viewWidth = fitContent ? contentEnd + 4 - left : Math.max(contentEnd + 4 - left, viewportUnits);
+      const lineEnd = left + viewWidth - 4;
+      const systemDrawn = JSON.stringify([systemKey, coordinate(lineEnd)]);
+      if (systemDrawn !== systemSignature) {
+        systemSignature = systemDrawn;
+        engraveSystem(document, system, {system: name, clefs, keySignature: signature, width: lineEnd - STAVE_X});
+      }
+
+      // Paint every key, and place every column.
+      const nextIndex = new Map<string, NoteNode>();
+      const next = new Set<string>();
+      const order: SVGGElement[] = [];
+      let attacked = false;
+      let top = Math.min(...systemSlots(name).map(({slot}) => slotTop(name, slot))) - (fitContent ? FIT_ROOM : 0);
+      let bottom = Math.max(...systemSlots(name).map(({slot}) => slotTop(name, slot) + 4 * SPACE)) + (fitContent ? FIT_ROOM : 0);
+      for (const plan of planned) {
+        const cell = cells.get(plan.key)!;
+        const group = cell.engraved.group;
+        order.push(group);
+        setAttr(group, 'transform', `translate(${coordinate(headX(plan.column))} 0)`);
+        const distance = plan.column - active;
+        const when = distance < 0 ? 'past' : distance === 0 ? 'now' : distance === 1 ? 'next' : 'far';
+        setData(group, 'column', String(plan.column));
+        setData(group, 'slot', plan.slot);
+        setData(group, 'when', when);
+        if (inline) setStyleValue(group, 'opacity', WHEN_OPACITY[when]);
+        top = Math.min(top, cell.engraved.top);
+        bottom = Math.max(bottom, cell.engraved.bottom);
+        plan.marks.forEach((members, chord) => members.forEach((mark, key) => {
+          const note = cell.notes[chord]?.[key];
+          if (!note) return;
+          // The FIRST head on a step keeps the plain key, so `handle.note()` answers for it.
           const step = Math.round(mark.diatonic);
-          const offset = offsets.get(mark) ?? centre;
-          const group = groupOf.get(mark) ?? 'all';
-          const dotX = (rightmost.get(group) ?? centre) + (staffValue(mark.value) === 'whole' ? WHOLE_RX : NOTEHEAD_RX) + 0.9;
-          // The FIRST head on a step keeps the plain key, so `handle.note()`
-          // still answers for it; a different pitch on that step takes a key
-          // of its own even when its accidental is supplied by the signature.
-          const base = `${column}:${step}`;
-          const key = next.has(base) ? `${base}:${pitchKey(mark)}` : base;
-          if (next.has(key)) continue;
-          next.add(key);
-          let note = notes.get(key);
-          if (!note) {
-            note = buildNote();
-            notes.set(key, note);
-            structural = true;
+          const base = `${plan.column}:${step}`;
+          const id = nextIndex.has(base) ? `${base}:${plan.slot}:${chord}:${pitchKey(mark)}` : base;
+          nextIndex.set(id, note);
+          next.add(id);
+          if (!held.has(id)) {
             setData(note.root, 'phase', 'attack');
             attacked = true;
+          } else if (note.root.getAttribute('data-phase') !== 'attack') {
+            setData(note.root, 'phase', 'sustain');
           }
-          const placement = staffPlacement(mark.diatonic, name);
-          drawNote(note, mark, placement, column, offset, staggered.get(mark), dotX);
-          for (const y of [placement.y, ...placement.ledgers.map(staffY)]) {
-            highest = Math.min(highest, y);
-            lowest = Math.max(lowest, y);
-          }
-          const distance = column - active;
-          const when =
-            distance < 0 ? 'past' : distance === 0 ? 'now' : distance === 1 ? 'next' : 'far';
+          // Ink unless the caller gives a role: the engraving is the score's, and a role is the caller's emphasis.
+          const fill = mark.role ? toneFill(mark.role) : 'currentColor';
+          for (const glyph of note.glyphs) setAttr(glyph, 'fill', fill);
+          setData(note.root, 'column', String(plan.column));
+          setData(note.root, 'diatonic', String(step));
+          setData(note.root, 'midi', Number.isFinite(mark.midi) ? String(Math.round(mark.midi)) : undefined);
+          setData(note.root, 'role', mark.role ?? 'other');
+          setData(note.root, 'active', mark.active === false ? 'false' : 'true');
+          setData(note.root, 'value', staffValue(mark.value));
+          if (note.head) setData(note.head, 'value', staffValue(mark.value));
           setData(note.root, 'when', when);
-          if (inline) setStyleValue(note.root, 'opacity', WHEN_OPACITY[when]);
           setStyleValue(note.root, '--wui-harmony-age', ageOf(state.now, mark.since, ageSpan));
           // See AGE_FADE: the notehead's `fill-opacity` reads both.
           setStyleValue(note.root, '--wui-pitch-weight', markWeight(mark.weight));
-          children.push(note.root);
-        }
-        if (stemmed) {
-          for (const [key, members] of groups) {
-            const value = members.map((mark) => staffValue(mark.value)).find((entry) => entry !== undefined);
-            if (!value || value === 'whole') continue;
-            const down = downward.get(key) === true;
-            const ys = members.map((mark) => staffPlacement(mark.diatonic, name).y);
-            const top = Math.min(...ys);
-            const bottom = Math.max(...ys);
-            // A stem reaches at least the middle line, as from a note on ledger lines.
-            const middle = staffY(key.startsWith('upper') ? 34 : 22);
-            const to = down ? Math.max(bottom + STEM_LENGTH, middle) : Math.min(top - STEM_LENGTH, middle);
-            const stemKey = `${column}:${key}`;
-            if (!stems.has(stemKey)) structural = true;
-            const stem = drawStem(stemKey, centre + (down ? -STEM_X : STEM_X), down ? top : bottom, to, FLAGS[value], down);
-            nextStems.add(stemKey);
-            const [staff, voice] = key.split(':');
-            setData(stem.root, 'staff', staff);
-            setData(stem.root, 'voice', voice);
-            const distance = column - active;
-            setData(stem.root, 'when', distance < 0 ? 'past' : distance === 0 ? 'now' : distance === 1 ? 'next' : 'far');
-            highest = Math.min(highest, to);
-            lowest = Math.max(lowest, to);
-            children.push(stem.root);
-          }
-        }
+        }));
       }
-      for (const [key, stem] of stems) {
-        if (nextStems.has(key)) continue;
-        stems.delete(key);
-        stem.root.remove();
-        structural = true;
-      }
-      for (const [key, note] of notes) {
-        if (next.has(key)) continue;
-        notes.delete(key);
-        note.root.remove();
-        structural = true;
-      }
-      if (structural || children.length !== held.size) reel.replaceChildren(...children);
+      index = nextIndex;
       held = next;
+      if (structural || reel.childElementCount !== order.length) reel.replaceChildren(...order);
 
-      const lines = staffLines(name);
-      const reach = Number.isFinite(highest) ? NOTE_REACH : 0;
-      const room = fitContent ? FIT_ROOM : 0;
-      const top = Math.min(staffY(lines[0] ?? 38) - room, highest - reach) - STAFF_MARGIN;
-      const bottom =
-        Math.max(staffY(lines[lines.length - 1] ?? 18) + room, lowest + reach) + STAFF_MARGIN;
+      top -= MARGIN;
+      bottom += MARGIN;
       frameHeight = bottom - top;
-      // Grow the lines to the available width while preserving the existing
-      // note/clef spacing. Scaling the SVG's content to fill would stretch
-      // noteheads; a content-sized SVG leaves a lone chord on a tiny staff.
-      // Fitted to its content (DEC-139), the staff is only as wide as it needs, centred in its frame.
-      const width = fitContent ? contentWidth : Math.max(contentWidth, viewportUnits + STAFF_LEFT);
-      drawSystem(state, width);
-      setAttr(
-        surface,
-        'viewBox',
-        `${coordinate(STAFF_LEFT)} ${coordinate(top)} ${coordinate(width - STAFF_LEFT)} ${coordinate(bottom - top)}`,
-      );
-      // Half-spaces to pixels, in a `calc` rather than a number read back out
+      setAttr(surface, 'viewBox', `${coordinate(left)} ${coordinate(top)} ${coordinate(viewWidth)} ${coordinate(bottom - top)}`);
+      // Staff spaces to pixels, in a `calc` rather than a number read back out
       // of the token: a custom property does not inherit in every environment
       // this runs in, and `parseFloat('')` is NaN.
-      setStyleValue(surface, 'min-width', `calc(${STAFF_SPACE} * ${coordinate((contentWidth - STAFF_LEFT) / 2)})`);
+      const contentWidth = `calc(${STAFF_SPACE} * ${coordinate((contentEnd + 4 - left) / SPACE)})`;
+      setStyleValue(surface, 'min-width', contentWidth);
       if (fitContent) {
-        setStyleValue(surface, 'width', `calc(${STAFF_SPACE} * ${coordinate((contentWidth - STAFF_LEFT) / 2)})`);
+        // Fitted to its content (DEC-139), the staff is only as wide as it needs, centred in its frame.
+        setStyleValue(surface, 'width', contentWidth);
         setStyleValue(surface, 'margin-inline', 'auto');
       }
       scroll.schedule();
-      const height = `calc(${STAFF_SPACE} * ${coordinate((bottom - top) / 2)})`;
+      const height = `calc(${STAFF_SPACE} * ${coordinate((bottom - top) / SPACE)})`;
       if (surface.style.height !== height) surface.style.height = height;
 
-      const activeX = leadIn + (active + 0.5) * STAFF_COLUMN_WIDTH;
-      const shift = state.follow === 'anchor' ? anchor * width - activeX : 0;
+      const activeX = headX(active) + HEAD_WIDTH / 2;
+      const shift = state.follow === 'anchor' ? left + anchor * viewWidth - activeX : 0;
       setAttr(reel, 'transform', `translate(${coordinate(shift)} 0)`);
 
       const message = state.emptyLabel ?? '';
@@ -2292,7 +2024,7 @@ export function mountStaff(
     element: root,
     svg: surface,
     note(column: number, diatonic: number): SVGGElement | undefined {
-      return notes.get(`${Math.round(column)}:${Math.round(diatonic)}`)?.root;
+      return index.get(`${Math.round(column)}:${Math.round(diatonic)}`)?.root;
     },
     update,
     destroy(): void {

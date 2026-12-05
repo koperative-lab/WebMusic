@@ -28,7 +28,9 @@ Use an available published version, or the monorepo workspaces for local develop
 npm install @webmusic/ui
 ```
 
-It has no dependencies and no required peers. Score declares it as an
+It has no required peers, and one dependency: VexFlow, which the staff of
+`@webmusic/ui/pitch` engraves with (DEC-149); only `/pitch` and the root entry
+load it. Score declares it as an
 **optional** peer: package roots and `/headless` entries never reach it, so a
 headless-only install does not pull it in.
 

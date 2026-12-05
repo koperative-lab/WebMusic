@@ -165,3 +165,33 @@ export function tokenReaders(css: string, nodes: readonly Element[], host?: Elem
   style.remove();
   return readers;
 }
+
+/**
+ * Every divider that cannot be seen: a rule drawing `border-inline-start` on a
+ * class whose own rules set the colour it reads to `transparent`. A strip's
+ * place turns its object's frame off by setting `--wm-control-border`
+ * transparent, and a divider on that place reading the same token vanished
+ * with it. Answers `class reads token` for each, so an empty list is the pass.
+ */
+export function hiddenDividers(css: string): string[] {
+  const rules = [...css.matchAll(/:where\(([^{}]*)\)\s*\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
+    classes: selectors!.split(',').map((selector) => selector.trim()),
+    body: body!,
+  }));
+  const transparent = new Map<string, Set<string>>();
+  for (const {classes, body} of rules) {
+    for (const [, token] of body.matchAll(/(--[\w-]+)\s*:\s*transparent\b/g)) {
+      for (const name of classes) transparent.set(name, new Set([...(transparent.get(name) ?? []), token!]));
+    }
+  }
+  const hidden: string[] = [];
+  for (const {classes, body} of rules) {
+    const border = /border-inline-start\s*:\s*([^;}]+)/.exec(body)?.[1];
+    if (!border) continue;
+    // The colour a divider takes is the first token its value reads after the width.
+    const colour = [...border.matchAll(/var\((--[\w-]+)/g)].map(([, token]) => token!).find((token) => token !== '--wm-line-width');
+    if (!colour) continue;
+    for (const name of classes) if (transparent.get(name)?.has(colour)) hidden.push(`${name} reads ${colour}`);
+  }
+  return hidden;
+}
