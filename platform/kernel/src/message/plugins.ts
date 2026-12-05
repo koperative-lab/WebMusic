@@ -11,7 +11,7 @@ import {KeySource, LatencyCheck, Quantizer, TimingJudge} from './timing';
 import {ControlRamp, ControlSource, GamepadSource, HidSource, OscSink, OscSource, TransportReadout} from './sources';
 import {Counter, Delay, Gate, Line, LoadBang, Metro, Pipe, Switch} from './timers';
 import {Curve} from './curve';
-import {Button, Choice, Matrix, MessageBox, NumberValue, SpanValue, Toggle, ValueList} from './values';
+import {Button, Choice, Matrix, MessageBox, NumberValue, Plot, SpanValue, Toggle, ValueList} from './values';
 
 /**
  * Project plugins for every message module: the functions, timers and
@@ -20,7 +20,7 @@ import {Button, Choice, Matrix, MessageBox, NumberValue, SpanValue, Toggle, Valu
  */
 export function createMessagePlugins(environment: ModuleEnvironment = {}): readonly ProjectPluginFactory[] {
   const classes = [LoadBang, Metro, Delay, Pipe, Line, Counter, Gate, Switch, ControlSource, ControlRamp,
-    Button, Toggle, NumberValue, Choice, MessageBox, ValueList, Matrix, SpanValue, Curve, TransportReadout, SessionControl, Quantizer, TimingJudge, KeySource, LatencyCheck, GamepadSource, HidSource, OscSource, OscSink] as const;
+    Button, Toggle, NumberValue, Choice, MessageBox, ValueList, Plot, Matrix, SpanValue, Curve, TransportReadout, SessionControl, Quantizer, TimingJudge, KeySource, LatencyCheck, GamepadSource, HidSource, OscSource, OscSink] as const;
   return Object.freeze([
     ...(MESSAGE_FUNCTIONS as readonly MessageFunction<object>[]).map(fn => modulePlugin<object>(fn.module.type, (options, request) => new FunctionModule(fn, {
       ...options, options,
@@ -30,6 +30,7 @@ export function createMessagePlugins(environment: ModuleEnvironment = {}): reado
     ...classes.map(Type => modulePlugin<object>(Type.type, options => new Type(options as never), environment)),
     modulePlugin<ScriptModuleOptions>(ScriptModule.type, (options, request) => new ScriptModule({
       ...options,
+      ...(environment.scriptBuffers ? {buffers: environment.scriptBuffers(request.context.audio.prepare())} : {}),
       ...(environment.createScriptWorker ? {createWorker: environment.createScriptWorker} : {}),
       ...(environment.print ? {print: (text: string) => environment.print!('js', text, request.record.id)} : {}),
     }), environment),

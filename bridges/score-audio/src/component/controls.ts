@@ -14,7 +14,7 @@ import {
   type Message, type ModuleControl, type PadResponse,
 } from '@webmusic/kernel/module';
 import {
-  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountNumber, mountPad, mountPresetGrid, mountRangeSlider, mountSlider,
+  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountPlot, mountNumber, mountPad, mountPresetGrid, mountRangeSlider, mountSlider,
   mountTabs, mountToggle, mountWavetable,
   type ButtonHandle, type ControlHandle, type PadAxisState,
 } from '@webmusic/ui/controls';
@@ -58,7 +58,7 @@ const parameterState = (state: Snapshot) => {
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
 export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
-  'curve', 'pad', 'wavetable', 'modmatrix', 'range']);
+  'curve', 'pad', 'wavetable', 'modmatrix', 'range', 'plot']);
 
 /** How many places along a pad its filter response is drawn at. */
 const RESPONSE_STEPS = 64;
@@ -151,6 +151,7 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
     case 'message': return {width: within(wide(typeof config.text === 'string' ? config.text.length : 0), 48, 320), height: CELL};
     case 'tab': return {width: within(items.reduce((sum, item) => sum + wide(item.length), 0), 64, 480), height: CELL};
     case 'multislider': return {width: 128, height: 96};
+    case 'plot': return {width: 192, height: 96};
     case 'matrix': return {width: count(config.columns, 4, 32) * CELL, height: count(config.rows, 4, 32) * CELL};
     case 'preset': { const slots = count(config.count, 16, 64); return {width: Math.min(8, slots) * CELL, height: Math.ceil(slots / 8) * CELL}; }
     case 'nodes': return {width: 160, height: 160};
@@ -246,6 +247,14 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
       handle = kind === 'menu' ? mountMenu(host, binding, {...common, cardHost: options.cardHost}) : mountTabs(host, binding, common);
       break;
     }
+    case 'plot':
+      // A list of numbers drawn (DEC-144): what comes in moves it; a person does not.
+      handle = mountPlot(host, {snapshot: () => {
+        const state = snapshot();
+        const mode = state.mode === 'bars' || state.mode === 'map' ? state.mode : 'line';
+        return {values: Array.isArray(state.values) ? state.values.map(item => number(item)) : [], mode, min: number(state.min), max: number(state.max, 1), disabled: disabled()};
+      }, subscribe}, common);
+      break;
     case 'multislider':
       handle = mountMultislider(host, {snapshot: () => {
         const state = snapshot();

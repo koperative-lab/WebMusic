@@ -2188,6 +2188,7 @@ silently; a bang sends what is held.
 | `Choice` | `webmusic.choice`: `control` — `menu` or `tab`; `items` (at least one), `value`, the index | `index` → `index`, `item` | `value`, `set(index, …)`, `items`; `{items, index}` |
 | `MessageBox` | `webmusic.message-box`: `text`, with `$1`…`$9` and commas between messages | `trigger` (bang sends, any message fills `$n`) → `message` | `text`, `send(values?, time?)`; `{text}` |
 | `ValueList` | `webmusic.value-list`: `count` (8), `min` (0), `max` (1), `float` (true), `values` | `values` → `values` | `values`, `set(values, …)`; `{values, min, max, float}` |
+| `Plot` | `webmusic.plot`: `mode` (`line`, `bars` or `map`), `min`, `max`, `values` | `values` (a list sets, a number adds, `mode …`, `clear`) | A list of numbers drawn (DEC-144), at most `PLOT_MOST` (4096), the oldest leaving first; `values`, `mode`, `set(values)`, `add(value)`; `{values, mode, min, max}`, the ends from the values when none is given. It sends nothing |
 | `Curve` | `webmusic.curve`: `points`, each `[x, y]` or `[x, y, bend]` on the unit square (a rise to the top at the middle and a fall back) | `curve` (a list of `x y bend` for each point sets it; `set` stores silently; a bang sends; `point i x y [bend]`, `bend i amount`, `add x y [bend]`, `remove i`) → `curve`, the points as that list | A curve that is drawn (DEC-105): `points`, `valueAt(x)`, `set(points, …)`; `{points, most}`. The curve itself — `CurvePoint`, `normalizeCurve`, `curveValueAt`, `curveBend`, `sampleCurve`, `curveToList`, `curveFromList`, `DEFAULT_CURVE` and `CURVE_MOST_POINTS` (64) — is in `/module`: points in order of `x` with the first at 0 and the last at 1, two at one place a step, and a `bend` from −1 to 1 for the segment that leaves a point |
 | `Matrix` | `webmusic.matrix`: `columns` (4), `rows` (4), `cells` | `cell` (`column row value`, `clear`, bang) → `cell` | `cells`, `set(column, row, on, …)`, `clear()`; `{columns, rows, cells}` |
 
@@ -2215,7 +2216,7 @@ messages whose selector is an address.
 
 ### Scripts
 
-`new ScriptModule({inputs?, outputs?, code?, parameters?, createWorker?, print?})`
+`new ScriptModule({inputs?, outputs?, code?, parameters?, createWorker?, print?, buffers?})`
 (`webmusic.script`; 1 to 16 ports each side, `in0`… and `out0`…) runs user code
 in a `ScriptSandbox`. A message at input i calls the script's function named
 by its selector (`bang`, `msg_int`, `msg_float`, `list`, or any word), else
@@ -2223,6 +2224,14 @@ by its selector (`bang`, `msg_int`, `msg_float`, `list`, or any word), else
 sends with `outlet(index, …values)` and writes with `post(…)`. Outputs arrive
 asynchronously and untimed (DEC-078). `deliver(index, message)` hands it a
 message and `code` reads its source.
+
+With `buffers` — a `ScriptBuffers` a host lends, as the Bridge's standard
+plugins lend a context's named buffers through `ModuleEnvironment.scriptBuffers`
+— a script reaches named buffers (DEC-144): `await buffers.read(name)` gives
+`{sampleRate, channels}` with each channel an array of samples, or `null`, and
+`await buffers.write(name, sampleRate, channels)` replaces one, each sample kept
+between −1 and 1. Both move copies, at most `SCRIPT_BUFFER_LIMIT` samples
+(2 000 000) at a time; a sandbox is lent no shared memory.
 
 A script declares parameters and sends timed output (DEC-100). `parameters`
 is a list of `PublishedParameterSpec` — a name, a range, a unit, a first

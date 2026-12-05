@@ -244,6 +244,7 @@ revokes any object URL it made when the app is destroyed; the markup
 | --- | --- | --- |
 | `parseAppPage` | function | Read a page from untrusted data: version 1 is DEC-092's page, read unchanged; version 2 adds text fields, interactions, conditions, motion, scenes and the box layouts. A style outside the list, a value that loads, an image address that is not a web address or a path, an unknown node or action is left out or refused with a `TypeError` or `RangeError` that says what is wrong. |
 | `readSource` · `readInteraction` | functions | One source or one interaction, read the same way. |
+| `tempoFromBeats` · `onsetsSequence` | functions | A beat analysis as the Session's tempo, and onsets as a note track (DEC-144); see [Measurements leave their analyzers](#measurements-leave-their-analyzers). |
 | `scoreTempoMap` | function | A tempo that follows a score (DEC-143): `scoreTempoMap(score)` is its first tempo and meter and each change at the score time it is reached, as a `TempoMap` an app keeps in `session.tempo` so its beats land on the music's. |
 | `AppGrid` | type | Where a page's `send` or `session` action lands (DEC-143): `at: 'beat'`, `'bar'` or a note value such as `'8n'` — the Session's next grid line; while the Session does not play it is done at once. What a press, a release or a key sends carries the gesture's time on the audio clock. |
 | `AppPage` · `PageNode` · `BoxNode` · `TextNode` · `ImageNode` · `ComponentNode` · `TextLevel` · `BoxLayout` · `NodeStyle` | types | The page: a box with an optional `version`, `scenes` (its first-level boxes are scenes, by name) and `interactions`. Any node may carry `style`, `narrow` (the style a page 640 px wide or less adds), `shownWhile`, `motion` and `label`. A box lays out as a `column` (default), `row`, `grid` of `columns` or `stack`; it may `pin` to the top or bottom and be a `stage` of a fixed width and height scaled to fit. Text may hold `fields`. |
@@ -256,6 +257,23 @@ revokes any object URL it made when the app is destroyed; the markup
 | `appPageSource` · `AppPageOptions` | function · type | An app as one HTML page: its markup, then one module script that mounts it from `moduleUrl` (the published `/app` by default). |
 | `formatAppValue` · `passesFilter` | functions | Write a value as a field does; test a message against a filter. |
 | `isNodeStyle` · `isImageSource` · `nodeLabel` · `pageNodes` · `pageScenes` · `LAYOUT_PROPERTIES` · `SIZE_PROPERTIES` · `FACE_PROPERTIES` · `TEXT_PROPERTIES` · `IMAGE_PROPERTIES` · `TEXT_LEVELS` · `BOX_LAYOUTS` | functions · constants | What a node may carry, what a node is called, every node and the scenes of a page. |
+
+## Measurements leave their analyzers
+
+The analysis components send what they measure out of message outlets
+(DEC-144), timed on the audio clock and at most twenty a second, a value that
+did not move not sent again: `meter` and `level` send `level <rms dB> <peak dB>`;
+`spectrum` sends `pitch <midi> <hz> <clarity>` while a pitch is clear and
+`bands <low> <mid> <high>` (0–1); `transients` sends `onset <strength>` at each
+attack; `chords` sends `chord <name> <midi…>`, or `chord none`, when its chord
+changes. An app picks them as events; a value follows their first number.
+`tempoFromBeats(result, {beatsPerBar?, tolerance?})` makes a beat analysis the
+Session's `TempoMap`, bar 1 at its first downbeat, a beat that strays more than
+`tolerance` (0.1 of a beat) starting a change; `onsetsSequence(onsets, {pitch?,
+lanes?, duration?})` makes onsets a note track in seconds, round the lanes from
+`pitch`, for a `seq` to play into a judge — a chart from a recording. The standard
+plugins restore Audio's `webmusic.analyze` job, and lend a script the context's
+named buffers.
 
 ## Components as page elements
 

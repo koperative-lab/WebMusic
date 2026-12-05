@@ -679,6 +679,20 @@ const {durationSeconds, sampleRate, channels, integratedLufs} = summarizeClip(cl
 [Headless › Analyze](/audio/headless/#analyze). Everything on this page is
 one-shot: hand it a clip, get the numbers.
 
+## An analysis as a job
+
+`AnalysisJob` (`webmusic.analyze`, restored by `createAnalysisPlugins`; from
+`@webmusic/audio/analyze/headless`) is an offline analysis with one result
+(DEC-144): a named buffer of the context's shared buffers and a `kind` —
+`tempo`, `onsets`, `key` or `loudness` (`ANALYSIS_KINDS`) — in. `run(name?)`, or
+`run`/a bang at its `run` input (`run <name>` another buffer, `kind <kind>`,
+`cancel`), reads the buffer, runs this API on a copy and sends one message from
+`result`: `tempo <bpm> <confidence> <beats>`, `onsets <count>`,
+`key <tonic> <mode> <confidence>` or `loudness <lufs> <peak dB>`, or
+`failed <reason>`; `result` keeps the whole `AnalysisResult` and
+`analysisMessage(result, time?)` writes one. A run always answers later than it
+is asked, and a new run, `cancel()` or dispose drops a result still on its way.
+
 ## Analysis in a Worker
 
 Even incrementally, the session runs on the calling thread. To move peaks / loudness / STFT / tempo off the main thread, `createAnalysisWorker` spawns the bundled module worker (`@webmusic/audio/analyze/worker`), which hosts a worker-resident session and exposes the same results behind a Promise API. The worker is **stateful**: `analyze` first makes defensive channel copies, then transfers those copies without another copy. Later `update` calls re-analyze by `clipId` from a serializable list of edits — the big sample arrays do not cross the boundary again. `release` drops a clip's cache.

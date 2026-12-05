@@ -19,6 +19,7 @@ import {defineAudioClipViewElement} from '@webmusic/audio/view/element';
 import {createAudioClipEditor, renderAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
 import type {AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
+import {chordMessage} from './measures';
 import {elementFitOf, fitElementHeight, notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
 import type {AudioOutputPort, ConnectionLease, ModuleHandle, NoteEvent, NoteOutputPort, ParamHandle, ProjectJsonObject} from '@webmusic/kernel/module';
 import {OFFICIAL_COMPONENTS, parameterValue, publishedParameterStart, type ComponentManifest} from './manifest';
@@ -295,6 +296,19 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
   }
   for (const port of manifest.ports) {
     if (port.bind === 'source') { releases.push(bindSend(element, view, port.id, slot, report)); continue; }
+    if (port.bind === 'measure') {
+      // A chord is the Element's own measurement (DEC-144): it says when it changes, and the box sends it.
+      if (port.measure === 'chord') {
+        const changed = (event: Event) => {
+          const detail = (event as CustomEvent<{chord?: string; midis?: readonly number[]}>).detail ?? {};
+          const time = slot.context.current?.audio.peek?.()?.currentTime;
+          try { slot.measure.current?.('chord', chordMessage(detail.chord, detail.midis ?? [], time)); } catch (error) { report(error); }
+        };
+        element.addEventListener('webscore:chordchange', changed);
+        releases.push(() => element.removeEventListener('webscore:chordchange', changed));
+      }
+      continue;
+    }
     if (port.bind === 'context' || port.bind === 'admit' || port.bind === 'insert' || (port.family === 'source' && port.direction === 'output')) continue;
     if (port.bind === 'player') {
       const apply = () => { view.player = slot.sourceOwner.current ?? UNLINKED; };

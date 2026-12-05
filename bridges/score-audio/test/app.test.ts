@@ -6,7 +6,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type Message, type ModuleProject} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
-import {appPageMarkup, appPageSource, formatAppValue, mountApp, parseAppPage, passesFilter, scoreTempoMap, type AppHandle} from '../src/app';
+import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, parseAppPage, passesFilter, scoreTempoMap, tempoFromBeats, type AppHandle} from '../src/app';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {parseMessage} from '@webmusic/kernel/module';
 import {FakeAudioContext} from '../../../test-support/web-audio';
@@ -175,6 +175,19 @@ describe('a tempo that follows a score (DEC-143, APPS-A10)', () => {
     expect(map.changes).toEqual([{at: 4, bpm: 60}, {at: 8, beatsPerBar: 3, beatUnit: 4}]);
     expect(map.barsBeatsTicksAt(8)).toEqual({bar: 4, beat: 1, tick: 0});
     expect(map.nextLine(8.5, 'bar')).toBe(11);
+  });
+});
+
+describe('an analysis becomes a tempo and a chart (DEC-144)', () => {
+  it('turns beats into the Session\'s tempo from the first downbeat, and onsets into a note track round the lanes', () => {
+    const steady = tempoFromBeats({bpm: 100, beats: [0.3, 0.9, 1.5, 2.1, 2.7], downbeats: [0.9]});
+    expect([steady.tempo.bpm, steady.anchor, steady.changes]).toEqual([100, 0.9, []]);
+    expect(steady.nextLine(1.0, 'beat')).toBeCloseTo(1.5);
+    const slowing = tempoFromBeats({bpm: 120, beats: [0, 0.5, 1, 1.5, 2.25, 3]});
+    expect(slowing.changes).toEqual([{at: 1.5, bpm: 80}]);
+    const chart = onsetsSequence([0.5, 1, 1.25, 2], {pitch: 60, lanes: 4});
+    expect(chart.unit).toBe('seconds');
+    expect(chart.tracks[0]!.events.map(event => [event.time, (event.value as {pitch: number}).pitch])).toEqual([[0.5, 60], [1, 61], [1.25, 62], [2, 63]]);
   });
 });
 

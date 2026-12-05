@@ -16,7 +16,7 @@ export {
   type CounterOptions, type DelayOptions, type GateOptions, type LineOptions, type MetroOptions,
 } from './message/timers';
 export {
-  Button, Choice, Matrix, MessageBox, NumberValue, SpanValue, Toggle, ValueList,
+  Button, Choice, Matrix, MessageBox, NumberValue, PLOT_MOST, Plot, SpanValue, Toggle, ValueList, type PlotOptions,
   type ChoiceOptions, type MatrixOptions, type MessageBoxOptions, type NumberValueOptions, type SpanValueOptions, type ToggleOptions, type ValueListOptions,
 } from './message/values';
 export {Curve, type CurveOptions} from './message/curve';
@@ -25,7 +25,7 @@ export {
   type ControlSourceOptions, type GamepadSourceOptions, type OscOptions,
 } from './message/sources';
 export {SCRIPT_PRELUDE, ScriptSandbox, scriptAtom, scriptMessage, type ScriptSandboxOptions, type ScriptWorkerLike} from './message/script';
-export {ScriptModule, type ScriptModuleOptions} from './message/script-module';
+export {SCRIPT_BUFFER_LIMIT, ScriptModule, type ScriptBuffers, type ScriptModuleOptions} from './message/script-module';
 export {SESSION_CONTROL_TEMPO, SessionControl, sessionPosition, type SessionControlOptions} from './message/session-control';
 export {
   DEFAULT_TIMING_WINDOWS, KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, nextGridLine, timingGrade,

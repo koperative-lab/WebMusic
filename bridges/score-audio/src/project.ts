@@ -2,9 +2,10 @@ import {registerAudioParticipant} from './audio-participant';
 import {Score} from '@webmusic/score';
 import {Effect, MidiAccessSource, ScorePlayerModule, ScoreRackModule, Sound, createMidiPlugins, soundModulePlugin} from '@webmusic/score/play/headless';
 import {AudioClip} from '@webmusic/audio';
-import {AudioClipPlayer, createBufferPlugins} from '@webmusic/audio/play/headless';
+import {AudioClipPlayer, createBufferPlugins, sharedBuffersFor} from '@webmusic/audio/play/headless';
+import {createAnalysisPlugins} from '@webmusic/audio/analyze/headless';
 import {InsertChain} from '@webmusic/kernel/effect';
-import {createMessagePlugins} from '@webmusic/kernel/message';
+import {type ScriptBuffers, createMessagePlugins} from '@webmusic/kernel/message';
 import {
   AudioOutputPort, MessageInputPort, NoteInputPort, ParamHandle, ParamSurface, atomsOf, createStructurePlugins, curveFromList, isNumberAtom, normalizeCurve, routeModuleOutput,
   type ConnectionLease, type CurvePoint, type ModuleEnvironment, type ModuleHandle, type ProjectFactoryRequest,
@@ -32,7 +33,8 @@ export interface WebMusicProjectPluginOptions {
  * resolution and storage remain application responsibilities.
  */
 export function createWebMusicProjectPlugins(options: WebMusicProjectPluginOptions = {}): readonly ProjectPluginFactory[] {
-  const environment = options.modules ?? {};
+  // A script reads and writes the context's named buffers (DEC-144), unless the host lends its own.
+  const environment = {...options.modules, scriptBuffers: options.modules?.scriptBuffers ?? sharedScriptBuffers};
   return Object.freeze([
     {id: 'webmusic.score-player', version, create: createScore},
     {id: 'webmusic.audio-player', version, create: createAudio},
@@ -46,6 +48,8 @@ export function createWebMusicProjectPlugins(options: WebMusicProjectPluginOptio
     ...createMidiPlugins(options.midi ?? new MidiAccessSource()),
     soundModulePlugin(),
     ...createBufferPlugins(environment),
+    // An offline analysis of a named buffer, as a job with one result (DEC-144).
+    ...createAnalysisPlugins(environment),
   ]);
 }
 
@@ -326,4 +330,21 @@ function clean(callbacks: readonly (() => void)[]): void {
   let failure: unknown;
   for (const callback of callbacks) { try { callback(); } catch (error) { failure ??= error; } }
   if (failure !== undefined) throw failure;
+}
+
+/** The named buffers of a context, as a script reads and writes them (DEC-144): copies in, copies out. */
+function sharedScriptBuffers(context: BaseAudioContext): ScriptBuffers {
+  const store = sharedBuffersFor(context);
+  return {
+    read(name) {
+      const buffer = store.get(name);
+      return buffer ? {sampleRate: buffer.sampleRate, channels: Array.from({length: buffer.numberOfChannels}, (_, index) => buffer.getChannelData(index).slice())} : undefined;
+    },
+    write(name, sampleRate, channels) {
+      const length = Math.max(1, ...channels.map(channel => channel.length));
+      const buffer = context.createBuffer(channels.length, length, sampleRate);
+      channels.forEach((channel, index) => buffer.getChannelData(index).set(channel));
+      store.set(name, buffer);
+    },
+  };
 }

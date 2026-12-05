@@ -1,0 +1,71 @@
+// Measurements leave their analyzers (DEC-144): what an analysis component
+// measures is sent out of a message outlet, timed on the audio clock, at a
+// bounded rate — so a level moves a picture, an onset fires an action and a
+// pitch sets a parameter, in a graph or an app, with no code.
+//
+// Audio analyzers measure their own analyser: `level` (RMS and peak in dB),
+// `pitch` (MIDI number, frequency and clarity, sent only while a pitch is
+// clear), `bands` (low, middle and high energy, 0–1) and `onset` (a strength
+// at each attack). Score's chord is sent by its Element when it changes.
+//
+// The rate is the contract: at most twenty messages a second on an outlet,
+// and a value that did not move is not sent again.
+//
+// Ownership: a measurer borrows its analyser and owns its polling, released
+// by its stop function.
+
+import {createRealtimeAnalyzer, createTransientDetector} from '@webmusic/audio/analyze/headless';
+import {floatAtom, intAtom, message, type Message} from '@webmusic/kernel/module';
+
+/** What an analysis outlet sends. */
+export type MeasureKind = 'level' | 'pitch' | 'bands' | 'onset' | 'chord';
+/** The poll interval of a measuring analyser, in ms: twenty frames a second. */
+export const MEASURE_INTERVAL_MS = 50;
+
+const db = (linear: number) => linear > 1e-6 ? Math.round(20 * Math.log10(linear) * 10) / 10 : -120;
+const round = (value: number, digits = 3) => Math.round(value * 10 ** digits) / 10 ** digits;
+
+/**
+ * Measure `analyser` and send what `outlets` ask for, each frame, timed at
+ * the context's current time. Returns the function that stops it; nothing
+ * starts on an analyser that cannot be read (a test's stand-in).
+ */
+export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<MeasureKind, (value: Message) => void>, onError: (error: unknown) => void = () => {}): () => void {
+  if (typeof analyser.getFloatTimeDomainData !== 'function' || typeof analyser.getByteFrequencyData !== 'function') return () => {};
+  const wants = (kind: MeasureKind) => outlets.has(kind);
+  const live = createRealtimeAnalyzer(analyser, {intervalMs: MEASURE_INTERVAL_MS, pitch: wants('pitch'), includeSpectrum: wants('bands') || wants('onset')});
+  const transients = wants('onset') ? createTransientDetector() : undefined;
+  const last = new Map<MeasureKind, string>();
+  const send = (kind: MeasureKind, value: Message) => {
+    const key = value.atoms.map(atom => String(atom.value)).join(' ');
+    if (kind !== 'onset' && last.get(kind) === key) return;
+    last.set(kind, key);
+    try { outlets.get(kind)!(value); } catch (error) { onError(error); }
+  };
+  try {
+    live.start(frame => {
+      const time = analyser.context.currentTime;
+      if (wants('level')) send('level', message('level', [floatAtom(db(frame.rms)), floatAtom(db(frame.peak))], time));
+      if (wants('pitch') && frame.pitch && (frame.clarity ?? 0) >= 0.8) {
+        const midi = 69 + 12 * Math.log2(frame.pitch / 440);
+        send('pitch', message('pitch', [floatAtom(round(midi, 2)), floatAtom(round(frame.pitch, 1)), floatAtom(round(frame.clarity ?? 0, 2))], time));
+      }
+      if (frame.frequencyData && wants('bands')) {
+        const bins = frame.frequencyData, third = Math.max(1, Math.floor(bins.length / 3));
+        const band = (from: number, to: number) => { let sum = 0; for (let i = from; i < to; i++) sum += bins[i]!; return round(sum / Math.max(1, to - from) / 255, 2); };
+        send('bands', message('bands', [floatAtom(band(0, third)), floatAtom(band(third, third * 2)), floatAtom(band(third * 2, bins.length))], time));
+      }
+      if (frame.frequencyData && transients) {
+        const seen = transients.observe({time: frame.time, rms: frame.rms, frequencyData: frame.frequencyData});
+        if (seen.hit) send('onset', message('onset', [floatAtom(round(seen.strength, 2))], time));
+      }
+    });
+  } catch (error) { onError(error); return () => {}; }
+  return () => { try { live.stop(); } catch (error) { onError(error); } };
+}
+
+/** A chord as a message: `chord C maj 60 64 67`, or `chord none` between chords. */
+export function chordMessage(chord: string | undefined, midis: readonly number[], time?: number): Message {
+  if (!chord) return message('chord', [{type: 'symbol', value: 'none'}], time);
+  return message('chord', [{type: 'symbol', value: chord}, ...midis.map(midi => intAtom(midi))], time);
+}

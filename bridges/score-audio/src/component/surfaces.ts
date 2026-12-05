@@ -35,8 +35,8 @@
 
 import {AudioClip} from '@webmusic/audio';
 import {
-  AudioOutputPort, NoteInputPort, NoteOutputPort, ParamHandle, ParamSurface, SOURCE_SCHEMAS, SourcePublisher, SourceRelay, createConnectionLease, routeModuleOutput, sourceOrigin,
-  type ConnectionLease, type ModuleContext, type ModuleHandle, type NoteEvent, type ProjectConnector,
+  AudioOutputPort, MessageOutputPort, NoteInputPort, NoteOutputPort, ParamHandle, ParamSurface, SOURCE_SCHEMAS, SourcePublisher, SourceRelay, createConnectionLease, routeModuleOutput, sourceOrigin,
+  type ConnectionLease, type Message, type ModuleContext, type ModuleHandle, type NoteEvent, type ProjectConnector,
   ProjectModuleUnavailableError,
   type ProjectFactoryRequest, type ProjectJson, type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory, type ProjectPortDescriptor,
 } from '@webmusic/kernel/module';
@@ -44,6 +44,7 @@ import {Score, type ScorePlaybackNote, type ScorePlaybackSnapshot, type ScorePla
 import {createScoreEditor, type ScoreEditor} from '@webmusic/score/view/headless';
 import {decodeScore, encodeScore} from './document';
 import {OFFICIAL_COMPONENTS, componentParameterDescriptor, manifestFor, publishedParameterStart, type ComponentManifest} from './manifest';
+import {startMeasuring, type MeasureKind} from './measures';
 
 const PLUGIN_VERSION = '1.0.0';
 
@@ -151,6 +152,8 @@ export class SurfaceSlot {
   readonly source = new Provided<ModuleHandle>();
   /** The note output of the newest module; the Element's `module` plays into it. */
   readonly notes = new Provided<(event: NoteEvent) => void>();
+  /** Sends what the Element measures out of the box's outlet of that kind (DEC-144). */
+  readonly measure = new Provided<(kind: MeasureKind, value: Message) => void>();
   /** The module context lent to a player or desk: the graph's Session, with this box's output as its destination. */
   readonly context = new Provided<ModuleContext>();
   /** A desk's inputs, which the Element admits as channels. */
@@ -512,6 +515,7 @@ export class ComponentSurfaces {
     let insertEnds: {context: BaseAudioContext; input: GainNode; output: GainNode} | undefined;
     const sends = new Map<string, AudioNode>();
     let carried: SourceRelay | undefined;
+    const measures = new Map<MeasureKind, MessageOutputPort>();
     for (const port of manifest.ports) {
       if (port.bind === 'source') {
         // A source's audio reaches only its cords: the port has no default route, unlike a player's.
@@ -555,6 +559,12 @@ export class ComponentSurfaces {
           carried = relay;
         }
         ports.push({id: port.id, kind: 'source', direction: 'output'});
+      } else if (port.bind === 'measure') {
+        // What the component measures (DEC-144): sent from its analyser below, or by its Element through the slot.
+        const out = new MessageOutputPort({id: port.id});
+        measures.set(port.measure, out);
+        releases.push(() => out.dispose());
+        ports.push({id: port.id, kind: 'message', direction: 'output'});
       } else if (port.bind === 'analyser') {
         const analyser = context.audio.prepare().createAnalyser();
         analyser.fftSize = port.fftSize;
@@ -620,6 +630,13 @@ export class ComponentSurfaces {
         ports.push({id: port.id, kind: 'note', direction: 'output'});
       }
     }
+    // An audio analyzer measures its own analyser; another measure (a chord) is sent by its Element through the slot.
+    if (measures.size) {
+      const analyser = [...inputs.values()].find((node): node is AnalyserNode => typeof (node as AnalyserNode).getFloatTimeDomainData === 'function');
+      const audio = new Map([...measures].filter(([kind]) => kind !== 'chord').map(([kind, out]) => [kind, (value: Message) => out.send(value)] as const));
+      if (analyser && audio.size) releases.push(startMeasuring(analyser, audio, error => queueMicrotask(() => { throw error; })));
+      releases.push(slot.measure.provide((kind, value) => measures.get(kind)?.send(value)));
+    }
     // Published parameters (DEC-100): made with the module, before any Element, so saved values and cords find them.
     const handles = (manifest.params ?? []).map(parameter => new ParamHandle(componentParameterDescriptor(parameter),
       {baseValue: publishedParameterStart(manifest, parameter, record.config)}));
@@ -627,7 +644,7 @@ export class ComponentSurfaces {
     if (params) releases.push(() => { for (const handle of handles) handle.dispose(); }, slot.params.provide(params));
     const module: ModuleHandle = {id: record.id,
       ...(params ? {params} : {}),
-      ...(notePorts.length || noteInputs.length ? {ports: () => [...notePorts, ...noteInputs]} : {}),
+      ...(notePorts.length || noteInputs.length || measures.size ? {ports: () => [...notePorts, ...noteInputs, ...measures.values()]} : {}),
       ...(outputs.size ? {getPort: (name: string) => outputs.get(name)} : {})};
     const registration = notePorts.length || noteInputs.length ? context.registry.register(module) : undefined;
     // The box's output plays to the graph like any module's until a cord replaces it.

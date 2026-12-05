@@ -12,6 +12,7 @@
 //
 // Pure data and functions: no DOM is touched until an Element is defined.
 
+import type {MeasureKind} from './measures';
 import {defineAudioLevelAnalyzerElement, defineAudioMeterElement, defineAudioOscilloscopeElement, defineAudioSpectrumAnalyzerElement,
   defineAudioTransientAnalyzerElement} from '@webmusic/audio/analyze/element';
 import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMicrophoneElement, defineAudioMixerElement, defineAudioPanelElement, defineAudioPlayerElement, defineAudioPlaylistElement,
@@ -78,6 +79,8 @@ export type ComponentPortBinding =
   | (ComponentPort & {readonly family: 'note'; readonly direction: 'input'; readonly bind: 'inputModule'; readonly attributes?: Readonly<Record<string, string>>})
   /** Notes out: the host forwards the note output port of the Element's `module`. */
   | (ComponentPort & {readonly family: 'note'; readonly direction: 'output'; readonly bind: 'module'})
+  /** What the component measures, sent out timed at a bounded rate (DEC-144). */
+  | (ComponentPort & {readonly family: 'message'; readonly direction: 'output'; readonly bind: 'measure'; readonly measure: MeasureKind})
   /** A source out: a cord hands the Element's `module` to the `inputModule` of the companion it reaches (DEC-063). */
   | (ComponentPort & {readonly family: 'source'; readonly direction: 'output'; readonly bind: 'module'})
   /**
@@ -282,6 +285,10 @@ export const CLIP_PLUGIN = 'webmusic.component.audio-clip-view';
 export const LEVEL_PLUGIN = 'webmusic.component.audio-level-analyzer';
 
 const audioIn = (fftSize: number): ComponentPortBinding => ({id: 'input', family: 'audio', direction: 'input', bind: 'analyser', fftSize});
+/** A measurement out (DEC-144): `level`, `pitch`, `bands`, `onset` or `chord`, timed, twenty a second at most. */
+const measureOut = (measure: MeasureKind, description: string, words: readonly string[]): ComponentPortBinding =>
+  ({id: measure, family: 'message', direction: 'output', bind: 'measure', measure, description, words});
+const LEVEL_OUT = measureOut('level', 'RMS and peak in dB, as they move', ['level <rms dB> <peak dB>']);
 const sourceIn: ComponentPortBinding = {id: 'source', family: 'source', direction: 'input', bind: 'inputModule'};
 /** The notes a box plays into the graph: the note output of its Element's `module`. */
 const notesOut: ComponentPortBinding = {id: 'notes', family: 'note', direction: 'output', bind: 'module'};
@@ -375,15 +382,16 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     width: 288,
     define: () => defineAudioOscilloscopeElement()},
   {name: 'meter', summary: 'Level meter of the incoming audio', tag: 'audio-meter', plugin: METER_PLUGIN,
-    ports: [audioIn(2048)], parameters: [],
+    ports: [audioIn(2048), LEVEL_OUT], parameters: [],
     width: 224,
     define: () => defineAudioMeterElement()},
   {name: 'spectrum', summary: 'Spectrum of the incoming audio', tag: 'audio-spectrum-analyzer', plugin: SPECTRUM_PLUGIN,
-    ports: [audioIn(4096)], parameters: [],
+    ports: [audioIn(4096), measureOut('pitch', 'The pitch sounding, while it is clear', ['pitch <midi> <hz> <clarity>']),
+      measureOut('bands', 'Low, middle and high energy, 0 to 1', ['bands <low> <mid> <high>'])], parameters: [],
     width: 288,
     define: () => defineAudioSpectrumAnalyzerElement()},
   {name: 'level', summary: 'RMS, peak and crest of the incoming audio', tag: 'audio-level-analyzer', plugin: LEVEL_PLUGIN,
-    ports: [audioIn(2048)],
+    ports: [audioIn(2048), LEVEL_OUT],
     parameters: [{name: 'thresholdDbfs', label: 'threshold dBFS', kind: 'number', fallback: -12, min: -60, max: 0, attribute: 'threshold-dbfs'}],
     params: [{name: 'thresholdDbfs', label: 'Threshold', unit: 'dBFS', min: -60, max: 0, value: -12, attribute: 'threshold-dbfs'}],
     width: 288,
@@ -418,7 +426,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
   // The four Analyze boxes keep the plugin identifiers saved projects hold, which name the tags before DEC-112.
   // Notes have no score to lay out in lanes: while they are what the box follows, it names the chord held.
   {name: 'chords', summary: 'Chords of a score as it plays, or the chord of the notes held', tag: 'score-chord', plugin: pluginOf('score-chord-analysis'),
-    ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule', attributes: {mode: 'live'}}],
+    ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule', attributes: {mode: 'live'}}, measureOut('chord', 'The chord sounding, when it changes', ['chord <name> <midi…>', 'chord none'])],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'name', choices: ['name', 'track', 'wheel', 'tonnetz'], attribute: 'type'}], width: 320,
     define: () => defineChordAnalysisElement()},
   {name: 'intervals', summary: 'Intervals of a score as it plays', tag: 'score-interval', plugin: pluginOf('score-interval-analysis'),
@@ -440,7 +448,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     width: 320,
     define: () => defineScaleAnalysisElement()},
   {name: 'transients', summary: 'Onsets in the incoming audio', tag: 'audio-transient-analyzer', plugin: pluginOf('audio-transient-analyzer'),
-    ports: [audioIn(2048)], parameters: [], width: 288,
+    ports: [audioIn(2048), measureOut('onset', 'Each attack, with its strength', ['onset <strength>'])], parameters: [], width: 288,
     define: () => defineAudioTransientAnalyzerElement()},
   {name: 'live', summary: 'Scrolling waveform or spectrogram of the incoming audio', tag: 'audio-live-view', plugin: pluginOf('audio-live-view'),
     ports: [audioIn(2048)],

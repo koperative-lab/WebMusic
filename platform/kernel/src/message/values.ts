@@ -442,3 +442,63 @@ export class Matrix extends ControlModule {
     this.outputs.cell.send(message('list', [intAtom(column), intAtom(row), intAtom(value)], time));
   }
 }
+
+export interface PlotOptions extends GraphModuleOptions {
+  /** `line` (default), `bars` or `map` (a strip of cells, darker for more). */
+  readonly mode?: 'line' | 'bars' | 'map';
+  /** The ends of what is drawn; from the values themselves by default. */
+  readonly min?: number;
+  readonly max?: number;
+  /** The values it starts with, saved with the project. */
+  readonly values?: readonly number[];
+}
+
+/** The most values a plot keeps. */
+export const PLOT_MOST = 4096;
+
+/**
+ * A list of numbers drawn (DEC-144): a level over time, an analysis's bands,
+ * a table a script made. A list sets what is drawn, a number is added at its
+ * end (the oldest leaves after `PLOT_MOST`), `mode line|bars|map`, `clear`.
+ * It draws and sends nothing: what moves it is what comes in.
+ */
+export class Plot extends ControlModule {
+  static readonly type = 'webmusic.plot';
+  readonly kind = 'plot';
+  readonly inputs = {values: this.input('values', 'a list sets, a number adds, mode line|bars|map, clear', value => this.receive(value))};
+  #values: number[];
+  #mode: 'line' | 'bars' | 'map';
+  readonly min?: number;
+  readonly max?: number;
+
+  constructor(options: PlotOptions = {}) {
+    super(Plot.type, options);
+    this.#mode = options.mode === 'bars' || options.mode === 'map' ? options.mode : 'line';
+    if (finite(options.min)) this.min = options.min;
+    if (finite(options.max)) this.max = options.max;
+    this.#values = Array.isArray(options.values) ? options.values.filter(finite).slice(-PLOT_MOST) : [];
+  }
+
+  get values(): readonly number[] { return [...this.#values]; }
+  get mode(): 'line' | 'bars' | 'map' { return this.#mode; }
+  /** Draw `values` in place of what it holds. */
+  set(values: readonly number[]): void { this.#values = values.filter(finite).slice(-PLOT_MOST); this.changed(); }
+  /** Add one value at the end. */
+  add(value: number): void { if (!finite(value)) return; this.#values.push(value); if (this.#values.length > PLOT_MOST) this.#values.shift(); this.changed(); }
+  snapshot(): JsonValue {
+    const low = this.min ?? (this.#values.length ? Math.min(...this.#values) : 0);
+    const high = this.max ?? (this.#values.length ? Math.max(...this.#values) : 1);
+    return {values: [...this.#values], mode: this.#mode, min: low, max: high > low ? high : low + 1};
+  }
+  exportOptions(): ModuleOptionsJson {
+    return {mode: this.#mode, ...(this.min !== undefined ? {min: this.min} : {}), ...(this.max !== undefined ? {max: this.max} : {}), ...(this.#values.length ? {values: [...this.#values]} : {})};
+  }
+  protected receive(value: Message): void {
+    const word = value.atoms[0]?.type === 'symbol' ? value.atoms[0].value : undefined;
+    if (value.selector === 'clear') { this.set([]); return; }
+    if (value.selector === 'mode' && (word === 'line' || word === 'bars' || word === 'map')) { this.#mode = word; this.changed(); return; }
+    const numbers = value.atoms.filter(atom => atom.type === 'int' || atom.type === 'float').map(atom => atom.value as number);
+    if (value.selector === 'int' || value.selector === 'float') { if (numbers[0] !== undefined) this.add(numbers[0]); return; }
+    if (numbers.length) this.set(numbers);
+  }
+}

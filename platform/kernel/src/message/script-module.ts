@@ -24,7 +24,22 @@ import type {ProjectJson} from '../module/project-types';
 import {publishedParameterDescriptors, publishedParameterSpec, type PublishedParameterSpec} from '../module/published-parameter';
 import {ScriptSandbox, scriptMessage, type ScriptWorkerLike} from './script';
 
+/**
+ * Named buffers a script reads and writes (DEC-144), as copies: what a host
+ * lends. A script calls `await buffers.read(name)` for its sample rate and
+ * channels as arrays of samples, or null, and `await buffers.write(name,
+ * sampleRate, channels)`.
+ */
+export interface ScriptBuffers {
+  read(name: string): {readonly sampleRate: number; readonly channels: readonly Float32Array[]} | undefined;
+  write(name: string, sampleRate: number, channels: readonly Float32Array[]): void;
+}
+/** The most samples, all channels together, one read or write may move: about 20 s of stereo at 48 kHz. */
+export const SCRIPT_BUFFER_LIMIT = 2_000_000;
+
 export interface ScriptModuleOptions extends GraphModuleOptions {
+  /** The named buffers the script may read and write; none by default. */
+  readonly buffers?: ScriptBuffers;
   /** How many inputs, 1 to 16. Default 1. */
   readonly inputs?: number;
   /** How many outputs, 1 to 16. Default 1. */
@@ -73,8 +88,25 @@ export class ScriptModule extends GraphModule {
     this.inputs = Object.freeze(Object.fromEntries(inputs.map(port => [port.id, port])));
     this.outputs = Object.freeze(Object.fromEntries(outputs.map(port => [port.id, port])));
     try {
+      const buffers = options.buffers;
       this.#sandbox = new ScriptSandbox({
         createWorker: options.createWorker,
+        // A buffer moves as a copy under a size limit: a sandbox is lent no shared memory.
+        ...(buffers ? {namespace: 'buffers', api: {
+          read: (name: string) => {
+            const found = buffers.read(String(name));
+            // A buffer that is not there reads as null: what crosses to the script is cloned, and undefined does not survive it.
+            if (!found) return null;
+            if (found.channels.reduce((sum, channel) => sum + channel.length, 0) > SCRIPT_BUFFER_LIMIT) throw new RangeError(`${name} is larger than a script may read at once.`);
+            return {sampleRate: found.sampleRate, channels: found.channels.map(channel => Array.from(channel))};
+          },
+          write: (name: string, sampleRate: number, channels: readonly (readonly number[])[]) => {
+            if (!Array.isArray(channels) || !channels.length || channels.length > 32) throw new TypeError('A buffer is written as one to 32 channels of samples.');
+            if (channels.reduce((sum, channel) => sum + (Array.isArray(channel) ? channel.length : Number.POSITIVE_INFINITY), 0) > SCRIPT_BUFFER_LIMIT) throw new RangeError(`${name} is larger than a script may write at once.`);
+            if (!(Number.isFinite(sampleRate) && sampleRate >= 3000 && sampleRate <= 384000)) throw new RangeError('A buffer\'s sample rate is between 3000 and 384000.');
+            buffers.write(String(name), sampleRate, channels.map(channel => Float32Array.from(channel as readonly number[], value => typeof value === 'number' && Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0)));
+          },
+        }} : {}),
         onPost: text => { if (options.print) options.print(text); else console.log(`js: ${text}`); },
         onOutlet: (index, values, time) => {
           if (this.disposed || !Number.isInteger(index) || index < 0 || index >= outputs.length) return;

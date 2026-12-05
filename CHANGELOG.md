@@ -8,6 +8,15 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Measurements and computation, phase 6 of the App layer (DEC-144). **Added:**
+  message outlets on the analysis components — `level` (meter, level),
+  `pitch` and `bands` (spectrum), `onset` (transients) and `chord` (chords) —
+  timed and at most twenty a second; Audio `AnalysisJob`, `analysisMessage`,
+  `createAnalysisPlugins` and `ANALYSIS_KINDS` (`webmusic.analyze`, restored by
+  the Bridge's standard plugins); Bridge `tempoFromBeats` and `onsetsSequence`;
+  Kernel `ScriptBuffers`, `SCRIPT_BUFFER_LIMIT`, `ModuleEnvironment.scriptBuffers`
+  and `ScriptModule`'s `buffers`; Kernel `Plot`, `PLOT_MOST` and `PlotOptions`
+  (`webmusic.plot`) and UI Kit `mountPlot`, `PlotState` and `PlotBinding`.
 - A tempo with a downbeat and changes, phase 5 of the App layer (DEC-143).
   **Added:** Kernel `TempoMap`, `TempoChange` and `TempoMapInit`;
   `session.tempo`'s `anchor`, `changes` and `follows`; `MusicalTimeSource.map()`
