@@ -4,6 +4,11 @@
 // ============================================================================
 
 import type {AudioPeaks, BeatGrid} from '../../core';
+import type {AudioChordSegment} from './chords';
+import type {DownbeatResult} from './downbeats';
+import type {DrumHit} from './drums';
+import type {SectionAnalysis} from './sections';
+import type {StereoTrack} from './stereo';
 
 /** The analysis tasks `createAudioAnalysisSession` can run, by name. */
 export type AudioAnalysisTask =
@@ -14,7 +19,13 @@ export type AudioAnalysisTask =
   | 'onsets'
   | 'pitch'
   | 'spectrogram'
-  | 'features';
+  | 'features'
+  | 'drums'
+  | 'downbeats'
+  | 'notes'
+  | 'chords'
+  | 'sections'
+  | 'stereo';
 
 /** RMS / peak / LUFS loudness measures (see {@link measureLoudness}). */
 export interface LoudnessResult {
@@ -26,6 +37,8 @@ export interface LoudnessResult {
   integratedLufs: number;
   /** Optional momentary-loudness curve (LUFS per 400 ms window). */
   momentary?: Float32Array;
+  /** Optional short-term loudness curve (LUFS per 3 s window, one value per 100 ms hop). */
+  shortTerm?: Float32Array;
 }
 
 /** Tempo + beat grid estimate (see {@link detectTempo}). */
@@ -55,6 +68,20 @@ export interface PitchTrackResult {
   frequencies: Float32Array;
   /** 0..1 clarity / confidence per frame. */
   confidences: Float32Array;
+}
+
+/** One note of a pitch track (see {@link segmentPitchNotes}). */
+export interface PitchNote {
+  startSeconds: number;
+  endSeconds: number;
+  /** Nearest equal-tempered pitch number (A4 = 69). */
+  midi: number;
+  /** Median fundamental of the note in Hz. */
+  frequency: number;
+  /** Deviation of `frequency` from `midi`, in cents, −50…50. */
+  cents: number;
+  /** Mean clarity of the note's frames, 0…1. */
+  confidence: number;
 }
 
 /** STFT magnitude spectrogram (see {@link computeSpectrogram}). */
@@ -93,4 +120,16 @@ export interface AudioAnalysisResult {
   pitchTrack?: PitchTrackResult;
   spectrogram?: SpectrogramData;
   features?: AudioFeatureFrames;
+  /** Kick, snare and hat hits (task `drums`). */
+  drums?: DrumHit[];
+  /** The tempo grid with its downbeats (task `downbeats`; also fills `tempo`). */
+  downbeats?: DownbeatResult;
+  /** Notes of the pitch track (task `notes`; also fills `pitchTrack`). */
+  notes?: PitchNote[];
+  /** Chord segments (task `chords`), read beat by beat when a grid was computed. */
+  chords?: AudioChordSegment[];
+  /** Sections and the novelty between segments (task `sections`), cut at bars or beats when a grid was computed. */
+  sections?: SectionAnalysis;
+  /** Correlation, width and balance over time (task `stereo`). */
+  stereo?: StereoTrack;
 }

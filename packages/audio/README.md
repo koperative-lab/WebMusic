@@ -95,7 +95,7 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/view/headless` | Stateful code-only views, `AudioMeterController`, the `AudioMeterDisplay` reductions behind the seven meter displays and PCM metering helpers, and `AudioClipEditor` (one document, transactions/history and interaction sessions). |
 | `@webmusic/audio/view/render` | Imperative browser visualizers and the meter display painters. |
 | `@webmusic/audio/view/element` | `<audio-view>` and `<audio-live-view>`; retains a legacy `<audio-meter>` import/registration alias. |
-| `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries. |
+| `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries; and the estimates that read a mix: drum hits, downbeats, notes, chroma and chords, the stereo field, sections. |
 | `@webmusic/audio/analyze/headless` | Stateful analysis sessions and live trackers. |
 | `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level-analyzer>`, `<audio-spectrum-analyzer>`, `<audio-oscilloscope>` and `<audio-transient-analyzer>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |
 | `@webmusic/audio/analyze/transcribe` | Audio→note transcription emitting family-neutral note events (assemble a `Score` with `@webmusic/bridge`). |

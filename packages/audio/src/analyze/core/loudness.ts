@@ -35,14 +35,23 @@ function channelWeight(index: number, numChannels: number): number {
  * ```
  *
  * `momentary` (optional) is the gated 400 ms momentary-loudness curve in LUFS,
- * one value per 100 ms hop.
+ * one value per 100 ms hop. `shortTerm` is the same reading over 3 s windows,
+ * also one value per 100 ms hop, each window starting where the momentary
+ * block of the same index starts; a clip shorter than 3 s has one value for
+ * the whole of it. Neither curve is gated.
  */
 export function measureLoudness(
   channels: Float32Array[],
   sampleRate: number,
 ): LoudnessResult {
   if (channels.length === 0) {
-    return {rms: 0, truePeakDb: -Infinity, integratedLufs: -Infinity, momentary: new Float32Array(0)};
+    return {
+      rms: 0,
+      truePeakDb: -Infinity,
+      integratedLufs: -Infinity,
+      momentary: new Float32Array(0),
+      shortTerm: new Float32Array(0),
+    };
   }
   const numChannels = channels.length;
   const length = channels[0].length;
@@ -115,7 +124,53 @@ export function measureLoudness(
     truePeakDb,
     integratedLufs,
     momentary: Float32Array.from(momentary),
+    shortTerm: shortTermLoudness(weighted, hopSize, numChannels),
   };
+}
+
+/** Hops in the 3 s short-term window (EBU Tech 3341) at the 100 ms hop. */
+const SHORT_TERM_HOPS = 30;
+
+/**
+ * Short-term loudness: the K-weighted, channel-summed mean square over 3 s,
+ * read every hop. Each hop's energy is summed once and a window is thirty of
+ * them, so the cost is one pass, not thirty.
+ */
+function shortTermLoudness(weighted: Float32Array[], hopSize: number, numChannels: number): Float32Array {
+  const length = weighted[0]?.length ?? 0;
+  const toLufs = (meanSquare: number): number => (meanSquare > 0 ? -0.691 + 10 * Math.log10(meanSquare) : -Infinity);
+  const hops = Math.floor(length / hopSize);
+  if (hops < SHORT_TERM_HOPS) {
+    // Shorter than one window: a single whole-signal measurement.
+    let z = 0;
+    for (let c = 0; c < numChannels; c++) {
+      const ch = weighted[c];
+      let ms = 0;
+      for (let i = 0; i < length; i++) ms += ch[i] * ch[i];
+      z += channelWeight(c, numChannels) * (ms / Math.max(1, length));
+    }
+    return Float32Array.of(toLufs(z));
+  }
+  const hopEnergy = new Float64Array(hops);
+  for (let c = 0; c < numChannels; c++) {
+    const ch = weighted[c];
+    const weight = channelWeight(c, numChannels);
+    for (let hop = 0; hop < hops; hop++) {
+      let sum = 0;
+      for (let i = hop * hopSize; i < (hop + 1) * hopSize; i++) sum += ch[i] * ch[i];
+      hopEnergy[hop] += weight * sum;
+    }
+  }
+  const windows = hops - SHORT_TERM_HOPS + 1;
+  const out = new Float32Array(windows);
+  let running = 0;
+  for (let hop = 0; hop < SHORT_TERM_HOPS; hop++) running += hopEnergy[hop];
+  const samples = SHORT_TERM_HOPS * hopSize;
+  for (let window = 0; window < windows; window++) {
+    if (window > 0) running += hopEnergy[window + SHORT_TERM_HOPS - 1] - hopEnergy[window - 1];
+    out[window] = toLufs(Math.max(0, running) / samples);
+  }
+  return out;
 }
 
 /**

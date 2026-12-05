@@ -20,7 +20,7 @@ export {
 } from './model/ClipEditSession';
 
 // Time
-export {BeatGrid, type BeatGridData} from './time/BeatGrid';
+export {BeatGrid, type BeatGridData, type BeatGridPosition} from './time/BeatGrid';
 export {beatGridMapping, type TimelineMapping} from './time/timeline-mapping';
 
 // Peaks (type + readers + BBC waveform-data interop)
@@ -58,6 +58,7 @@ export {
   biquadPowerResponse,
   type Biquad,
 } from './dsp/k-weighting';
+export {designBiquad, type BiquadKind} from './dsp/biquad';
 
 // Utilities
 export {makeId} from './utils/id';

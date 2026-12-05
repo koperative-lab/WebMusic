@@ -11,6 +11,12 @@
 // Meyda is configured by mutating fields on its default export (its documented,
 // if dated, API): `bufferSize`, `sampleRate`. We restore them after each call
 // so concurrent callers don't clobber each other within a single sync run.
+//
+// `spectralFlux` is computed here, not by Meyda: its own extractor reads the
+// time-domain frames at negative indices through an undeclared variable and
+// throws. The value is the half-wave rectified rise between this frame's
+// amplitude spectrum and the previous one — the onset detection function
+// `detectOnsets` peak-picks — and 0 for the first frame.
 // ============================================================================
 
 import Meyda from 'meyda';
@@ -34,15 +40,23 @@ export interface ExtractFeaturesOptions {
 }
 
 /** Meyda feature values are either a scalar, a vector, or a structured object. */
-type MeydaValue = number | number[] | {total?: number} | null | undefined;
+type MeydaValue = number | number[] | Float32Array | {total?: number} | null | undefined;
+
+/** A plain or typed numeric vector; Meyda returns its spectra as `Float32Array`. */
+function isVectorValue(value: MeydaValue): value is number[] | Float32Array {
+  return Array.isArray(value) || ArrayBuffer.isView(value);
+}
 
 /** Coerce one Meyda feature value to a scalar (for non-vector features). */
 function toScalar(value: MeydaValue): number {
   if (typeof value === 'number') return value;
-  if (Array.isArray(value)) return value[0] ?? 0;
+  if (isVectorValue(value)) return value[0] ?? 0;
   if (value && typeof value === 'object' && typeof value.total === 'number') return value.total;
   return 0;
 }
+
+const SPECTRAL_FLUX = 'spectralFlux';
+const AMPLITUDE_SPECTRUM = 'amplitudeSpectrum';
 
 /**
  * Extract per-frame Meyda features from one channel of decoded audio.
@@ -82,6 +96,13 @@ export function extractFeatures(
   meyda.bufferSize = bufferSize;
   meyda.sampleRate = sampleRate;
 
+  // Flux needs the amplitude spectrum of every frame; ask Meyda for it even
+  // when the caller did not, and keep it out of the result in that case.
+  const wantsFlux = names.includes(SPECTRAL_FLUX);
+  const requested = names.filter((name) => name !== SPECTRAL_FLUX);
+  if (wantsFlux && !requested.includes(AMPLITUDE_SPECTRUM)) requested.push(AMPLITUDE_SPECTRUM);
+  let previousSpectrum: Float32Array | undefined;
+
   const frame = new Float32Array(bufferSize);
   try {
     for (let f = 0; f < frameCount; f++) {
@@ -92,16 +113,32 @@ export function extractFeatures(
       }
       times[f] = (start + bufferSize / 2) / sampleRate;
 
-      const extracted = (Meyda.extract(names as never, frame) ?? {}) as Record<string, MeydaValue>;
+      const extracted = (Meyda.extract(requested as never, frame) ?? {}) as Record<string, MeydaValue>;
       for (const name of names) {
+        if (name === SPECTRAL_FLUX) continue;
         const value = extracted[name];
-        const valueIsVector = Array.isArray(value) && name !== 'spectralCentroid';
+        const valueIsVector = isVectorValue(value) && name !== 'spectralCentroid';
         if (isVector[name] === undefined) isVector[name] = valueIsVector;
         if (isVector[name]) {
-          (vector[name] ??= []).push(Float32Array.from((value as number[]) ?? []));
+          (vector[name] ??= []).push(Float32Array.from(isVectorValue(value) ? value : []));
         } else {
           (scalar[name] ??= new Float32Array(frameCount))[f] = toScalar(value);
         }
+      }
+      if (wantsFlux) {
+        const spectrum = extracted[AMPLITUDE_SPECTRUM];
+        const current = isVectorValue(spectrum) ? Float32Array.from(spectrum) : new Float32Array(0);
+        let rise = 0;
+        if (previousSpectrum) {
+          const bins = Math.min(current.length, previousSpectrum.length);
+          for (let bin = 0; bin < bins; bin++) {
+            const difference = current[bin] - previousSpectrum[bin];
+            if (difference > 0) rise += difference;
+          }
+        }
+        isVector[SPECTRAL_FLUX] = false;
+        (scalar[SPECTRAL_FLUX] ??= new Float32Array(frameCount))[f] = rise;
+        previousSpectrum = current;
       }
     }
   } finally {

@@ -53,6 +53,13 @@ function beatRegularity(beats: number[]): number {
   return Math.max(0, Math.min(1, 1 - cv));
 }
 
+/** Mean tempo over the span of the detected beats, when there are at least two. */
+function bpmFromBeats(beats: readonly number[]): number | undefined {
+  if (beats.length < 2) return undefined;
+  const span = beats[beats.length - 1] - beats[0];
+  return span > 0 ? (60 * (beats.length - 1)) / span : undefined;
+}
+
 function gridFromBeats(bpm: number, beats: number[], durationSeconds: number): TempoResult {
   let grid: BeatGrid;
   if (beats.length > 0) {
@@ -90,8 +97,12 @@ export async function detectTempo(
   // case fall back to a synthetic 120-BPM grid so the API never rejects.
   try {
     const mt = new MusicTempo(mono as unknown as ArrayLike<number>);
-    const bpm = Number.isFinite(mt.tempo) ? mt.tempo : 120;
     const beats = Array.isArray(mt.beats) ? mt.beats : [];
+    // music-tempo reports `tempo` as a decimal string (`toFixed(3)`), so it is
+    // parsed here; `Number.isFinite` on the string was false for every signal
+    // and the result was always the 120 fallback.
+    const reported = Number(mt.tempo);
+    const bpm = Number.isFinite(reported) && reported > 0 ? reported : bpmFromBeats(beats) ?? 120;
     return gridFromBeats(bpm, beats, durationSeconds);
   } catch {
     return {bpm: 120, confidence: 0, grid: BeatGrid.fromTempo(120, durationSeconds)};

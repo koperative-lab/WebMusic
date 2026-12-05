@@ -196,6 +196,7 @@ const grid = new BeatGrid({ bpm: 120, beats: [0, 0.5, 1.0, 1.5, 2.0], downbeats:
 grid.secondsToBeat(0.75);     // 1.5  (interpolated between beats 1 and 2)
 grid.beatToSeconds(3);        // 1.5  (seconds at beat 3)
 grid.secondsPerBeat();        // 0.5
+grid.positionAt(1.25);        // {bar: 0, beatInBar: 2, phase: 0.5, beat: 2.5}
 const mapping = beatGridMapping(grid); // Kernel TimelineMapping, in beat units
 mapping.positionToSeconds(1.5);        // 0.75
 
@@ -209,12 +210,53 @@ const uniform = BeatGrid.fromTempo(96, /* durationSeconds */ 8, /* offsetSeconds
 | `secondsToBeat(seconds)` | Continuous beat position (fractional, binary-searched + interpolated). |
 | `beatToSeconds(beat)` | Seconds at a possibly-fractional beat. |
 | `secondsPerBeat()` | `60 / bpm`. |
+| `positionAt(seconds, beatsPerBar?)` | `BeatGridPosition`: `bar` (0 at the first downbeat), `beatInBar` (from 0), `phase` (elapsed fraction of the beat, `[0, 1)`) and `beat` (continuous beats from the first downbeat). |
 | `static fromTempo(bpm, durationSeconds, offsetSeconds?)` | Build a uniform grid from a constant tempo. |
 | `toJSON()` / `static fromJSON(data)` | `BeatGridData` ⇄ `BeatGrid`. |
 
 `beatGridMapping(grid)` adapts the grid to Kernel's `TimelineMapping` shape:
 `positionToSeconds` takes beats, and `secondsToPosition` returns beats. The
 adapter borrows the immutable grid and creates no running clock.
+
+`positionAt` reads where a time falls in the bar structure. With `downbeats`,
+each one starts a bar, so a bar may hold any number of beats; after the last
+downbeat and before the first, bars repeat every `beatsPerBar` beats, which
+defaults to the spacing of the first two downbeats, or 4. Without downbeats,
+bars are counted from the first beat. Before the first downbeat `bar` and
+`beat` are negative. The fields match Kernel's
+[`tempoGridPosition`](/kernel/api/#tempo-grids-and-the-tempo-clock), which
+answers the same question for a constant tempo; `beatsPerBar` must be a
+positive integer. A tempo tracker fills `beats` only:
+[`detectDownbeats`](/audio/api/analyze/#downbeats-and-bars) adds the downbeats.
+
+## Filter design
+
+`designBiquad(kind, sampleRate, frequency, q?)` returns the coefficients of
+one second-order filter for `applyBiquad`: a `'lowpass'`, a `'highpass'` or a
+`'bandpass'`, from the Audio EQ Cookbook. `frequency` is the −3 dB corner of a
+low-pass or high-pass and the centre of a band-pass, in hertz, held below
+Nyquist. `q` defaults to 1/√2, the maximally flat second-order response; a
+band-pass has unity gain at its centre and a −3 dB width of `frequency / q`.
+Apply the same filter twice for a fourth-order slope.
+
+```ts
+import {applyBiquad, designBiquad} from '@webmusic/audio';
+
+const lowpass = designBiquad('lowpass', clip.sampleRate, 120);
+const lowEnd = applyBiquad(applyBiquad(clip.channelData(0)!, lowpass), lowpass);
+```
+
+`applyBiquad(input, biquad)` runs a `Biquad` (`{b0, b1, b2, a1, a2}`, Direct
+Form I, `a0` = 1) over a signal and returns a new array.
+`biquadPowerResponse(biquad, omega)` is its power response at the angular
+frequency `2π·f / sampleRate`. `kWeightingFilters(sampleRate)` returns the two
+ITU-R BS.1770 K-weighting stages the loudness readings start from, and
+`kWeightingBinWeights(binCount, sampleRate)` the same weighting as power
+weights for the bins of a real FFT. A non-positive or non-finite sample rate,
+frequency or `q`, and an unknown kind, throw `RangeError`. To follow one
+register of a mix, `trackPitch` takes
+[`minFreq` and `maxFreq`](/audio/api/analyze/#a-register-inside-a-mix) and
+filters for you.
 
 ## Editable documents and bounded assets
 
@@ -375,7 +417,7 @@ const cid = AudioClipId('sine');             // brand a string as an AudioClipId
 | `ClipEditSession` / `createClipEditSession` | Editing | Buffer non-destructive edits, apply in one pass. |
 | `ClipEditDescriptor` | Type | Serializable description of one clip edit. |
 | `applyOp` | Editing | Pure single-op transform over raw `Float32Array[]`. |
-| `BeatGrid` | Time | Beat ↔ seconds mapping; anchor audio to a tempo grid. |
+| `BeatGrid`, `BeatGridPosition` | Time | Beat ↔ seconds mapping and bar/beat position; anchor audio to a tempo grid. |
 | `beatGridMapping`, `TimelineMapping` | Time adapter and type | Adapt a `BeatGrid` to Kernel's position/seconds mapping contract; position units are beats. |
 | `AudioPeaks`, `PeaksLevel` | Peaks | Multi-resolution waveform pyramid type. |
 | `peakCount`, `readPeak`, `peaksLevelForResolution` | Peaks | Read peaks; pick a level for a render resolution. |
@@ -385,6 +427,8 @@ const cid = AudioClipId('sine');             // brand a string as an AudioClipId
 | `AudioClipJSON`, `AudioClipInit`, `RegionData`, `BeatGridData` | Types | Init / JSON shapes for the model. |
 | `AudioFormat`, `AudioClipMetadata` | Types | Container/codec formats; ID3 / Vorbis tag shape. |
 | `samplesToSeconds`, `secondsToSamples` | Compatibility | Convert sample index ↔ seconds at a rate. |
+| `designBiquad`, `BiquadKind`, `applyBiquad`, `biquadPowerResponse`, `Biquad` | DSP | Design, apply and evaluate a second-order filter. |
+| `kWeightingFilters`, `kWeightingBinWeights` | DSP | ITU-R BS.1770 K-weighting as two biquads or as FFT-bin power weights. |
 | `makeId` | Utility | Generate a readable local unique id. |
 | `invariant`, `clamp` | Utility | Assert a condition; clamp a number into a range. |
 | `AudioClipId`, `RegionId`, `Brand` | IDs | Brand strings so TypeScript distinguishes id types. |

@@ -10,6 +10,18 @@ export interface BeatGridData {
   downbeats?: number[];
 }
 
+/** Where a time falls in the bar structure of a {@link BeatGrid}. */
+export interface BeatGridPosition {
+  /** Continuous beat index from the first downbeat (the first beat when the grid has none); negative before it. */
+  readonly beat: number;
+  /** Bar index, 0 at the first downbeat; negative before it. */
+  readonly bar: number;
+  /** Beat inside the bar, from 0. */
+  readonly beatInBar: number;
+  /** Elapsed fraction of the current beat, in [0, 1). */
+  readonly phase: number;
+}
+
 /**
  * Maps continuous beat position ↔ seconds for a piece of digital audio.
  *
@@ -92,6 +104,52 @@ export class BeatGrid {
 
   secondsPerBeat(): number {
     return 60 / this.bpm;
+  }
+
+  /**
+   * Bar, beat in the bar and phase at `seconds`.
+   *
+   * With `downbeats`, each one starts a bar, so a bar may hold any number of
+   * beats; after the last downbeat, and before the first, bars repeat every
+   * `beatsPerBar` beats. Without them, bars are counted from the first beat.
+   * `beatsPerBar` defaults to the spacing of the first two downbeats, or 4.
+   * The fields match Kernel's `tempoGridPosition`, which answers the same
+   * question for a constant tempo.
+   */
+  positionAt(seconds: number, beatsPerBar?: number): BeatGridPosition {
+    const downbeats = this.downbeats ?? [];
+    // A downbeat is one of the beats, so its index is exact.
+    const indexOf = (downbeat: number): number => Math.round(this.secondsToBeat(downbeat));
+    const anchor = downbeats.length > 0 ? indexOf(downbeats[0]) : 0;
+    const perBar = beatsPerBar ?? (downbeats.length > 1 ? indexOf(downbeats[1]) - anchor : 4);
+    invariant(Number.isInteger(perBar) && perBar >= 1, 'BeatGrid beatsPerBar must be a positive integer');
+
+    const absolute = this.secondsToBeat(seconds);
+    const whole = Math.floor(absolute + 1e-9);
+    const phase = Math.max(0, absolute - whole);
+    const beat = absolute - anchor;
+
+    let bar: number;
+    let beatInBar: number;
+    if (downbeats.length === 0 || whole < anchor) {
+      bar = Math.floor((whole - anchor) / perBar);
+      beatInBar = whole - anchor - bar * perBar;
+    } else {
+      // Last downbeat at or before the current beat.
+      let low = 0;
+      let high = downbeats.length - 1;
+      while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (indexOf(downbeats[middle]) <= whole) low = middle;
+        else high = middle - 1;
+      }
+      const since = whole - indexOf(downbeats[low]);
+      // Past the last downbeat the bars continue at `perBar` beats each.
+      const extra = low === downbeats.length - 1 ? Math.floor(since / perBar) : 0;
+      bar = low + extra;
+      beatInBar = since - extra * perBar;
+    }
+    return Object.freeze({beat, bar, beatInBar, phase});
   }
 
   /**

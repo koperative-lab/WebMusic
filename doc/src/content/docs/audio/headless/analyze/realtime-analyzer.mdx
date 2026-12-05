@@ -96,6 +96,26 @@ sampler.stop();
 detector.reset();
 ```
 
+`createTransientDetector({minFreq, maxFreq, sampleRate})` confines a detector
+to one band of the analyser's frames: only the rise of that band's bins
+counts, and the rise of the full-band RMS — which a hit anywhere in the
+spectrum moves — is left out. `sampleRate` is the analyser context's and is
+required with a band, to place the bins. One detector below 150 Hz, one over
+1.5–6 kHz and one above 7 kHz give live low, mid and high attack cues from
+one analyser; a band that holds no bin of the frame reports no strength. For
+a recording that is already decoded,
+[`detectDrumHits`](/audio/api/analyze/#drum-hits) tells kick, snare and hat
+apart, which three bands of cues do not.
+
+```ts
+import {createTransientDetector} from '@webmusic/audio/analyze/headless';
+
+declare const analyser: AnalyserNode;
+const sampleRate = analyser.context.sampleRate;
+const low = createTransientDetector({maxFreq: 150, sampleRate});
+const high = createTransientDetector({minFreq: 7000, sampleRate});
+```
+
 Sensitivity is clamped to `0..1` (default `0.55`); minimum hit spacing is
 clamped to `50..1000` ms (default `160`). The detector rejects nonfinite time
 or RMS and an empty FFT frame. Its output is a **polled attack cue**, not a
@@ -158,10 +178,10 @@ fields into public API.
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `createTransientDetector()` | factory | Creates a detector with no graph, timer or DOM. |
+| `createTransientDetector(options?)` | factory | Creates a detector with no graph, timer or DOM. `TransientDetectorOptions`: `minFreq` (default 0) and `maxFreq` (default Nyquist) in Hz, and `sampleRate`, required with either. A band without a sample rate throws `TypeError`; a `minFreq` that is negative or not below `maxFreq` throws `RangeError`. |
 | `observe({time, rms, frequencyData}, sensitivity?, minIntervalMs?)` | command | Returns relative `strength` in `0..1`, the active `threshold`, `hit`, and an optional elapsed `intervalMs` between hits. |
 | `reset()` | command | Drops prior FFT/RMS evidence and the last-hit timestamp. |
-| `TransientDetector`, `TransientInput`, `TransientObservation` | types | Detector contract, sample input and observation result. |
+| `TransientDetector`, `TransientDetectorOptions`, `TransientInput`, `TransientObservation` | types | Detector contract, band options, sample input and observation result. |
 
 **Errors, lifecycle and types**
 

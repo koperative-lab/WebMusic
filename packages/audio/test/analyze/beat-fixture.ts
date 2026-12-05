@@ -1,0 +1,222 @@
+// ============================================================================
+// A deterministic stereo beat with a known ground truth, for the estimators
+// that read a mix: drum hits, bar phase, bass notes, chords, stereo and
+// sections. Sixteen bars in 4/4 — intro (bars 1–4), main (5–12), break
+// (13–14), main again (15–16) — in D major, I–I–IV–V.
+//
+//   kick   a sine swept from 150 Hz down to 45 Hz, centre
+//   snare  a noise burst over a 190 Hz tone, slightly left
+//   hat    noise above 8 kHz, half left
+//   bass   a sustained sine with a second harmonic, gliding between notes
+//   lead   five harmonics, a quarter note each, right
+//   pad    the bar's triad, detuned apart on the two channels
+//
+// Test material only: every user-facing example plays Arabesque No. 1.
+// ============================================================================
+
+import {applyBiquad, designBiquad} from '../../src/core';
+import {midiToHz, rng} from './signals';
+
+export interface FixtureHit {
+  seconds: number;
+  /** Sixteenth step inside the bar, 0–15. */
+  step: number;
+  bar: number;
+  velocity: number;
+}
+
+export interface FixtureNote {
+  bar: number;
+  midi: number;
+  startSeconds: number;
+  endSeconds: number;
+}
+
+export interface BeatFixture {
+  left: Float32Array;
+  right: Float32Array;
+  sampleRate: number;
+  bpm: number;
+  beatSeconds: number;
+  barSeconds: number;
+  firstDownbeat: number;
+  bars: number;
+  kicks: FixtureHit[];
+  snares: FixtureHit[];
+  hats: FixtureHit[];
+  bass: FixtureNote[];
+  /** Root of each bar's chord. */
+  chords: string[];
+  sections: {bar: number; name: 'intro' | 'main' | 'break'; startSeconds: number}[];
+}
+
+export interface BeatFixtureOptions {
+  sampleRate?: number;
+  bpm?: number;
+  firstDownbeat?: number;
+}
+
+const BASS_NOTES = [26, 26, 31, 33]; // D1 D1 G1 A1: the root of each bar's chord
+const CHORDS: readonly (readonly [number, number, number, string])[] = [
+  [50, 54, 57, 'D'],
+  [50, 54, 57, 'D'],
+  [43, 47, 50, 'G'],
+  [45, 49, 52, 'A'],
+];
+const LEAD: Record<string, readonly number[]> = {D: [62, 66, 69, 66], G: [67, 71, 74, 71], A: [69, 73, 76, 73]};
+
+function sectionOf(bar: number): 'intro' | 'main' | 'break' {
+  if (bar < 4) return 'intro';
+  if (bar < 12) return 'main';
+  return bar < 14 ? 'break' : 'main';
+}
+
+export function beatFixture(options: BeatFixtureOptions = {}): BeatFixture {
+  const sampleRate = options.sampleRate ?? 44100;
+  const bpm = options.bpm ?? 137;
+  const firstDownbeat = options.firstDownbeat ?? 0.25;
+  const beatSeconds = 60 / bpm;
+  const stepSeconds = beatSeconds / 4;
+  const barSeconds = beatSeconds * 4;
+  const bars = 16;
+  const length = Math.ceil((firstDownbeat + bars * barSeconds + 0.6) * sampleRate);
+  const left = new Float32Array(length);
+  const right = new Float32Array(length);
+  const random = rng(20261205);
+
+  const mix = (buffer: Float32Array, seconds: number, pan: number, gain: number): void => {
+    const angle = ((pan + 1) * Math.PI) / 4;
+    const leftGain = Math.cos(angle) * gain;
+    const rightGain = Math.sin(angle) * gain;
+    const start = Math.round(seconds * sampleRate);
+    for (let index = 0; index < buffer.length && start + index < length; index++) {
+      left[start + index] += buffer[index]! * leftGain;
+      right[start + index] += buffer[index]! * rightGain;
+    }
+  };
+  const noise = (seconds: number, decay: number): Float32Array => {
+    const buffer = new Float32Array(Math.round(seconds * sampleRate));
+    for (let index = 0; index < buffer.length; index++) buffer[index] = (random() * 2 - 1) * Math.exp(-(index / sampleRate) / decay);
+    return buffer;
+  };
+  const kick = (): Float32Array => {
+    const buffer = new Float32Array(Math.round(0.3 * sampleRate));
+    let phase = 0;
+    for (let index = 0; index < buffer.length; index++) {
+      const t = index / sampleRate;
+      phase += (2 * Math.PI * (45 + 105 * Math.exp(-t / 0.03))) / sampleRate;
+      buffer[index] = Math.sin(phase) * Math.exp(-t / 0.11);
+    }
+    return buffer;
+  };
+  const snare = (): Float32Array => {
+    const buffer = noise(0.25, 0.055);
+    for (let index = 0; index < buffer.length; index++) {
+      const t = index / sampleRate;
+      buffer[index] = buffer[index]! * 0.8 + Math.sin(2 * Math.PI * 190 * t) * Math.exp(-t / 0.04) * 0.5;
+    }
+    return buffer;
+  };
+  const hat = (): Float32Array => {
+    const highpass = designBiquad('highpass', sampleRate, 8000);
+    return applyBiquad(applyBiquad(noise(0.08, 0.014), highpass), highpass);
+  };
+  const tone = (seconds: number, hz: number, harmonics: readonly number[], attack: number, release: number, glideFrom?: number): Float32Array => {
+    const buffer = new Float32Array(Math.round(seconds * sampleRate));
+    let phase = 0;
+    for (let index = 0; index < buffer.length; index++) {
+      const t = index / sampleRate;
+      const frequency = glideFrom === undefined ? hz : hz + (glideFrom - hz) * Math.exp(-t / 0.025);
+      phase += (2 * Math.PI * frequency) / sampleRate;
+      const envelope = Math.min(1, t / attack) * Math.min(1, (seconds - t) / release);
+      let value = 0;
+      for (let harmonic = 0; harmonic < harmonics.length; harmonic++) value += harmonics[harmonic]! * Math.sin(phase * (harmonic + 1));
+      buffer[index] = value * envelope;
+    }
+    return buffer;
+  };
+
+  const fixture: BeatFixture = {
+    left, right, sampleRate, bpm, beatSeconds, barSeconds, firstDownbeat, bars,
+    kicks: [], snares: [], hats: [], bass: [], chords: [], sections: [],
+  };
+  let previousBass: number | undefined;
+  for (let bar = 0; bar < bars; bar++) {
+    const start = firstDownbeat + bar * barSeconds;
+    const section = sectionOf(bar);
+    const secondMain = section === 'main' && bar >= 14;
+    const [first, third, fifth, name] = CHORDS[bar % 4]!;
+    if (bar === 0 || sectionOf(bar - 1) !== section) fixture.sections.push({bar, name: section, startSeconds: start});
+    fixture.chords.push(name);
+
+    for (const midi of [first, third, fifth]) {
+      mix(tone(barSeconds, midiToHz(midi) * 0.998, [1, 0, 0.3], 0.2, 0.2), start, -1, 0.05);
+      mix(tone(barSeconds, midiToHz(midi) * 1.002, [1, 0, 0.3], 0.2, 0.2), start, 1, 0.05);
+    }
+    if (section !== 'break') {
+      LEAD[name]!.forEach((midi, quarter) => {
+        mix(tone(beatSeconds * 0.9, midiToHz(midi), [1, 0.5, 0.33, 0.25, 0.2], 0.01, 0.08), start + quarter * beatSeconds, 0.4, section === 'intro' ? 0.06 : 0.1);
+      });
+    }
+    if (section !== 'intro') {
+      const midi = section === 'main' && !secondMain ? BASS_NOTES[bar % 4]! : 26;
+      const glide = previousBass !== undefined && previousBass !== midi ? midiToHz(previousBass) : undefined;
+      mix(tone(barSeconds * 0.97, midiToHz(midi), [1, 0.15], 0.005, 0.03, glide), start, 0, 0.5);
+      fixture.bass.push({bar, midi, startSeconds: start, endSeconds: start + barSeconds * 0.97});
+      previousBass = midi;
+    }
+    const kickSteps = section !== 'main' ? [] : secondMain ? [0, 3, 6, 8, 11] : [0, 6, 8, 11];
+    const snareSteps = section === 'main' ? [4, 12] : [];
+    const hatSteps = section === 'intro' ? [0, 8] : section === 'break' ? [] : [0, 2, 6, 8, 10, 14];
+    for (const step of kickSteps) {
+      const velocity = step === 0 ? 1 : 0.6;
+      mix(kick(), start + step * stepSeconds, 0, 0.85 * velocity);
+      fixture.kicks.push({seconds: start + step * stepSeconds, step, bar, velocity});
+    }
+    for (const step of snareSteps) {
+      mix(snare(), start + step * stepSeconds, -0.1, 0.45);
+      fixture.snares.push({seconds: start + step * stepSeconds, step, bar, velocity: 1});
+    }
+    for (const step of hatSteps) {
+      mix(hat(), start + step * stepSeconds, -0.5, 0.5);
+      fixture.hats.push({seconds: start + step * stepSeconds, step, bar, velocity: 1});
+    }
+  }
+
+  let peak = 0;
+  for (let index = 0; index < length; index++) peak = Math.max(peak, Math.abs(left[index]!), Math.abs(right[index]!));
+  const gain = 0.89 / peak;
+  for (let index = 0; index < length; index++) {
+    left[index] *= gain;
+    right[index] *= gain;
+  }
+  return fixture;
+}
+
+/** How a list of detected times matches the expected ones within a tolerance. */
+export function matchTimes(
+  found: readonly number[],
+  expected: readonly number[],
+  toleranceSeconds = 0.035,
+): {hits: number; misses: number; extras: number; meanOffset: number} {
+  const used = new Set<number>();
+  let hits = 0;
+  let offsetSum = 0;
+  for (const target of expected) {
+    let best = -1;
+    let bestDistance = toleranceSeconds;
+    found.forEach((seconds, index) => {
+      const distance = Math.abs(seconds - target);
+      if (!used.has(index) && distance <= bestDistance) {
+        bestDistance = distance;
+        best = index;
+      }
+    });
+    if (best >= 0) {
+      used.add(best);
+      hits += 1;
+      offsetSum += found[best]! - target;
+    }
+  }
+  return {hits, misses: expected.length - hits, extras: found.length - hits, meanOffset: hits > 0 ? offsetSum / hits : Number.NaN};
+}

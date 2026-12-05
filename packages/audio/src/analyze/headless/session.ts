@@ -10,8 +10,9 @@
 // common prefix and suffix of unchanged samples bound an "edited window"; tasks
 // whose results are sample-local (peaks, onsets, frame features) are recomputed
 // only over that window ± an FFT radius and stitched back into the cached
-// result. Whole-signal tasks (loudness, tempo, key) that depend on global
-// statistics are recomputed in full.
+// result. Whole-signal tasks (loudness, tempo, key, and the estimators that
+// read a mix: drum hits, downbeats, notes, chords, sections, stereo) depend
+// on global statistics and are recomputed in full.
 //
 // Pure (no DOM / audio globals), so the same session runs in a worker or Node.
 // ============================================================================
@@ -28,6 +29,7 @@ import { extractFeatures } from "../core/features";
 import type { AudioAnalysisResult, AudioAnalysisTask } from "../core/types";
 import {
   analyzeAudioClip,
+  analyzeMix,
   type AudioAnalysisOptions,
 } from "../core/analyze-clip";
 
@@ -214,7 +216,7 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
     };
 
     if (this.#tasks.has("tempo"))
-      result.tempo = await detectTempo(nextChannels, sr);
+      result.tempo = await detectTempo(nextChannels, sr, this.#options.tempo);
     if (this.#tasks.has("key"))
       result.key = detectAudioKey(nextChannels, sr, { fftSize, hopSize });
 
@@ -245,6 +247,9 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
         this.#options.features,
       );
     }
+    // Drum hits, downbeats, notes, chords, sections and stereo read the whole
+    // mix: recomputed in full, like the other whole-signal tasks.
+    await analyzeMix(nextChannels, sr, this.#tasks, this.#options, result);
     return result;
   }
 
@@ -371,6 +376,10 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
         fftSize,
         hopSize,
         ...this.#options.onsets,
+        // A window that begins inside the recording is an excerpt: the audio
+        // before it is context, not silence. Only one that begins at the
+        // recording's own start is read as a whole analysis reads it.
+        ...(winStart > 0 ? {fromSilence: false} : {}),
       })
         .map((t) => t + offset)
         .filter((t) => t < tailStartNext);

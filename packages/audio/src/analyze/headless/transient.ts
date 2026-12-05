@@ -20,6 +20,16 @@ export interface TransientDetector {
   reset(): void;
 }
 
+/** Confine a detector to one frequency band of the analyser's frames. */
+export interface TransientDetectorOptions {
+  /** Lowest frequency (Hz) whose rise counts. Default 0. */
+  minFreq?: number;
+  /** Highest frequency (Hz) whose rise counts. Default Nyquist. */
+  maxFreq?: number;
+  /** Sample rate of the analyser's context; required with `minFreq` or `maxFreq`, to place the bins. */
+  sampleRate?: number;
+}
+
 function clamp(value: number, low: number, high: number): number {
   return Math.max(low, Math.min(high, value));
 }
@@ -27,8 +37,30 @@ function clamp(value: number, low: number, high: number): number {
 /**
  * Streaming onset cue, not an offline beat detector. The borrowed analyser's
  * smoothing and polling interval limit how sharply an attack can be located.
+ *
+ * With a band, only the rise of that band's bins counts, and the rise of the
+ * full-band RMS — which a hit anywhere in the spectrum moves — is left out:
+ * one detector below 150 Hz, one over 1.5–6 kHz and one above 7 kHz give live
+ * low, mid and high attack cues from one analyser.
  */
-export function createTransientDetector(): TransientDetector {
+export function createTransientDetector(options: TransientDetectorOptions = {}): TransientDetector {
+  const banded = options.minFreq !== undefined || options.maxFreq !== undefined;
+  const minFreq = options.minFreq ?? 0;
+  const maxFreq = options.maxFreq ?? Number.POSITIVE_INFINITY;
+  if (banded) {
+    if (!Number.isFinite(options.sampleRate) || options.sampleRate! <= 0) {
+      throw new TypeError('A transient band needs the sampleRate of the analyser context');
+    }
+    if (!Number.isFinite(minFreq) || minFreq < 0 || !(maxFreq > minFreq)) {
+      throw new RangeError('Transient minFreq and maxFreq must satisfy 0 <= minFreq < maxFreq');
+    }
+  }
+  /** First and last bin of the band for a frame of `count` bins (bin 0, DC, never counts). */
+  const rangeOf = (count: number): [number, number] => {
+    if (!banded) return [1, count - 1];
+    const binHz = options.sampleRate! / 2 / count;
+    return [Math.max(1, Math.ceil(minFreq / binHz - 1e-9)), Math.min(count - 1, Math.floor(maxFreq / binHz + 1e-9))];
+  };
   let previousBins: Uint8Array | undefined;
   let previousRms = 0;
   let previousStrength = 0;
@@ -52,12 +84,13 @@ export function createTransientDetector(): TransientDetector {
         return {strength: 0, threshold, hit: false};
       }
 
+      const [first, last] = rangeOf(bins.length);
       let rise = 0;
-      for (let index = 1; index < bins.length; index += 1) {
+      for (let index = first; index <= last; index += 1) {
         rise += Math.max(0, bins[index]! - previousBins[index]!);
       }
-      const flux = rise / ((bins.length - 1 || 1) * 255);
-      const rmsRise = Math.max(0, input.rms - previousRms);
+      const flux = rise / ((last - first + 1 > 0 ? last - first + 1 : 1) * 255);
+      const rmsRise = banded ? 0 : Math.max(0, input.rms - previousRms);
       const strength = input.rms < 0.005 ? 0 : clamp(flux * 7 + rmsRise * 3, 0, 1);
       const interval = lastHitAt === undefined ? undefined : input.time - lastHitAt;
       const hit = strength >= threshold && previousStrength < threshold &&

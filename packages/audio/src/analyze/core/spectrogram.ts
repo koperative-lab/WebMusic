@@ -123,6 +123,56 @@ function melFilterbank(
   return {filters, centers};
 }
 
+/** What {@link scanSpectrum} reports about the frames it visited. */
+export interface SpectrumScan {
+  /** Frames visited. */
+  frames: number;
+  /** Linear bins per frame, `fftSize / 2 + 1`. */
+  bins: number;
+  /** Width of one bin in hertz. */
+  binHz: number;
+  /** Seconds between successive frame centers. */
+  hopSeconds: number;
+}
+
+/**
+ * @internal Visit every Hann-windowed magnitude frame of one channel without
+ * retaining the matrix. `computeSpectrogram` allocates `frames × bins` values,
+ * which for a five-minute recording at a 6 ms hop is over 200 MB; the
+ * estimators that only fold frames into band sums use this instead.
+ *
+ * Framing matches `computeSpectrogram`: a full window slides by `hopSize`, at
+ * least one zero-padded frame, and `centerSeconds` is the middle of the
+ * window. `magnitudes` is the backend's own buffer: read it inside the
+ * callback and copy what must outlive it.
+ */
+export function scanSpectrum(
+  channel: Float32Array,
+  sampleRate: number,
+  options: {fftSize: number; hopSize: number; backend?: FFTBackend},
+  visit: (frame: number, magnitudes: Float32Array, centerSeconds: number) => void,
+): SpectrumScan {
+  const fftSize = Math.max(2, Math.floor(options.fftSize));
+  const hopSize = Math.max(1, Math.floor(options.hopSize));
+  const backend = options.backend ?? createFftJsBackend(fftSize);
+  if (backend.size !== fftSize) {
+    throw new Error(`FFT backend size ${backend.size} does not match fftSize ${fftSize}`);
+  }
+  const window = hannWindow(fftSize);
+  const length = channel.length;
+  const frames = length >= fftSize ? 1 + Math.floor((length - fftSize) / hopSize) : 1;
+  const frame = new Float32Array(fftSize);
+  for (let f = 0; f < frames; f++) {
+    const start = f * hopSize;
+    for (let i = 0; i < fftSize; i++) {
+      const idx = start + i;
+      frame[i] = idx < length ? channel[idx] * window[i] : 0;
+    }
+    visit(f, backend.forward(frame), (start + fftSize / 2) / sampleRate);
+  }
+  return {frames, bins: fftSize / 2 + 1, binHz: sampleRate / fftSize, hopSeconds: hopSize / sampleRate};
+}
+
 /**
  * Compute the magnitude spectrogram of one channel.
  *

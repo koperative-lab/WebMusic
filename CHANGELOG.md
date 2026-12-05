@@ -8,6 +8,30 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Audio Analyze reads a mix (DEC-140). **Added:** `detectDrumHits` (kick,
+  snare and hat hits with time and strength); `detectOnsetEvents` and the
+  `minFreq` / `maxFreq` options of `detectOnsets` (onsets with a strength, of
+  one band); `detectDownbeats` and `BeatGrid.positionAt` (which beat starts
+  the bar; bar, beat and phase at a time); the `minFreq` / `maxFreq` register
+  of `trackPitch` and `segmentPitchNotes` (a bass line as notes);
+  `computeChromaFrames`, `chromaFromSpectrum`, `chordFromChroma` and
+  `detectAudioChords`; `measureStereo`, `trackStereo` and
+  `measureStereoBands`; `detectSections`; `LoudnessResult.shortTerm`;
+  `designBiquad` in the package root; a band for `createTransientDetector`;
+  the `fromSilence` option of `detectOnsets`, `detectOnsetEvents` and
+  `detectDrumHits` and the `minStrength` option of the first two; and the
+  session and Worker tasks `drums`, `downbeats`, `notes`, `chords`,
+  `sections` and `stereo`. **Changed:** `computeChromagram` and
+  `detectAudioKey` count spectral peaks instead of folding every FFT bin, so
+  their results change where low partials were smeared across pitch classes;
+  `detectOnsets` reads a channel as preceded by silence, so sound on
+  its first sample is an onset at `0` where it was never reported
+  (`fromSilence: false` reads an excerpt as before); a session's `update`
+  passes `tempo` options on. **Fixed:** `detectTempo`
+  reported 120 BPM for every signal with the default engine (the beats were
+  right); `extractFeatures` threw on `spectralFlux` and returned zeros for
+  `amplitudeSpectrum` and `powerSpectrum`; `tempo.grid` came back from an
+  analysis Worker without the methods of a `BeatGrid`.
 - A note carries how a guitarist plays it, and the tab writes it (DEC-130).
   **Added:** `Note.guitar` (`GuitarTechnique`): string, fret, hammer-on,
   pull-off or slide from the note before, bend with pre-bend and release,

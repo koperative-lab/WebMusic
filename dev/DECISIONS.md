@@ -6979,3 +6979,103 @@ hammer-ons and pull-offs only when legato on one string; the tablature's
 tests hold each sign where the fixture marks it and the rows over the strings
 only when needed. Dead notes, tapping, slides into or out of no note, and
 tremolo picking are not represented.
+
+## DEC-140 — Audio Analyze reads a mix: hits, bars, notes, chords, stereo and sections are API
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request
+that a developer who draws a recording should write its page, not the
+analysis under it. (DEC-114 to DEC-127 are taken by the `uikit-objects`
+branch and DEC-131 to DEC-139 by `uikit-objects-editors`.)
+
+**Problem:** the owner measured the packages against a player that draws one
+track in sixty ways — instruments, scenes and whole-track prints. Its
+pictures share about a dozen facts about the recording. The Analyze API
+supplied the raw ones (peaks, spectrum, loudness, onset times, tempo, key, a
+pitch track); for the rest a developer had to write signal processing: telling
+kick from snare from hat, finding the first beat of the bar, following a bass
+line under drums, reading the notes and the chord that sound now, measuring
+width and where a register sits between the channels, and finding where the
+recording changes. A first attempt at each showed how much judgment they
+hold: a low-band onset detector doubled every kick where its tail beat
+against the bass, and a chroma made by folding FFT bins read a piano piece in
+E major as A major. Two defects were found on the way: `detectTempo` reported
+120 BPM for every signal, and `extractFeatures` threw on `spectralFlux` and
+returned zeros for the spectra.
+
+**Decision:**
+
+1. **These estimates are functions of `@webmusic/audio/analyze`**, stateless
+   and DOM-free like the rest of the entry: `detectDrumHits`,
+   `detectOnsetEvents` (and a band on `detectOnsets`), `detectDownbeats`,
+   `segmentPitchNotes` (and a register on `trackPitch`),
+   `computeChromaFrames`, `chromaFromSpectrum`, `chordFromChroma`,
+   `detectAudioChords`, `measureStereo`, `trackStereo`, `measureStereoBands`
+   and `detectSections`. Each returns plain data with seconds as its time
+   axis. They add no Element: DEC-035 to DEC-037 keep whole-clip results in
+   API and Headless, and what a page draws from them is the application's.
+2. **Each states what it assumes.** A drum hit is a register and a shape of
+   rise, not a separated source; the number of beats in a bar is given, not
+   detected; a chord is a root and a quality from energy; a section's role
+   describes its level and place, not musical form. Every result that is a
+   choice among candidates carries a confidence or the candidates' scores, so
+   an application can show or override it.
+3. **The bar is read from the grid.** `detectDownbeats` returns the given
+   `BeatGrid` with its downbeats, and `BeatGrid.positionAt` reads bar, beat
+   and phase with the fields of Kernel's `tempoGridPosition`. Kernel still
+   knows no `BeatGrid`.
+4. **The key histogram counts spectral peaks.** `computeChromagram`, and so
+   `detectAudioKey`, adds each partial to the class of its own refined
+   frequency instead of folding every bin. This changes their results; the
+   options and defaults stay.
+5. **The session and the Worker run them as tasks** (`drums`, `downbeats`,
+   `notes`, `chords`, `sections`, `stereo`), each computing the input it
+   needs, and a result that crossed the Worker boundary gets its `BeatGrid`
+   instances back.
+6. **Filters are designed in the root.** `designBiquad` joins `applyBiquad`
+   there, as pure arithmetic shared by analysis and metering.
+7. **Audio names chords without Score.** The triad templates are in Audio,
+   as the key profiles are; inversions, spelling and Roman numerals stay with
+   `@webmusic/score/analyze`, which reads notes.
+8. **A recording is read as it is played: out of silence.** A rise needs a
+   frame to rise from, so `detectOnsets`, `detectOnsetEvents` and
+   `detectDrumHits` lead the signal in from silence and report sound on its
+   first sample — the downbeat a loop is cut on — at `0`. `detectDrumHits`
+   fades the first 3 ms in and asks an opening hit to fall back, so the step
+   of a recording cut inside a sound is not a hit. `fromSilence: false` reads
+   an excerpt of a longer signal, which is how a session reads the window it
+   recomputes around an edit.
+
+**Alternatives considered:** leaving these as recipes in the documentation,
+which is what the owner's review rejected: a recipe is still the developer's
+algorithm to maintain. One `analyzeTrack` that returns everything, which
+hides which estimate costs what and couples their options. Source separation
+or a learned transcriber as the default, which would put a model download
+behind a groove readout; `transcribe` keeps that path, as an optional peer.
+Elements for hits, bars or sections, which DEC-035 retired once already.
+
+**Consequences:** the entry grows by twelve functions and their types, the
+result of `detectAudioKey` changes for recordings whose low partials the old
+folding smeared, and `detectOnsets` reports one more onset, at `0`, for a
+channel that sounds from its first sample. The estimates are heuristics with stated limits, and
+their accuracy on real music is unmeasured (STATUS AUDIO-ANALYZE-02, beside
+ANALYZE-01). Not decided here: detecting the metre, a live tempo tracker,
+gated loudness and true peak for a live signal, and telling a sustained part
+from a melodic one.
+
+**Owner:** the [Audio Analyze API](../doc/src/content/docs/audio/api/analyze.mdx),
+the [Audio API](../doc/src/content/docs/audio/api/index.mdx) for
+`BeatGrid.positionAt` and `designBiquad`, and the
+[session](../doc/src/content/docs/audio/headless/analyze/audio-analysis-session.mdx)
+and [realtime analyzer](../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx)
+pages for the tasks and the banded transient detector.
+
+**Verification:** a synthetic stereo mix with a known ground truth — kick,
+snare, hat, a gliding bass, a lead, a detuned pad, four sections in D major —
+is read by every function, at two sample rates for the drum hits; each test
+states the failure it guards (the swell of a kick tail against the bass, a
+chord's implied fundamental, a beat that leans toward a related chord, a
+chord change in a sparse intro read as a section). The tempo, feature and key
+tests were run against the unfixed source and fail there. One real recording,
+Arabesque No. 1, was read once by hand: E major, chords of E major, and in a
+piece without drums one false snare, one false hat and 26 low struck notes
+read as kicks. No test measures accuracy on real music.

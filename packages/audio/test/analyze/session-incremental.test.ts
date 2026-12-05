@@ -89,6 +89,38 @@ describe('incremental analysis session', () => {
     }
   });
 
+  it('does not read the start of a recomputed window inside sustained sound as an onset', async () => {
+    // A tone that sounds from the first sample to the last.
+    const source = new Float32Array(3 * SR);
+    for (let i = 0; i < source.length; i++) source[i] = 0.5 * Math.sin((2 * Math.PI * 440 * i) / SR);
+    const session = createAudioAnalysisSession(clipFrom(source), {tasks: ['onsets']});
+    const first = await session.analyze();
+    // Played from silence, the tone starts once: on the first sample.
+    expect(first.onsets).toHaveLength(1);
+    expect(first.onsets![0]).toBeLessThan(0.05);
+
+    // An edit that changes samples and strikes nothing: a span a hair quieter.
+    const next = Float32Array.from(source);
+    for (let i = EDIT_START; i < EDIT_START + EDIT_LENGTH; i++) next[i] *= 0.999;
+    const updated = await session.update(clipFrom(next));
+    expect(updated).not.toBe(first);
+    // The window recomputed around the edit begins inside the tone; that is context, not a start.
+    expect(updated.onsets).toEqual(first.onsets);
+  });
+
+  it('reads an edit at the start of the recording as a whole analysis does', async () => {
+    const source = new Float32Array(3 * SR);
+    for (let i = 0; i < source.length; i++) source[i] = 0.5 * Math.sin((2 * Math.PI * 440 * i) / SR);
+    const session = createAudioAnalysisSession(clipFrom(source), {tasks: ['onsets']});
+    await session.analyze();
+    const next = Float32Array.from(source);
+    for (let i = 0; i < 64; i++) next[i] *= 0.999;
+    const updated = await session.update(clipFrom(next));
+    const whole = await createAudioAnalysisSession(clipFrom(next), {tasks: ['onsets']}).analyze();
+    expect(updated.onsets).toEqual(whole.onsets);
+    expect(updated.onsets).toHaveLength(1);
+  });
+
   it('reuses the cached result when only metadata changed', async () => {
     const source = sourceClicks();
     const session = createAudioAnalysisSession(clipFrom(source), {tasks: ['onsets']});

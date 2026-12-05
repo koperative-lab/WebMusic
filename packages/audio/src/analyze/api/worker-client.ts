@@ -7,7 +7,7 @@
 // analysis behind the same Promise API.
 // ============================================================================
 
-import type { AudioClip, ClipEditDescriptor } from "../../core";
+import { BeatGrid, type AudioClip, type BeatGridData, type ClipEditDescriptor } from "../../core";
 import {
   analyzeAudioClip,
   type AudioAnalysisOptions,
@@ -144,6 +144,21 @@ function defaultWorkerFactory(): AnalysisWorkerLike {
   );
 }
 
+/**
+ * Give a result that crossed the worker boundary its beat grids back.
+ * Structured cloning keeps a `BeatGrid`'s fields and drops its class, so the
+ * grid of `tempo` and of `downbeats` arrived without `secondsToBeat`,
+ * `beatToSeconds` or `positionAt`.
+ */
+function reviveResult(result: AudioAnalysisResult): AudioAnalysisResult {
+  const revive = (grid: BeatGrid | BeatGridData): BeatGrid => (grid instanceof BeatGrid ? grid : BeatGrid.fromJSON(grid));
+  return {
+    ...result,
+    ...(result.tempo ? { tempo: { ...result.tempo, grid: revive(result.tempo.grid) } } : {}),
+    ...(result.downbeats ? { downbeats: { ...result.downbeats, grid: revive(result.downbeats.grid) } } : {}),
+  };
+}
+
 class WorkerBackedClient implements AnalysisWorkerClient {
   readonly #worker: AnalysisWorkerLike;
   readonly #ownsWorker: boolean;
@@ -165,7 +180,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     }
     const settled =
       response.type === "analyzed"
-        ? this.#tracker.resolve(response.id, response.result)
+        ? this.#tracker.resolve(response.id, reviveResult(response.result))
         : this.#tracker.reject(response.id, new Error(response.message));
     if (!settled) {
       this.#fail(

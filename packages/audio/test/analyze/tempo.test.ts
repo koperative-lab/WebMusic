@@ -22,6 +22,23 @@ describe('detectTempo', () => {
     expect(confidence).toBeGreaterThan(0);
   }, 20000);
 
+  it('reports the detected tempo rather than the 120-BPM fallback', async () => {
+    // music-tempo hands its tempo back as a decimal string; a 120-BPM signal
+    // cannot tell a parsed value from the fallback, so this one is at 90.
+    const sr = 44100;
+    const {bpm, grid} = await detectTempo(clickTrain(90, 12, sr), sr);
+    let normalized = bpm;
+    while (normalized < 70) normalized *= 2;
+    while (normalized >= 140) normalized /= 2;
+    expect(normalized).toBeGreaterThan(87);
+    expect(normalized).toBeLessThan(93);
+    expect(grid.bpm).toBe(bpm);
+
+    // The beats were always right; the reported tempo now agrees with them.
+    const span = (60 * (grid.beats.length - 1)) / (grid.beats[grid.beats.length - 1] - grid.beats[0]);
+    expect(Math.abs(bpm - span)).toBeLessThan(2);
+  }, 20000);
+
   it('accepts an array of channels and mixes to mono', async () => {
     const sr = 44100;
     const mono = clickTrain(120, 6, sr);

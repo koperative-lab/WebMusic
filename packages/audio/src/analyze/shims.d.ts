@@ -14,8 +14,8 @@ declare module 'music-tempo' {
    */
   export default class MusicTempo {
     constructor(audioData: ArrayLike<number>, params?: Record<string, unknown>);
-    /** Estimated tempo in beats per minute. */
-    tempo: number;
+    /** Estimated tempo in beats per minute, as a decimal string (`toFixed(3)`); `-1` before a result. */
+    tempo: number | string;
     /** Beat times in seconds, ascending. */
     beats: number[];
     /** Time between successive beats (seconds). */

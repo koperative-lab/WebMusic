@@ -4,14 +4,19 @@
 // clip and options and receive a newly computed result.
 // ============================================================================
 
-import type { AudioClip } from "../../core";
+import type { AudioClip, BeatGrid } from "../../core";
+import { detectAudioChords, type AudioChordOptions } from "./chords";
+import { detectDownbeats, type DownbeatOptions } from "./downbeats";
+import { detectDrumHits, type DrumHitOptions } from "./drums";
 import { computePeaks, type ComputePeaksOptions } from "./peaks";
 import { measureLoudness } from "./loudness";
 import { detectTempo, type TempoOptions } from "./tempo";
 import { detectAudioKey } from "./key";
 import { detectOnsets, type OnsetOptions } from "./onsets";
-import { trackPitch, type PitchOptions } from "./pitch";
+import { segmentPitchNotes, trackPitch, type PitchNoteOptions, type PitchOptions } from "./pitch";
+import { detectSections, type SectionOptions } from "./sections";
 import { computeSpectrogram } from "./spectrogram";
+import { trackStereo, type StereoTrackOptions } from "./stereo";
 import { extractFeatures, type ExtractFeaturesOptions } from "./features";
 import type { AudioAnalysisResult, AudioAnalysisTask } from "./types";
 
@@ -36,6 +41,54 @@ export interface AudioAnalysisOptions {
   pitch?: PitchOptions;
   /** Feature extractor overrides + names. */
   features?: ExtractFeaturesOptions & { names?: readonly string[] };
+  /** Drum hit detector overrides. */
+  drums?: DrumHitOptions;
+  /** Downbeat estimator overrides. */
+  downbeats?: DownbeatOptions;
+  /** Note segmentation overrides; the track segmented is the one `pitch` configures. */
+  notes?: PitchNoteOptions;
+  /** Chord follower overrides. The grid is the one this analysis computed, when it computed one. */
+  chords?: Omit<AudioChordOptions, "grid">;
+  /** Section detector overrides. The grid is the one this analysis computed, when it computed one. */
+  sections?: Omit<SectionOptions, "grid">;
+  /** Stereo track overrides. */
+  stereo?: StereoTrackOptions;
+}
+
+/**
+ * Run the estimators that read a whole mix — drum hits, downbeats, notes,
+ * chords, sections, stereo — into `result`, in the order their inputs need.
+ *
+ * `downbeats` needs the tempo grid and `notes` the pitch track, so either
+ * computes and returns the one it needs when the caller did not ask for it.
+ * Chords and sections follow the best grid at hand: the one with downbeats,
+ * else the beats, else fixed windows. Shared by the one-shot analysis and the
+ * incremental session, which recomputes these in full after an edit.
+ */
+export async function analyzeMix(
+  channels: readonly Float32Array[],
+  sampleRate: number,
+  tasks: ReadonlySet<AudioAnalysisTask>,
+  options: AudioAnalysisOptions,
+  result: AudioAnalysisResult,
+): Promise<void> {
+  if (tasks.has("drums")) result.drums = detectDrumHits(channels, sampleRate, options.drums);
+  if (tasks.has("downbeats")) {
+    result.tempo ??= await detectTempo([...channels], sampleRate, options.tempo);
+    result.downbeats = detectDownbeats(channels, sampleRate, result.tempo.grid, options.downbeats);
+  }
+  if (tasks.has("notes")) {
+    result.pitchTrack ??= await trackPitch(channels[0]!, sampleRate, options.pitch);
+    result.notes = segmentPitchNotes(result.pitchTrack, options.notes);
+  }
+  const grid: BeatGrid | undefined = result.downbeats?.grid ?? result.tempo?.grid;
+  if (tasks.has("chords")) {
+    result.chords = detectAudioChords(channels, sampleRate, { ...options.chords, ...(grid ? { grid } : {}) });
+  }
+  if (tasks.has("sections")) {
+    result.sections = detectSections(channels, sampleRate, { ...options.sections, ...(grid ? { grid } : {}) });
+  }
+  if (tasks.has("stereo")) result.stereo = trackStereo(channels, sampleRate, options.stereo);
 }
 
 const DEFAULT_TASKS: readonly AudioAnalysisTask[] = ["peaks", "loudness"];
@@ -98,5 +151,6 @@ export async function analyzeAudioClip(
       options.features,
     );
   }
+  await analyzeMix(channels, sampleRate, tasks, options, result);
   return result;
 }

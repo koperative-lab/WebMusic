@@ -1,8 +1,10 @@
 // ============================================================================
 // detectAudioKey — key detection for digital audio.
 //
-//   1. STFT → chromagram: fold every spectral bin onto its pitch class
-//      (12-bin chroma), magnitude-weighted, summed across frames.
+//   1. STFT → chromagram: each spectral peak of each frame goes to the pitch
+//      class of its own (parabola-refined) frequency, weighted by its
+//      magnitude, summed across frames. Folding every bin instead puts a
+//      partial into each class its main lobe covers.
 //   2. Krumhansl–Schmuckler: correlate the chroma histogram against all 24
 //      rotated major/minor key profiles; the best correlation is the key.
 //
@@ -11,7 +13,9 @@
 // no cross-dependency on the symbolic analyzer.
 // ============================================================================
 
-import {computeSpectrogram} from './spectrogram';
+import {foldPeaks} from './chroma';
+import {monoMix} from './signal';
+import {scanSpectrum} from './spectrogram';
 import type {AudioKeyResult} from './types';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -45,7 +49,10 @@ export function detectAudioKey(
   return keyFromChroma(chroma);
 }
 
-/** Build a 12-bin pitch-class chromagram from decoded channels. */
+/**
+ * Build a 12-bin pitch-class chromagram from decoded channels: the spectral
+ * peaks of every frame, each added to the class of its own frequency.
+ */
 export function computeChromagram(
   channels: Float32Array[],
   sampleRate: number,
@@ -56,33 +63,13 @@ export function computeChromagram(
   const minFreq = options.minFreq ?? 55;
   const maxFreq = Math.min(options.maxFreq ?? 5000, sampleRate / 2);
 
-  const mono = monoMix(channels);
-  const spec = computeSpectrogram(mono, sampleRate, {fftSize, hopSize});
-  const {magnitudes, frequencies, binsPerFrame, times} = spec;
-
-  // Precompute pitch class per bin (or -1 if out of [minFreq, maxFreq]).
-  const binPitchClass = new Int8Array(binsPerFrame);
-  for (let b = 0; b < binsPerFrame; b++) {
-    const f = frequencies[b];
-    if (f < minFreq || f > maxFreq || f <= 0) {
-      binPitchClass[b] = -1;
-    } else {
-      // MIDI pitch (float); pitch class mod 12. A4 = 440 Hz = MIDI 69.
-      const midi = 69 + 12 * Math.log2(f / 440);
-      let pc = Math.round(midi) % 12;
-      if (pc < 0) pc += 12;
-      binPitchClass[b] = pc;
-    }
-  }
-
   const chroma = new Float64Array(12);
-  for (let frame = 0; frame < times.length; frame++) {
-    const base = frame * binsPerFrame;
-    for (let b = 0; b < binsPerFrame; b++) {
-      const pc = binPitchClass[b];
-      if (pc >= 0) chroma[pc] += magnitudes[base + b];
-    }
-  }
+  const mono = monoMix(channels);
+  const bins = fftSize / 2 + 1;
+  const binHz = sampleRate / fftSize;
+  scanSpectrum(mono, sampleRate, {fftSize, hopSize}, (_frame, magnitudes) => {
+    foldPeaks(magnitudes, bins, binHz, minFreq, maxFreq, false, chroma, 0);
+  });
   return chroma;
 }
 
@@ -109,19 +96,6 @@ export function keyFromChroma(chroma: Float64Array | readonly number[]): AudioKe
     confidence: best.score <= 0 ? 0 : Math.max(0, Math.min(1, spread)),
     scores,
   };
-}
-
-function monoMix(channels: Float32Array[]): Float32Array {
-  if (channels.length === 1) return channels[0];
-  const length = channels[0].length;
-  const out = new Float32Array(length);
-  for (let c = 0; c < channels.length; c++) {
-    const ch = channels[c];
-    for (let i = 0; i < length; i++) out[i] += ch[i];
-  }
-  const inv = 1 / channels.length;
-  for (let i = 0; i < length; i++) out[i] *= inv;
-  return out;
 }
 
 function rotate(values: number[], tonic: number): number[] {

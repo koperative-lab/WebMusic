@@ -108,4 +108,43 @@ describe('extractFeatures', () => {
     expect(result.featureNames.length).toBeGreaterThan(0);
     expect(result.featureNames).toContain('spectralCentroid');
   });
+
+  it('returns the spectra as one vector per frame, not as zeros', () => {
+    const sr = 44100, bufferSize = 1024;
+    const result = extractFeatures(sine(1000, 0.3, sr), sr, ['amplitudeSpectrum', 'powerSpectrum'], {bufferSize});
+    for (const name of ['amplitudeSpectrum', 'powerSpectrum']) {
+      const frames = result.features[name] as Float32Array[];
+      expect(Array.isArray(frames)).toBe(true);
+      expect(frames.length).toBe(result.times.length);
+      expect(frames[1]).toBeInstanceOf(Float32Array);
+      expect(frames[1].length).toBe(bufferSize / 2);
+      // 1 kHz sits in bin 1000 / (sr / bufferSize) ≈ 23.
+      let peak = 0;
+      for (let bin = 1; bin < frames[1].length; bin += 1) if (frames[1][bin] > frames[1][peak]) peak = bin;
+      expect(Math.abs(peak - 1000 / (sr / bufferSize))).toBeLessThan(1.5);
+    }
+  });
+
+  it('measures spectral flux as the rise between successive spectra', () => {
+    const sr = 44100, bufferSize = 1024;
+    // A tone that jumps in level halfway: one frame carries the rise.
+    const channel = sine(440, 1, sr, 0.1);
+    const half = channel.length >> 1;
+    for (let index = half; index < channel.length; index += 1) channel[index] *= 8;
+    const result = extractFeatures(channel, sr, ['spectralFlux', 'rms'], {bufferSize});
+    const flux = result.features.spectralFlux as Float32Array;
+    expect(flux).toBeInstanceOf(Float32Array);
+    expect(flux.length).toBe(result.times.length);
+    expect(flux[0]).toBe(0);
+    for (const value of flux) expect(Number.isFinite(value)).toBe(true);
+
+    let peak = 0;
+    for (let frame = 1; frame < flux.length; frame += 1) if (flux[frame] > flux[peak]) peak = frame;
+    expect(Math.abs(result.times[peak] - half / sr)).toBeLessThan(bufferSize / sr);
+    // A steady tone only leaks; the step stands far above it.
+    expect(flux[peak]).toBeGreaterThan(20 * flux[2]);
+    // The helper spectrum it is computed from is not returned unless asked for.
+    expect(result.featureNames).toEqual(['spectralFlux', 'rms']);
+    expect(result.features.amplitudeSpectrum).toBeUndefined();
+  });
 });

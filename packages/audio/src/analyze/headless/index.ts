@@ -29,6 +29,7 @@ export {
 export {
   createTransientDetector,
   type TransientDetector,
+  type TransientDetectorOptions,
   type TransientInput,
   type TransientObservation,
 } from './transient';

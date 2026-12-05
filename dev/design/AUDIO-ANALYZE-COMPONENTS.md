@@ -49,7 +49,9 @@ remain available. Whole-clip key, tempo, loudness, summaries, chroma, pitch
 tracks and event distributions belong in the
 [Analyze API](../../doc/src/content/docs/audio/api/analyze.mdx),
 the [Headless classes](../../doc/src/content/docs/audio/headless/index.mdx#analyze)
-and application-owned UI.
+and application-owned UI. So do the estimates that read a mix (DEC-140):
+drum hits, downbeats, the notes of a register, chords, the stereo field and
+sections are functions and session tasks, and no Element draws them.
 
 ## Composition and evidence
 

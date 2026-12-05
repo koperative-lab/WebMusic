@@ -19,14 +19,53 @@ export {
 } from "../core";
 export {
   detectOnsets,
+  detectOnsetEvents,
   histogramOnsetIntervals,
+  type OnsetEvent,
   type OnsetOptions,
   type OnsetIntervalBin,
   type OnsetIntervalHistogramOptions,
 } from "../core";
+export {detectDrumHits, type DrumHit, type DrumHitOptions, type DrumKind} from "../core";
+export {detectDownbeats, type DownbeatOptions, type DownbeatResult} from "../core";
 export {detectAudioKey, computeChromagram, keyFromChroma, type KeyOptions} from "../core";
 export {detectTempo, type TempoEngine, type TempoOptions} from "../core";
-export {trackPitch, type PitchEngine, type PitchOptions} from "../core";
+export {trackPitch, segmentPitchNotes, type PitchEngine, type PitchNoteOptions, type PitchOptions} from "../core";
+export {
+  computeChromaFrames,
+  chromaFromSpectrum,
+  type ChromaFrames,
+  type ChromaOptions,
+  type ChromaSpectrumOptions,
+} from "../core";
+export {
+  chordFromChroma,
+  detectAudioChords,
+  type AudioChordCandidate,
+  type AudioChordOptions,
+  type AudioChordResult,
+  type AudioChordSegment,
+  type ChordOptions,
+  type ChordQuality,
+} from "../core";
+export {
+  measureStereo,
+  trackStereo,
+  measureStereoBands,
+  type StereoBand,
+  type StereoBandOptions,
+  type StereoField,
+  type StereoTrack,
+  type StereoTrackOptions,
+} from "../core";
+export {
+  detectSections,
+  type AudioSection,
+  type SectionAnalysis,
+  type SectionOptions,
+  type SectionRole,
+} from "../core";
+export type {AnalysisInput} from "../core";
 export {extractFeatures, DEFAULT_FEATURES, type ExtractFeaturesOptions} from "../core";
 export {summarizeClip, type ClipSummary} from "../core";
 export type {
@@ -35,6 +74,7 @@ export type {
   AudioFeatureFrames,
   AudioKeyResult,
   LoudnessResult,
+  PitchNote,
   PitchTrackResult,
   SpectrogramData,
   TempoResult,
