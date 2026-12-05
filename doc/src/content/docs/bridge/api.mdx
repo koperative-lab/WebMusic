@@ -18,7 +18,7 @@ here is only the work that needs *both*.
 
 ## Install
 
-`npm install @webmusic/bridge` — use an available published version or the local workspace. Its one optional peer is `@webmusic/ui`, needed only by `/component`; otherwise it inherits whatever the two families need.
+`npm install @webmusic/bridge` — use an available published version or the local workspace. Its one optional peer is `@webmusic/ui`, needed only by `/component` and `/app`; otherwise it inherits whatever the two families need.
 
 ## Entry map
 
@@ -27,7 +27,8 @@ here is only the work that needs *both*.
 | `@webmusic/bridge` | root · the whole API | Everything below. |
 | — | [Headless](/bridge/headless/) | `createScoreAudioSession` and `registerAudioParticipant` are root exports, documented under the headless contract because the composition is constructed and disposed rather than called. |
 | `@webmusic/bridge/component` | element and code generators | [Components as page elements](#components-as-page-elements): a saved project running as a custom element, and its exported code. |
-| `@webmusic/bridge/component/global` | browser bundle | The `/component` API as the `WebMusicComponent` global, with the five packages inside: what a [component complete in one file](#a-component-complete-in-one-file) carries. A classic script, not a module. |
+| `@webmusic/bridge/app` | page runtime and generator | [Apps as pages](#apps-as-pages): an app's page read from data, drawn and run over its project by `mountApp`, and the page it is exported as (DEC-142). |
+| `@webmusic/bridge/component/global` | browser bundle | The `/component` and `/app` APIs as the `WebMusicComponent` global, with the five packages inside: what a [component complete in one file](#a-component-complete-in-one-file) carries. A classic script, not a module. |
 
 There is no `/headless`, `/element` or `/auto` subpath: the Bridge ships no
 Components of its own; `/component` defines the element a project asks for.
@@ -215,6 +216,38 @@ resolved domain object; it does not fetch URLs, decode arbitrary files, persist
 sample data or install missing code. A saved plugin reference without a matching
 registry entry remains unresolved until an explicit registration and retry.
 See [the complete project example](/bridge/modular-composition/#save-and-edit-a-project).
+
+## Apps as pages
+
+`@webmusic/bridge/app` runs an app (DEC-092, DEC-142): a page of boxes, text,
+images and components over one project on one Session. The page is the
+project's `layout.page`; `mountApp` draws it, mounts the project with each
+component in its place, and does what the page says. It needs `@webmusic/ui`.
+
+```ts
+import {mountApp} from '@webmusic/bridge/app';
+
+declare const project: unknown; // an app's project, as an editor saves it
+const app = mountApp(document.querySelector<HTMLElement>('#app')!, project);
+await app.ready;
+app.press('start');          // as a pointer or Enter would
+app.setScene('play');
+```
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `parseAppPage` | function | Read a page from untrusted data: version 1 is DEC-092's page, read unchanged; version 2 adds text fields, interactions, conditions, motion, scenes and the box layouts. A style outside the list, a value that loads, an image address that is not a web address or a path, an unknown node or action is left out or refused with a `TypeError` or `RangeError` that says what is wrong. |
+| `readSource` · `readInteraction` | functions | One source or one interaction, read the same way. |
+| `AppPage` · `PageNode` · `BoxNode` · `TextNode` · `ImageNode` · `ComponentNode` · `TextLevel` · `BoxLayout` · `NodeStyle` | types | The page: a box with an optional `version`, `scenes` (its first-level boxes are scenes, by name) and `interactions`. Any node may carry `style`, `narrow` (the style a page 640 px wide or less adds), `shownWhile`, `motion` and `label`. A box lays out as a `column` (default), `row`, `grid` of `columns` or `stack`; it may `pin` to the top or bottom and be a `stage` of a fixed width and height scaled to fit. Text may hold `fields`. |
+| `AppSource` · `AppValueRef` · `AppEventRef` · `AppSessionReading` | types | What a field shows, a condition reads or motion follows: a parameter (`{value: {module, param}}`), the last of an event (`{event: {module, port}}`), the Session (`position`, `bar`, `beat`, `beat-phase`, `bar-phase`, `tempo`, `playing`) or the scene. |
+| `AppField` · `AppFormat` | types | `{key}` in a text replaced by its source, as a `number` with `decimals` and a `unit`, a `word`, a `position` (bar.beat) or a `time` (m:ss). |
+| `AppInteraction` · `AppTrigger` · `AppFilter` · `AppAction` · `AppSessionCommand` | types | When a node is pressed or released, a key goes down or an event arrives — filtered by its `word` or one comparison of its first number — do each action in order: `send` message text to an inlet, `set`, `step` or `toggle` a value (held in its range), command the Session (`play`, `pause`, `stop`, `toggle`), go to a `scene`, or ask the host for a `document` action. |
+| `AppCondition` · `AppMotion` | types | Shown while a source `is` a number or a word, or is `above` or `below` a number; a hidden node's components keep running. Motion maps a source's `range` onto `to` for `opacity`, `scale`, `rotate`, `translate-x`, `translate-y` or a `--wm-` token, each frame, and stops under `prefers-reduced-motion`. |
+| `mountApp` · `MountAppOptions` · `AppHandle` | function · types | Draw and run a page. Options: `component` (how the project is mounted; `place` is the app's), `address` (follow the scene in `#scene=name`, default true), `scene`, `document` (the host's save, open, new and export-audio) and `onError`. The handle has `component`, `ready`, `page`, `scene`, `setScene`, `press`, `release`, `act`, `save()` and `destroy()`. A pressed node is a button to assistive technology and answers Enter and Space; a key typed into a field is the field's. Markup `appPageSource` wrote is adopted where it stands and left in place on `destroy()`. |
+| `appPageMarkup` · `APP_PAGE_CSS` | function · constant | A page as plain markup, and the rules every page needs. |
+| `appPageSource` · `AppPageOptions` | function · type | An app as one HTML page: its markup, then one module script that mounts it from `moduleUrl` (the published `/app` by default). |
+| `formatAppValue` · `passesFilter` | functions | Write a value as a field does; test a message against a filter. |
+| `isNodeStyle` · `isImageSource` · `nodeLabel` · `pageNodes` · `pageScenes` · `LAYOUT_PROPERTIES` · `SIZE_PROPERTIES` · `FACE_PROPERTIES` · `TEXT_PROPERTIES` · `IMAGE_PROPERTIES` · `TEXT_LEVELS` · `BOX_LAYOUTS` | functions · constants | What a node may carry, what a node is called, every node and the scenes of a page. |
 
 ## Components as page elements
 
@@ -514,6 +547,7 @@ Every export of the root, exactly once.
 | `AudioParticipantOptions` · `AudioParticipantPlayer` | types | Options and engine surface of `registerAudioParticipant`. |
 | `BeatGridFromTimeMapOptions` | type | Options for `beatGridFromTimeMap`. |
 | `ScoreFromTranscriptionOptions` | type | Options for `scoreFromTranscription`. |
+| `createComponentBench` · `projectChannelKinds` · `ComponentBench` · `ComponentBenchOptions` · `BenchOutput` | functions · types | A bench (DEC-147): a `ComponentBoundary` a host lends through `mountComponent`'s `boundary` to try a component — `send`, `note`, `audioInput` and `follow` feed the component's own inlets, `listen`, `analyser` and `source` read its own outlets — each channel made when the component first asks for it, by the kind `kindOf(side, index)` names (`projectChannelKinds(project)` reads them from the project's own level), kept while that kind stays the same and released by `dispose()`, which is repeatable; the audio context is borrowed. |
 | `createComponentWam` · `componentWamSource` · `ComponentWamOptions` · `ComponentWamConstructor` · `ComponentWamInstance` · `ComponentWamNode` · `ComponentWamDescriptor` · `ComponentWamParameterInfo` · `ComponentWamExportOptions` | functions · types | [A component as a Web Audio Module](#a-component-as-a-web-audio-module) (DEC-100): the plugin a WAM host imports, and a module that exports it. |
 | `componentStandalonePageSource` · `componentStandaloneModuleSource` · `ComponentStandaloneOptions` | functions · type | [A component complete in one file](#a-component-complete-in-one-file) (DEC-095): one HTML page or one JavaScript module carrying the runtime, the project, its embedded assets and processors. |
 | `componentAssetDataUri` · `componentAssetMediaType` | functions | An asset's bytes as a `data:` URI to embed, typed by its file name (`.mid`, `.mxl`, `.musicxml`, `.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.webm`, and the pictures and fonts of `STYLE_ASSET_MEDIA_TYPES`) unless a type is given. |

@@ -8,8 +8,24 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- What an app's page does, phase 2 of the App and Component layers
+  (DEC-142, DEC-147). **Added:** `@webmusic/bridge/app`, a new entry (also
+  in the browser runtime): `parseAppPage` reads a page of schema version 2
+  from untrusted data — text fields that show a value, an event, a Session
+  reading or the scene in a format; a condition a node is shown while;
+  motion; a box's layout (row, grid, stack), pin and stage; a style for a
+  narrow page; scenes; and interactions that start on a press, a release, a
+  key or an event, are filtered by its word or number and do their actions
+  in order — and a version-1 page reads unchanged. `mountApp` runs a page
+  over a mounted project (`AppHandle`: `ready`, `scene`, `setScene`,
+  `press`, `release`, `act`, `save`, `destroy`), adopting the markup
+  `appPageMarkup` and `appPageSource` write, with `APP_PAGE_CSS`,
+  `formatAppValue` and `passesFilter`. `@webmusic/bridge/component` adds
+  `createComponentBench` and `projectChannelKinds`: a `ComponentBoundary` a
+  host lends to try a component — feeding its own inlets and reading its
+  own outlets — with nothing added to it.
 - What an app chooses from, phase 1 of the App and Component layers
-  (DEC-141, DEC-147; nothing else of them is implemented). **Added:** a
+  (DEC-141, DEC-147). **Added:** a
   nested component's channels may be named, described and, for messages,
   given the words they take or send — `BoundaryChannel`,
   `BoundaryChannelSpec`, `boundaryChannel`, `boundaryChannelJson`,

@@ -50,6 +50,7 @@ export {
   componentStandaloneModuleSource, componentStandalonePageSource, componentWamSource, embeddedProcessorPlugin, standardPluginIds,
   type ComponentExportOptions, type ComponentPageOptions, type ComponentStandaloneOptions, type ComponentWamExportOptions, type EmbeddedProcessor,
 } from './component/export';
+export {createComponentBench, projectChannelKinds, type BenchOutput, type ComponentBench, type ComponentBenchOptions} from './component/bench';
 export {
   createComponentWam,
   type ComponentWamConstructor, type ComponentWamDescriptor, type ComponentWamInstance, type ComponentWamNode, type ComponentWamOptions, type ComponentWamParameterInfo,

@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+// An app's page, live (DEC-142): text that shows values, nodes pressed and
+// keys, interactions that act in order, nodes shown while a value holds,
+// scenes, the page's schema read from untrusted data, and an exported page
+// adopted by its own script.
+import {afterEach, describe, expect, it} from 'vitest';
+import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type ModuleProject} from '@webmusic/kernel/module';
+import {SessionControl} from '@webmusic/kernel/message';
+import {appPageMarkup, appPageSource, formatAppValue, mountApp, parseAppPage, passesFilter, type AppHandle} from '../src/app';
+import {parseMessage} from '@webmusic/kernel/module';
+import {FakeAudioContext} from '../../../test-support/web-audio';
+
+const handles: AppHandle[] = [];
+afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); history.replaceState(null, '', '#'); });
+const environment = () => new ModuleAudioEnvironment({context: new FakeAudioContext() as unknown as BaseAudioContext});
+const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+
+/** An app with one value of its own, the Session's control, and a page that uses both. */
+function app(page: object): ModuleProject {
+  return parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'app', contexts: [{id: 'root'}],
+    modules: [
+      {id: 'score', contextId: 'root', plugin: {id: PublishedParameter.type, version: '1.0.0'}, config: {name: 'score', type: 'integer', min: 0, max: 10}},
+      {id: 'session', contextId: 'root', plugin: {id: SessionControl.type, version: '1.0.0'}, config: {}},
+    ],
+    layout: {modules: [], page}});
+}
+const page = {
+  id: 'page', type: 'box', version: 2, children: [
+    {id: 'title', type: 'text', as: 'h1', text: 'Score {points}', fields: [{key: 'points', from: {value: {module: 'score', param: 'score'}}, format: {unit: 'pts'}}]},
+    {id: 'plus', type: 'box', label: 'Add a point', children: [{id: 'plus-text', type: 'text', as: 'p', text: '+1'}]},
+    {id: 'win', type: 'text', as: 'p', text: 'Well done', shownWhile: {from: {value: {module: 'score', param: 'score'}}, above: 2}},
+  ],
+  interactions: [
+    {id: 'add', on: {press: 'plus'}, do: [{step: {module: 'score', param: 'score'}, by: 1}]},
+    {id: 'reset', on: {key: 'KeyR'}, do: [{set: {module: 'score', param: 'score'}, to: 0}, {step: {module: 'score', param: 'score'}, by: 1}]},
+  ],
+};
+async function mount(project: ModuleProject, options: Parameters<typeof mountApp>[2] = {}) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const handle = mountApp(host, project, {...options, component: {audio: environment(), ...options.component}});
+  handles.push(handle);
+  await handle.ready;
+  await settled();
+  return {host, handle};
+}
+
+describe('an app page, live (DEC-142, APPS-A4)', () => {
+  it('shows a value in text, takes a press and a key, does each action in order, and hides a node while a value does not hold', async () => {
+    const {host, handle} = await mount(app(page));
+    const title = host.querySelector('[data-node="title"]')!;
+    expect(title.textContent).toBe('Score 0 pts');
+    const plus = host.querySelector<HTMLElement>('[data-node="plus"]')!;
+    expect([plus.getAttribute('role'), plus.tabIndex, plus.getAttribute('aria-label')]).toEqual(['button', 0, 'Add a point']);
+    const win = host.querySelector<HTMLElement>('[data-node="win"]')!;
+    expect(win.hidden).toBe(true);
+    for (let press = 0; press < 3; press++) plus.dispatchEvent(new PointerEvent('pointerdown', {button: 0, bubbles: true}));
+    expect(title.textContent).toBe('Score 3 pts');
+    expect(win.hidden).toBe(false);
+    plus.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    expect(title.textContent).toBe('Score 4 pts');
+    // A key: set to 0, then step by 1 — in order.
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'r', code: 'KeyR', bubbles: true}));
+    expect(title.textContent).toBe('Score 1 pts');
+    expect(win.hidden).toBe(true);
+    // A key pressed while typing is the field's.
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'r', code: 'KeyR', bubbles: true}));
+    expect(title.textContent).toBe('Score 1 pts');
+    // The step stops at the value's end.
+    handle.act({set: {module: 'score', param: 'score'}, to: 99});
+    expect(title.textContent).toBe('Score 10 pts');
+    expect((await handle.save()).layout.page).toMatchObject({version: 2});
+  });
+
+  it('runs an interaction on an event, filtered by its number, and commands the Session', async () => {
+    const {handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [],
+      interactions: [{id: 'on-two', on: {event: {module: 'session', port: 'beat'}}, when: {compare: {op: '=', value: 2}}, do: [{step: {module: 'score', param: 'score'}, by: 1}]}]}));
+    const runtime = handle.component.runtime;
+    const beat = runtime.getModule('session')!.ports!().find(port => port.id === 'beat') as unknown as {send(value: unknown): void};
+    for (const value of [1, 2, 3, 4, 1, 2]) beat.send(parseMessage(String(value)));
+    expect(runtime.getModule('score')!.params!.get('score')!.snapshot.baseValue).toBe(2);
+    handle.act({session: 'play'});
+    await settled();
+    expect(runtime.session!.snapshot.paused).toBe(false);
+    handle.act({session: 'toggle'});
+    await settled();
+    expect(runtime.session!.snapshot.paused).toBe(true);
+  });
+
+  it('changes scene with an action, follows the address, and keeps the Session where it is (APPS-A6)', async () => {
+    const scenes = {id: 'page', type: 'box', version: 2, scenes: true, children: [
+      {id: 'title-scene', type: 'box', name: 'title', children: [{id: 'start', type: 'text', as: 'p', text: 'Start'}]},
+      {id: 'play-scene', type: 'box', name: 'play', children: [{id: 'here', type: 'text', as: 'p', text: 'Playing'}]},
+    ], interactions: [{id: 'go', on: {press: 'start'}, do: [{session: 'play'}, {scene: 'play'}]}]};
+    const {host, handle} = await mount(app(scenes));
+    expect(handle.scene).toBe('title');
+    expect([host.querySelector<HTMLElement>('[data-node="title-scene"]')!.hidden, host.querySelector<HTMLElement>('[data-node="play-scene"]')!.hidden]).toEqual([false, true]);
+    handle.press('start');
+    await settled();
+    const session = handle.component.runtime.session!;
+    expect(handle.scene).toBe('play');
+    expect(location.hash).toBe('#scene=play');
+    expect([host.querySelector<HTMLElement>('[data-node="title-scene"]')!.hidden, host.querySelector<HTMLElement>('[data-node="play-scene"]')!.hidden]).toEqual([true, false]);
+    expect(session.snapshot.paused).toBe(false);
+    handle.setScene('title');
+    expect(session.snapshot.paused).toBe(false);
+    // An address names the scene to start on.
+    history.replaceState(null, '', '#scene=play');
+    const second = await mount(app(scenes));
+    expect(second.handle.scene).toBe('play');
+  });
+});
+
+describe('the page as data (DEC-142, APPS-A5)', () => {
+  it('reads a version-1 page unchanged and refuses or cleans what a page may not hold', () => {
+    const old = parseAppPage({id: 'page', type: 'box', style: {'flex-direction': 'row'}, children: [{id: 'c1', type: 'component', module: 'obj1'}]});
+    expect(old).toEqual({id: 'page', type: 'box', style: {'flex-direction': 'row'}, children: [{id: 'c1', type: 'component', module: 'obj1'}]});
+    const cleaned = parseAppPage({id: 'page', type: 'box', version: 2, children: [
+      {id: 'a', type: 'text', as: 'h1', text: 'x', style: {background: 'url(https://example.com/a.png)', color: 'red', position: 'fixed'}, narrow: {'font-size': '12px; color: red'}},
+      {id: 'b', type: 'image', src: 'javascript:alert(1)', alt: 'x'},
+    ]});
+    expect(cleaned.children[0]).toEqual({id: 'a', type: 'text', as: 'h1', text: 'x', style: {color: 'red'}});
+    expect(cleaned.children[1]).toMatchObject({src: ''});
+    expect(() => parseAppPage({id: 'page', type: 'box', children: [{id: 'x', type: 'script'}]})).toThrow(/cannot be of the type script/);
+    expect(() => parseAppPage({id: 'page', type: 'box', version: 3, children: []})).toThrow(/version 3/);
+    expect(() => parseAppPage({id: 'page', type: 'box', version: 2, children: [], interactions: [{id: 'i', on: {press: 'page'}, do: [{run: 'eval'}]}]})).toThrow(/An action sends/);
+    expect(() => parseAppPage({id: 'page', type: 'box', version: 2, children: [{id: 't', type: 'text', as: 'p', text: '', fields: [{key: 'k', from: {session: 'cpu'}}]}]})).toThrow(/reads the Session/);
+  });
+
+  it('writes the page as markup that its script adopts, with no node made twice', async () => {
+    const project = app(page);
+    const source = appPageSource(project, {title: 'Score', moduleUrl: './runtime.js'});
+    expect(source).toContain('<div data-wm-app>');
+    expect(source).toContain('data-node="plus"');
+    expect(source).toContain('import {mountApp} from "./runtime.js";');
+    const host = document.createElement('div');
+    host.innerHTML = appPageMarkup(parseAppPage(page));
+    document.body.append(host);
+    const handle = mountApp(host, project, {component: {audio: environment()}});
+    handles.push(handle);
+    await handle.ready;
+    await settled();
+    expect(host.querySelectorAll('[data-node="title"]')).toHaveLength(1);
+    expect(host.querySelector('[data-node="title"]')!.textContent).toBe('Score 0 pts');
+    handle.destroy();
+    // Markup it adopted is left as it was found.
+    expect(host.querySelectorAll('[data-node="title"]')).toHaveLength(1);
+  });
+
+  it('formats values and filters events as a page reads them', () => {
+    expect(formatAppValue(3.14159, {decimals: 2, unit: 'Hz'})).toBe('3.14 Hz');
+    expect(formatAppValue(125, {as: 'time'})).toBe('2:05');
+    expect(formatAppValue(4.6, {as: 'position'})).toBe('3.2');
+    expect(formatAppValue(undefined)).toBe('—');
+    expect(passesFilter(parseMessage('hit 2 -12'), {word: 'hit'})).toBe(true);
+    expect(passesFilter(parseMessage('miss 2'), {word: 'hit'})).toBe(false);
+    expect(passesFilter(parseMessage('3'), {compare: {op: '>=', value: 3}})).toBe(true);
+    expect(passesFilter(parseMessage('bang'), {compare: {op: '=', value: 1}})).toBe(false);
+  });
+});
