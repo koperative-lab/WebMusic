@@ -19,13 +19,14 @@ import HeadlessPlayground from '../HeadlessPlayground.astro';
   <div class="doc-transport" data-sp-stage>
     <button class="wui-btn" type="button" data-sp-play>▶ Play</button>
     <div class="wui-track"><div class="wui-track__fill" data-sp-fill></div></div>
-    <span class="doc-transport__time" data-sp-time>0.0s</span>
+    <span class="doc-transport__time" data-sp-time>0.0000s</span>
   </div>
 </HeadlessPlayground>
 
 <script>
   import {ScorePlayer, Sound} from '@webmusic/score/play/headless';
   import {arabesqueExcerpt, loadArabesqueScore} from './arabesque-score';
+  import {decimal} from './musical-stage';
   import type {
     HeadlessDemoFactory,
     HeadlessDemoInstance,
@@ -59,7 +60,7 @@ import HeadlessPlayground from '../HeadlessPlayground.astro';
 
     const paint = (): void => {
       if (fill) fill.style.width = `${Math.round(player.progress * 100)}%`;
-      if (time) time.textContent = `${player.seconds.toFixed(1)}s`;
+      if (time) time.textContent = `${decimal(player.seconds)}s`;
       if (playButton) playButton.textContent = requestedPlaying || player.isPlaying() ? '❚❚ Pause' : '▶ Play';
     };
 
@@ -116,7 +117,7 @@ import HeadlessPlayground from '../HeadlessPlayground.astro';
         try { player.dispose(); }
         finally { if (synthOwnership === 'borrowed') synth.dispose(); }
         if (fill) fill.style.width = '0%';
-        if (time) time.textContent = '0.0s';
+        if (time) time.textContent = `${decimal(0)}s`;
         if (playButton) playButton.textContent = '▶ Play';
       },
     };

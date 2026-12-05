@@ -1,7 +1,7 @@
 import {type Score, type ScorePlaybackSource} from '@webmusic/score';
 import {followerDemoScore} from './demo-score';
 import {loadArabesqueScore} from './arabesque-score';
-import {renderNoteChips} from './musical-stage';
+import {decimal, renderNoteChips} from './musical-stage';
 import {createAnalysisFollower, type AnalysisFollower} from '@webmusic/score/analyze/headless';
 import {ScorePlayer} from '@webmusic/score/play/headless';
 import {currentStaffMarks} from '@webmusic/score/view';
@@ -90,10 +90,10 @@ export function createPlaybackFollowerDemo(kind: Kind, fixture?: Score): Headles
       if (analysis) {
         const state = analysis.state;
         const key = state.result?.key;
-        if (summary) summary.textContent = `${key ? `${key.tonic} ${key.mode}` : 'No score analysis'} · ${state.readiness} · q${state.quarters?.toFixed(2) ?? '—'}`;
+        if (summary) summary.textContent = `${key ? `${key.tonic} ${key.mode}` : 'No score analysis'} · ${state.readiness} · q${decimal(state.quarters)}`;
         if (data) {
           const segments = state.result?.chords ?? [];
-          renderNoteChips(data, segments.map((segment) => `${segment.chord || '—'} · q${segment.startQuarters}–${segment.endQuarters}`), 'Load or attach a score to analyze its chords');
+          renderNoteChips(data, segments.map((segment) => `${segment.chord || '—'} · q${decimal(segment.startQuarters)}–${decimal(segment.endQuarters)}`), 'Load or attach a score to analyze its chords');
           Array.from(data.children).forEach((chip, index) => {
             const segment = segments[index];
             (chip as HTMLElement).dataset.active = String(state.quarters !== null && state.quarters >= segment.startQuarters && state.quarters < segment.endQuarters);
@@ -101,19 +101,27 @@ export function createPlaybackFollowerDemo(kind: Kind, fixture?: Score): Headles
         }
       } else if (map) {
         const state = map.state;
-        if (summary) summary.textContent = `${state.readiness} · q${state.quarters.toFixed(2)} of ${state.map?.durationQuarters ?? 0}${state.pending ? ' · seeking' : ''}`;
+        if (summary) summary.textContent = `${state.readiness} · q${decimal(state.quarters)} of ${decimal(state.map?.durationQuarters ?? 0)}${state.pending ? ' · seeking' : ''}`;
         if (data) {
           // Preserve focused cells across playback snapshots while refreshing
           // the real density, bounds and current position.
           const cells = state.map?.cells ?? [];
           while (data.children.length > cells.length) data.lastElementChild?.remove();
           cells.forEach((cell, index) => {
-            const button = data!.children[index] as HTMLButtonElement | undefined ?? document.createElement('button');
-            button.type = 'button';
+            // Every cell is one size with two lines — where it starts, how many notes — and its density fills it.
+            const existing = data!.children[index] as HTMLButtonElement | undefined;
+            const button = existing ?? document.createElement('button');
+            if (!existing) {
+              button.type = 'button';
+              button.append(document.createElement('span'), document.createElement('span'));
+            }
+            const [place, count] = Array.from(button.children) as HTMLSpanElement[];
             button.dataset.followQuarter = String(cell.startQuarters);
-            button.style.height = `${44 + cell.density * 48}px`;
-            button.textContent = `${cell.firstMeasure === undefined ? 'q' + cell.startQuarters : 'Bar ' + cell.firstMeasure}${cell.lastMeasure !== undefined && cell.lastMeasure !== cell.firstMeasure ? '–' + cell.lastMeasure : ''} · ${cell.count} notes`;
-            button.setAttribute('aria-label', `Seek to quarter ${cell.startQuarters}, ${cell.count} notes`);
+            button.style.setProperty('--density', String(Math.max(0, Math.min(1, cell.density))));
+            place!.textContent = cell.firstMeasure === undefined ? `q${decimal(cell.startQuarters)}`
+              : `Bar ${cell.firstMeasure}${cell.lastMeasure !== undefined && cell.lastMeasure !== cell.firstMeasure ? '–' + cell.lastMeasure : ''}`;
+            count!.textContent = `${cell.count} note${cell.count === 1 ? '' : 's'}`;
+            button.setAttribute('aria-label', `Seek to quarter ${decimal(cell.startQuarters)}, ${cell.count} note${cell.count === 1 ? '' : 's'}`);
             button.setAttribute('aria-current', String(state.quarters >= cell.startQuarters && state.quarters < cell.endQuarters));
             if (!button.parentElement) data!.append(button);
           });
@@ -127,7 +135,7 @@ export function createPlaybackFollowerDemo(kind: Kind, fixture?: Score): Headles
     const paintOwner = (): void => {
       if (!active) return;
       const snapshot = player.playback.snapshot();
-      if (ownerOutput) ownerOutput.textContent = `${(snapshot.nominalSeconds ?? 0).toFixed(2)}s · ${snapshot.state}`;
+      if (ownerOutput) ownerOutput.textContent = `${decimal(snapshot.nominalSeconds ?? 0)}s · ${snapshot.state}`;
       if (playButton) playButton.textContent = snapshot.state === 'playing' ? 'Pause' : 'Play';
     };
     const listen = (selector: string, callback: () => void | Promise<void>): void => {
@@ -153,7 +161,7 @@ export function createPlaybackFollowerDemo(kind: Kind, fixture?: Score): Headles
         const button = (event.target as Element).closest<HTMLButtonElement>('[data-follow-quarter]');
         if (!active || !button || !data.contains(button)) return;
         void map!.seekQuarters(Number(button.dataset.followQuarter)).then((outcome) => {
-          message(`Seek ${outcome.status}${outcome.status === 'committed' ? ` · q${outcome.quarters.toFixed(2)}` : ''}.`);
+          message(`Seek ${outcome.status}${outcome.status === 'committed' ? ` · q${decimal(outcome.quarters)}` : ''}.`);
           paint();
         }, fail);
       };

@@ -2,16 +2,23 @@
 .wm-hl-music p { margin: 0; font-size: .8rem; }
 .wm-hl-music__summary { font-weight: 600; }
 .wm-hl-music__chips { display: flex; flex-wrap: wrap; gap: .4rem; min-height: 1.75rem; align-items: center; }
-.wm-hl-music__chip { display: inline-flex; padding: .3rem .5rem; border: 1px solid currentColor; font-size: .75rem; line-height: 1.25; }
-.wm-hl-music__chip[data-active="true"] { font-weight: 700; border-width: 2px; }
-.wm-hl-music__lane { position: relative; min-width: 0; height: 9rem; overflow: hidden; border: 1px solid currentColor; }
-.wm-hl-music__bar { position: absolute; height: 1.3rem; min-width: 2px; background: currentColor; opacity: .4; }
+.wm-hl-music__chip { display: inline-flex; padding: .3rem .5rem; border: 1px solid currentColor; font-size: .75rem; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The one sounding now is filled and ringed inside its border: it keeps its size, so no row re-wraps as the music moves. */
+.wm-hl-music__chip[data-active="true"] { background: color-mix(in srgb, currentColor 16%, transparent); box-shadow: inset 0 0 0 1px currentColor; }
+/* Spans of the score in boxes of one size, wrapping into the same columns on every row. */
+.wm-hl-music__chips--spans { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.wm-hl-music__chips--spans .wm-hl-music__chip { overflow: hidden; text-overflow: ellipsis; }
+/* The lane is fitted to the notes' range by the demo, one row per semitone, so no note falls outside it. */
+.wm-hl-music__lane { position: relative; min-width: 0; height: 12rem; overflow: hidden; border: 1px solid currentColor; }
+.wm-hl-music__bar { position: absolute; min-height: 2px; min-width: 2px; background: currentColor; opacity: .4; }
 .wm-hl-music__bar[data-active="true"] { opacity: 1; }
 .wm-hl-music__cursor { position: absolute; inset-block: 0; border-left: 2px solid currentColor; pointer-events: none; }
-.wm-hl-music__map { display: flex; align-items: end; gap: 3px; min-height: 6rem; }
-.wm-hl-music__map button { position: relative; flex: 1; min-width: 0; min-height: 2.75rem; padding: .5rem; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: .75rem; }
-.wm-hl-music__map button::before { content: ''; position: absolute; inset: 0; background: currentColor; opacity: .08; pointer-events: none; }
-.wm-hl-music__map button[aria-current="true"] { border-width: 3px; font-weight: 700; }
+/* Cells of one size in a grid that wraps the same way on every row; each cell's note density fills it from the bottom. */
+.wm-hl-music__map { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 3px; }
+.wm-hl-music__map button { position: relative; display: grid; align-content: center; justify-items: center; gap: .15rem; height: 3.25rem; min-width: 0; padding: .25rem .4rem; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: .75rem; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.wm-hl-music__map button::before { content: ''; position: absolute; inset: auto 0 0; height: calc(var(--density, 0) * 100%); background: currentColor; opacity: .12; pointer-events: none; }
+.wm-hl-music__map button > span { position: relative; }
+.wm-hl-music__map button[aria-current="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 .wm-hl-music__map button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .wm-hl-music__buttons { display: flex; flex-wrap: wrap; gap: .4rem; }
 .wm-hl-music__buttons [aria-pressed="true"] { font-weight: 700; outline: 2px solid currentColor; outline-offset: -3px; }

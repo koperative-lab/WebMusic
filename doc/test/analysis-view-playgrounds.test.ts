@@ -37,6 +37,10 @@ describe('Headless analysis and score-window live demos', () => {
       <button data-session-edit>Edit first note</button>`, (root, scope) => mountAnalysisSessionDemo(root, scope, source));
     const original = handle.model;
     const originalScore = original.score;
+    // Each chord span's quarters have four places after the point, not a float's full digits.
+    const spans = [...root.querySelectorAll('[data-session-chords] > *')].map((chip) => chip.textContent ?? '');
+    expect(spans.length).toBeGreaterThan(10);
+    for (const span of spans) expect(span).toMatch(/ · q\d+\.\d{4}–\d+\.\d{4}$/);
     const edit = () => root.querySelector<HTMLButtonElement>('[data-session-edit]')!.click();
     edit();
     expect(handle.model).toBe(original);
@@ -93,7 +97,20 @@ describe('Headless analysis and score-window live demos', () => {
     expect(root.querySelectorAll('[data-window-note]').length).toBeGreaterThan(0);
     change('[data-window-position]', '1.25', 'input');
     expect(handle.model.state.currentTime).toBe(1.25);
-    expect(root.querySelector('[data-window-time]')?.textContent).toContain('1.25s');
+    // Every number the demo prints has four places after the point.
+    expect(root.querySelector('[data-window-time]')?.textContent).toBe('1.2500s · local position');
+    expect(root.querySelector('[data-window-summary]')?.textContent).toMatch(/^0\.0000–2\.0000s window · /);
+    // The lane is fitted to the notes' range: every note, the highest and lowest included, lies inside it.
+    const pitches = handle.model.state.sequence.notes.map((note) => note.pitch);
+    expect(Math.max(...pitches) - Math.min(...pitches)).toBeGreaterThan(12);
+    for (const bar of root.querySelectorAll<HTMLElement>('[data-window-note]')) {
+      const top = parseFloat(bar.style.top);
+      const height = parseFloat(bar.style.height);
+      expect(bar.style.top.endsWith('%') && bar.style.height.endsWith('%')).toBe(true);
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(top + height).toBeLessThanOrEqual(100 + 1e-9);
+      expect(bar.title).toMatch(/ · \d+\.\d{4}–\d+\.\d{4}s$/);
+    }
     dispose();
     expect(() => handle.model.seek(1)).toThrow('disposed');
     const before = root.textContent;

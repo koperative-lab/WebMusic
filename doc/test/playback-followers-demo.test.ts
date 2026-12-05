@@ -85,7 +85,7 @@ describe('real Analyze/View Headless demonstrations', () => {
     expect(dispose).not.toHaveBeenCalled();
     stage.querySelector<HTMLButtonElement>('[data-follow-owner-seek]')!.click();
     await flush();
-    expect(stage.querySelector('[data-follow-owner]')?.textContent).toContain('1.00s');
+    expect(stage.querySelector('[data-follow-owner]')?.textContent).toContain('1.0000s');
     demo.dispose();
     demo.dispose();
     expect(dispose).toHaveBeenCalledOnce();
@@ -99,6 +99,31 @@ describe('real Analyze/View Headless demonstrations', () => {
     expect(() => setup('analysis-follower', {analysis: '[]'})).toThrow('JSON object');
     expect(dispose).toHaveBeenCalledOnce();
     expect(document.querySelector('[data-follow-status]')?.textContent).toContain('JSON object');
+  });
+
+  it('prints every span and position with four places after the point', () => {
+    const {stage} = setup('analysis-follower');
+    const chips = [...stage.querySelectorAll('[data-follow-data] > *')].map((chip) => chip.textContent ?? '');
+    expect(chips.length).toBeGreaterThan(10);
+    for (const chip of chips) expect(chip).toMatch(/ · q\d+\.\d{4}–\d+\.\d{4}$/);
+    expect(stage.querySelector('[data-follow-summary]')?.textContent).toMatch(/ · q\d+\.\d{4}$/);
+  });
+
+  it('draws every map cell alike: two lines, four places, its density a fill rather than a height', () => {
+    const {stage} = setup('score-map-view', {score: 'sample', playback: 'none'});
+    const cells = [...stage.querySelectorAll<HTMLButtonElement>('[data-follow-quarter]')];
+    expect(cells.length).toBeGreaterThan(8);
+    for (const cell of cells) {
+      const [place, count] = [...cell.children].map((line) => line.textContent ?? '');
+      expect(cell.children).toHaveLength(2);
+      expect(place).toMatch(/^(q\d+\.\d{4}|Bar \d+(–\d+)?)$/);
+      expect(count).toMatch(/^\d+ notes?$/);
+      expect(cell.style.height).toBe('');
+      const density = Number(cell.style.getPropertyValue('--density'));
+      expect(density).toBeGreaterThanOrEqual(0);
+      expect(density).toBeLessThanOrEqual(1);
+    }
+    expect(stage.querySelector('[data-follow-summary]')?.textContent).toMatch(/q\d+\.\d{4} of \d+\.\d{4}/);
   });
 
   it('navigates through actual map cells and preserves the focused cell while position changes', async () => {

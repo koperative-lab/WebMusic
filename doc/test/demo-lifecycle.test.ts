@@ -7,6 +7,7 @@ import ts from 'typescript';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {mountDemos, type DemoScope} from '../src/components/demo-lifecycle';
 import {mountProgrammaticDemo, programmaticFeedback} from '../src/components/programmatic/programmatic-demo-lifecycle';
+import * as musicalStage from '../src/components/headless/musical-stage';
 
 const registrations: Array<() => void> = [];
 const flush = async (): Promise<void> => {
@@ -34,6 +35,8 @@ function runDemo(file: string, modules: Record<string, unknown>): void {
   }).outputText;
   const require = (name: string): unknown => {
     if (name.endsWith('/demo-lifecycle')) return {mountDemos: mount};
+    // The demos' own number formatting is site code, run as it is.
+    if (name.endsWith('/musical-stage')) return musicalStage;
     if (name.endsWith('/arabesque-score')) return {
       loadArabesqueScore: async () => fixtureScore,
       arabesqueExcerpt: () => fixtureScore,
@@ -176,7 +179,7 @@ describe('actual programmatic demo lifetimes', () => {
   });
 
   it('Rack follows fresh member snapshots after lazy player creation', async () => {
-    document.body.innerHTML = '<div data-programmatic-rack><button data-play></button><div data-fill></div><span data-time>0.0s</span></div>';
+    document.body.innerHTML = '<div data-programmatic-rack><button data-play></button><div data-fill></div><span data-time>0.0000s</span></div>';
     const pending = deferred<void>();
     const cursor = new Map<string, () => void>();
     const subscribe = vi.fn((event: string, listener: () => void) => {
@@ -214,11 +217,11 @@ describe('actual programmatic demo lifetimes', () => {
     expect(subscribe.mock.calls[0][0]).toBe('cursor');
     cursor.get('cursor')!();
     expect(rack.get).toHaveBeenCalledWith('upper');
-    expect(document.querySelector('[data-time]')!.textContent).toBe('2.0s');
+    expect(document.querySelector('[data-time]')!.textContent).toBe('2.0000s');
     expect(document.querySelector<HTMLElement>('[data-fill]')!.style.width).toBe('25%');
     player.seconds = 4;
     cursor.get('cursor')!();
-    expect(document.querySelector('[data-time]')!.textContent).toBe('4.0s');
+    expect(document.querySelector('[data-time]')!.textContent).toBe('4.0000s');
     expect(document.querySelector<HTMLElement>('[data-fill]')!.style.width).toBe('50%');
   });
 

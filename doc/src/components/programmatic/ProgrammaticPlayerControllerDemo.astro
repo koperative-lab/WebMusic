@@ -6,13 +6,14 @@ import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
   name="PlayerController"
   rootAttrs={{'data-programmatic-playercontroller': true}}
 >
-  <div class="wui-row"><button class="wui-btn" data-play type="button">▶ Play</button><button class="wui-btn" data-variant="ghost" data-pause type="button">⏸ Pause</button><button class="wui-btn" data-variant="ghost" data-seek type="button">Scrub +2s</button><div class="wui-track"><div class="wui-track__fill" data-fill></div></div><span class="wui-readout" data-time>0.0s</span></div>
+  <div class="wui-row"><button class="wui-btn" data-play type="button">▶ Play</button><button class="wui-btn" data-variant="ghost" data-pause type="button">⏸ Pause</button><button class="wui-btn" data-variant="ghost" data-seek type="button">Scrub +2s</button><div class="wui-track"><div class="wui-track__fill" data-fill></div></div><span class="wui-readout" data-time>0.0000s</span></div>
 </HeadlessDemoFrame>
 
 <script>
   import {mountProgrammaticDemo, programmaticFeedback} from './programmatic-demo-lifecycle';
   import { PlayerController, ScorePlayer, Sound } from '@webmusic/score/play/headless';
   import {arabesqueExcerpt, loadArabesqueScore} from '../headless/arabesque-score';
+  import {decimal} from '../headless/musical-stage';
 
   mountProgrammaticDemo('[data-programmatic-playercontroller]', async (root, scope) => {
     const score = arabesqueExcerpt(await loadArabesqueScore());
@@ -38,7 +39,7 @@ import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
       const cur = controller.currentTime;
       const dur = controller.duration || 1;
       fill.style.width = `${Math.min(100, (cur / dur) * 100)}%`;
-      time.textContent = `${cur.toFixed(1)}s`;
+      time.textContent = `${decimal(cur)}s`;
     };
 
     controller.on('timeupdate', paint);
