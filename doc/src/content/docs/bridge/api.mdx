@@ -234,6 +234,12 @@ app.press('start');          // as a pointer or Enter would
 app.setScene('play');
 ```
 
+An image may name one of the project's image assets by `asset` in place of a
+`src`: `mountApp` resolves it as a style's pictures are resolved — by the
+component options' `resolveAsset`, else against `base` and `embedded` — and
+revokes any object URL it made when the app is destroyed; the markup
+`appPageMarkup` writes gives such an image a `data-asset` and no address.
+
 | Export | Kind | Use it for |
 | --- | --- | --- |
 | `parseAppPage` | function | Read a page from untrusted data: version 1 is DEC-092's page, read unchanged; version 2 adds text fields, interactions, conditions, motion, scenes and the box layouts. A style outside the list, a value that loads, an image address that is not a web address or a path, an unknown node or action is left out or refused with a `TypeError` or `RangeError` that says what is wrong. |

@@ -122,7 +122,14 @@ export interface BoxNode extends NodeBase {
   readonly children: readonly PageNode[];
 }
 export interface TextNode extends NodeBase { readonly type: 'text'; readonly as: TextLevel; readonly text: string; readonly fields?: readonly AppField[] }
-export interface ImageNode extends NodeBase { readonly type: 'image'; readonly src: string; readonly alt: string }
+export interface ImageNode extends NodeBase {
+  readonly type: 'image';
+  /** A web address or a path of the site; empty when the picture is one of the project's assets. */
+  readonly src: string;
+  readonly alt: string;
+  /** A picture kept with the app (DEC-142): the ID of one of its project's image assets, in place of `src`. */
+  readonly asset?: string;
+}
 /** A component of the app's project, by the ID of its module. */
 export interface ComponentNode extends NodeBase { readonly type: 'component'; readonly module: string }
 export type PageNode = BoxNode | TextNode | ImageNode | ComponentNode;
@@ -297,7 +304,8 @@ function readNode(value: unknown, seen: Set<string>, depth: number): PageNode {
     return {...base, type: 'text', as: TEXT_LEVELS.includes(node.as as TextLevel) ? node.as as TextLevel : 'p',
       text: typeof node.text === 'string' ? node.text.slice(0, 20000) : '', ...(fields?.length ? {fields} : {})};
   }
-  if (node.type === 'image') return {...base, type: 'image', src: isImageSource(node.src) ? node.src : '', alt: typeof node.alt === 'string' ? node.alt.slice(0, 500) : ''};
+  if (node.type === 'image') return {...base, type: 'image', src: isImageSource(node.src) ? node.src : '', alt: typeof node.alt === 'string' ? node.alt.slice(0, 500) : '',
+    ...(typeof node.asset === 'string' && ID.test(node.asset) ? {asset: node.asset} : {})};
   if (node.type === 'component' && typeof node.module === 'string' && node.module.length <= 128) return {...base, type: 'component', module: node.module};
   throw new TypeError(`A page node cannot be of the type ${String(node.type)}.`);
 }

@@ -113,6 +113,34 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
   });
 });
 
+describe('scenes, layout and motion (DEC-142, APPS-A6)', () => {
+  it('writes a box\'s layout, pin and stage, styles a narrow page, moves a node with a value each frame, and shows a picture kept as an asset', async () => {
+    const layout = {id: 'page', type: 'box', version: 2, children: [
+      {id: 'grid', type: 'box', layout: 'grid', columns: 3, pin: 'top', children: [{id: 'a', type: 'text', as: 'p', text: 'a', narrow: {'font-size': '12px'}}]},
+      {id: 'stage', type: 'box', stage: {width: 800, height: 450}, children: [
+        {id: 'pulse', type: 'image', src: '', alt: 'Pulse', asset: 'pic', motion: [{property: 'scale', from: {value: {module: 'score', param: 'score'}}, range: [0, 10], to: [1, 2]}]},
+      ]},
+    ]};
+    const project = parseModuleProject({...app(layout), assets: [{id: 'pic', uri: 'pictures/pulse.png', mediaType: 'image/png'}]});
+    const asked: string[] = [];
+    const {host, handle} = await mount(project, {component: {resolveAsset: async asset => { asked.push(asset.id); return 'data:image/png;base64,iVBORw0KGgo='; }}});
+    const grid = host.querySelector<HTMLElement>('[data-node="grid"]')!;
+    expect([grid.dataset.layout, grid.dataset.pin, grid.style.getPropertyValue('--wm-app-columns')]).toEqual(['grid', 'top', '3']);
+    const stage = host.querySelector<HTMLElement>('[data-node="stage"]')!;
+    expect([stage.hasAttribute('data-stage'), stage.style.getPropertyValue('--wm-app-stage')]).toEqual([true, '800 / 450']);
+    expect(host.querySelector('style')!.textContent).toContain('@container (max-width: 640px)');
+    expect(host.querySelector('style')!.textContent).toContain('[data-node="a"] { font-size: 12px !important }');
+    await settled();
+    const picture = host.querySelector<HTMLImageElement>('[data-node="pulse"]')!;
+    expect([asked, picture.getAttribute('src'), picture.alt]).toEqual([['pic'], 'data:image/png;base64,iVBORw0KGgo=', 'Pulse']);
+    handle.act({set: {module: 'score', param: 'score'}, to: 5});
+    await new Promise(resolve => setTimeout(resolve, 60));
+    expect(picture.style.scale).toBe('1.5');
+    // The markup an export writes names the asset, and gives it no address of its own.
+    expect(appPageMarkup(parseAppPage(layout))).toContain('<img alt="Pulse" data-asset="pic" data-node="pulse"');
+  });
+});
+
 describe('the page as data (DEC-142, APPS-A5)', () => {
   it('reads a version-1 page unchanged and refuses or cleans what a page may not hold', () => {
     const old = parseAppPage({id: 'page', type: 'box', style: {'flex-direction': 'row'}, children: [{id: 'c1', type: 'component', module: 'obj1'}]});

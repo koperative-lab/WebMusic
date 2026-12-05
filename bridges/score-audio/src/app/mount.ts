@@ -11,13 +11,14 @@
 // every subscription and listener and its frame loop, and releases them in
 // `destroy()`, which is repeatable. Markup it adopted is left in place.
 
-import {MUSICAL_TIME, parseMessage, type Message, type ModuleProject, type ParamHandle, type ProjectModuleRecord} from '@webmusic/kernel/module';
+import {MUSICAL_TIME, parseMessage, type Message, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
 import {barsBeatsTicksAt} from '@webmusic/kernel/transport';
 import {componentPorts} from '../component/manifest';
+import {createStyleAssets} from '../component/style-assets';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
 import {
   isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, parseAppPage,
-  type AppAction, type AppCondition, type AppFormat, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type PageNode,
+  type AppAction, type AppCondition, type AppFormat, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
 
 /** The rules every app page needs, in an editor and in an exported page alike. */
@@ -49,7 +50,9 @@ export function appPageMarkup(page: AppPage): string {
     const style = styleText(node);
     const styled = style ? ` style="${attribute(style)}"` : '';
     if (node.type === 'text') return `${pad}<${node.as}${attributes}${styled}>${text(node.text).replace(/\n/g, '<br>')}</${node.as}>`;
-    if (node.type === 'image') return isImageSource(node.src) ? `${pad}<img src="${attribute(node.src)}" alt="${attribute(node.alt)}"${attributes}${styled}>` : '';
+    // A picture kept as an asset is given its address when the script runs.
+    if (node.type === 'image') return node.asset ? `${pad}<img alt="${attribute(node.alt)}" data-asset="${attribute(node.asset)}"${attributes}${styled}>`
+      : isImageSource(node.src) ? `${pad}<img src="${attribute(node.src)}" alt="${attribute(node.alt)}"${attributes}${styled}>` : '';
     if (node.type === 'component') return `${pad}<div${attributes}${styled}></div>`;
     const children = node.children.map(child => write(child, depth + 1)).filter(Boolean);
     return children.length ? `${pad}<div${attributes}${styled}>\n${children.join('\n')}\n${pad}</div>` : `${pad}<div${attributes}${styled}></div>`;
@@ -203,6 +206,23 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
   build(page, root);
   const places = new Map(pageNodes(page).flatMap(node => node.type === 'component' ? [[node.module, elements.get(node.id)!] as const] : []));
   const component = mountComponent(root, project, {...options.component, place: record => places.get(record.id), onError: options.component?.onError ?? report});
+  // Pictures kept as the project's assets, resolved as a style's pictures are (DEC-101), revoked with the page.
+  const pictures = pageNodes(page).filter((node): node is ImageNode => node.type === 'image' && !!node.asset);
+  const showPictures = () => {
+    for (const node of pictures) {
+      const address = assets.address(node.asset!, 'image');
+      const image = elements.get(node.id) as HTMLImageElement | undefined;
+      if (address && image && image.getAttribute('src') !== address) { image.src = address; image.alt = node.alt; }
+    }
+  };
+  const assets = createStyleAssets({
+    assets: (project as {assets?: readonly ProjectAssetReference[]}).assets ?? [],
+    ...(options.component?.resolveAsset ? {resolve: options.component.resolveAsset} : {}),
+    ...(options.component?.base !== undefined ? {base: options.component.base} : {}),
+    ...(options.component?.embedded ? {embedded: options.component.embedded} : {}),
+    onChange: showPictures, onError: report,
+  });
+  showPictures();
 
   const releases: (() => void)[] = [];
   let destroyed = false;
@@ -466,6 +486,7 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
       if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
       for (const release of [...wired.splice(0), ...releases.splice(0)]) { try { release(); } catch (error) { report(error); } }
       component.destroy();
+      assets.release();
       style.remove();
       for (const element of made.reverse()) element.remove();
       if (!adopted) root.remove();

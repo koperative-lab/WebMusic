@@ -8,6 +8,11 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Scenes, layout and motion, phase 3 of the App layer (DEC-142). **Added:** an
+  `ImageNode` may name one of the project's image assets by `asset` in place
+  of a `src`; `mountApp` resolves it as a style's pictures are resolved and
+  revokes what it made when the app is destroyed, and `appPageMarkup` writes
+  it with a `data-asset` and no address.
 - What an app's page does, phase 2 of the App and Component layers
   (DEC-142, DEC-147). **Added:** `@webmusic/bridge/app`, a new entry (also
   in the browser runtime): `parseAppPage` reads a page of schema version 2
