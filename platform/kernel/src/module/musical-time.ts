@@ -1,6 +1,6 @@
 import {createCapabilityKey, type CapabilityKey} from './capability';
 import type {ModuleSession} from '../session';
-import {TempoMap, barsBeatsTicksAt, type BarsBeatsTicks, type MusicalTempo} from '../transport';
+import {TempoMap, barsBeatsTicksAt, type BarsBeatsTicks, type MusicalTempo, type TempoChange} from '../transport';
 
 /**
  * The Session's musical time, lent to every module of a project (DEC-077):
@@ -26,7 +26,7 @@ export interface MusicalTimeSource {
    * modules change it — a project runtime does, saving the tempo with the
    * project — and absent where the tempo is only read.
    */
-  setTempo?(tempo: Partial<MusicalTempo>): void;
+  setTempo?(tempo: MusicalTempoEdit): void;
   /**
    * The Session's tempo map (DEC-143): its downbeat and changes, through
    * which bars, beats and grid lines are found. One tempo from position 0
@@ -35,11 +35,18 @@ export interface MusicalTimeSource {
   map?(): TempoMap;
 }
 
+/**
+ * A change of the Session's tempo: its tempo and meter, and — where whoever
+ * runs the Session keeps a tempo map (DEC-143, DEC-145) — its downbeat and its
+ * changes, which an arrangement's tempo lane edits. What is not given stays.
+ */
+export type MusicalTempoEdit = Partial<MusicalTempo> & {readonly anchor?: number; readonly changes?: readonly TempoChange[]};
+
 export const MUSICAL_TIME: CapabilityKey<MusicalTimeSource> = createCapabilityKey<MusicalTimeSource>('webmusic.musical-time');
 
 /** A musical-time source over a Session; `notify()` reports a tempo change, and `setTempo` makes one when given. */
 export function createMusicalTimeSource(session: ModuleSession, tempo: () => MusicalTempo,
-  setTempo?: (tempo: Partial<MusicalTempo>) => void, map?: () => TempoMap): MusicalTimeSource & {notify(): void} {
+  setTempo?: (tempo: MusicalTempoEdit) => void, map?: () => TempoMap): MusicalTimeSource & {notify(): void} {
   // With a map, the tempo now is the one in force where the Session is, and bars count through its changes.
   const tempoNow = map ? () => map().tempoAt(session.position) : tempo;
   const mapOf = map ?? (() => new TempoMap(tempo()));

@@ -8,6 +8,23 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The arrangement, phase 7 of the App layer (DEC-145). **Added:** Kernel clip
+  tracks in `/sequence` (`CLIP_TRACK`, `clipRegion`, `clipRegionValue`,
+  `regionsBetween`, `moveRegion`, `trimRegion`, `splitRegion`,
+  `removeRegion`); `ModuleProjectRuntime.updateAutomation` and the
+  `PROJECT_AUTOMATION` capability (`ProjectAutomationAccess`,
+  `AutomatableParameter`); `MusicalTempoEdit`, so a module's `setTempo` may
+  set the tempo map's changes; Audio `playBufferRegion`; Score
+  `playScoreRegion`; UI Kit timeline edits (`moveRegion`, `trimRegion`,
+  `splitRegion` on the binding, `snap` in the state); Bridge `Arrangement`
+  (regions of named buffers, clips and scores scheduled over the Session's
+  passes, a loop without a gap, one mix or an output per track) and
+  `<arrangement-view>` with a tempo lane and the project's automation lanes;
+  the `arrange` component, which saves its sequence with its box
+  (`keeps: 'sequence'`) and holds recordings and scores as `media`
+  (`SurfaceMedia`, `ComponentAssetSources.media`). **Changed:** a project's
+  automation record that cannot follow its parameter is reported and no
+  longer stops the others.
 - Measurements and computation, phase 6 of the App layer (DEC-144). **Added:**
   message outlets on the analysis components — `level` (meter, level),
   `pitch` and `bands` (spectrum), `onset` (transients) and `chord` (chords) —

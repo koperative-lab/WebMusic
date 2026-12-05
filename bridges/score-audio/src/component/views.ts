@@ -223,7 +223,7 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
     const unlisten = listen(element, admit);
     releases.push(() => { unlisten(); retire(); });
   }
-  if (slot.forwardsElement || manifest.ports.some(port => port.family === 'source' && port.direction === 'output')) {
+  if (slot.forwardsElement || manifest.keeps || manifest.ports.some(port => port.family === 'source' && port.direction === 'output')) {
     let provided: {module: ModuleHandle; release: () => void} | undefined;
     const forward = () => {
       const module = view.module;

@@ -8,6 +8,7 @@ import {ModuleContext} from './context';
 import {ModuleCapabilities} from './capability';
 import {MODULATION_ROUTES, type ModulationRoute} from './modulation-routes';
 import {MUSICAL_TIME, createMusicalTimeSource} from './musical-time';
+import {PROJECT_AUTOMATION, type AutomatableParameter} from './project-automation';
 import {COMPONENT_BOUNDARY} from './nested';
 import {TempoMap, createMusicalTempo, type MusicalTempo} from '../transport';
 import {createConnectionLease, type ConnectionLease} from './lease';
@@ -23,7 +24,7 @@ import type {
   ProjectSessionState, ModuleProject, ProjectAssetReference, ProjectJson, ProjectJsonObject, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectModuleRecord,
   ProjectLayout, ProjectModuleInstance, ProjectModulationRecord, ProjectPreloadOptions, ProjectRestoreOptions,
   ProjectRestoreResult, ProjectRuntimeOptions, ProjectRuntimeResources, ProjectRuntimeSnapshot,
-  ProjectBindingRecord, ProjectMappingRecord,
+  ProjectAutomationRecord, ProjectBindingRecord, ProjectMappingRecord,
 } from './project-types';
 import {isProjectModuleUnavailable} from './project-types';
 
@@ -109,6 +110,7 @@ async function abortable<T>(value: T | Promise<T>, signal: AbortSignal, retireLa
 export class ModuleProjectRuntime {
   readonly #options: ProjectRuntimeOptions;
   readonly #listeners = new Set<(snapshot: ProjectRuntimeSnapshot) => void>();
+  readonly #automationListeners = new Set<() => void>();
   readonly #ownedInstances = new WeakSet<ProjectModuleInstance>();
   #graph?: Graph;
   #pending?: Pending;
@@ -384,6 +386,22 @@ export class ModuleProjectRuntime {
    * nothing. Each source is subscribed again, and a binding from a parameter
    * sets its target at once.
    */
+  /**
+   * Replace the project's automation (DEC-145): each record is validated with
+   * the project, the tracks running now are let go and the new ones follow
+   * the Session at once. Throws, changing nothing, when a record does not read.
+   */
+  updateAutomation(automation: readonly ProjectAutomationRecord[]): void {
+    const graph = this.#requireEditable();
+    const project = parseModuleProject({...graph.project, automation});
+    for (const lease of graph.automationLeases.values()) this.#retire(lease);
+    graph.automationLeases.clear();
+    for (let index = graph.diagnostics.length - 1; index >= 0; index--) if (graph.diagnostics[index]!.kind === 'automation') graph.diagnostics.splice(index, 1);
+    graph.project = project;
+    this.#attachAutomation(graph);
+    this.#changed();
+    for (const listener of [...this.#automationListeners]) { try { listener(); } catch { /* A listener cannot undo an update. */ } }
+  }
   updateBindings(bindings: readonly ProjectBindingRecord[]): void {
     const graph = this.#requireEditable();
     graph.project = parseModuleProject({...graph.project, bindings});
@@ -710,7 +728,14 @@ export class ModuleProjectRuntime {
       // A module may ask for one more modulation (DEC-106), which is then the project's.
       capabilities: (this.#options.boundary
         ? new ModuleCapabilities().with(MUSICAL_TIME, musical).with(COMPONENT_BOUNDARY, this.#options.boundary)
-        : new ModuleCapabilities().with(MUSICAL_TIME, musical)).with(MODULATION_ROUTES, Object.freeze({connect: (route: ModulationRoute) => this.#route(graph, route)}))});
+        : new ModuleCapabilities().with(MUSICAL_TIME, musical)).with(MODULATION_ROUTES, Object.freeze({connect: (route: ModulationRoute) => this.#route(graph, route)}))
+        // A module may read and edit the project's automation (DEC-145): an arrangement's lanes.
+        .with(PROJECT_AUTOMATION, Object.freeze({
+          records: () => graph.project.automation,
+          parameters: () => this.#automatable(graph),
+          update: (records: readonly ProjectAutomationRecord[]) => { if (this.#graph === graph) this.updateAutomation(records); },
+          subscribe: (listener: () => void) => { this.#automationListeners.add(listener); return () => { this.#automationListeners.delete(listener); }; },
+        }))});
     const graph: Graph = {project, controller, gate, session, context, contexts: new Map([[root.id, context]]), defaultOwners: new Map([[root.id, undefined]]),
       instances: new Map(), handles: new Map(), macros: new Map(), leases: [], moduleLeases: new Map(), connectionLeases: new Map(), modulationLeases: new Map(), automationLeases: new Map(), diagnostics: [], disposed: false, looks: new Map()};
     graph.musicalListeners = new Set([() => musical.notify()]);
@@ -782,18 +807,8 @@ export class ModuleProjectRuntime {
       await this.#command(session.setRate(project.session.rate), signal);
       if (project.session.loop) await this.#command(session.setLoop(project.session.loop), signal);
       await this.#command(session.seek(project.session.positionSeconds), signal);
-      for (const record of project.automation) {
-        if (record.enabled === false) continue;
-        const target = this.#parameter(graph, record.target);
-        if (!target) { graph.diagnostics.push({kind: 'automation', id: record.id, reason: 'Automation parameter is unresolved.'}); continue; }
-        const lease = attachSessionAutomation(session.scheduling, audio, target, record.points, {loop: record.loop, initialValue: record.initialValue,
-          onRelease: () => this.#observe(graph), onError: error => {
-          graph.diagnostics.push({kind: 'automation', id: record.id, reason: `Automation stopped: ${String(error)}`});
-          this.#observe(graph);
-        }});
-        graph.automationLeases.set(record.id, lease);
-        assertSignal(signal);
-      }
+      this.#attachAutomation(graph);
+      assertSignal(signal);
       graph.leases.push(createConnectionLease(session.subscribe(() => this.#observe(graph))));
       // Bindings and mappings (DEC-100) are applied to this graph's own parameters; a binding from a parameter sets its target now.
       // A mapping also reaches the value a control module holds itself, which is no parameter: `#value`.
@@ -989,6 +1004,39 @@ export class ModuleProjectRuntime {
     if (ready.length !== degrees.size) throw new Error('Project routes would create feedback through a nested default bus.');
   }
   #parameter(graph: Graph, target: {moduleId: string; param: string}): ParamHandle | undefined { return graph.instances.get(target.moduleId)?.module.params?.get(target.param); }
+  /** Each enabled automation record of `graph`, attached to its parameter on the Session. */
+  #attachAutomation(graph: Graph): void {
+    const audio = this.#options.audio.prepare();
+    for (const record of graph.project.automation) {
+      if (record.enabled === false) continue;
+      const target = this.#parameter(graph, record.target);
+      if (!target) { graph.diagnostics.push({kind: 'automation', id: record.id, reason: 'Automation parameter is unresolved.'}); continue; }
+      // A record that cannot follow its parameter is reported and the rest still follow theirs.
+      try {
+        const lease = attachSessionAutomation(graph.session.scheduling, audio, target, record.points, {loop: record.loop, initialValue: record.initialValue,
+          onRelease: () => this.#observe(graph), onError: error => {
+          graph.diagnostics.push({kind: 'automation', id: record.id, reason: `Automation stopped: ${String(error)}`});
+          this.#observe(graph);
+        }});
+        graph.automationLeases.set(record.id, lease);
+      } catch (error) { graph.diagnostics.push({kind: 'automation', id: record.id, reason: `Automation cannot follow: ${error instanceof Error ? error.message : String(error)}`}); }
+    }
+  }
+  /** The parameters of `graph`'s modules that automation can follow, in the project's order. */
+  #automatable(graph: Graph): readonly AutomatableParameter[] {
+    const found: AutomatableParameter[] = [];
+    for (const record of graph.project.modules) {
+      const params = graph.instances.get(record.id)?.module.params;
+      if (!params) continue;
+      for (const handle of params) {
+        // Only a parameter scheduled on the audio clock follows the Session's automation.
+        const {id, label, range, updateTiming, modulation} = handle.descriptor;
+        if (updateTiming !== 'scheduled' || !modulation || modulation === 'none') continue;
+        found.push(Object.freeze({moduleId: record.id, param: id, label: `${record.label ?? record.id} ${label ?? id}`, min: range.min, max: range.max}));
+      }
+    }
+    return Object.freeze(found);
+  }
   async #command(command: Promise<TransportCommit>, signal: AbortSignal): Promise<void> {
     const result = await abortable(command, signal);
     if (result.status !== 'committed') throw new Error('Project Session preparation was superseded.');

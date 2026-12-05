@@ -1557,6 +1557,23 @@ to consumers. Both families' schedulers anchor on it, and the
 contract for musical-position-to-seconds mappings; score's `TimeMap` and
 audio's `BeatGrid` both satisfy it.
 
+### The project's automation, lent to its modules
+
+`ModuleProjectRuntime.updateAutomation(records)` replaces the project's
+automation (DEC-145): the records are read with the project first — nothing
+changes when one does not — the tracks running are let go and the new ones
+follow the Session at once. A record whose parameter cannot follow (one not
+scheduled on the audio clock) is reported in `unresolved` and the others
+still follow theirs. The runtime lends the same to its modules under
+`PROJECT_AUTOMATION`, a `ProjectAutomationAccess`: `records()`,
+`parameters()` — each `AutomatableParameter` `{moduleId, param, label, min,
+max}` a record may name, only parameters scheduled on the audio clock —
+`update(records)` and `subscribe(listener)`. An arrangement's lanes use it.
+
+A module may also change the tempo map through its musical time:
+`setTempo` takes a `MusicalTempoEdit`, its tempo and meter with the map's
+`anchor` and `changes`, which the runtime saves with the project (DEC-143).
+
 ### Tempo grids and the tempo clock
 
 A `TempoGrid` is a constant-tempo beat grid on a transport position axis:
@@ -2483,3 +2500,25 @@ Members: `document`, `running`, `loop`, `start()`, `stop()`, and the
 `sequencerPlugin(environment?)` is its restore registration: without a
 Session's musical time, or with a saved sequence that does not read, the
 module stays unresolved with the reason.
+
+### Clip tracks
+
+A track of kind `clip` (`CLIP_TRACK`, DEC-145) holds regions of something
+else, each an event with a duration on a sequence in seconds. Its value says
+what it plays from and how: `{source, offset?, gain?, fadeIn?, fadeOut?}`,
+where `source` is `{buffer: name}` (a named buffer), `{asset: id}` or
+`{score: id}`, `offset` is where it starts in its source, in seconds (0),
+`gain` 0–4 (1) and the fades are seconds (0). The Kernel reads and edits
+regions; Audio and Score play them.
+
+| Function | Does |
+| --- | --- |
+| `clipRegion(value)` | Reads a region's value from untrusted data; undefined for one that is not a region |
+| `clipRegionValue(region)` | The value a sequence keeps, leaving out what is at its default |
+| `regionsBetween(sequence, from, to)` | The regions of unmuted clip tracks that sound anywhere in `[from, to)`, in time order, each `{track, event, region, start, end}` |
+| `moveRegion(sequence, track, event, start)` | Moves a region, not before 0 |
+| `trimRegion(sequence, track, event, start, end)` | Trims it to `[start, end)`; moving its start moves its offset with it, so what is heard stays in place, never before its source's start |
+| `splitRegion(sequence, track, event, at)` | Cuts it in two at `at`, the second part's offset moved on; nothing when `at` is not inside it |
+| `removeRegion(sequence, track, event)` | The sequence without it |
+
+Each returns a new sequence; commit it to a `SequenceDocument` for undo.

@@ -379,6 +379,17 @@ const editor = createAudioClipEditor(clipOfBuffer(buffers.get('arabesque')!));
 buffers.set('arabesque', (await renderAudioClipEditor(editor)).toAudioBuffer(context));
 ```
 
+### Buffer regions
+
+`playBufferRegion(context, destination, buffer, region)` plays a region of a
+recording (DEC-145), Audio's part of an arrangement: it starts at clock time
+`region.when`, `region.from` seconds into a region `region.duration` long,
+read from `region.offset` seconds into the buffer, at `region.gain` with
+`fadeIn` and `fadeOut` seconds over the region's own ends — one joined
+part-way starts where its fade had got to — and at the Session's `rate`
+(1). It returns the function that stops it at once; the source and gain it
+made are its own, and the context, buffer and destination are borrowed.
+
 ### Parameter groups
 
 `<audio-panel>` (DEC-108) draws the parameters of a module and of each insert on

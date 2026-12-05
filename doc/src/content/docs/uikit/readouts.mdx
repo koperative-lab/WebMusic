@@ -103,6 +103,7 @@ region buttons call them and repaint after settlement; a rejected command is rou
 | `selection?` | `TimelineRange` | Display-only selected interval, clamped to the viewport and hidden unless `end > start`. |
 | `loop?` | `TimelineRange` | Display-only loop interval, clamped to the viewport and hidden unless `end > start`. |
 | `regions` | `readonly TimelineRegion[]` | Required ranged regions and point markers. An omitted `end` makes a marker; ranges are clipped to the viewport. |
+| `snap?` | `readonly number[]` | Positions an edit snaps to; the ticks' by default, none when empty. Alt held moves freely. |
 | `disabled?` | `boolean` | Strict `true` disables seeking and every region button without removing painted state. |
 
 `TimelineTick` contains required `id` and `position`, optional `label`, and optional
@@ -118,6 +119,9 @@ sets its pressed state; strict `disabled: true` disables only that region.
 | `seek?(position)` | `(number) => void \| Promise<void>` | Receives an absolute, viewport-clamped position from lane pointer input or the hidden range. |
 | `selectRegion?(id, options)` | `(string, TimelineSelectOptions) => void \| Promise<void>` | Receives the region id and `{additive}`, which is true for Ctrl/Command-click. |
 | `subscribe?(notify)` | `(notify: () => void) => () => void` | Optional change subscription. Its disposer is called by `destroy()` and on same-host remount. |
+| `moveRegion?(id, start)` | `(string, number) => void \| Promise<void>` | With it, a region's body is dragged to move it (DEC-145); told once, on release. |
+| `trimRegion?(id, start, end)` | `(string, number, number) => void \| Promise<void>` | With it, a region's edge is dragged to trim it; told once, on release. |
+| `splitRegion?(id, at)` | `(string, number) => void \| Promise<void>` | With it, a double click on a region splits it there. |
 
 **Options**
 

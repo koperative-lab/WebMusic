@@ -275,6 +275,44 @@ lanes?, duration?})` makes onsets a note track in seconds, round the lanes from
 plugins restore Audio's `webmusic.analyze` job, and lend a script the context's
 named buffers.
 
+## The arrangement
+
+`Arrangement` (from `@webmusic/bridge`, DEC-145) is clip tracks along a
+Session: it holds a `SequenceDocument` in seconds whose `clip` tracks hold
+regions, and plays each at the clock time of its place — Audio's
+`playBufferRegion` for a named buffer or an asset's recording, Score's
+`playScoreRegion` for a score — scheduled a second ahead over the Session's
+scheduling segments, so the next pass of a loop starts at the loop's start
+without a gap and a region crossing the loop's end is cut there. A play,
+pause, seek or new loop, and every edit, let go of what was scheduled and
+schedule again; edits never touch a recording or a score.
+
+`new Arrangement({context, sequence?, outputs?, scores?, clips?,
+historyLimit?, lookahead?, onError?, clock?})` takes a borrowed
+`ModuleContext` with a Session; `scores(id)` and `clips(id)` find what a
+region names. With `outputs` 0 (the default) it plays one mix through its
+`output` port on the context's default route; with 1–16 each clip track
+plays from `track<N>`, which reaches only what it is cabled to, the last
+taking the tracks past the count. Members: `document`, `sequence`, `tracks`,
+`musicalTime`, `sounding`, `getPort(name)`, `subscribe(listener)`,
+`addTrack(label?)`, `muteTrack(id, muted)`, `place(track, {source, start,
+duration?, offset?, gain?, fadeIn?, fadeOut?})` — a buffer's or clip's
+length when no duration is given —, `placeBuffer(name, track?, start?)`,
+`move`, `trim`, `split`, `remove`, `undo`, `redo` and `dispose()`.
+
+`<arrangement-view>` (from `@webmusic/bridge/component`) is the component: a
+toolbar to add a track, place a named buffer, a clip or a score at the
+Session's position, split and remove the selected region, undo, redo and
+snap to the beats; one UI Kit timeline per track over the Session's bars; a
+tempo lane over them whose card sets the tempo at the playhead, and whose
+changes are moved along it; and, in a project, a lane of the project's
+automation for each parameter chosen from its card. Its `module` is its
+`Arrangement`; `sequence` starts it from a saved one; `score`, `scores` and
+`clips` give what regions name; it sends `webmusic:arrangementchange` after
+each edit. Inside a module scope it plays in that scope's Session; alone, in
+one of its own. In a graph it is `arrange` (`outputs` its argument), which
+saves its sequence with its box and plays its asset's score as `score`.
+
 ## Components as page elements
 
 `@webmusic/bridge/component` runs a graph-authored component (DEC-074) outside

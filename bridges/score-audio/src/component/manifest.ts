@@ -27,6 +27,7 @@ import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmA
 import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScoreMetronomeElement, defineScorePlayerElement, defineScoreRecorderElement,
   defineSynthPanelElement} from '@webmusic/score/play/element';
 import {Effect} from '@webmusic/score/play/headless';
+import {defineArrangementViewElement} from './arrangement-view';
 import {definePitchViewElement, defineScoreGridViewElement, defineScoreViewElement, defineSheetViewElement} from '@webmusic/score/view/element';
 
 /** A port of a component, as a graph sees it. */
@@ -101,10 +102,15 @@ export type ComponentPortBinding =
 
 /** A project asset the box's module loads and the host hands to an Element property. */
 export interface ComponentAsset {
-  /** The asset role in the module record; for `entries`, the prefix of its roles (`entry1`, `entry2`, …). */
+  /** The asset role in the module record; for `entries` and `media`, the prefix of its roles (`entry1`, `entry2`, …). */
   readonly role: string;
-  /** What it loads as: a Score, an AudioClip, or every matching role as a playlist's `{id, label, clip}` entries, in role order. */
-  readonly kind: 'score' | 'clip' | 'entries';
+  /**
+   * What it loads as: a Score, an AudioClip, every matching role as a
+   * playlist's `{id, label, clip}` entries, or as `media` — recordings and
+   * scores, each `{id, label, clip}` or `{id, label, score}` (DEC-145) — in
+   * role order.
+   */
+  readonly kind: 'score' | 'clip' | 'entries' | 'media';
   /** The Element property the loaded value is assigned to. */
   readonly property: string;
 }
@@ -117,6 +123,8 @@ export interface ComponentAssetSources {
   readonly clip?: string;
   /** The IDs of the project assets a playlist queues, in order; without it, `clip` once. */
   readonly entries?: readonly string[];
+  /** The IDs of the recordings and scores an arrangement holds, in order; without it, `clip` then `score`. */
+  readonly media?: readonly string[];
 }
 
 /**
@@ -139,6 +147,10 @@ export function componentAssetRoles(manifest: Pick<ComponentManifest, 'asset'>, 
     if (entries.length === 0) return undefined;
     // `entry1`, `entry2`, …: the host reads them back in role order.
     return Object.freeze(Object.fromEntries(entries.map((id, index) => [`${wanted.role}${index + 1}`, id])));
+  }
+  if (wanted.kind === 'media') {
+    const media = sources.media ?? [sources.clip, sources.score].filter((id): id is string => id !== undefined);
+    return media.length ? Object.freeze(Object.fromEntries(media.map((id, index) => [`${wanted.role}${index + 1}`, id]))) : undefined;
   }
   const id = sources[wanted.kind];
   return id === undefined ? undefined : Object.freeze({[wanted.role]: id});
@@ -269,6 +281,12 @@ export interface ComponentManifest {
    * document of the box its `source` cord comes from.
    */
   readonly edits?: 'score';
+  /**
+   * Set when the Element's `module` holds a document the box saves (DEC-145):
+   * `sequence`, an arrangement's, saved in the box's config under `sequence`
+   * and given back to the Element when the box is made.
+   */
+  readonly keeps?: 'sequence';
   /** Register the custom element; safe to call again. */
   define(): void;
 }
@@ -314,6 +332,16 @@ const deskPorts = (config: Readonly<Record<string, unknown>>): readonly Componen
   const count = Math.min(DESK_INPUTS.max!, Math.max(DESK_INPUTS.min!, Math.round(value)));
   return Object.freeze([...channelsIn(count), audioOut]);
 };
+/** How many outputs an arrangement has (DEC-145): 0 plays one mix; 1–16 play each track from its own, for a desk. */
+const ARRANGE_OUTPUTS: ComponentParameter = {name: 'outputs', label: 'outputs', kind: 'number', fallback: 0, min: 0, max: 16, attribute: 'outputs'};
+const arrangePorts = (config: Readonly<Record<string, unknown>>): readonly ComponentPortBinding[] => {
+  const count = Math.min(16, Math.max(0, Math.round(Number(parameterValue(ARRANGE_OUTPUTS, config)) || 0)));
+  if (!count) return Object.freeze([audioOut]);
+  // A track's output reaches only what it is cabled to, as a microphone's does: a desk's strip.
+  return Object.freeze(Array.from({length: count}, (_, index): ComponentPortBinding => ({id: `track${index + 1}`, family: 'audio', direction: 'output', bind: 'source'})));
+};
+/** The Elements given their saved sequence once, when their box is made: a later config never replaces their edits. */
+const seeded = new WeakSet<HTMLElement>();
 
 /**
  * A player's live attributes (DEC-100): its volume, which the Elements take
@@ -574,6 +602,19 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     container: {tag: 'score-rack-control', attributes: {master: 'false', 'aria-label': 'Part'}, define: () => defineRackControlElement()},
     width: 96,
     define: () => defineRackPartElement()},
+  // The arrangement (DEC-145): clip tracks along the graph's Session, saved with its box. A take recorded into a
+  // named buffer, a buffer loaded with a recording, or a recording or score the box holds is placed at the Session's position.
+  {name: 'arrange', summary: 'Clip tracks along the graph\'s Session: place recordings and scores, move, trim and split them, and automate', tag: 'arrangement-view', plugin: pluginOf('arrangement-view'),
+    ports: arrangePorts({}), portsFor: arrangePorts, parameters: [ARRANGE_OUTPUTS], keeps: 'sequence', scope: true,
+    // Its recordings and scores (`media1`, `media2`, …) are what its regions play, beside the graph's named buffers.
+    asset: {role: 'media', kind: 'media', property: 'media'},
+    attributes: {'aria-label': 'Arrangement'}, width: 480,
+    configure: (element, config) => {
+      if (seeded.has(element)) return;
+      seeded.add(element);
+      if (config.sequence !== undefined) (element as HTMLElement & {sequence?: unknown}).sequence = config.sequence;
+    },
+    define: () => defineArrangementViewElement()},
 ]);
 
 

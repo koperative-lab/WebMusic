@@ -97,3 +97,4 @@ export {
   type BufferModuleOptions, type BufferUserOptions,
 } from './buffers';
 export {parameterGroupsOf, watchParameterGroups, type ParameterGroup} from './parameter-groups';
+export {playBufferRegion, type BufferRegionPlay} from './regions';

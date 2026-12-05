@@ -4,6 +4,7 @@ import {
   ProjectModuleUnavailableError, ProjectPluginRegistry, createConnectionLease, isProjectModuleUnavailable,
   parseModuleProject, serializeModuleProject,
   type ConnectionLease, type ModuleProject, type ModuleRegistry, type ProjectFactoryRequest, type ProjectJsonObject, type ProjectModuleInstance, type ProjectStyleRule,
+  PROJECT_AUTOMATION,
 } from '../src/module';
 
 function document(overrides: Partial<ModuleProject> = {}): ModuleProject {
@@ -784,6 +785,27 @@ describe('owned project restoration', () => {
     await runtime.restore(manual);
     expect(runtime.getModule('voice')!.params!.get('gain')!.snapshot.baseValue).toBe(0.8);
     expect(runtime.exportProject().automation[0].points).toEqual(saved.automation[0].points);
+  });
+
+  it('lends its automation to its modules, which replace it while it runs (DEC-145)', async () => {
+    const {runtime} = fixture();
+    await runtime.restore(document({session: {positionSeconds: 2, rate: 1}}));
+    const access = runtime.context!.capabilities.get(PROJECT_AUTOMATION)!;
+    expect(access.records()).toEqual([]);
+    expect(access.parameters().some(item => item.moduleId === 'voice' && item.param === 'gain')).toBe(true);
+    let told = 0;
+    const stop = access.subscribe(() => { told++; });
+    access.update([{id: 'fade', target: {moduleId: 'voice', param: 'gain'}, points: [{type: 'set', value: 0.2, timeSeconds: 0}, {type: 'linear', value: 1, timeSeconds: 4}]}]);
+    // The new track follows the Session at once: at 2 s the gain is halfway along the lane.
+    expect(runtime.getModule('voice')!.params!.get('gain')!.snapshot.baseValue).toBeCloseTo(0.6);
+    expect(runtime.exportProject().automation).toHaveLength(1);
+    expect(told).toBe(1);
+    // A record that does not read changes nothing.
+    expect(() => access.update([{id: 'bad', target: {moduleId: 'voice', param: 'gain'}, points: [{type: 'set', value: 1, timeSeconds: 3}, {type: 'set', value: 1, timeSeconds: 1}]}])).toThrow('ordered');
+    expect(access.records().map(record => record.id)).toEqual(['fade']);
+    access.update([]);
+    expect(runtime.exportProject().automation).toEqual([]);
+    stop();
   });
 
   it.each([false, true])('publishes the disabled automation track after a manual base override (playing: %s)', async playing => {
