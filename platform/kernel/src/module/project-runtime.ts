@@ -9,7 +9,7 @@ import {ModuleCapabilities} from './capability';
 import {MODULATION_ROUTES, type ModulationRoute} from './modulation-routes';
 import {MUSICAL_TIME, createMusicalTimeSource} from './musical-time';
 import {COMPONENT_BOUNDARY} from './nested';
-import {createMusicalTempo, type MusicalTempo} from '../transport';
+import {TempoMap, createMusicalTempo, type MusicalTempo} from '../transport';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {ParameterBindings, type ParameterBindingState} from './binding';
 import {ControlMappings, type ControlEvent} from './mapping';
@@ -20,7 +20,7 @@ import type {ParamHandle} from './parameter';
 import {createModuleHandle, getModulePort, ModuleRegistry, type ModuleHandle} from './registry';
 import {parseModuleProject} from './project-schema';
 import type {
-  ModuleProject, ProjectAssetReference, ProjectJson, ProjectJsonObject, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectModuleRecord,
+  ProjectSessionState, ModuleProject, ProjectAssetReference, ProjectJson, ProjectJsonObject, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectModuleRecord,
   ProjectLayout, ProjectModuleInstance, ProjectModulationRecord, ProjectPreloadOptions, ProjectRestoreOptions,
   ProjectRestoreResult, ProjectRuntimeOptions, ProjectRuntimeResources, ProjectRuntimeSnapshot,
   ProjectBindingRecord, ProjectMappingRecord,
@@ -47,6 +47,8 @@ interface Graph {
   readonly diagnostics: ProjectDiagnostic[];
   disposed: boolean;
   musicalListeners?: Set<() => void>;
+  /** The Session's tempo map, with the project tempo it was made from. */
+  tempoMap?: {source: unknown; map: TempoMap};
   /** The project's bindings (DEC-100) and its mappings, applied to this graph's parameters; made once the graph is wired. */
   bindings?: ParameterBindings;
   controls?: ControlMappings;
@@ -345,15 +347,29 @@ export class ModuleProjectRuntime {
     this.#changed();
   }
   /** Change the Session's tempo and meter (DEC-077) without rebuilding; timers that follow musical time adjust. */
-  updateTempo(tempo: Partial<MusicalTempo>): void {
+  updateTempo(tempo: Partial<MusicalTempo> & Partial<Pick<NonNullable<ProjectSessionState['tempo']>, 'anchor' | 'changes' | 'follows'>>): void {
     const graph = this.#requireEditable();
+    const current = graph.project.session.tempo;
     const next = createMusicalTempo({...this.#graphTempo(graph), ...tempo});
-    graph.project = parseModuleProject({...graph.project, session: {...graph.project.session, tempo: {...next}}});
+    // The downbeat, the changes and what the tempo follows stay unless they are given (DEC-143).
+    const kept = Object.fromEntries((['anchor', 'changes', 'follows'] as const).flatMap(key => {
+      const value = key in tempo ? tempo[key] : current?.[key];
+      return value === undefined ? [] : [[key, value]];
+    }));
+    graph.project = parseModuleProject({...graph.project, session: {...graph.project.session, tempo: {...next, ...kept}}});
     graph.musicalListeners?.forEach(listener => { try { listener(); } catch (error) { this.#report(error); } });
     this.#changed();
   }
   #graphTempo(graph: Graph): MusicalTempo {
     return createMusicalTempo(graph.project.session.tempo ?? {});
+  }
+  /** The Session's tempo map, made again only when the project's tempo changed. */
+  #graphMap(graph: Graph): TempoMap {
+    const tempo = graph.project.session.tempo;
+    if (graph.tempoMap && graph.tempoMap.source === tempo) return graph.tempoMap.map;
+    const map = new TempoMap(this.#graphTempo(graph), {anchor: tempo?.anchor, changes: tempo?.changes});
+    graph.tempoMap = {source: tempo, map};
+    return map;
   }
 
   /** Replace the control mappings (DEC-076); mappings are data and rebuild nothing. */
@@ -688,7 +704,7 @@ export class ModuleProjectRuntime {
     const root = project.contexts.find(context => !context.parentId)!;
     const session = new SessionTransport(() => audio.currentTime);
     // Every module may read the Session's musical time (DEC-077); it follows updateTempo, which a module may ask for (DEC-108).
-    const musical = createMusicalTimeSource(session, () => this.#graphTempo(graph), (tempo) => this.updateTempo(tempo));
+    const musical = createMusicalTimeSource(session, () => this.#graphTempo(graph), (tempo) => this.updateTempo(tempo), () => this.#graphMap(graph));
     const context = new ModuleContext({id: root.id, audio: this.#options.audio, session, destination: () => gate,
       // A host may lend the project an outside (DEC-100): its top-level inlets and outlets then reach it.
       // A module may ask for one more modulation (DEC-106), which is then the project's.

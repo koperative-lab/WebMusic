@@ -1,6 +1,6 @@
 import {createCapabilityKey, type CapabilityKey} from './capability';
 import type {ModuleSession} from '../session';
-import {barsBeatsTicksAt, type BarsBeatsTicks, type MusicalTempo} from '../transport';
+import {TempoMap, barsBeatsTicksAt, type BarsBeatsTicks, type MusicalTempo} from '../transport';
 
 /**
  * The Session's musical time, lent to every module of a project (DEC-077):
@@ -27,21 +27,31 @@ export interface MusicalTimeSource {
    * project — and absent where the tempo is only read.
    */
   setTempo?(tempo: Partial<MusicalTempo>): void;
+  /**
+   * The Session's tempo map (DEC-143): its downbeat and changes, through
+   * which bars, beats and grid lines are found. One tempo from position 0
+   * when the Session has no changes.
+   */
+  map?(): TempoMap;
 }
 
 export const MUSICAL_TIME: CapabilityKey<MusicalTimeSource> = createCapabilityKey<MusicalTimeSource>('webmusic.musical-time');
 
 /** A musical-time source over a Session; `notify()` reports a tempo change, and `setTempo` makes one when given. */
 export function createMusicalTimeSource(session: ModuleSession, tempo: () => MusicalTempo,
-  setTempo?: (tempo: Partial<MusicalTempo>) => void): MusicalTimeSource & {notify(): void} {
+  setTempo?: (tempo: Partial<MusicalTempo>) => void, map?: () => TempoMap): MusicalTimeSource & {notify(): void} {
+  // With a map, the tempo now is the one in force where the Session is, and bars count through its changes.
+  const tempoNow = map ? () => map().tempoAt(session.position) : tempo;
+  const mapOf = map ?? (() => new TempoMap(tempo()));
   const listeners = new Set<() => void>();
   const notify = () => { for (const listener of [...listeners]) { try { listener(); } catch { /* Observers cannot stop a tempo change. */ } } };
   let release: (() => void) | undefined;
   const source = {
-    tempo,
+    tempo: tempoNow,
+    map: mapOf,
     playing: () => !session.snapshot.paused,
     position: () => session.position,
-    barsBeatsTicks: () => barsBeatsTicksAt(session.position, tempo()),
+    barsBeatsTicks: () => map ? map().barsBeatsTicksAt(session.position) : barsBeatsTicksAt(session.position, tempo()),
     timeAt: (position: number) => {
       if (session.snapshot.paused) return undefined;
       const time = session.clock.timeAt(position);

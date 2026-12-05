@@ -11,3 +11,4 @@ export {
 } from './app/page';
 export {APP_PAGE_CSS, appPageMarkup, formatAppValue, mountApp, passesFilter, type AppHandle, type MountAppOptions} from './app/mount';
 export {appPageSource, type AppPageOptions} from './app/source';
+export {scoreTempoMap} from './app/tempo';

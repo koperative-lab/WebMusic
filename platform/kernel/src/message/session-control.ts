@@ -17,7 +17,7 @@
 import type {ModuleSession, SessionTransportEvent} from '../session';
 import type {SessionScheduleSegment} from '../session-scheduling';
 import {
-  DEFAULT_MUSICAL_TEMPO, barsBeatsTicksAt, secondsAtBarsBeatsTicks, timeValueSeconds,
+  DEFAULT_MUSICAL_TEMPO, TempoMap, secondsAtBarsBeatsTicks, timeValueSeconds,
   type MusicalTempo,
 } from '../transport';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
@@ -34,7 +34,6 @@ export const SESSION_CONTROL_TEMPO = Object.freeze({min: 20, max: 300});
 
 /** How far ahead the module looks for the next beat or loop pass, in seconds of the audio clock. */
 const WINDOW = 2;
-const EPSILON = 1e-6;
 /** How late an event may be found and still be sent, in seconds: a clock that fell further behind rejoins instead of bursting. */
 const LATE = 0.1;
 /** Two events this close, in seconds, are one: well under a sample at any rate a context runs at. */
@@ -251,14 +250,15 @@ export class SessionControl extends GraphModule {
     this.#cursor = cursor;
     const session = this.#session;
     if (!this.active || this.disposed || !session || session.snapshot.paused) return;
-    const tempo = this.#musicalTempo();
-    const beat = 60 / tempo.bpm * 4 / tempo.beatUnit;
+    // Beats are the tempo map's (DEC-143): through its changes, from its downbeat.
+    const map = this.musicalTime?.map?.() ?? new TempoMap(this.#musicalTempo());
+    const beatAfter = (position: number, inclusive: boolean) => map.nextLine(position, 'beat', inclusive);
     // The clock may run a little past an event before calling it: look from the event, unless it is long gone.
     const now = this.clock.now();
     const from = cursor.time >= now - LATE ? cursor.time : now;
     const segments = session.scheduling.segments(from, from + WINDOW);
     const loop = session.scheduling.snapshot.loop;
-    const next = this.#next(segments, beat, cursor.inclusive && from === cursor.time, loop, from + WINDOW);
+    const next = this.#next(segments, beatAfter, cursor.inclusive && from === cursor.time, loop, from + WINDOW);
     if (!next) {
       // Nothing in the window: look again at its end.
       if (segments.length) this.#cancel = this.clock.schedule(from + WINDOW, at => { this.#cancel = undefined; this.#schedule({time: at, inclusive: true}); });
@@ -273,21 +273,20 @@ export class SessionControl extends GraphModule {
         return;
       }
       this.#lastBeat = next.time;
-      const {bar, beat: inBar} = barsBeatsTicksAt(next.position, tempo);
+      const {bar, beat: inBar} = map.barsBeatsTicksAt(next.position);
       if (inBar === 1) this.outputs.bar.send(intMessage(bar, at));
       this.outputs.beat.send(intMessage(inBar, at));
       this.#schedule({time: next.time, inclusive: false});
     });
   }
 
-  #next(segments: readonly SessionScheduleSegment[], beat: number, inclusive: boolean,
+  #next(segments: readonly SessionScheduleSegment[], beatAfter: (position: number, inclusive: boolean) => number, inclusive: boolean,
     loop: {readonly startSeconds: number; readonly endSeconds: number} | null, windowEnd: number): {kind: 'beat' | 'loop'; time: number; position: number} | undefined {
     const timeOf = (segment: SessionScheduleSegment, line: number) => segment.referenceStart + (line - segment.positionStart) / segment.rate;
     for (const [index, segment] of segments.entries()) {
-      const at = index === 0 && !inclusive ? segment.positionStart + EPSILON : segment.positionStart;
-      let line = Math.ceil(at / beat - 1e-9) * beat;
+      let line = beatAfter(segment.positionStart, !(index === 0 && !inclusive));
       // A beat already sent for this time is not sent again.
-      while (line < segment.positionEnd - 1e-9 && timeOf(segment, line) <= this.#lastBeat + SAME) line += beat;
+      while (line < segment.positionEnd - 1e-9 && timeOf(segment, line) <= this.#lastBeat + SAME) line = beatAfter(line, false);
       if (line < segment.positionEnd - 1e-9) return {kind: 'beat', time: timeOf(segment, line), position: line};
       // A pass that ends at the loop's end begins again there, whether or not the window shows the next pass.
       const next = segments[index + 1];

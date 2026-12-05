@@ -8,6 +8,14 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- A tempo with a downbeat and changes, phase 5 of the App layer (DEC-143).
+  **Added:** Kernel `TempoMap`, `TempoChange` and `TempoMapInit`;
+  `session.tempo`'s `anchor`, `changes` and `follows`; `MusicalTimeSource.map()`
+  and `createMusicalTimeSource`'s fourth argument; Bridge `scoreTempoMap`.
+  **Changed:** the musical time source's `tempo()` and `barsBeatsTicks()` are
+  the ones in force where the Session is; `SessionControl`'s beats and bars, a
+  `metro` on a note value, a `seq` in ticks, `Quantizer`, a page action's `at`
+  and Score's metronome follow the map; with no changes nothing differs.
 - Time for interaction, phase 4 of the App layer (DEC-143). **Added:** Kernel
   `InputClock`, `inputClockFor`, `readInputOffset`, `writeInputOffset` and
   `INPUT_OFFSET_KEY` (transport); `Quantizer`, `TimingJudge`, `KeySource`,

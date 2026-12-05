@@ -6,7 +6,8 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type Message, type ModuleProject} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
-import {appPageMarkup, appPageSource, formatAppValue, mountApp, parseAppPage, passesFilter, type AppHandle} from '../src/app';
+import {appPageMarkup, appPageSource, formatAppValue, mountApp, parseAppPage, passesFilter, scoreTempoMap, type AppHandle} from '../src/app';
+import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {parseMessage} from '@webmusic/kernel/module';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
@@ -156,6 +157,24 @@ describe('time for interaction on a page (DEC-143)', () => {
     expect(typeof heard[0]!.time).toBe('number');
     const page = parseAppPage({id: 'page', type: 'box', version: 2, children: [], interactions: [{id: 'i', on: {key: 'Space'}, do: [{session: 'play', at: 'bar'}, {session: 'stop', at: '1.1.0'}, {send: {module: 'x', port: 'y', text: 'go'}, at: '8n'}]}]});
     expect(page.interactions![0]!.do).toEqual([{session: 'play', at: 'bar'}, {session: 'stop'}, {send: {module: 'x', port: 'y', text: 'go'}, at: '8n'}]);
+  });
+});
+
+describe('a tempo that follows a score (DEC-143, APPS-A10)', () => {
+  it('reads a score\'s tempo and meter, with each change at the score time it is reached', () => {
+    const builder = new ScoreBuilder();
+    const part = builder.addPart({id: PartId('p'), name: 'P'});
+    builder.addTempo({atQuarters: Rational.ZERO, bpm: 120});
+    builder.addTempo({atQuarters: new Rational(8, 1), bpm: 60});
+    builder.addMeter({atQuarters: Rational.ZERO, timeSignature: {numerator: 4, denominator: 4} as never, measureNumber: 1});
+    builder.addMeter({atQuarters: new Rational(12, 1), timeSignature: {numerator: 3, denominator: 4} as never, measureNumber: 4});
+    builder.addNote(part, {id: builder.newNoteId(), voice: VoiceId('v'), pitch: Pitch.fromMidi(60), onsetQuarters: Rational.ZERO, duration: Duration.quarter()});
+    const map = scoreTempoMap(builder.build());
+    expect(map.tempo).toEqual({bpm: 120, beatsPerBar: 4, beatUnit: 4});
+    // Eight quarters at 120 are 4 s; four more at 60 bring the meter change to 8 s.
+    expect(map.changes).toEqual([{at: 4, bpm: 60}, {at: 8, beatsPerBar: 3, beatUnit: 4}]);
+    expect(map.barsBeatsTicksAt(8)).toEqual({bar: 4, beat: 1, tick: 0});
+    expect(map.nextLine(8.5, 'bar')).toBe(11);
   });
 });
 

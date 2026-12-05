@@ -394,8 +394,11 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     const session = runtime.session, context = audioContext();
     if (!at || !session || session.snapshot.paused || !context) return undefined;
     const from = Math.max(time ?? context.currentTime, context.currentTime);
-    const grid = gridSeconds(at, runtime.context?.capabilities.get(MUSICAL_TIME)?.tempo());
-    return nextGridLine(session.scheduling.segments(from, from + grid * 2 + 1), from, grid)?.time;
+    const musical = runtime.context?.capabilities.get(MUSICAL_TIME);
+    const grid = gridSeconds(at, musical?.tempo());
+    // Through the tempo map's changes when the Session has one (DEC-143).
+    const map = musical?.map?.();
+    return nextGridLine(session.scheduling.segments(from, from + grid * 4 + 1), from, map && !map.simple ? (position: number) => map.nextLine(position, at) : grid)?.time;
   };
   /** Do `work` when the audio clock reaches `time`, or now without one. */
   const when = (time: number | undefined, work: () => void) => {

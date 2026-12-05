@@ -924,6 +924,18 @@ change the Session's tempo and meter, as a metronome a person taps does, and the
 project saves it. It is optional on the interface; `createMusicalTimeSource`
 takes it as its third argument, and a source without it only reads.
 
+A tempo has a downbeat and changes (DEC-143): `project.session.tempo` may hold
+`anchor` (the Session seconds where bar 1 begins), `changes` — each `{at, bpm?,
+beatsPerBar?, beatUnit?}` at a Session position, a meter change beginning a bar —
+and `follows`, a few words on what the tempo follows. A graph's source then has
+`map()`, a `TempoMap` (the fourth argument of `createMusicalTimeSource`), and
+its `tempo()` and `barsBeatsTicks()` are the ones in force where the Session is.
+`SessionControl`'s beats and bars, a `metro` on a note value, a `seq` in ticks, a
+`Quantizer`, a page action's `at` and Score's metronome follow its lines, through
+every change and across a seek and a loop; with no changes everything is as
+before. `updateTempo` keeps the downbeat, the changes and `follows` unless it is
+given them.
+
 It also lends them `MODULATION_ROUTES` (DEC-106), a `ModulationRoutes` with
 one command: `connect({source: {moduleId, port}, target: {moduleId, param},
 depth, polarity?})` connects that control outlet to that parameter as one
@@ -1607,6 +1619,7 @@ beat from 1, with `TICKS_PER_QUARTER` = 480 (DEC-077).
 | `secondsAtBarsBeatsTicks(position, tempo, anchor = 0)` | The Session seconds of a position |
 | `formatBarsBeatsTicks(position)` | `bar.beat.tick`, as Max shows it |
 | `nextGridTime(position, interval, anchor = 0)` | The next multiple of `interval` seconds at or after `position` |
+| `TempoMap` · `TempoChange` · `TempoMapInit` | A tempo and meter over the Session's timeline (DEC-143): `new TempoMap(tempo, {anchor, changes})`; `quarterAt(seconds)` and `secondsAtQuarter(quarter)`, `tempoAt(seconds)`, `barsBeatsTicksAt(seconds)` and `secondsAt(position)` through the changes; `nextLine(seconds, grid, inclusive = true)` for `beat`, `bar` or a note value; `simple` when it is one tempo from 0; `toJSON()` its `anchor` and `changes`. Pure |
 | `InputClock` · `inputClockFor(context)` · `InputClockOptions` | When a person did something, on the audio clock (DEC-143): `audioTimeOf(performanceMs)` and `timeOfEvent({timeStamp})` place a gesture against what was heard — through the context's `getOutputTimestamp()`, else its current time less `outputLatency` — less `offset`, the device's latency, between −0.5 and 0.5 s (`setOffset`). `inputClockFor` gives one clock per context, made with the stored offset. The clock borrows its context |
 | `readInputOffset(store?)` · `writeInputOffset(seconds, store?)` · `INPUT_OFFSET_KEY` | The device's offset as a page keeps it in `localStorage` (`webmusic-input-offset`); `writeInputOffset` throws `RangeError` outside ±0.5 s |
 

@@ -39,11 +39,12 @@ export function gridSeconds(grid: string, tempo: MusicalTempo = DEFAULT_MUSICAL_
  * Session's schedule: its audio-clock time and its Session position.
  * Undefined when the stretch has none.
  */
-export function nextGridLine(segments: readonly SessionScheduleSegment[], time: number, grid: number): {time: number; position: number} | undefined {
+export function nextGridLine(segments: readonly SessionScheduleSegment[], time: number, grid: number | ((position: number) => number)): {time: number; position: number} | undefined {
   for (const segment of segments) {
     if (segment.referenceEnd <= time) continue;
     const from = segment.positionStart + Math.max(0, time - segment.referenceStart) * segment.rate;
-    const line = Math.ceil(from / grid - EPSILON) * grid;
+    // A grid in seconds is even from position 0; a function finds the line itself, as a tempo map does (DEC-143).
+    const line = typeof grid === 'number' ? Math.ceil(from / grid - EPSILON) * grid : grid(from);
     if (line < segment.positionEnd - EPSILON) return {time: segment.referenceStart + (line - segment.positionStart) / segment.rate, position: line};
   }
   return undefined;
@@ -85,8 +86,9 @@ export class Quantizer extends GraphModule {
   landing(time = this.clock.now()): number | undefined {
     const session = this.#session;
     if (!session || session.snapshot.paused) return undefined;
+    const map = this.musicalTime?.map?.();
     const grid = gridSeconds(this.#grid, this.musicalTime?.tempo() ?? DEFAULT_MUSICAL_TEMPO);
-    return nextGridLine(session.scheduling.segments(time, time + grid * 2 + 1), time, grid)?.time;
+    return nextGridLine(session.scheduling.segments(time, time + grid * 4 + 1), time, map ? (position: number) => map.nextLine(position, this.#grid) : grid)?.time;
   }
 
   #take(value: Message): void {
