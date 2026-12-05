@@ -181,6 +181,31 @@ describe('the Session as a module (DEC-141, APPS-A3)', () => {
     expect(errors).toEqual([]);
   });
 
+  it('sends a beat once though the Session is anchored again after the clock called it early', async () => {
+    // A clock that calls every event 50 ms early, as the audio clock's lookahead does.
+    const audio = new FakeContext();
+    audio.state = 'running';
+    audio.currentTime = 0;
+    const manual = new ManualMessageClock(0);
+    const early = {now: () => manual.now(), schedule: (time: number, callback: (at: number) => void) => manual.schedule(Math.max(manual.now(), time - 0.05), () => callback(time))};
+    const plugins = new ProjectPluginRegistry();
+    for (const plugin of createKernelPlugins({clock: () => early as never})) plugins.register(plugin);
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
+    runtimes.push(runtime);
+    const run = (to: number) => { for (let at = manual.now(); at < to - 1e-9;) { at = Math.min(to, at + 0.005); audio.currentTime = at; manual.advance(at); } };
+    await runtime.restore(project(120));
+    const {heard} = listen(runtime);
+    await runtime.session!.play();
+    const start = runtime.session!.clock.timeAt(0);
+    // The first beat is called before it sounds; the Session is then anchored again at the same origin.
+    run(start - 0.02);
+    expect(heard.filter(item => item.startsWith('beat'))).toEqual(['beat 1@0']);
+    await runtime.session!.setRate(1);
+    await settle();
+    run(start + 1.1);
+    expect(heard.filter(item => item.startsWith('bar') || item.startsWith('beat'))).toEqual(['bar 1@0', 'beat 1@0', 'beat 2@0.5', 'beat 3@1']);
+  });
+
   it('reads a position as seconds, bar beat tick or bar.beat.tick, and refuses a word it does not know', () => {
     const tempo = createMusicalTempo({bpm: 120, beatsPerBar: 4, beatUnit: 4});
     const atoms = (text: string) => parseMessage(`seek ${text}`).atoms;

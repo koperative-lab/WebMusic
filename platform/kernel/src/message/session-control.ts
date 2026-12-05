@@ -37,6 +37,8 @@ const WINDOW = 2;
 const EPSILON = 1e-6;
 /** How late an event may be found and still be sent, in seconds: a clock that fell further behind rejoins instead of bursting. */
 const LATE = 0.1;
+/** Two events this close, in seconds, are one: well under a sample at any rate a context runs at. */
+const SAME = 1e-5;
 
 const seconds = (atom: Atom | undefined): number | undefined =>
   atom && (atom.type === 'int' || atom.type === 'float') && Number.isFinite(atom.value) ? atom.value : undefined;
@@ -90,6 +92,14 @@ export class SessionControl extends GraphModule {
   #cancel?: () => void;
   /** Where to look for the next event from: the audio-clock time, and whether a grid line exactly there is due. */
   #cursor?: {time: number; inclusive: boolean};
+  /**
+   * The audio-clock times of the last beat and loop pass sent. A start that
+   * waits for its origin is anchored again as its players join; the clock
+   * calls an event a little early, so the anchor can come after a beat was
+   * sent and before it sounds. Nothing is sent twice for one time.
+   */
+  #lastBeat = Number.NEGATIVE_INFINITY;
+  #lastLoop = Number.NEGATIVE_INFINITY;
 
   constructor(options: SessionControlOptions = {}) {
     super(SessionControl.type, options);
@@ -257,10 +267,12 @@ export class SessionControl extends GraphModule {
     this.#cancel = this.clock.schedule(next.time, at => {
       this.#cancel = undefined;
       if (next.kind === 'loop') {
+        this.#lastLoop = next.time;
         this.outputs.loop.send(bang(at));
         this.#schedule({time: next.time, inclusive: true});
         return;
       }
+      this.#lastBeat = next.time;
       const {bar, beat: inBar} = barsBeatsTicksAt(next.position, tempo);
       if (inBar === 1) this.outputs.bar.send(intMessage(bar, at));
       this.outputs.beat.send(intMessage(inBar, at));
@@ -270,16 +282,17 @@ export class SessionControl extends GraphModule {
 
   #next(segments: readonly SessionScheduleSegment[], beat: number, inclusive: boolean,
     loop: {readonly startSeconds: number; readonly endSeconds: number} | null, windowEnd: number): {kind: 'beat' | 'loop'; time: number; position: number} | undefined {
+    const timeOf = (segment: SessionScheduleSegment, line: number) => segment.referenceStart + (line - segment.positionStart) / segment.rate;
     for (const [index, segment] of segments.entries()) {
       const at = index === 0 && !inclusive ? segment.positionStart + EPSILON : segment.positionStart;
-      const line = Math.ceil(at / beat - 1e-9) * beat;
-      if (line < segment.positionEnd - 1e-9) {
-        return {kind: 'beat', time: segment.referenceStart + (line - segment.positionStart) / segment.rate, position: line};
-      }
+      let line = Math.ceil(at / beat - 1e-9) * beat;
+      // A beat already sent for this time is not sent again.
+      while (line < segment.positionEnd - 1e-9 && timeOf(segment, line) <= this.#lastBeat + SAME) line += beat;
+      if (line < segment.positionEnd - 1e-9) return {kind: 'beat', time: timeOf(segment, line), position: line};
       // A pass that ends at the loop's end begins again there, whether or not the window shows the next pass.
       const next = segments[index + 1];
       const wraps = next ? next.iteration > segment.iteration : Math.abs(segment.positionEnd - (loop?.endSeconds ?? Number.NaN)) < 1e-9 && segment.referenceEnd < windowEnd;
-      if (loop && wraps) return {kind: 'loop', time: segment.referenceEnd, position: loop.startSeconds};
+      if (loop && wraps && segment.referenceEnd > this.#lastLoop + SAME) return {kind: 'loop', time: segment.referenceEnd, position: loop.startSeconds};
     }
     return undefined;
   }
