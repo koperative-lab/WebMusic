@@ -72,8 +72,9 @@ The counterpart rule matters as much: **policy that legitimately differs
 between the families stays with the families.** The `/audio-context` constructor
 helper does not decide ownership or resume playback. The modular audio environment
 adds an explicit create/borrow lifetime, while callers choose which policy to
-use. InsertChain supplies a common modular effect lifecycle; domain adapters
-retain legacy effect behavior and DSP catalogs. WorkerLike and request correlation
+use. InsertChain supplies a common modular effect lifecycle, and the eleven
+insert effects both families offer are Kernel's recipes (DEC-150): Score's
+`Effect.*` and Audio's effect functions are these under their own names. WorkerLike and request correlation
 still leave protocol versioning, cancellation and restart policy to callers.
 Common mechanisms do not make distinct domain policies interchangeable.
 
@@ -86,7 +87,7 @@ Common mechanisms do not make distinct domain policies interchangeable.
 | `@webmusic/kernel/worker` | `WorkerLike`, `RequestTracker` correlation plumbing, `dedicatedWorkerScope()` |
 | `@webmusic/kernel/audio-context` | SSR-safe AudioContext construction |
 | `@webmusic/kernel/player` | `PlayerLike` playback control contract, capability tiers + guards |
-| `@webmusic/kernel/effect` | `Effect`/`EffectNodes`, stable modular InsertChain and effect instances |
+| `@webmusic/kernel/effect` | `Effect`/`EffectNodes`, stable modular InsertChain and effect instances, and the eleven effect recipes with `effectFromAttributes` |
 | `@webmusic/kernel/module` | Module handles, context/environment, route/CV leases, parameters and versioned project/runtime/editor contracts |
 | `@webmusic/kernel/meter` | `AnalyserMeter` tap, RMS/peak with peak hold, `aggregateSpectrumBars` |
 | `@webmusic/kernel/transport` | `TransportClock` affine anchor math, `TimelineMapping`, constant-tempo `TempoGrid` helpers and the read-only `TempoClock` |

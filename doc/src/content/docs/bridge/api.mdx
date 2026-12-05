@@ -200,13 +200,16 @@ project-plugin schema version, separate from the package release version.
 | `webmusic.audio-player` | Asset role `source` must resolve to an AudioClip. `offsetSeconds` defaults 0 and `positionScale` 1. Owns one AudioClipPlayer. | Audio `output`; synchronous `volume` (0…1) and `pan` (−1…1). Native automation uses an audio bus/effect parameter. |
 | `webmusic.score-rack` | `masterVolume` defaults 1. Optional `channels` maps stable child module IDs to `{volume?, muted?, solo?}`; channel volume is 0…1. Settings apply after child admission and live states are exported while unresolved records are retained. | Audio `input` and `output`; a child context owned by this module admits outputs as real Rack channels. |
 | `webmusic.audio-bus` | `gain` defaults 1. A child context owned by this module routes its normal outputs into this bus. | Audio `input`, `output`; native gain parameter. |
-| `webmusic.effect` | Required `type`: gain, filter, delay, compressor or reverb. `options` defaults `{}` and uses the effect's named numeric options. Filter options additionally accept a Biquad `type` (default lowpass). | Audio `input`, `output`; the realized effect's shared parameters. |
+| `webmusic.effect` | Required `type`: one of Kernel's eleven effect types (DEC-150) — gain, panner, filter, delay, reverb, compressor, limiter, tremolo, chorus, distortion or bitcrusher. `options` defaults `{}` and uses the effect's named numeric options. Filter options additionally accept a Biquad `type` (default lowpass). | Audio `input`, `output`; the realized effect's shared parameters. |
 | `webmusic.lfo` | Session-relative `frequency` defaults 1 cycle/Session-second, `phase` 0 cycles, `waveform` sine and `loop` repeat (or once). `run` is `session` (default), `free` or `note` (DEC-104). | Control `output`; shared `frequency`, `phase` and `waveform` handles — the waveform an `enum` a menu chooses, the frequency logarithmic. Paused Session produces zero; phase reconstructs from Session position. With `run: 'free'` it runs on the context's clock from when it is prepared, whether the Session plays or not. With `run: 'note'` it also has a note input, `notes`, and runs from the first note held to the last one let go, from its phase each time. |
 
 Gain options are `gain`; filter options are `frequency`, `Q`, `gain`, `type`;
 delay options are `delaySeconds`, `feedback`, `wet`, `dry`; compressor options
 are `threshold`, `knee`, `ratio`, `attack`, `release`; reverb options are
-`seconds`, `decay`, `wet`, `dry`. Units and backend ranges follow
+`seconds`, `decay`, `wet`, `dry`; panner `pan`; limiter `threshold`, `release`;
+tremolo `frequency`, `depth`; chorus `delaySeconds`, `frequency`, `depth`, `wet`;
+distortion `amount`, `drive`, `wet`, `dry`; bitcrusher `bits`, `wet`, `dry`. Units
+and backend ranges follow
 [Score Effect](/score/headless/play/effect/). Runtime module `params` restore
 onto realized handles after construction, independently of recipe defaults.
 
@@ -337,7 +340,7 @@ and out of its `output`, in the graph's AudioContext.
 | `playlist` | `<audio-playlist>` | `player` source in, from a `track`; `output` audio out | — (asset roles `entry1`, `entry2`, …: AudioClips) |
 | `eq` | `<score-synth-panel>` in insert mode, effects then EQ | `input` audio in, `output` audio out | effects: Score effect types, separated by commas (none) |
 | `effect` | `<score-effect>`, one insert on a score player | `target` source in, from a `player` | type: `gain`, `panner`, `filter`, `delay`, `reverb`, `compressor`, `limiter`, `tremolo`, `chorus`, `distortion` or `bitcrusher` (gain) |
-| `audio-effect` | `<audio-effect>`, one insert on a track | `target` source in, from a `track` | type: `gain`, `filter`, `delay` or `compressor` (gain) |
+| `audio-effect` | `<audio-effect>`, one insert on a track | `target` source in, from a `track` | type: `gain`, `panner`, `filter`, `delay`, `reverb`, `compressor`, `limiter`, `tremolo`, `chorus`, `distortion` or `bitcrusher` (gain) |
 | `audio-panel` | `<audio-panel>`: dials for the track and each of its inserts | `target` source in, from a `track` | — |
 | `mic` | `<audio-microphone>`: the microphone, opened by its button | `output` audio out, reaching only its cords | — |
 | `metronome` | `<score-metronome>` following the graph's Session | `output` audio out | — |

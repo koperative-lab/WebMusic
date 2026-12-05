@@ -100,7 +100,7 @@ describe('the Audio panel in a graph (DEC-108)', () => {
     const [panel, loose] = [...host.querySelectorAll('audio-panel')] as (HTMLElement & {target?: unknown; groups: {label: string; parameters: string[]}[]})[];
     const track = host.querySelector('audio-player') as HTMLElement & {module?: unknown};
     expect(panel!.target).toBe(track.module);
-    await vi.waitFor(() => expect(panel!.groups.map((group) => group.label)).toContain('Filter'));
+    await vi.waitFor(() => expect(panel!.groups.map((group) => group.label)).toContain('filter'));
     // Without a cord it shows nothing: it is bound to no module rather than to one it found.
     expect([loose!.target, loose!.groups]).toEqual([undefined, []]);
   });

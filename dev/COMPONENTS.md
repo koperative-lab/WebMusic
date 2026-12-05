@@ -235,7 +235,7 @@ A nonvisual declaration of one realized insert effect in a module chain.
 
 - Behavior/data collaboration: Effect recipe + InsertChain slot.
 - Reviewed UI composition: Nonvisual behavior/declaration; no presenter required.
-- Attribute controls: `type`, `gain`, `frequency`, `q`, `filter-type`, `time`, `feedback`, `wet`, `dry`, `threshold`, `ratio`, `knee`, `attack`, `release`, `target`
+- Attribute controls: `type`, `gain`, `pan`, `frequency`, `q`, `filter-type`, `time`, `feedback`, `wet`, `dry`, `seconds`, `decay`, `threshold`, `ratio`, `knee`, `attack`, `release`, `depth`, `amount`, `bits`, `drive`, `target`
 - Properties and methods: `effect`, `moduleTarget`, `slotId`, `module`
 - Events: `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/play/audio-effect.mdx>) · [Element source](<../packages/audio/src/play/element/audio-effect.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-play.ts>)

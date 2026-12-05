@@ -22,7 +22,7 @@ import {join, relative, dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {headlessDocProblems} from './headless-docs-policy.mjs';
 import {elementDocProblems, headlessShapeProblems} from './element-docs-policy.mjs';
-import {requiredFeatureLayers} from './package-policy.mjs';
+import {packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {declaredAgentContextPaths} from '../doc/scripts/agent-context.mjs';
 import {audioBridgeContext} from '../doc/scripts/agent-context-audio-bridge.mjs';
 
@@ -78,12 +78,51 @@ function resolveList(source, name) {
   return [...body.matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]);
 }
 
-/** A list constant imported by name from a relative module, such as a shared base class. */
+/** Each workspace package's name, mapped to its source directory. */
+const workspaceSources = new Map(packageDirectories.map((directory) => [
+  JSON.parse(read(`${directory}/package.json`)).name,
+  `${directory}/src`,
+]));
+
+/** The source module behind a relative path or a workspace package entry such as `@webmusic/kernel/effect`. */
+function moduleSource(file, specifier) {
+  let base;
+  if (specifier.startsWith('.')) base = join(dirname(file), specifier);
+  else {
+    const entry = /^(@webmusic\/[^/]+)(?:\/(.+))?$/.exec(specifier);
+    const root = entry && workspaceSources.get(entry[1]);
+    if (!root) return null;
+    base = join(root, entry[2] ?? 'index');
+  }
+  return [`${base}.ts`, join(base, 'index.ts')].find((candidate) => existsSync(abs(candidate))) ?? null;
+}
+
+/** A list constant in a module, or in a module it re-exports by `export *` or by name. */
+function resolveModuleList(file, name, seen = new Set()) {
+  if (seen.has(file)) return null;
+  seen.add(file);
+  const source = read(file);
+  const own = resolveList(source, name);
+  if (own) return own;
+  for (const match of source.matchAll(/export\s*(?:\*|\{([^}]*)\})\s*from\s*['"]([^'"]+)['"]/g)) {
+    if (match[1] !== undefined && !match[1].split(',').some((part) => part.trim() === name)) continue;
+    const target = moduleSource(file, match[2]);
+    const found = target && resolveModuleList(target, name, seen);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * A list constant imported by name, from a relative module such as a shared
+ * base class or from a workspace package's entry, such as Kernel's effect
+ * attributes that both families' effect declarations observe (DEC-150).
+ */
 function resolveImportedList(source, file, name) {
-  for (const match of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"](\.[^'"]+)['"]/g)) {
+  for (const match of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
     if (!match[1].split(',').some((part) => part.trim() === name)) continue;
-    const target = join(dirname(file), `${match[2]}.ts`);
-    return existsSync(abs(target)) ? resolveList(read(target), name) : null;
+    const target = moduleSource(file, match[2]);
+    return target ? resolveModuleList(target, name) : null;
   }
   return null;
 }

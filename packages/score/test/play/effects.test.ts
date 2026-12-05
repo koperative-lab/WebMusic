@@ -71,7 +71,8 @@ describe('Effect factories', () => {
     const chain = new InsertChain(ctx);
     chain.setCompatibility(Effect.chain(Effect.gain(4), Effect.filter()));
     const gain = chain.instances[0].params.get('0.gain')!;
-    expect(gain.descriptor.displayRange).toEqual({min: 0, max: 1});
+    // A gain stage sweeps to +6 dB, as it does on Audio: both are Kernel's recipe (DEC-150).
+    expect(gain.descriptor.displayRange).toEqual({min: 0, max: 2});
     expect(gain.descriptor.range.max).toBe(Number.MAX_VALUE);
     gain.setBaseValue(8);
     expect(gain.snapshot.baseValue).toBe(8);

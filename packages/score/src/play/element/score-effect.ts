@@ -1,9 +1,8 @@
 import {Effect} from '../headless/effects';
-import type {EffectInstance, InsertChain} from '@webmusic/kernel/effect';
-import type {ModuleHandle, ParamDescriptor} from '@webmusic/kernel/module';
+import {EFFECT_ATTRIBUTES, EFFECT_TYPES, effectFromAttributes, type DeclaredEffect, type EffectInstance, type EffectType, type InsertChain} from '@webmusic/kernel/effect';
+import type {ModuleHandle} from '@webmusic/kernel/module';
 import {notifyModuleChange, observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
 import {WebMusicElement, upgradeProperties} from './internal/base';
-import {PARAM_RANGE, PARAM_UNIT} from './internal/effect-params';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 let declarationSequence = 0;
@@ -149,10 +148,10 @@ export class ScoreEffectElement extends WebMusicElement {
       const next = this.target?.inserts;
       if (next !== this.chain || next?.disposed) this.detachChain();
       if (!next || next.disposed) return;
-      const recipe = this.recipe ?? this.explicitEffect ?? declaredEffect(this);
+      const recipe = this.recipe ?? this.explicitEffect ?? declaredEffect(this).recipe;
       const existing = next.instances.find((instance) => instance.slotId === this.slotId);
       if (existing?.recipe !== recipe) {
-        next.setSlot({id: this.slotId, recipe, parameterDescriptors: this.explicitEffect ? undefined : effectParameterDescriptors(this)});
+        next.setSlot({id: this.slotId, recipe, parameterDescriptors: this.explicitEffect ? undefined : declaredEffect(this).parameterDescriptors});
       }
       if (!this.isConnected || generation !== this.bindingGeneration || next !== this.target?.inserts) {
         if (!next.disposed) next.removeSlot(this.slotId);
@@ -215,73 +214,16 @@ export class ScoreEffectElement extends WebMusicElement {
 
 /**
  * The `type` values `<score-effect>` accepts, in the order a list shows them
- * (DEC-094). A host that offers a choice of effects reads them here.
+ * (DEC-094): Kernel's effect types, the ones `<audio-effect>` accepts
+ * (DEC-150). A host that offers a choice of effects reads them here.
  */
-export const SCORE_EFFECT_TYPES = Object.freeze(['gain', 'panner', 'filter', 'delay', 'reverb', 'compressor', 'limiter', 'tremolo', 'chorus', 'distortion', 'bitcrusher'] as const);
-export type ScoreEffectType = typeof SCORE_EFFECT_TYPES[number];
-
-const EFFECT_ATTRIBUTES = [
-  'type', 'gain', 'pan', 'frequency', 'q', 'filter-type', 'time', 'feedback',
-  'wet', 'dry', 'seconds', 'decay', 'threshold', 'ratio', 'knee', 'attack',
-  'release', 'depth', 'amount', 'bits', 'drive',
-] as const;
-
-function effectParameterDescriptors(host: Element): Readonly<Record<string, Partial<Omit<ParamDescriptor, 'id'>>>> {
-  const descriptors: Record<string, Partial<Omit<ParamDescriptor, 'id'>>> = {};
-  for (const [name, [min, max, step]] of Object.entries(PARAM_RANGE)) {
-    const attribute = name === 'Q' ? 'q' : name === 'rate' ? 'frequency' : name;
-    const raw = host.getAttribute(attribute);
-    const value = raw === null ? undefined : Number(raw);
-    descriptors[name] = {
-      label: name,
-      unit: PARAM_UNIT[name] ?? (name === 'time' ? 's' : name === 'pan' ? 'pan' : 'ratio'),
-      range: {min: value === undefined ? min : Math.min(min, value), max: value === undefined ? max : Math.max(max, value)},
-      step,
-      ...(name === 'rate' ? {defaultValue: value ?? (host.getAttribute('type') === 'chorus' ? 0.8 : 5)} : {}),
-    };
-  }
-  return descriptors;
-}
+export const SCORE_EFFECT_TYPES = EFFECT_TYPES;
+export type ScoreEffectType = EffectType;
 
 /** Attribute recipes stay lazy: declaration/discovery never creates audio. */
-function declaredEffect(host: Element): Effect {
-  const number = (name: string): number | undefined => {
-    const raw = host.getAttribute(name);
-    if (raw === null) return undefined;
-    const value = Number(raw);
-    if (!raw.trim() || !Number.isFinite(value)) {
-      throw new TypeError(`score-effect ${name} must be a finite number.`);
-    }
-    return value;
-  };
-  const type = host.getAttribute('type') ?? 'gain';
-  const effect = recipeFor(type, host, number);
-  // Controls title the insert by what it is.
-  effect.label = type;
-  return effect;
-}
-
-function recipeFor(type: string, host: Element, number: (name: string) => number | undefined): Effect {
-  switch (type) {
-    case 'gain': return Effect.gain(number('gain'));
-    case 'panner': return Effect.panner(number('pan'));
-    case 'filter': {
-      const type = host.getAttribute('filter-type') ?? 'lowpass';
-      if (!['lowpass', 'highpass', 'bandpass', 'lowshelf', 'highshelf', 'peaking', 'notch', 'allpass'].includes(type)) {
-        throw new TypeError(`Unknown score-effect filter-type: ${type}`);
-      }
-      return Effect.filter({type: type as BiquadFilterType, frequency: number('frequency'), Q: number('q'), gain: number('gain')});
-    }
-    case 'delay': return Effect.delay({delaySeconds: number('time'), feedback: number('feedback'), wet: number('wet'), dry: number('dry')});
-    case 'reverb': return Effect.reverb({seconds: number('seconds'), decay: number('decay'), wet: number('wet'), dry: number('dry')});
-    case 'compressor': return Effect.compressor({threshold: number('threshold'), ratio: number('ratio'), knee: number('knee'), attack: number('attack'), release: number('release')});
-    case 'limiter': return Effect.limiter({threshold: number('threshold'), release: number('release')});
-    case 'tremolo': return Effect.tremolo({frequency: number('frequency'), depth: number('depth')});
-    case 'chorus': return Effect.chorus({delaySeconds: number('time'), frequency: number('frequency'), depth: number('depth'), wet: number('wet')});
-    case 'distortion': return Effect.distortion({amount: number('amount'), drive: number('drive'), wet: number('wet'), dry: number('dry')});
-    case 'bitcrusher': return Effect.bitcrusher({bits: number('bits'), wet: number('wet'), dry: number('dry')});
-    default: throw new TypeError(`Unknown score-effect type: ${host.getAttribute('type')}`);
-  }
+function declaredEffect(host: Element): {readonly recipe: Effect; readonly parameterDescriptors: DeclaredEffect['parameterDescriptors']} {
+  const declared = effectFromAttributes((name) => host.getAttribute(name), 'score-effect');
+  return {recipe: Effect.from(declared.recipe), parameterDescriptors: declared.parameterDescriptors};
 }
 
 export function defineScoreEffectElement(tag = 'score-effect'): void {

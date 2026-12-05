@@ -6,6 +6,8 @@ import {ModuleAudioEnvironment, ModuleContext, type ModuleHandle} from '@webmusi
 import {provideModuleContext} from '@webmusic/kernel/element';
 import {AUDIO_EFFECT_TYPES, AudioEffectElement, defineAudioEffectElement} from '../../src/play/element/audio-effect';
 import {customEffect, gain} from '../../src/play/headless/effects';
+import {FakeAudioContext} from '../../../../test-support/web-audio';
+import {EFFECT_TYPES} from '@webmusic/kernel/effect';
 
 defineAudioEffectElement();
 const cleanups: Array<() => void> = [];
@@ -48,6 +50,33 @@ afterEach(async () => {
 });
 
 describe('Audio effect declarations', () => {
+  it('declares every effect Score does, each a live insert titled by its type, with the parameters a panel turns (DEC-150)', () => {
+    expect(AUDIO_EFFECT_TYPES).toBe(EFFECT_TYPES);
+    expect(AUDIO_EFFECT_TYPES).toHaveLength(11);
+    const context = new FakeAudioContext().native;
+    const chain = new InsertChain(context);
+    const target: ModuleHandle = {id: 'audio-owner', inserts: chain};
+    const scope = new ModuleContext({id: 'audio-scope', audio: new ModuleAudioEnvironment({context}), target});
+    const host = document.createElement('audio-test-provider');
+    cleanups.push(provideModuleContext(host, () => scope), () => chain.dispose());
+    document.body.append(host);
+    for (const type of AUDIO_EFFECT_TYPES) {
+      const declaration = document.createElement('audio-effect') as AudioEffectElement;
+      declaration.setAttribute('type', type);
+      host.append(declaration);
+      const instance = chain.instances.find((each) => each.slotId === declaration.slotId)!;
+      expect(instance, type).toBeDefined();
+      expect((declaration.module as {label?: string} | undefined)?.label, type).toBe(type);
+      const parameters = [...instance.params];
+      expect(parameters.length, type).toBeGreaterThan(0);
+      for (const handle of parameters) {
+        expect(handle.descriptor.label, `${type} ${handle.descriptor.id}`).toBe(handle.descriptor.id);
+        expect(Number.isFinite(handle.descriptor.range.max), `${type} ${handle.descriptor.id} has a finite range`).toBe(true);
+      }
+    }
+    expect(chain.instances).toHaveLength(11);
+  });
+
   it('publishes the exact shared instance and parameter handles without owning its target', () => {
     const {host, chain, context} = fixture();
     const declaration = effect();

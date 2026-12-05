@@ -1104,7 +1104,8 @@ export class SynthPanelElement extends WebMusicElement {
     }
     if (!this.ctx || !this.effectList.length) { this.waitForSection(host, 'Waiting for an effects graph…'); return; }
     this.effectHandle = mountParameterDials(host, {
-        snapshot: () => ({parameters: this.audio.effectNodes.flatMap((node,index)=>Object.entries(node.params??{}).map(([name,param])=>{const [min,max,step]=PARAM_RANGE[name]??[0,1,.01];return{id:`${index}:${name}`,label:name,value:this.effectValues[index]?.[name]??param.value,min,max,step,unit:PARAM_UNIT[name],group:this.effectList[index]?.label??`fx ${index+1}`}}))}),
+        // Each parameter sweeps as its own recipe says (a filter's gain is dB, a gain stage's linear), then as the shared table does.
+        snapshot: () => ({parameters: this.audio.effectNodes.flatMap((node,index)=>Object.entries(node.params??{}).map(([name,param])=>{const own=this.effectList[index]?.parameterDescriptors?.[name];const [tableMin,tableMax,tableStep]=PARAM_RANGE[name]??[0,1,.01];const sweep=own?.displayRange??own?.range;return{id:`${index}:${name}`,label:name,value:this.effectValues[index]?.[name]??param.value,min:sweep?.min??tableMin,max:sweep?.max??tableMax,step:own?.step??tableStep,unit:own?.unit??PARAM_UNIT[name],group:this.effectList[index]?.label??`fx ${index+1}`}}))}),
         setValue: (id,value) => {const [rawIndex,name]=id.split(':');const index=Number(rawIndex);(this.effectValues[index]??={})[name]=value;const target=this.audio.effectNodes[index]?.params?.[name];if(target)target.value=value},
       }, {layout:'grouped',onError:(error)=>this.reportLfoError(error)});
   }

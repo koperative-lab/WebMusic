@@ -8307,3 +8307,66 @@ cover one another, the key signature's gutter, the fitted and the
 frame-wide width, the columns dimming as one, values, dots, flags and two
 voices; in a browser the Readouts canvas, `<score-pitch>` and the runner's
 staves are one engraving.
+
+## DEC-150 — The effects both families insert are Kernel's
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"下一步开始开发audio，先从play开始，确认与score一致 … <audio-effect>和<score-effect>相比type少了好多"
+(start Audio with Play, consistent with Score; `<audio-effect>` has far fewer
+types than `<score-effect>`) and "Start phase 1".
+
+**Problem:** each family built its insert effects from Web Audio nodes on its
+own: Score eleven (`Effect.gain()` … `Effect.bitcrusher()`), Audio four
+(`gain`, `filter`, `delay`, `compressor`). `<audio-effect>` therefore offered
+four types to `<score-effect>`'s eleven, and the four they shared differed: Audio
+exposed a filter's gain, a delay's dry level and a compressor's knee, attack
+and release where Score did not; Audio's gain swept to 2 and Score's to 1;
+Score titled an insert by its type and Audio by its recipe's label; Score's
+multi-node graphs left their internal edges connected on disposal. Kernel
+already held the shared `Effect` contract and `InsertChain`, but no recipe.
+
+**Decision:**
+
+1. **Kernel holds the eleven recipes.** `@webmusic/kernel/effect` exports
+   `gainEffect`, `pannerEffect`, `filterEffect`, `delayEffect`,
+   `reverbEffect`, `compressorEffect`, `limiterEffect`, `tremoloEffect`,
+   `chorusEffect`, `distortionEffect` and `bitcrusherEffect`, their option
+   types, `EFFECT_TYPES`, `EFFECT_ATTRIBUTES`, `EFFECT_FILTER_TYPES` and the
+   curves. Each is lazy, carries a label and the parameters a panel sweeps,
+   and a graph of more than one node takes down only its own edges and stops
+   its oscillators on `dispose()`. Where the families differed, the fuller
+   form wins: a filter exposes its gain, a delay its dry level, a compressor
+   all five settings, and a gain stage sweeps 0–2.
+2. **Both families are those recipes.** Score's `Effect` factories and
+   Audio's effect functions return them under their existing names and option
+   types; Audio gains `panner`, `reverb`, `limiter`, `tremolo`, `chorus`,
+   `distortion` and `bitcrusher`. Score's analyser tap, `Effect.chain`,
+   `Effect.custom` and Audio's `chainEffects` and `customEffect` stay their own.
+3. **Both declarations read one way.** `<score-effect>` and `<audio-effect>`
+   read `type` and attributes through `effectFromAttributes`: the same eleven
+   types (`SCORE_EFFECT_TYPES` and `AUDIO_EFFECT_TYPES` are `EFFECT_TYPES`),
+   the insert titled by its type, and each parameter's range the recipe's
+   sweep widened to hold a declared value. Bridge's `webmusic.effect` project
+   module and the Studio graph's `audio-effect` box offer all eleven.
+4. **Each domain keeps its panel.** `<audio-effect>`'s demo and reference use
+   `<audio-panel>`, so an Audio page needs no Score package to edit an insert.
+
+**Alternatives considered:** copying Score's seven missing builders into
+Audio, which leaves two implementations to drift apart again; moving the
+recipes into Bridge, which would make an Audio-only page depend on Score.
+
+**Consequences:** Score's `Effect.gain()` sweeps to 2 and its filter, delay
+and compressor expose the parameters Audio's did; a panel shows them. Score's
+factories now carry labels (`'Reverb'`). Audio's inserts are titled by their
+type (`filter`) rather than `Filter`.
+
+**Owner:** the [Kernel API](../doc/src/content/docs/kernel/api.mdx#the-effects-both-families-insert),
+[`<audio-effect>`](../doc/src/content/docs/audio/element/play/audio-effect.mdx) and
+[`<score-effect>`](../doc/src/content/docs/score/element/play/score-effect.mdx)
+references; STATUS UIKIT-01.
+
+**Verification:** Kernel's tests build every type with the parameters it
+describes, take down only its own edges and read declarations; Audio's test
+realizes all eleven `<audio-effect>` types; a Bridge test finds `<score-effect>`
+and `<audio-effect>` building identical inserts — title, parameters, units,
+ranges and values — for every type, and the project module restoring each.

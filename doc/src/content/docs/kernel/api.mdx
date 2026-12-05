@@ -14,7 +14,7 @@ take exactly what they use.
 | [`/worker`](#worker--webmusickernelworker) | `WorkerLike` + `RequestTracker` correlation plumbing |
 | [`/audio-context`](#audio-context--webmusickernelaudio-context) | SSR-safe AudioContext construction |
 | [`/player`](#player--webmusickernelplayer) | `PlayerLike` playback control contract |
-| [`/effect`](#effect--webmusickerneleffect) | `Effect`/`EffectNodes` over `BaseAudioContext` |
+| [`/effect`](#effect--webmusickerneleffect) | `Effect`/`EffectNodes` over `BaseAudioContext`, `InsertChain`, and the eleven effect recipes both families insert |
 | [`/meter`](#meter--webmusickernelmeter) | Shared analyser meter contract and implementation |
 | [`/transport`](#transport--webmusickerneltransport) | `TransportClock` affine anchor math, `TimelineMapping`, tempo grids and `TempoClock` |
 | [`/tick`](#tick--webmusickerneltick) | Throttling-resistant tick delivery for lookahead schedulers |
@@ -221,6 +221,47 @@ recipe, nodes, ownership and shared `params: ParamSurface`. Parameter descriptor
 name units, ranges and defaults; they do not turn `AudioParam.value` into a
 measurement of total modulated output. Legacy `.effect` writes affect only the
 compatibility slot and preserve explicit declarations.
+
+### The effects both families insert
+
+The eleven insert effects are Kernel's (DEC-150): Score's `Effect.gain()` …
+`Effect.bitcrusher()` and Audio's `gain()` … `bitcrusher()` are these recipes
+under their own names, and `<score-effect>` and `<audio-effect>` read their
+`type` and attributes through `effectFromAttributes`. Each recipe is lazy, built
+from Web Audio nodes alone, carries a `label` and the `parameterDescriptors` a
+panel sweeps, and a graph of more than one node takes down only the edges it
+made and stops its oscillators on `dispose()`.
+
+```ts
+import {InsertChain, effectFromAttributes, reverbEffect} from '@webmusic/kernel/effect';
+
+const chain = new InsertChain(context);
+chain.setSlot({id: 'room', recipe: reverbEffect({seconds: 2, wet: 0.35})});
+const declared = effectFromAttributes((name) => element.getAttribute(name), 'my-effect');
+chain.setSlot({id: 'declared', recipe: declared.recipe, parameterDescriptors: declared.parameterDescriptors});
+```
+
+| Recipe | Options | Live parameters |
+| --- | --- | --- |
+| `gainEffect(value = 1)` | Linear gain. | `gain` (sweep 0–2) |
+| `pannerEffect(pan = 0)` | Clamped to −1…1. | `pan` |
+| `filterEffect(options?)` | `FilterEffectOptions`: `type` (`EFFECT_FILTER_TYPES`, lowpass), `frequency` 1000 Hz, `Q` 1, `gain` dB. | `frequency`, `Q`, `gain` |
+| `delayEffect(options?)` | `DelayEffectOptions`: `delaySeconds` 0.25, `feedback` 0.3, `wet` 0.3, `dry` 1. | `time`, `feedback`, `wet`, `dry` |
+| `reverbEffect(options?)` | `ReverbEffectOptions`: `seconds` 1.8, `decay` 2.2 (minimum 0.1 each), `wet` 0.28, `dry` 0.82; a stereo noise impulse. | `wet`, `dry` |
+| `compressorEffect(options?)` | `CompressorEffectOptions`: `threshold`, `knee`, `ratio`, `attack`, `release`; unset values keep the node's defaults. | all five |
+| `limiterEffect(options?)` | `LimiterEffectOptions`: `threshold` −3 dB, `release` 0.1 s; 20:1, no knee, 2 ms attack. | `threshold`, `ratio` |
+| `tremoloEffect(options?)` | `TremoloEffectOptions`: `frequency` 5 Hz, `depth` 0.5. | `rate`, `depth` |
+| `chorusEffect(options?)` | `ChorusEffectOptions`: `delaySeconds` 0.025, `depth` 0.005 s, `frequency` 0.8 Hz, `wet` 0.5. | `rate`, `depth`, `wet` |
+| `distortionEffect(options?)` | `DistortionEffectOptions`: `amount` 0.4, `oversample` 2x, `drive` 1, `wet` 1, `dry` 0. | `drive`, `wet`, `dry` |
+| `bitcrusherEffect(options?)` | `BitcrusherEffectOptions`: `bits` 6 (1–16), `wet` 1, `dry` 0. | `wet`, `dry` |
+
+| Helper | Contract |
+| --- | --- |
+| `EFFECT_TYPES` / `EffectType` | The eleven `type` values in the order a list shows them. |
+| `EFFECT_ATTRIBUTES` | The attributes a declaration reads besides `target`: `type`, `gain`, `pan`, `frequency`, `q`, `filter-type`, `time`, `feedback`, `wet`, `dry`, `seconds`, `decay`, `threshold`, `ratio`, `knee`, `attack`, `release`, `depth`, `amount`, `bits`, `drive`. |
+| `EFFECT_FILTER_TYPES` | The biquad shapes `filter-type` accepts. |
+| `effectFromAttributes(read, owner = 'effect')` | `read(name)` returns an attribute's text or `null`. Returns `DeclaredEffect` `{type, recipe, parameterDescriptors}`: the recipe titled by its type, and each parameter's label, unit, step and range — the recipe's sweep widened to hold a declared value beyond it. Throws a `TypeError` naming `owner` for an unknown `type` or `filter-type` or a number that is not finite. |
+| `bitcrushCurve(bits)` / `distortionCurve(amount)` | The transfer curves the bit crusher and distortion shape through. |
 
 ### Explicit effect transitions
 

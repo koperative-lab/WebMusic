@@ -8,6 +8,20 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The effects both families insert are Kernel's, so `<audio-effect>` offers
+  all eleven of `<score-effect>`'s types (DEC-150). **Added:** in
+  `@webmusic/kernel/effect` the eleven recipes (`gainEffect` …
+  `bitcrusherEffect`), their option types, `EFFECT_TYPES`,
+  `EFFECT_ATTRIBUTES`, `EFFECT_FILTER_TYPES`, `effectFromAttributes` and the
+  curves; Audio's `panner`, `reverb`, `limiter`, `tremolo`, `chorus`,
+  `distortion` and `bitcrusher`; the `audio-effect` types `panner`, `reverb`,
+  `limiter`, `tremolo`, `chorus`, `distortion` and `bitcrusher`, and the same
+  six in Bridge's `webmusic.effect`. **Changed:** Score's filter, delay and
+  compressor expose a filter's `gain`, a delay's `dry` and a compressor's
+  `knee`, `attack` and `release`; a gain stage sweeps 0–2 on both sides;
+  Score's factories carry labels; an `<audio-effect>` is titled by its type;
+  multi-node effects take down their own edges on disposal. The
+  `<audio-effect>` demo edits its insert with `<audio-panel>`.
 - **Fixed:** a seek to the start of a `createScoreMap` cell of a score
   without measures read back in the cell before it: the even cells' edges
   fell between the 1/480-quarter grid positions are read on, and now sit on

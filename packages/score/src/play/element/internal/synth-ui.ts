@@ -279,7 +279,7 @@ export interface ParameterRackHandle {
 /**
  * One fixed number of decimals per parameter — what its step can reach,
  * capped by its range's magnitude — so the readout keeps one length while the
- * value moves (1.00 and 0.15, not 1 and 0.15; 440 Hz, not 440.00 Hz).
+ * value moves (1.00 and 0.15, not 1 and 0.15; 440 Hz, not 440.00 Hz; 0.003 s, not 0.00 s).
  */
 const decimals = (parameter: ParameterRackItem): number => {
   const step = parameter.step;
@@ -291,7 +291,8 @@ const decimals = (parameter: ParameterRackItem): number => {
     fromStep = exponent ? Math.min(6, Number(exponent[1])) : point < 0 ? 0 : Math.min(6, text.length - point - 1);
   }
   const magnitude = Math.max(Math.abs(finite(parameter.min)), Math.abs(finite(parameter.max)));
-  return Math.min(fromStep, magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 2);
+  // A fine step under 10 keeps its third place: a 3 ms attack reads 0.003 s, not 0.00 s.
+  return Math.min(fromStep, magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 3);
 };
 
 /**
