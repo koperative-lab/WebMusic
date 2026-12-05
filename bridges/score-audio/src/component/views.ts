@@ -314,11 +314,29 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
       apply();
       releases.push(provided.subscribe(apply));
     } else {
-      const output = view.module?.ports?.().find(item => item.family === 'note' && item.direction === 'output') as NoteOutputPort | undefined;
-      const unsubscribe = output?.subscribe((event: NoteEvent) => {
-        try { slot.notes.current?.(event); } catch (error) { queueMicrotask(() => { throw error; }); }
-      });
-      if (unsubscribe) releases.push(unsubscribe);
+      // A note output of the Element's module, by its own ID (a player's `scored`, DEC-143), else its first: followed
+      // when the module arrives — a player makes its module once its score is there — and when it is replaced.
+      let followed: NoteOutputPort | undefined, unfollow: (() => void) | undefined;
+      let watched: ModuleHandle | undefined, unwatch: (() => void) | undefined;
+      let retry: ReturnType<typeof setTimeout> | undefined, tries = 0, released = false;
+      const outputs = (module: ModuleHandle | undefined) => (module?.ports?.() ?? []).filter(item => item.family === 'note' && item.direction === 'output') as NoteOutputPort[];
+      const relay = () => {
+        if (released) return;
+        const module = view.module as ModuleHandle | undefined;
+        if (module !== watched) { unwatch?.(); watched = module; unwatch = module?.subscribe?.(relay); }
+        const candidates = outputs(module);
+        const output = candidates.find(item => item.id === port.id) ?? candidates[0];
+        if (output !== followed) {
+          unfollow?.();
+          followed = output;
+          unfollow = output?.subscribe((event: NoteEvent) => {
+            try { slot.notes.current?.(event); } catch (error) { queueMicrotask(() => { throw error; }); }
+          });
+        }
+        if (!output && tries++ < 100) retry = setTimeout(relay, 100);
+      };
+      relay();
+      releases.push(() => { released = true; if (retry) clearTimeout(retry); unfollow?.(); unwatch?.(); });
     }
   }
   for (const parameter of manifest.parameters) {

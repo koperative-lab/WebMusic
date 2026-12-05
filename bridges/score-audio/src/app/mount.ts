@@ -156,6 +156,12 @@ export interface AppHandle {
   destroy(): void;
 }
 
+/** A message as a person reads it: its words and numbers, without a selector that only says what kind it is. */
+const eventText = (message: Message | undefined): string => {
+  if (!message) return '—';
+  const atoms = message.atoms.map(atom => String(atom.value));
+  return (['int', 'float', 'list', 'symbol'].includes(message.selector) ? atoms : [message.selector, ...atoms]).join(' ') || message.selector;
+};
 const isEditable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 const keyMatches = (key: string, event: KeyboardEvent) => key === event.code || key.toLowerCase() === event.key.toLowerCase() || (key === 'Space' && event.key === ' ');
 const numberOf = (message: Message | undefined) => {
@@ -282,7 +288,9 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     for (const node of texts) {
       const element = elements.get(node.id)!;
       let value = node.text;
-      for (const field of node.fields ?? []) value = value.split(`{${field.key}}`).join(formatAppValue(read(field.from), field.format, tempo()));
+      // An event written as a word is the whole message: `hit 2 -12 perfect`, not its first number.
+      for (const field of node.fields ?? []) value = value.split(`{${field.key}}`).join('event' in field.from && field.format?.as === 'word'
+        ? eventText(lastEvents.get(eventKey(field.from.event.module, field.from.event.port))) : formatAppValue(read(field.from), field.format, tempo()));
       if (element.textContent !== value) element.textContent = value;
     }
   };
