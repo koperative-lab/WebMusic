@@ -7079,3 +7079,372 @@ tests were run against the unfixed source and fail there. One real recording,
 Arabesque No. 1, was read once by hand: E major, chords of E major, and in a
 piece without drums one false snare, one false hat and 26 low struck notes
 read as kicks. No test measures accuracy on real music.
+
+## DEC-141 — An app chooses and a component computes: streams, values and events, the Session and an app's own values
+
+**Date / status:** 2026-12-05; accepted by the repository owner, who asked
+that a person be able to build music software of application grade in Studio
+through a clear interface — interaction on the beat, a workstation, audio
+computation — reviewed the proposal written for it and took its
+recommendation on every open choice. It refines DEC-091 rule 2 and DEC-092
+rules 2 and 3. (DEC-131 to DEC-139 are taken by `uikit-objects-editors` and
+DEC-140 by the Audio Analyze change.) Nothing is implemented.
+
+**Problem:** DEC-092 made an app a page whose components are connected by
+choice, and the editor that followed offers three choices: what a component
+follows, hears and takes notes from. Software needs more than streams. A
+score must reach a text, a press must start the Session, a judge's result
+must drive a counter, and the app must hold a value of its own. With no way
+to choose these, the only route was to build the whole of an app inside one
+component, which is the graph DEC-092 took out of the App editor.
+
+**Decision:**
+
+1. **An app chooses; a component computes.** An app holds no object, no cord
+   and no script. A count, a comparison of many things, a loop or code is a
+   component, built in the Component editor.
+2. **Three kinds of endpoint.** A stream is a `source`, `audio` or `note`
+   port. A value is a parameter: one a component publishes, one of the app's
+   own, or one of the Session's. An event is a `message` port, a gesture on a
+   page node, or an event of the Session.
+3. **Three kinds of choice.** *Follows* joins a stream to an inlet as a
+   connection, or a value to a value as a binding (DEC-100). *When … do …*
+   joins an event to actions. *Shown while* joins a value to whether a node
+   is shown. A choice between two components is project data the Kernel
+   runtime applies, so it holds when the project is mounted without its page;
+   a choice the page takes part in is page data.
+4. **A `when` decides little.** It may filter by the event's word and compare
+   its first number once. It holds no other logic.
+5. **The Session is an endpoint of every app.** A Kernel Headless class,
+   `SessionControl`, takes commands by message (`play`, `pause`, `stop`,
+   `toggle`, `seek`, `loop`, `tempo`) and sends `beat`, `bar`, `start`,
+   `stop`, `end` and `loop` with the times they sound. An app's project holds
+   one, as it holds the speakers; the page does not place it.
+6. **An app has values of its own.** They are the parameters its project
+   publishes at its own level, with DEC-100's types. So an app's project
+   holds its components, the speakers, the Session's control and the app's
+   values, and none of the last three is on the page.
+
+**Alternatives considered:** cords over the page, which DEC-092 rejected;
+a script or an expression at the level of the app, which begins a second
+logic system beside the graph; an app's values kept in the page, which a
+binding cannot target and a host cannot read through `params`; a button
+component for every Session command, which makes the commonest action of an
+app the most laborious.
+
+**Consequences:** Kernel gains `SessionControl`. The App editor binds the
+`message` family and bindings, and reads a component's face by name
+(DEC-147). The work is ordered interaction on the beat, then computation,
+then the workstation, in ten phases of the dated plan. Members named are
+targets.
+
+**Owner:** [App layer](design/APP-LAYER.md); delivery in
+[STATUS](STATUS.md), APPS-01; the application in the private repository
+(DEC-072).
+
+**Verification:** none yet. The contract's scenarios APPS-A1 to APPS-A3 name
+the tests the first phase adds.
+
+## DEC-142 — An app's page shows values, takes gestures and changes scene, and its schema and runtime are public
+
+**Date / status:** 2026-12-05; accepted by the repository owner with DEC-141.
+It extends DEC-092, whose rules 1 and 5 hold, and closes what STATUS LAYER-01
+left open as a public schema for an app's `layout.page`. Nothing is
+implemented.
+
+**Problem:** DEC-092's page holds boxes, text and images that say nothing of
+the music: a text cannot show a score, a box cannot be pressed, a page has
+one view and a row or a column for a layout. And the page is read and
+written only by the private editor, so an exported app can carry no behavior
+of its page without carrying a copy of private code.
+
+**Decision:**
+
+1. **Text shows values.** A text node may hold fields that show a value, or
+   the last number or word of an event, each with a format. A field writes no
+   markup.
+2. **Any node may be pressed.** `press` and `release` are events with the
+   gesture's time on the audio clock (DEC-143); the page may name keys of the
+   computer keyboard as events. A pressable node is a button to assistive
+   technology.
+3. **Actions.** A `when` sends a message to a component's inlet, sets, steps
+   or toggles a value, commands the Session or goes to a scene, in order, at
+   once or on the next beat or bar.
+4. **A node is shown while a value is in a state.** A hidden node's
+   components keep running.
+5. **Scenes.** The page's first-level boxes may be scenes, one shown at a
+   time by the app's `scene` value; the address follows it and the Session
+   does not stop.
+6. **Motion from a value.** A node's opacity, scale, rotation and tokens may
+   follow a value, read each frame from the Session's clock, and stop for
+   `prefers-reduced-motion`.
+7. **Layout.** A box is a row, a column, a grid or a stack of layers; it may
+   pin to an edge or be a stage of a fixed proportion; a style may have a
+   second set for a narrow page. Nothing is positioned by coordinates.
+8. **The page is a public contract.** A new Bridge entry,
+   `@webmusic/bridge/app`, holds `parseAppPage`, `mountApp` and the page
+   sources. The page carries a `version`: 1 is DEC-092's, read unchanged, and
+   2 adds this decision. The App editor's Preview and its export use
+   `mountApp`.
+
+**Alternatives considered:** gestures only on components, which makes every
+button a component; the page's runtime kept private, with each export
+carrying a copy; the page inside `/component`, which gives a component's
+entry an app's schema; free placement by coordinates, which does not reflow.
+
+**Consequences:** Bridge gains an entry and a schema it must keep readable.
+What a node may carry stays a short list that loads and runs nothing.
+
+**Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01.
+
+**Verification:** none yet; scenarios APPS-A4 to APPS-A6.
+
+## DEC-143 — Time for interaction: a gesture has a time, commands land on the grid, a tempo has a downbeat and changes, and a judge grades
+
+**Date / status:** 2026-12-05; accepted by the repository owner with DEC-141.
+It takes on what DEC-077 and the shared-clock design left as later work: a
+tempo with changes and commands quantized to the beat. Nothing is
+implemented.
+
+**Problem:** the Session schedules sound exactly, and nothing places a person
+against it. A pointer or a key carries no time; a MIDI note carries a time on
+`performance-seconds` that nothing maps to the audio clock; no latency is
+read or calibrated. `seek` and `setLoop` take no time. The Session has one
+tempo with no downbeat. And no module compares what was played with what was
+expected.
+
+**Decision:**
+
+1. **A gesture has a time.** Kernel maps `performance.now()` and an event's
+   `timeStamp` to the audio clock through the context's output timestamp and
+   holds one calibration offset for the device. Messages from UI Kit controls
+   and page gestures carry that time. The offset is device data a host
+   keeps, and an official component measures it.
+2. **Commands land on the grid.** `seek`, `setLoop` and `setRate` take
+   `when`, as `play` does; a `Quantizer` passes a message on at the next grid
+   line with its time.
+3. **A tempo has a downbeat and changes.** The Session's tempo gains an
+   anchor and optional changes; `MusicalTimeSource` answers through them, and
+   an app chooses what the tempo follows: a number, a player's score or the
+   beat analysis of a recording.
+4. **A judge grades.** Kernel adds `judgeTiming` and `TimingJudge`: expected
+   notes scheduled ahead, played notes, a timed result with the error and a
+   grade, and `score`, `combo` and `accuracy` as values.
+5. **A score's notes are a stream.** Score adds a Headless source that emits
+   a score's notes on the Session ahead of their time.
+6. **A chart is a score.** The lane view is `<score-view type="waterfall">`
+   with a `lanes` attribute and an input for what was played; a chart is
+   edited in the roll and saved with the project (DEC-086, DEC-087).
+
+**Alternatives considered:** judging by when a handler runs, which measures
+the main thread; a tempo map inside the Session's clock, which DEC-077
+rejected and which this keeps out of the clock's affine math; a neutral lane
+view over a Kernel sequence, which would need a second editor and a second
+player for what a score already is.
+
+**Consequences:** the tempo change touches every consumer of musical time
+and has a phase of its own, with one tempo as the unchanged default.
+Browsers report output latency unevenly, so acceptance is on a device.
+
+**Owner:** [App layer](design/APP-LAYER.md#p7-time-for-interaction) and, for
+the clock, the [shared-clock design](../platform/shared-clock-injection.md);
+delivery in STATUS APPS-01.
+
+**Verification:** none yet; scenarios APPS-A7 to APPS-A10.
+
+## DEC-144 — Measurements leave their analyzers
+
+**Date / status:** 2026-12-05; accepted by the repository owner with DEC-141.
+Nothing is implemented.
+
+**Problem:** an analyzer draws what it measures and sends it nowhere. No
+manifest of an analysis component has an output, so a level cannot move a
+picture, an onset cannot fire an action, and the result of an offline
+analysis cannot reach a graph or an app.
+
+**Decision:**
+
+1. **Every analyzer has outputs.** Its module sends what it measures as
+   timed messages at a bounded rate — level, pitch, onset, bands, and
+   Score's chord, key and degree — and its manifest lists them.
+2. **An offline analysis is a job with a result.** Audio adds a Headless job
+   over its Analyze API (DEC-140): a named buffer and a kind in, one message
+   out.
+3. **Two converters in Bridge.** A beat analysis becomes the Session's tempo
+   (DEC-143); onsets become a note track.
+4. **A script may read and write a named buffer** through functions its host
+   offers, as copies under a size limit.
+5. **A `plot` control** draws a list of numbers as a line, bars or a map.
+
+**Alternatives considered:** measured values as parameters, which are set
+and not measured; a new analysis in this decision, which DEC-140 already
+owns; shared memory handed to a script, which a sandbox does not lend.
+
+**Consequences:** manifests of the analysis components gain `message` ports.
+The rate of an output is a contract, so a page that follows one is not
+flooded.
+
+**Owner:** [App layer](design/APP-LAYER.md#p8-measurements-leave-their-analyzers);
+delivery in STATUS APPS-01.
+
+**Verification:** none yet; scenario APPS-A11.
+
+## DEC-145 — An arrangement is a component
+
+**Date / status:** 2026-12-05; accepted by the repository owner with DEC-141.
+It refines DEC-095, which leaves the timeline editor to Studio. Nothing is
+implemented.
+
+**Problem:** a workstation is clips on tracks along one Session, and an app
+holds only components. With the timeline editor a tool of Studio, an
+exported app could never hold an arrangement.
+
+**Decision:**
+
+1. **Clip tracks are sequence data.** Kernel `/sequence` gains a track kind
+   whose events are regions of something else: an asset or a named buffer
+   with its offset, gain and fades, or a score with its range.
+2. **Each domain plays its own regions.** Audio and Score register sinks
+   that schedule on the Session's borrowed anchor.
+3. **The timeline is a neutral presenter.** The UI Kit draws a ruler on the
+   tempo, lanes, regions and a playhead, and takes move, trim, split and
+   snap.
+4. **The component is composed in Bridge.** Each track has an audio output
+   for a desk; lanes below a track edit the project's `automation`; a lane at
+   the top edits the tempo. A finished take or recording becomes a region.
+5. **The line DEC-095 drew moves by one step.** The graph editor stays a
+   tool. An arrangement with editing is a View, as the piano roll and the
+   clip editor are (DEC-055).
+
+**Alternatives considered:** an arrangement for Audio alone, which leaves
+note clips out of a workstation; the timeline kept in Studio, which leaves
+workstations out of apps; a domain's own timeline presenter, which the UI
+Kit's rule against domain types forbids.
+
+**Consequences:** it waits for the tempo of DEC-143. Graph-wide delay
+compensation stays open in STATUS SEQ-01.
+
+**Owner:** [App layer](design/APP-LAYER.md#p9-an-arrangement-is-a-component);
+delivery in STATUS APPS-01.
+
+**Verification:** none yet; scenario APPS-A12.
+
+## DEC-146 — An app keeps a document, and a picture may be drawn by code
+
+**Date / status:** 2026-12-05; accepted by the repository owner with DEC-141.
+Nothing is implemented.
+
+**Problem:** what the user of an exported app makes — an edited score, a
+take, a value — is lost when the page closes, and nothing bounces what an
+app plays. And a picture no component draws has no form an app can hold.
+
+**Decision:**
+
+1. **An app's document** is what its user made. `AppHandle.save()` returns
+   it; `mountApp` takes a store; the page's actions gain `save`, `open`,
+   `new` and `export audio`, which renders the project to a WAV file and says
+   what it could not include. Undo stays with each editor (DEC-001, DEC-053).
+2. **A drawing module** runs an author's `draw` function in a Worker on an
+   `OffscreenCanvas`, with messages, declared parameters and the Session's
+   time for each frame. It is the last phase: a page already moves on the
+   beat without code (DEC-142).
+
+**Alternatives considered:** one history for a whole app, which no editor
+owns; drawing on the main thread, which gives another person's code the page.
+
+**Consequences:** a store is an option a host supplies; the packages keep no
+account.
+
+**Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01.
+
+**Verification:** none yet; scenario APPS-A13.
+
+## DEC-147 — A component has four parts, a face declared by name, and a bench it is proven on
+
+**Date / status:** 2026-12-05; accepted by the repository owner with DEC-141,
+after a review of the Component editor against it. It extends DEC-076,
+DEC-089 and DEC-100. Nothing is implemented.
+
+**Problem:** an app picks from what a component publishes, and the Component
+editor has no place for that. Inlets and outlets are numbered boxes, an
+unnamed nested box reads `component`, and published parameters are found
+object by object. Nothing feeds an inlet or reads an outlet from outside, so
+a component made for an app is tried by adding test objects to it. The tempo
+in the bottom bar reads as the component's, and an app does not take it.
+
+**Decision:**
+
+1. **Four parts, each with one home.** Logic on the Logic page; the
+   interface on the Interface page; the face — what it publishes — in a
+   Published section; the trial on the Debug page and the run. The trial is
+   the file's and no part of what an app receives.
+2. **The face is declared, named and stable.** A stream or an event is
+   declared by an edge module at the component's own level and carries a
+   name, a description and, for messages, the words it takes or sends. A
+   port keeps its ID when it is renamed or moved. `projectManifest` and
+   `componentPorts` return the names; a boundary channel is a kind, or an
+   object with them. A component has a one-line summary.
+3. **A component is proven through its face.** The editor lends the runtime
+   a `boundary` and feeds and reads it: the bench. What the bench feeds and
+   the summary are kept with Studio's file, outside the project.
+4. **The Session it is tried on is not the component's.** Tempo, meter, loop
+   and position are named as the trial's.
+5. **Each editor owns its own.** The App editor shows no graph field, and
+   the Component editor carries no profile for apps. The stage, text and
+   media of an interface are edited on the Interface page, not in Theme.
+
+**Alternatives considered:** names kept on the shell alone, which the inside
+of a nested component cannot read; test objects inside the component, which
+an app then receives; the bench's settings in the project's layout, which
+every host would carry.
+
+**Consequences:** a boundary channel gains a wider shape that older Kernels
+refuse only when a name is given. The bench needs nothing new from the
+packages: it is built on the boundary a Web Audio Module already uses.
+
+**Owner:** [Component layer](design/COMPONENT-LAYER.md); delivery in STATUS
+APPS-01; the application in the private repository (DEC-072).
+
+**Verification:** none yet; scenarios COMP-A1 to COMP-A3 and COMP-A6 to
+COMP-A8.
+
+## DEC-148 — One set of commands: every command that builds is an operation, and an operation may be called from outside the page
+
+**Date / status:** 2026-12-05; accepted by the repository owner with DEC-141.
+Nothing is implemented.
+
+**Problem:** an editor's assistant acts through operations, and a person
+through tools; the two lists have drifted. A person can place one of their
+own component files, keep a snippet or edit a skin, and the assistant cannot.
+The Console drives the editor with a second vocabulary. The assistant cannot
+tell silence from sound. Nothing outside the page can call an operation, so
+an external agent and an automated test have no way in. And the App editor's
+assistant cannot make the component an app needs.
+
+**Decision:**
+
+1. **Parity.** Whatever builds a component or an app is a command of the one
+   controller, and every such command is an operation. A test holds the two
+   lists together. Watches and breaks stay a person's.
+2. **It can check what it cannot perceive.** An operation returns what a
+   person would hear or see as numbers: an outlet's level, what an outlet
+   last sent, where boxes overlap.
+3. **One vocabulary.** The Console's script line calls the operations.
+4. **A way in for tools.** With a development setting on, a page lists and
+   calls the operations through the same gateway and record.
+5. **The two assistants hand work over.** The App editor's assistant asks
+   for a component with a brief; the Component editor opens a new file with
+   it; the finished file returns as a choice to add.
+
+**Alternatives considered:** operations reached only by the built-in
+assistant, which keeps automated tests on a private path; the Console's
+vocabulary kept beside the operations, which doubles every command's
+contract.
+
+**Consequences:** a new command is not done until its operation is. The
+gateway's record covers a caller from outside as it covers the assistant.
+
+**Owner:** [Component layer](design/COMPONENT-LAYER.md#operations); delivery
+in STATUS APPS-01; the applications in the private repository (DEC-072).
+
+**Verification:** none yet; scenarios COMP-A4 and COMP-A5.

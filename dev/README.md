@@ -53,6 +53,7 @@ indexes all repository Markdown/MDX files, including historical material.
 | Style a part, theme a component, skin a control, or continue the styling delivery | [Styling](design/STYLING.md), DEC-101 and STATUS STYLE-01; [Visual design](design/VISUAL-DESIGN.md) for the default theme |
 | Write per-sample DSP as a module, or continue its delivery | [Processor modules](design/PROCESSOR-MODULES.md), DEC-073 and STATUS DSP-01 |
 | Put parameters on controls, publish or bind them, or continue their delivery | [Parameters](design/PARAMETERS.md), DEC-100 and STATUS PARAM-01 |
+| Work on what an app chooses, its page or its timing, on a component's face or bench, or on an editor's operations | [App layer](design/APP-LAYER.md), [Component layer](design/COMPONENT-LAYER.md), DEC-141 to DEC-148 and STATUS APPS-01; the two [dated plans](plans/README.md) hold the phases |
 | Add document editing, local history or playback revision application | [Editing contracts](design/EDIT-COMPONENTS.md), DEC-053 and STATUS EDIT-01 |
 | Audit algorithms, architecture and frontend behavior | [Score review workflow and Audio starting brief](log/2026-09-09-score-review-workflow.md), then current design and STATUS; record each phase's actual evidence |
 | Write a public reference or demo | [Documentation authoring](docs/README.md), site plan, conventions and the template for that public surface |
