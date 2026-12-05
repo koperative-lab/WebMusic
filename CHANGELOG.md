@@ -8,6 +8,10 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- **Fixed:** a seek to the start of a `createScoreMap` cell of a score
+  without measures read back in the cell before it: the even cells' edges
+  fell between the 1/480-quarter grid positions are read on, and now sit on
+  it (`createScoreMapView`, the map demo).
 - The UI Kit's staff is engraved by VexFlow with the Bravura font, as a
   score is, so the Readouts canvas, `<score-pitch type="staff">` and a staff
   in a page are one engraving (DEC-149). **Added:** `@webmusic/ui` depends on

@@ -884,6 +884,10 @@ measures. Unmeasured intervals have no invented measure numbers; measured and
 unmeasured spans share the same `maxCells` budget. Overlapping measures form one
 non-overlapping span, with the actual first/last encountered measure numbers.
 Zero-duration measures remain eligible ruler marks without zero-width cells.
+A score without measures is cut into at most 32 even cells whose edges sit on
+the 1/480-quarter grid `TimeMap.secondsToQuarters` reports positions on, the
+last at the score's end, so a seek to a cell's start reads back inside that
+cell; a score shorter than 32 grid steps has one cell per step.
 
 
 ```ts
