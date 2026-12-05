@@ -26,6 +26,75 @@ import {VoiceAllocator} from './voices';
 export type BoundaryKind = 'message' | 'audio' | 'note' | 'source';
 const BOUNDARY_KINDS: readonly BoundaryKind[] = ['message', 'audio', 'note', 'source'];
 
+/**
+ * One channel of a component's edge as it is published (DEC-147): what it
+ * carries, and the name, description and words a host shows and an app picks
+ * it by. The port keeps its number (`in<n>`, `out<n>`) whatever the channel
+ * is called, so a choice made by ID survives a rename.
+ */
+export interface BoundaryChannel {
+  readonly kind: BoundaryKind;
+  /** A word a sentence can use, such as `result`: a letter, then letters, digits, `-` or `_`, 32 at most. Unique on its side. */
+  readonly name?: string;
+  /** One line on what it carries, 200 characters at most. */
+  readonly description?: string;
+  /** A message channel's words: the messages it takes or sends, each a usage such as `reset` or `seek <position>`. 32 at most, of 64 characters. */
+  readonly words?: readonly string[];
+}
+/** A channel as options and projects give it: its kind alone, or the channel. */
+export type BoundaryChannelSpec = BoundaryKind | BoundaryChannel;
+
+const CHANNEL_NAME = /^[A-Za-z][\w-]{0,31}$/;
+
+/**
+ * Read one channel from untrusted data: a kind, or an object with a kind and
+ * any of a name, a description and words. Throws a `TypeError` or
+ * `RangeError` that says what is wrong.
+ */
+export function boundaryChannel(value: unknown, at = 'A channel'): BoundaryChannel {
+  if (typeof value === 'string') {
+    if (!BOUNDARY_KINDS.includes(value as BoundaryKind)) throw new TypeError(`${at} carries message, audio, note or source.`);
+    return Object.freeze({kind: value as BoundaryKind});
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${at} is a kind or an object with a kind.`);
+  const {kind, name, description, words} = value as Record<string, unknown>;
+  if (!BOUNDARY_KINDS.includes(kind as BoundaryKind)) throw new TypeError(`${at} carries message, audio, note or source.`);
+  if (name !== undefined && (typeof name !== 'string' || !CHANNEL_NAME.test(name))) {
+    throw new TypeError(`${at}'s name is a letter followed by letters, digits, - or _, 32 at most.`);
+  }
+  if (description !== undefined && (typeof description !== 'string' || description.length > 200)) throw new RangeError(`${at}'s description is text of 200 characters at most.`);
+  if (words !== undefined) {
+    if (kind !== 'message') throw new TypeError(`${at} carries ${String(kind)}: only a message channel has words.`);
+    if (!Array.isArray(words) || words.length > 32 || words.some(word => typeof word !== 'string' || !word.trim() || word.length > 64)) {
+      throw new RangeError(`${at}'s words are 32 at most, each a usage of 64 characters at most.`);
+    }
+  }
+  const text = typeof description === 'string' ? description.trim() : '';
+  return Object.freeze({kind: kind as BoundaryKind, ...(name !== undefined ? {name} : {}), ...(text ? {description: text} : {}),
+    ...(Array.isArray(words) && words.length ? {words: Object.freeze((words as string[]).map(word => word.trim()))} : {})});
+}
+
+/** A channel as a project saves it: its kind alone when it says nothing else, so a file written before names reads the same. */
+export function boundaryChannelJson(channel: BoundaryChannel): ProjectJson {
+  if (channel.name === undefined && channel.description === undefined && !channel.words?.length) return channel.kind;
+  return {kind: channel.kind, ...(channel.name !== undefined ? {name: channel.name} : {}), ...(channel.description !== undefined ? {description: channel.description} : {}),
+    ...(channel.words?.length ? {words: [...channel.words]} : {})};
+}
+
+/**
+ * The channel an inlet or outlet module declares, from its record's options:
+ * `kind` (message when absent), and its name, description and words. A host
+ * keeps a nested component's channels in step with these, and Bridge reads a
+ * component's face from them. Undefined for options that do not read.
+ */
+export function edgeChannelOf(config: Readonly<Record<string, unknown>>): BoundaryChannel | undefined {
+  try {
+    return boundaryChannel({kind: config.kind ?? 'message', name: config.name, description: config.description, words: config.words});
+  } catch {
+    return undefined;
+  }
+}
+
 /** One inlet channel, seen from inside the component. */
 export interface BoundaryInlet {
   readonly kind: BoundaryKind;
@@ -66,12 +135,17 @@ export interface PolyVoice {
 }
 export const POLY_VOICE: CapabilityKey<PolyVoice> = createCapabilityKey<PolyVoice>('webmusic.poly-voice');
 
-function kinds(value: unknown, name: string): BoundaryKind[] {
+function channels(value: unknown, side: 'inlets' | 'outlets'): BoundaryChannel[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.some(item => !BOUNDARY_KINDS.includes(item as BoundaryKind))) {
-    throw new TypeError(`component ${name} must list message, audio, note or source channels.`);
+  if (!Array.isArray(value)) throw new TypeError(`component ${side} must list message, audio, note or source channels.`);
+  const read = value.map((item, index) => boundaryChannel(item, `component ${side} channel ${index + 1}`));
+  const names = new Set<string>();
+  for (const channel of read) {
+    if (channel.name === undefined) continue;
+    if (names.has(channel.name)) throw new TypeError(`component ${side} has two channels named ${channel.name}.`);
+    names.add(channel.name);
   }
-  return value as BoundaryKind[];
+  return read;
 }
 function requireContext(module: string, context: ModuleContext | undefined): ModuleContext {
   if (!context) throw new Error(`${module} needs a module context.`);
@@ -85,10 +159,10 @@ const repeat = (relay: NoteOutputPort) => (event: NoteEvent) => {
 };
 
 export interface NestedComponentOptions extends GraphModuleOptions {
-  /** Each inlet channel's kind, in order. Ports `in0`, `in1`…. */
-  readonly inlets?: readonly BoundaryKind[];
-  /** Each outlet channel's kind, in order. Ports `out0`, `out1`…. */
-  readonly outlets?: readonly BoundaryKind[];
+  /** Each inlet channel, in order: its kind, or the channel with its name (DEC-147). Ports `in0`, `in1`…. */
+  readonly inlets?: readonly BoundaryChannelSpec[];
+  /** Each outlet channel, in order. Ports `out0`, `out1`…. */
+  readonly outlets?: readonly BoundaryChannelSpec[];
   /** The parameters the component publishes (DEC-100), each the inside end of a `PublishedParameter` of the same name. */
   readonly parameters?: readonly PublishedParameterSpec[];
 }
@@ -102,8 +176,14 @@ export interface NestedComponentOptions extends GraphModuleOptions {
  */
 export class NestedComponent extends GraphModule {
   static readonly type: string = 'webmusic.nested';
+  /** Each inlet channel's kind, in order. */
   readonly inlets: readonly BoundaryKind[];
+  /** Each outlet channel's kind, in order. */
   readonly outlets: readonly BoundaryKind[];
+  /** Each inlet channel with what it is published as (DEC-147). */
+  readonly inletChannels: readonly BoundaryChannel[];
+  /** Each outlet channel with what it is published as. */
+  readonly outletChannels: readonly BoundaryChannel[];
   /** The boundary lent to the child context. */
   readonly boundary: ComponentBoundary;
   /** The parameters the component publishes; undefined when it publishes none. The shell owns their handles. */
@@ -122,8 +202,10 @@ export class NestedComponent extends GraphModule {
   constructor(options: NestedComponentOptions = {}, type: string = NestedComponent.type, voices = 0) {
     super(type, options);
     requireContext(type, this.context);
-    this.inlets = Object.freeze(kinds(options.inlets, 'inlets'));
-    this.outlets = Object.freeze(kinds(options.outlets, 'outlets'));
+    this.inletChannels = Object.freeze(channels(options.inlets, 'inlets'));
+    this.outletChannels = Object.freeze(channels(options.outlets, 'outlets'));
+    this.inlets = Object.freeze(this.inletChannels.map(channel => channel.kind));
+    this.outlets = Object.freeze(this.outletChannels.map(channel => channel.kind));
     const published = publishedParameterDescriptors(options.parameters).map(descriptor => new ParamHandle(descriptor));
     if (published.length) {
       this.params = new ParamSurface(published);
@@ -158,7 +240,7 @@ export class NestedComponent extends GraphModule {
     const audio = () => this.#audio ??= this.audio();
     this.#inlets = this.inlets.map((kind, index) => {
       const id = numberedPort('in', index);
-      const label = `${kind} in ${index + 1}`;
+      const label = this.inletChannels[index]!.name ?? `${kind} in ${index + 1}`;
       if (kind === 'note') {
         const relay = new NoteOutputPort({id: `inner-${id}`});
         const port = new NoteInputPort({accept: repeat(relay)}, {id, multiplicity: 'sum'});
@@ -187,7 +269,7 @@ export class NestedComponent extends GraphModule {
     });
     this.#outlets = this.outlets.map((kind, index) => {
       const id = numberedPort('out', index);
-      const label = `${kind} out ${index + 1}`;
+      const label = this.outletChannels[index]!.name ?? `${kind} out ${index + 1}`;
       if (kind === 'note') {
         const port = new NoteOutputPort({id});
         const inner = new NoteInputPort({accept: repeat(port)}, {id: `inner-${id}`, multiplicity: 'sum'});
@@ -260,7 +342,7 @@ export class NestedComponent extends GraphModule {
   }
 
   exportOptions(): ModuleOptionsJson {
-    return {inlets: [...this.inlets], outlets: [...this.outlets],
+    return {inlets: this.inletChannels.map(boundaryChannelJson), outlets: this.outletChannels.map(boundaryChannelJson),
       ...(this.params ? {parameters: this.params.handles.map(handle => publishedParameterSpec(handle.descriptor)) as unknown as ProjectJson} : {})};
   }
   protected override onDispose(): void {
@@ -304,15 +386,27 @@ export interface BoundaryModuleOptions extends GraphModuleOptions {
   readonly kind?: BoundaryKind;
   /** Which of the enclosing component's channels, from 0. Default 0. */
   readonly index?: number;
+  /** What the channel is published as (DEC-147): a word, as {@link BoundaryChannel} says. */
+  readonly name?: string;
+  /** One line on what it carries. */
+  readonly description?: string;
+  /** A message channel's words. */
+  readonly words?: readonly string[];
 }
 
-function boundaryOptions(options: BoundaryModuleOptions): {kind: BoundaryKind; index: number} {
+function boundaryOptions(options: BoundaryModuleOptions): {channel: BoundaryChannel; index: number} {
   const kind = options.kind ?? 'message';
   if (!BOUNDARY_KINDS.includes(kind)) throw new TypeError('A boundary carries message, audio, note or source.');
   const index = options.index;
   if (index !== undefined && !(typeof index === 'number' && Number.isFinite(index))) throw new TypeError('A boundary index is a number.');
-  return {kind, index: Math.max(0, Math.trunc(index ?? 0))};
+  const channel = boundaryChannel({kind, name: options.name, description: options.description, words: options.words}, 'The boundary');
+  return {channel, index: Math.max(0, Math.trunc(index ?? 0))};
 }
+/** An edge module's options as a project saves them: what it declares, and nothing it leaves out. */
+const edgeOptions = (channel: BoundaryChannel, index: number): ModuleOptionsJson => {
+  const saved = boundaryChannelJson(channel);
+  return typeof saved === 'string' ? {kind: channel.kind, index} : {...(saved as Record<string, ProjectJson>), index};
+};
 const what = (kind: BoundaryKind) => kind === 'message' ? 'messages' : kind === 'audio' ? 'audio' : kind === 'note' ? 'notes' : 'a source';
 
 /** Inside a component: what arrives at inlet `index` of the enclosing component, on the port `output`. Needs a context. */
@@ -320,14 +414,17 @@ export class InletModule extends GraphModule {
   static readonly type = 'webmusic.inlet';
   readonly kind: BoundaryKind;
   readonly index: number;
+  /** What this inlet is published as. */
+  readonly channel: BoundaryChannel;
   readonly #channel?: BoundaryInlet;
   readonly #port?: AudioOutputPort;
   readonly #release: (() => void)[] = [];
 
   constructor(options: BoundaryModuleOptions = {}) {
     super(InletModule.type, options);
-    const {kind, index} = boundaryOptions(options);
-    this.kind = kind; this.index = index;
+    const {channel: declared, index} = boundaryOptions(options);
+    const kind = declared.kind;
+    this.kind = kind; this.index = index; this.channel = declared;
     const found = requireContext(InletModule.type, this.context).capabilities.get(COMPONENT_BOUNDARY)?.inlet(index);
     const channel = this.#channel = found?.kind === kind ? found : undefined;
     const descriptor = {id: 'output', label: `${what(kind)} from outside`, kind, direction: 'output'} as const;
@@ -354,7 +451,7 @@ export class InletModule extends GraphModule {
   getPort(name: string): AudioOutputPort | undefined { return name === 'output' ? this.#port : undefined; }
   /** A source inlet carries the component's inlet relay. */
   sourceOutput(name: string): ModuleHandle | undefined { return name === 'output' && this.kind === 'source' ? this.#channel?.source : undefined; }
-  exportOptions(): ModuleOptionsJson { return {kind: this.kind, index: this.index}; }
+  exportOptions(): ModuleOptionsJson { return edgeOptions(this.channel, this.index); }
   protected override onDispose(): void { for (const release of this.#release.splice(0)) release(); }
 }
 
@@ -363,14 +460,17 @@ export class OutletModule extends GraphModule {
   static readonly type = 'webmusic.outlet';
   readonly kind: BoundaryKind;
   readonly index: number;
+  /** What this outlet is published as. */
+  readonly channel: BoundaryChannel;
   readonly #channel?: BoundaryOutlet;
   readonly #node?: AudioNode;
   readonly #release: (() => void)[] = [];
 
   constructor(options: BoundaryModuleOptions = {}) {
     super(OutletModule.type, options);
-    const {kind, index} = boundaryOptions(options);
-    this.kind = kind; this.index = index;
+    const {channel: declared, index} = boundaryOptions(options);
+    const kind = declared.kind;
+    this.kind = kind; this.index = index; this.channel = declared;
     const found = requireContext(OutletModule.type, this.context).capabilities.get(COMPONENT_BOUNDARY)?.outlet(index);
     const channel = this.#channel = found?.kind === kind ? found : undefined;
     const label = `${what(kind)} to send outside`;
@@ -393,7 +493,7 @@ export class OutletModule extends GraphModule {
   connectSource(name: string, upstream: ModuleHandle): ConnectionLease | undefined {
     return name === 'input' && this.kind === 'source' ? this.#channel?.source?.follow(upstream) : undefined;
   }
-  exportOptions(): ModuleOptionsJson { return {kind: this.kind, index: this.index}; }
+  exportOptions(): ModuleOptionsJson { return edgeOptions(this.channel, this.index); }
   protected override onDispose(): void { for (const release of this.#release.splice(0)) release(); }
 }
 

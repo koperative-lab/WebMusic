@@ -8,6 +8,19 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- What an app chooses from, phase 1 of the App and Component layers
+  (DEC-141, DEC-147; nothing else of them is implemented). **Added:** a
+  nested component's channels may be named, described and, for messages,
+  given the words they take or send — `BoundaryChannel`,
+  `BoundaryChannelSpec`, `boundaryChannel`, `boundaryChannelJson`,
+  `edgeChannelOf`, `NestedComponent.inletChannels` / `outletChannels`, and
+  `name`, `description` and `words` on `InletModule` and `OutletModule` and
+  their `channel` — with port IDs unchanged and a named port labelled by its
+  name; `componentPorts` and `projectManifest` return them; and
+  `SessionControl` (`webmusic.session-control`), the Session as a module:
+  commands by message, its bars, beats, start, stop, end and loop as timed
+  messages, and `tempo` and `playing` as parameters, with `sessionPosition`
+  and `SESSION_CONTROL_TEMPO`.
 - Audio Analyze reads a mix (DEC-140). **Added:** `detectDrumHits` (kick,
   snare and hat hits with time and strength); `detectOnsetEvents` and the
   `minFreq` / `maxFreq` options of `detectOnsets` (onsets with a strength, of

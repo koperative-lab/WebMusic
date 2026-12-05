@@ -6,6 +6,7 @@ import {modulePlugin, type ModuleEnvironment} from '../module/module-plugin';
 import type {ProjectPluginFactory} from '../module/project-types';
 import {MESSAGE_FUNCTIONS, FunctionModule, type MessageFunction} from './functions';
 import {ScriptModule, type ScriptModuleOptions} from './script-module';
+import {SessionControl} from './session-control';
 import {ControlRamp, ControlSource, GamepadSource, HidSource, OscSink, OscSource, TransportReadout} from './sources';
 import {Counter, Delay, Gate, Line, LoadBang, Metro, Pipe, Switch} from './timers';
 import {Curve} from './curve';
@@ -18,7 +19,7 @@ import {Button, Choice, Matrix, MessageBox, NumberValue, SpanValue, Toggle, Valu
  */
 export function createMessagePlugins(environment: ModuleEnvironment = {}): readonly ProjectPluginFactory[] {
   const classes = [LoadBang, Metro, Delay, Pipe, Line, Counter, Gate, Switch, ControlSource, ControlRamp,
-    Button, Toggle, NumberValue, Choice, MessageBox, ValueList, Matrix, SpanValue, Curve, TransportReadout, GamepadSource, HidSource, OscSource, OscSink] as const;
+    Button, Toggle, NumberValue, Choice, MessageBox, ValueList, Matrix, SpanValue, Curve, TransportReadout, SessionControl, GamepadSource, HidSource, OscSource, OscSink] as const;
   return Object.freeze([
     ...(MESSAGE_FUNCTIONS as readonly MessageFunction<object>[]).map(fn => modulePlugin<object>(fn.module.type, (options, request) => new FunctionModule(fn, {
       ...options, options,

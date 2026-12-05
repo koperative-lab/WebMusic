@@ -1,0 +1,199 @@
+// What an app chooses from (DEC-141, DEC-147): a component's edge channels
+// published by name with stable IDs, and the Session as a module that takes
+// commands and sends its beats, bars and changes with the times they sound.
+import {afterEach, describe, expect, it} from 'vitest';
+import {
+  InletModule, ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, NestedComponent, OutletModule,
+  ProjectPluginRegistry, boundaryChannel, boundaryChannelJson, checkModuleConformance, edgeChannelOf, parseMessage, parseModuleProject,
+  type Message, type MessageOutputPort, type ModuleProject,
+} from '../src/module';
+import {SessionControl, sessionPosition} from '../src/message';
+import {createMusicalTempo} from '../src/transport';
+import {moduleRecord, portOf} from '../../../test-support/module-text';
+import {createKernelPlugins} from './kernel-plugins';
+import {FakeContext} from './processor-fakes';
+
+const runtimes: ModuleProjectRuntime[] = [];
+afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); });
+
+function setup() {
+  const audio = new FakeContext();
+  audio.state = 'running';
+  audio.currentTime = 0;
+  const clock = new ManualMessageClock(0);
+  const printed: string[] = [];
+  const errors: string[] = [];
+  const plugins = new ProjectPluginRegistry();
+  for (const plugin of createKernelPlugins({
+    clock: () => clock, print: (name, text) => printed.push(`${name}: ${text}`), onError: error => errors.push((error as Error).message),
+  })) plugins.register(plugin);
+  const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
+  runtimes.push(runtime);
+  /** Advance audio time and the message clock together, in 5 ms steps. */
+  const run = (to: number) => {
+    for (let at = clock.now(); at < to - 1e-9;) { at = Math.min(to, at + 0.005); audio.currentTime = at; clock.advance(at); }
+  };
+  return {audio, clock, runtime, printed, errors, run};
+}
+
+describe('a component publishes its edge by name (DEC-147, COMP-A1)', () => {
+  it('reads a channel as a kind or as an object, and says what is wrong with one that does not read', () => {
+    expect(boundaryChannel('audio')).toEqual({kind: 'audio'});
+    expect(boundaryChannel({kind: 'message', name: 'result', description: ' What was graded ', words: ['hit <lane> <ms>', ' miss <lane>']}))
+      .toEqual({kind: 'message', name: 'result', description: 'What was graded', words: ['hit <lane> <ms>', 'miss <lane>']});
+    expect(() => boundaryChannel('video')).toThrow(/message, audio, note or source/);
+    expect(() => boundaryChannel({kind: 'message', name: '2nd'})).toThrow(/name is a letter/);
+    expect(() => boundaryChannel({kind: 'audio', words: ['loud']})).toThrow(/only a message channel has words/);
+    expect(() => boundaryChannel({kind: 'message', description: 'x'.repeat(201)})).toThrow(/200 characters/);
+    expect(boundaryChannelJson({kind: 'note'})).toBe('note');
+    expect(boundaryChannelJson(boundaryChannel({kind: 'message', name: 'reset'}))).toEqual({kind: 'message', name: 'reset'});
+  });
+
+  it('names a nested component\'s ports, keeps their IDs, saves what it was given and refuses two of one name', async () => {
+    const {runtime, printed} = setup();
+    const inlets = [{kind: 'message', name: 'reset', words: ['reset']}, 'audio'];
+    const outlets = [{kind: 'message', name: 'result', description: 'What was graded'}];
+    const project: ModuleProject = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'p',
+      contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'judge'}],
+      modules: [
+        moduleRecord('number', 'number ', undefined, {}, 'root'),
+        {id: 'judge', contextId: 'root', plugin: {id: NestedComponent.type, version: '1.0.0'}, config: {inlets, outlets}},
+        moduleRecord('log', 'print out', undefined, {}, 'root'),
+        {id: 'in', contextId: 'inside', plugin: {id: InletModule.type, version: '1.0.0'}, config: {kind: 'message', index: 0, name: 'reset', words: ['reset']}},
+        {id: 'out', contextId: 'inside', plugin: {id: OutletModule.type, version: '1.0.0'}, config: {kind: 'message', index: 0, name: 'result', description: 'What was graded'}},
+      ],
+      connections: [
+        {id: 'a', kind: 'message', from: {moduleId: 'number', port: portOf('number', 'out0')}, to: {moduleId: 'judge', port: 'in0'}},
+        {id: 'b', kind: 'message', from: {moduleId: 'judge', port: 'out0'}, to: {moduleId: 'log', port: portOf('log', 'in0')}},
+        {id: 'c', kind: 'message', from: {moduleId: 'in', port: 'output'}, to: {moduleId: 'out', port: 'input'}},
+      ],
+    });
+    expect((await runtime.restore(project)).status).toBe('committed');
+    const judge = runtime.snapshot().modules.find(module => module.record.id === 'judge')!;
+    expect(judge.ports.map(port => `${port.id}/${port.label}`)).toEqual(['in0/reset', 'in1/audio in 2', 'out0/result']);
+    (runtime.getModule('number')!.ports!().find(port => port.id === portOf('number', 'in0')) as unknown as {receive(value: Message): void}).receive(parseMessage('7'));
+    expect(printed).toEqual(['out: 7']);
+    const saved = runtime.exportProject().modules.find(module => module.id === 'judge')!.config;
+    expect(saved.inlets).toEqual([{kind: 'message', name: 'reset', words: ['reset']}, 'audio']);
+    expect(saved.outlets).toEqual([{kind: 'message', name: 'result', description: 'What was graded'}]);
+    expect(runtime.exportProject().modules.find(module => module.id === 'out')!.config).toEqual({kind: 'message', name: 'result', description: 'What was graded', index: 0});
+    expect(edgeChannelOf({kind: 'message', name: 'reset', words: ['reset'], index: 0})).toEqual({kind: 'message', name: 'reset', words: ['reset']});
+    expect(edgeChannelOf({index: 2})).toEqual({kind: 'message'});
+    expect(edgeChannelOf({kind: 'message', name: '!'})).toBeUndefined();
+
+    const context = new ModuleContext({id: 'c', audio: new ModuleAudioEnvironment({context: new FakeContext() as unknown as BaseAudioContext}), registry: runtime.context!.registry});
+    expect(() => new NestedComponent({context, inlets: [{kind: 'message', name: 'go'}, {kind: 'note', name: 'go'}]})).toThrow(/two channels named go/);
+    const plain = new NestedComponent({context, inlets: ['message'], outlets: ['note']});
+    expect(plain.exportOptions()).toEqual({inlets: ['message'], outlets: ['note']});
+    expect(plain.describePorts().map(port => port.label)).toEqual(['message in 1', 'note out 1']);
+    plain.dispose();
+  });
+});
+
+/** Let the Session's commands settle: each is a few promise turns. */
+const settle = async () => { for (let turn = 0; turn < 10; turn++) await new Promise(resolve => setTimeout(resolve, 0)); };
+
+describe('the Session as a module (DEC-141, APPS-A3)', () => {
+  const project = (bpm = 120, extra: object = {}) => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'p', contexts: [{id: 'root'}],
+    session: {positionSeconds: 0, rate: 1, tempo: {bpm, beatsPerBar: 4, beatUnit: 4}, ...extra},
+    modules: [{id: 'session', contextId: 'root', plugin: {id: SessionControl.type, version: '1.0.0'}, config: {}}]});
+
+  function listen(runtime: ModuleProjectRuntime) {
+    const heard: string[] = [];
+    // Where position 0 played, read once: a paused clock has no time for a position.
+    let origin: number | undefined;
+    const start = () => origin ??= runtime.session!.clock.timeAt(0);
+    const handle = runtime.getModule('session')!;
+    const port = <T>(id: string) => handle.ports!().find(item => item.id === id) as T;
+    const module = {
+      inputs: {command: port<{receive(value: Message): void}>('command')},
+      params: handle.params!,
+    };
+    for (const name of ['bar', 'beat', 'start', 'stop', 'end', 'loop'] as const) {
+      port<MessageOutputPort>(name).subscribe(value => {
+        const number = value.atoms[0]?.type === 'int' ? ` ${value.atoms[0].value}` : '';
+        heard.push(`${name}${number}@${Number(((value.time ?? Number.NaN) - start()).toFixed(3))}`);
+      });
+    }
+    return {heard, module};
+  }
+
+  it('is a class a program constructs, with typed ports and two parameters (FORM-A2)', async () => {
+    const clock = new ManualMessageClock(0);
+    const report = await checkModuleConformance(() => { const module = new SessionControl({id: 's', clock}); return {module, dispose: () => module.dispose()}; }, {expectedId: 's'});
+    expect(report.failures).toEqual([]);
+    const module = new SessionControl({clock});
+    expect(module.describePorts().map(port => `${port.kind}/${port.direction}/${port.id}`)).toEqual([
+      'message/input/command', 'message/output/bar', 'message/output/beat', 'message/output/start', 'message/output/stop', 'message/output/end', 'message/output/loop']);
+    expect(module.params.handles.map(handle => [handle.descriptor.id, handle.snapshot.baseValue])).toEqual([['tempo', 120], ['playing', 0]]);
+    expect(module.exportOptions()).toEqual({});
+    // Without a Session it takes commands and does nothing.
+    module.inputs.command.receive(parseMessage('play'));
+    expect(module.playing).toBe(false);
+    module.dispose();
+  });
+
+  it('sends each bar and beat with the time it sounds, and start and stop as the Session does them', async () => {
+    const {runtime, run} = setup();
+    await runtime.restore(project(120));
+    const {heard, module} = listen(runtime);
+    module.inputs.command.receive(parseMessage('play'));
+    await Promise.resolve();
+    await runtime.session!.play();
+    const start = runtime.session!.clock.timeAt(0);
+    run(start + 2.1);
+    expect(heard).toEqual(['start@0', 'bar 1@0', 'beat 1@0', 'beat 2@0.5', 'beat 3@1', 'beat 4@1.5', 'bar 2@2', 'beat 1@2']);
+    expect(module.params.get('playing')!.snapshot.baseValue).toBe(1);
+    heard.length = 0;
+    module.inputs.command.receive(parseMessage('pause'));
+    await settle();
+    run(start + 3);
+    expect(heard).toHaveLength(1);
+    expect(heard[0]).toMatch(/^stop@2\.1/);
+    expect(module.params.get('playing')!.snapshot.baseValue).toBe(0);
+  });
+
+  it('seeks by bar and beat, follows a tempo change, and marks each loop pass', async () => {
+    const {runtime, run, errors} = setup();
+    await runtime.restore(project(120));
+    const {heard, module} = listen(runtime);
+    module.inputs.command.receive(parseMessage('seek 3 1'));
+    await settle();
+    expect(runtime.session!.position).toBeCloseTo(4, 6);
+    module.inputs.command.receive(parseMessage('loop 1.1.0 1.3.0'));
+    module.inputs.command.receive(parseMessage('seek 0'));
+    await settle();
+    expect(runtime.session!.snapshot.loop).toEqual({startSeconds: 0, endSeconds: 1});
+    await runtime.session!.play();
+    const start = runtime.session!.clock.timeAt(0);
+    run(start + 2.2);
+    expect(heard.filter(item => !item.startsWith('start'))).toEqual([
+      'bar 1@0', 'beat 1@0', 'beat 2@0.5', 'loop@1', 'bar 1@1', 'beat 1@1', 'beat 2@1.5', 'loop@2', 'bar 1@2', 'beat 1@2']);
+    // The tempo parameter commands the Session's tempo.
+    module.params.get('tempo')!.setBaseValue(90);
+    expect(runtime.exportProject().session.tempo?.bpm).toBe(90);
+    module.inputs.command.receive(parseMessage('tempo 60'));
+    expect(runtime.exportProject().session.tempo?.bpm).toBe(60);
+    expect(module.params.get('tempo')!.snapshot.baseValue).toBe(60);
+    module.inputs.command.receive(parseMessage('loop 0'));
+    await settle();
+    expect(runtime.session!.snapshot.loop).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it('reads a position as seconds, bar beat tick or bar.beat.tick, and refuses a word it does not know', () => {
+    const tempo = createMusicalTempo({bpm: 120, beatsPerBar: 4, beatUnit: 4});
+    const atoms = (text: string) => parseMessage(`seek ${text}`).atoms;
+    expect(sessionPosition(atoms('1.5'), tempo)).toBe(1.5);
+    expect(sessionPosition(atoms('2 3'), tempo)).toBe(3);
+    expect(sessionPosition(atoms('2.3.240'), tempo)).toBe(3.25);
+    expect(sessionPosition(atoms('250ms'), tempo)).toBe(0.25);
+    expect(sessionPosition(atoms('soon'), tempo)).toBeUndefined();
+    const {errors} = setup();
+    const module = new SessionControl({clock: new ManualMessageClock(0), onError: error => errors.push((error as Error).message)});
+    module.inputs.command.receive(parseMessage('rewind'));
+    module.inputs.command.receive(parseMessage('seek soon'));
+    expect(errors).toEqual(['The Session does not take rewind.', 'seek takes seconds, bar beat [tick], or bar.beat.tick.']);
+    module.dispose();
+  });
+});

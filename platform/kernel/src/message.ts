@@ -26,4 +26,5 @@ export {
 } from './message/sources';
 export {SCRIPT_PRELUDE, ScriptSandbox, scriptAtom, scriptMessage, type ScriptSandboxOptions, type ScriptWorkerLike} from './message/script';
 export {ScriptModule, type ScriptModuleOptions} from './message/script-module';
+export {SESSION_CONTROL_TEMPO, SessionControl, sessionPosition, type SessionControlOptions} from './message/session-control';
 export {createMessagePlugins} from './message/plugins';

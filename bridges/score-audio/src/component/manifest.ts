@@ -19,8 +19,8 @@ import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMicrophoneEleme
 import {defineAudioClipViewElement, defineAudioLiveViewElement, defineAudioViewElement} from '@webmusic/audio/view/element';
 import type {ElementHeightFit} from '@webmusic/kernel/element';
 import {BufferModule} from '@webmusic/audio/play/headless';
-import {InletModule, NestedComponent, OutletModule, PolyComponent, numberedPort, parseModuleProject, publishedParameterDescriptor, publishedParameterDescriptors, publishedParameterSpec,
-  publishedParametersOf, type ModuleProject, type ParamDescriptor, type ProjectAssetReference, type PublishedParameterSpec} from '@webmusic/kernel/module';
+import {InletModule, NestedComponent, OutletModule, PolyComponent, boundaryChannel, edgeChannelOf, numberedPort, parseModuleProject, publishedParameterDescriptor, publishedParameterDescriptors, publishedParameterSpec,
+  publishedParametersOf, type BoundaryChannel, type ModuleProject, type ParamDescriptor, type ProjectAssetReference, type PublishedParameterSpec} from '@webmusic/kernel/module';
 import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmAnalysisElement,
   defineScaleAnalysisElement} from '@webmusic/score/analyze/element';
 import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScoreMetronomeElement, defineScorePlayerElement, defineScoreRecorderElement,
@@ -33,7 +33,21 @@ export interface ComponentPort {
   readonly id: string;
   readonly family: 'audio' | 'note' | 'source' | 'message';
   readonly direction: 'input' | 'output';
+  /** What a graph-authored component publishes the port as (DEC-147); its ID stays `in<n>` or `out<n>`. */
+  readonly name?: string;
+  /** One line on what it carries. */
+  readonly description?: string;
+  /** For a message port: the messages it takes or sends, each a usage such as `reset` or `seek <position>`. */
+  readonly words?: readonly string[];
 }
+
+/** A port with what its channel is published as. */
+const facePort = (id: string, direction: ComponentPort['direction'], channel: BoundaryChannel): ComponentPort => Object.freeze({
+  id, family: channel.kind, direction,
+  ...(channel.name !== undefined ? {name: channel.name} : {}),
+  ...(channel.description !== undefined ? {description: channel.description} : {}),
+  ...(channel.words?.length ? {words: channel.words} : {}),
+});
 
 /** A port of a code-authored component, with the Element member that carries it. */
 export type ComponentPortBinding =
@@ -571,8 +585,9 @@ const PORT_FAMILIES: readonly ComponentPort['family'][] = ['message', 'audio', '
 /**
  * The ports of a component placed in a project, by what it is (DEC-081 rule 3,
  * DEC-089): an official component's from its manifest, a graph-authored one's
- * — a `NestedComponent` — from the channel kinds its options list, as `in<n>`
- * and `out<n>`. Undefined for a module that is not a component. A host that
+ * — a `NestedComponent` — from the channels its options list, as `in<n>`
+ * and `out<n>` with the name, description and words each is published as
+ * (DEC-147). Undefined for a module that is not a component. A host that
  * connects components, such as an app's inspector (DEC-092), reads both the
  * same way.
  */
@@ -581,9 +596,13 @@ export function componentPorts(record: {readonly plugin: {readonly id: string}; 
   const manifest = found && manifestFor(found, record.config);
   if (manifest) return Object.freeze(manifest.ports.map(({id, family, direction}) => Object.freeze({id, family, direction})));
   if (record.plugin.id !== NestedComponent.type) return undefined;
+  // A channel is its kind or an object naming it (DEC-147); one that does not read is left out, as an unknown kind was.
   const side = (value: unknown, direction: ComponentPort['direction']): ComponentPort[] => Array.isArray(value)
-    ? value.flatMap((kind, index) => PORT_FAMILIES.includes(kind as ComponentPort['family'])
-      ? [Object.freeze({id: numberedPort(direction === 'input' ? 'in' : 'out', index), family: kind as ComponentPort['family'], direction})] : [])
+    ? value.flatMap((item, index) => {
+      let channel: BoundaryChannel;
+      try { channel = boundaryChannel(item); } catch { return []; }
+      return PORT_FAMILIES.includes(channel.kind) ? [facePort(numberedPort(direction === 'input' ? 'in' : 'out', index), direction, channel)] : [];
+    })
     : [];
   return Object.freeze([...side(record.config.inlets, 'input'), ...side(record.config.outlets, 'output')]);
 }
@@ -736,7 +755,8 @@ export function ownLevelContexts(project: ModuleProject): ReadonlySet<string> {
 /**
  * The manifest of a graph-authored component: the ports its inlet and outlet
  * modules make (an inlet of index n is `in<n>`, an outlet `out<n>`, as a
- * `NestedComponent` names them), the parameters its `PublishedParameter`
+ * `NestedComponent` names them), each with the name, description and words
+ * its module declares (DEC-147), the parameters its `PublishedParameter`
  * modules publish and its assets. `contextId` picks one context; by default
  * the project's own level — its top-level contexts and every context beneath
  * them that no nested component owns.
@@ -748,12 +768,13 @@ export function projectManifest(input: unknown, contextId?: string): ProjectMani
   for (const record of project.modules) {
     const direction = record.plugin.id === InletModule.type ? 'input' : record.plugin.id === OutletModule.type ? 'output' : undefined;
     if (!top.has(record.contextId) || !direction) continue;
-    const family = record.config.kind === undefined ? 'message' : record.config.kind as ComponentPort['family'];
-    if (!EDGE_FAMILIES.includes(family)) continue;
+    // The channel the edge module declares: its kind, and what it is published as (DEC-147).
+    const channel = edgeChannelOf(record.config);
+    if (!channel || !EDGE_FAMILIES.includes(channel.kind)) continue;
     const index = record.config.index;
     const number = typeof index === 'number' && Number.isFinite(index) ? Math.max(0, Math.trunc(index)) : 0;
     const id = numberedPort(direction === 'input' ? 'in' : 'out', number);
-    if (!ports.has(id)) ports.set(id, Object.freeze({id, family, direction}));
+    if (!ports.has(id)) ports.set(id, facePort(id, direction, channel));
   }
   const order = (port: ComponentPort) => (port.direction === 'input' ? 0 : 1e6) + Number(port.id.replace(/\D+/g, ''));
   return Object.freeze({
