@@ -9,6 +9,7 @@ import {
   type AudioFadeCurve, type AudioSegmentSpan,
 } from '../core/clip-edits';
 import {snapToTempoGrid, tapTempo, tempoGridLines, type TempoGrid} from '@webmusic/kernel/transport';
+import {mountButton, mountDial, mountMenu, mountNumber, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
 import type {AudioViewEditing} from '../headless/audio-editing';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 
@@ -124,7 +125,6 @@ const WHEEL_ZOOM_CLAMP = 40;
 const SETTINGS_REPORT_MS = 150;
 const MAX_PPS = 48_000;
 const PROCESS_LABELS: Record<string, string> = {normalize: 'Normalize', reverse: 'Reverse', invert: 'Invert', 'remove-dc': 'Remove DC offset'};
-const SNAP_LABELS: Record<AudioClipSnap, string> = {off: 'Off', grid: 'Grid', zero: 'Zero crossings', '10ms': '10 ms', '100ms': '100 ms', '1s': '1 s', beat: 'Beat', bar: 'Bar'};
 /** Grid fine adjustment: one click moves 1 ms (Shift 10 ms) or changes tempo by 0.01 BPM (Shift 0.1). */
 const GRID_SHIFT_MS = 1;
 const GRID_TEMPO_STEP = .01;
@@ -132,43 +132,6 @@ const GRID_TEMPO_STEP = .01;
 const TAP_COMMIT_MS = 1500;
 const CURVE_LABELS: Record<AudioFadeCurve, string> = {linear: 'Linear', logarithmic: 'Logarithmic', cosine: 'Cosine'};
 
-const ICONS: Record<string, string> = {
-  select: '<path d="M6 4v15l4-4 3 6 2-1-3-6h6z"/>',
-  split: '<path d="M12 3v18"/><path d="M5 8l4 4-4 4M19 8l-4 4 4 4"/>',
-  envelope: '<path d="M3 17l5-9 5 6 4-8 4 5"/><path d="M7 7h2v2H7zM12 13h2v2h-2zM16 5h2v2h-2z"/>',
-  cut: '<path d="M6 6l12 12M18 6L6 18"/><path d="M4 4h4v4H4zM16 16h4v4h-4z"/>',
-  copy: '<path d="M8 8h12v12H8z"/><path d="M4 16V4h12"/>',
-  paste: '<path d="M6 5h12v16H6z"/><path d="M9 3h6v4H9z"/>',
-  delete: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
-  trim: '<path d="M4 6v12M20 6v12"/><path d="M8 12h8"/><path d="M8 9v6M16 9v6"/>',
-  silence: '<path d="M3 12h18"/><path d="M7 9v6M17 9v6"/>',
-  'fade-in': '<path d="M3 19L21 5v14z"/>',
-  'fade-out': '<path d="M3 5l18 14H3z"/>',
-  curve: '<path d="M3 19c8 0 10-14 18-14"/>',
-  marker: '<path d="M6 3v18"/><path d="M6 4h11l-3 4 3 4H6"/>',
-  process: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><path d="M14 4h4v4h-4zM8 10h4v4H8zM16 16h4v4h-4z"/>',
-  snap: '<path d="M6 5h4v7a2 2 0 0 0 4 0V5h4v7a6 6 0 0 1-12 0z"/><path d="M6 9h4M14 9h4"/>',
-  envelopes: '<path d="M3 18l6-10 5 7 7-11"/>',
-  undo: '<path d="M9 14l-5-5 5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>',
-  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/>',
-  'zoom-out': '<path d="M12 5v14"/><path d="M3 12h6M6.5 9.5L9 12l-2.5 2.5M21 12h-6M17.5 9.5L15 12l2.5 2.5"/>',
-  'zoom-in': '<path d="M12 5v14"/><path d="M4 12h5M6.5 9.5L4 12l2.5 2.5M20 12h-5M17.5 9.5L20 12l-2.5 2.5"/>',
-  fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
-  values: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><path d="M14 5h4v4h-4zM8 15h4v4H8z"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  grid: '<path d="M4 4v16M9.5 4v16M15 4v16M20 4v16"/><path d="M4 4h3"/>',
-  'grid-edit': '<path d="M4 4v16M9 4v16"/><path d="M13 20l1-4 5-5 3 3-5 5z"/>',
-  'grid-downbeat': '<path d="M12 4v16"/><path d="M7 4h10l-5 5z"/>',
-  'grid-tap': '<path d="M7 21l3.5-17h3L17 21z"/><path d="M12 16l6-9"/>',
-  'grid-earlier': '<path d="M3 12l4-3v6z"/><path d="M11 6v12M15 6v12M19 6v12"/>',
-  'grid-later': '<path d="M5 6v12M9 6v12M13 6v12"/><path d="M21 12l-4-3v6z"/>',
-  'grid-expand': '<path d="M2 12l3-3v6z"/><path d="M8 6v12M12 6v12M16 6v12"/><path d="M22 12l-3-3v6z"/>',
-  'grid-shrink': '<path d="M6 12L3 9v6z"/><path d="M10 6v12M12 6v12M14 6v12"/><path d="M18 12l3-3v6z"/>',
-  'grid-double': '<path d="M5 6v12M8 6v12M11 6v12M14 6v12"/>',
-  'grid-half': '<path d="M5 6v12M12 6v12"/>',
-  'grid-meter': '<path d="M5 19h14"/><path d="M8 19V8M12 19V5M16 19v-8"/>',
-  'grid-clear': '<path d="M4 4v16M9 4v16M14 4v6"/><path d="M14 14l6 6M20 14l-6 6"/>',
-};
 
 /** A resolved colour a 2D context accepts, or `fallback` where styles are not computed (no layout engine). */
 function canvasColor(value: string | undefined, fallback: string): string {
@@ -199,18 +162,16 @@ const STYLE = `
 :where([data-audio-clip] [part~="toolbar"])::-webkit-scrollbar, :where([data-audio-clip] [part~="viewport"])::-webkit-scrollbar { display: none; }
 :where([data-audio-clip] [part~="toolbar-group"]) { display: flex; flex: none; border-right: var(--wm-line-width, 1px) solid var(--ac-line); }
 :where([data-audio-clip] [part~="toolbar-spacer"]) { flex: 1 1 auto; }
-:where([data-audio-clip] [part~="toolbar"] button) {
-  display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: var(--ac-control); height: var(--ac-control);
-  padding: 0 .375rem; margin: 0; border: 0; border-radius: 0; background: transparent; color: var(--ac-muted); cursor: pointer;
-  font: 500 .6875rem/1 var(--ac-mono);
+:where([data-audio-clip] [part~="toolbar"] [part~="tool"]) {
+  display: flex; flex: none; min-width: var(--ac-control); height: var(--ac-control);
+  --wm-control-background: transparent; --wm-control-border: transparent; --wm-foreground: var(--ac-muted);
 }
-:where([data-audio-clip] [part~="toolbar"] button:hover) { color: var(--ac-ink); background: var(--ac-raised); }
-:where([data-audio-clip] [part~="toolbar"] button[aria-pressed="true"], [data-audio-clip] [part~="toolbar"] button[aria-expanded="true"]) { color: var(--ac-on-ink); background: var(--ac-ink); }
-:where([data-audio-clip] [part~="toolbar"] button:disabled) { opacity: .3; cursor: default; background: transparent; color: var(--ac-muted); }
-:where([data-audio-clip] button:focus-visible, [data-audio-clip] [part~="viewport"]:focus-visible, [data-audio-clip] [part~="hud"]:focus-visible) {
+/* A toolbar's objects have no face until hovered and a muted glyph; one that is on is inverted by the
+   object itself, from the ink its glyph takes back (Visual design: Toolbars). */
+:where([data-audio-clip] [part~="toolbar"] [part~="tool"] > [data-on="true"]) { --wm-foreground: var(--ac-ink); }
+:where([data-audio-clip] [part~="viewport"]:focus-visible) {
   outline: var(--wm-focus-ring, 2px solid var(--ac-ink)); outline-offset: -2px;
 }
-:where([data-audio-clip] svg[data-icon]) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
 :where([data-audio-clip] [part~="message"]) {
   display: flex; align-items: center; flex: 0 1 auto; min-width: 0; padding: 0 .5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   color: var(--ac-muted); font: .6875rem/1 var(--ac-mono); text-transform: uppercase; letter-spacing: .06em;
@@ -224,42 +185,32 @@ const STYLE = `
 :where([data-audio-clip][data-tool="split"] [part~="stage"]) { cursor: col-resize; }
 :where([data-audio-clip][data-tool="envelope"] [part~="stage"]) { cursor: crosshair; }
 :where([data-audio-clip][data-grid-edit] [part~="stage"]) { cursor: ew-resize; }
-:where([data-audio-clip] [part~="toolbar"] [part~="bpm"]) {
-  box-sizing: border-box; flex: none; width: 4.75rem; height: var(--ac-control); margin: 0; padding: 0 .375rem; border: 0; border-radius: 0;
-  background: var(--ac-surface); color: var(--ac-ink); font: .75rem/1 var(--ac-mono); text-align: right; -moz-appearance: textfield;
-}
-:where([data-audio-clip] [part~="bpm"])::-webkit-inner-spin-button, :where([data-audio-clip] [part~="bpm"])::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-:where([data-audio-clip] [part~="bpm"]:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--ac-ink)); outline-offset: -2px; }
-:where([data-audio-clip] [part~="toolbar"] button [data-readout]) { margin-left: .125rem; }
+:where([data-audio-clip] [part~="toolbar"] [part~="bpm"]) { width: 4.75rem; --wm-foreground: var(--ac-ink); }
+/* The gain HUD: the place of a dial over the waveform, on the surface. */
 :where([data-audio-clip] [part~="hud"]) {
-  position: absolute; top: calc(${RULER}px + 6px); left: 6px; display: flex; align-items: center; gap: .375rem; height: 1.5rem; padding: 0 .5rem;
-  background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); color: var(--ac-ink); font: .6875rem/1 var(--ac-mono); cursor: ns-resize; user-select: none; touch-action: none;
+  position: absolute; top: calc(${RULER}px + 6px); left: 6px; display: flex; padding: .25rem;
+  background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); user-select: none; touch-action: none;
 }
-:where([data-audio-clip] [part~="hud"]::before) { content: ""; width: .625rem; height: .625rem; border: var(--wm-line-width, 1px) solid currentColor; border-radius: 50%; }
-:where([data-audio-clip] [part~="overlay"]) {
+:where([data-audio-clip] [part~="audio-clip-view-overlay"]) {
   position: absolute; inset: var(--ac-control) 0 0 0; display: flex; justify-content: center; align-items: flex-start; padding: .75rem;
   background: var(--wm-audio-clip-scrim, var(--wm-scrim, rgb(0 0 0 / .45))); z-index: 2;
 }
-:where([data-audio-clip] [part~="card"]) { width: min(100%, 20rem); background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
-:where([data-audio-clip] [part~="card-header"]) { display: flex; align-items: center; justify-content: space-between; height: var(--ac-control); padding-left: .5rem; border-bottom: var(--wm-line-width, 1px) solid var(--ac-line); }
-:where([data-audio-clip] [part~="card-header"] h2) { margin: 0; font: 500 .6875rem/1 var(--ac-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ac-muted); }
-:where([data-audio-clip] [part~="card"] button) {
-  display: inline-flex; align-items: center; justify-content: center; gap: .375rem; height: var(--ac-control); min-width: var(--ac-control); margin: 0; padding: 0 .5rem;
-  border: 0; border-radius: 0; background: transparent; color: var(--ac-ink); font: .6875rem/1 var(--ac-mono); cursor: pointer;
+:where([data-audio-clip] [part~="audio-clip-view-card"]) { width: min(100%, 20rem); background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+:where([data-audio-clip] [part~="audio-clip-view-card-header"]) { display: flex; align-items: center; justify-content: space-between; height: var(--ac-control); padding-left: .5rem; border-bottom: var(--wm-line-width, 1px) solid var(--ac-line); }
+:where([data-audio-clip] [part~="audio-clip-view-card-header"] h2) { margin: 0; font: 500 .6875rem/1 var(--ac-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ac-muted); }
+/* In a card the objects sit on the card: the close and the actions have no face until hovered, the choices are cells of a hairline grid. */
+:where([data-audio-clip] [part~="audio-clip-view-card-close"], [data-audio-clip] [part~="audio-clip-view-actions"] > *) {
+  display: flex; --wm-control-background: transparent; --wm-control-border: transparent;
 }
-:where([data-audio-clip] [part~="card"] button:hover) { background: var(--ac-raised); }
-:where([data-audio-clip] [part~="card"] button:disabled) { opacity: .3; cursor: default; }
-:where([data-audio-clip] [part~="choices"]) { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--ac-line); }
-:where([data-audio-clip] [part~="choices"] > *) { background: var(--ac-surface); }
-:where([data-audio-clip] [part~="choices"] [aria-pressed="true"]) { background: var(--ac-ink); color: var(--ac-on-ink); }
-:where([data-audio-clip] [part~="fields"]) { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; padding: .5rem; }
-:where([data-audio-clip] [part~="fields"] label) { display: grid; gap: .25rem; color: var(--ac-muted); font: .625rem/1 var(--ac-mono); text-transform: uppercase; letter-spacing: .06em; }
-:where([data-audio-clip] [part~="fields"] input) {
-  box-sizing: border-box; width: 100%; height: var(--ac-control); padding: 0 .375rem; border: var(--wm-line-width, 1px) solid var(--ac-line); border-radius: 0;
-  background: var(--ac-surface); color: var(--ac-ink); font: .75rem/1 var(--ac-mono);
-}
-:where([data-audio-clip] [part~="actions"]) { display: flex; justify-content: flex-end; gap: 1px; border-top: var(--wm-line-width, 1px) solid var(--ac-line); }
-:where([data-audio-clip] [part~="actions"] [data-primary]) { background: var(--ac-ink); color: var(--ac-on-ink); }
+:where([data-audio-clip] [part~="audio-clip-view-choices"]) { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--ac-line); }
+:where([data-audio-clip] [part~="audio-clip-view-choices"] > *) { display: flex; background: var(--ac-surface); --wm-control-background: var(--ac-surface); --wm-control-border: transparent; }
+:where([data-audio-clip] [part~="audio-clip-view-choices"] > * > *) { flex: 1 1 auto; }
+:where([data-audio-clip] [part~="audio-clip-view-fields"]) { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; padding: .5rem; }
+:where([data-audio-clip] [part~="audio-clip-view-fields"] [part~="audio-clip-view-field"]) { display: grid; gap: .25rem; color: var(--ac-muted); font: .625rem/1 var(--ac-mono); text-transform: uppercase; letter-spacing: .06em; }
+:where([data-audio-clip] [part~="audio-clip-view-fields"] [part~="audio-clip-view-input"]) { display: flex; }
+:where([data-audio-clip] [part~="audio-clip-view-fields"] [part~="audio-clip-view-input"] > *) { flex: 1 1 auto; }
+:where([data-audio-clip] [part~="audio-clip-view-actions"]) { display: flex; justify-content: flex-end; gap: 1px; border-top: var(--wm-line-width, 1px) solid var(--ac-line); }
+:where([data-audio-clip] [part~="audio-clip-view-actions"] [data-primary]) { --wm-control-background: var(--ac-ink); --wm-surface-muted: var(--ac-ink); --wm-foreground: var(--ac-on-ink); }
 :where([data-audio-clip] [part~="offscreen"]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 `;
 
@@ -357,11 +308,9 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   overlay.setAttribute('part', 'marks audio-clip-view-marks');
   overlay.setAttribute('aria-hidden', 'true');
-  // Audition-style gain HUD: drag up or down, or press Up/Down while focused.
-  const hud = document.createElement('button');
-  hud.type = 'button';
+  // Audition-style gain HUD: the place of a dial over the waveform, mounted with the toolbar's objects.
+  const hud = document.createElement('div');
   hud.setAttribute('part', 'hud audio-clip-view-hud');
-  hud.title = 'Amplify: drag up or down, or press Up and Down';
   stage.append(canvas, overlay, hud);
   canvasBox.append(stage);
   viewport.append(canvasBox);
@@ -375,20 +324,47 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   root.append(style, toolbar, viewport, instructions, live);
   host.append(root);
 
-  // ---- toolbar
-  const buttons = new Map<string, HTMLButtonElement>();
-  const icon = (name: string) => `<svg data-icon viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-  const button = (name: string, label: string, run: (event: MouseEvent) => void): HTMLButtonElement => {
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.setAttribute('part', 'tool-button audio-clip-view-tool-button');
-    element.dataset.clipAction = name;
-    element.setAttribute('aria-label', label);
-    element.title = label;
-    element.innerHTML = icon(name);
-    element.addEventListener('click', (event) => { if (!disposed) run(event); });
-    buttons.set(name, element);
-    return element;
+  // ---- toolbar: every control is a UI Kit object (DEC-110, DEC-132), each in a place named for its action
+  const listeners = new Set<() => void>();
+  const subscribe = (notify: () => void): (() => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; };
+  /** Tell every object to read its state again. */
+  const notify = (): void => { for (const listener of [...listeners]) listener(); };
+  const objects: ControlHandle[] = [];
+  const places = new Map<string, HTMLElement>();
+  const disabled = new Set<string>();
+  const pressed = new Set<string>();
+  /** Whether Shift was held as the last control was pressed: some grid tools take ten steps with it. */
+  let shifted = false;
+  const shiftSteps = () => shifted ? 10 : 1;
+  const common = {stylesheet: 'shared' as const, onError: (error: unknown) => fail(error)};
+  // A place is attached before its object mounts, so the objects in one document or shadow root share one stylesheet.
+  const place = (name: string): HTMLElement => {
+    const node = document.createElement('div');
+    node.setAttribute('part', 'tool audio-clip-view-tool');
+    node.dataset.clipAction = name;
+    node.addEventListener('click', (event) => { shifted = event.shiftKey; }, true);
+    toolbar.append(node);
+    places.set(name, node);
+    return node;
+  };
+  const button = (name: string, label: string, glyph: ControlGlyph, run: () => void, text?: string): HTMLElement => {
+    const host = place(name);
+    objects.push(mountButton(host, {snapshot: () => ({disabled: disabled.has(name)}), press: () => { if (!disposed) run(); }, subscribe},
+      {...common, label, glyph, ...(text ? {text} : {})}));
+    return host;
+  };
+  const toggle = (name: string, label: string, glyph: ControlGlyph, setOn: (on: boolean) => void): HTMLElement => {
+    const host = place(name);
+    objects.push(mountToggle(host, {snapshot: () => ({on: pressed.has(name), disabled: disabled.has(name)}), setOn: (on) => { if (!disposed) setOn(on); }, subscribe},
+      {...common, label, glyph: {off: glyph, on: glyph}}));
+    return host;
+  };
+  /** A choice whose card opens over the clip view: the UI Kit's menu. */
+  const menu = (name: string, label: string, choices: () => {items: string[]; index: number}, select: (index: number) => void): HTMLElement => {
+    const host = place(name);
+    objects.push(mountMenu(host, {snapshot: () => ({...choices(), disabled: disabled.has(name)}), select: (index) => { if (!disposed) select(index); }, subscribe},
+      {...common, label, cardHost: root}));
+    return host;
   };
   const group = (name: string, ...children: HTMLElement[]) => {
     const element = document.createElement('div');
@@ -397,64 +373,76 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     element.append(...children);
     return element;
   };
-  const toolGroup = group('tools', button('select', 'Select (V)', () => setSetting('tool', 'select')),
-    button('split', 'Razor (R)', () => setSetting('tool', 'split')), button('envelope', 'Envelope (E)', () => setSetting('tool', 'envelope')));
-  const clipboardGroup = group('clipboard', button('cut', 'Cut', () => clipboard('cut')), button('copy', 'Copy', () => clipboard('copy')),
-    button('paste', 'Paste at cursor', () => clipboard('paste')));
-  const editGroup = group('edit', button('delete', 'Delete range', () => deleteRange()), button('trim', 'Trim to range', () => trimRange()),
-    button('silence', 'Silence range', () => silenceRange()));
-  const fadeGroup = group('fade', button('fade-in', 'Fade in range', () => fadeRange('in')), button('fade-out', 'Fade out range', () => fadeRange('out')),
-    button('curve', 'Fade curve', () => toggleCard('curve')));
-  const markerGroup = group('markers', button('marker', 'Add marker (M)', () => addMarker()));
-  const gridGroup = group('grid', button('grid', 'Beat grid (G)', () => setSetting('grid', !settings.grid)),
-    button('grid-edit', 'Grid Edit', () => setSetting('gridEdit', !settings.gridEdit)));
-  const bpm = document.createElement('input');
-  bpm.type = 'number';
-  bpm.setAttribute('part', 'bpm audio-clip-view-bpm');
-  bpm.min = '1'; bpm.max = '999'; bpm.step = '0.01';
-  bpm.setAttribute('aria-label', 'Tempo in beats per minute');
-  bpm.title = 'Tempo (BPM)';
-  bpm.addEventListener('change', () => {
-    const value = Number(bpm.value);
-    if (Number.isFinite(value) && value > 0 && value <= 999) setTempo(value, 'Set tempo');
-    else { syncChrome(); fail(new RangeError('Tempo must be between 1 and 999 BPM')); }
-  });
-  bpm.addEventListener('keydown', (event) => { if (event.key === 'Escape') { bpm.blur(); syncChrome(); } event.stopPropagation(); });
-  const readout = (element: HTMLButtonElement, text: string): HTMLButtonElement => {
-    const value = document.createElement('span');
-    value.dataset.readout = '';
-    value.setAttribute('part', 'audio-clip-view-tool-readout');
-    value.textContent = text;
-    element.append(value);
-    return element;
+  const tool = (name: AudioClipTool, label: string, glyph: ControlGlyph) => toggle(name, label, glyph, () => setSetting('tool', name));
+  const toolGroup = group('tools', tool('select', 'Select (V)', 'select'), tool('split', 'Razor (R)', 'razor'), tool('envelope', 'Envelope (E)', 'points'));
+  const clipboardGroup = group('clipboard', button('cut', 'Cut', 'cut', () => clipboard('cut')), button('copy', 'Copy', 'copy', () => clipboard('copy')),
+    button('paste', 'Paste at cursor', 'paste', () => clipboard('paste')));
+  const editGroup = group('edit', button('delete', 'Delete range', 'delete', () => deleteRange()), button('trim', 'Trim to range', 'trim', () => trimRange()),
+    button('silence', 'Silence range', 'silence', () => silenceRange()));
+  const fadeGroup = group('fade', button('fade-in', 'Fade in range', 'fade-in', () => fadeRange('in')), button('fade-out', 'Fade out range', 'fade-out', () => fadeRange('out')),
+    menu('curve', 'Fade curve', () => ({items: AUDIO_FADE_CURVES.map((curve) => CURVE_LABELS[curve] ?? curve), index: AUDIO_FADE_CURVES.indexOf(settings.fadeCurve)}),
+      (index) => setSetting('fadeCurve', AUDIO_FADE_CURVES[index]!)));
+  const markerGroup = group('markers', button('marker', 'Add marker (M)', 'marker', () => addMarker()));
+  const gridGroup = group('grid', toggle('grid', 'Beat grid (G)', 'grid', (on) => setSetting('grid', on)),
+    toggle('grid-edit', 'Grid Edit', 'grid-edit', (on) => setSetting('gridEdit', on)));
+  // The tempo is a number, stepped, typed or dragged; a drag sets it once, when it is let go, so it is one edit.
+  const bpm = place('bpm');
+  bpm.setAttribute('part', 'tool bpm audio-clip-view-tool audio-clip-view-bpm');
+  let tempoDrag: {value?: number} | undefined;
+  bpm.addEventListener('pointerdown', () => { tempoDrag = {}; });
+  const settleTempo = (commit: boolean) => {
+    const value = tempoDrag?.value;
+    tempoDrag = undefined;
+    if (commit && value !== undefined) setTempo(value, 'Set tempo');
+    else syncChrome();
   };
-  const gridAnchorGroup = group('grid-anchor', button('grid-downbeat', 'Set downbeat at cursor (D)', () => setDownbeat()));
-  const gridTempoGroup = group('grid-tempo', bpm, button('grid-tap', 'Tap tempo (T)', () => tap(performanceSeconds())));
+  bpm.addEventListener('pointerup', () => settleTempo(true));
+  bpm.addEventListener('pointercancel', () => settleTempo(false));
+  objects.push(mountNumber(bpm, {
+    snapshot: () => ({value: tempoDrag?.value ?? sequence.beatGrid?.bpm ?? 120, min: 1, max: 999, step: 0.01, float: true}),
+    setValue: (value) => {
+      if (disposed) return;
+      if (tempoDrag) { tempoDrag.value = value; notify(); } else setTempo(value, 'Set tempo');
+    },
+    subscribe,
+  }, {...common, label: 'Tempo in beats per minute'}));
+  const gridAnchorGroup = group('grid-anchor', button('grid-downbeat', 'Set downbeat at cursor (D)', 'downbeat', () => setDownbeat()));
+  const gridTempoGroup = group('grid-tempo', bpm, button('grid-tap', 'Tap tempo (T)', 'tap', () => tap(performanceSeconds())));
   const step = (event: MouseEvent | KeyboardEvent) => event.shiftKey ? 10 : 1;
-  const gridShiftGroup = group('grid-shift', button('grid-earlier', 'Move grid earlier ([, Shift ×10)', (event) => shiftGrid(-GRID_SHIFT_MS * step(event))),
-    button('grid-later', 'Move grid later (], Shift ×10)', (event) => shiftGrid(GRID_SHIFT_MS * step(event))));
-  const gridStretchGroup = group('grid-stretch', button('grid-expand', 'Widen beats, slower (comma, Shift ×10)', (event) => stretchGrid(-GRID_TEMPO_STEP * step(event))),
-    button('grid-shrink', 'Narrow beats, faster (period, Shift ×10)', (event) => stretchGrid(GRID_TEMPO_STEP * step(event))));
-  const gridScaleGroup = group('grid-scale', readout(button('grid-double', 'Double the tempo', () => scaleGrid(2)), '×2'),
-    readout(button('grid-half', 'Halve the tempo', () => scaleGrid(.5)), '×½'));
-  const gridMeterGroup = group('grid-meter', readout(button('grid-meter', 'Beats per bar', () => toggleCard('grid-meter')), '4'),
-    button('grid-clear', 'Remove the beat grid', () => clearGrid()));
+  const gridShiftGroup = group('grid-shift', button('grid-earlier', 'Move grid earlier ([, Shift ×10)', 'earlier', () => shiftGrid(-GRID_SHIFT_MS * shiftSteps())),
+    button('grid-later', 'Move grid later (], Shift ×10)', 'later', () => shiftGrid(GRID_SHIFT_MS * shiftSteps())));
+  const gridStretchGroup = group('grid-stretch', button('grid-expand', 'Widen beats, slower (comma, Shift ×10)', 'widen', () => stretchGrid(-GRID_TEMPO_STEP * shiftSteps())),
+    button('grid-shrink', 'Narrow beats, faster (period, Shift ×10)', 'narrow', () => stretchGrid(GRID_TEMPO_STEP * shiftSteps())));
+  const gridScaleGroup = group('grid-scale', button('grid-double', 'Double the tempo', 'double', () => scaleGrid(2), '×2'),
+    button('grid-half', 'Halve the tempo', 'half', () => scaleGrid(.5), '×½'));
+  /** The meters offered, with the grid's own when it is not among them. */
+  const meters = (): number[] => [...new Set([...AUDIO_CLIP_GRID_METERS, sequence.beatGrid?.beatsPerBar ?? 4])].sort((a, b) => a - b);
+  const gridMeterGroup = group('grid-meter',
+    menu('grid-meter', 'Beats per bar', () => ({items: meters().map(String), index: meters().indexOf(sequence.beatGrid?.beatsPerBar ?? 4)}), (index) => setMeter(meters()[index]!)),
+    button('grid-clear', 'Remove the beat grid', 'grid-clear', () => clearGrid()));
   const gridEditGroups = [gridAnchorGroup, gridTempoGroup, gridShiftGroup, gridStretchGroup, gridScaleGroup, gridMeterGroup];
 
-  const processGroup = group('process', button('process', 'Process range', () => toggleCard('process')));
-  const viewGroup = group('view', button('snap', 'Snap to grid', () => setSetting('snap', settings.snap === 'off' ? 'grid' : 'off')), button('envelopes', 'Show envelopes', () => setSetting('envelopes', !settings.envelopes)));
+  const processGroup = group('process', toggle('process', 'Process range', 'process', () => toggleCard('process')));
+  const viewGroup = group('view', toggle('snap', 'Snap to grid', 'snap', (on) => setSetting('snap', on ? 'grid' : 'off')),
+    toggle('envelopes', 'Show envelopes', 'lines', (on) => setSetting('envelopes', on)));
   const message = document.createElement('div');
   message.setAttribute('part', 'message audio-clip-view-message');
   message.setAttribute('role', 'status');
   const spacer = document.createElement('div');
   spacer.setAttribute('part', 'toolbar-spacer audio-clip-view-toolbar-spacer');
-  const historyGroup = group('history', button('undo', 'Undo', () => history('undo')), button('redo', 'Redo', () => history('redo')));
-  const zoomGroup = group('zoom', button('zoom-out', 'Zoom out (−)', () => zoomBy(1 / ZOOM_STEP)), button('zoom-in', 'Zoom in (+)', () => zoomBy(ZOOM_STEP)),
-    button('fit', 'Fit the clip', () => setSetting('pixelsPerSecond', 0)));
-  const valuesGroup = group('values', button('values', 'Frame values', () => toggleCard('values')));
-  for (const name of ['curve', 'process', 'values', 'grid-meter']) buttons.get(name)!.setAttribute('aria-haspopup', 'dialog');
+  const historyGroup = group('history', button('undo', 'Undo', 'undo', () => history('undo')), button('redo', 'Redo', 'redo', () => history('redo')));
+  const zoomGroup = group('zoom', button('zoom-out', 'Zoom out (−)', 'zoom-out', () => zoomBy(1 / ZOOM_STEP)), button('zoom-in', 'Zoom in (+)', 'zoom-in', () => zoomBy(ZOOM_STEP)),
+    button('fit', 'Fit the clip', 'fit', () => setSetting('pixelsPerSecond', 0)));
+  const valuesGroup = group('values', toggle('values', 'Frame values', 'values', () => toggleCard('values')));
   toolbar.append(toolGroup, clipboardGroup, editGroup, fadeGroup, markerGroup, gridGroup, ...gridEditGroups, processGroup, viewGroup,
     message, spacer, historyGroup, zoomGroup, valuesGroup);
+
+  // The gain HUD's dial: a drag previews the gain and applies it when let go; a key applies a decibel at once.
+  objects.push(mountDial(hud, {
+    snapshot: () => ({value: drag?.kind === 'hud' ? drag.decibels : 0, min: -40, max: 24, step: 0.1, float: true}),
+    setValue: (value) => hudValue(value),
+    subscribe,
+  }, {...common, label: 'Amplify', keyStep: 1, valueText: (value) => `${value >= 0 ? '+' : ''}${value.toFixed(1)} dB`}));
 
   // ---- cards
   const scrim = document.createElement('div');
@@ -476,7 +464,14 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     focusable[event.shiftKey ? (index <= 0 ? focusable.length - 1 : index - 1) : (index + 1) % focusable.length]?.focus();
   });
 
+  /** The objects in the open card, released when it closes or is rebuilt. */
+  const cardObjects: ControlHandle[] = [];
+  const releaseCard = (): void => {
+    for (const handle of cardObjects.splice(0)) { try { handle.destroy(); } catch (error) { fail(error); } }
+  };
+
   function cardShell(title: string): HTMLElement {
+    releaseCard();
     card.replaceChildren();
     const header = document.createElement('div');
     header.setAttribute('part', 'card-header audio-clip-view-card-header');
@@ -485,59 +480,49 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     heading.id = `${instructions.id}-card`;
     heading.textContent = title;
     card.setAttribute('aria-labelledby', heading.id);
-    const close = document.createElement('button');
-    close.type = 'button';
+    const close = document.createElement('div');
     close.setAttribute('part', 'card-close audio-clip-view-card-close');
-    close.setAttribute('aria-label', 'Close');
-    close.innerHTML = icon('close');
-    close.addEventListener('click', () => closeCard());
     header.append(heading, close);
     card.append(header);
+    cardObjects.push(mountButton(close, {snapshot: () => ({}), press: () => closeCard()}, {...common, label: 'Close', glyph: 'clear'}));
     return card;
   }
 
-  function choiceGrid<T extends string>(values: readonly T[], labels: Record<string, string>, current: T, choose: (value: T) => void): HTMLElement {
-    const grid = document.createElement('div');
-    grid.setAttribute('part', 'choices audio-clip-view-choices');
-    for (const value of values) {
-      const option = document.createElement('button');
-      option.type = 'button';
-      option.setAttribute('part', 'choice audio-clip-view-choice');
-      option.dataset.value = value;
-      option.textContent = labels[value] ?? value;
-      option.setAttribute('aria-pressed', String(value === current));
-      option.addEventListener('click', () => { choose(value); closeCard(); });
-      grid.append(option);
-    }
-    return grid;
-  }
-
-  function field(parent: HTMLElement, label: string, value: string, name: string): HTMLInputElement {
-    const wrapper = document.createElement('label');
+  /** A captioned number of the UI Kit in a card's form; read with `value()`. */
+  function field(parent: HTMLElement, label: string, initial: number, name: string,
+    range: {step?: number; float?: boolean; min?: number; max?: number} = {}): {value(): number} {
+    const wrapper = document.createElement('div');
     wrapper.setAttribute('part', 'audio-clip-view-field');
-    wrapper.textContent = label;
-    const input = document.createElement('input');
-    input.setAttribute('part', 'audio-clip-view-input');
-    input.type = 'number';
-    input.value = value;
-    input.name = name;
-    input.setAttribute('aria-label', label);
-    wrapper.append(input);
+    const caption = document.createElement('span');
+    caption.textContent = label;
+    caption.setAttribute('part', 'audio-clip-view-caption');
+    caption.setAttribute('aria-hidden', 'true');
+    const slot = document.createElement('div');
+    slot.setAttribute('part', 'audio-clip-view-input');
+    slot.dataset.field = name;
+    wrapper.append(caption, slot);
     parent.append(wrapper);
-    return input;
+    let value = initial;
+    cardObjects.push(mountNumber(slot, {
+      snapshot: () => ({value, step: range.step ?? 1, float: range.float ?? false,
+        ...(range.min !== undefined ? {min: range.min} : {}), ...(range.max !== undefined ? {max: range.max} : {})}),
+      setValue: (next) => { value = next; notify(); },
+      subscribe,
+    }, {...common, label}));
+    return {value: () => value};
   }
 
+  /** The card's last row: a button of the UI Kit for each action, the primary one inverted. */
   function actions(...items: Array<[string, () => void, boolean?]>): HTMLElement {
     const row = document.createElement('div');
     row.setAttribute('part', 'actions audio-clip-view-actions');
+    card.append(row);
     for (const [label, run, primary] of items) {
-      const action = document.createElement('button');
-      action.setAttribute('part', 'audio-clip-view-action');
-      action.type = 'button';
-      action.textContent = label;
-      if (primary) action.dataset.primary = '';
-      action.addEventListener('click', () => { try { run(); } catch (error) { fail(error); } });
-      row.append(action);
+      const slot = document.createElement('div');
+      slot.setAttribute('part', 'audio-clip-view-action');
+      if (primary) slot.dataset.primary = '';
+      row.append(slot);
+      cardObjects.push(mountButton(slot, {snapshot: () => ({}), press: () => { try { run(); } catch (error) { fail(error); } }}, {...common, label, text: label}));
     }
     return row;
   }
@@ -545,52 +530,46 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   function toggleCard(kind: string): void {
     if (openCard === kind) { closeCard(); return; }
     openCard = kind;
-    if (kind === 'curve') cardShell('Fade curve').append(choiceGrid(AUDIO_FADE_CURVES, CURVE_LABELS, settings.fadeCurve, (value) => setSetting('fadeCurve', value)));
-    else if (kind === 'process') buildProcessCard();
-    else if (kind === 'grid-meter') {
-      const current = sequence.beatGrid?.beatsPerBar ?? 4;
-      cardShell('Beats per bar').append(choiceGrid(AUDIO_CLIP_GRID_METERS.map(String), Object.fromEntries(AUDIO_CLIP_GRID_METERS.map((value) => [String(value), `${value} beats`])),
-        String(current), (value) => setMeter(Number(value))));
-    }
+    if (kind === 'process') buildProcessCard();
     else buildValuesCard();
     show(scrim, true);
     syncChrome();
-    (card.querySelector<HTMLElement>('[aria-pressed="true"], input, [part~="choices"] button, [part~="actions"] button') ?? card.querySelector<HTMLElement>('button'))?.focus();
+    (card.querySelector<HTMLElement>('input, [part~="choices"] button:not(:disabled), [part~="actions"] button') ?? card.querySelector<HTMLElement>('button'))?.focus();
   }
 
   function closeCard(): void {
     if (!openCard) return;
-    const trigger = buttons.get(openCard);
+    const trigger = places.get(openCard);
     openCard = undefined;
     show(scrim, false);
+    releaseCard();
+    card.replaceChildren();
     syncChrome();
-    trigger?.focus();
+    trigger?.querySelector<HTMLElement>('button')?.focus();
   }
 
   function buildProcessCard(): void {
     const shell = cardShell('Process range');
     const available = processors();
-    const fields = document.createElement('div');
-    fields.setAttribute('part', 'fields audio-clip-view-fields');
-    const target = field(fields, 'Normalize to dB', '-1', 'target');
-    target.step = '0.1'; target.max = '0';
+    // Attached first, so the objects in them share the card's stylesheet.
     const grid = document.createElement('div');
     grid.setAttribute('part', 'choices audio-clip-view-choices');
+    const fields = document.createElement('div');
+    fields.setAttribute('part', 'fields audio-clip-view-fields');
+    shell.append(grid, fields);
+    const target = field(fields, 'Normalize to dB', -1, 'target', {step: 0.1, float: true, max: 0});
     for (const kind of AUDIO_CLIP_PROCESSES) {
-      const option = document.createElement('button');
-      option.type = 'button';
-      option.setAttribute('part', 'choice audio-clip-view-choice');
-      option.dataset.value = kind;
-      option.textContent = PROCESS_LABELS[kind];
-      option.disabled = !available.some((item) => item.id === kind);
-      option.addEventListener('click', () => {
-        const decibels = Number(target.value);
+      const slot = document.createElement('div');
+      slot.setAttribute('part', 'choice audio-clip-view-choice');
+      slot.dataset.value = kind;
+      grid.append(slot);
+      const offered = available.some((item) => item.id === kind);
+      cardObjects.push(mountButton(slot, {snapshot: () => ({disabled: !offered}), press: () => {
+        const decibels = target.value();
         closeCard();
         void runProcessor(kind, kind === 'normalize' ? {targetPeak: Math.min(1, decibelsToGain(Number.isFinite(decibels) ? Math.min(0, decibels) : -1))} : {});
-      });
-      grid.append(option);
+      }}, {...common, label: PROCESS_LABELS[kind], text: PROCESS_LABELS[kind]}));
     }
-    shell.append(grid, fields);
     if (processing) shell.append(actions(['Cancel processing', () => { (editing?.editor as ProcessingEditor | undefined)?.cancelProcessing?.(); processing?.abort(); }]));
   }
 
@@ -598,28 +577,28 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     const shell = cardShell('Frame values');
     const fields = document.createElement('div');
     fields.setAttribute('part', 'fields audio-clip-view-fields');
+    shell.append(fields);
     const range = selection();
-    const start = field(fields, 'Start frame', String(range.startFrame), 'start');
-    const end = field(fields, 'End frame', String(range.endFrame), 'end');
-    const silence = field(fields, 'Silence frames', String(Math.round(sequence.sampleRate)), 'silence');
-    const gain = field(fields, 'Range gain dB', '0', 'gain');
-    gain.step = '0.1';
+    const start = field(fields, 'Start frame', range.startFrame, 'start', {min: 0});
+    const end = field(fields, 'End frame', range.endFrame, 'end', {min: 0});
+    const silence = field(fields, 'Silence frames', Math.round(sequence.sampleRate), 'silence', {min: 1});
+    const gain = field(fields, 'Range gain dB', 0, 'gain', {step: 0.1, float: true});
     const frames = () => {
-      const a = Number(start.value), b = Number(end.value);
+      const a = start.value(), b = end.value();
       if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 0 || b < a || b > sequence.length) throw new RangeError('Frames must be integers within the clip');
       select({startFrame: a, endFrame: b});
     };
     shell.append(fields, actions(
       ['Select', () => { frames(); closeCard(); }],
       ['Insert silence', () => {
-        const length = Number(silence.value);
+        const length = silence.value();
         if (!Number.isSafeInteger(length) || length < 1) throw new RangeError('Silence length must be a positive integer');
         frames();
         run('Insert silence', [{type: 'insert-silence', frame: selection().startFrame, length, id: makeId('segment'), rightId: makeId('segment')}]);
         closeCard();
       }],
       ['Apply gain', () => {
-        const decibels = Number(gain.value);
+        const decibels = gain.value();
         if (!Number.isFinite(decibels)) throw new RangeError('Gain must be a number of decibels');
         frames();
         amplify(selectionOrAll(), decibels);
@@ -984,11 +963,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   function paintHud(): void {
     const shown = canEdit() && has('gain') && !gridMode();
     show(hud, shown);
-    if (!shown) return;
-    const decibels = drag?.kind === 'hud' ? drag.decibels : 0;
-    hud.textContent = `${decibels >= 0 ? '+' : ''}${decibels.toFixed(1)} dB`;
-    const range = selection();
-    hud.setAttribute('aria-label', `Amplify ${range.endFrame > range.startFrame ? 'the selection' : 'the whole clip'} by ${decibels.toFixed(1)} decibels; Up and Down change it by 1 dB`);
+    if (shown) notify();
   }
 
   // ---- chrome
@@ -1004,45 +979,45 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     show(toolbar, editable);
     // Grid Edit swaps the content tools for the grid tools, keeping one toolbar row.
     const content = !gridEditing;
-    show(buttons.get('split')!, has('split'));
-    show(buttons.get('envelope')!, has('envelope'));
+    const at = (name: string) => places.get(name)!;
+    show(at('split'), has('split'));
+    show(at('envelope'), has('envelope'));
     show(toolGroup, content && (has('split') || has('envelope')));
     show(clipboardGroup, content && has('clipboard'));
-    show(buttons.get('delete')!, has('delete'));
-    show(buttons.get('trim')!, has('trim'));
-    show(buttons.get('silence')!, has('silence'));
+    show(at('delete'), has('delete'));
+    show(at('trim'), has('trim'));
+    show(at('silence'), has('silence'));
     show(editGroup, content && (has('delete') || has('trim') || has('silence')));
     show(fadeGroup, content && has('fade'));
     show(markerGroup, content && has('markers'));
     show(gridGroup, has('grid'));
     for (const item of gridEditGroups) show(item, gridEditing);
     show(processGroup, content && has('process') && processors().length > 0);
-    show(buttons.get('snap')!, has('snap'));
-    show(buttons.get('envelopes')!, has('envelope'));
+    show(at('snap'), has('snap'));
+    show(at('envelopes'), has('envelope'));
     show(viewGroup, content && (has('snap') || has('envelope')));
     show(historyGroup, has('history'));
     show(zoomGroup, has('zoom'));
     show(valuesGroup, content);
-    buttons.get('grid')!.setAttribute('aria-pressed', String(settings.grid));
-    buttons.get('grid-edit')!.setAttribute('aria-pressed', String(gridEditing));
+    // What each object reads: which are off, and which are on.
     const grid = sequence.beatGrid;
-    if (document.activeElement !== bpm) bpm.value = grid ? grid.bpm.toFixed(2) : '';
-    bpm.placeholder = grid ? '' : '—';
-    for (const name of ['grid-earlier', 'grid-later', 'grid-expand', 'grid-shrink', 'grid-double', 'grid-half', 'grid-meter', 'grid-clear']) buttons.get(name)!.disabled = !grid;
-    buttons.get('grid-meter')!.querySelector('[data-readout]')!.textContent = String(grid?.beatsPerBar ?? 4);
-    for (const name of ['select', 'split', 'envelope'] as const) buttons.get(name)!.setAttribute('aria-pressed', String(settings.tool === name));
-    buttons.get('envelopes')!.setAttribute('aria-pressed', String(settings.envelopes));
-    for (const name of ['curve', 'process', 'values', 'grid-meter']) buttons.get(name)!.setAttribute('aria-expanded', String(openCard === name));
-    buttons.get('snap')!.setAttribute('aria-pressed', String(settings.snap !== 'off'));
-    buttons.get('snap')!.title = `Snap: ${SNAP_LABELS[settings.snap]}`;
-    buttons.get('curve')!.title = `Fade curve: ${CURVE_LABELS[settings.fadeCurve]}`;
     const range = selection();
     const ranged = range.endFrame > range.startFrame;
-    for (const name of ['cut', 'copy', 'delete', 'trim', 'silence', 'fade-in', 'fade-out']) buttons.get(name)!.disabled = !ranged;
-    buttons.get('paste')!.disabled = !(editing?.editor.getState().clipboard.hasContent);
-    buttons.get('process')!.disabled = !ranged && !processing;
-    buttons.get('undo')!.disabled = !editing?.state.history.canUndo;
-    buttons.get('redo')!.disabled = !editing?.state.history.canRedo;
+    disabled.clear();
+    if (!grid) for (const name of ['grid-earlier', 'grid-later', 'grid-expand', 'grid-shrink', 'grid-double', 'grid-half', 'grid-meter', 'grid-clear']) disabled.add(name);
+    if (!ranged) for (const name of ['cut', 'copy', 'delete', 'trim', 'silence', 'fade-in', 'fade-out']) disabled.add(name);
+    if (!(editing?.editor.getState().clipboard.hasContent)) disabled.add('paste');
+    if (!ranged && !processing) disabled.add('process');
+    if (!editing?.state.history.canUndo) disabled.add('undo');
+    if (!editing?.state.history.canRedo) disabled.add('redo');
+    pressed.clear();
+    pressed.add(settings.tool);
+    if (settings.grid) pressed.add('grid');
+    if (gridEditing) pressed.add('grid-edit');
+    if (settings.envelopes) pressed.add('envelopes');
+    if (settings.snap !== 'off') pressed.add('snap');
+    if (openCard) pressed.add(openCard);
+    notify();
     if (editable) {
       viewport.setAttribute('tabindex', '0');
       viewport.setAttribute('aria-describedby', instructions.id);
@@ -1484,23 +1459,28 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     else if (x < 16) viewport.scrollLeft -= 24;
   }
 
-  // ---- gain HUD
+  // ---- gain HUD: the dial's drag previews and applies when let go; its keys apply at once
   hud.addEventListener('pointerdown', (event) => {
     if (!editing || !canEdit() || !has('gain') || event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
     drag = {kind: 'hud', pointerId: event.pointerId, y: event.clientY, decibels: 0, range: selectionOrAll(), revision: editing.state.document.documentRevision};
-    try { hud.setPointerCapture?.(event.pointerId); } catch { /* detached */ }
-  });
-  hud.addEventListener('pointermove', (event) => {
-    if (!drag || drag.kind !== 'hud' || drag.pointerId !== event.pointerId || !editing) return;
-    const decibels = Math.round(Math.max(-40, Math.min(24, (drag.y - event.clientY) / 4)) * 10) / 10;
-    if (decibels === drag.decibels) return;
-    drag.decibels = decibels;
-    if (decibels) previewDrag(guarded(() => audioRangeGainOperations(committed(), (drag as {range: AudioFrameRange}).range, decibelsToGain(decibels), () => makeId('segment'))));
-    else editing.cancel();
+  }, true);
+  // A drag on the HUD selects nothing under it, and its keys move no cursor.
+  hud.addEventListener('pointerdown', (event) => event.stopPropagation());
+  hud.addEventListener('keydown', (event) => event.stopPropagation());
+  function hudValue(value: number): void {
+    if (!editing || disposed) return;
+    const decibels = Math.round(Math.max(-40, Math.min(24, value)) * 10) / 10;
+    if (drag?.kind === 'hud') {
+      if (decibels === drag.decibels) return;
+      drag.decibels = decibels;
+      if (decibels) previewDrag(guarded(() => audioRangeGainOperations(committed(), (drag as {range: AudioFrameRange}).range, decibelsToGain(decibels), () => makeId('segment'))));
+      else editing.cancel();
+      paintHud();
+      return;
+    }
+    if (decibels) amplify(selectionOrAll(), decibels);
     paintHud();
-  });
+  }
   const endHud = (event: PointerEvent, commit: boolean) => {
     if (!drag || drag.kind !== 'hud' || drag.pointerId !== event.pointerId || !editing) return;
     const {decibels, revision} = drag;
@@ -1511,12 +1491,6 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   };
   hud.addEventListener('pointerup', (event) => endHud(event, true));
   hud.addEventListener('pointercancel', (event) => endHud(event, false));
-  hud.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-    event.preventDefault();
-    event.stopPropagation();
-    amplify(selectionOrAll(), event.key === 'ArrowUp' ? 1 : -1);
-  });
 
   // ---- keyboard
   viewport.addEventListener('keydown', (event) => {
@@ -1704,6 +1678,9 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
       reportTimer = undefined;
       pendingZoom = undefined;
       processing?.abort();
+      releaseCard();
+      for (const handle of objects.splice(0)) { try { handle.destroy(); } catch (error) { options.onError?.(error); } }
+      listeners.clear();
       observer?.disconnect();
       view?.cancelAnimationFrame(frame);
       unsubscribe?.();

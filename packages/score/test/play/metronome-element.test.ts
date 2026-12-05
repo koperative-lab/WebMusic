@@ -38,6 +38,12 @@ function mount(musical?: MusicalTimeSource, attributes: Record<string, string> =
   return element;
 }
 
+/** The objects in the strip's places: the toggle's button, the tap's button and the beat steps. */
+const toggleOf = (element: ScoreMetronomeElement) => element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-metronome-toggle"] button')!;
+const tapOf = (element: ScoreMetronomeElement) => element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-metronome-tap"] button')!;
+const stepsOf = (element: ScoreMetronomeElement) => [...element.shadowRoot!.querySelectorAll<HTMLElement>('[part~="score-metronome-beats"] [part~="steps-step"]')];
+const isOn = (button: HTMLButtonElement) => button.closest('[data-on]')?.getAttribute('data-on');
+
 const clicks = () => audio.nodes.filter((node) => node.type === 'sine' && node.start.mock.calls.length > 0)
   .map((node) => ({time: node.start.mock.calls[0]![0] as number, frequency: node.frequency.value}));
 
@@ -46,11 +52,10 @@ describe('<score-metronome> on its own tempo (DEC-108)', () => {
     const element = mount(undefined, {bpm: '120', beats: '3'});
     const beats: ScoreMetronomeBeatDetail[] = [];
     element.addEventListener('webscore:beat', (event) => beats.push((event as CustomEvent<ScoreMetronomeBeatDetail>).detail));
-    const toggle = element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-metronome-toggle"]')!;
-    expect([element.running, toggle.getAttribute('aria-label'), element.shadowRoot!.querySelectorAll('[part~="score-metronome-beat"]').length])
-      .toEqual([false, 'Start the metronome', 3]);
+    const toggle = toggleOf(element);
+    expect([element.running, toggle.getAttribute('aria-label'), isOn(toggle), stepsOf(element).length]).toEqual([false, 'Start the metronome', 'false', 3]);
     toggle.click();
-    expect([element.running, toggle.getAttribute('aria-pressed'), toggle.getAttribute('aria-label')]).toEqual([true, 'true', 'Stop the metronome']);
+    expect([element.running, isOn(toggle), toggle.getAttribute('aria-label')]).toEqual([true, 'true', 'Stop the metronome']);
     // Only what falls in the lookahead is scheduled: the first click, 50 ms from now.
     expect(clicks()).toEqual([{time: 0.05, frequency: 1760}]);
     for (let step = 1; step <= 60; step += 1) { audio.currentTime = step * 0.025; ticks.fire(); }
@@ -58,8 +63,8 @@ describe('<score-metronome> on its own tempo (DEC-108)', () => {
     expect(clicks().map((click) => click.time)).toEqual([0.05, 0.55, 1.05, 1.55]);
     expect(clicks().map((click) => click.frequency)).toEqual([1760, 880, 880, 1760]);
     expect(beats.map((beat) => [beat.bar, beat.beat])).toEqual([[1, 1], [1, 2], [1, 3]]);
-    const shown = [...element.shadowRoot!.querySelectorAll('[part~="score-metronome-beat"]')].map((cell) => cell.hasAttribute('data-current'));
-    expect(shown).toEqual([false, false, true]);
+    expect(stepsOf(element).map((cell) => cell.hasAttribute('data-current'))).toEqual([false, false, true]);
+    expect(stepsOf(element).map((cell) => cell.hasAttribute('data-accent'))).toEqual([true, false, false]);
   });
 
   it('silences what it scheduled ahead when it stops', () => {
@@ -112,8 +117,7 @@ describe('<score-metronome> in a Session (DEC-108)', () => {
     const {source, state, notify} = session({bpm: 60, beatsPerBar: 3, beatUnit: 4});
     audio.currentTime = 100;
     const element = mount(source, {bpm: '200', beats: '7'});
-    expect([element.followsSession, element.bpm, element.beats, element.shadowRoot!.querySelectorAll('[part~="score-metronome-beat"]').length])
-      .toEqual([true, 60, 3, 3]);
+    expect([element.followsSession, element.bpm, element.beats, stepsOf(element).length]).toEqual([true, 60, 3, 3]);
     element.start();
     ticks.fire();
     expect(clicks()).toEqual([]);
@@ -143,6 +147,25 @@ describe('<score-metronome> in a Session (DEC-108)', () => {
     const element = mount(readOnly);
     element.bpm = 90;
     expect(element.bpm).toBe(60);
-    expect(element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="score-metronome-tap"]')!.disabled).toBe(true);
+    expect(tapOf(element).disabled).toBe(true);
+    expect(element.shadowRoot!.querySelector<HTMLInputElement>('[part~="score-metronome-tempo"] input')!.disabled).toBe(true);
+  });
+});
+
+describe('<score-metronome> is composed of the UI Kit\'s objects (DEC-110, DEC-131)', () => {
+  it('holds a toggle, the steps of the bar, a number and a button in its strip, and makes no control of its own', () => {
+    const element = mount(undefined, {beats: '4'});
+    const root = element.shadowRoot!;
+    const objects = [['toggle', 'toggle'], ['beats', 'steps'], ['tempo', 'number'], ['tap', 'button']]
+      .map(([place, object]) => root.querySelector(`[part~="score-metronome-${place}"] [part~="${object}-root"]`) !== null);
+    expect(objects).toEqual([true, true, true, true]);
+    // Every button and field in the strip belongs to an object.
+    for (const control of root.querySelectorAll('button, input')) expect(control.closest('[class^="wui-"]')).not.toBeNull();
+    expect(tapOf(element).getAttribute('aria-label')).toBe('Tap the tempo');
+    tapOf(element).click();
+    tapOf(element).click();
+    expect(element.bpm).not.toBe(120);
+    element.remove();
+    expect(root.querySelector('[part~="toggle-root"]')).toBeNull();
   });
 });

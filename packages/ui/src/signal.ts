@@ -1,6 +1,7 @@
 // ============================================================================
 // @webmusic/ui/signal — read-outs of an audio signal, one object each (DEC-114):
-// a level meter, a waveform trace, a spectroscope and a history of values.
+// a level meter, a waveform trace, a spectroscope and a history of values;
+// and the steps of a cycle, the one now lit (DEC-131).
 //
 // Each draws what its binding hands it and nothing else: the caller owns the
 // signal, the analysis behind it and the scale its numbers are on (0…1, or
@@ -102,7 +103,17 @@ ${canvasTokens('history', INK, `
   text-decoration-color: var(--wm-history-threshold, ${MUTED});
   border-left-color: var(--wm-history-mark, ${INK});
   border-top-color: var(--wm-history-peak, ${INK});`)}
+:where(.wui-steps, .wui-steps *) { box-sizing: border-box; }
+:where(.wui-steps) { display: flex; width: 100%; height: var(--wm-steps-height, var(--wm-control-size, 2rem)); min-width: 0; }
+:where(.wui-steps[data-fill="true"]) { height: 100%; }
+:where(.wui-steps[data-surface="default"]) { border: var(--wm-line-width, 1px) solid var(--wm-steps-border, ${LINE}); }
+:where(.wui-steps__step) { flex: 1 1 0; min-width: var(--wm-steps-min-width, .5rem);
+  border-left: var(--wm-line-width, 1px) solid var(--wm-steps-line, ${LINE}); }
+:where(.wui-steps__step:first-child) { border-left: 0; }
+:where(.wui-steps__step[data-accent]) { background: var(--wm-steps-accent, ${PLOT}); }
+:where(.wui-steps__step[data-current]) { background: var(--wm-steps-current, ${INK}); }
 @media (forced-colors: active) {
+  :where(.wui-steps__step[data-current]) { background: CanvasText; }
   :where(.wui-level__fill, .wui-level__peak) { background: CanvasText; }
   :where(.wui-trace__plot, .wui-spectroscope__plot, .wui-history__plot) { border: 1px solid CanvasText; background: Canvas; }
 }
@@ -710,5 +721,69 @@ export function mountHistory(host: SignalHost, binding: HistoryBinding, options:
       }
     };
     return {paint, destroy: plot.destroy};
+  });
+}
+
+// --- steps ----------------------------------------------------------------------------
+
+/** Where a cycle of steps stands (DEC-131): how many, the one now, and those accented. */
+export interface StepsState {
+  /** How many steps, at least 1. */
+  count: number;
+  /** The step now, from 0; outside the steps, none is lit. */
+  current: number;
+  /** Steps drawn with a fill, such as the first beat of a bar. */
+  accents?: readonly number[];
+}
+
+export interface StepsBinding {
+  /** Pulled once per animation frame while it animates, or on `redraw()`. */
+  read(): StepsState;
+}
+
+export interface StepsOptions extends SignalOptions {
+  /** A hairline frame round the steps (`'default'`), or none where a host's frame holds them. Defaults to `'default'`. */
+  surface?: 'default' | 'none';
+}
+
+/**
+ * The steps of a cycle side by side, the current one inverted (DEC-131): the
+ * beats of a bar, the steps of a sequence. A picture of where the cycle is,
+ * named for assistive technology by its label, the step and the count.
+ */
+export function mountSteps(host: SignalHost, binding: StepsBinding, options: StepsOptions = {}): SignalHandle {
+  return mountSignal('steps', host, options, (root) => {
+    const document = root.ownerDocument;
+    root.dataset.surface = options.surface === 'none' ? 'none' : 'default';
+    root.setAttribute('role', 'img');
+    const label = options.label ?? 'Steps';
+    root.setAttribute('aria-label', label);
+    let cells: HTMLElement[] = [];
+    let shown = '';
+    return {
+      paint(): void {
+        const state = binding.read();
+        const count = Math.max(1, Math.min(64, Math.trunc(finite(state.count, 1))));
+        const current = Math.trunc(finite(state.current, -1));
+        const accents = new Set((state.accents ?? []).map((index) => Math.trunc(index)));
+        const key = `${count}:${current}:${[...accents].sort((a, b) => a - b).join(',')}`;
+        if (key === shown) return;
+        shown = key;
+        if (cells.length !== count) {
+          cells = Array.from({length: count}, () => {
+            const cell = document.createElement('span');
+            cell.className = 'wui-steps__step';
+            setParts(cell, 'steps-step');
+            return cell;
+          });
+          root.replaceChildren(...cells);
+        }
+        cells.forEach((cell, index) => {
+          cell.toggleAttribute('data-current', index === current);
+          cell.toggleAttribute('data-accent', accents.has(index));
+        });
+        root.setAttribute('aria-label', current >= 0 && current < count ? `${label}: ${current + 1} of ${count}` : label);
+      },
+    };
   });
 }

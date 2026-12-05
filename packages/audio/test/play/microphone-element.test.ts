@@ -28,17 +28,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The toggle object's button in the strip's place for it, and whether the toggle is on. */
+const toggleOf = (element: AudioMicrophoneElement) => element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="audio-microphone-toggle"] button')!;
+const isOn = (button: HTMLButtonElement) => button.closest('[data-on]')?.getAttribute('data-on');
+
 const mount = (parent: HTMLElement = document.body): AudioMicrophoneElement => {
   const element = document.createElement('audio-microphone') as AudioMicrophoneElement;
   parent.append(element);
   return element;
 };
 
+describe('<audio-microphone> is composed of the UI Kit\'s objects (DEC-110, DEC-131)', () => {
+  it('holds a toggle and a level in its strip, and makes no control of its own', () => {
+    const element = mount();
+    const root = element.shadowRoot!;
+    expect([root.querySelector('[part~="audio-microphone-toggle"] [part~="toggle-root"]') !== null,
+      root.querySelector('[part~="audio-microphone-level"] [part~="level-root"]') !== null]).toEqual([true, true]);
+    for (const control of root.querySelectorAll('button, input')) expect(control.closest('[class^="wui-"]')).not.toBeNull();
+    // The level is drawn from what the Element reads, scaled so speech reaches the middle.
+    expect(parseFloat(root.querySelector<HTMLElement>('[part~="level-fill"]')!.style.width)).toBe(0);
+    element.remove();
+    expect(root.querySelector('[part~="toggle-root"]')).toBeNull();
+  });
+});
+
 describe('<audio-microphone> (DEC-108)', () => {
   it('opens the microphone from its button and offers it as the audio port of its module', async () => {
     const element = mount();
-    const toggle = element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="audio-microphone-toggle"]')!;
-    expect([element.open, element.module, toggle.getAttribute('aria-pressed'), toggle.getAttribute('aria-label')])
+    const toggle = toggleOf(element);
+    expect([element.open, element.module, isOn(toggle), toggle.getAttribute('aria-label')])
       .toEqual([false, undefined, 'false', 'Open the microphone']);
     const changes: boolean[] = [];
     element.addEventListener('webaudio:microphonechange', (event) => changes.push((event as CustomEvent<{open: boolean}>).detail.open));
@@ -47,12 +65,12 @@ describe('<audio-microphone> (DEC-108)', () => {
     // The microphone is asked for raw: no processing that would change what an analyzer reads.
     expect(getUserMedia).toHaveBeenCalledWith({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
     const port = element.module!.getPort!('output');
-    expect([port?.family, port?.direction, toggle.getAttribute('aria-pressed'), toggle.getAttribute('aria-label')])
+    expect([port?.family, port?.direction, isOn(toggle), toggle.getAttribute('aria-label')])
       .toEqual(['audio', 'output', 'true', 'Close the microphone']);
     // It follows no default route: nothing plays it through the speakers.
     expect(port?.defaultDestination).toBeUndefined();
     toggle.click();
-    expect([element.open, element.module, toggle.getAttribute('aria-pressed')]).toEqual([false, undefined, 'false']);
+    expect([element.open, element.module, isOn(toggle)]).toEqual([false, undefined, 'false']);
     expect(stopped).toHaveBeenCalledTimes(1);
     expect(changes).toEqual([true, false]);
   });

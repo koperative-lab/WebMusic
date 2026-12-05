@@ -60,6 +60,7 @@ showing the binding's value.
 | Button, message | Click presses and flashes | Enter or Space |
 | Toggle | Click flips | Enter or Space |
 | Number | Drag up or down (Shift: finer); click to type | Arrow keys and Page Up/Down step; type, then Enter; Escape cancels |
+| Text | Click to type | Type, then Enter or leave the field to send it; Escape gives back the bound text |
 | Slider | Press or drag along the track | Arrow keys, Page Up/Down, Home and End |
 | Range | Press the track: the nearer handle goes there; drag a handle, which stops at the other; with Shift a drag moves both | On a handle: arrow keys step it, Page Up/Down by ten steps, Home and End as far as it can go |
 | Dial | Drag: up or right raises the value, down or left lowers it; a press alone changes nothing | Arrow keys, Page Up/Down, Home and End |
@@ -69,6 +70,13 @@ showing the binding's value.
 | Multislider | Draw across the bars | Arrow Left/Right move between bars; Up/Down and Page Up/Down change one |
 | Matrix | Click a cell to switch it | Arrow keys move between cells; Enter or Space switches |
 | Preset grid | Click recalls a stored slot or stores into an empty one; Shift-click stores; Alt-click clears | Arrow keys move; Enter recalls; Shift+Enter stores; Delete clears |
+
+`mountText` (DEC-133) is a field of one line of text — a title, a name, or a
+value a number box cannot hold, such as the onset `3/2` — bound to
+`{value, placeholder?, disabled?}`. What is typed stays the field's own until
+Enter or leaving the field sends it to `setValue`, so a binding sees one value
+per entry, not one per keystroke; whether the text is allowed is the
+binding's to decide.
 
 A button or message box flashes for `flashMs` after a press, and
 `handle.flash()` flashes it when its value arrives from elsewhere, as when a
@@ -187,14 +195,25 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `valueText` (dial) | — | `(value) => string`: what the dial shows under its knob and speaks for a value, such as `'440 Hz'` or a choice's name (DEC-121). |
 | `keyStep` (dial) | a twentieth of the range | How far an arrow key turns the value, in the dial's own units (DEC-121). |
 | `cardHost` (menu) | — | The component window the choice card covers. |
+| `glyphs` (menu) | — | A `ControlGlyph` for each item, in order (DEC-135): the menu shows the current item's glyph in place of its text, as a toolbar's icon control does, and the card each choice's glyph before its text, the part `menu-glyph`. The item text stays the name. |
 | `numbered` (list) | `false` | Each row starts with its number from 1, the part `list-number`, hidden from assistive technology (DEC-118). |
 | `followFocus` (list) | `true` | `false`: the arrow keys, Home and End move the focus and the tab stop only, and a click, Enter or Space chooses (DEC-118). |
 | `markLabels` (list) | `{loading: 'loading', error: 'failed to load'}` | What a marked row adds to its accessible name. |
 
 `formatControlNumber(value, float)` formats a value as the objects show it.
 A glyph is a `ControlGlyph`: `bang`, `cross`, `play`, `pause`, `stop`,
-`record`, `previous`, `next`, `download`, `reset`, `clear`, `freeze` or
-`hold`.
+`record`, `previous`, `next`, `download`, `reset`, `clear`, `freeze`,
+`hold`, `keyboard`, `microphone` or `tap` (DEC-131); and the editors' tools
+(DEC-132): `select`, `razor`, `points`, `cut`, `copy`, `paste`, `delete`,
+`trim`, `silence`, `fade-in`, `fade-out`, `marker`, `process`, `snap`,
+`lines`, `undo`, `redo`, `zoom-out`, `zoom-in`, `fit`, `values`, `grid`,
+`grid-edit`, `downbeat`, `earlier`, `later`, `widen`, `narrow`, `double`,
+`half` and `grid-clear`; the piano-roll grid's (DEC-134): `draw`,
+`velocity`, `rows-shorter` and `rows-taller`; and notation editing's
+(DEC-135): `dot`, `rest`, `flat`, `natural`, `sharp`, `tie`, `page`, `flow`,
+`larger`, `smaller`, and the note values `note-whole`, `note-half`,
+`note-quarter`, `note-eighth`, `note-16th`, `note-32nd` and `note-64th`, whose
+black heads are filled.
 
 **Accessibility.** Buttons, toggles and matrix cells are native buttons with
 `aria-pressed` — a toggle with `labels` is named for what a press does instead; the number box is a `spinbutton`; sliders, dials and
@@ -277,4 +296,4 @@ with `createKnob` or `createFader` outside these objects needs `knobStyle` or
 `faderStyle` in its root. An object mounted with `fill` carries
 `data-fill="true"` on its root.
 
-<UiStyleContracts names="button toggle number slider range dial message menu tabs list multislider matrix preset knob fader mapping tooltip" />
+<UiStyleContracts names="button toggle number text slider range dial message menu tabs list multislider matrix preset knob fader mapping tooltip" />

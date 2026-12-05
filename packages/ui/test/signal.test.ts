@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {mountHistory, mountLevel, mountSpectroscope, mountTrace, signalStyle} from '../src/signal';
+import {mountHistory, mountLevel, mountSpectroscope, mountSteps, mountTrace, signalStyle} from '../src/signal';
 
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -258,3 +258,39 @@ describe('the signal stylesheet', () => {
     expect(signalStyle).not.toContain('overflow: scroll');
   });
 });
+
+describe('mountSteps (DEC-131)', () => {
+  it('draws a cell for each step, the current one marked and the accented ones filled, and names where it is', () => {
+    const state = {count: 4, current: 0, accents: [0] as number[]};
+    const steps = mountSteps(host(), {read: () => state}, {animate: false, label: 'Beat'});
+    const cells = () => [...steps.element.querySelectorAll<HTMLElement>('[part~="steps-step"]')];
+    expect(cells()).toHaveLength(4);
+    expect(cells().map((cell) => [cell.hasAttribute('data-current'), cell.hasAttribute('data-accent')])).toEqual([[true, true], [false, false], [false, false], [false, false]]);
+    expect([steps.element.getAttribute('role'), steps.element.getAttribute('aria-label')]).toEqual(['img', 'Beat: 1 of 4']);
+    state.current = 2;
+    steps.redraw();
+    expect(cells().map((cell) => cell.hasAttribute('data-current'))).toEqual([false, false, true, false]);
+    expect(steps.element.getAttribute('aria-label')).toBe('Beat: 3 of 4');
+    // Outside the steps none is lit; a new count redraws the cells.
+    Object.assign(state, {count: 3, current: -1});
+    steps.redraw();
+    expect(cells()).toHaveLength(3);
+    expect(cells().some((cell) => cell.hasAttribute('data-current'))).toBe(false);
+    expect(steps.element.getAttribute('aria-label')).toBe('Beat');
+    steps.destroy();
+    expect(steps.element.isConnected).toBe(false);
+  });
+
+  it('keeps its cells while nothing changes, and inverts the current step in its stylesheet', () => {
+    const steps = mountSteps(host(), {read: () => ({count: 2, current: 1})}, {animate: false});
+    const first = steps.element.firstElementChild;
+    steps.redraw();
+    expect(steps.element.firstElementChild).toBe(first);
+    expect(signalStyle).toContain('.wui-steps__step[data-current]');
+    expect(signalStyle).toContain('--wm-steps-current');
+    // Framed alone; a host that frames it asks for none.
+    expect(steps.element.dataset.surface).toBe('default');
+    expect(mountSteps(host(), {read: () => ({count: 2, current: 0})}, {animate: false, surface: 'none'}).element.dataset.surface).toBe('none');
+  });
+});
+

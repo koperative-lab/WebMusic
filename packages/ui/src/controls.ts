@@ -109,6 +109,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control__field:focus) { cursor: text; }
 :where(.wui-control--number) { width: 100%; }
+:where(.wui-control--text) { width: 100%; }
+:where(.wui-control--text .wui-control__field) { cursor: text; font-variant-numeric: normal; }
 :where(.wui-control--slider) { align-items: center; width: 100%; min-width: 6rem; }
 /* An upright slider is as wide as its fader (DEC-117). */
 :where(.wui-control--slider[data-orientation="vertical"]) { justify-content: center; width: auto; min-width: 0; }
@@ -144,7 +146,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__card-head button) { width: ${SIZE}; height: ${SIZE}; border: 0; background: transparent; color: ${MUTED}; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 :where(.wui-control__card-head button svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 :where(.wui-control__choices) { display: grid; grid-template-columns: 1fr; }
-:where(.wui-control__choices .wui-control__cell) { justify-content: flex-start; border-width: 0 0 ${HAIR}; }
+:where(.wui-control__choices .wui-control__cell) { justify-content: flex-start; gap: .5rem; border-width: 0 0 ${HAIR}; }
+:where(.wui-control--menu .wui-control__value[data-glyph]) { display: inline-flex; overflow: visible; }
 :where(.wui-control--preset) { display: inline-grid; grid-template-columns: repeat(8, auto); }
 :where(.wui-control--preset .wui-control__cell) { width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); color: ${MUTED}; font-size: .625rem; }
 :where(.wui-control--preset .wui-control__cell[data-stored="true"]) { color: ${INK}; box-shadow: inset 0 -3px 0 ${INK}; }
@@ -276,7 +279,12 @@ const ICONS = {
  * The glyphs a button or a toggle can draw (DEC-116): the kit's bang and
  * cross, and the transport and action marks of its icon set.
  */
-export type ControlGlyph = 'bang' | 'cross' | 'play' | 'pause' | 'stop' | 'record' | 'previous' | 'next' | 'download' | 'reset' | 'clear' | 'freeze' | 'hold' | 'keyboard';
+export type ControlGlyph = 'bang' | 'cross' | 'play' | 'pause' | 'stop' | 'record' | 'previous' | 'next' | 'download' | 'reset' | 'clear' | 'freeze' | 'hold' | 'keyboard' | 'microphone' | 'tap'
+  // The editors' tools (DEC-132).
+  | 'select' | 'razor' | 'points' | 'cut' | 'copy' | 'paste' | 'delete' | 'trim' | 'silence' | 'fade-in' | 'fade-out' | 'marker' | 'process' | 'snap' | 'lines' | 'undo' | 'redo' | 'zoom-out' | 'zoom-in' | 'fit' | 'values' | 'grid' | 'grid-edit' | 'downbeat' | 'earlier' | 'later' | 'widen' | 'narrow' | 'double' | 'half' | 'grid-clear' | 'draw' | 'velocity' | 'rows-shorter' | 'rows-taller'
+  // Notation editing (DEC-135).
+  | 'dot' | 'rest' | 'flat' | 'natural' | 'sharp' | 'tie' | 'page' | 'flow' | 'larger' | 'smaller'
+  | 'note-whole' | 'note-half' | 'note-quarter' | 'note-eighth' | 'note-16th' | 'note-32nd' | 'note-64th';
 
 const glyphPaths = (glyph: ControlGlyph | undefined): string | undefined =>
   glyph === undefined ? undefined
@@ -969,6 +977,52 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
 export interface MessageBoxState { text: string; disabled?: boolean }
 export interface MessageBoxBinding extends Subscribable { snapshot(): MessageBoxState; press(): unknown }
 
+// --- text --------------------------------------------------------------------------
+
+/** What a text field shows: its value, a hint while it is empty, and whether it takes input. */
+export interface TextState { value: string; placeholder?: string; disabled?: boolean }
+export interface TextBinding extends Subscribable { snapshot(): TextState; setValue(value: string): unknown }
+
+/**
+ * A field of one line of text (DEC-133): a name, a title, a value a number
+ * box cannot hold such as `3/2`. Typing is the field's own until Enter or
+ * leaving it sends the text to `setValue`; Escape gives back the bound value.
+ * What the text means, and whether it is allowed, is the binding's.
+ */
+export function mountText(host: HTMLElement | ShadowRoot, binding: TextBinding, options: ControlOptions = {}): ControlHandle {
+  return mountControl('text', host, binding, options, (root, report) => {
+    const field = root.ownerDocument.createElement('input');
+    field.type = 'text';
+    field.className = 'wui-control__field';
+    setParts(field, 'field text-field');
+    field.spellcheck = false;
+    field.autocomplete = 'off';
+    field.setAttribute('aria-label', options.label ?? 'Text');
+    root.append(field);
+    let editing = false;
+    const commit = () => {
+      if (!editing) return;
+      editing = false;
+      const value = field.value;
+      command(report, () => binding.setValue(value));
+      paint();
+    };
+    field.addEventListener('input', () => { editing = true; });
+    field.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); commit(); return; }
+      if (event.key === 'Escape' && editing) { event.preventDefault(); editing = false; paint(); }
+    });
+    field.addEventListener('blur', commit);
+    const paint = () => {
+      const current = binding.snapshot();
+      field.disabled = current.disabled === true;
+      if (!editing) field.value = current.value;
+      field.placeholder = current.placeholder ?? '';
+    };
+    return {paint};
+  });
+}
+
 /** A clickable message box showing its text; pressing it issues `press()` and flashes. */
 export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBoxBinding, options: ButtonOptions = {}): ButtonHandle {
   let button!: HTMLButtonElement;
@@ -1018,6 +1072,13 @@ export interface MenuOptions extends ControlOptions {
    * moves to the next one, and the arrow keys move either way.
    */
   cardHost?: HTMLElement;
+  /**
+   * A glyph for each item, in the order of `items` (DEC-135). The menu then
+   * shows the current item's glyph in place of its text, as an icon control
+   * of a toolbar, and the card each choice's glyph before its text; the item
+   * text stays the name.
+   */
+  glyphs?: readonly ControlGlyph[];
 }
 
 /** A menu: the current item, opening its choices as an adjustment card. */
@@ -1078,7 +1139,9 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
       const options_ = state.items.map((item, index) => {
         const choice = cell(document, 'menu', item);
         setParts(choice, 'choice menu-choice');
-        choice.textContent = item;
+        const glyph = options.glyphs?.[index];
+        if (glyph) choice.replaceChildren(menuGlyph(document, glyph), document.createTextNode(item));
+        else choice.textContent = item;
         choice.setAttribute('role', 'option');
         choice.setAttribute('aria-selected', String(index === state.index));
         choice.addEventListener('click', () => { finish(); choose(index); });
@@ -1123,13 +1186,23 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
         const state = binding.snapshot();
         trigger.disabled = state.disabled === true;
         const item = state.items[state.index] ?? '';
-        value.textContent = item;
+        const glyph = options.glyphs?.[state.index];
+        if (glyph) {
+          if (value.dataset.glyph !== glyph) { value.replaceChildren(menuGlyph(document, glyph)); value.dataset.glyph = glyph; }
+        } else { value.textContent = item; delete value.dataset.glyph; }
         trigger.setAttribute('aria-label', `${label}: ${item}`);
         trigger.title = item;
       },
       destroy: () => card?.close(),
     };
   });
+}
+
+/** An item's glyph in a menu, as the `glyph` part (DEC-135). */
+function menuGlyph(document: Document, glyph: ControlGlyph): SVGSVGElement {
+  const svg = createControlGlyph(document, glyph);
+  svg.setAttribute('part', 'glyph menu-glyph');
+  return svg;
 }
 
 /** Tabs: one square cell per item, edge to edge, the current one inverted. */

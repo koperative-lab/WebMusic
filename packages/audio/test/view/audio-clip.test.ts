@@ -35,7 +35,8 @@ const stage = (host: HTMLElement) => host.querySelector('[part~="stage"]')!;
 const viewport = (host: HTMLElement) => host.querySelector('[part~="viewport"]')!;
 const key = (host: HTMLElement, value: string, init: KeyboardEventInit = {}) =>
   viewport(host).dispatchEvent(new KeyboardEvent('keydown', {key: value, bubbles: true, cancelable: true, ...init}));
-const action = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`[data-clip-action="${name}"]`)!;
+/** The UI Kit object's button in the place named for an action (DEC-132). */
+const action = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`[data-clip-action="${name}"] button`)!;
 const content = (editor: AudioClipEditor) => editor.getSnapshot().content;
 function pcm(editor: AudioClipEditor): Float32Array {
   const channel = new Float32Array(content(editor).length);
@@ -113,8 +114,9 @@ describe('mountAudioClip', () => {
     expect(pcm(editor)[1550]).toBe(0);
     editing.select({startFrame: 1600, endFrame: 1600});
     const before = pcm(editor)[1800];
-    const hud = host.querySelector<HTMLElement>('[part~="hud"]')!;
-    hud.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
+    // The HUD is the UI Kit's dial: its key applies a decibel at once.
+    const hud = host.querySelector<HTMLElement>('[part~="hud"] [role="slider"]')!;
+    hud.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true, cancelable: true}));
     expect(pcm(editor)[1800] / before).toBeCloseTo(10 ** (1 / 20), 3);
   });
 
@@ -172,24 +174,40 @@ describe('mountAudioClip', () => {
     expect((host.querySelector('[data-group="process"]') as HTMLElement).hidden).toBe(false);
     editing.select({startFrame: 0, endFrame: 1000});
     action(host, 'process').click();
-    const options = [...host.querySelectorAll<HTMLButtonElement>('[part~="card"] [part~="choice"]')];
-    expect(options.find((option) => option.dataset.value === 'normalize')!.disabled).toBe(true);
+    const option = (value: string) => host.querySelector<HTMLButtonElement>(`[part~="card"] [part~="choice"][data-value="${value}"] button`)!;
+    expect(option('normalize').disabled).toBe(true);
     const before = pcm(editor)[10];
-    options.find((option) => option.dataset.value === 'invert')!.click();
+    option('invert').click();
     await vi.waitFor(() => expect(onCommit).toHaveBeenCalled());
     expect(pcm(editor)[10]).toBeCloseTo(-before, 6);
   });
 
+  it('makes every control of its toolbar, cards and HUD from the UI Kit\'s objects (DEC-110, DEC-132)', () => {
+    const {host, editing} = mount({}, {processors: [createAudioRangeProcessor('reverse')]});
+    editing.select({startFrame: 0, endFrame: 1000});
+    for (const name of ['process', 'values']) {
+      action(host, name).click();
+      for (const control of host.querySelectorAll('button, input, select, textarea')) {
+        expect(control.closest('.wui-control, [class^="wui-"]'), `${name}: ${control.outerHTML.slice(0, 80)}`).not.toBeNull();
+      }
+      host.querySelector('[part~="card"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    }
+    // The glyphs are the UI Kit's: every icon is inside an object.
+    for (const icon of host.querySelectorAll('svg[data-icon]')) expect(icon.closest('.wui-control, [class^="wui-"]')).not.toBeNull();
+  });
+
   it('opens adjustment cards over a scrim and closes them with Escape', () => {
     const {host, handle} = mount();
+    // The fade curve is the UI Kit's menu: its card opens over the clip view.
     action(host, 'curve').click();
-    const scrim = host.querySelector<HTMLElement>('[part~="overlay"]')!;
-    expect(scrim.hidden).toBe(false);
+    expect(host.querySelector('[part~="menu-scrim"]')).not.toBeNull();
     expect(action(host, 'curve').getAttribute('aria-expanded')).toBe('true');
-    host.querySelector<HTMLButtonElement>('[part~="card"] [data-value="cosine"]')!.click();
+    [...host.querySelectorAll<HTMLButtonElement>('[part~="menu-choice"]')].find((choice) => choice.textContent === 'Cosine')!.click();
     expect(handle.settings.fadeCurve).toBe('cosine');
-    expect(scrim.hidden).toBe(true);
+    expect(host.querySelector('[part~="menu-card"]')).toBeNull();
+    const scrim = host.querySelector<HTMLElement>('[part~="overlay"]')!;
     action(host, 'values').click();
+    expect(scrim.hidden).toBe(false);
     host.querySelector('[part~="card"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
     expect(scrim.hidden).toBe(true);
   });
@@ -285,7 +303,7 @@ describe('<audio-clip-view>', () => {
     expect(view.getAttribute('data-editable-state')).toBe('ready');
     const changes = vi.fn();
     view.addEventListener('webaudio:clipsettingschange', changes);
-    view.querySelector<HTMLButtonElement>('[data-clip-action="split"]')!.click();
+    view.querySelector<HTMLButtonElement>('[data-clip-action="split"] button')!.click();
     expect(view.getAttribute('tool')).toBe('split');
     expect(changes.mock.calls[0][0].detail.changed).toBe('tool');
     const commits = vi.fn();

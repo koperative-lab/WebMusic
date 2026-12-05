@@ -148,6 +148,11 @@ is ink, not colour.
 - Square icon buttons sit edge to edge; groups are separated by full-height
   hairline dividers. A spacer pushes secondary panels to the right end.
 - A feature the application did not enable is absent, not disabled.
+- Each control is an object of the UI Kit, mounted in a place the component
+  names and lays out (DEC-110, DEC-131–135): a toggle for a mode or a view, a
+  button for an action, a menu for a value with choices, a number or a text
+  field for a typed value. A component draws no button, field or icon of its
+  own; `npm run check:architecture` rejects one in Score, Audio or Bridge.
 
 ## Adjustment cards
 

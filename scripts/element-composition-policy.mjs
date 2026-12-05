@@ -19,7 +19,7 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'Play', 'score-note-input', 'packages/score/src/play/element/score-note-input.ts', ['controls', 'pitch']),
   entry('Score', 'Play', 'score-synth-panel', 'packages/score/src/play/element/score-synth-panel.ts', ['controls', 'signal', 'envelope', 'eq', 'status']),
   // DEC-108: a metronome over the Session's musical time, and a score rendered offline to audio.
-  entry('Score', 'Play', 'score-metronome', 'packages/score/src/play/element/score-metronome.ts', ['controls']),
+  entry('Score', 'Play', 'score-metronome', 'packages/score/src/play/element/score-metronome.ts', ['controls', 'signal']),
 
   entry('Score', 'Analyze', 'score-chord', 'packages/score/src/analyze/element/score-chord.ts', ['stage']),
   entry('Score', 'Analyze', 'score-interval', 'packages/score/src/analyze/element/score-interval.ts', ['stage']),
@@ -27,8 +27,8 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'Analyze', 'score-rhythm', 'packages/score/src/analyze/element/score-rhythm.ts', ['stage']),
 
   entry('Score', 'View', 'score-view', 'packages/score/src/view/element/score-view.ts', ['stage', 'status']),
-  entry('Score', 'View', 'score-grid', 'packages/score/src/view/element/score-grid.ts', ['status']),
-  entry('Score', 'View', 'score-sheet', 'packages/score/src/view/element/score-sheet.ts', ['status']),
+  entry('Score', 'View', 'score-grid', 'packages/score/src/view/element/score-grid.ts', ['controls', 'pitch', 'status', 'timeline']),
+  entry('Score', 'View', 'score-sheet', 'packages/score/src/view/element/score-sheet.ts', ['controls', 'status']),
   entry('Score', 'View', 'score-pitch', 'packages/score/src/view/element/score-pitch.ts', ['pitch', 'status']),
 
   entry('Audio', 'Play', 'audio-player', 'packages/audio/src/play/element/audio-player.ts', ['controls', 'status']),
@@ -37,7 +37,7 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Audio', 'Play', 'audio-effect', 'packages/audio/src/play/element/audio-effect.ts', [], true),
   entry('Audio', 'Play', 'audio-recorder', 'packages/audio/src/play/element/audio-recorder.ts', ['controls', 'signal', 'status']),
   // DEC-108: the microphone as a source a tool taps, and the parameters of a player and its inserts.
-  entry('Audio', 'Play', 'audio-microphone', 'packages/audio/src/play/element/audio-microphone.ts', ['status']),
+  entry('Audio', 'Play', 'audio-microphone', 'packages/audio/src/play/element/audio-microphone.ts', ['controls', 'signal', 'status']),
   entry('Audio', 'Play', 'audio-panel', 'packages/audio/src/play/element/audio-panel.ts', ['controls']),
   entry('Audio', 'Analyze', 'audio-level-analyzer', 'packages/audio/src/analyze/element/audio-level-analyzer.ts', ['controls', 'signal', 'status']),
   entry('Audio', 'Analyze', 'audio-meter', 'packages/audio/src/analyze/element/audio-meter.ts', ['stage']),
@@ -46,7 +46,7 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Audio', 'Analyze', 'audio-transient-analyzer', 'packages/audio/src/analyze/element/audio-transient-analyzer.ts', ['controls', 'signal', 'status']),
 
   entry('Audio', 'View', 'audio-view', 'packages/audio/src/view/element/audio-view.ts', ['stage', 'status', 'signal']),
-  entry('Audio', 'View', 'audio-clip-view', 'packages/audio/src/view/element/audio-clip-view.ts', ['status']),
+  entry('Audio', 'View', 'audio-clip-view', 'packages/audio/src/view/element/audio-clip-view.ts', ['controls', 'status']),
   entry('Audio', 'View', 'audio-live-view', 'packages/audio/src/view/element/audio-live-view.ts', ['stage']),
 ]);
 

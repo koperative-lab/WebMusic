@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountToggle, mountWavetable} from '../src/controls';
+import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable} from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
 
@@ -1091,4 +1091,89 @@ describe('createControlGlyph (DEC-125)', () => {
     expect(host.querySelector('svg')!.innerHTML).toBe(play.innerHTML);
     host.remove();
   });
+
+  it('draws a microphone and a tap, each a glyph of its own (DEC-131)', () => {
+    const drawn = (['microphone', 'tap', 'bang'] as const).map((glyph) => createControlGlyph(document, glyph).innerHTML);
+    expect(new Set(drawn).size).toBe(3);
+    const host = document.createElement('div');
+    document.body.append(host);
+    mountToggle(host, {snapshot: () => ({on: true}), setOn: () => undefined}, {glyph: {off: 'microphone', on: 'microphone'}, labels: {off: 'Open', on: 'Close'}});
+    expect(host.querySelector('svg')!.innerHTML).toBe(drawn[0]);
+    const other = document.createElement('div');
+    document.body.append(other);
+    mountButton(other, {snapshot: () => ({}), press: () => undefined}, {glyph: 'tap', label: 'Tap'});
+    expect(other.querySelector('svg')!.innerHTML).toBe(drawn[1]);
+    host.remove();
+    other.remove();
+  });
+
+  it('draws the notation glyphs, each one its own, with filled noteheads where a note is black (DEC-135)', () => {
+    const names = ['dot', 'rest', 'flat', 'natural', 'sharp', 'tie', 'page', 'flow', 'larger', 'smaller',
+      'note-whole', 'note-half', 'note-quarter', 'note-eighth', 'note-16th', 'note-32nd', 'note-64th', 'half', 'bang'] as const;
+    const drawn = names.map((glyph) => createControlGlyph(document, glyph).innerHTML);
+    expect(new Set(drawn).size).toBe(names.length);
+    // A white note's head is an outline; a black one's is filled.
+    expect(createControlGlyph(document, 'note-half').querySelector('[fill="currentColor"]')).toBeNull();
+    expect(createControlGlyph(document, 'note-quarter').querySelector('[fill="currentColor"]')).not.toBeNull();
+  });
 });
+
+describe('mountMenu with glyphs (DEC-135)', () => {
+  it('shows the current glyph in place of its text, and each choice\'s glyph before its name', () => {
+    const state = store({items: ['Half note', 'Quarter note', 'Eighth note'], index: 1});
+    const binding = {snapshot: () => state.get(), select: (index: number) => state.set({...state.get(), index}), subscribe: state.subscribe};
+    const window = host();
+    const glyphs = ['note-half', 'note-quarter', 'note-eighth'] as const;
+    const menu = mountMenu(host(), binding, {label: 'Note value', cardHost: window, glyphs});
+    const trigger = menu.element.querySelector('button')!;
+    const value = trigger.querySelector('[part~="menu-value"]')!;
+    const drawn = (glyph: typeof glyphs[number]) => createControlGlyph(document, glyph).innerHTML;
+    expect([value.textContent, value.querySelector('[part~="menu-glyph"]')!.innerHTML, trigger.getAttribute('aria-label')])
+      .toEqual(['', drawn('note-quarter'), 'Note value: Quarter note']);
+    trigger.click();
+    const choices = [...window.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(choices.map((choice) => [choice.textContent, choice.querySelector('[part~="menu-glyph"]')!.innerHTML, choice.getAttribute('aria-selected')]))
+      .toEqual([['Half note', drawn('note-half'), 'false'], ['Quarter note', drawn('note-quarter'), 'true'], ['Eighth note', drawn('note-eighth'), 'false']]);
+    choices[2]!.click();
+    expect([state.get().index, value.querySelector('[part~="menu-glyph"]')!.innerHTML, trigger.getAttribute('aria-label')])
+      .toEqual([2, drawn('note-eighth'), 'Note value: Eighth note']);
+    menu.destroy();
+  });
+});
+
+describe('mountText (DEC-133)', () => {
+  it('keeps what is typed until Enter or leaving it sends it, and gives the bound value back on Escape', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const sent: string[] = [];
+    let value = '3/2';
+    const listeners = new Set<() => void>();
+    const handle = mountText(host, {
+      snapshot: () => ({value, placeholder: 'Onset'}),
+      setValue: (next) => { sent.push(next); value = next; for (const listener of listeners) listener(); },
+      subscribe: (notify) => { listeners.add(notify); return () => listeners.delete(notify); },
+    }, {label: 'Onset in quarters'});
+    const field = host.querySelector<HTMLInputElement>('[part~="text-field"]')!;
+    expect([field.value, field.placeholder, field.getAttribute('aria-label'), field.type]).toEqual(['3/2', 'Onset', 'Onset in quarters', 'text']);
+    field.value = '7/3';
+    field.dispatchEvent(new Event('input'));
+    expect(sent).toEqual([]);
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', cancelable: true}));
+    expect([sent, field.value]).toEqual([['7/3'], '7/3']);
+    field.value = 'oops';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}));
+    expect([sent, field.value]).toEqual([['7/3'], '7/3']);
+    field.value = '1';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new Event('blur'));
+    expect(sent).toEqual(['7/3', '1']);
+    // A blur with nothing typed sends nothing.
+    field.dispatchEvent(new Event('blur'));
+    expect(sent).toEqual(['7/3', '1']);
+    handle.destroy();
+    expect(host.querySelector('[part~="text-field"]')).toBeNull();
+    host.remove();
+  });
+});
+

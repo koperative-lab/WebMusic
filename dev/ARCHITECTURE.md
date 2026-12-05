@@ -471,6 +471,7 @@ without changing `package-policy.mjs`.
 | Packages, entries, dependencies, layers, side effects, DOM-free/optional-peer reachability | [scripts/package-policy.mjs](../scripts/package-policy.mjs) |
 | Element-to-presenter composition and behavior-only exceptions | [scripts/element-composition-policy.mjs](../scripts/element-composition-policy.mjs) |
 | No objects in the packages: no objects entry, object-prefixed module type, list of object names or argument-text parsing (DEC-097) | [scripts/package-forms-policy.mjs](../scripts/package-forms-policy.mjs), run by the architecture checker |
+| Every control a package Component shows is a UI Kit object: Score, Audio and Bridge create no native form control, widget role, 24-unit icon or text-editable node of their own; reviewed musical surfaces are listed with their reason (DEC-110, DEC-131–136); Score's element, render and React sources draw SVG or canvas only in its listed domain views, each with what it draws (DEC-141) | [scripts/component-controls-policy.mjs](../scripts/component-controls-policy.mjs), run by the architecture checker |
 | Element/catalog membership, UI information classes and AST rules | Composition policy and [architecture checker](../scripts/check-architecture.mjs); reviewed membership determines the catalog |
 | Installed API and type/runtime paths | Each package's `exports`, dependencies/peers and `sideEffects` in `package.json` |
 | Output layout and source mapping | Package tsup configurations / build scripts; family `moduleEntries` |

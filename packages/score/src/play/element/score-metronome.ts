@@ -15,15 +15,42 @@
 // Ownership: the Element owns its tick source, the click oscillators it has
 // scheduled and, alone, the audio context it makes. It borrows the scope and
 // its musical time, and never starts or stops the Session.
+//
+// Its interface is composed from UI Kit objects (DEC-110, DEC-131): a toggle
+// that starts and stops it, the steps of the bar with the beat that sounded,
+// a number for the tempo and a button to tap it. The strip is its own.
 
 import {MUSICAL_TIME, createProviderScope, type ModuleContext, type MusicalTimeSource, type ProviderScope} from '@webmusic/kernel/module';
 import {observeModuleContext} from '@webmusic/kernel/element';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
-import {mountNumber, type ControlHandle} from '@webmusic/ui/controls';
+import {mountButton, mountNumber, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
+import {mountSteps, type SignalHandle} from '@webmusic/ui/signal';
 import {appendTap, tapBpm} from '../headless/tempo';
 import {WebMusicElement, numAttr} from './internal/base';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
-import {BEAT_STYLE, STRIP_ICONS, createStrip, setStripButton, stripButton} from '../render/strip';
+
+/**
+ * The strip's look: the frame, and the slots the objects sit in. The toggle
+ * and the tap are a toolbar's: no face and no frame until hovered or on.
+ * Groups are parted by hairlines. Every rule is inside `:where()`.
+ */
+const METRONOME_STYLE = [
+  ':host{display:block;min-width:0;max-width:100%}',
+  ':host([hidden]){display:none}',
+  ':where(.wsm-strip){display:flex;align-items:stretch;box-sizing:border-box;min-width:0;min-height:var(--wm-control-size,2rem);' +
+    'border:var(--wm-component-border,var(--wm-line-width,1px) solid var(--wm-border,light-dark(#d8d8d8,#333)));' +
+    'border-radius:var(--wm-component-radius,0);background:var(--wm-component-background,var(--wm-surface,light-dark(#fff,#111)));' +
+    'color:var(--wm-foreground,light-dark(#111,#eee))}',
+  // Each place is one control tall, so the frame grows round the controls rather than squeezing them.
+  ':where(.wsm-strip > *){display:flex;box-sizing:border-box;min-width:0;min-height:var(--wm-control-size,2rem)}',
+  ':where(.wsm-strip__toggle,.wsm-strip__tap){flex:none;width:var(--wm-control-size,2rem);' +
+    '--wm-control-background:transparent;--wm-control-border:transparent;--wm-foreground:var(--wm-foreground-muted,light-dark(#777,#aaa))}',
+  ':where(.wsm-strip__toggle > [data-on="true"]){--wm-control-background:var(--wm-foreground,light-dark(#111,#eee));' +
+    '--wm-surface-muted:var(--wm-foreground,light-dark(#111,#eee));--wm-foreground:var(--wm-accent-foreground,light-dark(#fff,#111))}',
+  ':where(.wsm-strip__beats){flex:1 1 auto;min-width:2rem}',
+  ':where(.wsm-strip__beats,.wsm-strip__tempo,.wsm-strip__tap){border-inline-start:var(--wm-line-width,1px) solid var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))}',
+  ':where(.wsm-strip__tempo){flex:none;align-items:stretch;width:calc(var(--wm-control-size,2rem) * 2.5);--wm-control-border:transparent}',
+].join('\n');
 
 /** How far ahead clicks are scheduled, in seconds, and how often the schedule is looked at, in ms. */
 const LOOKAHEAD = 0.12;
@@ -69,11 +96,10 @@ export class ScoreMetronomeElement extends WebMusicElement {
   #scheduled: Scheduled[] = [];
   #shown = -1;
   #taps: number[] = [];
-  #toggle?: HTMLButtonElement;
-  #tap?: HTMLButtonElement;
-  #beats?: HTMLElement;
-  #number?: ControlHandle;
-  #numberListeners = new Set<() => void>();
+  #controls: ControlHandle[] = [];
+  #steps?: SignalHandle;
+  /** The objects' subscribers: told on every change the strip shows. */
+  #listeners = new Set<() => void>();
 
   /** Quarter notes per minute: the Session's when it follows one, else its own `bpm` (default 120, 20–300). */
   get bpm(): number {
@@ -142,25 +168,53 @@ export class ScoreMetronomeElement extends WebMusicElement {
 
   protected override onMount(): void {
     const root = this.shadowRoot ?? this.attachShadow({mode: 'open'});
-    const strip = createStrip(root, 'score-metronome-strip', this.getAttribute('aria-label') ?? 'Metronome', BEAT_STYLE);
     const document = root.ownerDocument;
-    const toggle = this.#toggle = stripButton(document, 'score-metronome-toggle', 'Start the metronome', STRIP_ICONS.play);
-    toggle.addEventListener('click', () => { if (this.#running) this.stop(); else this.start(); });
-    const beats = this.#beats = document.createElement('div');
-    beats.className = 'wm-strip__beats';
-    beats.setAttribute('part', 'score-metronome-beats');
-    beats.setAttribute('aria-hidden', 'true');
-    const field = document.createElement('div');
-    field.className = 'wm-strip__field';
-    field.setAttribute('part', 'score-metronome-tempo');
-    this.#number = mountNumber(field, {
-      snapshot: () => ({value: this.bpm, min: MIN_BPM, max: MAX_BPM, step: 1, disabled: !!this.#musical && !this.#musical.setTempo}),
-      setValue: (value) => { this.bpm = value; },
-      subscribe: (notify) => { this.#numberListeners.add(notify); return () => { this.#numberListeners.delete(notify); }; },
-    }, {label: 'Tempo, beats per minute', onError: (error) => this.#report(error)});
-    const tap = this.#tap = stripButton(document, 'score-metronome-tap', 'Tap the tempo', STRIP_ICONS.tap);
-    tap.addEventListener('click', () => this.tap());
-    strip.append(toggle, beats, field, tap);
+    const strip = document.createElement('div');
+    strip.className = 'wsm-strip';
+    strip.setAttribute('part', 'score-metronome-strip');
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', this.getAttribute('aria-label') ?? 'Metronome');
+    const slot = (className: string, part: string): HTMLElement => {
+      const node = document.createElement('div');
+      node.className = className;
+      node.setAttribute('part', part);
+      strip.append(node);
+      return node;
+    };
+    const toggleHost = slot('wsm-strip__toggle', 'score-metronome-toggle');
+    const beatsHost = slot('wsm-strip__beats', 'score-metronome-beats');
+    const tempoHost = slot('wsm-strip__tempo', 'score-metronome-tempo');
+    const tapHost = slot('wsm-strip__tap', 'score-metronome-tap');
+    root.replaceChildren(strip);
+    const subscribe = (notify: () => void): (() => void) => { this.#listeners.add(notify); return () => { this.#listeners.delete(notify); }; };
+    const tempoFixed = (): boolean => !!this.#musical && !this.#musical.setTempo;
+    const common = {stylesheet: 'shared' as const, fill: true, onError: (error: unknown) => this.#report(error)};
+    this.#controls = [
+      mountToggle(toggleHost, {
+        snapshot: () => ({on: this.#running}),
+        setOn: (on) => { if (on) this.start(); else this.stop(); },
+        subscribe,
+      }, {...common, glyph: {off: 'play', on: 'stop'}, labels: {off: 'Start the metronome', on: 'Stop the metronome'}}),
+      mountNumber(tempoHost, {
+        snapshot: () => ({value: this.bpm, min: MIN_BPM, max: MAX_BPM, step: 1, disabled: tempoFixed()}),
+        setValue: (value) => { this.bpm = value; },
+        subscribe,
+      }, {...common, label: 'Tempo, beats per minute'}),
+      mountButton(tapHost, {
+        snapshot: () => ({disabled: tempoFixed()}),
+        press: () => { if (!tempoFixed()) this.tap(); },
+        subscribe,
+      }, {...common, glyph: 'tap', label: 'Tap the tempo'}),
+    ];
+    // The beats are a picture for the eye; the toggle's name says whether it runs.
+    this.#steps = mountSteps(beatsHost, {
+      read: () => ({count: this.beats, current: this.#shown < 0 ? -1 : this.#shown % this.beats, accents: [0]}),
+    }, {fill: true, animate: false, surface: 'none', label: 'Beat', onError: common.onError});
+    beatsHost.setAttribute('aria-hidden', 'true');
+    // The strip's own rules come after the objects' shared sheet, so they win where they override an object's token.
+    const style = document.createElement('style');
+    style.textContent = METRONOME_STYLE;
+    root.append(style);
     this.own(observeModuleContext(this, (context) => this.#adopt(context)));
     this.#paint();
   }
@@ -169,8 +223,10 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.stop();
     this.#unmusical?.();
     this.#unmusical = this.#musical = this.#scope = undefined;
-    this.#number?.destroy();
-    this.#number = undefined;
+    for (const control of this.#controls.splice(0)) { try { control.destroy(); } catch (error) { this.#report(error); } }
+    this.#steps?.destroy();
+    this.#steps = undefined;
+    this.#listeners.clear();
     this.#owned?.dispose();
     this.#owned = undefined;
   }
@@ -280,34 +336,13 @@ export class ScoreMetronomeElement extends WebMusicElement {
 
   #show(index: number): void {
     this.#shown = index;
-    const cells = this.#beats?.children;
-    if (!cells) return;
-    const current = index < 0 ? -1 : index % cells.length;
-    for (let cell = 0; cell < cells.length; cell += 1) {
-      if (cell === current) cells[cell]!.setAttribute('data-current', ''); else cells[cell]!.removeAttribute('data-current');
-    }
+    this.#steps?.redraw();
   }
 
+  /** Tell the objects to read again: the run state, the tempo, the beats and whether the tempo can be set. */
   #paint(): void {
-    const toggle = this.#toggle;
-    if (toggle) {
-      toggle.setAttribute('aria-pressed', String(this.#running));
-      setStripButton(toggle, this.#running ? 'Stop the metronome' : 'Start the metronome', this.#running ? STRIP_ICONS.stop : STRIP_ICONS.play);
-    }
-    if (this.#tap) this.#tap.disabled = !!this.#musical && !this.#musical.setTempo;
-    const beats = this.#beats;
-    if (beats && beats.children.length !== this.beats) {
-      const document = beats.ownerDocument;
-      beats.replaceChildren(...Array.from({length: this.beats}, (_, index) => {
-        const cell = document.createElement('span');
-        cell.className = 'wm-strip__beat';
-        cell.setAttribute('part', 'score-metronome-beat');
-        if (index === 0) cell.setAttribute('data-accent', '');
-        return cell;
-      }));
-      this.#show(this.#shown);
-    }
-    for (const listener of [...this.#numberListeners]) { try { listener(); } catch (error) { this.#report(error); } }
+    this.#steps?.redraw();
+    for (const listener of [...this.#listeners]) { try { listener(); } catch (error) { this.#report(error); } }
   }
 
   #report(error: unknown): void {

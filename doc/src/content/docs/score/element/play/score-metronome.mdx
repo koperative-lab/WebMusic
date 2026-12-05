@@ -71,14 +71,16 @@ The class is `ScoreMetronomeElement`; register it with
 <details class="component-section">
 <summary>Styling</summary>
 
-The Element is one strip in a single frame: the start button, a cell per beat,
-the tempo field — the UI Kit's [number control](/uikit/values/) —
-and the tap button. It reads only the shared roles; the first beat of a bar is
-shaded with `--wm-surface-muted` and the beat that has sounded is inverted with
-`--wm-foreground`. Its parts are `score-metronome-strip`, `score-metronome-toggle`
-(pressed while running), `score-metronome-beats`, `score-metronome-beat`
-(`data-accent` on the first, `data-current` on the one that sounded),
-`score-metronome-tempo` and `score-metronome-tap`.
+The Element is one strip in a single frame, composed from the UI Kit's
+objects (DEC-131): a [toggle](/uikit/values/) with the play and stop glyphs,
+the [steps](/uikit/readouts/#steps) of the bar — the first shaded, the beat
+that has sounded inverted — the tempo's [number](/uikit/values/) and a
+[button](/uikit/values/) with the tap glyph. The toggle and the tap have no
+face until hovered, and the toggle is inverted while it runs. Its parts are
+the frame `score-metronome-strip` and the places of the objects:
+`score-metronome-toggle`, `score-metronome-beats`, `score-metronome-tempo`
+and `score-metronome-tap`; the objects inside are styled through their own
+contracts, such as `steps-step` and `--wm-steps-current`.
 
 </details>
 

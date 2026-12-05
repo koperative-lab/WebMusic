@@ -124,6 +124,38 @@ describe('mountScoreSheet', () => {
     expect(host.querySelector('[part~="viewport"]')!.getAttribute('tabindex')).toBe('0');
   });
 
+  it('makes every control of its toolbar from the UI Kit\'s objects, the note value a menu of glyphs (DEC-110, DEC-135)', () => {
+    const {host, editing} = mount(fixture(), {}, true);
+    const sheet = host.querySelector<HTMLElement>('[data-score-sheet]')!;
+    const control = (name: string) => host.querySelector<HTMLButtonElement>(`[data-sheet-action="${name}"] button`)!;
+    const controls = [...host.querySelectorAll('button, input, select, textarea')];
+    expect(controls.length).toBeGreaterThan(15);
+    for (const node of controls) expect(node.closest('.wui-control, [class^="wui-"]'), node.outerHTML.slice(0, 80)).not.toBeNull();
+    for (const icon of host.querySelectorAll('svg[data-icon]')) expect(icon.closest('.wui-control, [class^="wui-"]')).not.toBeNull();
+    // Tools that are on say so; tools that need a selection wait for one.
+    expect([control('select').getAttribute('aria-pressed'), control('input').getAttribute('aria-pressed'), control('page').getAttribute('aria-pressed')]).toEqual(['true', 'false', 'true']);
+    expect([control('flat').disabled, control('delete').disabled, control('undo').disabled]).toEqual([true, true, true]);
+    editing!.select([NoteId('n0-0')]);
+    expect([control('flat').disabled, control('delete').disabled]).toEqual([false, false]);
+    control('input').click();
+    expect([handle!.settings.inputMode, control('input').getAttribute('aria-pressed'), control('select').getAttribute('aria-pressed')]).toEqual([true, 'true', 'false']);
+    control('dot').click();
+    expect([handle!.settings.dotted, control('dot').getAttribute('aria-pressed')]).toEqual([true, 'true']);
+    // The note value shows its glyph and opens its values as the kit's card over the sheet.
+    const duration = control('duration');
+    expect(duration.getAttribute('aria-label')).toBe('Note value: Quarter note');
+    expect(duration.querySelector('[part~="menu-glyph"]')).not.toBeNull();
+    duration.click();
+    const choices = [...sheet.querySelectorAll<HTMLButtonElement>('[part~="menu-choice"]')];
+    expect(choices.map((choice) => choice.textContent)).toEqual(['Whole note', 'Half note', 'Quarter note', 'Eighth note', 'Sixteenth note', 'Thirty-second note', 'Sixty-fourth note']);
+    expect(choices.every((choice) => choice.querySelector('[part~="menu-glyph"]'))).toBe(true);
+    expect(choices[2]!.getAttribute('aria-selected')).toBe('true');
+    choices[3]!.click();
+    expect([handle!.settings.duration, duration.getAttribute('aria-label'), sheet.querySelector('[part~="menu-card"]')]).toEqual(['eighth', 'Note value: Eighth note', null]);
+    control('flow').click();
+    expect([handle!.settings.layout, control('flow').getAttribute('aria-pressed'), control('page').getAttribute('aria-pressed')]).toEqual(['flow', 'true', 'false']);
+  });
+
   it('moves pitch with arrows, octave with the command key and diatonically with Alt+Shift', () => {
     const {host, editor, editing} = mount(fixture(), {}, true);
     editing!.select([NoteId('n0-0')]);
@@ -189,7 +221,7 @@ describe('mountScoreSheet', () => {
     const drawings = () => [...host.querySelectorAll('[part~="system"] svg')];
     const before = drawings();
     // The toolbar zoom is one step, shown at once and reported at once.
-    host.querySelector<HTMLButtonElement>('[data-sheet-action="zoom-in"], [aria-label="Zoom in"]')!.click();
+    host.querySelector<HTMLButtonElement>('[data-sheet-action="zoom-in"] button')!.click();
     expect(handle!.settings.zoom).toBe(1.2);
     expect(pages.style.zoom).toBe('1.2');
     expect(drawings()).toEqual(before);

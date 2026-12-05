@@ -227,6 +227,33 @@ describe('mountTimeline', () => {
   });
 });
 
+describe('mountTimeline with lane false (DEC-138)', () => {
+  it('draws the ruler alone, its playhead running down the ruler, with no seek control or regions', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const state: TimelineState = {
+      duration: 16, viewport: {start: 0, end: 16}, playhead: 4, regions: [{id: 'intro', start: 0, end: 4}],
+      ticks: [{id: 'bar-1', position: 0, label: '1'}, {id: 'bar-2', position: 4, label: '2'}, {id: 'beat-2.2', position: 5, label: '2.2', level: 'minor'}],
+    };
+    const handle = mountTimeline(host, {snapshot: () => state, seek: vi.fn()}, {lane: false, surface: 'none', label: 'Bars'});
+    const root = host.querySelector<HTMLElement>('.wui-timeline')!;
+    expect(root.dataset.lane).toBe('false');
+    expect(root.style.padding).toBe('0px');
+    expect([...root.children]).toEqual([handle.ruler]);
+    expect(host.querySelector('input')).toBeNull();
+    expect(host.querySelector('[part~="timeline-region"]')).toBeNull();
+    expect([...handle.ruler.querySelectorAll('[part~="timeline-tick-label"]')].map((label) => label.textContent)).toEqual(['1', '2', '2.2']);
+    const playhead = handle.ruler.querySelector<HTMLElement>('.wui-timeline__playhead')!;
+    expect(playhead.style.left).toBe('25%');
+    // A playhead outside the range is hidden, as with a lane.
+    state.playhead = -1;
+    handle.update();
+    expect(handle.ruler.querySelector('.wui-timeline__playhead')).toBeNull();
+    expect(timelineStyle).toContain('[data-lane="false"]');
+    handle.destroy();
+  });
+});
+
 describe('timeline ruler label layout', () => {
   function measuredRuler() {
     let resize = (): void => {};

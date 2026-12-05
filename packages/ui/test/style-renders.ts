@@ -7,8 +7,8 @@ import {
   mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard,
   mountHistory, mountLevel, mountLevelAnalyzer, mountLfo, mountList, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountMeter,
   mountMinimap, mountMixer, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
-  mountPad, mountSpectroscope, mountTrace, mountParameterRack, mountPlaylist, mountPresetGrid, mountRangeSlider, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
-  mountStage, mountStatus, mountStatusOver, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
+  mountPad, mountSpectroscope, mountSteps, mountTrace, mountParameterRack, mountPlaylist, mountPresetGrid, mountRangeSlider, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
+  mountStage, mountStatus, mountStatusOver, mountTabs, mountText, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
   mountWorkbench, pianoKeyLayout,
 } from '../src';
 import {createFader, faderStyle} from '../src/fader';
@@ -109,10 +109,21 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       const handle = mountMenu(host, choice, {cardHost});
       handle.element.querySelector('button')!.click();
       return handle;
+    }, (host) => {
+      const handle = mountMenu(host, choice, {cardHost, glyphs: ['note-half', 'note-quarter', 'note-eighth']});
+      handle.element.querySelector('button')!.click();
+      return handle;
     });
     return {...rendered, roots: [...rendered.roots, ...cardHost.children]};
   },
   tabs: () => render((host) => mountTabs(host, choice)),
+  text: () => render(
+    (host) => mountText(host, {snapshot: () => ({value: 'Arabesque No. 1', placeholder: 'Title'}), setValue: () => undefined}),
+    (host) => mountText(host, {snapshot: () => ({value: '', disabled: true}), setValue: () => undefined}),
+  ),
+  steps: () => render(
+    (host) => mountSteps(host, {read: () => ({count: 4, current: 1, accents: [0]})}, {animate: false}),
+  ),
   level: () => render(
     (host) => mountLevel(host, {read: () => ({channels: [{level: .5, peak: .8}, {level: .25}]})}, {animate: false}),
     (host) => mountLevel(host, {read: () => ({channels: [{level: .5, peak: .7}]})}, {animate: false, orientation: 'horizontal'}),
@@ -242,6 +253,11 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       clefs: {upper: 'treble', lower: 'bass'}, keySignature: [{diatonic: 38, accidental: 'sharp'}], columns: 2, activeColumn: 0,
     })} as never),
     (host) => mountStaff(host, {snapshot: () => ({marks: [], emptyLabel: 'No notes'})}),
+    // Written values (DEC-139): a dotted eighth's stem, flag and dot, fitted to its content.
+    (host) => mountStaff(host, {snapshot: () => ({
+      marks: [{midi: 64, diatonic: 30, value: 'eighth', dots: 1}, {midi: 67, diatonic: 32, value: 'eighth', dots: 1}],
+      clefs: {upper: 'treble'}, system: 'treble',
+    })}, {fit: 'content'}),
   ),
   fretboard: () => render(
     (host) => mountFretboard(host, {snapshot: () => ({

@@ -2,8 +2,10 @@ import {mountStatus, type StatusHandle, type StatusState} from '@webmusic/ui/sta
 import {
   mountKeyboard,
   mountFretboard,
+  mountStaff,
   type KeyboardHandle,
   type FretboardHandle,
+  type StaffHandle,
   type FretMark,
   type KeyboardDirection,
 } from '@webmusic/ui/pitch';
@@ -12,22 +14,19 @@ import {
   type CurrentFretMark,
   parseViewTuning,
   readoutPitch,
+  writtenStaffMarks,
   type PitchReadoutSpelling,
+  type WrittenStaffNote,
 } from '../core/pitch-readout';
 import {createPitchView} from '../headless/pitch-view';
 import {arrangeForGuitar, type GuitarArrangement, type GuitarPosition} from '../core/guitar-arrangement';
-import {mountPitchStaff, type PitchStaffHandle, type PitchStaffNote} from '../render/pitch-staff';
 import type {Note, Score} from '../../core';
 
 /** Each score's notes by part and ID, for the written value of a sounding note. */
 const WRITTEN = new WeakMap<Score, Map<string, Note>>();
 
-/** VexFlow's name for a written value in quarters: whole 4, quarter 1, sixteenth 1/4. */
-function durationName(quarters: number): string {
-  const value = 4 / quarters;
-  const nearest = 2 ** Math.round(Math.log2(Number.isFinite(value) && value > 0 ? value : 1));
-  return String(Math.max(1, Math.min(64, nearest))).replace(/^1$/, 'w').replace(/^2$/, 'h').replace(/^4$/, 'q');
-}
+/** The clefs the staff draws: the UI Kit positions a clef and draws the glyph it is given. */
+const CLEFS = {grand: {upper: '\u{1D11E}', lower: '\u{1D122}'}, treble: {upper: '\u{1D11E}'}, bass: {lower: '\u{1D122}'}} as const;
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {bindViewPlayer} from './internal/player-binding';
 import {HTMLElementBase, defineOnce, numAttr, boolAttr, upgradeProperty} from './base';
@@ -54,7 +53,7 @@ export class PitchViewElement extends HTMLElementBase {
   #arrangement?: {score: Score; tuning: string; value: GuitarArrangement};
   /** Where live notes were put, so a note still held stays on its string. */
   #heldFrets: readonly CurrentFretMark[] = [];
-  #handle?: KeyboardHandle | PitchStaffHandle | FretboardHandle;
+  #handle?: KeyboardHandle | StaffHandle | FretboardHandle;
   #unbind?: () => void;
   #hostStyle?: HTMLStyleElement;
   #status?: StatusHandle;
@@ -218,14 +217,16 @@ export class PitchViewElement extends HTMLElementBase {
         whiteKeyWidth: this.whiteKeyWidth, blackKeyWidth: this.blackKeyWidth,
         whiteKeyHeight: this.whiteKeyHeight, blackKeyHeight: this.blackKeyHeight});
     } else if (this.type === 'staff') {
-      // Engraved as <score-view> engraves a score, on a staff as wide as its clef and chord.
-      this.#handle = mountPitchStaff(this, {
+      // The UI Kit's staff with the written values (DEC-139), only as wide as its clef and chord.
+      this.#handle = mountStaff(this, {
         snapshot: () => ({
           system: this.system,
-          notes: this.#writtenNotes(),
+          clefs: CLEFS[this.system],
+          marks: writtenStaffMarks(this.#writtenNotes(), this.system),
+          emptyLabel: 'No sounding notes',
         }),
         subscribe: (notify) => this.#notes.subscribe(notify),
-      }, options);
+      }, {...options, fit: 'content'});
     } else {
       this.#handle = mountFretboard(this, {
         snapshot: () => {
@@ -306,10 +307,10 @@ export class PitchViewElement extends HTMLElementBase {
    * staff and voice — when the followed player says which notes sound; a
    * MIDI-only source keeps the readout spelling and a whole note.
    */
-  #writtenNotes(): PitchStaffNote[] {
+  #writtenNotes(): WrittenStaffNote[] {
     const playback = this.#notes.state.playback;
     const score = playback?.score;
-    const fromMidi = (midi: number): PitchStaffNote => {
+    const fromMidi = (midi: number): WrittenStaffNote => {
       const pitch = readoutPitch(midi, this.spelling);
       return {midi, step: pitch.step, alter: pitch.alter, octave: pitch.octave};
     };
@@ -320,7 +321,7 @@ export class PitchViewElement extends HTMLElementBase {
       WRITTEN.set(score, index);
     }
     const seen = new Set<string>();
-    const notes: PitchStaffNote[] = [];
+    const notes: WrittenStaffNote[] = [];
     for (const active of playback.activeNotes) {
       const key = `${active.partId}/${active.noteId}`;
       if (seen.has(key)) continue;
@@ -328,9 +329,8 @@ export class PitchViewElement extends HTMLElementBase {
       const note = index.get(key);
       if (!note?.pitch) { notes.push(fromMidi(active.midi)); continue; }
       notes.push({midi: active.midi, step: note.pitch.step, alter: note.pitch.alter, octave: note.pitch.octave,
-        duration: durationName(note.duration.base.toFloat()), dots: note.duration.dots,
-        ...(note.staff === undefined ? {} : {staff: note.staff}), voice: `${active.partId}/${note.voice}`,
-        onset: note.onsetQuarters.toFloat()});
+        quarters: note.duration.base.toFloat(), dots: note.duration.dots,
+        ...(note.staff === undefined ? {} : {staff: note.staff}), voice: `${active.partId}/${note.voice}`});
     }
     return notes;
   }

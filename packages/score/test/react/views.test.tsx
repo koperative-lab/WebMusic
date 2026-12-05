@@ -101,7 +101,7 @@ describe('PlayerControls transport coordinates', () => {
     );
     const player = state.instances[0]!;
     const slider = screen.getByRole('slider', {name: 'Playback position'});
-    const controls = slider.parentElement!;
+    const controls = slider.closest<HTMLElement>('.webscore-react-controls')!;
 
     expect(controls.style.padding).toContain('--wm-component-padding');
     expect(controls.style.border).toContain('--wm-component-border');
@@ -109,25 +109,35 @@ describe('PlayerControls transport coordinates', () => {
 
     expect(slider.getAttribute('aria-valuemax')).toBe('1');
     expect(slider.getAttribute('aria-valuenow')).toBe('0.5');
-    expect(slider.querySelector('span')?.style.width).toBe('50%');
-    expect(slider.style.border).toContain('--webscore-react-progress-border');
-    expect(slider.style.border).toContain('--wm-control-border');
-    expect(slider.style.border).toContain('#d8d8d8');
-    expect(slider.style.border).not.toContain('#111');
+    // The seek track's line follows the shared border chain, not the play button's ink.
+    const seek = controls.querySelector<HTMLElement>('.webscore-react-controls__seek')!;
+    const trackBorder = seek.style.getPropertyValue('--wm-fader-track-border');
+    expect(trackBorder).toContain('--webscore-react-progress-border');
+    expect(trackBorder).toContain('--wm-control-border');
+    expect(trackBorder).toContain('#d8d8d8');
+    expect(trackBorder).not.toContain('#111');
 
-    Object.defineProperty(slider, 'getBoundingClientRect', {
-      value: () => ({left: 100, width: 200}),
-    });
-    // JSDOM's PointerEvent does not consistently retain clientX; a MouseEvent
-    // with the matching pointer event type exercises React's handler instead.
-    fireEvent(slider, new MouseEvent('pointerdown', {bubbles: true, clientX: 250}));
-    expect(player.seekFraction).toHaveBeenCalledWith(0.75);
-    expect(player.seek).not.toHaveBeenCalled();
-
-    fireEvent.keyDown(slider, {key: 'ArrowRight'});
-    expect(player.seek).toHaveBeenLastCalledWith(1);
+    // The keyboard sets the position through seekFraction, on the transport's own axis.
     fireEvent.keyDown(slider, {key: 'End'});
     expect(player.seekFraction).toHaveBeenLastCalledWith(1);
+    fireEvent.keyDown(slider, {key: 'Home'});
+    expect(player.seekFraction).toHaveBeenLastCalledWith(0);
+    expect(player.seek).not.toHaveBeenCalled();
+  });
+
+  it('makes its controls from the UI Kit\'s objects (DEC-110)', () => {
+    render(
+      <ScoreProvider score={{durationSeconds: 4} as Score}>
+        <PlayerControls />
+      </ScoreProvider>,
+    );
+    const controls = document.querySelector<HTMLElement>('.webscore-react-controls')!;
+    const play = screen.getByRole('button', {name: 'Play'});
+    expect(play.closest('[part~="toggle-root"]')).not.toBeNull();
+    expect(screen.getByRole('slider', {name: 'Playback position'}).closest('.wui-control')).not.toBeNull();
+    for (const node of controls.querySelectorAll('button, input, [role="slider"], svg')) {
+      expect(node.closest('.wui-control, [class^="wui-"]'), node.outerHTML.slice(0, 80)).not.toBeNull();
+    }
   });
 
   it('ignores a rejected play request owned by a replaced player', async () => {

@@ -1,6 +1,6 @@
 ---
 title: 'Readouts'
-description: 'Read-outs of what is sounding and where — a timeline; a keyboard, a staff and a fretboard; a flow lane, a nameplate, a chip strip and a wheel — over caller-owned state.'
+description: 'Read-outs of what is sounding and where — a timeline and the steps of a cycle; a keyboard, a staff and a fretboard; a flow lane, a nameplate, a chip strip and a wheel — over caller-owned state.'
 sidebar:
   label: 'Readouts'
   order: 3
@@ -13,7 +13,8 @@ import UiStyleContracts from '../../../components/UiStyleContracts.astro';
 
 A read-out shows where the music is and what is sounding there; it is told,
 never asked. `@webmusic/ui/timeline` draws a ruler with regions and a
-playhead that a reader seeks; `@webmusic/ui/pitch` presses keys, places
+playhead that a reader seeks; the steps of `@webmusic/ui/signal` light the
+step of a cycle that is now; `@webmusic/ui/pitch` presses keys, places
 noteheads and stops strings for the pitches it is given; and
 `@webmusic/ui/harmony` shows an analysis as it happens. None knows any music
 theory: spelling, roles, chord names and the unit of time are the caller's.
@@ -22,7 +23,7 @@ The canvas above follows the opening sixteen quarter notes of
 [Arabesque No. 1](/mxl/Arabesque%20No.1.mxl) on one visual clock that plays
 no sound. Its written pitches supply every mark; spans whose notes spell a
 complete chord are named, and other spans keep their pitch names. The
-timeline shows the excerpt's four bars, the keyboard whole octaves, the staff
+timeline shows the excerpt's four bars, the steps the beat of the bar, the keyboard whole octaves, the staff
 the notes sounding now and the fretboard the hand a guitarist holds — the
 arrangement `<score-pitch type="fretboard">` shows (DEC-129). The timeline and
 the flow lane seek the clock, and the other read-outs follow it; the chip
@@ -134,6 +135,8 @@ sets its pressed state; strict `disabled: true` disables only that region.
 | `parts` | `TimelineParts` | `{}` | Adds part tokens for the same twelve node roles. |
 | `onError` | `(error: unknown) => void` | — | Receives snapshot, command, subscription, and cleanup failures. |
 | `stylesheet` | `boolean` | `true` | Installs the presenter's stylesheet unless explicitly `false`, for a light-DOM host that cannot inject CSS into its page. |
+| `lane` | `boolean` | `true` | `false` draws the ruler alone (DEC-138): no lane, regions, selection, loop or seek range, and the playhead runs down the ruler, as a piano roll's ruler of bars takes it. The root carries `data-lane="false"`. |
+| `surface` | `'default' \| 'none'` | `'default'` | `'none'` leaves the frame, padding and background to a containing view (DEC-138). |
 
 **Handle**
 
@@ -220,6 +223,30 @@ parts after the installed style when you need caller-owned overrides. Ticks publ
 seek `aria-valuetext`.
 
 </details>
+
+## Steps
+
+`mountSteps(host, binding, options?)` draws the steps of a cycle side by
+side — the beats of a bar, the steps of a sequence — with the `current` one
+inverted and the `accents` shaded (DEC-131). It is a read-out: it draws what
+`read()` returns and takes no input. `count` is clamped to 1–64, and a
+`current` outside the steps lights none. It shares the signal objects'
+options and handle, so with `animate: false` it reads only on `redraw()`, as
+a caller that knows when the step moves wants; `fill: true` takes the host's
+size. It draws a hairline frame, `--wm-steps-border`, unless `surface:
+'none'` leaves the frame to a host, as in the metronome's strip. It is an `img` for assistive technology, named by `label` with the
+step and the count (`Beat: 3 of 4`).
+
+```ts
+import {mountSteps} from '@webmusic/ui/signal';
+
+const beats = mountSteps(host, {read: () => ({count: 4, current: beat, accents: [0]})},
+  {animate: false, label: 'Beat'});
+// On every beat:
+beats.redraw();
+```
+
+`<score-metronome>` shows its beats with it.
 
 ## Keyboard, staff and fretboard
 
@@ -387,6 +414,7 @@ keyboard and a whole one on the staff.
 | `motion` | `MotionMode` | `'auto'` | See **Motion** below. |
 | `follow` | `'active' \| 'none'` | `'none'` | Scroll a wide keyboard to a newly active group that is outside its viewport. Repeated snapshots and releases preserve the user's scroll. |
 | `direction` | `KeyboardDirection` | `'down'` | Key-front direction: `'up'`, `'down'`, `'left'` or `'right'`. Low pitches remain left for horizontal boards or bottom for vertical boards. Labels remain upright. |
+| `layout` | `'piano' \| 'rows'` | `'piano'` | `'rows'` gives every key one equal row, white or raised, as a piano roll's key column does, so key `n` lines up with the roll's row `n`; a raised key keeps its shorter depth, and `whiteKeyWidth` sets a row's breadth (DEC-137). The root carries `data-layout="rows"`. |
 | `fitToWidth` | `boolean` | `false` | Fit the entire normalized range to the available pitch axis, overriding explicit key breadths and the CSS minimum. Key depths remain unchanged. |
 | `whiteKeyWidth` | `number` | responsive | Fixed natural-key pitch breadth in CSS px; wider boards scroll locally. Ignored while `fitToWidth` is `true`. |
 | `blackKeyWidth` | `number` | `0.62 × white width` | Accidental-key pitch breadth in CSS px, capped at white width. Alone derives white width as `value / 0.62`. Ignored while `fitToWidth` is `true`. |
@@ -444,7 +472,14 @@ inline when `stylesheet: false`.
 `StaffMark` extends `PitchMark` with `diatonic` (required — C0 = 0, middle C = 28; it follows the
 spelling, not the pitch), an optional `accidental` of `'sharp' | 'flat' | 'natural' |
 'double-sharp' | 'double-flat'`, and a `column`, which is what makes marks sharing a column one
-chord.
+chord. Its written value is optional (DEC-139): `value` is `'whole'`, `'half'`, `'quarter'`,
+`'eighth'`, `'sixteenth'`, `'thirty-second'` or `'sixty-fourth'` — a whole or half note draws a
+hollow head, a half note and shorter a stem (`staff-stem`, `staff-stem-line`), an eighth and
+shorter its flags (`staff-flag`) — `dots` draws 0…3 dots (`staff-dot`), `voice` (default `0`)
+stems two voices on one staff apart, the lower number up, and `staff` (`'upper'` or `'lower'`)
+says which staff of a grand staff a note's stem belongs to; without it the staff splits at middle
+C. A column's marks of one voice on one staff share one stem. Without `value` a head is drawn
+filled and unstemmed, as before.
 
 | `StaffState` | Kind | Default | Description |
 |---|---|---|---|
@@ -457,9 +492,12 @@ chord.
 | `emptyLabel` | `string` | — | Announced when there is nothing to draw. |
 | `now` | `number` | — | The caller's current position. |
 
-`StaffOptions` adds `anchor` (`0…1`, default `.35`) and `ageSpan` (default `4`) to `label`,
+`StaffOptions` adds `anchor` (`0…1`, default `.35`), `ageSpan` (default `4`) and `fit` to `label`,
 `motion`, `classNames`, `parts`, `onError` and `stylesheet`; `classNames` and `parts` name
-`{root?, svg?}`. `StaffHandle` is `{element, svg, note(column, diatonic), update(), destroy()}`.
+`{root?, svg?}`. `fit: 'content'` (DEC-139) draws the staff only as wide as its clef, signature
+and columns need, keeping room for five accidentals and, above and below the lines, for a stem,
+so it holds its size as notes come and go, centred in its frame; the root carries
+`data-fit="content"`. The default `'width'` runs the lines across the available width. `StaffHandle` is `{element, svg, note(column, diatonic), update(), destroy()}`.
 
 Marks sharing a column stack into one chord. Different accidentals on the same diatonic step
 retain separate noteheads, so simultaneous C and C♯ are both drawn. `note(column, diatonic)`
@@ -1146,10 +1184,10 @@ replacing the structural ones. Neither is required.
 
 ## Styling
 
-Each object installs its entry's stylesheet — `timelineStyle`, `pitchStyle`
-or `harmonyPresenterStyle` — at zero specificity, so a rule an application
+Each object installs its entry's stylesheet — `timelineStyle`, `signalStyle`,
+`pitchStyle` or `harmonyPresenterStyle` — at zero specificity, so a rule an application
 writes wins. Each object's parts, states and tokens are its style contract;
 `harmony` is the family of palette, type and motion tokens the pitch and
 harmony read-outs share:
 
-<UiStyleContracts names="timeline keyboard staff fretboard flow-lane nameplate chip-strip wheel harmony" />
+<UiStyleContracts names="timeline steps keyboard staff fretboard flow-lane nameplate chip-strip wheel harmony" />

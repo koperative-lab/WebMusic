@@ -308,19 +308,25 @@ shape and line style as well as color.
 <summary>Styling</summary>
 
 The clip view is light DOM, so style its parts with attribute selectors such as
-`audio-clip-view [part~="toolbar"]`, not `::part()`.
+`audio-clip-view [part~="toolbar"]`, not `::part()`. Every control in it is an
+object of the UI Kit (DEC-132): the tools are [buttons and toggles](/uikit/values/)
+with the kit's glyphs, the fade curve and the beats per bar are
+[menus](/uikit/values/) whose cards open over the clip view, the tempo and a
+card's fields are [numbers](/uikit/values/), and the gain HUD is a
+[dial](/uikit/values/). The clip view lays them out and draws the waveform; the
+objects are styled through their own contracts.
 
 | Part | Element |
 | --- | --- |
 | `clip` | The bordered window holding the toolbar, viewport and card overlay. |
-| `toolbar` | The one-row icon toolbar; contains `toolbar-group`, `tool-button`, `bpm` (the Grid Edit tempo field), `message` and `toolbar-spacer`. |
+| `toolbar` | The one-row icon toolbar; contains `toolbar-group`, `tool` (the place of each object, named by `data-clip-action`), `bpm` (the place of the Grid Edit tempo), `message` and `toolbar-spacer`. |
 | `viewport` | The horizontally scrolling waveform frame. |
 | `canvas` | The scrolled content sized to the zoomed clip. |
 | `stage` | The sticky drawing layer holding `waveform`, `marks` and `hud`. |
 | `waveform` | The canvas with the ruler and channel lanes. |
 | `marks` | The SVG with segment boundaries, gain lines, fades, envelopes, beat grid, markers, the range and the playhead. |
-| `hud` | The gain control button. |
-| `overlay` / `card` | The scrim and the open card, with `card-header`, `choices`, `fields` and `actions`. |
+| `hud` | The place of the gain dial over the waveform. |
+| `overlay` / `card` | The scrim and the open process or values card, with `card-header` and `card-close`, `choices`, `fields` (each `audio-clip-view-field` a caption over the place of a number) and `actions`. The menus' cards are the UI Kit's (`menu-card`). |
 | `offscreen` | Instructions and live status read by assistive technology only. |
 | `waiting` | The layer over the empty clip holding the waiting indicator; present only until audio arrives, and it takes no pointer input. |
 
@@ -332,7 +338,7 @@ The clip view is light DOM, so style its parts with attribute selectors such as
 | `--wm-audio-clip-scrim` | Backdrop behind an open card; then the shared `--wm-scrim`, default 45% black. |
 | `--wm-foreground`, `--wm-foreground-muted` | Icons, text, lines and handles. |
 | `--wm-accent-foreground` | Icon color on a pressed tool and the primary card action. |
-| `--wm-surface-muted` | Hover fill for toolbar and card buttons. |
+| `--wm-surface-muted` | Hover fill for the objects in the toolbar and cards. |
 | `--wm-control-border`, `--wm-border` | Window, toolbar, card and field lines. |
 | `--wm-control-size` | Toolbar height and square button size; default `2rem`. |
 | `--wm-component-border`, `--wm-component-radius` | The window's outer border and corners. |

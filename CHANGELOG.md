@@ -8,6 +8,54 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Score draws only its domain views, and the grid's keys and ruler and the
+  pitch view's staff are the UI Kit's (DEC-137–139, DEC-141). **Added:**
+  `KeyboardOptions.layout: 'rows'`, `TimelineOptions.lane` and `surface`,
+  `StaffMark.value`, `dots`, `voice` and `staff`, `StaffOptions.fit`, the
+  staff parts `staff-stem`, `staff-stem-line`, `staff-flag` and `staff-dot`,
+  and Score's `writtenStaffMarks`. **Changed:** `<score-grid>`'s key column
+  is a rows keyboard and its ruler a lane-less timeline (new part
+  `score-grid-ruler-track`); `<score-pitch type="staff">` is the kit staff,
+  its parts `score-pitch-staff`, `-staff-svg` and tokens
+  `--wm-score-pitch-staff-*` gone. `check:architecture` lists what Score
+  draws.
+- No package Component builds a control of its own (DEC-136). **Changed:**
+  Score's React `PlayerControls` is the UI Kit's play toggle and seek slider;
+  its arrow keys step the position by a twentieth. **Added:**
+  `check:architecture` rejects a native form control, widget role, 24-unit
+  icon or text-editable node in Score, Audio or Bridge source.
+- The notation sheet's controls are the UI Kit's objects, and a menu can
+  show glyphs (DEC-135). **Added:** `MenuOptions.glyphs` and the part
+  `menu-glyph` in `@webmusic/ui/controls`; the glyphs `dot`, `rest`, `flat`,
+  `natural`, `sharp`, `tie`, `page`, `flow`, `larger`, `smaller` and
+  `note-whole` to `note-64th`. **Changed:** `<score-sheet>`'s tools are
+  toggles and buttons and its note value a menu of glyphs; its card parts
+  (`score-sheet-overlay`, `-card`, `-card-header`, `-card-title`,
+  `-card-close`, `-duration-options`, `-duration-option`) and
+  `--wm-score-sheet-scrim` are gone.
+- The note grid's controls are the UI Kit's objects (DEC-134). **Added:**
+  the glyphs `draw`, `velocity`, `rows-shorter` and `rows-taller`.
+  **Changed:** `<score-grid>`'s tools are toggles and buttons, the snap a
+  menu, and the values form menus, text fields, numbers and buttons; the
+  parts `score-grid-snap-value`, `-snap-options`, `-snap-option`,
+  `-snap-blank` and `-select` are gone; Score's `/view/render` and `/react`
+  need the optional peer `@webmusic/ui`.
+- The UI Kit gains a field of text (DEC-133). **Added:** `mountText` in
+  `@webmusic/ui/controls`, a line of text sent on Enter or blur, with its
+  card on the Values page.
+- The audio clip editor's controls are the UI Kit's objects (DEC-132).
+  **Added:** thirty-one editor glyphs in `ControlGlyph`. **Changed:**
+  `<audio-clip-view>`'s tools are buttons and toggles, the fade curve and
+  beats per bar menus, the tempo and card fields numbers and the gain HUD a
+  dial; `audio-clip-view-tool-button` is now `audio-clip-view-tool` and
+  `audio-clip-view-tool-readout` is gone.
+- The metronome and the microphone are strips of the UI Kit's objects
+  (DEC-131). **Added:** `mountSteps` in `@webmusic/ui/signal`, the steps of
+  a cycle with the current one inverted, and the glyphs `microphone` and
+  `tap`. **Changed:** `<score-metronome>` composes a toggle, the steps, a
+  number and a tap button, and `<audio-microphone>` a toggle and the level
+  object; the parts `score-metronome-beat` and `audio-microphone-track` are
+  retired, and their toggles set no `aria-pressed`.
 - The read-outs look like the other objects. **Changed:** in UI Kit
   `/harmony`, the flow lane, nameplate, chip strip and wheel draw the shared
   hairline frame and a `.6rem` inset by default (`surface: 'none'` still

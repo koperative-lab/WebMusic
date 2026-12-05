@@ -1,4 +1,5 @@
 import React from 'react';
+import {mountSlider, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
 import {noteMidi, noteOnsetSeconds, type Score} from '../core';
 import type {ScorePlayer} from '../play/headless';
 import {
@@ -183,6 +184,11 @@ export function WaterfallView({
   );
 }
 
+/**
+ * A play toggle and a seek slider, both objects of the UI Kit (DEC-110), as
+ * `<score-player>`'s strip composes them. The player stays the one owner of
+ * the playing state and the position; the objects read it and send commands.
+ */
 export function PlayerControls({className}: {className?: string}) {
   const player = usePlayer();
   // The cursor context causes this component to re-render on the player's
@@ -203,7 +209,7 @@ export function PlayerControls({className}: {className?: string}) {
 
   // Keep `playing` in sync with the player's real state: 'end' fires when
   // playback runs out, and every 'cursor' tick re-reads isPlaying() so external
-  // pause/stop calls (or play() failures elsewhere) cannot desync the button.
+  // pause/stop calls (or play() failures elsewhere) cannot desync the toggle.
   React.useEffect(() => {
     playerOwnership.active = true;
     setPlaybackState({player, playing: player.isPlaying?.() ?? false});
@@ -227,102 +233,79 @@ export function PlayerControls({className}: {className?: string}) {
     };
   }, [player, playerOwnership]);
 
-  const seekFromPointer = (event: React.PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const fraction = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0;
-    player.seekFraction(Math.max(0, Math.min(1, fraction)));
+  const setPlaying = (on: boolean): void => {
+    if (!on) {
+      playRequestGeneration.current += 1;
+      player.pause();
+      setPlaybackState({player, playing: false});
+      return;
+    }
+    setPlaybackState({player, playing: true});
+    const requestPlayer = player;
+    const requestOwnership = playerOwnership;
+    const requestGeneration = ++playRequestGeneration.current;
+    player.play().catch((error) => {
+      if (
+        !requestOwnership.active ||
+        playRequestGeneration.current !== requestGeneration
+      ) return;
+      // Autoplay policy or audio init failure: drop back to "paused".
+      console.error('[WebScore] play failed', error);
+      setPlaybackState((current) => {
+        if (current.player !== requestPlayer) return current;
+        return {...current, playing: false};
+      });
+    });
   };
+
+  // The objects mount once and read this render's values through the ref;
+  // each render then tells them to repaint.
+  const latest = React.useRef({playing, progress, transportDuration, setPlaying, seekFraction: (value: number) => { void player.seekFraction(value); }});
+  latest.current = {playing, progress, transportDuration, setPlaying, seekFraction: (value: number) => { void player.seekFraction(value); }};
+  const listeners = React.useRef(new Set<() => void>());
+  const playHost = React.useRef<HTMLSpanElement | null>(null);
+  const seekHost = React.useRef<HTMLSpanElement | null>(null);
+  React.useEffect(() => {
+    const subscribe = (listener: () => void): (() => void) => {
+      listeners.current.add(listener);
+      return () => { listeners.current.delete(listener); };
+    };
+    const common = {stylesheet: 'shared' as const, fill: true};
+    const handles: ControlHandle[] = [];
+    try {
+      handles.push(mountToggle(playHost.current!, {
+        snapshot: () => ({on: latest.current.playing}),
+        setOn: (on) => latest.current.setPlaying(on),
+        subscribe,
+      }, {...common, glyph: 'play', labels: {off: 'Play', on: 'Pause'}}));
+      handles.push(mountSlider(seekHost.current!, {
+        snapshot: () => ({value: latest.current.progress, min: 0, max: 1, float: true}),
+        setValue: (value) => latest.current.seekFraction(Math.max(0, Math.min(1, value))),
+        subscribe,
+      }, {
+        ...common, label: 'Playback position', orientation: 'horizontal', commit: 'release',
+        valueText: (value) => `${formatClock(value * latest.current.transportDuration)} of ${formatClock(latest.current.transportDuration)}`,
+      }));
+    } catch (error) {
+      for (const handle of handles) handle.destroy();
+      throw error;
+    }
+    return () => { for (const handle of handles) handle.destroy(); };
+  }, []);
+  React.useEffect(() => { for (const listener of [...listeners.current]) listener(); });
 
   return (
     <div className={['webscore-react-controls', className].filter(Boolean).join(' ')} style={controlStyles.root}>
-      <button
-        className="webscore-react-controls__button"
-        type="button"
-        aria-label={playing ? 'Pause' : 'Play'}
-        title={playing ? 'Pause' : 'Play'}
-        style={controlStyles.button}
-        onClick={() => {
-          if (playing) {
-            playRequestGeneration.current += 1;
-            player.pause();
-            setPlaybackState({player, playing: false});
-          } else {
-            setPlaybackState({player, playing: true});
-            const requestPlayer = player;
-            const requestOwnership = playerOwnership;
-            const requestGeneration = ++playRequestGeneration.current;
-            player.play().catch((error) => {
-              if (
-                !requestOwnership.active ||
-                playRequestGeneration.current !== requestGeneration
-              ) return;
-              // Autoplay policy or audio init failure: drop back to "paused".
-              console.error('[WebScore] play failed', error);
-              setPlaybackState((current) => {
-                if (current.player !== requestPlayer) return current;
-                return {...current, playing: false};
-              });
-            });
-          }
-        }}
-      >
-        <PlayerIcon playing={playing} />
-      </button>
-      <div
-        className="webscore-react-controls__progress"
-        role="slider"
-        aria-label="Playback position"
-        aria-valuemin={0}
-        aria-valuemax={transportDuration}
-        aria-valuenow={transportSeconds}
-        tabIndex={0}
-        style={controlStyles.progress}
-        onPointerDown={seekFromPointer}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowLeft') player.seek(Math.max(0, transportSeconds - 1));
-          if (event.key === 'ArrowRight') player.seek(Math.min(transportDuration, transportSeconds + 1));
-          if (event.key === 'Home') player.seekFraction(0);
-          if (event.key === 'End') player.seekFraction(1);
-        }}
-      >
-        <span
-          className="webscore-react-controls__progress-fill"
-          style={{...controlStyles.progressFill, width: `${progress * 100}%`}}
-        />
-      </div>
+      <span ref={playHost} className="webscore-react-controls__play" style={controlStyles.play} />
+      <span ref={seekHost} className="webscore-react-controls__seek" style={controlStyles.seek} />
     </div>
   );
 }
 
-function PlayerIcon({playing}: {playing: boolean}) {
-  if (playing) {
-    return (
-      <svg
-        className="webscore-react-controls__icon"
-        viewBox="0 0 24 24"
-        width="var(--webscore-react-icon-size, 1.25rem)"
-        height="var(--webscore-react-icon-size, 1.25rem)"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <rect x="7" y="5" width="3.5" height="14" fill="currentColor" />
-        <rect x="13.5" y="5" width="3.5" height="14" fill="currentColor" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg
-      className="webscore-react-controls__icon"
-      viewBox="0 0 24 24"
-      width="var(--webscore-react-icon-size, 1.25rem)"
-      height="var(--webscore-react-icon-size, 1.25rem)"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <polygon points="8 5 19 12 8 19 8 5" fill="currentColor" />
-    </svg>
-  );
+/** Seconds as `m:ss`, as the player's strip reads them. */
+function formatClock(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
 /** One control height (Visual design), shared by the button and the track. */
@@ -336,35 +319,25 @@ const controlStyles = {
     gap: 'var(--webscore-react-control-gap, 0)',
     width: '100%',
   } satisfies React.CSSProperties,
-  button: {
+  /** The place of the play toggle: one control square, filled with ink as the player's strip draws it. */
+  play: {
     flex: '0 0 auto',
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+    display: 'flex',
     width: `var(--webscore-react-button-width, ${CONTROL_SIZE})`,
     height: `var(--webscore-react-control-height, ${CONTROL_SIZE})`,
-    minWidth: `var(--webscore-react-button-width, ${CONTROL_SIZE})`,
-    minHeight: `var(--webscore-react-control-height, ${CONTROL_SIZE})`,
-    border: 'var(--wm-line-width, 1px) solid var(--webscore-react-button-border, light-dark(#111, #eee))',
-    background: 'var(--webscore-react-button-bg, light-dark(#111, #eee))',
-    color: 'var(--webscore-react-button-color, light-dark(#fff, #111))',
-    cursor: 'pointer',
-    padding: 0,
-    margin: 0,
-  } satisfies React.CSSProperties,
-  progress: {
+    '--wm-control-background': 'var(--webscore-react-button-bg, light-dark(#111, #eee))',
+    '--wm-surface-muted': 'var(--webscore-react-button-bg, light-dark(#111, #eee))',
+    '--wm-foreground': 'var(--webscore-react-button-color, light-dark(#fff, #111))',
+    '--wm-control-border': 'var(--webscore-react-button-border, light-dark(#111, #eee))',
+  } as React.CSSProperties,
+  /** The place of the seek slider: the rest of the row, one control high. */
+  seek: {
     flex: '1 1 auto',
-    boxSizing: 'border-box',
+    display: 'flex',
+    minWidth: 0,
     height: `var(--webscore-react-progress-height, ${CONTROL_SIZE})`,
-    border:
-      'var(--wm-line-width, 1px) solid var(--webscore-react-progress-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))))',
-    background: 'var(--webscore-react-progress-bg, light-dark(#f3f3f3, #1c1c1c))',
-    cursor: 'pointer',
-    overflow: 'hidden',
-  } satisfies React.CSSProperties,
-  progressFill: {
-    display: 'block',
-    height: '100%',
-    background: 'var(--webscore-react-progress-fill, light-dark(#111, #eee))',
-  } satisfies React.CSSProperties,
+    '--wm-fader-track': 'var(--webscore-react-progress-bg, light-dark(#f3f3f3, #1c1c1c))',
+    '--wm-fader-fill': 'var(--webscore-react-progress-fill, light-dark(#111, #eee))',
+    '--wm-fader-track-border': 'var(--webscore-react-progress-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))))',
+  } as React.CSSProperties,
 };

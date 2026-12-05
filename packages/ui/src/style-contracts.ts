@@ -120,6 +120,15 @@ const CONTROLS: readonly StyleContract[] = [
     tokens: [token('--wm-control-height', 'length', 'number-field', ['--wm-control-size'], '2rem')],
   }),
   contract({
+    name: 'text',
+    parts: [
+      part('text-root', 'box', 'The control'),
+      part('text-field', 'box', 'The field that shows and takes the text', ['hover', 'focus', 'disabled']),
+    ],
+    states: [HOVER, state('focus', ':focus'), DISABLED],
+    tokens: [token('--wm-control-height', 'length', 'text-field', ['--wm-control-size'], '2rem')],
+  }),
+  contract({
     name: 'slider', uses: ['fader'], skin: 'range',
     parts: [part('slider-root', 'box', 'The control; its fader is the track', ['upright'])],
     states: [state('upright', '[data-orientation="vertical"]', 'root')],
@@ -151,6 +160,7 @@ const CONTROLS: readonly StyleContract[] = [
       part('menu-cell', 'box', 'The button that shows the choice and opens the card', ['hover', 'focus', 'open', 'disabled']),
       part('menu-value', 'text', 'The current choice'),
       part('menu-icon', 'icon', 'The chevron, and the close mark in the card'),
+      part('menu-glyph', 'icon', 'An item\'s glyph, when the menu is given glyphs: the current one in the cell, each one in its choice'),
       part('menu-scrim', 'box', 'The veil behind the card'),
       part('menu-card', 'box', 'The card of choices'),
       part('menu-card-head', 'box', 'The card\'s header row'),
@@ -420,6 +430,23 @@ const PRESENTERS: readonly StyleContract[] = [
       token('--wm-level-height', 'length', 'level-root', ['--wm-surface-sm'], '72px'),
       token('--wm-level-gap', 'length', 'level-root', [], '2px'),
       token('--wm-surface-sm', 'length', 'level-root', [], '72px'),
+    ],
+  }),
+  // The steps of a cycle (DEC-131): a read-out like the signal objects, from the same entry.
+  contract({
+    name: 'steps',
+    parts: [
+      part('steps-root', 'box', 'The steps side by side'),
+      part('steps-step', 'box', 'One step; the current one inverted, an accented one filled', ['current', 'accent']),
+    ],
+    states: [state('current', '[data-current]'), state('accent', '[data-accent]')],
+    tokens: [
+      token('--wm-steps-border', 'color', 'steps-root', ['--wm-control-border', '--wm-border'], 'light-dark(#d8d8d8, #333)'),
+      token('--wm-steps-line', 'color', 'steps-step', ['--wm-control-border', '--wm-border'], 'light-dark(#d8d8d8, #333)'),
+      token('--wm-steps-accent', 'color', 'steps-step', ['--wm-surface-muted'], 'light-dark(#f3f3f3, #1c1c1c)'),
+      token('--wm-steps-current', 'color', 'steps-step', ['--wm-foreground'], 'light-dark(#111, #eee)'),
+      token('--wm-steps-height', 'length', 'steps-root', ['--wm-control-size'], '2rem'),
+      token('--wm-steps-min-width', 'length', 'steps-step', [], '.5rem'),
     ],
   }),
   contract({
@@ -1092,6 +1119,10 @@ const PRESENTERS: readonly StyleContract[] = [
       part('staff-ledger', 'shape', 'A ledger line'),
       part('staff-head', 'shape', 'A note head'),
       part('staff-accidental', 'shape', 'The accidental before a note head'),
+      part('staff-dot', 'shape', 'A dot after a note head'),
+      part('staff-stem', 'shape', 'One stem of a chord, with its flags'),
+      part('staff-stem-line', 'shape', 'The line of a stem'),
+      part('staff-flag', 'shape', 'One flag of a stem'),
       part('staff-empty', 'text', 'The message shown when there is nothing to show'),
     ],
     states: [state('active', '[data-active="true"]')],

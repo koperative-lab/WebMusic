@@ -37,6 +37,7 @@ import {
   NOTEHEAD_RX,
   NOTEHEAD_RY,
   pianoKeyLayout,
+  rowKeyLayout,
   resolveFretWindow,
   SECOND_OFFSET,
   STAFF_CLEF_X,
@@ -786,6 +787,15 @@ export type KeyboardDirection = 'up' | 'down' | 'left' | 'right';
 export interface KeyboardOptions {
   /** Key-front direction, default down. Pitch increases rightward for up/down and upward for left/right. */
   direction?: KeyboardDirection;
+  /**
+   * How keys share the pitch axis (DEC-137). `'piano'` (the default) draws a
+   * piano: white keys of one breadth, raised keys narrower between them.
+   * `'rows'` gives every key one equal row, white or raised, as a piano
+   * roll's key column does, so key `n` lines up with the roll's row `n`; a
+   * raised key keeps its shorter depth. The key breadth options then set a
+   * row's breadth, from `whiteKeyWidth`.
+   */
+  layout?: 'piano' | 'rows';
   /** Fit the complete normalized range to the available pitch axis, ignoring key widths and their CSS minimum. Defaults to false. */
   fitToWidth?: boolean;
   /** Exact white-key pitch-axis breadth in CSS px; absent/invalid retains responsive minimum sizing. Ignored by fitToWidth. */
@@ -992,6 +1002,8 @@ export function mountKeyboard(
   const releaseMs = stepped ? 0 : Math.max(0, options.release ?? DEFAULT_RELEASE_MS);
   const ageSpan = options.ageSpan ?? DEFAULT_AGE_SPAN;
   const fitToWidth = options.fitToWidth === true;
+  const rows = options.layout === 'rows';
+  const keyLayout = rows ? rowKeyLayout : pianoKeyLayout;
   const direction = options.direction === 'up' || options.direction === 'left' || options.direction === 'right' ? options.direction : 'down';
   const vertical = direction === 'left' || direction === 'right';
   const requestedBlackWidth = positivePixels(options.blackKeyWidth);
@@ -1021,6 +1033,7 @@ export function mountKeyboard(
   }
   root.dataset.motion = motion;
   root.dataset.direction = direction;
+  if (rows) root.dataset.layout = 'rows';
   addClassNames(root, options.classNames?.root);
   setParts(root, keyboardPart('root'), options.parts?.root);
   // The two the caller can move, stamped so the sheet's own rules can see them
@@ -1123,7 +1136,7 @@ export function mountKeyboard(
   // compensations are alternatives, never both: padding on top of the reserve
   // insets a black-ended board twice.
   const rebuild = (lo: number, hi: number): void => {
-    const layout = pianoKeyLayout(lo, hi);
+    const layout = keyLayout(lo, hi);
     const white = layout.find((key) => !key.black);
     const units = white ? 100 / white.width : 1;
     const boardWidth = whiteKeyWidth === undefined ? undefined : whiteKeyWidth * units;
@@ -1152,7 +1165,7 @@ export function mountKeyboard(
     for (const key of layout) {
       const existing = keys.get(key.midi);
       const node = existing ?? buildKey(key);
-      const breadth = key.black && whiteKeyWidth !== undefined && blackKeyWidth !== undefined
+      const breadth = !rows && key.black && whiteKeyWidth !== undefined && blackKeyWidth !== undefined
         ? key.width / .62 * blackKeyWidth / whiteKeyWidth : key.width;
       if (vertical) {
         node.root.style.top = `${key.black ? 100 - key.left : 100 - key.left - breadth}%`;
@@ -1175,7 +1188,7 @@ export function mountKeyboard(
   };
 
   const rebuildRuler = (lo: number, hi: number, labels: ReadonlyMap<number, string>): void => {
-    const layout = pianoKeyLayout(lo, hi);
+    const layout = keyLayout(lo, hi);
     const marks: HTMLElement[] = [];
     for (const key of layout) {
       const text = labels.get(key.midi);
@@ -1497,6 +1510,13 @@ export function mountKeyboard(
 export {staffPlacement, fretPositionsFor} from './internal/pitch-geometry';
 export type {StaffAccidental, StaffSystem, StaffPlacement, FretPosition};
 
+/**
+ * A note's written value (DEC-139), as the caller reads it from its score: a
+ * whole or half note draws a hollow head, a half note and shorter a stem, an
+ * eighth and shorter flags.
+ */
+export type StaffValue = 'whole' | 'half' | 'quarter' | 'eighth' | 'sixteenth' | 'thirty-second' | 'sixty-fourth';
+
 export interface StaffMark extends PitchMark {
   /**
    * The diatonic step: C0 = 0, D0 = 1 … B0 = 6, C1 = 7, middle C (C4) = 28.
@@ -1509,6 +1529,21 @@ export interface StaffMark extends PitchMark {
   accidental?: StaffAccidental;
   /** Marks sharing a column stack into one chord. Defaults to 0. */
   column?: number;
+  /**
+   * The written value (DEC-139). Omit it and the head is drawn as before:
+   * filled, without a stem. A column's marks of one voice on one staff share
+   * one stem, from the value of the first of them that has one.
+   */
+  value?: StaffValue;
+  /** Dots after the head, 0…3 (DEC-139). */
+  dots?: number;
+  /**
+   * The voice it belongs to (DEC-139). Defaults to 0. With two voices on one
+   * staff in a column, the lower number stems up and the other down.
+   */
+  voice?: number;
+  /** The staff whose stem it shares on a grand staff (DEC-139). Defaults to the upper staff from middle C up. */
+  staff?: 'upper' | 'lower';
 }
 
 export interface StaffState {
@@ -1551,6 +1586,14 @@ export interface StaffParts {
 export interface StaffOptions {
   /** Outer surface, or no frame/background when a containing presenter owns it. Defaults to 'default'. */
   surface?: 'default' | 'none';
+  /**
+   * `'width'` (the default) runs the lines across the available width.
+   * `'content'` draws the staff only as wide as its clef, signature and
+   * columns need — with room kept for five accidentals and above and below
+   * the lines for a stem, so it does not move as notes come and go — centred
+   * in its frame (DEC-139).
+   */
+  fit?: 'width' | 'content';
   label?: string;
   /** Where the pinned column sits, 0…1. Defaults to .35. Only for `follow: 'anchor'`. */
   anchor?: number;
@@ -1592,6 +1635,32 @@ export interface StaffHandle {
 
 const mountedStaves = new WeakMap<PitchHost, StaffHandle>();
 
+/** Where a stem meets its head, from the head's centre: its right side going up, its left going down (DEC-139). */
+const STEM_X = NOTEHEAD_RX * 0.92;
+/** A stem's length past its farthest head: three and a half spaces. */
+const STEM_LENGTH = 7;
+const STEM_WIDTH = 0.24;
+/** How far apart a stem's flags hang. */
+const FLAG_GAP = 1.6;
+const FLAGS: Readonly<Record<StaffValue, number>> = {
+  whole: 0, half: 0, quarter: 0, eighth: 1, sixteenth: 2, 'thirty-second': 3, 'sixty-fourth': 4,
+};
+const HOLLOW: ReadonlySet<StaffValue | undefined> = new Set<StaffValue | undefined>(['whole', 'half']);
+/** A whole note's head is a little wider, and upright. */
+const WHOLE_RX = NOTEHEAD_RX * 1.25;
+const STAFF_DOT_RADIUS = 0.32;
+const STAFF_DOT_GAP = 0.9;
+/**
+ * With `fit: 'content'`, room is kept before the heads for this many sharps:
+ * a column staggers every accidental of its chord, on both staves, so a
+ * five-note chord in a key of sharps still fits (DEC-139).
+ */
+const FIT_ACCIDENTALS = 5;
+/** With `fit: 'content'`, room kept above and below the lines, in half-spaces: a stem from the outer line and one more, so the staff keeps its height as notes come and go (DEC-139). */
+const FIT_ROOM = STEM_LENGTH + 1;
+const staffValues = new Set<string>(Object.keys(FLAGS));
+const staffValue = (value: unknown): StaffValue | undefined => (typeof value === 'string' && staffValues.has(value) ? value as StaffValue : undefined);
+
 /** Mount a passive staff read-out whose columns can flow past a fixed line. */
 export function mountStaff(
   host: PitchHost,
@@ -1607,9 +1676,11 @@ export function mountStaff(
   const stepped = motion !== 'continuous';
   const anchor = Math.max(0, Math.min(1, options.anchor ?? 0.35));
   const ageSpan = options.ageSpan ?? DEFAULT_AGE_SPAN;
+  const fitContent = options.fit === 'content';
 
   const root = document.createElement('div');
   root.className = 'wui-pitch-staff';
+  if (fitContent) root.dataset.fit = 'content';
   root.setAttribute('role', 'img');
   // See `mountKeyboard`: a `role="img"` whose first snapshot throws must still
   // have a name.
@@ -1670,10 +1741,18 @@ export function mountStaff(
     root: SVGGElement;
     head: SVGEllipseElement;
     accidental?: SVGPathElement;
+    dots: SVGCircleElement[];
+    shape: string;
+  }
+
+  /** One stem with its flags (DEC-139), rebuilt when its geometry moves. */
+  interface StemNode {
+    root: SVGGElement;
     shape: string;
   }
 
   const notes = new Map<string, NoteNode>();
+  const stems = new Map<string, StemNode>();
   let systemSignature = '';
   let held = new Set<string>();
   let destroyed = false;
@@ -1795,14 +1874,19 @@ export function mountStaff(
     column: number,
     offset: number,
     accidentalX: number | undefined,
+    dotX: number,
   ): void => {
     const glyph = accidentalGlyph(mark.accidental);
+    const value = staffValue(mark.value);
+    const dots = Math.max(0, Math.min(3, whole(mark.dots, 0)));
     const shape = [
       coordinate(offset),
       coordinate(placement.y),
       placement.ledgers.join('.'),
       mark.accidental ?? '',
       glyph && accidentalX !== undefined ? coordinate(accidentalX) : '',
+      value ?? '',
+      dots ? `${dots}@${coordinate(dotX)}` : '',
     ].join('|');
     if (note.shape !== shape) {
       note.shape = shape;
@@ -1822,12 +1906,28 @@ export function mountStaff(
       }
       setAttr(note.head, 'cx', coordinate(offset));
       setAttr(note.head, 'cy', coordinate(placement.y));
+      // A whole note's head is wider and upright; every other head leans.
+      setAttr(note.head, 'rx', coordinate(value === 'whole' ? WHOLE_RX : NOTEHEAD_RX));
       setAttr(
         note.head,
         'transform',
-        `rotate(-18 ${coordinate(offset)} ${coordinate(placement.y)})`,
+        value === 'whole' ? undefined : `rotate(-18 ${coordinate(offset)} ${coordinate(placement.y)})`,
       );
+      setData(note.head, 'value', value);
       children.push(note.head);
+      // A dot sits in a space: a head on a line moves its dots up into the space above.
+      const dotY = Math.round(placement.y) % 2 === 0 ? placement.y - 1 : placement.y;
+      note.dots = Array.from({length: dots}, (_, index) => {
+        const dot = note.dots[index] ?? (() => {
+          const created = svg(document, 'circle', {r: STAFF_DOT_RADIUS});
+          created.setAttribute('class', 'wui-pitch-staff__dot'); created.setAttribute('part', 'staff-dot');
+          return created;
+        })();
+        setAttr(dot, 'cx', coordinate(dotX + index * STAFF_DOT_GAP));
+        setAttr(dot, 'cy', coordinate(dotY));
+        children.push(dot);
+        return dot;
+      });
       if (glyph && accidentalX !== undefined) {
         const accidental =
           note.accidental ??
@@ -1854,7 +1954,12 @@ export function mountStaff(
     }
     // Paint, every time and guarded: this is the one thing that may change on a
     // note that did not move, and the one thing that has to be able to fade.
-    setAttr(note.head, 'fill', toneFill(mark.role));
+    // A whole or half note's head is hollow: its outline in the tone, its middle empty (DEC-139).
+    const hollow = HOLLOW.has(value) && value !== undefined;
+    setAttr(note.head, 'fill', hollow ? 'none' : toneFill(mark.role));
+    setAttr(note.head, 'stroke', hollow ? toneFill(mark.role) : undefined);
+    setAttr(note.head, 'stroke-width', hollow ? (value === 'whole' ? '0.45' : '0.32') : undefined);
+    for (const dot of note.dots) setAttr(dot, 'fill', toneFill(mark.role));
     if (glyph && note.accidental) setAttr(note.accidental, 'stroke', toneFill(mark.role));
     setData(note.root, 'column', String(column));
     setData(note.root, 'diatonic', String(Math.round(mark.diatonic)));
@@ -1874,7 +1979,42 @@ export function mountStaff(
     const head = svg(document, 'ellipse', {rx: NOTEHEAD_RX, ry: NOTEHEAD_RY});
     head.setAttribute('class', 'wui-pitch-staff__head'); head.setAttribute('part', 'staff-head');
     dress(head, pitchParts.staffHead);
-    return {root: node, head, shape: ''};
+    return {root: node, head, dots: [], shape: ''};
+  };
+
+  /** Draw or move one stem and its flags (DEC-139). */
+  const drawStem = (key: string, x: number, from: number, to: number, flags: number, down: boolean): StemNode => {
+    let stem = stems.get(key);
+    if (!stem) {
+      const root = svg(document, 'g');
+      root.setAttribute('class', 'wui-pitch-staff__stem'); root.setAttribute('part', 'staff-stem');
+      stem = {root, shape: ''};
+      stems.set(key, stem);
+    }
+    const shape = [coordinate(x), coordinate(from), coordinate(to), flags, down ? 'down' : 'up'].join('|');
+    if (stem.shape !== shape) {
+      stem.shape = shape;
+      const line = svg(document, 'line', {
+        x1: coordinate(x), y1: coordinate(from), x2: coordinate(x), y2: coordinate(to),
+        stroke: 'currentColor', 'stroke-width': STEM_WIDTH,
+      });
+      line.setAttribute('class', 'wui-pitch-staff__stem-line'); line.setAttribute('part', 'staff-stem-line');
+      const children: SVGElement[] = [line];
+      // Flags hang from the stem's end toward the heads, curving away from the stem.
+      const sign = down ? -1 : 1;
+      for (let index = 0; index < flags; index += 1) {
+        const y = to + sign * index * FLAG_GAP;
+        const flag = svg(document, 'path', {
+          d: `M${coordinate(x)} ${coordinate(y)} C${coordinate(x + 0.3)} ${coordinate(y + sign * 1.8)} ${coordinate(x + 2.6)} ${coordinate(y + sign * 2.4)} ${coordinate(x + 1.7)} ${coordinate(y + sign * 5)}`,
+          fill: 'none', stroke: 'currentColor', 'stroke-width': 0.42, 'stroke-linecap': 'round',
+        });
+        flag.setAttribute('class', 'wui-pitch-staff__flag'); flag.setAttribute('part', 'staff-flag');
+        children.push(flag);
+      }
+      stem.root.replaceChildren(...children);
+    }
+    setData(stem.root, 'direction', down ? 'down' : 'up');
+    return stem;
   };
 
   const update = (): void => {
@@ -1916,11 +2056,17 @@ export function mountStaff(
       const accidentalWidth = Math.max(0, ...[...byColumn.values()].map((bucket) =>
         bucket.reduce((width, mark) => width + (accidentalGlyph(mark.accidental)?.width ?? 0), 0),
       ));
+      // With written values a down stem's second moves a head left of its column (DEC-139); fitted to its
+      // content, the staff keeps room for five sharps, so its width holds while notes come and go.
+      const valued = marks.some((mark) => staffValue(mark.value) !== undefined);
+      const reserved = (fitContent ? Math.max(accidentalWidth, FIT_ACCIDENTALS * (accidentalGlyph('sharp')?.width ?? 0)) : accidentalWidth)
+        + (valued || fitContent ? SECOND_OFFSET : 0);
       const leadIn = Math.max(STAFF_LEAD_IN, STAFF_SIGNATURE_X + signatureWidth + 1,
-        STAFF_SIGNATURE_X + signatureWidth + accidentalWidth + NOTEHEAD_RX - STAFF_COLUMN_WIDTH / 2 + 1);
+        STAFF_SIGNATURE_X + signatureWidth + reserved + NOTEHEAD_RX - STAFF_COLUMN_WIDTH / 2 + 1);
       const contentWidth = leadIn + columns * STAFF_COLUMN_WIDTH;
 
       const next = new Set<string>();
+      const nextStems = new Set<string>();
       const children: SVGGElement[] = [];
       let structural = false;
       let attacked = false;
@@ -1950,39 +2096,73 @@ export function mountStaff(
             return true;
           });
         const centre = leadIn + (column + 0.5) * STAFF_COLUMN_WIDTH;
-        let previousStep: number | undefined;
-        let previousOffset = 0;
-        // Accidentals stack leftwards from the COLUMN's own edge, each by its
-        // own glyph's width. Measuring from a head that a second has already
-        // displaced cancels the stagger — two sharps a step apart then land on
-        // top of each other, which is what a constant step did.
+        // Stems (DEC-139): a column's marks of one voice on one staff share one when their written value
+        // has one. A chord stems away from the side of the staff it reaches farther into; two voices on one
+        // staff stem apart. Geometry, not theory: the values, voices and staves are the caller's.
+        const stemmed = bucket.some((mark) => staffValue(mark.value) !== undefined);
+        const staffOf = (mark: StaffMark): 'upper' | 'lower' =>
+          name === 'treble' ? 'upper' : name === 'bass' ? 'lower'
+            : mark.staff === 'upper' || mark.staff === 'lower' ? mark.staff : Math.round(mark.diatonic) >= 28 ? 'upper' : 'lower';
+        const groups = new Map<string, StaffMark[]>();
+        for (const mark of bucket) {
+          const key = stemmed ? `${staffOf(mark)}:${Math.max(0, whole(mark.voice, 0))}` : 'all';
+          const members = groups.get(key) ?? [];
+          members.push(mark);
+          groups.set(key, members);
+        }
+        const downward = new Map<string, boolean>();
+        if (stemmed) {
+          for (const [key, members] of groups) {
+            const [staff, voice] = key.split(':');
+            const voices = [...groups.keys()].filter((other) => other.startsWith(`${staff}:`)).map((other) => Number(other.split(':')[1]));
+            if (voices.length > 1) {
+              downward.set(key, Number(voice) !== Math.min(...voices));
+              continue;
+            }
+            const middle = staff === 'upper' ? 34 : 22;
+            const steps = members.map((mark) => Math.round(mark.diatonic));
+            downward.set(key, Math.max(...steps) - middle >= middle - Math.min(...steps));
+          }
+        }
+        // A second cannot share a stem line, so one head of the pair moves to the stem's other side: the
+        // upper to the right of a stem going up, the lower to the left of one going down. A CHROMATIC pair
+        // is the same geometry: C4 and C#4 sounding together are two heads on one step, drawn side by side
+        // with an accidental each, as engravers have always drawn them.
+        const offsets = new Map<StaffMark, number>();
+        const rightmost = new Map<string, number>();
+        for (const [key, members] of groups) {
+          const down = downward.get(key) === true;
+          let previousStep: number | undefined;
+          let previousMoved = false;
+          for (const mark of down ? members.slice().reverse() : members) {
+            const step = Math.round(mark.diatonic);
+            const move: boolean = previousStep !== undefined && Math.abs(step - previousStep) <= 1 && !previousMoved;
+            const offset = move ? centre + (down ? -SECOND_OFFSET : SECOND_OFFSET) : centre;
+            offsets.set(mark, offset);
+            rightmost.set(key, Math.max(rightmost.get(key) ?? offset, offset));
+            previousStep = step;
+            previousMoved = move;
+          }
+        }
+        const groupOf = new Map<StaffMark, string>();
+        for (const [key, members] of groups) for (const mark of members) groupOf.set(mark, key);
+        // Accidentals stack leftwards from the column's leftmost head, each by its own glyph's width.
+        // Measuring from a head that a second has already displaced cancels the stagger — two sharps a step
+        // apart then land on top of each other, which is what a constant step did.
+        const leftEdge = Math.min(centre, ...offsets.values()) - NOTEHEAD_RX;
         let lane = 0;
         const staggered = new Map<StaffMark, number>();
         for (const mark of bucket.slice().reverse()) {
           const glyph = accidentalGlyph(mark.accidental);
           if (!glyph) continue;
           lane += glyph.width;
-          staggered.set(mark, centre - NOTEHEAD_RX - lane + glyph.width / 2);
+          staggered.set(mark, leftEdge - lane + glyph.width / 2);
         }
         for (const mark of bucket) {
           const step = Math.round(mark.diatonic);
-          // A second cannot share a stem line, so the upper of the two moves
-          // right by one head. Geometry, not theory — and a CHROMATIC pair is
-          // the same geometry: C4 and C#4 sounding together are two heads on
-          // one step, drawn side by side with an accidental each. Engravers
-          // have always drawn them that way, and there is no spelling that
-          // separates three consecutive semitones onto three letters, so
-          // refusing the case would leave the stave the one surface that
-          // disagrees with the keyboard about what is sounding.
-          const offset =
-            previousStep !== undefined &&
-            step - previousStep <= 1 &&
-            step - previousStep >= 0 &&
-            previousOffset === 0
-              ? centre + SECOND_OFFSET
-              : centre;
-          previousStep = step;
-          previousOffset = offset - centre;
+          const offset = offsets.get(mark) ?? centre;
+          const group = groupOf.get(mark) ?? 'all';
+          const dotX = (rightmost.get(group) ?? centre) + (staffValue(mark.value) === 'whole' ? WHOLE_RX : NOTEHEAD_RX) + 0.9;
           // The FIRST head on a step keeps the plain key, so `handle.note()`
           // still answers for it; a different pitch on that step takes a key
           // of its own even when its accidental is supplied by the signature.
@@ -1999,7 +2179,7 @@ export function mountStaff(
             attacked = true;
           }
           const placement = staffPlacement(mark.diatonic, name);
-          drawNote(note, mark, placement, column, offset, staggered.get(mark));
+          drawNote(note, mark, placement, column, offset, staggered.get(mark), dotX);
           for (const y of [placement.y, ...placement.ledgers.map(staffY)]) {
             highest = Math.min(highest, y);
             lowest = Math.max(lowest, y);
@@ -2014,6 +2194,37 @@ export function mountStaff(
           setStyleValue(note.root, '--wui-pitch-weight', markWeight(mark.weight));
           children.push(note.root);
         }
+        if (stemmed) {
+          for (const [key, members] of groups) {
+            const value = members.map((mark) => staffValue(mark.value)).find((entry) => entry !== undefined);
+            if (!value || value === 'whole') continue;
+            const down = downward.get(key) === true;
+            const ys = members.map((mark) => staffPlacement(mark.diatonic, name).y);
+            const top = Math.min(...ys);
+            const bottom = Math.max(...ys);
+            // A stem reaches at least the middle line, as from a note on ledger lines.
+            const middle = staffY(key.startsWith('upper') ? 34 : 22);
+            const to = down ? Math.max(bottom + STEM_LENGTH, middle) : Math.min(top - STEM_LENGTH, middle);
+            const stemKey = `${column}:${key}`;
+            if (!stems.has(stemKey)) structural = true;
+            const stem = drawStem(stemKey, centre + (down ? -STEM_X : STEM_X), down ? top : bottom, to, FLAGS[value], down);
+            nextStems.add(stemKey);
+            const [staff, voice] = key.split(':');
+            setData(stem.root, 'staff', staff);
+            setData(stem.root, 'voice', voice);
+            const distance = column - active;
+            setData(stem.root, 'when', distance < 0 ? 'past' : distance === 0 ? 'now' : distance === 1 ? 'next' : 'far');
+            highest = Math.min(highest, to);
+            lowest = Math.max(lowest, to);
+            children.push(stem.root);
+          }
+        }
+      }
+      for (const [key, stem] of stems) {
+        if (nextStems.has(key)) continue;
+        stems.delete(key);
+        stem.root.remove();
+        structural = true;
       }
       for (const [key, note] of notes) {
         if (next.has(key)) continue;
@@ -2026,14 +2237,16 @@ export function mountStaff(
 
       const lines = staffLines(name);
       const reach = Number.isFinite(highest) ? NOTE_REACH : 0;
-      const top = Math.min(staffY(lines[0] ?? 38), highest - reach) - STAFF_MARGIN;
+      const room = fitContent ? FIT_ROOM : 0;
+      const top = Math.min(staffY(lines[0] ?? 38) - room, highest - reach) - STAFF_MARGIN;
       const bottom =
-        Math.max(staffY(lines[lines.length - 1] ?? 18), lowest + reach) + STAFF_MARGIN;
+        Math.max(staffY(lines[lines.length - 1] ?? 18) + room, lowest + reach) + STAFF_MARGIN;
       frameHeight = bottom - top;
       // Grow the lines to the available width while preserving the existing
       // note/clef spacing. Scaling the SVG's content to fill would stretch
       // noteheads; a content-sized SVG leaves a lone chord on a tiny staff.
-      const width = Math.max(contentWidth, viewportUnits + STAFF_LEFT);
+      // Fitted to its content (DEC-139), the staff is only as wide as it needs, centred in its frame.
+      const width = fitContent ? contentWidth : Math.max(contentWidth, viewportUnits + STAFF_LEFT);
       drawSystem(state, width);
       setAttr(
         surface,
@@ -2044,6 +2257,10 @@ export function mountStaff(
       // of the token: a custom property does not inherit in every environment
       // this runs in, and `parseFloat('')` is NaN.
       setStyleValue(surface, 'min-width', `calc(${STAFF_SPACE} * ${coordinate((contentWidth - STAFF_LEFT) / 2)})`);
+      if (fitContent) {
+        setStyleValue(surface, 'width', `calc(${STAFF_SPACE} * ${coordinate((contentWidth - STAFF_LEFT) / 2)})`);
+        setStyleValue(surface, 'margin-inline', 'auto');
+      }
       scroll.schedule();
       const height = `calc(${STAFF_SPACE} * ${coordinate((bottom - top) / 2)})`;
       if (surface.style.height !== height) surface.style.height = height;

@@ -48,7 +48,6 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   'score-metronome': [
     'packages/score/src/play/element/score-metronome.ts',
     'packages/score/src/play/element/internal/base.ts',
-    'packages/score/src/play/render/strip.ts',
   ],
   'score-recorder': [
     'packages/score/src/play/element/internal/base.ts',
@@ -156,7 +155,6 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/score/src/view/element/base.ts',
     'packages/score/src/view/element/internal/player-binding.ts',
     'packages/score/src/view/element/score-pitch.ts',
-    'packages/score/src/view/render/pitch-staff.ts',
   ],
   'score-sheet': [
     'packages/score/src/view/element/base.ts',

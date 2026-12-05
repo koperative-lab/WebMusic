@@ -316,7 +316,10 @@ export const staticOptionalPeerEntries = Object.freeze({
     "play/element/auto.ts": ["@webmusic/ui"],
     "play/demos/index.ts": ["@webmusic/ui"],
     "analyze/element/index.ts": ["@webmusic/ui"],
-    "react/index.tsx": ["react"],
+    // The note grid composes its toolbar and values card from UI Kit
+    // controls (DEC-134), so the render entry and React's wrapper reach it.
+    "view/render/index.ts": ["@webmusic/ui"],
+    "react/index.tsx": ["react", "@webmusic/ui"],
   }),
   "@webmusic/audio": Object.freeze({
     "view/render/index.ts": ["@webmusic/ui"],

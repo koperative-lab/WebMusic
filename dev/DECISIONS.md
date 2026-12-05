@@ -7802,3 +7802,436 @@ hammer-ons and pull-offs only when legato on one string; the tablature's
 tests hold each sign where the fixture marks it and the rows over the strings
 only when needed. Dead notes, tapping, slides into or out of no note, and
 tremolo picking are not represented.
+
+## DEC-131 — The metronome and the microphone are strips of objects, and the kit gains the steps of a cycle
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request,
+after a review found five official Components still drawing controls of
+their own, that every component's interface be broken into objects
+(DEC-110). It is the first of those five steps.
+
+**Problem:** `<score-metronome>` and `<audio-microphone>` (DEC-108) drew
+their buttons, their beat cells and their level bar themselves, from a
+`render/strip.ts` in each package. They imported no deprecated entry, so
+stage 3 of UIKIT-01, which went entry by entry, never reached them; but
+DEC-110's second rule asks every official Component to compose its
+interface from the kit's objects. The kit had no object for a row of steps
+with one lit, and no glyph for a microphone or a tap.
+
+**Decision:**
+
+1. **The kit gains the steps of a cycle.** `mountSteps` in
+   `@webmusic/ui/signal` draws a cell per step, the `current` one inverted
+   and the `accents` shaded, from what `read()` returns; it shares the
+   signal objects' options and handle, is an `img` named by its label, the
+   step and the count, and is documented with the Readouts, whose canvas
+   shows the beats of the Arabesque bar playing. Its contract is `steps`.
+2. **The kit gains two glyphs.** `ControlGlyph` adds `microphone` and
+   `tap`, for a toggle, a button or `createControlGlyph`.
+3. **`<score-metronome>` is a strip of objects:** a toggle with the play and
+   stop glyphs and the names "Start the metronome" and "Stop the
+   metronome", the steps of the bar, the tempo's number and a button with
+   the tap glyph. **`<audio-microphone>`** is a toggle with the microphone
+   glyph and the names "Open the microphone" and "Close the microphone",
+   then a cell of the level object and the status. Each strip is its
+   Element's own; `render/strip.ts` is gone from both packages.
+4. **What changes for a page:** the parts `score-metronome-beat`,
+   `audio-microphone-track` and the old meaning of `audio-microphone-level`
+   are retired; the toggle, tap, beats and level parts now name the places
+   the objects sit in, and the objects are styled through their own
+   contracts. As with every toggle that has names for its two states, the
+   toggles say what a press does and set no `aria-pressed`.
+
+**Alternatives considered:** keeping the beat cells as the metronome's own
+picture, which leaves a control-like row outside the kit for the next
+component to copy; a matrix or tabs for the beats, which take input a beat
+display must not; one glyph set in each package, which the kit's glyphs
+already replace.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) and
+[Values](../doc/src/content/docs/uikit/values.mdx) pages, and the
+[`<score-metronome>`](../doc/src/content/docs/score/element/play/score-metronome.mdx)
+and [`<audio-microphone>`](../doc/src/content/docs/audio/element/play/audio-microphone.mdx)
+references; STATUS UIKIT-01.
+
+**Verification:** the steps object's tests hold its cells, current and
+accented steps, its name and its count; the glyph test holds the two new
+glyphs on a toggle and a button; each Element's tests hold its strip of
+objects, no control of its own, and its behaviour as before; the style
+contract tests hold both Elements and the new object.
+
+## DEC-132 — The audio clip editor's toolbar, cards and gain HUD are objects, and the kit draws the editors' glyphs
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request
+that every part of a component's interface be an object imported from the
+UI Kit (DEC-110). It is the second of the five steps DEC-131 began.
+
+**Problem:** `<audio-clip-view>` drew its toolbar of some thirty icon
+buttons, its tempo field, its gain HUD and the buttons and fields of its
+cards itself, with an icon table of its own. None of it came from the kit,
+and the kit had no glyph for an editor's tools.
+
+**Decision:**
+
+1. **The kit draws the editors' glyphs.** `ControlGlyph` gains `select`,
+   `razor`, `points`, `cut`, `copy`, `paste`, `delete`, `trim`, `silence`,
+   `fade-in`, `fade-out`, `marker`, `process`, `snap`, `lines`, `undo`,
+   `redo`, `zoom-out`, `zoom-in`, `fit`, `values`, `grid`, `grid-edit`,
+   `downbeat`, `earlier`, `later`, `widen`, `narrow`, `double`, `half` and
+   `grid-clear`, each one meaning; the clip view keeps no icon of its own.
+2. **Each control is an object of the kit, in a place named for its
+   action** (`data-clip-action`): a mode or a view switch is a toggle, an
+   action a button (`×2` and `×½` with their text), the fade curve and the
+   beats per bar a menu whose card opens over the clip view, the tempo a
+   number, and the gain HUD a dial. A drag of the tempo or the dial is one
+   edit, made when it is let go; a dial's arrow key applies a decibel at
+   once.
+3. **The process and values cards keep their shell** — scrim, frame,
+   caption — which is the clip view's layout; their close, choices, fields
+   and actions are a button, buttons, numbers and buttons of the kit.
+4. **What changes for a page:** the part `audio-clip-view-tool-button` is
+   now `audio-clip-view-tool`, the place of an object;
+   `audio-clip-view-tool-readout` is gone; the fade curve and beats-per-bar
+   cards are the kit's menu cards. A selector for a native button or input
+   in the clip view finds it inside the object.
+
+**Alternatives considered:** a glyph the caller draws, passed to the kit,
+which leaves each editor carrying its own pictures; a kit object for a
+whole card, which DEC-110 keeps the component's.
+
+**Owner:** the [`<audio-clip-view>`](../doc/src/content/docs/audio/element/view/audio-clip-view.mdx)
+reference and the [Values](../doc/src/content/docs/uikit/values.mdx) page;
+STATUS UIKIT-01.
+
+**Verification:** the clip view's tests hold every control of its toolbar,
+cards and HUD inside an object and every icon inside an object, and its
+editing, Grid Edit, cards and gain HUD as before through the objects; the
+style contract test holds the parts and the objects it uses.
+
+## DEC-133 — The kit gains a field of text
+
+**Date / status:** 2026-12-05; accepted with DEC-131's work, at the
+repository owner's request that every control of a component come from the
+UI Kit.
+
+**Problem:** `<score-grid>`'s note form takes an onset and a length in
+quarters as fractions such as `3/2`, which no number box can hold. The kit
+had a number box and a message box, and no field of text, so the editor drew
+its own input.
+
+**Decision:** `mountText(host, binding, options?)` in `@webmusic/ui/controls`
+is a field of one line of text bound to `{value, placeholder?, disabled?}`.
+What is typed is the field's own until Enter or leaving it sends it to
+`setValue`, one value per entry; Escape gives back the bound text. Whether
+the text is allowed, and what it means, is the binding's. It is shown with
+the Values and styled through its contract `text`. It is not yet a control
+kind of the Kernel or an object Studio places; that waits for a graph that
+needs one.
+
+**Alternatives considered:** a number box that also takes fractions, which
+gives one object two meanings; a `type` option on the number box for text,
+which would make its drag and arrow keys mean nothing for a name.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page;
+STATUS UIKIT-01.
+
+**Verification:** the object's test holds what is typed until Enter or
+leaving sends it, Escape giving the bound text back and a blur with nothing
+typed sending nothing; the style contract test holds its parts; the Values
+canvas holds its card.
+
+## DEC-134 — The note grid's toolbar and values card are objects
+
+**Date / status:** 2026-12-05; accepted with DEC-131's work, at the
+repository owner's request that every control of a component come from the
+UI Kit. It is the fourth of the five steps DEC-131 began.
+
+**Problem:** `<score-grid>` drew its toolbar of icon buttons, its card of
+snap values and its form of note values — a list of existing notes, fields
+for the onset, length, pitch and velocity, a list of parts and the Insert
+and Apply buttons — with native controls and an icon table of its own.
+
+**Decision:**
+
+1. **Each control is an object of the kit, in a place named for its tool**
+   (`data-grid-tool`): the select and draw tools, the velocity lane and the
+   values card are toggles; zoom, delete, undo, redo and a card's close are
+   buttons; the snap is a menu whose card opens over the grid. The kit gains
+   the glyphs `draw`, `velocity`, `rows-shorter` and `rows-taller`; the grid
+   keeps no icon of its own.
+2. **The values card is a form of objects.** The existing note and the part
+   are menus, the onset and the length text fields (DEC-133) that take a
+   quarter count or a fraction, the pitch and the velocity numbers, and
+   Insert and Apply buttons (`data-grid-action`). Each field's caption is the
+   part `score-grid-caption`. Enter in a field and Apply both apply the
+   values, as before; a read-only grid disables every object.
+3. **`/view/render` composes the kit.** The grid renderer imports
+   `@webmusic/ui/controls`, so Score's `/view/render` entry, and the React
+   entry that imports it, need the optional peer `@webmusic/ui`, as Audio's
+   `/view/render` already does for its meter.
+4. **What changes for a page:** the parts `score-grid-snap-value`,
+   `score-grid-snap-options`, `score-grid-snap-option`, `score-grid-snap-blank`
+   and `score-grid-select` are gone; `score-grid-tool-button`,
+   `-snap`, `-lane-toggle`, `-zoom-button`, `-delete-button`,
+   `-history-button`, `-values-toggle`, `-card-close`, `-input` and `-action`
+   now name the place of an object, and carry no state of their own; the
+   snap card is the kit's menu card (`menu-card`). A selector for a native
+   button, input or select in the grid finds it inside the object.
+
+**Alternatives considered:** loading the controls with a dynamic import so
+`/view/render` stays free of the peer, which would build the toolbar a turn
+after the grid and leave a renderer half-drawn; keeping native inputs in the
+form, which leaves the grid the one editor whose fields are not the kit's.
+
+**Owner:** the [`<score-grid>`](../doc/src/content/docs/score/element/view/score-grid.mdx)
+reference; STATUS UIKIT-01.
+
+**Verification:** the grid's tests hold every control of its toolbar and
+values card inside an object and every icon inside an object, and its snap,
+note picker, form and history as before through the objects; the style
+contract test holds the parts and the objects it uses; the architecture
+check allows the peer on `/view/render` and `/react` only.
+
+## DEC-135 — The notation sheet's toolbar is objects, and the kit's menu shows glyphs
+
+**Date / status:** 2026-12-05; accepted with DEC-131's work, at the
+repository owner's request that every control of a component come from the
+UI Kit. It is the last of the five steps DEC-131 began.
+
+**Problem:** `<score-sheet>` drew its toolbar — select and note input, the
+note value, dot and rest, the accidentals, tie, delete, undo, redo, zoom and
+the page and continuous views — and a card of the seven note values with
+native buttons and an icon table of its own. The kit had no glyph for
+notation, and its menu showed only text, while a note value is read from its
+picture.
+
+**Decision:**
+
+1. **The kit draws notation's glyphs.** `ControlGlyph` gains `dot`, `rest`,
+   `flat`, `natural`, `sharp`, `tie`, `page`, `flow`, `larger`, `smaller`
+   and the note values `note-whole`, `note-half`, `note-quarter`,
+   `note-eighth`, `note-16th`, `note-32nd` and `note-64th`, whose black
+   heads are filled. `larger` and `smaller` scale a whole view, where
+   `zoom-in` and `zoom-out` widen and narrow time.
+2. **A menu may show glyphs.** `MenuOptions.glyphs` gives a glyph for each
+   item: the menu shows the current item's glyph in place of its text and the
+   card each choice's glyph before its text, the part `menu-glyph`; the item
+   text stays the name, so the trigger still reads `Note value: Quarter note`.
+3. **Each control of the sheet is an object of the kit, in a place named for
+   its action** (`data-sheet-action`): the modes, the dot and the two views
+   are toggles, the rest, accidentals, tie, delete, undo, redo and zoom
+   buttons, and the note value a menu of glyphs whose card opens over the
+   sheet. The sheet keeps no icon and no card of its own.
+4. **What changes for a page:** the parts `score-sheet-overlay`, `-card`,
+   `-card-header`, `-card-title`, `-card-close`, `-duration-options` and
+   `-duration-option` are gone, and with them the token
+   `--wm-score-sheet-scrim`; the note-value card is the kit's menu card,
+   whose backdrop is `--wm-control-scrim`, then `--wm-scrim`.
+   `score-sheet-tool-button` and `-duration-button` now name the place of an
+   object, with no state of their own.
+
+**Alternatives considered:** a menu of text such as the grid's snap, which
+gives up the pictures a notation program is read by; a button with the
+current glyph that opens a card of toggles, which makes the sheet keep a
+card of its own and a button that changes its glyph.
+
+**Owner:** the [`<score-sheet>`](../doc/src/content/docs/score/element/view/score-sheet.mdx)
+reference and the [Values](../doc/src/content/docs/uikit/values.mdx) page;
+STATUS UIKIT-01.
+
+**Verification:** the sheet's tests hold every control of its toolbar inside
+an object and every icon inside an object, the modes, dot and views pressed
+as the settings say, and the note value chosen through the menu's card; the
+kit's tests hold each notation glyph its own and the glyph menu's cell, card
+and choice; the style contract tests hold the parts and the objects used.
+
+## DEC-136 — A check keeps every control of the packages' Components an object of the UI Kit
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request
+that every control of every component be an object imported from the UI Kit.
+It closes the work DEC-131 began.
+
+**Problem:** UIKIT-01 had measured its progress by the deprecated
+component-level entries a Component imported, so five Components that never
+imported one kept controls of their own until DEC-131–135, and the review
+that found them was by hand. Score's React `PlayerControls` also drew its own
+play button, icons and seek track. Nothing kept a new hand-built control out.
+
+**Decision:**
+
+1. **`PlayerControls` composes the kit.** Score's React strip mounts the UI
+   Kit's play toggle (`glyph: 'play'`, named Play or Pause) and seek slider
+   (`commit: 'release'`, read as `0:12 of 1:30`), as `<score-player>`'s strip
+   does. Its `--webscore-react-*` sizes and colours still apply, through the
+   objects' tokens; the arrow keys now step the slider by a twentieth, where
+   they moved a second.
+2. **`check:architecture` rejects a control of a Component's own.** The
+   policy `scripts/component-controls-policy.mjs` scans Score, Audio and
+   Bridge source, comments aside, for a native `button`, `input`, `select` or
+   `textarea` created or written as markup, a widget role (`slider`,
+   `button`, `switch`, `option` and the rest) given to a node of their own,
+   an icon drawn on the kit's 24-unit grid, and a node made editable as text.
+   The UI Kit, where objects are made, and the Kernel are not scanned.
+3. **A musical surface is listed with its reason.** A surface that is the
+   music itself, which a click or a key acts on, is not a control an object
+   could stand in for. The one listed is Audio React's `WaveformView`, whose
+   waveform takes the `slider` role while it seeks a player; a row that
+   matches nothing any more fails the check, so a stale row hides nothing.
+
+**Alternatives considered:** counting deprecated imports, which is how the
+five were missed; a lint rule per package, which would need a configuration
+in each and would not read JSX and HTML strings alike.
+
+**Owner:** [Architecture's executable policy](ARCHITECTURE.md#executable-policy-and-documentation-authority),
+[Visual design: Toolbars](design/VISUAL-DESIGN.md#toolbars) and the
+[Score React](../doc/src/content/docs/score/api/react.mdx) reference;
+STATUS UIKIT-01.
+
+**Verification:** the policy's tests find each kind of control in TypeScript,
+JSX and HTML strings, leave the kit's objects, role reads and drawings alone,
+skip comments and hold the exemption to its source, rule and detail; run on
+the sources before DEC-131 it finds every hand-built control the five
+Components and `PlayerControls` had. `PlayerControls`' tests hold its toggle
+and slider inside the kit's objects and its seeking on the transport's axis.
+
+## DEC-137 — The note grid's key column is the UI Kit's keyboard, one row per pitch
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request
+that every official Score Component take the UI Kit's objects rather than
+draw its own, with the owner's choice to move the grid's keys, ruler and the
+pitch view's staff into the kit and keep the domain drawings in Score.
+
+**Problem:** `<score-grid>` drew its column of piano keys itself, as SVG
+rectangles one row per pitch beside its note rows. The kit's keyboard draws a
+piano — white keys of one breadth, raised keys narrower between them — whose
+keys cannot line up with a piano roll's equal rows.
+
+**Decision:** `KeyboardOptions.layout` takes `'rows'`: every key, white or
+raised, is one equal row of the pitch axis, so key `n` lines up with a
+roll's row `n`; a raised key keeps its shorter depth, and `whiteKeyWidth`
+sets a row's breadth. The default `'piano'` is unchanged. The grid's
+`score-grid-keys` place holds a read-out kit keyboard, `direction: 'right'`,
+filling the rows, with the octave names on each C as `keyLabels`. The grid's
+part `score-grid-keys` is now a box, the place of the keyboard; the key
+rectangles and their `data-key` are gone.
+
+**Alternatives considered:** a fitted piano keyboard beside the rows, whose
+keys would not meet the rows they name; a piano-roll object in the kit, which
+would move the roll itself out of Score.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) page
+and the [`<score-grid>`](../doc/src/content/docs/score/element/view/score-grid.mdx)
+reference; STATUS UIKIT-01.
+
+**Verification:** the kit's test holds each key one row, pitch rising, a
+raised key centred on its own row, and the piano layout unchanged; the grid's
+test holds its key column a rows keyboard with a key per row and names on C;
+in a browser each note of Arabesque sits on its key's row.
+
+## DEC-138 — The note grid's ruler is the UI Kit's timeline, drawn alone
+
+**Date / status:** 2026-12-05; accepted with DEC-137.
+
+**Problem:** `<score-grid>` drew its ruler of bars and beats itself, while the
+kit's timeline draws a ruler only above a lane of regions and a seek range.
+
+**Decision:** `TimelineOptions.lane: false` draws the ruler alone — no lane,
+regions, selection, loop or seek range, with the playhead running down the
+ruler — and `surface: 'none'` leaves the frame to the view that holds it. The
+grid's ruler row holds such a timeline in its new place
+`score-grid-ruler-track`, given a tick at each bar line named by its number
+and, once beats have room, a minor tick named `bar.beat`, and the playhead in
+quarters. The grid keeps its own playhead line through the rows, as every
+view of the score does.
+
+**Alternatives considered:** the timeline with its lane hidden by the grid's
+stylesheet, which would leave a seek range to the keyboard and screen reader
+under a ruler that seeks nothing.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) page
+and the [`<score-grid>`](../doc/src/content/docs/score/element/view/score-grid.mdx)
+reference; STATUS UIKIT-01.
+
+**Verification:** the kit's test holds the ruler alone with its playhead and
+no seek range; the grid's test holds its ruler a lane-less timeline naming
+its bars; in a browser the bar ticks meet the bar lines and the playhead on
+the ruler meets the one through the rows.
+
+## DEC-139 — The UI Kit's staff draws written values, and the pitch view's staff is that staff
+
+**Date / status:** 2026-12-05; accepted with DEC-137. The kit's written
+values began as another session's uncommitted draft on the `uikit-objects`
+branch, numbered DEC-131 there; at the owner's instruction it was taken over
+here and renumbered.
+
+**Problem:** under DEC-129 `<score-pitch type="staff">` engraved its chord
+with VexFlow in Score, because the kit's staff drew filled heads without
+stems, so the pitch view drew a staff of its own while the kit had one.
+
+**Decision:**
+
+1. **The kit's staff draws written values.** A `StaffMark` may carry `value`
+   (`'whole'` … `'sixty-fourth'`), `dots`, `voice` and `staff`: a whole or
+   half note's head is hollow, a half note and shorter has a stem shared by
+   its voice's chord on its staff, an eighth and shorter flags, and two
+   voices on one staff stem apart. `fit: 'content'` draws the staff only as
+   wide as it needs, keeping room for five accidentals and for a stem above
+   and below the lines, so it holds its size as notes come and go.
+2. **The pitch view's staff is the kit's.** Score's core gains
+   `writtenStaffMarks`, which writes the sounding notes as the score writes
+   them — spelling, value, dots, staff, and voice, the highest chord of a
+   staff stemmed up and the others down — and `<score-pitch>` hands them to
+   `mountStaff` with the clefs. A MIDI-only source draws whole notes in the
+   readout spelling. `view/render/pitch-staff.ts` is gone; VexFlow stays in
+   the staff renderers of `<score-view>` and `<score-sheet>`.
+3. **What changes for a page:** the parts `score-pitch-staff` and
+   `score-pitch-staff-svg` and the tokens `--wm-score-pitch-staff-*` are gone;
+   the staff is styled through the kit staff's parts and tokens.
+
+**Alternatives considered:** keeping VexFlow in the pitch view, which leaves a
+Score Component drawing an object the kit has; building the values here
+apart from the draft, which would have made two of them to merge.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) page
+and the [`<score-pitch>`](../doc/src/content/docs/score/element/view/score-pitch.mdx)
+reference; STATUS UIKIT-01.
+
+**Verification:** the kit's tests hold stems, flags, dots, two voices and the
+fitted width; Score's tests hold the written marks and the pitch view's staff
+— values, dots, stems apart, one flag on an eighth — at one size whatever
+sounds; in a browser Arabesque's chords keep one width.
+
+## DEC-141 — Score draws only its domain views, listed with what they draw
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request,
+with the owner's choice to keep the analysis displays of DEC-113 and the
+notation, tablature, piano roll and waterfall in Score. (DEC-140 is taken by
+the Audio Analyze work prepared on `dev` at the same time.)
+
+**Problem:** DEC-136's check rejects a control a Component builds, but not a
+generic part drawn as SVG or canvas — a keyboard, a ruler, a staff — which is
+how the grid's keys and ruler and the pitch view's staff stayed Score's own.
+
+**Decision:** `scripts/component-controls-policy.mjs` lists the Score sources
+that draw — the analysis displays, the staff, tablature, piano-roll and
+waterfall renderers, expression marks, the thumbnail, the grid's note surface
+and the SVG hosts of the views — each with what it draws. A Score element,
+render or React source that creates an SVG node or a canvas, paints a 2D
+context, writes SVG markup or engraves with VexFlow and is not listed fails
+`check:architecture`, as does a row whose source draws no longer. A drawing
+added to Score is either composed from the kit or listed with its reason.
+
+**Alternatives considered:** a list of forbidden shapes, which cannot tell a
+hand-drawn keyboard from a note; scanning every layer, which reads MusicXML's
+element names as drawings.
+
+**Consequences:** the rule is per file: a generic part drawn inside a listed
+file is still found only by review. Audio and Bridge are not yet listed.
+
+**Owner:** [Architecture's executable policy](ARCHITECTURE.md#executable-policy-and-documentation-authority);
+STATUS UIKIT-01.
+
+**Verification:** the policy's tests find each kind of drawing, leave kit
+imports, an audio context and comments alone, read only the drawing layers,
+and give every row a reason; on the sources before DEC-139 it finds the
+pitch view's own staff.

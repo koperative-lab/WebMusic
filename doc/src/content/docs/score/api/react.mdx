@@ -15,12 +15,15 @@ The live showcases below use a short opening passage from the Arabesque No. 1 MX
 
 ## Install
 
-`npm install @webmusic/score react` — use an available published version or the local workspace; [Install](/score/#install) has the full setup.
+`npm install @webmusic/score @webmusic/ui react` — use an available published version or the local workspace; [Install](/score/#install) has the full setup.
 
-React is a peer dependency:
+React and the UI Kit are peer dependencies: `PlayerControls` composes the UI
+Kit's objects, and the entry reaches the View renderers, whose note grid does
+too.
 
 ```txt
 react >= 18
+@webmusic/ui ^0.4.0
 ```
 
 ## SimpleScorePlayer
@@ -343,7 +346,8 @@ to follow its compact natural drawing height.
 Preset and low-level components accept `className` props and render normal DOM nodes. Every visible
 component already owns the same outer surface: a white background, `1px solid #d8d8d8` border,
 `.6rem` padding, and square corners. `PlayerControls` is a strip instead: no padding and no gap, with
-the button and the seek track one control high (`--wm-control-size`, `2rem`) and edge to edge;
+the UI Kit's play [toggle](/uikit/values/) and seek [slider](/uikit/values/), as `<score-player>`
+composes them, one control high (`--wm-control-size`, `2rem`) and edge to edge;
 `--webscore-react-control-gap`, `--webscore-react-control-height`, `--webscore-react-button-width` and
 `--webscore-react-progress-height` change them. Override the shared tokens when an application needs a different
 theme; no documentation wrapper or page rule is required. The seek track's line follows the shared
@@ -387,7 +391,7 @@ WaterfallView  -> div
 | `useCursor()` | Hook | Read the latest `{ tick, seconds, measure, beat }` cursor position. |
 | `useScoreAnalysis(options?)` | Hook | Read key, chord, roman, motif, and voice-leading analysis from context. |
 | `useScoreAnalysisAsync(options?)` | Hook | The same analysis off the main thread in a Web Worker: `{ result, pending }`. |
-| `PlayerControls` | Component | Render a simple play/pause button and range input. |
+| `PlayerControls` | Component | Render a play toggle and a seek slider, objects of the UI Kit; needs `@webmusic/ui`. |
 | `PianoRollView` | Component | Render the SVG piano-roll visualizer connected to playback events. |
 | `StaffView` | Component | Render scrolling staff notation. For pages and notation editing, use `<score-sheet>`. |
 | `WaterfallView` | Component | Render falling-note pitch columns connected to playback events, without an embedded keyboard. |

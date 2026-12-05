@@ -137,9 +137,9 @@ describe('passive score-pitch types', () => {
     expect(staff.querySelector('[data-midi="61"]')?.getAttribute('data-diatonic')).toBe('29');
     expect(staff.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('Db4');
     staff.setAttribute('system', 'bass');
-    // Engraved as <score-view> engraves: one VexFlow staff and its clef.
-    expect(staff.querySelectorAll('.vf-stave')).toHaveLength(1);
-    expect(staff.querySelectorAll('.vf-clef')).toHaveLength(1);
+    // The UI Kit's staff (DEC-139): one staff of five lines and its clef.
+    expect(staff.querySelectorAll('[part~="staff-line"]')).toHaveLength(5);
+    expect(staff.querySelectorAll('[part~="staff-clef"]')).toHaveLength(1);
     staff.setAttribute('density', 'compact');
     expect(staff.active).toEqual([61]);
     expect(staff.querySelector('[data-density="compact"]')).not.toBeNull();
@@ -236,7 +236,8 @@ describe('pitch-view composition and lifetime', () => {
     surface.setAttribute('frets', '3');
     expect(surface.querySelector('[role="img"]')).toBe(keyboard);
     surface.setAttribute('type', 'staff');
-    expect(surface.querySelectorAll('.vf-stave')).toHaveLength(1);
+    // The bass system set while a keyboard showed: one staff of five lines.
+    expect(surface.querySelectorAll('[part~="staff-line"]')).toHaveLength(5);
     surface.setAttribute('type', 'fretboard');
     expect(surface.querySelector('[data-midi="61"][data-fret="1"]')).not.toBeNull();
     expect(surface.tuning).toEqual([60]);
@@ -309,7 +310,7 @@ it('upgrades a type property assigned before custom-element registration', async
   expect(Object.hasOwn(element, 'type')).toBe(false);
   expect(element.type).toBe('staff');
   expect(element.getAttribute('type')).toBe('staff');
-  expect(element.querySelector('.webscore-pitch-staff')).not.toBeNull();
+  expect(element.querySelector('[part~="staff-root"]')).not.toBeNull();
   element.type = 'fretboard';
   expect(element.getAttribute('type')).toBe('fretboard');
   expect(drawn(element)).toEqual([60]);

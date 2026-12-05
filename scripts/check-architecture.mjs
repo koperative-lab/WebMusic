@@ -21,6 +21,7 @@ import {releasePackageNames} from './release-packages.mjs';
 import {manifestBoundaryProblems, unpublishedWorkspacePackage} from './release-surface.mjs';
 import {isIdentifierReference, isRuntimeIdentifierReference} from './architecture-identifiers.mjs';
 import {packageFormProblems} from './package-forms-policy.mjs';
+import {scanComponentControls, scoreDrawingProblems, unusedSurfaceExemptions} from './component-controls-policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
@@ -222,6 +223,22 @@ function checkTypeScriptSolution() {
 checkWorkspaceCycles();
 await checkApplicationImports();
 await checkElementComposition();
+checkComponentControls();
+
+/**
+ * Every control a package Component shows is an object of the UI Kit
+ * (DEC-110, DEC-131–135): Score, Audio and Bridge build none of their own.
+ */
+function checkComponentControls() {
+  for (const found of scanComponentControls(root)) {
+    errors.push(`${found.source}:${found.line} ${found.detail}; compose the UI Kit's object from @webmusic/ui instead (DEC-110).`);
+  }
+  for (const row of unusedSurfaceExemptions(root)) {
+    errors.push(`scripts/component-controls-policy.mjs exempts ${row.source} (${row.detail}), which no longer has it; remove the row.`);
+  }
+  // Score draws only its reviewed domain views; everything else is the kit's (DEC-141).
+  errors.push(...scoreDrawingProblems(root));
+}
 
 if (errors.length > 0) {
   console.error(`Architecture check failed with ${errors.length} problem(s):`);

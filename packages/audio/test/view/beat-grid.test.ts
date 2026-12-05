@@ -81,7 +81,8 @@ const stage = (host: HTMLElement) => host.querySelector('[part~="stage"]')!;
 const viewport = (host: HTMLElement) => host.querySelector('[part~="viewport"]')!;
 const key = (host: HTMLElement, value: string, init: KeyboardEventInit = {}) =>
   viewport(host).dispatchEvent(new KeyboardEvent('keydown', {key: value, bubbles: true, cancelable: true, ...init}));
-const action = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`[data-clip-action="${name}"]`)!;
+/** The UI Kit object's button in the place named for an action (DEC-132). */
+const action = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`[data-clip-action="${name}"] button`)!;
 const group = (host: HTMLElement, name: string) => host.querySelector<HTMLElement>(`[data-group="${name}"]`)!;
 const gridOf = (editor: AudioClipEditor) => editor.getSnapshot().content.beatGrid;
 
@@ -116,7 +117,7 @@ describe('clip view beat grid', () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith(expect.objectContaining({gridEdit: true}), 'gridEdit');
     expect(group(host, 'grid-shift').hidden).toBe(false);
     expect(group(host, 'clipboard').hidden).toBe(true);
-    expect(host.querySelector<HTMLInputElement>('[part~="bpm"]')!.value).toBe('120.00');
+    expect(host.querySelector<HTMLInputElement>('[part~="bpm"] input')!.value).toBe('120.0');
     key(host, 'Escape');
     expect(group(host, 'grid-shift').hidden).toBe(true);
   });
@@ -134,7 +135,7 @@ describe('clip view beat grid', () => {
     action(host, 'grid-half').click();
     expect(gridOf(editor)?.bpm).toBe(60);
     action(host, 'grid-meter').click();
-    host.querySelector<HTMLButtonElement>('[part~="choice"][data-value="3"]')!.click();
+    [...host.querySelectorAll<HTMLButtonElement>('[part~="menu-choice"]')].find((choice) => choice.textContent === '3')!.click();
     expect(gridOf(editor)?.beatsPerBar).toBe(3);
     expect(editor.getState().history.undoCount).toBe(6);
     editor.undo();
@@ -143,9 +144,11 @@ describe('clip view beat grid', () => {
 
   it('types a tempo, sets the downbeat at the cursor and removes the grid', () => {
     const {host, editor, editing} = mount({gridEdit: true});
-    const field = host.querySelector<HTMLInputElement>('[part~="bpm"]')!;
+    // The tempo is the UI Kit's number: typed and entered.
+    const field = host.querySelector<HTMLInputElement>('[part~="bpm"] input')!;
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: '9', bubbles: true}));
     field.value = '93.5';
-    field.dispatchEvent(new Event('change'));
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
     expect(gridOf(editor)?.bpm).toBe(93.5);
     editing.select({startFrame: 777, endFrame: 777});
     key(host, 'd');
@@ -224,7 +227,7 @@ describe('<audio-clip-view> grid attributes', () => {
     expect(view.grid).toBe(true);
     expect(view.quantize).toBe(true);
     expect(view.gridEdit).toBe(false);
-    view.querySelector<HTMLButtonElement>('[data-clip-action="grid-edit"]')!.click();
+    view.querySelector<HTMLButtonElement>('[data-clip-action="grid-edit"] button')!.click();
     expect(view.getAttribute('grid-edit')).toBe('');
     // 0.225 s is a quarter into beat 0 (anchor 0.1); a click near 1.1 s lands a quarter into that beat.
     pointer(view.querySelector('[part~="stage"]')!, 'pointerdown', 1270, 10);

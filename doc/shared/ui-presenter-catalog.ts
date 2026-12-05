@@ -77,11 +77,12 @@ export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
   {
     slug: 'values',
     label: 'Values',
-    summary: 'One value per object: a bang, an on/off, a number, a level, a span, a choice, a list of values, a grid of cells or a stored slot.',
+    summary: 'One value per object: a bang, an on/off, a number, a line of text, a level, a span, a choice, a list of values, a grid of cells or a stored slot.',
     objects: [
       {name: 'button', label: 'Button', entry: 'controls', mount: 'mountButton'},
       {name: 'toggle', label: 'Toggle', entry: 'controls', mount: 'mountToggle'},
       {name: 'number', label: 'Number', entry: 'controls', mount: 'mountNumber'},
+      {name: 'text', label: 'Text', entry: 'controls', mount: 'mountText'},
       {name: 'slider', label: 'Slider', entry: 'controls', mount: 'mountSlider'},
       {name: 'range', label: 'Range', entry: 'controls', mount: 'mountRangeSlider'},
       {name: 'dial', label: 'Dial', entry: 'controls', mount: 'mountDial'},
@@ -111,9 +112,10 @@ export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
   {
     slug: 'readouts',
     label: 'Readouts',
-    summary: 'Read-outs of what is sounding and where: a timeline, a keyboard that can also be played, a staff and a fretboard, and four read-outs of an analysis as it happens.',
+    summary: 'Read-outs of what is sounding and where: a timeline, the steps of a cycle, a keyboard that can also be played, a staff and a fretboard, and four read-outs of an analysis as it happens.',
     objects: [
       {name: 'timeline', label: 'Timeline', entry: 'timeline', mount: 'mountTimeline'},
+      {name: 'steps', label: 'Steps', entry: 'signal', mount: 'mountSteps'},
       {name: 'keyboard', label: 'Keyboard', entry: 'pitch', mount: 'mountKeyboard'},
       {name: 'staff', label: 'Staff', entry: 'pitch', mount: 'mountStaff'},
       {name: 'fretboard', label: 'Fretboard', entry: 'pitch', mount: 'mountFretboard'},
@@ -151,7 +153,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Controls',
     summary: 'The value and drawn controls: button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid, curve, pad, nodes, wavetable and modulation matrix, with a mapping overlay and page tooltips.',
-    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'score-metronome', 'audio-panel'],
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'score-metronome', 'audio-microphone', 'audio-panel', 'audio-clip-view', 'score-grid'],
   },
   {
     presenter: 'envelope',
@@ -281,8 +283,8 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     presenter: 'signal',
     level: 'object',
     label: 'Signal read-outs',
-    summary: 'A level meter, a waveform trace, a spectroscope and a history, each drawn from what its binding reads.',
-    consumerTags: ['score-recorder', 'score-synth-panel', 'audio-recorder', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'audio-view'],
+    summary: 'A level meter, a waveform trace, a spectroscope and a history, each drawn from what its binding reads, and the steps of a cycle.',
+    consumerTags: ['score-recorder', 'score-synth-panel', 'score-metronome', 'audio-recorder', 'audio-microphone', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'audio-view'],
   },
   {
     presenter: 'spectrum-analyzer',

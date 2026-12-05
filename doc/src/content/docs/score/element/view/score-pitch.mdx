@@ -123,7 +123,7 @@ key alignment; the piano-roll renderer has equal semitone lanes.
 
 ## Staff
 
-`type="staff"` engraves the current pitches as one chord on a `grand`, `treble` or `bass` staff, as [`<score-view>`](/score/element/view/score-view/#staff) engraves a score: VexFlow with the Bravura font, accidentals and ledger lines as notation sets them. The staff is only as wide as its clef and chord and stands centred in its frame. Following a player whose score names its sounding notes, each is drawn as the score writes it — its value and dots, spelling, staff and voice, two voices stemmed apart — so the arpeggios of Arabesque read as the sixteenths they are; a MIDI-only source draws whole notes in the readout spelling, and a grand staff then splits at middle C. The staff keeps one width and the chord one place whatever sounds, so nothing shifts as notes come and go. This is a sounding-pitch readout. To read notation over score time, choose [`<score-view type="staff">`](/score/element/view/score-view/#staff); for full engraving use [`<score-sheet>`](/score/element/view/score-sheet/).
+`type="staff"` draws the current pitches as one chord on a `grand`, `treble` or `bass` staff with the UI Kit's [staff](/uikit/readouts/#keyboard-staff-and-fretboard) (DEC-139): note heads, stems, flags, dots, accidentals and ledger lines. The staff is only as wide as its clef and chord and stands centred in its frame. Following a player whose score names its sounding notes, each is drawn as the score writes it — its value and dots, spelling, staff and voice, two voices stemmed apart — so the arpeggios of Arabesque read as the sixteenths they are; a MIDI-only source draws whole notes in the readout spelling, and a grand staff then splits at middle C. The staff keeps one width and the chord one place whatever sounds, so nothing shifts as notes come and go. This is a sounding-pitch readout. To read notation over score time, choose [`<score-view type="staff">`](/score/element/view/score-view/#staff); for full engraving use [`<score-sheet>`](/score/element/view/score-sheet/).
 
 ## Fretboard
 
@@ -196,7 +196,7 @@ local scrolling; in that mode, `follow="active"` reveals newly sounding pitches
 while repeated snapshots and note releases leave manual scrolling in place.
 The fretboard preserves readable marker sizes and scrolls locally when its
 range does not fit. Wider fretboards expand fret spacing without enlarging
-the dots. The staff is engraved at the frame's height and centred, as wide as its clef and chord. An
+the dots. The staff is drawn at its own size and centred, as wide as its clef and chord. An
 overflowing surface is one keyboard focus stop for native scrolling; the musical input is unchanged.
 
 
@@ -206,7 +206,7 @@ The light-DOM component uses the public [pitch presenter tokens](/uikit/readouts
 
 All three types inherit `--wm-component-background`, `--wm-component-border` (complete shorthand) and `--wm-component-radius`, overridden by `--wm-pitch-surface-background`, `--wm-pitch-surface-border` and `--wm-pitch-surface-radius`. The default frame remains transparent and borderless. Set `--wm-surface: transparent` for transparent nested surfaces. `--wm-foreground` and `--wm-accent` control shared ink and highlights; specific note/pitch paint tokens take precedence.
 
-Keyboard keys use `--wm-note-key`, `--wm-note-key-alt`, `--wm-note-border`, `--wm-note-label` and `--wm-note-radius`. The staff takes `--wm-score-pitch-staff-height` (default `9rem`), `--wm-score-pitch-staff-ink` (the engraving, from `--wm-foreground`) and `--wm-score-pitch-staff-background`, `-border`, `-padding` and `-radius` (from the shared `--wm-component-*` tokens), on the part `score-pitch-staff`. Fretboard geometry uses `--wm-pitch-fret-neck`, `--wm-pitch-fret-wire`, `--wm-pitch-fret-nut`, `--wm-pitch-fret-string` and `--wm-pitch-fret-inlay`. Theme changes on the host or an ancestor apply directly to the existing DOM/SVG without replacing the note tracker or held notes. Select exposed parts using ordinary light-DOM selectors such as `score-pitch [part~="board"]`.
+Keyboard keys use `--wm-note-key`, `--wm-note-key-alt`, `--wm-note-border`, `--wm-note-label` and `--wm-note-radius`. The staff takes the UI Kit staff's tokens, such as `--wm-pitch-staff-line` for its lines, clefs and stems, and its parts (`staff-head`, `staff-stem`, `staff-flag`, `staff-dot`). Fretboard geometry uses `--wm-pitch-fret-neck`, `--wm-pitch-fret-wire`, `--wm-pitch-fret-nut`, `--wm-pitch-fret-string` and `--wm-pitch-fret-inlay`. Theme changes on the host or an ancestor apply directly to the existing DOM/SVG without replacing the note tracker or held notes. Select exposed parts using ordinary light-DOM selectors such as `score-pitch [part~="board"]`.
 
 Key outlines fall back from `--wm-note-border` through `--wm-control-border` and `--wm-border`
 to `#d8d8d8` in a light scheme, matching component frames, or `#333` in a dark scheme.

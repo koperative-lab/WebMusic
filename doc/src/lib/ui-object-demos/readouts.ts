@@ -4,6 +4,7 @@ import {
   type FrameTick, type NameplateState, type WheelState,
 } from '@webmusic/ui/harmony';
 import {mountFretboard, mountKeyboard, mountStaff, type FretboardState, type KeyboardState, type StaffState} from '@webmusic/ui/pitch';
+import {mountSteps} from '@webmusic/ui/signal';
 import {mountTimeline, type TimelineState} from '@webmusic/ui/timeline';
 import {mountArabesqueMaterial, sourceSpanAt, type ArabesqueMaterial, type DemoSpan} from './arabesque-material';
 import {uiObjectFamily} from '../../../shared/ui-presenter-catalog';
@@ -104,6 +105,20 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
     selectRegion: (id) => { const found = bars.find((bar) => `bar-${bar.number}` === id); if (found) seek(found.start); },
     subscribe,
   }, {formatPosition: (position) => `${position.toFixed(1)} s`});
+
+  // The beats of the bar playing, the one now inverted and the first shaded: the steps of a cycle (DEC-131).
+  const stepsHost = body('steps');
+  stepsHost.dataset.stretch = '';
+  const steps = mountSteps(stepsHost, {
+    read: () => {
+      const bar = bars.find((each) => each.start <= now && now < each.end);
+      if (!bar) return {count: 4, current: -1, accents: [0]};
+      const count = Math.max(1, Math.round(bar.stampEnd - bar.stampStart));
+      const quarter = (now - bar.start) / Math.max(1e-9, bar.end - bar.start) * (bar.stampEnd - bar.stampStart);
+      return {count, current: Math.min(count - 1, Math.floor(quarter)), accents: [0]};
+    },
+  }, {animate: false, label: 'Beat'});
+  const unsubscribeSteps = subscribe(() => steps.redraw());
 
   const tones = () => span().chord.tones;
   // The keyboard is also played (DEC-114): a held key joins the marks, and plays no sound here.
@@ -264,7 +279,8 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
       if (destroyed) return;
       destroyed = true;
       if (timer !== undefined) view?.clearInterval(timer);
-      for (const handle of [timeline, keyboard, staff, fretboard, flow, plate, chips, wheel]) handle.destroy();
+      unsubscribeSteps();
+      for (const handle of [timeline, steps, keyboard, staff, fretboard, flow, plate, chips, wheel]) handle.destroy();
       pulses.clear();
       changes.clear();
       grid.remove();

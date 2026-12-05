@@ -1,6 +1,6 @@
 import {
   mountButton, mountDial, mountList, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
-  mountPresetGrid, mountRangeSlider, mountSlider, mountTabs, mountToggle,
+  mountPresetGrid, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle,
   type ButtonHandle, type ControlHandle,
 } from '@webmusic/ui/controls';
 import {uiObjectFamily} from '../../../shared/ui-presenter-catalog';
@@ -13,7 +13,7 @@ import {createDemoStore, objectCards, type UiObjectDemoHandle} from './types';
  */
 export function mountValuesFamily(host: HTMLElement): UiObjectDemoHandle {
   const store = createDemoStore({
-    on: false, number: 64, slider: 64, low: 36, high: 84, dial: 0.5, index: 1,
+    on: false, number: 64, text: 'Arabesque No. 1', slider: 64, low: 36, high: 84, dial: 0.5, index: 1,
     values: [0.2, 0.6, 0.4, 0.9, 0.3, 0.7, 0.5, 0.1] as readonly number[],
     cells: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as readonly number[],
     stored: [1, 3] as readonly number[], current: 1,
@@ -25,6 +25,7 @@ export function mountValuesFamily(host: HTMLElement): UiObjectDemoHandle {
     button,
     mountToggle(body('toggle'), {snapshot: () => ({on: store.get().on}), setOn: (on) => store.set({on}), subscribe}),
     mountNumber(body('number'), {snapshot: () => ({value: store.get().number, min: 0, max: 127}), setValue: (number) => store.set({number}), subscribe}),
+    mountText(body('text'), {snapshot: () => ({value: store.get().text, placeholder: 'Title'}), setValue: (text) => store.set({text}), subscribe}),
     mountSlider(body('slider'), {snapshot: () => ({value: store.get().slider, min: 0, max: 127}), setValue: (slider) => store.set({slider}), subscribe}),
     mountRangeSlider(body('range'), {snapshot: () => ({low: store.get().low, high: store.get().high, min: 0, max: 127}), setSpan: (low, high) => store.set({low, high}), subscribe}),
     mountDial(body('dial'), {snapshot: () => ({value: store.get().dial, min: 0, max: 1, float: true}), setValue: (dial) => store.set({dial}), subscribe}),

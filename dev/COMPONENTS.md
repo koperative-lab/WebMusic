@@ -96,7 +96,7 @@ One control panel for every knob and curve surface — the sections attribute pi
 Click on every beat, type or tap the tempo; in a graph or an app it follows the Session and sets its tempo.
 
 - Behavior/data collaboration: Lookahead clicks on the Session's MusicalTimeSource or its own tempo + appendTap/tapBpm.
-- Reviewed UI composition: `@webmusic/ui/controls`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`.
 - Attribute controls: `bpm`, `beats`
 - Properties and methods: `bpm`, `beats`, `running`, `followsSession`, `start() / stop()`, `tap(atSeconds?)`
 - Events: `webscore:beat`, `webscore:tempochange`, `webscore:error`
@@ -166,7 +166,7 @@ One score, four views: piano roll, staff, waterfall or guitar tab.
 A DAW-style piano-roll grid that follows a player and, with a borrowed editor, edits notes from a switchable toolbar.
 
 - Behavior/data collaboration: createScoreViewEditing + mountScoreGrid + player binding.
-- Reviewed UI composition: `@webmusic/ui/status`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/pitch`, `@webmusic/ui/status`, `@webmusic/ui/timeline`.
 - Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `editable`, `tools`, `tool`, `snap`, `velocity-lane`, `pixels-per-quarter`, `note-height`, `min-pitch`, `max-pitch`, `note-color`, `active-note-color`
 - Properties and methods: `score`, `editor`, `interactionSession`, `editable`, `tools`, `tool / snap / velocityLane`, `pixelsPerQuarter / noteHeight`, `currentTime`
 - Events: `webscore:editpreview`, `webscore:editcommit`, `webscore:editerror`, `webscore:gridsettingschange`
@@ -188,7 +188,7 @@ Current sounding pitches as a keyboard, staff or fretboard, selected by type.
 Engraved sheet music in pages or a continuous column, editable like a notation program: select notes, move pitches, write notes in input mode and change durations.
 
 - Behavior/data collaboration: createScoreViewEditing + mountScoreSheet + sheet editing operations + player binding.
-- Reviewed UI composition: `@webmusic/ui/status`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
 - Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `editable`, `tools`, `layout`, `zoom`, `follow-cursor`, `note-color`, `active-note-color`
 - Properties and methods: `score`, `editor`, `interactionSession`, `editable`, `tools`, `layout / zoom / followCursor`, `currentTime`
 - Events: `webscore:editpreview`, `webscore:editcommit`, `webscore:editerror`, `webscore:sheetsettingschange`
@@ -256,7 +256,7 @@ A record button with a live level bar — opens the microphone, captures the tak
 Open the microphone as an audio source that an analyzer, a view or a meter taps, with its level beside the button.
 
 - Behavior/data collaboration: MicrophoneInput, shared per AudioContext, at its audio port output.
-- Reviewed UI composition: `@webmusic/ui/status`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
 - Attribute controls: None declared in this catalog.
 - Properties and methods: `module`, `open`, `level`, `start()`, `stop()`
 - Events: `webaudio:microphonechange`, `webaudio:error`
@@ -348,7 +348,7 @@ Waveform, spectrogram and meter views that follow a player, and draw an edited d
 A waveform clip editor modeled on audio editors such as Adobe Audition: range edits, fades, gain envelopes, markers and processing over a borrowed editor.
 
 - Behavior/data collaboration: AudioViewEditing over a borrowed AudioClipEditor + clip edit builders.
-- Reviewed UI composition: `@webmusic/ui/status`.
+- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
 - Attribute controls: `src`, `format`, `input`, `width`, `height`, `editable`, `tools`, `tool`, `snap`, `show-envelopes`, `pixels-per-second`, `amplitude`, `fade-curve`, `follow`, `grid`, `quantize`, `grid-edit`
 - Properties and methods: `editor`, `clip`, `interactionSession`, `editable / tools / tool / snap / showEnvelopes / pixelsPerSecond / amplitude / fadeCurve / follow / grid / quantize / gridEdit`, `visibleRange()`
 - Events: `webaudio:editpreview`, `webaudio:editcommit`, `webaudio:editerror`, `webaudio:clipsettingschange`
@@ -389,7 +389,7 @@ Under DEC-110 the UI Kit holds objects: an object entry is documented on its fam
 | `@webmusic/ui/pitch` | A keyboard, a staff and a fretboard that press, spell and slide with the pitches they are given; the keyboard is also played when its binding has setNote. | Object | [Reference](<../doc/src/content/docs/uikit/readouts.mdx>) · [Source](<../packages/ui/src/pitch.ts>) |
 | `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | Component (deprecated) | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/playlist.ts>) |
 | `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Component (deprecated) | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/recorder.ts>) |
-| `@webmusic/ui/signal` | A level meter, a waveform trace, a spectroscope and a history, each drawn from what its binding reads. | Object | [Reference](<../doc/src/content/docs/uikit/signals.mdx>) · [Source](<../packages/ui/src/signal.ts>) |
+| `@webmusic/ui/signal` | A level meter, a waveform trace, a spectroscope and a history, each drawn from what its binding reads, and the steps of a cycle. | Object | [Reference](<../doc/src/content/docs/uikit/readouts.mdx>) · [Source](<../packages/ui/src/signal.ts>) |
 | `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | Component (deprecated) | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/spectrum-analyzer.ts>) |
 | `@webmusic/ui/stage` | Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles. | Shared | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/stage.ts>) |
 | `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Shared | [Reference](<../doc/src/content/docs/uikit/api.mdx>) · [Source](<../packages/ui/src/status.ts>) |
@@ -468,7 +468,7 @@ This manifest-derived map includes worker, driver, render, registration, framewo
 | `@webmusic/ui/transport` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#component-level-entries>) |
 | `@webmusic/ui/playlist` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#component-level-entries>) |
 | `@webmusic/ui/recorder` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#component-level-entries>) |
-| `@webmusic/ui/signal` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/signals.mdx>) |
+| `@webmusic/ui/signal` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/readouts.mdx>) |
 | `@webmusic/ui/stage` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#shared-exports>) |
 | `@webmusic/ui/status` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#shared-exports>) |
 | `@webmusic/ui/parameter` | [Manifest](<../packages/ui/package.json>) | [Reference](<../doc/src/content/docs/uikit/api.mdx#component-level-entries>) |

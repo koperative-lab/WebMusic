@@ -201,16 +201,15 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
   }),
   'audio-microphone': contract({
     name: 'audio-microphone',
-    uses: ['status'],
+    uses: ['toggle', 'level', 'status'],
     parts: [
-      {name: 'audio-microphone-strip', kind: 'box', role: 'The frame: one row of the button and the level'},
-      {name: 'audio-microphone-toggle', kind: 'box', role: 'The button that opens and closes the microphone', states: ['hover', 'focus', 'pressed', 'disabled']},
+      {name: 'audio-microphone-strip', kind: 'box', role: 'The frame: one row of the toggle and the level'},
+      {name: 'audio-microphone-toggle', kind: 'box', role: 'The place of the toggle that opens and closes the microphone'},
       {name: 'audio-microphone-meter', kind: 'box', role: 'The cell of the level and the status'},
-      {name: 'audio-microphone-track', kind: 'box', role: 'The level\'s track'},
-      {name: 'audio-microphone-level', kind: 'box', role: 'The level now, as far along the track as it reaches', driven: ['width']},
+      {name: 'audio-microphone-level', kind: 'box', role: 'The place of the level object'},
       {name: 'audio-microphone-status', kind: 'box', role: 'The place of the opening or error mark'},
     ],
-    states: [{name: 'hover', selector: ':hover', on: 'part'}, {name: 'focus', selector: ':focus-visible', on: 'part'}, {name: 'pressed', selector: '[aria-pressed="true"]', on: 'part'}, {name: 'disabled', selector: ':disabled', on: 'part'}],
+    states: [],
     tokens: [
     ],
   }),
