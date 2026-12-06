@@ -1,5 +1,5 @@
 ---
-title: '<audio-transient-analyzer>'
+title: '<audio-transient>'
 description: 'Inspect live attack cues with sensitivity, a refractory interval, freeze and clear controls.'
 sidebar:
   order: 5
@@ -7,9 +7,9 @@ sidebar:
 
 import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/AudioAnalyzeFeaturePlayground.astro';
 
-<AudioAnalyzeFeaturePlayground tag="audio-transient-analyzer" />
+<AudioAnalyzeFeaturePlayground tag="audio-transient" />
 
-`<audio-transient-analyzer>` makes recent attacks visible while a signal sounds.
+`<audio-transient>` makes recent attacks visible while a signal sounds.
 It compares successive frequency and RMS snapshots, shows strength against a
 sensitivity threshold, and marks accepted cues in a short history. Freeze
 holds the display; Clear starts a fresh inspection. For a decoded clip's
@@ -29,7 +29,7 @@ tool does not estimate BPM or align a beat grid.
 </script>
 
 <audio-player id="session" src="/mp3/Arabesque%20No.1.mp3" controls></audio-player>
-<audio-transient-analyzer input="#session" sensitivity="0.55" min-interval-ms="160"></audio-transient-analyzer>
+<audio-transient input="#session" sensitivity="0.55" min-interval-ms="160"></audio-transient>
 ```
 
 The demo pairs one player with this tool. Start playback, then adjust the
@@ -37,7 +37,7 @@ Sensitivity control or use Freeze and Clear on the real component.
 
 ## Ports and composition
 
-`<audio-transient-analyzer>` is an **Analyzer** module. It consumes one `audio`
+`<audio-transient>` is an **Analyzer** module. It consumes one `audio`
 output and keeps its observations in its own presentation, so it exposes no
 ports of its own and provides no context to children. It resolves its input in this order:
 
@@ -62,7 +62,7 @@ linked player's loading and load errors appear in its status.
 
 ```html
 <audio-player src="/mp3/Arabesque%20No.1.mp3" controls>
-  <audio-transient-analyzer></audio-transient-analyzer>
+  <audio-transient></audio-transient>
 </audio-player>
 ```
 
@@ -138,8 +138,8 @@ The panel is built from [UI Kit objects](/uikit/values/) (DEC-119): a toggle
 to freeze, a button to clear, a slider for the sensitivity, and a
 [history](/uikit/signals/#history) of recent attack strength with the hits
 marked and a dashed line at the threshold. These are light-DOM parts, reached
-with ordinary selectors such as `[part~="audio-transient-analyzer-plot"]`:
-`audio-transient-analyzer-root`, `-readouts`, `-readout`, `-term`, `-value`,
+with ordinary selectors such as `[part~="audio-transient-plot"]`:
+`audio-transient-root`, `-readouts`, `-readout`, `-term`, `-value`,
 `-strength`, `-hits`, `-interval`, `-unit`, `-plot`, `-controls`, `-actions`,
 `-freeze`, `-clear`, `-sensitivity` with its `-label`, `-slider` and `-value`,
 and `-status` with its `-message` and `-feedback`, with the objects' own parts
@@ -148,7 +148,7 @@ inside them.
 The full-width host honors native `hidden`. Its outer surface uses
 `--wm-component-background`, `--wm-component-border`,
 `--wm-component-padding` and `--wm-component-radius`, through the shared
-`--wm-analysis-*` tokens; the `--wm-audio-transient-analyzer-surface-*` tokens override this tag.
+`--wm-analysis-*` tokens; the `--wm-audio-transient-surface-*` tokens override this tag.
 These are the panel's own stylesheet now, not inline style on its root, so a
 rule a page writes wins. `--wm-transient-analyzer-height` sets
 the history's height; `--wm-transient-analyzer-strength`,
@@ -161,6 +161,6 @@ controls, and the slider takes the `--wm-fader-*` tokens.
 
 ## Related
 
-- [`<audio-level-analyzer>`](/audio/element/analyze/audio-level-analyzer/) — level rather than onsets.
+- [`<audio-level>`](/audio/element/analyze/audio-level/) — level rather than onsets.
 - [`<audio-view>`](/audio/element/view/audio-view/) — the waveform the onsets fall on.
 - [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readouts.

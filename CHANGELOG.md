@@ -8,6 +8,14 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Audio's Analyze tags take Score's pattern, the domain and the subject
+  (DEC-154). **Changed:** `<audio-level-analyzer>`,
+  `<audio-spectrum-analyzer>` and `<audio-transient-analyzer>` are
+  `<audio-level>`, `<audio-spectrum>` and `<audio-transient>`; their parts
+  and tokens named after the tag follow (`audio-level-root`,
+  `--wm-audio-level-surface-*`), their pages move and the former routes
+  redirect. Classes, `define…Element` functions, events, attributes and the
+  graph boxes' plugin identifiers are unchanged.
 - The recorders and the mixing desks take the same words (DEC-153).
   **Added:** `<score-recorder>`'s `toggle()`, `.recording`, `.playing`,
   `playTake()`, `stopPlayback()`, `togglePlayback()`, `downloadTake()` and

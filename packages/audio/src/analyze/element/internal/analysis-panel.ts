@@ -8,7 +8,7 @@ import {mountStatus, statusStyle, type StatusHandle, type StatusState} from '@we
 
 /**
  * The parts of the frame, named by each analyser after itself, such as
- * `audio-level-analyzer-root`: every part an analyser declares is written out
+ * `audio-level-root`: every part an analyser declares is written out
  * in its own file.
  */
 export interface AnalysisFrameParts {

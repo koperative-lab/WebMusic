@@ -24,9 +24,9 @@ export interface AudioSpectrumProbeDetail {
 /** Live, inspectable FFT spectrum from a borrowed audio graph. */
 export class AudioSpectrumAnalyzerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
-  static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-spectrum-analyzer'];
+  static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-spectrum'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its height token sizes the plot, under its readouts. */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-spectrum-height', content: '[part~="audio-spectrum-analyzer-root"]', surface: '[part~="audio-spectrum-analyzer-plot"]', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-spectrum-height', content: '[part~="audio-spectrum-root"]', surface: '[part~="audio-spectrum-plot"]', least: 32} as const);
   static get observedAttributes(): string[] {
     return ['input', 'port', 'frozen', 'peak-hold', 'min-frequency', 'max-frequency', 'aria-label'];
   }
@@ -377,6 +377,6 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
   }
 }
 
-export function defineAudioSpectrumAnalyzerElement(tag = 'audio-spectrum-analyzer'): void {
+export function defineAudioSpectrumAnalyzerElement(tag = 'audio-spectrum'): void {
   defineOnce(tag, AudioSpectrumAnalyzerElement);
 }

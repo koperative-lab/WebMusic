@@ -239,7 +239,7 @@ export const expectedBrowserGlobals = Object.freeze({
     "./analyze/global": {
       globalName: "WebMusicAudioAnalyze",
       defineFunction: "defineAllAudioElements",
-      elements: ["audio-level-analyzer", "audio-meter", "audio-oscilloscope", "audio-spectrum-analyzer", "audio-transient-analyzer"],
+      elements: ["audio-level", "audio-meter", "audio-oscilloscope", "audio-spectrum", "audio-transient"],
     },
     "./view/global": {
       globalName: "WebMusicAudioView",

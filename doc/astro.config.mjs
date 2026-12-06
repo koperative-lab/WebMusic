@@ -175,6 +175,10 @@ export default defineConfig({
     '/score/element/analyze/score-interval-analysis': withDocsBase('/score/element/analyze/score-interval/'),
     '/score/element/analyze/score-scale-analysis': withDocsBase('/score/element/analyze/score-scale/'),
     '/score/element/analyze/score-rhythm-analysis': withDocsBase('/score/element/analyze/score-rhythm/'),
+    // Audio's Analyze tags take the same pattern (DEC-154).
+    '/audio/element/analyze/audio-level-analyzer': withDocsBase('/audio/element/analyze/audio-level/'),
+    '/audio/element/analyze/audio-spectrum-analyzer': withDocsBase('/audio/element/analyze/audio-spectrum/'),
+    '/audio/element/analyze/audio-transient-analyzer': withDocsBase('/audio/element/analyze/audio-transient/'),
     // View tags follow the same pattern (DEC-128).
     '/score/element/view/score-grid-view': withDocsBase('/score/element/view/score-grid/'),
     '/score/element/view/score-pitch-view': withDocsBase('/score/element/view/score-pitch/'),

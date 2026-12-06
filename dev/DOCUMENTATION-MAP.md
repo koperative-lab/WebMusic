@@ -142,11 +142,11 @@ Current rules link to source/configuration. Package-local legacy notes, expansio
 | [doc/src/content/docs/audio/api/play.mdx](<../doc/src/content/docs/audio/api/play.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/api/react.mdx](<../doc/src/content/docs/audio/api/react.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/api/view.mdx](<../doc/src/content/docs/audio/api/view.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/audio/element/analyze/audio-level-analyzer.mdx](<../doc/src/content/docs/audio/element/analyze/audio-level-analyzer.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/audio/element/analyze/audio-level.mdx](<../doc/src/content/docs/audio/element/analyze/audio-level.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/element/analyze/audio-meter.mdx](<../doc/src/content/docs/audio/element/analyze/audio-meter.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/element/analyze/audio-oscilloscope.mdx](<../doc/src/content/docs/audio/element/analyze/audio-oscilloscope.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/audio/element/analyze/audio-spectrum-analyzer.mdx](<../doc/src/content/docs/audio/element/analyze/audio-spectrum-analyzer.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/audio/element/analyze/audio-transient-analyzer.mdx](<../doc/src/content/docs/audio/element/analyze/audio-transient-analyzer.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/audio/element/analyze/audio-spectrum.mdx](<../doc/src/content/docs/audio/element/analyze/audio-spectrum.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/audio/element/analyze/audio-transient.mdx](<../doc/src/content/docs/audio/element/analyze/audio-transient.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/element/index.mdx](<../doc/src/content/docs/audio/element/index.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/element/play/audio-effect.mdx](<../doc/src/content/docs/audio/element/play/audio-effect.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/element/play/audio-microphone.mdx](<../doc/src/content/docs/audio/element/play/audio-microphone.mdx>) | Public reference / orientation; page type governed by dev templates |

@@ -4,7 +4,7 @@ import {modulePlayerElement} from './module-player-fixture';
 import {
   defineAudioSpectrumAnalyzerElement,
   type AudioSpectrumAnalyzerElement,
-} from '../../src/analyze/element/audio-spectrum-analyzer';
+} from '../../src/analyze/element/audio-spectrum';
 
 interface FakeRunner {
   source: AnalyserNode;
@@ -45,7 +45,7 @@ function analyser(): AnalyserNode {
 const player = (node: AnalyserNode, playing = false) => modulePlayerElement(node, playing);
 
 function panel(selector = '#source'): AudioSpectrumAnalyzerElement {
-  const element = document.createElement('audio-spectrum-analyzer') as AudioSpectrumAnalyzerElement;
+  const element = document.createElement('audio-spectrum') as AudioSpectrumAnalyzerElement;
   element.setAttribute('input', selector);
   document.body.append(element);
   return element;
@@ -65,10 +65,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('<audio-spectrum-analyzer>', () => {
+describe('<audio-spectrum>', () => {
   it('treats explicit false-valued playground attributes as off and can enable them', () => {
     player(analyser(), true);
-    const spectrum = document.createElement('audio-spectrum-analyzer') as AudioSpectrumAnalyzerElement;
+    const spectrum = document.createElement('audio-spectrum') as AudioSpectrumAnalyzerElement;
     spectrum.setAttribute('input', '#source');
     spectrum.setAttribute('frozen', 'false');
     spectrum.setAttribute('peak-hold', 'false');
@@ -77,8 +77,8 @@ describe('<audio-spectrum-analyzer>', () => {
     expect(spectrum.peakHold).toBe(false);
     expect(realtime.runners).toHaveLength(1);
     realtime.runners[0]!.emit();
-    const freeze = spectrum.querySelector<HTMLButtonElement>('[part~="audio-spectrum-analyzer-freeze"] button')!;
-    const hold = spectrum.querySelector<HTMLButtonElement>('[part~="audio-spectrum-analyzer-peak-hold"] button')!;
+    const freeze = spectrum.querySelector<HTMLButtonElement>('[part~="audio-spectrum-freeze"] button')!;
+    const hold = spectrum.querySelector<HTMLButtonElement>('[part~="audio-spectrum-peak-hold"] button')!;
     expect(freeze.getAttribute('aria-pressed')).toBe('false');
     expect(hold.getAttribute('aria-pressed')).toBe('false');
     hold.click();
@@ -95,7 +95,7 @@ describe('<audio-spectrum-analyzer>', () => {
     const owner = player(tap);
     const spectrum = panel();
     expect(realtime.runners).toHaveLength(0);
-    expect(spectrum.querySelectorAll('[part~="audio-spectrum-analyzer-root"]')).toHaveLength(1);
+    expect(spectrum.querySelectorAll('[part~="audio-spectrum-root"]')).toHaveLength(1);
     owner.playing = true;
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: true}}));
     expect(realtime.runners).toHaveLength(1);
@@ -107,7 +107,7 @@ describe('<audio-spectrum-analyzer>', () => {
     realtime.runners[0]!.emit(bytes);
     expect(spectrum.frame?.bins[Math.round(1_000 * 2048 / 48_000)]).toBe(-30);
     expect(spectrum.textContent).toContain('-30.0 dB');
-    const freeze = spectrum.querySelector<HTMLButtonElement>('[part~="audio-spectrum-analyzer-freeze"] button')!;
+    const freeze = spectrum.querySelector<HTMLButtonElement>('[part~="audio-spectrum-freeze"] button')!;
     freeze.click();
     expect(spectrum.frozen).toBe(true);
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
@@ -121,7 +121,7 @@ describe('<audio-spectrum-analyzer>', () => {
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: false}}));
     expect(realtime.runners[1]!.stop).toHaveBeenCalledOnce();
     expect(spectrum.frame).toBeUndefined();
-    expect(spectrum.querySelector<HTMLElement>('[part~="audio-spectrum-analyzer-status"]')?.hidden).toBe(true);
+    expect(spectrum.querySelector<HTMLElement>('[part~="audio-spectrum-status"]')?.hidden).toBe(true);
   });
 
   it('invalidates replaced sources and stale callbacks, and supports an explicit analyser', () => {
@@ -178,7 +178,7 @@ describe('<audio-spectrum-analyzer>', () => {
 
   it('provides keyboard frequency probing and clears a stalled frame with an observable error', () => {
     vi.useFakeTimers();
-    const spectrum = document.createElement('audio-spectrum-analyzer') as AudioSpectrumAnalyzerElement;
+    const spectrum = document.createElement('audio-spectrum') as AudioSpectrumAnalyzerElement;
     spectrum.analyser = analyser();
     document.body.append(spectrum);
     realtime.runners[0]!.emit();
@@ -186,7 +186,7 @@ describe('<audio-spectrum-analyzer>', () => {
     const errors: Error[] = [];
     spectrum.addEventListener('webaudio:spectrumprobe', (event) => probes.push((event as CustomEvent).detail));
     spectrum.addEventListener('webaudio:error', (event) => errors.push((event as CustomEvent).detail.error));
-    const plot = spectrum.querySelector<HTMLElement>('[part~="audio-spectrum-analyzer-plot"] [role="slider"]')!;
+    const plot = spectrum.querySelector<HTMLElement>('[part~="audio-spectrum-plot"] [role="slider"]')!;
     plot.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
     expect(probes).toHaveLength(1);
     expect(spectrum.selectedFrequency).toBeGreaterThan(1_000);

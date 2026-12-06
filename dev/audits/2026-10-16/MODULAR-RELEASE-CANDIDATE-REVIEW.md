@@ -135,7 +135,7 @@ live ADSR edit and uninterrupted rate retiming. Evidence: `score/results.json`.
 
 Owners: [module-input.ts](../../../packages/audio/src/play/element/internal/module-input.ts),
 lines 39–48 and 68–69;
-[audio-spectrum-analyzer.ts](../../../packages/audio/src/analyze/element/audio-spectrum-analyzer.ts),
+[audio-spectrum-analyzer.ts](../../../packages/audio/src/analyze/element/audio-spectrum.ts),
 line 174, and the equivalent Level, Oscilloscope and Transient setup paths.
 
 Each Element installs its returned disposer after synchronous binding setup.

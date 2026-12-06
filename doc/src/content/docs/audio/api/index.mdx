@@ -33,7 +33,7 @@ capability pages below document what is inside each entry.
 | `@webmusic/audio/play/worker-client` · `@webmusic/audio/play/worker-protocol` · `@webmusic/audio/play/worker` | worker triple | Off-main-thread decoding: the client, the wire protocol, and the worker runtime. |
 | `@webmusic/audio/analyze` | [capability root](/audio/api/analyze/) | Peaks, loudness, tempo, key, onsets, pitch, chromagram, spectrogram, features, summaries. |
 | `@webmusic/audio/analyze/headless` | [Headless](/audio/headless/#analyze) | The analysis session, realtime analyzer and streaming transient detector. |
-| `@webmusic/audio/analyze/element` | [Components](/audio/element/#analyze) | `<audio-level-analyzer>`, `<audio-meter>`, `<audio-oscilloscope>`, `<audio-spectrum-analyzer>`, `<audio-transient-analyzer>`. |
+| `@webmusic/audio/analyze/element` | [Components](/audio/element/#analyze) | `<audio-level>`, `<audio-meter>`, `<audio-oscilloscope>`, `<audio-spectrum>`, `<audio-transient>`. |
 | `@webmusic/audio/analyze/auto` | registration | Imports the analyze elements and registers them on evaluation. |
 | `@webmusic/audio/analyze/global` | browser IIFE | `<script>`-tag bundle exposing `WebMusicAudioAnalyze`. |
 | `@webmusic/audio/analyze/transcribe` | code-only sub-entry | `transcribe()` — audio → family-neutral note events, behind an optional peer. |

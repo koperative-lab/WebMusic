@@ -97,7 +97,7 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/view/element` | `<audio-view>` and `<audio-live-view>`; retains a legacy `<audio-meter>` import/registration alias. |
 | `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries. |
 | `@webmusic/audio/analyze/headless` | Stateful analysis sessions and live trackers. |
-| `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level-analyzer>`, `<audio-spectrum-analyzer>`, `<audio-oscilloscope>` and `<audio-transient-analyzer>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |
+| `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and `<audio-transient>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |
 | `@webmusic/audio/analyze/transcribe` | Audio→note transcription emitting family-neutral note events (assemble a `Score` with `@webmusic/bridge`). |
 | `@webmusic/audio/analyze/worker-client` / `…/worker-protocol` / `…/worker` | The analysis Worker trio. |
 | `@webmusic/audio/react` | React hooks and components over the other capabilities (optional `react>=18` peer). |
@@ -450,7 +450,7 @@ one.
   <audio-effect type="filter" frequency="6000"></audio-effect>
   <audio-view type="waveform"></audio-view>
 </audio-player>
-<audio-spectrum-analyzer input="#deck"></audio-spectrum-analyzer>
+<audio-spectrum input="#deck"></audio-spectrum>
 ```
 
 ### Optional engines stay out of the graph

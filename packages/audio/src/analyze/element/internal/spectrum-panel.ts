@@ -49,16 +49,16 @@ export interface SpectrumAnalyzerHandle {
  * read before it was built from objects.
  */
 export const spectrumPanelStyle = [
-  ':where([part~="audio-spectrum-analyzer-root"]){' +
-    'background:var(--wm-audio-spectrum-analyzer-surface-background,var(--wm-analysis-surface-background,var(--wm-component-background,var(--wm-analysis-background,var(--wm-surface,light-dark(#fff,#111))))));' +
-    'color:var(--wm-audio-spectrum-analyzer-surface-foreground,var(--wm-analysis-foreground,var(--wm-component-foreground,var(--wm-foreground,light-dark(#444,#ccc)))));' +
-    'border:var(--wm-audio-spectrum-analyzer-surface-border,var(--wm-analysis-surface-border,var(--wm-component-border,var(--wm-analysis-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))))));' +
-    'border-radius:var(--wm-audio-spectrum-analyzer-surface-radius,var(--wm-analysis-surface-radius,var(--wm-component-radius,var(--wm-analysis-radius,var(--wm-control-radius,0)))));' +
-    'padding:var(--wm-audio-spectrum-analyzer-surface-padding,var(--wm-analysis-surface-padding,var(--wm-component-padding,var(--wm-analysis-padding,.6rem))));' +
+  ':where([part~="audio-spectrum-root"]){' +
+    'background:var(--wm-audio-spectrum-surface-background,var(--wm-analysis-surface-background,var(--wm-component-background,var(--wm-analysis-background,var(--wm-surface,light-dark(#fff,#111))))));' +
+    'color:var(--wm-audio-spectrum-surface-foreground,var(--wm-analysis-foreground,var(--wm-component-foreground,var(--wm-foreground,light-dark(#444,#ccc)))));' +
+    'border:var(--wm-audio-spectrum-surface-border,var(--wm-analysis-surface-border,var(--wm-component-border,var(--wm-analysis-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))))));' +
+    'border-radius:var(--wm-audio-spectrum-surface-radius,var(--wm-analysis-surface-radius,var(--wm-component-radius,var(--wm-analysis-radius,var(--wm-control-radius,0)))));' +
+    'padding:var(--wm-audio-spectrum-surface-padding,var(--wm-analysis-surface-padding,var(--wm-component-padding,var(--wm-analysis-padding,.6rem))));' +
     '--waa-line:var(--wm-spectrum-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))));' +
     '--waa-muted:var(--wm-spectrum-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
     '--waa-ink:var(--wm-spectrum-selected-background,var(--wm-foreground,light-dark(#111,#eee)))}',
-  ':where([part~="audio-spectrum-analyzer-plot"]){height:var(--wm-spectrum-height,11rem);' +
+  ':where([part~="audio-spectrum-plot"]){height:var(--wm-spectrum-height,11rem);' +
     '--wm-spectroscope-background:var(--wm-spectrum-plot-background,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c)));' +
     '--wm-spectroscope-ink:var(--wm-spectrum-trace,var(--wm-spectrum-foreground,var(--wm-foreground,light-dark(#111,#eee))));' +
     '--wm-spectroscope-width:var(--wm-spectrum-trace-width,1.5px);' +
@@ -69,8 +69,8 @@ export const spectrumPanelStyle = [
 
 /** The frame's parts, named after this analyser. */
 const FRAME = {
-  root: 'audio-spectrum-analyzer-root', readouts: 'audio-spectrum-analyzer-readouts', readout: 'audio-spectrum-analyzer-readout', term: 'audio-spectrum-analyzer-term', value: 'audio-spectrum-analyzer-value', unit: 'audio-spectrum-analyzer-unit',
-  controls: 'audio-spectrum-analyzer-controls', status: 'audio-spectrum-analyzer-status', statusMessage: 'audio-spectrum-analyzer-status-message', statusFeedback: 'audio-spectrum-analyzer-status-feedback',
+  root: 'audio-spectrum-root', readouts: 'audio-spectrum-readouts', readout: 'audio-spectrum-readout', term: 'audio-spectrum-term', value: 'audio-spectrum-value', unit: 'audio-spectrum-unit',
+  controls: 'audio-spectrum-controls', status: 'audio-spectrum-status', statusMessage: 'audio-spectrum-status-message', statusFeedback: 'audio-spectrum-status-feedback',
 } as const;
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
@@ -131,8 +131,8 @@ export function mountSpectrumPanel(
     update();
   });
   try {
-    const [frequencyValue, levelValue] = panel.readouts([{part: 'audio-spectrum-analyzer-frequency', term: 'Frequency'}, {part: 'audio-spectrum-analyzer-level', term: 'Level'}], 'small');
-    const plot = panel.place('audio-spectrum-analyzer-plot', panel.root, 'div', 'plot');
+    const [frequencyValue, levelValue] = panel.readouts([{part: 'audio-spectrum-frequency', term: 'Frequency'}, {part: 'audio-spectrum-level', term: 'Level'}], 'small');
+    const plot = panel.place('audio-spectrum-plot', panel.root, 'div', 'plot');
     const setProbe = (frequency: number): void => guard(() => {
       const {min, max} = range(state);
       const next = clamp(frequency, min, max);
@@ -162,15 +162,15 @@ export function mountSpectrumPanel(
     };
     const {min, max} = range(state);
     mountScope(min, max);
-    const freezeGroup = panel.group('audio-spectrum-analyzer-freeze-group');
-    panel.toggle(freezeGroup, 'audio-spectrum-analyzer-freeze', 'Freeze', 'freeze', () => ({on: state.frozen, disabled: !state.frozen && !state.frame}),
+    const freezeGroup = panel.group('audio-spectrum-freeze-group');
+    panel.toggle(freezeGroup, 'audio-spectrum-freeze', 'Freeze', 'freeze', () => ({on: state.frozen, disabled: !state.frozen && !state.frame}),
       (on) => guard(() => { binding.setFrozen(on); update(); }));
-    const peakGroup = panel.group('audio-spectrum-analyzer-peak-group');
-    panel.toggle(peakGroup, 'audio-spectrum-analyzer-peak-hold', 'Peak hold', 'hold', () => ({on: state.peakHold}),
+    const peakGroup = panel.group('audio-spectrum-peak-group');
+    panel.toggle(peakGroup, 'audio-spectrum-peak-hold', 'Peak hold', 'hold', () => ({on: state.peakHold}),
       (on) => guard(() => { binding.setPeakHold(on); update(); }));
-    panel.button(peakGroup, 'audio-spectrum-analyzer-reset-peaks', 'Reset peaks', 'reset', () => ({disabled: !state.peakHold || !held}), resetPeaks);
+    panel.button(peakGroup, 'audio-spectrum-reset-peaks', 'Reset peaks', 'reset', () => ({disabled: !state.peakHold || !held}), resetPeaks);
     panel.status('');
-    panel.finish('audio-spectrum-analyzer', spectrumPanelStyle);
+    panel.finish('audio-spectrum', spectrumPanelStyle);
 
     update = (): void => guard(() => {
       state = binding.snapshot();

@@ -38,8 +38,8 @@ export interface LevelAnalyzerHandle {
 
 /** The frame's parts, named after this analyser. */
 const FRAME = {
-  root: 'audio-level-analyzer-root', readouts: 'audio-level-analyzer-readouts', readout: 'audio-level-analyzer-readout', term: 'audio-level-analyzer-term', value: 'audio-level-analyzer-value', unit: 'audio-level-analyzer-unit',
-  controls: 'audio-level-analyzer-controls', status: 'audio-level-analyzer-status', statusMessage: 'audio-level-analyzer-status-message', statusFeedback: 'audio-level-analyzer-status-feedback',
+  root: 'audio-level-root', readouts: 'audio-level-readouts', readout: 'audio-level-readout', term: 'audio-level-term', value: 'audio-level-value', unit: 'audio-level-unit',
+  controls: 'audio-level-controls', status: 'audio-level-status', statusMessage: 'audio-level-status-message', statusFeedback: 'audio-level-status-feedback',
 } as const;
 
 const MIN_DB = -60;
@@ -52,21 +52,21 @@ const COLUMNS = 64;
  * the `--wm-level-analyzer-*` token it read before it was built from objects.
  */
 export const levelPanelStyle = [
-  ':where([part~="audio-level-analyzer-root"]){' +
-    'background:var(--wm-audio-level-analyzer-surface-background,var(--wm-analysis-surface-background,var(--wm-component-background,var(--wm-analysis-background,var(--wm-surface,light-dark(#fff,#111))))));' +
-    'color:var(--wm-audio-level-analyzer-surface-foreground,var(--wm-analysis-foreground,var(--wm-component-foreground,var(--wm-foreground,light-dark(#444,#ccc)))));' +
-    'border:var(--wm-audio-level-analyzer-surface-border,var(--wm-analysis-surface-border,var(--wm-component-border,var(--wm-analysis-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))))));' +
-    'border-radius:var(--wm-audio-level-analyzer-surface-radius,var(--wm-analysis-surface-radius,var(--wm-component-radius,var(--wm-analysis-radius,var(--wm-control-radius,0)))));' +
-    'padding:var(--wm-audio-level-analyzer-surface-padding,var(--wm-analysis-surface-padding,var(--wm-component-padding,var(--wm-analysis-padding,.6rem))));' +
+  ':where([part~="audio-level-root"]){' +
+    'background:var(--wm-audio-level-surface-background,var(--wm-analysis-surface-background,var(--wm-component-background,var(--wm-analysis-background,var(--wm-surface,light-dark(#fff,#111))))));' +
+    'color:var(--wm-audio-level-surface-foreground,var(--wm-analysis-foreground,var(--wm-component-foreground,var(--wm-foreground,light-dark(#444,#ccc)))));' +
+    'border:var(--wm-audio-level-surface-border,var(--wm-analysis-surface-border,var(--wm-component-border,var(--wm-analysis-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))))));' +
+    'border-radius:var(--wm-audio-level-surface-radius,var(--wm-analysis-surface-radius,var(--wm-component-radius,var(--wm-analysis-radius,var(--wm-control-radius,0)))));' +
+    'padding:var(--wm-audio-level-surface-padding,var(--wm-analysis-surface-padding,var(--wm-component-padding,var(--wm-analysis-padding,.6rem))));' +
     '--waa-line:var(--wm-level-analyzer-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))));' +
     '--waa-muted:var(--wm-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
     '--waa-ink:var(--wm-foreground,light-dark(#111,#eee))}',
-  ':where([part~="audio-level-analyzer-plot"]){height:var(--wm-level-analyzer-height,94px);' +
+  ':where([part~="audio-level-plot"]){height:var(--wm-level-analyzer-height,94px);' +
     '--wm-history-ink:var(--wm-level-analyzer-rms,var(--wm-foreground-muted,light-dark(#999,#666)));' +
     '--wm-history-peak:var(--wm-level-analyzer-peak,var(--wm-foreground,light-dark(#111,#eee)));' +
     '--wm-history-threshold:var(--wm-level-analyzer-threshold,var(--wm-foreground-muted,light-dark(#777,#aaa)))}',
   // A sample peak at or over the threshold is outlined in the danger colour.
-  ':where([part~="audio-level-analyzer-plot"][data-over="true"]){outline:2px solid var(--wm-danger,var(--wm-foreground,light-dark(#111,#eee)));outline-offset:-2px}',
+  ':where([part~="audio-level-plot"][data-over="true"]){outline:2px solid var(--wm-danger,var(--wm-foreground,light-dark(#111,#eee)));outline-offset:-2px}',
 ].join('\n');
 
 const heightFor = (db: number): number => Math.max(0, Math.min(1, (db - MIN_DB) / (MAX_DB - MIN_DB)));
@@ -80,11 +80,11 @@ export function mountLevelPanel(host: HTMLElement, actions: LevelAnalyzerActions
   let history: SignalHandle | undefined;
   try {
     const [rms, peak, crest] = panel.readouts([
-      {part: 'audio-level-analyzer-rms', term: 'RMS', unit: 'dB'},
-      {part: 'audio-level-analyzer-peak', term: 'Peak hold', unit: 'dB'},
-      {part: 'audio-level-analyzer-crest', term: 'Crest', unit: 'dB'},
+      {part: 'audio-level-rms', term: 'RMS', unit: 'dB'},
+      {part: 'audio-level-peak', term: 'Peak hold', unit: 'dB'},
+      {part: 'audio-level-crest', term: 'Crest', unit: 'dB'},
     ]);
-    const plot = panel.place('audio-level-analyzer-plot', panel.root, 'div', 'plot');
+    const plot = panel.place('audio-level-plot', panel.root, 'div', 'plot');
     history = mountHistory(plot, {
       read: () => {
         const recent = state.history.slice(-COLUMNS);
@@ -97,21 +97,21 @@ export function mountLevelPanel(host: HTMLElement, actions: LevelAnalyzerActions
       },
     }, {animate: false, fill: true, label: 'Recent RMS and sample peak', onError: report});
     panel.own(history);
-    const scale = panel.place('audio-level-analyzer-scale', panel.root, 'div', 'scale');
+    const scale = panel.place('audio-level-scale', panel.root, 'div', 'scale');
     for (const text of ['-60 dBFS', '-30', '0']) {
-      const mark = panel.place('audio-level-analyzer-scale-label', scale, 'span');
+      const mark = panel.place('audio-level-scale-label', scale, 'span');
       mark.textContent = text;
     }
-    const group = panel.group('audio-level-analyzer-actions');
-    panel.toggle(group, 'audio-level-analyzer-freeze', 'Freeze', 'freeze', () => ({on: state.frozen}), (on) => actions.onFreezeChange(on));
-    panel.button(group, 'audio-level-analyzer-reset', 'Reset hold', 'reset', () => ({}), () => actions.onResetHold());
-    panel.fader({cell: 'audio-level-analyzer-threshold', label: 'audio-level-analyzer-threshold-label', slider: 'audio-level-analyzer-threshold-slider', value: 'audio-level-analyzer-threshold-value'}, 'Peak threshold', {
+    const group = panel.group('audio-level-actions');
+    panel.toggle(group, 'audio-level-freeze', 'Freeze', 'freeze', () => ({on: state.frozen}), (on) => actions.onFreezeChange(on));
+    panel.button(group, 'audio-level-reset', 'Reset hold', 'reset', () => ({}), () => actions.onResetHold());
+    panel.fader({cell: 'audio-level-threshold', label: 'audio-level-threshold-label', slider: 'audio-level-threshold-slider', value: 'audio-level-threshold-value'}, 'Peak threshold', {
       read: () => ({value: state.thresholdDbfs, min: MIN_DB, max: MAX_DB, step: 1}),
       set: (value) => actions.onThresholdChange(Math.round(value)),
       format: (value) => `${Math.round(value)} dBFS`,
     });
     panel.status('');
-    panel.finish('audio-level-analyzer', levelPanelStyle);
+    panel.finish('audio-level', levelPanelStyle);
 
     let destroyed = false;
     return {

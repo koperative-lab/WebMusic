@@ -226,8 +226,8 @@ is.
 | `roll` | `<score-grid>` | `source` source in, to `inputModule` | `height` |
 | `scope` | `<audio-oscilloscope>` | `input` audio in, to `analyser` | `--wm-oscilloscope-height` |
 | `meter` | `<audio-meter>` | `input` audio in, to `analyser` | `height` |
-| `spectrum` | `<audio-spectrum-analyzer>` | `input` audio in, to `analyser` | `--wm-spectrum-height` |
-| `level` | `<audio-level-analyzer>` | `input` audio in, to `analyser` | none: it keeps its height, and a box too small shows it scaled down |
+| `spectrum` | `<audio-spectrum>` | `input` audio in, to `analyser` | `--wm-spectrum-height` |
+| `level` | `<audio-level>` | `input` audio in, to `analyser` | none: it keeps its height, and a box too small shows it scaled down |
 | `clip` | `<audio-clip-view>` | — (its optional `buffer` parameter names a shared buffer; unnamed, it binds nothing) | `height`, measured |
 | `sheet` | `<score-sheet>`, `layout="flow"` | `source` source in, to `inputModule` | `height` |
 | `view` | `<score-view>`; `type` staff, piano-roll or waterfall | `source` source in, to `inputModule` | `height` |
@@ -236,7 +236,7 @@ is.
 | `intervals` | `<score-interval>` | `source` source in, to `inputModule` | none |
 | `rhythm` | `<score-rhythm>` | `source` source in, to `inputModule` | none |
 | `degrees` | `<score-scale>`; `scale`, then `tonic` | `source` source in, to `inputModule` | none |
-| `transients` | `<audio-transient-analyzer>` | `input` audio in, to `analyser` | none |
+| `transients` | `<audio-transient>` | `input` audio in, to `analyser` | none |
 | `live` | `<audio-live-view>`; `type` waveform or spectrogram | `input` audio in, to `analyser` | `height` |
 | `player` | `<score-player>`, `controls="show"`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module` | none |
 | `track` | `<audio-player>`, `controls="show"`; asset `source`, an AudioClip | `output` audio out, through `context` | none |

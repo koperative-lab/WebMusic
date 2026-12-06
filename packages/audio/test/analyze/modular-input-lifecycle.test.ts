@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AudioOutputPort, type ModuleHandle} from '@webmusic/kernel/module';
-import {defineAudioLevelAnalyzerElement} from '../../src/analyze/element/audio-level-analyzer';
+import {defineAudioLevelAnalyzerElement} from '../../src/analyze/element/audio-level';
 import {defineAudioOscilloscopeElement} from '../../src/analyze/element/audio-oscilloscope';
-import {defineAudioSpectrumAnalyzerElement} from '../../src/analyze/element/audio-spectrum-analyzer';
-import {defineAudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient-analyzer';
+import {defineAudioSpectrumAnalyzerElement} from '../../src/analyze/element/audio-spectrum';
+import {defineAudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient';
 import {bindModuleAudioInput} from '../../src/play/element/internal/module-input';
 
 vi.mock('../../src/analyze/headless/realtime', () => ({
@@ -18,7 +18,7 @@ defineAudioTransientAnalyzerElement();
 
 type AnalyzerElement = HTMLElement & {inputModule?: ModuleHandle | null};
 type Stage = 'subscribe' | 'getPort' | 'createAnalyser' | 'connect';
-const tags = ['audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer'];
+const tags = ['audio-level', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient'];
 
 function source(id: string) {
   const listeners = new Set<() => void>();

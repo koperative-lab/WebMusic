@@ -24,10 +24,10 @@ One fixed tag names one musical task.
 | Element | One surface | User operation |
 |---|---|---|
 | `audio-meter` | Compact type-selected monitor: VU dial, loudness bars, waveform, oscilloscope, spectrum, spectrogram or stereometer | Choose the display type, a mono or colour theme and per-display tuning from the host; monitor current activity at a glance |
-| `audio-level-analyzer` | Recent level history and peak/threshold readout | Inspect sampled RMS, sample peak and crest, set a peak threshold, freeze and clear peak hold |
-| `audio-spectrum-analyzer` | Live frequency-spectrum inspection | Inspect log-spaced FFT frequency evidence, freeze it and compare peak hold |
+| `audio-level` | Recent level history and peak/threshold readout | Inspect sampled RMS, sample peak and crest, set a peak threshold, freeze and clear peak hold |
+| `audio-spectrum` | Live frequency-spectrum inspection | Inspect log-spaced FFT frequency evidence, freeze it and compare peak hold |
 | `audio-oscilloscope` | Trigger-aligned time-domain window | Adjust trigger and timebase, freeze a frame and probe time/amplitude |
-| `audio-transient-analyzer` | Recent onset-cue activity | Adjust sensitivity and refractory interval, inspect/freeze detected transients |
+| `audio-transient` | Recent onset-cue activity | Adjust sensitivity and refractory interval, inspect/freeze detected transients |
 
 The View family's `audio-live-view` and `audio-view type="meter"` remain signal
 projections. The independent `audio-meter` tag is now an Analyze monitor; it

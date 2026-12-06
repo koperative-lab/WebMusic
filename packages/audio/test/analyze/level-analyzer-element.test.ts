@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@webmusic/ui/level-analyzer', () => import('../../../ui/src/level-analyzer'));
-import {defineAudioLevelAnalyzerElement, type AudioLevelAnalyzerElement} from '../../src/analyze/element/audio-level-analyzer';
+import {defineAudioLevelAnalyzerElement, type AudioLevelAnalyzerElement} from '../../src/analyze/element/audio-level';
 import {defineAllAudioElements} from '../../src/analyze/element';
 import {modulePlayerElement} from './module-player-fixture';
 
@@ -30,9 +30,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('audio-level-analyzer', () => {
+describe('audio-level', () => {
   it('registers live tools without retired result-follower tags', () => {
-    for (const tag of ['audio-level-analyzer', 'audio-meter', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer']) {
+    for (const tag of ['audio-level', 'audio-meter', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient']) {
       expect(customElements.get(tag)).toBeDefined();
     }
     for (const tag of ['audio-onset-analysis', 'audio-beat-analysis', 'audio-pitch-analysis', 'audio-tuner']) {
@@ -42,7 +42,7 @@ describe('audio-level-analyzer', () => {
 
   it('samples a caller-owned graph, keeps a peak hold, and exposes adjustable inspection controls', () => {
     const source = analyser();
-    const element = document.createElement('audio-level-analyzer') as AudioLevelAnalyzerElement;
+    const element = document.createElement('audio-level') as AudioLevelAnalyzerElement;
     element.analyser = source.node;
     const readings: Array<{rmsDbfs: number; crestDb: number; thresholdDbfs: number}> = [];
     element.addEventListener('webaudio:levelchange', (event) => readings.push((event as CustomEvent).detail));
@@ -54,21 +54,21 @@ describe('audio-level-analyzer', () => {
     expect(readings[0]!.crestDb).toBeCloseTo(0);
     expect(element.heldPeakDbfs).toBeCloseTo(readings[0]!.rmsDbfs);
     // The panel is built from objects (DEC-119): the recent levels are a history.
-    expect(element.querySelector('[part~="audio-level-analyzer-plot"] [part~="history-root"]')).not.toBeNull();
+    expect(element.querySelector('[part~="audio-level-plot"] [part~="history-root"]')).not.toBeNull();
 
     source.setAmplitude(0.1);
     vi.advanceTimersByTime(50);
     expect(element.sample!.peakDbfs).toBeCloseTo(-20);
     expect(element.heldPeakDbfs).toBeCloseTo(20 * Math.log10(0.2));
 
-    const threshold = element.querySelector<HTMLElement>('[part~="audio-level-analyzer-threshold"] [role="slider"]')!;
+    const threshold = element.querySelector<HTMLElement>('[part~="audio-level-threshold"] [role="slider"]')!;
     threshold.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home', bubbles: true}));
     for (let step = 0; step < 36; step += 1) {
       threshold.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
     }
     expect(element.thresholdDbfs).toBe(-24);
     expect(threshold.getAttribute('aria-valuetext')).toBe('-24 dBFS');
-    expect(element.querySelector<HTMLElement>('[part~="audio-level-analyzer-plot"]')!.dataset.over).toBe('true');
+    expect(element.querySelector<HTMLElement>('[part~="audio-level-plot"]')!.dataset.over).toBe('true');
 
     element.querySelector<HTMLButtonElement>('button')!.click();
     expect(element.frozen).toBe(true);
@@ -96,7 +96,7 @@ describe('audio-level-analyzer', () => {
     const second = analyser();
     second.setAmplitude(0.4);
     const player = modulePlayerElement(first.node, false, 'deck');
-    const element = document.createElement('audio-level-analyzer') as AudioLevelAnalyzerElement;
+    const element = document.createElement('audio-level') as AudioLevelAnalyzerElement;
     element.setAttribute('input', '#deck');
     document.body.append(element);
     vi.advanceTimersByTime(100);

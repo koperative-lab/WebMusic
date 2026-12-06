@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@webmusic/ui/transient-analyzer', () => import('../../../ui/src/transient-analyzer'));
-import {defineAudioTransientAnalyzerElement, type AudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient-analyzer';
+import {defineAudioTransientAnalyzerElement, type AudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient';
 import {modulePlayerElement} from './module-player-fixture';
 
 interface FakeRunner {
@@ -45,11 +45,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('<audio-transient-analyzer>', () => {
+describe('<audio-transient>', () => {
   it('borrows the playing graph, emits approximate attack cues and supports live inspection controls', () => {
     const tap = analyser();
     const owner = player(tap);
-    const element = document.createElement('audio-transient-analyzer') as AudioTransientAnalyzerElement;
+    const element = document.createElement('audio-transient') as AudioTransientAnalyzerElement;
     element.setAttribute('input', '#source');
     document.body.append(element);
     expect(realtime.runners).toHaveLength(1);
@@ -65,8 +65,8 @@ describe('<audio-transient-analyzer>', () => {
     expect(hits[0]!.strength).toBeGreaterThan(0);
     expect(element.hitCount).toBe(1);
     // The panel is built from objects (DEC-119): the hits are counted beside the history that marks them.
-    expect(Number(element.querySelector('[part~="audio-transient-analyzer-hits"]')!.textContent)).toBeGreaterThan(0);
-    const freeze = element.querySelector<HTMLButtonElement>('[part~="audio-transient-analyzer-freeze"] button')!;
+    expect(Number(element.querySelector('[part~="audio-transient-hits"]')!.textContent)).toBeGreaterThan(0);
+    const freeze = element.querySelector<HTMLButtonElement>('[part~="audio-transient-freeze"] button')!;
     freeze.click();
     expect(element.frozen).toBe(true);
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
@@ -75,14 +75,14 @@ describe('<audio-transient-analyzer>', () => {
     freeze.click();
     expect(element.frozen).toBe(false);
     expect(realtime.runners).toHaveLength(2);
-    const sensitivity = element.querySelector<HTMLElement>('[part~="audio-transient-analyzer-sensitivity"] [role="slider"]')!;
+    const sensitivity = element.querySelector<HTMLElement>('[part~="audio-transient-sensitivity"] [role="slider"]')!;
     sensitivity.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
     for (let step = 0; step < 20; step += 1) {
       sensitivity.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}));
     }
     expect(element.sensitivity).toBe(.8);
     expect(sensitivity.getAttribute('aria-valuetext')).toBe('80%');
-    element.querySelector<HTMLButtonElement>('[part~="audio-transient-analyzer-clear"] button')!.click();
+    element.querySelector<HTMLButtonElement>('[part~="audio-transient-clear"] button')!.click();
     expect(element.hitCount).toBe(0);
     expect(element.sample).toBeUndefined();
     owner.playing = false;
@@ -95,7 +95,7 @@ describe('<audio-transient-analyzer>', () => {
 
   it('invalidates stale source frames and keeps explicit input independent of player pauses', () => {
     const owner = player(analyser());
-    const element = document.createElement('audio-transient-analyzer') as AudioTransientAnalyzerElement;
+    const element = document.createElement('audio-transient') as AudioTransientAnalyzerElement;
     element.setAttribute('input', '#source');
     document.body.append(element);
     realtime.runners[0]!.emit(0, 10);
@@ -119,7 +119,7 @@ describe('<audio-transient-analyzer>', () => {
 
   it('clears stale evidence on a frame stall and retries while connected', () => {
     vi.useFakeTimers();
-    const element = document.createElement('audio-transient-analyzer') as AudioTransientAnalyzerElement;
+    const element = document.createElement('audio-transient') as AudioTransientAnalyzerElement;
     element.analyser = analyser();
     document.body.append(element);
     realtime.runners[0]!.emit(0, 10);
@@ -140,7 +140,7 @@ describe('<audio-transient-analyzer>', () => {
 
   it('does not let a stall error listener leave an old watchdog on a replacement graph', () => {
     vi.useFakeTimers();
-    const element = document.createElement('audio-transient-analyzer') as AudioTransientAnalyzerElement;
+    const element = document.createElement('audio-transient') as AudioTransientAnalyzerElement;
     element.analyser = analyser();
     document.body.append(element);
     let errors = 0;

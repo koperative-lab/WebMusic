@@ -7,10 +7,10 @@ import {AUDIO_ANALYZE_PARAMS} from '../src/lib/params/audio-analyze';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tags = [
   'audio-meter',
-  'audio-level-analyzer',
-  'audio-spectrum-analyzer',
+  'audio-level',
+  'audio-spectrum',
   'audio-oscilloscope',
-  'audio-transient-analyzer',
+  'audio-transient',
 ] as const;
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 const mp3 = '/mp3/Arabesque%20No.1.mp3';

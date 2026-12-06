@@ -24,9 +24,9 @@ function toDbfs(linear: number): number {
 /** Sampled dynamics inspector over a borrowed audio graph. */
 export class AudioLevelAnalyzerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
-  static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-level-analyzer'];
+  static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-level'];
   /** How a host makes it as tall as a box: the plot takes the height the readout, the scale and the controls leave (DEC-103). */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="audio-level-analyzer-root"]', surface: '[part~="audio-level-analyzer-plot"]', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="audio-level-root"]', surface: '[part~="audio-level-plot"]', least: 32} as const);
   static get observedAttributes(): string[] { return ['input', 'port', 'threshold-dbfs']; }
 
   #inputModule?: ModuleHandle | null;
@@ -345,6 +345,6 @@ export class AudioLevelAnalyzerElement extends WebMusicElement {
   }
 }
 
-export function defineAudioLevelAnalyzerElement(tag = 'audio-level-analyzer'): void {
+export function defineAudioLevelAnalyzerElement(tag = 'audio-level'): void {
   defineOnce(tag, AudioLevelAnalyzerElement);
 }

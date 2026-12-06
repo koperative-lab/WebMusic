@@ -202,7 +202,7 @@ describe('agent context release and output contracts', () => {
     expect(pages.files.get('agent-context/uikit/values.md')).toContain('[Interactive example on the documentation page]');
     expect(pages.files.get('agent-context/uikit/api.md')).toContain('`@webmusic/ui/transport`');
     expect(pages.files.get('agent-context/score/api/play.md')).toContain('renderScoreToBuffer');
-    for (const tag of ['audio-meter', 'audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer']) {
+    for (const tag of ['audio-meter', 'audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient']) {
       const page = pages.files.get(`agent-context/audio/element/analyze/${tag}.md`);
       expect(page).toContain('[Interactive example on the documentation page]');
       expect(page).not.toContain('<AudioAnalyzeFeaturePlayground');

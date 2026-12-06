@@ -275,7 +275,7 @@ Dials for the parameters of an Audio player and of each insert on its chain.
 
 ### Audio / Analyze
 
-#### `<audio-level-analyzer>`
+#### `<audio-level>`
 
 Inspect sampled RMS, sample peak, crest and a peak threshold from a live audio graph.
 
@@ -284,7 +284,7 @@ Inspect sampled RMS, sample peak, crest and a peak threshold from a live audio g
 - Attribute controls: `input`, `port`, `threshold-dbfs`
 - Properties and methods: `inputModule`, `analyser`, `thresholdDbfs`, `sample`, `heldPeakDbfs`, `frozen`
 - Events: `webaudio:levelchange`, `webaudio:error`
-- [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-level-analyzer.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-level-analyzer.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
+- [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-level.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-level.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
 
 #### `<audio-meter>`
 
@@ -308,7 +308,7 @@ Inspect a trigger-aligned live waveform window with timebase, freeze and time-am
 - Events: `webaudio:oscilloscopeprobe`, `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-oscilloscope.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-oscilloscope.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
 
-#### `<audio-spectrum-analyzer>`
+#### `<audio-spectrum>`
 
 Probe a live log-frequency FFT spectrum, freeze a frame and hold peaks.
 
@@ -317,9 +317,9 @@ Probe a live log-frequency FFT spectrum, freeze a frame and hold peaks.
 - Attribute controls: `input`, `port`, `frozen`, `peak-hold`, `min-frequency`, `max-frequency`, `aria-label`
 - Properties and methods: `inputModule`, `analyser`, `frozen / peakHold`, `minFrequency / maxFrequency`, `selectedFrequency`, `frame`, `resetPeaks()`
 - Events: `webaudio:spectrumprobe`, `webaudio:error`
-- [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-spectrum-analyzer.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-spectrum-analyzer.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
+- [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-spectrum.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-spectrum.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
 
-#### `<audio-transient-analyzer>`
+#### `<audio-transient>`
 
 Inspect live attack cues with sensitivity, a refractory interval, freeze and clear controls.
 
@@ -328,7 +328,7 @@ Inspect live attack cues with sensitivity, a refractory interval, freeze and cle
 - Attribute controls: `input`, `port`, `sensitivity`, `min-interval-ms`
 - Properties and methods: `inputModule`, `analyser`, `sensitivity / minIntervalMs`, `sample`, `hitCount / frozen`, `reset()`
 - Events: `webaudio:transient`, `webaudio:error`
-- [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-transient-analyzer.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-transient-analyzer.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
+- [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-transient.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-transient.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
 
 ### Audio / View
 

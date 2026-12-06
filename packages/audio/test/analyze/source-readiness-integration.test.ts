@@ -6,8 +6,8 @@ import {defineAllAudioElements as defineAnalyze} from '../../src/analyze/element
 import {defineAllAudioElements as defineViews} from '../../src/view/element';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 
-const tags = ['audio-meter', 'audio-level-analyzer', 'audio-spectrum-analyzer',
-  'audio-oscilloscope', 'audio-transient-analyzer', 'audio-view', 'audio-live-view'] as const;
+const tags = ['audio-meter', 'audio-level', 'audio-spectrum',
+  'audio-oscilloscope', 'audio-transient', 'audio-view', 'audio-live-view'] as const;
 
 beforeAll(() => { defineAnalyze(); defineViews(); defineAudioPlayerElement(); });
 beforeEach(() => {

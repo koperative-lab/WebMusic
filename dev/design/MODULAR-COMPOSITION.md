@@ -351,7 +351,7 @@ provides a complete demonstration.
     <score-effect slot="master" type="reverb"></score-effect>
   </score-rack-control>
 </score-player>
-<audio-spectrum-analyzer input="#desk" port="master"></audio-spectrum-analyzer>
+<audio-spectrum input="#desk" port="master"></audio-spectrum>
 <score-synth-panel target="#leadDelay" sections="effects"></score-synth-panel>
 ```
 

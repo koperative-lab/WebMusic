@@ -316,8 +316,8 @@ and out of its `output`, in the graph's AudioContext.
 | `roll` | `<score-grid>` | `source` source in | — |
 | `scope` | `<audio-oscilloscope>` | `input` audio in | milliseconds (10) |
 | `meter` | `<audio-meter>` | `input` audio in | — |
-| `spectrum` | `<audio-spectrum-analyzer>` | `input` audio in | — |
-| `level` | `<audio-level-analyzer>` | `input` audio in | threshold dBFS (-12) |
+| `spectrum` | `<audio-spectrum>` | `input` audio in | — |
+| `level` | `<audio-level>` | `input` audio in | threshold dBFS (-12) |
 | `clip` | `<audio-clip-view>` | — | the name of a shared buffer; without one it shows nothing until named |
 | `sheet` | `<score-sheet>` in flow layout | `source` source in | — |
 | `view` | `<score-view>` | `source` source in | type: `staff`, `piano-roll` or `waterfall` (staff) |
@@ -326,7 +326,7 @@ and out of its `output`, in the graph's AudioContext.
 | `intervals` | `<score-interval>` | `source` source in | — |
 | `rhythm` | `<score-rhythm>` | `source` source in | — |
 | `degrees` | `<score-scale>` | `source` source in | scale (major), tonic |
-| `transients` | `<audio-transient-analyzer>` | `input` audio in | — |
+| `transients` | `<audio-transient>` | `input` audio in | — |
 | `live` | `<audio-live-view>` | `input` audio in | type: `waveform` or `spectrogram` (waveform) |
 | `player` | `<score-player>` with its transport | `output` audio out, `source` source out | — (asset `source`: a Score) |
 | `track` | `<audio-player>` with its transport | `output` audio out | — (asset `source`: an AudioClip) |

@@ -114,7 +114,7 @@ describe('<audio-microphone> (DEC-108)', () => {
     defineAudioLevelAnalyzerElement();
     const element = mount();
     element.id = 'mic';
-    const analyzer = document.createElement('audio-level-analyzer');
+    const analyzer = document.createElement('audio-level');
     analyzer.setAttribute('input', '#mic');
     document.body.append(analyzer);
     await element.start();

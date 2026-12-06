@@ -265,6 +265,7 @@ export const SPECTRUM_PLUGIN = 'webmusic.surface.spectrum';
 export const ROLL_PLUGIN = 'webmusic.surface.roll';
 /** Components placed after DEC-081 take their plugin ID from their tag. */
 export const CLIP_PLUGIN = 'webmusic.component.audio-clip-view';
+/** Named after the tag the box had when it was placed; saved projects hold it, so `<audio-level>` keeps it (DEC-154). */
 export const LEVEL_PLUGIN = 'webmusic.component.audio-level-analyzer';
 
 const audioIn = (fftSize: number): ComponentPortBinding => ({id: 'input', family: 'audio', direction: 'input', bind: 'analyser', fftSize});
@@ -356,11 +357,11 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [audioIn(2048)], parameters: [],
     width: 224,
     define: () => defineAudioMeterElement()},
-  {name: 'spectrum', summary: 'Spectrum of the incoming audio', tag: 'audio-spectrum-analyzer', plugin: SPECTRUM_PLUGIN,
+  {name: 'spectrum', summary: 'Spectrum of the incoming audio', tag: 'audio-spectrum', plugin: SPECTRUM_PLUGIN,
     ports: [audioIn(4096)], parameters: [],
     width: 288,
     define: () => defineAudioSpectrumAnalyzerElement()},
-  {name: 'level', summary: 'RMS, peak and crest of the incoming audio', tag: 'audio-level-analyzer', plugin: LEVEL_PLUGIN,
+  {name: 'level', summary: 'RMS, peak and crest of the incoming audio', tag: 'audio-level', plugin: LEVEL_PLUGIN,
     ports: [audioIn(2048)],
     parameters: [{name: 'thresholdDbfs', label: 'threshold dBFS', kind: 'number', fallback: -12, min: -60, max: 0, attribute: 'threshold-dbfs'}],
     params: [{name: 'thresholdDbfs', label: 'Threshold', unit: 'dBFS', min: -60, max: 0, value: -12, attribute: 'threshold-dbfs'}],
@@ -417,7 +418,9 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ],
     width: 320,
     define: () => defineScaleAnalysisElement()},
-  {name: 'transients', summary: 'Onsets in the incoming audio', tag: 'audio-transient-analyzer', plugin: pluginOf('audio-transient-analyzer'),
+  {name: 'transients', summary: 'Onsets in the incoming audio', tag: 'audio-transient',
+    // The identifier names the tag the box was placed under; saved projects hold it (DEC-154).
+    plugin: pluginOf('audio-transient-analyzer'),
     ports: [audioIn(2048)], parameters: [], width: 288,
     define: () => defineAudioTransientAnalyzerElement()},
   {name: 'live', summary: 'Scrolling waveform or spectrogram of the incoming audio', tag: 'audio-live-view', plugin: pluginOf('audio-live-view'),

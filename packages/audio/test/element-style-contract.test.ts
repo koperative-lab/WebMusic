@@ -90,8 +90,8 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/audio/src/view/render/meter-display.ts',
     'packages/audio/src/view/render/overview.ts',
   ],
-  'audio-level-analyzer': [
-    'packages/audio/src/analyze/element/audio-level-analyzer.ts',
+  'audio-level': [
+    'packages/audio/src/analyze/element/audio-level.ts',
     'packages/audio/src/analyze/element/internal/analysis-panel.ts',
     'packages/audio/src/analyze/element/internal/level-panel.ts',
     'packages/audio/src/analyze/element/internal/base.ts',
@@ -100,8 +100,8 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/audio/src/play/element/internal/companion-target.ts',
     'packages/audio/src/play/element/internal/module-input.ts',
   ],
-  'audio-transient-analyzer': [
-    'packages/audio/src/analyze/element/audio-transient-analyzer.ts',
+  'audio-transient': [
+    'packages/audio/src/analyze/element/audio-transient.ts',
     'packages/audio/src/analyze/element/internal/analysis-panel.ts',
     'packages/audio/src/analyze/element/internal/transient-panel.ts',
     'packages/audio/src/analyze/element/internal/base.ts',
@@ -120,8 +120,8 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/audio/src/play/element/internal/companion-target.ts',
     'packages/audio/src/play/element/internal/module-input.ts',
   ],
-  'audio-spectrum-analyzer': [
-    'packages/audio/src/analyze/element/audio-spectrum-analyzer.ts',
+  'audio-spectrum': [
+    'packages/audio/src/analyze/element/audio-spectrum.ts',
     'packages/audio/src/analyze/element/internal/analysis-panel.ts',
     'packages/audio/src/analyze/element/internal/spectrum-panel.ts',
     'packages/audio/src/analyze/element/internal/base.ts',

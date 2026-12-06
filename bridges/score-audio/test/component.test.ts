@@ -231,7 +231,7 @@ describe('mountComponent', () => {
     expect(declared('keys')).toEqual({own: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24}, element: undefined});
     // A component whose Element declares none keeps its own height in a resized box.
     expect(declared('mixer')).toEqual({own: undefined, element: undefined});
-    expect(declared('level').element).toEqual({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="audio-level-analyzer-root"]', surface: '[part~="audio-level-analyzer-plot"]', least: 32});
+    expect(declared('level').element).toEqual({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="audio-level-root"]', surface: '[part~="audio-level-plot"]', least: 32});
   });
 
   it('declares which components scroll their music; every other shows all of itself in its box (DEC-099)', () => {
@@ -458,7 +458,7 @@ describe('component manifests (DEC-081)', () => {
     await handle.ready;
     expect(handle.runtime.snapshot().modules.map(module => module.status)).toEqual(['ready', 'ready', 'ready', 'ready', 'ready']);
     expect([...host.querySelectorAll('.wmc__item > *')].map(element => element.localName))
-      .toEqual(['score-note-input', 'score-grid', 'audio-oscilloscope', 'audio-meter', 'audio-spectrum-analyzer']);
+      .toEqual(['score-note-input', 'score-grid', 'audio-oscilloscope', 'audio-meter', 'audio-spectrum']);
     expect(host.querySelector('audio-oscilloscope')!.getAttribute('timebase-ms')).toBe('20');
     expect([host.querySelector('score-note-input')!.getAttribute('start'), host.querySelector('score-note-input')!.getAttribute('end')]).toEqual(['48', '72']);
   });
@@ -472,7 +472,7 @@ describe('component manifests (DEC-081)', () => {
     const handle = mountComponent(host, input, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
     handles.push(handle);
     await handle.ready;
-    const element = host.querySelector('audio-level-analyzer') as HTMLElement & {analyser?: AnalyserNode};
+    const element = host.querySelector('audio-level') as HTMLElement & {analyser?: AnalyserNode};
     expect(element).not.toBeNull();
     expect(element.getAttribute('threshold-dbfs')).toBe('-24');
     expect(element.parentElement!.style.width).toBe('288px');

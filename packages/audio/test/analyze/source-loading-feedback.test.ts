@@ -11,7 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.each(['audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer'])('%s source feedback', (tag) => {
+describe.each(['audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient'])('%s source feedback', (tag) => {
   it('follows pending and failed source work without calling a paused source loading', () => {
     const source = Object.assign(document.createElement('div'), {
       loading: true, playing: false, loadError: undefined as Error | undefined,

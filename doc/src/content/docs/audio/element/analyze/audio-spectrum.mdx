@@ -1,5 +1,5 @@
 ---
-title: '<audio-spectrum-analyzer>'
+title: '<audio-spectrum>'
 description: 'Probe a live log-frequency FFT spectrum, freeze a frame and hold peaks.'
 sidebar:
   order: 3
@@ -7,9 +7,9 @@ sidebar:
 
 import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/AudioAnalyzeFeaturePlayground.astro';
 
-<AudioAnalyzeFeaturePlayground tag="audio-spectrum-analyzer" />
+<AudioAnalyzeFeaturePlayground tag="audio-spectrum" />
 
-`<audio-spectrum-analyzer>` is an inspectable live frequency plot beside one
+`<audio-spectrum>` is an inspectable live frequency plot beside one
 [`<audio-player>`](/audio/element/play/audio-player/). Press or drag on
 the plot, or use the keyboard, to probe a frequency, freeze the visual frame, or compare held
 per-bin peaks. For a
@@ -28,7 +28,7 @@ time-axis spectrogram of a decoded clip, use
 </script>
 
 <audio-player id="session" src="/mp3/Arabesque%20No.1.mp3" controls></audio-player>
-<audio-spectrum-analyzer input="#session" min-frequency="20" max-frequency="20000" peak-hold></audio-spectrum-analyzer>
+<audio-spectrum input="#session" min-frequency="20" max-frequency="20000" peak-hold></audio-spectrum>
 ```
 
 The demo pairs one player with the plot. Start playback for live frames;
@@ -39,7 +39,7 @@ steps and Home/End for the range ends.
 
 ## Ports and composition
 
-`<audio-spectrum-analyzer>` is an **Analyzer** module. It consumes one `audio`
+`<audio-spectrum>` is an **Analyzer** module. It consumes one `audio`
 output and keeps its observations in its own presentation, so it exposes no
 ports of its own and provides no context to children. It resolves its input in this order:
 
@@ -64,7 +64,7 @@ linked player's loading and load errors appear in its status.
 
 ```html
 <audio-player src="/mp3/Arabesque%20No.1.mp3" controls>
-  <audio-spectrum-analyzer></audio-spectrum-analyzer>
+  <audio-spectrum></audio-spectrum>
 </audio-player>
 ```
 
@@ -140,7 +140,7 @@ peaks dashed and a cursor to inspect, toggles to freeze and to hold peaks,
 and a button to reset them. The spectroscope draws no numbers; the Frequency
 and Level readouts above it say what the cursor reads. These are light-DOM
 parts, reached with ordinary selectors such as
-`[part~="audio-spectrum-analyzer-plot"]`: `audio-spectrum-analyzer-root`,
+`[part~="audio-spectrum-plot"]`: `audio-spectrum-root`,
 `-readouts`, `-readout`, `-term`, `-value`, `-frequency`, `-level`, `-plot`,
 `-controls`, `-freeze-group`, `-freeze`, `-peak-group`, `-peak-hold`,
 `-reset-peaks`, and `-status` with its `-message` and `-feedback`, with the
@@ -150,7 +150,7 @@ oscilloscope's does.
 The full-width host honors native `hidden`. Its outer surface uses
 `--wm-component-background`, `--wm-component-border`,
 `--wm-component-padding` and `--wm-component-radius`, through the shared
-`--wm-analysis-*` tokens; the `--wm-audio-spectrum-analyzer-surface-*` tokens override this tag.
+`--wm-analysis-*` tokens; the `--wm-audio-spectrum-surface-*` tokens override this tag.
 These are the panel's own stylesheet now, not inline style on its root, so a
 rule a page writes wins. `--wm-spectrum-height` sets the
 spectroscope's height, `--wm-spectrum-plot-background` its ground, and

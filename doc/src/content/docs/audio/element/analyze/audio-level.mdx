@@ -1,5 +1,5 @@
 ---
-title: '<audio-level-analyzer>'
+title: '<audio-level>'
 description: 'Inspect sampled RMS, sample peak, crest and a peak threshold from a live audio graph.'
 sidebar:
   order: 2
@@ -7,9 +7,9 @@ sidebar:
 
 import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/AudioAnalyzeFeaturePlayground.astro';
 
-<AudioAnalyzeFeaturePlayground tag="audio-level-analyzer" />
+<AudioAnalyzeFeaturePlayground tag="audio-level" />
 
-`<audio-level-analyzer>` is a live dynamics tool beside an
+`<audio-level>` is a live dynamics tool beside an
 [`<audio-player>`](/audio/element/play/audio-player/). Its recent-sample display,
 peak hold and adjustable threshold help inspect the signal while it sounds.
 For offline loudness estimates over a decoded clip, use
@@ -27,7 +27,7 @@ current API establishes inter-sample true peak.
 </script>
 
 <audio-player id="session" src="/mp3/Arabesque%20No.1.mp3" controls></audio-player>
-<audio-level-analyzer input="#session" threshold-dbfs="-12"></audio-level-analyzer>
+<audio-level input="#session" threshold-dbfs="-12"></audio-level>
 ```
 
 The demo pairs one player with this tool. Start playback for live samples;
@@ -36,7 +36,7 @@ display.
 
 ## Ports and composition
 
-`<audio-level-analyzer>` is an **Analyzer** module. It consumes one `audio`
+`<audio-level>` is an **Analyzer** module. It consumes one `audio`
 output and keeps its observations in its own presentation, so it exposes no
 ports of its own and provides no context to children. It resolves its input in this order:
 
@@ -61,7 +61,7 @@ linked player's loading and load errors appear in its status.
 
 ```html
 <audio-player src="/mp3/Arabesque%20No.1.mp3" controls>
-  <audio-level-analyzer></audio-level-analyzer>
+  <audio-level></audio-level>
 </audio-player>
 ```
 
@@ -128,8 +128,8 @@ The panel is built from [UI Kit objects](/uikit/values/) (DEC-119): a toggle
 to freeze, a button to reset the hold, a slider for the threshold, and a
 [history](/uikit/signals/#history) of recent RMS with a tick at each sample
 peak and a dashed line at the threshold. These are light-DOM parts, reached
-with ordinary selectors such as `[part~="audio-level-analyzer-plot"]`:
-`audio-level-analyzer-root`, `-readouts`, `-readout`, `-term`, `-value`,
+with ordinary selectors such as `[part~="audio-level-plot"]`:
+`audio-level-root`, `-readouts`, `-readout`, `-term`, `-value`,
 `-rms`, `-peak`, `-crest`, `-unit`, `-plot`, `-scale`, `-scale-label`,
 `-controls`, `-actions`, `-freeze`, `-reset`, `-threshold` with its `-label`,
 `-slider` and `-value`, and `-status` with its `-message` and `-feedback`,
@@ -139,7 +139,7 @@ with the objects' own parts inside them. The plot carries
 The full-width host honors native `hidden`. Its outer surface uses
 `--wm-component-background`, `--wm-component-border`,
 `--wm-component-padding` and `--wm-component-radius`, through the shared
-`--wm-analysis-*` tokens; the `--wm-audio-level-analyzer-surface-*` tokens override this tag.
+`--wm-analysis-*` tokens; the `--wm-audio-level-surface-*` tokens override this tag.
 These are the panel's own stylesheet now, not inline style on its root, so a
 rule a page writes wins. `--wm-level-analyzer-height` sets the
 history's height; `--wm-level-analyzer-rms`, `--wm-level-analyzer-peak` and
@@ -153,5 +153,5 @@ the `--wm-fader-*` tokens.
 ## Related
 
 - [`<audio-meter>`](/audio/element/analyze/audio-meter/) — the drawn level, loudness and spectrum display.
-- [`<audio-transient-analyzer>`](/audio/element/analyze/audio-transient-analyzer/) — onsets rather than level.
+- [`<audio-transient>`](/audio/element/analyze/audio-transient/) — onsets rather than level.
 - [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readouts.

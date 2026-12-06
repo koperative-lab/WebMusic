@@ -63,8 +63,8 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
     ],
     events: [{name: 'webaudio:error', note: 'A read, scheduling, stereo-branch or tuning failure; error value is the event detail.'}],
   },
-  'audio-level-analyzer': {
-    tag: 'audio-level-analyzer',
+  'audio-level': {
+    tag: 'audio-level',
     entry: ENTRY,
     params: [
       INPUT,
@@ -85,8 +85,8 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
       {name: 'webaudio:error', note: '{error} when the live graph cannot start or frames stall.'},
     ],
   },
-  'audio-spectrum-analyzer': {
-    tag: 'audio-spectrum-analyzer',
+  'audio-spectrum': {
+    tag: 'audio-spectrum',
     entry: ENTRY,
     params: [
       INPUT,
@@ -135,8 +135,8 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
       {name: 'webaudio:error', note: '{error} when the live graph cannot start or frames stall.'},
     ],
   },
-  'audio-transient-analyzer': {
-    tag: 'audio-transient-analyzer',
+  'audio-transient': {
+    tag: 'audio-transient',
     entry: ENTRY,
     params: [
       INPUT,

@@ -29,9 +29,9 @@ function thresholdFor(sensitivity: number): number {
 /** Streaming attack inspector over a borrowed audio graph. */
 export class AudioTransientAnalyzerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
-  static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-transient-analyzer'];
+  static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-transient'];
   /** How a host makes it as tall as a box: the plot takes the height the readout, the scale and the controls leave (DEC-103). */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-transient-analyzer-height', content: '[part~="audio-transient-analyzer-root"]', surface: '[part~="audio-transient-analyzer-plot"]', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-transient-analyzer-height', content: '[part~="audio-transient-root"]', surface: '[part~="audio-transient-plot"]', least: 32} as const);
   static get observedAttributes(): string[] { return ['input', 'port', 'sensitivity', 'min-interval-ms']; }
 
   #inputModule?: ModuleHandle | null;
@@ -392,6 +392,6 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
   }
 }
 
-export function defineAudioTransientAnalyzerElement(tag = 'audio-transient-analyzer'): void {
+export function defineAudioTransientAnalyzerElement(tag = 'audio-transient'): void {
   defineOnce(tag, AudioTransientAnalyzerElement);
 }

@@ -8537,3 +8537,59 @@ both desks the same `master`, `mute` and `solo` and finds the same strips and
 toggles, solos the channel named, clears it, and sets the master level from the
 attribute and the property; it finds the recorders' shared commands and state on
 both, and a Score recorder announcing a take and toggling as its button does.
+
+## DEC-154 — Audio's Analyze tags take the same pattern: the domain and the subject
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"把名字也改成audio-xxx对齐score你已经做的修复" (rename them to `audio-…`,
+aligned with what was done for Score). It applies DEC-112's rules to the three
+Audio tags DEC-112 left for this request.
+
+**Problem:** Score names its Analyze Components by the domain and the subject
+(`score-chord`, `score-scale`, DEC-112), as both families name Play's. Three of
+Audio's five carried a suffix the section and the import entry already say:
+`audio-level-analyzer`, `audio-spectrum-analyzer` and
+`audio-transient-analyzer`. `audio-meter` and `audio-oscilloscope` name their
+subject or instrument with no such suffix.
+
+**Decision:**
+
+1. **The tags are `audio-level`, `audio-spectrum` and `audio-transient`.**
+   `defineAllAudioElements` and the default argument of each
+   `define…Element` register these, and no former tag stays registered.
+   `audio-meter` and `audio-oscilloscope` keep their names.
+2. **What follows the tag changes with it.** The reference pages move to the
+   tag-named routes, and the former routes redirect; every part and token
+   named after the tag takes the new name (`audio-level-root`,
+   `audio-level-threshold`, `--wm-audio-level-surface-background` and the
+   others); the style contracts are keyed by the new tags; the source files
+   take the tags' names.
+3. **What DEC-112 kept stable stays.** The classes and `define…Element`
+   functions keep their names (`AudioLevelAnalyzerElement`,
+   `defineAudioLevelAnalyzerElement` and the others), as do the events,
+   attributes, Headless and API names and `--wm-level-analyzer-height`. A
+   host that wants a former tag registers the class under it instead:
+   `defineAudioLevelAnalyzerElement('audio-level-analyzer')`.
+4. **Saved projects keep loading.** The graph boxes `level` and `transients`
+   keep their plugin identifiers (`webmusic.component.audio-level-analyzer`,
+   `webmusic.component.audio-transient-analyzer`), and `spectrum` keeps
+   `webmusic.surface.spectrum`; an identifier names a module, not a tag.
+
+**Alternatives considered:** registered aliases, rejected for the reasons
+DEC-112 gives; renaming `audio-oscilloscope` to a subject (`audio-wave`): it
+names an instrument as `audio-meter` does and repeats nothing.
+
+**Consequences:** Breaking for markup, CSS and selectors written for `0.4.0`:
+`<audio-level-analyzer>` and the two others are not defined unless a host
+registers them under those names, and `::part(audio-level-analyzer-root)`
+and `--wm-audio-level-analyzer-surface-*` become `::part(audio-level-root)`
+and `--wm-audio-level-surface-*`. The [0.5.0 notes](release/0.5.0.md) list it.
+
+**Owner:** [Audio Analyze components](design/AUDIO-ANALYZE-COMPONENTS.md) and
+the [Audio Components](../doc/src/content/docs/audio/element/index.mdx)
+inventory.
+
+**Verification:** Audio's registration test finds the five tags and none of
+the former three; the style-contract tests hold each Element to its renamed
+parts; the documentation check finds every page at its tag's route; the Bridge
+tests place the boxes under their kept identifiers.
