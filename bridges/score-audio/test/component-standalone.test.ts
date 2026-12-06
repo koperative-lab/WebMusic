@@ -142,6 +142,20 @@ describe('embedded resources (DEC-095)', () => {
     await expect(resolveComponentAsset({id: 'x', uri: 'data:application/octet-stream;base64,AQ=='}, signal)).rejects.toThrow(/embedded as application\/octet-stream/);
   });
 
+  it('decodes a compressed recording with the browser\'s decoder, in the context it is given', async () => {
+    const signal = new AbortController().signal;
+    // An MP3's first bytes; the context decodes it, so no optional decoder is asked for.
+    const mp3 = componentAssetDataUri('take.mp3', new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 1, 2, 3]));
+    const decodeAudioData = vi.fn(async () => ({sampleRate: 22050, numberOfChannels: 1, length: 3, getChannelData: () => new Float32Array([0, 0.5, -0.5])}));
+    const context = {decodeAudioData} as unknown as BaseAudioContext;
+    const clip = await resolveComponentAsset({id: 'take', uri: 'mp3/take.mp3', mediaType: 'audio/mpeg'}, signal, undefined, {'mp3/take.mp3': mp3}, () => context);
+    expect(decodeAudioData).toHaveBeenCalledTimes(1);
+    expect(clip).toMatchObject({sampleRate: 22050, length: 3, numberOfChannels: 1});
+    // A context that cannot be had leaves the optional decoders, which this checkout does not install.
+    await expect(resolveComponentAsset({id: 'take', uri: 'mp3/take.mp3', mediaType: 'audio/mpeg'}, signal, undefined, {'mp3/take.mp3': mp3},
+      () => { throw new Error('closed'); })).rejects.toThrow();
+  });
+
   it('turns a processor\'s worklet text into one module URL per processor version', () => {
     const create = vi.fn(() => 'blob:worklet');
     vi.stubGlobal('URL', Object.assign(URL, {createObjectURL: create}));

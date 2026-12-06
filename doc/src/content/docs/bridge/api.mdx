@@ -297,6 +297,8 @@ The analysis components send what they measure out of message outlets
 (DEC-144), timed on the audio clock and at most twenty a second, a value that
 did not move not sent again: `meter` and `level` send `level <rms dB> <peak dB>`;
 `spectrum` sends `pitch <midi> <hz> <clarity>` while a pitch is clear and
+within the piano's range, A0 to C8 (a lower period is a chord's or a rumble's,
+not a note), and
 `bands <low> <mid> <high>` (0–1); `transients` sends `onset <strength>` at each
 attack; `chords` sends `chord <name> <midi…>`, or `chord none`, when its chord
 changes. An app picks them as events; a value follows their first number.
@@ -749,8 +751,12 @@ project keeps its own asset URIs, since its schema refuses long ones; the
 bytes travel beside it and reach the element as `embedded`, an option of
 `mountComponent` and `defineComponentElement` that maps an asset URI to a
 `data:` URI read in its place. `resolveComponentAsset(asset, signal, base?,
-embedded?)` reads such an asset by its media type: `audio/midi` or MusicXML
-as a Score, `audio/*` as an AudioClip.
+embedded?, context?)` reads such an asset by its media type: `audio/midi` or
+MusicXML as a Score, `audio/*` as an AudioClip. `context` is an audio
+context, or a function that gives one, in which the browser decodes a
+compressed recording such as an MP3; a mounted component passes the context
+it plays in. Without a context, or when its decoding fails, the optional
+decoders below are tried; WAV is read without either.
 
 The bundle is about 2.7 MB before compression. Optional engines stay outside
 it and are imported by name only when their feature is used: the decoders

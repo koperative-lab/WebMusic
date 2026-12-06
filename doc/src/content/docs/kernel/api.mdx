@@ -2310,7 +2310,11 @@ defines `draw(ctx, frame)`, called once each time the page draws a frame,
 with a 2D context scaled to CSS pixels and a `DrawingFrame`: `time` (the
 audio clock), `position`, `playing`, `bar`, `beat`, `phase` (0–1 through the
 beat) and `bpm` from the Session's musical time, with `width`, `height` and
-`params`. It may define `setup(ctx, size)`, `param(name, value)` and message
+`params`. A picture shows what is heard: while the Session plays, the
+position and the bar, beat, phase and tempo at it are those leaving the
+speakers, scheduled the output's latency ago as the context's input clock
+reckons it (the device's measured offset included, at most half a second);
+paused, they are where the Session is. It may define `setup(ctx, size)`, `param(name, value)` and message
 handlers as a script does (`bang`, `msg_int`, `msg_float`, `list`, a word,
 `anything`); `outlet(0, …)` leaves `out` and `post(…)` prints. `parameters`
 are declared as a script's are and read as `params.<name>`.

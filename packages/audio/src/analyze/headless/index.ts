@@ -33,4 +33,4 @@ export {
   type TransientInput,
   type TransientObservation,
 } from './transient';
-export {ANALYSIS_KINDS, AnalysisJob, analysisMessage, createAnalysisPlugins, type AnalysisJobOptions, type AnalysisKind, type AnalysisResult} from './job';
+export {ANALYSIS_KINDS, AnalysisJob, analysisItems, analysisMessage, createAnalysisPlugins, type AnalysisJobOptions, type AnalysisKind, type AnalysisResult} from './job';

@@ -114,9 +114,14 @@ const WASM = /\.wasm$/i;
  * decides when the file name does not. `embedded` maps an asset URI to a
  * `data:` URI of its bytes, read in its place and by its media type alone.
  * A project's own asset URIs stay short: its schema refuses long ones.
+ * `context` is the audio context, or what gives it, that decodes a
+ * compressed recording (MP3, AAC, Ogg, FLAC) with the browser's own decoder;
+ * without one, or when it fails, the optional decoders are tried. WAV is
+ * read without either.
  */
 export async function resolveComponentAsset(
   asset: ProjectAssetReference, signal: AbortSignal, base?: string | URL, embedded?: Readonly<Record<string, string>>,
+  context?: BaseAudioContext | (() => BaseAudioContext | undefined),
 ): Promise<unknown> {
   signal.throwIfAborted();
   // An asset carried with the component (DEC-095) is read from its data: URI; the project keeps its own URI.
@@ -127,7 +132,11 @@ export async function resolveComponentAsset(
   const path = inline ? '' : new URL(url).pathname;
   const type = asset.mediaType ?? (inline ? /^data:([^;,]+)/.exec(url)?.[1] ?? '' : '');
   if (SCORE.test(path) || /midi|musicxml/.test(type)) return loadScoreFromUrl(url);
-  if (AUDIO.test(path) || type.startsWith('audio/')) return loadClipFromUrl(url, {signal});
+  if (AUDIO.test(path) || type.startsWith('audio/')) {
+    let decoder: BaseAudioContext | undefined;
+    try { decoder = typeof context === 'function' ? context() : context; } catch { decoder = undefined; }
+    return loadClipFromUrl(url, {signal, ...(decoder ? {context: decoder} : {})});
+  }
   if (SCRIPT.test(path) || /javascript|ecmascript/.test(type) || WASM.test(path) || type === 'application/wasm') {
     const binary = WASM.test(path) || type === 'application/wasm';
     const response = await fetch(url, {signal});

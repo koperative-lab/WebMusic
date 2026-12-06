@@ -10,11 +10,11 @@ import {MEASURE_INTERVAL_MS, chordMessage, startMeasuring} from '../src/componen
 afterEach(() => { vi.useRealTimers(); });
 
 /** An analyser that hears a steady 440 Hz sine at half scale. */
-function sine() {
+function sine(hz = 440, fftSize = 2048) {
   const context = {currentTime: 1, sampleRate: 48000};
   const analyser = {
-    context, fftSize: 2048, frequencyBinCount: 1024,
-    getFloatTimeDomainData(data: Float32Array) { for (let i = 0; i < data.length; i++) data[i] = 0.5 * Math.sin(2 * Math.PI * 440 * i / 48000); },
+    context, fftSize, frequencyBinCount: fftSize / 2,
+    getFloatTimeDomainData(data: Float32Array) { for (let i = 0; i < data.length; i++) data[i] = 0.5 * Math.sin(2 * Math.PI * hz * i / 48000); },
     getByteFrequencyData(data: Uint8Array) { data.fill(0); data[9] = 200; },
   };
   return {analyser: analyser as unknown as AnalyserNode, context};
@@ -46,6 +46,16 @@ describe('an analyzer\'s outlets (DEC-144, APPS-A11)', () => {
     expect(heard).toHaveLength(count);
     // The rate is the contract: no more than twenty a second for any one outlet.
     expect(1000 / MEASURE_INTERVAL_MS).toBeLessThanOrEqual(20);
+  });
+
+  it('send no pitch outside the piano\'s range: a period that low is not a note', () => {
+    vi.useFakeTimers();
+    const {analyser, context} = sine(16, 16384);
+    const heard: Message[] = [];
+    const stop = startMeasuring(analyser, new Map([['pitch', (value: Message) => heard.push(value)]]));
+    for (let ms = 0; ms < 500; ms += MEASURE_INTERVAL_MS) { context.currentTime += MEASURE_INTERVAL_MS / 1000; vi.advanceTimersByTime(MEASURE_INTERVAL_MS); }
+    stop();
+    expect(heard).toEqual([]);
   });
 
   it('write a chord as a message, and an analyser that cannot be read starts nothing', () => {

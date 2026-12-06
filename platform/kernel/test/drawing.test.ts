@@ -4,8 +4,9 @@
 // leaves the module, and a failure is shown, not thrown at the page.
 import vm from 'node:vm';
 import {describe, expect, it} from 'vitest';
-import {ManualMessageClock, moduleControlOf, parseMessage, type Message, type MusicalTimeSource} from '../src/module';
-import {Drawing, type ScriptWorkerLike} from '../src/message';
+import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, moduleControlOf, parseMessage, type Message, type MusicalTimeSource} from '../src/module';
+import {Drawing, type DrawingFrame, type ScriptWorkerLike} from '../src/message';
+import {TempoMap, createMusicalTempo} from '../src/transport';
 
 /** The prelude in a VM, as a Worker runs it: what the page sends arrives as it was sent, canvas and all. */
 function drawWorker(source: string): ScriptWorkerLike & {terminated: boolean} {
@@ -62,6 +63,29 @@ describe('a drawing (DEC-146)', () => {
     expect(() => control.surface!.attach({}, {width: 10, height: 10})).not.toThrow();
     expect(moduleControlOf(module)!.snapshot()).toMatchObject({error: expect.stringMatching(/cannot draw off the page/)});
     expect(failures).toHaveLength(1);
+    module.dispose();
+  });
+
+  it('gives a frame the Session as heard: the position, bar, beat and phase the output\'s latency ago', () => {
+    const sent: {type?: string; frame?: DrawingFrame}[] = [];
+    const worker: ScriptWorkerLike = {onmessage: null, onerror: null, postMessage: data => { sent.push(data as never); }, terminate: () => {}};
+    // What leaves the speakers now was scheduled a tenth of a second ago.
+    const audio = {currentTime: 10, sampleRate: 48000, state: 'running', getOutputTimestamp: () => ({contextTime: 9.9, performanceTime: performance.now()})};
+    const context = new ModuleContext({id: 'heard', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext})});
+    let playing = true;
+    const map = new TempoMap(createMusicalTempo({bpm: 120, beatsPerBar: 4, beatUnit: 4}));
+    const heard: MusicalTimeSource = {...time, playing: () => playing, position: () => 5, timeAt: position => 10 + position - 5, map: () => map};
+    const module = new Drawing({id: 'draw', context, musicalTime: heard, clock: new ManualMessageClock(10), createWorker: () => worker, print: () => {}});
+    const control = moduleControlOf(module)!;
+    control.surface!.attach({transferControlToOffscreen: () => ({})}, {width: 10, height: 10});
+    const next = () => { control.surface!.frame(); const frame = sent.filter(item => item.type === 'frame').at(-1)!.frame!; worker.onmessage?.({data: {type: 'drawn'}}); return frame; };
+    // 4.9 s at 120 to the quarter is the tenth beat: bar 3, beat 2, eight tenths through it.
+    const playingFrame = next();
+    expect(playingFrame.position).toBeCloseTo(4.9, 3);
+    expect([playingFrame.bar, playingFrame.beat, Math.round(playingFrame.phase * 10) / 10]).toEqual([3, 2, 0.8]);
+    // Paused, nothing is on its way: the frame is where the Session is.
+    playing = false;
+    expect(next().position).toBe(5);
     module.dispose();
   });
 

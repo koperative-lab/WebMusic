@@ -7284,6 +7284,22 @@ owns; shared memory handed to a script, which a sandbox does not lend.
 The rate of an output is a contract, so a page that follows one is not
 flooded.
 
+**Refinement (2026-12-05):** a job also sends what it found, one message an
+item and before its result, from an outlet `found`: `beat <seconds>` for a
+tempo, `onset <seconds> <strength>` for onsets, with the strengths of
+DEC-140's onset events kept in the result. A graph then places each onset of
+a recording on its own time with no converter; Studio's Flower field opens a
+flower at each. The live `onset` outlet stays as it is: polled twenty times a
+second, it misses most attacks of a soft piano recording, which an analysis of
+every sample does not. A job also finds `notes`: Analyze's `detectNoteOnsets`,
+an onset function on log-compressed semitone bands that, on Arabesque No. 1's
+recording aligned to its MIDI, finds 69% of the onsets against the bin-wise
+detector's 45% at the same precision, and reads at each the note most likely
+beginning (`note <seconds> <midi> <strength>`). It adds a detector to DEC-140's
+Analyze API and changes none. A live `pitch` is sent only within the piano's
+range: on a pedalled chord the pitch detector locks onto a low common period
+with full clarity, and only one reading in ten was a note sounding.
+
 **Owner:** [App layer](design/APP-LAYER.md#p8-measurements-leave-their-analyzers);
 delivery in STATUS APPS-01.
 
@@ -7362,6 +7378,14 @@ An app's sounds come from its components' Elements and from schedulers on the
 page's message clock, which an offline context does not drive; a real-time
 recording is exactly what played, a microphone included, at the cost of
 taking as long as the music.
+
+**Refined after phase 9 (2026-12-05), for the owner's review with APPS-01:**
+a drawing's frame is the Session as heard. While it plays, its position, and
+the bar, beat, phase and tempo at that position, are those leaving the
+speakers: what was scheduled the output's latency ago, as the context's input
+clock of DEC-143 reckons it, the device's measured offset included and at most
+half a second. A picture that follows the music then moves with what is heard,
+not ahead of it.
 
 **Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01.
 

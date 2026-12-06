@@ -11,16 +11,19 @@
 
 import {GraphModule, floatAtom, intAtom, message, modulePlugin, moduleBaseOptions, symbolAtom, type GraphModuleOptions, type Message, type ModuleEnvironment, type ModuleOptionsJson, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {sharedBuffersFor} from '../../play/headless/buffers';
-import {detectAudioKey, detectOnsets, detectTempo, measureLoudness} from '../core';
+import {detectAudioKey, detectNoteOnsets, detectOnsetEvents, detectTempo, measureLoudness, type NoteOnset} from '../core';
 
 /** What a job analyzes. */
-export type AnalysisKind = 'tempo' | 'onsets' | 'key' | 'loudness';
-export const ANALYSIS_KINDS: readonly AnalysisKind[] = Object.freeze(['tempo', 'onsets', 'key', 'loudness']);
+export type AnalysisKind = 'tempo' | 'onsets' | 'notes' | 'key' | 'loudness';
+export const ANALYSIS_KINDS: readonly AnalysisKind[] = Object.freeze(['tempo', 'onsets', 'notes', 'key', 'loudness']);
 
 /** A job's whole result, by kind. */
 export type AnalysisResult =
   | {readonly kind: 'tempo'; readonly bpm: number; readonly confidence: number; readonly beats: readonly number[]; readonly downbeats?: readonly number[]}
-  | {readonly kind: 'onsets'; readonly onsets: readonly number[]}
+  /** Each onset's time in seconds and, in the same order, its strength: the height of its rise against the largest, 0 to 1. */
+  | {readonly kind: 'onsets'; readonly onsets: readonly number[]; readonly strengths: readonly number[]}
+  /** The onsets of a pitched recording's notes, each with its strength and the note most likely beginning (`detectNoteOnsets`). */
+  | {readonly kind: 'notes'; readonly notes: readonly NoteOnset[]}
   | {readonly kind: 'key'; readonly tonic: string; readonly mode: 'major' | 'minor'; readonly confidence: number}
   | {readonly kind: 'loudness'; readonly integratedLufs: number; readonly truePeakDb: number; readonly rms: number};
 
@@ -32,29 +35,57 @@ export interface AnalysisJobOptions extends GraphModuleOptions {
 
 const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 
+/** The channels' mean, sample by sample: one pass a channel, which a long recording needs on the page's thread. */
+function mixDown(channels: readonly Float32Array[]): Float32Array {
+  const mono = new Float32Array(channels[0]!.length);
+  for (const channel of channels) for (let index = 0; index < mono.length; index++) mono[index]! += channel[index] ?? 0;
+  for (let index = 0; index < mono.length; index++) mono[index]! /= channels.length;
+  return mono;
+}
+
 /** The message a result is sent as. */
 export function analysisMessage(result: AnalysisResult, time?: number): Message {
   switch (result.kind) {
     case 'tempo': return message('tempo', [floatAtom(round(result.bpm)), floatAtom(round(result.confidence)), intAtom(result.beats.length)], time);
     case 'onsets': return message('onsets', [intAtom(result.onsets.length)], time);
+    case 'notes': return message('notes', [intAtom(result.notes.length)], time);
     case 'key': return message('key', [symbolAtom(result.tonic), symbolAtom(result.mode), floatAtom(round(result.confidence))], time);
     case 'loudness': return message('loudness', [floatAtom(round(result.integratedLufs, 1)), floatAtom(round(result.truePeakDb, 1))], time);
   }
 }
 
 /**
+ * What a result found, one message an item, in time order: `beat <seconds>`
+ * for each beat of a tempo, `onset <seconds> <strength>` for each onset,
+ * `note <seconds> <midi> <strength>` for each note's onset. A key or a
+ * loudness is one finding, said by its result alone.
+ */
+export function analysisItems(result: AnalysisResult, time?: number): Message[] {
+  if (result.kind === 'tempo') return result.beats.map(beat => message('beat', [floatAtom(round(beat, 3))], time));
+  if (result.kind === 'onsets') return result.onsets.map((onset, index) => message('onset', [floatAtom(round(onset, 3)), floatAtom(round(result.strengths[index] ?? 1))], time));
+  if (result.kind === 'notes') return result.notes.map(note => message('note', [floatAtom(round(note.seconds, 3)), intAtom(note.midi), floatAtom(round(note.strength))], time));
+  return [];
+}
+
+/**
  * Analyze a named buffer (DEC-144): `run` (or a bang) analyzes it, `run
  * <name>` another, `kind <kind>` changes what is found, `cancel` abandons a
- * run. Out of `result`: one message — `tempo <bpm> <confidence> <beats>`,
- * `onsets <count>`, `key <tonic> <mode> <confidence>` or
+ * run. Out of `found`, first, each thing it found as a message of its own
+ * ({@link analysisItems}): every beat or every onset with its time in the
+ * buffer, which a drawing, a script or a sequencer can place. Then out of
+ * `result`: one message — `tempo <bpm> <confidence> <beats>`,
+ * `onsets <count>`, `notes <count>`, `key <tonic> <mode> <confidence>` or
  * `loudness <lufs> <peak dB>` — or `failed <reason>`.
  */
 export class AnalysisJob extends GraphModule {
   static readonly type = 'webmusic.analyze';
   readonly inputs = {
-    run: this.input('run', 'run or bang analyzes the buffer; run <name> another; kind <tempo | onsets | key | loudness>; cancel', value => this.#command(value)),
+    run: this.input('run', 'run or bang analyzes the buffer; run <name> another; kind <tempo | onsets | notes | key | loudness>; cancel', value => this.#command(value)),
   };
-  readonly outputs = {result: this.output('result', 'tempo, onsets, key or loudness, once a run finishes; failed <reason>')};
+  readonly outputs = {
+    result: this.output('result', 'tempo, onsets, notes, key or loudness, once a run finishes; failed <reason>'),
+    found: this.output('found', 'each thing found, before the result: beat <seconds>, onset <seconds> <strength> or note <seconds> <midi> <strength>'),
+  };
   #kind: AnalysisKind;
   #buffer: string;
   #run = 0;
@@ -88,8 +119,11 @@ export class AnalysisJob extends GraphModule {
         const found = await detectTempo(channels, buffer.sampleRate);
         result = {kind, bpm: found.bpm, confidence: found.confidence, beats: [...found.grid.beats], ...(found.grid.downbeats ? {downbeats: [...found.grid.downbeats]} : {})};
       } else if (kind === 'onsets') {
-        const mono = channels.length === 1 ? channels[0]! : channels[0]!.map((sample, index) => channels.reduce((sum, channel) => sum + channel[index]!, 0) / channels.length);
-        result = {kind, onsets: detectOnsets(mono, buffer.sampleRate)};
+        const mono = channels.length === 1 ? channels[0]! : mixDown(channels);
+        const events = detectOnsetEvents(mono, buffer.sampleRate);
+        result = {kind, onsets: events.map(event => event.seconds), strengths: events.map(event => event.strength)};
+      } else if (kind === 'notes') {
+        result = {kind, notes: detectNoteOnsets(channels.length === 1 ? channels[0]! : mixDown(channels), buffer.sampleRate)};
       } else if (kind === 'key') {
         const found = detectAudioKey(channels, buffer.sampleRate);
         result = {kind, tonic: found.tonic, mode: found.mode, confidence: found.confidence};
@@ -105,7 +139,14 @@ export class AnalysisJob extends GraphModule {
     if (run !== this.#run || this.disposed) return undefined;
     this.#result = Object.freeze(result);
     this.changed();
-    this.outputs.result.send(analysisMessage(result, this.clock.now()));
+    const time = this.clock.now();
+    // What it found goes first, so the result says the list is complete; a run a receiver starts stops the list.
+    for (const item of analysisItems(result, time)) {
+      if (run !== this.#run || this.disposed) return result;
+      this.outputs.found.send(item);
+    }
+    if (run !== this.#run || this.disposed) return result;
+    this.outputs.result.send(analysisMessage(result, time));
     return result;
   }
 

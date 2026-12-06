@@ -346,7 +346,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     ...(options.destination ? {destination: options.destination} : {}), ...(options.boundary ? {boundary: options.boundary} : {}),
     // The runtime preloads the Session it owns as members join (DEC-069, DEC-094).
     preload: {transient: notYetApplied, onError: report},
-    resolveAsset: options.resolveAsset ?? ((asset, signal) => resolveComponentAsset(asset, signal, options.base, options.embedded)),
+    // A compressed recording is decoded by the browser, in the context the component plays in.
+    resolveAsset: options.resolveAsset ?? ((asset, signal) => resolveComponentAsset(asset, signal, options.base, options.embedded, () => audio.prepare())),
   });
   defineComponentElements();
 

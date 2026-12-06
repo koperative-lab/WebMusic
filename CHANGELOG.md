@@ -8,6 +8,21 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- An analysis job sends what it found, and finds notes (DEC-144). **Added:**
+  the `webmusic.analyze` job's outlet `found`, which sends each beat
+  (`beat <seconds>`), onset (`onset <seconds> <strength>`) or note
+  (`note <seconds> <midi> <strength>`) before the result, and
+  `analysisItems`; its kind `notes`; Analyze `detectNoteOnsets` (`NoteOnset`,
+  `NoteOnsetOptions`), the onsets of a pitched recording's notes with the
+  note most likely beginning at each; an onsets result keeps each onset's
+  `strengths`. **Changed:** a drawing's frame gives the Session as heard while
+  it plays (DEC-146); a `spectrum` sends a pitch only within the piano's
+  range.
+- **Fixed:** a mounted component, and an app or page exported from one,
+  decodes a compressed recording such as an MP3 with the browser's own
+  decoder in the context it plays in, as the Bridge API page says; before,
+  only the optional decoders were tried. `resolveComponentAsset` takes that
+  context as a fifth argument.
 - A picture drawn by code, phase 9 of the App layer (DEC-146). **Added:**
   Kernel `Drawing` (`webmusic.canvas`), whose code draws in a Worker on an
   `OffscreenCanvas` once a frame with the Session's time (`DrawingFrame`,

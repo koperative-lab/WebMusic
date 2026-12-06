@@ -5,8 +5,9 @@
 //
 // Audio analyzers measure their own analyser: `level` (RMS and peak in dB),
 // `pitch` (MIDI number, frequency and clarity, sent only while a pitch is
-// clear), `bands` (low, middle and high energy, 0–1) and `onset` (a strength
-// at each attack). Score's chord is sent by its Element when it changes.
+// clear and within the piano's range), `bands` (low, middle and high
+// energy, 0–1) and `onset` (a strength at each attack). Score's chord is sent
+// by its Element when it changes.
 //
 // The rate is the contract: at most twenty messages a second on an outlet,
 // and a value that did not move is not sent again.
@@ -21,6 +22,9 @@ import {floatAtom, intAtom, message, type Message} from '@webmusic/kernel/module
 export type MeasureKind = 'level' | 'pitch' | 'bands' | 'onset' | 'chord';
 /** The poll interval of a measuring analyser, in ms: twenty frames a second. */
 export const MEASURE_INTERVAL_MS = 50;
+/** The pitches a `pitch` outlet sends, in Hz: the piano's range, A0 to C8. */
+export const LOWEST_HZ = 27.5;
+export const HIGHEST_HZ = 4186.01;
 
 const db = (linear: number) => linear > 1e-6 ? Math.round(20 * Math.log10(linear) * 10) / 10 : -120;
 const round = (value: number, digits = 3) => Math.round(value * 10 ** digits) / 10 ** digits;
@@ -46,7 +50,8 @@ export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<Meas
     live.start(frame => {
       const time = analyser.context.currentTime;
       if (wants('level')) send('level', message('level', [floatAtom(db(frame.rms)), floatAtom(db(frame.peak))], time));
-      if (wants('pitch') && frame.pitch && (frame.clarity ?? 0) >= 0.8) {
+      // A pitch outside the piano's range, A0 to C8, is a sound's period, not its note: a chord's common one, a rumble.
+      if (wants('pitch') && frame.pitch && frame.pitch >= LOWEST_HZ && frame.pitch <= HIGHEST_HZ && (frame.clarity ?? 0) >= 0.8) {
         const midi = 69 + 12 * Math.log2(frame.pitch / 440);
         send('pitch', message('pitch', [floatAtom(round(midi, 2)), floatAtom(round(frame.pitch, 1)), floatAtom(round(frame.clarity ?? 0, 2))], time));
       }

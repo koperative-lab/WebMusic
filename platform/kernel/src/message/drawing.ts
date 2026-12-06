@@ -18,6 +18,8 @@ import {ParamHandle, ParamSurface} from '../module/parameter';
 import type {ProjectJson} from '../module/project-types';
 import {publishedParameterDescriptors, publishedParameterSpec, type PublishedParameterSpec} from '../module/published-parameter';
 import {scriptMessage, type ScriptWorkerLike} from './script';
+import {inputClockFor} from '../input-clock';
+import type {MusicalTimeSource} from '../module/musical-time';
 
 /** The source the drawing's Worker runs first. Exported for tests that run it elsewhere. */
 export const DRAWING_PRELUDE = String.raw`
@@ -72,11 +74,17 @@ self.onmessage = ({data}) => {
 };
 `;
 
-/** What `draw` is given each frame, beside `width` and `height` in CSS pixels and `params`. */
+/**
+ * What `draw` is given each frame, beside `width` and `height` in CSS pixels
+ * and `params`. A picture shows what is heard: while the Session plays, its
+ * position, bar, beat, phase and tempo are those leaving the speakers, which
+ * is what was scheduled the output's latency ago (the input clock's reckoning,
+ * the device's measured offset included, at most half a second).
+ */
 export interface DrawingFrame {
   /** The audio clock's time now, in seconds. */
   readonly time: number;
-  /** The Session's position, in seconds; 0 without one. */
+  /** The Session's position as heard, in seconds; 0 without one. */
   readonly position: number;
   readonly playing: boolean;
   readonly bar: number;
@@ -227,14 +235,17 @@ export class Drawing extends GraphModule {
   #frame(): void {
     if (!this.#attached || this.#drawing || this.disposed) return;
     const musical = this.musicalTime;
-    const tempo = musical?.tempo();
-    const bbt = musical?.barsBeatsTicks();
+    const playing = musical?.playing() ?? false;
+    const position = this.#heard(musical, playing);
+    const map = musical?.map?.();
+    const tempo = map ? map.tempoAt(position) : musical?.tempo();
+    const bbt = map ? map.barsBeatsTicksAt(position) : musical?.barsBeatsTicks();
     // The ticks of one beat: 480 a quarter note, so fewer for a shorter beat.
     const ppq = 480 * 4 / (tempo?.beatUnit ?? 4);
     const frame: DrawingFrame = {
       time: this.clock.now(),
-      position: musical?.position() ?? 0,
-      playing: musical?.playing() ?? false,
+      position,
+      playing,
       bar: bbt?.bar ?? 1,
       beat: bbt?.beat ?? 1,
       phase: bbt ? Math.min(1, Math.max(0, bbt.tick / ppq)) : 0,
@@ -242,6 +253,24 @@ export class Drawing extends GraphModule {
     };
     this.#drawing = true;
     this.#post({type: 'frame', frame});
+  }
+
+  /**
+   * The Session's position as heard: while it plays, what is scheduled now
+   * leaves the speakers after the output's latency, which the input clock of
+   * its context reckons. Paused, or without a context, it is the position.
+   */
+  #heard(musical: MusicalTimeSource | undefined, playing: boolean): number {
+    const position = musical?.position() ?? 0;
+    if (!musical || !playing) return position;
+    let audio: BaseAudioContext;
+    try { audio = this.audio(); } catch { return position; }
+    const lag = audio.currentTime - inputClockFor(audio).now();
+    if (!Number.isFinite(lag) || lag <= 0) return position;
+    // Seconds of the Session in one second of the clock, at its rate.
+    const now = musical.timeAt(position), later = musical.timeAt(position + 1);
+    const rate = now !== undefined && later !== undefined && later > now ? 1 / (later - now) : 1;
+    return Math.max(0, position - Math.min(0.5, lag) * rate);
   }
 
   #deliver(value: Message): void {
