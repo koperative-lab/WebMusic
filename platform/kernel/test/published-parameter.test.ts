@@ -3,7 +3,7 @@ import {
   MODULE_CONTROL, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, NestedComponent, PUBLISHED_PARAMETERS, ParamHandle, ParamSurface,
   ParameterControl, PublishedParameter, ProjectPluginRegistry, checkModuleConformance, createProjectEditorBinding, createStructurePlugins, floatMessage,
   parseMessage, parseModuleProject, publishedParameterDescriptor, publishedParameterDescriptors, publishedParameterSpec, publishedParametersOf,
-  publishedTargetValue,
+  publishedTargetValue, publishedValueOf,
   type Message, type ModuleHandle, type ProjectFactoryRequest, type ProjectModuleInstance,
 } from '../src/module';
 import {FakeContext} from './processor-fakes';
@@ -62,6 +62,18 @@ describe('published parameter options', () => {
     // A logarithmic published parameter gives its position by ratio.
     expect(publishedTargetValue(publishedParameterDescriptor(CUTOFF), Math.sqrt(40 * 18000), {module: 'v', parameter: 'level', min: 0, max: 1}, level!.descriptor)).toBeCloseTo(0.5, 9);
   });
+
+  it('reads a target\'s value back as the published value it stands for, the inverse of the map', () => {
+    const published = publishedParameterDescriptor({name: 'macro'});
+    const [cutoff, level] = voiceParams().handles;
+    expect(publishedValueOf(publishedParameterDescriptor(CUTOFF), 30000, {module: 'v', parameter: 'cutoff'}, cutoff!.descriptor)).toBe(18000);
+    expect(publishedValueOf(published, 0.75, {module: 'v', parameter: 'level', min: 1, max: 0}, level!.descriptor)).toBeCloseTo(0.25, 9);
+    expect(publishedValueOf(published, Math.sqrt(100 * 18000), {module: 'v', parameter: 'cutoff', min: 100}, cutoff!.descriptor)).toBeCloseTo(0.5, 9);
+    for (const value of [0, 0.3, 1]) {
+      const target = {module: 'v', parameter: 'level', min: 0.2, max: 0.8};
+      expect(publishedValueOf(published, publishedTargetValue(published, value, target, level!.descriptor), target, level!.descriptor)).toBeCloseTo(value, 9);
+    }
+  });
 });
 
 describe('PublishedParameter on its own', () => {
@@ -113,6 +125,26 @@ describe('PublishedParameter on its own', () => {
     // A silent write still reaches the targets.
     expect(params.get('cutoff')!.snapshot.baseValue).toBe(400);
     expect(module.exportOptions()).toEqual({...CUTOFF, targets: [{module: 'voice', parameter: 'cutoff'}, {module: 'voice', parameter: 'level', min: 0, max: 1}]});
+  });
+
+  it('reads its first target back when it changes by itself, so a value a module computes is what is published (DEC-100)', () => {
+    const {make, params} = scope();
+    const {module, sent} = make({name: 'level', label: 'Level', unit: '%', scale: 'linear', min: 0, max: 100, value: 0, targets: [{module: 'voice', parameter: 'level', min: 0, max: 1}, {module: 'voice', parameter: 'cutoff'}]});
+    module.activate();
+    // The module sets its own level, as a judge sets its accuracy: the published value follows, mapped back, and is sent.
+    params.get('level')!.setBaseValue(0.5);
+    expect(module.value).toBeCloseTo(50, 9);
+    expect(numbers(sent).at(-1)).toBeCloseTo(50, 9);
+    // What it reads back is not written to the first target again; the others follow it.
+    expect(params.get('level')!.snapshot.baseValue).toBe(0.5);
+    expect(params.get('cutoff')!.snapshot.baseValue).toBeCloseTo(50, 9);
+    // Its own write is not read back as the target's: no loop, one value sent.
+    const before = sent.length;
+    module.set(20);
+    expect([params.get('level')!.snapshot.baseValue, module.value, sent.length - before]).toEqual([0.2, 20, 1]);
+    // A second target that changes by itself is not read back.
+    params.get('cutoff')!.setBaseValue(900);
+    expect(module.value).toBe(20);
   });
 
   it('sets a target that appears after it', () => {

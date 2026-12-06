@@ -22,6 +22,10 @@ say what a host upgrading from `0.4.0` has to know.
   a running page.
   The UI Kit timeline adds a region where none is by a double click on its
   lane (`addRegion`), snapped as its other edits are.
+  **Changed:** a `PublishedParameter` reads its first target back when that
+  target changes by itself (`publishedValueOf`), so a component publishes a
+  value one of its objects computes — a judge's accuracy and combo — and an
+  app reads it as it changes (DEC-100).
 - An app's page is laid out and styled as a web page (DEC-155). **Added:**
   a node's `class`; a page's own style sheet, `css`, kept inside the app and
   loading nothing (`pageStyleSheet`, `pageCssProblem`, `PAGE_CSS_LIMIT`); a
