@@ -5,6 +5,7 @@ import {
   LoudnessEstimator,
   LoudnessHistogram,
   alignTrigger,
+  bandLevels,
   createAudioMeterDisplay,
   describeFrequency,
   fractionOf,
@@ -15,6 +16,8 @@ import {
   spectralCentroid,
   stereoCorrelation,
   stereoField,
+  ppmDeflection,
+  ppmMarkDeflection,
   vuDeflection,
   vuFromRms,
   windowLevel,
@@ -153,20 +156,22 @@ describe('time-domain helpers', () => {
 
 describe('AudioMeterDisplay', () => {
   it('defaults, validates and reconfigures its options', () => {
-    const display = createAudioMeterDisplay({type: 'bogus' as never, scale: 'nope' as never, bars: 2, windowSeconds: 0.1});
+    const display = createAudioMeterDisplay({type: 'bogus' as never, scale: 'nope' as never, bands: 'nope' as never, windowSeconds: 0.1});
     expect(display.type).toBe('vu');
     expect(display.scale).toBe('log');
-    expect(display.bars).toBe(4);
+    expect(display.bands).toBe('third');
     expect(display.windowSeconds).toBe(0.5);
     expect(display.wantsStereo).toBe(false);
-    display.configure({type: 'stereometer', bars: 0, loudnessMode: 'rms-slow', trigger: 'off', gain: 2});
+    display.configure({type: 'stereometer', bands: 'octave', loudnessMode: 'rms-slow', gain: 2});
     expect(display.type).toBe('stereometer');
     expect(display.wantsStereo).toBe(true);
-    expect(display.bars).toBe(0);
+    expect(display.bands).toBe('octave');
     expect(display.loudnessMode).toBe('rms-slow');
-    expect(display.trigger).toBe('off');
     expect(display.gain).toBe(2);
-    expect(AUDIO_METER_DISPLAY_TYPES).toEqual(['vu', 'peak', 'loudness', 'history', 'waveform', 'oscilloscope', 'spectrum', 'spectrogram', 'stereometer', 'tuner']);
+    // No type draws what an Analyze tool is for: a spectrum to probe or a triggered trace (DEC-157).
+    expect(AUDIO_METER_DISPLAY_TYPES).toEqual(['vu', 'ppm', 'peak', 'loudness', 'history', 'waveform', 'rta', 'spectrogram', 'stereometer', 'tuner']);
+    display.configure({type: 'spectrum' as never});
+    expect(display.type).toBe('vu');
   });
 
   it('reads a VU window with ballistics, hold and indicator lamps', () => {
@@ -259,37 +264,59 @@ describe('AudioMeterDisplay', () => {
     expect(display.history).toBeUndefined();
   });
 
-  it('aligns an oscilloscope window to the latest rising crossing within the timebase', () => {
-    const display = new AudioMeterDisplay({type: 'oscilloscope', timebaseMs: 1});
-    const input = source();
-    const aligned = display.capture(input, 0);
-    if (aligned.type !== 'oscilloscope') return;
-    expect(aligned.samples).toHaveLength(49);
-    expect(aligned.triggered).toBe(true);
-    expect(aligned.samples[0]).toBeGreaterThanOrEqual(0);
-    expect(aligned.timebaseMs).toBeCloseTo(1, 6);
-    display.configure({trigger: 'off', timebaseMs: 1_000});
-    const free = display.capture(input, 16);
-    if (free.type !== 'oscilloscope') return;
-    expect(free.triggered).toBe(false);
-    expect(free.samples).toHaveLength(2_048);
-    expect(free.silent).toBe(false);
+  it('reads a quasi-peak programme level per channel with the PPM\'s attack and return', () => {
+    const display = new AudioMeterDisplay({type: 'ppm'});
+    expect(display.wantsStereo).toBe(true);
+    const aligned = sine(480, 2_048, Math.pow(10, -18 / 20));
+    let snapshot = display.capture(source({stereo: {left: aligned, right: sine(480, 2_048, Math.pow(10, -26 / 20))}}), 0);
+    if (snapshot.type !== 'ppm') throw new Error('ppm');
+    expect(snapshot.channels.map((channel) => channel.label)).toEqual(['L', 'R']);
+    // A steady tone at the reference reads mark 4; one 8 dB under reads mark 2.
+    expect(snapshot.channels[0]!.dbfs).toBeCloseTo(-18, 0);
+    // Within half a decibel: the attack approaches a steady tone's peak.
+    expect(Math.abs(snapshot.channels[0]!.deflection - ppmMarkDeflection(4))).toBeLessThan(0.5 / 26);
+    expect(Math.abs(snapshot.channels[1]!.deflection - ppmMarkDeflection(2))).toBeLessThan(0.5 / 26);
+    // A second of silence returns 24/2.8 dB.
+    const silent = new Float32Array(2_048);
+    snapshot = display.capture(source({stereo: {left: silent, right: silent}}), 1_000);
+    if (snapshot.type !== 'ppm') throw new Error('ppm');
+    expect(snapshot.channels[0]!.dbfs).toBeCloseTo(-18 - 24 / 2.8, 0);
+    // A 10 ms burst reads within 2 dB of its level: the attack, not the window's sample peak.
+    const burst = new Float32Array(2_048);
+    burst.set(sine(1_000, 480, 0.5), 1_000);
+    const fresh = new AudioMeterDisplay({type: 'ppm'}).capture(source({time: burst}), 0);
+    if (fresh.type !== 'ppm') throw new Error('ppm');
+    expect(fresh.channels.map((channel) => channel.label)).toEqual(['M']);
+    expect(fresh.channels[0]!.dbfs).toBeGreaterThan(20 * Math.log10(0.5) - 2);
+    expect(ppmDeflection(-Infinity)).toBe(0);
+    expect(ppmMarkDeflection(7)).toBe(1);
   });
 
-  it('describes the loudest spectrum bin and bounds the bar count', () => {
-    const display = new AudioMeterDisplay({type: 'spectrum', bars: 3});
-    const snapshot = display.capture(source(), 0);
-    if (snapshot.type !== 'spectrum') return;
-    expect(snapshot.bars).toBe(4);
-    expect(snapshot.maxHz).toBe(20_000);
-    expect(snapshot.peak?.hz).toBeCloseTo(4 * (SAMPLE_RATE / 2 / BINS));
-    expect(snapshot.peak?.decibels).toBeCloseTo(-30);
-    expect(snapshot.peak?.note).toBe(describeFrequency(6_000).note);
+  it('reads band levels in octaves or thirds, averaged and held', () => {
+    const display = new AudioMeterDisplay({type: 'rta', bands: 'octave'});
+    // The fake spectrum is loud at 6 kHz (bin 4 of 1.5 kHz bins) and quiet at 4.5 and 7.5 kHz.
+    let snapshot = display.capture(source(), 0);
+    if (snapshot.type !== 'rta') throw new Error('rta');
+    expect(snapshot.centers).toEqual([31.5, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000]);
+    expect(snapshot.ceilingDb).toBe(-20);
+    expect(snapshot.floorDb).toBe(-80);
+    const band = (center: number) => snapshot.type === 'rta' ? snapshot.levels[snapshot.centers.indexOf(center)]! : Number.NaN;
+    expect(band(8_000)).toBeCloseTo(10 * Math.log10(Math.pow(10, -3) + Math.pow(10, -6.5)), 3);
+    expect(band(4_000)).toBeCloseTo(-65, 3);
+    expect(band(31.5)).toBe(-Infinity);
     expect(snapshot.silent).toBe(false);
-    const empty = display.capture(source({spectrum: new Float32Array(BINS)}), 16);
-    if (empty.type !== 'spectrum') return;
-    expect(empty.peak).toBeUndefined();
-    expect(empty.silent).toBe(true);
+    // Silence: the bands fall through the 125 ms average while the holds stay.
+    snapshot = display.capture(source({spectrum: new Float32Array(BINS), decibels: new Float32Array(BINS).fill(-Infinity)}), 16);
+    if (snapshot.type !== 'rta') throw new Error('rta');
+    const index = snapshot.centers.indexOf(8_000);
+    expect(snapshot.levels[index]!).toBeLessThan(-30);
+    expect(snapshot.holds[index]!).toBeGreaterThan(snapshot.levels[index]!);
+    display.configure({bands: 'third'});
+    const thirds = display.capture(source(), 32);
+    if (thirds.type !== 'rta') throw new Error('rta');
+    expect(thirds.centers[0]).toBe(25);
+    expect(thirds.centers.at(-1)).toBe(20_000);
+    expect(bandLevels(new Float32Array(0), 48_000, [1_000], 'octave')[0]).toBe(-Infinity);
   });
 
   it('mirrors a mono window for the stereometer and smooths correlation', () => {

@@ -12,8 +12,8 @@ import HlAudioMeterControllerDemo from '../../../../../components/headless/HlAud
 measurements for a caller-owned presentation loop and owns no playback state,
 transport or timer. `AudioMeterDisplay` sits beside it and reduces the
 controller's windows into one typed snapshot per frame for the ten displays
-of [`<audio-meter>`](/audio/element/analyze/audio-meter/): VU, peak, loudness,
-loudness history, waveform, oscilloscope, spectrum, spectrogram, stereometer
+of [`<audio-meter>`](/audio/element/analyze/audio-meter/): VU, PPM, peak,
+loudness, loudness history, waveform, band levels, spectrogram, stereometer
 and tuner. Neither draws;
 the [View render entry](/audio/api/view/#paint-meter-displays) paints a
 snapshot. The Element is cataloged as a compact live Analyze tool and composes
@@ -104,18 +104,17 @@ satisfies. `configure(options)` changes options in place; a new `type`,
 `scale`, `windowSeconds` or `spectrogramRows` clears accumulated state, other
 fields do not. `clear()` drops history, holds, ballistics and smoothing, for
 example on source replacement. `wantsStereo` reports whether the current type
-reads the stereo branch (`stereometer`, `peak`, `loudness` and `history`);
+reads the stereo branch (`stereometer`, `ppm`, `peak`, `loudness` and `history`);
 `history` exposes the current `LiveScrollBuffer` of the types that keep one.
 
 | Option | Default | Used by |
 | --- | --- | --- |
 | `type` | `vu` | Selects the reduction; `AUDIO_METER_DISPLAY_TYPES` lists the ten. |
-| `scale` | `log` | `spectrum`, `spectrogram`: `log`, `mel` or `linear` axis from 20 Hz to the lower of 20 kHz and Nyquist. |
+| `scale` | `log` | `spectrogram`: `log`, `mel` or `linear` axis from 20 Hz to the lower of 20 kHz and Nyquist. |
 | `windowSeconds`, `columnsPerSecond` | `4`, `60` | `waveform`, `spectrogram`, `history` and the `stereometer`'s correlation: history length (minimum 0.5 s) and the capture rate that sizes the ring. |
-| `timebaseMs`, `trigger` | `20`, `rising` | `oscilloscope`: visible span, capped by the window; alignment to the latest rising zero crossing or `off`. |
 | `loudnessMode` | `momentary` | `loudness`: `momentary` (K-weighted 400 ms, LUFS), `short-term` (K-weighted 3 s, LUFS), `rms-fast` (300 ms, dBFS) or `rms-slow` (1 s, dBFS). |
-| `referenceDbfs` | `-18` | `vu`: sine level in dBFS peak that reads 0 VU. |
-| `bars` | `0` | `spectrum`: `0` for the continuous curve, otherwise at least 4. |
+| `referenceDbfs` | `-18` | `vu`, `ppm`: sine level in dBFS peak that reads 0 VU and PPM mark 4. |
+| `bands` | `third` | `rta`: `third` (thirds of an octave, 25 Hz to 20 kHz) or `octave` (31.5 Hz to 16 kHz); a change clears the bands. |
 | `gain` | `1.8` | `waveform`, `stereometer`: visual gain of the columns and points. |
 | `peakDecay` | `0.012` | `vu`, `loudness`: per-capture decrement of the held markers in normalized scale units. |
 | `spectrogramRows` | `96` | `spectrogram`: projected rows per column. |
@@ -127,8 +126,8 @@ reads the stereo branch (`stereometer`, `peak`, `loudness` and `history`);
 | `AudioMeterLoudnessSnapshot` | `mode`, `value` (LUFS or dBFS by `unit`), `peakDbfs`, `peakHoldDbfs`, `stereo` (whether channels were summed separately). |
 | `AudioMeterHistorySnapshot` | `history` with rows `[momentary, shortTerm]` in LUFS; `momentary`, `shortTerm`; `integrated` (gated as BS.1770-4: a 400 ms block every 100 ms, -70 LUFS absolute gate, relative gate 10 LU under, since the last `clear()`); `range` (loudness range as EBU Tech 3342: short-term readings every 100 ms, gate 20 LU under, 10th to 95th percentile); `stereo`. |
 | `AudioMeterWaveformSnapshot` | `history` with rows `[min, max, hue]`, `hue` the log-axis position of the window's spectral centroid; `gain` for painting. |
-| `AudioMeterOscilloscopeSnapshot` | `samples` (a view into the window), `timebaseMs`, `triggered`. |
-| `AudioMeterSpectrumSnapshot` | `bins` (0..1), `sampleRate`, `minDecibels`, `maxDecibels`, `scale`, `minHz`, `maxHz`, `bars`, `peak` as `AudioMeterSpectrumPeak` (`hz`, `value`, `decibels`, `note`, `cents`) or `undefined`. |
+| `AudioMeterPpmSnapshot` | `channels` of `AudioMeterPpmChannel` (`label` `L`, `R` or `M`, `dbfs` the quasi-peak reading — an attack that brings a 10 ms burst within 2 dB, a return of 24 dB in 2.8 s — and `deflection`, 0 at rest to 1 at mark 7), `referenceDbfs`, `stereo`. |
+| `AudioMeterRtaSnapshot` | `resolution` (`third` or `octave`), `centers` (ISO 266 nominal centres up to Nyquist), `levels` (each band's bin power in dB, averaged over 125 ms), `holds` (the highest of the last 1.5 s, then falling 12 dB/s), `ceilingDb` (the analyser's `maxDecibels` plus 10) and `floorDb` (60 dB under it). |
 | `AudioMeterSpectrogramSnapshot` | `history` of projected rows, `scale`, `minHz`, `maxHz`. |
 | `AudioMeterStereometerSnapshot` | `left`, `right` (equal for a mono-only source), `stereo`, `correlation` (250 ms smoothed, 0 for silence), `gain`, `hue`, and — optional for snapshots built by hand — `balance` (-1 left … +1 right, from the channels' RMS), `width` (side over mid plus side energy: 0 mono, about 0.5 uncorrelated, 1 out of phase) and `history` with rows `[correlation, balance]`. |
 | `AudioMeterTunerSnapshot` | `hz` (the fundamental by the McLeod pitch method, clarity at least 0.85, 27.5 Hz to 4.2 kHz, held 400 ms after the voice stops), `note` and `midi` (nearest equal-tempered note), `cents` (-50..50, smoothed over 60 ms, snapping on a new note), `clarity`, `live` (from the latest window rather than the hold). |
@@ -148,8 +147,9 @@ material give no steady reading.
 
 The reduction's arithmetic is exported for custom displays: `windowLevel`
 (mean square and absolute peak), `alignTrigger` (latest rising zero crossing
-that fits a window), `stereoCorrelation` (Pearson correlation, 0 for silence),
-`stereoField` (`balance` and `width` of two windows), `LoudnessHistogram`
+that fits a window, kept for custom displays), `stereoCorrelation` (Pearson correlation, 0 for silence),
+`stereoField` (`balance` and `width` of two windows), `bandLevels` (one frame's power per band of an
+octave or a third), `ppmDeflection`, `ppmMarkDeflection` and `PPM_MARKS` (the PPM scale), `LoudnessHistogram`
 (`add`, `integrated()`, `range()`, `meanAbove(gate)`, `percentileAbove(gate, fraction)`),
 `vuFromRms` and `vuDeflection` (VU calibration and the amplitude-linear dial
 law), `decibelsFromLinear`, `kWeightingRatio`, `frequencyAt` and `fractionOf`

@@ -465,10 +465,12 @@ returns the neutral light defaults, and `parseCssColor` converts a computed
 colour so an application can resolve its own tokens the way the Element does.
 `meterRampColor(palette, t)` and `meterHueColor(palette, position)` expose the
 two encodings, intensity and frequency position, for overlays drawn in the same
-theme. The individual painters (`paintVuMeter`, `paintLoudnessMeter`,
-`paintWaveformHistory`, `paintOscilloscopeTrace`, `paintSpectrumFrame`,
-`paintSpectrogramHistory`, `paintStereometer`) accept the matching snapshot
-type; `VU_SCALE_MARKS` lists the dial marks in VU. Every painter clears nothing
+theme. The individual painters (`paintVuMeter`, `paintPpmMeter`,
+`paintPeakMeter`, `paintLoudnessMeter`, `paintLoudnessHistory`,
+`paintWaveformHistory`, `paintRtaBands`, `paintSpectrogramHistory`,
+`paintStereometer`, `paintTuner`) accept the matching snapshot type;
+`VU_SCALE_MARKS` lists the dial marks in VU and `vuDialLayout(width, height)`
+the radius and pivot both dials fit their frame with. Every painter clears nothing
 and assumes the frame's surface was cleared by its owner, exactly as
 `paintLiveProjection` does.
 
@@ -692,7 +694,7 @@ values of [`/view/headless`](/audio/headless/#view).
 | `AUDIO_CLIP_GRID_METERS` | Constant | Beats-per-bar choices of the Grid Edit meter card. |
 | `renderWaveformVisualizer`, `renderSpectrogramVisualizer`, `renderLoudnessMeter` | Renderers | Retained Canvas waveform, spectrogram and live meter surfaces. |
 | `paintWaveformOverview`, `paintLiveProjection` | Paint adapters | Draw into caller-owned frames without creating DOM. |
-| `createAudioMeterPainter`, `paintAudioMeterDisplay`, `paintVuMeter`, `paintLoudnessMeter`, `paintWaveformHistory`, `paintOscilloscopeTrace`, `paintSpectrumFrame`, `paintSpectrogramHistory`, `paintStereometer` | Meter painters | Draw a meter display snapshot into a caller-owned frame; the factory retains only drawing scratch. |
+| `createAudioMeterPainter`, `paintAudioMeterDisplay`, `paintVuMeter`, `paintPpmMeter`, `paintPeakMeter`, `paintLoudnessMeter`, `paintLoudnessHistory`, `paintWaveformHistory`, `paintRtaBands`, `paintSpectrogramHistory`, `paintStereometer`, `paintTuner`, `vuDialLayout` | Meter painters | Draw a meter display snapshot into a caller-owned frame; the factory retains only drawing scratch. |
 | `defaultAudioMeterPalette`, `meterRampColor`, `meterHueColor`, `parseCssColor`, `VU_SCALE_MARKS` | Palette helpers | Neutral palette defaults, the two theme encodings, computed-colour parsing and the VU dial marks. |
 | `AudioMeterPainter`, `AudioMeterPalette`, `AudioMeterTheme` | Types | Meter painter and palette contracts. |
 | `bindPlayerToWaveform`, `bindAudioTimelineViewport` | Bindings | Follow player position or a timeline viewport; release their subscriptions on teardown. |

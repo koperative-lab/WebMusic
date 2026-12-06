@@ -1,6 +1,6 @@
 ---
 title: '<audio-meter>'
-description: 'Monitor a live signal as a VU dial, loudness bars, waveform, oscilloscope, spectrum, spectrogram or stereometer from a player, borrowed analyser or transparent audio tap.'
+description: 'Monitor a live signal as a VU or PPM dial, peak or loudness bars, a loudness history, waveform, band levels, spectrogram, stereometer or tuner from a player, borrowed analyser or transparent audio tap.'
 sidebar:
   order: 1
 ---
@@ -11,10 +11,10 @@ import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/Au
 
 `<audio-meter>` is the compact, always-visible Analyze monitor for a live
 signal. One tag draws one of ten displays, chosen with `type`, beside an
-[`<audio-player>`](/audio/element/play/audio-player/): a needle VU dial,
-per-channel peak bars, loudness bars, a loudness history with integrated
-loudness and range, a scrolling waveform, a triggered oscilloscope, a
-spectrum, a scrolling spectrogram, a stereometer or a tuner; use the type switch above the demo
+[`<audio-player>`](/audio/element/play/audio-player/): a needle VU dial, a
+programme peak meter, per-channel peak bars, loudness bars, a loudness
+history with integrated loudness and range, a scrolling waveform, band
+levels, a scrolling spectrogram, a stereometer or a tuner; use the type switch above the demo
 to see each one. Every display is a square-cornered
 canvas drawn in the page's own greys; `theme="color"` adds hue for frequency
 and a colormap for intensity. For sampled dBFS history, a peak threshold and
@@ -73,16 +73,34 @@ output can be tapped, including a neutral Score output.
 
 | `type` | Draws | Reads |
 | --- | --- | --- |
+| `ppm` | A needle dial marked 1 to 7, 4 dB apart with mark 4 at `reference-dbfs`, the span past mark 6 emphasised, and a needle per channel — L in ink and R muted, red and green in `color` — fitted and centred as the VU dial is (DEC-157) | Each channel's quasi-peak reading (EBU/BBC Type IIa): an attack that brings a 10 ms burst within 2 dB, a return of 24 dB in 2.8 s; the needle rests 2 dB under mark 1 |
 | `vu` (default) | Needle dial from -20 to +3 VU with a held maximum tick and square PK/CL lamps, as large as the frame allows and centred in it | RMS of each window through a first-order 300 ms ballistic; a sine at `reference-dbfs` (peak) reads 0 VU |
 | `peak` | A bar per channel (`L` and `R`, or `M` without the stereo branch) on a 0 to -60 dBFS scale with its held peak, the held value and a clip lamp: across a wide frame, upright in a tall one (DEC-156) | Each channel's window sample peak: instant attack, release of 20 dB in 1.7 s, the highest of the last 1.5 s held, full scale lighting the lamp for 2 s |
 | `loudness` | Sample-peak bar with a held tick beside a windowed loudness bar on a 0 to -50 scale, with a numeric readout: in a wide frame the reading at the left and the two bars across the rest, in a tall one the bars upright under the reading | `loudness-mode`: K-weighted 400 ms (momentary) or 3 s (short-term) windows in LUFS, or plain 300 ms / 1 s RMS windows in dBFS |
 | `history` | Short-term loudness in ink over momentary loudness, newest at the right on a 0 to -50 LUFS scale, with the integrated loudness as a line across and the readings — integrated large, then loudness range, momentary and short-term — beside or above the plot (DEC-156) | K-weighted 400 ms and 3 s windows over `window-seconds`; integrated loudness gated as BS.1770-4 and loudness range as EBU Tech 3342 since the type was chosen or the source replaced |
 | `waveform` | Scrolling min/max history, newest at the right, scaled by `level-scale` | One column per frame over `window-seconds` |
-| `oscilloscope` | One trace across the stage with a centre line and quarter divisions | `timebase-ms` of the latest window, aligned by `trigger` to the latest rising zero crossing |
-| `spectrum` | Filled curve with the loudest peak named in Hz, dB and nearest note, or `bars` bars, over a strip of frequency labels | The analyser's current normalized FFT frame on the `scale` axis from 20 Hz to the lower of 20 kHz and Nyquist |
+| `rta` | A bar per band — thirds of an octave from 25 Hz to 20 kHz, or octaves from 31.5 Hz to 16 kHz with `bands="octave"` — with its held level, on a 60 dB scale under the analyser's ceiling, the band centres under it (DEC-157) | The power of the FFT bins in each band, averaged over 125 ms, the highest of the last 1.5 s held and then falling 12 dB/s |
 | `spectrogram` | Scrolling history, newest column at the right, low frequencies at the bottom | 96 projected rows per frame on the `scale` axis over `window-seconds` |
 | `stereometer` | Goniometer point cloud in a diamond frame. In a wide frame the stereo field fills the rest: correlation, balance and width bars and, room permitting, the correlation over `window-seconds`; near square, an upright correlation bar centred with the diamond; in a tall frame, correlation and balance bars under it (DEC-156) | Left and right windows from the stereo branch, scaled by `level-scale`; a mono source draws the vertical axis. Balance from the channels' RMS, width from side over mid plus side energy, both smoothed over 250 ms as the correlation is |
 | `tuner` | The note large in the middle over a -50 to +50 cents scale whose middle ±5 cents is the in-tune zone, a needle at the reading and the frequency under it; a held reading draws the needle muted, nothing heard draws a dash (DEC-156) | One voice's fundamental by the McLeod pitch method from the analyser window, held 400 ms after it stops; chords give no steady reading |
+
+### The meter and the Analyze tools
+
+The meter is a display to glance at; the four other Analyze Components are
+tools to inspect with, and no meter type draws what one of them is for
+(DEC-157). Where both read the same quantity the meter shows it as a
+broadcast or studio meter does and the tool lets you probe, freeze or set a
+threshold:
+
+| Question | `<audio-meter>` | Analyze tool |
+| --- | --- | --- |
+| How loud is it now, as an operator reads it? | `vu`, `ppm`, `peak`, `loudness` | — |
+| How loud was it, by the loudness standards? | `history` | — |
+| Where does a sampled peak cross a threshold; what is the crest? | — | [`<audio-level>`](/audio/element/analyze/audio-level/) |
+| Which frequency is that, at what level? | `rta` (bands, read at a glance) | [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) (the FFT curve, probed and frozen) |
+| What does the wave look like? | `waveform` (a scrolling envelope) | [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/) (a triggered window, probed) |
+| Where are the attacks? | — | [`<audio-transient>`](/audio/element/analyze/audio-transient/) |
+| How wide is the stereo image; which note is it? | `stereometer`, `tuner` | — |
 
 Changing `type`, `theme`, `size`, `width`, `height` or any display attribute
 keeps the audio graph and the stage; only the box, the reduction and the
@@ -93,10 +111,9 @@ and ballistics.
 ## Sizing
 
 The meter fills its container's width. Without an explicit height, each
-display keeps a type-specific aspect ratio (4:1 for the waveform and
-oscilloscope, 3:1 for the peak bars and the loudness history, about 2.6:1 for
-the dial, spectrum, spectrogram, stereometer and tuner, and 2.2:1 for the
-loudness bars) until it reaches the cap of
+display keeps a type-specific aspect ratio (4:1 for the waveform, 3:1 for the peak bars, the loudness history and the band
+levels, about 2.6:1 for the two dials, the spectrogram, stereometer and tuner,
+and 2.2:1 for the loudness bars) until it reaches the cap of
 its `size` preset, so a narrow column gets a shorter meter and a wide one
 stops growing at the preset. The presets are the UI kit's surface tiers:
 `sm` caps at `--wm-surface-sm` (72px), `md` (default) at `--wm-surface-md`
@@ -109,8 +126,8 @@ in a corner of a frame larger than it needs. The VU dial grows until the
 frame's height or width stops it and stays in the middle both ways, dropping
 its inner percentage scale when it is small; the loudness bars run across a
 frame wider than it is tall and stand upright in one taller than it is wide,
-leaving out any scale label that would touch its neighbour; the spectrum keeps
-its frequency labels in a strip of their own; the stereometer's diamond and
+leaving out any scale label that would touch its neighbour; the band levels keep
+their centres in a strip of their own; the stereometer's diamond and
 correlation bar are one group in the middle.
 
 For a custom box, set `width` and `height` as CSS lengths (a bare number is
@@ -133,10 +150,11 @@ colour, intensity as a ramp from the surface colour to the ink, scale lines in
 the track colour and labels in the muted colour. It therefore follows a light
 or dark page palette without a second skin. `theme="color"` keeps the same
 geometry and adds hue for frequency position (red low, violet high) on the
-waveform, spectrum, bars and stereometer points, the magma colormap for
-spectrogram intensity, a heat ramp on the loudness bar, the peak colour for
-the VU over-zero zone, clip lamp and anti-phase correlation, and the warning
-colour for the peak lamp. Styling below lists the tokens each colour comes
+waveform, the band levels and the stereometer points, the magma colormap for
+spectrogram intensity, a heat ramp on the loudness bar, zone colours on the
+peak bars, red and green needles on the PPM, the peak colour for the VU
+over-zero zone and the PPM span past mark 6, clip lamps and anti-phase
+correlation, and the warning colour for the peak lamp. Styling below lists the tokens each colour comes
 from; they are re-read about twice a second, so a page theme change takes
 effect without reloading.
 
@@ -204,11 +222,11 @@ window's own spectrum and averages the windows inside the selected span: a
 meter-grade momentary or short-term estimate, not a gapless, gated or
 certified EBU R128 measurement, and not integrated programme loudness. The
 peak bar and the PK/CL lamps use sample peaks, not inter-sample true peak;
-PK lights at -6 dBFS and CL at full scale. Spectrum magnitudes are the
-analyser's own `minDecibels..maxDecibels` window, not calibrated SPL, and the
-named peak is the loudest bin refined by parabolic interpolation. The
-oscilloscope trigger aligns within the available window and cannot promise a
-sample-accurate edge.
+PK lights at -6 dBFS and CL at full scale. Band levels are sums of the
+analyser's own `minDecibels..maxDecibels` bins, not calibrated SPL, and a band
+narrower than a bin — the lowest thirds of a short window — is estimated from
+its nearest bin. The PPM is an attack-and-return model run over polled
+windows, close to a Type IIa meter's ballistics but not a certified one.
 
 <details class="component-section">
 <summary>API</summary>
@@ -217,23 +235,21 @@ sample-accurate edge.
 | --- | --- | --- |
 | `input` | attribute | Same-root selector of one module element whose audio output is tapped; default absent, which uses containment. Late insertion, upgrade, replacement and removal are observed. |
 | `port` | attribute | Audio output name on the input module; default `output`. |
-| `type` | attribute | `vu` (default), `loudness`, `waveform`, `oscilloscope`, `spectrum`, `spectrogram` or `stereometer`; other values use `vu`. Changes the reduction and paint, not the graph or stage. |
+| `type` | attribute | `vu` (default), `ppm`, `peak`, `loudness`, `history`, `waveform`, `rta`, `spectrogram`, `stereometer` or `tuner`; other values — `spectrum` and `oscilloscope` among them since DEC-157 — use `vu`. Changes the reduction and paint, not the graph or stage. |
 | `theme` | attribute | `mono` (default) or `color`. Re-resolves the palette on change. |
 | `size` | attribute | `sm`, `md` (default) or `lg`: caps the adaptive height at the matching `--wm-surface-*` tier (72, 144 or 216px); other values read as `md`. Ignored while `height` or a height token is set. |
 | `width` | attribute | Explicit host width as a CSS length; a bare number is pixels. Absent: fills the container. |
 | `height` | attribute | Explicit frame height as a CSS length; a bare number is pixels. Absent: the width-derived height up to the preset cap. |
-| `mode` | attribute | Legacy selector read only while `type` is absent: `spectrum` selects the spectrum, anything else the VU dial. |
-| `bars` | attribute | Spectrum bar count, `0` (default) for the continuous curve, otherwise at least `4`. |
+| `mode` | attribute | Legacy selector read only while `type` is absent: `spectrum` selects the band levels, anything else the VU dial. |
+| `bands` | attribute | `rta` resolution: `third` (default) or `octave`; other values read as `third`. |
 | `aria-label` | attribute | Accessible surface name; default is the type name, such as `VU meter`. Updates without remounting. |
-| `scale` | attribute | `log` (default), `mel` or `linear` frequency axis for `spectrum` and `spectrogram`; changing it clears spectrogram history. |
+| `scale` | attribute | `log` (default), `mel` or `linear` frequency axis for `spectrogram`; changing it clears its history. |
 | `window-seconds` | attribute | History of `waveform` and `spectrogram` in seconds; default `4`, minimum `0.5`; changing it clears the strip. |
-| `timebase-ms` | attribute | Visible `oscilloscope` span; default `20`, minimum `0.1`, capped by the analyser window. |
-| `trigger` | attribute | `rising` (default) aligns the oscilloscope to the latest rising zero crossing within the window; `off` shows the latest window. |
 | `loudness-mode` | attribute | `momentary` (default, K-weighted 400 ms, LUFS), `short-term` (K-weighted 3 s, LUFS), `rms-fast` (300 ms, dBFS) or `rms-slow` (1 s, dBFS). |
-| `reference-dbfs` | attribute | Sine level in dBFS peak that reads 0 VU; default `-18`. |
+| `reference-dbfs` | attribute | Sine level in dBFS peak that reads 0 VU and PPM mark 4; default `-18`. |
 | `fft-size` | attribute | Owned tap analyser FFT size, power of two from `32` to `32768`; default `1024`. Does not retune a borrowed analyser. The stereo branch follows the summed window length. |
 | `smoothing-time-constant` | attribute | Owned tap analyser smoothing in `0..1`; default `0.8`. Does not retune a borrowed analyser. |
-| `level-scale` | attribute | Non-negative display gain for `readLevel()` on the underlying controller, the waveform columns and the stereometer points; default `1.8`. The oscilloscope stays 1:1. |
+| `level-scale` | attribute | Non-negative display gain for `readLevel()` on the underlying controller, the waveform columns and the stereometer points; default `1.8`. |
 | `peak-decay` | attribute | Non-negative per-frame decrement of the VU hold tick and the loudness peak hold, in normalized scale units; default `0.012`. |
 | `.inputModule` | property | `ModuleHandle` preferred over `input`; `null` unbinds and `undefined` restores selector or containment discovery. The module's owner, found through any relays, gives the meter its source readiness (DEC-094). |
 | `.player` | property | Borrow an `AudioMeterPlayer`; takes precedence over module input. Clearing it returns to module input. |

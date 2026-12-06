@@ -288,11 +288,11 @@ Inspect sampled RMS, sample peak, crest and a peak threshold from a live audio g
 
 #### `<audio-meter>`
 
-Monitor a live signal as a VU dial, loudness bars, waveform, oscilloscope, spectrum, spectrogram or stereometer from a player, borrowed analyser or transparent audio tap.
+Monitor a live signal as a VU or PPM dial, peak or loudness bars, a loudness history, waveform, band levels, spectrogram, stereometer or tuner from a player, borrowed analyser or transparent audio tap.
 
 - Behavior/data collaboration: AudioMeterController + AudioMeterDisplay over an owned/borrowed analyser.
 - Reviewed UI composition: `@webmusic/ui/stage`.
-- Attribute controls: `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `mode`, `bars`, `aria-label`, `scale`, `window-seconds`, `timebase-ms`, `trigger`, `loudness-mode`, `reference-dbfs`, `fft-size`, `smoothing-time-constant`, `level-scale`, `peak-decay`
+- Attribute controls: `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `mode`, `bands`, `aria-label`, `scale`, `window-seconds`, `loudness-mode`, `reference-dbfs`, `fft-size`, `smoothing-time-constant`, `level-scale`, `peak-decay`
 - Properties and methods: `inputModule`, `player`, `context`, `analyser`, `input / output`, `type / theme`, `snapshot`
 - Events: `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-meter.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-meter.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)

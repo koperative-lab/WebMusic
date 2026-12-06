@@ -8,10 +8,12 @@
 // element is the small, inheritable browser composition boundary between
 // them.
 //
-// Attributes: player type theme size width height mode bars aria-label
-//             scale window-seconds timebase-ms trigger loudness-mode
-//             reference-dbfs fft-size smoothing-time-constant level-scale
-//             peak-decay
+// Attributes: player type theme size width height mode bands aria-label
+//             scale window-seconds loudness-mode reference-dbfs fft-size
+//             smoothing-time-constant level-scale peak-decay
+// A probe, a freeze or a trigger is an Analyze tool's: <audio-spectrum>,
+// <audio-oscilloscope>, <audio-level> and <audio-transient> have no display
+// here (DEC-157).
 // Legacy CSS vars: --wameter-bg --wameter-track --wameter-fill
 //                  --wameter-peak --wameter-height
 // Semantic CSS vars: --wm-meter-* --wm-audio-meter-* --wm-surface --wm-accent
@@ -89,21 +91,19 @@ const TUNING_ATTRIBUTES: readonly string[] = [
 const DISPLAY_ATTRIBUTES: readonly string[] = [
   'scale',
   'window-seconds',
-  'timebase-ms',
-  'trigger',
   'loudness-mode',
   'reference-dbfs',
-  'bars',
+  'bands',
 ];
 
 const TYPE_LABELS: Record<AudioMeterDisplayType, string> = {
   vu: 'VU meter',
+  ppm: 'Programme peak meter',
   peak: 'Peak meter',
   loudness: 'Loudness meter',
   history: 'Loudness history',
   waveform: 'Waveform',
-  oscilloscope: 'Oscilloscope',
-  spectrum: 'Spectrum',
+  rta: 'Band levels',
   spectrogram: 'Spectrogram',
   stereometer: 'Stereometer',
   tuner: 'Tuner',
@@ -125,12 +125,12 @@ const SIZE_CAPS: Record<AudioMeterSize, string> = {
  */
 const TYPE_ASPECT: Record<AudioMeterDisplayType, number> = {
   vu: 2.6,
+  ppm: 2.6,
   peak: 3,
   loudness: 2.2,
   history: 3,
   waveform: 4,
-  oscilloscope: 4,
-  spectrum: 2.6,
+  rta: 3,
   spectrogram: 2.6,
   stereometer: 2.6,
   tuner: 2.6,
@@ -148,8 +148,8 @@ export class AudioMeterElement extends WebMusicElement {
   // parameter catalog can be checked against this exact order.
   static get observedAttributes(): string[] {
     return [
-      'input', 'port', 'type', 'theme', 'size', 'width', 'height', 'mode', 'bars', 'aria-label',
-      'scale', 'window-seconds', 'timebase-ms', 'trigger', 'loudness-mode', 'reference-dbfs',
+      'input', 'port', 'type', 'theme', 'size', 'width', 'height', 'mode', 'bands', 'aria-label',
+      'scale', 'window-seconds', 'loudness-mode', 'reference-dbfs',
       ...TUNING_ATTRIBUTES,
     ];
   }
@@ -339,20 +339,18 @@ export class AudioMeterElement extends WebMusicElement {
     return this.latest;
   }
 
-  /** `type` wins; a legacy `mode` maps level to the VU dial and spectrum to the spectrum. */
+  /**
+   * `type` wins; a legacy `mode` maps level to the VU dial and spectrum to the
+   * band levels, the meter's one spectral display since DEC-157.
+   */
   protected get meterType(): AudioMeterDisplayType {
     const type = this.getAttribute('type');
     if (type && (AUDIO_METER_DISPLAY_TYPES as readonly string[]).includes(type)) return type as AudioMeterDisplayType;
-    return this.getAttribute('mode') === 'spectrum' ? 'spectrum' : 'vu';
-  }
-
-  protected get meterBars(): number {
-    return numAttr(this, 'bars', 0, 0);
+    return this.getAttribute('mode') === 'spectrum' ? 'rta' : 'vu';
   }
 
   /** Display reduction options read from attributes. */
   protected get displayOptions(): AudioMeterDisplayOptions {
-    const trigger = this.getAttribute('trigger');
     const scale = this.getAttribute('scale');
     const loudnessMode = this.getAttribute('loudness-mode');
     const gain = this.optionalNumber('level-scale', 0);
@@ -361,12 +359,10 @@ export class AudioMeterElement extends WebMusicElement {
       type: this.meterType,
       scale: scale === 'mel' || scale === 'linear' ? scale : 'log',
       windowSeconds: numAttr(this, 'window-seconds', 4, 0.5),
-      timebaseMs: numAttr(this, 'timebase-ms', 20, 0.1),
-      trigger: trigger === 'off' ? 'off' : 'rising',
       loudnessMode: loudnessMode === 'short-term' || loudnessMode === 'rms-fast' || loudnessMode === 'rms-slow'
         ? loudnessMode : 'momentary',
       referenceDbfs: numAttr(this, 'reference-dbfs', -18),
-      bars: this.meterBars,
+      bands: this.getAttribute('bands') === 'octave' ? 'octave' : 'third',
       gain: gain ?? 1.8,
       peakDecay: peakDecay ?? 0.012,
     };

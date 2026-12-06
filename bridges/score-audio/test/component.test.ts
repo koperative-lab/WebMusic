@@ -556,7 +556,7 @@ describe('a component\'s own settings (DEC-085)', () => {
   it('lets a setting write only what the Element observes and the graph does not own', () => {
     // Nothing is settable until the Element is defined.
     for (const manifest of [meter, keys, roll]) manifest.define();
-    expect(settableAttributes(meter)).toEqual(expect.arrayContaining(['type', 'theme', 'size', 'bars']));
+    expect(settableAttributes(meter)).toEqual(expect.arrayContaining(['type', 'theme', 'size', 'bands']));
     // Sources and connections are the graph's; a box argument's attribute is its text's; a locked one is the host's.
     for (const name of ['input', 'port', 'id', 'style']) expect(settableAttributes(meter)).not.toContain(name);
     for (const name of ['start', 'end', 'layout', 'routing']) expect(settableAttributes(keys)).not.toContain(name);
@@ -567,10 +567,10 @@ describe('a component\'s own settings (DEC-085)', () => {
     expect(settableAttributes(roll)).toEqual(expect.arrayContaining(['editable', 'tools', 'snap']));
     expect(settableAttributes(meter, {get: () => undefined})).toEqual([]);
     expect(componentSettings(meter, {
-      attributes: {type: 'spectrum', bars: '16', input: '#other', onclick: 'steal()', src: 'https://example.org/x.wav', theme: 7},
+      attributes: {type: 'rta', bands: 'octave', input: '#other', onclick: 'steal()', src: 'https://example.org/x.wav', theme: 7},
       style: {'--wm-meter-fill': ' #222 ', '--wm-meter-track': 'url(https://example.org/x.png)', 'background': 'red',
         '--wm-surface': 'red; background: blue', '--wm-border': 'image-set("x.png" 1x)', '--wm-foreground': 'light-dark(#111, #eee)'},
-    })).toEqual({attributes: {type: 'spectrum', bars: '16'}, style: {'--wm-meter-fill': '#222', '--wm-foreground': 'light-dark(#111, #eee)'}});
+    })).toEqual({attributes: {type: 'rta', bands: 'octave'}, style: {'--wm-meter-fill': '#222', '--wm-foreground': 'light-dark(#111, #eee)'}});
     // Settings that are not a record are no settings.
     expect(componentSettings(meter, {attributes: ['type'], style: 'red'})).toEqual({attributes: {}, style: {}});
     expect([isStyleSetting('--wm-note-height', '96px'), isStyleSetting('--note-height', '96px'), isStyleSetting('--wm-note-height', '')]).toEqual([true, false, false]);
@@ -580,14 +580,14 @@ describe('a component\'s own settings (DEC-085)', () => {
   });
 
   it('writes a setting into a config and takes it out again', () => {
-    const typed = withComponentSetting({buffer: 'loop'}, 'attributes', 'type', 'spectrum');
-    expect(typed).toEqual({buffer: 'loop', attributes: {type: 'spectrum'}});
-    const styled = withComponentSetting(withComponentSetting(typed, 'style', '--wm-meter-fill', '#222'), 'attributes', 'bars', '16');
-    expect(styled).toEqual({buffer: 'loop', attributes: {type: 'spectrum', bars: '16'}, style: {'--wm-meter-fill': '#222'}});
+    const typed = withComponentSetting({buffer: 'loop'}, 'attributes', 'type', 'rta');
+    expect(typed).toEqual({buffer: 'loop', attributes: {type: 'rta'}});
+    const styled = withComponentSetting(withComponentSetting(typed, 'style', '--wm-meter-fill', '#222'), 'attributes', 'bands', 'octave');
+    expect(styled).toEqual({buffer: 'loop', attributes: {type: 'rta', bands: 'octave'}, style: {'--wm-meter-fill': '#222'}});
     // The last setting out leaves the config as it was before any.
-    const cleared = withComponentSetting(withComponentSetting(withComponentSetting(styled, 'attributes', 'type', undefined), 'attributes', 'bars', undefined), 'style', '--wm-meter-fill', undefined);
+    const cleared = withComponentSetting(withComponentSetting(withComponentSetting(styled, 'attributes', 'type', undefined), 'attributes', 'bands', undefined), 'style', '--wm-meter-fill', undefined);
     expect(cleared).toEqual({buffer: 'loop'});
-    expect(typed).toEqual({buffer: 'loop', attributes: {type: 'spectrum'}});
+    expect(typed).toEqual({buffer: 'loop', attributes: {type: 'rta'}});
   });
 
   it('applies settings to the Element over the manifest\'s own attributes, and gives them back', () => {
@@ -652,13 +652,13 @@ describe('a component\'s own settings (DEC-085)', () => {
     document.body.append(host);
     const input = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'meter', contexts: [{id: 'root'}],
       assets: [], modules: [{id: 'meter', contextId: 'root', label: 'meter', plugin: {id: meter.plugin, version: '1.0.0'},
-        config: {attributes: {type: 'spectrum', bars: '16'}, style: {'--wm-meter-fill': '#222'}}}],
+        config: {attributes: {type: 'rta', bands: 'octave'}, style: {'--wm-meter-fill': '#222'}}}],
       connections: [], layout: {modules: [{moduleId: 'meter', x: 0, y: 0}]}});
     const handle = mountComponent(host, input, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
     handles.push(handle);
     await handle.ready;
     const element = host.querySelector('audio-meter') as HTMLElement;
-    expect([element.getAttribute('type'), element.getAttribute('bars'), element.style.getPropertyValue('--wm-meter-fill')]).toEqual(['spectrum', '16', '#222']);
+    expect([element.getAttribute('type'), element.getAttribute('bands'), element.style.getPropertyValue('--wm-meter-fill')]).toEqual(['rta', 'octave', '#222']);
     expect(handle.runtime.snapshot().modules[0]!.status).toBe('ready');
   });
 });
@@ -1249,7 +1249,7 @@ describe('choosing whose style is shown (DEC-090)', () => {
     const meter = findComponentManifest('meter')!;
     return parseModuleProject({...base,
       modules: [...base.modules.map(module => module.id === 'size' ? {...module, config: {...module.config, style: {'--wm-knob-size': '3rem'}, ...dial}} : module),
-        {id: 'meter', contextId: 'root', label: 'meter', plugin: {id: meter.plugin, version: '1.0.0'}, config: {attributes: {type: 'spectrum'}, style: {'--wm-meter-fill': 'teal'}}}],
+        {id: 'meter', contextId: 'root', label: 'meter', plugin: {id: meter.plugin, version: '1.0.0'}, config: {attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}}}],
       layout: {...base.layout, style: {'--wm-foreground': '#204060'}, presentation: [{moduleId: 'size', x: 0, y: 0}, {moduleId: 'meter', x: 0, y: 120}]}});
   };
   const read = (host: ParentNode) => {
@@ -1270,10 +1270,10 @@ describe('choosing whose style is shown (DEC-090)', () => {
     expect([ownStyle(config), ownStyle(inheriting)]).toEqual([{'--wm-note-height': '96px'}, {}]);
     const meter = findComponentManifest('meter')!;
     meter.define();
-    const settings = {attributes: {type: 'spectrum'}, style: {'--wm-meter-fill': 'teal'}};
+    const settings = {attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}};
     expect(componentSettings(meter, settings)).toEqual(settings);
     // What the box does stays; only how it looks is set aside.
-    expect(componentSettings(meter, {...settings, styling: 'inherit'})).toEqual({attributes: {type: 'spectrum'}, style: {}});
+    expect(componentSettings(meter, {...settings, styling: 'inherit'})).toEqual({attributes: {type: 'rta'}, style: {}});
   });
 
   it('lets one box follow the component\'s theme while the others keep their own', async () => {
@@ -1282,7 +1282,7 @@ describe('choosing whose style is shown (DEC-090)', () => {
     const handle = mountComponent(host, styledProject({styling: 'inherit'}), {audio: environment(), onError: () => {}});
     handles.push(handle);
     await handle.ready;
-    expect(read(host)).toEqual({theme: '#204060', dial: '', meter: 'teal', type: 'spectrum'});
+    expect(read(host)).toEqual({theme: '#204060', dial: '', meter: 'teal', type: 'rta'});
     // Saved as it was chosen, with the style it set aside.
     const config = (await handle.save()).modules.find(module => module.id === 'size')!.config;
     expect([config.styling, config.style]).toEqual(['inherit', {'--wm-knob-size': '3rem'}]);
@@ -1296,17 +1296,17 @@ describe('choosing whose style is shown (DEC-090)', () => {
     await handle.ready;
     const meter = host.querySelector('audio-meter');
     // Neither the theme nor any box's own style: the page's tokens are all that reach it. What a box does stays.
-    expect(read(host)).toEqual({theme: '', dial: '', meter: '', type: 'spectrum'});
+    expect(read(host)).toEqual({theme: '', dial: '', meter: '', type: 'rta'});
     handle.setStyling('own');
-    expect(read(host)).toEqual({theme: '#204060', dial: '3rem', meter: 'teal', type: 'spectrum'});
+    expect(read(host)).toEqual({theme: '#204060', dial: '3rem', meter: 'teal', type: 'rta'});
     handle.setStyling('inherit');
-    expect(read(host)).toEqual({theme: '', dial: '', meter: '', type: 'spectrum'});
+    expect(read(host)).toEqual({theme: '', dial: '', meter: '', type: 'rta'});
     // The same elements throughout: nothing was rebuilt.
     expect(host.querySelector('audio-meter')).toBe(meter);
     // The project is the author's: inheriting changes what is shown, not what is saved.
     const saved = await handle.save();
     expect(saved.layout.style).toEqual({'--wm-foreground': '#204060'});
-    expect(saved.modules.find(module => module.id === 'meter')!.config).toEqual({attributes: {type: 'spectrum'}, style: {'--wm-meter-fill': 'teal'}});
+    expect(saved.modules.find(module => module.id === 'meter')!.config).toEqual({attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}});
   });
 
   it('follows the styling attribute of a defined element', async () => {

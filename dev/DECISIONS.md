@@ -8706,3 +8706,61 @@ loudness, the tuner's note, cents, hold and release, and the stereo field;
 the painter tests hold every label inside wide and tall frames, the peak
 bars' two layouts, the history's readings and the tuner's needle colour, and
 the stereometer's three layouts; runner check B6 shows every type.
+
+## DEC-157 — The meter keeps no display of an Analyze tool's, and reads PPM and band levels
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"把 PPM 和 RTA 也加上，确保现有的meter的所有type都不和analyze的其他几个元素冲突"
+(add PPM and RTA, and make sure no meter type conflicts with the other
+Analyze elements). Which types go and the new scales are the implementer's
+reading and stand until the owner changes them.
+
+**Problem:** two of `<audio-meter>`'s types drew what an Analyze tool is
+for, under the tool's own name: `type="spectrum"` an FFT curve with its peak
+named, as `<audio-spectrum>` does with a probe and a freeze, and
+`type="oscilloscope"` a triggered window, as `<audio-oscilloscope>` does with
+a timebase and a probe. A reader choosing between them found two answers to
+one question. The meter also had no programme peak meter and no band levels,
+the two meters a broadcast or live engineer reads beside VU.
+
+**Decision:**
+
+1. **The meter is to glance at; the tools are to inspect with.** No meter type
+   draws a display an Analyze tool owns: `spectrum` and `oscilloscope` leave
+   the meter, with the attributes only they read (`bars`, `timebase-ms`,
+   `trigger`), their snapshots and their painters. A former type name reads
+   as any unknown word, `vu`; the legacy `mode="spectrum"` maps to `rta`. The
+   reference page says which questions each answers.
+2. **`ppm`.** A quasi-peak programme meter after EBU/BBC Type IIa: an attack
+   that brings a 10 ms burst within 2 dB and a return of 24 dB in 2.8 s, per
+   channel, on a dial marked 1 to 7, 4 dB apart with mark 4 at
+   `reference-dbfs`, fitted and centred as the VU dial is; L in ink and R
+   muted, red and green in `color`.
+3. **`rta`.** Band levels in thirds of an octave (ISO 266 centres, 25 Hz to
+   20 kHz) or, with `bands="octave"`, octaves (31.5 Hz to 16 kHz): the power of
+   the FFT bins in each band, averaged over 125 ms, held 1.5 s and then
+   falling 12 dB/s, on a 60 dB scale under the analyser's ceiling. A band
+   narrower than a bin is estimated from its nearest bin.
+4. **What stays where it is:** `waveform` (a scrolling envelope, where the
+   oscilloscope is a triggered window), `peak` and `loudness` (meter readings,
+   where `<audio-level>` samples, thresholds and freezes) and `spectrogram`.
+   `<audio-transient>` has no meter counterpart.
+
+**Alternatives considered:** keeping both and documenting the difference,
+which leaves one question with two answers; replacing the Analyze tools with
+the meter's types, which would lose their probes, freeze and thresholds.
+
+**Consequences:** Breaking for code written against `0.4.0`:
+`<audio-meter type="spectrum">` and `type="oscilloscope"` draw the VU dial,
+`bars`, `timebase-ms` and `trigger` do nothing, and
+`AudioMeterOscilloscopeSnapshot`, `AudioMeterSpectrumSnapshot`,
+`AudioMeterSpectrumPeak`, the options `timebaseMs`, `trigger` and `bars`,
+`paintOscilloscopeTrace` and `paintSpectrumFrame` are gone. The [0.5.0
+notes](release/0.5.0.md) say what to use instead.
+
+**Verification:** Audio's Headless tests read a reference tone at PPM mark 4
+and one 8 dB under at mark 2, the return, a 10 ms burst within 2 dB, octave
+and third bands with their average and hold, and refuse the former types;
+the painter tests draw the PPM's marks and needles and a bar and a held mark
+per band with the centres under them; the element tests map the legacy mode
+and read `bands`.

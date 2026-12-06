@@ -5,7 +5,8 @@ import type {
   AudioMeterDisplaySnapshot,
   AudioMeterLoudnessSnapshot,
   AudioMeterSpectrogramSnapshot,
-  AudioMeterSpectrumSnapshot,
+  AudioMeterPpmSnapshot,
+  AudioMeterRtaSnapshot,
   AudioMeterStereometerSnapshot,
   AudioMeterVuSnapshot,
 } from '../../src/view/headless/meter-display';
@@ -86,12 +87,21 @@ function history(rows: number, columns: number, fill: (row: number, column: numb
   return buffer;
 }
 
-function spectrum(overrides: Partial<AudioMeterSpectrumSnapshot> = {}): AudioMeterSpectrumSnapshot {
+const OCTAVES = [31.5, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
+
+function rta(overrides: Partial<AudioMeterRtaSnapshot> = {}): AudioMeterRtaSnapshot {
   return {
-    type: 'spectrum', time: 0, silent: false,
-    bins: Float32Array.from({length: 64}, (_, bin) => (bin === 8 ? 1 : bin % 5 === 0 ? 0.3 : 0.05)),
-    sampleRate: 48_000, minDecibels: -100, maxDecibels: -30, scale: 'log', minHz: 20, maxHz: 20_000,
-    bars: 0, peak: {hz: 3_000, value: 1, decibels: -30, note: 'F♯7', cents: 12}, ...overrides,
+    type: 'rta', time: 0, silent: false, resolution: 'octave', centers: OCTAVES,
+    levels: Float32Array.from(OCTAVES, (_, band) => -40 - band * 3),
+    holds: Float32Array.from(OCTAVES, (_, band) => -34 - band * 3),
+    ceilingDb: -20, floorDb: -80, ...overrides,
+  };
+}
+
+function ppm(overrides: Partial<AudioMeterPpmSnapshot> = {}): AudioMeterPpmSnapshot {
+  return {
+    type: 'ppm', time: 0, silent: false, referenceDbfs: -18, stereo: true,
+    channels: [{label: 'L', dbfs: -18, deflection: 0.54}, {label: 'R', dbfs: -24, deflection: 0.31}], ...overrides,
   };
 }
 
@@ -114,8 +124,8 @@ const everyType: AudioMeterDisplaySnapshot[] = [
   vu(),
   loudness(),
   {type: 'waveform', time: 0, silent: false, gain: 1, history: history(3, 10, (row, column) => (row === 0 ? -0.4 : row === 1 ? 0.6 : column / 10))},
-  {type: 'oscilloscope', time: 0, silent: false, samples: Float32Array.from({length: 200}, (_, index) => Math.sin(index / 8)), timebaseMs: 4.1, triggered: true},
-  spectrum(),
+  ppm(),
+  rta(),
   spectrogram(),
   stereometer(),
 ];
@@ -165,7 +175,7 @@ describe('meter painters', () => {
   });
 
   it('encodes frequency as hue only in the color theme', () => {
-    for (const snapshot of [everyType[2]!, spectrum({bars: 8}), stereometer()]) {
+    for (const snapshot of [everyType[2]!, rta(), stereometer()]) {
       const context = fakeContext();
       paintAudioMeterDisplay({context, width: 320, height: 120}, snapshot, color);
       expect(styles(context).some((style) => style.startsWith('hsl('))).toBe(true);
@@ -202,20 +212,31 @@ describe('meter painters', () => {
     expect(silent.calls.filter((call) => call.name === 'fillRect')).toHaveLength(0);
   });
 
-  it('draws spectrum bars, the continuous curve and the named peak', () => {
-    const curve = fakeContext();
-    paintAudioMeterDisplay({context: curve, width: 100, height: 60}, spectrum(), mono);
-    expect(names(curve)).toContain('fill');
-    const texts = curve.calls.filter((call) => call.name === 'fillText').map((call) => String(call.args[0]));
-    expect(texts.some((text) => text.includes('3000.0 Hz') && text.includes('F♯7 +12¢'))).toBe(true);
-    expect(texts).toContain('100');
-    expect(texts).toContain('1.0k');
-    expect(texts).toContain('10k');
+  it('draws a bar and a held mark per band, the dB scale at the left and the centres under it (DEC-157)', () => {
+    const context = fakeContext();
+    paintAudioMeterDisplay({context, width: 400, height: 144}, rta(), mono);
+    const fills = context.calls.filter((call) => call.name === 'fillRect');
+    // Ten bars and ten held marks.
+    expect(fills).toHaveLength(20);
+    const texts = context.calls.filter((call) => call.name === 'fillText').map((call) => String(call.args[0]));
+    expect(texts).toEqual(expect.arrayContaining(['0', '-12', '-24', '31.5', '16k']));
+    // A band under the floor draws nothing.
+    const quiet = fakeContext();
+    paintAudioMeterDisplay({context: quiet, width: 400, height: 144}, rta({levels: new Float32Array(10).fill(-Infinity), holds: new Float32Array(10).fill(-Infinity)}), mono);
+    expect(quiet.calls.filter((call) => call.name === 'fillRect')).toHaveLength(0);
+  });
 
-    const bars = fakeContext();
-    paintAudioMeterDisplay({context: bars, width: 100, height: 60}, spectrum({bars: 8, peak: undefined}), mono);
-    expect(bars.calls.filter((call) => call.name === 'fillRect').length).toBeGreaterThan(0);
-    expect(bars.calls.filter((call) => call.name === 'fill')).toHaveLength(0);
+  it('draws the PPM dial with marks 1 to 7 and a needle per channel, L over R', () => {
+    const context = fakeContext();
+    paintAudioMeterDisplay({context, width: 400, height: 144}, ppm(), color);
+    const texts = context.calls.filter((call) => call.name === 'fillText').map((call) => String(call.args[0]));
+    expect(texts).toEqual(expect.arrayContaining(['1', '4', '7', 'PPM', 'L', 'R']));
+    const strokes = context.calls.filter((call) => call.name === 'set:strokeStyle').map((call) => String(call.args[0]));
+    // R is drawn first in green, L last in red, so L reads on top.
+    expect(strokes.lastIndexOf('hsl(140 60% 40%)')).toBeLessThan(strokes.lastIndexOf('rgb(224,68,91)'));
+    const mono1 = fakeContext();
+    paintAudioMeterDisplay({context: mono1, width: 400, height: 144}, ppm({stereo: false, channels: [{label: 'M', dbfs: -18, deflection: 0.54}]}), mono);
+    expect(mono1.calls.filter((call) => call.name === 'fillText').map((call) => String(call.args[0]))).not.toContain('L');
   });
 
   it('paints spectrogram cells individually without an image path and as one image with it', () => {
@@ -416,13 +437,13 @@ describe('each display fits and centres itself in its frame (DEC-155)', () => {
     expect(texts(tall).map((label) => label.text)).toEqual(expect.arrayContaining(['CORR', 'BAL']));
   });
 
-  it('keeps the spectrum frequency labels in a strip under the plot', () => {
+  it('keeps the band centres in a strip under the bars', () => {
     const context = fakeContext();
-    paintAudioMeterDisplay({context, width: 400, height: 144}, spectrum(), mono);
-    const labels = texts(context).filter((label) => ['100', '1.0k', '10k'].includes(label.text));
-    expect(labels).toHaveLength(3);
-    const fillBottom = Math.max(...context.calls.filter((call) => call.name === 'lineTo').map((call) => call.args[1] as number));
-    for (const label of labels) expect(label.y).toBeGreaterThan(fillBottom);
+    paintAudioMeterDisplay({context, width: 400, height: 144}, rta(), mono);
+    const labels = texts(context).filter((label) => ['31.5', '1k', '16k'].includes(label.text));
+    expect(labels.length).toBeGreaterThanOrEqual(2);
+    const barBottom = Math.max(...context.calls.filter((call) => call.name === 'fillRect').map((call) => (call.args[1] as number) + (call.args[3] as number)));
+    for (const label of labels) expect(label.y).toBeGreaterThanOrEqual(barBottom);
   });
 });
 

@@ -8,6 +8,15 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- `<audio-meter>` keeps no display of an Analyze tool's, and reads PPM and
+  band levels (DEC-157). **Added:** `type="ppm"` (a quasi-peak programme
+  meter, marks 1 to 7), `type="rta"` with `bands="third|octave"` (band levels
+  with holds); `paintPpmMeter`, `paintRtaBands`, `bandLevels`,
+  `ppmDeflection`, `ppmMarkDeflection`, `PPM_MARKS` and the snapshot types.
+  **Removed:** `type="spectrum"` and `type="oscilloscope"` — use
+  `<audio-spectrum>` and `<audio-oscilloscope>`, or `rta` and `waveform` to
+  glance at — with `bars`, `timebase-ms`, `trigger`, their snapshot types and
+  painters; `mode="spectrum"` now draws `rta`.
 - `<audio-meter>` gains three types and a wider stereometer (DEC-156).
   **Added:** `type="peak"` (per-channel sample peaks with hold, clip lamps
   and the held value), `type="history"` (momentary and short-term loudness

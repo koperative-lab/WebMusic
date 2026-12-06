@@ -1,5 +1,5 @@
 // ============================================================================
-// Painters for the ten `<audio-meter>` display types (DEC-155, DEC-156).
+// Painters for the ten `<audio-meter>` display types (DEC-155 to DEC-157).
 //
 // Each painter draws one headless snapshot into a presenter-owned canvas
 // frame using a resolved palette. The palette is data (RGB triples and a font
@@ -16,16 +16,17 @@
 
 import {magma, type RGB} from '../core/colormaps';
 import {
+  PPM_MARKS,
   fractionOf,
-  projectSpectrum,
+  ppmMarkDeflection,
   type AudioMeterDisplaySnapshot,
   type AudioMeterHistorySnapshot,
   type AudioMeterLoudnessSnapshot,
   type AudioMeterPeakSnapshot,
+  type AudioMeterPpmSnapshot,
+  type AudioMeterRtaSnapshot,
   type AudioMeterTunerSnapshot,
-  type AudioMeterOscilloscopeSnapshot,
   type AudioMeterSpectrogramSnapshot,
-  type AudioMeterSpectrumSnapshot,
   type AudioMeterStereometerSnapshot,
   type AudioMeterVuSnapshot,
   type AudioMeterWaveformSnapshot,
@@ -493,185 +494,159 @@ export function paintWaveformHistory(
   });
 }
 
-/** Paint a trigger-aligned time-domain trace. */
-export function paintOscilloscopeTrace(
-  frame: AudioCanvasFrame,
-  snapshot: AudioMeterOscilloscopeSnapshot,
-  palette: AudioMeterPalette,
-): void {
-  const {context, width, height} = frame;
-  if (!(width > 0) || !(height > 0)) return;
-  const middle = height / 2;
-  context.strokeStyle = css(palette.grid);
-  context.lineWidth = 1;
-  context.beginPath();
-  context.moveTo(0, Math.round(middle) + 0.5);
-  context.lineTo(width, Math.round(middle) + 0.5);
-  for (let division = 1; division < 4; division += 1) {
-    const x = Math.round((width * division) / 4) + 0.5;
-    context.moveTo(x, 0);
-    context.lineTo(x, height);
-  }
-  context.stroke();
-  const {samples} = snapshot;
-  if (samples.length === 0) return;
-  const amplitude = height / 2 - 1;
-  context.strokeStyle = css(palette.ink);
-  context.lineWidth = 1.5;
-  context.beginPath();
-  const step = Math.max(1, samples.length / Math.max(1, width * 2));
-  for (let index = 0; index < samples.length; index += step) {
-    const sampleIndex = Math.min(samples.length - 1, Math.floor(index));
-    const x = (sampleIndex / Math.max(1, samples.length - 1)) * width;
-    const y = middle - clamp11(samples[sampleIndex] ?? 0) * amplitude;
-    if (index === 0) context.moveTo(x, y);
-    else context.lineTo(x, y);
-  }
-  context.stroke();
-  if (snapshot.triggered) {
-    context.fillStyle = css(palette.ink);
-    context.fillRect(0, Math.round(middle) - 2, 4, 4);
-  }
-  context.font = font(palette, 8, height);
-  context.fillStyle = css(palette.muted);
-  context.textAlign = 'right';
-  context.textBaseline = 'bottom';
-  context.fillText(`${snapshot.timebaseMs.toFixed(1)} ms`, width - 3, height - 2);
-}
-
 function clamp11(value: number): number {
   return Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
 }
 
-const FREQUENCY_GRID = [50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000];
-
-function paintFrequencyAxis(
-  frame: AudioCanvasFrame,
-  palette: AudioMeterPalette,
-  scale: AudioMeterSpectrumSnapshot['scale'],
-  minHz: number,
-  maxHz: number,
-  labels: boolean,
-): void {
+/**
+ * Paint a quasi-peak programme meter (DEC-157): a dial fitted and centred as
+ * the VU dial is, marked 1 to 7, 4 dB apart with mark 4 at `referenceDbfs`,
+ * the span past mark 6 emphasised, and a needle per channel — L in ink and R
+ * muted (red and green in `color`, as broadcast meters pair them).
+ */
+export function paintPpmMeter(frame: AudioCanvasFrame, snapshot: AudioMeterPpmSnapshot, palette: AudioMeterPalette): void {
   const {context, width, height} = frame;
-  context.strokeStyle = css(palette.grid);
+  if (!(width > 0) || !(height > 0)) return;
+  const {radius, pivotX, pivotY, inner} = vuDialLayout(width, height);
+  const angleOf = (deflection: number): number => (-0.25 + clamp01(deflection) * 0.5) * Math.PI;
+  const pointAt = (deflection: number, distance: number): [number, number] => {
+    const angle = angleOf(deflection);
+    return [pivotX + distance * Math.sin(angle), pivotY - distance * Math.cos(angle)];
+  };
+  const arc = (from: number, to: number, distance: number): void => {
+    context.beginPath();
+    context.arc(pivotX, pivotY, distance, angleOf(from) - Math.PI / 2, angleOf(to) - Math.PI / 2);
+    context.stroke();
+  };
+  const six = ppmMarkDeflection(6);
   context.lineWidth = 1;
-  context.beginPath();
-  for (const hz of FREQUENCY_GRID) {
-    if (hz <= minHz || hz >= maxHz) continue;
-    const x = Math.round(fractionOf(hz, scale, minHz, maxHz) * width) + 0.5;
-    context.moveTo(x, 0);
-    context.lineTo(x, height);
+  context.strokeStyle = css(palette.grid);
+  arc(0, six, radius);
+  context.lineWidth = 2.5;
+  context.strokeStyle = css(palette.theme === 'color' ? palette.danger : palette.ink);
+  arc(six, 1, radius);
+  // A major tick and its number at every mark, a minor tick halfway between.
+  context.font = font(palette, 10, height);
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.lineWidth = 1;
+  for (const mark of PPM_MARKS) {
+    for (const [at, length] of [[mark, 7], [mark + 0.5, 4]] as const) {
+      if (at > 7) continue;
+      const deflection = ppmMarkDeflection(at);
+      const [x0, y0] = pointAt(deflection, radius);
+      const [x1, y1] = pointAt(deflection, radius + length);
+      context.strokeStyle = css(palette.ink);
+      context.beginPath();
+      context.moveTo(x0, y0);
+      context.lineTo(x1, y1);
+      context.stroke();
+    }
+    const [lx, ly] = pointAt(ppmMarkDeflection(mark), radius + 15);
+    context.fillStyle = css(mark >= 6 && palette.theme === 'color' ? palette.danger : palette.muted);
+    context.fillText(String(mark), lx, ly);
   }
-  context.stroke();
-  if (!labels) return;
-  context.font = font(palette, 8, height);
-  context.fillStyle = css(palette.muted);
-  context.textAlign = 'left';
-  context.textBaseline = 'bottom';
-  for (const hz of [100, 1_000, 10_000]) {
-    if (hz <= minHz || hz >= maxHz) continue;
-    const x = fractionOf(hz, scale, minHz, maxHz) * width;
-    context.fillText(formatHz(hz), x + 2, height - 2);
+  if (inner) {
+    context.font = font(palette, 10, height);
+    context.fillStyle = css(palette.muted);
+    context.fillText('PPM', pivotX, pivotY - (radius - 25) * Math.SQRT1_2);
+  }
+  // Needles: R under L, so L reads on top where they meet.
+  const colors: Record<'L' | 'R' | 'M', string> = palette.theme === 'color'
+    ? {L: css(palette.danger), R: 'hsl(140 60% 40%)', M: css(palette.ink)}
+    : {L: css(palette.ink), R: css(palette.muted), M: css(palette.ink)};
+  for (const channel of [...snapshot.channels].reverse()) {
+    const [nx, ny] = pointAt(channel.deflection, radius + 3);
+    context.strokeStyle = colors[channel.label];
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(pivotX, pivotY);
+    context.lineTo(nx, ny);
+    context.stroke();
+  }
+  if (snapshot.channels.length > 1) {
+    const pad = insetOf(height);
+    context.font = font(palette, 8, height);
+    context.textAlign = 'left';
+    context.textBaseline = 'top';
+    snapshot.channels.forEach((channel, index) => {
+      context.fillStyle = colors[channel.label];
+      context.fillRect(pad + index * 22, pad + 2, 6, 6);
+      context.fillStyle = css(palette.muted);
+      context.fillText(channel.label, pad + index * 22 + 9, pad);
+    });
   }
 }
 
-/** Paint the current spectrum as a filled curve or as bars, with the loudest peak named. */
-export function paintSpectrumFrame(
-  frame: AudioCanvasFrame,
-  snapshot: AudioMeterSpectrumSnapshot,
-  palette: AudioMeterPalette,
-  scratch?: {columns?: Float32Array},
-): void {
+/** A band centre as its label: `31.5`, `125`, `1k`, `12.5k`. */
+function formatBand(hz: number): string {
+  return hz >= 1_000 ? `${Number((hz / 1_000).toFixed(1))}k` : `${hz}`;
+}
+
+const RTA_LABELS = [31.5, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
+
+/**
+ * Paint band levels (DEC-157): a bar per band of an octave or a third of one,
+ * across the frame, each with its held level, on a 60 dB scale whose top is
+ * the snapshot's ceiling, the band centres under it. In `color` each band
+ * takes the hue of its place on the axis.
+ */
+export function paintRtaBands(frame: AudioCanvasFrame, snapshot: AudioMeterRtaSnapshot, palette: AudioMeterPalette): void {
   const {context, width, height} = frame;
   if (!(width > 0) || !(height > 0)) return;
-  const {scale, minHz, maxHz} = snapshot;
-  // The frequency labels keep a strip of their own under the plot, so the fill never covers them (DEC-155).
-  const labels = height >= 40;
-  const axis = labels ? fontPx(8, height) + 4 : 0;
-  const plotBottom = height - axis;
-  paintFrequencyAxis({context, width, height: plotBottom}, palette, scale, minHz, maxHz, false);
-  if (labels) {
-    context.font = font(palette, 8, height);
-    context.fillStyle = css(palette.muted);
-    context.textAlign = 'left';
-    context.textBaseline = 'bottom';
-    for (const hz of [100, 1_000, 10_000]) {
-      if (hz <= minHz || hz >= maxHz) continue;
-      context.fillText(formatHz(hz), fractionOf(hz, scale, minHz, maxHz) * width + 2, height - 1);
-    }
+  const pad = insetOf(height);
+  const small = fontPx(8, height);
+  const left = pad + Math.round(small * 2.8);
+  const right = width - pad;
+  const top = pad;
+  const bottom = height - pad - small - 4;
+  const plotWidth = Math.max(1, right - left);
+  const plotHeight = Math.max(1, bottom - top);
+  const range = Math.max(1, snapshot.ceilingDb - snapshot.floorDb);
+  const yOf = (decibels: number): number => top + (1 - clamp01((decibels - snapshot.floorDb) / range)) * plotHeight;
+  // The scale: a hairline every 12 dB under the ceiling, its depth at the left.
+  context.font = font(palette, 8, height);
+  context.textAlign = 'right';
+  context.textBaseline = 'middle';
+  let previous = -Infinity;
+  for (let depth = 0; depth <= range; depth += 12) {
+    const y = Math.round(yOf(snapshot.ceilingDb - depth)) + 0.5;
     context.strokeStyle = css(palette.grid);
     context.lineWidth = 1;
     context.beginPath();
-    context.moveTo(0, Math.round(plotBottom) + 0.5);
-    context.lineTo(width, Math.round(plotBottom) + 0.5);
+    context.moveTo(left, y);
+    context.lineTo(right, y);
     context.stroke();
-  }
-  const top = 14;
-  const plotHeight = Math.max(1, plotBottom - top);
-  if (snapshot.bars > 0) {
-    const columns = projectSpectrum(snapshot.bins, snapshot.sampleRate, snapshot.bars, scale, minHz, maxHz);
-    const barWidth = width / snapshot.bars;
-    for (let bar = 0; bar < snapshot.bars; bar += 1) {
-      const value = columns[bar] ?? 0;
-      if (value <= 0) continue;
-      context.fillStyle = meterHueColor(palette, (bar + 0.5) / snapshot.bars);
-      const barHeight = value * plotHeight;
-      context.fillRect(bar * barWidth + 0.5, plotBottom - barHeight, Math.max(1, barWidth - 1), barHeight);
-    }
-  } else {
-    const columnCount = Math.max(1, Math.round(width));
-    const columns = projectSpectrum(
-      snapshot.bins, snapshot.sampleRate, columnCount, scale, minHz, maxHz,
-      scratch?.columns && scratch.columns.length === columnCount ? scratch.columns : undefined,
-    );
-    if (scratch) scratch.columns = columns;
-    if (palette.theme === 'color') {
-      for (let column = 0; column < columnCount; column += 1) {
-        const value = columns[column] ?? 0;
-        if (value <= 0) continue;
-        context.fillStyle = meterHueColor(palette, (column + 0.5) / columnCount);
-        const barHeight = value * plotHeight;
-        context.fillRect((column * width) / columnCount, plotBottom - barHeight, width / columnCount + 0.5, barHeight);
-      }
-    } else {
-      context.fillStyle = css(palette.ink, 0.85);
-      context.beginPath();
-      context.moveTo(0, plotBottom);
-      for (let column = 0; column < columnCount; column += 1) {
-        context.lineTo(((column + 0.5) * width) / columnCount, plotBottom - (columns[column] ?? 0) * plotHeight);
-      }
-      context.lineTo(width, plotBottom);
-      context.closePath();
-      context.fill();
-    }
-    context.strokeStyle = css(palette.ink);
-    context.lineWidth = 1;
-    context.beginPath();
-    for (let column = 0; column < columnCount; column += 1) {
-      const x = ((column + 0.5) * width) / columnCount;
-      const y = plotBottom - (columns[column] ?? 0) * plotHeight;
-      if (column === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    }
-    context.stroke();
-  }
-  const {peak} = snapshot;
-  if (peak && peak.value > 0.02) {
-    const x = Math.round(fractionOf(peak.hz, scale, minHz, maxHz) * width) + 0.5;
-    context.strokeStyle = css(palette.theme === 'color' ? palette.danger : palette.ink);
-    context.lineWidth = 1;
-    context.beginPath();
-    context.moveTo(x, top);
-    context.lineTo(x, plotBottom);
-    context.stroke();
-    context.font = font(palette, 9, height);
+    if (y - previous < small * 1.3) continue;
     context.fillStyle = css(palette.muted);
-    context.textAlign = 'left';
-    context.textBaseline = 'top';
-    const cents = `${peak.cents >= 0 ? '+' : ''}${peak.cents}`;
-    context.fillText(`${peak.decibels.toFixed(1)} dB · ${peak.hz.toFixed(1)} Hz · ${peak.note} ${cents}¢`, 3, 2);
+    context.fillText(depth === 0 ? '0' : `-${depth}`, left - 4, y);
+    previous = y;
   }
+  const count = snapshot.centers.length;
+  if (count === 0) return;
+  const slot = plotWidth / count;
+  const gap = slot >= 6 ? 1 : 0;
+  const barWidth = Math.max(1, slot - gap);
+  for (let band = 0; band < count; band += 1) {
+    const x = left + band * slot + gap / 2;
+    const level = snapshot.levels[band] ?? -Infinity;
+    const color = meterHueColor(palette, (band + 0.5) / count);
+    if (Number.isFinite(level) && level > snapshot.floorDb) {
+      const y = yOf(level);
+      context.fillStyle = color;
+      context.fillRect(x, y, barWidth, Math.max(1, bottom - y));
+    }
+    const hold = snapshot.holds[band] ?? -Infinity;
+    if (Number.isFinite(hold) && hold > snapshot.floorDb) {
+      context.fillStyle = css(palette.ink);
+      context.fillRect(x, Math.round(yOf(hold)) - 1, barWidth, 2);
+    }
+  }
+  const labelled = RTA_LABELS.filter((center) => snapshot.centers.includes(center));
+  context.font = font(palette, 8, height);
+  context.fillStyle = css(palette.muted);
+  context.textBaseline = 'top';
+  scaleLabels(context, labelled, (center) => left + (snapshot.centers.indexOf(center) + 0.5) * slot, formatBand, bottom + 4, small * 3);
 }
 
 /** A painter that retains the spectrogram's offscreen image between frames. */
@@ -1368,15 +1343,14 @@ export function paintStereometer(
  */
 export function createAudioMeterPainter(): AudioMeterPainter {
   const spectrogram: {image?: SpectrogramImageCache} = {};
-  const spectrum: {columns?: Float32Array} = {};
   return {
     paint(frame, snapshot, palette): void {
       switch (snapshot.type) {
         case 'vu': return paintVuMeter(frame, snapshot, palette);
         case 'loudness': return paintLoudnessMeter(frame, snapshot, palette);
         case 'waveform': return paintWaveformHistory(frame, snapshot, palette);
-        case 'oscilloscope': return paintOscilloscopeTrace(frame, snapshot, palette);
-        case 'spectrum': return paintSpectrumFrame(frame, snapshot, palette, spectrum);
+        case 'ppm': return paintPpmMeter(frame, snapshot, palette);
+        case 'rta': return paintRtaBands(frame, snapshot, palette);
         case 'spectrogram': return paintSpectrogramHistory(frame, snapshot, palette, spectrogram);
         case 'stereometer': return paintStereometer(frame, snapshot, palette);
         case 'peak': return paintPeakMeter(frame, snapshot, palette);

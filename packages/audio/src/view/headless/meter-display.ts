@@ -3,11 +3,14 @@
 //
 // Ten display types read the same borrowed or owned analyser and reduce
 // its windows into one small snapshot per animation frame: a VU reading with
-// ballistics, per-channel sample peaks with hold and clip, a windowed loudness
-// estimate, a loudness history with gated integrated loudness and range, a
-// scrolling waveform or spectrogram history, a trigger-aligned oscilloscope
-// trace, a projected spectrum, a goniometer point cloud with correlation,
-// balance and width, or a tuner's note and cents. A painter
+// ballistics, a quasi-peak programme reading, per-channel sample peaks with
+// hold and clip, a windowed loudness estimate, a loudness history with gated
+// integrated loudness and range, a scrolling waveform or spectrogram history,
+// band levels in octaves or thirds of an octave, a goniometer point cloud with
+// correlation, balance and width, or a tuner's note and cents. What a probe,
+// a freeze or a trigger is for belongs to the Analyze tools — `<audio-spectrum>`,
+// `<audio-oscilloscope>`, `<audio-level>`, `<audio-transient>` — and the meter
+// keeps no display of theirs (DEC-157). A painter
 // decides what the snapshot looks like; this class never schedules a frame,
 // creates DOM or touches the audio graph.
 //
@@ -24,29 +27,32 @@ import type {AudioMeterFrequencyInfo, AudioMeterStereoFrame} from './meter';
 
 export type AudioMeterDisplayType =
   | 'vu'
+  | 'ppm'
   | 'peak'
   | 'loudness'
   | 'history'
   | 'waveform'
-  | 'oscilloscope'
-  | 'spectrum'
+  | 'rta'
   | 'spectrogram'
   | 'stereometer'
   | 'tuner';
 
-/** Display types in catalog order: the level meters, the signal, the spectrum, the stereo field, the pitch. */
+/** Display types in catalog order: the level meters, the signal, the bands, the stereo field, the pitch. */
 export const AUDIO_METER_DISPLAY_TYPES: readonly AudioMeterDisplayType[] = [
   'vu',
+  'ppm',
   'peak',
   'loudness',
   'history',
   'waveform',
-  'oscilloscope',
-  'spectrum',
+  'rta',
   'spectrogram',
   'stereometer',
   'tuner',
 ];
+
+/** Band resolution of the `rta` display. */
+export type AudioMeterBandResolution = 'third' | 'octave';
 
 export type AudioMeterFrequencyScale = 'log' | 'mel' | 'linear';
 export type AudioMeterLoudnessMode = 'momentary' | 'short-term' | 'rms-fast' | 'rms-slow';
@@ -55,22 +61,18 @@ export type AudioMeterTrigger = 'rising' | 'off';
 export interface AudioMeterDisplayOptions {
   /** Which reduction to run. Default `vu`. */
   type?: AudioMeterDisplayType;
-  /** Frequency axis for `spectrum` and `spectrogram`. Default `log`. */
+  /** Frequency axis for `spectrogram`. Default `log`. */
   scale?: AudioMeterFrequencyScale;
   /** History kept by `waveform`, `spectrogram`, `history` and the `stereometer`'s correlation, in seconds. Default 4, minimum 0.5. */
   windowSeconds?: number;
   /** Expected capture rate used to size the history ring. Default 60. */
   columnsPerSecond?: number;
-  /** Visible `oscilloscope` span in milliseconds; capped by the analyser window. Default 20. */
-  timebaseMs?: number;
-  /** `oscilloscope` alignment. Default `rising` (latest rising zero crossing). */
-  trigger?: AudioMeterTrigger;
   /** `loudness` integration. Default `momentary` (K-weighted, 400 ms). */
   loudnessMode?: AudioMeterLoudnessMode;
-  /** Sine level, in dBFS, that reads 0 VU. Default -18. */
+  /** Sine level, in dBFS peak, that reads 0 VU and PPM mark 4. Default -18. */
   referenceDbfs?: number;
-  /** `spectrum` bar count; 0 draws a continuous curve. Default 0, minimum 4 otherwise. */
-  bars?: number;
+  /** `rta` bands: `third` (thirds of an octave, 25 Hz to 20 kHz) or `octave` (31.5 Hz to 16 kHz). Default `third`. */
+  bands?: AudioMeterBandResolution;
   /** Visual gain applied to `waveform` columns and `stereometer` points. Default 1.8. */
   gain?: number;
   /** Absolute per-capture decrement of held markers, in normalized scale units. Default 0.012. */
@@ -182,38 +184,36 @@ export interface AudioMeterWaveformSnapshot extends SnapshotBase {
   gain: number;
 }
 
-export interface AudioMeterOscilloscopeSnapshot extends SnapshotBase {
-  type: 'oscilloscope';
-  /** Visible samples, valid until the next capture. */
-  samples: Float32Array;
-  timebaseMs: number;
-  triggered: boolean;
+/** One channel of a `ppm` display. */
+export interface AudioMeterPpmChannel {
+  readonly label: 'L' | 'R' | 'M';
+  /** Quasi-peak reading in dBFS: a 10 ms burst reads within 2 dB, then 24 dB return in 2.8 s. `-Infinity` for silence. */
+  readonly dbfs: number;
+  /** Needle deflection, 0 at rest to 1 at mark 7. */
+  readonly deflection: number;
 }
 
-export interface AudioMeterSpectrumPeak {
-  hz: number;
-  /** Normalized 0..1 magnitude. */
-  value: number;
-  decibels: number;
-  /** Nearest equal-tempered note name, such as `F1`. */
-  note: string;
-  /** Deviation from that note in cents, -50..50. */
-  cents: number;
+export interface AudioMeterPpmSnapshot extends SnapshotBase {
+  type: 'ppm';
+  /** `L` and `R` from the stereo branch, otherwise one `M` channel. */
+  channels: readonly AudioMeterPpmChannel[];
+  /** The level, in dBFS peak, that reads mark 4. */
+  referenceDbfs: number;
+  stereo: boolean;
 }
 
-export interface AudioMeterSpectrumSnapshot extends SnapshotBase {
-  type: 'spectrum';
-  /** Normalized 0..1 bins, valid until the next capture. */
-  bins: Float32Array;
-  sampleRate: number;
-  minDecibels: number;
-  maxDecibels: number;
-  scale: AudioMeterFrequencyScale;
-  minHz: number;
-  maxHz: number;
-  /** 0 for a continuous curve. */
-  bars: number;
-  peak: AudioMeterSpectrumPeak | undefined;
+export interface AudioMeterRtaSnapshot extends SnapshotBase {
+  type: 'rta';
+  resolution: AudioMeterBandResolution;
+  /** Nominal centre frequencies, low to high, up to the analyser's Nyquist. */
+  centers: readonly number[];
+  /** Each band's level in dB re the analyser's scale, averaged over 125 ms; `-Infinity` for silence. */
+  levels: Float32Array;
+  /** Each band's highest level of the last 1.5 s, then falling 12 dB/s. */
+  holds: Float32Array;
+  /** The levels the bars' top and bottom stand for. */
+  ceilingDb: number;
+  floorDb: number;
 }
 
 export interface AudioMeterSpectrogramSnapshot extends SnapshotBase {
@@ -250,9 +250,9 @@ export type AudioMeterDisplaySnapshot =
   | AudioMeterPeakSnapshot
   | AudioMeterLoudnessSnapshot
   | AudioMeterHistorySnapshot
+  | AudioMeterPpmSnapshot
   | AudioMeterWaveformSnapshot
-  | AudioMeterOscilloscopeSnapshot
-  | AudioMeterSpectrumSnapshot
+  | AudioMeterRtaSnapshot
   | AudioMeterSpectrogramSnapshot
   | AudioMeterStereometerSnapshot
   | AudioMeterTunerSnapshot;
@@ -280,6 +280,19 @@ const TUNER_HOLD_MS = 400;
 const TUNER_TIME_CONSTANT_MS = 60;
 const TUNER_MIN_HZ = 27.5;
 const TUNER_MAX_HZ = 4_200;
+/** PPM (EBU/BBC Type IIa): an attack that brings a 10 ms burst within 2 dB, and a return of 24 dB in 2.8 s. */
+const PPM_ATTACK_SECONDS = 0.0025;
+const PPM_RETURN_DB_PER_SECOND = 24 / 2.8;
+/** The PPM scale: marks 1 to 7, 4 dB apart, mark 4 at the reference level; the needle rests 2 dB under mark 1. */
+export const PPM_MARKS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
+const RTA_TIME_CONSTANT_MS = 125;
+const RTA_HOLD_MS = 1_500;
+const RTA_FALL_DB_PER_SECOND = 12;
+const RTA_RANGE_DB = 60;
+/** ISO 266 nominal centres. */
+const THIRD_OCTAVE_CENTERS = [25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1_000, 1_250,
+  1_600, 2_000, 2_500, 3_150, 4_000, 5_000, 6_300, 8_000, 10_000, 12_500, 16_000, 20_000];
+const OCTAVE_CENTERS = [31.5, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
 /** Loudness windows in milliseconds per mode. */
 const LOUDNESS_WINDOW_MS: Record<AudioMeterLoudnessMode, number> = {
   momentary: 400,
@@ -531,6 +544,56 @@ export function vuDeflection(vu: number): number {
   return clamp(Math.pow(10, (vu - 3) / 20), 0, 1);
 }
 
+/** PPM needle deflection of a reading `relative` dB from the reference: 0 at rest (2 dB under mark 1), 1 at mark 7. */
+export function ppmDeflection(relative: number): number {
+  if (!Number.isFinite(relative)) return 0;
+  return clamp((relative + 14) / 26, 0, 1);
+}
+
+/** The deflection of a PPM mark, 1 to 7. */
+export function ppmMarkDeflection(mark: number): number {
+  return ppmDeflection((mark - 4) * 4);
+}
+
+/**
+ * Band levels of one FFT frame: the power of the bins whose centres fall in
+ * each band, in dB. A band too narrow to hold a bin — the lowest thirds of a
+ * short window — takes its nearest bin's power, scaled by the band's share of
+ * that bin's width.
+ */
+export function bandLevels(
+  decibels: ArrayLike<number>,
+  sampleRate: number,
+  centers: readonly number[],
+  resolution: AudioMeterBandResolution,
+  out?: Float32Array,
+): Float32Array {
+  const result = out && out.length === centers.length ? out : new Float32Array(centers.length);
+  const bins = decibels.length;
+  const binHz = sampleRate > 0 && bins > 0 ? sampleRate / 2 / bins : 0;
+  const half = resolution === 'octave' ? Math.SQRT2 : Math.pow(2, 1 / 6);
+  centers.forEach((center, band) => {
+    if (!(binHz > 0)) { result[band] = -Infinity; return; }
+    const low = center / half;
+    const high = center * half;
+    let power = 0;
+    let found = false;
+    for (let bin = Math.max(1, Math.ceil(low / binHz)); bin < bins && bin * binHz < high; bin += 1) {
+      const value = decibels[bin];
+      if (value === undefined || !Number.isFinite(value)) continue;
+      power += Math.pow(10, value / 10);
+      found = true;
+    }
+    if (!found) {
+      const nearest = Math.min(bins - 1, Math.max(1, Math.round(center / binHz)));
+      const value = decibels[nearest];
+      if (value !== undefined && Number.isFinite(value)) power = Math.pow(10, value / 10) * Math.min(1, (high - low) / binHz);
+    }
+    result[band] = power > 0 ? 10 * Math.log10(power) : -Infinity;
+  });
+  return result;
+}
+
 /**
  * K-weighting as a power ratio of a window's own magnitude spectrum: the
  * K-weighted energy divided by the unweighted energy. Multiplying a window's
@@ -733,11 +796,9 @@ export class AudioMeterDisplay {
   #scale: AudioMeterFrequencyScale;
   #windowSeconds: number;
   #columnsPerSecond: number;
-  #timebaseMs: number;
-  #trigger: AudioMeterTrigger;
   #loudnessMode: AudioMeterLoudnessMode;
   #referenceDbfs: number;
-  #bars: number;
+  #bands: AudioMeterBandResolution;
   #gain: number;
   #peakDecay: number;
   #spectrogramRows: number;
@@ -759,6 +820,8 @@ export class AudioMeterDisplay {
   #width = 0;
   #monoRight?: Float32Array;
   #peakChannels: PeakChannelState[] = [];
+  #ppmChannels: {level: number; at: number | undefined}[] = [];
+  #rta?: {resolution: AudioMeterBandResolution; sampleRate: number; centers: number[]; raw: Float32Array; levels: Float32Array; holds: Float32Array; holdUntil: Float64Array; at: number | undefined};
   #blocks = new LoudnessHistogram();
   #shortTerms = new LoudnessHistogram();
   #blockAt?: number;
@@ -773,11 +836,9 @@ export class AudioMeterDisplay {
     this.#scale = normalizeScale(options.scale);
     this.#windowSeconds = Math.max(0.5, finiteOr(options.windowSeconds, 4));
     this.#columnsPerSecond = Math.max(1, finiteOr(options.columnsPerSecond, 60));
-    this.#timebaseMs = Math.max(0.1, finiteOr(options.timebaseMs, 20));
-    this.#trigger = options.trigger === 'off' ? 'off' : 'rising';
     this.#loudnessMode = normalizeLoudnessMode(options.loudnessMode);
     this.#referenceDbfs = finiteOr(options.referenceDbfs, -18);
-    this.#bars = normalizeBars(options.bars);
+    this.#bands = options.bands === 'octave' ? 'octave' : 'third';
     this.#gain = Math.max(0, finiteOr(options.gain, 1.8));
     this.#peakDecay = Math.max(0, finiteOr(options.peakDecay, 0.012));
     this.#spectrogramRows = Math.max(8, Math.floor(finiteOr(options.spectrogramRows, 96)));
@@ -795,14 +856,6 @@ export class AudioMeterDisplay {
     return this.#windowSeconds;
   }
 
-  get timebaseMs(): number {
-    return this.#timebaseMs;
-  }
-
-  get trigger(): AudioMeterTrigger {
-    return this.#trigger;
-  }
-
   get loudnessMode(): AudioMeterLoudnessMode {
     return this.#loudnessMode;
   }
@@ -811,8 +864,8 @@ export class AudioMeterDisplay {
     return this.#referenceDbfs;
   }
 
-  get bars(): number {
-    return this.#bars;
+  get bands(): AudioMeterBandResolution {
+    return this.#bands;
   }
 
   get gain(): number {
@@ -825,7 +878,7 @@ export class AudioMeterDisplay {
 
   /** Whether the current type reads the stereo branch when one is attached. */
   get wantsStereo(): boolean {
-    return this.#type === 'stereometer' || this.#type === 'loudness' || this.#type === 'peak' || this.#type === 'history';
+    return this.#type === 'stereometer' || this.#type === 'loudness' || this.#type === 'peak' || this.#type === 'history' || this.#type === 'ppm';
   }
 
   /** The current history ring, when the type keeps one. */
@@ -863,10 +916,14 @@ export class AudioMeterDisplay {
       }
     }
     if (options.loudnessMode !== undefined) this.#loudnessMode = normalizeLoudnessMode(options.loudnessMode);
-    if (options.timebaseMs !== undefined) this.#timebaseMs = Math.max(0.1, finiteOr(options.timebaseMs, 20));
-    if (options.trigger !== undefined) this.#trigger = options.trigger === 'off' ? 'off' : 'rising';
     if (options.referenceDbfs !== undefined) this.#referenceDbfs = finiteOr(options.referenceDbfs, -18);
-    if (options.bars !== undefined) this.#bars = normalizeBars(options.bars);
+    if (options.bands !== undefined) {
+      const next = options.bands === 'octave' ? 'octave' : 'third';
+      if (next !== this.#bands) {
+        this.#bands = next;
+        this.#rta = undefined;
+      }
+    }
     if (options.gain !== undefined) this.#gain = Math.max(0, finiteOr(options.gain, 1.8));
     if (options.peakDecay !== undefined) this.#peakDecay = Math.max(0, finiteOr(options.peakDecay, 0.012));
     if (reset) this.clear();
@@ -889,6 +946,8 @@ export class AudioMeterDisplay {
     this.#balance = 0;
     this.#width = 0;
     this.#peakChannels = [];
+    this.#ppmChannels = [];
+    this.#rta = undefined;
     this.#blocks.clear();
     this.#shortTerms.clear();
     this.#blockAt = undefined;
@@ -904,8 +963,8 @@ export class AudioMeterDisplay {
       case 'history': return this.#captureHistory(source, time);
       case 'tuner': return this.#captureTuner(source, time);
       case 'waveform': return this.#captureWaveform(source, time);
-      case 'oscilloscope': return this.#captureOscilloscope(source, time);
-      case 'spectrum': return this.#captureSpectrum(source, time);
+      case 'ppm': return this.#capturePpm(source, time);
+      case 'rta': return this.#captureRta(source, time);
       case 'spectrogram': return this.#captureSpectrogram(source, time);
       case 'stereometer': return this.#captureStereometer(source, time);
       default: return this.#captureVu(source, time);
@@ -1126,57 +1185,84 @@ export class AudioMeterDisplay {
     return {type: 'waveform', time, silent: peak < SILENCE_FLOOR, history, gain: this.#gain};
   }
 
-  #captureOscilloscope(source: AudioMeterDisplaySource, time: number): AudioMeterOscilloscopeSnapshot {
-    const samples = source.readTimeDomain();
-    const sampleRate = source.frequencyInfo?.sampleRate ?? 0;
-    const requested = sampleRate > 0 ? Math.round((this.#timebaseMs * sampleRate) / 1_000) + 1 : samples.length;
-    const count = clamp(requested, 2, Math.max(2, samples.length));
-    const {start, triggered} = alignTrigger(samples, count, this.#trigger);
-    const visible = samples.subarray(start, start + count);
-    const {peak} = windowLevel(visible);
-    return {
-      type: 'oscilloscope',
-      time,
-      silent: peak < SILENCE_FLOOR,
-      samples: visible,
-      timebaseMs: sampleRate > 0 ? ((visible.length - 1) / sampleRate) * 1_000 : this.#timebaseMs,
-      triggered,
-    };
+  #capturePpm(source: AudioMeterDisplaySource, time: number): AudioMeterPpmSnapshot {
+    const stereo = source.readStereo();
+    const windows = stereo ? [stereo.left, stereo.right] : [source.readTimeDomain()];
+    const labels: readonly ('L' | 'R' | 'M')[] = stereo ? ['L', 'R'] : ['M'];
+    const sampleRate = source.frequencyInfo?.sampleRate ?? 48_000;
+    const attack = 1 - Math.exp(-1 / (PPM_ATTACK_SECONDS * sampleRate));
+    if (this.#ppmChannels.length !== windows.length) this.#ppmChannels = windows.map(() => ({level: 0, at: undefined}));
+    let loudest = 0;
+    const channels = windows.map((window, index): AudioMeterPpmChannel => {
+      const state = this.#ppmChannels[index]!;
+      // The return between captures, log-linear; then the window's samples attack the reading.
+      const elapsed = state.at === undefined ? 0 : Math.max(0, time - state.at) / 1_000;
+      state.at = time;
+      let level = state.level * Math.pow(10, (-PPM_RETURN_DB_PER_SECOND * elapsed) / 20);
+      for (let sample = 0; sample < window.length; sample += 1) {
+        const value = window[sample] ?? 0;
+        const magnitude = value < 0 ? -value : value;
+        if (magnitude > loudest) loudest = magnitude;
+        if (magnitude > level) level += (magnitude - level) * attack;
+      }
+      state.level = level > SILENCE_FLOOR ? level : 0;
+      const dbfs = decibelsFromLinear(state.level);
+      return {label: labels[index]!, dbfs, deflection: ppmDeflection(dbfs - this.#referenceDbfs)};
+    });
+    return {type: 'ppm', time, silent: loudest < SILENCE_FLOOR, channels, referenceDbfs: this.#referenceDbfs, stereo: stereo !== undefined};
   }
 
-  #captureSpectrum(source: AudioMeterDisplaySource, time: number): AudioMeterSpectrumSnapshot {
+  #captureRta(source: AudioMeterDisplaySource, time: number): AudioMeterRtaSnapshot {
     const info = source.frequencyInfo;
-    const bins = source.readFrequency();
     const sampleRate = info?.sampleRate ?? 0;
-    const minDecibels = info?.minDecibels ?? -100;
-    const maxDecibels = info?.maxDecibels ?? -30;
-    const found = peakFrequency(bins, sampleRate);
-    let peak: AudioMeterSpectrumPeak | undefined;
-    if (found) {
-      const {note, cents} = describeFrequency(found.hz);
-      peak = {
-        hz: found.hz,
-        value: found.value,
-        decibels: minDecibels + found.value * (maxDecibels - minDecibels),
-        note,
-        cents,
+    const decibels = source.readFrequencyDecibels();
+    let state = this.#rta;
+    if (!state || state.resolution !== this.#bands || state.sampleRate !== sampleRate) {
+      const nyquist = sampleRate > 0 ? sampleRate / 2 : DEFAULT_MAX_HZ;
+      const all = this.#bands === 'octave' ? OCTAVE_CENTERS : THIRD_OCTAVE_CENTERS;
+      const centers = all.filter((center) => center * (this.#bands === 'octave' ? Math.SQRT2 : Math.pow(2, 1 / 6)) <= nyquist * 1.0001);
+      state = this.#rta = {
+        resolution: this.#bands, sampleRate, centers,
+        raw: new Float32Array(centers.length),
+        levels: new Float32Array(centers.length).fill(-Infinity),
+        holds: new Float32Array(centers.length).fill(-Infinity),
+        holdUntil: new Float64Array(centers.length).fill(-Infinity),
+        at: undefined,
       };
     }
-    let maximum = 0;
-    for (let index = 0; index < bins.length; index += 1) if (bins[index]! > maximum) maximum = bins[index]!;
+    bandLevels(decibels, sampleRate, state.centers, state.resolution, state.raw);
+    const elapsed = state.at === undefined ? Infinity : Math.max(0, time - state.at);
+    state.at = time;
+    // A 125 ms average in power; the hold keeps a band's highest reading 1.5 s, then falls.
+    const alpha = elapsed === Infinity ? 1 : 1 - Math.exp(-elapsed / RTA_TIME_CONSTANT_MS);
+    let loudest = -Infinity;
+    for (let band = 0; band < state.centers.length; band += 1) {
+      const now = state.raw[band]!;
+      const previous = state.levels[band]!;
+      const power = (Number.isFinite(previous) ? Math.pow(10, previous / 10) : 0) * (1 - alpha)
+        + (Number.isFinite(now) ? Math.pow(10, now / 10) : 0) * alpha;
+      const level = power > 0 ? 10 * Math.log10(power) : -Infinity;
+      state.levels[band] = level;
+      if (level > loudest) loudest = level;
+      if (level >= state.holds[band]! || !Number.isFinite(state.holds[band]!)) {
+        state.holds[band] = level;
+        state.holdUntil[band] = time + RTA_HOLD_MS;
+      } else if (time > state.holdUntil[band]!) {
+        const fallen = state.holds[band]! - RTA_FALL_DB_PER_SECOND * (elapsed === Infinity ? 0 : elapsed / 1_000);
+        state.holds[band] = Math.max(level, fallen);
+      }
+    }
+    const ceilingDb = (info?.maxDecibels ?? -30) + 10;
     return {
-      type: 'spectrum',
+      type: 'rta',
       time,
-      silent: maximum <= 0,
-      bins,
-      sampleRate,
-      minDecibels,
-      maxDecibels,
-      scale: this.#scale,
-      minHz: DEFAULT_MIN_HZ,
-      maxHz: Math.min(DEFAULT_MAX_HZ, sampleRate > 0 ? sampleRate / 2 : DEFAULT_MAX_HZ),
-      bars: this.#bars,
-      peak,
+      silent: !(loudest > ceilingDb - RTA_RANGE_DB),
+      resolution: state.resolution,
+      centers: state.centers,
+      levels: state.levels,
+      holds: state.holds,
+      ceilingDb,
+      floorDb: ceilingDb - RTA_RANGE_DB,
     };
   }
 
@@ -1283,9 +1369,4 @@ function normalizeScale(value: unknown): AudioMeterFrequencyScale {
 
 function normalizeLoudnessMode(value: unknown): AudioMeterLoudnessMode {
   return value === 'short-term' || value === 'rms-fast' || value === 'rms-slow' ? value : 'momentary';
-}
-
-function normalizeBars(value: number | undefined): number {
-  const bars = Math.floor(finiteOr(value, 0));
-  return bars <= 0 ? 0 : Math.max(4, bars);
 }

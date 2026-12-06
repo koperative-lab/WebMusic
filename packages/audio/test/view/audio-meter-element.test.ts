@@ -148,17 +148,17 @@ describe('<audio-meter> shared UI composition', () => {
     expect(element.type).toBe('vu');
     expect(element.snapshot?.type).toBe('vu');
 
-    element.setAttribute('type', 'spectrum');
-    element.setAttribute('bars', '7');
+    element.setAttribute('type', 'rta');
+    element.setAttribute('bands', 'octave');
     element.setAttribute('theme', 'color');
 
     expect(element.input).toBe(firstInput);
     expect(fixture.context.createAnalyser).toHaveBeenCalledOnce();
     expect(element.shadowRoot?.querySelector('.wrap')).toBe(stage);
-    expect(element.type).toBe('spectrum');
+    expect(element.type).toBe('rta');
     expect(element.theme).toBe('color');
-    expect(element.snapshot?.type).toBe('spectrum');
-    expect(element.snapshot?.type === 'spectrum' && element.snapshot.bars).toBe(7);
+    expect(element.snapshot?.type).toBe('rta');
+    expect(element.snapshot?.type === 'rta' && element.snapshot.resolution).toBe('octave');
 
     element.remove();
     expect(fixture.gains.every((gain) => gain.disconnect.mock.calls.length === 1)).toBe(true);
@@ -456,11 +456,12 @@ describe('<audio-meter> display types', () => {
   it('maps a legacy mode onto a type until type is set, and reflects type and theme properties', () => {
     stubFrames();
     const element = document.createElement('test-audio-meter') as AudioMeterElement;
+    // The legacy spectrum mode draws the band levels, the meter's one spectral display (DEC-157).
     element.setAttribute('mode', 'spectrum');
     element.context = ownedContext().context;
     document.body.append(element);
-    expect(element.type).toBe('spectrum');
-    expect(element.snapshot?.type).toBe('spectrum');
+    expect(element.type).toBe('rta');
+    expect(element.snapshot?.type).toBe('rta');
     element.setAttribute('mode', 'level');
     expect(element.type).toBe('vu');
     element.type = 'waveform';
@@ -468,6 +469,11 @@ describe('<audio-meter> display types', () => {
     expect(element.type).toBe('waveform');
     element.setAttribute('type', 'bogus');
     expect(element.type).toBe('vu');
+    // The displays an Analyze tool owns are no meter type (DEC-157): they read as an unknown word.
+    for (const retired of ['spectrum', 'oscilloscope']) {
+      element.setAttribute('type', retired);
+      expect(element.type, retired).toBe('vu');
+    }
     expect(element.theme).toBe('mono');
     element.theme = 'color';
     expect(element.getAttribute('theme')).toBe('color');
@@ -477,19 +483,21 @@ describe('<audio-meter> display types', () => {
     stubFrames();
     const fixture = ownedContext(0.5);
     const element = document.createElement('test-audio-meter') as AudioMeterElement;
-    element.setAttribute('type', 'oscilloscope');
-    element.setAttribute('timebase-ms', '0.05');
-    element.setAttribute('trigger', 'off');
+    element.setAttribute('type', 'rta');
+    element.setAttribute('bands', 'octave');
     element.setAttribute('fft-size', '64');
     element.context = fixture.context;
     document.body.append(element);
     const input = element.input;
-    const scope = element.snapshot;
-    expect(scope?.type).toBe('oscilloscope');
-    if (scope?.type !== 'oscilloscope') return;
-    // 0.05 ms is raised to the 0.1 ms floor: 4.8 samples at 48 kHz, rounded, plus one.
-    expect(scope.samples).toHaveLength(6);
-    expect(scope.triggered).toBe(false);
+    const bands = element.snapshot;
+    expect(bands?.type).toBe('rta');
+    if (bands?.type !== 'rta') return;
+    expect(bands.resolution).toBe('octave');
+    expect(bands.centers[0]).toBe(31.5);
+    element.setAttribute('bands', 'third');
+    const thirds = element.snapshot;
+    if (thirds?.type !== 'rta') return;
+    expect([thirds.resolution, thirds.centers[0]]).toEqual(['third', 25]);
 
     element.setAttribute('type', 'loudness');
     element.setAttribute('loudness-mode', 'rms-fast');
@@ -783,7 +791,7 @@ describe('<audio-meter> passive source feedback', () => {
     expect(element.snapshot?.silent).toBe(true);
   });
 
-  it.each(['vu', 'loudness', 'waveform', 'oscilloscope', 'spectrum', 'spectrogram', 'stereometer'] as const)(
+  it.each(['vu', 'ppm', 'peak', 'loudness', 'history', 'waveform', 'rta', 'spectrogram', 'stereometer', 'tuner'] as const)(
     'keeps %s following owner loading, failure and removal without borrowing its analyser', async (type) => {
       stubFrames();
       const owner = Object.assign(document.createElement('div'), {
