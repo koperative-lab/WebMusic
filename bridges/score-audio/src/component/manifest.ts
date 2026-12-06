@@ -655,12 +655,13 @@ export function componentPorts(record: {readonly plugin: {readonly id: string}; 
   if (manifest) return Object.freeze(manifest.ports.map(({id, family, direction}) => Object.freeze({id, family, direction})));
   if (record.plugin.id !== NestedComponent.type) return undefined;
   // A channel is its kind or an object naming it (DEC-147); one that does not read is left out, as an unknown kind was.
+  // Listed where each channel's order puts it; its port is its number (DEC-147).
   const side = (value: unknown, direction: ComponentPort['direction']): ComponentPort[] => Array.isArray(value)
     ? value.flatMap((item, index) => {
       let channel: BoundaryChannel;
       try { channel = boundaryChannel(item); } catch { return []; }
-      return PORT_FAMILIES.includes(channel.kind) ? [facePort(numberedPort(direction === 'input' ? 'in' : 'out', index), direction, channel)] : [];
-    })
+      return PORT_FAMILIES.includes(channel.kind) ? [{at: channel.order ?? index, index, port: facePort(numberedPort(direction === 'input' ? 'in' : 'out', index), direction, channel)}] : [];
+    }).sort((a, b) => a.at - b.at || a.index - b.index).map(item => item.port)
     : [];
   return Object.freeze([...side(record.config.inlets, 'input'), ...side(record.config.outlets, 'output')]);
 }
@@ -823,6 +824,8 @@ export function projectManifest(input: unknown, contextId?: string): ProjectMani
   const project: ModuleProject = parseModuleProject(input);
   const top = contextId !== undefined ? new Set([contextId]) : ownLevelContexts(project);
   const ports = new Map<string, ComponentPort>();
+  // Where each is listed: its channel's order, else its number (a moved channel keeps its port).
+  const places = new Map<string, number>();
   for (const record of project.modules) {
     const direction = record.plugin.id === InletModule.type ? 'input' : record.plugin.id === OutletModule.type ? 'output' : undefined;
     if (!top.has(record.contextId) || !direction) continue;
@@ -832,9 +835,9 @@ export function projectManifest(input: unknown, contextId?: string): ProjectMani
     const index = record.config.index;
     const number = typeof index === 'number' && Number.isFinite(index) ? Math.max(0, Math.trunc(index)) : 0;
     const id = numberedPort(direction === 'input' ? 'in' : 'out', number);
-    if (!ports.has(id)) ports.set(id, facePort(id, direction, channel));
+    if (!ports.has(id)) { ports.set(id, facePort(id, direction, channel)); places.set(id, channel.order ?? number); }
   }
-  const order = (port: ComponentPort) => (port.direction === 'input' ? 0 : 1e6) + Number(port.id.replace(/\D+/g, ''));
+  const order = (port: ComponentPort) => (port.direction === 'input' ? 0 : 1e6) + (places.get(port.id) ?? 0) * 1e3 + Number(port.id.replace(/\D+/g, ''));
   return Object.freeze({
     ports: Object.freeze([...ports.values()].sort((a, b) => order(a) - order(b))),
     parameters: Object.freeze(publishedParametersOf(project.modules.filter(record => top.has(record.contextId))).map(spec => Object.freeze(spec))),

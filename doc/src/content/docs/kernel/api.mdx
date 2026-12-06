@@ -1036,9 +1036,12 @@ A component publishes its edge by name (DEC-147). A `BoundaryChannel` is a
 `_`, 32 at most, unique on its side — a one-line `description` of 200
 characters at most, and, for a message channel, `words`: the messages it
 takes or sends, each a usage such as `reset` or `seek <position>`, 32 at most
-of 64 characters. A `BoundaryChannelSpec` is a kind alone or a channel. A
-port keeps its number (`in<n>`, `out<n>`) whatever its channel is called, and
-a named channel's port is labelled with its name. `NestedComponent` lists
+of 64 characters, and an `order`: where it is listed and drawn on its side,
+from 0, when that is not its number. A `BoundaryChannelSpec` is a kind alone
+or a channel. A port keeps its number (`in<n>`, `out<n>`) whatever its
+channel is called and wherever it is listed, and a named channel's port is
+labelled with its name; `NestedComponent` adds its ports in that order, and
+`channelOrder(channels)` gives the numbers in it. `NestedComponent` lists
 `inletChannels` and `outletChannels` beside the kinds in `inlets` and
 `outlets`, and refuses two channels of one name on a side.
 `boundaryChannel(value, at?)` reads one from untrusted data and throws a

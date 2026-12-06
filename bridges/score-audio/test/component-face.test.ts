@@ -50,6 +50,16 @@ describe('a component\'s face, by name (DEC-147, COMP-A2, COMP-A3)', () => {
     expect(ids(['message', {kind: 'audio', name: 'input'}])).toEqual(['in0:-', 'in1:input', 'out0:-']);
     expect(ids([{kind: 'message', name: '!'}, 'audio'])).toEqual(['in1:-', 'out0:-']);
   });
+
+  it('lists a moved channel where its order puts it, with the port it had, from the box and from the file (CE-3)', () => {
+    const ids = (inlets: unknown[]) => componentPorts({plugin: {id: NestedComponent.type}, config: {inlets, outlets: ['message']}})!.map(port => `${port.id}:${port.name ?? '-'}`);
+    expect(ids([{kind: 'message', name: 'reset', order: 1}, {kind: 'note', name: 'played', order: 0}])).toEqual(['in1:played', 'in0:reset', 'out0:-']);
+    const file = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'f', contexts: [{id: 'root'}], modules: [
+      {id: 'a', contextId: 'root', plugin: {id: InletModule.type, version: '1.0.0'}, config: {index: 0, kind: 'message', name: 'reset', order: 1}},
+      {id: 'b', contextId: 'root', plugin: {id: InletModule.type, version: '1.0.0'}, config: {index: 1, kind: 'note', name: 'played', order: 0}},
+    ], connections: []});
+    expect(projectManifest(file).ports.map(port => `${port.id}:${port.name}`)).toEqual(['in1:played', 'in0:reset']);
+  });
 });
 
 describe('a player gives out its score\'s notes (DEC-143)', () => {

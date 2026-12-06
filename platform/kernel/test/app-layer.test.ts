@@ -4,7 +4,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {
   InletModule, ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, NestedComponent, OutletModule,
-  ProjectPluginRegistry, boundaryChannel, boundaryChannelJson, checkModuleConformance, edgeChannelOf, parseMessage, parseModuleProject,
+  ProjectPluginRegistry, boundaryChannel, boundaryChannelJson, channelOrder, checkModuleConformance, edgeChannelOf, parseMessage, parseModuleProject,
   type Message, type MessageOutputPort, type ModuleProject,
 } from '../src/module';
 import {SessionControl, sessionPosition} from '../src/message';
@@ -87,6 +87,19 @@ describe('a component publishes its edge by name (DEC-147, COMP-A1)', () => {
     expect(plain.exportOptions()).toEqual({inlets: ['message'], outlets: ['note']});
     expect(plain.describePorts().map(port => port.label)).toEqual(['message in 1', 'note out 1']);
     plain.dispose();
+  });
+
+  it('lists a channel where its order puts it, its port keeping its number, so what is cabled or chosen to it holds (CE-3)', () => {
+    const context = new ModuleContext({id: 'c', audio: new ModuleAudioEnvironment({context: new FakeContext() as unknown as BaseAudioContext})});
+    expect(channelOrder([{}, {order: 0}, {}])).toEqual([0, 1, 2]);
+    expect(channelOrder([{order: 2}, {order: 0}, {order: 1}])).toEqual([1, 2, 0]);
+    expect(boundaryChannel({kind: 'message', name: 'reset', order: 2})).toEqual({kind: 'message', name: 'reset', order: 2});
+    expect(() => boundaryChannel({kind: 'message', order: -1})).toThrow(/order is a whole number/);
+    expect(boundaryChannelJson({kind: 'note', order: 1})).toEqual({kind: 'note', order: 1});
+    const moved = new NestedComponent({context, inlets: [{kind: 'message', name: 'reset', order: 2}, {kind: 'note', name: 'expected', order: 0}, {kind: 'note', name: 'played', order: 1}]});
+    expect(moved.describePorts().map(port => `${port.id} ${port.label}`)).toEqual(['in1 expected', 'in2 played', 'in0 reset']);
+    expect(moved.boundary.inlet(0)!.kind).toBe('message');
+    moved.dispose();
   });
 });
 

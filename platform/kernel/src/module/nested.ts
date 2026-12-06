@@ -40,6 +40,18 @@ export interface BoundaryChannel {
   readonly description?: string;
   /** A message channel's words: the messages it takes or sends, each a usage such as `reset` or `seek <position>`. 32 at most, of 64 characters. */
   readonly words?: readonly string[];
+  /**
+   * Where it is listed and drawn on its side, from 0, when that is not its
+   * number: a channel moved keeps its port (`in<n>`, `out<n>`), so what was
+   * cabled or chosen to it holds. Channels without one keep their numbers'
+   * places.
+   */
+  readonly order?: number;
+}
+
+/** The numbers of `channels` in the order they are listed and drawn: by `order`, else by number. */
+export function channelOrder(channels: readonly Pick<BoundaryChannel, 'order'>[]): number[] {
+  return channels.map((channel, index) => ({at: channel.order ?? index, index})).sort((a, b) => a.at - b.at || a.index - b.index).map(item => item.index);
 }
 /** A channel as options and projects give it: its kind alone, or the channel. */
 export type BoundaryChannelSpec = BoundaryKind | BoundaryChannel;
@@ -57,7 +69,8 @@ export function boundaryChannel(value: unknown, at = 'A channel'): BoundaryChann
     return Object.freeze({kind: value as BoundaryKind});
   }
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${at} is a kind or an object with a kind.`);
-  const {kind, name, description, words} = value as Record<string, unknown>;
+  const {kind, name, description, words, order} = value as Record<string, unknown>;
+  if (order !== undefined && (typeof order !== 'number' || !Number.isInteger(order) || order < 0 || order > 1023)) throw new RangeError(`${at}'s order is a whole number from 0.`);
   if (!BOUNDARY_KINDS.includes(kind as BoundaryKind)) throw new TypeError(`${at} carries message, audio, note or source.`);
   if (name !== undefined && (typeof name !== 'string' || !CHANNEL_NAME.test(name))) {
     throw new TypeError(`${at}'s name is a letter followed by letters, digits, - or _, 32 at most.`);
@@ -71,14 +84,15 @@ export function boundaryChannel(value: unknown, at = 'A channel'): BoundaryChann
   }
   const text = typeof description === 'string' ? description.trim() : '';
   return Object.freeze({kind: kind as BoundaryKind, ...(name !== undefined ? {name} : {}), ...(text ? {description: text} : {}),
-    ...(Array.isArray(words) && words.length ? {words: Object.freeze((words as string[]).map(word => word.trim()))} : {})});
+    ...(Array.isArray(words) && words.length ? {words: Object.freeze((words as string[]).map(word => word.trim()))} : {}),
+    ...(typeof order === 'number' ? {order} : {})});
 }
 
 /** A channel as a project saves it: its kind alone when it says nothing else, so a file written before names reads the same. */
 export function boundaryChannelJson(channel: BoundaryChannel): ProjectJson {
-  if (channel.name === undefined && channel.description === undefined && !channel.words?.length) return channel.kind;
+  if (channel.name === undefined && channel.description === undefined && !channel.words?.length && channel.order === undefined) return channel.kind;
   return {kind: channel.kind, ...(channel.name !== undefined ? {name: channel.name} : {}), ...(channel.description !== undefined ? {description: channel.description} : {}),
-    ...(channel.words?.length ? {words: [...channel.words]} : {})};
+    ...(channel.words?.length ? {words: [...channel.words]} : {}), ...(channel.order !== undefined ? {order: channel.order} : {})};
 }
 
 /**
@@ -89,7 +103,7 @@ export function boundaryChannelJson(channel: BoundaryChannel): ProjectJson {
  */
 export function edgeChannelOf(config: Readonly<Record<string, unknown>>): BoundaryChannel | undefined {
   try {
-    return boundaryChannel({kind: config.kind ?? 'message', name: config.name, description: config.description, words: config.words});
+    return boundaryChannel({kind: config.kind ?? 'message', name: config.name, description: config.description, words: config.words, order: config.order});
   } catch {
     return undefined;
   }
@@ -238,7 +252,13 @@ export class NestedComponent extends GraphModule {
       this.addPort(this.voiceInput, {id: 'notes', label: 'notes, one voice each', kind: 'note', direction: 'input'});
     }
     const audio = () => this.#audio ??= this.audio();
-    this.#inlets = this.inlets.map((kind, index) => {
+    // Each port is added where its channel is listed, under its own number.
+    const inOrder = <T>(channels: readonly BoundaryChannel[], make: (index: number) => T): T[] => {
+      const made: T[] = new Array(channels.length);
+      for (const index of channelOrder(channels)) made[index] = make(index);
+      return made;
+    };
+    const makeInlet = (kind: BoundaryKind, index: number) => {
       const id = numberedPort('in', index);
       const label = this.inletChannels[index]!.name ?? `${kind} in ${index + 1}`;
       if (kind === 'note') {
@@ -266,8 +286,9 @@ export class NestedComponent extends GraphModule {
       this.#disposers.push(() => { relay.dispose(); node.disconnect(); });
       this.addPort(undefined, {id, label, kind, direction: 'input'});
       return {kind, node, channel: {kind, audio: relay}};
-    });
-    this.#outlets = this.outlets.map((kind, index) => {
+    };
+    this.#inlets = inOrder(this.inletChannels, index => makeInlet(this.inlets[index]!, index));
+    const makeOutlet = (kind: BoundaryKind, index: number) => {
       const id = numberedPort('out', index);
       const label = this.outletChannels[index]!.name ?? `${kind} out ${index + 1}`;
       if (kind === 'note') {
@@ -295,7 +316,8 @@ export class NestedComponent extends GraphModule {
       // Audio outputs are reached through `getPort`, as on every audio module.
       this.addPort(undefined, {id, label, kind, direction: 'output'});
       return {kind, node, port, channel: {kind, input: node}};
-    });
+    };
+    this.#outlets = inOrder(this.outletChannels, index => makeOutlet(this.outlets[index]!, index));
     this.boundary = Object.freeze({
       inlet: (index: number) => this.#inlets[index]?.channel,
       outlet: (index: number) => this.#outlets[index]?.channel,
