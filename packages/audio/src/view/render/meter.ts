@@ -3,14 +3,14 @@
 // (DEC-110, DEC-120).
 //
 // The public signature and RenderedAudioVisualizer contract remain stable.
-// AudioMeterController borrows the analyser; the level object owns its DOM
-// and its animation frames. Level mode is one channel filled to the level
+// Kernel's AnalyserMeter borrows the analyser (View reads no Analyze code,
+// DEC-159); the level object owns its DOM and its animation frames. Level mode is one channel filled to the level
 // with its held peak; spectrum mode is a channel for each band, side by side.
 // ============================================================================
 
 import {mountLevel, type SignalHandle} from '@webmusic/ui/signal';
 import type {Region} from '../../core';
-import {AudioMeterController} from '../headless/meter';
+import {AnalyserMeter} from '@webmusic/kernel/meter';
 import type {AnalyserSource, MeterRenderOptions, RenderedAudioVisualizer} from '../core/types';
 
 const DEFAULTS = {
@@ -51,7 +51,7 @@ export function renderLoudnessMeter(
   source: AnalyserNode | AnalyserSource,
   options: MeterRenderOptions = {},
 ): RenderedAudioVisualizer {
-  const controller = new AudioMeterController({analyser: resolveAnalyser(source)});
+  const controller = new AnalyserMeter({analyser: resolveAnalyser(source)});
   const height = options.height ?? DEFAULTS.height;
   const backgroundColor = options.backgroundColor ?? DEFAULTS.backgroundColor;
   const spectrum = (options.mode ?? DEFAULTS.mode) === 'spectrum';

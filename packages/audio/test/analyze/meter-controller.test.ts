@@ -2,7 +2,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {
   AudioMeterController,
   createAudioMeterController,
-} from '../../src/view/headless/meter';
+} from '../../src/analyze/headless/meter';
 
 interface FakeNode {
   connect: ReturnType<typeof vi.fn>;

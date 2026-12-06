@@ -1,10 +1,17 @@
-// What the Audio Analyze displays draw alike (DEC-158): the inset and the
-// type sizes of <audio-meter> (DEC-155), a row or a column of readouts, a
-// history of columns with its scale and threshold, and a lamp. Each display
-// fits its frame, keeps its labels inside it and centres what it groups.
+// What the live Audio Analyze displays draw alike — <audio-meter>'s and the
+// four tools' (DEC-158, DEC-159): the inset and the type sizes (DEC-155), a
+// row or a column of readouts, a history of columns with its scale and
+// threshold, and a lamp. Each display fits its frame, keeps its labels inside
+// it and centres what it groups.
 
-import type {CanvasStageFrame} from '@webmusic/ui/stage';
-import {css, mix, type AnalyzePalette, type RGB} from './palette';
+import {css, mix, type AnalyzePalette, type AudioMeterPalette, type RGB} from './palette';
+
+/** The canvas a painter draws one frame into, sized in CSS pixels. */
+export interface AnalyzePaintFrame {
+  context: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+}
 
 /**
  * Label size for a frame: `size` is the pixel size at the kit's medium surface
@@ -15,7 +22,7 @@ export function fontPx(size: number, height = 144): number {
   return Math.round(size * factor);
 }
 
-export function font(palette: AnalyzePalette, size: number, height = 144, weight = 400): string {
+export function font(palette: AudioMeterPalette, size: number, height = 144, weight = 400): string {
   return `${weight === 400 ? '' : `${weight} `}${fontPx(size, height)}px ${palette.fontFamily}`;
 }
 
@@ -39,7 +46,7 @@ export function formatHz(hz: number | undefined): {value: string; unit: string} 
 }
 
 /** A square lamp: outlined when off, filled when lit. */
-export function paintLamp(context: CanvasRenderingContext2D, palette: AnalyzePalette, x: number, y: number, size: number, lit: boolean, on: RGB): void {
+export function paintLamp(context: CanvasRenderingContext2D, palette: AudioMeterPalette, x: number, y: number, size: number, lit: boolean, on: RGB): void {
   context.lineWidth = 1;
   if (lit) {
     context.fillStyle = css(on);
@@ -67,7 +74,7 @@ export interface ReadoutCell {
  * in a tall one, whichever gives the value the larger type, each cell
  * separated from the next by a hairline. The term stands above its value.
  */
-export function paintReadouts(frame: CanvasStageFrame, cells: readonly ReadoutCell[], palette: AnalyzePalette): void {
+export function paintReadouts(frame: AnalyzePaintFrame, cells: readonly ReadoutCell[], palette: AnalyzePalette): void {
   const {context, width, height} = frame;
   if (!(width > 0) || !(height > 0) || cells.length === 0) return;
   context.clearRect(0, 0, width, height);
@@ -181,7 +188,7 @@ export interface ColumnHistory {
  * threshold dashed across, the scale's lines faint behind and its labels at
  * the left inside the frame.
  */
-export function paintColumns(frame: CanvasStageFrame, history: ColumnHistory, palette: AnalyzePalette): void {
+export function paintColumns(frame: AnalyzePaintFrame, history: ColumnHistory, palette: AnalyzePalette): void {
   const {context, width, height} = frame;
   if (!(width > 0) || !(height > 0)) return;
   context.clearRect(0, 0, width, height);

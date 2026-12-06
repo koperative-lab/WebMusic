@@ -173,6 +173,16 @@
         "default": "./dist/analyze/headless/index.cjs"
       }
     },
+    "./analyze/render": {
+      "import": {
+        "types": "./dist/analyze/render/index.d.ts",
+        "default": "./dist/analyze/render/index.js"
+      },
+      "require": {
+        "types": "./dist/analyze/render/index.d.cts",
+        "default": "./dist/analyze/render/index.cjs"
+      }
+    },
     "./analyze/element": {
       "import": {
         "types": "./dist/analyze/element/index.d.ts",

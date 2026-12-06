@@ -8,9 +8,25 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- `<audio-meter>` is Analyze's, reads only standard meters and draws in the
+  four tools' frame; `<audio-level>`'s chart is `timeline` (DEC-159).
+  **Added:** `@webmusic/audio/analyze/render` (the meter's painters and
+  palette helpers, with the `AudioMeterFrame` type);
+  `AudioMeterController`, `AudioMeterDisplay` and their helpers on
+  `@webmusic/audio/analyze/headless`. **Removed:** `<audio-meter>`'s
+  `waveform` and `spectrogram` types (they read as `vu`; use
+  `<audio-live-view>`) with the `scale` attribute,
+  `AudioMeterWaveformSnapshot`, `AudioMeterSpectrogramSnapshot`, the `scale`
+  and `spectrogramRows` options, `paintWaveformHistory`,
+  `paintSpectrogramHistory` and `meterRampColor`. **Changed:** `<audio-level
+  type="history">` is `type="timeline"`; a fixed meter `height` under 3rem is
+  honoured; the meter probe reads `--wm-meter-warning` through
+  `border-bottom-color`; the `color` theme's green zone is one colour on the
+  meter and the tools. View's meter imports keep working: four reviewed alias
+  files re-export them.
 - `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and
   `<audio-transient>` are each one frame of a chart or a readout, with no
-  control in it (DEC-158). **Added:** `type` (`history|readout`,
+  control in it (DEC-158). **Added:** `type` (`timeline|readout`,
   `curve|readout`, `trace|readout`, `timeline|readout`), `theme`, `size`,
   `width` and `height` as on `<audio-meter>`; a reflected `frozen` attribute
   on `<audio-level>` and `<audio-transient>`; `<audio-level>.resetHold()`;

@@ -25,7 +25,7 @@ function toDbfs(linear: number): number {
 }
 
 /**
- * Sampled dynamics over a borrowed audio graph, drawn as a history or a
+ * Sampled dynamics over a borrowed audio graph, drawn as a timeline or a
  * readout (DEC-158). It has no control of its own: a page sets `frozen`,
  * `threshold-dbfs` and `resetHold()` from its own controls.
  */

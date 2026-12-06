@@ -74,6 +74,14 @@ linked player's loading and load errors appear over its drawing.
 Changing `type`, `theme`, `size`, `width` or `height` keeps the audio graph
 and the window; only the drawing changes.
 
+The readout's frequency is the period of the waveform as a scope's counter
+measures it — how often the window crosses its mean upwards — not a pitch. It
+reads a sine or a steady single tone exactly; on a tone rich in harmonics, a
+chord or noise the crossings come more often than the fundamental and it reads
+high. To read the note being played, use the `tuner` type of
+[`<audio-meter>`](/audio/element/analyze/audio-meter/), which finds the
+fundamental by the McLeod pitch method (DEC-159).
+
 ## Controls in your page
 
 The frame holds no button, slider or tab and draws no explanatory text
@@ -224,5 +232,6 @@ The older height token, `--wm-oscilloscope-height`, is read after
 ## Related
 
 - [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) — the same signal in the frequency domain.
-- [`<audio-meter>`](/audio/element/analyze/audio-meter/) — a scrolling waveform to glance at; the triggered window and its readout are this tool's alone (DEC-157).
+- [`<audio-meter>`](/audio/element/analyze/audio-meter/) — its `tuner` reads the note; the triggered window and its readout are this tool's alone (DEC-157, DEC-159).
+- [`<audio-live-view>`](/audio/element/view/audio-live-view/) — a scrolling waveform of the same signal.
 - [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readings.

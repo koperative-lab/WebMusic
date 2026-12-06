@@ -92,11 +92,12 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/play/worker-protocol` | The decode-worker wire types, engine-free. |
 | `@webmusic/audio/play/worker` | The self-registering decode Worker runtime. |
 | `@webmusic/audio/view` | Layout and view models for waveform / spectrogram views, plus sequence operations, document contracts and range-processor recipes for editing. |
-| `@webmusic/audio/view/headless` | Stateful code-only views, `AudioMeterController`, the `AudioMeterDisplay` reductions behind the ten meter displays and PCM metering helpers, and `AudioClipEditor` (one document, transactions/history and interaction sessions). |
-| `@webmusic/audio/view/render` | Imperative browser visualizers and the meter display painters. |
-| `@webmusic/audio/view/element` | `<audio-view>` and `<audio-live-view>`; retains a legacy `<audio-meter>` import/registration alias. |
+| `@webmusic/audio/view/headless` | Stateful code-only views and `AudioClipEditor` (one document, transactions/history and interaction sessions); re-exports the meter's Headless names from Analyze. |
+| `@webmusic/audio/view/render` | Imperative browser visualizers; re-exports the meter display painters from Analyze. |
+| `@webmusic/audio/view/element` | `<audio-view>` and `<audio-live-view>`; re-exports Analyze's `<audio-meter>` for existing imports. |
 | `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries. |
-| `@webmusic/audio/analyze/headless` | Stateful analysis sessions and live trackers. |
+| `@webmusic/audio/analyze/headless` | Stateful analysis sessions and live trackers; `AudioMeterController`, the `AudioMeterDisplay` reductions behind the eight meter displays and PCM metering helpers. |
+| `@webmusic/audio/analyze/render` | The meter display painters and palette helpers. |
 | `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and `<audio-transient>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |
 | `@webmusic/audio/analyze/transcribe` | Audio→note transcription emitting family-neutral note events (assemble a `Score` with `@webmusic/bridge`). |
 | `@webmusic/audio/analyze/worker-client` / `…/worker-protocol` / `…/worker` | The analysis Worker trio. |
@@ -229,13 +230,13 @@ core ◀── play ◀── view
 `view` and `analyze` may depend on `core` and `play`; `play` never depends on
 either. The editing API and `AudioClipEditor` depend only on Core and injected
 ports; `loadAudioClipEditor` loads URLs through Play's loader over View's
-existing Play dependency. The existing meter's `view/headless/meter.ts` and
-`view/render/meter.ts` reuse the play-side `AudioMeterController` rather than
-growing a second one. The canonical Analyze Element meter facade has one
-reviewed compatibility adapter to the existing View meter implementation;
-this is not permission for arbitrary Analyze-to-View imports or a second meter
-class. The checker enforces this narrow edge and the rest of the table, so the
-DAG cannot quietly acquire a cycle.
+existing Play dependency. `<audio-meter>`, its controller, display reduction
+and painters are Analyze's (DEC-159); four View files re-export them so the
+View entries keep their names, and `scripts/package-policy.mjs` lists those
+files as reviewed aliases that may consist of nothing but that re-export.
+View's own `renderLoudnessMeter` reads Kernel's `AnalyserMeter`, so View
+depends on no Analyze code. The checker enforces the aliases and the rest of
+the table, so the DAG cannot quietly acquire a cycle.
 
 Across packages the rule is starker: **`@webmusic/audio` never imports
 `@webmusic/score`, in either direction, no exceptions.** Anything needing both
@@ -532,7 +533,7 @@ The design buys its properties with real costs. The honest list:
 | How does playback stay in time? | `src/play/headless/engines/buffer-engine.ts` |
 | How do two engines look alike? | the `PlaybackEngine` interface, same file |
 | How does the player wire its graph? | `src/play/headless/player.ts` |
-| How is a component composed? | `src/view/element/audio-meter.ts` |
+| How is a component composed? | `src/analyze/element/audio-meter.ts` |
 | How does a renderer stay cheap? | `src/view/render/waveform.ts` |
 | How is analysis offloaded? | `src/analyze/api/worker-protocol.ts` |
 | What is enforced, and where? | `scripts/package-policy.mjs` |

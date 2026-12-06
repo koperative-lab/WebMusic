@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import ts from 'typescript';
 import {
+  capabilityAliases,
   capabilityDependencies,
   domFreeEntrySources,
   domainFamilies,
@@ -630,8 +631,27 @@ function checkFeatureLayers(name, pkg) {
 function checkCapabilityBoundaries(name, pkg) {
   const table = capabilityDependencies[name];
   if (!table) return;
+  const aliases = capabilityAliases[name] ?? {};
   const capabilityOf = (relative) =>
     relative === 'index.ts' ? 'root' : relative.split('/')[0];
+  // A reviewed alias consists of re-exports of its one target and nothing else.
+  for (const [alias, target] of Object.entries(aliases)) {
+    const file = path.join(pkg.sourceRoot, alias);
+    if (!pkg.files.includes(file)) {
+      errors.push(`${name} capability alias ${alias} does not exist.`);
+      continue;
+    }
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    for (const statement of source.statements) {
+      const specifier = ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
+        ? statement.moduleSpecifier.text : undefined;
+      const resolved = specifier === undefined ? undefined : resolveLocal(file, specifier);
+      const reached = resolved && path.relative(pkg.sourceRoot, resolved).replaceAll(path.sep, '/');
+      if (reached !== target) {
+        errors.push(`${name} capability alias ${alias} may only re-export ${target}.`);
+      }
+    }
+  }
   for (const file of pkg.files) {
     const relative = path.relative(pkg.sourceRoot, file).replaceAll(path.sep, '/');
     const capability = capabilityOf(relative);
@@ -646,8 +666,7 @@ function checkCapabilityBoundaries(name, pkg) {
       if (!resolved) continue;
       const targetRelative = path.relative(pkg.sourceRoot, resolved).replaceAll(path.sep, '/');
       const target = capabilityOf(targetRelative);
-      if (name === '@webmusic/audio' && relative === 'analyze/element/audio-meter.ts' &&
-        targetRelative === 'view/element/audio-meter.ts') continue;
+      if (aliases[relative] === targetRelative) continue;
       if (target !== capability && target !== 'root' && !allowed.includes(target)) {
         errors.push(`${name} capability boundary violation: ${relative} imports ${target} (allowed: ${allowed.join(', ') || 'none'}).`);
       }

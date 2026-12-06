@@ -4,12 +4,12 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest
 import {
   AudioMeterElement,
   defineAudioMeterElement,
-} from '../../src/view/element/audio-meter';
+} from '../../src/analyze/element/audio-meter';
 import type {
   AudioMeterController,
   AudioMeterControllerOptions,
-} from '../../src/view/headless/meter';
-import type {AudioMeterPainter} from '../../src/view/render/meter-display';
+} from '../../src/analyze/headless/meter';
+import type {AudioMeterPainter} from '../../src/analyze/render/meter-display';
 
 /** Records the options the element hands to the controller factory hook. */
 class ProbeAudioMeterElement extends AudioMeterElement {
@@ -251,7 +251,7 @@ describe('<audio-meter> legacy CSS variable bridge', () => {
     const first = bridges(element)[0];
     const frame = element.shadowRoot?.querySelector('.frame');
 
-    element.setAttribute('type', 'spectrogram');
+    element.setAttribute('type', 'history');
     element.setAttribute('type', 'stereometer');
     element.context = ownedContext().context;
     element.setAttribute('type', 'vu');
@@ -268,17 +268,17 @@ describe('<audio-meter> legacy CSS variable bridge', () => {
     element.context = ownedContext().context;
     document.body.append(element);
     const frame = element.shadowRoot!.querySelector<HTMLElement>('.frame')!;
-    expect(frame.style.getPropertyValue('--wui-meter-aspect')).toBe('2.6');
-    expect(frame.style.getPropertyValue('--wui-meter-max-height')).toBe('var(--wm-surface-md, 144px)');
-    expect(frame.style.getPropertyValue('--wui-meter-height')).toBe('');
+    expect(frame.style.getPropertyValue('--wui-analyze-aspect')).toBe('2.6');
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-md, 144px)');
+    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('');
     element.setAttribute('type', 'stereometer');
     // A wide stereometer fills its frame with the stereo field beside the diamond (DEC-156).
-    expect(frame.style.getPropertyValue('--wui-meter-aspect')).toBe('2.6');
+    expect(frame.style.getPropertyValue('--wui-analyze-aspect')).toBe('2.6');
     const bridge = bridges(element)[0]?.textContent ?? '';
-    expect(bridge).toContain('aspect-ratio:var(--wui-meter-aspect,3)');
-    expect(bridge).toContain('height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-meter-height,auto))))');
-    expect(bridge).toContain('max-height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-meter-max-height,none))))');
-    expect(bridge).toContain('min-height:var(--wm-audio-meter-min-height,var(--wm-meter-min-height,3rem))');
+    expect(bridge).toContain('aspect-ratio:var(--wui-analyze-aspect,3)');
+    expect(bridge).toContain('height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-analyze-height,auto))))');
+    expect(bridge).toContain('max-height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-analyze-max-height,none))))');
+    expect(bridge).toContain('min-height:var(--wm-audio-meter-min-height,var(--wm-meter-min-height,var(--wui-analyze-min-height,3rem)))');
   });
 });
 
@@ -291,13 +291,13 @@ describe('<audio-meter> sizing', () => {
     document.body.append(element);
     const frame = element.shadowRoot!.querySelector<HTMLElement>('.frame')!;
     expect(element.size).toBe('sm');
-    expect(frame.style.getPropertyValue('--wui-meter-max-height')).toBe('var(--wm-surface-sm, 72px)');
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-sm, 72px)');
     element.size = 'lg';
     expect(element.getAttribute('size')).toBe('lg');
-    expect(frame.style.getPropertyValue('--wui-meter-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-lg, 216px)');
     element.setAttribute('size', 'huge');
     expect(element.size).toBe('md');
-    expect(frame.style.getPropertyValue('--wui-meter-max-height')).toBe('var(--wm-surface-md, 144px)');
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-md, 144px)');
   });
 
   it('fixes the height from the attribute, in pixels for a bare number, and restores the preset when cleared', () => {
@@ -309,16 +309,20 @@ describe('<audio-meter> sizing', () => {
     const frame = element.shadowRoot!.querySelector<HTMLElement>('.frame')!;
     element.setAttribute('height', '12rem');
     expect(element.height).toBe('12rem');
-    expect(frame.style.getPropertyValue('--wui-meter-height')).toBe('12rem');
-    expect(frame.style.getPropertyValue('--wui-meter-max-height')).toBe('12rem');
+    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('12rem');
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('12rem');
     element.height = 96;
     expect(element.getAttribute('height')).toBe('96');
-    expect(frame.style.getPropertyValue('--wui-meter-height')).toBe('96px');
-    expect(frame.style.getPropertyValue('--wui-meter-max-height')).toBe('96px');
+    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('96px');
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('96px');
+    // A fixed height is the frame's however small: the 3rem floor gives way,
+    // as in the four tools' frame it now shares (DEC-159).
+    expect(frame.style.getPropertyValue('--wui-analyze-min-height')).toBe('0px');
     element.height = undefined;
     expect(element.hasAttribute('height')).toBe(false);
-    expect(frame.style.getPropertyValue('--wui-meter-height')).toBe('');
-    expect(frame.style.getPropertyValue('--wui-meter-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('');
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    expect(frame.style.getPropertyValue('--wui-analyze-min-height')).toBe('');
   });
 
   it('writes an explicit width onto the host and removes only what it wrote', () => {
@@ -389,10 +393,10 @@ describe('<audio-meter> live attributes', () => {
     const renamed = element.shadowRoot?.querySelector('.wrap');
     expect(renamed).toBe(presenter);
     expect(renamed?.getAttribute('aria-label')).toBe('VU meter');
-    element.setAttribute('type', 'spectrogram');
-    expect(renamed?.getAttribute('aria-label')).toBe('Spectrogram');
+    element.setAttribute('type', 'history');
+    expect(renamed?.getAttribute('aria-label')).toBe('Loudness history');
     element.setAttribute('aria-label', 'Bus C');
-    element.setAttribute('type', 'waveform');
+    element.setAttribute('type', 'tuner');
     expect(renamed?.getAttribute('aria-label')).toBe('Bus C');
   });
 
@@ -464,13 +468,14 @@ describe('<audio-meter> display types', () => {
     expect(element.snapshot?.type).toBe('rta');
     element.setAttribute('mode', 'level');
     expect(element.type).toBe('vu');
-    element.type = 'waveform';
-    expect(element.getAttribute('type')).toBe('waveform');
-    expect(element.type).toBe('waveform');
+    element.type = 'tuner';
+    expect(element.getAttribute('type')).toBe('tuner');
+    expect(element.type).toBe('tuner');
     element.setAttribute('type', 'bogus');
     expect(element.type).toBe('vu');
-    // The displays an Analyze tool owns are no meter type (DEC-157): they read as an unknown word.
-    for (const retired of ['spectrum', 'oscilloscope']) {
+    // The displays an Analyze tool owns are no meter type (DEC-157), nor the
+    // scrolling histories <audio-live-view> draws (DEC-159): they read as an unknown word.
+    for (const retired of ['spectrum', 'oscilloscope', 'waveform', 'spectrogram']) {
       element.setAttribute('type', retired);
       expect(element.type, retired).toBe('vu');
     }
@@ -791,7 +796,7 @@ describe('<audio-meter> passive source feedback', () => {
     expect(element.snapshot?.silent).toBe(true);
   });
 
-  it.each(['vu', 'ppm', 'peak', 'loudness', 'history', 'waveform', 'rta', 'spectrogram', 'stereometer', 'tuner'] as const)(
+  it.each(['vu', 'ppm', 'peak', 'loudness', 'history', 'rta', 'stereometer', 'tuner'] as const)(
     'keeps %s following owner loading, failure and removal without borrowing its analyser', async (type) => {
       stubFrames();
       const owner = Object.assign(document.createElement('div'), {

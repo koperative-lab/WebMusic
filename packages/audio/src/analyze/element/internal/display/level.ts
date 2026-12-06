@@ -1,9 +1,9 @@
-// What <audio-level> draws (DEC-158): `history`, the recent RMS as columns
+// What <audio-level> draws (DEC-158): `timeline`, the recent RMS as columns
 // with a tick at each sample peak and the threshold dashed across, and
 // `readout`, the RMS, the held peak with its over lamp, and the crest.
 
-import {clamp01, formatDb, paintColumns, paintReadouts} from './draw';
-import {css, zoneColor} from './palette';
+import {clamp01, formatDb, paintColumns, paintReadouts} from '../../../render/draw';
+import {css, zoneColor} from '../../../render/palette';
 import type {AnalyzeDisplay, AnalyzeDisplaySpec} from './display-element';
 
 /** A sampled window from a caller-owned signal graph, expressed in dBFS. */
@@ -21,7 +21,7 @@ export interface LevelDisplayState {
 }
 
 /** The types `<audio-level>` draws, the first the default. */
-export const LEVEL_TYPES = ['history', 'readout'] as const;
+export const LEVEL_TYPES = ['timeline', 'readout'] as const;
 export type LevelDisplayType = typeof LEVEL_TYPES[number];
 
 const MIN_DB = -60;
@@ -42,8 +42,8 @@ function describe(state: LevelDisplayState): string {
 }
 
 export const LEVEL_DISPLAYS: Record<LevelDisplayType, AnalyzeDisplay<LevelDisplayState>> = {
-  history: {
-    label: 'Level history',
+  timeline: {
+    label: 'Level timeline',
     aspect: 3,
     describe,
     paint(frame, state, palette) {

@@ -61,9 +61,9 @@ describe('audio-level', () => {
     expect(readings[0]!.rmsDbfs).toBeCloseTo(20 * Math.log10(0.2));
     expect(readings[0]!.crestDb).toBeCloseTo(0);
     expect(element.heldPeakDbfs).toBeCloseTo(readings[0]!.rmsDbfs);
-    // One frame round one canvas, drawing the history by default, and nothing to press in it.
-    expect(element.type).toBe('history');
-    expect(frameOf(element).dataset.type).toBe('history');
+    // One frame round one canvas, drawing the timeline by default, and nothing to press in it.
+    expect(element.type).toBe('timeline');
+    expect(frameOf(element).dataset.type).toBe('timeline');
     expect(element.shadowRoot!.querySelector('button, [role="slider"], dl')).toBeNull();
     expect(canvas.calls).toContain('fillRect');
 
@@ -94,7 +94,7 @@ describe('audio-level', () => {
     element.resetHold();
     expect(element.heldPeakDbfs).toBeCloseTo(20 * Math.log10(0.05));
 
-    // The readout draws the numbers the history only shows.
+    // The readout draws the numbers the timeline only shows.
     canvas.reset();
     element.type = 'readout';
     expect(frameOf(element).dataset.type).toBe('readout');
@@ -102,7 +102,7 @@ describe('audio-level', () => {
     expect(canvas.texts).toEqual(expect.arrayContaining(['RMS', 'PEAK HOLD', 'CREST', (20 * Math.log10(0.05)).toFixed(1)]));
     expect(stageOf(element).getAttribute('aria-label')).toMatch(/^Level readout: RMS -26\.0 dBFS/);
     element.setAttribute('type', 'gauge');
-    expect(element.type).toBe('history');
+    expect(element.type).toBe('timeline');
 
     element.remove();
     const reads = source.reads.mock.calls.length;

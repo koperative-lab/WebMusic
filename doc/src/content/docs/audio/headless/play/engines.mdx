@@ -9,7 +9,7 @@ import HlBufferEngineDemo from '../../../../../components/headless/HlBufferEngin
 <HlBufferEngineDemo />
 
 Audio Play uses two low-level engines for decoded-buffer and streaming playback.
-Monitoring is owned separately by [AudioMeterController](/audio/headless/view/audio-meter/)
+Monitoring is owned separately by [AudioMeterController](/audio/headless/analyze/audio-meter/)
 in View.
 
 Both engines implement `PlaybackEngine`.
@@ -182,6 +182,6 @@ fields into public API.
 ## Related
 
 - [AudioClipPlayer](/audio/headless/play/audio-clip-player/) — single-clip transport over a buffer or a media element, with regions, a beat grid, looping and a metering tap.
-- [AudioMeterController](/audio/headless/view/audio-meter/) — read live level, spectrum, float window and stereo frames from a borrowed analyser or an owned transparent tap, and reduce them into the seven meter displays.
+- [AudioMeterController](/audio/headless/analyze/audio-meter/) — read live level, spectrum, float window and stereo frames from a borrowed analyser or an owned transparent tap, and reduce them into the eight meter displays.
 - [Realtime analysis](/audio/headless/analyze/realtime-analyzer/) — sample a borrowed AnalyserNode for level, spectrum or time-domain frames, and derive approximate live transient cues.
 - [View models](/audio/headless/view/view-models/) — project AudioPeaks or SpectrogramData through a caller-controlled timeline into visible columns and frames.

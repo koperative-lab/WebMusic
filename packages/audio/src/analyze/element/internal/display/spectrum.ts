@@ -3,8 +3,8 @@
 // `readout`, the strongest frequency, its level and the spectral centroid.
 
 import type {CanvasStageFrame} from '@webmusic/ui/stage';
-import {fontPx, formatDb, formatHz, insetOf, paintReadouts} from './draw';
-import {css, hueColor, mix, type AnalyzePalette} from './palette';
+import {fontPx, formatDb, formatHz, insetOf, paintReadouts} from '../../../render/draw';
+import {css, hueColor, mix, type AnalyzePalette} from '../../../render/palette';
 import type {AnalyzeDisplay, AnalyzeDisplaySpec} from './display-element';
 
 /** A frequency-domain snapshot. Values are the analyser's bins in dB. */

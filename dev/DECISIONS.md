@@ -1981,7 +1981,7 @@ for type, theme and the display attributes.
 **Owner:** [Audio Analyze design](design/AUDIO-ANALYZE-COMPONENTS.md),
 [Audio View design](design/AUDIO-VIEW-COMPONENTS.md), the
 [meter reference](../doc/src/content/docs/audio/element/analyze/audio-meter.mdx)
-and the [metering Headless page](../doc/src/content/docs/audio/headless/view/audio-meter.mdx).
+and the [metering Headless page](../doc/src/content/docs/audio/headless/analyze/audio-meter.mdx).
 
 **Verification implications:** assert the seven types and two themes, the
 legacy `mode` mapping, type changes that keep the graph and stage, the stereo
@@ -8850,3 +8850,93 @@ peak and 0.71 RMS) and the frame's size; the style contract tests hold the
 frames, probes and tokens; Bridge's component tests read the attribute fit;
 the runner's K13–K16 mount each tool with its types, themes and boxes and the
 page's own controls, and X1 and X4 restyle the frames by rule and token.
+
+## DEC-159 — The meter is Analyze's, reads only standard meters, and draws in the tools' frame
+
+**Date / status:** 2026-12-06; accepted at the repository owner's request. The
+owner asked whether `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>`,
+`<audio-transient>` and `<audio-meter>` conflicted in how they are divided —
+"现在audio-component，audio-level，audio-spectrum，audio-oscilloscope，audio-transient和audio-meter在分类上有没有冲突，合不合理"
+— and, on the five changes proposed in answer, said "全部照建议改" (make all
+the proposed changes). The names below are the implementer's and stand until
+the owner changes them.
+
+**Problem:** after DEC-157 and DEC-158 the five live Analyze Components still
+overlapped in four places. `type="history"` meant K-weighted loudness on the
+meter and RMS columns on `<audio-level>`, whose chart was the same kind of
+drawing as `<audio-transient>`'s `timeline` under another name. The meter's
+`peak` and `loudness` types read what `<audio-level>`'s readout reads, so the
+tool's own role — a level for a page's code, with a threshold, the crest and
+an event per reading — was not written anywhere. The meter's `waveform` and
+`spectrogram` were scrolling histories of the signal, which
+`<audio-live-view>` already draws, rather than meters. The oscilloscope's
+readout and the meter's tuner both gave a frequency, by different methods,
+without saying which one reads a note. And the meter was cataloged as Analyze
+while its Element, Headless classes and painters lived in View, with a second
+implementation of the frame, box and palette the four tools share.
+
+**Decision:**
+
+1. **`<audio-level>`'s chart is `timeline`**, as `<audio-transient>`'s, and
+   no longer shares the meter's `history`. Its types are `timeline` (default)
+   and `readout`; an unknown value, `history` included, reads as `timeline`.
+2. **`<audio-level>` is the level a page's code reads**: sampled RMS and
+   sample peak about twenty times a second, a held peak, the crest, a
+   threshold the page sets and `webaudio:levelchange` for each reading. The
+   meter's types are the levels an operator reads by a standard — VU, PPM,
+   peak, loudness and loudness history. The meter's and the tool's pages say
+   which to choose.
+3. **The meter has eight types**, each a meter read by a standard: `vu`,
+   `ppm`, `peak`, `loudness`, `history`, `rta`, `stereometer` and `tuner`.
+   `waveform` and `spectrogram` are retired with the `scale` attribute,
+   `AudioMeterWaveformSnapshot`, `AudioMeterSpectrogramSnapshot`, the
+   `scale` and `spectrogramRows` options, `paintWaveformHistory`,
+   `paintSpectrogramHistory` and `meterRampColor`; they read as `vu`. A
+   scrolling waveform or spectrogram of a live signal is `<audio-live-view>`'s.
+4. **The oscilloscope's frequency is a period count.** Its readout counts the
+   window's upward crossings of its mean, as a scope's counter does; its page
+   says it reads a single tone exactly and reads high on harmonics, chords and
+   noise, and that the meter's `tuner` reads the note.
+5. **The meter's source is Analyze's.** `<audio-meter>` is
+   `analyze/element/audio-meter.ts`; `AudioMeterController` and
+   `AudioMeterDisplay` are exported from `@webmusic/audio/analyze/headless`;
+   the painters and palette helpers from a new entry,
+   `@webmusic/audio/analyze/render`. View keeps every name through four
+   re-export files that `scripts/package-policy.mjs` lists as reviewed
+   capability aliases: each may re-export its one Analyze target and contain
+   nothing else, and `check:architecture` holds them to it. View's own
+   `renderLoudnessMeter` reads Kernel's `AnalyserMeter`, so View depends on
+   no Analyze code; `LiveScrollBuffer`, which both keep, is in the package
+   core. The meter draws in the four tools' frame: one module builds the
+   frame's CSS from each Element's token chains, applies the box (aspect,
+   preset cap, a fixed height that also lowers the 3rem floor, the host's
+   width) and caches the palette; one palette module reads the probe for all
+   five; one module of drawing helpers gives them their type sizes, insets
+   and lamps, and the `color` theme's level zones are one green, amber and
+   red.
+
+**Alternatives considered:** folding `<audio-level>` into the meter as a type
+with a threshold, which DEC-157 and DEC-158 declined and which would give the
+meter the first control-like attribute; keeping `waveform` and `spectrogram`
+on the meter as a glance, which leaves two Components drawing the same
+history; moving the meter without a new entry, which would leave its painters
+public only through View; letting View depend on Analyze instead of listing
+aliases, which opens every View file to Analyze imports.
+
+**Consequences:** Breaking for code written against `0.4.0` or this branch:
+`<audio-meter type="waveform">` and `type="spectrogram"` draw the VU dial; the
+`scale` attribute, the two snapshot types, the two options, the two painters
+and `meterRampColor` are gone; `<audio-level type="history">` draws the
+timeline. The meter's frame now sets `--wui-analyze-*` rather than
+`--wui-meter-*` (both internal) and a fixed `height` under 3rem is honoured;
+its probe reads the warning colour from `border-bottom-color`; `color`'s green
+zone is `hsl(140 60% 40%)` on the tools as on the meter. Every View import of
+the meter keeps working. The [0.5.0 notes](release/0.5.0.md) list the
+changes.
+
+**Verification:** the Audio tests pin the eight types and the retired ones
+reading as `vu`, `<audio-level>`'s `timeline`, the meter's box with the
+shared frame (the `--wui-analyze-*` properties and the 0px floor of a fixed
+height), the style contracts against the generated CSS, and that the View
+entries' meter values are Analyze's own; `check:architecture` holds the four
+aliases; the runner's K13 and B6 checks name the new types.

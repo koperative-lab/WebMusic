@@ -37,6 +37,7 @@ export const moduleEntries = [
   'src/play/worker.ts',
   'src/analyze/index.ts',
   'src/analyze/headless/index.ts',
+  'src/analyze/render/index.ts',
   'src/analyze/element/index.ts',
   'src/analyze/element/auto.ts',
   'src/analyze/element/global.ts',

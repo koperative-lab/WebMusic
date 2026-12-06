@@ -1,35 +1,54 @@
-// The colours an Audio Analyze tool paints with (DEC-158). A canvas takes a
-// resolved colour, not a token's text, so each tool gives a hidden probe its
-// tokens as standard properties and reads the computed values back, as
-// <audio-meter> and Score's Analyze tools do.
+// The colours every live Audio Analyze display paints with: <audio-meter>'s
+// and the four tools' (DEC-158, DEC-159). A canvas takes a resolved colour,
+// not a token's text, so each Element gives a hidden probe its tokens as
+// standard properties and reads the computed values back, one mapping for
+// all of them:
+//
+//   color → ink · caret-color → muted · border-top-color → grid ·
+//   column-rule-color → series · text-decoration-color → marker ·
+//   outline-color → danger · border-bottom-color → warning ·
+//   font-family → fontFamily · the frame's background → background
 
-export type RGB = readonly [number, number, number];
+/** One colour as integer channels in 0..255. */
+export type RGB = [r: number, g: number, b: number];
 
 /** `mono` draws in the page's neutral roles; `color` adds level zones and hues. */
-export type AnalyzeTheme = 'mono' | 'color';
+export type AudioMeterTheme = 'mono' | 'color';
+export type AnalyzeTheme = AudioMeterTheme;
 
-export interface AnalyzePalette {
-  theme: AnalyzeTheme;
-  /** The frame's surface; a quiet column fades into it. */
+/** Resolved colours a meter painter draws with. Each channel is an integer in 0..255. */
+export interface AudioMeterPalette {
+  theme: AudioMeterTheme;
+  /** Surface behind the drawing; a quiet mark fades into it. */
   background: RGB;
-  /** The reading: a trace, a peak, a hit, a value. */
+  /** Primary data ink: a needle, a bar, a trace, a value. */
   ink: RGB;
-  /** Scale labels, terms and units. */
+  /** Labels and secondary readouts. */
   muted: RGB;
-  /** Scale lines and the separators between readouts. */
+  /** Scale lines, frames and off indicators. */
   grid: RGB;
-  /** The body of a history: RMS columns, attack strength. */
-  series: RGB;
-  /** A threshold, a trigger level, held peaks. */
-  marker: RGB;
-  /** Over the threshold, and the top zone in `color`. */
+  /** Over-reference zone, clip lamp and anti-phase correlation in `color`. */
   danger: RGB;
-  /** The middle zone in `color`. */
+  /** Peak lamp and the middle level zone in `color`. */
   warning: RGB;
   fontFamily: string;
 }
 
+/** The meter's palette and the two roles the tools' charts add. */
+export interface AnalyzePalette extends AudioMeterPalette {
+  /** The body of a history: RMS columns, attack strength. */
+  series: RGB;
+  /** A threshold, a trigger level, held peaks. */
+  marker: RGB;
+}
+
 /** Light neutral defaults matching the UI Kit's surface and ink. */
+export function defaultAudioMeterPalette(theme: AudioMeterTheme = 'mono'): AudioMeterPalette {
+  const {series: _series, marker: _marker, ...palette} = defaultPalette(theme);
+  return palette;
+}
+
+/** {@link defaultAudioMeterPalette} with the tools' series and marker roles. */
 export function defaultPalette(theme: AnalyzeTheme = 'mono'): AnalyzePalette {
   return {
     theme: theme === 'color' ? 'color' : 'mono',
@@ -104,7 +123,7 @@ export function readPalette(theme: AnalyzeTheme, probe: Element | undefined, fra
     // A transparent surface shows the page: take the end of the ramp that
     // stands against the ink, so quiet marks still fade into it.
     const luminance = (0.2126 * palette.ink[0] + 0.7152 * palette.ink[1] + 0.0722 * palette.ink[2]) / 255;
-    palette.background = luminance > 0.5 ? [17, 17, 17] : [255, 255, 255];
+    palette.background = luminance > 0.5 ? [24, 24, 24] : [255, 255, 255];
   }
   return palette;
 }
@@ -120,23 +139,28 @@ export function mix(a: RGB, b: RGB, t: number): RGB {
   return [Math.round(a[0] + (b[0] - a[0]) * k), Math.round(a[1] + (b[1] - a[1]) * k), Math.round(a[2] + (b[2] - a[2]) * k)];
 }
 
-/** The green of the quiet zone in `color`, as `<audio-meter>` draws it. */
-const SAFE: RGB = [51, 163, 92];
+/** The green of the quiet zone in `color`: hsl(140 60% 40%), as the meter's bars and its R needle. */
+export const SAFE_ZONE: RGB = [41, 163, 82];
 
 /**
  * A level in the colour of its zone in `color`: green, amber from -18 dBFS,
  * red from -6, as the meter's peak bars. In `mono` it is `role`.
  */
-export function zoneColor(palette: AnalyzePalette, decibels: number, role: RGB = palette.ink): RGB {
+export function zoneColor(palette: AudioMeterPalette, decibels: number, role: RGB = palette.ink): RGB {
   if (palette.theme !== 'color') return role;
   if (decibels >= -6) return palette.danger;
   if (decibels >= -18) return palette.warning;
-  return SAFE;
+  return SAFE_ZONE;
 }
 
 /** A position from low to high (0..1) as a hue in `color`; `role` in `mono`. */
-export function hueColor(palette: AnalyzePalette, position: number, role: RGB = palette.ink): string {
+export function hueColor(palette: AudioMeterPalette, position: number, role: RGB = palette.ink): string {
   if (palette.theme !== 'color') return css(role);
   const t = Number.isFinite(position) ? Math.max(0, Math.min(1, position)) : 0;
   return `hsl(${Math.round(t * 270)} 80% 52%)`;
+}
+
+/** Frequency position 0..1 (low to high) to a hue in `color`; ink in `mono`. */
+export function meterHueColor(palette: AudioMeterPalette, position: number): string {
+  return hueColor(palette, position);
 }

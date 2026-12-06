@@ -3,7 +3,7 @@
 // and `readout`, the strength, the hits with a lamp that lights on each, and
 // the last interval between hits.
 
-import {paintColumns, paintReadouts} from './draw';
+import {paintColumns, paintReadouts} from '../../../render/draw';
 import type {AnalyzeDisplay, AnalyzeDisplaySpec} from './display-element';
 
 export interface TransientAnalyzerSample {

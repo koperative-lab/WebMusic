@@ -117,6 +117,7 @@ export const expectedPublicEntries = Object.freeze({
     "./play/worker",
     "./analyze",
     "./analyze/headless",
+    "./analyze/render",
     "./analyze/element",
     "./analyze/auto",
     "./analyze/global",
@@ -163,6 +164,21 @@ export const capabilityDependencies = Object.freeze({
     play: ["core"],
     analyze: ["core", "play"],
     react: ["core", "view", "play", "analyze"],
+  }),
+});
+
+/**
+ * Files that only alias another capability's module, by package: each may
+ * import its one target, across the capability DAG, and must consist of
+ * re-exports alone. `<audio-meter>` moved from View into Analyze (DEC-159);
+ * these keep its names at `@webmusic/audio/view/*`.
+ */
+export const capabilityAliases = Object.freeze({
+  "@webmusic/audio": Object.freeze({
+    "view/headless/meter.ts": "analyze/headless/meter.ts",
+    "view/headless/meter-display.ts": "analyze/headless/meter-display.ts",
+    "view/render/meter-display.ts": "analyze/render/index.ts",
+    "view/element/audio-meter.ts": "analyze/element/audio-meter.ts",
   }),
 });
 
@@ -435,10 +451,11 @@ export const forbiddenEntryReachability = Object.freeze({
     "play/headless/index.ts": ["play/element/"],
     "play/worker-client.ts": ["play/worker.ts"],
     "play/worker-protocol.ts": ["play/worker.ts"],
-    "analyze/index.ts": ["analyze/headless/", "analyze/element/", "analyze/worker.ts"],
-    "analyze/core/index.ts": ["analyze/headless/", "analyze/element/"],
-    "analyze/api/index.ts": ["analyze/headless/", "analyze/element/"],
-    "analyze/headless/index.ts": ["analyze/element/"],
+    "analyze/index.ts": ["analyze/headless/", "analyze/render/", "analyze/element/", "analyze/worker.ts"],
+    "analyze/core/index.ts": ["analyze/headless/", "analyze/render/", "analyze/element/"],
+    "analyze/api/index.ts": ["analyze/headless/", "analyze/render/", "analyze/element/"],
+    "analyze/headless/index.ts": ["analyze/render/", "analyze/element/"],
+    "analyze/render/index.ts": ["analyze/element/"],
     "analyze/worker-client.ts": ["analyze/worker.ts"],
     "analyze/worker-protocol.ts": ["analyze/worker.ts"],
     "view/index.ts": ["view/render/", "view/headless/", "view/element/"],

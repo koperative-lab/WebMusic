@@ -71,17 +71,19 @@ sound. View creates no player, audio graph or second clock.
 
 ## Meter boundary and player binding
 
-`AudioMeterController`, its pure level/spectrum helpers and the DOM-free
-`AudioMeterDisplay` reductions behind the seven meter displays (DEC-051) belong
-to `@webmusic/audio/view/headless`; their canvas painters belong to
-`@webmusic/audio/view/render`. The independent `audio-meter` Element is now a
-compact [Analyze monitor](AUDIO-ANALYZE-COMPONENTS.md), canonically exported and
-registered through Analyze. Existing `view/element` and `view/auto` imports
-remain as a compatibility alias for the same class and tag, not a second View
-component. This is a narrow Analyze Element adapter to the existing View meter
-implementation; it does not create a general sibling dependency. Play does not
+Since DEC-159 `AudioMeterController`, its pure level/spectrum helpers, the
+DOM-free `AudioMeterDisplay` reductions behind the eight meter displays and
+their canvas painters belong to Analyze (`@webmusic/audio/analyze/headless` and
+`@webmusic/audio/analyze/render`), with the `audio-meter` Element, a compact
+[Analyze monitor](AUDIO-ANALYZE-COMPONENTS.md). View keeps their names: four
+files under `view/` re-export them, and `scripts/package-policy.mjs` lists those
+files as reviewed aliases that may contain nothing else, so View gains no
+general dependency on Analyze. `view/element` and `view/auto` export and
+register the same class and tag, not a second View component. Play does not
 re-export View or Analyze. `audio-view type="meter"` remains a View projection
-mode using the same nonvisual metering capability.
+mode; `renderLoudnessMeter` reads Kernel's `AnalyserMeter` directly. A
+scrolling waveform or spectrogram of a live signal is `audio-live-view`'s; the
+meter no longer has those types.
 
 `<audio-meter player="#deck">` follows one central `<audio-player>` in the same
 root; its `.player` property can borrow the nonvisual owner directly. Selector

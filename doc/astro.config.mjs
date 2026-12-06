@@ -47,6 +47,8 @@ export default defineConfig({
     '/audio/getting-started': withDocsBase('/audio'),
     '/audio/element/play': withDocsBase('/audio/element/#play'),
     '/audio/element/analyze': withDocsBase('/audio/element/#analyze'),
+    // The meter's Headless page moved with it from View into Analyze (DEC-159).
+    '/audio/headless/view/audio-meter': withDocsBase('/audio/headless/analyze/audio-meter/'),
     // Retired Audio Analyze result tags resolve to their API workflow or live tool.
     '/audio/element/analyze/audio-analysis': withDocsBase('/audio/api/analyze/#analysis-in-a-worker'),
     '/audio/element/analyze/audio-analysis-view': withDocsBase('/audio/api/analyze/#choose-an-analysis-surface'),

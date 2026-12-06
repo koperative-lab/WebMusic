@@ -3,8 +3,8 @@
 // `readout`, the window's frequency, peak-to-peak and RMS amplitude.
 
 import type {CanvasStageFrame} from '@webmusic/ui/stage';
-import {fontPx, formatHz, insetOf, paintReadouts} from './draw';
-import {css, hueColor, mix, type AnalyzePalette} from './palette';
+import {fontPx, formatHz, insetOf, paintReadouts} from '../../../render/draw';
+import {css, hueColor, mix, type AnalyzePalette} from '../../../render/palette';
 import type {AnalyzeDisplay, AnalyzeDisplaySpec} from './display-element';
 
 export type OscilloscopeTriggerEdge = 'off' | 'rising' | 'falling';

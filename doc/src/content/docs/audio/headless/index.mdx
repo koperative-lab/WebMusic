@@ -97,9 +97,10 @@ contracts; there is no fixed browser context-count promise.
 ## Analyze
 
 `@webmusic/audio/analyze/headless` is the **stateful** half of audio analysis.
-The capability root measures a clip once and returns the numbers; these two
+The capability root measures a clip once and returns the numbers; these
 objects keep something between calls — a cache of frames that survives an
-edit, a poll loop over a live signal, or state across successive attack observations.
+edit, a poll loop over a live signal, state across successive attack
+observations, or the ballistics and holds of `<audio-meter>`'s displays.
 
 No DOM, no styles, no drawing: analysis produces facts, and
 [audio/view](#view) projects signals. Import from
@@ -110,6 +111,10 @@ No DOM, no styles, no drawing: analysis produces facts, and
 | `createAudioAnalysisSession` | session | [createAudioAnalysisSession](/audio/headless/analyze/audio-analysis-session/) |
 | `createRealtimeAnalyzer` | analyzer | [createRealtimeAnalyzer](/audio/headless/analyze/realtime-analyzer/) |
 | `createTransientDetector` | detector | [Live transient cues](/audio/headless/analyze/realtime-analyzer/#live-transient-cues) |
+| `AudioMeterController` · `createAudioMeterController` · `calculateLevelMeter` · `calculateSpectrumBars` | controller · factory · helpers | [Metering](/audio/headless/analyze/audio-meter/) |
+| `AudioMeterDisplay` · `createAudioMeterDisplay` · `AUDIO_METER_DISPLAY_TYPES` · `LoudnessEstimator` | display reduction · factory · constant · estimator | [Metering](/audio/headless/analyze/audio-meter/) |
+| `windowLevel` · `alignTrigger` · `stereoCorrelation` · `vuFromRms` · `vuDeflection` · `decibelsFromLinear` · `kWeightingRatio` | time-domain helpers | [Metering](/audio/headless/analyze/audio-meter/) |
+| `frequencyAt` · `fractionOf` · `projectSpectrum` · `peakFrequency` · `spectralCentroid` · `describeFrequency` | frequency-axis helpers | [Metering](/audio/headless/analyze/audio-meter/) |
 
 **Type ownership**
 
@@ -118,13 +123,19 @@ No DOM, no styles, no drawing: analysis produces facts, and
 | `AudioAnalysisSession`, `AudioAnalysisSessionOptions` | [createAudioAnalysisSession](/audio/headless/analyze/audio-analysis-session/) |
 | `RealtimeAnalyzer`, `RealtimeAnalyzerOptions`, `RealtimeFrame`, `RealtimeSource` | [createRealtimeAnalyzer](/audio/headless/analyze/realtime-analyzer/) |
 | `TransientDetector`, `TransientInput`, `TransientObservation` | [Live transient cues](/audio/headless/analyze/realtime-analyzer/#live-transient-cues) |
+| `AudioMeterControllerOptions`, `AudioMeterConfiguration`, `AudioMeterLevelFrame`, `AudioMeterStereoFrame`, `AudioMeterFrequencyInfo`, `LevelMeterFrame`, `LevelMeterOptions`, `SpectrumBarsOptions` | [Metering](/audio/headless/analyze/audio-meter/) |
+| `AudioMeterDisplayOptions`, `AudioMeterDisplaySource`, `AudioMeterDisplaySnapshot`, `AudioMeterDisplayType`, `AudioMeterFrequencyScale`, `AudioMeterLoudnessMode`, `AudioMeterTrigger`, `AudioMeterBandResolution`, `AudioMeterVuSnapshot`, `AudioMeterPpmSnapshot`, `AudioMeterPpmChannel`, `AudioMeterPeakSnapshot`, `AudioMeterPeakChannel`, `AudioMeterLoudnessSnapshot`, `AudioMeterHistorySnapshot`, `AudioMeterRtaSnapshot`, `AudioMeterStereometerSnapshot`, `AudioMeterTunerSnapshot` | [Metering](/audio/headless/analyze/audio-meter/) |
 
 The source barrel is `packages/audio/src/analyze/headless/index.ts`. Algorithm
 option/result types referenced by a session are owned by the [Analyze API](/audio/api/analyze/).
 The session owns cached results without a clock or event emitter; the realtime
 analyzer owns an interval and has callback delivery plus `stop()`. The transient
 detector retains preceding FFT/RMS evidence and provides `reset()`, but owns no
-timer or graph. None exposes a generic dispose method.
+timer or graph. None of those three exposes a generic dispose method; the
+meter controller does, and its display reduction is cleared with `clear()`.
+The meter's controller, display and helpers moved here from View with
+`<audio-meter>` (DEC-159); `@webmusic/audio/view/headless` still exports the
+same values.
 
 The session analyses a **decoded clip** you already hold, and re-analyses it
 with task-dependent reuse after an edit. The realtime analyzer never sees a clip: it borrows an
@@ -159,10 +170,6 @@ responsibilities.
 
 | Export | Kind | Page |
 | --- | --- | --- |
-| `AudioMeterController` · `createAudioMeterController` · `calculateLevelMeter` · `calculateSpectrumBars` | controller · factory · helpers | [Metering](/audio/headless/view/audio-meter/) |
-| `AudioMeterDisplay` · `createAudioMeterDisplay` · `AUDIO_METER_DISPLAY_TYPES` · `LoudnessEstimator` | display reduction · factory · constant · estimator | [Metering](/audio/headless/view/audio-meter/) |
-| `windowLevel` · `alignTrigger` · `stereoCorrelation` · `vuFromRms` · `vuDeflection` · `decibelsFromLinear` · `kWeightingRatio` | time-domain helpers | [Metering](/audio/headless/view/audio-meter/) |
-| `frequencyAt` · `fractionOf` · `projectSpectrum` · `peakFrequency` · `spectralCentroid` · `describeFrequency` | frequency-axis helpers | [Metering](/audio/headless/view/audio-meter/) |
 | `AudioTimeline` · `createAudioTimeline` | class · factory | [AudioTimeline](/audio/headless/view/audio-timeline/) |
 | `bindPlayerToAudioTimeline` | binding | [AudioTimeline](/audio/headless/view/audio-timeline/) |
 | `WaveformViewModel` · `createWaveformViewModel` · `fitWaveformColumns` | class · factory · helper | [View models](/audio/headless/view/view-models/) |
@@ -174,14 +181,13 @@ responsibilities.
 | `createAudioSequenceWaveform` | range source | [Sequence waveform ranges](/audio/api/view/#sequence-waveform-ranges) |
 | `computeClipPeaks` · `peaksDuration` | functions | [Peaks](/audio/headless/view/peaks/) |
 | `LiveViewController` · `createLiveViewController` · `LiveScrollBuffer` | classes · factory | [Live projection](/audio/headless/view/live-projection/) |
+| `AudioMeterController` · `AudioMeterDisplay` · `LoudnessHistogram` · `PPM_MARKS` · `bandLevels` · `ppmDeflection` · `ppmMarkDeflection` · `stereoField` and the rest of the [Analyze](#analyze) meter exports | re-exports (DEC-159) | [Metering](/audio/headless/analyze/audio-meter/) |
 | `frequencyColumn` · `timeDomainColumn` | column builders | [Live projection](/audio/headless/view/live-projection/) |
 
 **Type ownership**
 
 | Exported types | Explanation owner |
 | --- | --- |
-| `AudioMeterControllerOptions`, `AudioMeterConfiguration`, `AudioMeterLevelFrame`, `AudioMeterStereoFrame`, `AudioMeterFrequencyInfo`, `LevelMeterFrame`, `LevelMeterOptions`, `SpectrumBarsOptions` | [Metering](/audio/headless/view/audio-meter/) |
-| `AudioMeterDisplayOptions`, `AudioMeterDisplaySource`, `AudioMeterDisplaySnapshot`, `AudioMeterDisplayType`, `AudioMeterFrequencyScale`, `AudioMeterLoudnessMode`, `AudioMeterTrigger`, `AudioMeterBandResolution`, `AudioMeterVuSnapshot`, `AudioMeterPpmSnapshot`, `AudioMeterPpmChannel`, `AudioMeterPeakSnapshot`, `AudioMeterPeakChannel`, `AudioMeterLoudnessSnapshot`, `AudioMeterHistorySnapshot`, `AudioMeterWaveformSnapshot`, `AudioMeterRtaSnapshot`, `AudioMeterSpectrogramSnapshot`, `AudioMeterStereometerSnapshot`, `AudioMeterTunerSnapshot` | [Metering](/audio/headless/view/audio-meter/) |
 | `AudioTimelineOptions`, `AudioTimelineSnapshot`, `AudioTimelineHit`, `AudioTimelineGeometryUpdate`, `AudioTimelineSubscriber`, `AudioTimelineBinding`, `BindAudioTimelineOptions`, `PlayheadTarget` | [AudioTimeline](/audio/headless/view/audio-timeline/) |
 | `WaveformViewModelOptions`, `WaveformColumn`, `WaveformChannelPeak`, `SpectrogramViewModelOptions`, `SpectrogramFrameView` | [View models](/audio/headless/view/view-models/) |
 | `AudioClipEditorOptions`, `LoadAudioClipEditorOptions`, `AudioClipEditorLoadLimits`, `AudioClipEditorLoader` | [AudioClipEditor](/audio/headless/view/audio-clip-editor/) |

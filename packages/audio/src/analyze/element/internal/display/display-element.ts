@@ -13,7 +13,11 @@
 import {mountCanvasStage, type CanvasStageFrame, type CanvasStageHandle} from '@webmusic/ui/stage';
 import type {StatusState} from '@webmusic/ui/status';
 import {WebMusicElement, cssSizeAttr} from '../base';
-import {defaultPalette, readPalette, type AnalyzePalette, type AnalyzeTheme} from './palette';
+import type {AnalyzePaintFrame} from '../../../render/draw';
+import {defaultPalette, type AnalyzePalette, type AnalyzeTheme} from '../../../render/palette';
+import {AnalyzePaletteCache, applyAnalyzeBox, createAnalyzeFrame, frameCss, type AnalyzeSize} from './frame';
+
+export type {AnalyzeSize} from './frame';
 
 /** One way a tool draws what it measures. */
 export interface AnalyzeDisplay<S> {
@@ -21,7 +25,7 @@ export interface AnalyzeDisplay<S> {
   readonly label: string;
   /** Width over height while the frame is free to choose. */
   readonly aspect: number;
-  paint(frame: CanvasStageFrame, state: S, palette: AnalyzePalette): void;
+  paint(frame: AnalyzePaintFrame, state: S, palette: AnalyzePalette): void;
   /** The current reading in words; empty when there is none. */
   describe(state: S): string;
 }
@@ -34,23 +38,11 @@ export interface AnalyzeDisplaySpec<S> {
   readonly parts: {readonly frame: string; readonly palette: string; readonly stage: string};
   /** The height token the tool read before DEC-158, still honoured after the tag's own. */
   readonly legacyHeight: string;
-  /** Declarations for the probe: the tool's tokens as the standard colour properties `readPalette` reads. */
+  /** Declarations for the probe: the tool's tokens as the colour properties `readPalette` reads (frame.ts). */
   readonly probe: string;
   /** The displays `type` chooses among; the first key is the default. */
   readonly types: Readonly<Record<string, AnalyzeDisplay<S>>>;
 }
-
-/** Size presets: each caps the adaptive height at one of the UI Kit's surface tiers, as the meter's do. */
-export type AnalyzeSize = 'sm' | 'md' | 'lg';
-
-const SIZE_CAPS: Record<AnalyzeSize, string> = {
-  sm: 'var(--wm-surface-sm, 72px)',
-  md: 'var(--wm-surface-md, 144px)',
-  lg: 'var(--wm-surface-lg, 216px)',
-};
-
-/** How long a resolved palette is trusted before the tokens are read again. */
-const PALETTE_REFRESH_MS = 500;
 
 /** Transport state the drawing already shows, and information that is no failure: nothing over the display. */
 const READING = /^(?:live|paused|frozen|playback paused|no signal|listening|no matching edge|waiting for (?:playback|input|a source|source)|loading(?: audio)?)?$/i;
@@ -66,32 +58,21 @@ export function analyzeStatus(text: string, pending?: 'loading' | 'waiting'): St
   return READING.test(trimmed) ? {kind: 'ready'} : {kind: 'error', message: trimmed};
 }
 
-/** The frame's CSS for one tool; every rule is at zero specificity (DEC-101). */
-function frameCss(spec: AnalyzeDisplaySpec<unknown>): string {
+/** The frame's CSS for one tool (frame.ts); every rule is at zero specificity (DEC-101). */
+function toolCss(spec: AnalyzeDisplaySpec<unknown>): string {
   const tag = spec.tag;
-  return ':host{display:block;box-sizing:border-box;max-width:100%;min-width:0}' +
-    ':host([hidden]){display:none}' +
-    // Adaptive box, as the meter's (DEC-155): fluid width; the height follows
-    // the width at the display's aspect until the size preset's cap, unless a
-    // height token or the height attribute fixes it.
-    ':where(.frame){box-sizing:border-box;position:relative;display:block;width:100%;min-width:0;overflow:hidden;' +
-    'aspect-ratio:var(--wui-analyze-aspect,3);' +
-    `height:var(--wm-${tag}-height,var(${spec.legacyHeight},var(--wui-analyze-height,auto)));` +
-    `max-height:var(--wm-${tag}-height,var(${spec.legacyHeight},var(--wui-analyze-max-height,none)));` +
-    `min-height:var(--wm-${tag}-min-height,var(--wui-analyze-min-height,3rem));` +
-    `background:var(--wm-${tag}-surface-background,var(--wm-analysis-surface-background,var(--wm-component-background,var(--wm-analysis-background,var(--wm-surface,light-dark(#fff,#111))))));` +
-    `color:var(--wm-${tag}-surface-foreground,var(--wm-analysis-foreground,var(--wm-component-foreground,var(--wm-foreground,light-dark(#444,#ccc)))));` +
-    `border:var(--wm-${tag}-surface-border,var(--wm-analysis-surface-border,var(--wm-component-border,var(--wm-analysis-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))))));` +
-    `border-radius:var(--wm-${tag}-surface-radius,var(--wm-analysis-surface-radius,var(--wm-component-radius,var(--wm-analysis-radius,var(--wm-control-radius,0)))));` +
-    `padding:var(--wm-${tag}-surface-padding,var(--wm-analysis-surface-padding,var(--wm-component-padding,var(--wm-analysis-padding,.6rem))));` +
-    // The stage inside the frame is the drawing viewport, not a second card.
-    '--wm-stage-surface-background:transparent;--wm-stage-surface-border:0;--wm-stage-surface-padding:0;--wm-stage-surface-radius:0;' +
-    '--wm-stage-background:transparent;--wm-stage-border:0;--wm-stage-radius:0}' +
-    // Token probe: the painters read these resolved colours.
-    ':where(.palette){position:absolute;inset:0 auto auto 0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;' +
-    'border:0 solid;' + spec.probe +
-    'outline-color:var(--wm-danger,#e0445b);border-bottom-color:var(--wm-warning,#dea028);' +
-    'font-family:var(--wm-font-mono,ui-monospace,monospace)}';
+  return frameCss({
+    height: [`--wm-${tag}-height`, spec.legacyHeight],
+    minHeight: [`--wm-${tag}-min-height`],
+    background: [`--wm-${tag}-surface-background`, '--wm-analysis-surface-background', '--wm-component-background', '--wm-analysis-background'],
+    foreground: [`--wm-${tag}-surface-foreground`, '--wm-analysis-foreground', '--wm-component-foreground'],
+    border: [`--wm-${tag}-surface-border`, '--wm-analysis-surface-border', '--wm-component-border', '--wm-analysis-border'],
+    radius: [`--wm-${tag}-surface-radius`, '--wm-analysis-surface-radius', '--wm-component-radius', '--wm-analysis-radius'],
+    padding: [`--wm-${tag}-surface-padding`, '--wm-analysis-surface-padding', '--wm-component-padding', '--wm-analysis-padding'],
+    probe: spec.probe +
+      'outline-color:var(--wm-danger,#e0445b);border-bottom-color:var(--wm-warning,#dea028);' +
+      'font-family:var(--wm-font-mono,ui-monospace,monospace)',
+  });
 }
 
 /**
@@ -112,9 +93,7 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
   #stage?: CanvasStageHandle;
   #mountedType?: string;
   #label = '';
-  #palette: AnalyzePalette = defaultPalette();
-  #paletteAt = -Infinity;
-  #paletteDirty = true;
+  readonly #palette = new AnalyzePaletteCache(defaultPalette());
   /** Whether this element wrote the host's inline width from its `width` attribute. */
   #appliedWidth = false;
 
@@ -158,17 +137,7 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
     const spec = this.displaySpec;
     if (!this.#shadow) {
       this.#shadow = this.shadowRoot ?? this.attachShadow({mode: 'open'});
-      const style = document.createElement('style');
-      style.textContent = frameCss(spec as AnalyzeDisplaySpec<unknown>);
-      const frame = document.createElement('div');
-      frame.className = 'frame';
-      frame.setAttribute('part', `frame ${spec.parts.frame}`);
-      const probe = document.createElement('span');
-      probe.className = 'palette';
-      probe.setAttribute('part', spec.parts.palette);
-      probe.setAttribute('aria-hidden', 'true');
-      frame.append(probe);
-      this.#shadow.append(style, frame);
+      const {frame, probe} = createAnalyzeFrame(this.#shadow, toolCss(spec as AnalyzeDisplaySpec<unknown>), spec.parts);
       this.#frame = frame;
       this.#probe = probe;
     }
@@ -186,7 +155,7 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
         if (this.isConnected) this.#mountStage();
         return true;
       case 'theme':
-        this.#paletteDirty = true;
+        this.#palette.invalidate();
         this.repaint();
         return true;
       case 'size':
@@ -238,7 +207,7 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
     this.#mountedType = type;
     frame.dataset.type = type;
     this.#label = '';
-    this.#paletteDirty = true;
+    this.#palette.invalidate();
     this.#applySize();
     const display = this.#display!;
     this.#stage = mountCanvasStage(frame, {
@@ -262,45 +231,19 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
     this.#label = '';
   }
 
-  /**
-   * Write the box the attributes ask for: the display's aspect, the preset
-   * cap or the explicit height, and the explicit width on the host. Only a
-   * width this element wrote is ever removed again.
-   */
+  /** Write the box the attributes ask for (frame.ts). */
   #applySize(): void {
-    const frame = this.#frame;
-    if (frame) {
-      frame.style.setProperty('--wui-analyze-aspect', String(this.#display?.aspect ?? 3));
-      const height = this.height;
-      if (height !== undefined) {
-        // A height the host fixed is the frame's, small or not.
-        frame.style.setProperty('--wui-analyze-height', height);
-        frame.style.setProperty('--wui-analyze-max-height', height);
-        frame.style.setProperty('--wui-analyze-min-height', '0px');
-      } else {
-        frame.style.removeProperty('--wui-analyze-height');
-        frame.style.setProperty('--wui-analyze-max-height', SIZE_CAPS[this.size]);
-        frame.style.removeProperty('--wui-analyze-min-height');
-      }
-    }
-    const width = this.width;
-    if (width !== undefined) {
-      this.style.setProperty('width', width);
-      this.#appliedWidth = true;
-    } else if (this.#appliedWidth) {
-      this.style.removeProperty('width');
-      this.#appliedWidth = false;
-    }
+    this.#appliedWidth = applyAnalyzeBox(this.#frame, this, {
+      aspect: this.#display?.aspect ?? 3,
+      size: this.size,
+      height: this.height,
+      width: this.width,
+    }, this.#appliedWidth);
   }
 
   #draw(frame: CanvasStageFrame): void {
     const display = this.#display;
     if (!display) return;
-    if (this.#paletteDirty || frame.time - this.#paletteAt > PALETTE_REFRESH_MS) {
-      this.#paletteDirty = false;
-      this.#paletteAt = frame.time;
-      this.#palette = readPalette(this.theme, this.#probe, this.#frame);
-    }
-    display.paint(frame, this.displayState(), this.#palette);
+    display.paint(frame, this.displayState(), this.#palette.read(frame.time, this.theme, this.#probe, this.#frame));
   }
 }

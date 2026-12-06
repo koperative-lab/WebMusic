@@ -22,7 +22,7 @@ import {join, relative, dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {headlessDocProblems} from './headless-docs-policy.mjs';
 import {elementDocProblems, headlessShapeProblems} from './element-docs-policy.mjs';
-import {packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
+import {capabilityAliases, packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {declaredAgentContextPaths} from '../doc/scripts/agent-context.mjs';
 import {audioBridgeContext} from '../doc/scripts/agent-context-audio-bridge.mjs';
 
@@ -174,6 +174,8 @@ function elementSources() {
       for (const name of readdirSync(abs(dir))) {
         if (!name.endsWith('.ts')) continue;
         if (['index.ts', 'auto.ts', 'global.ts', 'base.ts'].includes(name)) continue;
+        // A reviewed alias re-exports an Element another capability owns (DEC-159).
+        if (capabilityAliases[`@webmusic/${family}`]?.[`${capability}/element/${name}`]) continue;
         byTag[name.replace(/\.ts$/, '')] = {path: `${dir}/${name}`, family, capability};
       }
     }

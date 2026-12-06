@@ -1,24 +1,21 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {LiveScrollBuffer} from '../../src/view/headless/live';
+import {LiveScrollBuffer} from '../../src/core/live-scroll';
 import type {
   AudioMeterDisplaySnapshot,
   AudioMeterLoudnessSnapshot,
-  AudioMeterSpectrogramSnapshot,
   AudioMeterPpmSnapshot,
   AudioMeterRtaSnapshot,
   AudioMeterStereometerSnapshot,
   AudioMeterVuSnapshot,
-} from '../../src/view/headless/meter-display';
+} from '../../src/analyze/headless/meter-display';
 import {
-  createAudioMeterPainter,
   defaultAudioMeterPalette,
   meterHueColor,
-  meterRampColor,
   paintAudioMeterDisplay,
   parseCssColor,
   type AudioMeterPalette,
-} from '../../src/view/render/meter-display';
+} from '../../src/analyze/render/meter-display';
 
 interface Call {
   name: string;
@@ -105,13 +102,6 @@ function ppm(overrides: Partial<AudioMeterPpmSnapshot> = {}): AudioMeterPpmSnaps
   };
 }
 
-function spectrogram(overrides: Partial<AudioMeterSpectrogramSnapshot> = {}): AudioMeterSpectrogramSnapshot {
-  return {
-    type: 'spectrogram', time: 0, silent: false, scale: 'log', minHz: 20, maxHz: 20_000,
-    history: history(8, 6, (row, column) => (row === column ? 1 : 0)), ...overrides,
-  };
-}
-
 function stereometer(overrides: Partial<AudioMeterStereometerSnapshot> = {}): AudioMeterStereometerSnapshot {
   const left = Float32Array.from({length: 64}, (_, index) => Math.sin(index / 4));
   return {
@@ -123,10 +113,8 @@ function stereometer(overrides: Partial<AudioMeterStereometerSnapshot> = {}): Au
 const everyType: AudioMeterDisplaySnapshot[] = [
   vu(),
   loudness(),
-  {type: 'waveform', time: 0, silent: false, gain: 1, history: history(3, 10, (row, column) => (row === 0 ? -0.4 : row === 1 ? 0.6 : column / 10))},
   ppm(),
   rta(),
-  spectrogram(),
   stereometer(),
 ];
 
@@ -146,12 +134,7 @@ describe('palette helpers', () => {
     expect(parseCssColor('transparent')).toBeUndefined();
   });
 
-  it('ramps intensity between surface and ink in mono and through magma in color', () => {
-    expect(meterRampColor(mono, 0)).toEqual(mono.background);
-    expect(meterRampColor(mono, 1)).toEqual(mono.ink);
-    expect(meterRampColor(mono, 0.5)).toEqual([136, 136, 136]);
-    expect(meterRampColor(color, 0)).toEqual(color.background);
-    expect(meterRampColor(color, 1)).toEqual([252, 253, 191]);
+  it('gives a frequency position its hue in color and the ink in mono', () => {
     expect(meterHueColor(mono, 0.3)).toBe(ink);
     expect(meterHueColor(color, 0)).toBe('hsl(0 80% 52%)');
     expect(meterHueColor(color, 1)).toBe('hsl(270 80% 52%)');
@@ -175,7 +158,7 @@ describe('meter painters', () => {
   });
 
   it('encodes frequency as hue only in the color theme', () => {
-    for (const snapshot of [everyType[2]!, rta(), stereometer()]) {
+    for (const snapshot of [rta(), stereometer()]) {
       const context = fakeContext();
       paintAudioMeterDisplay({context, width: 320, height: 120}, snapshot, color);
       expect(styles(context).some((style) => style.startsWith('hsl('))).toBe(true);
@@ -239,39 +222,6 @@ describe('meter painters', () => {
     expect(mono1.calls.filter((call) => call.name === 'fillText').map((call) => String(call.args[0]))).not.toContain('L');
   });
 
-  it('paints spectrogram cells individually without an image path and as one image with it', () => {
-    const cells = fakeContext();
-    paintAudioMeterDisplay({context: cells, width: 60, height: 40}, spectrogram(), mono);
-    expect(cells.calls.filter((call) => call.name === 'fillRect')).toHaveLength(6);
-    expect(names(cells)).not.toContain('drawImage');
-
-    // The history ring holds 6 columns of 8 rows, so the image is 6 x 8 cells.
-    const image = {data: new Uint8ClampedArray(6 * 8 * 4), width: 6, height: 8};
-    const offscreen = fakeContext(undefined, {createImageData: vi.fn(() => image), putImageData: vi.fn()});
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(offscreen as unknown as CanvasRenderingContext2D);
-    const canvas = document.createElement('canvas');
-    const painter = createAudioMeterPainter();
-    const context = fakeContext(canvas);
-    painter.paint({context, width: 60, height: 40}, spectrogram(), color);
-    expect(names(context)).toContain('drawImage');
-    expect(context.calls.filter((call) => call.name === 'fillRect')).toHaveLength(0);
-    expect((offscreen as unknown as {putImageData: ReturnType<typeof vi.fn>}).putImageData).toHaveBeenCalledOnce();
-    expect((offscreen as unknown as {createImageData: ReturnType<typeof vi.fn>}).createImageData).toHaveBeenCalledWith(6, 8);
-    // Newest column at the right edge, lowest row at the bottom: the diagonal
-    // cell of the last column sits at row 5, every other cell is background.
-    const cell = (column: number, row: number): number[] => {
-      const pixel = ((8 - 1 - row) * 6 + column) * 4;
-      return [image.data[pixel]!, image.data[pixel + 1]!, image.data[pixel + 2]!];
-    };
-    expect(cell(5, 5)).not.toEqual(color.background);
-    expect(cell(0, 5)).toEqual(color.background);
-    expect(cell(0, 0)).not.toEqual(color.background);
-    expect(cell(5, 0)).toEqual(color.background);
-    // A second frame reuses the same image rather than allocating another.
-    painter.paint({context, width: 60, height: 40}, spectrogram(), color);
-    expect((offscreen as unknown as {createImageData: ReturnType<typeof vi.fn>}).createImageData).toHaveBeenCalledOnce();
-  });
-
   it('draws goniometer points inside the diamond and a signed correlation bar', () => {
     const context = fakeContext();
     paintAudioMeterDisplay({context, width: 200, height: 100}, stereometer(), mono);
@@ -285,22 +235,6 @@ describe('meter painters', () => {
     paintAudioMeterDisplay({context: anti, width: 200, height: 100}, stereometer({correlation: -0.8, silent: true}), color);
     expect(styles(anti)).toContain('rgb(224,68,91)');
     expect(anti.calls.filter((call) => call.name === 'fillRect' && call.args[2] === 2)).toHaveLength(0);
-  });
-});
-
-describe('waveform gain', () => {
-  it('scales stored columns by the snapshot gain and clamps them to the lane', () => {
-    const base = {type: 'waveform' as const, time: 0, silent: false, history: history(3, 1, (row) => (row === 0 ? -0.25 : row === 1 ? 0.25 : 0))};
-    const unity = fakeContext();
-    paintAudioMeterDisplay({context: unity, width: 100, height: 102}, {...base, gain: 1}, mono);
-    const plain = unity.calls.find((call) => call.name === 'fillRect')!;
-    expect(plain.args[3]).toBeCloseTo(25, 5);
-    const doubled = fakeContext();
-    paintAudioMeterDisplay({context: doubled, width: 100, height: 102}, {...base, gain: 2}, mono);
-    expect(doubled.calls.find((call) => call.name === 'fillRect')!.args[3]).toBeCloseTo(50, 5);
-    const clamped = fakeContext();
-    paintAudioMeterDisplay({context: clamped, width: 100, height: 102}, {...base, gain: 10}, mono);
-    expect(clamped.calls.find((call) => call.name === 'fillRect')!.args[3]).toBeCloseTo(100, 5);
   });
 });
 
@@ -356,7 +290,7 @@ describe('painter palette contract', () => {
   it('uses the supplied ink for mono data rather than a built-in colour', () => {
     const custom: AudioMeterPalette = {...mono, ink: [1, 2, 3], background: [250, 250, 250]};
     const context = fakeContext();
-    paintAudioMeterDisplay({context, width: 320, height: 120}, everyType[3]!, custom);
+    paintAudioMeterDisplay({context, width: 320, height: 120}, ppm(), custom);
     expect(styles(context)).toContain('rgb(1,2,3)');
     expect(styles(context)).not.toContain(ink);
   });

@@ -22,7 +22,7 @@ import {
   vuFromRms,
   windowLevel,
   type AudioMeterDisplaySource,
-} from '../../src/view/headless/meter-display';
+} from '../../src/analyze/headless/meter-display';
 
 const SAMPLE_RATE = 48_000;
 const BINS = 16;
@@ -156,9 +156,8 @@ describe('time-domain helpers', () => {
 
 describe('AudioMeterDisplay', () => {
   it('defaults, validates and reconfigures its options', () => {
-    const display = createAudioMeterDisplay({type: 'bogus' as never, scale: 'nope' as never, bands: 'nope' as never, windowSeconds: 0.1});
+    const display = createAudioMeterDisplay({type: 'bogus' as never, bands: 'nope' as never, windowSeconds: 0.1});
     expect(display.type).toBe('vu');
-    expect(display.scale).toBe('log');
     expect(display.bands).toBe('third');
     expect(display.windowSeconds).toBe(0.5);
     expect(display.wantsStereo).toBe(false);
@@ -168,10 +167,14 @@ describe('AudioMeterDisplay', () => {
     expect(display.bands).toBe('octave');
     expect(display.loudnessMode).toBe('rms-slow');
     expect(display.gain).toBe(2);
-    // No type draws what an Analyze tool is for: a spectrum to probe or a triggered trace (DEC-157).
-    expect(AUDIO_METER_DISPLAY_TYPES).toEqual(['vu', 'ppm', 'peak', 'loudness', 'history', 'waveform', 'rta', 'spectrogram', 'stereometer', 'tuner']);
-    display.configure({type: 'spectrum' as never});
-    expect(display.type).toBe('vu');
+    // Every type is a meter read by a standard: no spectrum to probe or triggered
+    // trace (DEC-157), and no scrolling waveform or spectrogram (DEC-159).
+    expect(AUDIO_METER_DISPLAY_TYPES).toEqual(['vu', 'ppm', 'peak', 'loudness', 'history', 'rta', 'stereometer', 'tuner']);
+    for (const retired of ['spectrum', 'oscilloscope', 'waveform', 'spectrogram']) {
+      display.configure({type: retired as never});
+      expect(display.type).toBe('vu');
+      display.configure({type: 'stereometer'});
+    }
   });
 
   it('reads a VU window with ballistics, hold and indicator lamps', () => {
@@ -233,35 +236,6 @@ describe('AudioMeterDisplay', () => {
     expect(Number.isFinite(weighted.value)).toBe(true);
     expect(stereo.reads).toContain('decibels');
     expect(weighted.peakHoldDbfs).toBeGreaterThanOrEqual(weighted.peakDbfs);
-  });
-
-  it('keeps bounded waveform and spectrogram histories with the axis it was given', () => {
-    const display = new AudioMeterDisplay({type: 'waveform', windowSeconds: 0.5, columnsPerSecond: 10});
-    const input = source();
-    display.capture(input, 0);
-    const second = display.capture(input, 100);
-    if (second.type !== 'waveform') return;
-    expect(second.history.rows).toBe(3);
-    expect(second.history.length).toBe(2);
-    expect(second.history.capacity).toBe(5);
-    expect(second.gain).toBe(1.8);
-    const column = second.history.at(1)!;
-    expect(column.values[0]).toBeCloseTo(-0.5, 2);
-    expect(column.values[1]).toBeCloseTo(0.5, 2);
-    expect(column.values[2]).toBeGreaterThan(0);
-    expect(column.values[2]).toBeLessThan(1);
-
-    display.configure({type: 'spectrogram', spectrogramRows: 16});
-    expect(display.history).toBeUndefined();
-    const spectrogram = display.capture(input, 200);
-    if (spectrogram.type !== 'spectrogram') return;
-    expect(spectrogram.history.rows).toBe(16);
-    expect(spectrogram.history.length).toBe(1);
-    expect(spectrogram.maxHz).toBe(20_000);
-    expect(spectrogram.scale).toBe('log');
-    expect(Math.max(...spectrogram.history.at(0)!.values)).toBeGreaterThan(0);
-    display.configure({scale: 'mel'});
-    expect(display.history).toBeUndefined();
   });
 
   it('reads a quasi-peak programme level per channel with the PPM\'s attack and return', () => {

@@ -159,6 +159,7 @@ Current rules link to source/configuration. Package-local legacy notes, expansio
 | [doc/src/content/docs/audio/element/view/audio-live-view.mdx](<../doc/src/content/docs/audio/element/view/audio-live-view.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/element/view/audio-view.mdx](<../doc/src/content/docs/audio/element/view/audio-view.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/analyze/audio-analysis-session.mdx](<../doc/src/content/docs/audio/headless/analyze/audio-analysis-session.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/audio/headless/analyze/audio-meter.mdx](<../doc/src/content/docs/audio/headless/analyze/audio-meter.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx](<../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/index.mdx](<../doc/src/content/docs/audio/headless/index.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/play/audio-clip-player.mdx](<../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx>) | Public reference / orientation; page type governed by dev templates |
@@ -169,7 +170,6 @@ Current rules link to source/configuration. Package-local legacy notes, expansio
 | [doc/src/content/docs/audio/headless/play/effects.mdx](<../doc/src/content/docs/audio/headless/play/effects.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/play/engines.mdx](<../doc/src/content/docs/audio/headless/play/engines.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/view/audio-clip-editor.mdx](<../doc/src/content/docs/audio/headless/view/audio-clip-editor.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/audio/headless/view/audio-meter.mdx](<../doc/src/content/docs/audio/headless/view/audio-meter.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/view/audio-timeline.mdx](<../doc/src/content/docs/audio/headless/view/audio-timeline.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/view/live-projection.mdx](<../doc/src/content/docs/audio/headless/view/live-projection.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/view/peaks.mdx](<../doc/src/content/docs/audio/headless/view/peaks.mdx>) | Public reference / orientation; page type governed by dev templates |

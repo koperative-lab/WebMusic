@@ -20,13 +20,13 @@ const PORT = {
   note: 'Named audio output to tap on the input module; players and recorders also answer main, mixers master and channel:<id> for one strip. A player over a playlist or mixer backend answers with that group\u2019s output.',
 } as const;
 
-const METER_TYPES = ['vu', 'ppm', 'peak', 'loudness', 'history', 'waveform', 'rta', 'spectrogram', 'stereometer', 'tuner'] as const;
+const METER_TYPES = ['vu', 'ppm', 'peak', 'loudness', 'history', 'rta', 'stereometer', 'tuner'] as const;
 
 function meterTypes(...values: Array<(typeof METER_TYPES)[number]>) {
   return {attribute: 'type', values, fallback: 'vu'} as const;
 }
 
-/** The frame the four live tools share with the meter (DEC-158): palette, size preset, width and height. */
+/** The frame the four live tools share with the meter (DEC-158, DEC-159): palette, size preset, width and height. */
 const THEME = {name: 'theme', kind: 'enum', options: ['mono', 'color'], fallback: 'mono — the page greys', note: 'mono draws in the neutral roles; color adds level zones (green, amber from -18 dBFS, red from -6) and hues along the frequency axis.'} as const;
 const SIZE = {name: 'size', kind: 'enum', options: ['sm', 'md', 'lg'], fallback: 'md — height up to the 144px surface tier', note: 'Preset cap for the adaptive height: the kit surface tiers of 72, 144 or 216px. Width stays fluid.'} as const;
 const WIDTH = {name: 'width', kind: 'text', placeholder: '320 or 20rem', fallback: 'fluid — fills the container', note: 'Explicit host width as a CSS length; a bare number is pixels.'} as const;
@@ -43,21 +43,20 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
     params: [
       INPUT,
       PORT,
-      {name: 'type', kind: 'enum', options: [...METER_TYPES], switch: true, fallback: 'vu — needle dial with peak and clip lamps', note: 'Select the display: VU, PPM, peak bars, loudness bars, loudness history, scrolling waveform, band levels, spectrogram, stereometer or tuner. A spectrum to probe or a triggered trace is <audio-spectrum> or <audio-oscilloscope>. The graph stays connected.'},
-      {name: 'theme', kind: 'enum', options: ['mono', 'color'], fallback: 'mono — intensity as a surface-to-ink grey ramp', note: 'mono paints sound with the page greys; color adds hue for frequency and a colormap for intensity.'},
-      {name: 'size', kind: 'enum', options: ['sm', 'md', 'lg'], fallback: 'md — height up to the 144px surface tier', note: 'Preset cap for the adaptive height: the kit surface tiers of 72, 144 or 216px. Width stays fluid.'},
-      {name: 'width', kind: 'text', placeholder: '320 or 20rem', fallback: 'fluid — fills the container', note: 'Explicit host width as a CSS length; a bare number is pixels.'},
-      {name: 'height', kind: 'text', placeholder: '160 or 10rem', fallback: 'adaptive — follows the width up to the size cap', note: 'Explicit frame height as a CSS length; a bare number is pixels. Overrides size.'},
+      {name: 'type', kind: 'enum', options: [...METER_TYPES], switch: true, fallback: 'vu — needle dial with peak and clip lamps', note: 'Select the display: VU, PPM, peak bars, loudness bars, loudness history, band levels, stereometer or tuner. A spectrum to probe or a triggered trace is <audio-spectrum> or <audio-oscilloscope>; a scrolling waveform or spectrogram is <audio-live-view>. The graph stays connected.'},
+      THEME,
+      SIZE,
+      WIDTH,
+      HEIGHT,
       {name: 'mode', kind: 'enum', options: ['level', 'spectrum'], fallback: 'ignored when type is set', note: 'Legacy selector: level maps to the VU dial and spectrum to the band levels until a type attribute is present.'},
       {name: 'bands', kind: 'enum', options: ['third', 'octave'], fallback: 'third — thirds of an octave, 25 Hz to 20 kHz', note: 'Band levels only: thirds of an octave or whole octaves (31.5 Hz to 16 kHz).', when: meterTypes('rta')},
       {name: 'aria-label', kind: 'text', placeholder: 'Output level', fallback: 'the type name, such as VU meter', note: 'Accessible monitor name.'},
-      {name: 'scale', kind: 'enum', options: ['log', 'mel', 'linear'], fallback: 'log', note: 'Frequency axis of the spectrogram.', when: meterTypes('spectrogram')},
-      {name: 'window-seconds', kind: 'number', min: 0.5, step: 0.5, fallback: '4', note: 'History kept by the waveform, spectrogram, loudness history and the stereometer\u2019s correlation, in seconds; changing it clears the strip.', when: meterTypes('waveform', 'spectrogram', 'history', 'stereometer')},
+      {name: 'window-seconds', kind: 'number', min: 0.5, step: 0.5, fallback: '4', note: 'History kept by the loudness history and the stereometer\u2019s correlation, in seconds; changing it clears it.', when: meterTypes('history', 'stereometer')},
       {name: 'loudness-mode', kind: 'enum', options: ['momentary', 'short-term', 'rms-fast', 'rms-slow'], fallback: 'momentary — K-weighted 400 ms window', note: 'K-weighted 400 ms or 3 s windows read in LUFS; RMS 300 ms or 1 s windows read in dBFS.', when: meterTypes('loudness')},
       {name: 'reference-dbfs', kind: 'number', min: -40, max: 0, step: 1, fallback: '-18', note: 'Sine level, in dBFS peak, that reads 0 VU and PPM mark 4.', when: meterTypes('vu', 'ppm')},
       {name: 'fft-size', kind: 'number', min: 32, max: 32768, step: 32, fallback: '1024', note: 'Power-of-two FFT size for an owned tap only; does not retune a borrowed analyser.'},
       {name: 'smoothing-time-constant', kind: 'number', min: 0, max: 1, step: 0.05, fallback: '0.8', note: 'Owned analyser smoothing; a borrowed analyser keeps its own setting.'},
-      {name: 'level-scale', kind: 'number', min: 0, step: 0.1, fallback: '1.8', note: 'Display gain of readLevel(), the waveform columns and the stereometer points.'},
+      {name: 'level-scale', kind: 'number', min: 0, step: 0.1, fallback: '1.8', note: 'Display gain of readLevel() and the stereometer points.'},
       {name: 'peak-decay', kind: 'number', min: 0, step: 0.002, fallback: '0.012', note: 'Per-frame decrement of the VU and loudness hold markers, in normalized scale units.'},
     ],
     properties: [
@@ -77,14 +76,14 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
     params: [
       INPUT,
       PORT,
-      {name: 'type', kind: 'enum', options: ['history', 'readout'], switch: true, fallback: 'history — recent RMS columns with peak ticks', note: 'history draws the last 3.2 s of RMS with a tick at each sample peak and the threshold dashed across; readout draws the RMS, the held peak with its over lamp, and the crest factor.'},
+      {name: 'type', kind: 'enum', options: ['timeline', 'readout'], switch: true, fallback: 'timeline — recent RMS columns with peak ticks', note: 'timeline draws the last 3.2 s of RMS with a tick at each sample peak and the threshold dashed across; readout draws the RMS, the held peak with its over lamp, and the crest factor.'},
       THEME,
       SIZE,
       WIDTH,
       HEIGHT,
-      {name: 'aria-label', kind: 'text', placeholder: 'Bus level', fallback: 'Level history or Level readout', note: 'Accessible name; the current reading follows it.'},
+      {name: 'aria-label', kind: 'text', placeholder: 'Bus level', fallback: 'Level timeline or Level readout', note: 'Accessible name; the current reading follows it.'},
       {name: 'threshold-dbfs', kind: 'number', min: -60, max: 0, step: 1, fallback: '-12',
-        note: 'Sample-peak comparison threshold: the dashed line of the history and the lamp of the readout. Set it from your own control.'},
+        note: 'Sample-peak comparison threshold: the dashed line of the timeline and the lamp of the readout. Set it from your own control.'},
       {name: 'frozen', kind: 'bool', fallback: 'false', note: 'Hold the drawing and the readings while sampling continues; a new source thaws it.'},
     ],
     properties: [

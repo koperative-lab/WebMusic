@@ -62,7 +62,7 @@ surface inside or beside the player:
 | Element | Live task |
 | --- | --- |
 | [`<audio-level>`](/audio/element/analyze/audio-level/) | Inspect sampled RMS, sample peak, crest and a peak threshold, as a history or a readout. |
-| [`<audio-meter>`](/audio/element/analyze/audio-meter/) | Monitor playback at a glance as a VU or PPM dial, peak or loudness bars, loudness history, waveform, band levels, spectrogram, stereometer or tuner, in page greys or colour. |
+| [`<audio-meter>`](/audio/element/analyze/audio-meter/) | Monitor playback at a glance as a VU or PPM dial, peak or loudness bars, loudness history, band levels, stereometer or tuner, in page greys or colour. |
 | [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/) | Inspect a trigger-aligned waveform window, or read its frequency and amplitude. |
 | [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) | Draw a live log-frequency FFT with held peaks, or read its strongest frequency and centroid. |
 | [`<audio-transient>`](/audio/element/analyze/audio-transient/) | Inspect approximate live attack strength against a sensitivity, as a timeline or a readout. |
@@ -148,7 +148,7 @@ These Elements compose published UI Kit surfaces. `<audio-view>` uses stage + st
 in Audio Headless/render adapters; the presenters own generic DOM, canvas
 sizing/DPR, accessible interaction, status and cleanup.
 
-Point `<audio-view>` at an [`<audio-player>`](/audio/element/play/audio-player/) with `input="#id"`, or nest it inside one, and the waveform and spectrogram **follow the playhead** as it plays; its `meter` type taps that player's analyser. This binding is event-based and uses no player-package imports. For browser renderers, code-only view models, colormaps and layout math behind the tags, see the [View API](/audio/api/view/). Existing `@webmusic/audio/view/element` and `/view/auto` imports still expose/register `<audio-meter>` for compatibility; the Analyze entry above is its canonical home.
+Point `<audio-view>` at an [`<audio-player>`](/audio/element/play/audio-player/) with `input="#id"`, or nest it inside one, and the waveform and spectrogram **follow the playhead** as it plays; its `meter` type taps that player's analyser. This binding is event-based and uses no player-package imports. For browser renderers, code-only view models, colormaps and layout math behind the tags, see the [View API](/audio/api/view/). Existing `@webmusic/audio/view/element` and `/view/auto` imports still expose and register `<audio-meter>`, whose source is Analyze's since DEC-159; a scrolling waveform or spectrogram of a live signal is `<audio-live-view>`'s.
 
 | Element | Register | Renders |
 | --- | --- | --- |
@@ -194,7 +194,7 @@ parts it renders itself, its own tokens with the chain each falls back
 through, and the attributes that give it a look.
 
 ```ts
-import {AudioMeterElement} from '@webmusic/audio/view/element';
+import {AudioMeterElement} from '@webmusic/audio/analyze/element';
 import {styleContractsOf} from '@webmusic/ui';
 
 // The meter's own parts, then every part of the presenters it mounts.

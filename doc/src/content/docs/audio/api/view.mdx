@@ -433,46 +433,11 @@ The meter is drawn with the UI Kit's [level](/uikit/signals/#level) object (DEC-
 
 ## Paint meter displays
 
-The ten `<audio-meter>` displays are also available as code: a DOM-free
-[`AudioMeterDisplay`](/audio/headless/view/audio-meter/) reduces analyser
-windows into a typed snapshot, and `paintAudioMeterDisplay` draws that
-snapshot into any caller-owned 2D context with a resolved palette. Use
-`createAudioMeterPainter()` for a frame loop: it keeps the spectrogram's
-offscreen image and the spectrum's projection scratch between frames, and
-nothing audio-related.
-
-```ts
-import {createAudioMeterController, createAudioMeterDisplay} from '@webmusic/audio/view/headless';
-import {createAudioMeterPainter, defaultAudioMeterPalette} from '@webmusic/audio/view/render';
-
-const controller = createAudioMeterController({analyser});
-const display = createAudioMeterDisplay({type: 'spectrogram', scale: 'mel', windowSeconds: 6});
-const painter = createAudioMeterPainter();
-const palette = defaultAudioMeterPalette('color');
-const context = canvas.getContext('2d')!;
-
-function frame(time: number): void {
-  const snapshot = display.capture(controller, time);
-  painter.paint({context, width: canvas.width, height: canvas.height}, snapshot, palette);
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-```
-
-`AudioMeterPalette` carries RGB triples and a font family rather than CSS
-tokens, because a canvas cannot read `var()`: `defaultAudioMeterPalette(theme)`
-returns the neutral light defaults, and `parseCssColor` converts a computed
-colour so an application can resolve its own tokens the way the Element does.
-`meterRampColor(palette, t)` and `meterHueColor(palette, position)` expose the
-two encodings, intensity and frequency position, for overlays drawn in the same
-theme. The individual painters (`paintVuMeter`, `paintPpmMeter`,
-`paintPeakMeter`, `paintLoudnessMeter`, `paintLoudnessHistory`,
-`paintWaveformHistory`, `paintRtaBands`, `paintSpectrogramHistory`,
-`paintStereometer`, `paintTuner`) accept the matching snapshot type;
-`VU_SCALE_MARKS` lists the dial marks in VU and `vuDialLayout(width, height)`
-the radius and pivot both dials fit their frame with. Every painter clears nothing
-and assumes the frame's surface was cleared by its owner, exactly as
-`paintLiveProjection` does.
+The `<audio-meter>` painters, its controller and its display reduction moved
+into Analyze with the Element (DEC-159): see
+[Analyze › Paint meter displays](/audio/api/analyze/#paint-meter-displays).
+`@webmusic/audio/view/render` and `@webmusic/audio/view/headless` still export
+the same values under the same names, so existing imports keep working.
 
 ## Bind a player to a visualizer
 
@@ -694,9 +659,8 @@ values of [`/view/headless`](/audio/headless/#view).
 | `AUDIO_CLIP_GRID_METERS` | Constant | Beats-per-bar choices of the Grid Edit meter card. |
 | `renderWaveformVisualizer`, `renderSpectrogramVisualizer`, `renderLoudnessMeter` | Renderers | Retained Canvas waveform, spectrogram and live meter surfaces. |
 | `paintWaveformOverview`, `paintLiveProjection` | Paint adapters | Draw into caller-owned frames without creating DOM. |
-| `createAudioMeterPainter`, `paintAudioMeterDisplay`, `paintVuMeter`, `paintPpmMeter`, `paintPeakMeter`, `paintLoudnessMeter`, `paintLoudnessHistory`, `paintWaveformHistory`, `paintRtaBands`, `paintSpectrogramHistory`, `paintStereometer`, `paintTuner`, `vuDialLayout` | Meter painters | Draw a meter display snapshot into a caller-owned frame; the factory retains only drawing scratch. |
-| `defaultAudioMeterPalette`, `meterRampColor`, `meterHueColor`, `parseCssColor`, `VU_SCALE_MARKS` | Palette helpers | Neutral palette defaults, the two theme encodings, computed-colour parsing and the VU dial marks. |
-| `AudioMeterPainter`, `AudioMeterPalette`, `AudioMeterTheme` | Types | Meter painter and palette contracts. |
+| `createAudioMeterPainter`, `paintAudioMeterDisplay`, `paintVuMeter`, `paintPpmMeter`, `paintPeakMeter`, `paintLoudnessMeter`, `paintLoudnessHistory`, `paintRtaBands`, `paintStereometer`, `paintTuner`, `vuDialLayout`, `defaultAudioMeterPalette`, `meterHueColor`, `parseCssColor`, `VU_SCALE_MARKS` | Meter painters, re-exported | The values of [`@webmusic/audio/analyze/render`](/audio/api/analyze/#paint-meter-displays), kept here since the meter moved (DEC-159). |
+| `AudioMeterPainter`, `AudioMeterPalette`, `AudioMeterTheme` | Types, re-exported | Meter painter and palette contracts, owned by the Analyze render entry. |
 | `bindPlayerToWaveform`, `bindAudioTimelineViewport` | Bindings | Follow player position or a timeline viewport; release their subscriptions on teardown. |
 | `mountAudioTimeline`, `createAudioTimelinePresenterBinding` | UI adapters | Mount or bind a UI Kit audio timeline presenter. |
 | `audioTimelineTicks`, `formatAudioTimelinePosition` | Helpers | Timeline tick placement and position labels. |

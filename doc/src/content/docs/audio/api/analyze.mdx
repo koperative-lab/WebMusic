@@ -265,10 +265,61 @@ const {durationSeconds, sampleRate, channels, integratedLufs} = summarizeClip(cl
 
 ## The session and the realtime analyzer
 
-`createAudioAnalysisSession` and `createRealtimeAnalyzer` live on
+`createAudioAnalysisSession`, `createRealtimeAnalyzer` and `<audio-meter>`'s
+`AudioMeterController` and `AudioMeterDisplay` live on
 `@webmusic/audio/analyze/headless` and are documented under
-[Headless › Analyze](/audio/headless/#analyze). Everything on this page is
-one-shot: hand it a clip, get the numbers.
+[Headless › Analyze](/audio/headless/#analyze). Everything else on this page
+is one-shot: hand it a clip, get the numbers.
+
+## Paint meter displays
+
+The eight `<audio-meter>` displays are also available as code (DEC-159): a
+DOM-free [`AudioMeterDisplay`](/audio/headless/analyze/audio-meter/) reduces
+analyser windows into a typed snapshot, and `paintAudioMeterDisplay`, from
+`@webmusic/audio/analyze/render`, draws that snapshot into any caller-owned 2D
+context with a resolved palette. Use `createAudioMeterPainter()` for a frame
+loop; it holds nothing between frames.
+
+```ts
+import {createAudioMeterController, createAudioMeterDisplay} from '@webmusic/audio/analyze/headless';
+import {createAudioMeterPainter, defaultAudioMeterPalette} from '@webmusic/audio/analyze/render';
+
+declare const analyser: AnalyserNode;
+declare const canvas: HTMLCanvasElement;
+
+const controller = createAudioMeterController({analyser});
+const display = createAudioMeterDisplay({type: 'history', windowSeconds: 6});
+const painter = createAudioMeterPainter();
+const palette = defaultAudioMeterPalette('color');
+const context = canvas.getContext('2d')!;
+
+function frame(time: number): void {
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  const snapshot = display.capture(controller, time);
+  painter.paint({context, width: canvas.width, height: canvas.height}, snapshot, palette);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+```
+
+`AudioMeterPalette` carries RGB triples and a font family rather than CSS
+tokens, because a canvas cannot read `var()`: `defaultAudioMeterPalette(theme)`
+returns the neutral light defaults, and `parseCssColor` converts a computed
+colour so an application can resolve its own tokens the way the Element does.
+`meterHueColor(palette, position)` gives a frequency position its hue in
+`color` and the ink in `mono`, for overlays drawn in the same theme. The
+individual painters (`paintVuMeter`, `paintPpmMeter`, `paintPeakMeter`,
+`paintLoudnessMeter`, `paintLoudnessHistory`, `paintRtaBands`,
+`paintStereometer`, `paintTuner`) accept the matching snapshot type and an
+`AudioMeterFrame` — a context with its width and height in CSS pixels;
+`VU_SCALE_MARKS` lists the dial marks in VU and `vuDialLayout(width, height)`
+the radius and pivot both dials fit their frame with. Every painter clears
+nothing and assumes the frame's surface was cleared by its owner.
+
+The meter's palette, type sizes, insets and lamps are the ones the four
+Analyze tools draw with, and its frame is theirs, so the five read alike on a
+page. `@webmusic/audio/view/render` and `@webmusic/audio/view/headless`
+re-export these names from when the meter was View's.
 
 ## Analysis in a Worker
 
@@ -375,7 +426,21 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `AudioAnalysisResult`, `AudioAnalysisTask`, `LoudnessResult`, `TempoResult`, `AudioKeyResult`, `PitchTrackResult`, `SpectrogramData`, `AudioFeatureFrames`, `ClipSummary` | Type | Shared analysis result and summary shapes. |
 
 The [`@webmusic/audio/analyze/headless`](/audio/headless/#analyze) entry owns
-`createAudioAnalysisSession` and `createRealtimeAnalyzer`.
+`createAudioAnalysisSession`, `createRealtimeAnalyzer`, `createTransientDetector`
+and the meter's `AudioMeterController` and `AudioMeterDisplay` with their
+helpers.
 `@webmusic/audio/analyze/transcribe` exports `transcribe`, `TranscribeOptions`,
 `TranscribedNote` and `TranscriptionResult`; its options and conversion boundary
 are explained [above](#audio--score-transcription).
+
+### `@webmusic/audio/analyze/render`
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `createAudioMeterPainter`, `paintAudioMeterDisplay` | Meter painters | Draw any meter display snapshot into a caller-owned frame. |
+| `paintVuMeter`, `paintPpmMeter`, `paintPeakMeter`, `paintLoudnessMeter`, `paintLoudnessHistory`, `paintRtaBands`, `paintStereometer`, `paintTuner` | Meter painters | Draw one display's snapshot. |
+| `vuDialLayout`, `VU_SCALE_MARKS` | Helpers | The radius and pivot a dial fits its frame with, and the VU dial marks. |
+| `defaultAudioMeterPalette`, `meterHueColor`, `parseCssColor` | Palette helpers | Neutral palette defaults, the frequency hue and computed-colour parsing. |
+| `AudioMeterFrame`, `AudioMeterPainter`, `AudioMeterPalette`, `AudioMeterTheme` | Types | The frame, painter and palette contracts. |
+
+See [Paint meter displays](#paint-meter-displays).
