@@ -7511,6 +7511,11 @@ media query. A component's face kept the pixel size of its presentation.
 4. **A face that fills its node.** A component node may `fit: 'fill'`: an
    official component draws as large as the node, and one made of objects
    places its boxes in proportion to it.
+5. **Every component runs.** A component the page does not show still plays
+   and computes on the app's Session, in a holder that is not shown: the page
+   chooses what is seen, not what runs, so every component of an app keeps to
+   its one clock. In Studio the Session bar is that clock while the page is
+   previewed as while it is designed.
 
 **Alternatives considered:** the page as HTML its author writes, which is
 markup and code from anyone; positions in pixels on a stage, which DEC-142's

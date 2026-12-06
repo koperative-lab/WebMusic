@@ -17,7 +17,8 @@ say what a host upgrading from `0.4.0` has to know.
   `filter`, `backdrop-filter`, `mix-blend-mode`, `transition`, `animation`,
   `pointer-events`, `cursor`, `text-shadow`, `text-decoration` and
   `white-space`. An analysis job finds notes a slice at a time, so the page
-  keeps drawing (`noteOnsetSteps`).
+  keeps drawing (`noteOnsetSteps`). **Changed:** a component the page does not
+  place is mounted unseen and runs on the app's Session.
 - An analysis job sends what it found, and finds notes (DEC-144). **Added:**
   the `webmusic.analyze` job's outlet `found`, which sends each beat
   (`beat <seconds>`), onset (`onset <seconds> <strength>`) or note

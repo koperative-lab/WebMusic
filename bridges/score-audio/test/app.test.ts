@@ -10,6 +10,7 @@ import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, 
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {parseMessage} from '@webmusic/kernel/module';
 import {FakeAudioContext} from '../../../test-support/web-audio';
+import {findComponentManifest} from '../src/component';
 
 const handles: AppHandle[] = [];
 afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); history.replaceState(null, '', '#'); });
@@ -203,6 +204,22 @@ describe('a page laid out and styled as a web page (DEC-155)', () => {
     // An export writes the classes, and the style sheet in the page's head.
     expect(appPageMarkup(parseAppPage(layout))).toContain('<p data-node="caption" class="caption"');
     expect(appPageSource(project, {title: 'Night'})).toMatch(/<style>[\s\S]*@keyframes rise[\s\S]*<\/style>/);
+  });
+});
+
+describe('every component of an app runs on its Session (DEC-155)', () => {
+  it('mounts a component the page does not show, unseen, so it plays and computes all the same', async () => {
+    const meter = findComponentManifest('meter')!;
+    const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'app', contexts: [{id: 'root'}],
+      modules: [{id: 'level', contextId: 'root', label: 'meter', plugin: {id: meter.plugin, version: '1.0.0'}, config: {}}],
+      layout: {modules: [], page: {id: 'page', type: 'box', version: 2, children: [{id: 'title', type: 'text', as: 'h1', text: 'Nothing shown'}]}}});
+    const {host, handle} = await mount(project);
+    const holder = host.querySelector<HTMLElement>('[data-wm-unplaced]')!;
+    expect(holder.hidden).toBe(true);
+    const element = holder.querySelector(meter.tag)!;
+    expect(element.isConnected).toBe(true);
+    handle.destroy();
+    expect(host.querySelector('[data-wm-unplaced]')).toBeNull();
   });
 });
 

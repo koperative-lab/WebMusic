@@ -291,6 +291,12 @@ places its boxes in proportion to the node, so a canvas or a view can fill
 the screen behind the rest of the page. The node needs a size of its own,
 such as `position: absolute; inset: 0` in a box that has one.
 
+Every component of an app runs on its Session, shown or not: one the page
+does not place is mounted in a holder that is not shown (`[data-wm-unplaced]`,
+inside the app's root), where it plays and computes as the others do. The
+page chooses what is seen, not what runs, so a recording, a sequence or an
+analysis with no place on the page keeps to the app's one clock.
+
 ```ts
 import {mountApp} from '@webmusic/bridge/app';
 

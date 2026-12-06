@@ -262,7 +262,14 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   };
   build(page, root);
   const places = new Map(pageNodes(page).flatMap(node => node.type === 'component' ? [[node.module, elements.get(node.id)!] as const] : []));
-  const component = mountComponent(root, project, {...options.component, place: record => places.get(record.id), onError: options.component?.onError ?? report});
+  // Every component of the app runs on its Session (DEC-155): one the page does not show still plays and
+  // computes, in a holder that is not shown. The page chooses what is seen, not what runs.
+  const unplaced = document.createElement('div');
+  unplaced.hidden = true;
+  unplaced.setAttribute('data-wm-unplaced', '');
+  root.append(unplaced);
+  made.push(unplaced);
+  const component = mountComponent(root, project, {...options.component, place: record => places.get(record.id) ?? unplaced, onError: options.component?.onError ?? report});
   // Pictures kept as the project's assets, resolved as a style's pictures are (DEC-101), revoked with the page.
   const pictures = pageNodes(page).filter((node): node is ImageNode => node.type === 'image' && !!node.asset);
   const showPictures = () => {
