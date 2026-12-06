@@ -8,6 +8,12 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- **Fixed:** each `<audio-meter>` display lays itself out in its frame
+  (DEC-155): the VU dial is as large as the frame allows and centred in it;
+  the loudness display reads its value at the left of a wide frame with the
+  bars across the rest, or stands them upright under it in a tall one; the
+  spectrum's frequency labels have a strip under the plot; the stereometer's
+  diamond and correlation bar are centred together.
 - Audio's Analyze tags take Score's pattern, the domain and the subject
   (DEC-154). **Changed:** `<audio-level-analyzer>`,
   `<audio-spectrum-analyzer>` and `<audio-transient-analyzer>` are

@@ -72,13 +72,13 @@ output can be tapped, including a neutral Score output.
 
 | `type` | Draws | Reads |
 | --- | --- | --- |
-| `vu` (default) | Needle dial from -20 to +3 VU with a held maximum tick and square PK/CL lamps | RMS of each window through a first-order 300 ms ballistic; a sine at `reference-dbfs` (peak) reads 0 VU |
-| `loudness` | Sample-peak bar with a held tick beside a windowed loudness bar on a 0 to -50 scale, with a numeric readout | `loudness-mode`: K-weighted 400 ms (momentary) or 3 s (short-term) windows in LUFS, or plain 300 ms / 1 s RMS windows in dBFS |
+| `vu` (default) | Needle dial from -20 to +3 VU with a held maximum tick and square PK/CL lamps, as large as the frame allows and centred in it | RMS of each window through a first-order 300 ms ballistic; a sine at `reference-dbfs` (peak) reads 0 VU |
+| `loudness` | Sample-peak bar with a held tick beside a windowed loudness bar on a 0 to -50 scale, with a numeric readout: in a wide frame the reading at the left and the two bars across the rest, in a tall one the bars upright under the reading | `loudness-mode`: K-weighted 400 ms (momentary) or 3 s (short-term) windows in LUFS, or plain 300 ms / 1 s RMS windows in dBFS |
 | `waveform` | Scrolling min/max history, newest at the right, scaled by `level-scale` | One column per frame over `window-seconds` |
 | `oscilloscope` | One trace across the stage with a centre line and quarter divisions | `timebase-ms` of the latest window, aligned by `trigger` to the latest rising zero crossing |
-| `spectrum` | Filled curve with the loudest peak named in Hz, dB and nearest note, or `bars` bars | The analyser's current normalized FFT frame on the `scale` axis from 20 Hz to the lower of 20 kHz and Nyquist |
+| `spectrum` | Filled curve with the loudest peak named in Hz, dB and nearest note, or `bars` bars, over a strip of frequency labels | The analyser's current normalized FFT frame on the `scale` axis from 20 Hz to the lower of 20 kHz and Nyquist |
 | `spectrogram` | Scrolling history, newest column at the right, low frequencies at the bottom | 96 projected rows per frame on the `scale` axis over `window-seconds` |
-| `stereometer` | Goniometer point cloud in a diamond frame with a signed correlation bar | Left and right windows from the stereo branch, scaled by `level-scale`; a mono source draws the vertical axis |
+| `stereometer` | Goniometer point cloud in a diamond frame with a signed correlation bar, the two centred together | Left and right windows from the stereo branch, scaled by `level-scale`; a mono source draws the vertical axis |
 
 Changing `type`, `theme`, `size`, `width`, `height` or any display attribute
 keeps the audio graph and the stage; only the box, the reduction and the
@@ -98,6 +98,15 @@ stops growing at the preset. The presets are the UI kit's surface tiers:
 (144px) and `lg` at `--wm-surface-lg` (216px); retheming a tier re-sizes
 every meter that uses it. A `min-height` of 3rem keeps the narrowest column
 readable. Labels scale with the frame height within a legible band.
+
+Every display lays itself out in the frame it gets (DEC-155): nothing sits
+in a corner of a frame larger than it needs. The VU dial grows until the
+frame's height or width stops it and stays in the middle both ways, dropping
+its inner percentage scale when it is small; the loudness bars run across a
+frame wider than it is tall and stand upright in one taller than it is wide,
+leaving out any scale label that would touch its neighbour; the spectrum keeps
+its frequency labels in a strip of their own; the stereometer's diamond and
+correlation bar are one group in the middle.
 
 For a custom box, set `width` and `height` as CSS lengths (a bare number is
 pixels): `height` fixes the frame and ignores the preset, `width` fixes the

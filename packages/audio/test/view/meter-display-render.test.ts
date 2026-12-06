@@ -319,14 +319,15 @@ describe('label scaling', () => {
         .filter((call) => call.name === 'set:font')
         .map((call) => Number.parseInt(String(call.args[0]), 10));
     };
+    // The labels (8px at the medium tier) scale with the height; the reading is sized to fit its column (DEC-155).
     const small = fontsAt(72);
     const medium = fontsAt(144);
     const large = fontsAt(216);
-    expect(medium).toContain(11);
-    expect(Math.max(...small)).toBeLessThan(Math.max(...medium));
-    expect(Math.max(...large)).toBeGreaterThan(Math.max(...medium));
+    expect(medium).toContain(8);
+    expect(Math.min(...small)).toBeLessThan(Math.min(...medium));
+    expect(Math.min(...large)).toBeGreaterThan(Math.min(...medium));
     expect(Math.min(...small)).toBeGreaterThanOrEqual(7);
-    expect(Math.max(...fontsAt(1_000))).toBe(Math.max(...large));
+    expect(Math.min(...fontsAt(1_000))).toBe(Math.min(...large));
   });
 });
 
@@ -337,5 +338,76 @@ describe('painter palette contract', () => {
     paintAudioMeterDisplay({context, width: 320, height: 120}, everyType[3]!, custom);
     expect(styles(context)).toContain('rgb(1,2,3)');
     expect(styles(context)).not.toContain(ink);
+  });
+});
+
+describe('each display fits and centres itself in its frame (DEC-155)', () => {
+  const texts = (context: FakeContext) => context.calls.filter((call) => call.name === 'fillText')
+    .map((call) => ({text: String(call.args[0]), x: call.args[1] as number, y: call.args[2] as number}));
+
+  it('draws the VU dial as large as the frame allows, centred both ways, every label inside', () => {
+    for (const [width, height] of [[320, 120], [644, 144], [300, 216], [160, 80], [900, 144]] as const) {
+      const context = fakeContext();
+      paintAudioMeterDisplay({context, width, height}, vu(), mono);
+      const scale = texts(context).filter((label) => label.text !== 'PK' && label.text !== 'CL');
+      for (const label of scale) {
+        expect(label.x, `${width}x${height} ${label.text}`).toBeGreaterThan(0);
+        expect(label.x).toBeLessThan(width);
+        expect(label.y, `${width}x${height} ${label.text}`).toBeGreaterThan(0);
+        expect(label.y).toBeLessThan(height);
+      }
+      const top = Math.min(...scale.map((label) => label.y));
+      const bottom = Math.max(...scale.map((label) => label.y));
+      // The labels' band sits in the middle of the frame: its two margins differ by a label's height at most.
+      expect(Math.abs(top - (height - bottom)), `${width}x${height}`).toBeLessThanOrEqual(14);
+      // And it fills the frame: the band holds half the height, or the labels span most of the width.
+      const xs = scale.map((label) => label.x);
+      expect(bottom - top > height * 0.45 || Math.max(...xs) - Math.min(...xs) > width * 0.7, `${width}x${height}`).toBe(true);
+      // Across, the dial's arcs are centred on the frame.
+      for (const arc of context.calls.filter((call) => call.name === 'arc')) expect(arc.args[0]).toBe(width / 2);
+    }
+  });
+
+  it('reads loudness at the left of a wide frame with the bars across the rest, and stands them upright in a tall one', () => {
+    const wide = fakeContext();
+    paintAudioMeterDisplay({context: wide, width: 644, height: 144}, loudness(), mono);
+    const tracks = wide.calls.filter((call) => call.name === 'strokeRect');
+    expect(tracks).toHaveLength(2);
+    for (const track of tracks) {
+      expect(track.args[0] as number).toBeGreaterThan(644 * 0.25);
+      expect((track.args[0] as number) + (track.args[2] as number)).toBeGreaterThan(644 * 0.9);
+    }
+    const reading = texts(wide).find((label) => label.text === '-19.9 LUFS')!;
+    expect(reading.x).toBeLessThan(20);
+    expect(texts(wide).map((label) => label.text)).toEqual(expect.arrayContaining(['50', '0', 'PK', 'M']));
+
+    const tall = fakeContext();
+    paintAudioMeterDisplay({context: tall, width: 160, height: 300}, loudness(), mono);
+    const bars = tall.calls.filter((call) => call.name === 'fillRect' && (call.args[3] as number) > 4);
+    const left = Math.min(...bars.map((bar) => bar.args[0] as number));
+    const right = Math.max(...bars.map((bar) => (bar.args[0] as number) + (bar.args[2] as number)));
+    // The scale labels sit at the bars' left, so the bars lean right of the middle by the labels' width.
+    expect((left + right) / 2).toBeGreaterThan(160 * 0.45);
+    expect((left + right) / 2).toBeLessThan(160 * 0.65);
+    expect(texts(tall).find((label) => label.text === '-19.9 LUFS')!.x).toBe(80);
+  });
+
+  it('centres the stereometer diamond and its correlation bar together', () => {
+    const context = fakeContext();
+    paintAudioMeterDisplay({context, width: 600, height: 144}, stereometer(), mono);
+    const bar = context.calls.find((call) => call.name === 'strokeRect')!;
+    const corners = context.calls.filter((call) => call.name === 'lineTo' || call.name === 'moveTo').map((call) => call.args[0] as number);
+    const left = Math.min(...corners);
+    const right = (bar.args[0] as number) + (bar.args[2] as number) + 18;
+    expect(Math.abs(left - (600 - right))).toBeLessThan(30);
+  });
+
+  it('keeps the spectrum frequency labels in a strip under the plot', () => {
+    const context = fakeContext();
+    paintAudioMeterDisplay({context, width: 400, height: 144}, spectrum(), mono);
+    const labels = texts(context).filter((label) => ['100', '1.0k', '10k'].includes(label.text));
+    expect(labels).toHaveLength(3);
+    const fillBottom = Math.max(...context.calls.filter((call) => call.name === 'lineTo').map((call) => call.args[1] as number));
+    for (const label of labels) expect(label.y).toBeGreaterThan(fillBottom);
   });
 });

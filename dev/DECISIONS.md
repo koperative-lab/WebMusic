@@ -8593,3 +8593,53 @@ inventory.
 the former three; the style-contract tests hold each Element to its renamed
 parts; the documentation check finds every page at its tag's route; the Bridge
 tests place the boxes under their kept identifiers.
+
+## DEC-155 — Each meter display lays itself out in the frame it gets
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"现在<audio-meter>里，VU没有上下剧中，弧形表很靠下Loudness页没有做好自适应，元素全记在左边，为我做好全部type的设计和自适应"
+(the VU dial is not centred and sits too low; the loudness display does not
+adapt and keeps everything at the left; design and adapt every type). The
+layouts are the implementer's and stand until the owner changes them.
+
+**Problem:** `<audio-meter>`'s painters drew at fixed offsets from the
+frame's edges. The VU dial's radius followed the height with its pivot
+placed below the frame, so the arc sat in the lower half of a wide frame
+under an empty band; the loudness display put its scale, two narrow upright
+bars and the reading in the first hundred pixels of any frame; the spectrum
+painted its frequency labels under its own fill; the stereometer centred its
+diamond in the frame less the correlation bar, which stayed at the right
+edge, far from it in a wide frame.
+
+**Decision:**
+
+1. **The VU dial is fitted, then centred.** Its radius is the largest that
+   both the frame's height — from the outer labels to the lowest inner label
+   — and its width allow; the dial sits in the middle both ways and the pivot
+   lies below it. A dial too small for the inner percentage scale draws the
+   VU scale alone; one with the inner scale names it `VU` under it.
+2. **Loudness has two layouts.** A frame at least 1.4 times as wide as it is
+   tall and 180px wide reads the value large at the left, in a column a
+   quarter of the width, and runs the peak and loudness bars, captioned `PK`
+   and the mode's letter, across the rest, with the scale under them from
+   -50 at the left to 0 at the right; any other frame puts the reading at the
+   top and stands the bars upright in the middle. A scale label that would
+   touch its neighbour is left out.
+3. **The spectrum keeps a label strip.** Below a 40px frame there are no
+   labels; otherwise they sit under a hairline below the plot.
+4. **The stereometer is one group.** The diamond and the correlation bar,
+   now as tall as the diamond, are centred together.
+5. **Every display keeps one inset in proportion to its height**, and the
+   spectrogram outlines its labels in the surface colour so they read over
+   any cell. Waveform and oscilloscope already fill their frame.
+
+**Consequences:** Pixel positions of every display except the waveform and
+oscilloscope change; a page that matched a screenshot of the former layout
+sees a different one. Nothing in the element's attributes, tokens or events
+changes.
+
+**Verification:** The painter tests hold every VU label inside frames from
+160×80 to 900×144 with the label band in the middle, the loudness bars across
+a wide frame and centred in a tall one, the stereometer group in the middle and
+the spectrum labels under the plot; the documentation page and runner check B6
+show every type at several widths.
