@@ -8,7 +8,7 @@
 
 import type {ModuleProject} from '@webmusic/kernel/module';
 import {APP_PAGE_CSS, appPageMarkup} from './mount';
-import {parseAppPage, type AppPage} from './page';
+import {pageStyleSheet, parseAppPage, type AppPage} from './page';
 
 export interface AppPageOptions {
   readonly title: string;
@@ -40,6 +40,7 @@ export function appPageSource(project: ModuleProject, options: AppPageOptions): 
   :root { color-scheme: light dark; }
   body { margin: 0; background: light-dark(#fff, #111); color: light-dark(#111, #eee); font: 16px/1.5 system-ui, sans-serif; }
   ${APP_PAGE_CSS.split('\n').join('\n  ')}
+${page ? pageStyleSheet(page) : ''}
 </style>
 </head>
 <body>

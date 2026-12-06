@@ -3,7 +3,7 @@
 // chord and a soft note under it, which the bin-wise detector does not keep
 // apart from the beating of what still sounds.
 import {describe, expect, it} from 'vitest';
-import {detectNoteOnsets} from '../../src/analyze/core/note-onsets';
+import {detectNoteOnsets, noteOnsetSteps} from '../../src/analyze/core/note-onsets';
 import {detectOnsetEvents} from '../../src/analyze/core/onsets';
 
 const RATE = 48_000;
@@ -44,6 +44,15 @@ describe('note onsets', () => {
     const found = detectNoteOnsets(played([[48, 0.6], [55, 0.6], [64, 0.6], [76, 0.95, 0.12]], 2), RATE);
     expect(found.map(note => Math.round(note.seconds * 100) / 100)).toEqual([0.6, 0.95]);
     expect(found[1]!.strength).toBeLessThan(found[0]!.strength);
+  });
+
+  it('can be read a slice at a time, with the same notes as at one go', () => {
+    const data = played(RUN);
+    const steps = noteOnsetSteps(data, RATE, {}, 40);
+    let count = 0, step = steps.next();
+    while (!step.done) { count++; step = steps.next(); }
+    expect(count).toBeGreaterThan(5);
+    expect(step.value).toEqual(detectNoteOnsets(data, RATE));
   });
 
   it('reads sound on the first sample as an onset unless told it is an excerpt, and keeps onsets apart by the gap', () => {

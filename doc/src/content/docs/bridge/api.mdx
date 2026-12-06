@@ -247,7 +247,7 @@ revokes any object URL it made when the app is destroyed; the markup
 | `tempoFromBeats` · `onsetsSequence` | functions | A beat analysis as the Session's tempo, and onsets as a note track (DEC-144); see [Measurements leave their analyzers](#measurements-leave-their-analyzers). |
 | `scoreTempoMap` | function | A tempo that follows a score (DEC-143): `scoreTempoMap(score)` is its first tempo and meter and each change at the score time it is reached, as a `TempoMap` an app keeps in `session.tempo` so its beats land on the music's. |
 | `AppGrid` | type | Where a page's `send` or `session` action lands (DEC-143): `at: 'beat'`, `'bar'` or a note value such as `'8n'` — the Session's next grid line; while the Session does not play it is done at once. What a press, a release or a key sends carries the gesture's time on the audio clock. |
-| `AppPage` · `PageNode` · `BoxNode` · `TextNode` · `ImageNode` · `ComponentNode` · `TextLevel` · `BoxLayout` · `NodeStyle` | types | The page: a box with an optional `version`, `scenes` (its first-level boxes are scenes, by name) and `interactions`. Any node may carry `style`, `narrow` (the style a page 640 px wide or less adds), `shownWhile`, `motion` and `label`. A box lays out as a `column` (default), `row`, `grid` of `columns` or `stack`; it may `pin` to the top or bottom and be a `stage` of a fixed width and height scaled to fit. Text may hold `fields`. |
+| `AppPage` · `PageNode` · `BoxNode` · `TextNode` · `ImageNode` · `ComponentNode` · `TextLevel` · `BoxLayout` · `NodeStyle` | types | The page: a box with an optional `version`, `scenes` (its first-level boxes are scenes, by name), `interactions` and `css`, its own style sheet (DEC-155). Any node may carry `class`, `style`, `narrow` (the style a page 640 px wide or less adds), `shownWhile`, `motion` and `label`; a component node may `fit: 'fill'`. A box lays out as a `column` (default), `row`, `grid` of `columns` or `stack`; it may `pin` to the top or bottom and be a `stage` of a fixed width and height scaled to fit. Text may hold `fields`. |
 | `AppSource` · `AppValueRef` · `AppEventRef` · `AppSessionReading` | types | What a field shows, a condition reads or motion follows: a parameter (`{value: {module, param}}`), the last of an event (`{event: {module, port}}`), the Session (`position`, `bar`, `beat`, `beat-phase`, `bar-phase`, `tempo`, `playing`) or the scene. |
 | `AppField` · `AppFormat` | types | `{key}` in a text replaced by its source, as a `number` with `decimals` and a `unit`, a `word`, a `position` (bar.beat) or a `time` (m:ss). |
 | `AppInteraction` · `AppTrigger` · `AppFilter` · `AppAction` · `AppSessionCommand` | types | When a node is pressed or released, a key goes down or an event arrives — filtered by its `word` or one comparison of its first number — do each action in order: `send` message text to an inlet, `set`, `step` or `toggle` a value (held in its range), command the Session (`play`, `pause`, `stop`, `toggle`), go to a `scene`, or ask the host for a `document` action. |
@@ -256,7 +256,59 @@ revokes any object URL it made when the app is destroyed; the markup
 | `appPageMarkup` · `APP_PAGE_CSS` | function · constant | A page as plain markup, and the rules every page needs. |
 | `appPageSource` · `AppPageOptions` | function · type | An app as one HTML page: its markup, then one module script that mounts it from `moduleUrl` (the published `/app` by default), keeping its document as a file (`fileDocumentStore`). |
 | `formatAppValue` · `passesFilter` | functions | Write a value as a field does; test a message against a filter. |
-| `isNodeStyle` · `isImageSource` · `nodeLabel` · `pageNodes` · `pageScenes` · `LAYOUT_PROPERTIES` · `SIZE_PROPERTIES` · `FACE_PROPERTIES` · `TEXT_PROPERTIES` · `IMAGE_PROPERTIES` · `TEXT_LEVELS` · `BOX_LAYOUTS` | functions · constants | What a node may carry, what a node is called, every node and the scenes of a page. |
+| `isNodeStyle` · `isImageSource` · `nodeLabel` · `pageNodes` · `pageScenes` · `LAYOUT_PROPERTIES` · `SIZE_PROPERTIES` · `PLACE_PROPERTIES` · `FACE_PROPERTIES` · `TEXT_PROPERTIES` · `IMAGE_PROPERTIES` · `TEXT_LEVELS` · `BOX_LAYOUTS` | functions · constants | What a node may carry, what a node is called, every node and the scenes of a page. |
+| `pageCssProblem` · `pageStyleSheet` · `PAGE_CSS_LIMIT` | functions · constant | What is wrong with a page's style sheet, or nothing; the sheet as it is written into the page, kept inside the app; its longest length (DEC-155). See [A page laid out and styled as a web page](#a-page-laid-out-and-styled-as-a-web-page). |
+
+### A page laid out and styled as a web page
+
+A page is laid out and styled as a web page is (DEC-155), from untrusted data
+still. A node's `style` may carry, beside a box's layout, its size, its face
+and its type: `display` and a grid's template; a node's place in a grid and
+its `order`; where it stands — `position`, `inset`, `top`, `right`, `bottom`,
+`left`, `z-index` — and how it is turned (`transform`, `translate`, `rotate`,
+`scale`); and its effects: `filter`, `backdrop-filter`, `mix-blend-mode`,
+`text-shadow`, `transition`, `animation`, `pointer-events` and `cursor`. A
+value still loads nothing. The app's root contains its layout, so a node
+placed `fixed` stays inside the app.
+
+A page may hold its own style sheet, `css`: rules over its nodes, by the
+`class` a node carries (up to eight names), by `[data-node="ID"]` or by
+element, with `:hover` and the other states, keyframes, `@media`,
+`@container` and `@supports`, and fonts the device has, by `local()`.
+`pageStyleSheet(page, scope?)` writes it into the page: its rules nested
+inside the app's root (`[data-wm-app]`), so they reach nothing outside it,
+and its keyframes, font faces and properties before them. `mountApp` and the
+page `appPageSource` writes add it after the rules every page needs, so its
+rules win. `pageCssProblem(css)` says what is wrong with one: more than
+`PAGE_CSS_LIMIT` characters; a `<` or a `\` escape; anything that fetches or
+imports (`url()`, `image-set()`, `src()`, `@import`, `@namespace`); a string
+or comment that does not end, braces that do not pair; or an at-rule other
+than those. `parseAppPage` leaves such a sheet out.
+
+A component node with `fit: 'fill'` is covered by its component's face: an
+official component draws as large as the node, and one made of objects
+places its boxes in proportion to the node, so a canvas or a view can fill
+the screen behind the rest of the page. The node needs a size of its own,
+such as `position: absolute; inset: 0` in a box that has one.
+
+```ts
+import {mountApp} from '@webmusic/bridge/app';
+
+const page = {
+  id: 'page', type: 'box', version: 2, css: `
+    .caption { font-size: clamp(24px, 5vw, 44px); text-align: center; animation: rise 1.8s ease-out backwards; }
+    .gold { color: #f6c453; }
+    @keyframes rise { from { opacity: 0; translate: 0 14px; } }`,
+  style: {position: 'relative', height: '100vh', background: '#000'},
+  children: [
+    {id: 'meadow', type: 'component', module: 'field', fit: 'fill', style: {position: 'absolute', inset: '0'}},
+    {id: 'caption', type: 'text', as: 'p', class: 'caption gold', text: 'Arabesque No. 1',
+      style: {position: 'absolute', top: '8%', left: '0', right: '0', 'z-index': '2'}},
+  ],
+};
+declare const project: {layout: object};
+mountApp(document.querySelector<HTMLElement>('#app')!, {...project, layout: {...project.layout, page}});
+```
 
 ### An app keeps a document
 

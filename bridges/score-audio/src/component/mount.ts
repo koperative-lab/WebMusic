@@ -251,6 +251,10 @@ const STYLE = `
 .wmc__placed > :not(style) { box-sizing: border-box; width: 100%; }
 .wmc__placed:not([data-kind="control"]) > :not(style) { display: block; }
 .wmc__placed[data-kind="component"] { width: 100% !important; }
+/* A place that asks to be filled (DEC-155): the face covers it, and a component made of objects places its boxes in proportion. */
+.wmc__placed[data-fill] { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none; }
+:where(.wmc__nested[data-fill]) { border: 0; }
+.wmc__item[data-fill] > :not(style) { width: 100%; height: 100%; }
 /* A drawing in a resized box may be shorter than it would choose to be. */
 .wmc__item[data-sized] [part~="plot"] { min-height: 32px; }
 `;
@@ -542,7 +546,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
    * nested component set to show what it holds is a cell of its own, as large
    * as its contents; only the top level's cells size the stage.
    */
-  const placeLevel = (contents: readonly ComponentContent[], container: HTMLElement, left: number, top: number, topLevel: boolean) => {
+  const placeLevel = (contents: readonly ComponentContent[], container: HTMLElement, left: number, top: number, topLevel: boolean,
+    proportion?: Readonly<{width: number; height: number}>) => {
   for (const {record, x, y, width: sizedWidth, height: sizedHeight, kind} of contents) {
     const cell = document.createElement('div');
     cell.className = 'wmc__item';
@@ -564,6 +569,19 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     }
     const stage = place ?? container;
     const at = {x: x - left, y: y - top};
+    // A place that asks to be filled (DEC-155) is covered by the face it holds.
+    const fill = !!place && place.dataset.fit === 'fill';
+    if (fill) cell.dataset.fill = '';
+    /** In a filled place, a box of a component made of objects stands in proportion to what holds it. */
+    const proportional = (width: number, height: number) => {
+      if (!proportion) return;
+      const share = (value: number, of: number) => `${Math.round(value / Math.max(1, of) * 1e5) / 1e3}%`;
+      cell.style.left = share(at.x, proportion.width);
+      cell.style.top = share(at.y, proportion.height);
+      cell.style.width = share(width, proportion.width);
+      cell.style.height = share(height, proportion.height);
+      cell.dataset.fill = '';
+    };
     const keep = (item: {cell: HTMLElement; x: number; y: number; width: number; height: number}) => { if (topLevel) cells.push(item); };
     if (kind === 'nested') {
       // What a nested component holds, laid out by its own presentation (DEC-089).
@@ -575,9 +593,11 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       cell.setAttribute('aria-label', record.label ?? record.id);
       stage.append(cell);
       ruled.push({record, box, contracts: boxStyleContracts(undefined)});
-      placeLevel(inner, cell, innerLeft, innerTop, false);
       const width = Math.max(0, ...inner.map(item => item.x - innerLeft + (item.width ?? 0)));
       const height = Math.max(0, ...inner.map(item => item.y - innerTop + (item.height ?? 0)));
+      placeLevel(inner, cell, innerLeft, innerTop, false, fill ? {width, height} : undefined);
+      // Filled, it is the place's size, and what it holds stands in proportion to it.
+      if (fill) { keep({cell, ...at, width, height}); continue; }
       // The cell takes what its contents take once drawn; until then, what their sizes say.
       const measure = () => {
         let right = width, bottom = height;
@@ -596,9 +616,10 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       keep({cell, ...at, width, height});
       continue;
     }
-    // A box resized in Studio keeps its size here; its element fills it.
-    const sized = sizedWidth !== undefined && sizedHeight !== undefined;
-    if (sized) { cell.style.width = `${sizedWidth}px`; cell.style.height = `${sizedHeight}px`; cell.dataset.sized = 'true'; }
+    // A box resized in Studio keeps its size here; its element fills it, as it fills a place that asks to be filled.
+    const sized = (sizedWidth !== undefined && sizedHeight !== undefined) || fill || !!proportion;
+    if (sized && !fill) { cell.style.width = `${sizedWidth ?? 0}px`; cell.style.height = `${sizedHeight ?? 0}px`; cell.dataset.sized = 'true'; }
+    if (fill) cell.dataset.sized = 'true';
     const found = componentManifestOf(record.plugin.id);
     const manifest = found && manifestFor(found, configOf(record));
     if (manifest) {
@@ -607,6 +628,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       ruled.push({record, box, element, target: componentTarget(element, manifest),
         contracts: boxStyleContracts(componentStyleContract(manifest, document.defaultView?.customElements))});
       if (!sized) cell.style.width = `${manifest.width}px`;
+      proportional(sizedWidth ?? manifest.width, sizedHeight ?? 180);
       cell.append(element);
       keep({cell, ...at, width: sizedWidth ?? manifest.width, height: sizedHeight ?? 180});
       const needsBuffers = manifest.parameters.some(parameter => parameter.buffer);
@@ -625,6 +647,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       const natural = controlSize(kind, record.config, definition);
       stage.append(cell);
       if (!sized) { cell.style.width = `${natural.width}px`; cell.style.height = `${natural.height}px`; }
+      proportional(sizedWidth ?? natural.width, sizedHeight ?? natural.height);
       const placed = {cell, ...at, width: sizedWidth ?? natural.width, height: sizedHeight ?? natural.height};
       keep(placed);
       ruled.push({record, box, kind, contracts: boxStyleContracts(controlStyleContract(kind))});

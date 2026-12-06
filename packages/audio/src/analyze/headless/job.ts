@@ -11,7 +11,7 @@
 
 import {GraphModule, floatAtom, intAtom, message, modulePlugin, moduleBaseOptions, symbolAtom, type GraphModuleOptions, type Message, type ModuleEnvironment, type ModuleOptionsJson, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {sharedBuffersFor} from '../../play/headless/buffers';
-import {detectAudioKey, detectNoteOnsets, detectOnsetEvents, detectTempo, measureLoudness, type NoteOnset} from '../core';
+import {detectAudioKey, detectOnsetEvents, detectTempo, measureLoudness, noteOnsetSteps, type NoteOnset} from '../core';
 
 /** What a job analyzes. */
 export type AnalysisKind = 'tempo' | 'onsets' | 'notes' | 'key' | 'loudness';
@@ -123,7 +123,15 @@ export class AnalysisJob extends GraphModule {
         const events = detectOnsetEvents(mono, buffer.sampleRate);
         result = {kind, onsets: events.map(event => event.seconds), strengths: events.map(event => event.strength)};
       } else if (kind === 'notes') {
-        result = {kind, notes: detectNoteOnsets(channels.length === 1 ? channels[0]! : mixDown(channels), buffer.sampleRate)};
+        // A long recording takes a second or so: a slice at a time, the page drawing between them, and a cancel stops it there.
+        const steps = noteOnsetSteps(channels.length === 1 ? channels[0]! : mixDown(channels), buffer.sampleRate);
+        let step = steps.next();
+        while (!step.done) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          if (run !== this.#run || this.disposed) return undefined;
+          step = steps.next();
+        }
+        result = {kind, notes: step.value};
       } else if (kind === 'key') {
         const found = detectAudioKey(channels, buffer.sampleRate);
         result = {kind, tonic: found.tonic, mode: found.mode, confidence: found.confidence};

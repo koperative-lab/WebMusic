@@ -6,7 +6,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type Message, type ModuleProject} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
-import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, parseAppPage, passesFilter, scoreTempoMap, tempoFromBeats, type AppHandle} from '../src/app';
+import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, scoreTempoMap, tempoFromBeats, type AppHandle} from '../src/app';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {parseMessage} from '@webmusic/kernel/module';
 import {FakeAudioContext} from '../../../test-support/web-audio';
@@ -142,6 +142,70 @@ describe('scenes, layout and motion (DEC-142, APPS-A6)', () => {
   });
 });
 
+describe('a page laid out and styled as a web page (DEC-155)', () => {
+  const css = `@keyframes rise { from { opacity: 0 } to { opacity: 1 } }
+.caption { color: #f3c35b; animation: rise 2s ease-out; }
+@media (max-width: 600px) { .caption { font-size: 14px; } }
+@font-face { font-family: Hand; src: local("Chalkboard SE"); }`;
+
+  it('reads classes, a filled component, the new properties and a style sheet that stays inside the app and loads nothing', () => {
+    const read = parseAppPage({id: 'page', type: 'box', version: 2, class: 'night  night bad.name meadow', css, children: [
+      {id: 'field', type: 'component', module: 'field', fit: 'fill', style: {position: 'absolute', inset: '0', 'z-index': '0', filter: 'url(#glow)'}},
+      {id: 'caption', type: 'text', as: 'p', text: 'good things', class: 'caption', style: {position: 'absolute', top: '8%', transform: 'translateX(-50%)', 'text-shadow': '0 0 8px gold', animation: 'rise 2s'}},
+    ]});
+    expect(read.class).toBe('night meadow');
+    expect(read.children[0]).toMatchObject({fit: 'fill', style: {position: 'absolute', inset: '0', 'z-index': '0'}});
+    // A value that fetches is left out, as before.
+    expect((read.children[0] as {style: Record<string, string>}).style.filter).toBeUndefined();
+    expect((read.children[1] as {style: Record<string, string>}).style).toEqual({position: 'absolute', top: '8%', transform: 'translateX(-50%)', 'text-shadow': '0 0 8px gold', animation: 'rise 2s'});
+    expect(read.css).toBe(css);
+    // Keyframes and font faces stand at the top; the rules, media queries included, inside the app.
+    const sheet = pageStyleSheet(read);
+    expect(sheet.startsWith('@keyframes rise')).toBe(true);
+    expect(sheet).toContain('@font-face { font-family: Hand; src: local("Chalkboard SE"); }');
+    expect(sheet).toMatch(/\[data-wm-app\] \{\n\.caption \{ color: #f3c35b; animation: rise 2s ease-out; \}\n@media \(max-width: 600px\) \{ \.caption \{ font-size: 14px; \} \}\n\}$/);
+    expect(pageStyleSheet({css: '.a { color: red }'}, '[data-app="one"]')).toBe('[data-app="one"] {\n.a { color: red }\n}');
+    // A sheet that would load, escape, break out or reach outside is refused, and left out of a page.
+    for (const [bad, problem] of [
+      ['.a { background: url(https://x.test/a.png) }', /url\(/], ['.a { background: image-set("a.png" 1x) }', /image-set\(/], ['@import "x.css";', /@import/],
+      ['.a { content: "\\75 rl(" }', /escape/], ['.a { color: red } </style><script>', /</], ['.a { color: red', /not closed/], ['.a { color: red } }', /closes nothing/],
+      ['.a { content: "open }', /does not end/], ['@page { margin: 0 }', /@page/], ['/* open', /comment/],
+    ] as const) expect(pageCssProblem(bad)).toMatch(problem);
+    expect(pageCssProblem(css)).toBeUndefined();
+    expect(parseAppPage({id: 'page', type: 'box', css: '.a { background: url(x.png) }', children: []}).css).toBeUndefined();
+  });
+
+  it('writes classes and its style sheet into the page, and a filled place stretches a component\'s face, its boxes in proportion', async () => {
+    const plot = (id: string, values: number[]) => ({id, contextId: 'inside', label: 'plot bars', plugin: {id: 'webmusic.plot', version: '1.0.0'}, config: {mode: 'bars', values}});
+    const layout = {id: 'page', type: 'box', version: 2, class: 'night', css, style: {position: 'relative', height: '400px'}, children: [
+      {id: 'back', type: 'component', module: 'field', fit: 'fill', style: {position: 'absolute', inset: '0'}},
+      {id: 'caption', type: 'text', as: 'p', text: 'good things', class: 'caption', style: {position: 'absolute', top: '8%', 'z-index': '2'}},
+    ]};
+    const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'app', contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'field'}],
+      modules: [
+        {id: 'field', contextId: 'root', label: 'component field', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {embed: true}},
+        plot('wide', [0.2, 0.8]), plot('corner', [0.5]),
+      ],
+      layout: {modules: [], page: layout, presentation: [{moduleId: 'wide', x: 0, y: 0, width: 200, height: 100}, {moduleId: 'corner', x: 100, y: 60, width: 100, height: 40}]}});
+    const {host} = await mount(project);
+    const root = host.querySelector<HTMLElement>('[data-node="page"]')!;
+    const caption = host.querySelector<HTMLElement>('[data-node="caption"]')!;
+    expect([root.className, caption.className, caption.style.position, caption.style.zIndex]).toEqual(['night', 'caption', 'absolute', '2']);
+    const sheet = host.querySelector('style')!.textContent!;
+    expect(sheet).toContain('@keyframes rise');
+    expect(sheet).toContain('[data-wm-app] {\n.caption');
+    const back = host.querySelector<HTMLElement>('[data-node="back"]')!;
+    expect(back.dataset.fit).toBe('fill');
+    const face = back.querySelector<HTMLElement>(':scope > .wmc__placed')!;
+    expect(face.hasAttribute('data-fill')).toBe(true);
+    const cells = [...face.querySelectorAll<HTMLElement>(':scope > .wmc__item')].map(cell => [cell.style.left, cell.style.top, cell.style.width, cell.style.height]);
+    expect(cells).toEqual([['0%', '0%', '100%', '100%'], ['50%', '60%', '50%', '40%']]);
+    // An export writes the classes, and the style sheet in the page's head.
+    expect(appPageMarkup(parseAppPage(layout))).toContain('<p data-node="caption" class="caption"');
+    expect(appPageSource(project, {title: 'Night'})).toMatch(/<style>[\s\S]*@keyframes rise[\s\S]*<\/style>/);
+  });
+});
+
 describe('time for interaction on a page (DEC-143)', () => {
   it('gives what a press sends the time of the press, and reads an action\'s grid', async () => {
     const timed = parseModuleProject({...app({id: 'page', type: 'box', version: 2, children: [{id: 'tap', type: 'text', as: 'p', text: 'Tap'}],
@@ -196,10 +260,11 @@ describe('the page as data (DEC-142, APPS-A5)', () => {
     const old = parseAppPage({id: 'page', type: 'box', style: {'flex-direction': 'row'}, children: [{id: 'c1', type: 'component', module: 'obj1'}]});
     expect(old).toEqual({id: 'page', type: 'box', style: {'flex-direction': 'row'}, children: [{id: 'c1', type: 'component', module: 'obj1'}]});
     const cleaned = parseAppPage({id: 'page', type: 'box', version: 2, children: [
-      {id: 'a', type: 'text', as: 'h1', text: 'x', style: {background: 'url(https://example.com/a.png)', color: 'red', position: 'fixed'}, narrow: {'font-size': '12px; color: red'}},
+      {id: 'a', type: 'text', as: 'h1', text: 'x', style: {background: 'url(https://example.com/a.png)', color: 'red', position: 'fixed', content: '"x"'}, narrow: {'font-size': '12px; color: red'}},
       {id: 'b', type: 'image', src: 'javascript:alert(1)', alt: 'x'},
     ]});
-    expect(cleaned.children[0]).toEqual({id: 'a', type: 'text', as: 'h1', text: 'x', style: {color: 'red'}});
+    // A fixed node is kept (DEC-155): the app contains it. A property off the lists is not.
+    expect(cleaned.children[0]).toEqual({id: 'a', type: 'text', as: 'h1', text: 'x', style: {color: 'red', position: 'fixed'}});
     expect(cleaned.children[1]).toMatchObject({src: ''});
     expect(() => parseAppPage({id: 'page', type: 'box', children: [{id: 'x', type: 'script'}]})).toThrow(/cannot be of the type script/);
     expect(() => parseAppPage({id: 'page', type: 'box', version: 3, children: []})).toThrow(/version 3/);

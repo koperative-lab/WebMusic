@@ -29,7 +29,7 @@ import {componentPorts} from '../component/manifest';
 import {createStyleAssets} from '../component/style-assets';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
 import {
-  isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, parseAppPage,
+  isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, pageStyleSheet, parseAppPage,
   type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
 import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, base64ToBytes, bytesToBase64, downloadFile, parseAppDocument, type AppDocument, type AppDocumentStore} from './document';
@@ -49,6 +49,7 @@ export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; }
 [data-wm-box] :is(h1, h2, h3, p) { margin: 0; }
 [data-wm-box] img { display: block; max-width: 100%; }
 [data-wm-component] { box-sizing: border-box; min-width: 0; }
+[data-wm-component][data-fit="fill"] { position: relative; }
 [data-node][role="button"] { cursor: pointer; }
 [data-node][role="button"]:focus-visible { outline: 2px solid var(--wm-foreground, currentColor); outline-offset: 2px; }
 [data-wm-app] [hidden] { display: none !important; }`;
@@ -76,13 +77,17 @@ export function appPageMarkup(page: AppPage): string {
 /** The attributes that say what a node is, the same in markup and in the DOM `mountApp` makes. */
 function nodeAttributes(node: PageNode): Record<string, string> {
   const attributes: Record<string, string> = {'data-node': node.id};
+  if (node.class) attributes.class = node.class;
   if (node.type === 'box') {
     attributes['data-wm-box'] = '';
     if (node.layout) attributes['data-layout'] = node.layout;
     if (node.pin) attributes['data-pin'] = node.pin;
     if (node.stage) attributes['data-stage'] = '';
   }
-  if (node.type === 'component') attributes['data-wm-component'] = node.module;
+  if (node.type === 'component') {
+    attributes['data-wm-component'] = node.module;
+    if (node.fit) attributes['data-fit'] = node.fit;
+  }
   return attributes;
 }
 
@@ -235,7 +240,8 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const root = adopted ?? document.createElement('div');
   if (!adopted) { root.setAttribute('data-wm-app', ''); host.append(root); }
   const style = document.createElement('style');
-  style.textContent = `${APP_PAGE_CSS}\n${narrowRules(page)}`;
+  // The page's own style sheet comes last, so its rules win over the base ones (DEC-155).
+  style.textContent = [APP_PAGE_CSS, narrowRules(page), pageStyleSheet(page)].filter(Boolean).join('\n');
   root.prepend(style);
   const elements = new Map<string, HTMLElement>();
   const made: HTMLElement[] = [];

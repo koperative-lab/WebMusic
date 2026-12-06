@@ -743,7 +743,9 @@ sends each thing the run found as a message of its own, in time order:
 each onset, its strength the height of its rise against the largest, 0 to 1
 (`detectOnsetEvents`; the result keeps them as `strengths` beside `onsets`),
 and `note <seconds> <midi> <strength>` for each note's onset
-([`detectNoteOnsets`](#note-onsets); the result keeps them as `notes`).
+([`detectNoteOnsets`](#note-onsets); the result keeps them as `notes`). A
+`notes` run is read a slice of six seconds at a time, the page drawing between
+the slices, and a `cancel` between them stops it.
 `analysisItems(result, time?)` writes them. So a drawing, a script or a
 sequencer can place every onset of a recording on its own time, and the
 result says the list is complete. A run always answers later than it is

@@ -7480,3 +7480,50 @@ gateway's record covers a caller from outside as it covers the assistant.
 in STATUS APPS-01; the applications in the private repository (DEC-072).
 
 **Verification:** none yet; scenarios COMP-A4 and COMP-A5.
+
+## DEC-155 — An app's page is laid out and styled as a web page
+
+**Date / status:** 2026-12-05; made at the owner's request for free layout and
+CSS in an app's page, for the owner's review with APPS-01. It refines DEC-142,
+whose page lays out in flows and carries a short list of properties.
+
+**Problem:** an app is music software made as a web page, but its page could
+only flow: a box held a column, a row, a grid or a stack, and a node carried
+about forty properties. A canvas could not fill the screen behind a caption,
+nothing could stand over anything else, and there was no hover, keyframe or
+media query. A component's face kept the pixel size of its presentation.
+
+**Decision:**
+
+1. **More of CSS on a node.** A node may carry a box's `display` and grid
+   template, its own place in a grid and its order, where it stands
+   (`position`, `inset`, the four sides, `z-index`), how it is turned, and its
+   effects, transitions and animations. A value still loads nothing. The
+   app's root contains its layout, so a fixed node stays in the app.
+2. **A style sheet of the page's own.** A page may hold `css`: rules by class,
+   by `[data-node]` or by element, with states, keyframes and media,
+   container and supports queries, and fonts the device has. Its rules are
+   written nested inside the app's root, so they reach nothing outside it.
+   Nothing in it may fetch, import or escape: no `url()` and the like, no
+   `@import`, no `<` and no `\` escape; braces pair and strings end. A sheet
+   that breaks this is left out.
+3. **Classes.** Any node may carry up to eight class names.
+4. **A face that fills its node.** A component node may `fit: 'fill'`: an
+   official component draws as large as the node, and one made of objects
+   places its boxes in proportion to it.
+
+**Alternatives considered:** the page as HTML its author writes, which is
+markup and code from anyone; positions in pixels on a stage, which DEC-142's
+stage already gives and which does not follow a screen; a style sheet kept in
+a shadow root, which a page's components and its exported markup do not share.
+
+**Consequences:** Studio's App editor edits classes, a node's place and
+effects, a component's fill and the page's style sheet, and its assistant
+gains them. The Flower field template is laid out this way. A page laid out
+by DEC-142 reads and draws as before.
+
+**Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01; the
+editor in the private repository (DEC-072).
+
+**Verification:** Bridge tests of the page's data, its markup and a filled
+place; Studio tests of the template.

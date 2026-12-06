@@ -4,11 +4,13 @@
 // pressed, interactions that act, nodes shown while a value is in a state,
 // scenes, motion that follows a value, and layouts beyond a row and a column.
 //
-// A page may come from anyone. Every style a node carries is one of a short
-// list of CSS properties with a value that cannot leave its declaration or
-// load anything; an image's address is a web address, a path of the site or
-// a small image kept in the document; a component node names a module; and
-// nothing a node carries is markup or code.
+// A page may come from anyone. Every style a node carries is one of a list
+// of CSS properties with a value that cannot leave its declaration or load
+// anything; its own style sheet (DEC-155) holds rules over its nodes, their
+// classes and its keyframes, kept inside the app and loading nothing; an
+// image's address is a web address, a path of the site or a small image kept
+// in the document; a component node names a module; and nothing a node
+// carries is markup or code.
 //
 // Pure: plain data in, plain data out. No DOM, no audio.
 
@@ -105,6 +107,8 @@ export const BOX_LAYOUTS: readonly BoxLayout[] = Object.freeze(['column', 'row',
 
 interface NodeBase {
   readonly id: string;
+  /** Class names its page's style sheet speaks of (DEC-155): up to eight, letters, digits, `_` and `-`. */
+  readonly class?: string;
   readonly style?: NodeStyle;
   /** The style a narrow page (640 px or less) adds over `style` (DEC-142). */
   readonly narrow?: NodeStyle;
@@ -135,28 +139,53 @@ export interface ImageNode extends NodeBase {
   /** A picture kept with the app (DEC-142): the ID of one of its project's image assets, in place of `src`. */
   readonly asset?: string;
 }
-/** A component of the app's project, by the ID of its module. */
-export interface ComponentNode extends NodeBase { readonly type: 'component'; readonly module: string }
+/**
+ * A component of the app's project, by the ID of its module. `fit: 'fill'`
+ * (DEC-155) stretches its face over the node: an official component draws as
+ * large as the node, and the boxes of one made of objects are placed in
+ * proportion to it, so a canvas or a view can be the page's background.
+ */
+export interface ComponentNode extends NodeBase { readonly type: 'component'; readonly module: string; readonly fit?: 'fill' }
 export type PageNode = BoxNode | TextNode | ImageNode | ComponentNode;
 
-/** The page: its root box, its version, whether its first-level boxes are scenes, and its interactions. */
+/** The page: its root box, its version, whether its first-level boxes are scenes, its interactions and its style sheet. */
 export interface AppPage extends BoxNode {
   /** 1 is DEC-092's page; 2 adds DEC-142. A page without one is 1. */
   readonly version?: 1 | 2;
   readonly scenes?: boolean;
   readonly interactions?: readonly AppInteraction[];
+  /**
+   * The page's own style sheet (DEC-155): rules over its nodes — by class,
+   * by `[data-node="ID"]` or by element — and keyframes, media and container
+   * queries, kept inside the app ({@link pageStyleSheet}). It loads nothing
+   * ({@link pageCssProblem}); one that would is left out.
+   */
+  readonly css?: string;
 }
 
-/** The CSS a node may carry, by what it is for. A box lays out; text is set; anything has a size and a face. */
-export const LAYOUT_PROPERTIES = Object.freeze(['flex-direction', 'flex-wrap', 'gap', 'padding', 'align-items', 'justify-content']);
-export const SIZE_PROPERTIES = Object.freeze(['width', 'max-width', 'min-width', 'height', 'min-height', 'max-height', 'flex', 'align-self', 'margin', 'aspect-ratio']);
-export const FACE_PROPERTIES = Object.freeze(['background', 'color', 'border', 'border-radius', 'opacity', 'overflow', 'box-shadow']);
-export const TEXT_PROPERTIES = Object.freeze(['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform']);
+/**
+ * The CSS a node may carry, by what it is for. A box lays out; anything has a
+ * size, a place and a face; text is set. DEC-155 adds a page's own layout:
+ * a box's display and grid, where a node stands out of the flow or above
+ * another, how it is turned, and its effects, transitions and animations.
+ */
+export const LAYOUT_PROPERTIES = Object.freeze(['display', 'flex-direction', 'flex-wrap', 'gap', 'padding', 'align-items', 'justify-content', 'align-content',
+  'place-items', 'place-content', 'grid-template-columns', 'grid-template-rows', 'grid-template-areas', 'grid-auto-flow']);
+export const SIZE_PROPERTIES = Object.freeze(['width', 'max-width', 'min-width', 'height', 'min-height', 'max-height', 'flex', 'align-self', 'margin', 'aspect-ratio',
+  'box-sizing', 'grid-area', 'grid-column', 'grid-row', 'justify-self', 'place-self', 'order']);
+/** Where a node stands (DEC-155): out of the flow, over or under others, turned. A fixed node stays inside the app, which contains it. */
+export const PLACE_PROPERTIES = Object.freeze(['position', 'inset', 'top', 'right', 'bottom', 'left', 'z-index', 'transform', 'transform-origin', 'translate', 'rotate', 'scale']);
+export const FACE_PROPERTIES = Object.freeze(['background', 'color', 'border', 'border-radius', 'opacity', 'overflow', 'box-shadow',
+  'filter', 'backdrop-filter', 'mix-blend-mode', 'transition', 'animation', 'pointer-events', 'cursor']);
+export const TEXT_PROPERTIES = Object.freeze(['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform',
+  'text-shadow', 'text-decoration', 'white-space']);
 export const IMAGE_PROPERTIES = Object.freeze(['object-fit', 'object-position']);
-const PROPERTIES = new Set([...LAYOUT_PROPERTIES, ...SIZE_PROPERTIES, ...FACE_PROPERTIES, ...TEXT_PROPERTIES, ...IMAGE_PROPERTIES]);
+const PROPERTIES = new Set([...LAYOUT_PROPERTIES, ...SIZE_PROPERTIES, ...PLACE_PROPERTIES, ...FACE_PROPERTIES, ...TEXT_PROPERTIES, ...IMAGE_PROPERTIES]);
 const TOKEN = /^--wm-[a-z0-9-]+$/;
+/** What fetches, imports or runs: never in a value or a style sheet. */
+const FETCHES = /(?:url|image-set|image|cross-fade|element|paint|expression|src)\s*\(|@import|@namespace|javascript:/i;
 /** Nothing that ends the declaration or the rule, and nothing that fetches. */
-const UNSAFE = /[;{}<>]|(?:url|image-set|image|cross-fade|element|paint|expression)\s*\(|@import|javascript:/i;
+const UNSAFE = new RegExp(`[;{}<>]|${FETCHES.source}`, 'i');
 
 /** True for a property and value a node may carry: a listed property or a `--wm-` token, with a value that stays put and loads nothing. */
 export function isNodeStyle(name: string, value: unknown): value is string {
@@ -169,6 +198,100 @@ export function isImageSource(src: unknown): src is string {
   if (typeof src !== 'string' || src.length === 0 || src.length > 60_000) return false;
   if (/^data:image\/(png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/.test(src)) return true;
   return src.length <= 2048 && !/[\s<>"'`\\]/.test(src) && (/^https?:\/\//i.test(src) || /^(\.{0,2}\/)?[\w%~.-]+(\/[\w%~.-]+)*(\?[\w%&=.-]*)?$/.test(src));
+}
+
+/** The longest style sheet a page holds. */
+export const PAGE_CSS_LIMIT = 32_768;
+/** The at-rules a page's style sheet may hold; the first three stand at the top of what is written, the rest inside the app. */
+const HOISTED = ['keyframes', '-webkit-keyframes', 'font-face', 'property'];
+const NESTED = ['media', 'supports', 'container', 'layer', 'scope'];
+
+/**
+ * What is wrong with a page's style sheet (DEC-155), or undefined when it
+ * may be used: it is at most {@link PAGE_CSS_LIMIT} characters; it holds no
+ * `<` and no escape, which could hide what follows them; nothing in it fetches
+ * or imports (`url()`, `image-set()`, `src()`, `@import` and the like), so a
+ * font is one the device has, by `local()`; its strings and comments end and
+ * its braces pair; and its at-rules are among keyframes, font faces,
+ * properties, media, supports, container, layer and scope.
+ */
+export function pageCssProblem(css: unknown): string | undefined {
+  if (typeof css !== 'string') return 'A style sheet is text.';
+  if (css.length > PAGE_CSS_LIMIT) return `A style sheet holds at most ${PAGE_CSS_LIMIT} characters.`;
+  if (/[<\\]/.test(css)) return 'A style sheet holds no < and no \\ escape.';
+  const fetches = FETCHES.exec(css);
+  if (fetches) return `A style sheet loads nothing: ${fetches[0].trim()} is not allowed.`;
+  let depth = 0;
+  for (let index = 0; index < css.length; index++) {
+    const character = css[index]!;
+    if (character === '/' && css[index + 1] === '*') {
+      const end = css.indexOf('*/', index + 2);
+      if (end < 0) return 'A comment in the style sheet does not end.';
+      index = end + 1;
+    } else if (character === '"' || character === "'") {
+      const end = css.indexOf(character, index + 1);
+      if (end < 0 || css.slice(index, end).includes('\n')) return 'A string in the style sheet does not end on its line.';
+      index = end;
+    } else if (character === '{') depth++;
+    else if (character === '}' && --depth < 0) return 'A } in the style sheet closes nothing.';
+    else if (character === '@') {
+      const name = /^@([\w-]+)/.exec(css.slice(index))?.[1]?.toLowerCase() ?? '';
+      if (!HOISTED.includes(name) && !NESTED.includes(name)) return `A style sheet cannot hold @${name}.`;
+    }
+  }
+  return depth === 0 ? undefined : 'A { in the style sheet is not closed.';
+}
+
+/**
+ * A page's style sheet as it is written into the page (DEC-155): its rules
+ * nested inside the app's root, so they reach nothing outside it, and its
+ * keyframes, font faces and properties, which cannot be nested, before them.
+ * Empty for a page with none.
+ */
+export function pageStyleSheet(page: Pick<AppPage, 'css'>, scope = '[data-wm-app]'): string {
+  const css = page.css;
+  if (!css || pageCssProblem(css)) return '';
+  const hoisted: string[] = [];
+  let rest = '';
+  let index = 0;
+  while (index < css.length) {
+    const at = /^\s*@([\w-]+)/.exec(css.slice(index));
+    if (at && HOISTED.includes(at[1]!.toLowerCase())) {
+      // The whole at-rule, to the brace that closes it.
+      let depth = 0, end = index;
+      for (; end < css.length; end++) {
+        const character = css[end]!;
+        if (character === '"' || character === "'") end = css.indexOf(character, end + 1);
+        else if (character === '/' && css[end + 1] === '*') end = css.indexOf('*/', end + 2) + 1;
+        else if (character === '{') depth++;
+        else if (character === '}' && --depth === 0) break;
+      }
+      hoisted.push(css.slice(index, end + 1).trim());
+      index = end + 1;
+      continue;
+    }
+    // Up to the end of the next top-level rule or statement.
+    let depth = 0, end = index;
+    for (; end < css.length; end++) {
+      const character = css[end]!;
+      if (character === '"' || character === "'") end = css.indexOf(character, end + 1);
+      else if (character === '/' && css[end + 1] === '*') end = css.indexOf('*/', end + 2) + 1;
+      else if (character === '{') depth++;
+      else if (character === '}' && --depth === 0) break;
+      else if (character === ';' && depth === 0) break;
+    }
+    rest += css.slice(index, end + 1);
+    index = end + 1;
+  }
+  const nested = rest.trim();
+  return [...hoisted, ...(nested ? [`${scope} {\n${nested}\n}`] : [])].join('\n');
+}
+
+/** Class names a node may carry: up to eight, each a letter then letters, digits, `_` and `-`. */
+function readClasses(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const names = [...new Set(value.split(/\s+/).filter(name => /^[A-Za-z_][\w-]{0,63}$/.test(name)))].slice(0, 8);
+  return names.length ? names.join(' ') : undefined;
 }
 
 const ID = /^[A-Za-z][\w-]{0,63}$/;
@@ -289,7 +412,8 @@ function readNode(value: unknown, seen: Set<string>, depth: number): PageNode {
   const shownWhile = node.shownWhile !== undefined ? readCondition(node.shownWhile) : undefined;
   const motion = Array.isArray(node.motion) ? node.motion.slice(0, LIMITS.motion).map(readMotion) : undefined;
   const label = typeof node.label === 'string' && node.label.trim() ? node.label.trim().slice(0, 120) : undefined;
-  const base = {id: node.id, ...(style ? {style} : {}), ...(narrow ? {narrow} : {}), ...(shownWhile ? {shownWhile} : {}),
+  const classes = readClasses(node.class);
+  const base = {id: node.id, ...(classes ? {class: classes} : {}), ...(style ? {style} : {}), ...(narrow ? {narrow} : {}), ...(shownWhile ? {shownWhile} : {}),
     ...(motion?.length ? {motion} : {}), ...(label ? {label} : {})};
   if (node.type === 'box') {
     const children = Array.isArray(node.children) ? node.children.map(child => readNode(child, seen, depth + 1)) : [];
@@ -312,7 +436,7 @@ function readNode(value: unknown, seen: Set<string>, depth: number): PageNode {
   }
   if (node.type === 'image') return {...base, type: 'image', src: isImageSource(node.src) ? node.src : '', alt: typeof node.alt === 'string' ? node.alt.slice(0, 500) : '',
     ...(typeof node.asset === 'string' && ID.test(node.asset) ? {asset: node.asset} : {})};
-  if (node.type === 'component' && typeof node.module === 'string' && node.module.length <= 128) return {...base, type: 'component', module: node.module};
+  if (node.type === 'component' && typeof node.module === 'string' && node.module.length <= 128) return {...base, type: 'component', module: node.module, ...(node.fit === 'fill' ? {fit: 'fill' as const} : {})};
   throw new TypeError(`A page node cannot be of the type ${String(node.type)}.`);
 }
 
@@ -329,7 +453,9 @@ export function parseAppPage(value: unknown): AppPage {
   const version = source.version === 2 ? 2 : source.version === undefined || source.version === 1 ? undefined : (() => { throw new RangeError(`Page version ${String(source.version)} is not read here.`); })();
   const interactions = Array.isArray(source.interactions) ? source.interactions.slice(0, LIMITS.interactions).map(readInteraction) : undefined;
   if (interactions && new Set(interactions.map(item => item.id)).size !== interactions.length) throw new TypeError('Two interactions have one ID.');
-  return {...node, ...(version ? {version} : {}), ...(source.scenes === true ? {scenes: true} : {}), ...(interactions?.length ? {interactions} : {})};
+  // A style sheet that would load something or reach outside the app is left out, as a style that would is.
+  const css = typeof source.css === 'string' && source.css.trim() && !pageCssProblem(source.css) ? source.css : undefined;
+  return {...node, ...(version ? {version} : {}), ...(source.scenes === true ? {scenes: true} : {}), ...(interactions?.length ? {interactions} : {}), ...(css ? {css} : {})};
 }
 
 /** Every node of the page, the page itself first, in document order. */

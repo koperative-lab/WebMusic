@@ -25,7 +25,7 @@
 // made, so a long recording does not hold its spectrogram.
 // ============================================================================
 
-import {scanSpectrum} from './spectrogram';
+import {createFftJsBackend, scanSpectrum} from './spectrogram';
 import type {OnsetEvent} from './onsets';
 
 /** One onset of a note (see {@link detectNoteOnsets}). */
@@ -77,6 +77,23 @@ const SETTLING = 0.3;
  * ```
  */
 export function detectNoteOnsets(channel: Float32Array, sampleRate: number, options: NoteOnsetOptions = {}): NoteOnset[] {
+  const steps = noteOnsetSteps(channel, sampleRate, options);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** Frames folded in one step of {@link noteOnsetSteps}: six seconds at a 10 ms hop, a few tens of milliseconds of work. */
+export const NOTE_ONSET_FRAMES_PER_STEP = 600;
+
+/**
+ * @internal {@link detectNoteOnsets} a slice at a time: each step folds about
+ * `framesPerStep` frames of the spectrum, and the last returns the notes. A
+ * caller on a page's thread waits between steps, so a long recording does not
+ * stop the page from drawing; the result is the same as at one go.
+ */
+export function* noteOnsetSteps(channel: Float32Array, sampleRate: number, options: NoteOnsetOptions = {},
+  framesPerStep = NOTE_ONSET_FRAMES_PER_STEP): Generator<void, NoteOnset[], void> {
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('detectNoteOnsets sampleRate must be a positive finite number');
   // About 43 ms whatever the rate: 2048 samples at 44.1 and 48 kHz.
   const fftSize = Math.max(256, Math.floor(options.fftSize ?? 2 ** Math.round(Math.log2(0.0427 * sampleRate))));
@@ -109,27 +126,27 @@ export function detectNoteOnsets(channel: Float32Array, sampleRate: number, opti
   }
   if (bands === 0) return [];
 
-  // Fold each frame into its bands as it is made; keep the loudest bin to scale by.
-  let capacity = Math.max(16, Math.ceil(signal.length / hopSize) + 1);
-  let energy = new Float32Array(capacity * bands);
+  // Fold each frame into its bands as it is made, a slice of frames a step; keep the loudest bin to scale by.
+  const frames = signal.length >= fftSize ? 1 + Math.floor((signal.length - fftSize) / hopSize) : 1;
+  const energy = new Float32Array(frames * bands);
+  const backend = createFftJsBackend(fftSize);
+  const slice = Math.max(1, Math.floor(framesPerStep));
   let loudest = 0;
-  const scan = scanSpectrum(signal, sampleRate, {fftSize, hopSize}, (frame, magnitudes) => {
-    if (frame >= capacity) {
-      capacity *= 2;
-      const grown = new Float32Array(capacity * bands);
-      grown.set(energy);
-      energy = grown;
-    }
-    const row = frame * bands;
-    for (let bin = 1; bin < bins; bin++) {
-      const band = bandOf[bin]!;
-      if (band < 0) continue;
-      const value = magnitudes[bin]!;
-      energy[row + band]! += value;
-      if (value > loudest) loudest = value;
-    }
-  });
-  const frames = scan.frames;
+  for (let first = 0; first < frames; first += slice) {
+    const last = Math.min(frames, first + slice);
+    // The samples of frames first to last - 1: whole windows, as one scan of the signal reads them.
+    scanSpectrum(signal.subarray(first * hopSize, (last - 1) * hopSize + fftSize), sampleRate, {fftSize, hopSize, backend}, (frame, magnitudes) => {
+      const row = (first + frame) * bands;
+      for (let bin = 1; bin < bins; bin++) {
+        const band = bandOf[bin]!;
+        if (band < 0) continue;
+        const value = magnitudes[bin]!;
+        energy[row + band]! += value;
+        if (value > loudest) loudest = value;
+      }
+    });
+    if (last < frames) yield;
+  }
   if (frames < 3 || loudest <= 0) return [];
 
   // A logarithm finds onsets, so a soft note rises as a loud one does. A

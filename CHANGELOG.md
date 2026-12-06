@@ -8,6 +8,16 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- An app's page is laid out and styled as a web page (DEC-155). **Added:**
+  a node's `class`; a page's own style sheet, `css`, kept inside the app and
+  loading nothing (`pageStyleSheet`, `pageCssProblem`, `PAGE_CSS_LIMIT`); a
+  component node's `fit: 'fill'`, whose face covers the node; the properties
+  of `PLACE_PROPERTIES` (`position`, `inset`, the sides, `z-index`, transforms)
+  and, in the other lists, `display`, grid templates and placement, `order`,
+  `filter`, `backdrop-filter`, `mix-blend-mode`, `transition`, `animation`,
+  `pointer-events`, `cursor`, `text-shadow`, `text-decoration` and
+  `white-space`. An analysis job finds notes a slice at a time, so the page
+  keeps drawing (`noteOnsetSteps`).
 - An analysis job sends what it found, and finds notes (DEC-144). **Added:**
   the `webmusic.analyze` job's outlet `found`, which sends each beat
   (`beat <seconds>`), onset (`onset <seconds> <strength>`) or note

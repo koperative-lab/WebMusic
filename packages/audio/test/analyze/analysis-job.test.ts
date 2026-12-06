@@ -79,6 +79,20 @@ describe('an analysis job (DEC-144, APPS-A11)', () => {
     module.dispose();
   });
 
+  it('finds the notes of a long recording a slice at a time, so a cancel between slices stops it', async () => {
+    const {context, module, heard} = job('notes', 'long');
+    const length = 8000 * 40, data = new Float32Array(length);
+    for (let at = 0.5; at < 40; at += 0.5) for (let i = 0; i < 80; i++) data[Math.round(at * 8000) + i] = Math.sin(i * 0.9) * (1 - i / 80);
+    sharedBuffersFor(context).set('long', {numberOfChannels: 1, length, sampleRate: 8000, duration: 40, getChannelData: () => data} as unknown as AudioBuffer);
+    const pending = module.run();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    module.cancel();
+    expect(await pending).toBeUndefined();
+    expect(heard).toEqual([]);
+    expect((await module.run() as {notes: readonly unknown[]}).notes.length).toBeGreaterThan(70);
+    module.dispose();
+  });
+
   it('reports a missing buffer, changes kind by message, and drops a run that was cancelled or outlived', async () => {
     const {context, module, heard} = job('loudness');
     await module.run('nothing');
