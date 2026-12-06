@@ -112,6 +112,7 @@ export function mountModuleTransport(
     get duration() { return session.snapshot.durationSeconds ?? 0; },
     isPlaying: () => !session.snapshot.paused,
     setChrome,
+    update: () => ui.update(),
     destroy: () => ui.destroy(),
   };
 }

@@ -8,11 +8,13 @@
 // keeps no copy of a value.
 //
 // The dials are UI Kit objects, laid out by internal/parameter-dials (DEC-124).
+// The groups and what each dial shows are Kernel's (DEC-152), read as
+// `<score-synth-panel>`'s effects section reads them.
 //
 // Ownership: the panel owns its subscriptions and its dials. It borrows
 // the target, its chain and every handle, and never builds or disposes one.
 
-import type {ModuleHandle, ParamHandle} from '@webmusic/kernel/module';
+import {panelParameterOf, type ModuleHandle, type ParamHandle} from '@webmusic/kernel/module';
 import {observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
 import {mountAudioParameterDials, type AudioParameterDialsHandle, type AudioParameterItem} from './internal/parameter-dials';
 import {parameterGroupsOf, watchParameterGroups, type ParameterGroup} from '../headless/parameter-groups';
@@ -111,19 +113,8 @@ export class AudioPanelElement extends WebMusicElement {
 
   #items(): AudioParameterItem[] {
     return this.#groups.flatMap((group) => group.handles.map((handle) => {
-      const {descriptor} = handle;
-      const view = descriptor.displayRange ?? descriptor.range;
-      return {
-        id: `${group.key}\u0000${descriptor.id}`,
-        label: descriptor.label ?? descriptor.id,
-        value: handle.snapshot.baseValue,
-        min: view.min,
-        max: view.max,
-        ...(descriptor.step !== undefined ? {step: descriptor.step} : {}),
-        ...(descriptor.unit ? {unit: descriptor.unit} : {}),
-        ...(descriptor.choices ? {options: descriptor.choices} : {}),
-        group: group.label,
-      };
+      const parameter = panelParameterOf(handle);
+      return {...parameter, id: `${group.key}\u0000${parameter.id}`, group: group.label};
     }));
   }
 

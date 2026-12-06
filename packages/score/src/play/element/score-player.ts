@@ -1,4 +1,4 @@
-import {adoptHostRule, observeElementSource, type ElementSourceResolution} from '@webmusic/kernel/element';
+import {adoptHostRule, observeElementSource, playerControlsAttr, timeControlAttr, volumeControlAttr, type ElementSourceResolution} from '@webmusic/kernel/element';
 import {isScoreDocumentSource, ScoreDocumentApplicationError, noteMidi, noteOnsetSeconds,
   type Note, type Score, type ScoreDocumentSource, type ScoreDocumentRevision,
   type ScoreDocumentApplicationResult, type ScoreDocumentPlaybackBinding,
@@ -108,9 +108,10 @@ export interface ScorePlayerPlaybackSnapshot extends ScorePlayerTimeUpdateEventD
  * Each one is seeded from its attribute until the matching property is
  * assigned; from then on the property wins and the attribute is ignored.
  *
- * `time-control` adds the clock — `simple` for the elapsed time alone, `full`
- * for `elapsed / total` — and `volume-control` adds a volume control as either
- * a `fader` or a `knob`. Both default to `off` and both change in place;
+ * `time-control` sets the clock — `full` for `elapsed / total`, the default,
+ * `simple` for the elapsed time alone, `off` for none — and `volume-control`
+ * adds a volume control as either a `fader` or a `knob` (default `off`). Both
+ * change in place and read the same words as `<audio-player>` (DEC-151);
  * `volume-control` needs the element's own engine, so it is inert in `.rack`
  * and `.controller` mode.
  *
@@ -657,19 +658,18 @@ export class ScorePlayerElement extends WebMusicElement {
   }
 
   /**
-   * The clock the chrome should carry. An unrecognized word reads as `off`
-   * rather than throwing: an attribute is authored by hand, and a typo should
-   * leave the player working with no readout, not break the mount.
+   * The clock the chrome should carry, read as `<audio-player>` reads it
+   * (DEC-151): `full` unless the attribute says `off` or `simple`. An
+   * unrecognized word reads as the default rather than throwing: an attribute
+   * is authored by hand, and a typo should leave the player working.
    */
   private get timeControl(): TimeControl {
-    const raw = this.getAttribute('time-control');
-    return raw === 'simple' || raw === 'full' ? raw : 'off';
+    return timeControlAttr(this);
   }
 
   /** The volume control the chrome should carry, on the same terms. */
   private get volumeControl(): VolumeControl {
-    const raw = this.getAttribute('volume-control');
-    return raw === 'fader' || raw === 'knob' ? raw : 'off';
+    return volumeControlAttr(this);
   }
 
   /**
@@ -695,6 +695,8 @@ export class ScorePlayerElement extends WebMusicElement {
   private setVolumeValue(volume: number): void {
     this.volumeValue = Math.max(0, volume);
     (this.moduleSource?.player ?? this.handle?.player)?.setVolume(this.volumeValue);
+    // The volume control shows the setting however it changed, as `<audio-player>`'s does (DEC-151).
+    this.handle?.update?.();
   }
 
   private setPanValue(pan: number): void {
@@ -1226,6 +1228,7 @@ export class ScorePlayerElement extends WebMusicElement {
       timeControl: this.timeControl,
       volumeControl: this.volumeControl,
       volume: this.volumeValue,
+      getVolume: () => this.volumeValue,
       // The slider moves the same knob `volume` sets, so keep the element's
       // value in step — without pinning it, since the reader did not assign
       // the property and the attribute should still win a later change.
@@ -1678,7 +1681,8 @@ export class ScorePlayerElement extends WebMusicElement {
   }
 
   private get moduleControlsVisible(): boolean {
-    return this.getAttribute('controls') === 'show' || (!!this.ownedSession && this.getAttribute('controls') !== 'hide');
+    const controls = playerControlsAttr(this);
+    return controls === 'show' || (!!this.ownedSession && controls !== 'hide');
   }
 
   private publishModuleChange(): void {

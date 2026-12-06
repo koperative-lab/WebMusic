@@ -5,6 +5,7 @@
 // one cycle with its phase. Each keeps the call of the presenter it replaces,
 // so the Element maps the same bindings into it. The layout is this package's;
 // the objects are the kit's.
+import {formatPanelValue} from '@webmusic/kernel/module';
 import {mountDial, mountTabs, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
 import {mountTrace, type SignalHandle} from '@webmusic/ui/signal';
 
@@ -276,40 +277,9 @@ export interface ParameterRackHandle {
   destroy(): void;
 }
 
-/**
- * One fixed number of decimals per parameter — what its step can reach,
- * capped by its range's magnitude — so the readout keeps one length while the
- * value moves (1.00 and 0.15, not 1 and 0.15; 440 Hz, not 440.00 Hz; 0.003 s, not 0.00 s).
- */
-const decimals = (parameter: ParameterRackItem): number => {
-  const step = parameter.step;
-  let fromStep = 2;
-  if (step !== undefined && Number.isFinite(step) && step > 0) {
-    const text = String(step);
-    const exponent = /e-(\d+)$/.exec(text);
-    const point = text.indexOf('.');
-    fromStep = exponent ? Math.min(6, Number(exponent[1])) : point < 0 ? 0 : Math.min(6, text.length - point - 1);
-  }
-  const magnitude = Math.max(Math.abs(finite(parameter.min)), Math.abs(finite(parameter.max)));
-  // A fine step under 10 keeps its third place: a 3 ms attack reads 0.003 s, not 0.00 s.
-  return Math.min(fromStep, magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 3);
-};
-
-/**
- * Units that name what a number means rather than a symbol a reader needs:
- * a multiplier or a position reads as the number alone. Physical units
- * (Hz, dB, s, ms, %) are shown.
- */
-const UNSHOWN_UNITS = new Set(['linear-gain', 'gain', 'ratio', 'pan', 'native', 'normalized', 'multiplier', 'x', '×']);
-
-/** A value as the panel has always shown it: the choice's name, or the number with the unit a reader needs. */
+/** A value as the panel shows it: Kernel's `formatPanelValue`, the one <audio-panel>'s dials use too (DEC-152). */
 export function formatParameter(parameter: ParameterRackItem, value: number): string {
-  if (parameter.options?.length) return String(parameter.options[Math.round(clamp(value, 0, parameter.options.length - 1))] ?? '');
-  const places = decimals(parameter);
-  // Never show a negative zero.
-  const text = Number(value.toFixed(places)) === 0 ? (0).toFixed(places) : value.toFixed(places);
-  const unit = parameter.unit?.trim();
-  return unit && !UNSHOWN_UNITS.has(unit.toLowerCase()) ? `${text} ${unit}` : text;
+  return formatPanelValue(parameter, value);
 }
 
 interface DialEntry { key: string; parameter: ParameterRackItem; handle: ControlHandle }

@@ -66,7 +66,15 @@ defineOnce('my-badge', MyBadge);
 
 Also here: `upgradeProperty`/`upgradeProperties` for the
 set-before-upgrade pitfall, `numAttr`/`boolAttr`/`cssSizeAttr` attribute
-readers, and `defineOnce` idempotent registration. Importing this entry
+readers, and `defineOnce` idempotent registration. `playerControlsAttr`,
+`timeControlAttr` and `volumeControlAttr` read a player's `controls`
+(`auto`/`show`/`hide`, a false word meaning `hide`), `time-control`
+(`full` by default, `simple`, `off`) and `volume-control` (`off` by default,
+`fader`, `knob`), so `<score-player>` and `<audio-player>` take the same words
+(DEC-151); an unknown word reads as the default. `mixerSoloAttr` reads a
+mixing desk's `solo` as `<score-rack-control>` and `<audio-mixer>` both take it
+(DEC-153): `{shown, channel}`, where absent, bare or `true` draws the solo
+toggles, a false word removes them and any other value names the channel. Importing this entry
 registers nothing and is SSR-safe; subclassing works in Node.
 Browser-only [`observeElementTarget`](#element-target-discovery) and
 [`observeElementSource`](#borrowed-element-sources) reuse the same root-scoped
@@ -614,6 +622,17 @@ share handles; disposing a view must not dispose borrowed handles.
 `get(id)` and iterable view borrow the handles and introduce no DSP or disposal
 authority. `ParamDescriptor`, `ParamSnapshot` and `ParamHandleOptions` describe
 the metadata/state/construction above.
+
+A panel of a module's parameters reads them through three functions, so
+`<audio-panel>` and `<score-synth-panel>`'s effects section group, range and
+print one effect alike (DEC-152). All borrow; none builds, prepares or disposes.
+
+| Export | Use |
+| --- | --- |
+| `parameterGroupsOf(module, fallbackLabel = 'Track')` | The module's own parameters first, captioned with its `label`, then each `InsertChain` instance in chain order, captioned with its recipe's label — a `ParameterGroup` of `key`, `label` and the borrowed `handles`; triggers and empty groups are left out. |
+| `watchParameterGroups(module, changed)` | Subscribe to the module, its chain and every handle; `changed(true)` when the groups may differ, `changed(false)` when only a value moved. Returns the release. |
+| `panelParameterOf(handle)` | A `PanelParameter`: `id`, `label`, `value`, the `min`/`max` a control sweeps — the display range widened to hold the value — `step`, the `unit` to print (`native` prints none), `options` for choices, `disabled` for a disposed handle and the `modulationRange` to draw round the control. |
+| `formatPanelValue(parameter, value)` | The value a control speaks: a choice's name, or the number to a fixed number of places — none from 100, one from 10, and below 10 as fine as the step, so an attack reads `0.003 s` — never a negative zero, with the unit a reader needs (`1000 Hz`, `-24.0 dB`, `0.30`). |
 
 ### Native control signals and automation
 

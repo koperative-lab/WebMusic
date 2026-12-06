@@ -16,7 +16,12 @@ and turn them. It is Audio's own panel: an Audio page needs no Score package to
 edit its inserts.
 
 The panel keeps no copy of a value. Each dial writes the parameter's own handle,
-and a change made elsewhere — code, a binding, another panel — shows on it.
+and a change made elsewhere — code, a binding, another panel — shows on it. Its
+groups, its dials and the values they speak are Kernel's — `parameterGroupsOf`,
+`panelParameterOf` and `formatPanelValue` — the ones the effects section of
+[`<score-synth-panel>`](/score/element/play/score-synth-panel/) reads, so the two
+panels draw one effect alike, a modulated parameter with the range its
+modulation reaches drawn round its dial (DEC-152).
 
 ## Import
 

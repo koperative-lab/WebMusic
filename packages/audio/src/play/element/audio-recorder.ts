@@ -160,6 +160,11 @@ export class AudioRecorderElement extends WebMusicElement {
 
   // --- recording ---
 
+  /** Begin a take: `.start()`, named as `<score-recorder>` names it (DEC-153). */
+  record(): Promise<void> {
+    return this.start();
+  }
+
   /**
    * Open the microphone and begin capture. Resolves once the take is live, or
    * once the failure has been reported as `webaudio:error`.

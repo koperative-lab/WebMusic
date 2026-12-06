@@ -233,7 +233,7 @@ describe('<score-player> transport events', () => {
     const [rackArg, hostArg, optionsArg] = vi.mocked(mountRackPlayer).mock.calls.at(-1)!;
     expect(rackArg).toBe(rack);
     expect(hostArg).not.toBe(element);
-    expect(optionsArg).toMatchObject({timeControl: 'off', onError: expect.any(Function)});
+    expect(optionsArg).toMatchObject({timeControl: 'full', onError: expect.any(Function)});
     expect(element.insertBefore).toHaveBeenCalled();
     expect(mountPresetPlayer).not.toHaveBeenCalled();
     expect(state.loadRequests).toHaveLength(0);
@@ -250,7 +250,7 @@ describe('<score-player> transport events', () => {
     element.controller = controller;
     await flush();
 
-    expect(vi.mocked(mountControllerPlayer)).toHaveBeenCalledWith(controller, expect.objectContaining({parentElement: element}), {timeControl: 'off', onError: expect.any(Function)});
+    expect(vi.mocked(mountControllerPlayer)).toHaveBeenCalledWith(controller, expect.objectContaining({parentElement: element}), {timeControl: 'full', onError: expect.any(Function)});
     expect(mountPresetPlayer).not.toHaveBeenCalled();
     expect(state.loadRequests).toHaveLength(0);
     expect(element.controller).toBe(controller);
@@ -587,9 +587,11 @@ describe('<score-player> chrome flags', () => {
     expect(state.setChrome).toHaveBeenLastCalledWith({time: 'simple'});
     element.setAttribute('volume-control', 'knob');
     expect(state.setChrome).toHaveBeenLastCalledWith({volume: 'knob'});
-    // A word the element does not know reads as off rather than throwing.
-    element.setAttribute('time-control', 'nonsense');
+    element.setAttribute('time-control', 'off');
     expect(state.setChrome).toHaveBeenLastCalledWith({time: 'off'});
+    // A word the element does not know reads as the default, the whole clock, rather than throwing (DEC-151).
+    element.setAttribute('time-control', 'nonsense');
+    expect(state.setChrome).toHaveBeenLastCalledWith({time: 'full'});
     element.removeAttribute('volume-control');
     expect(state.setChrome).toHaveBeenLastCalledWith({volume: 'off'});
     await flush();

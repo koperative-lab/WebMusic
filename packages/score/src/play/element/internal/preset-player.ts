@@ -32,6 +32,8 @@ export interface PresetPlayerOptions {
   volume?: number;
   /** Called when the slider moves, so the owner can keep its own value in step. */
   onVolumeChange?: (volume: number) => void;
+  /** The volume the owner holds, read on each repaint, so a volume set outside the transport shows on its control. */
+  getVolume?: () => number;
   audioContext?: AudioContext;
   /** Custom synth backend (timbre). Defaults to the built-in oscillator synth. */
   synth?: HeadlessSynth;
@@ -87,6 +89,8 @@ export interface PresetPlayerHandle {
    * only their visibility moves. A part the mount did not create is ignored.
    */
   setChrome(chrome: {time?: TimeControl; volume?: VolumeControl}): void;
+  /** Repaint the transport from its binding, after a setting it shows — the volume — changed outside it. */
+  update?(): void;
   /** Disable a retained native transport while its declaration has a source error. */
   setUnavailable?(error?: unknown): void;
   /** The underlying engine (score path only; undefined for a rack-driven handle). */
@@ -394,7 +398,7 @@ export function mountPresetPlayer(
       progress: displayProgress ?? player.progress,
       seconds: player.seconds,
       duration: player.durationSeconds,
-      volume: volumeState,
+      volume: options.getVolume?.() ?? volumeState,
     }),
     play,
     pause,
@@ -452,6 +456,7 @@ export function mountPresetPlayer(
     progress: transport.progress,
     progressFill: transport.progressFill,
     setChrome: (chrome) => transport.setChrome(chrome),
+    update: () => transport.update(),
     setUnavailable: (error) => {
       unavailableError = error;
       if (error !== undefined) pause();
@@ -641,6 +646,7 @@ export function mountRackPlayer(
     progress: transport.progress,
     progressFill: transport.progressFill,
     setChrome: (chrome) => transport.setChrome(chrome),
+    update: () => transport.update(),
     get currentTime() { return controller.snapshot.currentTime; },
     get duration() { return controller.snapshot.duration; },
     seek(seconds) {
@@ -764,6 +770,7 @@ export function mountControllerPlayer(
     progress: transport.progress,
     progressFill: transport.progressFill,
     setChrome: (chrome) => transport.setChrome(chrome),
+    update: () => transport.update(),
     get currentTime() { return controller.currentTime; },
     get duration() { return controller.duration; },
     seekFraction: (fraction) => { if (!destroyed) controller.seekFraction(fraction); },

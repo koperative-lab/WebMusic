@@ -4,6 +4,7 @@
 // the way a value is written are this package's; the dials are the kit's.
 // Audio keeps its own copy of what Score's synth panel does (DEC-121), since
 // neither package depends on the other.
+import {formatPanelValue} from '@webmusic/kernel/module';
 import {mountDial, type ControlHandle} from '@webmusic/ui/controls';
 
 const MONO = 'var(--wm-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace)';
@@ -60,6 +61,8 @@ export interface AudioParameterItem {
   options?: readonly string[];
   group?: string;
   disabled?: boolean;
+  /** The values something else can carry the parameter to, drawn round the dial, as on Score's panel (DEC-152). */
+  modulationRange?: Readonly<{min: number; max: number}>;
 }
 
 export interface AudioParameterDialsBinding {
@@ -85,36 +88,9 @@ const finite = (value: unknown, fallback = 0): number => {
   return Number.isFinite(number) ? number : fallback;
 };
 
-/**
- * One fixed number of decimals per parameter — what its step can reach,
- * capped by its range's magnitude — so the readout keeps one length while the
- * value moves (1.00 and 0.15, not 1 and 0.15; 440 Hz, not 440.00 Hz; 0.003 s, not 0.00 s).
- */
-const decimals = (parameter: AudioParameterItem): number => {
-  const step = parameter.step;
-  let fromStep = 2;
-  if (step !== undefined && Number.isFinite(step) && step > 0) {
-    const text = String(step);
-    const exponent = /e-(\d+)$/.exec(text);
-    const point = text.indexOf('.');
-    fromStep = exponent ? Math.min(6, Number(exponent[1])) : point < 0 ? 0 : Math.min(6, text.length - point - 1);
-  }
-  const magnitude = Math.max(Math.abs(finite(parameter.min)), Math.abs(finite(parameter.max)));
-  // A fine step under 10 keeps its third place: a 3 ms attack reads 0.003 s, not 0.00 s.
-  return Math.min(fromStep, magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 3);
-};
-
-/** Units that name what a number means rather than a symbol a reader needs; physical units (Hz, dB, s, ms, %) are shown. */
-const UNSHOWN_UNITS = new Set(['linear-gain', 'gain', 'ratio', 'pan', 'native', 'normalized', 'multiplier', 'x', '×']);
-
-/** A value as the rack showed it: the choice's name, or the number with the unit a reader needs. */
+/** A value as the panel shows it: Kernel's `formatPanelValue`, the one <score-synth-panel>'s dials use too (DEC-152). */
 export function formatAudioParameter(parameter: AudioParameterItem, value: number): string {
-  if (parameter.options?.length) return String(parameter.options[Math.round(clamp(value, 0, parameter.options.length - 1))] ?? '');
-  const places = decimals(parameter);
-  // Never show a negative zero.
-  const text = Number(value.toFixed(places)) === 0 ? (0).toFixed(places) : value.toFixed(places);
-  const unit = parameter.unit?.trim();
-  return unit && !UNSHOWN_UNITS.has(unit.toLowerCase()) ? `${text} ${unit}` : text;
+  return formatPanelValue(parameter, value);
 }
 
 /** Run a command, then repaint once it settles, failed or not; a rejection still reaches the dial that sent it. */
@@ -210,7 +186,12 @@ export function mountAudioParameterDials(
       const handle = mountDial(place, {
         snapshot: () => {
           const item = current();
-          return {...normalized(item), float: true, disabled: state.disabled === true || item.disabled === true};
+          const range = normalized(item);
+          const modulation = item.modulationRange;
+          return {
+            ...range, float: true, disabled: state.disabled === true || item.disabled === true,
+            ...(modulation ? {modulation: {min: clamp(finite(modulation.min), range.min, range.max), max: clamp(finite(modulation.max), range.min, range.max)}} : {}),
+          };
         },
         setValue: (value) => {
           const range = normalized(current());

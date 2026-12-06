@@ -22,6 +22,7 @@ export * from './module/note-maker';
 export * from './module/nested';
 export * from './module/preset-modules';
 export * from './module/parameter-control';
+export * from './module/parameter-groups';
 export * from './module/parameter-envelope';
 export * from './module/parameter-pad';
 export * from './module/parameter-wavetable';

@@ -108,7 +108,9 @@ document.querySelector<AudioMixerElement>('audio-mixer')!.members = [
 | `loading` / `.loading` | boolean attribute / property | Caller-owned asynchronous preparation, default `false`; the property reflects the attribute. Clearing it returns to ready or source waiting without replacing data or stopping playback. |
 | `master-volume` | attribute | Master fader level, applied live. |
 | `autoplay` | attribute | Start the ensemble on mount. Browsers still gate audio until the user interacts. |
-| `solo` | attribute | Id of the member to solo, applied live. Solo is exclusive across strips. |
+| `solo` | attribute | Id of the member to solo, applied live. Solo is exclusive across strips. Absent, bare or `true` solos nothing; `false` (or `0`, `no`, `off`) removes the solo toggles — the words `<score-rack-control>` reads (DEC-153). |
+| `master` | attribute | Show the master strip. Absent means shown; `master="false"` leaves the channel strips alone. |
+| `mute` | attribute | Show per-channel mute toggles; `mute="false"` removes them. |
 | `.mixer` | property | An existing (shared) `AudioMixer` to drive — never disposed by the element. |
 | `.members` | property | `AudioMixerMemberSpec[]` — each `{ id, clip?, player?, effect?, volume? }`. `clip` is optional when you pass an existing `player` (any structural `PlayerLike`). Reads back the applied specs. |
 | `.audioContext` / `.destination` | property | Share the page's context and output node instead of letting the mixer mint its own. Re-mints only a mixer the element owns; a borrowed one is left alone. |

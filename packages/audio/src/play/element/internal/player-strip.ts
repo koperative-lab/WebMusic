@@ -1,8 +1,10 @@
 // The Audio player's transport strip, composed from UI Kit objects (DEC-110,
 // DEC-115): a toggle that plays and pauses, a slider that seeks once a drag is
-// let go, and the clock as text. The strip is this package's own interface;
-// the objects are the kit's.
-import {mountSlider, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
+// let go, the clock as text, and a slider or a dial for the volume when asked
+// — the same parts as Score's strip, shown by the same words (DEC-151). The
+// strip is this package's own interface; the objects are the kit's.
+import {mountDial, mountSlider, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
+import type {PlayerTimeControl, PlayerVolumeControl} from '@webmusic/kernel/element';
 import {formatTime} from '../../core/format';
 
 /** What the strip shows: the binding's state, read again on each notification. */
@@ -13,7 +15,7 @@ export interface AudioPlayerStripState {
   seconds?: number;
   duration?: number;
   disabled?: boolean;
-  /** Read by a strip that has a volume control; this one has none. */
+  /** Linear volume for the volume control. */
   volume?: number;
 }
 
@@ -23,13 +25,25 @@ export interface AudioPlayerStripBinding {
   play(): Promise<void> | void;
   pause(): void;
   seekFraction(value: number): Promise<void> | void;
+  /** Without it no volume control is drawn. */
   setVolume?(value: number): Promise<void> | void;
   subscribe(notify: () => void): () => void;
 }
 
-/** What `<audio-player>` holds of the interface it mounts: its root, a repaint and its teardown. */
+/** What the strip shows besides the toggle and the seek slider: the clock and the volume control. */
+export interface AudioPlayerStripChrome {
+  time?: PlayerTimeControl;
+  volume?: PlayerVolumeControl;
+}
+
+/**
+ * What `<audio-player>` holds of the interface it mounts: its root, a repaint
+ * and its teardown, and — when the interface has them — the clock and the
+ * volume control shown in place.
+ */
 export interface AudioPlayerStripHandle {
   element: HTMLElement;
+  setChrome?(chrome: AudioPlayerStripChrome): void;
   update(): void;
   destroy(): void;
 }
@@ -42,6 +56,10 @@ export interface AudioPlayerStrip extends AudioPlayerStripHandle {
   progress: HTMLDivElement;
   /** The clock: the time played and, after it, the length of the clip. */
   time: HTMLSpanElement;
+  /** The volume control's root, while one is shown. */
+  readonly volume: HTMLElement | undefined;
+  /** Show the clock and the volume control in place; only the volume control is ever remounted. */
+  setChrome(chrome: AudioPlayerStripChrome): void;
 }
 
 /**
@@ -81,6 +99,12 @@ export const audioPlayerStripStyle = [
   ':where(.wap-strip__time){flex:0 1 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;column-gap:.3em;min-width:0;max-width:100%;' +
     'padding:0 var(--wm-transport-time-padding,.6rem);white-space:nowrap;' +
     'font:0.72rem/1.2 var(--wm-font-mono,ui-monospace,monospace);font-variant-numeric:tabular-nums}',
+  ':where(.wap-strip__volume){flex:none;display:flex;width:var(--wm-transport-volume-width,4.5rem);' +
+    'height:var(--wm-transport-height,var(--wm-control-size,2rem));' +
+    '--wm-knob-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))));' +
+    '--wm-knob-arc:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#999,#777))));' +
+    '--wm-knob-pointer:var(--wm-transport-thumb,var(--wm-foreground-muted,light-dark(#777,#aaa)))}',
+  ':where(.wap-strip__volume[data-shape="knob"]){width:var(--wm-transport-height,var(--wm-control-size,2rem))}',
 ].join('\n');
 
 const installed = new WeakMap<Node, HTMLStyleElement>();
@@ -115,9 +139,9 @@ const partOf = <T extends Element>(handle: ControlHandle, part: string): T => {
   throw new Error(`The UI Kit object has no ${part} part.`);
 };
 
-const clamp = (value: unknown): number => {
+const clamp = (value: unknown, fallback = 0): number => {
   const number = Number(value);
-  return Number.isFinite(number) ? Math.max(0, Math.min(1, number)) : 0;
+  return value !== undefined && Number.isFinite(number) ? Math.max(0, Math.min(1, number)) : fallback;
 };
 
 /** The clock's face, `m:ss`, from any value. */
@@ -165,9 +189,12 @@ export function mountAudioPlayerStrip(
   const total = document.createElement('span');
   total.setAttribute('part', 'audio-player-total');
   time.append(elapsed, total);
+  const volumeHost = slot('wap-strip__volume', 'audio-player-volume');
+  volumeHost.hidden = true;
   host.append(element);
 
   const handles: ControlHandle[] = [];
+  let volume: ControlHandle | undefined;
   let unsubscribe: (() => void) | undefined;
   try {
     const common = {stylesheet: 'shared' as const, fill: true, onError: report};
@@ -193,6 +220,24 @@ export function mountAudioPlayerStrip(
     const progress = partOf<HTMLDivElement>(seek, 'fader-root');
     const ownStyle = installStripStyle(element);
 
+    let volumeShape: PlayerVolumeControl = 'off';
+    const mountVolume = (shape: PlayerVolumeControl): void => {
+      volume?.destroy();
+      volume = undefined;
+      volumeShape = shape;
+      volumeHost.hidden = shape === 'off' || !binding.setVolume;
+      volumeHost.dataset.shape = shape;
+      if (volumeHost.hidden) return;
+      const volumeBinding = {
+        snapshot: () => { const state = read(); return {value: clamp(state.volume, 1), min: 0, max: 1, float: true, disabled: state.disabled === true}; },
+        setValue: (value: number) => binding.setVolume?.(clamp(value)),
+        subscribe,
+      };
+      volume = shape === 'knob'
+        ? mountDial(volumeHost, volumeBinding, {...common, label: 'Volume', readout: false})
+        : mountSlider(volumeHost, volumeBinding, {...common, label: 'Volume', orientation: 'horizontal'});
+    };
+
     const paintClock = (): void => {
       const state = read();
       const duration = Math.max(0, Number(state.duration) || 0);
@@ -213,14 +258,22 @@ export function mountAudioPlayerStrip(
       button,
       progress,
       time,
+      get volume() { return volume?.element; },
+      setChrome(chrome) {
+        if (chrome.time !== undefined) {
+          time.hidden = chrome.time === 'off';
+          total.hidden = chrome.time === 'simple';
+        }
+        if (chrome.volume !== undefined && chrome.volume !== volumeShape) mountVolume(chrome.volume);
+      },
       update,
       destroy() {
         if (destroyed) return;
         destroyed = true;
         try { unsubscribe?.(); } catch (error) { report(error); }
         listeners.clear();
-        for (const handle of handles) {
-          try { handle.destroy(); } catch (error) { report(error); }
+        for (const handle of [...handles, volume]) {
+          try { handle?.destroy(); } catch (error) { report(error); }
         }
         ownStyle?.remove();
         element.remove();

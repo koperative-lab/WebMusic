@@ -8370,3 +8370,170 @@ describes, take down only its own edges and read declarations; Audio's test
 realizes all eleven `<audio-effect>` types; a Bridge test finds `<score-effect>`
 and `<audio-effect>` building identical inserts — title, parameters, units,
 ranges and values — for every type, and the project module restoring each.
+
+## DEC-151 — Score's and Audio's players take the same words
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+phase 2 of "确认与score一致" (Audio's Play consistent with Score's), and
+"全部实现我再一起验证，继续" (implement every phase; the owner verifies them
+together). The default clock is the implementer's choice and stands until the
+owner changes it.
+
+**Problem:** `<score-player>` took `time-control` (`off`/`simple`/`full`,
+default `off`) and `volume-control` (`off`/`fader`/`knob`); `<audio-player>`
+always showed the whole clock and had no volume control. `controls="hide"`
+hid Score's transport but not a standalone Audio player's, which read only the
+false words, while Score read no false word. Score's `volume`, `rate`, `pan`
+and `loop` were properties that, once assigned, won over their attributes;
+Audio's were attributes alone. Score announced a stop command
+(`webscore:stop`) and said in each `timeupdate` whether it played; Audio did
+neither.
+
+**Decision:**
+
+1. **Kernel reads the words.** `@webmusic/kernel/element` exports
+   `playerControlsAttr`, `timeControlAttr` and `volumeControlAttr` with the
+   types `PlayerControls`, `PlayerTimeControl` and `PlayerVolumeControl`.
+   `controls` is `show`, `hide` (or `false`/`0`/`no`/`off`) or else `auto`;
+   `time-control` is `full`, `simple` or `off`, default `full`;
+   `volume-control` is `off`, `fader` or `knob`, default `off`. A word a player
+   does not know reads as the default. Both players read through them.
+2. **Both strips show the same chrome.** Audio's strip gains Score's volume
+   control — a kit slider or dial in the part `audio-player-volume`, sized by
+   `--wm-transport-volume-width` — and both show and hide the clock and swap
+   the volume control in place. Moving the control sets the volume without
+   pinning it, and a volume set from code moves the control — Score's kept
+   showing the value it last set itself.
+3. **The clock shows by default on both.** A transport's clock is what a
+   listener reads first; Audio always showed it, and Score's demos mostly asked
+   for it. `time-control="off"` gives Score's former look.
+4. **Audio's live settings are properties too.** `.volume`, `.rate`, `.pan`
+   and `.loop` apply live and, once assigned, win over their attributes; a
+   region loop stays an attribute (`loop="2,6"`).
+5. **Audio announces what Score announces.** `.stop()` dispatches
+   `webaudio:stop`, and `webaudio:timeupdate` carries `playing`.
+6. **Kept apart deliberately:** an Audio player's programmatic `seek()` stays
+   silent, because `<audio-view>` dispatches its own seek and then drives the
+   player, and an announcement would echo back at it; the domains' own
+   settings (`sound-font`; `engine`, `preserves-pitch`) and event payloads
+   (nominal and transport seconds; clip seconds and regions) stay their own.
+
+**Alternatives:** keeping each default (`off` for Score, the clock for Audio)
+leaves the same markup drawing two transports; defaulting both to `off` hides
+the clock on every Audio page; moving the strip into the UI Kit contradicts
+DEC-110 and DEC-115, under which each package writes its interface from
+objects.
+
+**Consequences:** every `<score-player>` without `time-control` now shows
+`0:00 / 3:37` after its seek bar; Studio's tests and documentation that relied
+on the former default change with it. The documentation scanner reads both
+players' attributes as before.
+
+**Verification:** Kernel's test reads every word of the three attributes;
+Audio's tests show the clock by default, in part and not at all, mount either
+volume control in place, keep a property's value over the attribute and not
+the control's, hide the transport for every hide word and announce a stop; a
+Bridge test gives both players the same words and finds the same clock,
+volume control and volume, the control following a volume set from code, and
+a stop announced by each.
+
+## DEC-152 — Both panels read a module's parameters through Kernel
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+phase 3 of "确认与score一致" and "<audio-panel>有没有留的必要" (whether
+`<audio-panel>` is worth keeping), then "全部实现我再一起验证，继续".
+`<audio-panel>` stays; the owner verifies every phase together.
+
+**Problem:** `<audio-panel>` and the effects section of `<score-synth-panel>`
+edit the same thing for one effect — its parameters — and drew it from two
+copies of the same code: two groupings (Audio's `parameterGroupsOf`, Score's
+own list of inserts, titled by `slotId` without a label and keeping
+triggers), two projections of a handle onto a dial (Score widened the sweep to
+hold the value, hid a `native` unit and drew a modulation range; Audio did
+none of these), and two copies of the value formatter, which DEC-150 had to
+fix twice.
+
+**Decision:**
+
+1. **`<audio-panel>` stays.** An Audio page edits a player's inserts without
+   the Score package, and an Audio player's own parameters are no
+   instrument's, which the Synth Panel's other sections are for.
+2. **Kernel reads a module's parameters for a panel.** `@webmusic/kernel/module`
+   owns `parameterGroupsOf`, `watchParameterGroups` and `ParameterGroup`
+   (moved from Audio's Headless entry, which re-exports them),
+   `panelParameterOf` with `PanelParameter`, and `formatPanelValue`.
+3. **Both panels go through them.** `<audio-panel>` shows the groups with
+   each dial as `panelParameterOf` reads it; the Synth Panel's attached
+   effects section shows the insert groups — or an effect's own — and every
+   attached section's dials read the same projection; both print values with
+   `formatPanelValue`. Audio's dials now draw a modulation range, as Score's do.
+4. **Each package keeps its own dial layout and parts** (`audio-panel-*`,
+   `score-synth-panel-*`), as DEC-121 and DEC-124 decided.
+
+**Alternatives:** retiring `<audio-panel>` for `<score-synth-panel
+sections="effects">` makes every Audio page load Score; moving the dial rack
+into the UI Kit contradicts DEC-110.
+
+**Consequences:** a Score insert without a label is captioned `Insert 1`, …
+rather than by its slot ID, and a trigger parameter no longer appears as a dial
+in the Synth Panel's effects section. An Audio panel's dial sweeps a range
+widened to hold a value outside the display range and prints no `native` unit.
+
+**Verification:** Kernel's tests group a module and its chain, watch them,
+project a handle and format values; a Bridge test finds `<score-synth-panel
+sections="effects">` and `<audio-panel>` drawing the same dials — names, values,
+sweeps and spoken values — for every effect type.
+
+## DEC-153 — The recorders and the mixing desks take the same words
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+phase 4 of "确认与score一致" (the remaining Play pairs), and
+"全部实现我再一起验证，继续". Which differences stay is the implementer's
+reading below and stands until the owner changes it.
+
+**Problem:** the two recorders did the same things under different names:
+Score's `record()` and `recordingActive`, Audio's `start()`, `toggle()`,
+`recording`, `playing`, `playTake()`, `stopPlayback()`, `togglePlayback()` and
+`downloadTake()`; only Audio announced a take starting. The two desks gave
+`solo` two meanings — on `<score-rack-control>` whether the solo toggles are
+drawn, on `<audio-mixer>` which member to solo — and only Score's took
+`master` and `mute`, only Audio's `master-volume` and `.masterVolume`.
+
+**Decision:**
+
+1. **The recorders answer to one set of commands.** `<score-recorder>` gains
+   `toggle()`, `.recording`, `.playing`, public `playTake()`, `stopPlayback()`
+   and `togglePlayback()`, `downloadTake(fileName = 'recording.mid')` — a
+   `.musicxml` or `.xml` name is MusicXML — and `webscore:recordingstart`;
+   `<audio-recorder>` gains `record()`, its `start()` under Score's name. Each
+   keeps its take's own kind (a `Score`, an `AudioClip`) and its own input
+   (notes, a microphone).
+2. **Both desks read `solo` through Kernel.** `@webmusic/kernel/element`
+   exports `mixerSoloAttr` and `MixerSolo`: absent, bare or `true` draws the
+   solo toggles and solos nothing; a false word removes them; any other value
+   names the channel to solo — on Score's desk by its part's id, applied when
+   that part arrives.
+3. **Both desks take `master`, `mute` and `master-volume`.** `<audio-mixer>`
+   gains `master="false"` and `mute="false"`; `<score-rack-control>` gains
+   `master-volume` and `.masterVolume`, with Audio's precedence: a present
+   attribute wins when a Rack is bound.
+4. **Kept apart deliberately:** `<score-metronome>` stays Score's — its clicks
+   follow musical time, the beats a Session lends — and `<audio-playlist>`
+   Audio's, a queue of recordings; `<score-note-input>` and
+   `<audio-microphone>` are different inputs, notes and sound, not a pair;
+   `<audio-mixer>`'s `autoplay`, `.seek()`, `.add()` and `.remove()` drive the
+   stems it owns, where Score's desk mixes the parts its player plays.
+
+**Alternatives:** renaming either recorder's members breaks code written
+against them; an `<audio-metronome>` would copy Score's click engine into
+Audio, the duplication DEC-150 removed for effects.
+
+**Consequences:** `<score-rack-control solo="piano">` now solos the part
+`piano` where it only showed the toggles; `<audio-mixer solo="true">` solos
+nothing where it named a member `true`.
+
+**Verification:** Kernel's test reads every word of `solo`; a Bridge test gives
+both desks the same `master`, `mute` and `solo` and finds the same strips and
+toggles, solos the channel named, clears it, and sets the master level from the
+attribute and the property; it finds the recorders' shared commands and state on
+both, and a Score recorder announcing a take and toggling as its button does.

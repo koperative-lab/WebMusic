@@ -5,7 +5,12 @@
 // id); the element wires the desk and reflects member changes. Mirrors
 // <score-rack>.
 //
-// Attributes: master-volume  autoplay  solo
+// Attributes: master-volume  autoplay  solo  master  mute
+//   solo     absent or bare draws the solo toggles; a false word removes them;
+//            any other value is the member to solo — as <score-rack-control>
+//            reads it (DEC-153).
+//   master   `master="false"` leaves the channel strips alone, no master strip.
+//   mute     `mute="false"` draws no mute toggles.
 // Properties: .mixer .members .audioContext .destination .masterVolume
 // Methods: seek(seconds)  add(spec)  remove(id)
 // Events (webaudio:*, {bubbles, composed}):
@@ -22,7 +27,7 @@ import type {PlayerLike} from '../headless/player';
 import type {AudioPlayer} from '../headless/audio-player';
 import {AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
 import {ModuleAudioEnvironment, ModuleContext, ModuleRegistry, moduleScopeChange, routeModuleOutput, type AudioOutputPort, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
-import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
+import {mixerSoloAttr, provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease} from '@webmusic/kernel/session';
 import {
   WebMusicElement,
@@ -61,7 +66,7 @@ export class AudioMixerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_PLAY_STYLE_CONTRACTS['audio-mixer'];
   static get observedAttributes(): string[] {
-    return ['input', 'master-volume', 'autoplay', 'solo', 'loading'];
+    return ['input', 'master-volume', 'autoplay', 'solo', 'master', 'mute', 'loading'];
   }
 
   protected root?: ShadowRoot;
@@ -127,9 +132,16 @@ export class AudioMixerElement extends WebMusicElement {
     }
     if (name === 'master-volume') {
       this.applyMasterVolume(numAttr(this, 'master-volume', 1, 0));
+    } else if (name === 'master' || name === 'mute') {
+      // Each decides whether a control EXISTS, which the desk settles at
+      // mount — so the desk is rebuilt rather than repainted, as on
+      // <score-rack-control> (DEC-153).
+      this.render();
     } else if (name === 'solo') {
+      const solo = mixerSoloAttr(this);
+      if (solo.shown !== this.soloShown) this.render();
       // Removing the attribute clears the solo rather than freezing it.
-      this.applySolo(this.getAttribute('solo') || null);
+      this.applySolo(solo.channel);
     } else if (name === 'autoplay' && boolAttr(this, 'autoplay')) {
       this.startAutoplay();
     }
@@ -290,12 +302,13 @@ export class AudioMixerElement extends WebMusicElement {
         mixer?.setVolume(id, value);
         this.notifyUI();
       },
-      setMuted: (id, value) => {
+      // Mute and solo appear only when the binding can act on them (DEC-153).
+      ...(boolAttr(this, 'mute', true) ? {setMuted: (id: string, value: boolean) => {
         if (value) mixer?.mute(id);
         else mixer?.unmute(id);
         this.notifyUI();
-      },
-      setSolo: (id) => this.applySolo(id),
+      }} : {}),
+      ...(mixerSoloAttr(this).shown ? {setSolo: (id: string | null) => this.applySolo(id)} : {}),
       // An outermost desk commands the Session it owns; a nested desk has no
       // transport of its own.
       ...(this.ownedSession ? {
@@ -323,6 +336,7 @@ export class AudioMixerElement extends WebMusicElement {
    */
   protected mountMixerUI(root: ShadowRoot, mixer: AudioMixer | undefined): AudioMixerDeskHandle {
     return mountAudioMixerDesk(root, this.createMixerBinding(mixer), {
+      master: boolAttr(this, 'master', true),
       onError: (error) => this.onMixerError(error),
     });
   }
@@ -601,6 +615,9 @@ export class AudioMixerElement extends WebMusicElement {
     this.memberSpecs = kept;
   }
 
+  /** Whether the mounted desk draws solo toggles: a change of it rebuilds the desk. */
+  private soloShown = true;
+
   private applyMasterVolume(volume: number): void {
     const level = Math.max(0, Number.isFinite(volume) ? volume : 1);
     if (this._mixer) this._mixer.setMasterVolume(level);
@@ -618,8 +635,8 @@ export class AudioMixerElement extends WebMusicElement {
     if (this.getAttribute('master-volume') !== null) {
       this.applyMasterVolume(numAttr(this, 'master-volume', this.masterVolume, 0));
     }
-    const solo = this.getAttribute('solo');
-    if (solo) this.applySolo(solo);
+    const {channel} = mixerSoloAttr(this);
+    if (channel) this.applySolo(channel);
   }
 
   private startAutoplay(): void {
@@ -637,6 +654,7 @@ export class AudioMixerElement extends WebMusicElement {
     if (!this.root) return;
     if (!this.root.ownerDocument) return;
     this.mixerHandle?.destroy();
+    this.soloShown = mixerSoloAttr(this).shown;
     this.mixerHandle = this.mountMixerUI(this.root, this._mixer);
     this.appendCompatibilityStyle();
     if (this.modular && !this.root.querySelector('slot')) this.root.append(this.ownerDocument.createElement('slot'));

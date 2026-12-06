@@ -8,6 +8,34 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The recorders and the mixing desks take the same words (DEC-153).
+  **Added:** `<score-recorder>`'s `toggle()`, `.recording`, `.playing`,
+  `playTake()`, `stopPlayback()`, `togglePlayback()`, `downloadTake()` and
+  `webscore:recordingstart`; `<audio-recorder>`'s `record()`;
+  `<score-rack-control>`'s `master-volume` and `.masterVolume`;
+  `<audio-mixer>`'s `master` and `mute`; `mixerSoloAttr` in
+  `@webmusic/kernel/element`. **Changed:** `<score-rack-control solo="piano">`
+  solos the part `piano`; `<audio-mixer solo="false">` removes its solo
+  toggles, and `solo="true"` solos nothing.
+- Both panels read a module's parameters through Kernel (DEC-152).
+  **Added:** in `@webmusic/kernel/module` `parameterGroupsOf`,
+  `watchParameterGroups` and `ParameterGroup` (Audio's Headless entry
+  re-exports them), `panelParameterOf` with `PanelParameter`, and
+  `formatPanelValue`. **Changed:** `<audio-panel>`'s dials draw a modulation
+  range, sweep a range widened to hold the value and print no `native` unit;
+  the Synth Panel's effects section captions an unlabelled insert `Insert 1`,
+  … and leaves trigger parameters out.
+- Score's and Audio's players take the same words (DEC-151). **Added:**
+  `<audio-player>`'s `time-control` and `volume-control`, its `.volume`,
+  `.rate`, `.pan` and `.loop` properties, the `webaudio:stop` event,
+  `playing` in `webaudio:timeupdate`, the `audio-player-volume` part; in
+  `@webmusic/kernel/element` `playerControlsAttr`, `timeControlAttr`,
+  `volumeControlAttr` and their types. **Changed:** `<score-player>` shows
+  its whole clock unless `time-control` says otherwise, and reads an unknown
+  `time-control` word as `full`; both players read `false`, `0`, `no` and
+  `off` in `controls` as `hide`, and a standalone `<audio-player
+  controls="hide">` hides its transport. **Fixed:** a `<score-player>`'s
+  volume control now moves when `.volume` is set from code.
 - The effects both families insert are Kernel's, so `<audio-effect>` offers
   all eleven of `<score-effect>`'s types (DEC-150). **Added:** in
   `@webmusic/kernel/effect` the eleven recipes (`gainEffect` …

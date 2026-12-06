@@ -303,7 +303,7 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `.module` | read-only property | `undefined` until scoped | This player's `ModuleHandle`: its ports, inserts, parameters and note-input capability. See [Ports and composition](#ports-and-composition). |
 | `session` | attribute | borrow | `local` starts an independent Session boundary instead of borrowing the nearest one. `conduct` makes a player with no score the transport of its Session at once. |
 | `preload` | attribute | on | A player that owns its Session prepares every member as it joins — the AudioContext (created suspended; the first play resumes it from its gesture), engines, samples, desk channels and inserts — so nested desks, effect panels and analysers show their real surface before the first play. Nothing plays. `preload="none"` defers preparation to the first play. A page without Web Audio skips it. |
-| `controls` | attribute | `auto` | `auto` hides the transport of an inherited leaf, `show` displays it, `hide` suppresses local chrome. |
+| `controls` | attribute | `auto` | `auto` hides the transport of an inherited leaf, `show` displays it, `hide` suppresses local chrome; `false`, `0`, `no` and `off` also mean `hide`. `<audio-player>` reads the same words (DEC-151). |
 | `.rack` | property | — | A borrowed [`Rack`](/score/headless/play/rack/) whose members share these transport commands. Overrides the nested desk, `.score` and `src`. |
 | `.controller` | property | — | A borrowed [`PlayerController`](/score/headless/play/player-controller/). Overrides every other source; see [Four ways to drive it](#four-ways-to-drive-it). |
 | `.sound` | property | — | A `Sound` / `HeadlessSynth` timbre. Overrides `sound-font`. A mounted engine swaps it in place unless the Session timing class changes. |
@@ -319,7 +319,7 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `volume` / `.volume` | attribute + property | `1` | Native linear volume, applied live and clamped to `>= 0`. Rack mixing belongs to `<score-rack-control>`; inert in Rack/controller mode. |
 | `pan` / `.pan` | attribute + property | `0` | Native stereo pan, applied live and clamped to `[-1, 1]`. Inert in Rack/controller mode. |
 | `loop` / `.loop` | attribute + property | `false` | Native whole-piece looping. A bare `loop` is on; `loop="false"` (also `0` / `no` / `off`) is off. In editor mode it is re-applied to each applied revision's full extent. Inert in Rack/controller mode. |
-| `time-control` | attribute | `off` | Add the clock to the chrome: `simple` is the elapsed time (`0:12`), `full` adds the total (`0:12 / 3:40`). Works in every mode. |
+| `time-control` | attribute | `full` | The clock in the chrome: `full` is `0:12 / 3:40`, `simple` the elapsed time alone (`0:12`), `off` no clock. Works in every mode; `<audio-player>` reads the same words and default (DEC-151). |
 | `volume-control` | attribute | `off` | Add a volume control to the chrome, as a horizontal `fader` or a rotary `knob`. Either moves the same knob `volume` sets, and needs the element's own engine, so both are inert in `.rack` and `.controller` mode. |
 | `.currentTime` | property (read-only) | `0` | Live transport seconds from the native player, borrowed controller or longest built Rack member. |
 | `.duration` | property (read-only) | `0` | Live transport duration from the same owner. Rack duration remains `0` before member players are built. |
@@ -337,14 +337,15 @@ later attribute writes cannot replace a pinned property. Rack member settings
 remain with the Rack and its mixer. A borrowed controller retains its own
 settings on mount and accepts explicit `.rate` writes.
 
-`time-control` and `volume-control` are chrome, not state: changing either mid-piece never touches playback. The clock is mounted once and `simple` merely drops its second half, so switching between the two is a style change. The volume control is built when you ask for one and replaced in place when you ask for the other shape — swapping a fader for a knob does not rebuild the row. A word the element does not know reads as `off` rather than throwing, so a typo leaves you with a working player and no chrome.
+`time-control` and `volume-control` are chrome, not state: changing either mid-piece never touches playback. The clock is mounted once and `simple` merely drops its second half, so switching between the two is a style change. The volume control is built when you ask for one and replaced in place when you ask for the other shape — swapping a fader for a knob does not rebuild the row. A word the element does not know reads as the default — the whole clock, no volume control — rather than throwing, so a typo leaves you with a working player.
 
 Dragging either volume control updates `.volume` without pinning it, because the reader moving a control is not the same as your code assigning the property.
 
 ```html
 <score-player src="/midi/Arabesque%20No.1.mid" volume="0.5" rate="0.8" pan="-1" loop></score-player>
-<score-player src="/midi/Arabesque%20No.1.mid" time-control="full" volume-control="fader"></score-player>
+<score-player src="/midi/Arabesque%20No.1.mid" volume-control="fader"></score-player>
 <score-player src="/midi/Arabesque%20No.1.mid" time-control="simple" volume-control="knob"></score-player>
+<score-player src="/midi/Arabesque%20No.1.mid" time-control="off"></score-player>
 ```
 
 **Events** — bubbling `CustomEvent`s; `webscore:error` is composed, while the

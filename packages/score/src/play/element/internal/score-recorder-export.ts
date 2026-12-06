@@ -29,14 +29,15 @@ export function prepareScoreRecorderDownload(
 }
 
 /** Perform the browser-only download side effect for a prepared take. */
-export function downloadScoreRecorderTake(score: Score, format: ScoreRecorderExportFormat): void {
+/** Hand the take to the browser as a download, under `name` or the format's own file name. */
+export function downloadScoreRecorderTake(score: Score, format: ScoreRecorderExportFormat, name?: string): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof Blob === 'undefined') return;
   const artifact = prepareScoreRecorderDownload(score, format);
   const blob = new Blob([artifact.data as BlobPart], {type: artifact.mime});
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a') as HTMLAnchorElement;
   anchor.href = url;
-  anchor.download = artifact.name;
+  anchor.download = name ?? artifact.name;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();

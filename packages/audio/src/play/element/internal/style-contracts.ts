@@ -21,15 +21,16 @@ function contract(value: StyleContract): StyleContract {
 export const AUDIO_PLAY_STYLE_CONTRACTS = {
   'audio-player': contract({
     name: 'audio-player',
-    // Its strip is built from objects (DEC-115): a toggle to play and a slider to seek.
-    uses: ['status', 'toggle', 'slider'],
+    // Its strip is built from objects (DEC-115): a toggle to play, a slider to seek, and a slider or a dial for the volume (DEC-151).
+    uses: ['status', 'toggle', 'slider', 'dial'],
     parts: [
-      {name: 'audio-player-strip', kind: 'box', role: 'The strip of the play toggle, the seek slider, the clock and the loading or error mark'},
+      {name: 'audio-player-strip', kind: 'box', role: 'The strip of the play toggle, the seek slider, the clock, the volume control and the loading or error mark'},
       {name: 'audio-player-play', kind: 'box', role: 'The place of the play toggle'},
       {name: 'audio-player-seek', kind: 'box', role: 'The place of the seek slider'},
       {name: 'audio-player-time', kind: 'text', role: 'The clock'},
       {name: 'audio-player-elapsed', kind: 'text', role: 'The time played'},
       {name: 'audio-player-total', kind: 'text', role: 'The length of the clip, after the time played'},
+      {name: 'audio-player-volume', kind: 'box', role: 'The place of the volume control, when one is shown'},
       {name: 'audio-player-status', kind: 'box', role: 'The place of the loading or error mark, at the end of the transport bar'},
     ],
     states: [],
@@ -56,6 +57,7 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
       {name: '--wm-transport-border', kind: 'color', part: 'audio-player-play', via: ['--wm-border'], fallback: 'light-dark(#111,#eee)'},
       {name: '--wm-transport-handle-size', kind: 'length', part: 'audio-player-seek', via: [], fallback: '0.9rem'},
       {name: '--wm-transport-time-padding', kind: 'length', part: 'audio-player-time', via: [], fallback: '.6rem'},
+      {name: '--wm-transport-volume-width', kind: 'length', part: 'audio-player-volume', via: [], fallback: '4.5rem'},
     ],
   }),
   'audio-playlist': contract({

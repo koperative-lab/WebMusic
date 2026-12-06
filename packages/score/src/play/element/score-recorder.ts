@@ -101,7 +101,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private playback?: ScorePlayer;
   private playbackOff?: () => void;
   private playbackGeneration = 0;
-  private playing = false;
+  private takePlaying = false;
   private playbackPending = false;
   private playbackFailure?: string;
   private selfListening = false;
@@ -341,6 +341,37 @@ export class ScoreRecorderElement extends HTMLElementBase {
     return this.session.active;
   }
 
+  /** Whether a take is being captured: `.recordingActive`, named as `<audio-recorder>` names it (DEC-153). */
+  get recording(): boolean {
+    return this.session.active;
+  }
+
+  /** Whether the last take is playing back. */
+  get playing(): boolean {
+    return this.takePlaying;
+  }
+
+  /** Start a take when idle and stop it while recording, as the record button does. */
+  toggle(): void {
+    if (this.session.active) this.stop();
+    else this.record();
+  }
+
+  /** Play the last take back; nothing happens without one, or while it plays. */
+  playTake(): void {
+    if (this.takeScore && !this.playback) this.togglePlayback();
+  }
+
+  /**
+   * Download the last take, under `fileName`: a name ending `.musicxml` or
+   * `.xml` is MusicXML, any other MIDI — as `<audio-recorder>` downloads its
+   * take as WAV (DEC-153). Nothing happens without a take.
+   */
+  downloadTake(fileName = 'recording.mid'): void {
+    if (!this.takeScore) return;
+    downloadScoreRecorderTake(this.takeScore, /\.(musicxml|xml)$/i.test(fileName) ? 'musicxml' : 'midi', fileName);
+  }
+
   /** Feed and monitor a note directly; recording is conditional on being armed. */
   input = (midi: number, velocity: number, on: boolean): void => {
     // A supplied Sound has one route. Live input takes precedence over take
@@ -358,6 +389,8 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.session.start();
     this.takeScore = undefined;
     this.refresh();
+    // Capture began, as `<audio-recorder>` announces it (DEC-153).
+    this.dispatchEvent(new CustomEvent('webscore:recordingstart', {bubbles: true, composed: true}));
   }
 
   /** Stop and notate the active take, returning the last take when already idle. */
@@ -409,7 +442,8 @@ export class ScoreRecorderElement extends HTMLElementBase {
     source?.removeEventListener('webscore:noteoff', this.onNoteEvent);
   }
 
-  private togglePlayback(): void {
+  /** Play the last take back, or stop it while it plays. */
+  togglePlayback(): void {
     if (!this.takeScore) return;
     if (this.playback) {
       this.stopPlayback();
@@ -458,7 +492,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
         this.stopPlayback();
       }
     });
-    this.playing = true;
+    this.takePlaying = true;
     this.playbackPending = true;
     this.refresh();
     const audition = this.auditionModule;
@@ -483,7 +517,8 @@ export class ScoreRecorderElement extends HTMLElementBase {
     }));
   }
 
-  private stopPlayback(): void {
+  /** Stop the take playing back; nothing happens while none plays. */
+  stopPlayback(): void {
     this.playbackFailure = undefined;
     this.playbackGeneration += 1;
     this.playbackOff?.();
@@ -493,7 +528,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     if (audition) audition.dispose();
     else this.playback?.dispose();
     this.playback = undefined;
-    this.playing = false;
+    this.takePlaying = false;
     this.playbackPending = false;
     this.refresh();
   }
@@ -504,7 +539,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.ui = mountScoreRecorderStrip(this.root, {
       snapshot: () => ({
         recording: this.session.active,
-        playing: this.playing,
+        playing: this.takePlaying,
         busy: this.playbackPending,
         ...(this.playbackPending ? {status: 'Preparing take playback…'}
           : this.playbackFailure ? {status: this.playbackFailure, statusKind: 'error' as const} : {}),

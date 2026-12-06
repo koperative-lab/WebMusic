@@ -31,7 +31,7 @@ Mixer element for a shared Rack — a master fader plus per-member volume faders
 
 - Behavior/data collaboration: Rack.
 - Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
-- Attribute controls: `master`, `mute`, `solo`, `preload`
+- Attribute controls: `master`, `mute`, `solo`, `master-volume`, `preload`
 - Properties and methods: `module`, `rack`, `effect`
 - Events: `webscore:error`
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/play/score-rack-control.mdx>) · [Element source](<../packages/score/src/play/element/score-rack-control.ts>) · [Parameter catalog](<../doc/src/lib/params/score-play.ts>)
@@ -65,8 +65,8 @@ Capture note events as a Score, replay the completed take, and export MIDI or Mu
 - Behavior/data collaboration: ScoreRecorderSession + recordedNotesToScore.
 - Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
 - Attribute controls: `bpm`, `quantize`, `input`, `port`
-- Properties and methods: `input()`, `source`, `sound`, `audioContext`, `inputModule`, `module`, `record()`, `stop()`, `take`, `recordingActive`, `player`
-- Events: `webscore:recorded`, `webscore:error`
+- Properties and methods: `input()`, `source`, `sound`, `audioContext`, `inputModule`, `module`, `record()`, `toggle()`, `playTake()`, `downloadTake()`, `stop()`, `take`, `recordingActive`, `playing`, `player`
+- Events: `webscore:recordingstart`, `webscore:recorded`, `webscore:error`
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/play/score-recorder.mdx>) · [Element source](<../packages/score/src/play/element/score-recorder.ts>) · [Parameter catalog](<../doc/src/lib/params/score-play.ts>)
 
 #### `<score-note-input>`
@@ -202,8 +202,8 @@ Central play/pause, seek and time controls for a selected audio clip, playlist o
 
 - Behavior/data collaboration: AudioPlayer + selected clip/queue/mix backend.
 - Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
-- Attribute controls: `src`, `loading`, `format`, `controls`, `loop`, `engine`, `preserves-pitch`, `volume`, `rate`, `pan`, `preload`, `session`
-- Properties and methods: `module`, `sessionTransport`, `loading`, `loadError`, `editor`, `source`, `documentBinding`, `waitForDocumentRevision()`, `retryDocumentApplication()`, `clip`, `player`, `effect`, `audioContext`, `clock`, `analyser`, `beginScratch()`, `scratching`
+- Attribute controls: `src`, `loading`, `format`, `controls`, `time-control`, `volume-control`, `loop`, `engine`, `preserves-pitch`, `volume`, `rate`, `pan`, `preload`, `session`
+- Properties and methods: `module`, `sessionTransport`, `loading`, `loadError`, `editor`, `source`, `documentBinding`, `waitForDocumentRevision()`, `retryDocumentApplication()`, `clip`, `player`, `effect`, `audioContext`, `volume`, `rate`, `pan`, `loop`, `clock`, `analyser`, `beginScratch()`, `scratching`
 - Events: `webaudio:loadstatechange`, `webaudio:sourcechange`, `webaudio:documentstatechange`, `webaudio:playerchange`, `webaudio:statechange`, `webaudio:timeupdate`, `webaudio:loaded`, `webaudio:end`, `webaudio:seek`, `webaudio:regionenter`, `webaudio:regionleave`, `webaudio:beat`, `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/play/audio-player.mdx>) · [Element source](<../packages/audio/src/play/element/audio-player.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-play.ts>)
 
@@ -224,7 +224,7 @@ A mixer companion for audio-player, with master/member volume, mute and solo.
 
 - Behavior/data collaboration: AudioMixer.
 - Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
-- Attribute controls: `input`, `master-volume`, `autoplay`, `solo`, `loading`
+- Attribute controls: `input`, `master-volume`, `autoplay`, `solo`, `master`, `mute`, `loading`
 - Properties and methods: `module`, `loading`, `player`, `mixer`, `members`, `audioContext`, `destination`, `masterVolume`
 - Events: `webaudio:end`, `webaudio:memberend`, `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/play/audio-mixer.mdx>) · [Element source](<../packages/audio/src/play/element/audio-mixer.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-play.ts>)

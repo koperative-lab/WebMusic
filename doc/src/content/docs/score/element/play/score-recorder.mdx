@@ -160,13 +160,18 @@ to it.
 | `.module` | read-only property | This recorder as a note Sink module with one `notes` input port. |
 | `.source` | property | Borrowed `EventTarget \| undefined` for capture-only note events. No default source. Replacement discards unmatched presses; assignment survives reconnect. |
 | `.input(midi, velocity, on)` | method | Monitor a note and, while recording, capture its press (`true`) or release (`false`). Returns `void`. |
-| `.record()` | method | Start a fresh recording, stop take playback and discard the previous completed take. Returns `void`. |
+| `.record()` | method | Start a fresh recording, stop take playback and discard the previous completed take, and dispatch `webscore:recordingstart`. Returns `void`. |
+| `.toggle()` | method | Start a take when idle and stop it while recording, as the record button does. The commands, state and start event match `<audio-recorder>`'s (DEC-153). |
+| `.playTake()` / `.stopPlayback()` / `.togglePlayback()` | method | Play the last take back, stop it, or either; nothing happens without a take. |
+| `.downloadTake(fileName?)` | method | Hand the last take to the browser: a name ending `.musicxml` or `.xml` is MusicXML, any other MIDI; default `recording.mid`. |
 | `.stop()` | method | Finish capture and return `Score \| undefined`; empty recordings return `undefined`. When already idle, return the last completed take. |
 | `.sound` | property | Borrowed `HeadlessSynth \| undefined` used for monitoring and take playback. Live monitoring defaults to an owned triangle oscillator. Replacing it stops playback and releases the old monitoring route. |
 | `.audioContext` | property | Borrowed `AudioContext \| undefined` shared by monitoring and take playback. Replacing it stops playback and releases the old monitoring route. |
 | `.player` | property (get) | Lazily creates the internal monitoring `InteractivePlayer`. Reading it stops take playback so monitoring can reclaim its route. |
 | `.take` | property (get) | Last completed `Score \| undefined`; cleared when a fresh recording starts. |
-| `.recordingActive` | property (get) | Whether recording is active. |
+| `.recordingActive` / `.recording` | property (get) | Whether recording is active; `.recording` is the name `<audio-recorder>` uses. |
+| `.playing` | property (get) | Whether the last take is playing back. |
+| `webscore:recordingstart` | event | Bubbling and composed, no detail: a take began. |
 | `webscore:recorded` | event | Bubbling, composed `CustomEvent<ScoreRecorderRecordedDetail>` with `{score}` after a nonempty take stops. |
 | `webscore:error` | event | Bubbling, composed `CustomEvent<ScoreRecorderErrorDetail>` with `{operation: 'play', error}` on failed take playback or a failed presenter command. |
 

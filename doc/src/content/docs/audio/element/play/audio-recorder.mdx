@@ -92,7 +92,7 @@ linked player and its Session.
 | `.recording` / `.playing` / `.level` | property (get) | Live state: capturing, playing the take back, and the raw input level. |
 | `.recorder` / `.take` | property (get) | The underlying `AudioRecorder` and the last captured `AudioClip`. |
 | `.module` | property (get) | The current take's microphone as a `ModuleHandle`, whose `output` port exists while capturing; `undefined` while idle. |
-| `.start()` / `.stop()` / `.toggle()` | method | Drive capture from code instead of the button. `stop()` resolves with the take. |
+| `.record()` / `.start()` / `.stop()` / `.toggle()` | method | Drive capture from code instead of the button; `record()` is `start()` under the name `<score-recorder>` uses (DEC-153). `stop()` resolves with the take. |
 | `.playTake()` / `.stopPlayback()` / `.togglePlayback()` | method | Select and audition the take through the linked player. Stop affects that audition only while the player still selects this take. |
 | `.exportTake(options?)` / `.downloadTake(fileName?)` | method | Encode the take as WAV, and hand it to the browser as a download. |
 | `webaudio:recordingstart` | event | Capture actually began — the microphone is open and running. |

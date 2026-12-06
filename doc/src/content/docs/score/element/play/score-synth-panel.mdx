@@ -154,7 +154,13 @@ a panel in module scope borrows the nearest target. An unresolved explicit targe
 stays unresolved and never creates a fallback audio graph.
 
 Attached `sound`/`effects` sections edit the target's exact `ParamHandle`s. Two
-panels share the same values and instance. Changing sections, hiding or removing
+panels share the same values and instance. The attached `effects` section shows
+one captioned group per insert on the target's chain — or the effect's own
+parameters for a realized `<score-effect>` — read through Kernel's
+`parameterGroupsOf`, and each dial shows its parameter as `panelParameterOf`
+reads it and speaks its value as `formatPanelValue` does: the same groups, dials
+and values [`<audio-panel>`](/audio/element/play/audio-panel/) draws for the
+same effect (DEC-152). Changing sections, hiding or removing
 a panel does not rebuild or dispose that target. `.module` exposes the selected
 handle and `.bindingState` is `standalone`, `unresolved` or `ready`; `input` and
 `output` are undefined in attached mode.

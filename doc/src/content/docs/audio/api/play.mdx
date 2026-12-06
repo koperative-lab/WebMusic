@@ -382,7 +382,10 @@ buffers.set('arabesque', (await renderAudioClipEditor(editor)).toAudioBuffer(con
 ### Parameter groups
 
 `<audio-panel>` (DEC-108) draws the parameters of a module and of each insert on
-its chain; `@webmusic/audio/play/headless` gives the same groups to code.
+its chain; `@webmusic/audio/play/headless` gives the same groups to code. Kernel
+owns these functions since DEC-152 — `@webmusic/kernel/module` exports them, and
+this entry re-exports them — so Score's Synth Panel groups its effects the same
+way.
 `parameterGroupsOf(module, fallbackLabel = 'Track')` returns the module's own
 parameters first, captioned with its `label`, then each `InsertChain` instance,
 in chain order, captioned with its recipe's label — a `ParameterGroup` of `key`,

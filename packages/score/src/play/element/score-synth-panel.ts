@@ -59,7 +59,7 @@ import {
   type ParameterRackHandle,
   type SynthSectionsHandle,
 } from "./internal/synth-ui";
-import type {ModuleHandle, ParamHandle, ParamSurface} from '@webmusic/kernel/module';
+import {panelParameterOf, parameterGroupsOf, type ModuleHandle, type ParamHandle} from '@webmusic/kernel/module';
 import {
   observeModuleContext,
   observeModuleTarget,
@@ -97,36 +97,24 @@ import {
 } from "./internal/synth-panel-model";
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
-/** Structural UI projection. The handles retain all parameter authority. */
+/**
+ * Structural UI projection. The handles retain all parameter authority; each
+ * dial shows its parameter as Kernel's `panelParameterOf` reads it, as
+ * `<audio-panel>`'s dials do (DEC-152).
+ */
 function parameterSurfaceBinding(
-  surfaces: readonly {id: string; label: string; params: ParamSurface}[],
+  surfaces: readonly {id: string; label: string; handles: readonly ParamHandle[]}[],
   accepts: (handle: ParamHandle) => boolean = () => true,
 ): ParameterRackBinding {
   const parameters = new Map<string, {handle: ParamHandle; group: string}>();
   for (const surface of surfaces) {
-    for (const handle of surface.params.handles) {
+    for (const handle of surface.handles) {
       if (!accepts(handle)) continue;
       parameters.set(`${surface.id}/${handle.descriptor.id}`, {handle, group: surface.label});
     }
   }
   return {
-    snapshot: () => ({parameters: [...parameters].map(([id, {handle, group}]) => {
-      const descriptor = handle.descriptor;
-      const state = handle.snapshot;
-      const displayRange = descriptor.displayRange ?? descriptor.range;
-      return {
-        id,
-        label: descriptor.label ?? descriptor.id,
-        value: state.baseValue,
-        min: Math.min(displayRange.min, state.baseValue),
-        max: Math.max(displayRange.max, state.baseValue),
-        step: descriptor.step,
-        unit: descriptor.unit === 'native' ? undefined : descriptor.unit,
-        group,
-        disabled: state.disposed,
-        modulationRange: state.modulationRange,
-      };
-    })}),
+    snapshot: () => ({parameters: [...parameters].map(([id, {handle, group}]) => ({...panelParameterOf(handle), id, group}))}),
     setValue: (id, value) => parameters.get(id)?.handle.setBaseValue(value),
     subscribe: (notify) => {
       const releases = [...parameters.values()].map(({handle}) => handle.subscribe(notify));
@@ -1050,7 +1038,7 @@ export class SynthPanelElement extends WebMusicElement {
     if (this.attachedMode) {
       const target = this.attachedTarget;
       this.soundHandle = mountParameterDials(host, parameterSurfaceBinding(
-        target?.params && hasInstrumentParameters(target) ? [{id: target.id, label: 'Sound', params: target.params}] : [],
+        target?.params && hasInstrumentParameters(target) ? [{id: target.id, label: 'Sound', handles: target.params.handles}] : [],
         (handle) => !isEnvelopeParameter(handle),
       ), {layout: 'grouped', emptyLabel: 'No instrument parameters available', onError: (error) => this.reportLfoError(error)});
       return;
@@ -1093,9 +1081,13 @@ export class SynthPanelElement extends WebMusicElement {
   private wireEffects(host: HTMLElement): void {
     if (this.attachedMode) {
       const target = this.attachedTarget;
-      const surfaces = target?.inserts
-        ? target.inserts.instances.map((instance) => ({id: instance.id, label: instance.recipe.label ?? instance.slotId, params: instance.params}))
-        : target?.params && !hasInstrumentParameters(target) ? [{id: target.id, label: (target as ModuleHandle & {label?: string}).label ?? 'Effect', params: target.params}] : [];
+      // Kernel's groups, as `<audio-panel>` reads them (DEC-152): each insert on a chain, or an effect's own parameters.
+      // An instrument's own parameters belong to the sound and envelope sections, not here.
+      const groups = parameterGroupsOf(target, 'Effect');
+      const surfaces = (target?.inserts
+        ? groups.filter((group) => group.key !== target.id)
+        : target && !hasInstrumentParameters(target) ? groups : []
+      ).map((group) => ({id: group.key, label: group.label, handles: group.handles}));
       this.effectHandle = mountParameterDials(host, parameterSurfaceBinding(surfaces), {
         layout: 'grouped', emptyLabel: target ? 'No effect parameters available' : 'Module target unavailable',
         onError: (error) => this.reportLfoError(error),
@@ -1116,7 +1108,7 @@ export class SynthPanelElement extends WebMusicElement {
     const target = this.attachedTarget;
     // The dials sit in the section as the sound's do, captioned by their group: one frame, the panel's.
     this.attachedEnvelopeHandle = mountParameterDials(host, parameterSurfaceBinding(
-      target?.params ? [{id: target.id, label: 'Instrument envelope', params: target.params}] : [],
+      target?.params ? [{id: target.id, label: 'Instrument envelope', handles: target.params.handles}] : [],
       isEnvelopeParameter,
     ), {layout: 'grouped', emptyLabel: 'No instrument envelope parameters available', onError: (error) => this.reportEnvelopeError(error)});
     // An explanation, so assistive technology only (no visible prose in a component).

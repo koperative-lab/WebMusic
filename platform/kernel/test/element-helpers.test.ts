@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it} from 'vitest';
-import {boolAttr, cssSizeAttr, defineOnce, numAttr, upgradeProperties} from '../src/elements';
+import {boolAttr, cssSizeAttr, defineOnce, mixerSoloAttr, numAttr, playerControlsAttr, timeControlAttr, upgradeProperties, volumeControlAttr} from '../src/elements';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -56,4 +56,37 @@ describe('element helpers', () => {
     element.setAttribute('width', 'calc(100% - 2rem)');
     expect(cssSizeAttr(element, 'width')).toBe('calc(100% - 2rem)');
   });
+
+  it('reads a player\'s controls, clock and volume control in the words both families\' players take (DEC-151)', () => {
+    const element = document.createElement('div');
+    const controls = (value: string | null) => {
+      if (value === null) element.removeAttribute('controls'); else element.setAttribute('controls', value);
+      return playerControlsAttr(element);
+    };
+    expect([null, '', 'auto', 'true', 'nonsense'].map(controls)).toEqual(['auto', 'auto', 'auto', 'auto', 'auto']);
+    expect(['show', ' SHOW '].map(controls)).toEqual(['show', 'show']);
+    expect(['hide', 'false', '0', 'no', 'Off'].map(controls)).toEqual(['hide', 'hide', 'hide', 'hide', 'hide']);
+    const time = (value: string | null) => {
+      if (value === null) element.removeAttribute('time-control'); else element.setAttribute('time-control', value);
+      return timeControlAttr(element);
+    };
+    expect([null, 'full', 'simple', 'off', 'Simple', 'nonsense'].map(time)).toEqual(['full', 'full', 'simple', 'off', 'simple', 'full']);
+    const volume = (value: string | null) => {
+      if (value === null) element.removeAttribute('volume-control'); else element.setAttribute('volume-control', value);
+      return volumeControlAttr(element);
+    };
+    expect([null, 'fader', 'knob', 'KNOB', 'slider'].map(volume)).toEqual(['off', 'fader', 'knob', 'knob', 'off']);
+  });
+
+  it('reads a desk\'s solo as both families\' desks take it: toggles drawn, taken away, or a channel named (DEC-153)', () => {
+    const element = document.createElement('div');
+    const solo = (value: string | null) => {
+      if (value === null) element.removeAttribute('solo'); else element.setAttribute('solo', value);
+      return mixerSoloAttr(element);
+    };
+    expect([null, '', 'true', 'TRUE'].map(solo)).toEqual(Array(4).fill({shown: true, channel: null}));
+    expect(['false', '0', 'no', 'Off'].map(solo)).toEqual(Array(4).fill({shown: false, channel: null}));
+    expect([' bass ', 'piano'].map(solo)).toEqual([{shown: true, channel: 'bass'}, {shown: true, channel: 'piano'}]);
+  });
 });
+
