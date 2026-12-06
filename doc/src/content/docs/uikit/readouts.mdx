@@ -122,6 +122,7 @@ sets its pressed state; strict `disabled: true` disables only that region.
 | `moveRegion?(id, start)` | `(string, number) => void \| Promise<void>` | With it, a region's body is dragged to move it (DEC-145); told once, on release. |
 | `trimRegion?(id, start, end)` | `(string, number, number) => void \| Promise<void>` | With it, a region's edge is dragged to trim it; told once, on release. |
 | `splitRegion?(id, at)` | `(string, number) => void \| Promise<void>` | With it, a double click on a region splits it there. |
+| `addRegion?(at)` | `(number) => void \| Promise<void>` | With it, a double click on the lane where no region is adds one there, snapped as an edit is unless Alt is held. |
 
 **Options**
 

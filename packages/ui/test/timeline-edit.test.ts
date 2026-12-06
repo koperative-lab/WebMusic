@@ -16,7 +16,8 @@ function setup() {
   const handle = mountTimeline(host, {snapshot: () => state,
     moveRegion: (id, start) => { calls.push(`move ${id} ${start}`); },
     trimRegion: (id, start, end) => { calls.push(`trim ${id} ${start} ${end}`); },
-    splitRegion: (id, at) => { calls.push(`split ${id} ${at}`); }});
+    splitRegion: (id, at) => { calls.push(`split ${id} ${at}`); },
+    addRegion: at => { calls.push(`add ${at}`); }});
   // The lane is 1000 px wide from 0: a tenth of a second is ten pixels.
   handle.lane.getBoundingClientRect = () => ({left: 0, width: 1000, right: 1000, top: 0, bottom: 20, height: 20, x: 0, y: 0, toJSON() {}}) as DOMRect;
   const region = handle.regionElement('a')!;
@@ -26,6 +27,14 @@ function setup() {
 }
 
 describe('editing regions on the timeline (DEC-145)', () => {
+  it('adds a region with a double click where none is, snapped unless Alt is held; a double click on a region splits it', () => {
+    const {calls, handle, region} = setup();
+    handle.lane.dispatchEvent(new MouseEvent('dblclick', {clientX: 812, bubbles: true}));
+    handle.lane.dispatchEvent(new MouseEvent('dblclick', {clientX: 875, altKey: true, bubbles: true}));
+    region.dispatchEvent(new MouseEvent('dblclick', {clientX: 412, bubbles: true}));
+    expect(calls).toEqual(['add 8', 'add 8.75', 'split a 4']);
+  });
+
   it('moves a region by its body, snapped to the ticks, and tells the binding once', () => {
     const {calls, pointer, region} = setup();
     expect(region.disabled).toBe(false);

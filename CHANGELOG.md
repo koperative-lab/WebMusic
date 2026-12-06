@@ -20,6 +20,8 @@ say what a host upgrading from `0.4.0` has to know.
   an app as it does in live mode. `AppHandle.read(source)` gives what a
   source reads now, as the page reads it, so an editor or a test can check
   a running page.
+  The UI Kit timeline adds a region where none is by a double click on its
+  lane (`addRegion`), snapped as its other edits are.
 - An app's page is laid out and styled as a web page (DEC-155). **Added:**
   a node's `class`; a page's own style sheet, `css`, kept inside the app and
   loading nothing (`pageStyleSheet`, `pageCssProblem`, `PAGE_CSS_LIMIT`); a

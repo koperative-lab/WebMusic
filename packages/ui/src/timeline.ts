@@ -63,6 +63,8 @@ export interface TimelineBinding {
   moveRegion?(id: string, start: number): Promise<void> | void;
   trimRegion?(id: string, start: number, end: number): Promise<void> | void;
   splitRegion?(id: string, at: number): Promise<void> | void;
+  /** With it, a double click on the lane where no region is adds one at that position, snapped as an edit is. */
+  addRegion?(at: number): Promise<void> | void;
   subscribe?(notify: () => void): () => void;
 }
 
@@ -791,6 +793,13 @@ export function mountTimeline(
       update();
     });
   };
+
+  // A double click where no region is adds one there (a region's own double click splits it and stops here).
+  lane.addEventListener('dblclick', (event) => {
+    if (!binding.addRegion || event.target !== lane) return;
+    const at = snapped(positionAtClient(event.clientX), event.altKey);
+    runCommand(() => binding.addRegion!(at));
+  });
 
   lane.addEventListener('click', (event) => {
     if (!binding.seek || seek.disabled) return;
