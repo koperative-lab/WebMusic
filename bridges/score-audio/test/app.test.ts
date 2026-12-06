@@ -74,6 +74,8 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     // The step stops at the value's end.
     handle.act({set: {module: 'score', param: 'score'}, to: 99});
     expect(title.textContent).toBe('Score 10 pts');
+    // What the page reads, read by its handle: an editor or a test checks a page with it.
+    expect([handle.read({value: {module: 'score', param: 'score'}}), handle.read({value: {module: 'score', param: 'none'}}), handle.read({session: 'playing'})]).toEqual([10, undefined, 0]);
     expect((await handle.save()).layout.page).toMatchObject({version: 2});
   });
 
@@ -327,6 +329,7 @@ describe('the page as data (DEC-142, APPS-A5)', () => {
     await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
     await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
     expect(host.querySelector('[data-node="where"]')!.textContent).toBe('4.1 4:1 0.50 60');
+    expect([handle.read({session: 'position'}), handle.read({session: 'bar'}), handle.read({session: 'beat'}), handle.read({session: 'tempo'})]).toEqual([4.5, 4, 1, 60]);
   });
 
   it('formats values and filters events as a page reads them', () => {

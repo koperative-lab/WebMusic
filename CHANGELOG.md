@@ -17,7 +17,9 @@ say what a host upgrading from `0.4.0` has to know.
   read the tempo map too (`formatAppValue` takes a `TempoMap`).
   **Added:** `<score-chord>` following a score sends `webscore:chordchange`
   as the chord under the playhead changes, so its `chord` outlet speaks in
-  an app as it does in live mode.
+  an app as it does in live mode. `AppHandle.read(source)` gives what a
+  source reads now, as the page reads it, so an editor or a test can check
+  a running page.
 - An app's page is laid out and styled as a web page (DEC-155). **Added:**
   a node's `class`; a page's own style sheet, `css`, kept inside the app and
   loading nothing (`pageStyleSheet`, `pageCssProblem`, `PAGE_CSS_LIMIT`); a

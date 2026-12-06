@@ -191,6 +191,13 @@ export interface AppHandle {
   release(nodeId: string): void;
   /** Run one action as an interaction would. */
   act(action: AppAction): void;
+  /**
+   * What a source reads now, as the page's texts, conditions and motions read
+   * it: a value (a choice as its word), the last event an outlet the page
+   * watches sent (a number, else a word), the scene, or a Session reading
+   * counted through its tempo map. Undefined for what is not there yet.
+   */
+  read(source: AppSource): number | string | undefined;
   /** The project as it stands, with its page. */
   save(): Promise<ModuleProject>;
   /** What its user made (DEC-146): the project as it stands and the takes recorded into its named buffers. */
@@ -579,7 +586,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const handle: MountedApp = {
     component, ready, page, project, root,
     get scene() { return currentScene; },
-    setScene, press, release, act,
+    setScene, press, release, act, read,
     async save() {
       const saved = await component.save();
       return {...saved, layout: {...saved.layout, page: project.layout.page ?? (page as never)}};
@@ -710,6 +717,7 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     press: node => current.press(node),
     release: node => current.release(node),
     act: action => current.act(action),
+    read: source => current.read(source),
     save: () => current.save(),
     async document() {
       const project = await current.save();
