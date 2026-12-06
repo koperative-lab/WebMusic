@@ -1,5 +1,7 @@
 # Audio Analyze live tools
 
+> **2026-12-05, [DEC-158](../DECISIONS.md#dec-158--the-four-analyze-tools-are-frames-of-a-chart-or-a-readout-with-no-control-in-them):** the level, spectrum, oscilloscope and transient tools are each one frame of a chart or a readout, chosen by `type`, with the meter's theme, size and box and no control or probe in it; a page binds its own controls to their properties. The tables and the presentation section below say so.
+
 > **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** live analysers keep their `input`/`port` taps, gain containment discovery in every page and read the `transport` port to reset history on seek, pause and end; `player=` is retired. Roadmap round 7 implements this. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
 
 Status: accepted dev contract under DEC-037 and DEC-051; implementation and
@@ -23,19 +25,20 @@ One fixed tag names one musical task.
 
 | Element | One surface | User operation |
 |---|---|---|
-| `audio-meter` | Compact type-selected monitor: VU dial, loudness bars, waveform, oscilloscope, spectrum, spectrogram or stereometer | Choose the display type, a mono or colour theme and per-display tuning from the host; monitor current activity at a glance |
-| `audio-level` | Recent level history and peak/threshold readout | Inspect sampled RMS, sample peak and crest, set a peak threshold, freeze and clear peak hold |
-| `audio-spectrum` | Live frequency-spectrum inspection | Inspect log-spaced FFT frequency evidence, freeze it and compare peak hold |
-| `audio-oscilloscope` | Trigger-aligned time-domain window | Adjust trigger and timebase, freeze a frame and probe time/amplitude |
-| `audio-transient` | Recent onset-cue activity | Adjust sensitivity and refractory interval, inspect/freeze detected transients |
+| `audio-meter` | Compact type-selected monitor: VU or PPM dial, peak or loudness bars, loudness history, waveform, band levels, spectrogram, stereometer or tuner (DEC-156, DEC-157) | Choose the display type, a mono or colour theme and per-display tuning from the host; monitor current activity at a glance |
+| `audio-level` | `history` of RMS and sample peaks against a threshold, or a `readout` of RMS, held peak and crest | Inspect sampled dynamics; the page sets the threshold, freezes and resets the hold |
+| `audio-spectrum` | `curve` of the log-spaced FFT with held peaks, or a `readout` of the strongest frequency, its level and the centroid | Inspect frequency evidence; the page freezes it and holds or resets peaks |
+| `audio-oscilloscope` | `trace` of the trigger-aligned window, or a `readout` of its frequency, peak to peak and RMS | Inspect the waveform; the page sets trigger and timebase and freezes a frame |
+| `audio-transient` | `timeline` of attack strength with hits marked, or a `readout` of strength, hits and interval | Inspect onset cues; the page sets sensitivity and refractory interval, freezes and clears |
 
 The View family's `audio-live-view` and `audio-view type="meter"` remain signal
 projections. The independent `audio-meter` tag is now an Analyze monitor; it
 does not replace the more detailed inspection tools. Its displays are
-at-a-glance readings without gestures: the level analyzer reports sampled
-dBFS dynamics, history and a threshold; the spectrum analyzer probes
-frequencies and holds peaks; the oscilloscope offers trigger, timebase and a
-time probe. `audio-view type="spectrogram"` projects a time-frequency data
+at-a-glance readings without gestures, and since DEC-158 so are the tools'
+(none has a control or a probe in its frame): the level analyzer reports
+sampled dBFS dynamics, history and a threshold; the spectrum analyzer draws
+or reads frequencies and holds peaks; the oscilloscope aligns a window to a
+trigger and reads its period and amplitude. `audio-view type="spectrogram"` projects a time-frequency data
 set; the meter's spectrogram and waveform types scroll the live signal, and
 the spectrum analyzer inspects *now* across frequency. The transient tool
 provides live onset cues rather than an offline beat grid.
@@ -65,9 +68,10 @@ from a valid measured zero.
 
 The meter retains its existing controller and adds a DOM-free display
 reduction (`AudioMeterDisplay`) and canvas painters: `type` selects a VU dial
-with 300 ms ballistics and PK/CL lamps, windowed loudness bars, a scrolling
-waveform, a trigger-aligned oscilloscope, a projected spectrum with a named
-peak, a scrolling spectrogram or a goniometer with a correlation bar; `theme`
+with 300 ms ballistics and PK/CL lamps, a quasi-peak PPM dial, sample-peak
+bars, windowed loudness bars, a loudness history, a scrolling waveform, band
+levels, a scrolling spectrogram, a goniometer with the stereo field or a
+tuner — no display an Analyze tool owns (DEC-157); `theme`
 selects the page-grey ramp or colour encoding; `size` presets cap an
 adaptive, aspect-kept height at the kit's surface tiers, and `width`/`height`
 fix a custom box. Holds decay per frame, not by elapsed time. Readings are meter-grade: windows are polled on animation
@@ -120,24 +124,23 @@ component. Inspection gestures remain inside the applicable tool.
 
 ## Presentation and controls
 
-The five Elements use achromatic default palettes and compact component
-surfaces. Detailed tools keep their primary measurements or probe values in
-fixed positions, without a repeated visible title. Accessible group names
-remain. Freeze buttons keep a stable label and use their pressed state;
-Reset/Clear and peak-hold controls keep their distinct operations. Routine
-Live, Paused and Frozen prose is suppressed. Waiting, unavailable, no-signal
-and unmatched-trigger feedback remains visible when applicable, so an empty
-or failed source is not presented as valid measured silence.
-
-Threshold, sensitivity, timebase and trigger controls reuse UIKit's rectangular
-horizontal fader. The adapter supplies the control's real units, bounds and
-keyboard steps through slider ARIA, while the domain continues to own values
-and commands. `--wm-analysis-control-size` defaults to `1.5rem` for compact
-buttons/selects and fader thickness; public `--wm-fader-*` tokens remain the
-fader styling surface. Existing named control parts remain alongside the
-shared fader parts. The meter retains its Shadow DOM and legacy color aliases.
-No presentation change alters measurement algorithms or borrowed graph
-ownership.
+The meter and the four tools share one presentation (DEC-155, DEC-158): an
+open shadow root holding one frame round the UI Kit's canvas stage and a
+hidden probe the painters read their colours from; `type` chooses the
+display, `theme` the neutral roles or `color`'s zones and hues, `size` the
+surface tier that caps an aspect-kept height, and `width`/`height` a fixed
+box. Each tool has a chart and a readout. A chart labels only its scale,
+inside the frame, dropping labels that would touch; a readout draws names,
+numbers and units, side by side in a wide frame and stacked in a tall one.
+Nothing in a frame is a control: no toggle, button, slider, tab or pointer
+probe, and no explanatory text. Freeze, holds, thresholds, triggers and
+sensitivity are attributes, properties and methods a page binds to its own
+UI Kit controls; each reference page shows one such binding. The stage
+shows waiting and loading with the shared signal and a failure in words;
+routine Live, Paused and Frozen states, silence and an unmatched trigger
+draw nothing over the display. The current reading follows the stage's
+accessible name. No presentation change alters measurement algorithms or
+borrowed graph ownership.
 
 ## Offline timing and View composition
 
@@ -158,8 +161,9 @@ navigation. Test the meter's legacy View import/auto-registration as one
 idempotent compatibility path, not a second tag. Cover one-player binding,
 explicit-analyser precedence, meter tap and stereo-branch ownership, the seven
 display types in both themes and the legacy mode alias, late/replaced sources,
-pause/seek/end, graph loss, frozen/held-state reset, threshold, spectrum probe,
-oscilloscope trigger/timebase/probe, transient sensitivity/refractory interval,
+pause/seek/end, graph loss, frozen/held-state reset, threshold, each tool's
+chart and readout, spectrum peak hold, oscilloscope trigger/timebase,
+transient sensitivity/refractory interval,
 silence, callback cancellation and repeated cleanup. Each tag demo pairs one
 real player with that tool in its default configuration (DEC-071).
 Browser checks inspect normal/narrow widths, keyboard/focus, live data and

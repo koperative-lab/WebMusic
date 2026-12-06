@@ -6,6 +6,7 @@ import {defineAudioOscilloscopeElement} from '../../src/analyze/element/audio-os
 import {defineAudioSpectrumAnalyzerElement} from '../../src/analyze/element/audio-spectrum';
 import {defineAudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient';
 import {bindModuleAudioInput} from '../../src/play/element/internal/module-input';
+import {stubCanvas} from '../../../../test-support/element-contract';
 
 vi.mock('../../src/analyze/headless/realtime', () => ({
   createRealtimeAnalyzer: () => ({running: false, start() { this.running = true; }, stop() { this.running = false; }}),
@@ -62,12 +63,7 @@ function clean(input: ReturnType<typeof source>) {
   expect(input.port.disposed).toBe(false);
 }
 
-beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {},
-    lineTo() {}, stroke() {}, fill() {}, fillText() {}, setLineDash() {},
-  } as unknown as CanvasRenderingContext2D);
-});
+beforeEach(() => stubCanvas());
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
 
 describe.each(tags)('%s modular input ownership', (tag) => {
@@ -147,21 +143,23 @@ describe.each(tags)('%s modular input ownership', (tag) => {
     const element = document.createElement(tag) as AnalyzerElement;
     element.inputModule = input.module;
     document.body.append(element);
-    const originalSurface = element.querySelector(`[part~="${tag}-root"]`);
-    expect(originalSurface).not.toBeNull();
+    // The frame stays in the shadow root; each lifetime mounts its own stage in it (DEC-158).
+    const stages = () => element.shadowRoot!.querySelectorAll(`[part~="${tag}-stage"]`);
+    const originalSurface = stages()[0];
+    expect(originalSurface).toBeDefined();
     input.hooks.unsubscribe = () => {
       delete input.hooks.unsubscribe;
       document.body.append(element);
     };
     element.remove();
     expect(element.isConnected).toBe(true);
-    expect(element.querySelectorAll(`[part~="${tag}-root"]`)).toHaveLength(1);
-    expect(element.querySelector(`[part~="${tag}-root"]`)).not.toBe(originalSurface);
+    expect(stages()).toHaveLength(1);
+    expect(stages()[0]).not.toBe(originalSurface);
     expect(originalSurface!.isConnected).toBe(false);
     expect(input.listeners.size).toBe(1);
     expect(input.connections.size).toBe(1);
     element.remove();
-    expect(element.querySelectorAll(`[part~="${tag}-root"]`)).toHaveLength(0);
+    expect(stages()).toHaveLength(0);
     clean(input);
   });
 

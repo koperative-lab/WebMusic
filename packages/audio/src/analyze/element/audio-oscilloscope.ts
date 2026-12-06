@@ -1,28 +1,25 @@
 import type {ModuleHandle} from '@webmusic/kernel/module';
-import {
-  mountOscilloscopePanel,
-  type OscilloscopeHandle,
-  type OscilloscopeState,
-  type OscilloscopeTrace,
-  type OscilloscopeTriggerEdge,
-} from './internal/oscilloscope-panel';
+import type {StatusState} from '@webmusic/ui/status';
 import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from '../headless/realtime';
-import {WebMusicElement, boolAttr, defineOnce, upgradeProperties} from './internal/base';
+import {boolAttr, defineOnce, upgradeProperties} from './internal/base';
 import {
   bindAnalysisPlayer,
   type AnalysisPlayerSnapshot,
   type AnalysisPlayerTarget,
   type AnalysisPlayerUpdate,
 } from './internal/player-binding';
-import {applyAnalysisTheme} from './internal/theme';
+import {AudioAnalyzeDisplayElement, analyzeStatus, type AnalyzeDisplaySpec} from './internal/display/display-element';
+import {
+  OSCILLOSCOPE_SPEC,
+  type OscilloscopeDisplayState,
+  type OscilloscopeTrace,
+  type OscilloscopeTriggerEdge,
+} from './internal/display/oscilloscope';
 import {AUDIO_ANALYZE_STYLE_CONTRACTS} from './internal/style-contracts';
 
-export interface AudioOscilloscopeProbeDetail {
-  /** Time from the left edge of the sampled window, not player/media time. */
-  timeMs: number;
-  /** Instantaneous linear sample amplitude, when a window exists. */
-  amplitude?: number;
-}
+export type {OscilloscopeTrace, OscilloscopeTriggerEdge} from './internal/display/oscilloscope';
+
+type OscilloscopeStatus = 'loading' | 'waiting' | 'live' | 'paused' | 'unavailable' | 'frozen';
 
 const STALL_MS = 500;
 
@@ -76,14 +73,18 @@ export function selectOscilloscopeTrace(
   };
 }
 
-/** Triggered inspection of one borrowed, mono AnalyserNode time-domain window. */
-export class AudioOscilloscopeElement extends WebMusicElement {
+/**
+ * Triggered inspection of one borrowed, mono AnalyserNode time-domain window,
+ * drawn as a trace or a readout (DEC-158). It has no control of its own: a
+ * page sets `frozen`, the timebase and the trigger from its own controls.
+ */
+export class AudioOscilloscopeElement extends AudioAnalyzeDisplayElement<OscilloscopeDisplayState> {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-oscilloscope'];
-  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its height token sizes the plot, under its readouts. */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="audio-oscilloscope-root"]', surface: '[part~="audio-oscilloscope-plot"]', least: 32} as const);
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the frame's. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   static get observedAttributes(): string[] {
-    return ['input', 'port', 'frozen', 'timebase-ms', 'trigger-level', 'trigger-edge', 'aria-label'];
+    return ['input', 'port', 'type', 'theme', 'size', 'width', 'height', 'aria-label', 'frozen', 'timebase-ms', 'trigger-level', 'trigger-edge'];
   }
 
   #inputModule?: ModuleHandle | null;
@@ -113,12 +114,13 @@ export class AudioOscilloscopeElement extends WebMusicElement {
   #raw?: Float32Array;
   #sampleRate = 0;
   #trace?: OscilloscopeTrace;
-  #status: OscilloscopeState['status'] = 'waiting';
-  #presenter?: OscilloscopeHandle;
+  #status: OscilloscopeStatus = 'waiting';
+
+  protected get displaySpec(): AnalyzeDisplaySpec<OscilloscopeDisplayState> { return OSCILLOSCOPE_SPEC; }
 
   protected override onMount(): void {
     this.own(() => this.#teardown());
-    this.#mount();
+    this.mountDisplay();
     const onVisibility = () => {
       if (this.ownerDocument.hidden) {
         if (!this.frozen) {
@@ -133,23 +135,22 @@ export class AudioOscilloscopeElement extends WebMusicElement {
     };
     this.ownerDocument.addEventListener('visibilitychange', onVisibility);
     this.own(() => this.ownerDocument.removeEventListener('visibilitychange', onVisibility));
-    upgradeProperties(this, ['inputModule', 'analyser', 'frozen', 'timebaseMs', 'triggerLevel', 'triggerEdge']);
+    upgradeProperties(this, ['inputModule', 'analyser', 'type', 'theme', 'size', 'width', 'height', 'frozen', 'timebaseMs', 'triggerLevel', 'triggerEdge']);
     this.#bind();
   }
 
   attributeChangedCallback(name?: string, previous?: string | null, next?: string | null): void {
     if (!this.isConnected || previous === next) return;
+    if (this.displayAttributeChanged(name)) return;
     if (name === 'input' || name === 'port') this.#bind();
     else if (name === 'frozen') {
       if (this.frozen) {
         this.#stop();
         this.#status = 'frozen';
-        this.#presenter?.update();
+        this.repaint();
       } else this.#reconcile(true);
     } else if (name === 'timebase-ms' || name === 'trigger-level' || name === 'trigger-edge') {
       this.#project();
-    } else if (name === 'aria-label') {
-      this.#presenter?.element.setAttribute('aria-label', this.getAttribute('aria-label') ?? 'Oscilloscope');
     }
   }
 
@@ -194,7 +195,6 @@ export class AudioOscilloscopeElement extends WebMusicElement {
   set triggerEdge(value: OscilloscopeTriggerEdge) { this.setAttribute('trigger-edge', value); }
 
   get trace(): OscilloscopeTrace | undefined { return this.#trace; }
-  get selectedTimeMs(): number { return this.#presenter?.selectedTimeMs ?? 0; }
 
   #availableTimeMs(): number {
     return this.#raw && this.#sampleRate > 0
@@ -202,35 +202,25 @@ export class AudioOscilloscopeElement extends WebMusicElement {
       : 100;
   }
 
-  #mount(): void {
-    // The panel is built from UI Kit objects (DEC-119).
-    this.#presenter = mountOscilloscopePanel(this, {
-      snapshot: () => ({
-        trace: this.#trace,
-        availableTimeMs: this.#availableTimeMs(),
-        timebaseMs: this.timebaseMs,
-        triggerLevel: this.triggerLevel,
-        triggerEdge: this.triggerEdge,
-        frozen: this.frozen,
-        status: this.#status,
-      }),
-      setFrozen: (value) => { this.frozen = value; },
-      setTimebaseMs: (value) => { this.timebaseMs = value; },
-      setTriggerLevel: (value) => { this.triggerLevel = value; },
-      setTriggerEdge: (value) => { this.triggerEdge = value; },
-      probe: (timeMs, amplitude) => {
-        this.dispatchEvent(new CustomEvent<AudioOscilloscopeProbeDetail>('webaudio:oscilloscopeprobe', {
-          detail: {timeMs, ...(amplitude === undefined ? {} : {amplitude})},
-          bubbles: true,
-          composed: true,
-        }));
-      },
-    }, {
-      label: this.getAttribute('aria-label') ?? 'Oscilloscope',
-      onError: (error) => this.#report(error),
-    });
-    applyAnalysisTheme(this, this.#presenter.element);
+  protected displayState(): OscilloscopeDisplayState {
+    return {
+      ...(this.#trace ? {trace: this.#trace} : {}),
+      ...(this.#raw ? {window: this.#raw} : {}),
+      sampleRate: this.#sampleRate,
+      timebaseMs: this.timebaseMs,
+      triggerLevel: this.triggerLevel,
+      triggerEdge: this.triggerEdge,
+    };
   }
+
+  protected displayStatus(): StatusState {
+    return this.#status === 'loading' ? analyzeStatus('', 'loading')
+      : this.#status === 'waiting' ? analyzeStatus('', 'waiting')
+      : this.#status === 'unavailable' ? analyzeStatus('Analyser unavailable')
+      : analyzeStatus('');
+  }
+
+  protected reportDisplayError(error: unknown): void { this.#report(error); }
 
   #bind(): void {
     const revision = ++this.#bindingRevision;
@@ -295,7 +285,7 @@ export class AudioOscilloscopeElement extends WebMusicElement {
     if (!this.isConnected || this.#stalled) return;
     if (this.frozen) {
       this.#status = 'frozen';
-      this.#presenter?.update();
+      this.repaint();
       return;
     }
     if (this.ownerDocument.hidden) {
@@ -342,7 +332,7 @@ export class AudioOscilloscopeElement extends WebMusicElement {
         }
       });
       this.#status = 'waiting';
-      this.#presenter?.update();
+      this.repaint();
       this.#armStall(revision);
     } catch (error) {
       this.#stop();
@@ -368,7 +358,7 @@ export class AudioOscilloscopeElement extends WebMusicElement {
     this.#trace = this.#raw
       ? selectOscilloscopeTrace(this.#raw, this.#sampleRate, this.timebaseMs, this.triggerLevel, this.triggerEdge)
       : undefined;
-    this.#presenter?.update();
+    this.repaint();
   }
 
   #armStall(revision: number): void {
@@ -390,12 +380,12 @@ export class AudioOscilloscopeElement extends WebMusicElement {
     }, STALL_MS);
   }
 
-  #clear(status: OscilloscopeState['status']): void {
+  #clear(status: OscilloscopeStatus): void {
     this.#raw = undefined;
     this.#sampleRate = 0;
     this.#trace = undefined;
     this.#status = status;
-    this.#presenter?.update();
+    this.repaint();
   }
 
   #stop(): void {
@@ -414,9 +404,6 @@ export class AudioOscilloscopeElement extends WebMusicElement {
     const unbind = this.#unbind;
     this.#unbind = undefined;
     this.#stop();
-    const presenter = this.#presenter;
-    this.#presenter = undefined;
-    presenter?.destroy();
     unbind?.();
     if (this.#bindingRevision !== revision) return;
     this.#player = undefined;

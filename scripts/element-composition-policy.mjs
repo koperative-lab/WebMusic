@@ -39,11 +39,11 @@ export const elementCompositionPolicy = Object.freeze([
   // DEC-108: the microphone as a source a tool taps, and the parameters of a player and its inserts.
   entry('Audio', 'Play', 'audio-microphone', 'packages/audio/src/play/element/audio-microphone.ts', ['controls', 'signal', 'status']),
   entry('Audio', 'Play', 'audio-panel', 'packages/audio/src/play/element/audio-panel.ts', ['controls']),
-  entry('Audio', 'Analyze', 'audio-level', 'packages/audio/src/analyze/element/audio-level.ts', ['controls', 'signal', 'status']),
+  entry('Audio', 'Analyze', 'audio-level', 'packages/audio/src/analyze/element/audio-level.ts', ['stage']),
   entry('Audio', 'Analyze', 'audio-meter', 'packages/audio/src/analyze/element/audio-meter.ts', ['stage']),
-  entry('Audio', 'Analyze', 'audio-oscilloscope', 'packages/audio/src/analyze/element/audio-oscilloscope.ts', ['controls', 'signal', 'status']),
-  entry('Audio', 'Analyze', 'audio-spectrum', 'packages/audio/src/analyze/element/audio-spectrum.ts', ['controls', 'signal', 'status']),
-  entry('Audio', 'Analyze', 'audio-transient', 'packages/audio/src/analyze/element/audio-transient.ts', ['controls', 'signal', 'status']),
+  entry('Audio', 'Analyze', 'audio-oscilloscope', 'packages/audio/src/analyze/element/audio-oscilloscope.ts', ['stage']),
+  entry('Audio', 'Analyze', 'audio-spectrum', 'packages/audio/src/analyze/element/audio-spectrum.ts', ['stage']),
+  entry('Audio', 'Analyze', 'audio-transient', 'packages/audio/src/analyze/element/audio-transient.ts', ['stage']),
 
   entry('Audio', 'View', 'audio-view', 'packages/audio/src/view/element/audio-view.ts', ['stage', 'status', 'signal']),
   entry('Audio', 'View', 'audio-clip-view', 'packages/audio/src/view/element/audio-clip-view.ts', ['controls', 'status']),

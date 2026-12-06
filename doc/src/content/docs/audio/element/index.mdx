@@ -61,11 +61,11 @@ surface inside or beside the player:
 
 | Element | Live task |
 | --- | --- |
-| [`<audio-level>`](/audio/element/analyze/audio-level/) | Inspect sampled RMS, sample peak, crest and a peak threshold; freeze or reset the hold. |
-| [`<audio-meter>`](/audio/element/analyze/audio-meter/) | Monitor playback at a glance as a VU dial, loudness bars, waveform, oscilloscope, spectrum, spectrogram or stereometer, in page greys or colour. |
-| [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/) | Inspect a sampled waveform with trigger edge, level, timebase, freeze and a time probe. |
-| [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) | Probe a live log-frequency FFT; freeze the frame or hold peaks. |
-| [`<audio-transient>`](/audio/element/analyze/audio-transient/) | Inspect approximate live attack strength and adjust detection sensitivity. |
+| [`<audio-level>`](/audio/element/analyze/audio-level/) | Inspect sampled RMS, sample peak, crest and a peak threshold, as a history or a readout. |
+| [`<audio-meter>`](/audio/element/analyze/audio-meter/) | Monitor playback at a glance as a VU or PPM dial, peak or loudness bars, loudness history, waveform, band levels, spectrogram, stereometer or tuner, in page greys or colour. |
+| [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/) | Inspect a trigger-aligned waveform window, or read its frequency and amplitude. |
+| [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) | Draw a live log-frequency FFT with held peaks, or read its strongest frequency and centroid. |
+| [`<audio-transient>`](/audio/element/analyze/audio-transient/) | Inspect approximate live attack strength against a sensitivity, as a timeline or a readout. |
 
 These tools sample a live `AnalyserNode`: their own side tap on the input's
 audio port, or a node a caller supplies through `.analyser`. A stream can feed them without decoded clip

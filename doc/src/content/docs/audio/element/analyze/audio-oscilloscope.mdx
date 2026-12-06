@@ -1,6 +1,6 @@
 ---
 title: '<audio-oscilloscope>'
-description: 'Inspect a trigger-aligned live waveform window with timebase, freeze and time-amplitude probing.'
+description: 'Draw a trigger-aligned live waveform window, or read its frequency, peak-to-peak and RMS amplitude.'
 sidebar:
   order: 4
 ---
@@ -9,11 +9,11 @@ import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/Au
 
 <AudioAnalyzeFeaturePlayground tag="audio-oscilloscope" />
 
-`<audio-oscilloscope>` inspects the most recent time-domain window from a live
-signal. Adjust the trigger edge and level, narrow the timebase, freeze a frame,
-and probe its time and linear sample amplitude. Unlike the scrolling
-[`<audio-live-view>`](/audio/element/view/audio-live-view/), it is a short-window
-inspection tool, not a history or transport timeline.
+`<audio-oscilloscope>` draws the most recent time-domain window of a live
+signal, aligned to a trigger edge, or reads that window's frequency,
+peak-to-peak and RMS amplitude. Unlike the scrolling
+[`<audio-live-view>`](/audio/element/view/audio-live-view/), it is a
+short-window inspection tool, not a history or transport timeline.
 
 ## Import
 
@@ -27,16 +27,16 @@ inspection tool, not a history or transport timeline.
 
 <audio-player id="session" src="/mp3/Arabesque%20No.1.mp3" controls></audio-player>
 <audio-oscilloscope input="#session" timebase-ms="10" trigger-edge="rising"></audio-oscilloscope>
+<audio-oscilloscope input="#session" type="readout"></audio-oscilloscope>
 ```
 
-The demo pairs one player with the scope. Start playback for live samples;
-the tool's trigger, timebase, Freeze and pointer/keyboard probe work on its
-current frame.
+The demo pairs one player with the tool; its switch chooses the display.
+Start playback for live windows.
 
 ## Ports and composition
 
 `<audio-oscilloscope>` is an **Analyzer** module. It consumes one `audio`
-output and keeps its observations in its own presentation, so it exposes no
+output and keeps its observations in its own drawing, so it exposes no
 ports of its own and provides no context to children. It resolves its input in this order:
 
 1. `.analyser`: a caller-owned `AnalyserNode`, sampled directly.
@@ -56,12 +56,49 @@ schedules the source: a player's port appears once it prepares on play or
 preload. It registers no Session participant. Inside a provider it follows that
 scope's Session; linked through `input`, it follows the linked module's
 Session transport. Either way seek, pause and end reset its readings, and the
-linked player's loading and load errors appear in its status.
+linked player's loading and load errors appear over its drawing.
 
 ```html
 <audio-player src="/mp3/Arabesque%20No.1.mp3" controls>
   <audio-oscilloscope></audio-oscilloscope>
 </audio-player>
+```
+
+## Display types
+
+| `type` | Draws | Reads |
+| --- | --- | --- |
+| `trace` (default) | The window across the frame between -1 and +1, on a graticule of four divisions up and as many across as the frame's proportion fits, the trigger level dashed across while an edge is chosen, and the window's span inside the lower right corner | `timebase-ms` of the analyser's window, starting at the latest crossing of `trigger-level` on `trigger-edge`, or the latest window when none matches |
+| `readout` | Frequency, peak to peak and RMS, each under its name; a window with no two rising crossings reads a dash for the frequency | The analyser's whole window: the spacing of the rising crossings of its mean, its range and its RMS, in linear sample amplitude |
+
+Changing `type`, `theme`, `size`, `width` or `height` keeps the audio graph
+and the window; only the drawing changes.
+
+## Controls in your page
+
+The frame holds no button, slider or tab and draws no explanatory text
+(DEC-158): what the tool measures is set through its attributes and
+properties, which every display reads. A page that wants a control mounts
+one from the [UI Kit](/uikit/values/) and binds it to them. Here a slider sets the timebase and tabs choose the trigger edge:
+
+```ts
+import {mountSlider, mountTabs} from '@webmusic/ui/controls';
+import {defineAudioOscilloscopeElement, type AudioOscilloscopeElement} from '@webmusic/audio/analyze/element';
+
+defineAudioOscilloscopeElement();
+const scope = document.querySelector<AudioOscilloscopeElement>('audio-oscilloscope')!;
+const row = document.querySelector<HTMLElement>('#scope-controls')!;
+const edges = ['rising', 'falling', 'off'] as const;
+
+mountSlider(row.appendChild(document.createElement('span')), {
+  snapshot: () => ({value: scope.timebaseMs, min: 1, max: 40, step: 0.5}),
+  setValue: (value) => { scope.timebaseMs = value; },
+}, {label: 'Timebase', valueText: (value) => `${value.toFixed(1)} ms`});
+
+mountTabs(row.appendChild(document.createElement('span')), {
+  snapshot: () => ({items: ['Rising', 'Falling', 'Off'], index: edges.indexOf(scope.triggerEdge)}),
+  select: (index) => { scope.triggerEdge = edges[index]!; },
+}, {label: 'Trigger edge'});
 ```
 
 ## Signal and lifetime
@@ -75,25 +112,37 @@ About every 50 ms it copies one `getFloatTimeDomainData()` window. Timebase is
 clamped to the samples available from that analyser; a trigger chooses a
 matching threshold crossing in that bounded window, or the latest available
 window when no edge matches. The displayed time axis starts at the selected
-window's left edge, **not** at the player's clip position. Freeze stops this
+window's left edge, **not** at the player's clip position. `frozen` stops this
 tool's polling and holds a copied frame. Inside a provider, Session pause,
-seek and end, and any source replacement, clear stale readings; replacing an explicit analyser,
-document hiding and graph loss also clear them. A stopped frame source reports
-unavailable and is retried. Disconnect stops only this tool's poller, observers
-tap and presenter, never the player or its graph.
+seek and end, and any source replacement, clear stale readings and thaw the
+scope; replacing an explicit analyser, document hiding and graph loss also
+clear them. A stopped frame source reports unavailable and is retried.
+Disconnect stops only this tool's poller, observers, tap and stage, never the
+player or its graph.
 
-The monochrome surface keeps Time and Amplitude in fixed readout slots and
-omits a repeated title. Routine Live, Paused and Frozen messages are cleared;
-No signal and No matching edge stay in the status region but are visually
-hidden, and unavailable feedback remains visible. Freeze is an icon button that
-uses its pressed state to indicate a held frame. The trigger edge is a group of
-three square icon cells (Rising edge, Falling edge, Trigger off); the current
-edge is pressed and inverted.
+While waiting for an input, its prepared port or playback, the canvas
+stage shows the shared outlined-square animation, whose description stays
+accessible to assistive technology and respects reduced motion; loading and
+failures appear over the drawing in words, and silence or a window with no matching edge and routine states
+such as paused or frozen draw nothing over it. Input failures dispatch
+`webaudio:error`.
 
-While waiting for an input, its prepared port or playback, the shared
-outlined-square animation keeps its description accessible to assistive
-technology and respects reduced motion. Input failures dispatch
-`webaudio:error`. Controls and retained readings stay available.
+## Sizing and themes
+
+The frame is the meter's (DEC-155, DEC-158). It fills its container's width
+and, without a height, keeps the display's aspect — about 2.6:1 for the trace and 3:1 for the readout — until it
+reaches the cap of its `size` preset: `sm` at `--wm-surface-sm` (72px), `md`
+(default) at `--wm-surface-md` (144px) and `lg` at `--wm-surface-lg` (216px).
+`height` fixes the frame and ignores the preset; `width` fixes the host
+instead of filling the container. Both take CSS lengths, a bare number being
+pixels. Every display lays itself out in the frame it gets: the readouts
+stand side by side in a wide frame and one above another in a tall one, the
+scale's labels stay inside the frame and the ones that would touch are left
+out, and labels scale with the frame's height within a legible band.
+
+`theme="mono"` (default) draws with the page's ink, greys and lines, re-read
+about twice a second, so it follows a light or dark palette. `theme="color"`
+keeps the geometry and draws the trace in green, as a phosphor would.
 
 <details class="component-section">
 <summary>API</summary>
@@ -102,75 +151,78 @@ technology and respects reduced motion. Input failures dispatch
 | --- | --- | --- |
 | `input` | attribute | Same-root selector of one module element whose audio output is tapped; default absent, which uses containment. |
 | `port` | attribute | Audio output name on the input module; default `output`. |
+| `type` | attribute | `trace` (default) or `readout`; an unknown value reads as `trace`. |
+| `theme` | attribute | `mono` (default) or `color`. |
+| `size` | attribute | `sm`, `md` (default) or `lg`: the cap of the adaptive height. |
+| `width`, `height` | attributes | Explicit host width and frame height as CSS lengths; a bare number is pixels. |
+| `aria-label` | attribute | Accessible name of the drawing; default the display's, `Oscilloscope` or `Oscilloscope readout`. |
+| `frozen` | boolean attribute | Hold the copied window and stop this tool's polling; default absent. |
+| `timebase-ms` | attribute | Visible milliseconds; default `10`, clamped to the analyser's window. |
+| `trigger-level` | attribute | Linear amplitude threshold from `-1` to `1`; default `0`. |
+| `trigger-edge` | attribute | `rising` (default), `falling` or `off`; an unknown value reads as `rising`. |
 | `.inputModule` | property | `ModuleHandle` preferred over `input`; `null` unbinds and `undefined` restores selector or containment discovery. |
-| `frozen` | boolean attribute | Stop this tool's polling and retain its current display; default absent. Transport/source changes release the freeze. |
-| `timebase-ms` | attribute | Requested visible window in milliseconds, default `10`; invalid or non-positive values use `10`. The effective value is clamped to the analyser's sampled window. |
-| `trigger-level` | attribute | Threshold in linear sample amplitude, clamped to `-1..1`; default `0`. Invalid values use `0`. |
-| `trigger-edge` | attribute | `rising` (default), `falling` or `off`; other values use rising. `off` displays the latest untriggered window. |
-| `aria-label` | attribute | Accessible group name; default `Oscilloscope`. |
-| `.analyser` | property | Explicit caller-owned `AnalyserNode`, preferred over module input; getter exposes the current node. |
-| `.frozen`, `.timebaseMs`, `.triggerLevel`, `.triggerEdge` | properties | Reflected display controls with the parsing and bounds above. |
-| `.trace` | read-only property | Latest `{samples, timebaseMs, triggered, silent}` copied display window, or `undefined` without a frame. `silent` distinguishes a sampled quiet window from missing input. |
-| `.selectedTimeMs` | read-only property | Probe position in milliseconds from the left edge of the displayed window. |
-| `webaudio:oscilloscopeprobe` | event | `{timeMs, amplitude?}` after a pointer or keyboard probe; time is relative to the displayed window. Bubbles and is composed. |
-| `webaudio:error` | event | `{error: Error}` for input, frame or presenter failures; bubbles and is composed. |
+| `.analyser` | property | Caller-owned `AnalyserNode`; takes precedence over module input. |
+| `.type`, `.theme`, `.size`, `.width`, `.height` | properties | Reflected display and frame. |
+| `.frozen`, `.timebaseMs`, `.triggerLevel`, `.triggerEdge` | properties | Reflected freeze, timebase and trigger. |
+| `.trace` | read-only property | Copied `{samples, timebaseMs, triggered, silent}` window, or `undefined` before sampling. |
+| `webaudio:error` | event | `{error: Error}` for an input, frame or drawing failure; bubbles and is composed. |
 
-The trigger is visual alignment within sampled data, not sample-accurate
-synchronization with playback or an external signal. The probe reports a
-nearest displayed sample when one exists; its amplitude is omitted while the
-trace is unavailable.
+`selectOscilloscopeTrace(samples, sampleRate, timebaseMs, triggerLevel, triggerEdge)`
+is exported beside the element for code that aligns its own windows.
 
-**Accessibility.** The trace is a focusable slider named "Inspect waveform
-time", valued at the cursor's place across the window as a percent, with its
-selected time and amplitude in `aria-valuetext`. A press or a drag puts the
-probe under the pointer; arrow keys move it by one percent of the visible
-window, Page Up/Down by ten percent, and Home/End select its ends. Timebase
-and trigger are horizontal sliders with visible values.
-Arrow keys change timebase by `0.5` ms and trigger by `0.05`; Home/End select
-the bounds. Timebase remains bounded by the available
-samples, including windows shorter than 1 ms. The trigger edge is a radio
-group of three cells, Rising, Falling and Off; Freeze is a native
-`aria-pressed` toggle named in `aria-label` and `title`. The Time and
-Amplitude readouts are not live regions; diagnostic status remains outside
-the trace.
+**Accessibility.** The stage is an image named by `aria-label` or the
+display's name, followed by the current reading, such as
+`Oscilloscope: 220 Hz, peak-to-peak 0.84, RMS 0.30, not triggered`. It is not
+a live region. The tool has no focusable control of its own.
 
 </details>
 
 <details class="component-section">
 <summary>Styling</summary>
 
-The panel is built from [UI Kit objects](/uikit/values/) (DEC-119): a
-[trace](/uikit/signals/#cursor) ruled into four columns and rows with the
-trigger level dashed across it and a cursor to inspect, a toggle to freeze,
-sliders for the timebase and the trigger level, and tabs for the trigger
-edge. The trace draws no numbers; the Time and Amplitude readouts above it
-say what the cursor reads. These are light-DOM parts, reached with ordinary
-selectors such as `[part~="audio-oscilloscope-plot"]`:
-`audio-oscilloscope-root`, `-readouts`, `-readout`, `-term`, `-value`,
-`-time`, `-amplitude`, `-plot`, `-controls`, `-actions`, `-freeze`,
-`-timebase` and `-trigger-level` each with its `-label`, `-slider` and
-`-value`, `-trigger-edge`, and `-status` with its `-message` and
-`-feedback`, with the objects' own parts inside them. The root carries
-`data-state`: `loading`, `waiting`, `live`, `paused`, `unavailable` or
-`frozen`.
+The host has an open shadow root with one framed surface, `part="frame
+audio-oscilloscope-frame"`, round the UI Kit's [canvas stage](/uikit/api/#the-stage), exposed as
+`part="audio-oscilloscope-stage"` with its own `canvas` and `status` parts, and a hidden
+probe, `part="audio-oscilloscope-palette"`, the canvas takes its colours from.
+The frame carries `data-type` with the display in use. The full-width host
+honors native `hidden`.
 
-The full-width host honors native `hidden`. Its outer surface uses
-`--wm-component-background`, `--wm-component-border`,
-`--wm-component-padding` and `--wm-component-radius`, through the shared
-`--wm-analysis-*` tokens; the `--wm-audio-oscilloscope-surface-*` tokens override this tag.
-These are the panel's own stylesheet now, not inline style on its root, so a
-rule a page writes wins. `--wm-oscilloscope-height` sets the trace's
-height, `--wm-oscilloscope-plot-background` its ground, and
-`--wm-oscilloscope-trace`, `-trace-width`, `-grid`, `-axis` (the trigger
-level) and `-cursor` its paints; `--wm-oscilloscope-muted` the readouts'
-terms and `--wm-oscilloscope-border` the lines between the controls.
-`--wm-analysis-control-height` (then `--wm-control-size`, then `2rem`) sets
-the height of the row of controls.
+The frame uses `--wm-audio-oscilloscope-surface-background`, `-surface-border`,
+`-surface-padding`, `-surface-radius` and `-surface-foreground`, then the
+shared `--wm-analysis-surface-*` and `--wm-analysis-*` tokens, then
+`--wm-component-*`. Its height is `--wm-audio-oscilloscope-height`, then the tool's older
+height token below, then the `height` attribute, then the adaptive height
+capped by the `size` preset; `--wm-audio-oscilloscope-min-height` (default `3rem`) bounds
+it from below. Every rule is at zero specificity, so a page's rule wins.
+
+The painters read their colours through computed style, so a token works
+wherever it is set, including `light-dark()` values:
+
+| Painted role | Tokens, first match wins | Default |
+| --- | --- | --- |
+| Trace, values | `--wm-oscilloscope-trace`, `--wm-oscilloscope-foreground`, `--wm-foreground` | `light-dark(#111, #eee)` |
+| Trigger level | `--wm-oscilloscope-axis`, `--wm-oscilloscope-muted`, `--wm-foreground-muted` | `light-dark(#777, #aaa)` |
+| Graticule, separators | `--wm-oscilloscope-grid`, `--wm-border` | `light-dark(#d8d8d8, #333)` |
+| Span label, names | `--wm-oscilloscope-muted`, `--wm-foreground-muted` | `light-dark(#777, #aaa)` |
+| Over the threshold, the top level zone (`color`) | `--wm-danger` | `#e0445b` |
+| The middle level zone (`color`) | `--wm-warning` | `#dea028` |
+| Labels | `--wm-font-mono` | `ui-monospace, monospace` |
+
+```css
+audio-oscilloscope {
+  --wm-oscilloscope-trace: #1f5f59;
+  --wm-oscilloscope-axis: #cb6541;
+  --wm-audio-oscilloscope-height: 10rem;
+}
+```
 
 </details>
+
+The older height token, `--wm-oscilloscope-height`, is read after
+`--wm-audio-oscilloscope-height`.
 
 ## Related
 
 - [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) — the same signal in the frequency domain.
-- [`<audio-meter>`](/audio/element/analyze/audio-meter/) — a scrolling waveform to glance at; the triggered window to probe is this tool's alone (DEC-157).
-- [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readouts.
+- [`<audio-meter>`](/audio/element/analyze/audio-meter/) — a scrolling waveform to glance at; the triggered window and its readout are this tool's alone (DEC-157).
+- [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readings.

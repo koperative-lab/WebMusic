@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-vi.mock('@webmusic/ui/level-analyzer', () => import('../../../ui/src/level-analyzer'));
 import {defineAudioLevelAnalyzerElement, type AudioLevelAnalyzerElement} from '../../src/analyze/element/audio-level';
 import {defineAllAudioElements} from '../../src/analyze/element';
 import {modulePlayerElement} from './module-player-fixture';
+import {recordCanvas, type CanvasRecord} from './canvas-recorder';
 
 defineAudioLevelAnalyzerElement();
 defineAllAudioElements();
@@ -24,11 +24,19 @@ function analyser() {
   };
 }
 
-beforeEach(() => vi.useFakeTimers());
+let canvas: CanvasRecord;
+beforeEach(() => {
+  vi.useFakeTimers();
+  canvas = recordCanvas();
+});
 afterEach(() => {
   document.body.replaceChildren();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
+
+const frameOf = (element: HTMLElement) => element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-level-frame"]')!;
+const stageOf = (element: HTMLElement) => element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-level-stage"]')!;
 
 describe('audio-level', () => {
   it('registers live tools without retired result-follower tags', () => {
@@ -40,7 +48,7 @@ describe('audio-level', () => {
     }
   });
 
-  it('samples a caller-owned graph, keeps a peak hold, and exposes adjustable inspection controls', () => {
+  it('samples a caller-owned graph, keeps a peak hold, and takes its threshold, freeze and reset from code (DEC-158)', () => {
     const source = analyser();
     const element = document.createElement('audio-level') as AudioLevelAnalyzerElement;
     element.analyser = source.node;
@@ -53,42 +61,72 @@ describe('audio-level', () => {
     expect(readings[0]!.rmsDbfs).toBeCloseTo(20 * Math.log10(0.2));
     expect(readings[0]!.crestDb).toBeCloseTo(0);
     expect(element.heldPeakDbfs).toBeCloseTo(readings[0]!.rmsDbfs);
-    // The panel is built from objects (DEC-119): the recent levels are a history.
-    expect(element.querySelector('[part~="audio-level-plot"] [part~="history-root"]')).not.toBeNull();
+    // One frame round one canvas, drawing the history by default, and nothing to press in it.
+    expect(element.type).toBe('history');
+    expect(frameOf(element).dataset.type).toBe('history');
+    expect(element.shadowRoot!.querySelector('button, [role="slider"], dl')).toBeNull();
+    expect(canvas.calls).toContain('fillRect');
 
     source.setAmplitude(0.1);
     vi.advanceTimersByTime(50);
     expect(element.sample!.peakDbfs).toBeCloseTo(-20);
     expect(element.heldPeakDbfs).toBeCloseTo(20 * Math.log10(0.2));
+    expect(frameOf(element).dataset.over).toBe('false');
 
-    const threshold = element.querySelector<HTMLElement>('[part~="audio-level-threshold"] [role="slider"]')!;
-    threshold.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home', bubbles: true}));
-    for (let step = 0; step < 36; step += 1) {
-      threshold.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
-    }
-    expect(element.thresholdDbfs).toBe(-24);
-    expect(threshold.getAttribute('aria-valuetext')).toBe('-24 dBFS');
-    expect(element.querySelector<HTMLElement>('[part~="audio-level-plot"]')!.dataset.over).toBe('true');
+    element.thresholdDbfs = -24;
+    expect(element.getAttribute('threshold-dbfs')).toBe('-24');
+    expect(frameOf(element).dataset.over).toBe('true');
+    expect(stageOf(element).getAttribute('aria-label')).toContain('over threshold');
 
-    element.querySelector<HTMLButtonElement>('button')!.click();
-    expect(element.frozen).toBe(true);
+    element.frozen = true;
+    expect(element.hasAttribute('frozen')).toBe(true);
     const count = readings.length;
     source.setAmplitude(0.8);
     vi.advanceTimersByTime(50);
     expect(readings).toHaveLength(count);
     expect(element.sample!.peakDbfs).toBeCloseTo(-20);
-    element.querySelector<HTMLButtonElement>('button')!.click();
+    element.frozen = false;
     vi.advanceTimersByTime(50);
     expect(element.sample!.peakDbfs).toBeCloseTo(20 * Math.log10(0.8));
 
     source.setAmplitude(0.05);
     vi.advanceTimersByTime(50);
-    element.querySelectorAll<HTMLButtonElement>('button')[1]!.click();
+    element.resetHold();
     expect(element.heldPeakDbfs).toBeCloseTo(20 * Math.log10(0.05));
+
+    // The readout draws the numbers the history only shows.
+    canvas.reset();
+    element.type = 'readout';
+    expect(frameOf(element).dataset.type).toBe('readout');
+    vi.advanceTimersByTime(50);
+    expect(canvas.texts).toEqual(expect.arrayContaining(['RMS', 'PEAK HOLD', 'CREST', (20 * Math.log10(0.05)).toFixed(1)]));
+    expect(stageOf(element).getAttribute('aria-label')).toMatch(/^Level readout: RMS -26\.0 dBFS/);
+    element.setAttribute('type', 'gauge');
+    expect(element.type).toBe('history');
+
     element.remove();
     const reads = source.reads.mock.calls.length;
     vi.advanceTimersByTime(100);
     expect(source.reads.mock.calls.length).toBe(reads);
+  });
+
+  it('sizes its frame as the meter does: the display\'s aspect under the size preset\'s cap, or the height it is given', () => {
+    const element = document.createElement('audio-level') as AudioLevelAnalyzerElement;
+    document.body.append(element);
+    const frame = frameOf(element);
+    expect(frame.style.getPropertyValue('--wui-analyze-aspect')).toBe('3');
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-md, 144px)');
+    element.size = 'lg';
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    element.height = 80;
+    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('80px');
+    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('80px');
+    element.width = '240';
+    expect(element.style.width).toBe('240px');
+    element.width = undefined;
+    expect(element.style.width).toBe('');
+    element.theme = 'color';
+    expect(element.getAttribute('theme')).toBe('color');
   });
 
   it('borrows player analyser only while playing and clears old readings on source changes', () => {
@@ -106,7 +144,7 @@ describe('audio-level', () => {
     player.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: true}}));
     vi.advanceTimersByTime(50);
     expect(element.sample?.peakDbfs).toBeCloseTo(20 * Math.log10(0.2));
-    element.querySelector<HTMLButtonElement>('button')!.click();
+    element.frozen = true;
     expect(element.frozen).toBe(true);
     player.analyser = second.node;
     player.dispatchEvent(new CustomEvent('webaudio:sourcechange'));
@@ -125,7 +163,8 @@ describe('audio-level', () => {
     vi.advanceTimersByTime(100);
     expect(second.reads.mock.calls.length).toBe(readCount);
     expect(element.sample).toBeUndefined();
-    expect(element.querySelector<HTMLElement>('[role="status"]')!.hidden).toBe(true);
-    expect(element.textContent).not.toContain('Paused');
+    // Paused is no failure: the stage shows nothing over the drawing.
+    expect(element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!.hidden).toBe(true);
+    expect(element.shadowRoot!.textContent).not.toContain('Paused');
   });
 });

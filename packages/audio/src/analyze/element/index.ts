@@ -2,8 +2,8 @@
 export {AudioLevelAnalyzerElement, defineAudioLevelAnalyzerElement, type AudioLevelChangeDetail} from './audio-level';
 export {AudioMeterElement, defineAudioMeterElement} from './audio-meter';
 export type {AudioMeterPlayer} from './audio-meter';
-export {AudioOscilloscopeElement, defineAudioOscilloscopeElement, type AudioOscilloscopeProbeDetail} from './audio-oscilloscope';
-export {AudioSpectrumAnalyzerElement, defineAudioSpectrumAnalyzerElement, type AudioSpectrumProbeDetail} from './audio-spectrum';
+export {AudioOscilloscopeElement, defineAudioOscilloscopeElement} from './audio-oscilloscope';
+export {AudioSpectrumAnalyzerElement, defineAudioSpectrumAnalyzerElement} from './audio-spectrum';
 export {AudioTransientAnalyzerElement, defineAudioTransientAnalyzerElement, type AudioTransientDetail} from './audio-transient';
 
 import {defineAudioLevelAnalyzerElement} from './audio-level';

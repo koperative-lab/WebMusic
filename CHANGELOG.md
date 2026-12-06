@@ -8,6 +8,18 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and
+  `<audio-transient>` are each one frame of a chart or a readout, with no
+  control in it (DEC-158). **Added:** `type` (`history|readout`,
+  `curve|readout`, `trace|readout`, `timeline|readout`), `theme`, `size`,
+  `width` and `height` as on `<audio-meter>`; a reflected `frozen` attribute
+  on `<audio-level>` and `<audio-transient>`; `<audio-level>.resetHold()`;
+  `--wm-audio-<tool>-height` and `-min-height`. **Removed:** the panels'
+  toggles, buttons, sliders, tabs and readout rows and their parts, the
+  frequency and time probes (`selectedFrequency`, `selectedTimeMs`,
+  `webaudio:spectrumprobe`, `webaudio:oscilloscopeprobe` and their detail
+  types) and the tokens only the panels read. **Changed:** the tools render
+  in a shadow root and fit a box by their `height` attribute.
 - `<audio-meter>` keeps no display of an Analyze tool's, and reads PPM and
   band levels (DEC-157). **Added:** `type="ppm"` (a quasi-peak programme
   meter, marks 1 to 7), `type="rta"` with `bands="third|octave"` (band levels

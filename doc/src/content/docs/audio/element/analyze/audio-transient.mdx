@@ -1,6 +1,6 @@
 ---
 title: '<audio-transient>'
-description: 'Inspect live attack cues with sensitivity, a refractory interval, freeze and clear controls.'
+description: 'Draw live attack cues against a sensitivity threshold as a timeline, or read their strength, count and interval.'
 sidebar:
   order: 5
 ---
@@ -10,13 +10,13 @@ import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/Au
 <AudioAnalyzeFeaturePlayground tag="audio-transient" />
 
 `<audio-transient>` makes recent attacks visible while a signal sounds.
-It compares successive frequency and RMS snapshots, shows strength against a
-sensitivity threshold, and marks accepted cues in a short history. Freeze
-holds the display; Clear starts a fresh inspection. For a decoded clip's
-stable onset times or a DJ beat grid, use the
-[Analyze API](/audio/api/analyze/#onsets) and compose positions with
-[`<audio-view>.regions`](/audio/element/view/audio-view/#annotate). This live
-tool does not estimate BPM or align a beat grid.
+It compares successive frequency and RMS snapshots, weighs each against a
+sensitivity threshold, and draws the result as a timeline with the accepted
+cues marked, or as a readout of the latest strength, the hits and the last
+interval between them. For a decoded clip's stable onset times or a DJ beat
+grid, use the [Analyze API](/audio/api/analyze/#onsets) and compose positions
+with [`<audio-view>.regions`](/audio/element/view/audio-view/#annotate). This
+live tool does not estimate BPM or align a beat grid.
 
 ## Import
 
@@ -30,15 +30,16 @@ tool does not estimate BPM or align a beat grid.
 
 <audio-player id="session" src="/mp3/Arabesque%20No.1.mp3" controls></audio-player>
 <audio-transient input="#session" sensitivity="0.55" min-interval-ms="160"></audio-transient>
+<audio-transient input="#session" type="readout"></audio-transient>
 ```
 
-The demo pairs one player with this tool. Start playback, then adjust the
-Sensitivity control or use Freeze and Clear on the real component.
+The demo pairs one player with the tool; its switch chooses the display.
+Start playback for live cues.
 
 ## Ports and composition
 
 `<audio-transient>` is an **Analyzer** module. It consumes one `audio`
-output and keeps its observations in its own presentation, so it exposes no
+output and keeps its observations in its own drawing, so it exposes no
 ports of its own and provides no context to children. It resolves its input in this order:
 
 1. `.analyser`: a caller-owned `AnalyserNode`, sampled directly.
@@ -58,7 +59,7 @@ schedules the source: a player's port appears once it prepares on play or
 preload. It registers no Session participant. Inside a provider it follows that
 scope's Session; linked through `input`, it follows the linked module's
 Session transport. Either way seek, pause and end reset its readings, and the
-linked player's loading and load errors appear in its status.
+linked player's loading and load errors appear over its drawing.
 
 ```html
 <audio-player src="/mp3/Arabesque%20No.1.mp3" controls>
@@ -66,36 +67,86 @@ linked player's loading and load errors appear in its status.
 </audio-player>
 ```
 
+## Display types
+
+| `type` | Draws | Reads |
+| --- | --- | --- |
+| `timeline` (default) | The last 3.2 s of attack strength as columns, newest at the right, each accepted hit in the ink — red in `color` — and the threshold dashed across | 64 observations of about 50 ms each |
+| `readout` | Strength in percent, the hits with a lamp that lights for about 150 ms on each, and the last interval between hits in ms, each under its name | The latest observation and the hits since the source or `reset()` |
+
+Changing `type`, `theme`, `size`, `width` or `height` keeps the audio graph
+and what was observed; only the drawing changes.
+
+## Controls in your page
+
+The frame holds no button, slider or tab and draws no explanatory text
+(DEC-158): what the tool measures is set through its attributes and
+properties, which every display reads. A page that wants a control mounts
+one from the [UI Kit](/uikit/values/) and binds it to them. Here a slider sets the sensitivity and a button clears the history:
+
+```ts
+import {mountButton, mountSlider} from '@webmusic/ui/controls';
+import {defineAudioTransientAnalyzerElement, type AudioTransientAnalyzerElement} from '@webmusic/audio/analyze/element';
+
+defineAudioTransientAnalyzerElement();
+const transient = document.querySelector<AudioTransientAnalyzerElement>('audio-transient')!;
+const row = document.querySelector<HTMLElement>('#transient-controls')!;
+
+mountSlider(row.appendChild(document.createElement('span')), {
+  snapshot: () => ({value: transient.sensitivity * 100, min: 0, max: 100, step: 1}),
+  setValue: (value) => { transient.sensitivity = Math.round(value) / 100; },
+}, {label: 'Sensitivity', valueText: (value) => `${Math.round(value)}%`});
+
+mountButton(row.appendChild(document.createElement('span')), {
+  snapshot: () => ({}),
+  press: () => transient.reset(),
+}, {label: 'Clear', glyph: 'clear'});
+```
+
+`frozen` stops listening and holds the drawing, for a toggle of your own.
+
 ## Signal and lifetime
 
 The tool samples the analyser on its tapped input while signal flows, or a
-caller-owned `.analyser` in preference to it. Neither the element nor its
-presenter starts playback, opens a microphone, creates an `AudioContext`, or
-changes borrowed analyser settings.
+caller-owned `.analyser` in preference to it. The element does not start
+playback, open a microphone, create an `AudioContext`, or change borrowed
+analyser settings.
 
 Sampling is approximately every 50 ms. Positive FFT-bin change and rising
 RMS contribute to a normalized `0..1` strength; sensitivity changes its
 acceptance threshold, and `min-interval-ms` suppresses hits too close to a
-previous hit. Silence is shown separately from an unavailable analyser.
-The recent plot keeps at most 64 sampled observations, not a clip-wide event
-timeline. Freeze stops sampling but keeps the current history; unfreezing
-resets the detector's comparison frame before new cues. Inside a provider,
-Session pause, seek and end invalidate old readings, as does a source change. Replacing an
-explicit analyser, graph loss, hiding the document or disconnect also releases
-old evidence and polling/subscriptions. A stalled source is reported and
-retried without disposing the borrowed graph.
+previous hit. The timeline keeps at most 64 sampled observations, not a
+clip-wide event timeline. `frozen` stops sampling but keeps the current
+history; thawing resets the detector's comparison frame before new cues.
+Inside a provider, Session pause, seek and end invalidate old readings and
+thaw the tool, as does a source change. Replacing an explicit analyser, graph
+loss, hiding the document or disconnect also releases old evidence and
+polling/subscriptions. A stalled source is reported and retried without
+disposing the borrowed graph.
 
-Strength, Hits and Last interval stay in fixed positions above the history.
-The default surface is monochrome, without a repeated title or routine Live,
-Paused and Frozen messages. Listening and No signal stay in
-the status region but are visually hidden; unavailable feedback remains
-visible. Freeze is a toggle and Clear a button, both icons; Freeze reports its
-state through its pressed appearance.
+While waiting for an input, its prepared port or playback, the canvas
+stage shows the shared outlined-square animation, whose description stays
+accessible to assistive technology and respects reduced motion; loading and
+failures appear over the drawing in words, and silence and routine states
+such as paused or frozen draw nothing over it. Input failures dispatch
+`webaudio:error`.
 
-While waiting for an input, its prepared port or playback, the shared
-outlined-square animation keeps its description accessible to assistive
-technology and respects reduced motion. Input failures dispatch
-`webaudio:error`. Controls and retained readings stay available.
+## Sizing and themes
+
+The frame is the meter's (DEC-155, DEC-158). It fills its container's width
+and, without a height, keeps the display's aspect — 3:1 for both displays — until it
+reaches the cap of its `size` preset: `sm` at `--wm-surface-sm` (72px), `md`
+(default) at `--wm-surface-md` (144px) and `lg` at `--wm-surface-lg` (216px).
+`height` fixes the frame and ignores the preset; `width` fixes the host
+instead of filling the container. Both take CSS lengths, a bare number being
+pixels. Every display lays itself out in the frame it gets: the readouts
+stand side by side in a wide frame and one above another in a tall one, the
+scale's labels stay inside the frame and the ones that would touch are left
+out, and labels scale with the frame's height within a legible band.
+
+`theme="mono"` (default) draws with the page's ink, greys and lines, re-read
+about twice a second, so it follows a light or dark palette. `theme="color"`
+keeps the geometry and draws the hits and the lit lamp in red.
 
 <details class="component-section">
 <summary>API</summary>
@@ -104,63 +155,79 @@ technology and respects reduced motion. Input failures dispatch
 | --- | --- | --- |
 | `input` | attribute | Same-root selector of one module element whose audio output is tapped; default absent, which uses containment. |
 | `port` | attribute | Audio output name on the input module; default `output`. |
+| `type` | attribute | `timeline` (default) or `readout`; an unknown value reads as `timeline`. |
+| `theme` | attribute | `mono` (default) or `color`. |
+| `size` | attribute | `sm`, `md` (default) or `lg`: the cap of the adaptive height. |
+| `width`, `height` | attributes | Explicit host width and frame height as CSS lengths; a bare number is pixels. |
+| `aria-label` | attribute | Accessible name of the drawing; default the display's, `Attack timeline` or `Attack readout`. |
+| `sensitivity` | attribute | Detection sensitivity in `0..1`; default `0.55`. Higher values lower the threshold. |
+| `min-interval-ms` | attribute | Minimum spacing between cues in milliseconds, clamped to `50..1000`; default `160`. |
+| `frozen` | boolean attribute | Stop listening and hold the drawing; default absent. |
 | `.inputModule` | property | `ModuleHandle` preferred over `input`; `null` unbinds and `undefined` restores selector or containment discovery. |
-| `sensitivity` | attribute | Detection sensitivity in `0..1`, default `0.55`; invalid values use the default. Higher sensitivity lowers the cue threshold. |
-| `min-interval-ms` | attribute | Minimum spacing between accepted cues in milliseconds, clamped to `50..1000`; default `160`. Invalid values use the default. |
-| `.analyser` | property | Explicit caller-owned `AnalyserNode`, preferred over module input; getter returns the explicitly assigned node. |
-| `.sensitivity`, `.minIntervalMs` | properties | Reflected detection settings with the bounds above. |
-| `.sample` | read-only property | Latest `{strength, hit}` observation, or `undefined` before a frame. Strength is normalized `0..1`. |
-| `.hitCount` | read-only property | Accepted cues since the last reset or source/transport invalidation. |
-| `.frozen` | read-only property | Whether the tool's Freeze control holds its current history. |
-| `.reset()` | method | Clear current detector evidence, history and hit count without changing playback or the audio graph. |
-| `webaudio:transient` | event | `{timeMs, strength, threshold, intervalMs?}` for each accepted cue. `timeMs` is an approximate `performance.now()`-style capture timestamp, **not** clip seconds; `intervalMs` is the time since the prior accepted cue when available. Bubbles and is composed. |
-| `webaudio:error` | event | `{error: Error}` for input, sampling or stalled-frame failures; bubbles and is composed. |
+| `.analyser` | property | Caller-owned `AnalyserNode`; takes precedence over module input. |
+| `.type`, `.theme`, `.size`, `.width`, `.height` | properties | Reflected display and frame. |
+| `.sensitivity`, `.minIntervalMs`, `.frozen` | properties | Reflected detection controls and freeze. |
+| `.sample` | read-only property | Latest `{strength, hit}` observation, or `undefined`. |
+| `.hitCount` | read-only property | Hits since the source or the last `reset()`. |
+| `.reset()` | method | Clear the history and the count without changing the source graph. |
+| `webaudio:transient` | event | `{timeMs, strength, threshold, intervalMs?}` on an accepted approximate attack cue; bubbles and is composed. |
+| `webaudio:error` | event | `{error: Error}` for an input, frame or drawing failure; bubbles and is composed. |
 
-The detector reports **onset cues**, not exact onset positions. Its timing and
-strength depend on the borrowed analyser's FFT size, smoothing and this
-tool's polling cadence. The threshold is an internal visual/detection
-quantity, not a gain or playback control.
-
-**Accessibility.** Freeze and Clear are native icon buttons named in
-`aria-label` and `title`; Freeze exposes `aria-pressed` and keeps the same name. Sensitivity is a horizontal
-slider with a labelled slider role, a visible percentage and `0..100%`
-ARIA bounds. Arrow keys change it by one percentage point, and Home/End
-select the bounds. The `sensitivity` property remains `0..1`. The plot has a
-text alternative reporting current strength, threshold and hit count; status
-and numeric readouts remain outside the visual bars.
+**Accessibility.** The stage is an image named by `aria-label` or the
+display's name, followed by the current reading, such as
+`Attack timeline: strength 62%, threshold 21%, 8 hits, last interval 480 ms`.
+It is not a live region. The tool has no focusable control of its own; hits
+are marked by ink, not by colour alone.
 
 </details>
 
 <details class="component-section">
 <summary>Styling</summary>
 
-The panel is built from [UI Kit objects](/uikit/values/) (DEC-119): a toggle
-to freeze, a button to clear, a slider for the sensitivity, and a
-[history](/uikit/signals/#history) of recent attack strength with the hits
-marked and a dashed line at the threshold. These are light-DOM parts, reached
-with ordinary selectors such as `[part~="audio-transient-plot"]`:
-`audio-transient-root`, `-readouts`, `-readout`, `-term`, `-value`,
-`-strength`, `-hits`, `-interval`, `-unit`, `-plot`, `-controls`, `-actions`,
-`-freeze`, `-clear`, `-sensitivity` with its `-label`, `-slider` and `-value`,
-and `-status` with its `-message` and `-feedback`, with the objects' own parts
-inside them.
+The host has an open shadow root with one framed surface, `part="frame
+audio-transient-frame"`, round the UI Kit's [canvas stage](/uikit/api/#the-stage), exposed as
+`part="audio-transient-stage"` with its own `canvas` and `status` parts, and a hidden
+probe, `part="audio-transient-palette"`, the canvas takes its colours from.
+The frame carries `data-type` with the display in use. The full-width host
+honors native `hidden`.
 
-The full-width host honors native `hidden`. Its outer surface uses
-`--wm-component-background`, `--wm-component-border`,
-`--wm-component-padding` and `--wm-component-radius`, through the shared
-`--wm-analysis-*` tokens; the `--wm-audio-transient-surface-*` tokens override this tag.
-These are the panel's own stylesheet now, not inline style on its root, so a
-rule a page writes wins. `--wm-transient-analyzer-height` sets
-the history's height; `--wm-transient-analyzer-strength`,
-`--wm-transient-analyzer-hit` and `--wm-transient-analyzer-threshold` paint
-its columns, the hits and the threshold. `--wm-analysis-control-height`
-(then `--wm-control-size`, then `2rem`) sets the height of the row of
-controls, and the slider takes the `--wm-fader-*` tokens.
+The frame uses `--wm-audio-transient-surface-background`, `-surface-border`,
+`-surface-padding`, `-surface-radius` and `-surface-foreground`, then the
+shared `--wm-analysis-surface-*` and `--wm-analysis-*` tokens, then
+`--wm-component-*`. Its height is `--wm-audio-transient-height`, then the tool's older
+height token below, then the `height` attribute, then the adaptive height
+capped by the `size` preset; `--wm-audio-transient-min-height` (default `3rem`) bounds
+it from below. Every rule is at zero specificity, so a page's rule wins.
+
+The painters read their colours through computed style, so a token works
+wherever it is set, including `light-dark()` values:
+
+| Painted role | Tokens, first match wins | Default |
+| --- | --- | --- |
+| Columns of strength | `--wm-transient-analyzer-strength`, `--wm-foreground-muted` | `light-dark(#999, #666)` |
+| Hits, values | `--wm-transient-analyzer-hit`, `--wm-foreground` | `light-dark(#111, #eee)` |
+| Threshold line | `--wm-transient-analyzer-threshold`, `--wm-foreground-muted` | `light-dark(#777, #aaa)` |
+| Baseline, separators, an unlit lamp | `--wm-transient-analyzer-border`, `--wm-control-border`, `--wm-border` | `light-dark(#d8d8d8, #333)` |
+| Names and units | `--wm-muted`, `--wm-foreground-muted` | `light-dark(#777, #aaa)` |
+| Over the threshold, the top level zone (`color`) | `--wm-danger` | `#e0445b` |
+| The middle level zone (`color`) | `--wm-warning` | `#dea028` |
+| Labels | `--wm-font-mono` | `ui-monospace, monospace` |
+
+```css
+audio-transient {
+  --wm-transient-analyzer-hit: #cb6541;
+  --wm-transient-analyzer-strength: #9bb5b1;
+  --wm-audio-transient-height: 5rem;
+}
+```
 
 </details>
+
+The older height token, `--wm-transient-analyzer-height`, is read after
+`--wm-audio-transient-height`.
 
 ## Related
 
 - [`<audio-level>`](/audio/element/analyze/audio-level/) — level rather than onsets.
 - [`<audio-view>`](/audio/element/view/audio-view/) — the waveform the onsets fall on.
-- [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readouts.
+- [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readings.

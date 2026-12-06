@@ -8764,3 +8764,89 @@ and third bands with their average and hold, and refuse the former types;
 the painter tests draw the PPM's marks and needles and a bar and a held mark
 per band with the centres under them; the element tests map the legacy mode
 and read `bands`.
+
+## DEC-158 — The four Analyze tools are frames of a chart or a readout, with no control in them
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"为我优化其他几个audio-component，audio-level，audio-spectrum，audio-oscilloscope，audio-transient，全部都优化成之前的思路，取消可以控制的按钮保持整洁，用户如果需要可以改代码接ui kit，读数最好也取消，可以分成多个type一个图表版一读数版供用户使用，面板设计和type逻辑都向meter看齐"
+(make the other four Analyze Components follow the earlier approach: drop the
+controls to keep them clean, let a user who needs one wire a UI Kit control in
+code, drop the readouts too, split each into types — a chart and a readout —
+and align panel design and type logic with the meter). The type names, what
+each readout reads and the colours of `color` are the implementer's reading
+and stand until the owner changes them.
+
+**Problem:** after DEC-119 `<audio-level>`, `<audio-spectrum>`,
+`<audio-oscilloscope>` and `<audio-transient>` were each a panel of UI Kit
+objects: a row of readouts, a drawing, a row of toggles, buttons, sliders and
+tabs, and a status line, in light DOM. Beside `<audio-meter>` — one frame,
+one canvas, a display chosen by `type`, sized by a preset — they looked like
+small applications rather than components, took more room than their drawing
+needed, and fixed one arrangement of controls a page could not leave out
+without part rules. Two of them answered pointer gestures (a frequency and a
+time probe) that the drawing alone does not need.
+
+**Decision:**
+
+1. **One frame, as the meter's.** Each tool renders in an open shadow root
+   one frame, `part="frame audio-<tool>-frame"`, round the UI Kit's canvas
+   stage, `part="audio-<tool>-stage"`, with a hidden palette probe. It takes
+   the meter's `theme` (`mono`, `color`), `size` (`sm`, `md`, `lg`: the
+   kit's surface tiers), `width` and `height`; without a height the frame
+   keeps the display's aspect under the preset's cap, and every display lays
+   itself out in the frame it gets (DEC-155). The host fit is the `height`
+   attribute. Status is the stage's: the shared waiting and loading signal,
+   a failure in words, nothing while reading.
+2. **`type`: a chart and a readout.**
+   - `<audio-level>`: `history` (default) — RMS columns with a tick at each
+     sample peak, the threshold dashed, solid while over; `readout` — RMS,
+     the held peak with an over lamp, and the crest.
+   - `<audio-spectrum>`: `curve` (default) — the FFT on a logarithmic axis
+     with held peaks dashed; `readout` — the strongest frequency in range,
+     refined between neighbouring bins, its level and the spectral centroid.
+   - `<audio-oscilloscope>`: `trace` (default) — the trigger-aligned window
+     on a graticule, the trigger level dashed and the span labelled;
+     `readout` — the analyser window's frequency from its rising crossings,
+     peak to peak and RMS.
+   - `<audio-transient>`: `timeline` (default) — attack strength with hits
+     marked and the threshold dashed; `readout` — strength, hits with a lamp
+     that lights for about 150 ms on each, and the last interval.
+   A chart labels only its scale; a readout draws names, numbers and units
+   and nothing else. The current reading follows the stage's accessible name.
+3. **No control in the frame.** No toggle, button, slider, tab, readout row
+   or pointer probe: what a tool measures is its attributes and properties,
+   which every display reads — `threshold-dbfs`, `frozen` and `resetHold()`;
+   `frozen`, `peak-hold`, the frequency range and `resetPeaks()`; `frozen`,
+   `timebase-ms`, `trigger-level` and `trigger-edge`; `sensitivity`,
+   `min-interval-ms`, `frozen` and `reset()`. `frozen` is now a reflected
+   attribute on all four. Each reference page shows a UI Kit control bound
+   to them in code.
+4. **What is kept:** each tool's input resolution, sampling, freeze, hold,
+   trigger and detection behaviour, its events (`webaudio:levelchange`,
+   `webaudio:transient`, `webaudio:error`), its read-only state and its
+   colour tokens, now read by the probe; the older height tokens are read
+   after `--wm-audio-<tool>-height`.
+
+**Alternatives considered:** keeping the panels and hiding their rows by
+default, which keeps two layouts to maintain; folding the four tools into the
+meter's types, which DEC-157 declined; keeping the pointer probes as the one
+gesture, which leaves a drawing that is also a control.
+
+**Consequences:** Breaking for code written against `0.4.0`: the tools render
+in a shadow root; their panel parts (`-root`, `-readouts`, `-plot`,
+`-controls`, the toggles, buttons, sliders, tabs and status parts) and the
+tokens only those read (`--wm-analysis-control-height`, the plot backgrounds,
+cursors, trace widths and selected backgrounds) are gone;
+`selectedFrequency`, `selectedTimeMs`, `webaudio:spectrumprobe`,
+`webaudio:oscilloscopeprobe`, `AudioSpectrumProbeDetail` and
+`AudioOscilloscopeProbeDetail` are gone; `hostFit` is the height attribute.
+The UI Kit's signal objects remain for a page that composes its own panel.
+The [0.5.0 notes](release/0.5.0.md) say what to use instead.
+
+**Verification:** the Audio element tests draw both displays of each tool on
+a recording canvas, set threshold, freeze, hold, trigger and sensitivity from
+code, read the readouts' numbers (a 100 Hz sine reads 100 Hz, 1.90 peak to
+peak and 0.71 RMS) and the frame's size; the style contract tests hold the
+frames, probes and tokens; Bridge's component tests read the attribute fit;
+the runner's K13–K16 mount each tool with its types, themes and boxes and the
+page's own controls, and X1 and X4 restyle the frames by rule and token.

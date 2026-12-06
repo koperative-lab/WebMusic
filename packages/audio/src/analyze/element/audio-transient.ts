@@ -1,15 +1,14 @@
 import type {ModuleHandle} from '@webmusic/kernel/module';
-import {
-  mountTransientPanel,
-  type TransientAnalyzerHandle,
-  type TransientAnalyzerSample,
-} from './internal/transient-panel';
+import type {StatusState} from '@webmusic/ui/status';
 import {createTransientDetector} from '../headless/transient';
 import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from '../headless/realtime';
-import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
+import {boolAttr, defineOnce, upgradeProperties} from './internal/base';
 import {bindAnalysisPlayer, type AnalysisPlayerSnapshot, type AnalysisPlayerTarget, type AnalysisPlayerUpdate} from './internal/player-binding';
-import {applyAnalysisTheme} from './internal/theme';
+import {AudioAnalyzeDisplayElement, analyzeStatus, type AnalyzeDisplaySpec} from './internal/display/display-element';
+import {TRANSIENT_SPEC, type TransientAnalyzerSample, type TransientDisplayState} from './internal/display/transient';
 import {AUDIO_ANALYZE_STYLE_CONTRACTS} from './internal/style-contracts';
+
+export type {TransientAnalyzerSample} from './internal/display/transient';
 
 export interface AudioTransientDetail {
   /** Approximate capture timestamp from performance.now(), in milliseconds. */
@@ -26,13 +25,19 @@ function thresholdFor(sensitivity: number): number {
   return 0.08 + (1 - sensitivity) * 0.28;
 }
 
-/** Streaming attack inspector over a borrowed audio graph. */
-export class AudioTransientAnalyzerElement extends WebMusicElement {
+/**
+ * Streaming attack inspector over a borrowed audio graph, drawn as a timeline
+ * or a readout (DEC-158). It has no control of its own: a page sets `frozen`,
+ * `sensitivity`, `min-interval-ms` and `reset()` from its own controls.
+ */
+export class AudioTransientAnalyzerElement extends AudioAnalyzeDisplayElement<TransientDisplayState> {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-transient'];
-  /** How a host makes it as tall as a box: the plot takes the height the readout, the scale and the controls leave (DEC-103). */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-transient-analyzer-height', content: '[part~="audio-transient-root"]', surface: '[part~="audio-transient-plot"]', least: 32} as const);
-  static get observedAttributes(): string[] { return ['input', 'port', 'sensitivity', 'min-interval-ms']; }
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the frame's. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
+  static get observedAttributes(): string[] {
+    return ['input', 'port', 'type', 'theme', 'size', 'width', 'height', 'aria-label', 'sensitivity', 'min-interval-ms', 'frozen'];
+  }
 
   #inputModule?: ModuleHandle | null;
   get inputModule(): ModuleHandle | null | undefined { return this.#inputModule; }
@@ -56,11 +61,11 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
   #readFailed = false;
   #lastTime?: {seconds: number; at: number};
   #detector = createTransientDetector();
-  #handle?: TransientAnalyzerHandle;
   #sample?: TransientAnalyzerSample;
   #history: TransientAnalyzerSample[] = [];
   #hitCount = 0;
   #lastIntervalMs?: number;
+  /** Whether the runner is held for `frozen`; the attribute is the request. */
   #frozen = false;
   #status = 'Waiting for playback';
   #waiting = true;
@@ -68,13 +73,15 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
   #emptySource = false;
   #loadError?: Error;
 
+  protected get displaySpec(): AnalyzeDisplaySpec<TransientDisplayState> { return TRANSIENT_SPEC; }
+
   protected override onMount(): void {
     this.own(() => this.#teardown());
     const onVisibility = () => {
       if (this.ownerDocument.hidden) {
         this.#stop();
         this.#resetReadings();
-        this.#frozen = false;
+        this.#thaw();
         this.#status = 'Paused';
         this.#render();
       } else {
@@ -84,21 +91,17 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
     };
     this.ownerDocument.addEventListener('visibilitychange', onVisibility);
     this.own(() => this.ownerDocument.removeEventListener('visibilitychange', onVisibility));
-    upgradeProperties(this, ['inputModule', 'analyser']);
-    // The panel is built from UI Kit objects (DEC-119).
-    this.#handle = mountTransientPanel(this, {
-      onSensitivityChange: (value) => { this.sensitivity = value; },
-      onFreezeChange: (value) => this.#setFrozen(value),
-      onClear: () => this.reset(),
-    }, (error) => this.#report(error));
-    applyAnalysisTheme(this, this.#handle.element);
+    upgradeProperties(this, ['inputModule', 'analyser', 'type', 'theme', 'size', 'width', 'height', 'frozen', 'sensitivity', 'minIntervalMs']);
+    this.mountDisplay();
     this.#render();
     this.#bind();
   }
 
   attributeChangedCallback(name?: string, previous?: string | null, next?: string | null): void {
     if (!this.isConnected || previous === next) return;
+    if (this.displayAttributeChanged(name)) return;
     if (name === 'input' || name === 'port') this.#bind();
+    else if (name === 'frozen') this.#setFrozen(this.frozen);
     else this.#render();
   }
 
@@ -113,7 +116,13 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
   get analyser(): AnalyserNode | undefined { return this.#explicitAnalyser; }
   get sample(): Readonly<TransientAnalyzerSample> | undefined { return this.#sample; }
   get hitCount(): number { return this.#hitCount; }
-  get frozen(): boolean { return this.#frozen; }
+
+  /** Stop listening and hold the drawing; reflects `frozen`. A new source thaws it. */
+  get frozen(): boolean { return boolAttr(this, 'frozen'); }
+  set frozen(value: boolean) {
+    if (value) this.setAttribute('frozen', '');
+    else this.removeAttribute('frozen');
+  }
 
   /** Detection sensitivity in [0, 1], default 0.55. */
   get sensitivity(): number {
@@ -139,6 +148,31 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
   reset(): void {
     this.#resetReadings();
     this.#render();
+  }
+
+  protected displayState(): TransientDisplayState {
+    return {
+      ...(this.#sample ? {sample: this.#sample} : {}),
+      history: this.#history,
+      threshold: thresholdFor(this.sensitivity),
+      hitCount: this.#hitCount,
+      ...(this.#lastIntervalMs === undefined ? {} : {lastIntervalMs: this.#lastIntervalMs}),
+    };
+  }
+
+  protected displayStatus(): StatusState {
+    const frozen = this.#frozen;
+    const pending = this.#loading && !this.#explicitAnalyser && !frozen && !this.ownerDocument.hidden ? 'loading'
+      : this.#waiting && !frozen ? 'waiting' : undefined;
+    return analyzeStatus(frozen ? 'Frozen' : this.#status, pending);
+  }
+
+  protected reportDisplayError(error: unknown): void { this.#report(error); }
+
+  /** Drop a freeze a new source or a hidden page ends, attribute and all. */
+  #thaw(): void {
+    this.#frozen = false;
+    if (this.hasAttribute('frozen')) this.removeAttribute('frozen');
   }
 
   #bind(): void {
@@ -216,7 +250,7 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
     if (reset) {
       this.#stop();
       this.#resetReadings();
-      this.#frozen = false;
+      this.#thaw();
       this.#stalled = false;
     }
     if (this.#stalled) return;
@@ -312,18 +346,7 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
   }
 
   #render(): void {
-    this.#handle?.update({
-      sample: this.#sample,
-      history: this.#history,
-      sensitivity: this.sensitivity,
-      threshold: thresholdFor(this.sensitivity),
-      frozen: this.#frozen,
-      hitCount: this.#hitCount,
-      lastIntervalMs: this.#lastIntervalMs,
-      status: this.#frozen ? 'Frozen' : this.#status,
-      waiting: this.#waiting && !this.#frozen,
-      loading: this.#loading && !this.#explicitAnalyser && !this.#frozen && !this.ownerDocument.hidden,
-    });
+    this.repaint();
   }
 
   #resetReadings(): void {
@@ -381,9 +404,6 @@ export class AudioTransientAnalyzerElement extends WebMusicElement {
     const unbind = this.#unbind;
     this.#unbind = undefined;
     this.#stop();
-    const handle = this.#handle;
-    this.#handle = undefined;
-    handle?.destroy();
     unbind?.();
     if (this.#bindingRevision !== revision) return;
     this.#resetReadings();

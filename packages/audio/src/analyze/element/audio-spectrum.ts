@@ -1,34 +1,33 @@
 import type {ModuleHandle} from '@webmusic/kernel/module';
-import {
-  mountSpectrumPanel,
-  type SpectrumAnalyzerFrame,
-  type SpectrumAnalyzerHandle,
-  type SpectrumAnalyzerState,
-} from './internal/spectrum-panel';
+import type {StatusState} from '@webmusic/ui/status';
 import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from '../headless/realtime';
-import {WebMusicElement, boolAttr, defineOnce, upgradeProperties} from './internal/base';
+import {boolAttr, defineOnce, upgradeProperties} from './internal/base';
 import {
   bindAnalysisPlayer,
   type AnalysisPlayerSnapshot,
   type AnalysisPlayerTarget,
   type AnalysisPlayerUpdate,
 } from './internal/player-binding';
-import {applyAnalysisTheme} from './internal/theme';
+import {AudioAnalyzeDisplayElement, analyzeStatus, type AnalyzeDisplaySpec} from './internal/display/display-element';
+import {SPECTRUM_SPEC, type SpectrumAnalyzerFrame, type SpectrumDisplayState} from './internal/display/spectrum';
 import {AUDIO_ANALYZE_STYLE_CONTRACTS} from './internal/style-contracts';
 
-export interface AudioSpectrumProbeDetail {
-  frequency: number;
-  decibels?: number;
-}
+export type {SpectrumAnalyzerFrame} from './internal/display/spectrum';
 
-/** Live, inspectable FFT spectrum from a borrowed audio graph. */
-export class AudioSpectrumAnalyzerElement extends WebMusicElement {
+type SpectrumStatus = 'loading' | 'waiting' | 'live' | 'paused' | 'unavailable' | 'frozen';
+
+/**
+ * Live FFT spectrum from a borrowed audio graph, drawn as a curve or a
+ * readout (DEC-158). It has no control of its own: a page sets `frozen`,
+ * `peak-hold`, the frequency range and `resetPeaks()` from its own controls.
+ */
+export class AudioSpectrumAnalyzerElement extends AudioAnalyzeDisplayElement<SpectrumDisplayState> {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-spectrum'];
-  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its height token sizes the plot, under its readouts. */
-  static readonly hostFit = Object.freeze({kind: 'token', property: '--wm-spectrum-height', content: '[part~="audio-spectrum-root"]', surface: '[part~="audio-spectrum-plot"]', least: 32} as const);
+  /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the frame's. */
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   static get observedAttributes(): string[] {
-    return ['input', 'port', 'frozen', 'peak-hold', 'min-frequency', 'max-frequency', 'aria-label'];
+    return ['input', 'port', 'type', 'theme', 'size', 'width', 'height', 'aria-label', 'frozen', 'peak-hold', 'min-frequency', 'max-frequency'];
   }
 
   #inputModule?: ModuleHandle | null;
@@ -57,13 +56,17 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
   #sourceRevision = 0;
   #lastTime?: {seconds: number; at: number};
   #frame?: SpectrumAnalyzerFrame;
-  #status: SpectrumAnalyzerState['status'] = 'waiting';
-  #presenter?: SpectrumAnalyzerHandle;
-  #selectedFrequency = 1_000;
+  #status: SpectrumStatus = 'waiting';
+  /** The held maximum of each bin, in dB, and the frame it was held over. */
+  #held?: Float32Array;
+  #heldFrame?: SpectrumAnalyzerFrame;
+  #heldRevision = Number.NaN;
+
+  protected get displaySpec(): AnalyzeDisplaySpec<SpectrumDisplayState> { return SPECTRUM_SPEC; }
 
   protected override onMount(): void {
     this.own(() => this.#teardown());
-    this.#mount();
+    this.mountDisplay();
     const onVisibility = () => {
       if (this.ownerDocument.hidden) {
         if (!this.frozen) {
@@ -78,23 +81,25 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
     };
     this.ownerDocument.addEventListener('visibilitychange', onVisibility);
     this.own(() => this.ownerDocument.removeEventListener('visibilitychange', onVisibility));
-    upgradeProperties(this, ['inputModule', 'analyser', 'frozen', 'peakHold']);
+    upgradeProperties(this, ['inputModule', 'analyser', 'type', 'theme', 'size', 'width', 'height', 'frozen', 'peakHold', 'minFrequency', 'maxFrequency']);
     this.#bind();
   }
 
   attributeChangedCallback(name?: string, previous?: string | null, next?: string | null): void {
     if (!this.isConnected || previous === next) return;
+    if (this.displayAttributeChanged(name)) return;
     if (name === 'input' || name === 'port') this.#bind();
     else if (name === 'frozen') {
       if (this.frozen) {
         this.#stop();
         this.#status = 'frozen';
-        this.#presenter?.update();
+        this.repaint();
       } else this.#reconcile(true);
-    } else if (name === 'peak-hold' || name === 'min-frequency' || name === 'max-frequency') {
-      this.#presenter?.update();
-    } else if (name === 'aria-label') {
-      this.#presenter?.element.setAttribute('aria-label', this.getAttribute('aria-label') ?? 'Spectrum analyzer');
+    } else if (name === 'peak-hold') {
+      if (!this.peakHold) this.#dropHeld();
+      this.repaint();
+    } else if (name === 'min-frequency' || name === 'max-frequency') {
+      this.repaint();
     }
   }
 
@@ -121,7 +126,6 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
     else this.removeAttribute('peak-hold');
   }
 
-  get selectedFrequency(): number { return this.#presenter?.selectedFrequency ?? this.#selectedFrequency; }
   get frame(): SpectrumAnalyzerFrame | undefined { return this.#frame; }
 
   get minFrequency(): number {
@@ -138,36 +142,53 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
   }
   set maxFrequency(value: number) { this.setAttribute('max-frequency', String(value)); }
 
-  /** Clear the presenter's held spectrum without affecting the audio source. */
-  resetPeaks(): void { this.#presenter?.resetPeaks(); }
+  /** Clear the held spectrum without affecting the audio source. */
+  resetPeaks(): void {
+    this.#dropHeld();
+    this.repaint();
+  }
 
-  #mount(): void {
-    // The panel is built from UI Kit objects (DEC-119).
-    this.#presenter = mountSpectrumPanel(this, {
-      snapshot: () => ({
-        frame: this.#frame,
-        sourceRevision: this.#sourceRevision,
-        frozen: this.frozen,
-        peakHold: this.peakHold,
-        minFrequency: this.minFrequency,
-        maxFrequency: this.maxFrequency,
-        status: this.#status,
-      }),
-      setFrozen: (value) => { this.frozen = value; },
-      setPeakHold: (value) => { this.peakHold = value; },
-      probe: (frequency, decibels) => {
-        this.#selectedFrequency = frequency;
-        this.dispatchEvent(new CustomEvent<AudioSpectrumProbeDetail>('webaudio:spectrumprobe', {
-          detail: {frequency, ...(decibels === undefined ? {} : {decibels})},
-          bubbles: true,
-          composed: true,
-        }));
-      },
-    }, {
-      label: this.getAttribute('aria-label') ?? 'Spectrum analyzer',
-      onError: (error) => this.#report(error),
-    });
-    applyAnalysisTheme(this, this.#presenter.element);
+  protected displayState(): SpectrumDisplayState {
+    if (this.#sourceRevision !== this.#heldRevision) this.#dropHeld();
+    return {
+      frame: this.#frame,
+      ...(this.peakHold && this.#held && this.#heldFrame === this.#frame ? {held: this.#held} : {}),
+      minFrequency: this.minFrequency,
+      maxFrequency: this.maxFrequency,
+    };
+  }
+
+  protected displayStatus(): StatusState {
+    return this.#status === 'loading' ? analyzeStatus('', 'loading')
+      : this.#status === 'waiting' ? analyzeStatus('', 'waiting')
+      : this.#status === 'unavailable' ? analyzeStatus('Analyser unavailable')
+      : analyzeStatus('');
+  }
+
+  protected reportDisplayError(error: unknown): void { this.#report(error); }
+
+  #dropHeld(): void {
+    this.#held = undefined;
+    this.#heldFrame = undefined;
+    this.#heldRevision = this.#sourceRevision;
+  }
+
+  /** Raise the held spectrum to the new frame's bins; a new source, size or rate starts it again. */
+  #hold(frame: SpectrumAnalyzerFrame): void {
+    if (!this.peakHold) return;
+    const held = this.#held;
+    const previous = this.#heldFrame;
+    if (!held || this.#heldRevision !== this.#sourceRevision || held.length !== frame.bins.length ||
+      previous?.fftSize !== frame.fftSize || previous.sampleRate !== frame.sampleRate) {
+      this.#held = Float32Array.from(frame.bins);
+    } else {
+      for (let index = 0; index < held.length; index += 1) {
+        const db = frame.bins[index]!;
+        if (Number.isFinite(db)) held[index] = Math.max(held[index]!, db);
+      }
+    }
+    this.#heldFrame = frame;
+    this.#heldRevision = this.#sourceRevision;
   }
 
   #bind(): void {
@@ -240,7 +261,7 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
     if (!this.isConnected || this.#stalled) return;
     if (this.frozen) {
       this.#status = 'frozen';
-      this.#presenter?.update();
+      this.repaint();
       return;
     }
     if (this.ownerDocument.hidden) {
@@ -287,7 +308,7 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
         }
       });
       this.#status = 'waiting';
-      this.#presenter?.update();
+      this.repaint();
       this.#armStall(revision);
     } catch (error) {
       this.#stop();
@@ -309,10 +330,12 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
     const bins = new Float32Array(bytes.length);
     const scale = (maxDb - minDb) / 255;
     for (let index = 0; index < bytes.length; index += 1) bins[index] = minDb + bytes[index]! * scale;
-    this.#frame = {bins, sampleRate, fftSize, minDb, maxDb};
+    const next = {bins, sampleRate, fftSize, minDb, maxDb};
+    this.#frame = next;
+    this.#hold(next);
     this.#status = 'live';
     this.#stallReported = false;
-    this.#presenter?.update();
+    this.repaint();
   }
 
   #armStall(revision: number): void {
@@ -334,10 +357,10 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
     }, 500);
   }
 
-  #clear(status: SpectrumAnalyzerState['status']): void {
+  #clear(status: SpectrumStatus): void {
     this.#frame = undefined;
     this.#status = status;
-    this.#presenter?.update();
+    this.repaint();
   }
 
   #stop(): void {
@@ -356,14 +379,12 @@ export class AudioSpectrumAnalyzerElement extends WebMusicElement {
     const unbind = this.#unbind;
     this.#unbind = undefined;
     this.#stop();
-    const presenter = this.#presenter;
-    this.#presenter = undefined;
-    presenter?.destroy();
     unbind?.();
     if (this.#bindingRevision !== revision) return;
     this.#player = undefined;
     this.#lastTime = undefined;
     this.#frame = undefined;
+    this.#dropHeld();
     this.#status = 'waiting';
   }
 

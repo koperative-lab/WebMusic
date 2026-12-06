@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import {afterEach, describe, expect, it, vi} from 'vitest';
-vi.mock('@webmusic/ui/transient-analyzer', () => import('../../../ui/src/transient-analyzer'));
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {defineAudioTransientAnalyzerElement, type AudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient';
 import {modulePlayerElement} from './module-player-fixture';
+import {recordCanvas, type CanvasRecord} from './canvas-recorder';
 
 interface FakeRunner {
   source: AnalyserNode;
@@ -38,6 +38,11 @@ function analyser(): AnalyserNode {
 
 const player = (node: AnalyserNode, playing = true) => modulePlayerElement(node, playing);
 
+let canvas: CanvasRecord;
+beforeEach(() => { canvas = recordCanvas(); });
+
+const shadowOf = (element: HTMLElement) => element.shadowRoot!;
+
 afterEach(() => {
   document.body.replaceChildren();
   realtime.runners.length = 0;
@@ -46,7 +51,7 @@ afterEach(() => {
 });
 
 describe('<audio-transient>', () => {
-  it('borrows the playing graph, emits approximate attack cues and supports live inspection controls', () => {
+  it('borrows the playing graph, emits approximate attack cues and takes its freeze, sensitivity and reset from code (DEC-158)', () => {
     const tap = analyser();
     const owner = player(tap);
     const element = document.createElement('audio-transient') as AudioTransientAnalyzerElement;
@@ -64,32 +69,33 @@ describe('<audio-transient>', () => {
     expect(hits[0]!.timeMs).toBe(50);
     expect(hits[0]!.strength).toBeGreaterThan(0);
     expect(element.hitCount).toBe(1);
-    // The panel is built from objects (DEC-119): the hits are counted beside the history that marks them.
-    expect(Number(element.querySelector('[part~="audio-transient-hits"]')!.textContent)).toBeGreaterThan(0);
-    const freeze = element.querySelector<HTMLButtonElement>('[part~="audio-transient-freeze"] button')!;
-    freeze.click();
+    // A timeline by default, with no control in its frame; the readout counts the hits.
+    expect(element.type).toBe('timeline');
+    expect(shadowOf(element).querySelector('button, [role="slider"]')).toBeNull();
+    expect(canvas.calls).toContain('fillRect');
+    canvas.reset();
+    element.type = 'readout';
+    expect(canvas.texts).toEqual(expect.arrayContaining(['STRENGTH', 'HITS', 'INTERVAL', '1']));
+    expect(shadowOf(element).querySelector('[part~="audio-transient-stage"]')!.getAttribute('aria-label')).toMatch(/^Attack readout: strength \d+%, threshold \d+%, 1 hits/);
+    element.frozen = true;
     expect(element.frozen).toBe(true);
+    expect(element.hasAttribute('frozen')).toBe(true);
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
     realtime.runners[0]!.emit(100, 255);
     expect(element.hitCount).toBe(1);
-    freeze.click();
+    element.frozen = false;
     expect(element.frozen).toBe(false);
     expect(realtime.runners).toHaveLength(2);
-    const sensitivity = element.querySelector<HTMLElement>('[part~="audio-transient-sensitivity"] [role="slider"]')!;
-    sensitivity.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
-    for (let step = 0; step < 20; step += 1) {
-      sensitivity.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}));
-    }
-    expect(element.sensitivity).toBe(.8);
-    expect(sensitivity.getAttribute('aria-valuetext')).toBe('80%');
-    element.querySelector<HTMLButtonElement>('[part~="audio-transient-clear"] button')!.click();
+    element.sensitivity = .8;
+    expect(element.getAttribute('sensitivity')).toBe('0.8');
+    element.reset();
     expect(element.hitCount).toBe(0);
     expect(element.sample).toBeUndefined();
     owner.playing = false;
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: false}}));
     expect(realtime.runners[1]!.stop).toHaveBeenCalledOnce();
-    expect(element.querySelector<HTMLElement>('[role="status"]')!.hidden).toBe(true);
-    expect(element.textContent).not.toContain('Paused');
+    expect(shadowOf(element).querySelector<HTMLElement>('.wui-status')!.hidden).toBe(true);
+    expect(shadowOf(element).textContent).not.toContain('Paused');
     expect(tap.fftSize).toBe(32);
   });
 
@@ -129,7 +135,7 @@ describe('<audio-transient>', () => {
     vi.advanceTimersByTime(501);
     expect(element.hitCount).toBe(0);
     expect(element.sample).toBeUndefined();
-    expect(element.textContent).toContain('Live audio unavailable');
+    expect(shadowOf(element).querySelector('.wui-status')!.textContent).toContain('Live audio unavailable');
     expect(errors.map((error) => error.message)).toEqual(['Live transient frames stopped arriving.']);
     vi.advanceTimersByTime(500);
     expect(realtime.runners).toHaveLength(2);

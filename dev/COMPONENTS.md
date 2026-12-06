@@ -277,12 +277,12 @@ Dials for the parameters of an Audio player and of each insert on its chain.
 
 #### `<audio-level>`
 
-Inspect sampled RMS, sample peak, crest and a peak threshold from a live audio graph.
+Draw sampled RMS, sample peak, crest and a peak threshold from a live audio graph, as a history or a readout.
 
 - Behavior/data collaboration: createRealtimeAnalyzer + borrowed player analyser.
-- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
-- Attribute controls: `input`, `port`, `threshold-dbfs`
-- Properties and methods: `inputModule`, `analyser`, `thresholdDbfs`, `sample`, `heldPeakDbfs`, `frozen`
+- Reviewed UI composition: `@webmusic/ui/stage`.
+- Attribute controls: `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `aria-label`, `threshold-dbfs`, `frozen`
+- Properties and methods: `inputModule`, `analyser`, `type / theme / size / width / height`, `thresholdDbfs / frozen`, `sample`, `heldPeakDbfs`, `resetHold()`
 - Events: `webaudio:levelchange`, `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-level.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-level.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
 
@@ -299,34 +299,34 @@ Monitor a live signal as a VU or PPM dial, peak or loudness bars, a loudness his
 
 #### `<audio-oscilloscope>`
 
-Inspect a trigger-aligned live waveform window with timebase, freeze and time-amplitude probing.
+Draw a trigger-aligned live waveform window, or read its frequency, peak-to-peak and RMS amplitude.
 
 - Behavior/data collaboration: createRealtimeAnalyzer + borrowed player analyser.
-- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
-- Attribute controls: `input`, `port`, `frozen`, `timebase-ms`, `trigger-level`, `trigger-edge`, `aria-label`
-- Properties and methods: `inputModule`, `analyser`, `frozen / timebaseMs / triggerLevel / triggerEdge`, `trace`, `selectedTimeMs`
-- Events: `webaudio:oscilloscopeprobe`, `webaudio:error`
+- Reviewed UI composition: `@webmusic/ui/stage`.
+- Attribute controls: `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `aria-label`, `frozen`, `timebase-ms`, `trigger-level`, `trigger-edge`
+- Properties and methods: `inputModule`, `analyser`, `type / theme / size / width / height`, `frozen / timebaseMs / triggerLevel / triggerEdge`, `trace`
+- Events: `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-oscilloscope.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-oscilloscope.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
 
 #### `<audio-spectrum>`
 
-Probe a live log-frequency FFT spectrum, freeze a frame and hold peaks.
+Draw a live log-frequency FFT spectrum with held peaks, or read its strongest frequency and centroid.
 
 - Behavior/data collaboration: createRealtimeAnalyzer + borrowed player analyser.
-- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
-- Attribute controls: `input`, `port`, `frozen`, `peak-hold`, `min-frequency`, `max-frequency`, `aria-label`
-- Properties and methods: `inputModule`, `analyser`, `frozen / peakHold`, `minFrequency / maxFrequency`, `selectedFrequency`, `frame`, `resetPeaks()`
-- Events: `webaudio:spectrumprobe`, `webaudio:error`
+- Reviewed UI composition: `@webmusic/ui/stage`.
+- Attribute controls: `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `aria-label`, `frozen`, `peak-hold`, `min-frequency`, `max-frequency`
+- Properties and methods: `inputModule`, `analyser`, `type / theme / size / width / height`, `frozen / peakHold`, `minFrequency / maxFrequency`, `frame`, `resetPeaks()`
+- Events: `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-spectrum.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-spectrum.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
 
 #### `<audio-transient>`
 
-Inspect live attack cues with sensitivity, a refractory interval, freeze and clear controls.
+Draw live attack cues against a sensitivity threshold as a timeline, or read their strength, count and interval.
 
 - Behavior/data collaboration: createTransientDetector + borrowed player analyser.
-- Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`, `@webmusic/ui/status`.
-- Attribute controls: `input`, `port`, `sensitivity`, `min-interval-ms`
-- Properties and methods: `inputModule`, `analyser`, `sensitivity / minIntervalMs`, `sample`, `hitCount / frozen`, `reset()`
+- Reviewed UI composition: `@webmusic/ui/stage`.
+- Attribute controls: `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `aria-label`, `sensitivity`, `min-interval-ms`, `frozen`
+- Properties and methods: `inputModule`, `analyser`, `type / theme / size / width / height`, `sensitivity / minIntervalMs / frozen`, `sample`, `hitCount`, `reset()`
 - Events: `webaudio:transient`, `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-transient.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-transient.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
 

@@ -1,6 +1,6 @@
 ---
 title: '<audio-spectrum>'
-description: 'Probe a live log-frequency FFT spectrum, freeze a frame and hold peaks.'
+description: 'Draw a live log-frequency FFT spectrum with held peaks, or read its strongest frequency and centroid.'
 sidebar:
   order: 3
 ---
@@ -9,11 +9,11 @@ import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/Au
 
 <AudioAnalyzeFeaturePlayground tag="audio-spectrum" />
 
-`<audio-spectrum>` is an inspectable live frequency plot beside one
-[`<audio-player>`](/audio/element/play/audio-player/). Press or drag on
-the plot, or use the keyboard, to probe a frequency, freeze the visual frame, or compare held
-per-bin peaks. For a
-time-axis spectrogram of a decoded clip, use
+`<audio-spectrum>` draws the live frequency content of the signal beside one
+[`<audio-player>`](/audio/element/play/audio-player/): the FFT as a curve on
+a logarithmic axis, with the held peaks of each bin when asked, or a readout
+of its strongest frequency, that frequency's level and the spectral centroid.
+For a time-axis spectrogram of a decoded clip, use
 [`computeSpectrogram`](/audio/api/analyze/#spectrogram) with
 [`<audio-view type="spectrogram">`](/audio/element/view/audio-view/).
 
@@ -29,18 +29,16 @@ time-axis spectrogram of a decoded clip, use
 
 <audio-player id="session" src="/mp3/Arabesque%20No.1.mp3" controls></audio-player>
 <audio-spectrum input="#session" min-frequency="20" max-frequency="20000" peak-hold></audio-spectrum>
+<audio-spectrum input="#session" type="readout"></audio-spectrum>
 ```
 
-The demo pairs one player with the plot. Start playback for live frames;
-Freeze, Peak hold, Reset peaks and the focusable frequency probe act on the
-real tool.
-The probe follows a press or a drag, the arrow keys, Page Up/Down for larger
-steps and Home/End for the range ends.
+The demo pairs one player with the tool; its switch chooses the display.
+Start playback for live frames.
 
 ## Ports and composition
 
 `<audio-spectrum>` is an **Analyzer** module. It consumes one `audio`
-output and keeps its observations in its own presentation, so it exposes no
+output and keeps its observations in its own drawing, so it exposes no
 ports of its own and provides no context to children. It resolves its input in this order:
 
 1. `.analyser`: a caller-owned `AnalyserNode`, sampled directly.
@@ -50,22 +48,59 @@ ports of its own and provides no context to children. It resolves its input in t
    `<audio-player>`, `<audio-mixer>` or `<audio-recorder>`. `port` names its
    audio output; the default `output` is answered by all three, and a mixer
    also answers `master`.
-4. Containment: nested in an `<audio-player>` or `<audio-mixer>`, the plot
+4. Containment: nested in an `<audio-player>` or `<audio-mixer>`, the tool
    taps the nearest provider's output.
 
 An invalid, ambiguous or missing explicit input stays unbound and never falls
 back to containment; late insertion, upgrade and replacement are observed. The
-plot adds its own side tap on the port's context and never reroutes, prepares or
+tool adds its own side tap on the port's context and never reroutes, prepares or
 schedules the source: a player's port appears once it prepares on play or
 preload. It registers no Session participant. Inside a provider it follows that
 scope's Session; linked through `input`, it follows the linked module's
 Session transport. Either way seek, pause and end reset its readings, and the
-linked player's loading and load errors appear in its status.
+linked player's loading and load errors appear over its drawing.
 
 ```html
 <audio-player src="/mp3/Arabesque%20No.1.mp3" controls>
   <audio-spectrum></audio-spectrum>
 </audio-player>
+```
+
+## Display types
+
+| `type` | Draws | Reads |
+| --- | --- | --- |
+| `curve` (default) | The spectrum from `min-frequency` to `max-frequency` on a logarithmic axis, faintly filled under it, over a grid of decades and their halves and of every 20 dB; the frequencies label the bottom and the levels the left, inside the frame. With `peak-hold` the highest level of each bin is dashed over it | Every bin of the analyser, the loudest under each column of the axis |
+| `readout` | Peak — the strongest frequency in range, refined between its neighbouring bins — its level in dB, and the centroid, each under its name; silence reads a dash | The bins in range: the strongest, and the power-weighted mean frequency |
+
+Changing `type`, `theme`, `size`, `width` or `height` keeps the audio graph,
+the frame and the held peaks; only the drawing changes.
+
+## Controls in your page
+
+The frame holds no button, slider or tab and draws no explanatory text
+(DEC-158): what the tool measures is set through its attributes and
+properties, which every display reads. A page that wants a control mounts
+one from the [UI Kit](/uikit/values/) and binds it to them. Here two toggles freeze the frame and hold peaks, and a button clears the held peaks:
+
+```ts
+import {mountButton, mountToggle} from '@webmusic/ui/controls';
+import {defineAudioSpectrumAnalyzerElement, type AudioSpectrumAnalyzerElement} from '@webmusic/audio/analyze/element';
+
+defineAudioSpectrumAnalyzerElement();
+const spectrum = document.querySelector<AudioSpectrumAnalyzerElement>('audio-spectrum')!;
+const row = document.querySelector<HTMLElement>('#spectrum-controls')!;
+const cell = () => row.appendChild(document.createElement('span'));
+
+mountToggle(cell(), {
+  snapshot: () => ({on: spectrum.frozen}),
+  setOn: (on) => { spectrum.frozen = on; },
+}, {label: 'Freeze', glyph: {off: 'freeze', on: 'freeze'}});
+mountToggle(cell(), {
+  snapshot: () => ({on: spectrum.peakHold}),
+  setOn: (on) => { spectrum.peakHold = on; },
+}, {label: 'Peak hold', glyph: {off: 'hold', on: 'hold'}});
+mountButton(cell(), {snapshot: () => ({}), press: () => spectrum.resetPeaks()}, {label: 'Reset peaks', glyph: 'reset'});
 ```
 
 ## Signal and lifetime
@@ -79,25 +114,38 @@ axis. The display ranges do not change the borrowed node's `fftSize`,
 `minDecibels`/`maxDecibels` range; they are not calibrated sound-pressure
 levels.
 
-Freezing stops frame polling and keeps the inspected frame until unfreeze
-or a transport/source change. Peak hold retains the largest displayed bin
-values until Reset peaks or a source change. Pause, seek, source replacement
-and missing input clear the current frame (pause and seek come from the
-enclosing provider's Session); a stalled frame source is reported as
-unavailable. Disconnect stops only this element's polling, tap and
-subscriptions, not the player or its graph.
+`frozen` stops frame polling and keeps the frame until it is cleared or a
+transport or source change thaws it. `peak-hold` retains the largest level of
+each bin until `resetPeaks()`, a source change or a change of FFT size or
+sample rate. Pause, seek, source replacement and missing input clear the
+current frame (pause and seek come from the enclosing provider's Session); a
+stalled frame source is reported as unavailable and retried. Disconnect stops
+only this element's polling, tap and subscriptions, not the player or its
+graph.
 
-The monochrome surface keeps Frequency and Level in fixed readout slots.
-Freeze, Peak hold and Reset peaks are icon buttons in a toolbar row that
-wraps on a narrow host. Freeze and Peak hold use pressed states without changing their names, and
-Reset peaks clears the held trace. Routine Live, Paused and Frozen messages
-are cleared; unavailable feedback remains visible. A dashed held
-trace distinguishes maxima without relying on color.
+While waiting for an input, its prepared port or playback, the canvas
+stage shows the shared outlined-square animation, whose description stays
+accessible to assistive technology and respects reduced motion; loading and
+failures appear over the drawing in words, and silence and routine states
+such as paused or frozen draw nothing over it. Input failures dispatch
+`webaudio:error`.
 
-While waiting for an input, its prepared port or playback, the shared
-outlined-square animation keeps its description accessible to assistive
-technology and respects reduced motion. Input failures dispatch
-`webaudio:error`. Controls and retained readings stay available.
+## Sizing and themes
+
+The frame is the meter's (DEC-155, DEC-158). It fills its container's width
+and, without a height, keeps the display's aspect — about 2.6:1 for the curve and 3:1 for the readout — until it
+reaches the cap of its `size` preset: `sm` at `--wm-surface-sm` (72px), `md`
+(default) at `--wm-surface-md` (144px) and `lg` at `--wm-surface-lg` (216px).
+`height` fixes the frame and ignores the preset; `width` fixes the host
+instead of filling the container. Both take CSS lengths, a bare number being
+pixels. Every display lays itself out in the frame it gets: the readouts
+stand side by side in a wide frame and one above another in a tall one, the
+scale's labels stay inside the frame and the ones that would touch are left
+out, and labels scale with the frame's height within a legible band.
+
+`theme="mono"` (default) draws with the page's ink, greys and lines, re-read
+about twice a second, so it follows a light or dark palette. `theme="color"`
+keeps the geometry and strokes and fills the curve in a hue for each frequency, red low to violet high, and draws the frequencies of the readout in the hue of their place on the axis.
 
 <details class="component-section">
 <summary>API</summary>
@@ -106,64 +154,78 @@ technology and respects reduced motion. Input failures dispatch
 | --- | --- | --- |
 | `input` | attribute | Same-root selector of one module element whose audio output is tapped; default absent, which uses containment. |
 | `port` | attribute | Audio output name on the input module; default `output`. |
-| `.inputModule` | property | `ModuleHandle` preferred over `input`; `null` unbinds and `undefined` restores selector or containment discovery. |
+| `type` | attribute | `curve` (default) or `readout`; an unknown value reads as `curve`. |
+| `theme` | attribute | `mono` (default) or `color`. |
+| `size` | attribute | `sm`, `md` (default) or `lg`: the cap of the adaptive height. |
+| `width`, `height` | attributes | Explicit host width and frame height as CSS lengths; a bare number is pixels. |
+| `aria-label` | attribute | Accessible name of the drawing; default the display's, `Spectrum` or `Spectrum readout`. |
 | `frozen` | boolean attribute | Hold the current frame and stop this tool's polling; default absent. |
-| `peak-hold` | boolean attribute | Show held spectrum peaks alongside the live bins; default absent. |
-| `min-frequency` | attribute | Lower displayed frequency in Hz; default `20`. Invalid or below-1 values use `20`. |
-| `max-frequency` | attribute | Upper displayed frequency in Hz; default `20000`. Invalid or at-most-1 values use `20000`. Display is limited by the input's Nyquist frequency. |
-| `aria-label` | attribute | Accessible group name; default `Spectrum analyzer`. |
+| `peak-hold` | boolean attribute | Keep each bin's highest level, dashed over the curve; default absent. |
+| `min-frequency` | attribute | Lower frequency drawn and read, in Hz; default `20`. Invalid or below-1 values use `20`. |
+| `max-frequency` | attribute | Upper frequency drawn and read, in Hz; default `20000`. Invalid or at-most-1 values use `20000`. Limited by the input's Nyquist frequency. |
+| `.inputModule` | property | `ModuleHandle` preferred over `input`; `null` unbinds and `undefined` restores selector or containment discovery. |
 | `.analyser` | property | Explicit caller-owned `AnalyserNode` takes precedence over module input. |
-| `.frozen`, `.peakHold` | properties | Reflected booleans for frame freeze and peak hold. |
-| `.minFrequency`, `.maxFrequency` | properties | Reflected displayed frequency limits in Hz. |
-| `.selectedFrequency` | read-only property | Last probed frequency in Hz; initial value `1000`. |
+| `.type`, `.theme`, `.size`, `.width`, `.height` | properties | Reflected display and frame. |
+| `.frozen`, `.peakHold` | properties | Reflected freeze and peak hold. |
+| `.minFrequency`, `.maxFrequency` | properties | Reflected frequency limits in Hz. |
 | `.frame` | read-only property | Latest `{bins, sampleRate, fftSize, minDb, maxDb}` frame, or `undefined` when unavailable. |
-| `.resetPeaks()` | method | Clear held spectrum peaks without changing the audio source. |
-| `webaudio:spectrumprobe` | event | `{frequency, decibels?}` after a pointer or keyboard probe; bubbles and is composed. |
-| `webaudio:error` | event | `{error: Error}` for an input, frame or presenter failure; bubbles and is composed. |
+| `.resetPeaks()` | method | Clear the held spectrum without changing the audio source. |
+| `webaudio:error` | event | `{error: Error}` for an input, frame or drawing failure; bubbles and is composed. |
 
-**Accessibility.** The frequency plot is a labelled slider valued at the
-cursor's place along the axis as a percent, with a frequency/dB
-`aria-valuetext`. Arrow keys move by a hundredth of the axis — about a
-semitone from 20 Hz to 20 kHz — Page Up/Down by a tenth, about an octave, and
-Home/End select the bounds. Freeze and Peak hold are native `aria-pressed`
-toggles named in `aria-label` and `title`. The Frequency and Level readouts are not live regions;
-waiting and unavailable feedback remains outside the plot.
+**Accessibility.** The stage is an image named by `aria-label` or the
+display's name, followed by the current reading, such as
+`Spectrum: peak 440 Hz at -32.0 dB, centroid 1.20 kHz`. It is not a live
+region. The tool has no focusable control of its own; a dashed held trace
+distinguishes maxima without relying on colour.
 
 </details>
 
 <details class="component-section">
 <summary>Styling</summary>
 
-The panel is built from [UI Kit objects](/uikit/values/) (DEC-119): a
-[spectroscope](/uikit/signals/#cursor) on a logarithmic axis with the held
-peaks dashed and a cursor to inspect, toggles to freeze and to hold peaks,
-and a button to reset them. The spectroscope draws no numbers; the Frequency
-and Level readouts above it say what the cursor reads. These are light-DOM
-parts, reached with ordinary selectors such as
-`[part~="audio-spectrum-plot"]`: `audio-spectrum-root`,
-`-readouts`, `-readout`, `-term`, `-value`, `-frequency`, `-level`, `-plot`,
-`-controls`, `-freeze-group`, `-freeze`, `-peak-group`, `-peak-hold`,
-`-reset-peaks`, and `-status` with its `-message` and `-feedback`, with the
-objects' own parts inside them. The root carries `data-state` as the
-oscilloscope's does.
+The host has an open shadow root with one framed surface, `part="frame
+audio-spectrum-frame"`, round the UI Kit's [canvas stage](/uikit/api/#the-stage), exposed as
+`part="audio-spectrum-stage"` with its own `canvas` and `status` parts, and a hidden
+probe, `part="audio-spectrum-palette"`, the canvas takes its colours from.
+The frame carries `data-type` with the display in use. The full-width host
+honors native `hidden`.
 
-The full-width host honors native `hidden`. Its outer surface uses
-`--wm-component-background`, `--wm-component-border`,
-`--wm-component-padding` and `--wm-component-radius`, through the shared
-`--wm-analysis-*` tokens; the `--wm-audio-spectrum-surface-*` tokens override this tag.
-These are the panel's own stylesheet now, not inline style on its root, so a
-rule a page writes wins. `--wm-spectrum-height` sets the
-spectroscope's height, `--wm-spectrum-plot-background` its ground, and
-`--wm-spectrum-trace`, `-trace-width`, `-grid`, `-peak` (the held line) and
-`-cursor` its paints; `--wm-spectrum-muted` the readouts' terms and
-`--wm-spectrum-border` the lines between the controls. Defaults are gray and
-ink. `--wm-analysis-control-height` (then `--wm-control-size`, then `2rem`)
-sets the height of the row of controls.
+The frame uses `--wm-audio-spectrum-surface-background`, `-surface-border`,
+`-surface-padding`, `-surface-radius` and `-surface-foreground`, then the
+shared `--wm-analysis-surface-*` and `--wm-analysis-*` tokens, then
+`--wm-component-*`. Its height is `--wm-audio-spectrum-height`, then the tool's older
+height token below, then the `height` attribute, then the adaptive height
+capped by the `size` preset; `--wm-audio-spectrum-min-height` (default `3rem`) bounds
+it from below. Every rule is at zero specificity, so a page's rule wins.
+
+The painters read their colours through computed style, so a token works
+wherever it is set, including `light-dark()` values:
+
+| Painted role | Tokens, first match wins | Default |
+| --- | --- | --- |
+| Curve, values | `--wm-spectrum-trace`, `--wm-spectrum-foreground`, `--wm-foreground` | `light-dark(#111, #eee)` |
+| Held peaks | `--wm-spectrum-peak`, `--wm-spectrum-muted`, `--wm-foreground-muted` | `light-dark(#777, #aaa)` |
+| Grid, separators | `--wm-spectrum-grid`, `--wm-border` | `light-dark(#d8d8d8, #333)` |
+| Axis labels, names and units | `--wm-spectrum-muted`, `--wm-foreground-muted` | `light-dark(#777, #aaa)` |
+| Over the threshold, the top level zone (`color`) | `--wm-danger` | `#e0445b` |
+| The middle level zone (`color`) | `--wm-warning` | `#dea028` |
+| Labels | `--wm-font-mono` | `ui-monospace, monospace` |
+
+```css
+audio-spectrum {
+  --wm-spectrum-trace: #1f5f59;
+  --wm-spectrum-peak: #cb6541;
+  --wm-audio-spectrum-height: 12rem;
+}
+```
 
 </details>
+
+The older height token, `--wm-spectrum-height`, is read after
+`--wm-audio-spectrum-height`.
 
 ## Related
 
 - [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/) — the same signal in the time domain.
-- [`<audio-meter>`](/audio/element/analyze/audio-meter/) — band levels and a spectrogram to glance at; the FFT curve to probe is this tool's alone (DEC-157).
-- [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readouts.
+- [`<audio-meter>`](/audio/element/analyze/audio-meter/) — band levels and a spectrogram to glance at; the FFT curve and its readout are this tool's alone (DEC-157).
+- [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readings.

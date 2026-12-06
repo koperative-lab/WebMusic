@@ -222,7 +222,7 @@ describe('mountComponent', () => {
 
   it('takes each view\'s fit from its Element, and keeps one only for a box held to one layout (DEC-094)', () => {
     const declared = (name: string) => { const manifest = findComponentManifest(name)!; return {own: manifest.fit, element: elementFitOf(createComponentElement(manifest, {}))}; };
-    // The level and transient analyzers follow their box too (DEC-103): their plot takes the room the rest leaves.
+    // The Analyze tools follow their box too: since DEC-158 each is one frame, whose height attribute is its box's.
     for (const name of ['roll', 'scope', 'meter', 'spectrum', 'level', 'transients', 'clip', 'sheet', 'view', 'live', 'wave']) {
       const {own, element} = declared(name);
       expect([name, own, typeof element?.least]).toEqual([name, undefined, 'number']);
@@ -231,7 +231,7 @@ describe('mountComponent', () => {
     expect(declared('keys')).toEqual({own: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24}, element: undefined});
     // A component whose Element declares none keeps its own height in a resized box.
     expect(declared('mixer')).toEqual({own: undefined, element: undefined});
-    expect(declared('level').element).toEqual({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="audio-level-root"]', surface: '[part~="audio-level-plot"]', least: 32});
+    for (const name of ['scope', 'spectrum', 'level', 'transients']) expect(declared(name).element).toEqual({kind: 'attribute', least: 32});
   });
 
   it('declares which components scroll their music; every other shows all of itself in its box (DEC-099)', () => {
@@ -277,50 +277,50 @@ describe('mountComponent', () => {
     const run = () => { for (const frame of frames.splice(0)) frame(); };
     const sized = (element: HTMLElement, name: 'clientHeight' | 'offsetHeight', read: () => number) => Object.defineProperty(element, name, {configurable: true, get: read});
     try {
-      // A scope: readouts and tools take 70 px, whatever the plot's height.
+      // A keyboard held to a piano: its row of keys and tools take 70 px, whatever the viewport's height.
       let height = 300;
       const box = document.createElement('div');
-      const scope = document.createElement('div');
+      const keys = document.createElement('div');
       const body = document.createElement('div');
-      body.setAttribute('part', 'audio-oscilloscope-root');
+      body.setAttribute('part', 'root');
       const plot = document.createElement('div');
-      plot.setAttribute('part', 'audio-oscilloscope-plot');
+      plot.setAttribute('part', 'viewport');
       body.append(plot);
-      scope.append(body);
-      box.append(scope);
+      keys.append(body);
+      box.append(keys);
       document.body.append(box);
-      const plotHeight = () => Number.parseFloat(scope.style.getPropertyValue('--wm-oscilloscope-height')) || 176;
+      const plotHeight = () => Number.parseFloat(keys.style.getPropertyValue('--wm-note-height')) || 176;
       sized(box, 'clientHeight', () => height);
       sized(plot, 'offsetHeight', plotHeight);
       sized(body, 'offsetHeight', () => plotHeight() + 70);
-      // The stand-ins below are plain boxes: each is given the fit its component's Element declares (DEC-094).
-      const fitted = (name: string) => { const manifest = findComponentManifest(name)!; return {...manifest, fit: elementFitOf(createComponentElement(manifest, {}))!}; };
-      expect(fitted('scope').fit).toEqual({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="audio-oscilloscope-root"]', surface: '[part~="audio-oscilloscope-plot"]', least: 32});
-      const release = fitComponentElement(scope, fitted('scope'));
+      // The stand-ins below are plain boxes: each is given the fit its component's manifest or Element declares (DEC-094).
+      const fitted = (name: string) => { const manifest = findComponentManifest(name)!; return {...manifest, fit: manifest.fit ?? elementFitOf(createComponentElement(manifest, {}))!}; };
+      expect(fitted('keys').fit).toEqual({kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24});
+      const release = fitComponentElement(keys, fitted('keys'));
       run();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('230px');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('230px');
       // Measured again, it has what it needs and writes nothing more.
       run();
       expect(frames).toHaveLength(0);
-      // It follows the box, what it draws, and each thing that holds: a readout that wraps leaves the plot less room,
+      // It follows the box, what it draws, and each thing that holds: a row that wraps leaves the viewport less room,
       // and so does a row a rule takes out while the whole stays as high as its box (DEC-103).
       expect(observed).toEqual([box, body, ...body.children]);
       sized(body, 'offsetHeight', () => plotHeight() + 90);
       resized!();
       run();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('210px');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('210px');
       sized(body, 'offsetHeight', () => plotHeight() + 70);
       height = 120;
       resized!();
       run();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('50px');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('50px');
       // Never shorter than the least the drawing can be.
       height = 40;
       resized!();
       run();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('32px');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('24px');
       release();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('');
       expect(disconnect).toHaveBeenCalledTimes(1);
 
       // A roll takes its whole height as an attribute, and gets its own back.

@@ -153,7 +153,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Controls',
     summary: 'The value and drawn controls: button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid, curve, pad, nodes, wavetable and modulation matrix, with a mapping overlay and page tooltips.',
-    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-level', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient', 'score-metronome', 'audio-microphone', 'audio-panel', 'audio-clip-view', 'score-grid'],
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'score-metronome', 'audio-microphone', 'audio-panel', 'audio-clip-view', 'score-grid'],
   },
   {
     presenter: 'envelope',
@@ -182,7 +182,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Level analyzer',
     summary: 'Live dBFS RMS and sample-peak history with hold, threshold and freeze controls.',
     consumerTags: [],
-    replacement: 'A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold — as `<audio-level>` draws it (DEC-119).',
+    replacement: 'A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold for a page to bind to the properties of `<audio-level>` beside its canvas (DEC-158).',
   },
   {
     presenter: 'lfo',
@@ -238,7 +238,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Oscilloscope',
     summary: 'Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls.',
     consumerTags: [],
-    replacement: 'A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge — as `<audio-oscilloscope>` draws it (DEC-119).',
+    replacement: 'A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge for a page to bind to the properties of `<audio-oscilloscope>` beside its canvas (DEC-158).',
   },
   {
     presenter: 'panel',
@@ -284,7 +284,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Signal read-outs',
     summary: 'A level meter, a waveform trace, a spectroscope and a history, each drawn from what its binding reads, and the steps of a cycle.',
-    consumerTags: ['score-recorder', 'score-synth-panel', 'score-metronome', 'audio-recorder', 'audio-microphone', 'audio-level', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient', 'audio-view'],
+    consumerTags: ['score-recorder', 'score-synth-panel', 'score-metronome', 'audio-recorder', 'audio-microphone', 'audio-view'],
   },
   {
     presenter: 'spectrum-analyzer',
@@ -292,7 +292,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Spectrum analyzer',
     summary: 'Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold.',
     consumerTags: [],
-    replacement: 'A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them — as `<audio-spectrum>` draws it (DEC-119).',
+    replacement: 'A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them for a page to bind to the properties of `<audio-spectrum>` beside its canvas (DEC-158).',
   },
   {
     presenter: 'stage',
@@ -329,7 +329,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Transient analyzer',
     summary: 'Recent attack-strength and hit history with sensitivity, freeze and clear actions.',
     consumerTags: [],
-    replacement: 'A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient>` draws it (DEC-119).',
+    replacement: 'A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity for a page to bind to the properties of `<audio-transient>` beside its canvas (DEC-158).',
   },
   {
     presenter: 'transport',

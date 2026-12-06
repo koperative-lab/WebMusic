@@ -5,6 +5,7 @@ import {
   defineAudioSpectrumAnalyzerElement,
   type AudioSpectrumAnalyzerElement,
 } from '../../src/analyze/element/audio-spectrum';
+import {recordCanvas, type CanvasRecord} from './canvas-recorder';
 
 interface FakeRunner {
   source: AnalyserNode;
@@ -51,12 +52,10 @@ function panel(selector = '#source'): AudioSpectrumAnalyzerElement {
   return element;
 }
 
-beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {},
-    lineTo() {}, stroke() {}, fill() {}, fillText() {}, setLineDash() {},
-  } as unknown as CanvasRenderingContext2D);
-});
+let canvas: CanvasRecord;
+beforeEach(() => { canvas = recordCanvas(); });
+
+const shadowOf = (element: HTMLElement) => element.shadowRoot!;
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -77,14 +76,12 @@ describe('<audio-spectrum>', () => {
     expect(spectrum.peakHold).toBe(false);
     expect(realtime.runners).toHaveLength(1);
     realtime.runners[0]!.emit();
-    const freeze = spectrum.querySelector<HTMLButtonElement>('[part~="audio-spectrum-freeze"] button')!;
-    const hold = spectrum.querySelector<HTMLButtonElement>('[part~="audio-spectrum-peak-hold"] button')!;
-    expect(freeze.getAttribute('aria-pressed')).toBe('false');
-    expect(hold.getAttribute('aria-pressed')).toBe('false');
-    hold.click();
+    // No toggle in the frame (DEC-158): a page's own control sets the properties.
+    expect(shadowOf(spectrum).querySelector('button, [role="slider"]')).toBeNull();
+    spectrum.peakHold = true;
     expect(spectrum.peakHold).toBe(true);
     expect(spectrum.getAttribute('peak-hold')).toBe('');
-    freeze.click();
+    spectrum.frozen = true;
     expect(spectrum.frozen).toBe(true);
     expect(spectrum.getAttribute('frozen')).toBe('');
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
@@ -95,7 +92,8 @@ describe('<audio-spectrum>', () => {
     const owner = player(tap);
     const spectrum = panel();
     expect(realtime.runners).toHaveLength(0);
-    expect(spectrum.querySelectorAll('[part~="audio-spectrum-root"]')).toHaveLength(1);
+    expect(shadowOf(spectrum).querySelectorAll('[part~="audio-spectrum-frame"]')).toHaveLength(1);
+    expect(spectrum.type).toBe('curve');
     owner.playing = true;
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: true}}));
     expect(realtime.runners).toHaveLength(1);
@@ -106,22 +104,28 @@ describe('<audio-spectrum>', () => {
     bytes[Math.round(1_000 * 2048 / 48_000)] = 255;
     realtime.runners[0]!.emit(bytes);
     expect(spectrum.frame?.bins[Math.round(1_000 * 2048 / 48_000)]).toBe(-30);
-    expect(spectrum.textContent).toContain('-30.0 dB');
-    const freeze = spectrum.querySelector<HTMLButtonElement>('[part~="audio-spectrum-freeze"] button')!;
-    freeze.click();
+    // The curve names its axes only; the readout reads the peak.
+    expect(canvas.texts).toEqual(expect.arrayContaining(['1k', '-40']));
+    expect(canvas.texts).not.toContain('-30.0');
+    canvas.reset();
+    spectrum.type = 'readout';
+    expect(canvas.texts).toEqual(expect.arrayContaining(['PEAK', 'LEVEL', 'CENTROID', '-30.0']));
+    expect(shadowOf(spectrum).querySelector('[part~="audio-spectrum-stage"]')!.getAttribute('aria-label'))
+      .toMatch(/^Spectrum readout: peak 1\.0\d kHz at -30\.0 dB/);
+    spectrum.frozen = true;
     expect(spectrum.frozen).toBe(true);
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
     const frozenFrame = spectrum.frame;
     realtime.runners[0]!.emit();
     expect(spectrum.frame).toBe(frozenFrame);
-    freeze.click();
+    spectrum.frozen = false;
     expect(spectrum.frozen).toBe(false);
     expect(realtime.runners).toHaveLength(2);
     owner.playing = false;
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: false}}));
     expect(realtime.runners[1]!.stop).toHaveBeenCalledOnce();
     expect(spectrum.frame).toBeUndefined();
-    expect(spectrum.querySelector<HTMLElement>('[part~="audio-spectrum-status"]')?.hidden).toBe(true);
+    expect(shadowOf(spectrum).querySelector<HTMLElement>('.wui-status')!.hidden).toBe(true);
   });
 
   it('invalidates replaced sources and stale callbacks, and supports an explicit analyser', () => {
@@ -176,25 +180,29 @@ describe('<audio-spectrum>', () => {
     expect(spectrum.frame).toBeDefined();
   });
 
-  it('provides keyboard frequency probing and clears a stalled frame with an observable error', () => {
+  it('holds peaks across frames until reset or a new source, and clears a stalled frame with an observable error', () => {
     vi.useFakeTimers();
     const spectrum = document.createElement('audio-spectrum') as AudioSpectrumAnalyzerElement;
     spectrum.analyser = analyser();
+    spectrum.peakHold = true;
     document.body.append(spectrum);
-    realtime.runners[0]!.emit();
-    const probes: Array<{frequency: number; decibels?: number}> = [];
     const errors: Error[] = [];
-    spectrum.addEventListener('webaudio:spectrumprobe', (event) => probes.push((event as CustomEvent).detail));
     spectrum.addEventListener('webaudio:error', (event) => errors.push((event as CustomEvent).detail.error));
-    const plot = spectrum.querySelector<HTMLElement>('[part~="audio-spectrum-plot"] [role="slider"]')!;
-    plot.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
-    expect(probes).toHaveLength(1);
-    expect(spectrum.selectedFrequency).toBeGreaterThan(1_000);
-    spectrum.maxFrequency = 500;
-    expect(spectrum.selectedFrequency).toBe(500);
+    const loud = new Uint8Array(1024).fill(0);
+    loud[100] = 200;
+    realtime.runners[0]!.emit(loud);
+    canvas.reset();
+    realtime.runners[0]!.emit(new Uint8Array(1024).fill(0));
+    // The held curve is dashed over the live one.
+    expect(canvas.calls).toContain('setLineDash');
+    spectrum.resetPeaks();
+    spectrum.peakHold = false;
+    canvas.reset();
+    realtime.runners[0]!.emit(new Uint8Array(1024).fill(0));
+    expect(canvas.calls).not.toContain('setLineDash');
     vi.advanceTimersByTime(501);
     expect(spectrum.frame).toBeUndefined();
-    expect(spectrum.textContent).toContain('Analyser unavailable');
+    expect(shadowOf(spectrum).querySelector('.wui-status')!.textContent).toContain('Analyser unavailable');
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
     expect(errors.map((error) => error.message)).toEqual(['Spectrum analyser stopped producing frames']);
     realtime.runners[0]!.emit();

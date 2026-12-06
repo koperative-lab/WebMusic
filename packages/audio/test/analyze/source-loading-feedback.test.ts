@@ -20,7 +20,8 @@ describe.each(['audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-tra
     const element = document.createElement(tag);
     element.setAttribute('input', '#pending-source');
     document.body.append(source, element);
-    const feedback = () => element.querySelector<HTMLElement>('.wui-status')!;
+    // The status is the canvas stage's, over the drawing in the shadow root (DEC-158).
+    const feedback = () => element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!;
     expect(feedback().dataset.kind).toBe('loading');
     expect(feedback().getAttribute('aria-busy')).toBe('true');
 
@@ -30,16 +31,15 @@ describe.each(['audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-tra
     source.loading = false;
     source.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
     expect(feedback().hasAttribute('aria-busy')).toBe(false);
-    expect(feedback().dataset.kind).not.toBe('waiting');
-    expect(element.textContent).toMatch(/could not be decoded|unavailable/i);
+    expect(feedback().dataset.kind).toBe('error');
+    expect(feedback().textContent).toMatch(/could not be decoded|unavailable/i);
 
     source.loadError = undefined;
     source.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
     expect(feedback().hidden).toBe(true);
-    const diagnostic = element.querySelector<HTMLElement>('[role="status"]')!;
-    expect(diagnostic.hidden).toBe(true);
-    expect(diagnostic.textContent).toBe('');
-    expect(element.querySelector('button')?.getAttribute('aria-label')).toBe('Freeze');
+    expect(feedback().hasAttribute('role')).toBe(false);
+    // A paused source is no failure, and the frame holds no control (DEC-158).
+    expect(element.shadowRoot!.querySelector('button, [role="slider"], [role="tab"], dl')).toBeNull();
 
     Object.assign(source, {clip: undefined});
     source.dispatchEvent(new CustomEvent('webaudio:sourcechange'));
