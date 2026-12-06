@@ -7355,6 +7355,14 @@ owns; drawing on the main thread, which gives another person's code the page.
 **Consequences:** a store is an option a host supplies; the packages keep no
 account.
 
+**Refined during phase 8 (2026-12-05), for the owner's review with APPS-01:**
+`export audio` plays the app from its start in real time and records its
+whole output, rather than rendering it offline through `renderModuleGraph`.
+An app's sounds come from its components' Elements and from schedulers on the
+page's message clock, which an offline context does not drive; a real-time
+recording is exactly what played, a microphone included, at the cost of
+taking as long as the music.
+
 **Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01.
 
 **Verification:** none yet; scenario APPS-A13.

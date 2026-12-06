@@ -1,7 +1,8 @@
 // An app as a web page (DEC-092, DEC-142): its page written out as plain
 // markup with its styles inline, so it reads without a script, and one
 // module script that mounts the app's project into that markup with
-// `mountApp`. The page needs nothing but the published packages.
+// `mountApp`, whose page saves and opens its document as a file (DEC-146).
+// The page needs nothing but the published packages.
 //
 // Pure: plain data in, a string out.
 
@@ -46,9 +47,9 @@ export function appPageSource(project: ModuleProject, options: AppPageOptions): 
 ${page ? appPageMarkup(page) : ''}
 </main>
 <script type="module">
-import {mountApp} from ${JSON.stringify(moduleUrl)};
+import {fileDocumentStore, mountApp} from ${JSON.stringify(moduleUrl)};
 const project = ${scriptSafe(JSON.stringify(project, null, 2))};
-mountApp(document.getElementById('app'), project, {${scriptSafe(base)}});
+mountApp(document.getElementById('app'), project, {store: fileDocumentStore()${base ? `, ${scriptSafe(base)}` : ''}});
 </script>
 </body>
 </html>

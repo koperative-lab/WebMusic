@@ -234,7 +234,9 @@ What the user of an exported app makes — edited scores and sequences, takes,
 values — is the app's document. `AppHandle.save()` returns it; `mountApp`
 takes a store (the browser's storage for small documents, files for any), and
 the page's actions gain `save`, `open`, `new` and `export audio`, which
-renders the project through `renderModuleGraph` to a WAV file. Undo stays
+plays the app from its start in real time and records its whole output to a
+WAV file (refined in phase 8: an offline render cannot drive the players
+the components' Elements own; see DEC-146). Undo stays
 with each editor (DEC-001, DEC-053): one history for a whole app is not
 part of this contract.
 
@@ -291,7 +293,7 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 | Browsers report output latency unevenly | The calibration offset is measured by the user and kept for the device; the phase's acceptance is on a device |
 | A tempo with changes touches every scheduler | Its own phase, behind tests of every consumer, with one tempo as the unchanged default |
 | An app-level logic system grows beside the graph | A `when` has a filter and actions, nothing else; the test for a new feature is whether it is a pick from a list |
-| An offline render cannot include a live input or a plugin that needs real time | The export says what it left out |
+| An export takes as long as the music, since it records the app playing in real time (phase 8) | It plays from the start to the end of the longest arrangement by default, reports its progress, and stops early on request with what was played |
 | A throttled page falls behind | Existing rejoin rules of `SequencePlayer` apply; the Events view shows lateness |
 
 ## Acceptance scenarios

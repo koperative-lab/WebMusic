@@ -8,6 +8,17 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Documents and export, phase 8 of the App layer (DEC-146). **Added:** an
+  app's document in Bridge `/app` (`AppDocument`, `parseAppDocument`,
+  `APP_DOCUMENT_SCHEMA`), the stores `browserDocumentStore` and
+  `fileDocumentStore`, `downloadFile` and base64 helpers; `AppHandle`
+  gains `document()`, `load()` and `exportAudio()`, which plays the app in
+  real time and gives its whole output as WAV bytes; `mountApp` takes
+  `store` and `name` and does the page's `save`, `open`, `new` and
+  `export-audio` itself; Audio `SharedBuffers.edited`. **Changed:** a page
+  `appPageSource` writes keeps its document as a file; `mountApp` passes
+  its output through a node of its own and keeps one audio environment for
+  every document it mounts.
 - The arrangement, phase 7 of the App layer (DEC-145). **Added:** Kernel clip
   tracks in `/sequence` (`CLIP_TRACK`, `clipRegion`, `clipRegionValue`,
   `regionsBetween`, `moveRegion`, `trimRegion`, `splitRegion`,

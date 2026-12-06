@@ -7,13 +7,23 @@
 // each frame. A page written out by `appPageSource` is adopted where it
 // stands, so an exported page is the same page before and after its script.
 //
+// What its user makes is the app's document (DEC-146): `document()` gives the
+// project as it stands with the takes recorded into its named buffers,
+// `load()` mounts one in place, a store keeps one, and `exportAudio()` plays
+// the app from a position in real time and gives what it played as WAV bytes.
+//
 // Ownership: the handle owns the elements it made, the component it mounted,
 // every subscription and listener and its frame loop, and releases them in
-// `destroy()`, which is repeatable. Markup it adopted is left in place.
+// `destroy()`, which is repeatable. Markup it adopted is left in place. It
+// owns the audio environment unless the host lent one, and the node the
+// app's output passes through, which it taps while it exports.
 
 import {gridSeconds, nextGridLine} from '@webmusic/kernel/message';
 import {inputClockFor} from '@webmusic/kernel/transport';
-import {MUSICAL_TIME, messageClockFor, parseMessage, type Message, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
+import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
+import {sequenceEnd, type Sequence} from '@webmusic/kernel/sequence';
+import {parseWav, serializeWav} from '@webmusic/audio/play';
+import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {barsBeatsTicksAt} from '@webmusic/kernel/transport';
 import {componentPorts} from '../component/manifest';
 import {createStyleAssets} from '../component/style-assets';
@@ -22,6 +32,7 @@ import {
   isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, parseAppPage,
   type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
+import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, base64ToBytes, bytesToBase64, downloadFile, parseAppDocument, type AppDocument, type AppDocumentStore} from './document';
 
 /** The rules every app page needs, in an editor and in an exported page alike. */
 export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; }
@@ -131,9 +142,28 @@ export interface MountAppOptions {
   readonly address?: boolean;
   /** The scene to start on; the first scene, or the address's, by default. */
   readonly scene?: string;
-  /** A document action the page asks for (DEC-146): the host saves, opens, starts anew or renders. */
+  /**
+   * A document action the page asks for (DEC-146): the host saves, opens,
+   * starts anew or renders. Without it, the app does them itself with `store`.
+   */
   readonly document?: (action: 'save' | 'open' | 'new' | 'export-audio', app: AppHandle) => unknown;
+  /** Where the page's `save` keeps the document and `open` finds one (DEC-146); without it and `document`, those actions do nothing. */
+  readonly store?: AppDocumentStore;
+  /** The name a saved document and an exported recording are given; the project's ID by default. */
+  readonly name?: string;
   readonly onError?: (error: unknown) => void;
+}
+
+/** How `exportAudio` plays the app. */
+export interface AppExportOptions {
+  /** The Session position it plays from, in seconds. Default 0. */
+  readonly from?: number;
+  /** How long it plays, in seconds: by default to the end of its longest arrangement, or 30 s. */
+  readonly seconds?: number;
+  /** Told how far it has got, in seconds. */
+  readonly onProgress?: (seconds: number) => void;
+  /** Stops it early; what was played until then is kept. */
+  readonly signal?: AbortSignal;
 }
 
 export interface AppHandle {
@@ -153,8 +183,21 @@ export interface AppHandle {
   act(action: AppAction): void;
   /** The project as it stands, with its page. */
   save(): Promise<ModuleProject>;
+  /** What its user made (DEC-146): the project as it stands and the takes recorded into its named buffers. */
+  document(): Promise<AppDocument>;
+  /** Mount a document, or a project, in place of what is mounted: its page, its project and its takes. */
+  load(document: AppDocument | unknown): Promise<void>;
+  /**
+   * Play the app from a position in real time and give what it played (DEC-146):
+   * its whole output — players, arrangements, a microphone as it was heard —
+   * as 16-bit WAV bytes. Rejects while another export is under way.
+   */
+  exportAudio(options?: AppExportOptions): Promise<ArrayBuffer>;
   destroy(): void;
 }
+
+/** What one mounted page is; the handle keeps the one mounted now. */
+type MountedApp = Omit<AppHandle, 'document' | 'load' | 'exportAudio'> & {readonly project: ModuleProject; readonly root: HTMLElement};
 
 /** A message as a person reads it: its words and numbers, without a selector that only says what kind it is. */
 const eventText = (message: Message | undefined): string => {
@@ -176,7 +219,7 @@ const wordOf = (message: Message | undefined) => message === undefined ? undefin
  * page. A project with no page, or one that does not read, is shown as a
  * column of its components.
  */
-export function mountApp(host: HTMLElement, input: unknown, options: MountAppOptions = {}): AppHandle {
+function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, outer: AppHandle): MountedApp {
   const document = host.ownerDocument;
   const project = input as ModuleProject;
   const report = (error: unknown) => { if (options.onError) options.onError(error); else console.error(error); };
@@ -428,7 +471,7 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
         if (handle) handle.setBaseValue(handle.snapshot.baseValue > handle.descriptor.range.min ? handle.descriptor.range.min : handle.descriptor.range.max);
       } else if ('session' in action) when(landing(action.at, time), () => sessionCommand(action.session));
       else if ('scene' in action) setScene(action.scene);
-      else if ('document' in action) void Promise.resolve(options.document?.(action.document, handle)).catch(report);
+      else if ('document' in action) void Promise.resolve(options.document?.(action.document, outer)).catch(report);
     } catch (error) { report(error); }
   };
   const run = (interaction: AppInteraction, message?: Message, time?: number) => {
@@ -512,8 +555,8 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
   });
   ready.catch(report);
 
-  const handle: AppHandle = {
-    component, ready, page,
+  const handle: MountedApp = {
+    component, ready, page, project, root,
     get scene() { return currentScene; },
     setScene, press, release, act,
     async save() {
@@ -533,4 +576,160 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     },
   };
   return handle;
+}
+
+/** How long an export plays by default: to the end of the longest arrangement in seconds the project holds, or 30 s. */
+function exportLength(project: ModuleProject): number {
+  let longest = 0;
+  for (const module of project.modules) {
+    const sequence = (module.config as {sequence?: Sequence}).sequence;
+    if (!sequence || sequence.unit !== 'seconds' || !Array.isArray(sequence.tracks)) continue;
+    try { longest = Math.max(longest, sequenceEnd(sequence)); } catch { /* A sequence that does not read sets no length. */ }
+  }
+  return longest > 0 ? longest : 30;
+}
+
+/**
+ * Mount an app's page over its project (DEC-092, DEC-142) and keep what its
+ * user makes (DEC-146): see {@link AppHandle}. `input` is the project, its
+ * page in `layout.page`; without one its components stand in a column.
+ */
+export function mountApp(host: HTMLElement, input: unknown, options: MountAppOptions = {}): AppHandle {
+  // One audio environment for every document mounted here: takes stay valid, and no new context waits for a gesture.
+  const lent = options.component?.audio;
+  const audio = lent ?? new ModuleAudioEnvironment();
+  // Everything the app plays passes this node, which an export taps.
+  let master: GainNode | undefined;
+  const destination = () => {
+    const context = audio.prepare();
+    if (!master) { master = context.createGain(); master.connect(options.component?.destination?.() ?? context.destination); }
+    return master;
+  };
+  let current!: MountedApp;
+  let exporting = false;
+  let destroyed = false;
+  const name = () => options.name ?? current.project.id ?? 'app';
+  // Without a host's own handling, the page's document actions are the app's (DEC-146).
+  const handleDocument = async (action: 'save' | 'open' | 'new' | 'export-audio', app: AppHandle) => {
+    if (action === 'new') { await app.load(input); return; }
+    if (action === 'export-audio') { downloadFile(await app.exportAudio(), `${name()}.wav`, 'audio/wav', host.ownerDocument); return; }
+    if (!options.store) throw new Error(`The page asks to ${action} a document, and the app was given no store.`);
+    if (action === 'save') await options.store.save(await app.document(), name());
+    else { const opened = await options.store.open(); if (opened) await app.load(opened); }
+  };
+  const settings: MountAppOptions = {...options, document: options.document ?? handleDocument, component: {...options.component, audio, destination}};
+
+  const exportAudio = async (choice: AppExportOptions = {}): Promise<ArrayBuffer> => {
+    if (exporting) throw new Error('An export is already under way.');
+    exporting = true;
+    try {
+      await current.ready;
+      const context = audio.prepare() as AudioContext;
+      if (context.state === 'suspended') await context.resume?.();
+      const session = current.component.runtime.session;
+      if (!session) throw new Error('The app has no Session to play.');
+      const from = Math.max(0, choice.from ?? 0);
+      const seconds = Math.max(0.05, choice.seconds ?? exportLength(current.component.runtime.exportProject()));
+      const frames = Math.max(1, Math.round(seconds * context.sampleRate));
+      const channels = [new Float32Array(frames), new Float32Array(frames)];
+      let start: number | undefined, written = 0;
+      // A tap on the app's output, its blocks placed by the time each was played.
+      const tap = context.createScriptProcessor(4096, 2, 2);
+      const silent = context.createGain();
+      silent.gain.value = 0;
+      tap.onaudioprocess = event => {
+        if (start === undefined) return;
+        const at = Math.round((event.playbackTime - start) * context.sampleRate);
+        const block = event.inputBuffer;
+        for (let channel = 0; channel < 2; channel++) {
+          const data = block.getChannelData(Math.min(channel, block.numberOfChannels - 1));
+          for (let index = 0; index < block.length; index++) {
+            const frame = at + index;
+            if (frame >= 0 && frame < frames) channels[channel]![frame] = data[index]!;
+          }
+        }
+        written = Math.max(written, Math.min(frames, at + block.length));
+      };
+      const node = destination();
+      node.connect(tap);
+      tap.connect(silent).connect(context.destination);
+      try {
+        await session.pause();
+        await session.seek(from);
+        await session.play();
+        start = session.clock.timeAt(from);
+        if (!Number.isFinite(start)) start = context.currentTime;
+        await new Promise<void>(resolve => {
+          const check = () => {
+            const done = context.currentTime - start!;
+            choice.onProgress?.(Math.min(seconds, Math.max(0, done)));
+            if (destroyed || choice.signal?.aborted || done >= seconds + 0.1) resolve();
+            else setTimeout(check, 100);
+          };
+          check();
+        });
+        await session.pause();
+      } finally {
+        tap.onaudioprocess = null;
+        try { node.disconnect(tap); } catch { /* Already apart. */ }
+        tap.disconnect();
+        silent.disconnect();
+      }
+      const kept = choice.signal?.aborted || destroyed ? Math.max(1, written) : frames;
+      return serializeWav(channels.map(channel => channel.subarray(0, kept)), context.sampleRate);
+    } finally { exporting = false; }
+  };
+
+  const outer: AppHandle = {
+    get component() { return current.component; },
+    get ready() { return current.ready; },
+    get page() { return current.page; },
+    get scene() { return current.scene; },
+    setScene: scene => current.setScene(scene),
+    press: node => current.press(node),
+    release: node => current.release(node),
+    act: action => current.act(action),
+    save: () => current.save(),
+    async document() {
+      const project = await current.save();
+      // A take is a named buffer recorded or written since it was made; one loaded from an asset is in the project already.
+      const context = audio.peek();
+      const store = context ? sharedBuffersFor(context) : undefined;
+      const takes = store ? store.names().filter(item => store.edited(item)).map(item => {
+        const buffer = store.get(item)!;
+        const data = Array.from({length: buffer.numberOfChannels}, (_, channel) => buffer.getChannelData(channel));
+        return {name: item, wav: bytesToBase64(serializeWav(data, buffer.sampleRate))};
+      }) : [];
+      return parseAppDocument({schema: APP_DOCUMENT_SCHEMA, version: APP_DOCUMENT_VERSION, project, takes});
+    },
+    async load(next) {
+      if (destroyed) throw new Error('The app is destroyed.');
+      const document = (next as {schema?: unknown} | null)?.schema === APP_DOCUMENT_SCHEMA ? parseAppDocument(next) : undefined;
+      const project = document?.project ?? next;
+      // Read before anything is let go: a document that does not read leaves the app as it was.
+      parseAppPage((project as {layout?: {page?: unknown}}).layout?.page ?? {id: 'page', type: 'box', children: []});
+      current.destroy();
+      current = mountPage(host, project, settings, outer);
+      await current.ready;
+      if (!document?.takes.length) return;
+      const context = audio.prepare();
+      const store = sharedBuffersFor(context);
+      for (const take of document.takes) {
+        const decoded = parseWav(base64ToBytes(take.wav).buffer);
+        const buffer = context.createBuffer(Math.max(1, decoded.channelData.length), Math.max(1, decoded.channelData[0]?.length ?? 1), decoded.sampleRate);
+        decoded.channelData.forEach((data, channel) => buffer.copyToChannel(new Float32Array(data), channel));
+        store.set(take.name, buffer);
+      }
+    },
+    exportAudio,
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      current.destroy();
+      master?.disconnect();
+      if (!lent) audio.dispose();
+    },
+  };
+  current = mountPage(host, input, settings, outer);
+  return outer;
 }

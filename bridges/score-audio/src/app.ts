@@ -9,6 +9,10 @@ export {
   type AppSessionCommand, type AppSessionReading, type AppSource, type AppTrigger, type AppValueRef, type BoxLayout, type BoxNode, type ComponentNode,
   type ImageNode, type NodeStyle, type PageNode, type TextLevel, type TextNode,
 } from './app/page';
-export {APP_PAGE_CSS, appPageMarkup, formatAppValue, mountApp, passesFilter, type AppHandle, type MountAppOptions} from './app/mount';
+export {APP_PAGE_CSS, appPageMarkup, formatAppValue, mountApp, passesFilter, type AppExportOptions, type AppHandle, type MountAppOptions} from './app/mount';
+export {
+  APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, BROWSER_DOCUMENT_LIMIT, base64ToBytes, browserDocumentStore, bytesToBase64, downloadFile, fileDocumentStore, parseAppDocument,
+  type AppDocument, type AppDocumentStore, type AppDocumentTake,
+} from './app/document';
 export {appPageSource, type AppPageOptions} from './app/source';
 export {onsetsSequence, scoreTempoMap, tempoFromBeats} from './app/tempo';

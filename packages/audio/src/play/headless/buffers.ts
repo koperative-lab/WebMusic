@@ -26,13 +26,22 @@ import {AudioClip} from '../../core';
  * old graph's disposal never removes what the other still uses.
  */
 export class SharedBuffers {
-  readonly #entries = new Map<string, {buffer: AudioBuffer; revision: number; owners: Set<object>; key?: string}>();
+  readonly #entries = new Map<string, {buffer: AudioBuffer; revision: number; owners: Set<object>; key?: string; made?: number}>();
   readonly #listeners = new Map<string, Set<() => void>>();
 
   get(name: string): AudioBuffer | undefined { return this.#entries.get(name)?.buffer; }
   /** Counts every change of `name`; 0 when it holds nothing. */
   revision(name: string): number { return this.#entries.get(name)?.revision ?? 0; }
   names(): readonly string[] { return [...this.#entries.keys()].sort(); }
+  /**
+   * True when `name` holds samples nobody made from a declaration (DEC-146):
+   * a recording, an edit, or a buffer written without a module that made it.
+   * A buffer made empty or loaded from an asset, and not written since, is not.
+   */
+  edited(name: string): boolean {
+    const entry = this.#entries.get(name);
+    return !!entry && (entry.made === undefined || entry.revision > entry.made);
+  }
 
   /** Replace the samples of `name`, keeping its owner. */
   set(name: string, buffer: AudioBuffer): void {
@@ -50,7 +59,8 @@ export class SharedBuffers {
     const entry = this.#entries.get(name);
     if (entry && entry.key === key) { entry.owners.add(owner); return entry.buffer; }
     const buffer = create();
-    this.#entries.set(name, {buffer, revision: (entry?.revision ?? 0) + 1, owners: new Set([...(entry?.owners ?? []), owner]), key});
+    const revision = (entry?.revision ?? 0) + 1;
+    this.#entries.set(name, {buffer, revision, owners: new Set([...(entry?.owners ?? []), owner]), key, made: revision});
     this.#notify(name);
     return buffer;
   }

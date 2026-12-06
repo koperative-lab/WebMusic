@@ -321,7 +321,9 @@ functions are data operations whose clips feed those modules. `AudioEffectElemen
 
 DEC-077 adds named sample memory. `sharedBuffersFor(context)` returns the
 `SharedBuffers` of an AudioContext: `get(name)`, `set(name, buffer)`,
-`revision(name)`, `names()` and `subscribe(name, listener)`; `claim` and
+`revision(name)`, `names()`, `edited(name)` — true for samples recorded or
+written since a module made the entry, which an app keeps in its document
+(DEC-146) — and `subscribe(name, listener)`; `claim` and
 `release` are what a `BufferModule` uses to own an entry, which goes with its
 last owner. `clipOfBuffer(buffer)` copies one into an `AudioClip` for a
 waveform view.

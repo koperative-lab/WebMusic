@@ -212,7 +212,7 @@ describe('the page as data (DEC-142, APPS-A5)', () => {
     const source = appPageSource(project, {title: 'Score', moduleUrl: './runtime.js'});
     expect(source).toContain('<div data-wm-app>');
     expect(source).toContain('data-node="plus"');
-    expect(source).toContain('import {mountApp} from "./runtime.js";');
+    expect(source).toContain('import {fileDocumentStore, mountApp} from "./runtime.js";');
     const host = document.createElement('div');
     host.innerHTML = appPageMarkup(parseAppPage(page));
     document.body.append(host);

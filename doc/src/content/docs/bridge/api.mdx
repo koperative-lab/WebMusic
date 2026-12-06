@@ -252,11 +252,44 @@ revokes any object URL it made when the app is destroyed; the markup
 | `AppField` · `AppFormat` | types | `{key}` in a text replaced by its source, as a `number` with `decimals` and a `unit`, a `word`, a `position` (bar.beat) or a `time` (m:ss). |
 | `AppInteraction` · `AppTrigger` · `AppFilter` · `AppAction` · `AppSessionCommand` | types | When a node is pressed or released, a key goes down or an event arrives — filtered by its `word` or one comparison of its first number — do each action in order: `send` message text to an inlet, `set`, `step` or `toggle` a value (held in its range), command the Session (`play`, `pause`, `stop`, `toggle`), go to a `scene`, or ask the host for a `document` action. |
 | `AppCondition` · `AppMotion` | types | Shown while a source `is` a number or a word, or is `above` or `below` a number; a hidden node's components keep running. Motion maps a source's `range` onto `to` for `opacity`, `scale`, `rotate`, `translate-x`, `translate-y` or a `--wm-` token, each frame, and stops under `prefers-reduced-motion`. |
-| `mountApp` · `MountAppOptions` · `AppHandle` | function · types | Draw and run a page. Options: `component` (how the project is mounted; `place` is the app's), `address` (follow the scene in `#scene=name`, default true), `scene`, `document` (the host's save, open, new and export-audio) and `onError`. The handle has `component`, `ready`, `page`, `scene`, `setScene`, `press`, `release`, `act`, `save()` and `destroy()`. A pressed node is a button to assistive technology and answers Enter and Space; a key typed into a field is the field's. Markup `appPageSource` wrote is adopted where it stands and left in place on `destroy()`. |
+| `mountApp` · `MountAppOptions` · `AppHandle` | function · types | Draw and run a page. Options: `component` (how the project is mounted; `place` is the app's), `address` (follow the scene in `#scene=name`, default true), `scene`, `document` (the host's own save, open, new and export-audio), `store` and `name` (see [An app keeps a document](#an-app-keeps-a-document)) and `onError`. The handle has `component`, `ready`, `page`, `scene`, `setScene`, `press`, `release`, `act`, `save()`, `document()`, `load()`, `exportAudio()` and `destroy()`. A pressed node is a button to assistive technology and answers Enter and Space; a key typed into a field is the field's. Markup `appPageSource` wrote is adopted where it stands and left in place on `destroy()`. |
 | `appPageMarkup` · `APP_PAGE_CSS` | function · constant | A page as plain markup, and the rules every page needs. |
-| `appPageSource` · `AppPageOptions` | function · type | An app as one HTML page: its markup, then one module script that mounts it from `moduleUrl` (the published `/app` by default). |
+| `appPageSource` · `AppPageOptions` | function · type | An app as one HTML page: its markup, then one module script that mounts it from `moduleUrl` (the published `/app` by default), keeping its document as a file (`fileDocumentStore`). |
 | `formatAppValue` · `passesFilter` | functions | Write a value as a field does; test a message against a filter. |
 | `isNodeStyle` · `isImageSource` · `nodeLabel` · `pageNodes` · `pageScenes` · `LAYOUT_PROPERTIES` · `SIZE_PROPERTIES` · `FACE_PROPERTIES` · `TEXT_PROPERTIES` · `IMAGE_PROPERTIES` · `TEXT_LEVELS` · `BOX_LAYOUTS` | functions · constants | What a node may carry, what a node is called, every node and the scenes of a page. |
+
+### An app keeps a document
+
+What the user of an app makes is its document (DEC-146): `app.document()`
+gives the project as it stands — edited scores and sequences, its values,
+its page — and the takes recorded into its named buffers, each a named
+buffer written since it was made (`SharedBuffers.edited`), kept as 16-bit
+WAV bytes in base64. `app.load(document)` mounts a document, or a project,
+in place: the page and its components are made again in the same audio
+context and the takes are written back; one that does not read leaves the
+app as it was. Undo stays with each editor.
+
+The page's `document` actions are the app's own unless the host passes
+`document`: `save` keeps `app.document()` in `store` under `name` (the
+project's ID by default), `open` mounts the one the store gives, `new`
+mounts the project the app started from, and `export-audio` offers
+`exportAudio()`'s bytes as `<name>.wav`. Without a store, `save` and `open`
+report that none was given.
+
+`app.exportAudio({from?, seconds?, onProgress?, signal?})` plays the app from
+`from` (0) in real time and gives what it played — its whole output, a
+microphone as it was heard — as 16-bit stereo WAV bytes: `seconds` long, by
+default to the end of its longest arrangement or 30 s; a `signal` stops it
+early with what was played. It pauses the Session when it ends, and rejects
+while another export is under way.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `parseAppDocument` · `AppDocument` · `AppDocumentTake` · `APP_DOCUMENT_SCHEMA` · `APP_DOCUMENT_VERSION` | function · types · constants | Read a document from untrusted data or its JSON text: `{schema: 'webmusic.app-document', version: 1, project, takes: [{name, wav}]}`, its project read as `parseModuleProject` reads one. Throws a readable error and never returns part of one. |
+| `AppDocumentStore` · `browserDocumentStore` · `BROWSER_DOCUMENT_LIMIT` | type · function · constant | `save(document, name)` and `open()`. `browserDocumentStore(key, storage?)` keeps one document in the browser's storage, up to four million characters; a larger one is refused with a message to keep it as a file. |
+| `fileDocumentStore` · `downloadFile` | functions | A store of files: `save` offers `<name>.webmusic.json`, `open` asks for one with the browser's file picker, of any size. `downloadFile(bytes, name, type)` offers bytes as a file. |
+| `bytesToBase64` · `base64ToBytes` | functions | The text a take's bytes are kept as. |
+| `AppExportOptions` | type | What `exportAudio` plays. |
 
 ## Measurements leave their analyzers
 
