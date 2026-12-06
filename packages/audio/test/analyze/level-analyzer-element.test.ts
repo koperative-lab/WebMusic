@@ -114,13 +114,13 @@ describe('audio-level', () => {
     const element = document.createElement('audio-level') as AudioLevelAnalyzerElement;
     document.body.append(element);
     const frame = frameOf(element);
-    expect(frame.style.getPropertyValue('--wui-analyze-aspect')).toBe('3');
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-md, 144px)');
+    expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('3');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-md, 144px)');
     element.size = 'lg';
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-lg, 216px)');
     element.height = 80;
-    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('80px');
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('80px');
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('80px');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('80px');
     element.width = '240';
     expect(element.style.width).toBe('240px');
     element.width = undefined;

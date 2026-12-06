@@ -23,7 +23,7 @@ export function fontPx(size: number, height = 144): number {
 }
 
 export function font(palette: AudioMeterPalette, size: number, height = 144, weight = 400): string {
-  return `${weight === 400 ? '' : `${weight} `}${fontPx(size, height)}px ${palette.fontFamily}`;
+  return `${weight === 400 ? '' : `${weight} `}${fontPx(size, height)}px ${palette.mono}`;
 }
 
 /** The inset every display keeps from its frame, in proportion to its height. */
@@ -52,7 +52,7 @@ export function paintLamp(context: CanvasRenderingContext2D, palette: AudioMeter
     context.fillStyle = css(on);
     context.fillRect(x, y, size, size);
   } else {
-    context.strokeStyle = css(palette.grid);
+    context.strokeStyle = css(palette.line);
     context.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
   }
 }
@@ -82,7 +82,7 @@ export function paintReadouts(frame: AnalyzePaintFrame, cells: readonly ReadoutC
   const count = cells.length;
   const least = fontPx(9, height);
   const measure = (text: string, px: number, weight = 600): number => {
-    context.font = `${weight} ${px}px ${palette.fontFamily}`;
+    context.font = `${weight} ${px}px ${palette.mono}`;
     const measured = context.measureText(text).width;
     return Number.isFinite(measured) && measured > 0 ? measured : text.length * px * 0.6;
   };
@@ -117,7 +117,7 @@ export function paintReadouts(frame: AnalyzePaintFrame, cells: readonly ReadoutC
     const left = pad + (row ? index * cellWidth : 0);
     const top = pad + (row ? 0 : index * cellHeight);
     if (index > 0) {
-      context.strokeStyle = css(palette.grid);
+      context.strokeStyle = css(palette.line);
       context.lineWidth = 1;
       context.beginPath();
       if (row) {
@@ -134,14 +134,14 @@ export function paintReadouts(frame: AnalyzePaintFrame, cells: readonly ReadoutC
     const centre = left + cellWidth / 2;
     const blockTop = top + Math.max(0, (cellHeight - block) / 2);
     // The term, with its lamp before it.
-    context.font = `${termPx}px ${palette.fontFamily}`;
+    context.font = `${termPx}px ${palette.mono}`;
     context.fillStyle = css(palette.muted);
     const term = cell.term.toUpperCase();
     const termWidth = measure(term, termPx, 400);
     const lamp = cell.lamp ? Math.max(6, Math.round(termPx * 0.8)) : 0;
     const termLeft = centre - (termWidth + (lamp ? lamp + termPx * 0.5 : 0)) / 2;
     if (cell.lamp) paintLamp(context, palette, Math.round(termLeft), Math.round(blockTop + termPx * 0.15), lamp, cell.lamp.lit, cell.lamp.on);
-    context.font = `${termPx}px ${palette.fontFamily}`;
+    context.font = `${termPx}px ${palette.mono}`;
     context.fillStyle = css(palette.muted);
     context.textAlign = 'left';
     context.fillText(term, termLeft + (lamp ? lamp + termPx * 0.5 : 0), blockTop + termPx);
@@ -151,11 +151,11 @@ export function paintReadouts(frame: AnalyzePaintFrame, cells: readonly ReadoutC
     const unitWidth = unitText ? measure(unitText, unitPx, 400) : 0;
     const valueLeft = centre - (valueWidth + unitWidth) / 2;
     const baseline = blockTop + termPx * 1.5 + valuePx * 0.86;
-    context.font = `600 ${valuePx}px ${palette.fontFamily}`;
-    context.fillStyle = cell.color ?? css(palette.ink);
+    context.font = `600 ${valuePx}px ${palette.mono}`;
+    context.fillStyle = cell.color ?? css(palette.foreground);
     context.fillText(cell.value, valueLeft, baseline);
     if (unitText) {
-      context.font = `${unitPx}px ${palette.fontFamily}`;
+      context.font = `${unitPx}px ${palette.mono}`;
       context.fillStyle = css(palette.muted);
       context.fillText(unitText, valueLeft + valueWidth, baseline);
     }
@@ -169,15 +169,15 @@ export interface ColumnHistory {
   values: readonly number[];
   /** A tick per column, such as the sample peak; `NaN` draws none. */
   ticks?: readonly number[];
-  /** Columns drawn in the mark colour instead of the series colour, such as a hit. */
+  /** Columns drawn in the mark colour instead of the muted body, such as a hit. */
   marks?: readonly boolean[];
-  /** The colour of a marked column; the ink when absent. */
+  /** The colour of a marked column; the foreground when absent. */
   markColor?: RGB;
   /** A dashed line across the plot. */
   threshold?: number;
   /** Whether the latest reading is at or over the threshold: the line is drawn solid in the danger colour. */
   over?: boolean;
-  /** The colour of one column; the series colour when absent. */
+  /** The colour of one column; the muted role when absent. */
   colorOf?(index: number, value: number): RGB;
   /** Marks of the vertical scale, on 0..1, with their text, drawn at the left when the frame is wide enough. */
   scale?: readonly {at: number; text: string}[];
@@ -194,7 +194,7 @@ export function paintColumns(frame: AnalyzePaintFrame, history: ColumnHistory, p
   context.clearRect(0, 0, width, height);
   const pad = insetOf(height);
   const small = fontPx(8, height);
-  context.font = `${small}px ${palette.fontFamily}`;
+  context.font = `${small}px ${palette.mono}`;
   const scale = history.scale ?? [];
   const labelled = scale.length > 0 && width >= 160 && height >= 48;
   let gutter = 0;
@@ -214,7 +214,7 @@ export function paintColumns(frame: AnalyzePaintFrame, history: ColumnHistory, p
   const yOf = (value: number): number => bottom - clamp01(value) * plotHeight;
   // The scale: faint lines across, labels in the gutter.
   context.lineWidth = 1;
-  context.strokeStyle = css(mix(palette.background, palette.grid, 0.7));
+  context.strokeStyle = css(mix(palette.background, palette.line, 0.7));
   context.fillStyle = css(palette.muted);
   context.textAlign = 'right';
   context.textBaseline = 'middle';
@@ -243,24 +243,24 @@ export function paintColumns(frame: AnalyzePaintFrame, history: ColumnHistory, p
     if (!Number.isFinite(value)) continue;
     const x = left + (offset + index) * step;
     const y = yOf(value);
-    const colour = marks[index] ? history.markColor ?? palette.ink : history.colorOf?.(index, value) ?? palette.series;
+    const colour = marks[index] ? history.markColor ?? palette.foreground : history.colorOf?.(index, value) ?? palette.muted;
     context.fillStyle = css(colour);
     context.fillRect(x, y, Math.max(1, step - gap), Math.max(0, bottom - y));
     const tick = ticks[index];
     if (tick !== undefined && Number.isFinite(tick)) {
-      context.fillStyle = css(palette.ink);
+      context.fillStyle = css(palette.foreground);
       context.fillRect(x, Math.round(yOf(tick)) - 1, Math.max(1, step - gap), 2);
     }
   }
   // The baseline and the threshold.
-  context.strokeStyle = css(palette.grid);
+  context.strokeStyle = css(palette.line);
   context.beginPath();
   context.moveTo(left, Math.round(bottom) + 0.5);
   context.lineTo(right, Math.round(bottom) + 0.5);
   context.stroke();
   if (history.threshold !== undefined && Number.isFinite(history.threshold)) {
     const y = Math.round(yOf(history.threshold)) + 0.5;
-    context.strokeStyle = css(history.over ? (palette.theme === 'color' ? palette.danger : palette.ink) : palette.marker);
+    context.strokeStyle = css(history.over ? (palette.theme === 'color' ? palette.danger : palette.foreground) : palette.muted);
     context.lineWidth = history.over ? 1.5 : 1;
     context.setLineDash(history.over ? [] : [4, 3]);
     context.beginPath();

@@ -108,7 +108,7 @@ function chromaDisplay(source: ScaleSource): AnalysisDisplay {
         const level = recent[pc]! / recentMax;
         if (level > 0) {
           const strength = sounding.has(pc) ? 1 : 0.45;
-          context.fillStyle = rgba(toneColor(pc, palette, sounding.has(pc) ? palette.active : palette.ink, strength));
+          context.fillStyle = rgba(toneColor(pc, palette, sounding.has(pc) ? palette.active : palette.foreground, strength));
           const tall = (bottom - top) * level;
           context.fillRect(x, bottom - tall, band, tall);
         }
@@ -118,12 +118,12 @@ function chromaDisplay(source: ScaleSource): AnalysisDisplay {
           line(context, x, Math.round(y) + 0.5, x + band, Math.round(y) + 0.5, palette.muted, 0.9);
         }
         const cx = x + band / 2;
-        label(context, nameOf(pc, reference), cx, bottom + labelSize * 1.1, sounding.has(pc) ? palette.ink : palette.muted, labelSize, palette, {maxWidth: band});
+        label(context, nameOf(pc, reference), cx, bottom + labelSize * 1.1, sounding.has(pc) ? palette.foreground : palette.muted, labelSize, palette, {maxWidth: band});
         if (reference) {
           const mark = Math.min(band * 0.5, labelSize * 0.9);
           const y = bottom + labelSize * 2.5;
-          square(context, cx, y, mark, member ? palette.ink : palette.line, Boolean(member));
-          if (member?.degree === 1) square(context, cx, y, mark + 4, palette.ink, false);
+          square(context, cx, y, mark, member ? palette.foreground : palette.line, Boolean(member));
+          if (member?.degree === 1) square(context, cx, y, mark + 4, palette.foreground, false);
           label(context, member ? String(member.degree) : '', cx, bottom + labelSize * 3.6, palette.muted, labelSize * 0.85, palette, {maxWidth: band});
         }
       });
@@ -205,15 +205,15 @@ function necklaceDisplay(source: ScaleSource): AnalysisDisplay {
         if (level > 0) {
           const [x1, y1] = polar(cx, cy, radius + bead * 0.6, turn(pc));
           const [x2, y2] = polar(cx, cy, radius + bead * 0.6 + level * (outer - radius - bead * 0.6), turn(pc));
-          line(context, x1, y1, x2, y2, toneColor(pc, palette, palette.ink, lit.has(pc) ? 1 : 0.45), 1, Math.max(2, bead * 0.35));
+          line(context, x1, y1, x2, y2, toneColor(pc, palette, palette.foreground, lit.has(pc) ? 1 : 0.45), 1, Math.max(2, bead * 0.35));
         }
         const [x, y] = polar(cx, cy, radius, turn(pc));
         const on = lit.has(pc);
         const fill: RGB = on ? toneColor(pc, palette, palette.active) : member ? palette.background : palette.background;
         square(context, x, y, bead, fill, true);
-        square(context, x, y, bead, on || member ? palette.ink : palette.line, false);
-        if (member?.degree === 1) square(context, x, y, bead + 4, palette.ink, false);
-        label(context, nameOf(pc, reference), x, y, on ? palette.background : member ? palette.ink : palette.muted, bead * 0.46, palette, {maxWidth: bead - 2});
+        square(context, x, y, bead, on || member ? palette.foreground : palette.line, false);
+        if (member?.degree === 1) square(context, x, y, bead + 4, palette.foreground, false);
+        label(context, nameOf(pc, reference), x, y, on ? palette.background : member ? palette.foreground : palette.muted, bead * 0.46, palette, {maxWidth: bead - 2});
         if (member) {
           const [dx, dy] = polar(cx, cy, radius - bead * 1.05, turn(pc));
           label(context, String(member.degree), dx, dy, palette.muted, bead * 0.4, palette);
@@ -244,10 +244,10 @@ function cellColor(cell: KeyscapeCell, home: KeyscapeCell, palette: AnalysisPale
   const sure = Math.max(0.25, Math.min(1, (cell.score - 0.2) / 0.6));
   if (palette.theme === 'color') {
     const hue = pitchClassColor(cell.pc, palette);
-    return mix(palette.background, cell.mode === 'minor' ? mix(hue, palette.ink, 0.35) : hue, sure);
+    return mix(palette.background, cell.mode === 'minor' ? mix(hue, palette.foreground, 0.35) : hue, sure);
   }
   const near = 1 - keyDistance(cell, home) / 7;
-  return mix(palette.background, palette.ink, (cell.mode === 'minor' ? 0.82 : 1) * near * sure);
+  return mix(palette.background, palette.foreground, (cell.mode === 'minor' ? 0.82 : 1) * near * sure);
 }
 
 /**
@@ -338,12 +338,12 @@ function keyscapeDisplay(source: ScaleSource): AnalysisDisplay {
       const {here} = reading(state, rows);
       if (corners) {
         caption(context, 'here', 6, 9, palette, 'left', 9);
-        label(context, name(here), 6, 25, palette.ink, 15, palette, {family: 'font', weight: 600, align: 'left', maxWidth: cornerRoom});
+        label(context, name(here), 6, 25, palette.foreground, 15, palette, {family: 'font', weight: 600, align: 'left', maxWidth: cornerRoom});
         caption(context, 'whole', width - 6, 9, palette, 'right', 9);
-        label(context, name(home), width - 6, 25, palette.ink, 13, palette, {align: 'right', maxWidth: cornerRoom});
+        label(context, name(home), width - 6, 25, palette.foreground, 13, palette, {align: 'right', maxWidth: cornerRoom});
       } else {
         const y = top / 2;
-        const drawn = label(context, name(here), 4, y, palette.ink, 12, palette, {family: 'font', weight: 600, align: 'left', maxWidth: width / 2 - 8});
+        const drawn = label(context, name(here), 4, y, palette.foreground, 12, palette, {family: 'font', weight: 600, align: 'left', maxWidth: width / 2 - 8});
         if (drawn) caption(context, `whole ${name(home)}`, width - 4, y, palette, 'right', 9, width / 2 - 8);
       }
     },

@@ -140,7 +140,8 @@ describe('<audio-meter> shared UI composition', () => {
 
     const stage = element.shadowRoot?.querySelector('.wrap');
     expect(stage).not.toBeNull();
-    expect(stage?.getAttribute('part')).toContain('wrap');
+    // The stage part is named after the tag, as the Analyze tools' are (DEC-160).
+    expect(stage?.getAttribute('part')).toContain('audio-meter-stage');
     expect(stage?.getAttribute('role')).toBe('img');
     expect(element.shadowRoot?.querySelector('canvas')).not.toBeNull();
     expect(element.shadowRoot?.querySelector('.frame')?.getAttribute('part')).toBe('frame audio-meter-frame');
@@ -208,38 +209,33 @@ describe('<audio-meter> shared UI composition', () => {
   });
 });
 
-describe('<audio-meter> legacy CSS variable bridge', () => {
-  const mappings = [
-    ['--wm-meter-height', '--wameter-height'],
-    ['--wm-meter-background', '--wameter-bg'],
-    ['--wm-meter-track', '--wameter-track'],
-    ['--wm-meter-fill', '--wameter-fill'],
-    ['--wm-meter-peak', '--wameter-peak'],
-  ] as const;
-
+describe('<audio-meter> display frame (DEC-160)', () => {
   /**
-   * The element's own style node carries the outer surface, the frame height
-   * and the token probe the painters read; it never redeclares a public token.
+   * The element's own style node: the UI Kit's display frame, with the outer
+   * surface, the frame height and the token probe the painters read. It never
+   * redeclares a public token.
    */
   function bridges(element: AudioMeterElement): HTMLStyleElement[] {
     return [...(element.shadowRoot?.querySelectorAll('style') ?? [])].filter((style) =>
-      (style.textContent ?? '').includes('--wm-audio-meter-surface-background'),
+      (style.textContent ?? '').includes('--wm-audio-meter-background'),
     );
   }
 
-  it('reads legacy and semantic values without shadowing caller tokens', () => {
+  it('reads the tag\'s tokens before the shared roles, and no retired name', () => {
     stubFrames();
     const element = document.createElement('test-audio-meter') as AudioMeterElement;
     element.context = ownedContext().context;
     document.body.append(element);
 
     const bridge = bridges(element)[0]?.textContent ?? '';
-    for (const [token, legacy] of mappings) {
-      expect(bridge).toContain(`var(${legacy},`);
-      expect(bridge).toContain(`var(${token},`);
-      expect(bridge).not.toContain(`${token}:`);
-    }
-    expect(bridge).toContain('var(--wameter-track, var(--wm-meter-track,');
+    expect(bridge).toContain('background:var(--wm-audio-meter-background,var(--wm-component-background,var(--wm-surface,');
+    expect(bridge).toContain('color:var(--wm-audio-meter-foreground,var(--wm-foreground,');
+    expect(bridge).toContain('caret-color:var(--wm-audio-meter-muted,var(--wm-foreground-muted,');
+    expect(bridge).toContain('border-top-color:var(--wm-audio-meter-line,var(--wm-border,');
+    expect(bridge).toContain('border-bottom-color:var(--wm-audio-meter-warning,var(--wm-warning,');
+    expect(bridge).toContain('border-left-color:var(--wm-audio-meter-danger,var(--wm-danger,');
+    for (const retired of ['--wameter-', '--wm-meter-', '--wm-audio-meter-surface-', '--wm-analysis-']) expect(bridge).not.toContain(retired);
+    expect(bridge).not.toMatch(/--wm-audio-meter-[a-z-]+:/);
     expect(element.shadowRoot?.querySelector('.palette')).not.toBeNull();
   });
 
@@ -268,17 +264,58 @@ describe('<audio-meter> legacy CSS variable bridge', () => {
     element.context = ownedContext().context;
     document.body.append(element);
     const frame = element.shadowRoot!.querySelector<HTMLElement>('.frame')!;
-    expect(frame.style.getPropertyValue('--wui-analyze-aspect')).toBe('2.6');
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-md, 144px)');
-    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('');
+    expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('2.6');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-md, 144px)');
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('');
     element.setAttribute('type', 'stereometer');
     // A wide stereometer fills its frame with the stereo field beside the diamond (DEC-156).
-    expect(frame.style.getPropertyValue('--wui-analyze-aspect')).toBe('2.6');
+    expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('2.6');
     const bridge = bridges(element)[0]?.textContent ?? '';
-    expect(bridge).toContain('aspect-ratio:var(--wui-analyze-aspect,3)');
-    expect(bridge).toContain('height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-analyze-height,auto))))');
-    expect(bridge).toContain('max-height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-analyze-max-height,none))))');
-    expect(bridge).toContain('min-height:var(--wm-audio-meter-min-height,var(--wm-meter-min-height,var(--wui-analyze-min-height,3rem)))');
+    expect(bridge).toContain('aspect-ratio:var(--wui-display-aspect,3)');
+    expect(bridge).toContain('height:var(--wm-audio-meter-height,var(--wui-display-height,auto))');
+    expect(bridge).toContain('max-height:var(--wm-audio-meter-height,var(--wui-display-max-height,none))');
+    expect(bridge).toContain('min-height:var(--wm-audio-meter-min-height,var(--wui-display-min-height,3rem))');
+  });
+});
+
+describe('<audio-meter> freeze and hold (DEC-160)', () => {
+  it('paints its last reading while frozen and reads nothing, and a new source thaws it', () => {
+    stubFrames();
+    const fixture = ownedContext(0.5);
+    const element = document.createElement('test-audio-meter') as AudioMeterElement;
+    element.context = fixture.context;
+    document.body.append(element);
+    const analyser = fixture.analysers[0]!;
+    const snapshot = element.snapshot;
+    expect(snapshot?.type).toBe('vu');
+    const reads = () => analyser.getFloatTimeDomainData.mock.calls.length + analyser.getByteTimeDomainData.mock.calls.length;
+
+    element.frozen = true;
+    expect(element.getAttribute('frozen')).toBe('');
+    const before = reads();
+    element.setAttribute('theme', 'color');
+    expect(reads()).toBe(before);
+    expect(element.snapshot).toBe(snapshot);
+
+    element.frozen = false;
+    element.setAttribute('theme', 'mono');
+    expect(reads()).toBeGreaterThan(before);
+
+    element.frozen = true;
+    element.context = ownedContext(0.1).context;
+    expect(element.frozen).toBe(false);
+  });
+
+  it('lets go of its holds from code', () => {
+    stubFrames();
+    const element = document.createElement('test-audio-meter') as AudioMeterElement;
+    element.context = ownedContext(0.5).context;
+    document.body.append(element);
+    const display = (element as unknown as {display: {resetHolds(): void}}).display;
+    const resetHolds = vi.spyOn(display, 'resetHolds');
+    element.resetHold();
+    expect(resetHolds).toHaveBeenCalledOnce();
+    expect(AudioMeterElement.observedAttributes).toContain('frozen');
   });
 });
 
@@ -291,13 +328,13 @@ describe('<audio-meter> sizing', () => {
     document.body.append(element);
     const frame = element.shadowRoot!.querySelector<HTMLElement>('.frame')!;
     expect(element.size).toBe('sm');
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-sm, 72px)');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-sm, 72px)');
     element.size = 'lg';
     expect(element.getAttribute('size')).toBe('lg');
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-lg, 216px)');
     element.setAttribute('size', 'huge');
     expect(element.size).toBe('md');
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-md, 144px)');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-md, 144px)');
   });
 
   it('fixes the height from the attribute, in pixels for a bare number, and restores the preset when cleared', () => {
@@ -309,20 +346,20 @@ describe('<audio-meter> sizing', () => {
     const frame = element.shadowRoot!.querySelector<HTMLElement>('.frame')!;
     element.setAttribute('height', '12rem');
     expect(element.height).toBe('12rem');
-    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('12rem');
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('12rem');
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('12rem');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('12rem');
     element.height = 96;
     expect(element.getAttribute('height')).toBe('96');
-    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('96px');
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('96px');
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('96px');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('96px');
     // A fixed height is the frame's however small: the 3rem floor gives way,
-    // as in the four tools' frame it now shares (DEC-159).
-    expect(frame.style.getPropertyValue('--wui-analyze-min-height')).toBe('0px');
+    // as in every display frame (DEC-159, DEC-160).
+    expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('0px');
     element.height = undefined;
     expect(element.hasAttribute('height')).toBe(false);
-    expect(frame.style.getPropertyValue('--wui-analyze-height')).toBe('');
-    expect(frame.style.getPropertyValue('--wui-analyze-max-height')).toBe('var(--wm-surface-lg, 216px)');
-    expect(frame.style.getPropertyValue('--wui-analyze-min-height')).toBe('');
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('');
   });
 
   it('writes an explicit width onto the host and removes only what it wrote', () => {

@@ -8940,3 +8940,104 @@ shared frame (the `--wui-analyze-*` properties and the 0px floor of a fixed
 height), the style contracts against the generated CSS, and that the View
 entries' meter values are Analyze's own; `check:architecture` holds the four
 aliases; the runner's K13 and B6 checks name the new types.
+
+## DEC-160 — Score's and Audio's Analyze components draw in one display frame
+
+**Date / status:** 2026-12-06; accepted at the repository owner's request. The
+owner asked whether Audio's Analyze was aligned with Score's —
+"现在audio的analyze和score的analyze是对齐的吗" — and, on the five changes
+proposed in answer, said "全部照建议改" (make all the proposed changes). The
+names below are the implementer's and stand until the owner changes them.
+
+**Problem:** after DEC-113 and DEC-158–159 both families drew one reading per
+tag on a canvas in a shadow-root frame, chose the drawing with `type`, read
+their colours through a hidden probe and followed a source through `input`,
+`port` and `.inputModule`. They differed in five places. Score's four tags
+took only `height`, an aspect of 2, a cap of 216px, a floor of 4rem and a
+least height of 48px; Audio's five took `size`, `width` and `height`, a cap
+of 144px by default, a floor of 3rem and 32px. Score's frame tokens were
+`--wm-<tag>-background`, `-border`, `-padding` and `-radius`; Audio's were
+`--wm-<tag>-surface-*` with the older `--wm-analysis-*`, `--wm-meter-*` and
+`--wameter-*` chains. Score's colours were six roles under each tag
+(`foreground`, `active`, `muted`, `line`, `raised`, `playhead`); Audio's were
+named per tool under prefixes from before DEC-154 (`--wm-level-analyzer-peak`,
+`--wm-oscilloscope-trace`, `--wm-meter-fill`). Score's tags said a failure
+only on the console, where Score's Play components and Audio's tools
+dispatch an error event. And the meter alone among Audio's tags had neither
+`frozen` nor `resetHold()`. Each family kept its own copy of the frame, the
+box and the palette reader.
+
+**Decision:**
+
+1. **The frame is the UI Kit's.** `@webmusic/ui/stage` exports
+   `mountDisplayFrame(root, {tag})`, `displayFrameStyle`,
+   `displayFrameStyleContract`, `defaultDisplayPalette`, `parseDisplayColor`,
+   `DISPLAY_ROLES`, `DISPLAY_SIZES`, `DISPLAY_FRAME_LEAST` and their types. A
+   frame is the box round a canvas stage with the parts `frame`,
+   `<tag>-frame` and `<tag>-palette`; the stage inside it is
+   `<tag>-stage`. Score's four tags, Audio's four tools and `<audio-meter>`
+   mount it, and each family's own copy is gone.
+2. **One box.** Every tag observes `size` (`sm`, `md` default, `lg`: the
+   surface tiers of 72, 144 and 216px), `width` and `height`. Without a
+   height the frame follows the width at the display's aspect up to the
+   cap; a display may give a floor below which it cannot be read (Score's
+   types give 120 to 180px), which wins over the cap; without one the floor
+   is 3rem. A fixed height is the frame's however small. The least height a
+   host gives any of them is 32px.
+3. **One set of tokens.** The frame's are `--wm-<tag>-height`, `-min-height`,
+   `-background`, `-border`, `-padding` and `-radius`, falling back to the
+   shared `--wm-component-*`. The probe reads eight colour roles,
+   `--wm-<tag>-foreground`, `-muted`, `-line`, `-active`, `-raised`,
+   `-playhead`, `-warning` and `-danger`, each falling back to a shared role,
+   into the UI Kit's `DisplayPalette`. Every frame reads all eight; a
+   painter uses the ones its drawing needs. Score's displays paint the first
+   six; Audio's paint `foreground`, `muted`, `line`, `warning` and `danger`.
+   Audio's history bodies, thresholds, trigger levels and held peaks, which
+   had their own tokens defaulting to the muted role, are `muted`.
+4. **Score says its failures as `webscore:error`**, with
+   `AnalysisErrorDetail` `{operation, error}`: `src` did not load, or the
+   canvas or a seek failed; `operation` is the tag.
+5. **The meter freezes and lets go of its holds** as the tools do: `frozen`
+   paints the last snapshot and reads nothing until it is removed, and a new
+   source removes it; `resetHold()` calls the Headless
+   `AudioMeterDisplay.resetHolds()`, which restarts the VU and level holds,
+   the lamps, each channel's peak hold and the band maxima from the level
+   now, and leaves history, smoothing and loudness integration running.
+
+A reading still differs where the material does: Score reads a score
+(`src`, `format`, `.score`), follows its playhead and seeks; Audio reads a
+live signal and can be frozen. Neither family gained the other's readout
+types; Score's types stay drawings.
+
+**Alternatives considered:** a frame module in each family kept alike by a
+test, which leaves two copies to drift and cannot be shared without Score
+and Audio importing each other; Kernel as the frame's home, which is
+domain-neutral but has no DOM presenters; declaring only the roles a family
+paints, which keeps contracts shorter but gives the two families different
+token sets; keeping Score's 216px cap as its default, which would give the
+two families different default boxes.
+
+**Consequences:** Breaking for code written against `0.4.0` or this branch.
+Audio's Analyze tokens are renamed: `--wm-<tag>-surface-*` →
+`--wm-<tag>-*`; `--wm-level-analyzer-*`, `--wm-transient-analyzer-*`,
+`--wm-oscilloscope-*`, `--wm-spectrum-*` and, for `<audio-meter>`,
+`--wm-meter-*` and `--wameter-*` → the eight roles under the tag; the
+`--wm-analysis-*` fallbacks are gone. (The UI Kit's own meter, oscilloscope
+and spectrum presenters keep their tokens.) `AudioMeterPalette` is the UI
+Kit's `DisplayPalette`: `ink` → `foreground`, `grid` → `line`,
+`fontFamily` → `mono`, and `series` and `marker` → `muted`. `<audio-meter>`'s
+stage part is `audio-meter-stage`, no longer `wrap`, and its bars default to
+the foreground rather than `--wm-accent`. Score's tags default to the `md`
+cap of 144px, so a type whose floor is higher stands at its floor, and their
+least height is 32px. `@webmusic/audio/analyze/render` may import
+`@webmusic/ui` (`staticOptionalPeerEntries`). The [0.5.0
+notes](release/0.5.0.md) list the changes.
+
+**Verification:** the UI Kit's tests pin the frame's parts, its chains
+against its contract, the box rules, the host width it writes and removes,
+and the palette read and cached from the probe; a Bridge test holds Score's
+four and Audio's five tags to the same tokens, parts, style attributes,
+least height and box; Score's tests pin `size`, `width`, the floor and
+`webscore:error`; Audio's pin the meter's frame tokens, `frozen`,
+`resetHold()` and `resetHolds()`; the style contract checks hold every tag
+to the generated CSS. The runner's A7 shows the nine side by side.

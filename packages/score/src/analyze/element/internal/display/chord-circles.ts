@@ -79,7 +79,7 @@ function chordReading(current: ChordReading | undefined, key: Key | undefined, p
   return {
     primary: chord?.symbol ?? (current ? setNames(current) : '—'),
     chord: Boolean(chord),
-    color: chord ? toneColor(current?.root, palette, palette.ink) : palette.muted,
+    color: chord ? toneColor(current?.root, palette, palette.foreground) : palette.muted,
     secondary: [chord?.roman, extra].filter(Boolean).join('  ') || undefined,
     caption: key ? `${key.tonic} ${key.mode}` : undefined,
   };
@@ -131,15 +131,15 @@ export function wheelDisplay(source: ChordSource): AnalysisDisplay {
             context.fillStyle = rgba(toneColor(pc, palette, palette.active));
             context.fill();
           } else if (region.has(position)) {
-            context.fillStyle = rgba(palette.theme === 'color' ? toneColor(pc, palette, palette.ink, 0.18) : palette.raised);
+            context.fillStyle = rgba(palette.theme === 'color' ? toneColor(pc, palette, palette.foreground, 0.18) : palette.raised);
             context.fill();
           }
-          context.strokeStyle = rgba(here ? palette.ink : palette.line);
+          context.strokeStyle = rgba(here ? palette.foreground : palette.line);
           context.lineWidth = here && !seat!.exact ? 2 : 1;
           context.stroke();
           const [x, y] = polar(cx, cy, (from + to) / 2, position / 12);
           const name = ring === 'major' ? MAJOR_NAMES[position]! : MINOR_NAMES[position]!;
-          label(context, name, x, y, here && seat!.exact ? palette.background : region.has(position) ? palette.ink : palette.muted,
+          label(context, name, x, y, here && seat!.exact ? palette.background : region.has(position) ? palette.foreground : palette.muted,
             Math.max(9, (to - from) * (ring === 'major' ? 0.32 : 0.28)), palette, {maxWidth: (to - from) * 0.95});
         }
       }
@@ -151,7 +151,7 @@ export function wheelDisplay(source: ChordSource): AnalysisDisplay {
       for (let index = 1; index < seats.length; index += 1) {
         const [x1, y1] = point(seats[index - 1]!);
         const [x2, y2] = point(seats[index]!);
-        line(context, x1, y1, x2, y2, palette.ink, 0.25 + 0.6 * (index / seats.length), 1.5);
+        line(context, x1, y1, x2, y2, palette.foreground, 0.25 + 0.6 * (index / seats.length), 1.5);
       }
       drawReading(context, palette, box, chordReading(moment.current, key, palette), side);
     },
@@ -235,7 +235,7 @@ export function tonnetzDisplay(source: ChordSource): AnalysisDisplay {
         for (const [x, y] of points.slice(1)) context.lineTo(x, y);
         context.closePath();
         const strength = item.current ? 1 : 0.14 + 0.16 * ((index + 1) / placed.length);
-        context.fillStyle = rgba(mix(palette.background, toneColor(item.reading.root, palette, item.current ? palette.active : palette.ink), strength));
+        context.fillStyle = rgba(mix(palette.background, toneColor(item.reading.root, palette, item.current ? palette.active : palette.foreground), strength));
         context.fill();
       });
       for (let index = 1; index < placed.length; index += 1) {
@@ -277,8 +277,8 @@ export function tonnetzDisplay(source: ChordSource): AnalysisDisplay {
 }
 
 function node(context: CanvasRenderingContext2D, palette: AnalysisPalette, x: number, y: number, size: number, pc: number, name: string, mode: 'strong' | 'faint' | 'idle'): void {
-  const fill = mode === 'strong' ? palette.ink : mode === 'faint' ? mix(palette.background, toneColor(pc, palette, palette.ink), 0.3) : palette.background;
+  const fill = mode === 'strong' ? palette.foreground : mode === 'faint' ? mix(palette.background, toneColor(pc, palette, palette.foreground), 0.3) : palette.background;
   square(context, x, y, size, fill, true);
-  square(context, x, y, size, mode === 'idle' ? palette.line : palette.ink, false);
-  label(context, name, x, y, mode === 'strong' ? palette.background : mode === 'faint' ? palette.ink : palette.muted, Math.max(9, size * 0.42), palette, {maxWidth: size - 3});
+  square(context, x, y, size, mode === 'idle' ? palette.line : palette.foreground, false);
+  label(context, name, x, y, mode === 'strong' ? palette.background : mode === 'faint' ? palette.foreground : palette.muted, Math.max(9, size * 0.42), palette, {maxWidth: size - 3});
 }

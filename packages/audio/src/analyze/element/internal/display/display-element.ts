@@ -6,18 +6,23 @@
 // or a readout, as `<audio-meter>` chooses among its meters. The tool keeps
 // what it measures and how (its source, its sampling, its freeze, threshold
 // and trigger); this shell owns the frame, its size and palette, the UI Kit's
-// canvas stage and the accessible reading. There is no control in the frame:
-// a page that wants one wires a UI Kit control to the tool's properties.
+// canvas stage and the accessible reading. The frame is the UI Kit's display
+// frame, the one Score's Analyze Elements draw in too (DEC-160). There is no
+// control in the frame: a page that wants one wires a UI Kit control to the
+// tool's properties.
 // ============================================================================
 
-import {mountCanvasStage, type CanvasStageFrame, type CanvasStageHandle} from '@webmusic/ui/stage';
+import {
+  mountCanvasStage, mountDisplayFrame,
+  type CanvasStageFrame, type CanvasStageHandle, type DisplayFrameHandle, type DisplaySize,
+} from '@webmusic/ui/stage';
 import type {StatusState} from '@webmusic/ui/status';
 import {WebMusicElement, cssSizeAttr} from '../base';
 import type {AnalyzePaintFrame} from '../../../render/draw';
-import {defaultPalette, type AnalyzePalette, type AnalyzeTheme} from '../../../render/palette';
-import {AnalyzePaletteCache, applyAnalyzeBox, createAnalyzeFrame, frameCss, type AnalyzeSize} from './frame';
+import type {AnalyzePalette, AnalyzeTheme} from '../../../render/palette';
 
-export type {AnalyzeSize} from './frame';
+/** Size presets: each caps the adaptive height at one of the UI Kit's surface tiers. */
+export type AnalyzeSize = DisplaySize;
 
 /** One way a tool draws what it measures. */
 export interface AnalyzeDisplay<S> {
@@ -30,16 +35,10 @@ export interface AnalyzeDisplay<S> {
   describe(state: S): string;
 }
 
-/** What a tool gives the shell: its names, its tokens and its displays. */
+/** What a tool gives the shell: its tag and its displays. */
 export interface AnalyzeDisplaySpec<S> {
-  /** The tag the surface tokens are named after, such as `audio-level`. */
+  /** The tag the frame's tokens and parts are named after, such as `audio-level`. */
   readonly tag: string;
-  /** The frame's parts, named after the tool and written out in its own file. */
-  readonly parts: {readonly frame: string; readonly palette: string; readonly stage: string};
-  /** The height token the tool read before DEC-158, still honoured after the tag's own. */
-  readonly legacyHeight: string;
-  /** Declarations for the probe: the tool's tokens as the colour properties `readPalette` reads (frame.ts). */
-  readonly probe: string;
   /** The displays `type` chooses among; the first key is the default. */
   readonly types: Readonly<Record<string, AnalyzeDisplay<S>>>;
 }
@@ -58,23 +57,6 @@ export function analyzeStatus(text: string, pending?: 'loading' | 'waiting'): St
   return READING.test(trimmed) ? {kind: 'ready'} : {kind: 'error', message: trimmed};
 }
 
-/** The frame's CSS for one tool (frame.ts); every rule is at zero specificity (DEC-101). */
-function toolCss(spec: AnalyzeDisplaySpec<unknown>): string {
-  const tag = spec.tag;
-  return frameCss({
-    height: [`--wm-${tag}-height`, spec.legacyHeight],
-    minHeight: [`--wm-${tag}-min-height`],
-    background: [`--wm-${tag}-surface-background`, '--wm-analysis-surface-background', '--wm-component-background', '--wm-analysis-background'],
-    foreground: [`--wm-${tag}-surface-foreground`, '--wm-analysis-foreground', '--wm-component-foreground'],
-    border: [`--wm-${tag}-surface-border`, '--wm-analysis-surface-border', '--wm-component-border', '--wm-analysis-border'],
-    radius: [`--wm-${tag}-surface-radius`, '--wm-analysis-surface-radius', '--wm-component-radius', '--wm-analysis-radius'],
-    padding: [`--wm-${tag}-surface-padding`, '--wm-analysis-surface-padding', '--wm-component-padding', '--wm-analysis-padding'],
-    probe: spec.probe +
-      'outline-color:var(--wm-danger,#e0445b);border-bottom-color:var(--wm-warning,#dea028);' +
-      'font-family:var(--wm-font-mono,ui-monospace,monospace)',
-  });
-}
-
 /**
  * A live Analyze tool drawn on one canvas. A subclass measures; it calls
  * {@link mountDisplay} once mounted and {@link repaint} after each reading.
@@ -88,14 +70,10 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
   protected abstract displayStatus(): StatusState;
 
   #shadow?: ShadowRoot;
-  #frame?: HTMLElement;
-  #probe?: HTMLElement;
+  #frame?: DisplayFrameHandle;
   #stage?: CanvasStageHandle;
   #mountedType?: string;
   #label = '';
-  readonly #palette = new AnalyzePaletteCache(defaultPalette());
-  /** Whether this element wrote the host's inline width from its `width` attribute. */
-  #appliedWidth = false;
 
   /** The display in use; reflects `type`, and an unknown value reads as the default. */
   get type(): string {
@@ -137,9 +115,7 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
     const spec = this.displaySpec;
     if (!this.#shadow) {
       this.#shadow = this.shadowRoot ?? this.attachShadow({mode: 'open'});
-      const {frame, probe} = createAnalyzeFrame(this.#shadow, toolCss(spec as AnalyzeDisplaySpec<unknown>), spec.parts);
-      this.#frame = frame;
-      this.#probe = probe;
+      this.#frame = mountDisplayFrame(this.#shadow, {tag: spec.tag});
     }
     this.own(() => this.#unmountDisplay());
     this.#mountStage();
@@ -155,7 +131,7 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
         if (this.isConnected) this.#mountStage();
         return true;
       case 'theme':
-        this.#palette.invalidate();
+        this.#frame?.invalidatePalette();
         this.repaint();
         return true;
       case 'size':
@@ -188,7 +164,7 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
   }
 
   /** The frame, for a state the tool shows on it such as `data-over`. */
-  protected get displayFrame(): HTMLElement | undefined { return this.#frame; }
+  protected get displayFrame(): HTMLElement | undefined { return this.#frame?.frame; }
 
   /** Report a failure of the stage or a painter as the tool's `webaudio:error`. */
   protected abstract reportDisplayError(error: unknown): void;
@@ -198,7 +174,7 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
   }
 
   #mountStage(): void {
-    const frame = this.#frame;
+    const frame = this.#frame?.frame;
     if (!frame) return;
     const type = this.type;
     if (this.#stage && type === this.#mountedType) return;
@@ -207,9 +183,10 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
     this.#mountedType = type;
     frame.dataset.type = type;
     this.#label = '';
-    this.#palette.invalidate();
+    this.#frame!.invalidatePalette();
     this.#applySize();
     const display = this.#display!;
+    const tag = this.displaySpec.tag;
     this.#stage = mountCanvasStage(frame, {
       draw: (stageFrame) => this.#draw(stageFrame),
       status: () => this.displayStatus(),
@@ -218,7 +195,7 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
       animate: false,
       fallbackWidth: 320,
       fallbackHeight: 96,
-      parts: {root: this.displaySpec.parts.stage},
+      parts: {root: `${tag}-stage`},
       onError: (error) => this.reportDisplayError(error),
     });
     this.repaint();
@@ -231,19 +208,20 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
     this.#label = '';
   }
 
-  /** Write the box the attributes ask for (frame.ts). */
+  /** Write the box the attributes ask for: the display's aspect, the preset's cap or the fixed height, and the width. */
   #applySize(): void {
-    this.#appliedWidth = applyAnalyzeBox(this.#frame, this, {
+    this.#frame?.setBox({
       aspect: this.#display?.aspect ?? 3,
       size: this.size,
       height: this.height,
       width: this.width,
-    }, this.#appliedWidth);
+    });
   }
 
   #draw(frame: CanvasStageFrame): void {
     const display = this.#display;
     if (!display) return;
-    display.paint(frame, this.displayState(), this.#palette.read(frame.time, this.theme, this.#probe, this.#frame));
+    const palette = this.#frame?.palette(frame.time, this.theme);
+    if (palette) display.paint(frame, this.displayState(), palette);
   }
 }

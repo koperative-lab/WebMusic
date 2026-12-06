@@ -1,113 +1,19 @@
-// The colours a Score Analyze display paints with (DEC-113). A canvas takes a
-// resolved colour, not a token's text, so the Element gives a hidden probe the
-// tokens as standard properties and reads the computed values back.
+// The colours a Score Analyze display paints with (DEC-113, DEC-160). The
+// frame and its probe are the UI Kit's display frame, which reads the tag's
+// role tokens into a `DisplayPalette`; this module adds what only Score's
+// displays need: the hue of a pitch class in the `color` theme.
 
-export type RGB = readonly [number, number, number];
+import type {DisplayPalette, DisplayRGB, DisplayTheme} from '@webmusic/ui/stage';
+
+export {defaultDisplayPalette as defaultPalette} from '@webmusic/ui/stage';
+
+export type RGB = DisplayRGB;
 
 /** `mono` draws in the page's neutral roles only; `color` adds a hue per pitch class and key. */
-export type AnalysisTheme = 'mono' | 'color';
+export type AnalysisTheme = DisplayTheme;
 
-export interface AnalysisPalette {
-  theme: AnalysisTheme;
-  /** The frame's surface; quiet cells fade into it. */
-  background: RGB;
-  /** Labels, marks and the current reading. */
-  ink: RGB;
-  /** What sounds now: the current chord, the notes held, the onset just struck. */
-  active: RGB;
-  /** Secondary labels and what has passed. */
-  muted: RGB;
-  /** Rings, grid lines and empty cells. */
-  line: RGB;
-  /** A raised fill: the key's region, the bar in view. */
-  raised: RGB;
-  /** The playhead on a display with a time axis. */
-  playhead: RGB;
-  /** Values and short labels. */
-  mono: string;
-  /** The reading itself, such as a chord name. */
-  font: string;
-}
-
-/** Light neutral defaults matching the UI Kit's surface and ink. */
-export function defaultPalette(theme: AnalysisTheme = 'mono'): AnalysisPalette {
-  return {
-    theme,
-    background: [255, 255, 255],
-    ink: [17, 17, 17],
-    active: [17, 17, 17],
-    muted: [119, 119, 119],
-    line: [216, 216, 216],
-    raised: [243, 243, 243],
-    playhead: [192, 57, 43],
-    mono: 'ui-monospace, monospace',
-    font: 'system-ui, sans-serif',
-  };
-}
-
-/**
- * Parse a computed CSS colour (`rgb()`, `rgba()`, the space-separated syntax
- * or a hex literal). Anything else, an unresolved `var()` included, is
- * `undefined`, so the caller keeps its default.
- */
-export function parseCssColor(value: string | null | undefined): {rgb: RGB; alpha: number} | undefined {
-  if (!value) return undefined;
-  const text = value.trim();
-  const hex = /^#([0-9a-f]{3,8})$/i.exec(text);
-  if (hex) {
-    const digits = hex[1]!;
-    const short = digits.length <= 4;
-    const channel = (index: number) => Number.parseInt(short ? digits[index]! + digits[index]! : digits.slice(index * 2, index * 2 + 2), 16);
-    const alpha = digits.length === 4 || digits.length === 8 ? channel(3) / 255 : 1;
-    return {rgb: [channel(0), channel(1), channel(2)], alpha};
-  }
-  const functional = /^rgba?\(\s*([^)]+)\)$/i.exec(text);
-  if (!functional) return undefined;
-  const parts = functional[1]!.split(/[\s,/]+/).filter(Boolean);
-  if (parts.length < 3) return undefined;
-  const numbers = parts.slice(0, 3).map((part) => (part.endsWith('%') ? Number.parseFloat(part) * 2.55 : Number.parseFloat(part)));
-  if (numbers.some((number) => !Number.isFinite(number))) return undefined;
-  const alphaText = parts[3];
-  const alpha = alphaText === undefined ? 1 : alphaText.endsWith('%') ? Number.parseFloat(alphaText) / 100 : Number.parseFloat(alphaText);
-  const clamp = (value: number) => Math.max(0, Math.min(255, Math.round(value)));
-  return {rgb: [clamp(numbers[0]!), clamp(numbers[1]!), clamp(numbers[2]!)], alpha: Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1};
-}
-
-/** Read the probe's resolved tokens over the defaults; the frame gives the surface. */
-export function readPalette(theme: AnalysisTheme, probe: Element | undefined, frame: Element | undefined): AnalysisPalette {
-  const palette = defaultPalette(theme);
-  const view = probe?.ownerDocument?.defaultView;
-  if (!probe || !frame || !view?.getComputedStyle) return palette;
-  let style: CSSStyleDeclaration;
-  let surface: CSSStyleDeclaration;
-  try {
-    style = view.getComputedStyle(probe);
-    surface = view.getComputedStyle(frame);
-  } catch {
-    return palette;
-  }
-  const take = (value: string, set: (rgb: RGB) => void) => {
-    const parsed = parseCssColor(value);
-    if (parsed && parsed.alpha > 0) set(parsed.rgb);
-  };
-  take(style.color, (rgb) => { palette.ink = rgb; });
-  take(style.columnRuleColor, (rgb) => { palette.active = rgb; });
-  take(style.caretColor, (rgb) => { palette.muted = rgb; });
-  take(style.borderTopColor || style.borderColor, (rgb) => { palette.line = rgb; });
-  take(style.textDecorationColor, (rgb) => { palette.raised = rgb; });
-  take(style.outlineColor, (rgb) => { palette.playhead = rgb; });
-  if (style.fontFamily && !style.fontFamily.includes('var(')) palette.mono = style.fontFamily;
-  if (surface.fontFamily && !surface.fontFamily.includes('var(')) palette.font = surface.fontFamily;
-  const background = parseCssColor(surface.backgroundColor);
-  if (background && background.alpha > 0) palette.background = background.rgb;
-  else {
-    // A transparent surface shows the page: take the end of the ramp that
-    // stands against the ink, so quiet marks still fade into it.
-    const luminance = (0.2126 * palette.ink[0] + 0.7152 * palette.ink[1] + 0.0722 * palette.ink[2]) / 255;
-    palette.background = luminance > 0.5 ? [17, 17, 17] : [255, 255, 255];
-  }
-  return palette;
-}
+/** The palette a Score display paints with: the UI Kit's display palette. */
+export type AnalysisPalette = DisplayPalette;
 
 /** `rgb()` text for a canvas, optionally faded toward transparency. */
 export function rgba(rgb: RGB, alpha = 1): string {

@@ -54,7 +54,7 @@ export const LEVEL_DISPLAYS: Record<LevelDisplayType, AnalyzeDisplay<LevelDispla
         ticks: recent.map((sample) => (Number.isFinite(sample.peakDbfs) ? heightOf(sample.peakDbfs) : Number.NaN)),
         threshold: heightOf(state.thresholdDbfs),
         over: levelOver(state),
-        colorOf: (_index, value) => zoneColor(palette, MIN_DB - value * MIN_DB, palette.series),
+        colorOf: (_index, value) => zoneColor(palette, MIN_DB - value * MIN_DB, palette.muted),
         scale: SCALE.map((db) => ({at: heightOf(db), text: String(db)})),
       }, palette);
     },
@@ -70,7 +70,7 @@ export const LEVEL_DISPLAYS: Record<LevelDisplayType, AnalyzeDisplay<LevelDispla
         {term: 'RMS', value: formatDb(sample?.rmsDbfs), unit: 'dB', sample: '-00.0',
           ...(sample && palette.theme === 'color' ? {color: css(zoneColor(palette, sample.rmsDbfs))} : {})},
         {term: 'Peak hold', value: formatDb(state.heldPeakDbfs), unit: 'dB', sample: '-00.0',
-          lamp: {lit: over, on: palette.theme === 'color' ? palette.danger : palette.ink},
+          lamp: {lit: over, on: palette.theme === 'color' ? palette.danger : palette.foreground},
           ...(state.heldPeakDbfs !== undefined && palette.theme === 'color' ? {color: css(zoneColor(palette, state.heldPeakDbfs))} : {})},
         {term: 'Crest', value: formatDb(sample ? sample.peakDbfs - sample.rmsDbfs : undefined), unit: 'dB', sample: '00.0'},
       ], palette);
@@ -78,15 +78,8 @@ export const LEVEL_DISPLAYS: Record<LevelDisplayType, AnalyzeDisplay<LevelDispla
   },
 };
 
-/** `<audio-level>`'s frame (DEC-158): its tokens read as before, peaks and values in the peak token, columns in the RMS token, the threshold in its own. */
+/** `<audio-level>` in the UI Kit's display frame (DEC-158, DEC-160): its tokens and parts are `--wm-audio-level-*` and `audio-level-*`. */
 export const LEVEL_SPEC: AnalyzeDisplaySpec<LevelDisplayState> = {
   tag: 'audio-level',
-  parts: {frame: 'audio-level-frame', palette: 'audio-level-palette', stage: 'audio-level-stage'},
-  legacyHeight: '--wm-level-analyzer-height',
-  probe: 'color:var(--wm-level-analyzer-peak,var(--wm-foreground,light-dark(#111,#eee)));' +
-    'caret-color:var(--wm-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
-    'border-top-color:var(--wm-level-analyzer-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))));' +
-    'column-rule-color:var(--wm-level-analyzer-rms,var(--wm-foreground-muted,light-dark(#999,#666)));' +
-    'text-decoration-color:var(--wm-level-analyzer-threshold,var(--wm-foreground-muted,light-dark(#777,#aaa)));',
   types: LEVEL_DISPLAYS,
 };

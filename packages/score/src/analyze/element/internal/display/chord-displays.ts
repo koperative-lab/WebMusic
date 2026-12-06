@@ -64,7 +64,7 @@ function nameDisplay(source: ChordSource): AnalysisDisplay {
       // Degree and bass beneath, the bass only where the symbol does not already name it.
       const sub = [chord?.roman, chord && chord.inversion && !chord.symbol.includes('/') ? `/${chord.bass}` : ''].filter(Boolean).join('  ');
       const subY = middle + big * 0.55 + subSize * 0.75;
-      if (sub) label(context, sub, cx, subY, palette.ink, subSize, palette, {maxWidth: room - 8});
+      if (sub) label(context, sub, cx, subY, palette.foreground, subSize, palette, {maxWidth: room - 8});
       if (side) {
         const sideSize = Math.max(12, Math.min(big * 0.4, 26));
         moment.previous.slice(-2).forEach((item, index, list) => {
@@ -81,7 +81,7 @@ function nameDisplay(source: ChordSource): AnalysisDisplay {
       if (rule <= above) {
         line(context, ruleFrom, rule, ruleTo, rule, palette.line);
         if (moment.progress !== undefined) {
-          context.fillStyle = rgba(palette.ink);
+          context.fillStyle = rgba(palette.foreground);
           context.fillRect(ruleFrom, rule - 1, (ruleTo - ruleFrom) * moment.progress, 2);
         } else if (source.live && current) {
           context.fillStyle = rgba(palette.active, 0.25 + 0.75 * fade(state.now, state.soundingAt, 600));
@@ -99,7 +99,7 @@ function nameDisplay(source: ChordSource): AnalysisDisplay {
         const x = start + index * (cell + 4);
         context.fillStyle = rgba(palette.theme === 'color' ? toneColor(pcOfName(pitch), palette, palette.line, 0.4) : palette.raised);
         context.fillRect(x, y - foot / 2, cell, foot);
-        label(context, pitch, x + cell / 2, y, palette.ink, Math.max(MIN_TYPE + 1, foot * 0.5), palette, {maxWidth: cell - 4});
+        label(context, pitch, x + cell / 2, y, palette.foreground, Math.max(MIN_TYPE + 1, foot * 0.5), palette, {maxWidth: cell - 4});
       });
     },
   };
@@ -174,16 +174,16 @@ function trackDisplay(source: ChordSource): AnalysisDisplay {
           if (x2 - x1 < 1) continue;
           const current = state.quarters >= start && state.quarters < end;
           const chord = reading.chord;
-          const tone = toneColor(reading.root, palette, palette.ink, palette.theme === 'color' ? 0.9 : 1);
+          const tone = toneColor(reading.root, palette, palette.foreground, palette.theme === 'color' ? 0.9 : 1);
           if (current) context.fillStyle = rgba(tone);
-          else context.fillStyle = rgba(chord ? (palette.theme === 'color' ? toneColor(reading.root, palette, palette.ink, 0.22) : palette.raised) : palette.background);
+          else context.fillStyle = rgba(chord ? (palette.theme === 'color' ? toneColor(reading.root, palette, palette.foreground, 0.22) : palette.raised) : palette.background);
           context.fillRect(x1, laneTop, x2 - x1, laneHeight);
           if (!chord && !current) {
             context.strokeStyle = rgba(palette.line);
             context.lineWidth = 1;
             context.strokeRect(Math.round(x1) + 0.5, laneTop + 0.5, Math.max(0, Math.round(x2 - x1) - 1), laneHeight - 1);
           }
-          const textColor = current ? palette.background : chord ? palette.ink : palette.muted;
+          const textColor = current ? palette.background : chord ? palette.foreground : palette.muted;
           const room = x2 - x1 - 8;
           const symbolSize = Math.max(11, Math.min(laneHeight * 0.4, 22));
           const centre = (x1 + x2) / 2;
@@ -196,13 +196,13 @@ function trackDisplay(source: ChordSource): AnalysisDisplay {
             const steps = fifthsFrom(tonic, reading.root);
             const y = Math.round(rootTop + rootHeight / 2 - (steps / 6) * (rootHeight / 2 - 2)) + 0.5;
             if (previousY !== undefined) line(context, x1 - 1, previousY, x1 - 1, y, palette.muted, 0.8);
-            line(context, x1 - 1, y, x2 + 1, y, current ? palette.active : palette.ink, 1, current ? 3 : 1.5);
+            line(context, x1 - 1, y, x2 + 1, y, current ? palette.active : palette.foreground, 1, current ? 3 : 1.5);
             previousY = y;
           }
         }
       } else if (source.live) {
         const reading = chordMoment(source, state, new HeldHistory()).current;
-        if (reading?.chord) chordSymbol(context, reading.chord.symbol, width / 2, laneTop + laneHeight / 2, palette.ink, Math.min(laneHeight * 0.5, 28), palette, {maxWidth: width - 16});
+        if (reading?.chord) chordSymbol(context, reading.chord.symbol, width / 2, laneTop + laneHeight / 2, palette.foreground, Math.min(laneHeight * 0.5, 28), palette, {maxWidth: width - 16});
       }
       const px = Math.round(xOf(state.quarters)) + 0.5;
       line(context, px, 0, px, height, palette.playhead, 1, 1.5);

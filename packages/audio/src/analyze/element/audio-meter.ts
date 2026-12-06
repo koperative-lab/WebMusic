@@ -6,26 +6,27 @@
 // reduces its windows into one snapshot per frame. @webmusic/ui's canvas stage
 // owns the surface and frame scheduling; the render painters draw the
 // snapshot with a palette resolved from this element's CSS tokens. The frame,
-// its box and its palette are the ones the four Analyze tools draw in
-// (internal/display/frame.ts). This element is the small, inheritable browser
-// composition boundary between them.
+// its box and its palette are the UI Kit's display frame, the one the four
+// Analyze tools and Score's Analyze Elements draw in (DEC-160). This element
+// is the small, inheritable browser composition boundary between them.
 //
 // Attributes: input port type theme size width height mode bands aria-label
-//             window-seconds loudness-mode reference-dbfs fft-size
+//             frozen window-seconds loudness-mode reference-dbfs fft-size
 //             smoothing-time-constant level-scale peak-decay
-// A probe, a freeze or a trigger is an Analyze tool's: <audio-spectrum>,
+// Tokens: --wm-audio-meter-* (the display frame's), then the shared roles.
+// A spectrum, a waveform or a trigger is an Analyze tool's: <audio-spectrum>,
 // <audio-oscilloscope>, <audio-level> and <audio-transient> have no display
 // here (DEC-157), nor a scrolling waveform or spectrogram, which is
 // <audio-live-view>'s (DEC-159).
-// Legacy CSS vars: --wameter-bg --wameter-track --wameter-fill
-//                  --wameter-peak --wameter-height
-// Semantic CSS vars: --wm-meter-* --wm-audio-meter-* --wm-surface --wm-accent
-//                    --wm-danger --wm-foreground --wm-foreground-muted
 // ============================================================================
 
 import {
+  DISPLAY_FRAME_LEAST,
   mountCanvasStage,
+  mountDisplayFrame,
   type CanvasStageFrame,
+  type DisplayFrameHandle,
+  type DisplaySize,
 } from '@webmusic/ui/stage';
 import type {StatusState} from '@webmusic/ui/status';
 import {
@@ -42,19 +43,12 @@ import {
 } from '../headless/meter-display';
 import {
   createAudioMeterPainter,
+  defaultAudioMeterPalette,
   type AudioMeterFrame,
   type AudioMeterPainter,
   type AudioMeterTheme,
 } from '../render/meter-display';
-import {defaultPalette} from '../render/palette';
-import {WebMusicElement, cssSizeAttr, numAttr, upgradeProperties} from './internal/base';
-import {
-  AnalyzePaletteCache,
-  applyAnalyzeBox,
-  createAnalyzeFrame,
-  frameCss,
-  type AnalyzeSize,
-} from './internal/display/frame';
+import {WebMusicElement, boolAttr, cssSizeAttr, numAttr, upgradeProperties} from './internal/base';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {bindModuleAudioInput} from '../../play/element/internal/module-input';
 import {observeCompanionTarget} from '../../play/element/internal/companion-target';
@@ -115,7 +109,7 @@ const TYPE_LABELS: Record<AudioMeterDisplayType, string> = {
 };
 
 /** Size presets: each caps the adaptive height at one of the UI kit's surface tiers. */
-export type AudioMeterSize = AnalyzeSize;
+export type AudioMeterSize = DisplaySize;
 
 /**
  * Width-to-height ratio each display keeps while its container is narrower
@@ -133,37 +127,16 @@ const TYPE_ASPECT: Record<AudioMeterDisplayType, number> = {
   tuner: 2.6,
 };
 
-/**
- * The meter's frame (frame.ts) with the chains its tokens had before DEC-159:
- * the tag's, the meter family's, the component's, then the legacy aliases.
- * The probe reads the fill as ink, the track as grid, the peak as danger.
- */
-const METER_CSS = frameCss({
-  height: ['--wm-audio-meter-height', '--wm-meter-height', '--wameter-height'],
-  minHeight: ['--wm-audio-meter-min-height', '--wm-meter-min-height'],
-  background: ['--wm-audio-meter-surface-background', '--wm-meter-surface-background', '--wm-component-background', '--wm-meter-background', '--wameter-bg'],
-  border: ['--wm-audio-meter-surface-border', '--wm-meter-surface-border', '--wm-component-border'],
-  radius: ['--wm-audio-meter-surface-radius', '--wm-meter-surface-radius', '--wm-component-radius'],
-  padding: ['--wm-audio-meter-surface-padding', '--wm-meter-surface-padding', '--wm-component-padding'],
-  probe:
-    'color:var(--wameter-fill, var(--wm-meter-fill, var(--wm-accent, var(--wm-foreground, light-dark(#111, #eee)))));' +
-    'border-color:var(--wameter-track, var(--wm-meter-track, var(--wm-surface-muted, light-dark(#e4e4e4, #2a2a2a))));' +
-    'outline-color:var(--wameter-peak, var(--wm-meter-peak, var(--wm-danger, #e0445b)));' +
-    'caret-color:var(--wm-meter-muted, var(--wm-foreground-muted, light-dark(#777, #aaa)));' +
-    'border-bottom-color:var(--wm-meter-warning, var(--wm-warning, #dea028));' +
-    'font-family:var(--wm-font-mono, ui-monospace, monospace)',
-});
-
 export class AudioMeterElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-meter'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the meter's. */
-  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: DISPLAY_FRAME_LEAST} as const);
   // Listed literally (plus the shared tuning spread) so the documentation
   // parameter catalog can be checked against this exact order.
   static get observedAttributes(): string[] {
     return [
-      'input', 'port', 'type', 'theme', 'size', 'width', 'height', 'mode', 'bands', 'aria-label',
+      'input', 'port', 'type', 'theme', 'size', 'width', 'height', 'mode', 'bands', 'aria-label', 'frozen',
       'window-seconds', 'loudness-mode', 'reference-dbfs',
       ...TUNING_ATTRIBUTES,
     ];
@@ -185,14 +158,10 @@ export class AudioMeterElement extends WebMusicElement {
   private presenter?: AudioMeterSurfaceHandle;
   private display?: AudioMeterDisplay;
   private painter?: AudioMeterPainter;
-  private readonly palette = new AnalyzePaletteCache(defaultPalette());
   private latest?: AudioMeterDisplaySnapshot;
   private frameError?: Error;
-  /** The framed surface host and its token probe, created once with the style. */
-  private frame?: HTMLElement;
-  private probe?: HTMLElement;
-  /** Whether this element wrote the host's inline width from its `width` attribute. */
-  private appliedHostWidth = false;
+  /** The UI Kit's display frame round the stage, created once with its style and probe. */
+  private frame?: DisplayFrameHandle;
   private assignedModule?: ModuleHandle | null;
   get inputModule(): ModuleHandle | null | undefined { return this.assignedModule; }
   set inputModule(value: ModuleHandle | null | undefined) {
@@ -203,7 +172,7 @@ export class AudioMeterElement extends WebMusicElement {
   protected override onMount(): void {
     // Register rollback before lazy-property setters can rebuild resources.
     this.own(() => this.teardown());
-    upgradeProperties(this, ['context', 'analyser', 'player', 'inputModule', 'type', 'theme', 'size', 'width', 'height']);
+    upgradeProperties(this, ['context', 'analyser', 'player', 'inputModule', 'type', 'theme', 'size', 'width', 'height', 'frozen']);
     if (!this.root) this.root = this.attachShadow({mode: 'open'});
     if (!this.meter) this.meter = this.buildController();
     this.display ??= this.createMeterDisplay(this.displayOptions);
@@ -223,7 +192,11 @@ export class AudioMeterElement extends WebMusicElement {
       return;
     }
     if (name === 'theme') {
-      this.palette.invalidate();
+      this.frame?.invalidatePalette();
+      this.presenter?.redraw();
+      return;
+    }
+    if (name === 'frozen') {
       this.presenter?.redraw();
       return;
     }
@@ -345,6 +318,25 @@ export class AudioMeterElement extends WebMusicElement {
     else this.setAttribute('height', String(value));
   }
 
+  /** Hold the drawing and the readings: the meter paints its last snapshot and reads nothing until thawed. Reflects `frozen`; a new source thaws it. */
+  get frozen(): boolean {
+    return boolAttr(this, 'frozen');
+  }
+  set frozen(value: boolean) {
+    if (value) this.setAttribute('frozen', '');
+    else this.removeAttribute('frozen');
+  }
+
+  /**
+   * Let go of every held reading — the needle's and bars' peak holds, the
+   * lamps, the band maxima — so they start again from what sounds now. The
+   * history and the loudness integration go on.
+   */
+  resetHold(): void {
+    this.display?.resetHolds();
+    this.presenter?.redraw();
+  }
+
   /** The most recently painted reduction, for readouts and tests. */
   get snapshot(): AudioMeterDisplaySnapshot | undefined {
     return this.latest;
@@ -432,7 +424,7 @@ export class AudioMeterElement extends WebMusicElement {
         fallbackWidth: 320,
         fallbackHeight: 96,
         classNames: {root: 'wrap'},
-        parts: {root: 'wrap'},
+        parts: {root: 'audio-meter-stage'},
         onError: (error) => {
           this.frameError = error instanceof Error ? error : new Error(String(error));
           this.latest = undefined;
@@ -458,7 +450,12 @@ export class AudioMeterElement extends WebMusicElement {
       return;
     }
     const time = 'time' in frame && Number.isFinite(frame.time) ? frame.time : nowMs();
-    const palette = this.palette.read(time, this.theme, this.probe, this.frame);
+    const palette = this.frame?.palette(time, this.theme) ?? defaultAudioMeterPalette(this.theme);
+    if (this.frozen && this.latest) {
+      // Frozen: the last snapshot stays valid until the next capture, and none is taken.
+      painter.paint(frame, this.latest, palette);
+      return;
+    }
     if (!controller?.analyser) {
       // No source yet: the meter is drawn at rest, under the waiting
       // indicator (DEC-052, DEC-082). Nothing is read, so there is no snapshot.
@@ -496,6 +493,8 @@ export class AudioMeterElement extends WebMusicElement {
       this.meter = candidate;
       this.display?.clear();
       this.latest = undefined;
+      // What was frozen belongs to the old source.
+      if (this.frozen) this.removeAttribute('frozen');
       this.mountCurrentUI();
     } catch (error) {
       try { candidate?.dispose(); } catch { /* preserve replacement failure */ }
@@ -712,31 +711,29 @@ export class AudioMeterElement extends WebMusicElement {
     this.syncStereo();
     this.ensureFrame();
     this.applyFrameSize();
-    this.palette.invalidate();
-    this.presenter = this.mountMeterUI(this.frame!, this.meter);
+    this.frame!.invalidatePalette();
+    this.presenter = this.mountMeterUI(this.frame!.frame, this.meter);
   }
 
   /**
-   * Create the ONE framed host and its token probe with the style (frame.ts).
-   * The stage mounts inside the frame, so a remount replaces the surface
-   * without growing the shadow root.
+   * Create the ONE display frame and its token probe with the style. The
+   * stage mounts inside the frame, so a remount replaces the surface without
+   * growing the shadow root.
    */
   private ensureFrame(): void {
     const root = this.root;
     if (!root?.ownerDocument || this.frame) return;
-    const {frame, probe} = createAnalyzeFrame(root, METER_CSS, {frame: 'audio-meter-frame', palette: 'audio-meter-palette'});
-    this.frame = frame;
-    this.probe = probe;
+    this.frame = mountDisplayFrame(root, {tag: 'audio-meter'});
   }
 
-  /** Write the box the attributes ask for: the type's aspect, the preset cap or the explicit height, and the width (frame.ts). */
+  /** Write the box the attributes ask for: the type's aspect, the preset cap or the explicit height, and the width. */
   private applyFrameSize(): void {
-    this.appliedHostWidth = applyAnalyzeBox(this.frame, this, {
+    this.frame?.setBox({
       aspect: TYPE_ASPECT[this.meterType],
       size: this.size,
       height: this.height,
       width: this.width,
-    }, this.appliedHostWidth);
+    });
   }
 }
 

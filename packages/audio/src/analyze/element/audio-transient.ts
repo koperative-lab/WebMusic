@@ -1,3 +1,4 @@
+import {DISPLAY_FRAME_LEAST} from '@webmusic/ui/stage';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import type {StatusState} from '@webmusic/ui/status';
 import {createTransientDetector} from '../headless/transient';
@@ -34,7 +35,7 @@ export class AudioTransientAnalyzerElement extends AudioAnalyzeDisplayElement<Tr
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-transient'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the frame's. */
-  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: DISPLAY_FRAME_LEAST} as const);
   static get observedAttributes(): string[] {
     return ['input', 'port', 'type', 'theme', 'size', 'width', 'height', 'aria-label', 'sensitivity', 'min-interval-ms', 'frozen'];
   }

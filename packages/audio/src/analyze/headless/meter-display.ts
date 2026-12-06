@@ -883,6 +883,28 @@ export class AudioMeterDisplay {
     if (reset) this.clear();
   }
 
+  /**
+   * Let go of every held reading — the VU and level holds, the peak and clip
+   * lamps, each channel's peak hold, the band maxima — so each starts again
+   * from the next window. History, smoothing and loudness integration go on.
+   */
+  resetHolds(): void {
+    this.#vuHold.clear();
+    this.#peakLit.clear();
+    this.#clipLit.clear();
+    this.#peakHoldDbfs = -Infinity;
+    for (const channel of this.#peakChannels) {
+      // The hold starts again from the level, which keeps falling as before.
+      channel.hold = channel.level;
+      channel.holdUntil = -Infinity;
+      channel.clip.clear();
+    }
+    if (this.#rta) {
+      this.#rta.holds.fill(-Infinity);
+      this.#rta.holdUntil.fill(-Infinity);
+    }
+  }
+
   /** Drop accumulated history, holds and smoothing, e.g. on source replacement. */
   clear(): void {
     this.#history = undefined;

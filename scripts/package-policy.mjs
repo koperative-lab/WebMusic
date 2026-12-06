@@ -345,6 +345,8 @@ export const staticOptionalPeerEntries = Object.freeze({
     "play/element/auto.ts": ["@webmusic/ui"],
     "analyze/element/index.ts": ["@webmusic/ui"],
     "analyze/element/auto.ts": ["@webmusic/ui"],
+    // The meter's painters take the UI Kit's display palette (DEC-160).
+    "analyze/render/index.ts": ["@webmusic/ui"],
     "react/index.tsx": ["react", "@webmusic/ui"],
   }),
   "@webmusic/bridge": Object.freeze({

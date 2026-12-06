@@ -47,7 +47,7 @@ export const TRANSIENT_DISPLAYS: Record<TransientDisplayType, AnalyzeDisplay<Tra
         columns: COLUMNS,
         values: recent.map((sample) => Math.max(0, Math.min(1, sample.strength))),
         marks: recent.map((sample) => sample.hit),
-        markColor: palette.theme === 'color' ? palette.danger : palette.ink,
+        markColor: palette.theme === 'color' ? palette.danger : palette.foreground,
         threshold: Math.max(0, Math.min(1, state.threshold)),
       }, palette);
     },
@@ -61,22 +61,15 @@ export const TRANSIENT_DISPLAYS: Record<TransientDisplayType, AnalyzeDisplay<Tra
       paintReadouts(frame, [
         {term: 'Strength', value: state.sample ? percent(state.sample.strength) : '—', unit: '%', sample: '100'},
         {term: 'Hits', value: String(state.hitCount), sample: '0000',
-          lamp: {lit, on: palette.theme === 'color' ? palette.danger : palette.ink}},
+          lamp: {lit, on: palette.theme === 'color' ? palette.danger : palette.foreground}},
         {term: 'Interval', value: state.lastIntervalMs === undefined ? '—' : String(Math.round(state.lastIntervalMs)), unit: 'ms', sample: '0000'},
       ], palette);
     },
   },
 };
 
-/** `<audio-transient>`'s frame (DEC-158): its tokens read as before, hits in the hit token, strength in its own, the threshold in its own. */
+/** `<audio-transient>` in the UI Kit's display frame (DEC-158, DEC-160): its tokens and parts are `--wm-audio-transient-*` and `audio-transient-*`. */
 export const TRANSIENT_SPEC: AnalyzeDisplaySpec<TransientDisplayState> = {
   tag: 'audio-transient',
-  parts: {frame: 'audio-transient-frame', palette: 'audio-transient-palette', stage: 'audio-transient-stage'},
-  legacyHeight: '--wm-transient-analyzer-height',
-  probe: 'color:var(--wm-transient-analyzer-hit,var(--wm-foreground,light-dark(#111,#eee)));' +
-    'caret-color:var(--wm-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
-    'border-top-color:var(--wm-transient-analyzer-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))));' +
-    'column-rule-color:var(--wm-transient-analyzer-strength,var(--wm-foreground-muted,light-dark(#999,#666)));' +
-    'text-decoration-color:var(--wm-transient-analyzer-threshold,var(--wm-foreground-muted,light-dark(#777,#aaa)));',
   types: TRANSIENT_DISPLAYS,
 };

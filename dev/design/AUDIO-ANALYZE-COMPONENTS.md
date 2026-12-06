@@ -1,5 +1,7 @@
 # Audio Analyze live tools
 
+> **2026-12-06, [DEC-160](../DECISIONS.md#dec-160--scores-and-audios-analyze-components-draw-in-one-display-frame):** the meter and the four tools draw in the UI Kit's display frame, as Score's Analyze tools do: the frame's tokens and eight colour roles under each tag, one box rule, and the meter's `frozen` and `resetHold()`. The presentation section below says so.
+
 > **2026-12-06, [DEC-159](../DECISIONS.md#dec-159--the-meter-is-analyzes-reads-only-standard-meters-and-draws-in-the-tools-frame):** the meter keeps eight types, each a meter read by a standard — its scrolling waveform and spectrogram are `audio-live-view`'s; `audio-level`'s chart is `timeline` and its role the level a page's code reads; the oscilloscope's frequency is a period count, the tuner reads the note; the meter's Element, Headless classes and painters are Analyze's, draw in the tools' frame and keep their View names as reviewed aliases. The tables and sections below say so.
 
 > **2026-12-05, [DEC-158](../DECISIONS.md#dec-158--the-four-analyze-tools-are-frames-of-a-chart-or-a-readout-with-no-control-in-them):** the level, spectrum, oscilloscope and transient tools are each one frame of a chart or a readout, chosen by `type`, with the meter's theme, size and box and no control or probe in it; a page binds its own controls to their properties. The tables and the presentation section below say so.
@@ -129,8 +131,9 @@ component. Inspection gestures remain inside the applicable tool.
 ## Presentation and controls
 
 The meter and the four tools share one presentation (DEC-155, DEC-158), and
-since DEC-159 one implementation of it — the frame's CSS from each Element's
-token chains, the box, the palette and the drawing helpers: an
+since DEC-160 the UI Kit's display frame, which Score's Analyze tools draw in
+too — the frame's CSS and contract for each tag, the box, the palette — with
+Audio's drawing helpers (DEC-159): an
 open shadow root holding one frame round the UI Kit's canvas stage and a
 hidden probe the painters read their colours from; `type` chooses the
 display, `theme` the neutral roles or `color`'s zones and hues, `size` the

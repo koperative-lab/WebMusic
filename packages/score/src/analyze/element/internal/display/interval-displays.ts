@@ -216,7 +216,7 @@ function clockDisplay(source: IntervalSource): AnalysisDisplay {
         const [lx, ly] = polar(cx, cy, radius + labelSize * 1.15, pc / 12);
         square(context, x, y, labelSize * 0.6, lit.has(pc) ? toneColor(pc, palette, palette.active) : palette.background, true);
         square(context, x, y, labelSize * 0.6, lit.has(pc) ? toneColor(pc, palette, palette.active) : palette.line, false);
-        label(context, NOTE_NAMES[pc]!, lx, ly, lit.has(pc) ? palette.ink : palette.muted, labelSize, palette);
+        label(context, NOTE_NAMES[pc]!, lx, ly, lit.has(pc) ? palette.foreground : palette.muted, labelSize, palette);
       }
       // Notes together: plain chords.
       for (const interval of harmonic) {
@@ -316,7 +316,7 @@ function ladderDisplay(source: IntervalSource): AnalysisDisplay {
           context.fillStyle = rgba(palette.raised);
           context.fillRect(0, y, area, rung);
         }
-        if (named(size) || lit) label(context, RUNG_NAMES[size]!, labelWidth / 2, y + rung / 2, lit ? palette.ink : palette.muted, Math.min(Math.max(rung * 0.7, 9), 11), palette, {maxWidth: labelWidth - 2});
+        if (named(size) || lit) label(context, RUNG_NAMES[size]!, labelWidth / 2, y + rung / 2, lit ? palette.foreground : palette.muted, Math.min(Math.max(rung * 0.7, 9), 11), palette, {maxWidth: labelWidth - 2});
         const bar = (count: number, max: number, direction: 1 | -1, filled: boolean, color: RGB, inset: number) => {
           if (!count) return;
           const length = (count / max) * reach;
@@ -330,8 +330,8 @@ function ladderDisplay(source: IntervalSource): AnalysisDisplay {
             context.strokeRect(Math.round(x) + 0.5, Math.round(y + inset) + 0.5, Math.max(1, Math.round(length) - 1), Math.max(1, Math.round(rung - inset * 2) - 1));
           }
         };
-        const pale = mix(palette.background, palette.ink, 0.24);
-        const dark = (lift: boolean) => lift ? toneColor(undefined, palette, palette.active) : mix(palette.background, palette.ink, 0.72);
+        const pale = mix(palette.background, palette.foreground, 0.24);
+        const dark = (lift: boolean) => lift ? toneColor(undefined, palette, palette.active) : mix(palette.background, palette.foreground, 0.72);
         if (total && source.kind !== 'harmonic') {
           bar(total.down[size]!, pieceMax, -1, true, pale, rung * 0.12);
           bar(total.up[size]!, pieceMax, 1, true, pale, rung * 0.12);
@@ -340,7 +340,7 @@ function ladderDisplay(source: IntervalSource): AnalysisDisplay {
         }
         if (total && source.kind !== 'melodic') {
           if (source.kind === 'harmonic') bar(total.together[size]!, pieceMax, 1, true, pale, rung * 0.12);
-          bar(recent!.together[size]!, recentMax, 1, source.kind === 'harmonic', source.kind === 'harmonic' ? dark(lit) : palette.ink, rung * 0.3);
+          bar(recent!.together[size]!, recentMax, 1, source.kind === 'harmonic', source.kind === 'harmonic' ? dark(lit) : palette.foreground, rung * 0.3);
         }
       }
       if (source.kind !== 'harmonic') {
@@ -404,7 +404,7 @@ function contourDisplay(source: IntervalSource): AnalysisDisplay {
         // The notes, a short bar each.
         for (const note of notes) {
           const sounding = note.start <= state.quarters && state.quarters < note.end;
-          context.fillStyle = rgba(sounding ? toneColor(Pitch.parse(note.pitch).midi % 12, palette, palette.active) : mix(palette.background, palette.ink, 0.35));
+          context.fillStyle = rgba(sounding ? toneColor(Pitch.parse(note.pitch).midi % 12, palette, palette.active) : mix(palette.background, palette.foreground, 0.35));
           context.fillRect(xOf(note.start), yOf(note.midi) - thick / 2, Math.max(2, xOf(note.end) - xOf(note.start) - 1), thick);
         }
         // Moves: a stroke from each note to the next, its interval beside it.
@@ -418,7 +418,7 @@ function contourDisplay(source: IntervalSource): AnalysisDisplay {
             const y2 = yOf(Pitch.parse(b.pitch).midi);
             const lit = move === current;
             const passed = b.onsetQuarters <= state.quarters;
-            line(context, x1, y1, x2, y2, lit ? palette.active : passed ? palette.ink : palette.muted, lit ? 1 : 0.7, lit ? 2.5 : 1);
+            line(context, x1, y1, x2, y2, lit ? palette.active : passed ? palette.foreground : palette.muted, lit ? 1 : 0.7, lit ? 2.5 : 1);
             if (xOf(b.onsetQuarters) - xOf(a.onsetQuarters) > 18 || lit) {
               const above = y2 <= y1;
               const lx = (x1 + x2) / 2;
@@ -426,7 +426,7 @@ function contourDisplay(source: IntervalSource): AnalysisDisplay {
               const box = {x: lx - 12, y: ly - 7, width: 24, height: 14};
               if (lit || free(box)) {
                 taken.push(box);
-                label(context, move.label, lx, ly, lit ? palette.ink : palette.muted, lit ? 12 : 9, palette, {weight: lit ? 600 : 400});
+                label(context, move.label, lx, ly, lit ? palette.foreground : palette.muted, lit ? 12 : 9, palette, {weight: lit ? 600 : 400});
               }
             }
           }

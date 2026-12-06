@@ -1,0 +1,131 @@
+// @vitest-environment jsdom
+
+import {afterEach, describe, expect, it} from 'vitest';
+import {
+  DISPLAY_FRAME_LEAST,
+  DISPLAY_ROLES,
+  defaultDisplayPalette,
+  displayFrameStyle,
+  displayFrameStyleContract,
+  mountDisplayFrame,
+  parseDisplayColor,
+} from '../src/stage';
+import {readTokenChain} from '../../../test-support/style-contract';
+
+afterEach(() => document.body.replaceChildren());
+
+function host(): {element: HTMLElement; root: ShadowRoot} {
+  const element = document.createElement('div');
+  document.body.append(element);
+  return {element, root: element.attachShadow({mode: 'open'})};
+}
+
+describe('the display frame (DEC-160)', () => {
+  it('builds one frame with its probe, named after the tag it is given', () => {
+    const {root} = host();
+    const handle = mountDisplayFrame(root, {tag: 'score-chord'});
+    expect(handle.frame.getAttribute('part')).toBe('frame score-chord-frame');
+    expect(handle.probe.getAttribute('part')).toBe('score-chord-palette');
+    expect(handle.probe.getAttribute('aria-hidden')).toBe('true');
+    expect(handle.probe.parentElement).toBe(handle.frame);
+    expect(root.querySelectorAll('style')).toHaveLength(1);
+    handle.destroy();
+    expect(root.childNodes).toHaveLength(0);
+  });
+
+  it('reads the same tokens under every tag, each in the chain its contract declares', () => {
+    for (const tag of ['score-chord', 'audio-meter', 'audio-level']) {
+      const css = displayFrameStyle({tag});
+      const contract = displayFrameStyleContract({tag});
+      const suffixes = contract.tokens.filter((token) => token.name.startsWith(`--wm-${tag}-`)).map((token) => token.name.slice(`--wm-${tag}-`.length));
+      expect(suffixes).toEqual(['height', 'min-height', 'background', 'border', 'padding', 'radius', ...DISPLAY_ROLES]);
+      for (const token of contract.tokens) {
+        if (!css.includes(token.name)) continue;
+        const chain = readTokenChain(css, token.name);
+        expect(chain, `${tag} ${token.name}`).toBeDefined();
+        expect(chain!.via, `${tag} ${token.name}`).toEqual(token.via);
+        expect(chain!.fallback, `${tag} ${token.name}`).toBe(token.fallback);
+      }
+      // None of the tag's tokens is declared, so a page's value always reaches it; only the inner stage's are set.
+      expect(css).not.toMatch(new RegExp(`--wm-${tag}-[a-z-]+:`));
+      expect(css.match(/--wm-[a-z-]+(?=:)/g)?.every((name) => name.startsWith('--wm-stage-'))).toBe(true);
+      expect(css).not.toMatch(/--wm-analysis-|--wm-meter-|--wameter-|-surface-(?:background|border|padding|radius)[,)]/);
+      expect(contract.attributes).toEqual(['theme', 'size', 'width', 'height']);
+      expect(contract.parts.map((part) => part.name)).toEqual([`${tag}-frame`, `${tag}-palette`, `${tag}-stage`]);
+    }
+  });
+
+  it('follows the width at the display\'s aspect between its floor and the size cap, or takes a fixed height', () => {
+    const {root} = host();
+    const {frame, setBox} = mountDisplayFrame(root, {tag: 'audio-meter'});
+    setBox({aspect: 2.6, size: 'md'});
+    expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('2.6');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-md, 144px)');
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('');
+    expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('');
+    setBox({aspect: 1.6, size: 'lg', minHeight: 180});
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('180px');
+    setBox({aspect: 1.6, size: 'sm'});
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-sm, 72px)');
+    // A fixed height is the frame's however small: the floor gives way (DEC-099).
+    setBox({aspect: 1.6, size: 'lg', height: '32px', minHeight: 180});
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('32px');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('32px');
+    expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('0px');
+    setBox({aspect: Number.NaN, size: 'md'});
+    expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('3');
+    expect(DISPLAY_FRAME_LEAST).toBe(32);
+  });
+
+  it('writes a width on its host and removes only the width it wrote', () => {
+    const {element, root} = host();
+    element.style.width = '400px';
+    const handle = mountDisplayFrame(root, {tag: 'audio-level'});
+    handle.setBox({aspect: 3, size: 'md'});
+    expect(element.style.width).toBe('400px');
+    handle.setBox({aspect: 3, size: 'md', width: '240px'});
+    expect(element.style.width).toBe('240px');
+    handle.setBox({aspect: 3, size: 'md'});
+    expect(element.style.width).toBe('');
+    element.style.width = '300px';
+    handle.setBox({aspect: 3, size: 'md'});
+    expect(element.style.width).toBe('300px');
+    handle.setBox({aspect: 3, size: 'md', width: '200px'});
+    handle.destroy();
+    expect(element.style.width).toBe('');
+  });
+
+  it('reads each role from its probe property, keeps it for half a second, and reads again when told', () => {
+    const {root} = host();
+    const handle = mountDisplayFrame(root, {tag: 'score-scale'});
+    expect(handle.palette(0, 'mono')).toEqual(defaultDisplayPalette('mono'));
+    handle.probe.style.color = 'rgb(1, 2, 3)';
+    handle.probe.style.setProperty('border-left-color', '#ff0000');
+    handle.probe.style.setProperty('caret-color', 'transparent');
+    handle.frame.style.backgroundColor = 'rgb(10, 20, 30)';
+    expect(handle.palette(100, 'mono').foreground).toEqual([17, 17, 17]);
+    handle.invalidatePalette();
+    const palette = handle.palette(200, 'color');
+    expect(palette.theme).toBe('color');
+    expect(palette.foreground).toEqual([1, 2, 3]);
+    expect(palette.danger).toEqual([255, 0, 0]);
+    // A colour that paints nothing keeps the default.
+    expect(palette.muted).toEqual([119, 119, 119]);
+    expect(palette.background).toEqual([10, 20, 30]);
+    handle.probe.style.color = 'rgb(9, 9, 9)';
+    expect(handle.palette(600, 'color').foreground).toEqual([1, 2, 3]);
+    expect(handle.palette(701, 'color').foreground).toEqual([9, 9, 9]);
+    // A new theme is read at once.
+    expect(handle.palette(702, 'mono').theme).toBe('mono');
+  });
+
+  it('parses the colours a computed style gives', () => {
+    expect(parseDisplayColor('rgb(1, 2, 3)')).toEqual({rgb: [1, 2, 3], alpha: 1});
+    expect(parseDisplayColor('rgba(1 2 3 / 50%)')).toEqual({rgb: [1, 2, 3], alpha: 0.5});
+    expect(parseDisplayColor('#0f08')).toEqual({rgb: [0, 255, 0], alpha: 136 / 255});
+    expect(parseDisplayColor('#12345')).toBeUndefined();
+    expect(parseDisplayColor('var(--wm-foreground)')).toBeUndefined();
+    expect(parseDisplayColor(undefined)).toBeUndefined();
+  });
+});

@@ -260,7 +260,9 @@ export function elementContractChecks(tag: string, suite: ElementContractSuite):
       }
       for (const part of item.parts) {
         const role = part.name.startsWith(`${tag}-`) ? part.name.slice(tag.length + 1) : part.name;
-        const named = text.includes(part.name) || (text.includes(`${tag}-\${`) && new RegExp(`['"\`]${role}['"\`]`).test(text)) || text.includes(`\${this.localName}-${role}`);
+        const named = text.includes(part.name) || (text.includes(`${tag}-\${`) && new RegExp(`['"\`]${role}['"\`]`).test(text)) || text.includes(`\${this.localName}-${role}`)
+          // A part a shared frame names after the tag it is given (the UI Kit's display frame, DEC-160).
+          || new RegExp(`\\$\\{(?:options\\.)?tag\\}-${role}\\b`).test(text);
         expect(named, `<${tag}> declares ${part.name}, which its source does not name`).toBe(true);
       }
     },

@@ -319,6 +319,38 @@ describe('AudioMeterDisplay', () => {
   });
 });
 
+describe('letting go of what the meter holds (DEC-160)', () => {
+  it('resets each channel\'s peak hold and clip lamp, and the band maxima, without clearing what it integrates', () => {
+    const display = new AudioMeterDisplay({type: 'peak'});
+    const loud = sine(480, 2_048, 1);
+    const silent = new Float32Array(2_048);
+    display.capture(source({stereo: {left: loud, right: loud}}), 0);
+    const held = display.capture(source({stereo: {left: silent, right: silent}}), 500);
+    if (held.type !== 'peak') throw new Error('peak');
+    expect(held.channels[0]!.holdDbfs).toBeCloseTo(0, 1);
+    expect(held.channels[0]!.clip).toBe(true);
+    display.resetHolds();
+    const reset = display.capture(source({stereo: {left: silent, right: silent}}), 600);
+    if (reset.type !== 'peak') throw new Error('peak');
+    expect(reset.channels[0]!.holdDbfs).toBe(reset.channels[0]!.peakDbfs);
+    expect(reset.channels[0]!.clip).toBe(false);
+
+    const bands = new AudioMeterDisplay({type: 'rta'});
+    const first = bands.capture(source(), 0);
+    if (first.type !== 'rta') throw new Error('rta');
+    const quietDecibels = Float32Array.from({length: BINS}, () => -Infinity);
+    const quieter = bands.capture(source({decibels: quietDecibels}), 100);
+    if (quieter.type !== 'rta') throw new Error('rta');
+    const loudest = Math.max(...quieter.holds);
+    expect(loudest).toBeGreaterThan(Math.max(...quieter.levels));
+    bands.resetHolds();
+    const after = bands.capture(source({decibels: quietDecibels}), 200);
+    if (after.type !== 'rta') throw new Error('rta');
+    expect(Math.max(...after.holds)).toBeLessThan(loudest);
+    expect([...after.holds]).toEqual([...after.levels]);
+  });
+});
+
 describe('the meter types DEC-156 adds', () => {
   it('reads each channel\'s sample peak with an instant attack, a 20 dB in 1.7 s release, a 1.5 s hold and a clip lamp', () => {
     const display = new AudioMeterDisplay({type: 'peak'});

@@ -26,7 +26,7 @@ function meterTypes(...values: Array<(typeof METER_TYPES)[number]>) {
   return {attribute: 'type', values, fallback: 'vu'} as const;
 }
 
-/** The frame the four live tools share with the meter (DEC-158, DEC-159): palette, size preset, width and height. */
+/** The UI Kit's display frame the meter and the four live tools draw in, as Score's Analyze components do (DEC-158–160): palette, size preset, width and height. */
 const THEME = {name: 'theme', kind: 'enum', options: ['mono', 'color'], fallback: 'mono — the page greys', note: 'mono draws in the neutral roles; color adds level zones (green, amber from -18 dBFS, red from -6) and hues along the frequency axis.'} as const;
 const SIZE = {name: 'size', kind: 'enum', options: ['sm', 'md', 'lg'], fallback: 'md — height up to the 144px surface tier', note: 'Preset cap for the adaptive height: the kit surface tiers of 72, 144 or 216px. Width stays fluid.'} as const;
 const WIDTH = {name: 'width', kind: 'text', placeholder: '320 or 20rem', fallback: 'fluid — fills the container', note: 'Explicit host width as a CSS length; a bare number is pixels.'} as const;
@@ -51,6 +51,7 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
       {name: 'mode', kind: 'enum', options: ['level', 'spectrum'], fallback: 'ignored when type is set', note: 'Legacy selector: level maps to the VU dial and spectrum to the band levels until a type attribute is present.'},
       {name: 'bands', kind: 'enum', options: ['third', 'octave'], fallback: 'third — thirds of an octave, 25 Hz to 20 kHz', note: 'Band levels only: thirds of an octave or whole octaves (31.5 Hz to 16 kHz).', when: meterTypes('rta')},
       {name: 'aria-label', kind: 'text', placeholder: 'Output level', fallback: 'the type name, such as VU meter', note: 'Accessible monitor name.'},
+      {name: 'frozen', kind: 'bool', fallback: 'false', note: 'Hold the drawing: paint the last reading and read nothing; a new source thaws it.'},
       {name: 'window-seconds', kind: 'number', min: 0.5, step: 0.5, fallback: '4', note: 'History kept by the loudness history and the stereometer\u2019s correlation, in seconds; changing it clears it.', when: meterTypes('history', 'stereometer')},
       {name: 'loudness-mode', kind: 'enum', options: ['momentary', 'short-term', 'rms-fast', 'rms-slow'], fallback: 'momentary — K-weighted 400 ms window', note: 'K-weighted 400 ms or 3 s windows read in LUFS; RMS 300 ms or 1 s windows read in dBFS.', when: meterTypes('loudness')},
       {name: 'reference-dbfs', kind: 'number', min: -40, max: 0, step: 1, fallback: '-18', note: 'Sine level, in dBFS peak, that reads 0 VU and PPM mark 4.', when: meterTypes('vu', 'ppm')},
@@ -65,7 +66,8 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
       {name: 'context', note: 'Build an owned transparent input-analyser-output tap in a caller-supplied BaseAudioContext.'},
       {name: 'analyser', note: 'Borrow an existing AnalyserNode; the meter adds at most one output edge for its stereo branch.'},
       {name: 'input / output', note: 'Read-only ports of an owned transparent tap; absent for a borrowed analyser.'},
-      {name: 'type / theme', note: 'Reflected display type and palette.'},
+      {name: 'type / theme / frozen', note: 'Reflected display type, palette and freeze.'},
+      {name: 'resetHold()', note: 'Let go of the held peaks, lamps and band maxima.'},
       {name: 'snapshot', note: 'Read-only latest painted reduction, typed by display, or undefined without a source.'},
     ],
     events: [{name: 'webaudio:error', note: 'A read, scheduling, stereo-branch or tuning failure; error value is the event detail.'}],

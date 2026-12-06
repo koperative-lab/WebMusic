@@ -185,7 +185,7 @@ function necklaceDisplay(source: RhythmSource): AnalysisDisplay {
         const beat = bar.beats.find((item) => Math.abs(item.atQuarters - at) < 1e-9);
         const [x1, y1] = polar(cx, cy, radius + 2, turn(at, bar));
         const [x2, y2] = polar(cx, cy, radius + (beat ? (beat.metricAccent ? 12 : 8) : 4), turn(at, bar));
-        line(context, x1, y1, x2, y2, beat ? palette.ink : palette.muted, 1, beat?.metricAccent ? 2 : 1);
+        line(context, x1, y1, x2, y2, beat ? palette.foreground : palette.muted, 1, beat?.metricAccent ? 2 : 1);
       }
       // Each part's shape: the previous bar faintly, then this bar's.
       const shape = (of: RhythmBar, partId: string) => of.onsets.filter((onset) => onset.partId === partId)
@@ -202,8 +202,8 @@ function necklaceDisplay(source: RhythmSource): AnalysisDisplay {
         const struck = onset.atQuarters <= state.quarters;
         const size = onset.syncopationCue || onset.authoredAccent ? bead * 1.4 : bead;
         const fresh = struck && state.quarters - onset.atQuarters < 0.25;
-        square(context, x, y, size, fresh ? palette.active : struck ? palette.ink : palette.background, true);
-        square(context, x, y, size, struck ? palette.ink : palette.muted, false);
+        square(context, x, y, size, fresh ? palette.active : struck ? palette.foreground : palette.background, true);
+        square(context, x, y, size, struck ? palette.foreground : palette.muted, false);
       }
       // The hand.
       const [hx, hy] = polar(cx, cy, radius + 4, (state.quarters - bar.start) / length);
@@ -308,7 +308,7 @@ function gridDisplay(source: RhythmSource): AnalysisDisplay {
         const beat = cell.bar.beats.find((item) => Math.abs(item.atQuarters - cell.at) < 1e-9);
         const x = Math.round(xOf(cell.at)) + 0.5;
         const downbeat = Math.abs(cell.bar.start - cell.at) < 1e-9;
-        line(context, x, downbeat ? 0 : ruler, x, height, downbeat ? palette.ink : beat ? palette.muted : palette.line, downbeat ? 1 : 0.8);
+        line(context, x, downbeat ? 0 : ruler, x, height, downbeat ? palette.foreground : beat ? palette.muted : palette.line, downbeat ? 1 : 0.8);
         if (downbeat) caption(context, String(cell.bar.measure), x + 3, ruler / 2, palette, 'left', Math.min(10, ruler * 0.7));
         else if (beat) label(context, String(beat.beat), x + 3, ruler / 2, palette.muted, Math.min(9, ruler * 0.6), palette, {align: 'left'});
       }
@@ -327,7 +327,7 @@ function gridDisplay(source: RhythmSource): AnalysisDisplay {
           const y = ruler + row * rowHeight;
           const struck = onset.atQuarters <= state.quarters;
           const fresh = struck && state.quarters - onset.atQuarters < 0.25;
-          const color: RGB = fresh ? palette.active : struck ? palette.ink : mix(palette.background, palette.ink, 0.45);
+          const color: RGB = fresh ? palette.active : struck ? palette.foreground : mix(palette.background, palette.foreground, 0.45);
           const inset = Math.max(1, Math.min(4, rowHeight * 0.14));
           const aligned = Math.abs(onset.atQuarters - cell.at) < 1e-6;
           if (aligned) {
@@ -420,7 +420,7 @@ function radarDisplay(source: RhythmSource): AnalysisDisplay {
         const point = timeline.points[index]!;
         const [x, y] = polar(cx, cy, distance(point.ioi), point.subbeat);
         const recent = point.next >= recentFrom;
-        square(context, x, y, recent ? dot * 1.3 : dot, recent ? palette.ink : mix(palette.background, palette.ink, 0.22), true);
+        square(context, x, y, recent ? dot * 1.3 : dot, recent ? palette.foreground : mix(palette.background, palette.foreground, 0.22), true);
       }
       const latest = timeline.points[count - 1];
       if (latest) {

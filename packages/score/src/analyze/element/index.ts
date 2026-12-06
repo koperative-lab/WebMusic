@@ -2,8 +2,9 @@
 // as its `type` chooses (DEC-113). Importing this entry registers nothing.
 // Headless/API analysis remains separate.
 
-export type {AnalysisSeekDetail} from './internal/display/display-element';
+export type {AnalysisErrorDetail, AnalysisSeekDetail} from './internal/display/display-element';
 export type {AnalysisTheme} from './internal/display/palette';
+export type {DisplaySize as AnalysisSize} from '@webmusic/ui/stage';
 export {ChordAnalysisElement, defineChordAnalysisElement} from './score-chord';
 export {IntervalAnalysisElement, defineIntervalAnalysisElement} from './score-interval';
 export {ScaleAnalysisElement, defineScaleAnalysisElement} from './score-scale';

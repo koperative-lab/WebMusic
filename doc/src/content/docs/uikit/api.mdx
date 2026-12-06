@@ -185,6 +185,70 @@ const stage = mountCanvasStage(host, {
 stage.redraw();
 ```
 
+#### The display frame
+
+A Component that draws one reading on a canvas sits it in a display frame
+(DEC-160): a box that follows its container's width at the drawing's
+proportions up to a size preset's cap, or takes a fixed height, and a hidden
+probe that turns the Component's colour tokens into the palette its painter
+reads. Score's and Audio's Analyze components all draw in it, so they size
+and take tokens alike.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `mountDisplayFrame(root, {tag})` | function | Appends the frame (parts `frame` and `<tag>-frame`), its probe (`<tag>-palette`) and their stylesheet to a shadow root; mount the canvas stage in its `frame`. The handle's `setBox(box)` writes the box, `palette(time, theme)` reads the palette (again after half a second, or at once after `invalidatePalette()`), and `destroy()` removes it with any width it wrote on the host. |
+| `displayFrameStyle({tag})` | function | The frame's stylesheet for a tag, every rule at zero specificity. |
+| `displayFrameStyleContract({tag, role?, states?, frameStates?})` | function | The style contract (DEC-101) of a Component drawn in the frame: its three parts, the frame's six tokens and one per colour role, and the style attributes `theme`, `size`, `width` and `height`. |
+| `defaultDisplayPalette(theme?)` | function | The neutral light palette, used where the DOM resolves no colour. |
+| `parseDisplayColor(text)` | function | `{rgb, alpha}` for a computed `rgb()`, `rgba()` or hex colour; `undefined` for anything else. |
+| `DISPLAY_ROLES`, `DISPLAY_SIZES` | constants | The eight colour roles and the three size presets, in order. |
+| `DISPLAY_FRAME_LEAST` | constant | `32`: the least height a host gives a display frame (DEC-094's `hostFit`). |
+| `DisplayBox`, `DisplayFrameHandle`, `DisplayFrameOptions`, `DisplayFrameContractOptions`, `DisplayPalette`, `DisplayRGB`, `DisplayRole`, `DisplaySize`, `DisplayTheme` | types | The box asked for, the handle, the options and the palette with its channels, roles, presets and themes. |
+
+The box (`DisplayBox`) is the drawing's `aspect`, a `size` of `sm`, `md` or
+`lg` that caps the adaptive height at `--wm-surface-sm`, `--wm-surface-md` or
+`--wm-surface-lg` (72, 144 or 216px), an optional fixed `height` and host
+`width` as CSS lengths, and an optional `minHeight` in pixels below which the
+drawing cannot be read; it wins over the cap, and a fixed height overrides
+both. The frame's tokens are `--wm-<tag>-height`, `-min-height`,
+`-background`, `-border`, `-padding` and `-radius`, which fall back to the
+shared `--wm-component-*` tokens. Each colour role is `--wm-<tag>-<role>`,
+falling back to a shared role:
+
+| Role | Shared role | Default | What it is for |
+| --- | --- | --- | --- |
+| `foreground` | `--wm-foreground` | `light-dark(#111, #eee)` | Labels, marks and the reading itself |
+| `muted` | `--wm-foreground-muted` | `light-dark(#777, #aaa)` | Secondary labels, what has passed, thresholds |
+| `line` | `--wm-border` | `light-dark(#d8d8d8, #333)` | Grid lines, scales, rings |
+| `active` | `--wm-accent`, `--wm-foreground` | `light-dark(#111, #eee)` | What sounds now |
+| `raised` | `--wm-surface-muted` | `light-dark(#f3f3f3, #1c1c1c)` | A raised fill |
+| `playhead` | `--wm-playhead` | `#c0392b` | The playhead on a time axis |
+| `warning` | `--wm-warning` | `#dea028` | A level nearing its limit |
+| `danger` | `--wm-danger` | `#e0445b` | A level over its limit |
+
+A painter uses the roles its drawing needs; the palette also carries the
+frame's `background` and two fonts, `mono` (`--wm-font-mono`) and `font`
+(`--wm-font-family`).
+
+```ts
+import {DISPLAY_FRAME_LEAST, mountCanvasStage, mountDisplayFrame} from '@webmusic/ui/stage';
+
+class LevelDial extends HTMLElement {
+  static hostFit = {kind: 'attribute', least: DISPLAY_FRAME_LEAST} as const;
+  connectedCallback() {
+    const frame = mountDisplayFrame(this.attachShadow({mode: 'open'}), {tag: 'level-dial'});
+    frame.setBox({aspect: 2, size: 'md'});
+    mountCanvasStage(frame.frame, {
+      draw: ({context, width, height, time}) => {
+        const {foreground} = frame.palette(time, 'mono');
+        context.fillStyle = `rgb(${foreground.join(',')})`;
+        context.fillRect(0, height / 2, width, 1);
+      },
+    });
+  }
+}
+```
+
 ## The shared presenter shape
 
 Most entries export three things: a `mount*()` function, the structural binding interface it

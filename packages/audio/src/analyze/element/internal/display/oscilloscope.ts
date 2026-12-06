@@ -105,7 +105,7 @@ function paintTrace(frame: CanvasStageFrame, state: OscilloscopeDisplayState, pa
   // The graticule: as many divisions across as fit at the frame's proportion, four up.
   const across = Math.max(4, Math.min(10, Math.round(plotWidth / plotHeight * 4)));
   context.lineWidth = 1;
-  context.strokeStyle = css(mix(palette.background, palette.grid, 0.6));
+  context.strokeStyle = css(mix(palette.background, palette.line, 0.6));
   for (let division = 1; division < across; division += 1) {
     const x = Math.round(left + division / across * plotWidth) + 0.5;
     context.beginPath();
@@ -120,14 +120,14 @@ function paintTrace(frame: CanvasStageFrame, state: OscilloscopeDisplayState, pa
     context.lineTo(right, y);
     context.stroke();
   }
-  context.strokeStyle = css(palette.grid);
+  context.strokeStyle = css(palette.line);
   context.beginPath();
   context.moveTo(left, Math.round(middle) + 0.5);
   context.lineTo(right, Math.round(middle) + 0.5);
   context.stroke();
   if (state.triggerEdge !== 'off') {
     const y = Math.round(yOf(state.triggerLevel)) + 0.5;
-    context.strokeStyle = css(palette.marker);
+    context.strokeStyle = css(palette.muted);
     context.setLineDash([4, 3]);
     context.beginPath();
     context.moveTo(left, y);
@@ -137,7 +137,7 @@ function paintTrace(frame: CanvasStageFrame, state: OscilloscopeDisplayState, pa
   }
   // The span of the window, inside its lower right corner.
   if (width >= 120 && height >= 40) {
-    context.font = `${small}px ${palette.fontFamily}`;
+    context.font = `${small}px ${palette.mono}`;
     context.fillStyle = css(palette.muted);
     context.textAlign = 'right';
     context.textBaseline = 'alphabetic';
@@ -173,7 +173,7 @@ function paintTrace(frame: CanvasStageFrame, state: OscilloscopeDisplayState, pa
       else context.lineTo(x, y);
     }
   }
-  context.strokeStyle = palette.theme === 'color' ? hueColor(palette, 0.45) : css(palette.ink);
+  context.strokeStyle = palette.theme === 'color' ? hueColor(palette, 0.45) : css(palette.foreground);
   context.lineWidth = 1.5;
   context.lineJoin = 'round';
   context.stroke();
@@ -198,14 +198,8 @@ export const OSCILLOSCOPE_DISPLAYS: Record<OscilloscopeDisplayType, AnalyzeDispl
   },
 };
 
-/** `<audio-oscilloscope>`'s frame (DEC-158): its tokens read as before, the trace in the trace token, the trigger level in the axis token, the graticule in the grid token. */
+/** `<audio-oscilloscope>` in the UI Kit's display frame (DEC-158, DEC-160): its tokens and parts are `--wm-audio-oscilloscope-*` and `audio-oscilloscope-*`. */
 export const OSCILLOSCOPE_SPEC: AnalyzeDisplaySpec<OscilloscopeDisplayState> = {
   tag: 'audio-oscilloscope',
-  parts: {frame: 'audio-oscilloscope-frame', palette: 'audio-oscilloscope-palette', stage: 'audio-oscilloscope-stage'},
-  legacyHeight: '--wm-oscilloscope-height',
-  probe: 'color:var(--wm-oscilloscope-trace,var(--wm-oscilloscope-foreground,var(--wm-foreground,light-dark(#111,#eee))));' +
-    'caret-color:var(--wm-oscilloscope-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
-    'border-top-color:var(--wm-oscilloscope-grid,var(--wm-border,light-dark(#d8d8d8,#333)));' +
-    'text-decoration-color:var(--wm-oscilloscope-axis,var(--wm-oscilloscope-muted,var(--wm-foreground-muted,light-dark(#777,#aaa))));',
   types: OSCILLOSCOPE_DISPLAYS,
 };

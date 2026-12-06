@@ -391,6 +391,48 @@ describe('the Elements', () => {
     }
   });
 
+  it("sizes its frame as Audio's Analyze Elements do: the display's aspect between its floor and the size cap, a fixed height or a width (DEC-160)", () => {
+    const host = document.createElement('score-chord') as ChordAnalysisElement;
+    document.body.append(host);
+    const frame = frameOf(host);
+    expect((customElements.get('score-chord') as unknown as {hostFit: {least: number}}).hostFit.least).toBe(32);
+    expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('2.6');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-md, 144px)');
+    expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('120px');
+    host.size = 'lg';
+    expect(host.getAttribute('size')).toBe('lg');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    host.setAttribute('size', 'huge');
+    expect(host.size).toBe('md');
+    host.height = 80;
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('80px');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('80px');
+    expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('0px');
+    host.width = '240';
+    expect(host.style.width).toBe('240px');
+    host.width = undefined;
+    expect(host.style.width).toBe('');
+    host.type = 'wheel';
+    host.height = undefined;
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('');
+    expect(frameOf(host).style.getPropertyValue('--wui-display-aspect')).not.toBe('2.6');
+  });
+
+  it('says a score that does not load as webscore:error (DEC-160)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    const host = document.createElement('score-scale') as ScaleAnalysisElement;
+    const errors: {operation: string; error: Error}[] = [];
+    document.body.addEventListener('webscore:error', (event) => errors.push((event as CustomEvent).detail));
+    host.setAttribute('src', '/missing.mid');
+    document.body.append(host);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0]!.operation).toBe('score-scale');
+    expect(errors[0]!.error).toBeInstanceOf(Error);
+    expect(errors[0]!.error.message).toBe('Could not load /missing.mid');
+    vi.unstubAllGlobals();
+  });
+
   it('falls back to the default type and says so once', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const host = document.createElement('score-rhythm') as RhythmAnalysisElement;

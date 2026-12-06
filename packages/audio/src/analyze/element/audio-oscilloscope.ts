@@ -1,3 +1,4 @@
+import {DISPLAY_FRAME_LEAST} from '@webmusic/ui/stage';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import type {StatusState} from '@webmusic/ui/status';
 import {createRealtimeAnalyzer, type RealtimeAnalyzer, type RealtimeFrame} from '../headless/realtime';
@@ -82,7 +83,7 @@ export class AudioOscilloscopeElement extends AudioAnalyzeDisplayElement<Oscillo
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_ANALYZE_STYLE_CONTRACTS['audio-oscilloscope'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the frame's. */
-  static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: DISPLAY_FRAME_LEAST} as const);
   static get observedAttributes(): string[] {
     return ['input', 'port', 'type', 'theme', 'size', 'width', 'height', 'aria-label', 'frozen', 'timebase-ms', 'trigger-level', 'trigger-edge'];
   }

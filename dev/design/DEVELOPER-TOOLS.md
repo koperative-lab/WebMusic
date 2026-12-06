@@ -224,15 +224,15 @@ is.
 | `pads` | `<score-note-input layout="grid">`, its `map` thirty pads a semitone apart from C2 | `notes` note out, from `module` | none |
 | `chordpad` | `<score-note-input layout="chords">` | `notes` note out, from `module` | none |
 | `roll` | `<score-grid>` | `source` source in, to `inputModule` | `height` |
-| `scope` | `<audio-oscilloscope>` | `input` audio in, to `analyser` | `--wm-oscilloscope-height` |
+| `scope` | `<audio-oscilloscope>` | `input` audio in, to `analyser` | `height` |
 | `meter` | `<audio-meter>` | `input` audio in, to `analyser` | `height` |
-| `spectrum` | `<audio-spectrum>` | `input` audio in, to `analyser` | `--wm-spectrum-height` |
-| `level` | `<audio-level>` | `input` audio in, to `analyser` | none: it keeps its height, and a box too small shows it scaled down |
+| `spectrum` | `<audio-spectrum>` | `input` audio in, to `analyser` | `height` |
+| `level` | `<audio-level>` | `input` audio in, to `analyser` | `height` |
 | `clip` | `<audio-clip-view>` | — (its optional `buffer` parameter names a shared buffer; unnamed, it binds nothing) | `height`, measured |
 | `sheet` | `<score-sheet>`, `layout="flow"` | `source` source in, to `inputModule` | `height` |
 | `view` | `<score-view>`; `type` staff, piano-roll or waterfall | `source` source in, to `inputModule` | `height` |
 | `pitch` | `<score-pitch>`; `type` keyboard, staff or fretboard | `source` source in and `notes` note in, both to `inputModule` | none |
-| `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in and `notes` note in, both to `inputModule` | none |
+| `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in and `notes` note in, both to `inputModule` | `height` |
 | `intervals` | `<score-interval>` | `source` source in, to `inputModule` | none |
 | `rhythm` | `<score-rhythm>` | `source` source in, to `inputModule` | none |
 | `degrees` | `<score-scale>`; `scale`, then `tonic` | `source` source in, to `inputModule` | none |

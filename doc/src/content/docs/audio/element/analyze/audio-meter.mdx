@@ -89,8 +89,9 @@ output can be tapped, including a neutral Score output.
 
 The meter is a display to glance at, each type read by a standard; the four
 other Analyze Components measure what a page's code reads and sets — a
-threshold, a trigger, a freeze, a hold, an event per reading — each as a
-chart or a readout in the same frame as the meter's (DEC-158, DEC-159). No
+threshold, a trigger, an event per reading — each as a chart or a readout in
+the same frame as the meter's (DEC-158–160). Like them, the meter can be
+frozen and its holds let go from code (`frozen`, `resetHold()`). No
 meter type draws what one of them is for (DEC-157), and no meter type is a
 scrolling history of the signal, which is
 [`<audio-live-view>`](/audio/element/view/audio-live-view/)'s:
@@ -123,8 +124,9 @@ stops growing at the preset. The presets are the UI kit's surface tiers:
 (144px) and `lg` at `--wm-surface-lg` (216px); retheming a tier re-sizes
 every meter that uses it. A `min-height` of 3rem keeps the narrowest column
 readable unless `height` fixes a smaller frame. Labels scale with the frame
-height within a legible band. The frame, its box and its palette are the ones
-the four Analyze tools draw in (DEC-159).
+height within a legible band. The frame, its box and its palette are the UI
+Kit's display frame, which the four Analyze tools and Score's Analyze
+components draw in too (DEC-159, DEC-160).
 
 Every display lays itself out in the frame it gets (DEC-155): nothing sits
 in a corner of a frame larger than it needs. The VU dial grows until the
@@ -138,9 +140,9 @@ correlation bar are one group in the middle.
 For a custom box, set `width` and `height` as CSS lengths (a bare number is
 pixels): `height` fixes the frame and ignores the preset, `width` fixes the
 host instead of filling the container. The equivalent tokens are
-`--wm-meter-height` (or `--wm-audio-meter-height`), which also wins over the
-preset, and `--wm-meter-min-height`; the host accepts ordinary page CSS for
-its width. The canvas re-renders on every box change.
+`--wm-audio-meter-height`, which also wins over the preset, and
+`--wm-audio-meter-min-height`; the host accepts ordinary page CSS for its
+width. The canvas re-renders on every box change.
 
 ```html
 <audio-meter input="#session" type="vu" size="sm"></audio-meter>
@@ -150,8 +152,8 @@ its width. The canvas re-renders on every box change.
 
 ## Themes and tokens
 
-`theme="mono"` (default) paints with the resolved page tokens: data in the ink
-colour, scale lines in the track colour and labels in the muted colour. It
+`theme="mono"` (default) paints with the resolved page tokens: data in the
+foreground role, scale lines in the line role and labels in the muted role. It
 therefore follows a light or dark page palette without a second skin.
 `theme="color"` keeps the same geometry and adds hue for frequency position
 (red low, violet high) on the band levels and the stereometer points, a heat
@@ -247,6 +249,7 @@ windows, close to a Type IIa meter's ballistics but not a certified one.
 | `mode` | attribute | Legacy selector read only while `type` is absent: `spectrum` selects the band levels, anything else the VU dial. |
 | `bands` | attribute | `rta` resolution: `third` (default) or `octave`; other values read as `third`. |
 | `aria-label` | attribute | Accessible surface name; default is the type name, such as `VU meter`. Updates without remounting. |
+| `frozen` | boolean attribute | Holds the drawing: the meter paints its last reading and reads nothing until it is removed. A new source removes it. |
 | `window-seconds` | attribute | History of `history` and of the stereometer's correlation, in seconds; default `4`, minimum `0.5`; changing it clears the history. |
 | `loudness-mode` | attribute | `momentary` (default, K-weighted 400 ms, LUFS), `short-term` (K-weighted 3 s, LUFS), `rms-fast` (300 ms, dBFS) or `rms-slow` (1 s, dBFS). |
 | `reference-dbfs` | attribute | Sine level in dBFS peak that reads 0 VU and PPM mark 4; default `-18`. |
@@ -259,9 +262,10 @@ windows, close to a Type IIa meter's ballistics but not a certified one.
 | `.analyser` | property | Borrow an existing `AnalyserNode`; the getter exposes the current analyser, if any. The meter adds at most one output edge to it for the stereo branch and removes only that edge. |
 | `.context` | property | Caller-supplied `BaseAudioContext` used to build an owned transparent tap. |
 | `.input`, `.output` | read-only properties | Stable tap splice points when using `.context`; absent for a borrowed analyser. |
-| `.type`, `.theme`, `.size` | properties | Reflect the `type`, `theme` and `size` attributes. |
+| `.type`, `.theme`, `.size`, `.frozen` | properties | Reflect the `type`, `theme`, `size` and `frozen` attributes. |
 | `.width`, `.height` | properties | Reflect the `width` and `height` attributes as CSS lengths; assigning `undefined` removes the attribute. |
 | `.snapshot` | read-only property | The latest painted reduction, an `AudioMeterDisplaySnapshot` discriminated by `type`; `undefined` without a source. Its typed arrays are valid until the next frame. |
+| `resetHold()` | method | Lets go of every held reading — the VU and peak holds, the peak and clip lamps, each channel's peak hold and the band maxima — so each starts again from the level now. History, smoothing and loudness integration go on. |
 | `webaudio:error` | event | The thrown error value is passed directly as `detail` for tuning, read, stereo-branch or cleanup failures; bubbles and is composed. |
 
 `AudioMeterPlayer` exposes an optional `analyser`, optional `loading` and `loadError`
@@ -289,36 +293,44 @@ attributes, and its readout never seeks or alters audio.
 <details class="component-section">
 <summary>Styling</summary>
 
-The host has an open shadow root with one framed surface, exposed as
-`part="frame"`, around the UI kit's canvas stage, exposed as `part="root wrap"`
-with its `part="canvas surface"` and `part="status"` nodes. The frame uses
-`--wm-audio-meter-surface-background`, `--wm-audio-meter-surface-border`,
-`--wm-audio-meter-surface-padding` and `--wm-audio-meter-surface-radius`, then
-the corresponding `--wm-meter-surface-*` and shared `--wm-component-*`
-fallbacks. Its height is `--wm-audio-meter-height`, then `--wm-meter-height`,
-then the legacy `--wameter-height`, then the `height` attribute, then the
-adaptive width-derived height capped by the `size` preset's `--wm-surface-sm`,
-`--wm-surface-md` or `--wm-surface-lg` tier; `--wm-meter-min-height`
-(default 3rem) bounds it from below. See [Sizing](#sizing).
+The host has an open shadow root with one framed surface, `part="frame
+audio-meter-frame"`, round the UI Kit's [canvas stage](/uikit/api/#the-stage),
+exposed as `part="audio-meter-stage"` with its own `canvas` and `status` parts,
+and a hidden probe, `part="audio-meter-palette"`, the canvas takes its colours
+from. See [Sizing](#sizing).
 
-The painters read their colours from tokens through computed style, so a
-token works wherever it is set, including `light-dark()` values:
+The frame is the UI Kit's display frame, the one Score's Analyze components
+draw in too (DEC-160). It uses `--wm-audio-meter-background`, `--wm-audio-meter-border`,
+`--wm-audio-meter-padding` and `--wm-audio-meter-radius`, then the shared `--wm-component-*`
+tokens, then the neutral surface, a 1px line, `.6rem` and square corners. Its
+height is `--wm-audio-meter-height`, then the `height` attribute, then the adaptive
+height: the width at the display's proportions, capped by the `size` preset's
+`--wm-surface-sm`, `--wm-surface-md` or `--wm-surface-lg` (72, 144 or 216px);
+`--wm-audio-meter-min-height` (default `3rem`) bounds it from below. Every rule is at
+zero specificity, so a page's rule wins.
 
-| Painted role | Tokens, first match wins | Default |
+The probe reads eight colour roles, named alike under every Analyze
+component's tag, through computed style, so a token works wherever it is set,
+including `light-dark()` values. This component paints with five of them:
+
+| Role token, then the shared role | Painted | Default |
 | --- | --- | --- |
-| Surface | the frame background above, then `--wm-meter-background`, `--wameter-bg`, `--wm-surface` | `#fff`; a transparent surface uses white or near-black, whichever contrasts with the ink |
-| Ink | `--wameter-fill`, `--wm-meter-fill`, `--wm-accent`, `--wm-foreground` | `#111` |
-| Scale lines, frames, off lamps | `--wameter-track`, `--wm-meter-track`, `--wm-surface-muted` | `#e4e4e4` |
-| Labels and readouts | `--wm-meter-muted`, `--wm-foreground-muted` | `#777` |
-| Over-zero zone, clip lamp, anti-phase bar (`color`) | `--wameter-peak`, `--wm-meter-peak`, `--wm-danger` | `#e0445b` |
-| Peak lamp and the middle level zone (`color`) | `--wm-meter-warning`, `--wm-warning` | `#dea028` |
-| Label font | `--wm-font-mono` | `ui-monospace, monospace` |
+| `--wm-audio-meter-foreground`, `--wm-foreground` | Needles, bars, values | `light-dark(#111, #eee)` |
+| `--wm-audio-meter-muted`, `--wm-foreground-muted` | Labels and readouts | `light-dark(#777, #aaa)` |
+| `--wm-audio-meter-line`, `--wm-border` | Scale lines, frames, off lamps | `light-dark(#d8d8d8, #333)` |
+| `--wm-audio-meter-warning`, `--wm-warning` | Peak lamp and the middle level zone (`color`) | `#dea028` |
+| `--wm-audio-meter-danger`, `--wm-danger` | Over-zero zone, clip lamp, anti-phase bar (`color`) | `#e0445b` |
+
+`--wm-audio-meter-active`, `--wm-audio-meter-raised` and `--wm-audio-meter-playhead` are read too and
+paint nothing here. The surface behind the drawing is the frame's background;
+a transparent one is taken as white or near-black, whichever stands against
+the foreground. Labels use `--wm-font-mono` (`ui-monospace, monospace`).
 
 ```css
 audio-meter {
-  --wm-meter-fill: #258a80;
-  --wm-meter-peak: #cb6541;
-  --wm-meter-height: 10rem; /* fixed; or leave it adaptive and set size="lg" */
+  --wm-audio-meter-foreground: #258a80;
+  --wm-audio-meter-danger: #cb6541;
+  --wm-audio-meter-height: 10rem; /* fixed; or leave it adaptive and set size="lg" */
 }
 ```
 

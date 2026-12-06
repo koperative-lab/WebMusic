@@ -8,6 +8,25 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Score's and Audio's Analyze components draw in one display frame, the UI
+  Kit's (DEC-160). **Added:** `mountDisplayFrame`, `displayFrameStyle`,
+  `displayFrameStyleContract`, `defaultDisplayPalette`, `parseDisplayColor`,
+  `DISPLAY_ROLES`, `DISPLAY_SIZES`, `DISPLAY_FRAME_LEAST` and the `Display*`
+  types on `@webmusic/ui/stage`; `size` and `width` on `<score-chord>`,
+  `<score-interval>`, `<score-scale>` and `<score-rhythm>`, and
+  `webscore:error` with `AnalysisErrorDetail` and the `AnalysisSize` type;
+  `frozen` and `resetHold()` on `<audio-meter>` and
+  `AudioMeterDisplay.resetHolds()`. **Changed:** every Audio Analyze token is
+  `--wm-<tag>-*` — the frame's `-height`, `-min-height`, `-background`,
+  `-border`, `-padding` and `-radius`, and eight colour roles
+  (`-foreground`, `-muted`, `-line`, `-active`, `-raised`, `-playhead`,
+  `-warning`, `-danger`) — in place of `--wm-<tag>-surface-*`,
+  `--wm-level-analyzer-*`, `--wm-transient-analyzer-*`,
+  `--wm-oscilloscope-*`, `--wm-spectrum-*`, `--wm-meter-*` and `--wameter-*`;
+  `AudioMeterPalette` is the UI Kit's `DisplayPalette` (`ink` → `foreground`,
+  `grid` → `line`, `fontFamily` → `mono`); the meter's stage part is
+  `audio-meter-stage`; Score's tags default to the 144px `md` cap and a least
+  height of 32px.
 - `<audio-meter>` is Analyze's, reads only standard meters and draws in the
   four tools' frame; `<audio-level>`'s chart is `timeline` (DEC-159).
   **Added:** `@webmusic/audio/analyze/render` (the meter's painters and

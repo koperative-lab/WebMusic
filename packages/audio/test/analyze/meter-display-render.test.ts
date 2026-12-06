@@ -134,7 +134,7 @@ describe('palette helpers', () => {
     expect(parseCssColor('transparent')).toBeUndefined();
   });
 
-  it('gives a frequency position its hue in color and the ink in mono', () => {
+  it('gives a frequency position its hue in color and the foreground in mono', () => {
     expect(meterHueColor(mono, 0.3)).toBe(ink);
     expect(meterHueColor(color, 0)).toBe('hsl(0 80% 52%)');
     expect(meterHueColor(color, 1)).toBe('hsl(270 80% 52%)');
@@ -287,8 +287,8 @@ describe('label scaling', () => {
 });
 
 describe('painter palette contract', () => {
-  it('uses the supplied ink for mono data rather than a built-in colour', () => {
-    const custom: AudioMeterPalette = {...mono, ink: [1, 2, 3], background: [250, 250, 250]};
+  it('uses the supplied foreground for mono data rather than a built-in colour', () => {
+    const custom: AudioMeterPalette = {...mono, foreground: [1, 2, 3], background: [250, 250, 250]};
     const context = fakeContext();
     paintAudioMeterDisplay({context, width: 320, height: 120}, ppm(), custom);
     expect(styles(context)).toContain('rgb(1,2,3)');

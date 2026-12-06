@@ -110,9 +110,9 @@ Name the chord under the playhead, or the chord of the notes held, drawn as a re
 
 - Behavior/data collaboration: inspectScoreChords or held-note inspection + explicit key context.
 - Reviewed UI composition: `@webmusic/ui/stage`.
-- Attribute controls: `src`, `format`, `input`, `port`, `type`, `theme`, `height`, `aria-label`, `mode`, `grouping`, `beat-groups`, `spelling`, `key`, `pitch-mode`, `stability-ms`
-- Properties and methods: `score`, `inputModule`, `type`, `theme`, `height`, `mode`, `grouping`, `spelling`, `key`, `pitchMode`, `stabilityMs`, `chord`
-- Events: `webscore:seek`, `webscore:chordchange`
+- Attribute controls: `src`, `format`, `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `aria-label`, `mode`, `grouping`, `beat-groups`, `spelling`, `key`, `pitch-mode`, `stability-ms`
+- Properties and methods: `score`, `inputModule`, `type`, `theme`, `size`, `width`, `height`, `mode`, `grouping`, `spelling`, `key`, `pitchMode`, `stabilityMs`, `chord`
+- Events: `webscore:seek`, `webscore:error`, `webscore:chordchange`
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/analyze/score-chord.mdx>) · [Element source](<../packages/score/src/analyze/element/score-chord.ts>) · [Parameter catalog](<../doc/src/lib/params/score-analyze.ts>)
 
 #### `<score-interval>`
@@ -121,9 +121,9 @@ Show the spelled intervals of a score as it plays: melodic moves within a voice 
 
 - Behavior/data collaboration: analyzeIntervals + written/sounding pitch evidence.
 - Reviewed UI composition: `@webmusic/ui/stage`.
-- Attribute controls: `src`, `format`, `input`, `port`, `type`, `theme`, `height`, `aria-label`, `part`, `voice`, `kind`, `pitch-mode`
-- Properties and methods: `score`, `inputModule`, `type`, `theme`, `height`, `kind`, `pitchMode`
-- Events: `webscore:seek`
+- Attribute controls: `src`, `format`, `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `aria-label`, `part`, `voice`, `kind`, `pitch-mode`
+- Properties and methods: `score`, `inputModule`, `type`, `theme`, `size`, `width`, `height`, `kind`, `pitchMode`
+- Events: `webscore:seek`, `webscore:error`
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/analyze/score-interval.mdx>) · [Element source](<../packages/score/src/analyze/element/score-interval.ts>) · [Parameter catalog](<../doc/src/lib/params/score-analyze.ts>)
 
 #### `<score-scale>`
@@ -132,9 +132,9 @@ Show the pitch classes of a score as it plays against an explicitly chosen tonic
 
 - Behavior/data collaboration: inspectScale + explicit tonic and scale form.
 - Reviewed UI composition: `@webmusic/ui/stage`.
-- Attribute controls: `src`, `format`, `input`, `port`, `type`, `theme`, `height`, `aria-label`, `part`, `voice`, `tonic`, `scale`, `pitch-mode`
-- Properties and methods: `score`, `inputModule`, `type`, `theme`, `height`, `tonic`, `scale`, `pitchMode`
-- Events: `webscore:seek`
+- Attribute controls: `src`, `format`, `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `aria-label`, `part`, `voice`, `tonic`, `scale`, `pitch-mode`
+- Properties and methods: `score`, `inputModule`, `type`, `theme`, `size`, `width`, `height`, `tonic`, `scale`, `pitchMode`
+- Events: `webscore:seek`, `webscore:error`
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/analyze/score-scale.mdx>) · [Element source](<../packages/score/src/analyze/element/score-scale.ts>) · [Parameter catalog](<../doc/src/lib/params/score-analyze.ts>)
 
 #### `<score-rhythm>`
@@ -143,9 +143,9 @@ Show where the written attacks of a score fall against its beats and their divis
 
 - Behavior/data collaboration: inspectScoreRhythm + explicit meter grouping.
 - Reviewed UI composition: `@webmusic/ui/stage`.
-- Attribute controls: `src`, `format`, `input`, `port`, `type`, `theme`, `height`, `aria-label`, `part`, `beat-groups`, `subdivision`
-- Properties and methods: `score`, `inputModule`, `type`, `theme`, `height`, `subdivision`
-- Events: `webscore:seek`
+- Attribute controls: `src`, `format`, `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `aria-label`, `part`, `beat-groups`, `subdivision`
+- Properties and methods: `score`, `inputModule`, `type`, `theme`, `size`, `width`, `height`, `subdivision`
+- Events: `webscore:seek`, `webscore:error`
 - [Owning workflow and contract](<../doc/src/content/docs/score/element/analyze/score-rhythm.mdx>) · [Element source](<../packages/score/src/analyze/element/score-rhythm.ts>) · [Parameter catalog](<../doc/src/lib/params/score-analyze.ts>)
 
 ### Score / View
@@ -292,8 +292,8 @@ Monitor a live signal as a VU or PPM dial, peak or loudness bars, a loudness his
 
 - Behavior/data collaboration: AudioMeterController + AudioMeterDisplay over an owned/borrowed analyser.
 - Reviewed UI composition: `@webmusic/ui/stage`.
-- Attribute controls: `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `mode`, `bands`, `aria-label`, `window-seconds`, `loudness-mode`, `reference-dbfs`, `fft-size`, `smoothing-time-constant`, `level-scale`, `peak-decay`
-- Properties and methods: `inputModule`, `player`, `context`, `analyser`, `input / output`, `type / theme`, `snapshot`
+- Attribute controls: `input`, `port`, `type`, `theme`, `size`, `width`, `height`, `mode`, `bands`, `aria-label`, `frozen`, `window-seconds`, `loudness-mode`, `reference-dbfs`, `fft-size`, `smoothing-time-constant`, `level-scale`, `peak-decay`
+- Properties and methods: `inputModule`, `player`, `context`, `analyser`, `input / output`, `type / theme / frozen`, `resetHold()`, `snapshot`
 - Events: `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/analyze/audio-meter.mdx>) · [Element source](<../packages/audio/src/analyze/element/audio-meter.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-analyze.ts>)
 

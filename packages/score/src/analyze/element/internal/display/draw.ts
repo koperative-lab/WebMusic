@@ -130,7 +130,7 @@ export interface Reading {
 
 /** Draw a reading in its box: stacked beside a figure, or in one line along a strip. */
 export function drawReading(context: Context, palette: AnalysisPalette, box: Box, reading: Reading, side: boolean): void {
-  const color = reading.color ?? palette.ink;
+  const color = reading.color ?? palette.foreground;
   if (side) {
     const size = Math.max(14, Math.min(40, box.height * 0.22, box.width * 0.2));
     const top = box.y + box.height / 2 - size * (reading.secondary || reading.caption ? 0.55 : 0);
@@ -140,7 +140,7 @@ export function drawReading(context: Context, palette: AnalysisPalette, box: Box
     }
     let y = top + size * 0.95;
     if (reading.secondary) {
-      label(context, reading.secondary, box.x, y, palette.ink, Math.max(10, size * 0.34), palette, {align: 'left', maxWidth: box.width});
+      label(context, reading.secondary, box.x, y, palette.foreground, Math.max(10, size * 0.34), palette, {align: 'left', maxWidth: box.width});
       y += Math.max(14, size * 0.5);
     }
     if (reading.caption) caption(context, reading.caption, box.x, y, palette, 'left', Math.max(MIN_TYPE, Math.min(10, size * 0.26)));
@@ -156,7 +156,7 @@ export function drawReading(context: Context, palette: AnalysisPalette, box: Box
     x += width + (width ? 10 : 0);
   }
   if (reading.secondary) {
-    const width = label(context, reading.secondary, x, y, palette.ink, Math.max(MIN_TYPE + 1, size * 0.72), palette, {align: 'left', maxWidth: box.x + box.width - x});
+    const width = label(context, reading.secondary, x, y, palette.foreground, Math.max(MIN_TYPE + 1, size * 0.72), palette, {align: 'left', maxWidth: box.x + box.width - x});
     x += width + (width ? 10 : 0);
   }
   if (reading.caption) caption(context, reading.caption, box.x + box.width, y, palette, 'right', Math.max(MIN_TYPE, size * 0.6), box.x + box.width - x);

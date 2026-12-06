@@ -118,7 +118,7 @@ function paintCurve(frame: CanvasStageFrame, state: SpectrumDisplayState, palett
   const source = state.frame;
   const floor = source?.minDb ?? -100;
   const ceiling = source && source.maxDb > floor ? source.maxDb : floor + 70;
-  context.font = `${small}px ${palette.fontFamily}`;
+  context.font = `${small}px ${palette.mono}`;
   const labelled = width >= 160 && height >= 48;
   const dbMarks: number[] = [];
   for (let db = Math.ceil(floor / 20) * 20; db <= ceiling; db += 20) dbMarks.push(db);
@@ -141,7 +141,7 @@ function paintCurve(frame: CanvasStageFrame, state: SpectrumDisplayState, palett
   const yOf = (db: number): number => bottom - clamp((db - floor) / (ceiling - floor), 0, 1) * plotHeight;
   // The grid: decades and their halves across, every 20 dB along.
   context.lineWidth = 1;
-  context.strokeStyle = css(mix(palette.background, palette.grid, 0.7));
+  context.strokeStyle = css(mix(palette.background, palette.line, 0.7));
   for (const hz of GRID_HZ) {
     if (hz <= min || hz >= max) continue;
     const x = Math.round(xOf(hz)) + 0.5;
@@ -201,7 +201,7 @@ function paintCurve(frame: CanvasStageFrame, state: SpectrumDisplayState, palett
       for (const stop of [0, 0.25, 0.5, 0.75, 1]) gradient.addColorStop(stop, hueColor(palette, stop));
       return gradient;
     })()
-    : css(palette.ink);
+    : css(palette.foreground);
   const points = trace(source.bins);
   // The body under the curve, faint, then the curve.
   context.beginPath();
@@ -221,7 +221,7 @@ function paintCurve(frame: CanvasStageFrame, state: SpectrumDisplayState, palett
   if (state.held && state.held.length === source.bins.length) {
     context.beginPath();
     trace(state.held).forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
-    context.strokeStyle = css(palette.marker);
+    context.strokeStyle = css(palette.muted);
     context.lineWidth = 1;
     context.setLineDash([3, 3]);
     context.stroke();
@@ -252,14 +252,8 @@ export const SPECTRUM_DISPLAYS: Record<SpectrumDisplayType, AnalyzeDisplay<Spect
   },
 };
 
-/** `<audio-spectrum>`'s frame (DEC-158): its tokens read as before, the curve in the trace token, held peaks in the peak token, the grid in its own. */
+/** `<audio-spectrum>` in the UI Kit's display frame (DEC-158, DEC-160): its tokens and parts are `--wm-audio-spectrum-*` and `audio-spectrum-*`. */
 export const SPECTRUM_SPEC: AnalyzeDisplaySpec<SpectrumDisplayState> = {
   tag: 'audio-spectrum',
-  parts: {frame: 'audio-spectrum-frame', palette: 'audio-spectrum-palette', stage: 'audio-spectrum-stage'},
-  legacyHeight: '--wm-spectrum-height',
-  probe: 'color:var(--wm-spectrum-trace,var(--wm-spectrum-foreground,var(--wm-foreground,light-dark(#111,#eee))));' +
-    'caret-color:var(--wm-spectrum-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
-    'border-top-color:var(--wm-spectrum-grid,var(--wm-border,light-dark(#d8d8d8,#333)));' +
-    'text-decoration-color:var(--wm-spectrum-peak,var(--wm-spectrum-muted,var(--wm-foreground-muted,light-dark(#777,#aaa))));',
   types: SPECTRUM_DISPLAYS,
 };

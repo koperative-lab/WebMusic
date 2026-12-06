@@ -195,31 +195,37 @@ probe, `part="audio-oscilloscope-palette"`, the canvas takes its colours from.
 The frame carries `data-type` with the display in use. The full-width host
 honors native `hidden`.
 
-The frame uses `--wm-audio-oscilloscope-surface-background`, `-surface-border`,
-`-surface-padding`, `-surface-radius` and `-surface-foreground`, then the
-shared `--wm-analysis-surface-*` and `--wm-analysis-*` tokens, then
-`--wm-component-*`. Its height is `--wm-audio-oscilloscope-height`, then the tool's older
-height token below, then the `height` attribute, then the adaptive height
-capped by the `size` preset; `--wm-audio-oscilloscope-min-height` (default `3rem`) bounds
-it from below. Every rule is at zero specificity, so a page's rule wins.
+The frame is the UI Kit's display frame, the one Score's Analyze components
+draw in too (DEC-160). It uses `--wm-audio-oscilloscope-background`, `--wm-audio-oscilloscope-border`,
+`--wm-audio-oscilloscope-padding` and `--wm-audio-oscilloscope-radius`, then the shared `--wm-component-*`
+tokens, then the neutral surface, a 1px line, `.6rem` and square corners. Its
+height is `--wm-audio-oscilloscope-height`, then the `height` attribute, then the adaptive
+height: the width at the display's proportions, capped by the `size` preset's
+`--wm-surface-sm`, `--wm-surface-md` or `--wm-surface-lg` (72, 144 or 216px);
+`--wm-audio-oscilloscope-min-height` (default `3rem`) bounds it from below. Every rule is at
+zero specificity, so a page's rule wins.
 
-The painters read their colours through computed style, so a token works
-wherever it is set, including `light-dark()` values:
+The probe reads eight colour roles, named alike under every Analyze
+component's tag, through computed style, so a token works wherever it is set,
+including `light-dark()` values. This component paints with five of them:
 
-| Painted role | Tokens, first match wins | Default |
+| Role token, then the shared role | Painted | Default |
 | --- | --- | --- |
-| Trace, values | `--wm-oscilloscope-trace`, `--wm-oscilloscope-foreground`, `--wm-foreground` | `light-dark(#111, #eee)` |
-| Trigger level | `--wm-oscilloscope-axis`, `--wm-oscilloscope-muted`, `--wm-foreground-muted` | `light-dark(#777, #aaa)` |
-| Graticule, separators | `--wm-oscilloscope-grid`, `--wm-border` | `light-dark(#d8d8d8, #333)` |
-| Span label, names | `--wm-oscilloscope-muted`, `--wm-foreground-muted` | `light-dark(#777, #aaa)` |
-| Over the threshold, the top level zone (`color`) | `--wm-danger` | `#e0445b` |
-| The middle level zone (`color`) | `--wm-warning` | `#dea028` |
-| Labels | `--wm-font-mono` | `ui-monospace, monospace` |
+| `--wm-audio-oscilloscope-foreground`, `--wm-foreground` | Trace, values | `light-dark(#111, #eee)` |
+| `--wm-audio-oscilloscope-muted`, `--wm-foreground-muted` | Trigger level, span label, names | `light-dark(#777, #aaa)` |
+| `--wm-audio-oscilloscope-line`, `--wm-border` | Graticule, separators | `light-dark(#d8d8d8, #333)` |
+| `--wm-audio-oscilloscope-warning`, `--wm-warning` | The middle level zone (`color`) | `#dea028` |
+| `--wm-audio-oscilloscope-danger`, `--wm-danger` | Over the threshold, the top level zone (`color`) | `#e0445b` |
+
+`--wm-audio-oscilloscope-active`, `--wm-audio-oscilloscope-raised` and `--wm-audio-oscilloscope-playhead` are read too and
+paint nothing here. The surface behind the drawing is the frame's background;
+a transparent one is taken as white or near-black, whichever stands against
+the foreground. Labels use `--wm-font-mono` (`ui-monospace, monospace`).
 
 ```css
 audio-oscilloscope {
-  --wm-oscilloscope-trace: #1f5f59;
-  --wm-oscilloscope-axis: #cb6541;
+  --wm-audio-oscilloscope-foreground: #1f5f59;
+  --wm-audio-oscilloscope-line: #cfe3e0;
   --wm-audio-oscilloscope-height: 10rem;
 }
 ```

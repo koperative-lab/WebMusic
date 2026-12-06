@@ -167,9 +167,11 @@ Every visible element owns the same neutral outer component surface: `#fff`, a
 `<audio-playlist>` and `<audio-mixer>` default to `0` padding instead, because their icon rows and
 strips run edge to edge inside the frame. Override those defaults with
 `--wm-component-background`, `--wm-component-border`, `--wm-component-padding` and
-`--wm-component-radius`. The `--wap-*`, `--wapl-*`, `--wam-*`, `--war-*` and `--wameter-*`
-families remain compatibility and inner-control palettes, so the transport, meter track or
-recording colour can be retuned independently of the outer surface. Without `--war-accent`, the
+`--wm-component-radius`. The `--wap-*`, `--wapl-*`, `--wam-*` and `--war-*`
+families remain compatibility and inner-control palettes, so the transport or recording colour
+can be retuned independently of the outer surface. The Analyze components draw in the UI Kit's
+display frame, as Score's do (DEC-160): each takes the frame's tokens and eight colour roles
+under its tag, such as `--wm-audio-meter-foreground`. Without `--war-accent`, the
 recorder's recording colour falls back to the shared `--wm-recording` token:
 
 ```css
@@ -183,7 +185,7 @@ audio-player {
 }
 ```
 
-Each play element prefixes its variables distinctly — `--wap-*` (player), `--wapl-*` (playlist), `--wam-*` (mixer), `--war-*` (recorder), `--wameter-*` (meter) — and lists them under its own **Styling** heading. [`<audio-player>`](/audio/element/play/audio-player/#re-skinning) carries a live re-skin of the whole transport from page CSS.
+Each play element prefixes its variables distinctly — `--wap-*` (player), `--wapl-*` (playlist), `--wam-*` (mixer), `--war-*` (recorder) — and lists them under its own **Styling** heading. [`<audio-player>`](/audio/element/play/audio-player/#re-skinning) carries a live re-skin of the whole transport from page CSS.
 
 ### Style contract
 
