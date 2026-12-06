@@ -8,6 +8,18 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- `<audio-meter>` gains three types and a wider stereometer (DEC-156).
+  **Added:** `type="peak"` (per-channel sample peaks with hold, clip lamps
+  and the held value), `type="history"` (momentary and short-term loudness
+  over time with gated integrated loudness and loudness range) and
+  `type="tuner"` (one voice's note and cents); in
+  `@webmusic/audio/view/headless` `LoudnessHistogram`, `stereoField` and the
+  snapshot types `AudioMeterPeakSnapshot`, `AudioMeterPeakChannel`,
+  `AudioMeterHistorySnapshot` and `AudioMeterTunerSnapshot`; the
+  stereometer snapshot's optional `balance`, `width` and `history`.
+  **Changed:** a wide stereometer draws correlation, balance and width bars
+  and the correlation's history beside the diamond, its adaptive aspect is
+  2.6:1, and `AUDIO_METER_DISPLAY_TYPES` lists ten types in a new order.
 - **Fixed:** each `<audio-meter>` display lays itself out in its frame
   (DEC-155): the VU dial is as large as the frame allows and centred in it;
   the loudness display reads its value at the left of a wide frame with the

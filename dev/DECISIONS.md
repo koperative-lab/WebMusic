@@ -8643,3 +8643,66 @@ changes.
 a wide frame and centred in a tall one, the stereometer group in the middle and
 the spectrum labels under the plot; the documentation page and runner check B6
 show every type at several widths.
+
+## DEC-156 — The meter reads peaks, loudness over time and pitch, and the stereometer fills its rectangle
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"为我加上，并且优化Stereometer的设计，实现现在长方形的优化" (add the peak,
+loudness-history and tuner types proposed after DEC-155, and redesign the
+stereometer for the rectangle it is drawn in). The layouts, scales and
+constants are the implementer's and stand until the owner changes them.
+
+**Problem:** `<audio-meter>` had no per-channel peak meter — the meter a DAW
+puts on every channel —, no view of loudness over time with the integrated
+loudness and loudness range a delivery is checked against, and no tuner,
+though Audio already tracks pitch. The stereometer drew a square diamond in
+frames two to four times wider than tall and left the rest empty.
+
+**Decision:**
+
+1. **`peak`.** One bar per channel — `L` and `R` from the stereo branch, `M`
+   without it — on a 0 to -60 dBFS scale: instant attack and a release of
+   20 dB in 1.7 s (IEC 60268-18), the highest peak of the last 1.5 s held,
+   a clip lamp lit for 2 s by a sample at full scale, and the held value
+   printed. In `color` the bar takes green, amber from -18 dBFS and red from
+   -6. Across a wide frame, upright in a tall one.
+2. **`history`.** Momentary and short-term loudness over `window-seconds`,
+   with integrated loudness gated as ITU-R BS.1770-4 (a 400 ms block every
+   100 ms, the -70 LUFS absolute gate, a relative gate 10 LU under) and
+   loudness range as EBU Tech 3342 (short-term readings every 100 ms, a gate
+   20 LU under, the 10th to 95th percentile), since the type was chosen or
+   the source replaced. `LoudnessHistogram` keeps the readings on a 0.1 LU
+   grid, so any programme length is gated in bounded memory.
+3. **`tuner`.** One voice's fundamental by the McLeod pitch method — the
+   `pitchy` dependency Audio's Analyze already uses, called directly since
+   View does not import Analyze — with clarity at least 0.85 between 27.5 Hz
+   and 4.2 kHz, the nearest equal-tempered note, its cents smoothed over
+   60 ms and snapping on a new note, held 400 ms after the voice stops.
+4. **The stereometer fills its rectangle.** Its snapshot adds `balance`,
+   `width` and a history of the correlation and balance, all optional for
+   snapshots built by hand. A frame at least 1.9 times as wide as tall puts
+   the diamond at the left and the correlation, balance and width bars with,
+   room permitting, the correlation's history across the rest; a frame near
+   square keeps DEC-155's diamond and upright bar; a tall frame puts the
+   correlation and balance bars under the diamond. Its adaptive aspect becomes
+   2.6:1, as the dial's.
+5. **The catalog order groups the displays:** `vu`, `peak`, `loudness`,
+   `history`, `waveform`, `oscilloscope`, `spectrum`, `spectrogram`,
+   `stereometer`, `tuner`. `peak` and `history` read the stereo branch.
+
+**Alternatives considered:** a tag per meter, rejected by DEC-051 for the same
+reasons; true-peak (oversampled) reading for `peak`, which a polled analyser
+window cannot give honestly; importing Analyze's pitch tracker into View,
+which the capability rules forbid.
+
+**Consequences:** Additive, except that `AUDIO_METER_DISPLAY_TYPES` lists ten
+types in a new order and an adaptive stereometer is wider and shorter. The
+readings remain meter-grade estimates from polled windows, not certified
+measurements.
+
+**Verification:** Audio's Headless tests hold the peak ballistics, hold and
+clip lamp, the histogram's gates and percentiles, the history's integrated
+loudness, the tuner's note, cents, hold and release, and the stereo field;
+the painter tests hold every label inside wide and tall frames, the peak
+bars' two layouts, the history's readings and the tuner's needle colour, and
+the stereometer's three layouts; runner check B6 shows every type.

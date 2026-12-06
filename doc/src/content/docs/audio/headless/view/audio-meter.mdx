@@ -11,9 +11,10 @@ import HlAudioMeterControllerDemo from '../../../../../components/headless/HlAud
 `AudioMeterController` remains in the **View Headless** entry: it provides
 measurements for a caller-owned presentation loop and owns no playback state,
 transport or timer. `AudioMeterDisplay` sits beside it and reduces the
-controller's windows into one typed snapshot per frame for the seven displays
-of [`<audio-meter>`](/audio/element/analyze/audio-meter/): VU, loudness,
-waveform, oscilloscope, spectrum, spectrogram and stereometer. Neither draws;
+controller's windows into one typed snapshot per frame for the ten displays
+of [`<audio-meter>`](/audio/element/analyze/audio-meter/): VU, peak, loudness,
+loudness history, waveform, oscilloscope, spectrum, spectrogram, stereometer
+and tuner. Neither draws;
 the [View render entry](/audio/api/view/#paint-meter-displays) paints a
 snapshot. The Element is cataloged as a compact live Analyze tool and composes
 exactly these two objects; the original View entry remains available for
@@ -103,14 +104,14 @@ satisfies. `configure(options)` changes options in place; a new `type`,
 `scale`, `windowSeconds` or `spectrogramRows` clears accumulated state, other
 fields do not. `clear()` drops history, holds, ballistics and smoothing, for
 example on source replacement. `wantsStereo` reports whether the current type
-reads the stereo branch (`stereometer` and `loudness`); `history` exposes the
-current `LiveScrollBuffer` for the two scrolling types.
+reads the stereo branch (`stereometer`, `peak`, `loudness` and `history`);
+`history` exposes the current `LiveScrollBuffer` of the types that keep one.
 
 | Option | Default | Used by |
 | --- | --- | --- |
-| `type` | `vu` | Selects the reduction; `AUDIO_METER_DISPLAY_TYPES` lists the seven. |
+| `type` | `vu` | Selects the reduction; `AUDIO_METER_DISPLAY_TYPES` lists the ten. |
 | `scale` | `log` | `spectrum`, `spectrogram`: `log`, `mel` or `linear` axis from 20 Hz to the lower of 20 kHz and Nyquist. |
-| `windowSeconds`, `columnsPerSecond` | `4`, `60` | `waveform`, `spectrogram`: history length (minimum 0.5 s) and the capture rate that sizes the ring. |
+| `windowSeconds`, `columnsPerSecond` | `4`, `60` | `waveform`, `spectrogram`, `history` and the `stereometer`'s correlation: history length (minimum 0.5 s) and the capture rate that sizes the ring. |
 | `timebaseMs`, `trigger` | `20`, `rising` | `oscilloscope`: visible span, capped by the window; alignment to the latest rising zero crossing or `off`. |
 | `loudnessMode` | `momentary` | `loudness`: `momentary` (K-weighted 400 ms, LUFS), `short-term` (K-weighted 3 s, LUFS), `rms-fast` (300 ms, dBFS) or `rms-slow` (1 s, dBFS). |
 | `referenceDbfs` | `-18` | `vu`: sine level in dBFS peak that reads 0 VU. |
@@ -122,25 +123,34 @@ current `LiveScrollBuffer` for the two scrolling types.
 | Snapshot | Fields beyond `type`, `time` and `silent` |
 | --- | --- |
 | `AudioMeterVuSnapshot` | `vu` (first-order 300 ms ballistic on window RMS, `-Infinity` for silence), `deflection` and `hold` (0 at rest, 1 at +3 VU), `referenceDbfs`, `peakDbfs`, `peakLit` (-6 dBFS, 250 ms hold), `clipLit` (full scale, 1 s hold). |
+| `AudioMeterPeakSnapshot` | `channels` (`L` and `R` from the stereo branch, else one `M`), each an `AudioMeterPeakChannel`: `peakDbfs` (instant attack, release of 20 dB in 1.7 s), `holdDbfs` (highest of the last 1.5 s, then following the release), `clip` (full scale in the last 2 s); `stereo`. |
 | `AudioMeterLoudnessSnapshot` | `mode`, `value` (LUFS or dBFS by `unit`), `peakDbfs`, `peakHoldDbfs`, `stereo` (whether channels were summed separately). |
+| `AudioMeterHistorySnapshot` | `history` with rows `[momentary, shortTerm]` in LUFS; `momentary`, `shortTerm`; `integrated` (gated as BS.1770-4: a 400 ms block every 100 ms, -70 LUFS absolute gate, relative gate 10 LU under, since the last `clear()`); `range` (loudness range as EBU Tech 3342: short-term readings every 100 ms, gate 20 LU under, 10th to 95th percentile); `stereo`. |
 | `AudioMeterWaveformSnapshot` | `history` with rows `[min, max, hue]`, `hue` the log-axis position of the window's spectral centroid; `gain` for painting. |
 | `AudioMeterOscilloscopeSnapshot` | `samples` (a view into the window), `timebaseMs`, `triggered`. |
 | `AudioMeterSpectrumSnapshot` | `bins` (0..1), `sampleRate`, `minDecibels`, `maxDecibels`, `scale`, `minHz`, `maxHz`, `bars`, `peak` as `AudioMeterSpectrumPeak` (`hz`, `value`, `decibels`, `note`, `cents`) or `undefined`. |
 | `AudioMeterSpectrogramSnapshot` | `history` of projected rows, `scale`, `minHz`, `maxHz`. |
-| `AudioMeterStereometerSnapshot` | `left`, `right` (equal for a mono-only source), `stereo`, `correlation` (250 ms smoothed, 0 for silence), `gain`, `hue`. |
+| `AudioMeterStereometerSnapshot` | `left`, `right` (equal for a mono-only source), `stereo`, `correlation` (250 ms smoothed, 0 for silence), `gain`, `hue`, and — optional for snapshots built by hand — `balance` (-1 left … +1 right, from the channels' RMS), `width` (side over mid plus side energy: 0 mono, about 0.5 uncorrelated, 1 out of phase) and `history` with rows `[correlation, balance]`. |
+| `AudioMeterTunerSnapshot` | `hz` (the fundamental by the McLeod pitch method, clarity at least 0.85, 27.5 Hz to 4.2 kHz, held 400 ms after the voice stops), `note` and `midi` (nearest equal-tempered note), `cents` (-50..50, smoothed over 60 ms, snapping on a new note), `clarity`, `live` (from the latest window rather than the hold). |
 
 The loudness reduction applies BS.1770 K-weighting as a power ratio of each
 window's own decibel spectrum (`kWeightingRatio`) and averages the windows
 inside the selected span (`LoudnessEstimator`), summing left and right from
-the stereo branch or doubling the mono window when none is attached. It is a
-meter-grade estimate from windows polled on animation frames, not a gapless,
-gated or certified EBU R128 measurement.
+the stereo branch or doubling the mono window when none is attached. The
+`history` type gates those readings into integrated loudness and loudness
+range with `LoudnessHistogram`, which keeps them on a 0.1 LU grid so a
+programme of any length is gated in bounded memory. Both are meter-grade
+estimates from windows polled on animation frames, not gapless or certified
+EBU R128 measurements. The tuner names one voice; chords and polyphonic
+material give no steady reading.
 
 ### Helpers
 
 The reduction's arithmetic is exported for custom displays: `windowLevel`
 (mean square and absolute peak), `alignTrigger` (latest rising zero crossing
 that fits a window), `stereoCorrelation` (Pearson correlation, 0 for silence),
+`stereoField` (`balance` and `width` of two windows), `LoudnessHistogram`
+(`add`, `integrated()`, `range()`, `meanAbove(gate)`, `percentileAbove(gate, fraction)`),
 `vuFromRms` and `vuDeflection` (VU calibration and the amplitude-linear dial
 law), `decibelsFromLinear`, `kWeightingRatio`, `frequencyAt` and `fractionOf`
 (axis mapping on the three scales), `projectSpectrum` (bins onto axis cells,

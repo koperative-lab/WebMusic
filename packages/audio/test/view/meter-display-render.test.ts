@@ -392,14 +392,28 @@ describe('each display fits and centres itself in its frame (DEC-155)', () => {
     expect(texts(tall).find((label) => label.text === '-19.9 LUFS')!.x).toBe(80);
   });
 
-  it('centres the stereometer diamond and its correlation bar together', () => {
-    const context = fakeContext();
-    paintAudioMeterDisplay({context, width: 600, height: 144}, stereometer(), mono);
-    const bar = context.calls.find((call) => call.name === 'strokeRect')!;
-    const corners = context.calls.filter((call) => call.name === 'lineTo' || call.name === 'moveTo').map((call) => call.args[0] as number);
+  it('fills a wide frame with the stereo field beside the diamond, and centres the diamond and its bar in a squarer one', () => {
+    const wide = fakeContext();
+    paintAudioMeterDisplay({context: wide, width: 600, height: 144}, stereometer({balance: -0.3, width: 0.4}), mono);
+    const words = texts(wide).map((label) => label.text);
+    expect(words).toEqual(expect.arrayContaining(['CORRELATION', 'BALANCE', 'WIDTH', 'L 30%', '40%']));
+    // Three tracks run to the frame's right inset, starting past the diamond.
+    const tracks = wide.calls.filter((call) => call.name === 'strokeRect');
+    expect(tracks.length).toBeGreaterThanOrEqual(3);
+    for (const track of tracks.slice(0, 3)) {
+      expect(track.args[0] as number).toBeGreaterThan(144);
+      expect((track.args[0] as number) + (track.args[2] as number)).toBeGreaterThan(600 - 16);
+    }
+    const square = fakeContext();
+    paintAudioMeterDisplay({context: square, width: 240, height: 160}, stereometer(), mono);
+    const bar = square.calls.find((call) => call.name === 'strokeRect')!;
+    const corners = square.calls.filter((call) => call.name === 'lineTo' || call.name === 'moveTo').map((call) => call.args[0] as number);
     const left = Math.min(...corners);
     const right = (bar.args[0] as number) + (bar.args[2] as number) + 18;
-    expect(Math.abs(left - (600 - right))).toBeLessThan(30);
+    expect(Math.abs(left - (240 - right))).toBeLessThan(30);
+    const tall = fakeContext();
+    paintAudioMeterDisplay({context: tall, width: 160, height: 300}, stereometer(), mono);
+    expect(texts(tall).map((label) => label.text)).toEqual(expect.arrayContaining(['CORR', 'BAL']));
   });
 
   it('keeps the spectrum frequency labels in a strip under the plot', () => {
@@ -411,3 +425,72 @@ describe('each display fits and centres itself in its frame (DEC-155)', () => {
     for (const label of labels) expect(label.y).toBeGreaterThan(fillBottom);
   });
 });
+
+describe('the meter types DEC-156 adds, painted in wide and tall frames', () => {
+  const texts = (context: FakeContext) => context.calls.filter((call) => call.name === 'fillText')
+    .map((call) => ({text: String(call.args[0]), x: call.args[1] as number, y: call.args[2] as number}));
+  const peak: AudioMeterDisplaySnapshot = {
+    type: 'peak', time: 0, silent: false, stereo: true,
+    channels: [
+      {label: 'L', peakDbfs: -6.2, holdDbfs: -3.1, clip: false},
+      {label: 'R', peakDbfs: -12.5, holdDbfs: -9, clip: true},
+    ],
+  };
+  const loudnessHistory: AudioMeterDisplaySnapshot = {
+    type: 'history', time: 0, silent: false, stereo: true, momentary: -18.4, shortTerm: -19.2, integrated: -20.3, range: 6.4,
+    history: history(2, 20, (row, column) => -20 - row * 2 - (column % 5)),
+  };
+  const tuner = (overrides: Partial<Extract<AudioMeterDisplaySnapshot, {type: 'tuner'}>> = {}): AudioMeterDisplaySnapshot => ({
+    type: 'tuner', time: 0, silent: false, hz: 442.5, note: 'A4', midi: 69, cents: 9.8, clarity: 0.97, live: true, ...overrides,
+  });
+
+  it('keeps every label inside the frame, wide and tall', () => {
+    for (const snapshot of [peak, loudnessHistory, tuner()]) {
+      for (const [width, height] of [[644, 144], [300, 110], [160, 320], [900, 216]] as const) {
+        const context = fakeContext();
+        paintAudioMeterDisplay({context, width, height}, snapshot, mono);
+        const labels = texts(context);
+        expect(labels.length, `${snapshot.type} ${width}x${height}`).toBeGreaterThan(2);
+        for (const label of labels) {
+          expect(label.x, `${snapshot.type} ${width}x${height} ${label.text}`).toBeGreaterThanOrEqual(0);
+          expect(label.x).toBeLessThanOrEqual(width);
+          expect(label.y, `${snapshot.type} ${width}x${height} ${label.text}`).toBeGreaterThanOrEqual(0);
+          expect(label.y).toBeLessThanOrEqual(height);
+        }
+      }
+    }
+  });
+
+  it('runs the peak bars across a wide frame with their held values and lamps, and stands them upright in a tall one', () => {
+    const wide = fakeContext();
+    paintAudioMeterDisplay({context: wide, width: 644, height: 144}, peak, color);
+    expect(texts(wide).map((label) => label.text)).toEqual(expect.arrayContaining(['L', 'R', '-3.1', '-9.0', '60', '0']));
+    const tracks = wide.calls.filter((call) => call.name === 'strokeRect' && (call.args[2] as number) > 100);
+    expect(tracks).toHaveLength(2);
+    // The R channel clipped: its lamp is lit in the danger colour.
+    expect(styles(wide)).toContain('rgb(224,68,91)');
+    const tall = fakeContext();
+    paintAudioMeterDisplay({context: tall, width: 160, height: 320}, peak, mono);
+    const upright = tall.calls.filter((call) => call.name === 'strokeRect' && (call.args[3] as number) > 100);
+    expect(upright).toHaveLength(2);
+  });
+
+  it('draws the loudness history with its integrated line and readings', () => {
+    const context = fakeContext();
+    paintAudioMeterDisplay({context, width: 644, height: 144}, loudnessHistory, mono);
+    expect(texts(context).map((label) => label.text)).toEqual(expect.arrayContaining(['INTEGRATED', '-20.3 LUFS', 'LRA 6.4 LU', 'M -18.4', 'S -19.2', 'I']));
+    expect(context.calls.filter((call) => call.name === 'lineTo').length).toBeGreaterThan(30);
+  });
+
+  it('names the note, places the needle by its cents and colours it by how far off it is', () => {
+    const context = fakeContext();
+    paintAudioMeterDisplay({context, width: 644, height: 144}, tuner(), color);
+    const words = texts(context).map((label) => label.text);
+    expect(words).toEqual(expect.arrayContaining(['A4', '-50', '0', '+50', '442.5 Hz · +10¢']));
+    expect(styles(context)).toContain('rgb(222,160,40)');
+    const silent = fakeContext();
+    paintAudioMeterDisplay({context: silent, width: 644, height: 144}, tuner({hz: undefined, note: '', midi: Number.NaN, cents: 0, live: false}), mono);
+    expect(texts(silent).map((label) => label.text)).toContain('—');
+  });
+});
+

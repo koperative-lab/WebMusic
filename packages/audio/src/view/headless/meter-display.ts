@@ -1,11 +1,13 @@
 // ============================================================================
 // AudioMeterDisplay — the DOM-free half of `<audio-meter type="…">`.
 //
-// Seven display types read the same borrowed or owned analyser and reduce
+// Ten display types read the same borrowed or owned analyser and reduce
 // its windows into one small snapshot per animation frame: a VU reading with
-// ballistics, a windowed loudness estimate, a scrolling waveform or
-// spectrogram history, a trigger-aligned oscilloscope trace, a projected
-// spectrum, or a goniometer point cloud with a correlation reading. A painter
+// ballistics, per-channel sample peaks with hold and clip, a windowed loudness
+// estimate, a loudness history with gated integrated loudness and range, a
+// scrolling waveform or spectrogram history, a trigger-aligned oscilloscope
+// trace, a projected spectrum, a goniometer point cloud with correlation,
+// balance and width, or a tuner's note and cents. A painter
 // decides what the snapshot looks like; this class never schedules a frame,
 // creates DOM or touches the audio graph.
 //
@@ -15,28 +17,35 @@
 // gapless, sample-accurate or certified measurements.
 // ============================================================================
 
+import {PitchDetector} from 'pitchy';
 import {kWeightingBinWeights} from '../../core';
 import {LiveScrollBuffer} from './live';
 import type {AudioMeterFrequencyInfo, AudioMeterStereoFrame} from './meter';
 
 export type AudioMeterDisplayType =
   | 'vu'
+  | 'peak'
   | 'loudness'
+  | 'history'
   | 'waveform'
   | 'oscilloscope'
   | 'spectrum'
   | 'spectrogram'
-  | 'stereometer';
+  | 'stereometer'
+  | 'tuner';
 
-/** Display types in catalog order. */
+/** Display types in catalog order: the level meters, the signal, the spectrum, the stereo field, the pitch. */
 export const AUDIO_METER_DISPLAY_TYPES: readonly AudioMeterDisplayType[] = [
   'vu',
+  'peak',
   'loudness',
+  'history',
   'waveform',
   'oscilloscope',
   'spectrum',
   'spectrogram',
   'stereometer',
+  'tuner',
 ];
 
 export type AudioMeterFrequencyScale = 'log' | 'mel' | 'linear';
@@ -48,7 +57,7 @@ export interface AudioMeterDisplayOptions {
   type?: AudioMeterDisplayType;
   /** Frequency axis for `spectrum` and `spectrogram`. Default `log`. */
   scale?: AudioMeterFrequencyScale;
-  /** History kept by `waveform` and `spectrogram`, in seconds. Default 4, minimum 0.5. */
+  /** History kept by `waveform`, `spectrogram`, `history` and the `stereometer`'s correlation, in seconds. Default 4, minimum 0.5. */
   windowSeconds?: number;
   /** Expected capture rate used to size the history ring. Default 60. */
   columnsPerSecond?: number;
@@ -99,6 +108,56 @@ export interface AudioMeterVuSnapshot extends SnapshotBase {
   peakDbfs: number;
   peakLit: boolean;
   clipLit: boolean;
+}
+
+/** One channel of a `peak` display. */
+export interface AudioMeterPeakChannel {
+  /** `L` and `R` from the stereo branch, or `M` for one summed channel. */
+  readonly label: 'L' | 'R' | 'M';
+  /** Displayed sample peak in dBFS: instant attack, then a release of 20 dB in 1.7 s. `-Infinity` for silence. */
+  readonly peakDbfs: number;
+  /** Highest peak of the last 1.5 s, then following the release; `-Infinity` for silence. */
+  readonly holdDbfs: number;
+  /** Whether a sample reached full scale in the last 2 s. */
+  readonly clip: boolean;
+}
+
+export interface AudioMeterPeakSnapshot extends SnapshotBase {
+  type: 'peak';
+  /** `L` and `R` with the stereo branch, otherwise one `M` channel. */
+  channels: readonly AudioMeterPeakChannel[];
+  stereo: boolean;
+}
+
+export interface AudioMeterHistorySnapshot extends SnapshotBase {
+  type: 'history';
+  /** Rows `[momentary, shortTerm]` in LUFS per capture, oldest first; a silent reading is `-Infinity`. */
+  history: LiveScrollBuffer;
+  /** K-weighted 400 ms loudness now, LUFS. */
+  momentary: number;
+  /** K-weighted 3 s loudness now, LUFS. */
+  shortTerm: number;
+  /** Gated programme loudness since the display was cleared (ITU-R BS.1770-4), LUFS; `-Infinity` until a block passes the gates. */
+  integrated: number;
+  /** Loudness range since the display was cleared (EBU Tech 3342), LU; 0 until two short-term readings pass the gates. */
+  range: number;
+  stereo: boolean;
+}
+
+export interface AudioMeterTunerSnapshot extends SnapshotBase {
+  type: 'tuner';
+  /** Fundamental in Hz, held 400 ms after the voice stops; `undefined` while nothing is held. */
+  hz: number | undefined;
+  /** Nearest equal-tempered note (`A4`); empty while nothing is held. */
+  note: string;
+  /** That note's MIDI number; `NaN` while nothing is held. */
+  midi: number;
+  /** Deviation from the note in cents, -50..50, smoothed for the needle. */
+  cents: number;
+  /** McLeod clarity of the last detection, 0..1. */
+  clarity: number;
+  /** Whether the reading comes from the latest window rather than the hold. */
+  live: boolean;
 }
 
 export interface AudioMeterLoudnessSnapshot extends SnapshotBase {
@@ -178,16 +237,25 @@ export interface AudioMeterStereometerSnapshot extends SnapshotBase {
   gain: number;
   /** Log-frequency position of the window's spectral centroid in 0..1. */
   hue: number;
+  /** Level balance from the channels' RMS, -1 all left … 0 centred … +1 all right; 0 for silence. Smoothed. */
+  balance?: number;
+  /** Side energy over mid plus side: 0 mono, about 0.5 uncorrelated, 1 out of phase; 0 for silence. Smoothed. */
+  width?: number;
+  /** Rows `[correlation, balance]` per capture over `windowSeconds`, oldest first. */
+  history?: LiveScrollBuffer;
 }
 
 export type AudioMeterDisplaySnapshot =
   | AudioMeterVuSnapshot
+  | AudioMeterPeakSnapshot
   | AudioMeterLoudnessSnapshot
+  | AudioMeterHistorySnapshot
   | AudioMeterWaveformSnapshot
   | AudioMeterOscilloscopeSnapshot
   | AudioMeterSpectrumSnapshot
   | AudioMeterSpectrogramSnapshot
-  | AudioMeterStereometerSnapshot;
+  | AudioMeterStereometerSnapshot
+  | AudioMeterTunerSnapshot;
 
 /** Lowest sample magnitude treated as signal. */
 const SILENCE_FLOOR = 1e-5;
@@ -200,6 +268,18 @@ const CLIP_INDICATOR_LINEAR = 0.9999;
 const PEAK_INDICATOR_HOLD_MS = 250;
 const CLIP_INDICATOR_HOLD_MS = 1_000;
 const CORRELATION_TIME_CONSTANT_MS = 250;
+/** Digital peak meter release (IEC 60268-18): 20 dB in 1.7 s. */
+const PEAK_RELEASE_DB_PER_SECOND = 20 / 1.7;
+const PEAK_HOLD_MS = 1_500;
+const PEAK_CLIP_HOLD_MS = 2_000;
+/** BS.1770 gating blocks advance every 100 ms; EBU Tech 3342 samples short-term loudness as often. */
+const LOUDNESS_BLOCK_STEP_MS = 100;
+const ABSOLUTE_GATE_LUFS = -70;
+const TUNER_CLARITY = 0.85;
+const TUNER_HOLD_MS = 400;
+const TUNER_TIME_CONSTANT_MS = 60;
+const TUNER_MIN_HZ = 27.5;
+const TUNER_MAX_HZ = 4_200;
 /** Loudness windows in milliseconds per mode. */
 const LOUDNESS_WINDOW_MS: Record<AudioMeterLoudnessMode, number> = {
   momentary: 400,
@@ -413,6 +493,33 @@ export function stereoCorrelation(left: ArrayLike<number>, right: ArrayLike<numb
   return scale > 0 ? clamp(cross / scale, -1, 1) : 0;
 }
 
+/**
+ * The stereo field of two windows: `balance` from their RMS, -1 all left to +1
+ * all right, and `width`, the side energy over mid plus side — 0 for mono,
+ * about 0.5 for uncorrelated channels, 1 for channels out of phase. Both are 0
+ * for silence.
+ */
+export function stereoField(
+  left: ArrayLike<number>,
+  right: ArrayLike<number>,
+  leftMeanSquare?: number,
+  rightMeanSquare?: number,
+): {balance: number; width: number} {
+  const l = Math.sqrt(leftMeanSquare ?? windowLevel(left).meanSquare);
+  const r = Math.sqrt(rightMeanSquare ?? windowLevel(right).meanSquare);
+  const balance = l + r > 0 ? clamp((r - l) / (l + r), -1, 1) : 0;
+  let mid = 0;
+  let side = 0;
+  const length = Math.min(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const a = left[index] ?? 0;
+    const b = right[index] ?? 0;
+    mid += (a + b) * (a + b);
+    side += (a - b) * (a - b);
+  }
+  return {balance, width: mid + side > 0 ? side / (mid + side) : 0};
+}
+
 /** VU reading of a smoothed RMS: a sine at `referenceDbfs` (peak) reads 0 VU. */
 export function vuFromRms(rms: number, referenceDbfs: number): number {
   return rms > 0 ? 20 * Math.log10(rms * Math.SQRT2) - referenceDbfs : -Infinity;
@@ -528,6 +635,95 @@ class HeldIndicator {
 }
 
 /**
+ * Loudness values on a 0.1 LU grid from -70 to +10 LUFS: enough to gate a
+ * programme of any length and read its percentiles without keeping every
+ * block (ITU-R BS.1770-4, EBU Tech 3342).
+ */
+export class LoudnessHistogram {
+  static readonly STEP = 0.1;
+  readonly #counts = new Float64Array(Math.round((10 - ABSOLUTE_GATE_LUFS) / LoudnessHistogram.STEP) + 1);
+  #total = 0;
+
+  /** Record one reading; one below the -70 LUFS absolute gate, or not finite, is not recorded. */
+  add(lufs: number): void {
+    if (!(lufs >= ABSOLUTE_GATE_LUFS)) return;
+    const index = Math.min(this.#counts.length - 1, Math.round((lufs - ABSOLUTE_GATE_LUFS) / LoudnessHistogram.STEP));
+    this.#counts[index]! += 1;
+    this.#total += 1;
+  }
+
+  get count(): number {
+    return this.#total;
+  }
+
+  #valueAt(index: number): number {
+    return ABSOLUTE_GATE_LUFS + index * LoudnessHistogram.STEP;
+  }
+
+  #first(gate: number): number {
+    return Math.max(0, Math.ceil((gate - ABSOLUTE_GATE_LUFS) / LoudnessHistogram.STEP - 1e-9));
+  }
+
+  /** Energy mean of the readings at or above `gate`, as loudness; `-Infinity` when none are. */
+  meanAbove(gate: number): number {
+    let energy = 0;
+    let count = 0;
+    for (let index = this.#first(gate); index < this.#counts.length; index += 1) {
+      const n = this.#counts[index]!;
+      if (n === 0) continue;
+      energy += n * Math.pow(10, (this.#valueAt(index) + 0.691) / 10);
+      count += n;
+    }
+    return count > 0 ? -0.691 + 10 * Math.log10(energy / count) : -Infinity;
+  }
+
+  /** The reading at `fraction` (0..1) of those at or above `gate`; `NaN` when none are. */
+  percentileAbove(gate: number, fraction: number): number {
+    const start = this.#first(gate);
+    let count = 0;
+    for (let index = start; index < this.#counts.length; index += 1) count += this.#counts[index]!;
+    if (count === 0) return Number.NaN;
+    const rank = clamp(fraction, 0, 1) * (count - 1);
+    let seen = 0;
+    for (let index = start; index < this.#counts.length; index += 1) {
+      seen += this.#counts[index]!;
+      if (seen > rank) return this.#valueAt(index);
+    }
+    return this.#valueAt(this.#counts.length - 1);
+  }
+
+  /** BS.1770 integrated loudness: absolute gate, then a relative gate 10 LU under the absolute-gated mean. */
+  integrated(): number {
+    const ungated = this.meanAbove(ABSOLUTE_GATE_LUFS);
+    return Number.isFinite(ungated) ? this.meanAbove(ungated - 10) : -Infinity;
+  }
+
+  /** EBU Tech 3342 loudness range: the 10th to 95th percentile above a gate 20 LU under the absolute-gated mean. */
+  range(): number {
+    const ungated = this.meanAbove(ABSOLUTE_GATE_LUFS);
+    if (!Number.isFinite(ungated)) return 0;
+    const gate = ungated - 20;
+    const low = this.percentileAbove(gate, 0.1);
+    const high = this.percentileAbove(gate, 0.95);
+    return Number.isFinite(low) && Number.isFinite(high) ? Math.max(0, high - low) : 0;
+  }
+
+  clear(): void {
+    this.#counts.fill(0);
+    this.#total = 0;
+  }
+}
+
+/** One channel's peak ballistics. */
+class PeakChannelState {
+  level = -Infinity;
+  hold = -Infinity;
+  holdUntil = -Infinity;
+  at: number | undefined;
+  readonly clip = new HeldIndicator();
+}
+
+/**
  * Owns the per-type reduction state behind one meter display. `capture()`
  * reads the source once and returns a snapshot whose typed arrays stay valid
  * until the next capture; the caller paints it immediately.
@@ -559,7 +755,16 @@ export class AudioMeterDisplay {
   #kWeights?: {bins: number; sampleRate: number; weights: Float32Array};
   #correlation = 0;
   #correlationAt?: number;
+  #balance = 0;
+  #width = 0;
   #monoRight?: Float32Array;
+  #peakChannels: PeakChannelState[] = [];
+  #blocks = new LoudnessHistogram();
+  #shortTerms = new LoudnessHistogram();
+  #blockAt?: number;
+  #pitch?: {size: number; detector: PitchDetector<Float32Array>};
+  #tuner: {hz: number | undefined; midi: number; cents: number; clarity: number; at: number | undefined; heardAt: number} =
+    {hz: undefined, midi: Number.NaN, cents: 0, clarity: 0, at: undefined, heardAt: -Infinity};
 
   constructor(options: AudioMeterDisplayOptions = {}) {
     this.#type = AUDIO_METER_DISPLAY_TYPES.includes(options.type as AudioMeterDisplayType)
@@ -620,7 +825,7 @@ export class AudioMeterDisplay {
 
   /** Whether the current type reads the stereo branch when one is attached. */
   get wantsStereo(): boolean {
-    return this.#type === 'stereometer' || this.#type === 'loudness';
+    return this.#type === 'stereometer' || this.#type === 'loudness' || this.#type === 'peak' || this.#type === 'history';
   }
 
   /** The current history ring, when the type keeps one. */
@@ -681,6 +886,13 @@ export class AudioMeterDisplay {
     this.#peakHoldDbfs = -Infinity;
     this.#correlation = 0;
     this.#correlationAt = undefined;
+    this.#balance = 0;
+    this.#width = 0;
+    this.#peakChannels = [];
+    this.#blocks.clear();
+    this.#shortTerms.clear();
+    this.#blockAt = undefined;
+    this.#tuner = {hz: undefined, midi: Number.NaN, cents: 0, clarity: 0, at: undefined, heardAt: -Infinity};
   }
 
   /** Read the source once and reduce it for the current type. */
@@ -688,6 +900,9 @@ export class AudioMeterDisplay {
     const time = Number.isFinite(nowMs) ? nowMs : 0;
     switch (this.#type) {
       case 'loudness': return this.#captureLoudness(source, time);
+      case 'peak': return this.#capturePeak(source, time);
+      case 'history': return this.#captureHistory(source, time);
+      case 'tuner': return this.#captureTuner(source, time);
       case 'waveform': return this.#captureWaveform(source, time);
       case 'oscilloscope': return this.#captureOscilloscope(source, time);
       case 'spectrum': return this.#captureSpectrum(source, time);
@@ -723,9 +938,32 @@ export class AudioMeterDisplay {
   }
 
   #captureLoudness(source: AudioMeterDisplaySource, time: number): AudioMeterLoudnessSnapshot {
+    const weighted = this.#loudnessMode === 'momentary' || this.#loudnessMode === 'short-term';
+    const {peak, stereo} = this.#measureLoudness(source, time, weighted);
+    const peakDbfs = decibelsFromLinear(peak);
+    // The hold decays in normalized units of the painted 50 dB scale.
+    this.#peakHoldDbfs = Math.max(peakDbfs, this.#peakHoldDbfs - this.#peakDecay * 50);
+    return {
+      type: 'loudness',
+      time,
+      silent: peak < SILENCE_FLOOR,
+      mode: this.#loudnessMode,
+      value: this.#loudness.read(time, LOUDNESS_WINDOW_MS[this.#loudnessMode], weighted ? 'k' : 'none'),
+      unit: weighted ? 'LUFS' : 'dB',
+      peakDbfs,
+      peakHoldDbfs: this.#peakHoldDbfs,
+      stereo,
+    };
+  }
+
+  /**
+   * Read one window's channel energies into the loudness estimator, K-weighted
+   * when `weighted`; returns the window's sample peak and whether the stereo
+   * branch supplied the channels.
+   */
+  #measureLoudness(source: AudioMeterDisplaySource, time: number, weighted: boolean): {peak: number; stereo: boolean} {
     const info = source.frequencyInfo;
     const stereo = source.readStereo();
-    const weighted = this.#loudnessMode === 'momentary' || this.#loudnessMode === 'short-term';
     let weights: Float32Array | undefined;
     if (weighted && info) {
       const cached = this.#kWeights;
@@ -761,19 +999,111 @@ export class AudioMeterDisplay {
     // K-weighted modes sum the channels (BS.1770); RMS modes report the mean
     // channel energy so a mono source reads the same in both branches.
     this.#loudness.push(time, kWeighted, meanSquare / 2);
-    const peakDbfs = decibelsFromLinear(peak);
-    // The hold decays in normalized units of the painted 50 dB scale.
-    this.#peakHoldDbfs = Math.max(peakDbfs, this.#peakHoldDbfs - this.#peakDecay * 50);
+    return {peak, stereo: stereo !== undefined};
+  }
+
+  #capturePeak(source: AudioMeterDisplaySource, time: number): AudioMeterPeakSnapshot {
+    const stereo = source.readStereo();
+    const windows = stereo ? [stereo.left, stereo.right] : [source.readTimeDomain()];
+    const labels: readonly ('L' | 'R' | 'M')[] = stereo ? ['L', 'R'] : ['M'];
+    if (this.#peakChannels.length !== windows.length) this.#peakChannels = windows.map(() => new PeakChannelState());
+    let loudest = 0;
+    const channels = windows.map((window, index): AudioMeterPeakChannel => {
+      const state = this.#peakChannels[index]!;
+      const {peak} = windowLevel(window);
+      if (peak > loudest) loudest = peak;
+      const instant = decibelsFromLinear(peak);
+      const elapsed = state.at === undefined ? 0 : Math.max(0, time - state.at) / 1_000;
+      state.at = time;
+      // Instant attack, then the release; a level released past -120 dBFS is silence.
+      const released = state.level - PEAK_RELEASE_DB_PER_SECOND * elapsed;
+      state.level = Math.max(instant, released > -120 ? released : -Infinity);
+      if (instant >= state.hold) {
+        state.hold = instant;
+        state.holdUntil = time + PEAK_HOLD_MS;
+      } else if (time >= state.holdUntil) {
+        state.hold = state.level;
+      }
+      return {
+        label: labels[index]!,
+        peakDbfs: state.level,
+        holdDbfs: state.hold,
+        clip: state.clip.update(peak >= CLIP_INDICATOR_LINEAR, time, PEAK_CLIP_HOLD_MS),
+      };
+    });
+    return {type: 'peak', time, silent: loudest < SILENCE_FLOOR, channels, stereo: stereo !== undefined};
+  }
+
+  #captureHistory(source: AudioMeterDisplaySource, time: number): AudioMeterHistorySnapshot {
+    const {peak, stereo} = this.#measureLoudness(source, time, true);
+    const momentary = this.#loudness.read(time, LOUDNESS_WINDOW_MS.momentary, 'k');
+    const shortTerm = this.#loudness.read(time, LOUDNESS_WINDOW_MS['short-term'], 'k');
+    const elapsed = this.#seconds(time) * 1_000;
+    // One gating block every 100 ms once a whole 400 ms block has been heard,
+    // and one short-term reading as often once 3 s have been.
+    if (this.#blockAt === undefined || time - this.#blockAt >= LOUDNESS_BLOCK_STEP_MS) {
+      this.#blockAt = time;
+      if (elapsed >= LOUDNESS_WINDOW_MS.momentary) this.#blocks.add(momentary);
+      if (elapsed >= LOUDNESS_WINDOW_MS['short-term']) this.#shortTerms.add(shortTerm);
+    }
+    const history = this.#ensureHistory(2);
+    history.push(this.#seconds(time), [momentary, shortTerm]);
     return {
-      type: 'loudness',
+      type: 'history',
       time,
       silent: peak < SILENCE_FLOOR,
-      mode: this.#loudnessMode,
-      value: this.#loudness.read(time, LOUDNESS_WINDOW_MS[this.#loudnessMode], weighted ? 'k' : 'none'),
-      unit: weighted ? 'LUFS' : 'dB',
-      peakDbfs,
-      peakHoldDbfs: this.#peakHoldDbfs,
-      stereo: stereo !== undefined,
+      history,
+      momentary,
+      shortTerm,
+      integrated: this.#blocks.integrated(),
+      range: this.#shortTerms.count >= 2 ? this.#shortTerms.range() : 0,
+      stereo,
+    };
+  }
+
+  #captureTuner(source: AudioMeterDisplaySource, time: number): AudioMeterTunerSnapshot {
+    const samples = source.readTimeDomain();
+    const sampleRate = source.frequencyInfo?.sampleRate ?? 0;
+    const {peak} = windowLevel(samples);
+    const tuner = this.#tuner;
+    let live = false;
+    if (sampleRate > 0 && samples.length >= 64 && peak >= SILENCE_FLOOR * 10) {
+      if (!this.#pitch || this.#pitch.size !== samples.length) {
+        this.#pitch = {size: samples.length, detector: PitchDetector.forFloat32Array(samples.length)};
+      }
+      const [hz, clarity] = this.#pitch.detector.findPitch(samples, sampleRate);
+      if (clarity >= TUNER_CLARITY && hz >= TUNER_MIN_HZ && hz <= TUNER_MAX_HZ) {
+        const exact = 69 + 12 * Math.log2(hz / 440);
+        const midi = Math.round(exact);
+        const cents = (exact - midi) * 100;
+        const elapsed = tuner.at === undefined ? Infinity : Math.max(0, time - tuner.at);
+        // A new note snaps the needle; the same note glides to its reading.
+        const alpha = midi !== tuner.midi || elapsed === Infinity ? 1 : 1 - Math.exp(-elapsed / TUNER_TIME_CONSTANT_MS);
+        tuner.cents += (cents - tuner.cents) * alpha;
+        tuner.midi = midi;
+        tuner.hz = hz;
+        tuner.clarity = clarity;
+        tuner.heardAt = time;
+        live = true;
+      }
+    }
+    tuner.at = time;
+    if (!live && time - tuner.heardAt > TUNER_HOLD_MS) {
+      tuner.hz = undefined;
+      tuner.midi = Number.NaN;
+      tuner.cents = 0;
+    }
+    const named = tuner.hz === undefined ? undefined : describeFrequency(440 * Math.pow(2, (tuner.midi - 69) / 12));
+    return {
+      type: 'tuner',
+      time,
+      silent: peak < SILENCE_FLOOR,
+      hz: tuner.hz,
+      note: named?.note ?? '',
+      midi: tuner.midi,
+      cents: clamp(tuner.cents, -50, 50),
+      clarity: tuner.clarity,
+      live,
     };
   }
 
@@ -892,17 +1222,29 @@ export class AudioMeterDisplay {
     const instant = stereoCorrelation(left, right);
     this.#correlation += (instant - this.#correlation) * alpha;
     this.#correlationAt = time;
-    const peak = Math.max(windowLevel(left).peak, windowLevel(right).peak);
+    const leftLevel = windowLevel(left);
+    const rightLevel = windowLevel(right);
+    const peak = Math.max(leftLevel.peak, rightLevel.peak);
+    const {balance, width} = stereoField(left, right, leftLevel.meanSquare, rightLevel.meanSquare);
+    this.#balance += (balance - this.#balance) * alpha;
+    this.#width += (width - this.#width) * alpha;
+    const silent = peak < SILENCE_FLOOR;
+    const correlation = silent ? 0 : this.#correlation;
+    const history = this.#ensureHistory(2);
+    history.push(this.#seconds(time), [correlation, silent ? 0 : this.#balance]);
     return {
       type: 'stereometer',
       time,
-      silent: peak < SILENCE_FLOOR,
+      silent,
       left,
       right,
       stereo: stereo !== undefined,
-      correlation: peak < SILENCE_FLOOR ? 0 : this.#correlation,
+      correlation,
       gain: this.#gain,
       hue: this.#hueOf(source),
+      balance: silent ? 0 : this.#balance,
+      width: silent ? 0 : this.#width,
+      history,
     };
   }
 

@@ -10,10 +10,11 @@ import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/Au
 <AudioAnalyzeFeaturePlayground tag="audio-meter" />
 
 `<audio-meter>` is the compact, always-visible Analyze monitor for a live
-signal. One tag draws one of seven displays, chosen with `type`, beside an
+signal. One tag draws one of ten displays, chosen with `type`, beside an
 [`<audio-player>`](/audio/element/play/audio-player/): a needle VU dial,
-loudness bars, a scrolling waveform, a triggered oscilloscope, a spectrum, a
-scrolling spectrogram or a stereometer; use the type switch above the demo
+per-channel peak bars, loudness bars, a loudness history with integrated
+loudness and range, a scrolling waveform, a triggered oscilloscope, a
+spectrum, a scrolling spectrogram, a stereometer or a tuner; use the type switch above the demo
 to see each one. Every display is a square-cornered
 canvas drawn in the page's own greys; `theme="color"` adds hue for frequency
 and a colormap for intensity. For sampled dBFS history, a peak threshold and
@@ -73,12 +74,15 @@ output can be tapped, including a neutral Score output.
 | `type` | Draws | Reads |
 | --- | --- | --- |
 | `vu` (default) | Needle dial from -20 to +3 VU with a held maximum tick and square PK/CL lamps, as large as the frame allows and centred in it | RMS of each window through a first-order 300 ms ballistic; a sine at `reference-dbfs` (peak) reads 0 VU |
+| `peak` | A bar per channel (`L` and `R`, or `M` without the stereo branch) on a 0 to -60 dBFS scale with its held peak, the held value and a clip lamp: across a wide frame, upright in a tall one (DEC-156) | Each channel's window sample peak: instant attack, release of 20 dB in 1.7 s, the highest of the last 1.5 s held, full scale lighting the lamp for 2 s |
 | `loudness` | Sample-peak bar with a held tick beside a windowed loudness bar on a 0 to -50 scale, with a numeric readout: in a wide frame the reading at the left and the two bars across the rest, in a tall one the bars upright under the reading | `loudness-mode`: K-weighted 400 ms (momentary) or 3 s (short-term) windows in LUFS, or plain 300 ms / 1 s RMS windows in dBFS |
+| `history` | Short-term loudness in ink over momentary loudness, newest at the right on a 0 to -50 LUFS scale, with the integrated loudness as a line across and the readings — integrated large, then loudness range, momentary and short-term — beside or above the plot (DEC-156) | K-weighted 400 ms and 3 s windows over `window-seconds`; integrated loudness gated as BS.1770-4 and loudness range as EBU Tech 3342 since the type was chosen or the source replaced |
 | `waveform` | Scrolling min/max history, newest at the right, scaled by `level-scale` | One column per frame over `window-seconds` |
 | `oscilloscope` | One trace across the stage with a centre line and quarter divisions | `timebase-ms` of the latest window, aligned by `trigger` to the latest rising zero crossing |
 | `spectrum` | Filled curve with the loudest peak named in Hz, dB and nearest note, or `bars` bars, over a strip of frequency labels | The analyser's current normalized FFT frame on the `scale` axis from 20 Hz to the lower of 20 kHz and Nyquist |
 | `spectrogram` | Scrolling history, newest column at the right, low frequencies at the bottom | 96 projected rows per frame on the `scale` axis over `window-seconds` |
-| `stereometer` | Goniometer point cloud in a diamond frame with a signed correlation bar, the two centred together | Left and right windows from the stereo branch, scaled by `level-scale`; a mono source draws the vertical axis |
+| `stereometer` | Goniometer point cloud in a diamond frame. In a wide frame the stereo field fills the rest: correlation, balance and width bars and, room permitting, the correlation over `window-seconds`; near square, an upright correlation bar centred with the diamond; in a tall frame, correlation and balance bars under it (DEC-156) | Left and right windows from the stereo branch, scaled by `level-scale`; a mono source draws the vertical axis. Balance from the channels' RMS, width from side over mid plus side energy, both smoothed over 250 ms as the correlation is |
+| `tuner` | The note large in the middle over a -50 to +50 cents scale whose middle ±5 cents is the in-tune zone, a needle at the reading and the frequency under it; a held reading draws the needle muted, nothing heard draws a dash (DEC-156) | One voice's fundamental by the McLeod pitch method from the analyser window, held 400 ms after it stops; chords give no steady reading |
 
 Changing `type`, `theme`, `size`, `width`, `height` or any display attribute
 keeps the audio graph and the stage; only the box, the reduction and the
@@ -90,8 +94,9 @@ and ballistics.
 
 The meter fills its container's width. Without an explicit height, each
 display keeps a type-specific aspect ratio (4:1 for the waveform and
-oscilloscope, about 2.6:1 for the dial, spectrum and spectrogram, 2.2:1 for
-the loudness bars and 1.6:1 for the stereometer) until it reaches the cap of
+oscilloscope, 3:1 for the peak bars and the loudness history, about 2.6:1 for
+the dial, spectrum, spectrogram, stereometer and tuner, and 2.2:1 for the
+loudness bars) until it reaches the cap of
 its `size` preset, so a narrow column gets a shorter meter and a wide one
 stops growing at the preset. The presets are the UI kit's surface tiers:
 `sm` caps at `--wm-surface-sm` (72px), `md` (default) at `--wm-surface-md`

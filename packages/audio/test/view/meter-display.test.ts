@@ -3,6 +3,7 @@ import {
   AUDIO_METER_DISPLAY_TYPES,
   AudioMeterDisplay,
   LoudnessEstimator,
+  LoudnessHistogram,
   alignTrigger,
   createAudioMeterDisplay,
   describeFrequency,
@@ -13,6 +14,7 @@ import {
   projectSpectrum,
   spectralCentroid,
   stereoCorrelation,
+  stereoField,
   vuDeflection,
   vuFromRms,
   windowLevel,
@@ -164,7 +166,7 @@ describe('AudioMeterDisplay', () => {
     expect(display.loudnessMode).toBe('rms-slow');
     expect(display.trigger).toBe('off');
     expect(display.gain).toBe(2);
-    expect(AUDIO_METER_DISPLAY_TYPES).toHaveLength(7);
+    expect(AUDIO_METER_DISPLAY_TYPES).toEqual(['vu', 'peak', 'loudness', 'history', 'waveform', 'oscilloscope', 'spectrum', 'spectrogram', 'stereometer', 'tuner']);
   });
 
   it('reads a VU window with ballistics, hold and indicator lamps', () => {
@@ -315,3 +317,102 @@ describe('AudioMeterDisplay', () => {
     expect(silent.correlation).toBe(0);
   });
 });
+
+describe('the meter types DEC-156 adds', () => {
+  it('reads each channel\'s sample peak with an instant attack, a 20 dB in 1.7 s release, a 1.5 s hold and a clip lamp', () => {
+    const display = new AudioMeterDisplay({type: 'peak'});
+    const loud = sine(480, 2_048, 1);
+    const quiet = sine(480, 2_048, 0.1);
+    const first = display.capture(source({stereo: {left: loud, right: quiet}}), 0);
+    if (first.type !== 'peak') throw new Error('peak');
+    expect(first.stereo).toBe(true);
+    expect(first.channels.map((channel) => channel.label)).toEqual(['L', 'R']);
+    expect(first.channels[0]!.peakDbfs).toBeCloseTo(0, 1);
+    expect(first.channels[1]!.peakDbfs).toBeCloseTo(-20, 1);
+    expect(first.channels[0]!.clip).toBe(true);
+    // One second of silence: the level falls by 20/1.7 dB, the hold stays.
+    const silent = new Float32Array(2_048);
+    const later = display.capture(source({stereo: {left: silent, right: silent}}), 1_000);
+    if (later.type !== 'peak') throw new Error('peak');
+    expect(later.channels[0]!.peakDbfs).toBeCloseTo(-20 / 1.7, 1);
+    expect(later.channels[0]!.holdDbfs).toBeCloseTo(0, 1);
+    expect(later.channels[0]!.clip).toBe(true);
+    // Past the hold, it follows the release; past 2 s the clip lamp goes out.
+    const after = display.capture(source({stereo: {left: silent, right: silent}}), 2_500);
+    if (after.type !== 'peak') throw new Error('peak');
+    expect(after.channels[0]!.holdDbfs).toBeCloseTo(after.channels[0]!.peakDbfs, 6);
+    expect(after.channels[0]!.clip).toBe(false);
+    // Without the stereo branch there is one summed channel.
+    const mono = new AudioMeterDisplay({type: 'peak'}).capture(source({time: quiet}), 0);
+    if (mono.type !== 'peak') throw new Error('peak');
+    expect(mono.channels.map((channel) => channel.label)).toEqual(['M']);
+    expect(new AudioMeterDisplay({type: 'peak'}).wantsStereo).toBe(true);
+  });
+
+  it('gates integrated loudness and reads the loudness range as BS.1770 and EBU Tech 3342 do', () => {
+    const steady = new LoudnessHistogram();
+    for (let index = 0; index < 100; index += 1) steady.add(-23);
+    expect(steady.integrated()).toBeCloseTo(-23, 1);
+    expect(steady.range()).toBeCloseTo(0, 6);
+    // Silence under -70 LUFS and quiet passages more than 10 LU under the programme are gated out.
+    const gated = new LoudnessHistogram();
+    for (let index = 0; index < 100; index += 1) gated.add(-20);
+    for (let index = 0; index < 100; index += 1) gated.add(-45);
+    for (let index = 0; index < 100; index += 1) gated.add(-Infinity);
+    expect(gated.count).toBe(200);
+    expect(gated.integrated()).toBeCloseTo(-20, 1);
+    // A range of short-term readings from -30 to -10: LRA is the 10th to 95th percentile.
+    const spread = new LoudnessHistogram();
+    for (let value = -30; value <= -10; value += 0.5) spread.add(value);
+    expect(spread.range()).toBeGreaterThan(15);
+    expect(spread.range()).toBeLessThan(20);
+  });
+
+  it('keeps a loudness history and reads its integrated loudness after a whole block', () => {
+    const display = new AudioMeterDisplay({type: 'history'});
+    const tone = sine(480, 2_048, 0.25);
+    let snapshot = display.capture(source({time: tone}), 0);
+    if (snapshot.type !== 'history') throw new Error('history');
+    expect(snapshot.integrated).toBe(-Infinity);
+    for (let time = 16; time <= 4_000; time += 16) snapshot = display.capture(source({time: tone}), time);
+    if (snapshot.type !== 'history') throw new Error('history');
+    expect(Number.isFinite(snapshot.integrated)).toBe(true);
+    expect(snapshot.integrated).toBeCloseTo(snapshot.momentary, 0);
+    expect(snapshot.history.rows).toBe(2);
+    expect(snapshot.history.length).toBeGreaterThan(10);
+    expect(snapshot.range).toBeCloseTo(0, 0);
+  });
+
+  it('names the note of a voice with its cents, holds it briefly and lets it go', () => {
+    const display = new AudioMeterDisplay({type: 'tuner'});
+    const sharpA = sine(440 * Math.pow(2, 10 / 1_200), 2_048, 0.5);
+    let snapshot = display.capture(source({time: sharpA}), 0);
+    if (snapshot.type !== 'tuner') throw new Error('tuner');
+    expect(snapshot.note).toBe('A4');
+    expect(snapshot.cents).toBeCloseTo(10, 0);
+    expect(snapshot.live).toBe(true);
+    const silent = new Float32Array(2_048);
+    snapshot = display.capture(source({time: silent}), 200);
+    if (snapshot.type !== 'tuner') throw new Error('tuner');
+    expect([snapshot.note, snapshot.live]).toEqual(['A4', false]);
+    snapshot = display.capture(source({time: silent}), 700);
+    if (snapshot.type !== 'tuner') throw new Error('tuner');
+    expect([snapshot.note, snapshot.hz]).toEqual(['', undefined]);
+  });
+
+  it('reads the stereo field: balance, width and a history of the correlation', () => {
+    const tone = sine(480, 2_048, 0.5);
+    expect(stereoField(tone, tone)).toEqual({balance: 0, width: 0});
+    expect(stereoField(tone, Float32Array.from(tone, (value) => -value)).width).toBeCloseTo(1, 6);
+    expect(stereoField(tone, new Float32Array(2_048)).balance).toBeCloseTo(-1, 6);
+    expect(stereoField(new Float32Array(2_048), tone).balance).toBeCloseTo(1, 6);
+    const display = new AudioMeterDisplay({type: 'stereometer'});
+    const snapshot = display.capture(source({stereo: {left: tone, right: Float32Array.from(tone, (value) => value * 0.5)}}), 0);
+    if (snapshot.type !== 'stereometer') throw new Error('stereometer');
+    expect(snapshot.balance).toBeCloseTo(-1 / 3, 3);
+    expect(snapshot.width).toBeCloseTo(0.1, 2);
+    expect(snapshot.history?.rows).toBe(2);
+    expect(snapshot.history?.length).toBe(1);
+  });
+});
+

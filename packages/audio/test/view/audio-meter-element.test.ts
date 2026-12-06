@@ -272,7 +272,8 @@ describe('<audio-meter> legacy CSS variable bridge', () => {
     expect(frame.style.getPropertyValue('--wui-meter-max-height')).toBe('var(--wm-surface-md, 144px)');
     expect(frame.style.getPropertyValue('--wui-meter-height')).toBe('');
     element.setAttribute('type', 'stereometer');
-    expect(frame.style.getPropertyValue('--wui-meter-aspect')).toBe('1.6');
+    // A wide stereometer fills its frame with the stereo field beside the diamond (DEC-156).
+    expect(frame.style.getPropertyValue('--wui-meter-aspect')).toBe('2.6');
     const bridge = bridges(element)[0]?.textContent ?? '';
     expect(bridge).toContain('aspect-ratio:var(--wui-meter-aspect,3)');
     expect(bridge).toContain('height:var(--wm-audio-meter-height,var(--wm-meter-height,var(--wameter-height,var(--wui-meter-height,auto))))');

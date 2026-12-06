@@ -20,7 +20,7 @@ const PORT = {
   note: 'Named audio output to tap on the input module; players and recorders also answer main, mixers master and channel:<id> for one strip. A player over a playlist or mixer backend answers with that group\u2019s output.',
 } as const;
 
-const METER_TYPES = ['vu', 'loudness', 'waveform', 'oscilloscope', 'spectrum', 'spectrogram', 'stereometer'] as const;
+const METER_TYPES = ['vu', 'peak', 'loudness', 'history', 'waveform', 'oscilloscope', 'spectrum', 'spectrogram', 'stereometer', 'tuner'] as const;
 
 function meterTypes(...values: Array<(typeof METER_TYPES)[number]>) {
   return {attribute: 'type', values, fallback: 'vu'} as const;
@@ -33,7 +33,7 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
     params: [
       INPUT,
       PORT,
-      {name: 'type', kind: 'enum', options: [...METER_TYPES], switch: true, fallback: 'vu — needle dial with peak and clip lamps', note: 'Select the display: VU, loudness bars, scrolling waveform, oscilloscope, spectrum, spectrogram or stereometer. The graph stays connected.'},
+      {name: 'type', kind: 'enum', options: [...METER_TYPES], switch: true, fallback: 'vu — needle dial with peak and clip lamps', note: 'Select the display: VU, peak bars, loudness bars, loudness history, scrolling waveform, oscilloscope, spectrum, spectrogram, stereometer or tuner. The graph stays connected.'},
       {name: 'theme', kind: 'enum', options: ['mono', 'color'], fallback: 'mono — intensity as a surface-to-ink grey ramp', note: 'mono paints sound with the page greys; color adds hue for frequency and a colormap for intensity.'},
       {name: 'size', kind: 'enum', options: ['sm', 'md', 'lg'], fallback: 'md — height up to the 144px surface tier', note: 'Preset cap for the adaptive height: the kit surface tiers of 72, 144 or 216px. Width stays fluid.'},
       {name: 'width', kind: 'text', placeholder: '320 or 20rem', fallback: 'fluid — fills the container', note: 'Explicit host width as a CSS length; a bare number is pixels.'},
@@ -42,7 +42,7 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
       {name: 'bars', kind: 'number', min: 0, step: 1, fallback: '0 — continuous curve', note: 'Spectrum only: a bar count of at least 4, or 0 for the continuous curve.', when: meterTypes('spectrum')},
       {name: 'aria-label', kind: 'text', placeholder: 'Output level', fallback: 'the type name, such as VU meter', note: 'Accessible monitor name.'},
       {name: 'scale', kind: 'enum', options: ['log', 'mel', 'linear'], fallback: 'log', note: 'Frequency axis of the spectrum and spectrogram.', when: meterTypes('spectrum', 'spectrogram')},
-      {name: 'window-seconds', kind: 'number', min: 0.5, step: 0.5, fallback: '4', note: 'History kept by the waveform and spectrogram, in seconds; changing it clears the strip.', when: meterTypes('waveform', 'spectrogram')},
+      {name: 'window-seconds', kind: 'number', min: 0.5, step: 0.5, fallback: '4', note: 'History kept by the waveform, spectrogram, loudness history and the stereometer\u2019s correlation, in seconds; changing it clears the strip.', when: meterTypes('waveform', 'spectrogram', 'history', 'stereometer')},
       {name: 'timebase-ms', kind: 'number', min: 0.1, max: 100, step: 0.1, fallback: '20', note: 'Visible oscilloscope span in milliseconds, capped by the analyser window.', when: meterTypes('oscilloscope')},
       {name: 'trigger', kind: 'enum', options: ['rising', 'off'], fallback: 'rising', note: 'Align the oscilloscope to the latest rising zero crossing, or free-run.', when: meterTypes('oscilloscope')},
       {name: 'loudness-mode', kind: 'enum', options: ['momentary', 'short-term', 'rms-fast', 'rms-slow'], fallback: 'momentary — K-weighted 400 ms window', note: 'K-weighted 400 ms or 3 s windows read in LUFS; RMS 300 ms or 1 s windows read in dBFS.', when: meterTypes('loudness')},

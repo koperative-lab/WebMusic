@@ -1,5 +1,5 @@
 // ============================================================================
-// <audio-meter> — one compact live monitor, seven display types.
+// <audio-meter> — one compact live monitor, ten display types (DEC-156).
 //
 // AudioMeterController owns or borrows Web Audio resources. AudioMeterDisplay
 // reduces its windows into one snapshot per frame. @webmusic/ui's canvas stage
@@ -98,12 +98,15 @@ const DISPLAY_ATTRIBUTES: readonly string[] = [
 
 const TYPE_LABELS: Record<AudioMeterDisplayType, string> = {
   vu: 'VU meter',
+  peak: 'Peak meter',
   loudness: 'Loudness meter',
+  history: 'Loudness history',
   waveform: 'Waveform',
   oscilloscope: 'Oscilloscope',
   spectrum: 'Spectrum',
   spectrogram: 'Spectrogram',
   stereometer: 'Stereometer',
+  tuner: 'Tuner',
 };
 
 /** Size presets: each caps the adaptive height at one of the UI kit's surface tiers. */
@@ -122,12 +125,15 @@ const SIZE_CAPS: Record<AudioMeterSize, string> = {
  */
 const TYPE_ASPECT: Record<AudioMeterDisplayType, number> = {
   vu: 2.6,
+  peak: 3,
   loudness: 2.2,
+  history: 3,
   waveform: 4,
   oscilloscope: 4,
   spectrum: 2.6,
   spectrogram: 2.6,
-  stereometer: 1.6,
+  stereometer: 2.6,
+  tuner: 2.6,
 };
 
 /** How long a resolved palette is trusted before the tokens are read again. */

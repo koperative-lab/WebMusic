@@ -68,6 +68,7 @@ export {
   createAudioMeterDisplay,
   AUDIO_METER_DISPLAY_TYPES,
   LoudnessEstimator,
+  LoudnessHistogram,
   alignTrigger,
   decibelsFromLinear,
   describeFrequency,
@@ -78,6 +79,7 @@ export {
   projectSpectrum,
   spectralCentroid,
   stereoCorrelation,
+  stereoField,
   vuDeflection,
   vuFromRms,
   windowLevel,
@@ -96,6 +98,10 @@ export {
   type AudioMeterSpectrumPeak,
   type AudioMeterSpectrogramSnapshot,
   type AudioMeterStereometerSnapshot,
+  type AudioMeterPeakSnapshot,
+  type AudioMeterPeakChannel,
+  type AudioMeterHistorySnapshot,
+  type AudioMeterTunerSnapshot,
 } from './meter-display';
 
 export {
