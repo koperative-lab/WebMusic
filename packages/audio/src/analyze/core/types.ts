@@ -10,6 +10,7 @@ import type {DrumHit} from './drums';
 import type {SectionAnalysis} from './sections';
 import type {StereoTrack} from './stereo';
 import type {BandEnvelopes} from './bands';
+import type {PartActivity} from './parts';
 
 /** The analysis tasks `createAudioAnalysisSession` can run, by name. */
 export type AudioAnalysisTask =
@@ -27,7 +28,8 @@ export type AudioAnalysisTask =
   | 'chords'
   | 'sections'
   | 'stereo'
-  | 'bands';
+  | 'bands'
+  | 'parts';
 
 /** RMS / peak / LUFS loudness measures (see {@link measureLoudness}). */
 export interface LoudnessResult {
@@ -136,4 +138,6 @@ export interface AudioAnalysisResult {
   stereo?: StereoTrack;
   /** Each frequency band's level over time (task `bands`). */
   bands?: BandEnvelopes;
+  /** Which parts sound over time: kick, snare, hat, bass, sustained and melodic (task `parts`). */
+  parts?: PartActivity;
 }

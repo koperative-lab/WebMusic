@@ -62,6 +62,13 @@ export {
   type BandEnvelopeOptions,
   type BandEnvelopes,
 } from './bands';
+export {
+  trackParts,
+  PART_NAMES,
+  type PartActivity,
+  type PartName,
+  type PartOptions,
+} from './parts';
 export type {AnalysisInput} from './signal';
 export {extractFeatures, DEFAULT_FEATURES, type ExtractFeaturesOptions} from './features';
 export {summarizeClip, type ClipSummary} from './summary';

@@ -7145,3 +7145,74 @@ stereo pair in and out of phase, a band too narrow for a bin — and the
 synthetic mix of DEC-140, whose lowest band rises by more than 10 dB at the
 first kick, through `analyzeAudioClip`, the session and a Worker. No test
 reads real music.
+
+## DEC-154 — Audio Analyze reads which parts of a mix are sounding
+
+**Date / status:** 2026-12-05; accepted under the owner's rule that the
+packages gain analysis any developer who draws a recording would otherwise
+write. (DEC-141 to DEC-148 are taken by the `app-layer` branch and DEC-149
+to DEC-153 by `uikit-objects-editors`.)
+
+**Problem:** after DEC-140 and DEC-151 a page could ask a recording for its
+drum hits, bass notes, chords, sections and band levels, but not for the
+question a map of a recording asks first: what is playing here — are the
+drums in, has the bass dropped out, is this passage held chords or a moving
+line. STATUS AUDIO-ANALYZE-02 listed "telling a sustained part from a
+melodic one" as not delivered. Each answer needs two or three detectors read
+together over a window, which every developer drawing such a map would
+otherwise write.
+
+**Decision:**
+
+1. **`trackParts(input, sampleRate, options?)` is a function of
+   `@webmusic/audio/analyze`**, async because the pitch tracker it reads is,
+   and DOM-free like the rest of the entry. It reads six parts —
+   `PART_NAMES`: kick, snare, hat, bass, sustained and melodic — on a grid of
+   frames (`hopSeconds`, 0.1 by default), each frame looking over a window
+   centred on it (`windowSeconds`, 1 by default), and returns the parts, the
+   frame times and a row-major activity from 0 (not sounding) to 1.
+2. **Each part has one documented cue.** Kick, snare and hat: the strongest
+   hit of that kind in the window (`detectDrumHits`, or hits passed in).
+   Bass: the share of the window's frames in which `trackPitch` voices the
+   bass register (30 to 130 Hz), weighed by that register's level against its
+   loudest window, 24 dB under it reading 0. Sustained: the highest level any
+   of eight bands between 120 Hz and 4 kHz holds through the whole window,
+   against the most lasting window, 30 dB under it reading 0. Melodic: new
+   notes in the melody register (200 Hz to 2 kHz) — a rise of 9 dB in 0.1 s
+   in semitone bands that fold into one or two pitch classes, as one note's
+   harmonics do, read per channel and at least 80 ms apart — two a second
+   reading 1.
+3. **The session and the Worker run it as the task `parts`**, with
+   `AudioAnalysisOptions.parts` for its options; it reads the drum hits the
+   task `drums` detected when both are asked for, and is recomputed in full
+   after an edit as the other tasks that read a whole mix are.
+
+**Alternatives considered:** source separation, which needs a model download
+the packages do not carry; the pitch tracker's voicing for the melodic part,
+which on the synthetic mix voiced 5 to 12 % of the frames where a lead
+played over a pad, because a pitch tracker expects one voice; counting the
+semitone bands a rise spans instead of folding them into pitch classes,
+which could not tell one note's harmonics from a struck three-note chord;
+reading the bands of a mono mix, in which two detuned copies of a held note
+beat and the beat rises like a new note.
+
+**Consequences:** the entry grows by one function, one constant and three
+types, and `AudioAnalysisTask` by `parts`, so code that switches over every
+task handles one more. The cues read a mix, not sources: two instruments in
+one register read as one part, a melody note held through the window reads as
+sustained, a struck chord is not melodic, and a bass line above the bass
+register is missed. Not decided here: the number of beats in a bar, a live
+tempo tracker.
+
+**Owner:** the [Audio Analyze API](../doc/src/content/docs/audio/api/analyze.mdx#parts)
+and the [session](../doc/src/content/docs/audio/headless/analyze/audio-analysis-session.mdx)
+page for the task.
+
+**Verification:** unit tests read the synthetic mix of DEC-140, whose intro
+holds a pad, a quiet lead and hats, whose main part adds bass, kick and
+snare, and whose break holds the pad and the bass only: each part's mean
+activity is high where the part plays and low where it does not (melodic
+0.42 in the intro, 0.84 in the main part, 0.17 in the break). Silence reads
+nothing, passed-in hits are used, and bad grids are refused; the task runs
+through `analyzeAudioClip`, the session and a Worker. No test reads real
+music.

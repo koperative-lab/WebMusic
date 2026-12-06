@@ -18,6 +18,7 @@ import { detectSections, type SectionOptions } from "./sections";
 import { computeSpectrogram } from "./spectrogram";
 import { trackStereo, type StereoTrackOptions } from "./stereo";
 import { computeBandEnvelopes, type BandEnvelopeOptions } from "./bands";
+import { trackParts, type PartOptions } from "./parts";
 import { extractFeatures, type ExtractFeaturesOptions } from "./features";
 import type { AudioAnalysisResult, AudioAnalysisTask } from "./types";
 
@@ -56,11 +57,13 @@ export interface AudioAnalysisOptions {
   stereo?: StereoTrackOptions;
   /** Band envelope overrides. */
   bands?: BandEnvelopeOptions;
+  /** Part activity overrides. The drum hits are the ones this analysis detected, when it detected them. */
+  parts?: Omit<PartOptions, "hits">;
 }
 
 /**
  * Run the estimators that read a whole mix — drum hits, downbeats, notes,
- * chords, sections, stereo, bands — into `result`, in the order their inputs need.
+ * chords, sections, stereo, bands, parts — into `result`, in the order their inputs need.
  *
  * `downbeats` needs the tempo grid and `notes` the pitch track, so either
  * computes and returns the one it needs when the caller did not ask for it.
@@ -93,6 +96,13 @@ export async function analyzeMix(
   }
   if (tasks.has("stereo")) result.stereo = trackStereo(channels, sampleRate, options.stereo);
   if (tasks.has("bands")) result.bands = computeBandEnvelopes(channels, sampleRate, options.bands);
+  if (tasks.has("parts")) {
+    result.parts = await trackParts(channels, sampleRate, {
+      ...options.parts,
+      ...(options.drums ? { drums: options.drums } : {}),
+      ...(result.drums ? { hits: result.drums } : {}),
+    });
+  }
 }
 
 const DEFAULT_TASKS: readonly AudioAnalysisTask[] = ["peaks", "loudness"];
