@@ -189,6 +189,15 @@ const CONTROLS: readonly StyleContract[] = [
     tokens: [token('--wm-control-height', 'length', 'plot-root', ['--wm-control-size'], '2rem')],
   }),
   contract({
+    name: 'canvas',
+    parts: [
+      part('canvas-root', 'box', 'The control: the frame round the drawing', ['disabled']),
+      part('canvas-area', 'canvas', 'The canvas the drawing is lent'),
+    ],
+    states: [state('disabled', '[data-disabled="true"]', 'root')],
+    tokens: [token('--wm-control-height', 'length', 'canvas-root', ['--wm-control-size'], '2rem')],
+  }),
+  contract({
     name: 'matrix',
     parts: [
       part('matrix-root', 'box', 'The control'),

@@ -7,14 +7,14 @@
 // A control fills its host (DEC-080): the host is a box of the size the
 // author gave it, or of the control's natural size from `controlSize`.
 
-import {Button, Choice, Curve, Matrix, MessageBox, NumberValue, SpanValue, Toggle, ValueList} from '@webmusic/kernel/message';
+import {Button, Choice, Curve, Drawing, Matrix, MessageBox, NumberValue, Plot, SpanValue, Toggle, ValueList} from '@webmusic/kernel/message';
 import {
   ModulationDepth, ModulationEdit, ModulationMatrix, NodesModule, PAD_RESPONSES, ParameterControl, ParameterEnvelope, ParameterPad, ParameterWavetable, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage,
   message, parseMessage,
   type Message, type ModuleControl, type PadResponse,
 } from '@webmusic/kernel/module';
 import {
-  mountButton, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountPlot, mountNumber, mountPad, mountPresetGrid, mountRangeSlider, mountSlider,
+  mountButton, mountCanvas, mountCurve, mountDial, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountPlot, mountNumber, mountPad, mountPresetGrid, mountRangeSlider, mountSlider,
   mountTabs, mountToggle, mountWavetable,
   type ButtonHandle, type ControlHandle, type PadAxisState,
 } from '@webmusic/ui/controls';
@@ -58,7 +58,7 @@ const parameterState = (state: Snapshot) => {
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
 export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
-  'curve', 'pad', 'wavetable', 'modmatrix', 'range', 'plot']);
+  'curve', 'pad', 'wavetable', 'modmatrix', 'range', 'plot', 'canvas']);
 
 /** How many places along a pad its filter response is drawn at. */
 const RESPONSE_STEPS = 64;
@@ -117,6 +117,9 @@ const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string
   [ModulationMatrix.type]: 'modmatrix',
   // Two ends of a part of a range, as a slider with two handles (DEC-109).
   [SpanValue.type]: 'range',
+  // A list of numbers drawn (DEC-144), and a picture drawn by code on a canvas it is lent (DEC-146).
+  [Plot.type]: 'plot',
+  [Drawing.type]: 'canvas',
 });
 
 /** Which control shows a module record, from its type and options; undefined for a module that shows none. */
@@ -152,6 +155,8 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
     case 'tab': return {width: within(items.reduce((sum, item) => sum + wide(item.length), 0), 64, 480), height: CELL};
     case 'multislider': return {width: 128, height: 96};
     case 'plot': return {width: 192, height: 96};
+    // A drawing is the size its author gave it.
+    case 'canvas': return {width: Math.max(16, Math.min(4096, number(config.width, 192))), height: Math.max(16, Math.min(4096, number(config.height, 96)))};
     case 'matrix': return {width: count(config.columns, 4, 32) * CELL, height: count(config.rows, 4, 32) * CELL};
     case 'preset': { const slots = count(config.count, 16, 64); return {width: Math.min(8, slots) * CELL, height: Math.ceil(slots / 8) * CELL}; }
     case 'nodes': return {width: 160, height: 160};
@@ -254,6 +259,13 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
         const mode = state.mode === 'bars' || state.mode === 'map' ? state.mode : 'line';
         return {values: Array.isArray(state.values) ? state.values.map(item => number(item)) : [], mode, min: number(state.min), max: number(state.max, 1), disabled: disabled()};
       }, subscribe}, common);
+      break;
+    case 'canvas':
+      // A picture drawn by code (DEC-146): the canvas is lent to the module's surface, which draws it off the page.
+      handle = mountCanvas(host, {snapshot: () => {
+        const error = snapshot().error;
+        return {label: options.label, ...(typeof error === 'string' ? {error} : {}), disabled: disabled()};
+      }, surface: () => iface?.surface, subscribe}, common);
       break;
     case 'multislider':
       handle = mountMultislider(host, {snapshot: () => {

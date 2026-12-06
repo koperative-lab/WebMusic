@@ -8,6 +8,15 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- A picture drawn by code, phase 9 of the App layer (DEC-146). **Added:**
+  Kernel `Drawing` (`webmusic.canvas`), whose code draws in a Worker on an
+  `OffscreenCanvas` once a frame with the Session's time (`DrawingFrame`,
+  `DEFAULT_DRAWING`, `DRAWING_PRELUDE`) and is shown through a control's
+  `surface` (`DrawingSurface`); UI Kit `mountCanvas` (`CanvasSurface`,
+  `CanvasState`, the `canvas` style contract); the Bridge control kind
+  `canvas`. **Changed:** `ScriptWorkerLike.postMessage` takes a transfer
+  list. **Fixed:** a `plot` box placed in a component's interface is shown
+  by its control.
 - Documents and export, phase 8 of the App layer (DEC-146). **Added:** an
   app's document in Bridge `/app` (`AppDocument`, `parseAppDocument`,
   `APP_DOCUMENT_SCHEMA`), the stores `browserDocumentStore` and

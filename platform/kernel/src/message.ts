@@ -26,6 +26,7 @@ export {
 } from './message/sources';
 export {SCRIPT_PRELUDE, ScriptSandbox, scriptAtom, scriptMessage, type ScriptSandboxOptions, type ScriptWorkerLike} from './message/script';
 export {SCRIPT_BUFFER_LIMIT, ScriptModule, type ScriptBuffers, type ScriptModuleOptions} from './message/script-module';
+export {DEFAULT_DRAWING, DRAWING_PRELUDE, Drawing, type DrawingFrame, type DrawingOptions} from './message/drawing';
 export {SESSION_CONTROL_TEMPO, SessionControl, sessionPosition, type SessionControlOptions} from './message/session-control';
 export {
   DEFAULT_TIMING_WINDOWS, KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, nextGridLine, timingGrade,

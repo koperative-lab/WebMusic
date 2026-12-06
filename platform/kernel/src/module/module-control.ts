@@ -35,6 +35,21 @@ export interface ModuleControl {
    * the parameter, and a mapping finds no value of the control's own to write.
    */
   readonly ofParameter?: boolean;
+  /**
+   * For a control of kind `canvas` (DEC-146): what its canvas is lent to. The
+   * module draws there off the page, once each time the page draws a frame.
+   */
+  readonly surface?: DrawingSurface;
+}
+
+/** What a page lends a drawing (DEC-146): a canvas, the frames it draws, and the size it is shown at. */
+export interface DrawingSurface {
+  /** Take `canvas` (an `HTMLCanvasElement` the drawing may move off the page), shown at `size`; returns what gives it back. */
+  attach(canvas: unknown, size: {readonly width: number; readonly height: number; readonly ratio?: number}): () => void;
+  /** Called once each time the page draws a frame. */
+  frame(): void;
+  /** The canvas is shown at a new size. */
+  resize(size: {readonly width: number; readonly height: number; readonly ratio?: number}): void;
 }
 
 /** The capability key under which a module offers its control. */

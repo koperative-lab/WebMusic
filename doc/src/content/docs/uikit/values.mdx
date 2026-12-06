@@ -129,6 +129,7 @@ Importing the entry needs no DOM.
 | `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
 | `mountPlot` | `PlotState`: `values`, `mode` (`line`, `bars` or `map`), `min`, `max`, `disabled?` | — (it draws what it is given; parts `plot-root`, `plot-area`, `plot-mark`; DEC-144) |
+| `mountCanvas` | `CanvasState`: `label?`, `error?`, `disabled?`; the binding's `surface()` is what the canvas is lent to (`CanvasSurface`: `attach(canvas, size)`, `frame()`, `resize(size)`) | — (a canvas filling the control, a new one for each surface, asked for a frame each time the page draws one; parts `canvas-root`, `canvas-area`; DEC-146) |
 | `mountMatrix` | `MatrixState`: `columns`, `rows`, `cells` (row-major, 1 is on), `disabled?` | `setCell(column, row, on)` |
 | `mountPresetGrid` | `PresetGridState`: `count`, `stored` (slot numbers), `current`, `disabled?` | `recall(slot)`, `store(slot)`, optional `clear(slot)` |
 

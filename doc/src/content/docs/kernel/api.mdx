@@ -2301,6 +2301,32 @@ await sandbox.evaluate('const bpm = await app.tempo(); post("quarter is", 60 / b
 sandbox.terminate();
 ```
 
+### A picture drawn by code
+
+`new Drawing({code?, width?, height?, parameters?, createWorker?, print?})`
+(`webmusic.canvas`, DEC-146) runs an author's drawing in a Worker on an
+`OffscreenCanvas` a page lends it: the page only shows the canvas. Its code
+defines `draw(ctx, frame)`, called once each time the page draws a frame,
+with a 2D context scaled to CSS pixels and a `DrawingFrame`: `time` (the
+audio clock), `position`, `playing`, `bar`, `beat`, `phase` (0–1 through the
+beat) and `bpm` from the Session's musical time, with `width`, `height` and
+`params`. It may define `setup(ctx, size)`, `param(name, value)` and message
+handlers as a script does (`bang`, `msg_int`, `msg_float`, `list`, a word,
+`anything`); `outlet(0, …)` leaves `out` and `post(…)` prints. `parameters`
+are declared as a script's are and read as `params.<name>`.
+
+It is shown by the control of kind `canvas`: its `ModuleControl` has a
+`surface` (`DrawingSurface`) whose `attach(canvas, {width, height, ratio})`
+moves the canvas off the page and returns what gives it back, `frame()`
+sends one frame unless the last is still being drawn, and `resize(size)`
+follows the box. A browser without `OffscreenCanvas` is told so in the
+control's `error`, as a failure of the code is; the page keeps running.
+Members: `code`, `setCode(code)`, `error`, `params`, `width`, `height`;
+`exportOptions()` is `{code, width, height, parameters?}`. `DEFAULT_DRAWING`
+is the code a new one starts with, `DRAWING_PRELUDE` the source its Worker
+runs first. A script's Worker may now be handed transferred objects
+(`ScriptWorkerLike.postMessage(data, transfer?)`).
+
 ### Message modules in a project
 
 `createMessagePlugins(environment?)` returns the restore registration of every

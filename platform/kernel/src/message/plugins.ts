@@ -6,6 +6,7 @@ import {modulePlugin, type ModuleEnvironment} from '../module/module-plugin';
 import type {ProjectPluginFactory} from '../module/project-types';
 import {MESSAGE_FUNCTIONS, FunctionModule, type MessageFunction} from './functions';
 import {ScriptModule, type ScriptModuleOptions} from './script-module';
+import {Drawing, type DrawingOptions} from './drawing';
 import {SessionControl} from './session-control';
 import {KeySource, LatencyCheck, Quantizer, TimingJudge} from './timing';
 import {ControlRamp, ControlSource, GamepadSource, HidSource, OscSink, OscSource, TransportReadout} from './sources';
@@ -33,6 +34,12 @@ export function createMessagePlugins(environment: ModuleEnvironment = {}): reado
       ...(environment.scriptBuffers ? {buffers: environment.scriptBuffers(request.context.audio.prepare())} : {}),
       ...(environment.createScriptWorker ? {createWorker: environment.createScriptWorker} : {}),
       ...(environment.print ? {print: (text: string) => environment.print!('js', text, request.record.id)} : {}),
+    }), environment),
+    // A picture drawn by code (DEC-146), on its own thread as a script is.
+    modulePlugin<DrawingOptions>(Drawing.type, (options, request) => new Drawing({
+      ...options,
+      ...(environment.createScriptWorker ? {createWorker: environment.createScriptWorker} : {}),
+      ...(environment.print ? {print: (text: string) => environment.print!('canvas', text, request.record.id)} : {}),
     }), environment),
   ]);
 }
