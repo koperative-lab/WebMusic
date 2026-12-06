@@ -6,6 +6,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type Message, type ModuleProject} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
+import {TempoMap, createMusicalTempo} from '@webmusic/kernel/transport';
 import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, scoreTempoMap, tempoFromBeats, type AppHandle} from '../src/app';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {parseMessage} from '@webmusic/kernel/module';
@@ -309,10 +310,31 @@ describe('the page as data (DEC-142, APPS-A5)', () => {
     expect(host.querySelectorAll('[data-node="title"]')).toHaveLength(1);
   });
 
+  it('counts bars and beats through the Session\'s tempo map, as the Session bar does', async () => {
+    // Two beats a bar at 120 up to 2 s, then 60: bar 3 is at 2 s and bar 4 at 4 s, so 4.5 s is half way through bar 4's first beat.
+    const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'map', contexts: [{id: 'root'}],
+      session: {positionSeconds: 0, rate: 1, tempo: {bpm: 120, beatsPerBar: 2, beatUnit: 4, changes: [{at: 2, bpm: 60}]}},
+      modules: [{id: 'session', contextId: 'root', plugin: {id: SessionControl.type, version: '1.0.0'}, config: {}}],
+      layout: {modules: [], page: {id: 'page', type: 'box', version: 2, children: [
+        {id: 'where', type: 'text', as: 'p', text: '{at} {bar}:{beat} {phase} {tempo}', fields: [
+          {key: 'at', from: {session: 'position'}, format: {as: 'position'}},
+          {key: 'bar', from: {session: 'bar'}}, {key: 'beat', from: {session: 'beat'}},
+          {key: 'phase', from: {session: 'beat-phase'}, format: {decimals: 2}}, {key: 'tempo', from: {session: 'tempo'}},
+        ]},
+      ]}}});
+    const {host, handle} = await mount(project);
+    await handle.component.runtime.session!.seek(4.5);
+    await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+    await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+    expect(host.querySelector('[data-node="where"]')!.textContent).toBe('4.1 4:1 0.50 60');
+  });
+
   it('formats values and filters events as a page reads them', () => {
     expect(formatAppValue(3.14159, {decimals: 2, unit: 'Hz'})).toBe('3.14 Hz');
     expect(formatAppValue(125, {as: 'time'})).toBe('2:05');
     expect(formatAppValue(4.6, {as: 'position'})).toBe('3.2');
+    // Through a tempo map, the bars its changes make.
+    expect(formatAppValue(4.5, {as: 'position'}, new TempoMap(createMusicalTempo({bpm: 120, beatsPerBar: 2}), {changes: [{at: 2, bpm: 60}]}))).toBe('4.1');
     expect(formatAppValue(undefined)).toBe('—');
     expect(passesFilter(parseMessage('hit 2 -12'), {word: 'hit'})).toBe(true);
     expect(passesFilter(parseMessage('miss 2'), {word: 'hit'})).toBe(false);

@@ -24,7 +24,7 @@ import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, typ
 import {sequenceEnd, type Sequence} from '@webmusic/kernel/sequence';
 import {parseWav, serializeWav} from '@webmusic/audio/play';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
-import {barsBeatsTicksAt} from '@webmusic/kernel/transport';
+import {TempoMap, barsBeatsTicksAt, ticksPerBar, ticksPerBeat, type BarsBeatsTicks, type MusicalTempo} from '@webmusic/kernel/transport';
 import {componentPorts} from '../component/manifest';
 import {createStyleAssets} from '../component/style-assets';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
@@ -108,8 +108,12 @@ function narrowRules(page: AppPage): string {
   return rules.length ? `@container (max-width: 640px) {\n${rules.join('\n')}\n}` : '';
 }
 
-/** Write a number, a word, a position or a time as a field's format says. */
-export function formatAppValue(value: number | string | undefined, format: AppFormat = {}, tempo?: {bpm: number; beatsPerBar: number; beatUnit: number}): string {
+/**
+ * Write a number, a word, a position or a time as a field's format says. A
+ * position counts bars through `tempo`: one tempo and meter from position 0,
+ * or a tempo map, whose changes move the bars (DEC-143).
+ */
+export function formatAppValue(value: number | string | undefined, format: AppFormat = {}, tempo?: MusicalTempo | {barsBeatsTicksAt(seconds: number): BarsBeatsTicks}): string {
   if (value === undefined) return '—';
   if (typeof value === 'string' || format.as === 'word') return String(value);
   if (format.as === 'time') {
@@ -117,7 +121,8 @@ export function formatAppValue(value: number | string | undefined, format: AppFo
     return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
   }
   if (format.as === 'position') {
-    const position = barsBeatsTicksAt(Math.max(0, value), tempo ?? {bpm: 120, beatsPerBar: 4, beatUnit: 4});
+    const seconds = Math.max(0, value);
+    const position = tempo && 'barsBeatsTicksAt' in tempo ? tempo.barsBeatsTicksAt(seconds) : barsBeatsTicksAt(seconds, tempo ?? {bpm: 120, beatsPerBar: 4, beatUnit: 4});
     return `${position.bar}.${position.beat}`;
   }
   const decimals = format.decimals ?? 0;
@@ -299,6 +304,8 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const param = (module: string, id: string): ParamHandle | undefined => runtime.getModule(module)?.params?.get(id);
   const musical = () => runtime.context?.capabilities.get(MUSICAL_TIME);
   const tempo = () => musical()?.tempo() ?? {bpm: 120, beatsPerBar: 4, beatUnit: 4};
+  // Bars and beats count through the Session's tempo map, as the Session bar and its bar events count them.
+  const timeline = () => musical()?.map?.() ?? new TempoMap(tempo());
   /** A source now: a number, a word, or undefined while it has said nothing. */
   const read = (source: AppSource): number | string | undefined => {
     if ('value' in source) {
@@ -315,16 +322,17 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     const session = runtime.session;
     if (!session) return undefined;
     const position = session.position;
-    const meter = tempo();
-    const beat = 60 / meter.bpm * 4 / meter.beatUnit;
+    if (source.session === 'position') return position;
+    if (source.session === 'playing') return session.snapshot.paused ? 0 : 1;
+    const map = timeline();
+    const meter = map.tempoAt(position);
+    const at = map.barsBeatsTicksAt(position);
     switch (source.session) {
-      case 'position': return position;
       case 'tempo': return meter.bpm;
-      case 'playing': return session.snapshot.paused ? 0 : 1;
-      case 'bar': return barsBeatsTicksAt(position, meter).bar;
-      case 'beat': return barsBeatsTicksAt(position, meter).beat;
-      case 'beat-phase': { const phase = position / beat; return phase - Math.floor(phase); }
-      case 'bar-phase': { const phase = position / beat / meter.beatsPerBar; return phase - Math.floor(phase); }
+      case 'bar': return at.bar;
+      case 'beat': return at.beat;
+      case 'beat-phase': return Math.min(1, at.tick / ticksPerBeat(meter));
+      case 'bar-phase': return Math.min(1, ((at.beat - 1) * ticksPerBeat(meter) + at.tick) / ticksPerBar(meter));
     }
   };
   const holds = (condition: AppCondition): boolean => {
@@ -346,7 +354,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
       let value = node.text;
       // An event written as a word is the whole message: `hit 2 -12 perfect`, not its first number.
       for (const field of node.fields ?? []) value = value.split(`{${field.key}}`).join('event' in field.from && field.format?.as === 'word'
-        ? eventText(lastEvents.get(eventKey(field.from.event.module, field.from.event.port))) : formatAppValue(read(field.from), field.format, tempo()));
+        ? eventText(lastEvents.get(eventKey(field.from.event.module, field.from.event.port))) : formatAppValue(read(field.from), field.format, timeline()));
       if (element.textContent !== value) element.textContent = value;
     }
   };

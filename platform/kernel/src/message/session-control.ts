@@ -45,18 +45,21 @@ const seconds = (atom: Atom | undefined): number | undefined =>
 /**
  * A Session position from message atoms: one number is seconds; two or three
  * whole numbers are bar, beat and tick; a word is `bar.beat[.tick]` or a time
- * value such as `0.5s` or `250ms`. Undefined for anything else.
+ * value such as `0.5s` or `250ms`. Undefined for anything else. Bars are
+ * counted through `map` when one is given — the Session's, with its downbeat
+ * and changes, as its bar and beat events count them — else at `tempo`.
  */
-export function sessionPosition(atoms: readonly Atom[], tempo: MusicalTempo = DEFAULT_MUSICAL_TEMPO): number | undefined {
+export function sessionPosition(atoms: readonly Atom[], tempo: MusicalTempo = DEFAULT_MUSICAL_TEMPO, map?: Pick<TempoMap, 'secondsAt'>): number | undefined {
   const [first, second, third] = atoms;
+  const at = (position: {bar: number; beat: number; tick: number}) => map ? map.secondsAt(position) : secondsAtBarsBeatsTicks(position, tempo);
   if (first?.type === 'symbol') {
     const bbt = /^(\d+)\.(\d+)(?:\.(\d+(?:\.\d+)?))?$/.exec(first.value);
-    if (bbt) return secondsAtBarsBeatsTicks({bar: Number(bbt[1]), beat: Number(bbt[2]), tick: Number(bbt[3] ?? 0)}, tempo);
+    if (bbt) return at({bar: Number(bbt[1]), beat: Number(bbt[2]), tick: Number(bbt[3] ?? 0)});
     if (!/^\d+(?:\.\d+)?\s*(ms|s)$/i.test(first.value.trim())) return undefined;
     try { return timeValueSeconds(first.value, tempo); } catch { return undefined; }
   }
   if (first?.type === 'int' && second?.type === 'int') {
-    return secondsAtBarsBeatsTicks({bar: first.value, beat: second.value, tick: third?.type === 'int' ? third.value : 0}, tempo);
+    return at({bar: first.value, beat: second.value, tick: third?.type === 'int' ? third.value : 0});
   }
   const value = seconds(first);
   return value !== undefined && value >= 0 ? value : undefined;
@@ -70,7 +73,7 @@ export function sessionPosition(atoms: readonly Atom[], tempo: MusicalTempo = DE
 export class SessionControl extends GraphModule {
   static readonly type = 'webmusic.session-control';
   readonly inputs = {
-    command: this.input('command', 'play, pause, stop, toggle, seek <position>, loop <start> <end> or loop 0, tempo <bpm>', value => this.#command(value)),
+    command: this.input('command', 'play, pause, stop, toggle, seek <position>, loop <start> <end> or loop 0, tempo <bpm>; a position is seconds (5.5) or bar.beat.tick (5.1.0)', value => this.#command(value)),
   };
   readonly outputs = {
     bar: this.output('bar', 'the bar that begins, on its downbeat'),
@@ -184,7 +187,8 @@ export class SessionControl extends GraphModule {
       case 'toggle': case 'bang': this.toggle(); return;
       case 'int': case 'float': if (seconds(atoms[0]) === 0) this.pause(); else this.play(); return;
       case 'seek': {
-        const position = sessionPosition(atoms, this.#musicalTempo());
+        // Bars through the Session's map, as its bar and beat events count them.
+        const position = sessionPosition(atoms, this.#musicalTempo(), this.musicalTime?.map?.());
         if (position === undefined) throw new TypeError('seek takes seconds, bar beat [tick], or bar.beat.tick.');
         this.seek(position);
         return;
@@ -192,8 +196,8 @@ export class SessionControl extends GraphModule {
       case 'loop': {
         const [first] = atoms;
         if (atoms.length === 1 && (seconds(first) === 0 || (first?.type === 'symbol' && first.value === 'off'))) { this.loop(null); return; }
-        const tempo = this.#musicalTempo();
-        const start = sessionPosition(atoms.slice(0, 1), tempo), end = sessionPosition(atoms.slice(1, 2), tempo);
+        const tempo = this.#musicalTempo(), map = this.musicalTime?.map?.();
+        const start = sessionPosition(atoms.slice(0, 1), tempo, map), end = sessionPosition(atoms.slice(1, 2), tempo, map);
         if (start === undefined || end === undefined) throw new TypeError('loop takes a start and an end, or 0 to stop looping.');
         this.loop(start, end);
         return;

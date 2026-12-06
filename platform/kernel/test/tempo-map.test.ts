@@ -75,6 +75,25 @@ describe('the Session follows a tempo map (DEC-143, APPS-A10)', () => {
     void parseMessage;
   });
 
+  it('seeks and loops to bars counted through the map, as its bar events count them', async () => {
+    const {runtime} = setup();
+    // Two beats a bar at 120 up to 2 s (bars 1 and 2), then 60: bar 3 is at 2 s, bar 4 at 4 s, bar 5 at 6 s.
+    await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'map', contexts: [{id: 'root'}],
+      session: {positionSeconds: 0, rate: 1, tempo: {bpm: 120, beatsPerBar: 2, beatUnit: 4, changes: [{at: 2, bpm: 60}]}},
+      modules: [{id: 'session', contextId: 'root', plugin: {id: SessionControl.type, version: '1.0.0'}, config: {}}]}));
+    const control = runtime.getModule('session')!.ports!().find(item => item.id === 'command') as unknown as {receive(value: Message): void};
+    // A bar is a word of three numbers, or two whole numbers: `4.1` alone is a number of seconds.
+    control.receive(parseMessage('seek 4.1.0'));
+    await Promise.resolve();
+    expect(runtime.session!.position).toBeCloseTo(4, 3);
+    control.receive(parseMessage('loop 3.1.0 5.1.0'));
+    await Promise.resolve();
+    expect(runtime.session!.snapshot.loop).toMatchObject({startSeconds: 2, endSeconds: 6});
+    control.receive(parseMessage('seek 2 2'));
+    await Promise.resolve();
+    expect(runtime.session!.position).toBeCloseTo(1.5, 3);
+  });
+
   it('plays a sequence in ticks on the map\'s quarters, through the change', async () => {
     const {runtime, run} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'seq', contexts: [{id: 'root'}],

@@ -8,6 +8,16 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Bars, loops and chords an app reads agree with the music (DEC-141, DEC-143,
+  DEC-144). **Fixed:** a Session that loops goes on from where it is heard
+  when the loop is cleared or moved, not ahead by the time it played in the
+  loop; `SessionControl`'s `seek` and `loop` count a `bar.beat.tick` through
+  the Session's tempo map, as its bar events do (`sessionPosition(atoms,
+  tempo?, map?)`); a page's bar, beat, phases, tempo and `position` format
+  read the tempo map too (`formatAppValue` takes a `TempoMap`).
+  **Added:** `<score-chord>` following a score sends `webscore:chordchange`
+  as the chord under the playhead changes, so its `chord` outlet speaks in
+  an app as it does in live mode.
 - An app's page is laid out and styled as a web page (DEC-155). **Added:**
   a node's `class`; a page's own style sheet, `css`, kept inside the app and
   loading nothing (`pageStyleSheet`, `pageCssProblem`, `PAGE_CSS_LIMIT`); a
