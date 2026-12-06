@@ -91,7 +91,7 @@ following or seeking is needed.
 | `onsets` | Reuses unaffected ranges and recomputes around the edit window. The window is read as an excerpt (`fromSilence: false`) unless it begins at the recording's start, so audio before an edit is context and not a new onset. |
 | `spectrogram`, `pitch`, `features` | Recomputed in full when requested. |
 | `loudness`, `tempo`, `key` | Whole-signal recomputation; current result always includes loudness. |
-| `drums`, `downbeats`, `notes`, `chords`, `sections`, `stereo` | Whole-signal recomputation: each reads the mix as a whole. `downbeats` recomputes the tempo grid and `notes` the pitch track when the task list holds neither. |
+| `drums`, `downbeats`, `notes`, `chords`, `sections`, `stereo`, `bands` | Whole-signal recomputation: each reads the mix as a whole. `downbeats` recomputes the tempo grid and `notes` the pitch track when the task list holds neither. |
 | No cache / unavailable samples | Falls back to full analysis. |
 
 `analyze()` is memoized, so calling it twice without an edit returns the same
@@ -128,7 +128,7 @@ fields into public API.
 
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
-| `tasks` | option | `['peaks', 'loudness']` | peaks, loudness, tempo, key, onsets, pitch, spectrogram or features, and the tasks that [read a mix](/audio/api/analyze/#read-a-mix): drums, downbeats, notes, chords, sections or stereo. |
+| `tasks` | option | `['peaks', 'loudness']` | peaks, loudness, tempo, key, onsets, pitch, spectrogram or features, and the tasks that [read a mix](/audio/api/analyze/#read-a-mix): drums, downbeats, notes, chords, sections, stereo or bands. |
 | `fftSize` | option | `2048` | STFT window size. |
 | `hopSize` | option | `fftSize / 4` | STFT hop in samples. |
 | `peaks` | option | algorithm default | ComputePeaksOptions, including baseSamplesPerPeak. |
@@ -136,7 +136,7 @@ fields into public API.
 | `onsets` | option | algorithm default | OnsetOptions for full analysis; incremental onset recomputation uses its own window configuration. |
 | `pitch` | option | algorithm default | PitchOptions passed to tracking. |
 | `features` | option | algorithm default | ExtractFeaturesOptions plus optional names; forwarded to feature extraction. |
-| `drums`, `downbeats`, `notes`, `stereo` | option | algorithm default | DrumHitOptions, DownbeatOptions, PitchNoteOptions and StereoTrackOptions. The notes are those of the track `pitch` configures: give it a register (`minFreq`, `maxFreq`) to write a bass line. |
+| `drums`, `downbeats`, `notes`, `stereo`, `bands` | option | algorithm default | DrumHitOptions, DownbeatOptions, PitchNoteOptions, StereoTrackOptions and BandEnvelopeOptions. The notes are those of the track `pitch` configures: give it a register (`minFreq`, `maxFreq`) to write a bass line. |
 | `chords`, `sections` | option | algorithm default | AudioChordOptions and SectionOptions without `grid`: the grid is the one this analysis computed — with downbeats, else the beats — and fixed windows when it computed none. |
 
 **Commands and state**

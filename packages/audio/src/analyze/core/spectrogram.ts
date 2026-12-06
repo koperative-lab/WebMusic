@@ -68,8 +68,8 @@ export interface SpectrogramOptions {
   backend?: FFTBackend;
 }
 
-/** Precompute a Hann window of length n. */
-function hannWindow(n: number): Float32Array {
+/** @internal Precompute the Hann window of length n every STFT here uses. */
+export function hannWindow(n: number): Float32Array {
   const w = new Float32Array(n);
   if (n === 1) {
     w[0] = 1;

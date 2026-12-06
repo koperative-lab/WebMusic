@@ -7079,3 +7079,69 @@ tests were run against the unfixed source and fail there. One real recording,
 Arabesque No. 1, was read once by hand: E major, chords of E major, and in a
 piece without drums one false snare, one false hat and 26 low struck notes
 read as kicks. No test measures accuracy on real music.
+
+## DEC-151 — Audio Analyze reads each frequency band's level over time
+
+**Date / status:** 2026-12-05; accepted under the owner's rule that the
+packages gain analysis any developer who draws a recording would otherwise
+write. (DEC-141 to DEC-148 are taken by the `app-layer` branch and DEC-149
+and DEC-150 by `uikit-objects-editors`.)
+
+**Problem:** after DEC-140 a page could ask a recording for its hits, bars,
+notes, chords, stereo field and sections, but not for the commonest fact a
+picture of a recording draws: how loud each register is from moment to
+moment — the lanes, rings, columns of lights and mountain rows that most
+visualizers are made of. `computeSpectrogram` gives every bin, which for a
+whole recording is large and leaves the developer to choose bands, sum bins,
+take the window's energy out and pick a unit. `projectSpectrum` in View
+projects one live analyser frame, not a recording. `measureStereoBands`
+gives each band's share of the energy over one stretch, not a level per
+frame.
+
+**Decision:**
+
+1. **`computeBandEnvelopes(input, sampleRate, options?)` is a function of
+   `@webmusic/audio/analyze`**, stateless and DOM-free like the rest of the
+   entry. It reads any number of bands — `count` log-spaced bands between
+   `minFreq` and `maxFreq` (eight from 40 Hz to 16 kHz by default), or
+   `[minFreq, maxFreq]` pairs of the caller's — at a hop in seconds (fifty
+   frames a second by default), and returns the bands as read, frame centre
+   times, row-major levels, the frame count and the hop.
+2. **A level is a calibrated unit.** It is the mean square of the signal
+   inside the band, estimated from the bins whose centre frequency falls in
+   it with the Hann window's energy taken out (Parseval), in decibels relative
+   to a full-scale sine: a full-scale sine in a band reads 0 dB at any window
+   size, half its amplitude −6 dB, and silence the floor
+   `BAND_FLOOR_DECIBELS` (−120). Normalizing for a picture stays the page's.
+3. **Every band is read.** Adjacent bands share no bin; a band too narrow to
+   hold a bin centre reads the bin nearest its middle instead of reading
+   nothing, and a band above the Nyquist frequency is cut there or refused
+   when it starts above it.
+4. **The session and the Worker run it as the task `bands`**, with
+   `AudioAnalysisOptions.bands` for its options, recomputed in full after an
+   edit as the other tasks that read a whole mix are.
+
+**Alternatives considered:** a mel or third-octave filterbank as the only
+band layout, which fixes a choice a picture should make; levels normalized
+to the recording's own maximum, which hides how loud a part is between two
+recordings and changes when the recording is cut; returning the spectrogram
+and a helper that sums it, which keeps the memory cost of every bin; a
+filter bank in the time domain, which costs a filter per band and smears
+low bands differently from high ones.
+
+**Consequences:** the entry grows by one function, one constant and two
+types, and `AudioAnalysisTask` by `bands`, so code that switches over every
+task handles one more. The levels are of the mix, not of sources: a band two
+instruments share reports their sum. Not decided here: which parts are
+sounding over time (STATUS AUDIO-ANALYZE-02).
+
+**Owner:** the [Audio Analyze API](../doc/src/content/docs/audio/api/analyze.mdx#band-envelopes)
+and the [session](../doc/src/content/docs/audio/headless/analyze/audio-analysis-session.mdx)
+page for the task.
+
+**Verification:** unit tests read sines of known level — 0 dB and −6 dB at
+three window sizes, a tone that moves from one band to another, silence, a
+stereo pair in and out of phase, a band too narrow for a bin — and the
+synthetic mix of DEC-140, whose lowest band rises by more than 10 dB at the
+first kick, through `analyzeAudioClip`, the session and a Worker. No test
+reads real music.

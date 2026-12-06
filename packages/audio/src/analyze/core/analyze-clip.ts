@@ -17,6 +17,7 @@ import { segmentPitchNotes, trackPitch, type PitchNoteOptions, type PitchOptions
 import { detectSections, type SectionOptions } from "./sections";
 import { computeSpectrogram } from "./spectrogram";
 import { trackStereo, type StereoTrackOptions } from "./stereo";
+import { computeBandEnvelopes, type BandEnvelopeOptions } from "./bands";
 import { extractFeatures, type ExtractFeaturesOptions } from "./features";
 import type { AudioAnalysisResult, AudioAnalysisTask } from "./types";
 
@@ -53,11 +54,13 @@ export interface AudioAnalysisOptions {
   sections?: Omit<SectionOptions, "grid">;
   /** Stereo track overrides. */
   stereo?: StereoTrackOptions;
+  /** Band envelope overrides. */
+  bands?: BandEnvelopeOptions;
 }
 
 /**
  * Run the estimators that read a whole mix — drum hits, downbeats, notes,
- * chords, sections, stereo — into `result`, in the order their inputs need.
+ * chords, sections, stereo, bands — into `result`, in the order their inputs need.
  *
  * `downbeats` needs the tempo grid and `notes` the pitch track, so either
  * computes and returns the one it needs when the caller did not ask for it.
@@ -89,6 +92,7 @@ export async function analyzeMix(
     result.sections = detectSections(channels, sampleRate, { ...options.sections, ...(grid ? { grid } : {}) });
   }
   if (tasks.has("stereo")) result.stereo = trackStereo(channels, sampleRate, options.stereo);
+  if (tasks.has("bands")) result.bands = computeBandEnvelopes(channels, sampleRate, options.bands);
 }
 
 const DEFAULT_TASKS: readonly AudioAnalysisTask[] = ["peaks", "loudness"];

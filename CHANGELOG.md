@@ -8,6 +8,10 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Audio Analyze reads each frequency band's level over time (DEC-151).
+  **Added:** `computeBandEnvelopes` and `BAND_FLOOR_DECIBELS` (a level in
+  decibels per band and frame over a whole recording, for log-spaced bands or
+  bands of your own), and the session and Worker task `bands`.
 - Audio Analyze reads a mix (DEC-140). **Added:** `detectDrumHits` (kick,
   snare and hat hits with time and strength); `detectOnsetEvents` and the
   `minFreq` / `maxFreq` options of `detectOnsets` (onsets with a strength, of

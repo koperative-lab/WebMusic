@@ -51,6 +51,7 @@ no signal processing of its own:
 | What does the bass play? | [`trackPitch`](#pitch) with a register, then [`segmentPitchNotes`](#notes) | Notes with pitch, start and end |
 | Which notes sound now, and which chord is it? | [`computeChromaFrames`](#chroma-over-time), [`chordFromChroma`](#chords), [`detectAudioChords`](#chords) | Twelve classes per frame; chord segments |
 | How wide is it, and where does each register sit? | [`measureStereo`, `trackStereo`, `measureStereoBands`](#stereo-field) | Correlation, width, balance |
+| How loud is each frequency band, frame by frame? | [`computeBandEnvelopes`](#band-envelopes) | One level in decibels per band and frame |
 | Where does the recording change, and what is each part? | [`detectSections`](#sections) | Sections with a role, and the change at every bar |
 
 These are estimates from a mix, not a transcription: each section below states
@@ -72,7 +73,7 @@ positions without a dedicated Analyze Element, convert a Headless session's
 
 ---
 
-Every analyzer takes decoded samples and returns plain data. The single-channel analyzers (`computeSpectrogram`, `detectOnsets`, `detectOnsetEvents`, `trackPitch`, `extractFeatures`) take one `Float32Array`; the whole-clip analyzers (`computePeaks`, `measureLoudness`, `detectAudioKey`, `detectTempo`) take the channel array. The functions that read a mix — `detectDrumHits`, `detectDownbeats`, `computeChromaFrames`, `detectAudioChords`, `detectSections` — take either (the `AnalysisInput` type) and mix channels to mono; the stereo functions take the channel array and read its first two channels. The examples below assume a decoded `clip` from `@webmusic/audio/play`:
+Every analyzer takes decoded samples and returns plain data. The single-channel analyzers (`computeSpectrogram`, `detectOnsets`, `detectOnsetEvents`, `trackPitch`, `extractFeatures`) take one `Float32Array`; the whole-clip analyzers (`computePeaks`, `measureLoudness`, `detectAudioKey`, `detectTempo`) take the channel array. The functions that read a mix — `detectDrumHits`, `detectDownbeats`, `computeChromaFrames`, `detectAudioChords`, `detectSections`, `computeBandEnvelopes` — take either (the `AnalysisInput` type) and mix channels to mono; the stereo functions take the channel array and read its first two channels. The examples below assume a decoded `clip` from `@webmusic/audio/play`:
 
 ```ts
 import {loadClipFromUrl} from '@webmusic/audio/play';
@@ -152,6 +153,48 @@ import {computeSpectrogram, createFftJsBackend, type FFTBackend} from '@webmusic
 const backend: FFTBackend = createFftJsBackend(2048);
 const spec = computeSpectrogram(mono, clip.sampleRate, {fftSize: 2048, backend});
 ```
+
+## Band envelopes
+
+A spectrogram keeps every bin. A picture of a recording usually draws a
+handful of bands — lanes, rings, a column of lights — and needs each band's
+level as one number per frame. `computeBandEnvelopes(input, sampleRate,
+options?)` gives exactly that, over the whole recording:
+
+```ts
+import {computeBandEnvelopes} from '@webmusic/audio/analyze';
+
+const {bands, times, levels, hopSeconds} = computeBandEnvelopes(clip.channels()!, clip.sampleRate, {count: 6});
+const frame = Math.min(times.length - 1, Math.max(0, Math.round((seconds - times[0]) / hopSeconds)));
+const lowest = levels[frame * bands.length]; // dB; a full-scale sine reads 0
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `bands` | — | `[minFreq, maxFreq]` pairs in Hz, each read on its own; when given, `count`, `minFreq` and `maxFreq` are not read. A band reaching above the Nyquist frequency is cut there. |
+| `count` | `8` | Number of bands, spaced evenly on a log scale from `minFreq` to `maxFreq`. |
+| `minFreq`, `maxFreq` | `40`, `16000` | Edges of the log-spaced bands, in Hz; `maxFreq` stops at the Nyquist frequency. |
+| `hopSeconds` | `0.02` | Seconds between frames: fifty frames a second. |
+| `fftSize` | power of two nearest 46 ms (`2048` at 44.1 and 48 kHz) | STFT window size, a power of two of at least 64. |
+
+The result (`BandEnvelopes`) holds the `bands` as read, the frame centre
+`times`, the row-major `levels` (`levels[frame * bands.length + band]`),
+`frames` and the `hopSeconds` the hop in samples gives. A level is the mean
+square of the signal inside the band — estimated from the bins whose centre
+frequency falls in it, with the window's energy taken out — in decibels
+relative to a full-scale sine, so a full-scale sine inside a band reads 0 dB
+there at any `fftSize`, and half its amplitude −6 dB. Silence reads
+`BAND_FLOOR_DECIBELS` (−120). Channels are mixed to mono.
+
+A band holding no bin centre at this `fftSize` — a narrow low band — reads
+the bin nearest its middle; raise `fftSize` to separate such bands. Each
+band's bins end below its `maxFreq`, except the last band's and a band cut
+at the Nyquist frequency, so adjacent bands share no bin. A non-positive
+`sampleRate` or `hopSeconds`, a `count` that is not a positive integer, an
+`fftSize` that is not a power of two of at least 64, an empty `bands`, and a
+band whose `minFreq` is negative, not below its `maxFreq` or above the
+Nyquist frequency throw `RangeError`. The levels are of the mix, not of
+sources: a band two instruments share reports their sum.
 
 ## Onsets
 
@@ -742,8 +785,8 @@ The result shapes are exported as types for typing your own pipelines (re-export
 
 | Type | Description |
 | --- | --- |
-| `AudioAnalysisResult` | The full session result: `peaks`, `loudness`, and the optional `tempo` / `key` / `onsets` / `pitchTrack` / `spectrogram` / `features`, and `drums` / `downbeats` / `notes` / `chords` / `sections` / `stereo`. |
-| `AudioAnalysisTask` | A task name accepted by the session (`'peaks' \| 'loudness' \| 'tempo' \| 'key' \| 'onsets' \| 'pitch' \| 'spectrogram' \| 'features' \| 'drums' \| 'downbeats' \| 'notes' \| 'chords' \| 'sections' \| 'stereo'`). |
+| `AudioAnalysisResult` | The full session result: `peaks`, `loudness`, and the optional `tempo` / `key` / `onsets` / `pitchTrack` / `spectrogram` / `features`, and `drums` / `downbeats` / `notes` / `chords` / `sections` / `stereo` / `bands`. |
+| `AudioAnalysisTask` | A task name accepted by the session (`'peaks' \| 'loudness' \| 'tempo' \| 'key' \| 'onsets' \| 'pitch' \| 'spectrogram' \| 'features' \| 'drums' \| 'downbeats' \| 'notes' \| 'chords' \| 'sections' \| 'stereo' \| 'bands'`). |
 | `LoudnessResult` | `rms`, `truePeakDb`, `integratedLufs`, optional `momentary` and `shortTerm`. |
 | `TempoResult` | `bpm`, `confidence`, `grid` (a core `BeatGrid`). |
 | `AudioKeyResult` | `tonic`, `mode`, `confidence`, optional ranked `scores`. |
@@ -766,6 +809,8 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `measureLoudness(channels, sampleRate)` | Loudness | RMS, true-peak (dBFS), integrated LUFS, and the momentary curve. |
 | `computeSpectrogram(channel, sampleRate, opts?)` | Spectrogram | STFT magnitude spectrogram (optionally mel-projected). |
 | `createFftJsBackend(size)` | Spectrogram | The default `fft.js` `FFTBackend`; swap for `webfft` or your own. |
+| `computeBandEnvelopes(input, sampleRate, opts?)` | Bands | Each frequency band's level in decibels, frame by frame. |
+| `BAND_FLOOR_DECIBELS` | Bands | The level silence reads in a band envelope: −120. |
 | `detectOnsets(channel, sampleRate, opts?)` | Onsets | Spectral-flux onset times in seconds, optionally of one band. |
 | `detectOnsetEvents(channel, sampleRate, opts?)` | Onsets | The same onsets with a strength each. |
 | `detectDrumHits(input, sampleRate, opts?)` | Drum hits | Kick, snare and hat hits of a mix with time and strength. |
@@ -795,7 +840,7 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `ComputePeaksOptions`, `SpectrogramOptions`, `FFTBackend`, `OnsetOptions`, `OnsetIntervalHistogramOptions`, `OnsetIntervalBin`, `KeyOptions`, `TempoOptions`, `TempoEngine`, `PitchOptions`, `PitchEngine`, `ExtractFeaturesOptions` | Type | Analyzer option bags, interval bins and engine unions. |
 | `OnsetEvent`, `DrumHit`, `DrumKind`, `DrumHitOptions`, `DownbeatOptions`, `DownbeatResult`, `PitchNoteOptions` | Type | Events, options and results of the onset, drum, bar and note functions. |
 | `ChromaOptions`, `ChromaSpectrumOptions`, `ChromaFrames`, `ChordOptions`, `ChordQuality`, `AudioChordCandidate`, `AudioChordResult`, `AudioChordSegment`, `AudioChordOptions` | Type | Options and results of the chroma and chord functions. |
-| `StereoField`, `StereoTrack`, `StereoTrackOptions`, `StereoBand`, `StereoBandOptions`, `SectionOptions`, `SectionAnalysis`, `AudioSection`, `SectionRole` | Type | Options and results of the stereo and section functions. |
+| `StereoField`, `StereoTrack`, `StereoTrackOptions`, `StereoBand`, `StereoBandOptions`, `SectionOptions`, `SectionAnalysis`, `AudioSection`, `SectionRole`, `BandEnvelopeOptions`, `BandEnvelopes` | Type | Options and results of the stereo, section and band envelope functions. |
 | `RealtimeAnalyzer`, `RealtimeAnalyzerOptions`, `RealtimeFrame`, `RealtimeSource` | Type | The realtime analyzer handle, options, frame, and source. |
 | `AudioAnalysisSession`, `AudioAnalysisSessionOptions` | Type | The incremental session interface and its options. |
 | `AnalysisWorkerClient`, `AnalysisWorkerLike`, `AnalysisWorkerFactory`, `AnalyzeCallOptions`, `RequestTracker` | Type | The worker client and the worker/factory shapes it accepts. |

@@ -44,7 +44,8 @@ describe('the tasks that read a mix', () => {
 
   it('run through analyzeAudioClip, each computing the input it needs', async () => {
     const result = await analyzeAudioClip(clip, {
-      tasks: ['drums', 'downbeats', 'notes', 'chords', 'sections', 'stereo'],
+      tasks: ['drums', 'downbeats', 'notes', 'chords', 'sections', 'stereo', 'bands'],
+      bands: {count: 4},
       pitch: register,
       sections: {minSectionSeconds: 3},
     });
@@ -76,11 +77,20 @@ describe('the tasks that read a mix', () => {
 
     expect(result.stereo!.times.length).toBeGreaterThan(100);
     expect(result.stereo!.width.length).toBe(result.stereo!.times.length);
+
+    // The kicks sound in the lowest of four bands: its level jumps at the first one.
+    const bands = result.bands!;
+    expect(bands.bands).toHaveLength(4);
+    expect(bands.levels.length).toBe(bands.frames * 4);
+    const firstKick = fixture.kicks[0]!.seconds;
+    const before = bands.times.findIndex((time) => time > firstKick - 0.15);
+    const after = bands.times.findIndex((time) => time > firstKick + 0.03);
+    expect(bands.levels[after * 4]! - bands.levels[before * 4]!).toBeGreaterThan(10);
   }, 30000);
 
   it('leave the result as it was when none is asked for', async () => {
     const result = await analyzeAudioClip(clip, {tasks: ['peaks', 'loudness']});
-    for (const field of ['drums', 'downbeats', 'notes', 'chords', 'sections', 'stereo', 'tempo', 'pitchTrack'] as const) {
+    for (const field of ['drums', 'downbeats', 'notes', 'chords', 'sections', 'stereo', 'bands', 'tempo', 'pitchTrack'] as const) {
       expect(result[field]).toBeUndefined();
     }
     expect(result.loudness.shortTerm!.length).toBeGreaterThan(0);
@@ -102,7 +112,7 @@ describe('the tasks that read a mix', () => {
 
   it('come back from a Worker with beat grids that still answer', async () => {
     const client = createAnalysisWorker(new LoopbackWorker());
-    const result = await client.analyze(clip, {tasks: ['tempo', 'downbeats', 'drums', 'sections'], sections: {minSectionSeconds: 3}});
+    const result = await client.analyze(clip, {tasks: ['tempo', 'downbeats', 'drums', 'sections', 'bands'], sections: {minSectionSeconds: 3}});
     // Structured cloning drops a class; the client restores it.
     expect(result.tempo!.grid).toBeInstanceOf(BeatGrid);
     expect(result.downbeats!.grid).toBeInstanceOf(BeatGrid);
@@ -112,6 +122,8 @@ describe('the tasks that read a mix', () => {
     expect(result.drums!.filter((hit) => hit.kind === 'snare').length).toBe(fixture.snares.length);
     expect(result.sections!.novelty).toBeInstanceOf(Float32Array);
     expect(result.sections!.sections.map((section) => section.role)).toContain('main');
+    expect(result.bands!.levels).toBeInstanceOf(Float32Array);
+    expect(result.bands!.levels.length).toBe(result.bands!.frames * 8);
     client.dispose();
   }, 30000);
 });

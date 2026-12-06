@@ -56,6 +56,12 @@ export {
   type SectionOptions,
   type SectionRole,
 } from './sections';
+export {
+  computeBandEnvelopes,
+  BAND_FLOOR_DECIBELS,
+  type BandEnvelopeOptions,
+  type BandEnvelopes,
+} from './bands';
 export type {AnalysisInput} from './signal';
 export {extractFeatures, DEFAULT_FEATURES, type ExtractFeaturesOptions} from './features';
 export {summarizeClip, type ClipSummary} from './summary';
