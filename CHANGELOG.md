@@ -156,6 +156,14 @@ say what a host upgrading from `0.4.0` has to know.
   commands by message, its bars, beats, start, stop, end and loop as timed
   messages, each sent once for its time, and `tempo` and `playing` as
   parameters, with `sessionPosition` and `SESSION_CONTROL_TEMPO`.
+- Audio Analyze reads which parts of a mix are sounding (DEC-154).
+  **Added:** `trackParts` and `PART_NAMES` (kick, snare, hat, bass, sustained
+  and melodic, each from 0 to 1 per frame over a whole recording), and the
+  session and Worker task `parts`.
+- Audio Analyze reads each frequency band's level over time (DEC-151).
+  **Added:** `computeBandEnvelopes` and `BAND_FLOOR_DECIBELS` (a level in
+  decibels per band and frame over a whole recording, for log-spaced bands or
+  bands of your own), and the session and Worker task `bands`.
 - Audio Analyze reads a mix (DEC-140). **Added:** `detectDrumHits` (kick,
   snare and hat hits with time and strength); `detectOnsetEvents` and the
   `minFreq` / `maxFreq` options of `detectOnsets` (onsets with a strength, of

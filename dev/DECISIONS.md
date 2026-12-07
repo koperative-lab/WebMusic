@@ -2582,6 +2582,7 @@ group commands are a later step.
 in-place revision application, the Grid Edit tools, tap tempo, snap, quantize
 and beat jump are unit tested; audible alignment, drag feel and long-recording
 drawing need browser and listening acceptance.
+
 ## DEC-063 — Modular composition separates resources, routing and Session authority
 
 **Date / status:** 2026-10-14; accepted contract baseline for the maintainer's
@@ -5678,6 +5679,7 @@ development sequence and the acceptance scenarios;
 **Verification:** Kernel tests that construct each class in code and through
 a project; Bridge tests of a mounted and an exported component; Studio's own
 checks; runner checks for what is seen and heard; then the release gates.
+
 ## DEC-101 — Every display part is declared; a style is tokens, rules and skins; and Visual design is the default theme
 
 **Date / status:** 2026-12-02; accepted by the repository owner as one of the
@@ -7480,6 +7482,143 @@ gateway's record covers a caller from outside as it covers the assistant.
 in STATUS APPS-01; the applications in the private repository (DEC-072).
 
 **Verification:** none yet; scenarios COMP-A4 and COMP-A5.
+
+## DEC-151 — Audio Analyze reads each frequency band's level over time
+
+**Date / status:** 2026-12-05; accepted under the owner's rule that the
+packages gain analysis any developer who draws a recording would otherwise
+write. (DEC-141 to DEC-148 are taken by the `app-layer` branch and DEC-149
+and DEC-150 by `uikit-objects-editors`.)
+
+**Problem:** after DEC-140 a page could ask a recording for its hits, bars,
+notes, chords, stereo field and sections, but not for the commonest fact a
+picture of a recording draws: how loud each register is from moment to
+moment — the lanes, rings, columns of lights and mountain rows that most
+visualizers are made of. `computeSpectrogram` gives every bin, which for a
+whole recording is large and leaves the developer to choose bands, sum bins,
+take the window's energy out and pick a unit. `projectSpectrum` in View
+projects one live analyser frame, not a recording. `measureStereoBands`
+gives each band's share of the energy over one stretch, not a level per
+frame.
+
+**Decision:**
+
+1. **`computeBandEnvelopes(input, sampleRate, options?)` is a function of
+   `@webmusic/audio/analyze`**, stateless and DOM-free like the rest of the
+   entry. It reads any number of bands — `count` log-spaced bands between
+   `minFreq` and `maxFreq` (eight from 40 Hz to 16 kHz by default), or
+   `[minFreq, maxFreq]` pairs of the caller's — at a hop in seconds (fifty
+   frames a second by default), and returns the bands as read, frame centre
+   times, row-major levels, the frame count and the hop.
+2. **A level is a calibrated unit.** It is the mean square of the signal
+   inside the band, estimated from the bins whose centre frequency falls in
+   it with the Hann window's energy taken out (Parseval), in decibels relative
+   to a full-scale sine: a full-scale sine in a band reads 0 dB at any window
+   size, half its amplitude −6 dB, and silence the floor
+   `BAND_FLOOR_DECIBELS` (−120). Normalizing for a picture stays the page's.
+3. **Every band is read.** Adjacent bands share no bin; a band too narrow to
+   hold a bin centre reads the bin nearest its middle instead of reading
+   nothing, and a band above the Nyquist frequency is cut there or refused
+   when it starts above it.
+4. **The session and the Worker run it as the task `bands`**, with
+   `AudioAnalysisOptions.bands` for its options, recomputed in full after an
+   edit as the other tasks that read a whole mix are.
+
+**Alternatives considered:** a mel or third-octave filterbank as the only
+band layout, which fixes a choice a picture should make; levels normalized
+to the recording's own maximum, which hides how loud a part is between two
+recordings and changes when the recording is cut; returning the spectrogram
+and a helper that sums it, which keeps the memory cost of every bin; a
+filter bank in the time domain, which costs a filter per band and smears
+low bands differently from high ones.
+
+**Consequences:** the entry grows by one function, one constant and two
+types, and `AudioAnalysisTask` by `bands`, so code that switches over every
+task handles one more. The levels are of the mix, not of sources: a band two
+instruments share reports their sum. Not decided here: which parts are
+sounding over time (STATUS AUDIO-ANALYZE-02).
+
+**Owner:** the [Audio Analyze API](../doc/src/content/docs/audio/api/analyze.mdx#band-envelopes)
+and the [session](../doc/src/content/docs/audio/headless/analyze/audio-analysis-session.mdx)
+page for the task.
+
+**Verification:** unit tests read sines of known level — 0 dB and −6 dB at
+three window sizes, a tone that moves from one band to another, silence, a
+stereo pair in and out of phase, a band too narrow for a bin — and the
+synthetic mix of DEC-140, whose lowest band rises by more than 10 dB at the
+first kick, through `analyzeAudioClip`, the session and a Worker. No test
+reads real music.
+
+## DEC-154 — Audio Analyze reads which parts of a mix are sounding
+
+**Date / status:** 2026-12-05; accepted under the owner's rule that the
+packages gain analysis any developer who draws a recording would otherwise
+write. (DEC-141 to DEC-148 are taken by the `app-layer` branch and DEC-149
+to DEC-153 by `uikit-objects-editors`.)
+
+**Problem:** after DEC-140 and DEC-151 a page could ask a recording for its
+drum hits, bass notes, chords, sections and band levels, but not for the
+question a map of a recording asks first: what is playing here — are the
+drums in, has the bass dropped out, is this passage held chords or a moving
+line. STATUS AUDIO-ANALYZE-02 listed "telling a sustained part from a
+melodic one" as not delivered. Each answer needs two or three detectors read
+together over a window, which every developer drawing such a map would
+otherwise write.
+
+**Decision:**
+
+1. **`trackParts(input, sampleRate, options?)` is a function of
+   `@webmusic/audio/analyze`**, async because the pitch tracker it reads is,
+   and DOM-free like the rest of the entry. It reads six parts —
+   `PART_NAMES`: kick, snare, hat, bass, sustained and melodic — on a grid of
+   frames (`hopSeconds`, 0.1 by default), each frame looking over a window
+   centred on it (`windowSeconds`, 1 by default), and returns the parts, the
+   frame times and a row-major activity from 0 (not sounding) to 1.
+2. **Each part has one documented cue.** Kick, snare and hat: the strongest
+   hit of that kind in the window (`detectDrumHits`, or hits passed in).
+   Bass: the share of the window's frames in which `trackPitch` voices the
+   bass register (30 to 130 Hz), weighed by that register's level against its
+   loudest window, 24 dB under it reading 0. Sustained: the highest level any
+   of eight bands between 120 Hz and 4 kHz holds through the whole window,
+   against the most lasting window, 30 dB under it reading 0. Melodic: new
+   notes in the melody register (200 Hz to 2 kHz) — a rise of 9 dB in 0.1 s
+   in semitone bands that fold into one or two pitch classes, as one note's
+   harmonics do, read per channel and at least 80 ms apart — two a second
+   reading 1.
+3. **The session and the Worker run it as the task `parts`**, with
+   `AudioAnalysisOptions.parts` for its options; it reads the drum hits the
+   task `drums` detected when both are asked for, and is recomputed in full
+   after an edit as the other tasks that read a whole mix are.
+
+**Alternatives considered:** source separation, which needs a model download
+the packages do not carry; the pitch tracker's voicing for the melodic part,
+which on the synthetic mix voiced 5 to 12 % of the frames where a lead
+played over a pad, because a pitch tracker expects one voice; counting the
+semitone bands a rise spans instead of folding them into pitch classes,
+which could not tell one note's harmonics from a struck three-note chord;
+reading the bands of a mono mix, in which two detuned copies of a held note
+beat and the beat rises like a new note.
+
+**Consequences:** the entry grows by one function, one constant and three
+types, and `AudioAnalysisTask` by `parts`, so code that switches over every
+task handles one more. The cues read a mix, not sources: two instruments in
+one register read as one part, a melody note held through the window reads as
+sustained, a struck chord is not melodic, and a bass line above the bass
+register is missed. Not decided here: the number of beats in a bar, a live
+tempo tracker.
+
+**Owner:** the [Audio Analyze API](../doc/src/content/docs/audio/api/analyze.mdx#parts)
+and the [session](../doc/src/content/docs/audio/headless/analyze/audio-analysis-session.mdx)
+page for the task.
+
+**Verification:** unit tests read the synthetic mix of DEC-140, whose intro
+holds a pad, a quiet lead and hats, whose main part adds bass, kick and
+snare, and whose break holds the pad and the bass only: each part's mean
+activity is high where the part plays and low where it does not (melodic
+0.42 in the intro, 0.84 in the main part, 0.17 in the break). Silence reads
+nothing, passed-in hits are used, and bad grids are refused; the task runs
+through `analyzeAudioClip`, the session and a Worker. No test reads real
+music.
 
 ## DEC-155 — An app's page is laid out and styled as a web page
 

@@ -66,6 +66,19 @@ export {
   type SectionOptions,
   type SectionRole,
 } from "../core";
+export {
+  computeBandEnvelopes,
+  BAND_FLOOR_DECIBELS,
+  type BandEnvelopeOptions,
+  type BandEnvelopes,
+} from "../core";
+export {
+  trackParts,
+  PART_NAMES,
+  type PartActivity,
+  type PartName,
+  type PartOptions,
+} from "../core";
 export type {AnalysisInput} from "../core";
 export {extractFeatures, DEFAULT_FEATURES, type ExtractFeaturesOptions} from "../core";
 export {summarizeClip, type ClipSummary} from "../core";
