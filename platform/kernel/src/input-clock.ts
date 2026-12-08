@@ -8,6 +8,9 @@
 // taken away from every gesture.
 //
 // Ownership: the clock borrows its AudioContext and owns nothing else.
+//
+// Its types are structural, so the DOM-free `transport` entry that exports
+// it names no DOM type: an AudioContext is an InputClockContext as it is.
 
 const LIMIT = 0.5;
 
@@ -18,22 +21,30 @@ export interface InputClockOptions {
   readonly now?: () => number;
 }
 
-interface OutputTimestampContext extends BaseAudioContext {
+/** What the clock reads of an AudioContext: its time and, where it gives them, its output timestamp and latencies. */
+export interface InputClockContext {
+  readonly currentTime: number;
   getOutputTimestamp?(): {contextTime?: number; performanceTime?: number};
   readonly outputLatency?: number;
   readonly baseLatency?: number;
+}
+
+/** Where a page keeps the device's offset: `localStorage`, or a store like it. */
+export interface InputOffsetStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
 }
 
 const performanceNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
 
 /** Map gesture times to the audio clock of one context. */
 export class InputClock {
-  readonly #context: OutputTimestampContext;
+  readonly #context: InputClockContext;
   readonly #now: () => number;
   #offset: number;
 
-  constructor(context: BaseAudioContext, options: InputClockOptions = {}) {
-    this.#context = context as OutputTimestampContext;
+  constructor(context: InputClockContext, options: InputClockOptions = {}) {
+    this.#context = context;
     this.#now = options.now ?? performanceNow;
     this.#offset = InputClock.#clamp(options.offset ?? 0);
   }
@@ -68,10 +79,10 @@ export class InputClock {
   now(): number { return this.audioTimeOf(this.#now()); }
 }
 
-const clocks = new WeakMap<BaseAudioContext, InputClock>();
+const clocks = new WeakMap<InputClockContext, InputClock>();
 
 /** The one input clock of a context, made with the device's stored offset the first time it is asked for. */
-export function inputClockFor(context: BaseAudioContext): InputClock {
+export function inputClockFor(context: InputClockContext): InputClock {
   let clock = clocks.get(context);
   if (!clock) { clock = new InputClock(context, {offset: readInputOffset() ?? 0}); clocks.set(context, clock); }
   return clock;
@@ -80,10 +91,10 @@ export function inputClockFor(context: BaseAudioContext): InputClock {
 /** Where a page keeps the device's offset. */
 export const INPUT_OFFSET_KEY = 'webmusic-input-offset';
 
-const storage = (): Pick<Storage, 'getItem' | 'setItem'> | undefined => { try { return globalThis.localStorage ?? undefined; } catch { return undefined; } };
+const storage = (): InputOffsetStore | undefined => { try { return (globalThis as {localStorage?: InputOffsetStore}).localStorage ?? undefined; } catch { return undefined; } };
 
 /** The device's offset in seconds, as a page stored it; undefined when none was. */
-export function readInputOffset(store: Pick<Storage, 'getItem'> | undefined = storage()): number | undefined {
+export function readInputOffset(store: Pick<InputOffsetStore, 'getItem'> | undefined = storage()): number | undefined {
   let text: string | null | undefined;
   try { text = store?.getItem(INPUT_OFFSET_KEY); } catch { text = undefined; }
   const value = text === null || text === undefined ? Number.NaN : Number(text);
@@ -91,7 +102,7 @@ export function readInputOffset(store: Pick<Storage, 'getItem'> | undefined = st
 }
 
 /** Keep the device's offset for this page's origin. */
-export function writeInputOffset(seconds: number, store: Pick<Storage, 'setItem'> | undefined = storage()): void {
+export function writeInputOffset(seconds: number, store: Pick<InputOffsetStore, 'setItem'> | undefined = storage()): void {
   if (!Number.isFinite(seconds) || Math.abs(seconds) > LIMIT) throw new RangeError('A device offset is a number of seconds between -0.5 and 0.5.');
   try { store?.setItem(INPUT_OFFSET_KEY, String(seconds)); } catch { /* A page that keeps nothing measures again next time. */ }
 }

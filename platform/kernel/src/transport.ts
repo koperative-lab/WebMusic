@@ -537,7 +537,7 @@ export function nextGridTime(position: number, interval: number, anchor = 0): nu
   return anchor + Math.ceil((position - anchor) / interval - 1e-9) * interval;
 }
 
-export {INPUT_OFFSET_KEY, InputClock, inputClockFor, readInputOffset, writeInputOffset, type InputClockOptions} from './input-clock';
+export {INPUT_OFFSET_KEY, InputClock, inputClockFor, readInputOffset, writeInputOffset, type InputClockContext, type InputClockOptions, type InputOffsetStore} from './input-clock';
 
 // --- A tempo with a downbeat and changes (DEC-143) ------------------------------------------------
 // Where bar 1 begins on the Session's timeline, and the tempo and meter
