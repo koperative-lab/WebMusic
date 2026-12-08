@@ -8,6 +8,18 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Score View draws live notes as they are played (DEC-162). **Added:**
+  `<score-live>` (`ScoreLiveElement`, `defineScoreLiveElement`,
+  `ScoreLiveType`), a `piano-roll` or `waterfall` of the notes heard in the
+  last `window-seconds` that scrolls in real time, following what
+  `<score-pitch>` follows, with `port`, `width`, `height`, `min-pitch`,
+  `max-pitch`, `note-color`, `active-note-color` and `--wm-score-live-guide`;
+  `defineAllViewElements()` registers it; `createLiveNoteView` and its
+  `LiveNote`, `LiveNoteSnapshot`, `LiveNoteView` and `LiveNoteViewOptions`
+  types in `/view/headless`; `paintLiveNotes`, `liveNotesRange` and their
+  types in `/view/render`; the Bridge component `played`. **Changed:** the
+  Bridge components `live` and `wave` offer the `pitch` type DEC-161 gave
+  their Elements.
 - Audio View draws recordings and live signals along time, under Audio names
   (DEC-161). **Added:** the `pitch` type on `<audio-view>` — a contour on a
   note axis from `.pitch` or tracked from the clip drawn, with `min-pitch`,

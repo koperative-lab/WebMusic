@@ -19,6 +19,13 @@ export {
   type PitchViewListener,
 } from './pitch-view';
 export {
+  createLiveNoteView,
+  type LiveNote,
+  type LiveNoteSnapshot,
+  type LiveNoteView,
+  type LiveNoteViewOptions,
+} from './live-notes';
+export {
   createScoreMapView,
   type ScoreMapView,
   type ScoreMapViewOptions,

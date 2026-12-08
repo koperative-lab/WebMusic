@@ -322,12 +322,13 @@ and out of its `output`, in the graph's AudioContext.
 | `sheet` | `<score-sheet>` in flow layout | `source` source in | — |
 | `view` | `<score-view>` | `source` source in | type: `staff`, `piano-roll` or `waterfall` (staff) |
 | `pitch` | `<score-pitch>` | `source` source in; `notes` note in | type: `keyboard`, `staff` or `fretboard` (keyboard) |
+| `played` | `<score-live>` | `source` source in; `notes` note in | type: `piano-roll` or `waterfall` (piano-roll) |
 | `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in; `notes` note in | — |
 | `intervals` | `<score-interval>` | `source` source in | — |
 | `rhythm` | `<score-rhythm>` | `source` source in | — |
 | `degrees` | `<score-scale>` | `source` source in | scale (major), tonic |
 | `transients` | `<audio-transient>` | `input` audio in | — |
-| `live` | `<audio-live>` | `input` audio in | type: `waveform` or `spectrogram` (waveform) |
+| `live` | `<audio-live>` | `input` audio in | type: `waveform`, `spectrogram` or `pitch` (waveform) |
 | `player` | `<score-player>` with its transport | `output` audio out, `source` source out | — (asset `source`: a Score) |
 | `track` | `<audio-player>` with its transport | `output` audio out | — (asset `source`: an AudioClip) |
 | `playbar` | `<score-player session="conduct" time-control="full">`: play, pause and seek the graph's Session, with its clock | — | — |
@@ -335,7 +336,7 @@ and out of its `output`, in the graph's AudioContext.
 | `mixer` | `<audio-mixer>` | `in1`–`in4` audio in, one channel each; `output` audio out | — |
 | `recorder` | `<score-recorder>` | `notes` note in; `output` audio out | — |
 | `panel` | `<score-synth-panel>` with sound, envelope and effects | `target` source in, from a `player` | — |
-| `wave` | `<audio-view>`, read-only | `source` source in, from a `track` | the name of a shared buffer; type: `waveform` or `spectrogram` (waveform) |
+| `wave` | `<audio-view>`, read-only | `source` source in, from a `track` | the name of a shared buffer; type: `waveform`, `spectrogram` or `pitch` (waveform) |
 | `take` | `<audio-recorder>` | `player` source in, from a `track` | the name of the shared buffer each take is written to |
 | `playlist` | `<audio-playlist>` | `player` source in, from a `track`; `output` audio out | — (asset roles `entry1`, `entry2`, …: AudioClips) |
 | `eq` | `<score-synth-panel>` in insert mode, effects then EQ | `input` audio in, `output` audio out | effects: Score effect types, separated by commas (none) |

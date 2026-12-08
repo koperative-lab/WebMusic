@@ -223,7 +223,7 @@ describe('mountComponent', () => {
   it('takes each view\'s fit from its Element, and keeps one only for a box held to one layout (DEC-094)', () => {
     const declared = (name: string) => { const manifest = findComponentManifest(name)!; return {own: manifest.fit, element: elementFitOf(createComponentElement(manifest, {}))}; };
     // The Analyze tools follow their box too: since DEC-158 each is one frame, whose height attribute is its box's.
-    for (const name of ['roll', 'scope', 'meter', 'spectrum', 'level', 'transients', 'clip', 'sheet', 'view', 'live', 'wave']) {
+    for (const name of ['roll', 'scope', 'meter', 'spectrum', 'level', 'transients', 'clip', 'sheet', 'view', 'played', 'live', 'wave']) {
       const {own, element} = declared(name);
       expect([name, own, typeof element?.least]).toEqual([name, undefined, 'number']);
     }

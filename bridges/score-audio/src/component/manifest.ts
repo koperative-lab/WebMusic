@@ -26,7 +26,7 @@ import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmA
 import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScoreMetronomeElement, defineScorePlayerElement, defineScoreRecorderElement,
   defineSynthPanelElement} from '@webmusic/score/play/element';
 import {Effect} from '@webmusic/score/play/headless';
-import {definePitchViewElement, defineScoreGridViewElement, defineScoreViewElement, defineSheetViewElement} from '@webmusic/score/view/element';
+import {definePitchViewElement, defineScoreGridViewElement, defineScoreLiveElement, defineScoreViewElement, defineSheetViewElement} from '@webmusic/score/view/element';
 
 /** A port of a component, as a graph sees it. */
 export interface ComponentPort {
@@ -394,6 +394,13 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'keyboard', choices: ['keyboard', 'staff', 'fretboard'], attribute: 'type'}],
     width: 320,
     define: () => definePitchViewElement()},
+  // What was played in the last seconds, scrolling (DEC-162): it follows what `pitch` follows.
+  {name: 'played', summary: 'The notes of the last seconds, scrolling as they are played', tag: 'score-live', plugin: pluginOf('score-live'),
+    ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule'}],
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'piano-roll', choices: ['piano-roll', 'waterfall'], attribute: 'type'}],
+    attributes: {height: '120'},
+    width: 320,
+    define: () => defineScoreLiveElement()},
   // The four Analyze boxes keep the plugin identifiers saved projects hold, which name the tags before DEC-112.
   // Notes have no score to lay out in lanes: while they are what the box follows, it names the chord held.
   {name: 'chords', summary: 'Chords of a score as it plays, or the chord of the notes held', tag: 'score-chord', plugin: pluginOf('score-chord-analysis'),
@@ -423,9 +430,9 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     plugin: pluginOf('audio-transient-analyzer'),
     ports: [audioIn(2048)], parameters: [], width: 288,
     define: () => defineAudioTransientAnalyzerElement()},
-  {name: 'live', summary: 'Scrolling waveform or spectrogram of the incoming audio', tag: 'audio-live', plugin: pluginOf('audio-live'),
+  {name: 'live', summary: 'Scrolling waveform, spectrogram or pitch of the incoming audio', tag: 'audio-live', plugin: pluginOf('audio-live'),
     ports: [audioIn(2048)],
-    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram'], attribute: 'type'}],
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram', 'pitch'], attribute: 'type'}],
     attributes: {height: '64'},
     width: 320,
     define: () => defineAudioLiveElement()},
@@ -484,15 +491,14 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [{id: 'target', family: 'source', direction: 'input', bind: 'moduleTarget'}], parameters: [],
     attributes: {sections: 'sound,envelope,effects', 'aria-label': 'Synth panel'}, width: 320,
     define: () => defineSynthPanelElement()},
-  // A read-only waveform of a named buffer; `clip` is the one that edits. The Element's spectrogram and meter types
-  // need data a buffer does not carry, so the type stays `waveform`.
-  // A read-only drawing: of a named buffer, or of the track cabled to it, following its playhead.
-  {name: 'wave', summary: 'Waveform or spectrogram of a named buffer, or of the track cabled to it', tag: 'audio-view', plugin: pluginOf('audio-view'),
+  // A read-only drawing: of a named buffer, or of the track cabled to it, following its playhead; `clip` is the one
+  // that edits. The host computes its spectrogram; the Element tracks its pitch itself (DEC-161).
+  {name: 'wave', summary: 'Waveform, spectrogram or pitch of a named buffer, or of the track cabled to it', tag: 'audio-view', plugin: pluginOf('audio-view'),
     // Its source is its player (DEC-094): the module the cord carries, whose owner the view follows.
     ports: [sourceIn],
     parameters: [
       {name: 'buffer', label: 'name', kind: 'word', fallback: '', buffer: 'clip'},
-      {name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram'], attribute: 'type'},
+      {name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram', 'pitch'], attribute: 'type'},
     ],
     spectrogram: true, attributes: {height: '96', 'aria-label': 'Audio view'},
     width: 320,

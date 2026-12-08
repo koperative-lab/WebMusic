@@ -9135,3 +9135,78 @@ following a published clip, its loading and failure, and a tap released; the
 live strip's `width`; the meter type's fallback; the style contracts read
 from the shared time raster. The runner's R group shows the three tags
 against Arabesque No. 1.
+
+## DEC-162 — Score View draws live notes as they are played in `<score-live>`
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. After
+DEC-161 gave Audio View `<audio-live>`, the owner asked for the same in Score —
+"给Score也可以加上实时输入滚动显示" (give Score a real-time input display that
+scrolls too). The tag, attribute and function names below are the
+implementer's and stand until the owner changes them.
+
+**Problem:** Score View drew a score that exists (`<score-view>`, `<score-grid>`,
+`<score-sheet>`) and the pitches sounding this instant (`<score-pitch>`), but
+nothing drew what had just been played. A keyboard played into
+`<score-note-input>`, a MIDI controller or a player's notes left no trace once
+released; `<audio-live>` had no Score counterpart, and DEC-161's alignment table
+showed the gap.
+
+**Decision:**
+
+1. **`<score-live>`** (`ScoreLiveElement`, `defineScoreLiveElement`,
+   `ScoreLiveType`) draws the notes heard in a sliding window, `window-seconds`
+   long (5 by default): a note appears when it begins, grows while it is held
+   and slides away once released. `defineAllViewElements()` registers it.
+2. **Two drawings under `type`.** Live notes have no rhythm yet, so only the
+   drawings whose time axis is continuous apply: `piano-roll` (default), a row
+   per pitch with the newest moment at the right edge, and `waterfall`, a
+   column per pitch laid out as `<score-view type="waterfall">` lays its keys,
+   with the newest moment at the bottom edge, so a note grows up from its key.
+   Notation of what was played is `<score-recorder>`'s take drawn by
+   `<score-view>`. Held notes take `--wm-score-view-active-note`, released ones
+   `--wm-score-view-note` (`active-note-color`, `note-color`), and a line in
+   `--wm-score-live-guide` (then `--wm-border`) marks each C. `min-pitch` and
+   `max-pitch` fix the range; without them it spans C3–C6 and widens by whole
+   octaves to hold what was played.
+3. **It follows what `<score-pitch>` follows**, through the same binding: the
+   enclosing player or Rack part, `input` naming a player or an element that
+   dispatches `webscore:noteon` / `webscore:noteoff`, or `.inputModule` and
+   `port` naming a `webmusic.score` source port. `port` keeps Score View's
+   meaning — a source port — because Score's live notes reach a view as a
+   source, as Bridge's note cords already do for `pitch`; `<audio-live>`'s
+   `port` names an audio tap because what it reads is audio.
+4. **No clock of its own.** Each note is stamped with the page's clock when it
+   arrives and each frame is drawn at that clock, so the drawing scrolls in real
+   time whatever the source's tempo or rate. A stop, a seek, a new score or the
+   end ends the notes held and keeps what was played; a new source starts an
+   empty window. The element draws a frame only while notes are in its window.
+5. **Headless and render.** `createLiveNoteView()` in `/view/headless` keeps the
+   window (`noteOn`, `noteOff`, `releaseAll`, `clear`, `snapshot(now)`); it
+   reads no clock and draws nothing. `paintLiveNotes()` and `liveNotesRange()`
+   in `/view/render` paint a snapshot onto a 2D context.
+6. **In a graph** it is the official component `played`, with `source` and
+   `notes` inputs bound to `inputModule` as `pitch` has. The same change adds
+   `pitch` to the `live` and `wave` boxes' types, which DEC-161 gave their
+   Elements.
+
+**Alternatives considered:** a `live` attribute on `<score-view>`, which would
+mix a score's fixed timeline with real time in one element and one set of
+attributes; `staff` and `tab` types, which need a rhythm live notes do not have;
+stamping notes with the source's own time, which a note source such as
+`<score-note-input>` does not report and which stops while a player pauses;
+`port` naming a note output port, as on `<score-recorder>`, which would give
+Score View's `port` two meanings.
+
+**Consequences:** Additive. Score View has five Elements; the Bridge manifest
+gains `played`. Notes scheduled ahead on an audio-context axis are drawn when
+they arrive, not when they sound. A waterfall lines up with a `<score-pitch>`
+keyboard only when both are given the same range and width and their
+presenters drop their insets, as `<score-view>`'s aligned waterfall does. Studio's
+Library lists it with the notation components.
+
+**Verification:** Score's tests pin the window — release order, a stop, the
+window's edge and range — the two drawings' geometry and colours, and the
+Element following a note source, a stop, a source port and a new source, with
+its size defaults and its style contract. Bridge's tests place `played`. The
+runner's group L shows it against a keyboard and a player of Arabesque No. 1.
+

@@ -168,6 +168,7 @@ export const scoreDrawingOwners = Object.freeze({
   'packages/score/src/view/render/renderers/svg.ts': `The SVG shapes the piano roll and waterfall share. ${ROLL}`,
   'packages/score/src/view/render/score-visualizer.ts': 'The SVG a view mounts its renderer into; it draws nothing itself.',
   'packages/score/src/view/render/thumbnail.ts': `A whole score's notes in miniature. ${ROLL}`,
+  'packages/score/src/view/render/live-notes.ts': 'The notes just played on a time axis — the domain view itself, as the piano roll and waterfall are (DEC-162); it paints on the UI Kit\'s canvas stage, whose frame and status are the kit\'s.',
   'packages/score/src/view/render/score-grid.ts': `The piano roll's notes, rows, bar lines and velocity stems. ${ROLL} Its keys, ruler and controls are the kit's (DEC-134, DEC-137, DEC-138).`,
 });
 

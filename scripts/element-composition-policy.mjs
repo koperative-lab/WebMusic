@@ -30,6 +30,7 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'View', 'score-grid', 'packages/score/src/view/element/score-grid.ts', ['controls', 'pitch', 'status', 'timeline']),
   entry('Score', 'View', 'score-sheet', 'packages/score/src/view/element/score-sheet.ts', ['controls', 'status']),
   entry('Score', 'View', 'score-pitch', 'packages/score/src/view/element/score-pitch.ts', ['pitch', 'status']),
+  entry('Score', 'View', 'score-live', 'packages/score/src/view/element/score-live.ts', ['stage']),
 
   entry('Audio', 'Play', 'audio-player', 'packages/audio/src/play/element/audio-player.ts', ['controls', 'status']),
   entry('Audio', 'Play', 'audio-playlist', 'packages/audio/src/play/element/audio-playlist.ts', ['controls', 'status']),

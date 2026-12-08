@@ -26,7 +26,7 @@ const demoComponents = new Set([
   'ProgrammaticEffectDemo', 'ProgrammaticSoundDemo', 'ProgrammaticProcessorDemo',
   'AnalysisFeaturePlayground', 'AudioAnalyzeFeaturePlayground', 'NoteInputDemo', 'ScoreRecorderDemo', 'ScoreMetronomeDemo', 'SheetViewPlayground', 'RackControlDemo',
   'SynthPanelDemo', 'LiveTrackersPlayground', 'AnalysisSessionPlayground',
-  'PitchViewPlayground', 'ReactPresetShowcase', 'ScoreViewDemo', 'WaterfallKeyboardDemo',
+  'PitchViewPlayground', 'ScoreLivePlayground', 'ReactPresetShowcase', 'ScoreViewDemo', 'WaterfallKeyboardDemo',
   'UiPresenterLiveDemo', 'ScoreReportPlayground', 'ProgrammaticTransportDriverDemo', 'ModularCompositionDemo', 'ModularModulationDemo', 'ModularProjectDemo', 'ScoreEditorHeadlessDemo', 'ScoreEditingDemo',
   'ScoreGridViewDemo', 'EffectDemo',
 ]);

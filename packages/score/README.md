@@ -88,7 +88,7 @@ these API entries are DOM-free.
 | `@webmusic/score/view` | Stateless view API: layout geometry, note sequences, types, plus atomic note operations, document contracts and position maps for editing. |
 | `@webmusic/score/view/headless` | Score windows, map navigation and held-pitch state with optional borrowed playback, and the persistent `ScoreEditor` (bounded history, checkpoints, draft/selection sessions); no DOM. |
 | `@webmusic/score/view/render` | Imperative browser visualizers (SVG / canvas), the piano-roll grid and engraved sheet pages. |
-| `@webmusic/score/view/element` | `<score-view>`, `<score-grid>`, `<score-pitch>` and `<score-sheet>` Components. |
+| `@webmusic/score/view/element` | `<score-view>`, `<score-grid>`, `<score-pitch>`, `<score-sheet>` and `<score-live>` Components. |
 | `@webmusic/score/play` | Stateless playback API: SFZ data helpers, offline render types. |
 | `@webmusic/score/play/headless` | Players, synths, `Sound`, `Effect`, `Rack`, `LfoController`, offline rendering. |
 | `@webmusic/score/play/drivers` | Pointer / scroll / orientation / value transport adapters. |
@@ -354,6 +354,11 @@ defineAllViewElements();
   package's own VexFlow engraver. With a borrowed `.editor` and `editable` it
   edits like a notation program: select, move pitches, note input mode and
   duration changes. It follows `player` like the other View Elements.
+- **`<score-live>`** draws the notes played in the last `window-seconds` as a
+  `piano-roll` (default) or a `waterfall` that scrolls in real time: a note
+  appears when it begins, grows while held and slides away once released. It
+  follows what `<score-pitch>` follows, such as a player or a
+  `<score-note-input>`, and owns no clock.
 
 Each instance renders one surface. Configuration belongs to attributes or
 application-owned controls; documentation demos put it in external Parameters.

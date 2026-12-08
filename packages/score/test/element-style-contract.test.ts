@@ -160,6 +160,12 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/score/src/view/element/internal/player-binding.ts',
     'packages/score/src/view/element/score-pitch.ts',
   ],
+  'score-live': [
+    'packages/score/src/view/element/base.ts',
+    'packages/score/src/view/element/internal/player-binding.ts',
+    'packages/score/src/view/element/score-live.ts',
+    'packages/score/src/view/render/live-notes.ts',
+  ],
   'score-sheet': [
     'packages/score/src/view/element/base.ts',
     'packages/score/src/view/element/internal/player-binding.ts',

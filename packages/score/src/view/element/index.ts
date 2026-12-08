@@ -22,6 +22,7 @@ export {
   type ScoreGridTool,
 } from './score-grid';
 export {PitchViewElement, definePitchViewElement, type PitchViewType, type PitchViewDirection} from './score-pitch';
+export {ScoreLiveElement, defineScoreLiveElement, type ScoreLiveType} from './score-live';
 export {
   SheetViewElement,
   SHEET_VIEW_FEATURES,
@@ -36,6 +37,7 @@ export {
 import {defineScoreViewElement} from './score-view';
 import {defineScoreGridViewElement} from './score-grid';
 import {definePitchViewElement} from './score-pitch';
+import {defineScoreLiveElement} from './score-live';
 import {defineSheetViewElement} from './score-sheet';
 
 /** Register every score View Element. Idempotent and SSR-safe. */
@@ -43,5 +45,6 @@ export function defineAllViewElements(): void {
   defineScoreViewElement();
   defineScoreGridViewElement();
   definePitchViewElement();
+  defineScoreLiveElement();
   defineSheetViewElement();
 }

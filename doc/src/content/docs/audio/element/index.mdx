@@ -122,7 +122,7 @@ The **visualization** elements of [`@webmusic/audio/view`](/audio/api/view/). `<
 | --- | --- |
 | [`<audio-view>`](/audio/element/view/audio-view/) | The projection stage — waveform, spectrogram or meter, chosen with `type`; follows a bound player, seeks, zooms, pans and annotates; follows an editor read-only. |
 | [`<audio-clip>`](/audio/element/view/audio-clip/) | The waveform clip editor — range selection, split, trim, delete, silence, clipboard, amplify, fades, gain envelopes, markers, range processing, snap, zoom and history over a borrowed editor. |
-| [`<audio-live>`](/audio/element/view/audio-live/) | A scrolling projection of a live `AnalyserNode` — waveform or spectrogram. The only live *time-axis* surface here. |
+| [`<audio-live>`](/audio/element/view/audio-live/) | A scrolling projection of a live `AnalyserNode` — waveform, spectrogram or pitch. The only live *time-axis* surface here; Score's counterpart is [`<score-live>`](/score/element/view/score-live/). |
 
 Every View follows a player through `input="#id"` or by nesting inside an
 `<audio-player>`; `<audio-live>` can also borrow an analyser through

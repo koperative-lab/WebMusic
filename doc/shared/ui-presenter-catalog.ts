@@ -299,14 +299,14 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'shared',
     label: 'Stage',
     summary: 'Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles.',
-    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet', 'audio-view', 'audio-live', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient'],
+    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet', 'score-live', 'audio-view', 'audio-live', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient'],
   },
   {
     presenter: 'status',
     level: 'shared',
     label: 'Status',
     summary: 'Square loading and waiting animations, empty and error feedback, with live-region semantics.',
-    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid', 'score-pitch', 'score-sheet', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip', 'audio-live', 'audio-meter', 'audio-level', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient', 'audio-microphone'],
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid', 'score-pitch', 'score-sheet', 'score-live', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip', 'audio-live', 'audio-meter', 'audio-level', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient', 'audio-microphone'],
   },
   {
     presenter: 'timeline',

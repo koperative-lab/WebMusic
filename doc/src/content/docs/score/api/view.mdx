@@ -30,7 +30,7 @@ The browser renderer implementation is also separated by responsibility: shared 
 
 ## Components
 
-`<score-view>`, `<score-grid>`, `<score-pitch>` and `<score-sheet>` live on `@webmusic/score/view/element`. Their owning pages under [Components › View](/score/element/#view) document each tag’s types, attributes, events, player binding and styling. This page owns the code-facing APIs they compose.
+`<score-view>`, `<score-grid>`, `<score-pitch>`, `<score-sheet>` and `<score-live>` live on `@webmusic/score/view/element`. Their owning pages under [Components › View](/score/element/#view) document each tag’s types, attributes, events, player binding and styling. This page owns the code-facing APIs they compose.
 
 Views are companions, not modules. Headless views and the View Elements
 consume the payload of a Score module's `source` port (`ScorePlaybackSource`,
@@ -755,6 +755,36 @@ rendered.redrawAtTime?.(12.5, true);
 The published note-renderer factories and `<score-view>` draw SVG. Colors remain live CSS values: host or ancestor class/token changes update existing notes without a source reload, a cursor reset or an additional animation loop. Their SVG drawing backgrounds remain transparent; the application or composing UIKit stage owns the surrounding surface.
 
 The styled [`<score-view>`](/score/element/view/score-view/) supplies its own defaults. Its active color is `var(--wm-score-view-active-note, var(--wm-accent, rgb(240, 84, 119)))`: the specific token precedes the shared accent, with the existing red as the final fallback. Changing the Element’s default does not change the imperative renderer palette.
+
+## Paint live notes
+
+`paintLiveNotes(frame, snapshot, type, options?)` paints one frame of the notes
+played in the last seconds onto a 2D canvas context, as
+[`<score-live>`](/score/element/view/score-live/) does (DEC-162). `frame` is
+`{context, width, height}` in CSS pixels; the context is cleared first.
+`snapshot` comes from the window's `snapshot(now)`
+([`createLiveNoteView`](/score/element/view/score-live/#headless-window)). `type`
+`piano-roll` gives each pitch a row with the newest moment at the right edge;
+`waterfall` gives each pitch a column laid out as a keyboard's keys (as
+`renderWaterfallVisualizer` lays them, accidentals 0.62 times as wide), with the
+newest moment at the bottom edge. Held notes take `activeNoteColor`, released
+ones `noteColor`, and a line in `guideColor` marks each C; each colour accepts
+any CSS colour, `var()` and `light-dark()` included, resolved in the canvas
+element's scope. `liveNotesRange(snapshot, options?)` returns the pitches drawn:
+`minPitch` and `maxPitch` when given, otherwise C3–C6 widened by whole octaves to
+hold every note since the window began.
+
+```ts
+import {createLiveNoteView} from '@webmusic/score/view/headless';
+import {paintLiveNotes} from '@webmusic/score/view/render';
+
+const notes = createLiveNoteView({windowSeconds: 4});
+notes.noteOn(60, performance.now() / 1000);
+
+const context = canvas.getContext('2d')!;
+paintLiveNotes({context, width: canvas.width, height: canvas.height},
+  notes.snapshot(performance.now() / 1000), 'waterfall', {minPitch: 48, maxPitch: 72});
+```
 
 ## Sync a visualizer to playback
 

@@ -232,19 +232,20 @@ is.
 | `sheet` | `<score-sheet>`, `layout="flow"` | `source` source in, to `inputModule` | `height` |
 | `view` | `<score-view>`; `type` staff, piano-roll or waterfall | `source` source in, to `inputModule` | `height` |
 | `pitch` | `<score-pitch>`; `type` keyboard, staff or fretboard | `source` source in and `notes` note in, both to `inputModule` | none |
+| `played` | `<score-live>`; `type` piano-roll or waterfall | `source` source in and `notes` note in, both to `inputModule` | `height` |
 | `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in and `notes` note in, both to `inputModule` | `height` |
 | `intervals` | `<score-interval>` | `source` source in, to `inputModule` | none |
 | `rhythm` | `<score-rhythm>` | `source` source in, to `inputModule` | none |
 | `degrees` | `<score-scale>`; `scale`, then `tonic` | `source` source in, to `inputModule` | none |
 | `transients` | `<audio-transient>` | `input` audio in, to `analyser` | none |
-| `live` | `<audio-live>`; `type` waveform or spectrogram | `input` audio in, to `analyser` | `height` |
+| `live` | `<audio-live>`; `type` waveform, spectrogram or pitch | `input` audio in, to `analyser` | `height` |
 | `player` | `<score-player>`, `controls="show"`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module` | none |
 | `track` | `<audio-player>`, `controls="show"`; asset `source`, an AudioClip | `output` audio out, through `context` | none |
 | `rack` | `<score-rack-control>` | `in1`–`in<n>` audio in, admitted as channels 1–n, for `inputs` n (1–16, default 4; DEC-094); `output` audio out, through `context` | none |
 | `mixer` | `<audio-mixer>` | `in1`–`in<n>` audio in, admitted as channels 1–n, for `inputs` n (1–16, default 4; DEC-094); `output` audio out, through `context` | none |
 | `recorder` | `<score-recorder>` | `notes` note in, to `inputModule`; `output` audio out, through `context` | none |
 | `panel` | `<score-synth-panel>`, `sections="sound,envelope,effects"` | `target` source in, to `moduleTarget` | none |
-| `wave` | `<audio-view>`; its `buffer` parameter names a shared buffer shown read-only; `type` waveform or spectrogram, computed by the host | `source` source in, to `inputModule` | `height` |
+| `wave` | `<audio-view>`; its `buffer` parameter names a shared buffer shown read-only; `type` waveform, spectrogram (computed by the host) or pitch (tracked by the Element) | `source` source in, to `inputModule` | `height` |
 | `take` | `<audio-recorder>`; its `buffer` parameter names the shared buffer each take is written to; lent the graph's context | `player` source in, to `player` | none |
 | `playlist` | `<audio-playlist>`; asset roles `entry1`, `entry2`, … as its entries | `player` source in, to `player`; `output` audio out, through `context` | none |
 | `eq` | `<score-synth-panel mode="insert">`; `effects`, a comma-separated list of Score effect types, before its EQ | `input` and `output` audio, through `insert` | none |

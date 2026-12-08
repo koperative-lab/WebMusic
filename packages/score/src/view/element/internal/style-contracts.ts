@@ -99,6 +99,19 @@ export const SCORE_VIEW_STYLE_CONTRACTS = {
     tokens: [],
     attributes: ['density', 'scheme', 'fit-to-width', 'white-key-width', 'black-key-width', 'white-key-height', 'black-key-height', 'fret-width', 'string-spacing', 'string-width'],
   }),
+  'score-live': contract({
+    name: 'score-live',
+    uses: ['canvas-stage'],
+    parts: [],
+    states: [],
+    tokens: [
+      {name: '--wm-score-live-guide', kind: 'color', via: ['--wm-border'], fallback: 'light-dark(#d8d8d8, #333)'},
+      {name: '--wm-score-view-active-note', kind: 'color', via: ['--wm-accent'], fallback: 'rgb(240, 84, 119)'},
+      {name: '--wm-score-view-background', kind: 'color', part: 'canvas-stage-root', via: ['--wm-stage-background', '--wm-stage-surface-background', '--wm-component-background', '--wm-surface'], fallback: 'light-dark(#fff, #111)'},
+      {name: '--wm-score-view-note', kind: 'color', via: ['--wm-foreground'], fallback: 'light-dark(#333, #ddd)'},
+    ],
+    attributes: ['width', 'height', 'note-color', 'active-note-color'],
+  }),
   'score-sheet': contract({
     name: 'score-sheet',
     uses: ['status', 'button', 'toggle', 'menu'],

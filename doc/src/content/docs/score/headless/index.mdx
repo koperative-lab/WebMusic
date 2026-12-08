@@ -196,6 +196,7 @@ implementation.
 | `createScoreMapView` | navigation model | [createScoreMapView](/score/headless/view/score-map-view/) |
 | `createPitchView` | held-pitch model | [createPitchView](/score/headless/view/pitch-view/) |
 | `createActiveNoteTracker` | tracker | [createActiveNoteTracker](/score/headless/view/pitch-view/#active-note-tracker) |
+| `createLiveNoteView` | live note window | [`<score-live>`](/score/element/view/score-live/#headless-window) |
 
 Types (`ScoreView`, `ScoreViewOptions`, `ScoreViewState`,
 `ScoreViewTimeRange`, `ScoreViewType`, `ScoreViewListener`, `ScoreViewEditing`,
@@ -204,7 +205,8 @@ Types (`ScoreView`, `ScoreViewOptions`, `ScoreViewState`,
 produces them. `ScoreMapView`, `ScoreMapViewOptions`, `ScoreMapViewState`,
 `ScoreMapViewListener` and `ScoreMapSeekOutcome` belong to the map-view page;
 `PitchView`, `PitchViewOptions`, `PitchViewState` and `PitchViewListener` belong
-to the pitch-view page.
+to the pitch-view page; `LiveNoteView`, `LiveNoteViewOptions`, `LiveNoteSnapshot`
+and `LiveNote` to the window behind `<score-live>`.
 `ScoreEditorOptions`, `LoadScoreEditorOptions`, `ScoreEditorState`, `ScoreEditorPort`,
 `ScoreDocumentSource`, `ScoreDocumentSnapshot`, `ScoreDocumentChange`,
 `ScoreEditCommand`, `ScoreEditOperation`, `ScoreEditResult`,

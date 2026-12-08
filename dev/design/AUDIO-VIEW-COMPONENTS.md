@@ -38,7 +38,7 @@ the family's main stage keeps `-view`.
 |---|---|---|
 | A whole document along time, following a player | `score-view`: piano roll, staff, waterfall, tablature | `audio-view`: waveform, spectrogram, pitch |
 | What sounds now | `score-pitch`: keyboard, staff, fretboard | Analyze's `audio-meter`, `audio-spectrum`, `audio-oscilloscope`: a recording's present is a measurement |
-| A live signal along time | — (a score has no live analyser input) | `audio-live`: waveform, spectrogram, pitch |
+| What was just played, along time | `score-live`: piano roll, waterfall (DEC-162) | `audio-live`: waveform, spectrogram, pitch |
 | Editors | `score-grid`, `score-sheet` | `audio-clip` |
 
 The asymmetry in the second row is deliberate: a score states which notes sound
