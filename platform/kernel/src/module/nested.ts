@@ -60,7 +60,7 @@ const CHANNEL_NAME = /^[A-Za-z][\w-]{0,31}$/;
 
 /**
  * Read one channel from untrusted data: a kind, or an object with a kind and
- * any of a name, a description and words. Throws a `TypeError` or
+ * any of a name, a description, words and an order. Throws a `TypeError` or
  * `RangeError` that says what is wrong.
  */
 export function boundaryChannel(value: unknown, at = 'A channel'): BoundaryChannel {
@@ -70,7 +70,7 @@ export function boundaryChannel(value: unknown, at = 'A channel'): BoundaryChann
   }
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${at} is a kind or an object with a kind.`);
   const {kind, name, description, words, order} = value as Record<string, unknown>;
-  if (order !== undefined && (typeof order !== 'number' || !Number.isInteger(order) || order < 0 || order > 1023)) throw new RangeError(`${at}'s order is a whole number from 0.`);
+  if (order !== undefined && (typeof order !== 'number' || !Number.isInteger(order) || order < 0 || order > 1023)) throw new RangeError(`${at}'s order is a whole number from 0 to 1023.`);
   if (!BOUNDARY_KINDS.includes(kind as BoundaryKind)) throw new TypeError(`${at} carries message, audio, note or source.`);
   if (name !== undefined && (typeof name !== 'string' || !CHANNEL_NAME.test(name))) {
     throw new TypeError(`${at}'s name is a letter followed by letters, digits, - or _, 32 at most.`);
@@ -414,6 +414,8 @@ export interface BoundaryModuleOptions extends GraphModuleOptions {
   readonly description?: string;
   /** A message channel's words. */
   readonly words?: readonly string[];
+  /** Where the channel is listed on its side when that is not its index (CE-3); the port keeps its index. */
+  readonly order?: number;
 }
 
 function boundaryOptions(options: BoundaryModuleOptions): {channel: BoundaryChannel; index: number} {
@@ -421,7 +423,7 @@ function boundaryOptions(options: BoundaryModuleOptions): {channel: BoundaryChan
   if (!BOUNDARY_KINDS.includes(kind)) throw new TypeError('A boundary carries message, audio, note or source.');
   const index = options.index;
   if (index !== undefined && !(typeof index === 'number' && Number.isFinite(index))) throw new TypeError('A boundary index is a number.');
-  const channel = boundaryChannel({kind, name: options.name, description: options.description, words: options.words}, 'The boundary');
+  const channel = boundaryChannel({kind, name: options.name, description: options.description, words: options.words, order: options.order}, 'The boundary');
   return {channel, index: Math.max(0, Math.trunc(index ?? 0))};
 }
 /** An edge module's options as a project saves them: what it declares, and nothing it leaves out. */

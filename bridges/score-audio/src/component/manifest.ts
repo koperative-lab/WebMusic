@@ -837,9 +837,11 @@ export function projectManifest(input: unknown, contextId?: string): ProjectMani
     const id = numberedPort(direction === 'input' ? 'in' : 'out', number);
     if (!ports.has(id)) { ports.set(id, facePort(id, direction, channel)); places.set(id, channel.order ?? number); }
   }
-  const order = (port: ComponentPort) => (port.direction === 'input' ? 0 : 1e6) + (places.get(port.id) ?? 0) * 1e3 + Number(port.id.replace(/\D+/g, ''));
+  // Inputs before outputs, then each side by its place, then by its number.
+  const side = (port: ComponentPort) => port.direction === 'input' ? 0 : 1;
+  const number = (port: ComponentPort) => Number(port.id.replace(/\D+/g, ''));
   return Object.freeze({
-    ports: Object.freeze([...ports.values()].sort((a, b) => order(a) - order(b))),
+    ports: Object.freeze([...ports.values()].sort((a, b) => side(a) - side(b) || (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0) || number(a) - number(b))),
     parameters: Object.freeze(publishedParametersOf(project.modules.filter(record => top.has(record.contextId))).map(spec => Object.freeze(spec))),
     assets: Object.freeze([...project.assets]),
   });

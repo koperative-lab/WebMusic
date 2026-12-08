@@ -59,6 +59,13 @@ describe('a component\'s face, by name (DEC-147, COMP-A2, COMP-A3)', () => {
       {id: 'b', contextId: 'root', plugin: {id: InletModule.type, version: '1.0.0'}, config: {index: 1, kind: 'note', name: 'played', order: 0}},
     ], connections: []});
     expect(projectManifest(file).ports.map(port => `${port.id}:${port.name}`)).toEqual(['in1:played', 'in0:reset']);
+    // However far down its side a channel is listed, the inputs still come before the outputs.
+    const far = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'f', contexts: [{id: 'root'}], modules: [
+      {id: 'a', contextId: 'root', plugin: {id: InletModule.type, version: '1.0.0'}, config: {index: 0, kind: 'message', name: 'reset', order: 1023}},
+      {id: 'b', contextId: 'root', plugin: {id: InletModule.type, version: '1.0.0'}, config: {index: 1, kind: 'note', name: 'played', order: 0}},
+      {id: 'c', contextId: 'root', plugin: {id: OutletModule.type, version: '1.0.0'}, config: {index: 0, kind: 'message', name: 'result'}},
+    ], connections: []});
+    expect(projectManifest(far).ports.map(port => `${port.id}:${port.name}`)).toEqual(['in1:played', 'in0:reset', 'out0:result']);
   });
 });
 

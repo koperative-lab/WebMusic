@@ -100,6 +100,13 @@ describe('a component publishes its edge by name (DEC-147, COMP-A1)', () => {
     expect(moved.describePorts().map(port => `${port.id} ${port.label}`)).toEqual(['in1 expected', 'in2 played', 'in0 reset']);
     expect(moved.boundary.inlet(0)!.kind).toBe('message');
     moved.dispose();
+    // An inlet or outlet box keeps its channel's order, and saves it, so it is made again as it was.
+    const inlet = new InletModule({context, kind: 'note', index: 1, name: 'played', order: 0});
+    const outlet = new OutletModule({context, kind: 'message', index: 0, order: 3});
+    expect([inlet.channel.order, inlet.exportOptions(), outlet.exportOptions()]).toEqual([0, {kind: 'note', name: 'played', order: 0, index: 1}, {kind: 'message', order: 3, index: 0}]);
+    expect(new InletModule({context, ...inlet.exportOptions()} as never).channel).toEqual(inlet.channel);
+    expect(() => new OutletModule({context, order: 1024})).toThrow(/order is a whole number from 0 to 1023/);
+    inlet.dispose(); outlet.dispose();
   });
 });
 
