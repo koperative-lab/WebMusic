@@ -182,7 +182,8 @@ responsibilities.
 | `computeClipPeaks` · `peaksDuration` | functions | [Peaks](/audio/headless/view/peaks/) |
 | `LiveViewController` · `createLiveViewController` · `LiveScrollBuffer` | classes · factory | [Live projection](/audio/headless/view/live-projection/) |
 | `AudioMeterController` · `AudioMeterDisplay` · `LoudnessHistogram` · `PPM_MARKS` · `bandLevels` · `ppmDeflection` · `ppmMarkDeflection` · `stereoField` and the rest of the [Analyze](#analyze) meter exports | re-exports (DEC-159) | [Metering](/audio/headless/analyze/audio-meter/) |
-| `frequencyColumn` · `timeDomainColumn` | column builders | [Live projection](/audio/headless/view/live-projection/) |
+| `frequencyColumn` · `pitchColumn` · `timeDomainColumn` | column builders | [Live projection](/audio/headless/view/live-projection/) |
+| `computePitchContour` · `fitPitchRange` | pitch tracking · range | [Render a pitch contour](/audio/api/view/#render-a-pitch-contour) |
 
 **Type ownership**
 
@@ -194,6 +195,7 @@ responsibilities.
 | `AudioViewEditing`, `AudioViewEditingOptions`, `AudioViewEditingState` | [Document editing](/audio/api/view/#document-editing) |
 | `AudioSequenceWaveform`, `AudioSequenceWaveformOptions` | [Sequence waveform ranges](/audio/api/view/#sequence-waveform-ranges) |
 | `LiveColumn`, `LiveProjectionType`, `LiveScrollOptions`, `LiveViewControllerOptions` | [Live projection](/audio/headless/view/live-projection/) |
+| `PitchContourOptions`, `PitchRange` | [Render a pitch contour](/audio/api/view/#render-a-pitch-contour) |
 
 The source barrel is `packages/audio/src/view/headless/index.ts`. AudioPeaks and
 Region input types belong to the [Audio core API](/audio/api/); SpectrogramData

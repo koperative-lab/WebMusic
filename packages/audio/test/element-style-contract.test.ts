@@ -64,19 +64,21 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/audio/src/view/element/internal/base.ts',
     'packages/audio/src/view/element/internal/surface.ts',
     'packages/audio/src/view/render/binding.ts',
-    'packages/audio/src/view/render/meter.ts',
+    'packages/audio/src/view/render/pitch-view.ts',
     'packages/audio/src/view/render/spectrogram-view.ts',
+    'packages/audio/src/view/render/time-raster.ts',
     'packages/audio/src/view/render/waveform.ts',
   ],
-  'audio-clip-view': [
+  'audio-clip': [
     'packages/audio/src/play/element/internal/companion-target.ts',
-    'packages/audio/src/view/element/audio-clip-view.ts',
+    'packages/audio/src/view/element/audio-clip.ts',
     'packages/audio/src/view/element/internal/base.ts',
     'packages/audio/src/view/render/audio-clip.ts',
   ],
-  'audio-live-view': [
+  'audio-live': [
     'packages/audio/src/play/element/internal/companion-target.ts',
-    'packages/audio/src/view/element/audio-live-view.ts',
+    'packages/audio/src/play/element/internal/module-input.ts',
+    'packages/audio/src/view/element/audio-live.ts',
     'packages/audio/src/view/element/internal/base.ts',
     'packages/audio/src/view/element/internal/surface.ts',
     'packages/audio/src/view/render/live.ts',

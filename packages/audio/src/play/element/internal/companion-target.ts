@@ -1,5 +1,6 @@
 import {moduleOwner, observeCompanionInput, type ElementTargetState} from '@webmusic/kernel/element';
-import type {ModuleHandle} from '@webmusic/kernel/module';
+import {SOURCE_SCHEMAS, type ModuleHandle, type SourcePort} from '@webmusic/kernel/module';
+import type {AudioClip} from '../../../core';
 import {AUDIO_PLAYER_OWNER} from '../../../core/player-owner';
 
 /**
@@ -54,4 +55,28 @@ function observeAssignedOwner(
     unsubscribe?.();
     document?.removeEventListener('webmusic:modulechange', resolve, true);
   };
+}
+
+/**
+ * Resolve what an Audio view of a recording follows (DEC-161): as
+ * {@link observeCompanionTarget}, until the view's `port` names a source port
+ * of its input module — then, as a Score view's `port` does, the module found
+ * through `.inputModule`, `input` or containment lends that port, whose
+ * `webmusic.audio-clip` the view draws, and the module's owner its time.
+ * `pending` (the module publishes no port of that name yet) reports `missing`.
+ */
+export function observeCompanionSource(
+  host: Element,
+  callback: (target: Element | undefined, state: ElementTargetState, source?: SourcePort<AudioClip>) => void,
+  assigned?: ModuleHandle | null,
+): () => void {
+  if (assigned === null || host.getAttribute('port') === null) {
+    return observeCompanionTarget(host, (target, state) => callback(target, state), assigned);
+  }
+  return observeCompanionInput(host, {capability: AUDIO_PLAYER_OWNER, assigned, port: 'source', schemaId: SOURCE_SCHEMAS.audioClip},
+    (input) => {
+      const owner = input.module ? moduleOwner(input.module) : input.element;
+      const state = input.state === 'pending' ? 'missing' : input.state;
+      callback(state === 'ready' ? owner : undefined, state, input.port as SourcePort<AudioClip> | undefined);
+    });
 }

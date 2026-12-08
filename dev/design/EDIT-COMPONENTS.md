@@ -388,7 +388,7 @@ options. A failed or aborted load rejects and creates no editor.
 A View never creates an editor implicitly. `.editor` supplies content and
 commands; boolean `editable` (default false) only enables mutation gestures on
 the Views that edit: `<score-grid>`, `<score-sheet>` and
-`<audio-clip-view>`. `<score-view>` and `<audio-view>` have no `editable`; with
+`<audio-clip>`. `<score-view>` and `<audio-view>` have no `editable`; with
 `.editor` they draw the editor's visible content read-only.
 Without a ready editor, editable state is explicitly unavailable; no pretend-success gestures occur. Read-only
 editor-bound views are supported without playback. Assigning `undefined`
@@ -511,7 +511,7 @@ tuplet entry and ties drawn across system breaks are not offered yet.
 
 ### Audio clip editing
 
-Under DEC-061 `<audio-clip-view>` (renderer `mountAudioClip`) is the Audio
+Under DEC-061 `<audio-clip>` (renderer `mountAudioClip`) is the Audio
 editing surface, modeled on the waveform view of audio editors such as Adobe
 Audition and on DAW clip editors; it shares no code with them. It draws a time
 ruler with markers and one lane per channel with segment boundaries, fade

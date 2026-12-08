@@ -4,6 +4,7 @@
 // ============================================================================
 
 import type {AudioPeaks, BeatGrid} from '../../core';
+import type {PitchTrackResult} from '../../core/dsp/pitch';
 
 /** The analysis tasks `createAudioAnalysisSession` can run, by name. */
 export type AudioAnalysisTask =
@@ -47,15 +48,8 @@ export interface AudioKeyResult {
   scores?: Array<{tonic: string; mode: 'major' | 'minor'; score: number}>;
 }
 
-/** Per-frame fundamental-frequency track (see {@link trackPitch}). */
-export interface PitchTrackResult {
-  /** Frame center times in seconds. */
-  times: Float32Array;
-  /** Detected fundamental in Hz per frame (0 = unvoiced). */
-  frequencies: Float32Array;
-  /** 0..1 clarity / confidence per frame. */
-  confidences: Float32Array;
-}
+/** Per-frame fundamental-frequency track (see {@link trackPitch}); the package core's, shared with View (DEC-161). */
+export type {PitchTrackResult};
 
 /** STFT magnitude spectrogram (see {@link computeSpectrogram}). */
 export interface SpectrogramData {

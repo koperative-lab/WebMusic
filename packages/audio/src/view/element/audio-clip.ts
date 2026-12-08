@@ -1,5 +1,5 @@
-import type {ModuleHandle} from '@webmusic/kernel/module';
-import {observeCompanionTarget} from '../../play/element/internal/companion-target';
+import type {ModuleHandle, SourcePort} from '@webmusic/kernel/module';
+import {observeCompanionSource} from '../../play/element/internal/companion-target';
 import {observeElementSource} from '@webmusic/kernel/element';
 import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
 import {tempoGridJump} from '@webmusic/kernel/transport';
@@ -8,12 +8,14 @@ import {audioSequenceTempoGrid, createAudioClip, isAudioClipEditorPort, type Aud
 import {audioDocumentPlaybackCompatible, createAudioViewEditing, type AudioViewEditing} from '../headless/audio-editing';
 import {AUDIO_FADE_CURVES, type AudioFadeCurve} from '../core/clip-edits';
 import {
-  AUDIO_CLIP_FEATURES, AUDIO_CLIP_SNAPS, mountAudioClip, parseAudioClipFeatures,
+  AUDIO_CLIP_SNAPS, mountAudioClip, parseAudioClipFeatures,
   type AudioClipFeature, type AudioClipHandle, type AudioClipOptions, type AudioClipSettings, type AudioClipSnap, type AudioClipTool,
 } from '../render/audio-clip';
 import {HTMLElementBase, boolAttr, cssSizeAttr, defineOnce, numAttr, upgradeProperties} from './internal/base';
 import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
+/** Every clip editing feature, for applications building a `tools` list. */
+export {AUDIO_CLIP_FEATURES} from '../render/audio-clip';
 export type {AudioClipFeature, AudioClipSettings, AudioClipSnap, AudioClipTool} from '../render/audio-clip';
 
 /** `detail` of the `webaudio:clipsettingschange` event. */
@@ -34,21 +36,21 @@ interface PlayerFacade {
   seek?(seconds: number): unknown;
 }
 
-const OBSERVED = ['src', 'format', 'input', 'width', 'height', 'editable', 'tools', 'tool', 'snap', 'show-envelopes',
+const OBSERVED = ['src', 'format', 'input', 'port', 'width', 'height', 'editable', 'tools', 'tool', 'snap', 'show-envelopes',
   'pixels-per-second', 'amplitude', 'fade-curve', 'follow', 'grid', 'quantize', 'grid-edit'] as const;
 /** Attributes the mounted view applies in place; the others remount it. */
 const SETTING_ATTRIBUTES = new Set(['tools', 'tool', 'snap', 'show-envelopes', 'pixels-per-second', 'amplitude', 'fade-curve', 'follow',
   'grid', 'quantize', 'grid-edit']);
 
 /**
- * `<audio-clip-view>` — a waveform editor in the manner of Adobe Audition's
+ * `<audio-clip>` — a waveform editor in the manner of Adobe Audition's
  * waveform view and DAW clip editors: a time ruler with markers, one lane per
  * channel, segment boundaries, fade handles, segment gain lines, gain
  * envelopes and a gain HUD.
  *
  * ```html
  * <audio-player id="player"></audio-player>
- * <audio-clip-view player="#player" editable></audio-clip-view>
+ * <audio-clip input="#player" editable></audio-clip>
  * ```
  *
  * It draws `.clip` or `src` read-only, or a borrowed `.editor` (the caller
@@ -56,9 +58,9 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'tool', 'snap', 'show-envelopes', '
  * offered features (default: all) and each edit is one atomic, undoable
  * editor command.
  */
-export class AudioClipViewElement extends HTMLElementBase {
+export class AudioClipElement extends HTMLElementBase {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
-  static readonly styleContract = AUDIO_VIEW_STYLE_CONTRACTS['audio-clip-view'];
+  static readonly styleContract = AUDIO_VIEW_STYLE_CONTRACTS['audio-clip'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute counts its tools and ruler; what it draws is measured. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 96, content: 'section'} as const);
   static get observedAttributes(): string[] { return [...OBSERVED]; }
@@ -76,6 +78,8 @@ export class AudioClipViewElement extends HTMLElementBase {
   private editorGeneration = 0;
   private playerCleanup?: () => void;
   private playerTarget?: EventTarget;
+  /** The source port `port` names on the input module (DEC-161): it lends the clip drawn. */
+  private followedSource?: SourcePort<AudioClip>;
   private playerGeneration = 0;
   private loadToken = 0;
   private loadController?: AbortController;
@@ -102,7 +106,7 @@ export class AudioClipViewElement extends HTMLElementBase {
 
   attributeChangedCallback(name: string): void {
     if (!this.isConnected) return;
-    if (name === 'input') { this.bindPlayer(); return; }
+    if (name === 'input' || name === 'port') { this.bindPlayer(); return; }
     if (name === 'width' || name === 'height') { this.applyHostSize(); if (name === 'height') this.render(); return; }
     if (name === 'src' || name === 'format') { if (this.hasEditorIntent()) this.bindEditor(); else void this.loadSource(); return; }
     if (name === 'editable') { this.updateEditable(); if (!this.surface) this.render(); return; }
@@ -332,9 +336,11 @@ export class AudioClipViewElement extends HTMLElementBase {
   private bindPlayer(): void {
     const generation = ++this.playerGeneration;
     this.unbindPlayer();
-    // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is followed.
-    const cleanup = observeCompanionTarget(this, (target, state) => {
+    // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is
+    // followed. A `port` follows that module's named source port for the clip (DEC-161).
+    const cleanup = observeCompanionSource(this, (target, state, source) => {
       if (generation !== this.playerGeneration || !this.isConnected) return;
+      this.followSource(source);
       this.connectPlayer(state === 'ready' ? target : undefined);
     }, this.assignedModule);
     if (generation === this.playerGeneration) {
@@ -349,17 +355,52 @@ export class AudioClipViewElement extends HTMLElementBase {
       const update = () => this.updatePlayback();
       const events = ['webaudio:timeupdate', 'webaudio:end', 'webaudio:loaded', 'webaudio:documentstatechange', 'webaudio:sourcechange'];
       for (const event of events) target.addEventListener(event, update);
+      // Drawing a lent clip, the owner's loading and failure are shown too (DEC-161).
+      const lent = (event: Event) => { if (event.target === target && this.lendsClip()) this.render(); };
+      target.addEventListener('webaudio:loadstatechange', lent);
       const previous = this.playerCleanup;
-      this.playerCleanup = () => { previous?.(); for (const event of events) target.removeEventListener(event, update); };
+      this.playerCleanup = () => {
+        previous?.();
+        for (const event of events) target.removeEventListener(event, update);
+        target.removeEventListener('webaudio:loadstatechange', lent);
+      };
     }
     this.updatePlayback();
+  }
+
+  /** True when the clip drawn is the one the named source port lends. */
+  private lendsClip(): boolean {
+    return !!this.followedSource && !this.hasEditorIntent() && !this.explicitClip && !this.sourceClip;
   }
 
   private unbindPlayer(): void {
     const cleanup = this.playerCleanup;
     this.playerCleanup = undefined;
     this.playerTarget = undefined;
-    cleanup?.();
+    try { cleanup?.(); } finally { this.followSource(undefined); }
+  }
+
+  private followSourceCleanup?: () => void;
+
+  /** Follow the source port a `port` names: a new clip, or its loading and failure, redraws. */
+  private followSource(source: SourcePort<AudioClip> | undefined): void {
+    if (source === this.followedSource) return;
+    const previous = this.followSourceCleanup;
+    this.followSourceCleanup = undefined;
+    this.followedSource = source;
+    previous?.();
+    if (source) {
+      let seen = source.snapshot();
+      const unsubscribe = source.subscribe((snapshot) => {
+        if (this.followedSource !== source || !this.isConnected) return;
+        const same = snapshot.readiness === seen.readiness && snapshot.value === seen.value && snapshot.error === seen.error;
+        seen = snapshot;
+        if (!same && !this.hasEditorIntent() && !this.explicitClip && !this.sourceClip) this.render();
+      });
+      if (this.followedSource === source) this.followSourceCleanup = unsubscribe;
+      else unsubscribe();
+    }
+    if (this.isConnected && !this.hasEditorIntent() && !this.explicitClip && !this.sourceClip) this.render();
   }
 
   private playbackCompatible(): boolean {
@@ -394,7 +435,7 @@ export class AudioClipViewElement extends HTMLElementBase {
     const owner = (this as {ownerDocument?: Document}).ownerDocument;
     if (!owner) return;
     const style = owner.createElement('style');
-    style.textContent = ':where(audio-clip-view) { position: relative; display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }';
+    style.textContent = ':where(audio-clip) { position: relative; display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }';
     this.append(style);
     if (this.hasEditorIntent()) {
       const blocked = this.getAttribute('data-editor-state');
@@ -410,7 +451,14 @@ export class AudioClipViewElement extends HTMLElementBase {
     if (this.editable) this.setAttribute('data-editable-state', 'unavailable');
     if (this.loading) { this.showStatus('loading', 'Loading audio'); return; }
     if (this.loadError !== undefined) { this.showStatus('error', this.errorText(this.loadError)); return; }
-    const clip = this.clip;
+    // Without a clip of its own, the one the named source port lends (DEC-161),
+    // with its owner's loading and failure, which a port may not publish.
+    const lent = this.clip ? undefined : this.followedSource?.snapshot();
+    const lender = lent ? this.playerTarget as {loading?: boolean; loadError?: unknown} | undefined : undefined;
+    if (lender?.loading || lent?.readiness === 'loading') { this.showStatus('loading', 'Loading audio'); return; }
+    if (lender?.loadError !== undefined) { this.showStatus('error', this.errorText(lender.loadError)); return; }
+    if (lent?.readiness === 'error') { this.showStatus('error', this.errorText(lent.error)); return; }
+    const clip = this.clip ?? (lent?.readiness === 'ready' ? lent.value : undefined);
     if (!clip) { this.mountWaiting('Waiting for audio'); return; }
     this.mount({clip});
   }
@@ -511,10 +559,7 @@ export class AudioClipViewElement extends HTMLElementBase {
   }
 }
 
-/** Every clip editing feature, for applications building a `tools` list. */
-export const AUDIO_CLIP_VIEW_FEATURES = AUDIO_CLIP_FEATURES;
-
-/** Register `<audio-clip-view>` (or a custom tag). Idempotent and SSR-safe. */
-export function defineAudioClipViewElement(tag = 'audio-clip-view'): void {
-  defineOnce(tag, AudioClipViewElement);
+/** Register `<audio-clip>` (or a custom tag). Idempotent and SSR-safe. */
+export function defineAudioClipElement(tag = 'audio-clip'): void {
+  defineOnce(tag, AudioClipElement);
 }

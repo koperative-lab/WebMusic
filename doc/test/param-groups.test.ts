@@ -18,14 +18,14 @@ const groupOf = (tag: string, name: string) => {
 describe('parameter groups', () => {
   it('files sources, links, sessions and ids as data', () => {
     for (const [tag, name] of [['score-player', 'src'], ['score-player', 'session'], ['score-rack-part', 'id'], ['score-view', 'input'],
-      ['score-effect', 'target'], ['audio-meter', 'port'], ['audio-view', 'peaks-src'], ['audio-recorder', 'device-id']] as const) {
+      ['score-effect', 'target'], ['audio-meter', 'port'], ['audio-view', 'port'], ['audio-live', 'port'], ['audio-view', 'peaks-src'], ['audio-recorder', 'device-id']] as const) {
       expect(groupOf(tag, name), `${tag} ${name}`).toBe('data');
     }
   });
 
   it('files appearance-only attributes as style', () => {
     for (const [tag, name] of [['score-view', 'note-color'], ['score-view', 'height'], ['audio-view', 'wave-color'], ['audio-view', 'amplitude'],
-      ['audio-view', 'color'], ['audio-meter', 'theme'], ['score-pitch', 'white-key-width'], ['score-chord', 'theme']] as const) {
+      ['audio-view', 'pitch-color'], ['audio-live', 'pitch-color'], ['audio-meter', 'theme'], ['score-pitch', 'white-key-width'], ['score-chord', 'theme']] as const) {
       expect(groupOf(tag, name), `${tag} ${name}`).toBe('style');
     }
   });

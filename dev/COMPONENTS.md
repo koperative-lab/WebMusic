@@ -334,36 +334,36 @@ Draw live attack cues against a sensitivity threshold as a timeline, or read the
 
 #### `<audio-view>`
 
-Waveform, spectrogram and meter views that follow a player, and draw an edited document read-only with revision-aware playback.
+Waveform, spectrogram and pitch views of a recording that follow a player, and draw an edited document read-only with revision-aware playback.
 
 - Behavior/data collaboration: AudioTimeline + renderer binding.
-- Reviewed UI composition: `@webmusic/ui/stage`, `@webmusic/ui/status`, `@webmusic/ui/signal`.
-- Attribute controls: `src`, `peaks-src`, `format`, `type`, `loading`, `input`, `interactive`, `drag-mode`, `annotate`, `follow`, `scrollable`, `virtualization`, `width`, `pixels-per-second`, `height`, `amplitude`, `device-pixel-ratio`, `min-freq`, `max-freq`, `min-db`, `max-db`, `bars`, `bands`, `history`, `wave-color`, `progress-color`, `playhead-color`, `background-color`, `color-map`, `color-mode`, `channel-layout`, `color`, `peak-color`, `mode`
-- Properties and methods: `loading`, `editor`, `interactionSession`, `clip`, `peaks`, `spectrogram`, `frequencyData`, `regions`, `options`, `zoom`, `visibleRange()`, `panTo()`, `setZoom()`
+- Reviewed UI composition: `@webmusic/ui/stage`, `@webmusic/ui/status`.
+- Attribute controls: `src`, `peaks-src`, `format`, `type`, `loading`, `input`, `port`, `interactive`, `drag-mode`, `annotate`, `follow`, `scrollable`, `virtualization`, `width`, `pixels-per-second`, `height`, `amplitude`, `device-pixel-ratio`, `min-freq`, `max-freq`, `min-db`, `max-db`, `min-pitch`, `max-pitch`, `bands`, `history`, `wave-color`, `progress-color`, `playhead-color`, `background-color`, `color-map`, `color-mode`, `channel-layout`, `pitch-color`
+- Properties and methods: `loading`, `editor`, `interactionSession`, `clip`, `peaks`, `spectrogram`, `pitch`, `frequencyData`, `regions`, `options`, `zoom`, `visibleRange()`, `panTo()`, `setZoom()`
 - Events: `webaudio:seek`, `webaudio:regionchange`, `webaudio:viewportchange`, `webaudio:error`
 - [Owning workflow and contract](<../doc/src/content/docs/audio/element/view/audio-view.mdx>) · [Element source](<../packages/audio/src/view/element/audio-view.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-view.ts>)
 
-#### `<audio-clip-view>`
+#### `<audio-clip>`
 
 A waveform clip editor modeled on audio editors such as Adobe Audition: range edits, fades, gain envelopes, markers and processing over a borrowed editor.
 
 - Behavior/data collaboration: AudioViewEditing over a borrowed AudioClipEditor + clip edit builders.
 - Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/status`.
-- Attribute controls: `src`, `format`, `input`, `width`, `height`, `editable`, `tools`, `tool`, `snap`, `show-envelopes`, `pixels-per-second`, `amplitude`, `fade-curve`, `follow`, `grid`, `quantize`, `grid-edit`
+- Attribute controls: `src`, `format`, `input`, `port`, `width`, `height`, `editable`, `tools`, `tool`, `snap`, `show-envelopes`, `pixels-per-second`, `amplitude`, `fade-curve`, `follow`, `grid`, `quantize`, `grid-edit`
 - Properties and methods: `editor`, `clip`, `interactionSession`, `editable / tools / tool / snap / showEnvelopes / pixelsPerSecond / amplitude / fadeCurve / follow / grid / quantize / gridEdit`, `visibleRange()`
 - Events: `webaudio:editpreview`, `webaudio:editcommit`, `webaudio:editerror`, `webaudio:clipsettingschange`
-- [Owning workflow and contract](<../doc/src/content/docs/audio/element/view/audio-clip-view.mdx>) · [Element source](<../packages/audio/src/view/element/audio-clip-view.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-view.ts>)
+- [Owning workflow and contract](<../doc/src/content/docs/audio/element/view/audio-clip.mdx>) · [Element source](<../packages/audio/src/view/element/audio-clip.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-view.ts>)
 
-#### `<audio-live-view>`
+#### `<audio-live>`
 
-A scrolling projection of a live AnalyserNode — waveform or spectrogram — with the newest column pinned to the right edge and history sliding left.
+A scrolling projection of a live AnalyserNode — waveform, spectrogram or pitch — with the newest column pinned to the right edge and history sliding left.
 
 - Behavior/data collaboration: LiveViewController + LiveScrollBuffer over a borrowed analyser.
 - Reviewed UI composition: `@webmusic/ui/stage`.
-- Attribute controls: `type`, `input`, `window-seconds`, `height`, `wave-color`, `color-map`
-- Properties and methods: `analyser`, `live`, `windowSeconds`
+- Attribute controls: `type`, `input`, `port`, `window-seconds`, `width`, `height`, `wave-color`, `color-map`, `pitch-color`, `min-pitch`, `max-pitch`
+- Properties and methods: `analyser`, `inputModule`, `live`, `windowSeconds`
 - Events: `webaudio:error`
-- [Owning workflow and contract](<../doc/src/content/docs/audio/element/view/audio-live-view.mdx>) · [Element source](<../packages/audio/src/view/element/audio-live-view.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-view.ts>)
+- [Owning workflow and contract](<../doc/src/content/docs/audio/element/view/audio-live.mdx>) · [Element source](<../packages/audio/src/view/element/audio-live.ts>) · [Parameter catalog](<../doc/src/lib/params/audio-view.ts>)
 
 ## UI presenters
 

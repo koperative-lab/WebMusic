@@ -13,6 +13,7 @@ export {
   LiveViewController,
   createLiveViewController,
   frequencyColumn,
+  pitchColumn,
   timeDomainColumn,
   type LiveColumn,
   type LiveProjectionType,
@@ -21,6 +22,13 @@ export {
 } from './live';
 
 export {computeClipPeaks, peaksDuration} from './peaks';
+
+export {
+  computePitchContour,
+  fitPitchRange,
+  type PitchContourOptions,
+  type PitchRange,
+} from './pitch';
 
 export {
   AudioTimeline,

@@ -12,7 +12,7 @@ import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/Au
 `<audio-oscilloscope>` draws the most recent time-domain window of a live
 signal, aligned to a trigger edge, or reads that window's frequency,
 peak-to-peak and RMS amplitude. Unlike the scrolling
-[`<audio-live-view>`](/audio/element/view/audio-live-view/), it is a
+[`<audio-live>`](/audio/element/view/audio-live/), it is a
 short-window inspection tool, not a history or transport timeline.
 
 ## Import
@@ -239,5 +239,5 @@ The older height token, `--wm-oscilloscope-height`, is read after
 
 - [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) — the same signal in the frequency domain.
 - [`<audio-meter>`](/audio/element/analyze/audio-meter/) — its `tuner` reads the note; the triggered window and its readout are this tool's alone (DEC-157, DEC-159).
-- [`<audio-live-view>`](/audio/element/view/audio-live-view/) — a scrolling waveform of the same signal.
+- [`<audio-live>`](/audio/element/view/audio-live/) — a scrolling waveform of the same signal.
 - [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readings.

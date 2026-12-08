@@ -90,7 +90,7 @@ mixed example.
 ```html
 <audio-player id="session"></audio-player>
 <audio-playlist input="#session" src="/wav/Arabesque%20No.1.wav, /mp3/Arabesque%20No.1.mp3"></audio-playlist>
-<audio-live-view input="#session" type="waveform"></audio-live-view>
+<audio-live input="#session" type="waveform"></audio-live>
 ```
 
 Register Play tags from `@webmusic/audio/play/element` and the live view from
@@ -109,14 +109,14 @@ Headless engine for one clip.
 
 ```html
 <audio-player id="audition"></audio-player>
-<audio-clip-view id="take-view" input="#audition" editable></audio-clip-view>
+<audio-clip id="take-view" input="#audition" editable></audio-clip>
 <script type="module">
   import '@webmusic/audio/play/auto';
   import '@webmusic/audio/view/auto';
   import {loadAudioClipEditor} from '@webmusic/audio/view/headless';
   const editor = await loadAudioClipEditor('/wav/Arabesque%20No.1.wav');
   const player = /** @type {import('@webmusic/audio/play/element').AudioPlayerElement | null} */ (document.getElementById('audition'));
-  const view = /** @type {import('@webmusic/audio/view/element').AudioClipViewElement | null} */ (document.getElementById('take-view'));
+  const view = /** @type {import('@webmusic/audio/view/element').AudioClipElement | null} */ (document.getElementById('take-view'));
   if (player) player.editor = editor;
   if (view) view.editor = editor;
 </script>

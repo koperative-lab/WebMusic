@@ -2,11 +2,11 @@
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
-  AudioLiveViewElement,
-  defineAudioLiveViewElement,
+  AudioLiveElement,
+  defineAudioLiveElement,
 } from '../../src/view/element/index';
 
-defineAudioLiveViewElement();
+defineAudioLiveElement();
 
 const flush = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -85,20 +85,20 @@ function mount<T extends HTMLElement>(tag: string, attrs: Record<string, string>
 }
 
 it('frames the live view once while its element host stays transparent', async () => {
-  const element = mount<AudioLiveViewElement>('audio-live-view');
+  const element = mount<AudioLiveElement>('audio-live');
   await flush();
   const root = element.querySelector<HTMLElement>('.wui-stage')!;
 
   expect(element.style.background).toBe('');
   expect(element.style.border).toBe('');
   expect(element.style.padding).toBe('');
-  expect(root.style.background).toContain('--wm-audio-live-view-surface-background');
+  expect(root.style.background).toContain('--wm-audio-live-surface-background');
   expect(root.style.background).toContain('--wm-stage-surface-background');
   expect(root.style.border).toContain('var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))');
   expect(root.style.padding).toContain('--wm-component-padding, .6rem');
 });
 
-describe('<audio-live-view>', () => {
+describe('<audio-live>', () => {
   function fakeAnalyser(): AnalyserNode {
     return {
       fftSize: 8,
@@ -118,7 +118,7 @@ describe('<audio-live-view>', () => {
     const source = Object.assign(document.createElement('div'), {analyser, loading: false});
     source.id = 'captured-tap';
     document.body.append(source);
-    const view = mount<AudioLiveViewElement>('audio-live-view', {input: '#captured-tap'});
+    const view = mount<AudioLiveElement>('audio-live', {input: '#captured-tap'});
     const feedback = () => view.querySelector<HTMLElement>('.wui-status')!;
     step(100);
     expect(feedback().dataset.kind).toBe('error');
@@ -140,7 +140,7 @@ describe('<audio-live-view>', () => {
     const second = Object.assign(document.createElement('div'), {loading: false});
     first.id = 'old-live-owner'; second.id = 'new-live-owner';
     document.body.append(first, second);
-    const view = mount<AudioLiveViewElement>('audio-live-view', {input: '#old-live-owner'});
+    const view = mount<AudioLiveElement>('audio-live', {input: '#old-live-owner'});
     const feedback = () => view.querySelector<HTMLElement>('.wui-status')!;
     expect(feedback().dataset.kind).toBe('loading');
     view.analyser = fakeAnalyser();
@@ -155,7 +155,7 @@ describe('<audio-live-view>', () => {
   });
 
   it('shows shared waiting feedback and keeps its source status accessible', async () => {
-    mount<AudioLiveViewElement>('audio-live-view');
+    mount<AudioLiveElement>('audio-live');
     await flush();
 
     const status = document.querySelector('[role="status"]');
@@ -169,7 +169,7 @@ describe('<audio-live-view>', () => {
     source.analyser = fakeAnalyser();
     document.body.append(source);
 
-    const element = mount<AudioLiveViewElement>('audio-live-view', {input: '#tap'});
+    const element = mount<AudioLiveElement>('audio-live', {input: '#tap'});
     await flush();
     expect(element.analyser).toBe(source.analyser);
     expect(element.live).toBe(true);
@@ -183,13 +183,13 @@ describe('<audio-live-view>', () => {
     recorder.inputAnalyser = fakeAnalyser();
     document.body.append(recorder);
 
-    const element = mount<AudioLiveViewElement>('audio-live-view', {input: '#rec'});
+    const element = mount<AudioLiveElement>('audio-live', {input: '#rec'});
     await flush();
     expect(element.analyser).toBe(recorder.inputAnalyser);
   });
 
   it('keeps both drawings under one type attribute', async () => {
-    const element = mount<AudioLiveViewElement>('audio-live-view');
+    const element = mount<AudioLiveElement>('audio-live');
     expect(element.type).toBe('waveform');
     element.type = 'spectrogram';
     expect(element.getAttribute('type')).toBe('spectrogram');
@@ -204,7 +204,7 @@ describe('<audio-live-view>', () => {
       return frames.length;
     });
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
-    const element = mount<AudioLiveViewElement>('audio-live-view');
+    const element = mount<AudioLiveElement>('audio-live');
     await flush();
     expect(frames).toHaveLength(0);
 
@@ -228,7 +228,7 @@ describe('<audio-live-view>', () => {
     source.analyser = analyser;
     document.body.append(source);
 
-    const element = mount<AudioLiveViewElement>('audio-live-view', {input: '#shared'});
+    const element = mount<AudioLiveElement>('audio-live', {input: '#shared'});
     await flush();
     element.remove();
 
@@ -239,7 +239,7 @@ describe('<audio-live-view>', () => {
 
 
 it('tracks a late live source through loading, error, and passive waiting', async () => {
-  const view = mount<AudioLiveViewElement>('audio-live-view', {input: '#late-live'});
+  const view = mount<AudioLiveElement>('audio-live', {input: '#late-live'});
   const feedback = () => view.querySelector<HTMLElement>('.wui-status')!;
   expect(feedback().dataset.kind).toBe('waiting');
   const source = Object.assign(document.createElement('div'), {

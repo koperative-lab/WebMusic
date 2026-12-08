@@ -36,7 +36,7 @@ route, so it reaches only what taps it or is wired to it. To capture a take, use
 ## Ports and composition
 
 While it is open, `.module` is a `MicrophoneInput` with one `audio` output port,
-`output`. An Analyze tool, `<audio-meter>` or `<audio-live-view>` given
+`output`. An Analyze tool, `<audio-meter>` or `<audio-live>` given
 `input="#mic"`, or `.inputModule = mic.module`, taps that port with an analyser of
 its own; when the microphone closes, the module goes and each tool lets go of its
 tap. The Element announces each change, so a tool named before the microphone

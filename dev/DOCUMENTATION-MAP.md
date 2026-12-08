@@ -155,8 +155,8 @@ Current rules link to source/configuration. Package-local legacy notes, expansio
 | [doc/src/content/docs/audio/element/play/audio-player.mdx](<../doc/src/content/docs/audio/element/play/audio-player.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/element/play/audio-playlist.mdx](<../doc/src/content/docs/audio/element/play/audio-playlist.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/element/play/audio-recorder.mdx](<../doc/src/content/docs/audio/element/play/audio-recorder.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/audio/element/view/audio-clip-view.mdx](<../doc/src/content/docs/audio/element/view/audio-clip-view.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/audio/element/view/audio-live-view.mdx](<../doc/src/content/docs/audio/element/view/audio-live-view.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/audio/element/view/audio-clip.mdx](<../doc/src/content/docs/audio/element/view/audio-clip.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/audio/element/view/audio-live.mdx](<../doc/src/content/docs/audio/element/view/audio-live.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/element/view/audio-view.mdx](<../doc/src/content/docs/audio/element/view/audio-view.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/analyze/audio-analysis-session.mdx](<../doc/src/content/docs/audio/headless/analyze/audio-analysis-session.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/analyze/audio-meter.mdx](<../doc/src/content/docs/audio/headless/analyze/audio-meter.mdx>) | Public reference / orientation; page type governed by dev templates |

@@ -7,7 +7,7 @@ import {defineAllAudioElements as defineViews} from '../../src/view/element';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 
 const tags = ['audio-meter', 'audio-level', 'audio-spectrum',
-  'audio-oscilloscope', 'audio-transient', 'audio-view', 'audio-live-view'] as const;
+  'audio-oscilloscope', 'audio-transient', 'audio-view', 'audio-live'] as const;
 
 beforeAll(() => { defineAnalyze(); defineViews(); defineAudioPlayerElement(); });
 beforeEach(() => {
@@ -48,7 +48,7 @@ describe.each(tags)('%s native player readiness', (tag) => {
     // The meter taps a module port and never prepares the source (DEC-068), so
     // it waits for playback. Detailed inspectors remain paused until then.
     if (tag === 'audio-view') expect(status()).toBeNull();
-    else if (tag === 'audio-live-view') expect(status()?.dataset.kind).toBe('error');
+    else if (tag === 'audio-live') expect(status()?.dataset.kind).toBe('error');
     else if (tag === 'audio-meter') expect(status()?.dataset.kind).toBe('waiting');
     else expect(status()?.hidden).toBe(true);
     expect(owner.player?.clock).toBeUndefined();

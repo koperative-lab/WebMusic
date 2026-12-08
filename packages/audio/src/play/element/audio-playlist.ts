@@ -188,7 +188,7 @@ export class AudioPlaylistElement extends WebMusicElement {
   /** The queue's current clip engine, retained for low-level integrations. */
   get activePlayer(): AudioClipPlayer | undefined { return this.queue?.activePlayer; }
 
-  // --- PlayerLike facade (what <audio-view player="#id"> binds to) ---
+  // --- PlayerLike facade (what <audio-view input="#id"> binds to) ---
 
   get clip(): AudioClip | undefined {
     return this.queue?.currentClip;

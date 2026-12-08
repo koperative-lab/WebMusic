@@ -16,7 +16,7 @@ import {defineAudioLevelAnalyzerElement, defineAudioMeterElement, defineAudioOsc
   defineAudioTransientAnalyzerElement} from '@webmusic/audio/analyze/element';
 import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMicrophoneElement, defineAudioMixerElement, defineAudioPanelElement, defineAudioPlayerElement, defineAudioPlaylistElement,
   defineAudioRecorderElement} from '@webmusic/audio/play/element';
-import {defineAudioClipViewElement, defineAudioLiveViewElement, defineAudioViewElement} from '@webmusic/audio/view/element';
+import {defineAudioClipElement, defineAudioLiveElement, defineAudioViewElement} from '@webmusic/audio/view/element';
 import type {ElementHeightFit} from '@webmusic/kernel/element';
 import {BufferModule} from '@webmusic/audio/play/headless';
 import {InletModule, NestedComponent, OutletModule, PolyComponent, numberedPort, parseModuleProject, publishedParameterDescriptor, publishedParameterDescriptors, publishedParameterSpec,
@@ -141,7 +141,7 @@ export interface ComponentParameter {
   readonly attribute?: string;
   /**
    * The value names a shared buffer the host binds; empty binds nothing until
-   * a name is given. `true`: an `<audio-clip-view>` shows and edits it.
+   * a name is given. `true`: an `<audio-clip>` shows and edits it.
    * `'clip'`: its samples are the Element's read-only `clip`. `'take'`: each
    * take the Element records (`webaudio:recorded`) is written to it.
    */
@@ -264,7 +264,7 @@ export const METER_PLUGIN = 'webmusic.surface.meter';
 export const SPECTRUM_PLUGIN = 'webmusic.surface.spectrum';
 export const ROLL_PLUGIN = 'webmusic.surface.roll';
 /** Components placed after DEC-081 take their plugin ID from their tag. */
-export const CLIP_PLUGIN = 'webmusic.component.audio-clip-view';
+export const CLIP_PLUGIN = 'webmusic.component.audio-clip';
 /** Named after the tag the box had when it was placed; saved projects hold it, so `<audio-level>` keeps it (DEC-154). */
 export const LEVEL_PLUGIN = 'webmusic.component.audio-level-analyzer';
 
@@ -368,12 +368,12 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     width: 288,
     define: () => defineAudioLevelAnalyzerElement()},
   // A buffer's waveform: `buffer` holds the samples and shows nothing (DEC-081).
-  {name: 'clip', summary: 'Show and edit the samples of a named buffer', tag: 'audio-clip-view', plugin: CLIP_PLUGIN,
+  {name: 'clip', summary: 'Show and edit the samples of a named buffer', tag: 'audio-clip', plugin: CLIP_PLUGIN,
     ports: [],
     parameters: [{name: 'buffer', label: 'name', kind: 'word', fallback: '', buffer: true}],
     attributes: {height: '120'},
     scrolls: true, width: 320,
-    define: () => defineAudioClipViewElement()},
+    define: () => defineAudioClipElement()},
   // Placed after those: the packages' other Components that take their data
   // from a cord.
   // The sheet and pitch boxes keep the plugin identifiers saved projects hold, which name the tags before DEC-128.
@@ -423,12 +423,12 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     plugin: pluginOf('audio-transient-analyzer'),
     ports: [audioIn(2048)], parameters: [], width: 288,
     define: () => defineAudioTransientAnalyzerElement()},
-  {name: 'live', summary: 'Scrolling waveform or spectrogram of the incoming audio', tag: 'audio-live-view', plugin: pluginOf('audio-live-view'),
+  {name: 'live', summary: 'Scrolling waveform or spectrogram of the incoming audio', tag: 'audio-live', plugin: pluginOf('audio-live'),
     ports: [audioIn(2048)],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram'], attribute: 'type'}],
     attributes: {height: '64'},
     width: 320,
-    define: () => defineAudioLiveViewElement()},
+    define: () => defineAudioLiveElement()},
   // Players and desks (DEC-084): each plays in the graph's Session through the
   // module context its box lends it, so its transport and the graph's are one.
   {name: 'player', summary: 'Play a score with its own transport, in the graph\'s Session', tag: 'score-player', plugin: pluginOf('score-player'),

@@ -3,7 +3,7 @@
 // live at `@webmusic/audio/view/headless`.
 export {renderWaveformVisualizer} from './waveform';
 export {renderSpectrogramVisualizer} from './spectrogram-view';
-export {renderLoudnessMeter} from './meter';
+export {renderPitchVisualizer} from './pitch-view';
 export {
   paintWaveformOverview,
   type AudioCanvasFrame,

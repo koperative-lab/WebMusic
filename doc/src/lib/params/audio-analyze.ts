@@ -43,7 +43,7 @@ export const AUDIO_ANALYZE_PARAMS: ElementParamCatalog = {
     params: [
       INPUT,
       PORT,
-      {name: 'type', kind: 'enum', options: [...METER_TYPES], switch: true, fallback: 'vu — needle dial with peak and clip lamps', note: 'Select the display: VU, PPM, peak bars, loudness bars, loudness history, band levels, stereometer or tuner. A spectrum to probe or a triggered trace is <audio-spectrum> or <audio-oscilloscope>; a scrolling waveform or spectrogram is <audio-live-view>. The graph stays connected.'},
+      {name: 'type', kind: 'enum', options: [...METER_TYPES], switch: true, fallback: 'vu — needle dial with peak and clip lamps', note: 'Select the display: VU, PPM, peak bars, loudness bars, loudness history, band levels, stereometer or tuner. A spectrum to probe or a triggered trace is <audio-spectrum> or <audio-oscilloscope>; a scrolling waveform or spectrogram is <audio-live>. The graph stays connected.'},
       THEME,
       SIZE,
       WIDTH,

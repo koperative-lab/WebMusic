@@ -10,7 +10,7 @@
 // tuner's note and cents: each a meter read by a standard. What a probe, a
 // freeze or a trigger is for belongs to the Analyze tools — `<audio-spectrum>`,
 // `<audio-oscilloscope>`, `<audio-level>`, `<audio-transient>` — and a
-// scrolling waveform or spectrogram to `<audio-live-view>`; the meter keeps
+// scrolling waveform or spectrogram to `<audio-live>`; the meter keeps
 // no display of theirs (DEC-157, DEC-159). A painter
 // decides what the snapshot looks like; this class never schedules a frame,
 // creates DOM or touches the audio graph.

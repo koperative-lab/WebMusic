@@ -49,8 +49,8 @@ export type {
   WaveformRenderOptions,
   SpectrogramRenderOptions,
   SpectrogramData,
-  MeterRenderOptions,
-  AnalyserSource,
+  PitchContourData,
+  PitchRenderOptions,
   ViewPlayerBinding,
   PlayerLike,
 } from '../core';

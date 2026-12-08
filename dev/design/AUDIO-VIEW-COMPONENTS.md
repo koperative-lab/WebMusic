@@ -1,5 +1,7 @@
 # Audio View component responsibilities
 
+> **2026-12-08, [DEC-161](../DECISIONS.md#dec-161--audio-view-draws-recordings-and-live-signals-along-time-under-audio-names):** Audio View draws along time only: `audio-view` (waveform, spectrogram, pitch), `audio-live` (waveform, spectrogram, pitch) and the `audio-clip` editor, renamed from `audio-live-view` and `audio-clip-view`. The `meter` type and `renderLoudnessMeter` are retired; a live reading is Analyze's `audio-meter`. All three take `port`.
+
 > **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** Audio views become companions of `source` and `transport` ports, and the live view reads an `audio` port by containment or `input`; `player=` and `source=` are retired. Roadmap round 7 implements the binding. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
 
 Status: current dev review contract. [STATUS](../STATUS.md) owns remaining
@@ -13,27 +15,57 @@ Source: [Audio View](../../packages/audio/src/view/).
 
 | Surface | Role and input | Ownership |
 |---|---|---|
-| `audio-view` | A selected waveform, precomputed spectrogram or live meter | Own its renderer and viewport; borrow playback, clip data and analyser |
-| `audio-live-view` | Rolling samples or spectral observations from an analyser | Own the finite display buffer and browser drawing driver; borrow audio input |
+| `audio-view` | A recording along its time axis: a waveform, a precomputed spectrogram or a pitch contour | Own its renderer, viewport and the pitch it tracks; borrow playback and clip data |
+| `audio-live` | A live signal scrolling past: samples, spectral observations or pitch from an analyser | Own the finite display buffer, browser drawing driver and a `port` tap; borrow other audio input |
+| `audio-clip` | The clip editor over a borrowed editor | Own its gestures and drafts; borrow the editor, the player and a lent clip |
 
-These two Elements retain different data and lifecycle contracts. A type selects
-one drawing in AudioView; it does not create a player. AudioView can display
+These Elements retain different data and lifecycle contracts. A type selects
+one drawing; it does not create a player. AudioView can display
 regions and a whole-clip waveform through its existing data and viewport APIs.
 Applications can compose the independent UIKit minimap and track-list presenters
 when those interactions are useful. Core/Headless project numeric data without
 DOM; Render owns canvas/browser work; Elements compose these capabilities with
 neutral UIKit presenters. DEC-044 retires the three narrower Audio View tags.
 
+### Alignment with Score View (DEC-161)
+
+Score and Audio split View alike: one tag per kind of data and lifetime, one
+`type` per drawing of the same data, and editors as tags of their own. Tags are
+named `audio-<thing>`, as `score-grid`, `score-sheet` and `score-pitch` are; only
+the family's main stage keeps `-view`.
+
+| Role | Score | Audio |
+|---|---|---|
+| A whole document along time, following a player | `score-view`: piano roll, staff, waterfall, tablature | `audio-view`: waveform, spectrogram, pitch |
+| What sounds now | `score-pitch`: keyboard, staff, fretboard | Analyze's `audio-meter`, `audio-spectrum`, `audio-oscilloscope`: a recording's present is a measurement |
+| A live signal along time | — (a score has no live analyser input) | `audio-live`: waveform, spectrogram, pitch |
+| Editors | `score-grid`, `score-sheet` | `audio-clip` |
+
+The asymmetry in the second row is deliberate: a score states which notes sound
+at a time, while a recording's level, spectrum and pitch at one instant must be
+measured, so those readings are Analyze's. A pitch drawn along time is a
+derived representation, like a spectrogram, so it is View's; both Score View's
+piano roll and Audio's pitch place notes on a MIDI axis set by `min-pitch` and
+`max-pitch`.
+
+`port` names a port of the input module on every View tag, of the kind the tag
+reads. On `audio-view` and `audio-clip` it is a source port, as on Score's view
+tags: the module found through `.inputModule`, `input` or containment lends that
+port's `webmusic.audio-clip`, and the module's owner lends time. On `audio-live`
+it is an audio output tapped, as on Analyze's tools; the element owns that tap
+and its analyser. Without `port`, Audio's `.inputModule` follows the module's
+owner element, as before.
+
 ## Editing (DEC-053)
 
 [Editing capabilities](EDIT-COMPONENTS.md) and
 [DEC-053](../DECISIONS.md#dec-053--document-owned-editing-and-borrowed-playback)
 define the editor binding. Under [DEC-061](../DECISIONS.md#dec-061--audio-editing-moves-to-a-dedicated-clip-view)
-`audio-view` follows an editor read-only and the dedicated `audio-clip-view`
+`audio-view` follows an editor read-only and the dedicated `audio-clip`
 edits it ([Audio clip editing](EDIT-COMPONENTS.md#audio-clip-editing)).
 [STATUS](../STATUS.md) EDIT-01 and AUDIOEDIT-01 own current verification. Actual
 commands, controls and limits belong to the
-[Clip View Element](../../doc/src/content/docs/audio/element/view/audio-clip-view.mdx)
+[Clip View Element](../../doc/src/content/docs/audio/element/view/audio-clip.mdx)
 and [Headless reference](../../doc/src/content/docs/audio/headless/view/view-models.mdx).
 Existing behavior remains the default without an editor.
 
@@ -51,11 +83,11 @@ and local processing creates assets only for the required range and processing
 context. View projects that sequence through bounded waveform reads without materializing
 the complete output. Segment metadata changes rebuild coordinates; queried ranges
 read the appropriate immutable asset samples, silence, gains and envelopes.
-Spectrogram/meter editing and spectral repair are outside this delivered waveform
+Spectrogram/pitch editing and spectral repair are outside this delivered waveform
 contract. Reference sharing does not promise that every redraw avoids sample reads.
 
 One gesture updates a draft and commits once on release; cancellation or a
-conflicting revision discards it. Content editing lives only in `audio-clip-view`;
+conflicting revision discards it. Content editing lives only in `audio-clip`;
 seeking, scrubbing and region annotation stay on `audio-view`, so they never claim
 the same primary-pointer gesture. The current `annotate`/`webaudio:regionchange` interaction remains a region-display
 contract, not a PCM edit or an implicit document commit. Document annotations
@@ -71,7 +103,8 @@ sound. View creates no player, audio graph or second clock.
 
 ## Meter boundary and player binding
 
-Since DEC-159 `AudioMeterController`, its pure level/spectrum helpers, the
+A live reading of what sounds now is Analyze's (DEC-161): `audio-view` has no
+`meter` type and View has no `renderLoudnessMeter`. Since DEC-159 `AudioMeterController`, its pure level/spectrum helpers, the
 DOM-free `AudioMeterDisplay` reductions behind the eight meter displays and
 their canvas painters belong to Analyze (`@webmusic/audio/analyze/headless` and
 `@webmusic/audio/analyze/render`), with the `audio-meter` Element, a compact
@@ -80,10 +113,8 @@ files under `view/` re-export them, and `scripts/package-policy.mjs` lists those
 files as reviewed aliases that may contain nothing else, so View gains no
 general dependency on Analyze. `view/element` and `view/auto` export and
 register the same class and tag, not a second View component. Play does not
-re-export View or Analyze. `audio-view type="meter"` remains a View projection
-mode; `renderLoudnessMeter` reads Kernel's `AnalyserMeter` directly. A
-scrolling waveform or spectrogram of a live signal is `audio-live-view`'s; the
-meter no longer has those types.
+re-export View or Analyze. A scrolling waveform, spectrogram or pitch of a live
+signal is `audio-live`'s; the meter no longer has those types.
 
 `<audio-meter player="#deck">` follows one central `<audio-player>` in the same
 root; its `.player` property can borrow the nonvisual owner directly. Selector
@@ -120,7 +151,15 @@ exact options, defaults and cleanup behavior.
 - Empty decoded input has zero samples, zero duration and no projected columns.
   Streaming data with no decoded PCM retains its distinct unavailable result.
 - Spectrogram data is supplied explicitly. A View does not automatically run an
-  STFT merely because it can display one. Frame timestamps and frequency centers
+  STFT merely because it can display one.
+- Pitch is the exception, because a pitch drawing without data would leave a
+  plain recording blank (DEC-161): without `.pitch`, `audio-view` tracks the
+  clip it draws — channels averaged, a 2048-sample window and a 1024-sample
+  hop — with the package core's pitch frames, which Analyze's `trackPitch` also
+  runs, so View reads no Analyze code. The work yields every 256 frames, shows
+  the loading feedback, is cached per clip identity and aborts when the clip
+  changes or the Element tears down; a late result for an older clip is
+  dropped. The range is fitted to the 2nd–98th percentile of pitched frames. Frame timestamps and frequency centers
   determine the painted axes, including nonuniform data; the Headless timestamp
   selector and the renderer's nearest-center projection retain their own roles.
 
@@ -214,13 +253,17 @@ phase and release inertia owned by that same player.
 | `none` | With `interactive`, stationary click and keyboard seek remain, but a drag does not issue seeks |
 
 `annotate` takes priority over track modes, disables centered scrub geometry and
-retains click-to-seek when `interactive` is enabled. Meter has no time axis and
-ignores track modes. The 4 CSS pixel threshold distinguishes clicks from drags;
+retains click-to-seek when `interactive` is enabled. Every drawing has a time
+axis, so every drawing takes the track modes. The 4 CSS pixel threshold distinguishes clicks from drags;
 a stationary click in scrub mode remains a silent position change without
 release inertia. Deltas use the scale captured at press, independent of playback
 rate or later transport ticks. Commands clamp to real clip/viewport bounds.
 
 ### Centered rendering
+
+The spectrogram and pitch renderers share one rasterized time surface
+(`render/time-raster.ts`): scroller, buffered stripe, region layer, playhead
+overlay, follow and viewport reports; each supplies only its stripe painter.
 
 The shared time-axis renderer accepts `playheadMode: 'position' | 'center'` and
 supports changing it without replacing its canvas. Position is the direct-call
@@ -305,8 +348,7 @@ acceptance; retain those evidence categories separately.
 
 Changing source releases obsolete bindings and invalidates only incompatible
 cached data. Graph-ready notifications for an unchanged source retain the
-waveform surface and viewport while updating transport binding. Meter graph
-readiness can rebuild its borrowed-analyser renderer. Explicit type changes
+waveform surface and viewport while updating transport binding. Explicit type changes
 release the previous renderer; resize, zoom and ordinary paint remain bounded.
 
 Workers, observers, listeners, pending requests, render handles and buffers have

@@ -106,7 +106,7 @@ another tool's names for the layers.
 - Any component can be placed in a graph, where it is a box with ports.
   `keys`, `scope`, `meter`, `spectrum` and `roll` are official components in
   a graph, not another kind of object; a `buffer` holds data and its
-  waveform is `<audio-clip-view>`, a separate component. The
+  waveform is `<audio-clip>`, a separate component. The
   [component manifest](dev/design/DEVELOPER-TOOLS.md#component-manifest) that
   places them, and the split `buffer`, are implemented in Bridge
   `/component`; the Library's project-based apps are not (STATUS LAYER-01),

@@ -237,7 +237,7 @@ implements every section above: icon toolbar, inverted pressed state, snap and
 note-value adjustment cards over a scrim, hidden scrollbars and sticky keys,
 ruler and lane. `<score-sheet>` ([renderer](../../packages/score/src/view/render/score-sheet.ts))
 follows the same toolbar, card and scrollbar rules for notation editing, and
-`<audio-clip-view>` ([renderer](../../packages/audio/src/view/render/audio-clip.ts))
+`<audio-clip>` ([renderer](../../packages/audio/src/view/render/audio-clip.ts))
 for waveform editing, with a gain HUD instead of numeric gain fields. The transport and mixer presenters in
 [UIKit](../../packages/ui/src/) show the shared control geometry and pressed
 inversion.

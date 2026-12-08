@@ -1,5 +1,5 @@
 ---
-// <audio-clip-view> edits the Arabesque No. 1 recording. The page owns one
+// <audio-clip> edits the Arabesque No. 1 recording. The page owns one
 // editor with every built-in range processor and lends it to the player and
 // the clip view. A starting beat grid is estimated from the opening; Grid Edit
 // refines it.
@@ -9,11 +9,11 @@ import ElementComposition from '../ElementComposition.astro';
 const source = `${import.meta.env.BASE_URL}wav/Arabesque%20No.1.wav`;
 ---
 
-<ElementDemo tag="audio-clip-view">
+<ElementDemo tag="audio-clip">
   <section data-clip-demo data-clip-src={source} aria-label="Audio clip editing">
     <ElementComposition>
       <audio-player data-clip-player id="clip-player"></audio-player>
-      <audio-clip-view data-clip-view input="#clip-player" editable grid quantize></audio-clip-view>
+      <audio-clip data-clip-view input="#clip-player" editable grid quantize></audio-clip>
     </ElementComposition>
     <p data-clip-status role="alert" hidden></p>
   </section>
@@ -21,18 +21,18 @@ const source = `${import.meta.env.BASE_URL}wav/Arabesque%20No.1.wav`;
 
 <script>
   import {defineAudioPlayerElement, type AudioPlayerElement} from '@webmusic/audio/play/element';
-  import {defineAudioClipViewElement, type AudioClipViewElement} from '@webmusic/audio/view/element';
+  import {defineAudioClipElement, type AudioClipElement} from '@webmusic/audio/view/element';
   import {loadAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
   import {AUDIO_RANGE_PROCESSOR_KINDS, createAudioRangeProcessor} from '@webmusic/audio/view';
   import {readAudioSequenceRange} from '@webmusic/audio';
   import {detectTempo} from '@webmusic/audio/analyze';
   import {mountDemos} from '../demo-lifecycle';
-  defineAudioPlayerElement(); defineAudioClipViewElement();
+  defineAudioPlayerElement(); defineAudioClipElement();
   mountDemos('[data-clip-demo]', (root, scope) => {
     // The demo owns one editor at a time; the player and the clip view borrow it.
     const source = root.dataset.clipSrc!;
     const player = root.querySelector<AudioPlayerElement>('[data-clip-player]')!;
-    const view = root.querySelector<AudioClipViewElement>('[data-clip-view]')!;
+    const view = root.querySelector<AudioClipElement>('[data-clip-view]')!;
     const status = root.querySelector<HTMLElement>('[data-clip-status]')!;
     const processors = AUDIO_RANGE_PROCESSOR_KINDS.map((kind) => createAudioRangeProcessor(kind));
     let editor: AudioClipEditor | undefined;

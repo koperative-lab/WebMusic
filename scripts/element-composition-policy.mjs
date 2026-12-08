@@ -45,9 +45,9 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Audio', 'Analyze', 'audio-spectrum', 'packages/audio/src/analyze/element/audio-spectrum.ts', ['stage']),
   entry('Audio', 'Analyze', 'audio-transient', 'packages/audio/src/analyze/element/audio-transient.ts', ['stage']),
 
-  entry('Audio', 'View', 'audio-view', 'packages/audio/src/view/element/audio-view.ts', ['stage', 'status', 'signal']),
-  entry('Audio', 'View', 'audio-clip-view', 'packages/audio/src/view/element/audio-clip-view.ts', ['controls', 'status']),
-  entry('Audio', 'View', 'audio-live-view', 'packages/audio/src/view/element/audio-live-view.ts', ['stage']),
+  entry('Audio', 'View', 'audio-view', 'packages/audio/src/view/element/audio-view.ts', ['stage', 'status']),
+  entry('Audio', 'View', 'audio-clip', 'packages/audio/src/view/element/audio-clip.ts', ['controls', 'status']),
+  entry('Audio', 'View', 'audio-live', 'packages/audio/src/view/element/audio-live.ts', ['stage']),
 ]);
 
 /** Main presenters available without a domain Element consumer. */
@@ -66,7 +66,7 @@ export function sourceWithoutOwnedFocusWrite(tag, source, text) {
   if (tag === 'audio-view' && source === 'packages/audio/src/view/render/waveform-editor.ts') {
     return text.replace("surface.setAttribute('tabindex', '0');", '').replace("surface.removeAttribute('tabindex');", '');
   }
-  if (tag === 'audio-clip-view' && source === 'packages/audio/src/view/render/audio-clip.ts') {
+  if (tag === 'audio-clip' && source === 'packages/audio/src/view/render/audio-clip.ts') {
     return text.replace("viewport.setAttribute('tabindex', '0');", '').replace("viewport.removeAttribute('tabindex');", '');
   }
   if (tag === 'score-sheet' && source === 'packages/score/src/view/render/score-sheet.ts') {

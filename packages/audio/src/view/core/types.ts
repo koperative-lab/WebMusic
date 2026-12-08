@@ -251,25 +251,32 @@ export interface SpectrogramRenderOptions extends TimelineRenderOptions {
   height?: number;
 }
 
-/** Options for {@link renderLoudnessMeter}. */
-export interface MeterRenderOptions {
-  /** `level` = RMS/peak bars (default), `spectrum` = FFT bar graph. */
-  mode?: 'level' | 'spectrum';
-  /** Bars to draw in spectrum mode; default 28. */
-  bars?: number;
-  /** Pixel height of the surface; default 54. */
-  height?: number;
-  /** Bar/fill colour. */
-  color?: string;
-  /** Peak-hold tick colour. */
-  peakColor?: string;
-  /** Background colour. */
-  backgroundColor?: string;
+/**
+ * A recording's pitch, one reading per frame — the shape Analyze's
+ * `trackPitch` returns, declared here so View reads it without a code
+ * dependency (DEC-161).
+ */
+export interface PitchContourData {
+  /** Frame times in seconds, ascending. */
+  times: Float32Array | number[];
+  /** Fundamental in Hz per frame; 0 where nothing is pitched. */
+  frequencies: Float32Array | number[];
+  /** Optional 0..1 clarity per frame. */
+  confidences?: Float32Array | number[];
 }
 
-/** A source carrying an `AnalyserNode` (e.g. an `AudioClipPlayer`). */
-export interface AnalyserSource {
-  readonly analyser: AnalyserNode;
+/** Options for {@link renderPitchVisualizer}. */
+export interface PitchRenderOptions extends TimelineRenderOptions {
+  /** Lowest MIDI pitch, at the bottom edge; default fitted to the contour. */
+  minPitch?: number;
+  /** Highest MIDI pitch, at the top edge; default fitted to the contour. */
+  maxPitch?: number;
+  /** Contour colour: any CSS colour, custom properties included. */
+  pitchColor?: string;
+  /** Colour of the line at each C. */
+  guideColor?: string;
+  /** Pixel height of the surface; default 160. */
+  height?: number;
 }
 
 /**

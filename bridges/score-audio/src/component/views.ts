@@ -15,7 +15,7 @@
 // and takes back a value the Element's own tools write there.
 
 import {clipOfBuffer, type SharedBuffers} from '@webmusic/audio/play/headless';
-import {defineAudioClipViewElement} from '@webmusic/audio/view/element';
+import {defineAudioClipElement} from '@webmusic/audio/view/element';
 import {createAudioClipEditor, renderAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
 import type {AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
@@ -620,12 +620,12 @@ export interface BufferViewOptions {
 }
 
 /**
- * Show a named buffer in an `<audio-clip-view>`, following its changes. With
+ * Show a named buffer in an `<audio-clip>`, following its changes. With
  * `editable`, a committed edit is rendered and written back, so everything
  * that plays the buffer hears it. Returns the release function.
  */
 export function bindBufferView(element: HTMLElement, name: string, buffers: SharedBuffers, context: BaseAudioContext, options: BufferViewOptions = {}): () => void {
-  defineAudioClipViewElement();
+  defineAudioClipElement();
   const view = element as ClipElement;
   let editor: AudioClipEditor | undefined;
   let written: AudioBuffer | undefined;

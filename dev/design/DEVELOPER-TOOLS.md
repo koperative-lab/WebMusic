@@ -228,7 +228,7 @@ is.
 | `meter` | `<audio-meter>` | `input` audio in, to `analyser` | `height` |
 | `spectrum` | `<audio-spectrum>` | `input` audio in, to `analyser` | `height` |
 | `level` | `<audio-level>` | `input` audio in, to `analyser` | `height` |
-| `clip` | `<audio-clip-view>` | — (its optional `buffer` parameter names a shared buffer; unnamed, it binds nothing) | `height`, measured |
+| `clip` | `<audio-clip>` | — (its optional `buffer` parameter names a shared buffer; unnamed, it binds nothing) | `height`, measured |
 | `sheet` | `<score-sheet>`, `layout="flow"` | `source` source in, to `inputModule` | `height` |
 | `view` | `<score-view>`; `type` staff, piano-roll or waterfall | `source` source in, to `inputModule` | `height` |
 | `pitch` | `<score-pitch>`; `type` keyboard, staff or fretboard | `source` source in and `notes` note in, both to `inputModule` | none |
@@ -237,7 +237,7 @@ is.
 | `rhythm` | `<score-rhythm>` | `source` source in, to `inputModule` | none |
 | `degrees` | `<score-scale>`; `scale`, then `tonic` | `source` source in, to `inputModule` | none |
 | `transients` | `<audio-transient>` | `input` audio in, to `analyser` | none |
-| `live` | `<audio-live-view>`; `type` waveform or spectrogram | `input` audio in, to `analyser` | `height` |
+| `live` | `<audio-live>`; `type` waveform or spectrogram | `input` audio in, to `analyser` | `height` |
 | `player` | `<score-player>`, `controls="show"`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module` | none |
 | `track` | `<audio-player>`, `controls="show"`; asset `source`, an AudioClip | `output` audio out, through `context` | none |
 | `rack` | `<score-rack-control>` | `in1`–`in<n>` audio in, admitted as channels 1–n, for `inputs` n (1–16, default 4; DEC-094); `output` audio out, through `context` | none |

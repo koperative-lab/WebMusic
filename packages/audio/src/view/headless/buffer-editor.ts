@@ -1,5 +1,5 @@
 // Render an AudioClipEditor's current sound back to samples (DEC-077), so a
-// shared buffer edited in `<audio-clip-view>` can be written back.
+// shared buffer edited in `<audio-clip>` can be written back.
 
 import {AudioClip} from '../../core/model/AudioClip';
 import {renderAudioSequence} from '../../play/api/render-sequence';

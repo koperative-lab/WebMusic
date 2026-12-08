@@ -11,7 +11,7 @@ npm install @webmusic/audio
 ```
 
 That installation keeps the model, API and Headless paths UI-free. Install the
-optional presenter peer for Components and the default meter renderer:
+optional presenter peer for Components and the browser renderers:
 
 ```bash
 npm install @webmusic/audio @webmusic/ui
@@ -94,7 +94,7 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/view` | Layout and view models for waveform / spectrogram views, plus sequence operations, document contracts and range-processor recipes for editing. |
 | `@webmusic/audio/view/headless` | Stateful code-only views and `AudioClipEditor` (one document, transactions/history and interaction sessions); re-exports the meter's Headless names from Analyze. |
 | `@webmusic/audio/view/render` | Imperative browser visualizers; re-exports the meter display painters from Analyze. |
-| `@webmusic/audio/view/element` | `<audio-view>` and `<audio-live-view>`; re-exports Analyze's `<audio-meter>` for existing imports. |
+| `@webmusic/audio/view/element` | `<audio-view>` and `<audio-live>`; re-exports Analyze's `<audio-meter>` for existing imports. |
 | `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries. |
 | `@webmusic/audio/analyze/headless` | Stateful analysis sessions and live trackers; `AudioMeterController`, the `AudioMeterDisplay` reductions behind the eight meter displays and PCM metering helpers. |
 | `@webmusic/audio/analyze/render` | The meter display painters and palette helpers. |
@@ -118,7 +118,8 @@ still work.
 
 `@webmusic/ui` is also optional. Package roots and `/headless` entries never
 reach it; install it only for `/element`, `/auto`, visible analysis elements,
-`view/render`'s meter presenter, or the React entry that imports that renderer.
+`view/render`'s clip editor and meter painters, or the React entry that imports
+that renderer.
 
 ## Workers
 
@@ -147,7 +148,7 @@ read without re-deriving anything:
 
 ```
 bytes ──decode──▶ AudioClip ──┬──▶ play     (engines, mixer, recorder)
-                              ├──▶ view     (waveform, spectrogram, meter)
+                              ├──▶ view     (waveform, spectrogram, pitch)
                               ├──▶ analyze  (key, tempo, onsets, transcribe)
                               └──▶ postMessage to a Worker (structured clone)
 ```
@@ -184,10 +185,10 @@ playback paint/seek while displaying the newer edit. Its extrema cache reads
 visible ranges without rendering a complete sequence for every commit.
 
 `loadAudioClipEditor(url)` loads a file into a new editor that the application
-owns; assign it to `<audio-player>` and `<audio-clip-view editable>` (and any
+owns; assign it to `<audio-player>` and `<audio-clip editable>` (and any
 read-only `<audio-view>`) through `.editor` and dispose it when done. See the
 [View API](../../doc/src/content/docs/audio/api/view.mdx) and the
-[clip editor](../../doc/src/content/docs/audio/element/view/audio-clip-view.mdx).
+[clip editor](../../doc/src/content/docs/audio/element/view/audio-clip.mdx).
 
 ### Four layers, one direction
 
@@ -234,8 +235,8 @@ existing Play dependency. `<audio-meter>`, its controller, display reduction
 and painters are Analyze's (DEC-159); four View files re-export them so the
 View entries keep their names, and `scripts/package-policy.mjs` lists those
 files as reviewed aliases that may consist of nothing but that re-export.
-View's own `renderLoudnessMeter` reads Kernel's `AnalyserMeter`, so View
-depends on no Analyze code. The checker enforces the aliases and the rest of
+View's pitch drawing tracks with the package core's pitch frames, which
+Analyze's `trackPitch` also runs (DEC-161), so View depends on no Analyze code. The checker enforces the aliases and the rest of
 the table, so the DAG cannot quietly acquire a cycle.
 
 Across packages the rule is starker: **`@webmusic/audio` never imports
@@ -431,9 +432,11 @@ render a completely custom UI with no presenter package in the build; or
 import the side-effect-free `/element` classes and register your own tags.
 
 `@webmusic/ui` stays an **optional** peer because of that middle path — roots
-and `/headless` never reach it. One documented exception: `view/render/meter.ts`
-imports it statically, so a `/view/render` consumer resolves the presenter peer
-even when only the canvas waveform or spectrogram is wanted.
+and `/headless` never reach it. One documented exception: `/view/render`
+imports it statically — its clip editor draws with the kit's controls, and the
+meter painters it re-exports from Analyze use the kit's display frame — so a
+`/view/render` consumer resolves the presenter peer even when only the canvas
+waveform, spectrogram or pitch is wanted.
 
 ### Modules and ports
 
@@ -543,7 +546,7 @@ The design buys its properties with real costs. The honest list:
 | Package | What it is |
 |---|---|
 | [`@webmusic/kernel`](https://github.com/koperative-lab/WebMusic) | The zero-domain contracts every package shares. |
-| `@webmusic/ui` | Optional domain-neutral presenters used by Audio Components and the meter renderer. |
+| `@webmusic/ui` | Optional domain-neutral presenters used by Audio Components and the browser renderers. |
 | [`@webmusic/score`](https://github.com/koperative-lab/WebMusic) | Symbolic music: MIDI / MusicXML / MXL / ABC scores. |
 | `@webmusic/audio` | This package. |
 | [`@webmusic/bridge`](https://github.com/koperative-lab/WebMusic) | Score ↔ audio: synchronized playback, score→clip rendering, transcription assembly. |

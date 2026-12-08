@@ -5,7 +5,7 @@
 // wiring:
 //
 //   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/audio/analyze/auto"></script>
-//   <audio-spectrum player="#deck"></audio-spectrum>
+//   <audio-spectrum input="#deck"></audio-spectrum>
 //
 // or, classic (non-module) script:
 //

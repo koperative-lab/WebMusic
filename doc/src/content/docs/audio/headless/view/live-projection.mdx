@@ -48,7 +48,7 @@ const dispose = () => {
 
 The live view controller is not a module: it captures frames from a borrowed
 `AnalyserNode` at the caller's cadence and has no ports or Session role. To analyse a module, tap its audio output: `port.tap(analyser)` on an `AudioOutputPort` adds a leased branch without changing the audible route.
-`<audio-live-view>` does this for the module named by `input`.
+`<audio-live>` does this for the module named by `input`.
 
 ## Capacity is fixed on purpose
 
@@ -64,19 +64,23 @@ so a renderer draws correct spacing even when frames arrive irregularly —
 which they do, since sampling competes with everything else on the main
 thread.
 
-## Two frame shapes
+## Three frame shapes
 
-The analyser gives two different kinds of data, and the two column builders
-are how one buffer takes both:
+The analyser gives two different kinds of data, and the three column builders
+are how one buffer takes them:
 
 - `timeDomainColumn(frame)` reduces a time-domain window to a `[min, max]`
   pair — two rows, a waveform band in normalized −1…1 units.
 - `frequencyColumn(frame, out)` writes a byte spectrum into an existing
   `Float32Array` — N rows, a spectrogram slice. It takes the output array so
   the hot path allocates nothing.
+- `pitchColumn(hz, clarity)` holds one frame's fundamental as its fractional
+  MIDI pitch and its clarity — two rows, the pitch `NaN` below a clarity of
+  0.8 or without a fundamental (DEC-161). The controller reads the frame with
+  `getFloatTimeDomainData` and the McLeod method.
 
-`LiveViewController` uses two rows for the waveform pair and frequencyBinCount
-rows for a spectrum. LiveScrollBuffer itself accepts any positive row count.
+`LiveViewController` uses two rows for the waveform pair and the pitch, and
+frequencyBinCount rows for a spectrum. LiveScrollBuffer itself accepts any positive row count.
 
 Time-domain frames have **no dB mapping** — that is a frequency-domain notion
 — so a renderer must not apply one uniformly across both projections.
@@ -102,7 +106,7 @@ fields into public API.
 | `new LiveViewController(options?)` | constructor | No graph or timer is created. |
 | `createLiveViewController(options?)` | factory | Returns the same controller type. |
 | `analyser` | option | Optional borrowed tap; no reconfiguration/disconnection. |
-| `type` | option | 'waveform' by default; LiveProjectionType also permits 'spectrogram'. |
+| `type` | option | 'waveform' by default; LiveProjectionType also permits 'spectrogram' and 'pitch'. |
 | `windowSeconds` | option | 5 by default, minimum 0.5 for controller history sizing. |
 | `columnsPerSecond` | option | 60 by default, minimum 1; sizes capacity without scheduling captures. |
 
@@ -116,7 +120,7 @@ fields into public API.
 | `setWindowSeconds(seconds)` | void | Changes capacity policy and clears history when changed. |
 | `clear()` | void | Drops buffer/scratch/local origin; does not disconnect analyser. |
 | `analyser` | AnalyserNode or undefined | Borrowed source. |
-| `type` | LiveProjectionType | Current waveform or spectrogram mode. |
+| `type` | LiveProjectionType | Current waveform, spectrogram or pitch mode. |
 | `windowSeconds` | number | Requested history window. |
 | `buffer` | LiveScrollBuffer or undefined | Created on capture; undefined before capture/after clear. |
 
@@ -149,8 +153,9 @@ fields into public API.
 | --- | --- | --- |
 | `timeDomainColumn(frame)` | [min, max] | Byte time-domain samples mapped around 128 into normalized −1…1; empty input yields [0,0]. |
 | `frequencyColumn(frame, out)` | Float32Array | Writes byte spectrum normalized to 0–1 into caller output and returns it. |
+| `pitchColumn(hz, clarity)` | Float32Array | `[midiPitch, clarity]`; the pitch is `NaN` without a fundamental or below a clarity of 0.8. |
 | `LiveColumn` | type | `{seconds, values}`; units of values depend on the projection. |
-| `LiveProjectionType` | type | waveform or spectrogram. |
+| `LiveProjectionType` | type | waveform, spectrogram or pitch. |
 | `LiveScrollOptions` | type | rows, windowSeconds, columnsPerSecond. |
 | `LiveViewControllerOptions` | type | analyser, type, windowSeconds, columnsPerSecond. |
 
@@ -158,7 +163,7 @@ fields into public API.
 
 <div class="component-section">
 
-**Composed by.** [`<audio-live-view>`](/audio/element/view/audio-live-view/) —
+**Composed by.** [`<audio-live>`](/audio/element/view/audio-live/) —
 Audio / View, whose `type` picks between the two projections over one
 controller.
 

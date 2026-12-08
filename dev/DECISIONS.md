@@ -2576,7 +2576,7 @@ group commands are a later step.
 
 **Owner:** [Kernel API](../doc/src/content/docs/kernel/api.mdx),
 [Audio clip editing](design/EDIT-COMPONENTS.md#audio-clip-editing) and the
-[clip View reference](../doc/src/content/docs/audio/element/view/audio-clip-view.mdx).
+[clip View reference](../doc/src/content/docs/audio/element/view/audio-clip.mdx).
 
 **Verification implications:** grid math, the operation and anchor mapping,
 in-place revision application, the Grid Edit tools, tap tempo, snap, quantize
@@ -3851,7 +3851,7 @@ asset.
 
 **Owners:** [Design principles](DESIGN-PRINCIPLES.md) for the rule, and the
 [`<score-grid-view>`](../doc/src/content/docs/score/element/view/score-grid.mdx),
-[`<audio-clip-view>`](../doc/src/content/docs/audio/element/view/audio-clip-view.mdx),
+[`<audio-clip-view>`](../doc/src/content/docs/audio/element/view/audio-clip.mdx),
 [`<audio-meter>`](../doc/src/content/docs/audio/element/analyze/audio-meter.mdx)
 and other affected Element references.
 
@@ -7899,7 +7899,7 @@ and the kit had no glyph for an editor's tools.
 which leaves each editor carrying its own pictures; a kit object for a
 whole card, which DEC-110 keeps the component's.
 
-**Owner:** the [`<audio-clip-view>`](../doc/src/content/docs/audio/element/view/audio-clip-view.mdx)
+**Owner:** the [`<audio-clip-view>`](../doc/src/content/docs/audio/element/view/audio-clip.mdx)
 reference and the [Values](../doc/src/content/docs/uikit/values.mdx) page;
 STATUS UIKIT-01.
 
@@ -9041,3 +9041,97 @@ least height and box; Score's tests pin `size`, `width`, the floor and
 `webscore:error`; Audio's pin the meter's frame tokens, `frozen`,
 `resetHold()` and `resetHolds()`; the style contract checks hold every tag
 to the generated CSS. The runner's A7 shows the nine side by side.
+
+## DEC-161 — Audio View draws recordings and live signals along time under audio names
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. The
+owner asked whether Audio View's design was sound, aligned with Score's and in
+need of more components — "检查audio/view，你觉得现在的设计合理吗，有没有跟score对齐，需不需要加组件" —
+and, on the changes proposed in answer, said "全部照建议改，并且名字也对齐其他组件，按照audio-xxx改"
+(make all the proposed changes, and align the names with the other components
+as `audio-xxx`). The names of attributes and functions below are the
+implementer's and stand until the owner changes them.
+
+**Problem:** Audio View split its tags as Score View does — one tag per kind of
+data and lifetime, a `type` per drawing, editors apart — but differed in four
+places. `<audio-view type="meter">` drew a live level with no time axis, the
+reading Analyze's `<audio-meter>` makes since DEC-157 and DEC-159, with its own
+`mode`, `bars`, `color` and `peak-color` and View's `renderLoudnessMeter`.
+Score's four View tags take `port`; none of Audio's three did, and
+`<audio-live-view>` also lacked `width`. Score draws notes on a pitch axis in
+its piano roll and in `<score-pitch>`, while Audio could show a recording's
+amplitude and spectrum but not which note sounds or how true it is. And two
+tags carried a `-view` suffix that no other Audio tag, nor Score's editors and
+`<score-pitch>`, have.
+
+**Decision:**
+
+1. **View draws along time.** `<audio-view>` draws a recording's `waveform`,
+   `spectrogram` or `pitch`; `<audio-live>` a live signal's `waveform`,
+   `spectrogram` or `pitch`; `<audio-clip>` edits a clip. A reading of what
+   sounds now is a measurement, Analyze's: the `meter` type, its `mode`,
+   `bars`, `color` and `peak-color`, `renderLoudnessMeter`,
+   `MeterRenderOptions` and View's `AnalyserSource` are gone, and
+   `type="meter"` falls back to the waveform. Score's `<score-pitch>` has no
+   Audio View counterpart for that reason: a score states its notes, a
+   recording's must be measured.
+2. **Audio names.** `<audio-live-view>` is `<audio-live>` (`AudioLiveElement`,
+   `defineAudioLiveElement`, `AudioLiveType`) and `<audio-clip-view>` is
+   `<audio-clip>` (`AudioClipElement`, `defineAudioClipElement`; the element
+   entry exports `AUDIO_CLIP_FEATURES` in place of `AUDIO_CLIP_VIEW_FEATURES`).
+   Their parts and tokens follow: `audio-clip-view-<part>` → `audio-clip-<part>`,
+   the editor's root part `clip audio-clip-view-clip` → `root audio-clip-root`,
+   and `--wm-audio-live-view-surface-*` → `--wm-audio-live-surface-*`. Only the
+   family's main stage, `<audio-view>`, keeps `-view`, as `<score-view>` does.
+3. **`port` on every View tag**, naming a port of the input module of the kind
+   the tag reads. On `<audio-view>` and `<audio-clip>` it is a source port, as
+   on Score's view tags: the module found through `.inputModule`, `input` or
+   containment lends that port's `webmusic.audio-clip`, its loading and its
+   failure; the module's owner lends time. On `<audio-live>` it is an audio
+   output tapped as an Analyze tool taps it; the element owns that tap.
+   `<audio-live>` gains `width`, a default the element removes only if it
+   wrote it.
+4. **A pitch drawing.** `renderPitchVisualizer` places each pitched frame at its
+   time and MIDI pitch, joins frames within a step and a half, and draws a line
+   at each C, on a rasterized time surface it shares with the spectrogram
+   (`mountTimeRaster`, internal). It reads `PitchContourData`
+   `{times, frequencies, confidences?}`, the shape of Analyze's `trackPitch`.
+   Without `.pitch`, `<audio-view>` tracks the clip it draws with
+   `computePitchContour` (channels averaged, a 2048-sample window, a
+   1024-sample hop), yielding every 256 frames and aborting when the clip
+   changes; the frame loop moves to the package core, where Analyze's
+   `trackPitch` also runs it, so View reads no Analyze code. `min-pitch` and
+   `max-pitch` set the range, as on `<score-view>`; without them it is fitted
+   to the contour (`fitPitchRange`). `<audio-live type="pitch">` reads each
+   frame with the McLeod method into a `pitchColumn` of MIDI pitch and clarity,
+   between C2 and C6 by default. Their colours are `pitch-color`,
+   `--wm-audio-view-pitch` / `--wm-audio-live-pitch` and `-guide`, falling back
+   to `--wm-foreground` and `--wm-border`.
+
+**Alternatives considered:** keeping the meter type beside `<audio-meter>`,
+which leaves two live meters with different contracts in two capabilities; an
+`<audio-pitch>` tag, which would be a fourth View tag for one more drawing of
+the same recording, where Audio's present is Analyze's; tracking pitch in
+Analyze's worker, which a View may not import; defining `port` on
+`<audio-view>` as an audio tap, which only the retired meter would read;
+keeping the `-view` names for compatibility, which the owner's naming request
+rules out.
+
+**Consequences:** Breaking for code written against `0.4.0`: the tag, class,
+function, type, part and token renames above; `type="meter"` and its four
+attributes; `renderLoudnessMeter`, `MeterRenderOptions` and `AnalyserSource`
+from `/view` and `/view/render`; `audio-view`'s style contract no longer
+lists `level` or the `--wm-meter-*` tokens. `.inputModule` without `port`
+still follows the module's owner element. Earlier decisions and dated records
+keep the old names. The Bridge component manifest's boxes, Studio and the
+runner use the new tags. The [0.5.0 notes](release/0.5.0.md) list the
+changes.
+
+**Verification:** Audio's tests pin the core pitch frames and that Analyze's
+`trackPitch` returns the same; the contour, the fitted range and an octave
+error ignored; the renderer's lines at each C, its runs and gaps and its
+viewport; the live pitch column and painter; `port` on all three tags,
+following a published clip, its loading and failure, and a tap released; the
+live strip's `width`; the meter type's fallback; the style contracts read
+from the shared time raster. The runner's R group shows the three tags
+against Arabesque No. 1.

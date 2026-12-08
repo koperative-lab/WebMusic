@@ -6,7 +6,7 @@ import {createAudioViewEditing, type AudioViewEditing} from '../../src/view/head
 import {audioFadeLength} from '../../src/view/core/clip-edits';
 import {createAudioRangeProcessor} from '../../src/view/api/processor';
 import {mountAudioClip, type AudioClipHandle, type AudioClipOptions} from '../../src/view/render/audio-clip';
-import {AudioClipViewElement, defineAudioClipViewElement} from '../../src/view/element/audio-clip-view';
+import {AudioClipElement, defineAudioClipElement} from '../../src/view/element/audio-clip';
 
 /** 2 s at 1 kHz drawn at 1000 px/s: one frame per pixel keeps the geometry readable. */
 const clip = () => createAudioClip({sampleRate: 1000, channelData: [Float32Array.from({length: 2000}, (_, index) => Math.sin(index / 7) * .5)]});
@@ -291,9 +291,9 @@ describe('mountAudioClip', () => {
   });
 });
 
-describe('<audio-clip-view>', () => {
-  defineAudioClipViewElement('test-audio-clip-view');
-  const element = () => document.createElement('test-audio-clip-view') as AudioClipViewElement;
+describe('<audio-clip>', () => {
+  defineAudioClipElement('test-audio-clip');
+  const element = () => document.createElement('test-audio-clip') as AudioClipElement;
 
   it('edits a borrowed editor, reflects settings and announces them', () => {
     const editor = createAudioClipEditor(clip());

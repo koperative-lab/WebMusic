@@ -100,7 +100,7 @@ describe('agent context MDX extraction', () => {
 
   it.each([
     ['headless/view/audio-clip-editor', 'AudioClipEditorHeadlessDemo', 'createAudioClipEditor'],
-    ['element/view/audio-clip-view', 'AudioClipViewDemo', 'loadAudioClipEditor'],
+    ['element/view/audio-clip', 'AudioClipDemo', 'loadAudioClipEditor'],
   ])('links the Audio %s demo while retaining its API reference', async (page, demo, api) => {
     const filename = `doc/src/content/docs/audio/${page}.mdx`;
     const source = await readFile(path.join(root, filename), 'utf8');

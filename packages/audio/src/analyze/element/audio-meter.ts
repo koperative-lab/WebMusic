@@ -17,7 +17,7 @@
 // A spectrum, a waveform or a trigger is an Analyze tool's: <audio-spectrum>,
 // <audio-oscilloscope>, <audio-level> and <audio-transient> have no display
 // here (DEC-157), nor a scrolling waveform or spectrogram, which is
-// <audio-live-view>'s (DEC-159).
+// <audio-live>'s (DEC-159).
 // ============================================================================
 
 import {

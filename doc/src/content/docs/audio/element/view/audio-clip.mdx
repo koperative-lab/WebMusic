@@ -1,15 +1,15 @@
 ---
-title: '<audio-clip-view>'
+title: '<audio-clip>'
 description: 'A waveform clip editor modeled on audio editors such as Adobe Audition: range edits, fades, gain envelopes, markers and processing over a borrowed editor.'
 sidebar:
   order: 2
 ---
 
-import AudioClipViewDemo from '../../../../../components/elements/AudioClipViewDemo.astro';
+import AudioClipDemo from '../../../../../components/elements/AudioClipDemo.astro';
 
-<AudioClipViewDemo />
+<AudioClipDemo />
 
-`<audio-clip-view>` is the Audio waveform editor. It draws an edited
+`<audio-clip>` is the Audio waveform editor. It draws an edited
 document as channel lanes under a time ruler and follows a bound player's
 playhead. Edits are non-destructive: cuts, fades, gain and markers change the
 document's segment list, never the decoded PCM. Range processing (normalize,
@@ -38,22 +38,22 @@ and **grid-edit** on the element. Reloading the page discards edits.
 ```html
 <script type="module">
   import {defineAudioPlayerElement} from '@webmusic/audio/play/element';
-  import {defineAudioClipViewElement} from '@webmusic/audio/view/element';
+  import {defineAudioClipElement} from '@webmusic/audio/view/element';
   import {AUDIO_RANGE_PROCESSOR_KINDS, createAudioRangeProcessor} from '@webmusic/audio/view';
   import {loadAudioClipEditor} from '@webmusic/audio/view/headless';
   defineAudioPlayerElement();
-  defineAudioClipViewElement();
+  defineAudioClipElement();
   // Your page owns the editor; dispose it after detaching the elements.
   const processors = AUDIO_RANGE_PROCESSOR_KINDS.map((kind) => createAudioRangeProcessor(kind));
   const editor = await loadAudioClipEditor('/wav/Arabesque%20No.1.wav', {processors});
   const player = /** @type {import('@webmusic/audio/play/element').AudioPlayerElement | null} */ (document.getElementById('clip-player'));
-  const view = /** @type {import('@webmusic/audio/view/element').AudioClipViewElement | null} */ (document.querySelector('audio-clip-view'));
+  const view = /** @type {import('@webmusic/audio/view/element').AudioClipElement | null} */ (document.querySelector('audio-clip'));
   if (player) player.editor = editor;
   if (view) view.editor = editor;
 </script>
 
 <audio-player id="clip-player"></audio-player>
-<audio-clip-view input="#clip-player" editable grid snap="grid"></audio-clip-view>
+<audio-clip input="#clip-player" editable grid snap="grid"></audio-clip>
 ```
 
 `defineAllAudioElements()` from the same entry also registers this tag, and
@@ -68,7 +68,7 @@ and a failed load show their status instead, and a blocked editor
 
 ## Ports and composition
 
-`<audio-clip-view>` is a **View** module and, with `editable`, an editor
+`<audio-clip>` is a **View** module and, with `editable`, an editor
 surface over a borrowed `.editor`. It exposes no ports and provides no context
 to children. It follows one player chosen by `input="#id"` or, without `input`,
 by containment in the nearest `<audio-player>`. It registers no Session
@@ -80,8 +80,19 @@ link in the import example:
 
 ```html
 <audio-player id="clip-player">
-  <audio-clip-view editable grid snap="grid"></audio-clip-view>
+  <audio-clip editable grid snap="grid"></audio-clip>
 </audio-player>
+```
+
+`port` names a source port of the input module, as `<audio-view>`'s and a
+Score view's `port` do (DEC-161). Without a clip of its own — `.clip`, `src`
+or an `.editor` — the element draws, read-only, the `webmusic.audio-clip` that
+port lends, with its loading and failure; an `<audio-player>` publishes its
+clip as `source`:
+
+```html
+<audio-player id="deck" src="/wav/Arabesque%20No.1.wav" controls></audio-player>
+<audio-clip input="#deck" port="source"></audio-clip>
 ```
 
 ## Data and editing
@@ -239,6 +250,7 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 | --- | --- | --- | --- |
 | `src` / `format` | attributes | none | Decode one URL read-only, with an optional decoder override. Conflicts with `.editor`. |
 | `input` | attribute | none | Unique selector of a player to follow; absent, the enclosing `<audio-player>` is followed. |
+| `port` | attribute | none | A source port of the input module (DEC-161): without a clip of its own, the element draws the clip that port lends, read-only. |
 | `width` / `height` | attributes | 100% / ruler + 180 px lanes | Bare numbers are px; CSS lengths pass through. |
 | `editable` / `.editable` | boolean attribute / property | false | Enable editing for a ready `.editor`; never creates one. |
 | `tools` / `.tools` | attribute / property | every feature | Offered features, space- or comma-separated: `split`, `delete`, `clipboard`, `trim`, `silence`, `gain`, `fade`, `envelope`, `markers`, `grid`, `process`, `snap`, `zoom`, `history`. The getter returns them in that order; the setter throws `RangeError` for an unknown name. |
@@ -271,18 +283,18 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 | `webaudio:clipsettingschange` | `{settings, changed}`: the complete `AudioClipSettings` and the changed key | The toolbar, a key or the wheel changed `tool`, `snap`, `envelopes`, `pixelsPerSecond`, `amplitude`, `fadeCurve`, `grid`, `quantize` or `gridEdit`. |
 
 ```ts
-import {defineAudioClipViewElement, type AudioClipViewElement} from '@webmusic/audio/view/element';
+import {defineAudioClipElement, type AudioClipElement} from '@webmusic/audio/view/element';
 
-defineAudioClipViewElement();
-const view = document.querySelector<AudioClipViewElement>('audio-clip-view')!;
+defineAudioClipElement();
+const view = document.querySelector<AudioClipElement>('audio-clip')!;
 view.tools = ['split', 'delete', 'fade', 'history'];
 view.addEventListener('webaudio:editcommit', (event) => {
   console.log((event as CustomEvent<{change: {label: string}}>).detail.change.label);
 });
 ```
 
-`AudioClipViewElement`, `defineAudioClipViewElement(tag?)`,
-`AUDIO_CLIP_VIEW_FEATURES` and the `webaudio:clipsettingschange` detail type
+`AudioClipElement`, `defineAudioClipElement(tag?)`,
+`AUDIO_CLIP_FEATURES` and the `webaudio:clipsettingschange` detail type
 `AudioClipSettingsChangeDetail` are exported from `@webmusic/audio/view/element`.
 Registration is idempotent and SSR-safe. The element mounts
 [`mountAudioClip`](/audio/api/view/#clip-renderer--webmusicaudioviewrender)
@@ -308,7 +320,7 @@ shape and line style as well as color.
 <summary>Styling</summary>
 
 The clip view is light DOM, so style its parts with attribute selectors such as
-`audio-clip-view [part~="toolbar"]`, not `::part()`. Every control in it is an
+`audio-clip [part~="toolbar"]`, not `::part()`. Every control in it is an
 object of the UI Kit (DEC-132): the tools are [buttons and toggles](/uikit/values/)
 with the kit's glyphs, the fade curve and the beats per bar are
 [menus](/uikit/values/) whose cards open over the clip view, the tempo and a
@@ -326,7 +338,7 @@ objects are styled through their own contracts.
 | `waveform` | The canvas with the ruler and channel lanes. |
 | `marks` | The SVG with segment boundaries, gain lines, fades, envelopes, beat grid, markers, the range and the playhead. |
 | `hud` | The place of the gain dial over the waveform. |
-| `overlay` / `card` | The scrim and the open process or values card, with `card-header` and `card-close`, `choices`, `fields` (each `audio-clip-view-field` a caption over the place of a number) and `actions`. The menus' cards are the UI Kit's (`menu-card`). |
+| `overlay` / `card` | The scrim and the open process or values card, with `card-header` and `card-close`, `choices`, `fields` (each `audio-clip-field` a caption over the place of a number) and `actions`. The menus' cards are the UI Kit's (`menu-card`). |
 | `offscreen` | Instructions and live status read by assistive technology only. |
 | `waiting` | The layer over the empty clip holding the waiting indicator; present only until audio arrives, and it takes no pointer input. |
 
@@ -351,7 +363,7 @@ The `clip` part reflects `data-editable`, `data-tool`, `data-grid` and
 Keep visible focus and the non-color selection and draft cues when restyling.
 
 ```css
-audio-clip-view {
+audio-clip {
   --wm-audio-clip-wave: #2563eb;
   --wm-audio-clip-background: #f8fafc;
 }

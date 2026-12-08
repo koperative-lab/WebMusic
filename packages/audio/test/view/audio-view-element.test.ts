@@ -13,7 +13,7 @@ import type {AudioViewport, WaveformRenderOptions} from '../../src/view/core/typ
 const mocks = vi.hoisted(() => ({
   waveform: vi.fn(),
   spectrogram: vi.fn(),
-  meter: vi.fn(),
+  pitch: vi.fn(),
   loadClip: vi.fn(),
 }));
 
@@ -21,7 +21,7 @@ vi.mock('../../src/view/render/waveform', () => ({renderWaveformVisualizer: mock
 vi.mock('../../src/view/render/spectrogram-view', () => ({
   renderSpectrogramVisualizer: mocks.spectrogram,
 }));
-vi.mock('../../src/view/render/meter', () => ({renderLoudnessMeter: mocks.meter}));
+vi.mock('../../src/view/render/pitch-view', () => ({renderPitchVisualizer: mocks.pitch}));
 vi.mock('../../src/play/api', () => ({loadClipFromUrl: mocks.loadClip}));
 
 import {AudioViewElement, defineAudioViewElement} from '../../src/view/element/audio-view';
@@ -34,14 +34,14 @@ beforeEach(() => {
     fakeVisualizer(options),
   );
   mocks.spectrogram.mockImplementation(() => fakeVisualizer({}));
-  mocks.meter.mockImplementation(() => fakeVisualizer({}));
+  mocks.pitch.mockImplementation(() => fakeVisualizer({}));
 });
 
 afterEach(() => {
   document.body.replaceChildren();
   mocks.waveform.mockReset();
   mocks.spectrogram.mockReset();
-  mocks.meter.mockReset();
+  mocks.pitch.mockReset();
   mocks.loadClip.mockReset();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -98,21 +98,22 @@ describe('<audio-view> empty states', () => {
     expect(view.getAttribute('aria-valuemax')).toBe('0.1');
   });
 
-  it('says a meter needs an analyser, and labels the meter it does get', () => {
-    const view = mount({type: 'meter'});
-    expect(view.querySelector('[role="status"]')?.textContent).toContain(
-      'bind a player with an analyser',
-    );
-    expect(mocks.meter).not.toHaveBeenCalled();
+  it('says a pitch view needs a contour or a clip, and names the contour it draws', () => {
+    const view = mount({type: 'pitch'});
+    expect(view.querySelector('[role="status"]')?.textContent).toContain('assign .pitch or .clip');
+    expect(mocks.pitch).not.toHaveBeenCalled();
 
-    // A meter is not seekable, but it is still a named thing on the page.
-    const player = playerStub('meter-player', {analyser: {} as AnalyserNode});
-    view.setAttribute('input', '#meter-player');
-    expect(mocks.meter).toHaveBeenCalledOnce();
-    expect(view.getAttribute('role')).toBe('group');
-    expect(view.getAttribute('aria-label')).toBe('Audio level meter');
-    expect(view.hasAttribute('tabindex')).toBe(false);
-    player.remove();
+    view.pitch = {times: [0, 1], frequencies: [220, 0]};
+    expect(mocks.pitch).toHaveBeenCalledOnce();
+    expect(view.getAttribute('role')).toBe('img');
+    expect(view.getAttribute('aria-label')).toBe('Audio pitch');
+  });
+
+  it('has no meter type: an unknown type draws the waveform', () => {
+    const view = mount({type: 'meter' as never, clip: toneClip(2)});
+    expect(view.type).toBe('waveform');
+    expect(mocks.waveform).toHaveBeenCalled();
+    expect(mocks.pitch).not.toHaveBeenCalled();
   });
 });
 
@@ -446,7 +447,7 @@ describe('<audio-view> viewport', () => {
   });
 
   it('has no window to report before anything is drawn', () => {
-    const view = mount({type: 'meter'});
+    const view = mount({type: 'pitch'});
     expect(view.visibleRange()).toBeUndefined();
     view.panTo(3); // must not throw with nothing rendered
   });

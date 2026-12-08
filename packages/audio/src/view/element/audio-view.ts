@@ -1,18 +1,20 @@
-import {observeCompanionTarget} from '../../play/element/internal/companion-target';
+import {observeCompanionSource} from '../../play/element/internal/companion-target';
 // ============================================================================
-// <audio-view> — the single @webmusic/audio/view visualization element.
+// <audio-view> — a recording drawn along its time axis.
 //
 // The `type` attribute picks the drawing (`waveform` by default, `spectrogram`,
-// `meter`); switching it at runtime disposes the old visualizer and re-renders.
+// `pitch`); switching it at runtime disposes the old visualizer and re-renders.
+// What sounds now is measured, so live readings are Analyze's (`<audio-meter>`,
+// DEC-161); a live signal scrolling past is `<audio-live>`.
 //
 //   <audio-player id="p" src="song.mp3"></audio-player>
-//   <audio-view player="#p" type="waveform" pixels-per-second="100" interactive></audio-view>
-//   <audio-view player="#p" type="spectrogram" color-map="magma" min-freq="20" max-freq="16000"></audio-view>
-//   <audio-view player="#p" type="meter"></audio-view>
+//   <audio-view input="#p" type="waveform" pixels-per-second="100" interactive></audio-view>
+//   <audio-view input="#p" type="spectrogram" color-map="magma" min-freq="20" max-freq="16000"></audio-view>
+//   <audio-view input="#p" type="pitch" min-pitch="48" max-pitch="84"></audio-view>
 //   <audio-view peaks-src="song.json" annotate></audio-view>
 //
-// Data comes from properties (`.peaks` / `.spectrogram` / `.frequencyData` /
-// `.clip` / `.regions` / `.options`) or from a URL: `src` decodes audio, while
+// Data comes from properties (`.peaks` / `.spectrogram` / `.pitch` /
+// `.frequencyData` / `.clip` / `.regions` / `.options`) or from a URL: `src` decodes audio, while
 // `peaks-src` reads BBC audiowaveform v2 JSON and decodes NOTHING. Binding to
 // an `<audio-player>` borrows structural live state/time and DOM events,
 // so binding does not require @webmusic/audio/play; only the `src` loader
@@ -54,18 +56,20 @@ import {
   type AudioPlaybackSourceSnapshot,
 } from '../../core';
 import {observeElementSource} from '@webmusic/kernel/element';
-import type {ModuleHandle} from '@webmusic/kernel/module';
+import type {ModuleHandle, SourcePort} from '@webmusic/kernel/module';
 import {createAudioViewEditing, audioDocumentPlaybackCompatible, type AudioViewEditing} from '../headless/audio-editing';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 import {renderWaveformVisualizer} from '../render/waveform';
 import {renderSpectrogramVisualizer} from '../render/spectrogram-view';
-import {renderLoudnessMeter} from '../render/meter';
+import {renderPitchVisualizer} from '../render/pitch-view';
+import {computePitchContour} from '../headless/pitch';
 import {bindPlayerToWaveform} from '../render/binding';
 import {createAudioTimeline, type AudioTimeline} from '../headless/timeline';
 import {computeClipPeaks, peaksDuration} from '../headless/peaks';
 import type {
   AudioViewport,
-  MeterRenderOptions,
+  PitchContourData,
+  PitchRenderOptions,
   ViewPlayerBinding,
   RenderedAudioVisualizer,
   SpectrogramData,
@@ -90,10 +94,10 @@ import {mountStatus, mountStatusOver, type StatusHandle, type StatusState} from 
 import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** The union of option bags `<audio-view>` accepts across its three types. */
-export type AudioViewOptions = WaveformRenderOptions & SpectrogramRenderOptions & MeterRenderOptions;
+export type AudioViewOptions = WaveformRenderOptions & SpectrogramRenderOptions & PitchRenderOptions;
 
 /** The visualization a `<audio-view>` draws. */
-export type AudioViewType = 'waveform' | 'spectrogram' | 'meter';
+export type AudioViewType = 'waveform' | 'spectrogram' | 'pitch';
 
 /** Pointer behavior; seeking modes require `interactive`. */
 export type AudioViewDragMode = 'seek' | 'scrub' | 'pan' | 'none';
@@ -115,7 +119,6 @@ interface BoundScratchSession {
 interface BoundPlayerFacade {
   readonly player?: BoundPlayerFacade;
   readonly clip?: AudioClip;
-  readonly analyser?: AnalyserNode;
   readonly seconds?: number;
   readonly currentTime?: number;
   readonly duration?: number;
@@ -143,6 +146,7 @@ const PROPS = [
   'clip',
   'peaks',
   'spectrogram',
+  'pitch',
   'frequencyData',
   'regions',
   'options',
@@ -167,7 +171,8 @@ const NUMERIC_OPTION_ATTRS: ReadonlyArray<readonly [attr: string, key: string]> 
   ['max-freq', 'maxFreq'],
   ['min-db', 'minDb'], // spectrogram colour-mapping dB range
   ['max-db', 'maxDb'],
-  ['bars', 'bars'], // meter spectrum bar count
+  ['min-pitch', 'minPitch'], // pitch: MIDI pitch at the bottom edge
+  ['max-pitch', 'maxPitch'], // pitch: MIDI pitch at the top edge
   ['bands', 'bands'], // waveform multi-band colour band count
   ['history', 'historyTrail'], // waveform recent-history glow window (seconds)
 ];
@@ -181,9 +186,7 @@ const STRING_OPTION_ATTRS: ReadonlyArray<readonly [attr: string, key: string]> =
   ['color-map', 'colorMap'], // spectrogram colormap name
   ['color-mode', 'colorMode'], // waveform colouring: static | multiband | colormap
   ['channel-layout', 'channelLayout'], // waveform: merge | split (stacked stereo)
-  ['color', 'color'], // meter bar colour
-  ['peak-color', 'peakColor'], // meter peak-hold colour
-  ['mode', 'mode'], // meter mode: level | spectrum
+  ['pitch-color', 'pitchColor'], // pitch contour
 ];
 
 /**
@@ -203,7 +206,7 @@ const IN_PLACE_OPTION_ATTRS: ReadonlySet<string> = new Set([
 const EMPTY_STATE_MESSAGES: Readonly<Record<AudioViewType, string>> = {
   waveform: 'No audio to draw — assign .clip or .peaks',
   spectrogram: 'No spectrogram to draw — assign .spectrogram',
-  meter: 'No analyser to meter — bind a player with an analyser',
+  pitch: 'No pitch to draw — assign .pitch or .clip',
 };
 
 // What a waveform view draws before its audio arrives (DEC-082): no samples at all.
@@ -216,7 +219,7 @@ function emptyPeaks(): AudioPeaks | undefined {
 const DISPLAY_LABELS: Readonly<Record<AudioViewType, string>> = {
   waveform: 'Audio waveform',
   spectrogram: 'Audio spectrogram',
-  meter: 'Audio level meter',
+  pitch: 'Audio pitch',
 };
 
 /** The accessible name of a seekable (interactive) time-axis view. */
@@ -266,6 +269,7 @@ export class AudioViewElement extends WebMusicElement {
       'type',
       'loading',
       'input',
+      'port',
       'interactive',
       'drag-mode',
       'annotate',
@@ -283,6 +287,12 @@ export class AudioViewElement extends WebMusicElement {
   private explicitPeaks?: AudioPeaks;
   private sourcePeaks?: AudioPeaks;
   private explicitSpectrogram?: SpectrogramData;
+  private explicitPitch?: PitchContourData;
+  /** The pitch tracked from the drawn clip: one clip at a time, dropped when the clip changes. */
+  private derivedPitch?: {clip: AudioClip; abort: AbortController; data?: PitchContourData; error?: Error};
+  /** The source port `port` names on the input module (DEC-161), and its subscription. */
+  private followedSource?: SourcePort<AudioClip>;
+  private followedSourceCleanup?: () => void;
   private explicitFrequencyData?: SpectrogramData | readonly SpectrogramData[];
   private explicitRegions?: readonly Region[];
   private explicitOptions?: AudioViewOptions;
@@ -372,7 +382,7 @@ export class AudioViewElement extends WebMusicElement {
       this.refresh();
       return;
     }
-    if (name === 'input') {
+    if (name === 'input' || name === 'port') {
       this.bindPlayer();
       this.refresh();
       return;
@@ -399,7 +409,7 @@ export class AudioViewElement extends WebMusicElement {
     }
     // Live zoom: re-scale the existing surface in place (keeps scroll position
     // and playhead) instead of tearing the canvas down and rebuilding it.
-    if (name === 'pixels-per-second' && this.rendered && this.type !== 'meter') {
+    if (name === 'pixels-per-second' && this.rendered) {
       const pps = numAttr(this, 'pixels-per-second', Number.NaN);
       if (Number.isFinite(pps) && pps > 0) {
         this.applyZoom(pps);
@@ -527,6 +537,22 @@ export class AudioViewElement extends WebMusicElement {
   }
 
   /**
+   * The pitch contour the `pitch` type draws — Analyze's `trackPitch` result
+   * fits as it is. Without one, the view tracks the clip it draws, its
+   * channels averaged, while it shows that it is loading (DEC-161).
+   */
+  set pitch(pitch: PitchContourData | undefined) {
+    this.assertIndependentSource(pitch);
+    if (pitch === this.explicitPitch && this.hasEditorIntent()) return;
+    this.explicitPitch = pitch;
+    // Only the pitch drawing reads it: another type keeps its surface.
+    if (this.isConnected) { if (this.hasEditorIntent()) this.bindEditor(); else if (this.type === 'pitch') this.refresh(); }
+  }
+  get pitch(): PitchContourData | undefined {
+    return this.explicitPitch;
+  }
+
+  /**
    * STFT data driving the waveform's frequency-aware colour modes
    * (`color-mode="multiband"` / `"colormap"`). An array colours a `split`
    * stereo display per channel. Falls back to `.spectrogram`, which is the
@@ -567,7 +593,7 @@ export class AudioViewElement extends WebMusicElement {
   /** Reflects the `type` attribute; unknown values fall back to `waveform`. */
   get type(): AudioViewType {
     const raw = this.getAttribute('type');
-    return raw === 'spectrogram' || raw === 'meter' ? raw : 'waveform';
+    return raw === 'spectrogram' || raw === 'pitch' ? raw : 'waveform';
   }
   set type(type: AudioViewType) {
     this.setAttribute('type', type);
@@ -686,11 +712,11 @@ export class AudioViewElement extends WebMusicElement {
 
   /**
    * The window the surface currently paints, in seconds — `undefined` when it
-   * paints no time axis at all (nothing rendered, a meter, or no duration yet).
+   * paints no time axis at all (nothing rendered, or no duration yet).
    * Consumers can use this to display the visible window.
    */
   visibleRange(): AudioViewport | undefined {
-    if (!this.rendered || this.type === 'meter') return undefined;
+    if (!this.rendered) return undefined;
     if (!(this.resolveDuration() > 0)) return undefined;
     return this.timeline.visibleRange();
   }
@@ -722,7 +748,7 @@ export class AudioViewElement extends WebMusicElement {
     // Final-release callbacks can reenter after UIKit released its pointer.
     this.cancelTrackGesture();
     const rendered = this.rendered;
-    const range = rendered && this.type !== 'meter' ? this.visibleRange() : undefined;
+    const range = rendered ? this.visibleRange() : undefined;
     const {playheadSeconds} = this.timeline.snapshot;
     const anchor = !range || (playheadSeconds >= range.startSeconds && playheadSeconds <= range.endSeconds)
       ? playheadSeconds
@@ -796,6 +822,7 @@ export class AudioViewElement extends WebMusicElement {
   private teardown(): void {
     this.cancelClipLoad();
     this.cancelPeaksLoad();
+    this.cancelPitch();
     this.playerTargetGeneration++; this.playerTargetCleanup?.(); this.playerTargetCleanup = undefined;
     this.unbindPlayer();
     const generation = this.unbindEditor();
@@ -844,6 +871,11 @@ export class AudioViewElement extends WebMusicElement {
     if (this.hasEditorIntent()) return undefined;
     if (this.explicitClip) return this.explicitClip;
     if (this.sourceClip) return this.sourceClip;
+    // A `port` names the source port that lends the clip (DEC-161); its owner lends only time.
+    if (this.getAttribute('port') !== null) {
+      const snapshot = this.followedSource?.snapshot();
+      return snapshot?.readiness === 'ready' ? snapshot.value : undefined;
+    }
     // A wrapped player's resolved data takes precedence over a wrapper's old
     // authored clip. Explicit View data remains the standalone override above.
     return this.playerFacade()?.clip ?? (this.boundPlayer as BoundPlayerFacade | undefined)?.clip;
@@ -866,7 +898,7 @@ export class AudioViewElement extends WebMusicElement {
   /** Only data drawable in the selected mode makes the view independent of its owner. */
   private hasIndependentData(): boolean {
     if (this.type === 'spectrogram') return this.explicitSpectrogram !== undefined;
-    if (this.type === 'meter') return false;
+    if (this.type === 'pitch' && this.explicitPitch) return true;
     return !!(this.explicitPeaks || this.sourcePeaks || (this.explicitClip ?? this.sourceClip)?.hasSamples);
   }
 
@@ -909,14 +941,17 @@ export class AudioViewElement extends WebMusicElement {
     if (duration > 0) opts.durationSeconds = duration;
     // Element defaults follow the shared semantic palette. The renderers resolve
     // these paint tokens against their surface, retaining caller theme changes.
-    // Meter fill/background stay with its neutral presenter defaults.
     const skin: Partial<AudioViewOptions> =
-      this.type === 'meter'
-        ? {peakColor: 'var(--wm-meter-peak, var(--wm-danger, light-dark(#c0392b, #f87171)))'}
-        : this.type === 'waveform'
+      this.type === 'waveform'
+        ? {
+            waveColor: 'var(--wm-waveform, var(--wm-foreground-muted, light-dark(#999, #777)))',
+            progressColor: 'var(--wm-waveform-progress, var(--wm-foreground, light-dark(#444, #ccc)))',
+            playheadColor: 'var(--wm-playhead, #c0392b)',
+          }
+        : this.type === 'pitch'
           ? {
-              waveColor: 'var(--wm-waveform, var(--wm-foreground-muted, light-dark(#999, #777)))',
-              progressColor: 'var(--wm-waveform-progress, var(--wm-foreground, light-dark(#444, #ccc)))',
+              pitchColor: 'var(--wm-audio-view-pitch, var(--wm-foreground, light-dark(#111, #eee)))',
+              guideColor: 'var(--wm-audio-view-guide, var(--wm-border, light-dark(#d8d8d8, #333)))',
               playheadColor: 'var(--wm-playhead, #c0392b)',
             }
           : {playheadColor: 'var(--wm-playhead, #c0392b)'};
@@ -986,11 +1021,11 @@ export class AudioViewElement extends WebMusicElement {
       this.syncTimeline(); this.configureAccessibility(); this.updateDocumentPlayback(); this.bindVisualizer();
       return;
     }
-    const owner = this.boundPlayer as {loading?: boolean; loadError?: Error} | undefined;
+    const owner = this.ownerState();
     if (this.loading || (!this.hasIndependentData() && (owner?.loading || owner?.loadError || this.playerSelectionError))) {
       return this.renderEmpty(host);
     }
-    if (this.playerFacade()?.source?.kind === 'sequence' && !this.explicitClip && !this.sourceClip && !this.explicitPeaks && !this.sourcePeaks && this.type !== 'meter') {
+    if (this.playerFacade()?.source?.kind === 'sequence' && !this.explicitClip && !this.sourceClip && !this.explicitPeaks && !this.sourcePeaks) {
       return this.renderUnavailable(host, 'No rendered audio', 'This player contains a sequence. Bind the same editor for its waveform, or supply explicitly rendered audio.');
     }
 
@@ -1003,22 +1038,11 @@ export class AudioViewElement extends WebMusicElement {
         this.rendered = renderSpectrogramVisualizer(host, this.explicitSpectrogram, options);
         break;
       }
-      case 'meter': {
-        let analyser: AnalyserNode | undefined;
-        try {
-          analyser = this.resolveAnalyser();
-        } catch (cause) {
-          const error = cause instanceof Error ? cause : new Error(String(cause));
-          this.renderEmpty(host, error);
-          this.onViewError(error);
-          return;
-        }
-        if (!analyser) return this.renderEmpty(host);
-        this.rendered = renderLoudnessMeter(host, analyser, options);
-        // A meter has no time axis — no playhead, no seek, no viewport — but it
-        // is still a thing on the page that needs a name.
-        this.configureAccessibility();
-        return;
+      case 'pitch': {
+        const pitch = this.resolvePitch();
+        if (!pitch) return this.renderEmpty(host, this.derivedPitch?.error);
+        this.rendered = renderPitchVisualizer(host, pitch, options);
+        break;
       }
       default: {
         const peaks = this.resolvePeaks();
@@ -1046,7 +1070,7 @@ export class AudioViewElement extends WebMusicElement {
 
   /** True when no audio has been given and none is loading or has failed: the data is missing, nothing else. */
   private waitsForAudio(): boolean {
-    const owner = this.boundPlayer as {loading?: boolean; loadError?: Error} | undefined;
+    const owner = this.ownerState();
     return !this.loading && !this.sourceAbort && !this.peaksAbort && !owner?.loading
       && !this.peaksError && !this.sourceError && !owner?.loadError && !this.playerSelectionError;
   }
@@ -1074,7 +1098,8 @@ export class AudioViewElement extends WebMusicElement {
       host,
       {snapshot: (): StatusState => {
         if (this.loading || this.sourceAbort || this.peaksAbort) return {kind: 'loading', message: 'Loading audio visualization'};
-        const owner = this.boundPlayer as {loading?: boolean; loadError?: Error} | undefined;
+        if (this.type === 'pitch' && this.tracksPitch()) return {kind: 'loading', message: 'Tracking pitch'};
+        const owner = this.ownerState();
         if (owner?.loading) return {kind: 'loading', message: 'Loading audio source'};
         const error = failure ?? this.peaksError ?? this.sourceError ?? owner?.loadError ?? this.playerSelectionError;
         return error ? {kind: 'error', message: error.message}
@@ -1166,35 +1191,107 @@ export class AudioViewElement extends WebMusicElement {
     }
   }
 
-  /** Resolve an AnalyserNode for the meter from the bound player, if any. */
-  private resolveAnalyser(): AnalyserNode | undefined {
-    return this.playerFacade()?.analyser;
-  }
-
-  // ---- Player binding (player="#id"), structural live observation + events ----
+  // ---- Player binding (input="#id", or port), structural live observation + events ----
 
   private bindPlayer(): void {
     const generation = ++this.playerTargetGeneration;
     this.playerTargetCleanup?.(); this.playerTargetCleanup = undefined;
     this.playerSelectionError = undefined;
     const selector = this.getAttribute('input');
-    const current = (): boolean => this.isConnected &&
-      generation === this.playerTargetGeneration && this.getAttribute('input') === selector;
+    const portName = this.getAttribute('port');
+    const current = (): boolean => this.isConnected && generation === this.playerTargetGeneration &&
+      this.getAttribute('input') === selector && this.getAttribute('port') === portName;
     let initial = true;
-    // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is followed.
-    const cleanup = observeCompanionTarget(this, (target, state) => {
+    // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is
+    // followed. A `port` follows that module's named source port for the clip (DEC-161).
+    const cleanup = observeCompanionSource(this, (target, state, source) => {
       if (!current()) return;
-      const changed = target !== this.boundPlayer;
+      const changed = target !== this.boundPlayer || source !== this.followedSource;
       const previousError = this.playerSelectionError?.message;
       this.playerSelectionError = state === 'invalid' ? new Error('Invalid player selector')
         : state === 'ambiguous' ? new Error('Player selector matches multiple elements') : undefined;
+      this.followSource(source);
       this.connectPlayer(state === 'ready' ? target : undefined);
       this.updateDocumentPlayback();
       if (state === 'invalid') this.onViewError(this.playerSelectionError!);
       if (!initial && (changed || previousError !== this.playerSelectionError?.message) && !this.hasEditorIntent()) this.refresh();
     }, this.assignedModule);
     initial = false;
-    if (generation === this.playerTargetGeneration) this.playerTargetCleanup = cleanup; else cleanup();
+    const release = (): void => { cleanup(); this.followSource(undefined); };
+    if (generation === this.playerTargetGeneration) this.playerTargetCleanup = release; else release();
+  }
+
+  /** Follow the source port a `port` names: a new clip there redraws. */
+  private followSource(source: SourcePort<AudioClip> | undefined): void {
+    if (source === this.followedSource) return;
+    const previous = this.followedSourceCleanup;
+    this.followedSourceCleanup = undefined;
+    this.followedSource = source;
+    previous?.();
+    if (!source) return;
+    let seen = source.snapshot();
+    const unsubscribe = source.subscribe((snapshot) => {
+      if (this.followedSource !== source || !this.isConnected) return;
+      const same = snapshot.readiness === seen.readiness && snapshot.value === seen.value && snapshot.error === seen.error;
+      seen = snapshot;
+      if (!same && !this.hasEditorIntent()) this.refresh();
+    });
+    if (this.followedSource === source) this.followedSourceCleanup = unsubscribe;
+    else unsubscribe();
+  }
+
+  /**
+   * Loading and failure of what lends the clip: the followed owner's own —
+   * an Element's load is not always published on its source port — then the
+   * named source port's.
+   */
+  private ownerState(): {loading?: boolean; loadError?: Error} {
+    const owner = (this.boundPlayer as {loading?: boolean; loadError?: Error} | undefined) ?? {};
+    const snapshot = this.followedSource?.snapshot();
+    if (!snapshot || owner.loading || owner.loadError) return owner;
+    const failure = snapshot.error;
+    return {loading: snapshot.readiness === 'loading',
+      loadError: snapshot.readiness !== 'error' ? undefined : failure instanceof Error ? failure : new Error(String(failure ?? 'Source failed'))};
+  }
+
+  /**
+   * The pitch to draw: `.pitch`, else the contour of the clip drawn. Tracking
+   * a clip starts here, once per clip, and redraws the view when it ends; a
+   * newer clip or the view's teardown aborts it.
+   */
+  private resolvePitch(): PitchContourData | undefined {
+    if (this.explicitPitch) return this.explicitPitch;
+    const clip = this.resolveClip();
+    if (!clip?.hasSamples) { this.cancelPitch(); return undefined; }
+    const held = this.derivedPitch;
+    if (held?.clip === clip) return held.data;
+    this.cancelPitch();
+    const abort = new AbortController();
+    const tracking: NonNullable<AudioViewElement['derivedPitch']> = {clip, abort};
+    this.derivedPitch = tracking;
+    void computePitchContour(clip, {signal: abort.signal}).then((data) => {
+      if (this.derivedPitch !== tracking) return;
+      tracking.data = data;
+      if (this.isConnected && this.type === 'pitch') this.refresh();
+    }, (cause: unknown) => {
+      if (this.derivedPitch !== tracking || abort.signal.aborted) return;
+      tracking.error = cause instanceof Error ? cause : new Error(String(cause));
+      this.onViewError(tracking.error);
+      if (this.isConnected && this.type === 'pitch') this.refresh();
+    });
+    return undefined;
+  }
+
+  /** True while the drawn clip's pitch is being tracked. */
+  private tracksPitch(): boolean {
+    const held = this.derivedPitch;
+    return !!held && !held.data && !held.error && !this.explicitPitch;
+  }
+
+  private cancelPitch(): void {
+    const held = this.derivedPitch;
+    this.derivedPitch = undefined;
+    held?.abort.abort();
   }
 
   private connectPlayer(target: Element | undefined): void {
@@ -1223,7 +1320,7 @@ export class AudioViewElement extends WebMusicElement {
       const onLoaded = (event: Event): void => {
         if (!active(event)) return;
         if (this.hasEditorIntent()) { this.updateDocumentPlayback(); this.bindVisualizer(); return; }
-        if (!this.rendered || this.type === 'meter' ||
+        if (!this.rendered ||
             this.resolveClip() !== this.renderedClip ||
             this.resolveDuration() !== this.renderedDuration) {
           this.refresh();
@@ -1280,7 +1377,7 @@ export class AudioViewElement extends WebMusicElement {
     this.vizBinding?.unsubscribe();
     this.vizBinding = undefined;
     const rendered = this.rendered;
-    if (!rendered || this.type === 'meter') return;
+    if (!rendered) return;
     if (this.hasEditorIntent() && !this.documentPlaybackCompatible() && !this.annotate) {
       this.updateDocumentPlayback();
       return;
@@ -1434,7 +1531,7 @@ export class AudioViewElement extends WebMusicElement {
   }
 
   private centeredPlayhead(): boolean {
-    return this.dragMode === 'scrub' && !this.annotate && this.type !== 'meter';
+    return this.dragMode === 'scrub' && !this.annotate;
   }
 
   private shouldFollow(): boolean {
@@ -1600,8 +1697,7 @@ export class AudioViewElement extends WebMusicElement {
 
   /**
    * Compose the shared surface slider for a seekable view. Non-interactive
-   * projections retain their display role; the meter uses `group` so its
-   * presenter's own `role="meter"` remains exposed.
+   * projections retain their display role.
    */
   private configureAccessibility(): void {
     this.surfaceSlider?.destroy();
@@ -1617,8 +1713,7 @@ export class AudioViewElement extends WebMusicElement {
     const annotating = this.annotate;
     const mode = annotating ? 'seek' : this.dragMode;
     const panning = mode === 'pan';
-    const operable = this.type !== 'meter' &&
-      (panning ? this.scrollable : this.interactive);
+    const operable = panning ? this.scrollable : this.interactive;
     if (operable && this.host) {
       let pendingRegion: Region | undefined;
       let dragFrom: number | undefined;
@@ -1759,7 +1854,7 @@ export class AudioViewElement extends WebMusicElement {
       );
       return;
     }
-    this.applyRole(this.type === 'meter' ? 'group' : 'img');
+    this.applyRole('img');
     this.applyLabel(DISPLAY_LABELS[this.type]);
   }
 

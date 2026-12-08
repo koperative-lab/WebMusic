@@ -5,11 +5,11 @@
 // Side-effect free: nothing registers until `defineAudioViewElement()` (or the
 // aggregate `defineAllAudioElements()`) runs.
 //
-// Four elements, one job each:
-//   <audio-view>            the read-only projection stage: waveform / spectrogram / meter
-//   <audio-clip-view>       the waveform editor over a borrowed AudioClipEditor
-//   <audio-meter>           live RMS level / FFT spectrum monitor
-//   <audio-live-view>       a scrolling projection of a live AnalyserNode
+// Three elements, one job each (DEC-161):
+//   <audio-view>   a recording along its time axis: waveform / spectrogram / pitch
+//   <audio-live>   a live signal scrolling past: waveform / spectrogram / pitch
+//   <audio-clip>   the waveform editor over a borrowed AudioClipEditor
+// <audio-meter> is Analyze's (DEC-159); this entry keeps its names.
 
 export {
   AudioViewElement,
@@ -19,28 +19,28 @@ export {
   type AudioViewDragMode,
 } from './audio-view';
 export {
-  AudioLiveViewElement,
-  defineAudioLiveViewElement,
-  type LiveViewType,
-} from './audio-live-view';
+  AudioLiveElement,
+  defineAudioLiveElement,
+  type AudioLiveType,
+} from './audio-live';
 
 export {
-  AudioClipViewElement,
-  AUDIO_CLIP_VIEW_FEATURES,
-  defineAudioClipViewElement,
+  AudioClipElement,
+  AUDIO_CLIP_FEATURES,
+  defineAudioClipElement,
   type AudioClipFeature,
   type AudioClipSettings,
   type AudioClipSettingsChangeDetail,
   type AudioClipSnap,
   type AudioClipTool,
-} from './audio-clip-view';
+} from './audio-clip';
 export {AudioMeterElement, defineAudioMeterElement} from './audio-meter';
 export type {AudioMeterPlayer} from './audio-meter';
 
 import {defineAudioMeterElement} from './audio-meter';
 import {defineAudioViewElement} from './audio-view';
-import {defineAudioLiveViewElement} from './audio-live-view';
-import {defineAudioClipViewElement} from './audio-clip-view';
+import {defineAudioLiveElement} from './audio-live';
+import {defineAudioClipElement} from './audio-clip';
 
 /**
  * Register every `@webmusic/audio/view` custom element at its default tag — the
@@ -51,6 +51,6 @@ import {defineAudioClipViewElement} from './audio-clip-view';
 export function defineAllAudioElements(): void {
   defineAudioMeterElement();
   defineAudioViewElement();
-  defineAudioLiveViewElement();
-  defineAudioClipViewElement();
+  defineAudioLiveElement();
+  defineAudioClipElement();
 }

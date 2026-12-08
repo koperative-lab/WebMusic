@@ -2,7 +2,7 @@
 
 > **2026-12-06, [DEC-160](../DECISIONS.md#dec-160--scores-and-audios-analyze-components-draw-in-one-display-frame):** the meter and the four tools draw in the UI Kit's display frame, as Score's Analyze tools do: the frame's tokens and eight colour roles under each tag, one box rule, and the meter's `frozen` and `resetHold()`. The presentation section below says so.
 
-> **2026-12-06, [DEC-159](../DECISIONS.md#dec-159--the-meter-is-analyzes-reads-only-standard-meters-and-draws-in-the-tools-frame):** the meter keeps eight types, each a meter read by a standard — its scrolling waveform and spectrogram are `audio-live-view`'s; `audio-level`'s chart is `timeline` and its role the level a page's code reads; the oscilloscope's frequency is a period count, the tuner reads the note; the meter's Element, Headless classes and painters are Analyze's, draw in the tools' frame and keep their View names as reviewed aliases. The tables and sections below say so.
+> **2026-12-06, [DEC-159](../DECISIONS.md#dec-159--the-meter-is-analyzes-reads-only-standard-meters-and-draws-in-the-tools-frame):** the meter keeps eight types, each a meter read by a standard — its scrolling waveform and spectrogram are `audio-live`'s; `audio-level`'s chart is `timeline` and its role the level a page's code reads; the oscilloscope's frequency is a period count, the tuner reads the note; the meter's Element, Headless classes and painters are Analyze's, draw in the tools' frame and keep their View names as reviewed aliases. The tables and sections below say so.
 
 > **2026-12-05, [DEC-158](../DECISIONS.md#dec-158--the-four-analyze-tools-are-frames-of-a-chart-or-a-readout-with-no-control-in-them):** the level, spectrum, oscilloscope and transient tools are each one frame of a chart or a readout, chosen by `type`, with the meter's theme, size and box and no control or probe in it; a page binds its own controls to their properties. The tables and the presentation section below say so.
 
@@ -35,15 +35,16 @@ One fixed tag names one musical task.
 | `audio-oscilloscope` | `trace` of the trigger-aligned window, or a `readout` of its period frequency, peak to peak and RMS | Inspect the waveform; the page sets trigger and timebase and freezes a frame; the meter's tuner reads the note |
 | `audio-transient` | `timeline` of attack strength with hits marked, or a `readout` of strength, hits and interval | Inspect onset cues; the page sets sensitivity and refractory interval, freezes and clears |
 
-The View family's `audio-live-view` and `audio-view type="meter"` remain signal
-projections. The independent `audio-meter` tag is now an Analyze monitor; it
+The View family's `audio-live` remains the live signal projection along time
+(waveform, spectrogram or pitch); `audio-view` has no meter type (DEC-161), so a
+live reading is always Analyze's. The independent `audio-meter` tag is an Analyze monitor; it
 does not replace the more detailed inspection tools. Its displays are
 at-a-glance readings without gestures, and since DEC-158 so are the tools'
 (none has a control or a probe in its frame): the level analyzer reports
 sampled dBFS dynamics, history and a threshold; the spectrum analyzer draws
 or reads frequencies and holds peaks; the oscilloscope aligns a window to a
 trigger and reads its period and amplitude. `audio-view type="spectrogram"` projects a time-frequency data
-set; `audio-live-view` scrolls the live signal as a waveform or a spectrogram,
+set; `audio-live` scrolls the live signal as a waveform or a spectrogram,
 which the meter no longer does (DEC-159), and the spectrum analyzer inspects
 *now* across frequency. The transient tool
 provides live onset cues rather than an offline beat grid.

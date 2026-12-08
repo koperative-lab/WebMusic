@@ -61,7 +61,7 @@ The package imports each optional engine by its name only when the feature runs,
 
 ## Drop-in Components
 
-The fastest way to get audio on a page — no build step. Each capability's `/auto` entry registers its ready-to-use custom elements, and `/element` exports the classes with explicit registration; the capability roots (`@webmusic/audio/play`, `/view`, `/analyze`) are programming APIs and register nothing. Play provides the central player, playlist, mixer and recorder; View adds `<audio-view>`, the `<audio-clip-view>` waveform editor and `<audio-live-view>`; Analyze adds five live tools, including `<audio-meter>`. Every tag and its owning page is on the [Components page](/audio/element/).
+The fastest way to get audio on a page — no build step. Each capability's `/auto` entry registers its ready-to-use custom elements, and `/element` exports the classes with explicit registration; the capability roots (`@webmusic/audio/play`, `/view`, `/analyze`) are programming APIs and register nothing. Play provides the central player, playlist, mixer and recorder; View adds `<audio-view>`, the `<audio-clip>` waveform editor and `<audio-live>`; Analyze adds five live tools, including `<audio-meter>`. Every tag and its owning page is on the [Components page](/audio/element/).
 
 ### From a CDN
 
@@ -106,7 +106,7 @@ once and its elements register on load:
 
 ```ts
 import "@webmusic/audio/play/auto"; // <audio-player>, <audio-playlist>, <audio-mixer>, <audio-recorder>
-import "@webmusic/audio/view/auto"; // <audio-view>, <audio-live-view>
+import "@webmusic/audio/view/auto"; // <audio-view>, <audio-live>
 import "@webmusic/audio/analyze/auto"; // <audio-level>, <audio-meter>, <audio-oscilloscope>, <audio-spectrum>, <audio-transient>
 ```
 
@@ -164,7 +164,7 @@ range or snapshot. The player reports its applied document revision and remains
 paused after an edit until Play is pressed again.
 
 For a runnable workflow, see
-[`<audio-clip-view>`](/audio/element/view/audio-clip-view/).
+[`<audio-clip>`](/audio/element/view/audio-clip/).
 Custom applications use the same [`AudioClipEditor`](/audio/headless/view/audio-clip-editor/)
 with no DOM and inject it into the [native player](/audio/headless/play/audio-player/)
 and [View interaction controller](/audio/api/view/#document-editing).

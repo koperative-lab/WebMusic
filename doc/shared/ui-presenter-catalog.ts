@@ -153,7 +153,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Controls',
     summary: 'The value and drawn controls: button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid, curve, pad, nodes, wavetable and modulation matrix, with a mapping overlay and page tooltips.',
-    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'score-metronome', 'audio-microphone', 'audio-panel', 'audio-clip-view', 'score-grid'],
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'score-metronome', 'audio-microphone', 'audio-panel', 'audio-clip', 'score-grid'],
   },
   {
     presenter: 'envelope',
@@ -206,7 +206,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Meter',
     summary: 'A self-driven level or spectrum meter that pulls per-frame data from its binding.',
     consumerTags: [],
-    replacement: 'A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum — as `<audio-view type="meter">` draws it (DEC-120).',
+    replacement: 'A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum (DEC-120).',
   },
   {
     presenter: 'minimap',
@@ -299,14 +299,14 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'shared',
     label: 'Stage',
     summary: 'Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles.',
-    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet', 'audio-view', 'audio-live-view', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient'],
+    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet', 'audio-view', 'audio-live', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient'],
   },
   {
     presenter: 'status',
     level: 'shared',
     label: 'Status',
     summary: 'Square loading and waiting animations, empty and error feedback, with live-region semantics.',
-    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid', 'score-pitch', 'score-sheet', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip-view', 'audio-live-view', 'audio-meter', 'audio-level', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient', 'audio-microphone'],
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid', 'score-pitch', 'score-sheet', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip', 'audio-live', 'audio-meter', 'audio-level', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient', 'audio-microphone'],
   },
   {
     presenter: 'timeline',

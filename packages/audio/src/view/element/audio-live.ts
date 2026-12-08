@@ -1,21 +1,21 @@
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {observeCompanionTarget} from '../../play/element/internal/companion-target';
+import {bindModuleAudioInput} from '../../play/element/internal/module-input';
 // ============================================================================
-// <audio-live-view> — a scrolling projection of a live AnalyserNode. The
+// <audio-live> — a scrolling projection of a live AnalyserNode. The
 // newest column is at the right edge and history slides left.
 //
-// This is the capability's missing cardinality: every other surface here needs
-// data that already exists (a decoded clip, a peaks pyramid, a precomputed
-// spectrogram). The only live path was `<audio-view type="meter">`, which is
-// instantaneous — it has no time axis at all, so nothing could show what the
-// microphone did a second ago.
+// Every other surface here draws data that already exists (a decoded clip, a
+// peaks pyramid, a precomputed spectrogram); this one draws what was heard in
+// the last seconds. What sounds this instant is a measurement, Analyze's.
 //
-// One element, two drawings, exactly as <audio-view> keeps waveform and
-// spectrogram under one `type`: both are "append one column per frame and
-// scroll", differing only in how a column is painted.
+// One element, three drawings, as <audio-view> keeps its drawings under one
+// `type`: each appends one column per frame and scrolls, differing only in
+// what a column holds and how it is painted (DEC-161).
 //
-// Attributes: type input window-seconds height wave-color color-map
-// Properties: .analyser
+// Attributes: type input port window-seconds width height wave-color color-map
+//             pitch-color min-pitch max-pitch
+// Properties: .analyser .inputModule
 // Events: webaudio:error — source access or drawing failed.
 //
 // There is deliberately no dB-range attribute: the window a byte frequency
@@ -43,9 +43,9 @@ import type {StatusState} from '@webmusic/ui/status';
 import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** Which drawing the live columns get. */
-export type LiveViewType = LiveProjectionType;
+export type AudioLiveType = LiveProjectionType;
 
-const TYPES: ReadonlySet<string> = new Set(['waveform', 'spectrogram'] satisfies LiveViewType[]);
+const TYPES: ReadonlySet<string> = new Set(['waveform', 'spectrogram', 'pitch'] satisfies AudioLiveType[]);
 
 /** Anything that can hand over a live analyser. */
 interface AnalyserSource extends Element {
@@ -58,25 +58,28 @@ interface AnalyserSource extends Element {
 }
 
 /**
- * `<audio-live-view>` — draw what is being heard right now.
+ * `<audio-live>` — draw what is being heard right now.
  *
  * ```html
  * <audio-recorder id="rec"></audio-recorder>
- * <audio-live-view input="#rec" type="waveform" window-seconds="4"></audio-live-view>
+ * <audio-live input="#rec" type="waveform" window-seconds="4"></audio-live>
+ * <audio-live input="#rec" type="pitch"></audio-live>
  * ```
  *
  * Point `input` at anything exposing an `AnalyserNode` — the recorder, a
- * player, an `<audio-meter>` — or assign `.analyser` directly. The node is
+ * player, an `<audio-meter>` — or assign `.analyser` directly. Such a node is
  * **borrowed**: this element never creates, mutates or disposes it, so several
- * views can read the same tap.
+ * views can read the same tap. With `port`, the element instead taps the input
+ * module's audio output of that name, as Analyze's tools do, and owns only
+ * that tap.
  */
-export class AudioLiveViewElement extends HTMLElementBase {
+export class AudioLiveElement extends HTMLElementBase {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
-  static readonly styleContract = AUDIO_VIEW_STYLE_CONTRACTS['audio-live-view'];
+  static readonly styleContract = AUDIO_VIEW_STYLE_CONTRACTS['audio-live'];
   /** How a host makes it as tall as a box (DEC-094), applied by Kernel `fitElementHeight`. Its `height` attribute is the drawing's. */
   static readonly hostFit = Object.freeze({kind: 'attribute', least: 32} as const);
   static get observedAttributes(): string[] {
-    return ['type', 'input', 'window-seconds', 'height', 'wave-color', 'color-map'];
+    return ['type', 'input', 'port', 'window-seconds', 'width', 'height', 'wave-color', 'color-map', 'pitch-color', 'min-pitch', 'max-pitch'];
   }
 
   private explicitAnalyser?: AnalyserNode;
@@ -91,6 +94,9 @@ export class AudioLiveViewElement extends HTMLElementBase {
   private frameError?: Error;
   private stopSourceObservation?: () => void;
   private detachSource?: () => void;
+  /** The analyser of this element's own tap on the port `port` names, while it lasts. */
+  private tappedAnalyser?: AnalyserNode;
+  private ownedWidth?: string;
 
   connectedCallback(): void {
     upgradeProperties(this, ['inputModule', 'analyser']);
@@ -118,7 +124,7 @@ export class AudioLiveViewElement extends HTMLElementBase {
 
   attributeChangedCallback(name?: string, previous?: string | null, next?: string | null): void {
     if (!this.isConnected || previous === next) return;
-    if (name === 'input') {
+    if (name === 'input' || name === 'port') {
       this.resolveSource();
     } else if (name === 'type') {
       this.controller.setType(this.type);
@@ -126,7 +132,7 @@ export class AudioLiveViewElement extends HTMLElementBase {
     } else if (name === 'window-seconds') {
       this.controller.setWindowSeconds(this.windowSeconds);
       this.presenter?.update();
-    } else if (name === 'height') {
+    } else if (name === 'height' || name === 'width') {
       this.applySize();
       this.presenter?.update();
     } else {
@@ -134,13 +140,13 @@ export class AudioLiveViewElement extends HTMLElementBase {
     }
   }
 
-  /** Which drawing the columns get. Defaults to `waveform`. */
-  get type(): LiveViewType {
+  /** Which drawing the columns get: `waveform` (default), `spectrogram` or `pitch`. */
+  get type(): AudioLiveType {
     const raw = this.getAttribute('type');
-    return raw != null && TYPES.has(raw) ? (raw as LiveViewType) : 'waveform';
+    return raw != null && TYPES.has(raw) ? (raw as AudioLiveType) : 'waveform';
   }
 
-  set type(type: LiveViewType) {
+  set type(type: AudioLiveType) {
     this.setAttribute('type', type);
   }
 
@@ -188,6 +194,21 @@ export class AudioLiveViewElement extends HTMLElementBase {
     this.detachSource = undefined;
     this.sourceTarget = undefined;
     this.sourceError = undefined;
+    this.tappedAnalyser = undefined;
+    if (this.getAttribute('port') !== null) {
+      // A `port` names the module's audio output to tap, as an Analyze tool's does (DEC-161).
+      let active = true;
+      const stop = bindModuleAudioInput(this, this.assignedModule, ({analyser, error}) => {
+        if (!active) return;
+        this.tappedAnalyser = analyser;
+        this.sourceError = error === undefined ? undefined : error instanceof Error ? error : new Error(String(error));
+        if (this.sourceError) this.dispatchError(this.sourceError);
+        this.refreshSource();
+      }, () => active && this.isConnected);
+      this.stopSourceObservation = () => { active = false; this.tappedAnalyser = undefined; stop(); };
+      this.refreshSource();
+      return;
+    }
     // `.inputModule`, then `input`, names the player; without either, the enclosing player scope is followed.
     this.stopSourceObservation = observeCompanionTarget(this, (element, state) => {
       this.detachSource?.();
@@ -208,7 +229,7 @@ export class AudioLiveViewElement extends HTMLElementBase {
   }
 
   private refreshSource(): void {
-    this.boundAnalyser = undefined;
+    this.boundAnalyser = this.tappedAnalyser;
     this.sourceLoading = false;
     const target = this.sourceTarget;
     if (target && !this.explicitAnalyser) {
@@ -235,6 +256,13 @@ export class AudioLiveViewElement extends HTMLElementBase {
     const host = this as unknown as HTMLElement;
     prepareAudioViewHost(host);
     host.style.setProperty('height', cssSizeAttr(this, 'height') ?? '4rem');
+    // `width` is a default, like an <img>'s: only a width this element wrote is ever removed.
+    const width = cssSizeAttr(this, 'width');
+    if (width) { host.style.setProperty('width', width); this.ownedWidth = width; }
+    else if (this.ownedWidth !== undefined) {
+      if (host.style.getPropertyValue('width') === this.ownedWidth) host.style.removeProperty('width');
+      this.ownedWidth = undefined;
+    }
   }
 
   private mountPresenter(): void {
@@ -249,6 +277,10 @@ export class AudioLiveViewElement extends HTMLElementBase {
           paintLiveProjection(frame, this.controller.buffer, this.type, {
             waveColor: this.getAttribute('wave-color') ?? 'currentColor',
             colorMap: this.getAttribute('color-map') ?? undefined,
+            pitchColor: this.getAttribute('pitch-color') ?? 'var(--wm-audio-live-pitch, var(--wm-foreground, light-dark(#111, #eee)))',
+            guideColor: 'var(--wm-audio-live-guide, var(--wm-border, light-dark(#d8d8d8, #333)))',
+            minPitch: numAttr(this, 'min-pitch', 36),
+            maxPitch: numAttr(this, 'max-pitch', 84),
           });
           this.frameError = undefined;
         },
@@ -268,7 +300,7 @@ export class AudioLiveViewElement extends HTMLElementBase {
     applyAudioPresenterSurface(
       this as unknown as HTMLElement,
       this.presenter.element,
-      'audio-live-view',
+      'audio-live',
       'stage',
     );
   }
@@ -302,7 +334,7 @@ function numericSize(value: string | null, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-/** Register `<audio-live-view>` (or a custom tag). Idempotent, SSR-safe. */
-export function defineAudioLiveViewElement(tag = 'audio-live-view'): void {
-  defineOnce(tag, AudioLiveViewElement);
+/** Register `<audio-live>` (or a custom tag). Idempotent, SSR-safe. */
+export function defineAudioLiveElement(tag = 'audio-live'): void {
+  defineOnce(tag, AudioLiveElement);
 }

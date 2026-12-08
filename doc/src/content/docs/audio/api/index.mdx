@@ -42,7 +42,7 @@ capability pages below document what is inside each entry.
 | `@webmusic/audio/view` | [capability root](/audio/api/view/) | Signal projection: waveform and spectrogram surfaces, colormaps, geometry; editable-document contracts, operations and range processors. |
 | `@webmusic/audio/view/headless` | [Headless](/audio/headless/#view) | `AudioTimeline`, the view models, `LiveScrollBuffer`, `AudioClipEditor` and `loadAudioClipEditor`; re-exports the meter's controller and display from Analyze. |
 | `@webmusic/audio/view/render` | code-only sub-entry | Imperative canvas renderers and the player binding; re-exports the meter's painters from Analyze. |
-| `@webmusic/audio/view/element` | [Components](/audio/element/#view) | `<audio-view>` and `<audio-live-view>`; also re-exports Analyze's `<audio-meter>` for compatibility. |
+| `@webmusic/audio/view/element` | [Components](/audio/element/#view) | `<audio-view>` and `<audio-live>`; also re-exports Analyze's `<audio-meter>` for compatibility. |
 | `@webmusic/audio/view/auto` | registration | Registers the View elements, including the retained meter compatibility tag. |
 | `@webmusic/audio/view/global` | browser IIFE | `<script>`-tag bundle exposing `WebMusicAudioView`. |
 | `@webmusic/audio/react` | [capability root](/audio/api/react/) | React components and hooks over the three capabilities; React is an optional peer. |

@@ -8,6 +8,25 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Audio View draws recordings and live signals along time, under Audio names
+  (DEC-161). **Added:** the `pitch` type on `<audio-view>` — a contour on a
+  note axis from `.pitch` or tracked from the clip drawn, with `min-pitch`,
+  `max-pitch`, `pitch-color` and `--wm-audio-view-pitch` / `-guide` — and on
+  `<audio-live>`, with the same attributes and `--wm-audio-live-pitch` /
+  `-guide`; `port` on `<audio-view>`, `<audio-clip>` (a source port whose clip
+  is drawn) and `<audio-live>` (an audio output tapped); `width` on
+  `<audio-live>`; `renderPitchVisualizer`, `computePitchContour`,
+  `fitPitchRange`, `pitchColumn` and the `PitchContourData`,
+  `PitchRenderOptions`, `PitchContourOptions` and `PitchRange` types.
+  **Renamed:** `<audio-live-view>` → `<audio-live>` (`AudioLiveElement`,
+  `defineAudioLiveElement`, `AudioLiveType`, `--wm-audio-live-surface-*`) and
+  `<audio-clip-view>` → `<audio-clip>` (`AudioClipElement`,
+  `defineAudioClipElement`, `AUDIO_CLIP_FEATURES`, parts `audio-clip-*`, root
+  part `root audio-clip-root`). **Removed:** `<audio-view type="meter">` with
+  `mode`, `bars`, `color` and `peak-color` (use `<audio-meter>`),
+  `renderLoudnessMeter`, `MeterRenderOptions` and `AnalyserSource`.
+  **Changed:** Analyze's `trackPitch` runs the package core's frame loop,
+  which View shares; its results are unchanged.
 - Score's and Audio's Analyze components draw in one display frame, the UI
   Kit's (DEC-160). **Added:** `mountDisplayFrame`, `displayFrameStyle`,
   `displayFrameStyleContract`, `defaultDisplayPalette`, `parseDisplayColor`,
@@ -34,7 +53,7 @@ say what a host upgrading from `0.4.0` has to know.
   `AudioMeterController`, `AudioMeterDisplay` and their helpers on
   `@webmusic/audio/analyze/headless`. **Removed:** `<audio-meter>`'s
   `waveform` and `spectrogram` types (they read as `vu`; use
-  `<audio-live-view>`) with the `scale` attribute,
+  `<audio-live>`) with the `scale` attribute,
   `AudioMeterWaveformSnapshot`, `AudioMeterSpectrogramSnapshot`, the `scale`
   and `spectrogramRows` options, `paintWaveformHistory`,
   `paintSpectrogramHistory` and `meterRampColor`. **Changed:** `<audio-level
@@ -188,10 +207,10 @@ say what a host upgrading from `0.4.0` has to know.
   card on the Values page.
 - The audio clip editor's controls are the UI Kit's objects (DEC-132).
   **Added:** thirty-one editor glyphs in `ControlGlyph`. **Changed:**
-  `<audio-clip-view>`'s tools are buttons and toggles, the fade curve and
-  beats per bar menus, the tempo and card fields numbers and the gain HUD a
-  dial; `audio-clip-view-tool-button` is now `audio-clip-view-tool` and
-  `audio-clip-view-tool-readout` is gone.
+  `<audio-clip-view>`'s (now `<audio-clip>`, DEC-161) tools are buttons and
+  toggles, the fade curve and beats per bar menus, the tempo and card fields
+  numbers and the gain HUD a dial; `audio-clip-view-tool-button` is now
+  `audio-clip-tool` and `audio-clip-view-tool-readout` is gone.
 - The metronome and the microphone are strips of the UI Kit's objects
   (DEC-131). **Added:** `mountSteps` in `@webmusic/ui/signal`, the steps of
   a cycle with the current one inverted, and the glyphs `microphone` and

@@ -8,7 +8,7 @@
 // default engine on a missing peer).
 // ============================================================================
 
-import {PitchDetector} from 'pitchy';
+import {trackPitchFrames} from '../../core/dsp/pitch';
 import type {PitchTrackResult} from './types';
 
 export type PitchEngine = 'pitchy' | 'pitchfinder' | 'aubio';
@@ -30,7 +30,8 @@ export interface PitchOptions {
  * const {times, frequencies, confidences} = await trackPitch(clip.channelData(0)!, clip.sampleRate);
  * ```
  *
- * `frequencies[f]` is 0 for unvoiced / sub-threshold frames.
+ * `frequencies[f]` is 0 for unvoiced / sub-threshold frames. The frame loop is
+ * the package core's, shared with View's pitch drawing (DEC-161).
  */
 export async function trackPitch(
   channel: Float32Array,
@@ -39,49 +40,14 @@ export async function trackPitch(
 ): Promise<PitchTrackResult> {
   const engine = options.engine ?? 'pitchy';
   const frameSize = Math.max(2, Math.floor(options.frameSize ?? 2048));
-  const hopSize = Math.max(1, Math.floor(options.hopSize ?? frameSize / 4));
-  const clarityThreshold = options.clarityThreshold ?? 0.6;
-
-  const frameCount =
-    channel.length >= frameSize ? 1 + Math.floor((channel.length - frameSize) / hopSize) : 1;
-  const times = new Float32Array(frameCount);
-  const frequencies = new Float32Array(frameCount);
-  const confidences = new Float32Array(frameCount);
-
   // Optional engines fall back to pitchy if their peer is not installed.
-  let perFrame: ((frame: Float32Array) => [number, number]) | null = null;
-  if (engine !== 'pitchy') {
-    perFrame = await tryAdvancedEngine(engine, sampleRate, frameSize);
-  }
-
-  const detector = perFrame ? null : PitchDetector.forFloat32Array(frameSize);
-  const frame = new Float32Array(frameSize);
-
-  for (let f = 0; f < frameCount; f++) {
-    const start = f * hopSize;
-    for (let i = 0; i < frameSize; i++) {
-      const idx = start + i;
-      frame[i] = idx < channel.length ? channel[idx] : 0;
-    }
-    times[f] = (start + frameSize / 2) / sampleRate;
-
-    let pitch = 0;
-    let clarity = 0;
-    if (perFrame) {
-      [pitch, clarity] = perFrame(frame);
-    } else if (detector) {
-      [pitch, clarity] = detector.findPitch(frame, sampleRate);
-    }
-    if (clarity >= clarityThreshold && pitch > 0) {
-      frequencies[f] = pitch;
-      confidences[f] = clarity;
-    } else {
-      frequencies[f] = 0;
-      confidences[f] = clarity;
-    }
-  }
-
-  return {times, frequencies, confidences};
+  const detect = engine !== 'pitchy' ? await tryAdvancedEngine(engine, sampleRate, frameSize) : null;
+  return trackPitchFrames(channel, sampleRate, {
+    frameSize,
+    hopSize: options.hopSize,
+    clarityThreshold: options.clarityThreshold,
+    ...(detect ? {detect} : {}),
+  });
 }
 
 /**

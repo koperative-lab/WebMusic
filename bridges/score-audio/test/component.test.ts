@@ -540,7 +540,7 @@ describe('component manifests (DEC-081)', () => {
     handles.push(handle);
     await handle.ready;
     expect(host.querySelectorAll('.wmc__item')).toHaveLength(1);
-    const view = host.querySelector('audio-clip-view')!;
+    const view = host.querySelector('audio-clip')!;
     expect(view.getAttribute('aria-label')).toBe('Buffer take');
     // A buffer that is not shown by a clip stays out of the presentation.
     const plain = mountComponent(document.createElement('div'), unplaced, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});

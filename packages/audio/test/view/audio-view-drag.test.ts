@@ -4,10 +4,10 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest
 import {createAudioClip, type AudioClip, type AudioPeaks} from '../../src/core';
 import type {AudioViewport, WaveformRenderOptions} from '../../src/view/core/types';
 
-const mocks = vi.hoisted(() => ({waveform: vi.fn(), spectrogram: vi.fn(), meter: vi.fn()}));
+const mocks = vi.hoisted(() => ({waveform: vi.fn(), spectrogram: vi.fn(), pitch: vi.fn()}));
 vi.mock('../../src/view/render/waveform', () => ({renderWaveformVisualizer: mocks.waveform}));
 vi.mock('../../src/view/render/spectrogram-view', () => ({renderSpectrogramVisualizer: mocks.spectrogram}));
-vi.mock('../../src/view/render/meter', () => ({renderLoudnessMeter: mocks.meter}));
+vi.mock('../../src/view/render/pitch-view', () => ({renderPitchVisualizer: mocks.pitch}));
 
 import {AudioViewElement, defineAudioViewElement} from '../../src/view/element/audio-view';
 
@@ -31,13 +31,13 @@ beforeEach(() => {
   mocks.spectrogram.mockImplementation((_host: HTMLElement, _data: unknown, options: WaveformRenderOptions) =>
     fakeVisualizer(options),
   );
-  mocks.meter.mockImplementation(() => fakeVisualizer({}));
+  mocks.pitch.mockImplementation(() => fakeVisualizer({}));
 });
 afterEach(() => {
   document.body.replaceChildren();
   mocks.waveform.mockReset();
   mocks.spectrogram.mockReset();
-  mocks.meter.mockReset();
+  mocks.pitch.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -278,15 +278,6 @@ describe('<audio-view> drag modes', () => {
     expect(player.seek).not.toHaveBeenCalled();
     expect(changes).toHaveLength(1);
     expect(changes[0].regions).toEqual([expect.objectContaining({startSeconds: 0.5, endSeconds: 1.5})]);
-  });
-
-  it('ignores drag modes on a meter', () => {
-    const {player, surface} = mount({'drag-mode': 'scrub', type: 'meter'});
-    pointer(surface, 'pointerdown', 50);
-    pointer(surface, 'pointermove', 150);
-    pointer(surface, 'pointerup', 150);
-    flushFrame();
-    expect(player.seek).not.toHaveBeenCalled();
   });
 
   it('keeps keyboard Right moving playback forward in scrub mode', () => {

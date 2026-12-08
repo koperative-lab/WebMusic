@@ -9,12 +9,22 @@
 // package core's LiveScrollBuffer, re-exported here (DEC-159).
 // ============================================================================
 
+import {PitchDetector} from 'pitchy';
 import {LiveScrollBuffer} from '../../core/live-scroll';
+import {frequencyToPitch} from '../../core/dsp/pitch';
 
 export {LiveScrollBuffer};
 export type {LiveColumn, LiveScrollOptions} from '../../core/live-scroll';
 
-export type LiveProjectionType = 'waveform' | 'spectrogram';
+/**
+ * What a live column holds: a min/max band (`waveform`), one level per
+ * frequency bin (`spectrogram`), or the frame's MIDI pitch and its clarity,
+ * the pitch NaN when nothing is pitched (`pitch`, DEC-161).
+ */
+export type LiveProjectionType = 'waveform' | 'spectrogram' | 'pitch';
+
+/** Clarity below which a live frame counts as unpitched. */
+const PITCH_CLARITY = 0.8;
 
 export interface LiveViewControllerOptions {
   /** Borrowed analyser. The controller never mutates or disconnects it. */
@@ -37,6 +47,8 @@ export class LiveViewController {
   #buffer?: LiveScrollBuffer;
   #frame?: Uint8Array<ArrayBuffer>;
   #spectrum?: Float32Array;
+  #samples?: Float32Array<ArrayBuffer>;
+  #detector?: PitchDetector<Float32Array<ArrayBuffer>>;
   #startedAt?: number;
 
   constructor(options: LiveViewControllerOptions = {}) {
@@ -90,6 +102,18 @@ export class LiveViewController {
     const seconds = Math.max(0, (timestamp - this.#startedAt) / 1_000);
     const buffer = this.#ensureBuffer(analyser);
 
+    if (this.#type === 'pitch') {
+      const size = analyser.fftSize;
+      if (!this.#samples || this.#samples.length !== size) {
+        this.#samples = new Float32Array(size);
+        this.#detector = PitchDetector.forFloat32Array(size);
+      }
+      analyser.getFloatTimeDomainData(this.#samples);
+      const [hz, clarity] = this.#detector!.findPitch(this.#samples, analyser.context.sampleRate);
+      buffer.push(seconds, pitchColumn(hz, clarity));
+      return buffer;
+    }
+
     if (this.#type === 'waveform') {
       const size = analyser.fftSize;
       if (!this.#frame || this.#frame.length !== size) this.#frame = new Uint8Array(size);
@@ -111,11 +135,13 @@ export class LiveViewController {
     this.#buffer = undefined;
     this.#frame = undefined;
     this.#spectrum = undefined;
+    this.#samples = undefined;
+    this.#detector = undefined;
     this.#startedAt = undefined;
   }
 
   #ensureBuffer(analyser: AnalyserNode): LiveScrollBuffer {
-    const rows = this.#type === 'waveform' ? 2 : analyser.frequencyBinCount;
+    const rows = this.#type === 'spectrogram' ? analyser.frequencyBinCount : 2;
     const current = this.#buffer;
     if (
       current &&
@@ -150,6 +176,12 @@ export function timeDomainColumn(frame: Uint8Array): [min: number, max: number] 
     if (value > max) max = value;
   }
   return min > max ? [0, 0] : [min, max];
+}
+
+/** One pitch column: the MIDI pitch, NaN below the clarity a live reading needs, and the clarity. */
+export function pitchColumn(hz: number, clarity: number): Float32Array {
+  const pitched = hz > 0 && Number.isFinite(hz) && clarity >= PITCH_CLARITY;
+  return Float32Array.of(pitched ? frequencyToPitch(hz) : Number.NaN, Number.isFinite(clarity) ? clarity : 0);
 }
 
 /** Normalize a byte frequency frame to 0..1, in place into `out`. */

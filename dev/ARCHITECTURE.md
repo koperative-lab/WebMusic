@@ -160,9 +160,10 @@ The capability DAG is enforced by `capabilityDependencies` in
 
 Audio Play exposes a stable `AudioPlayer` command facade over its selected clip,
 queue, mix or document sequence backend. Linked playlist/mixer/recorder Elements compose with that
-owner; they do not add another transport presenter or clock. View retains the
-nonvisual `AudioMeterController` and the `audio-view type="meter"` projection.
-The independent `audio-meter` tag is a compact Analyze monitor beside sampled
+owner; they do not add another transport presenter or clock. View draws along
+time only — a recording's waveform, spectrogram or pitch, a live signal scrolling
+past and the clip editor (DEC-161) — and re-exports the meter's names from
+Analyze. The independent `audio-meter` tag is a compact Analyze monitor beside sampled
 level dynamics, frequency-spectrum probing, time-domain oscilloscope inspection
 and transient-cue inspection. These tools borrow the same player graph without
 creating another player or clock. The canonical Analyze meter Element facade
@@ -352,7 +353,7 @@ static views remain usable without a player.
 For an edit-enabled composition, the editor owns committed content and Play
 borrows it through the document source. View Elements gain an optional editor
 binding; on the editing Views (`<score-grid>`, `<score-sheet>`,
-`<audio-clip-view>`) `editable` enables mutation gestures against it, and
+`<audio-clip>`) `editable` enables mutation gestures against it, and
 `<score-view>` and `<audio-view>` display it read-only.
 The application creates and owns the editor (DEC-057); Elements borrow it only
 through `.editor`, with no selector attribute. The View owns neither an implicit editor

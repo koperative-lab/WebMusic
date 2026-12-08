@@ -8,7 +8,7 @@ import {applyAudioOperations} from '../../src/view/core/edit-operations';
 import {createAudioClipEditor, type AudioClipEditor} from '../../src/view/headless';
 import {createAudioViewEditing} from '../../src/view/headless/audio-editing';
 import {mountAudioClip, type AudioClipOptions} from '../../src/view/render/audio-clip';
-import {AudioClipViewElement, defineAudioClipViewElement} from '../../src/view/element/audio-clip-view';
+import {AudioClipElement, defineAudioClipElement} from '../../src/view/element/audio-clip';
 
 /** 4 s at 1 kHz drawn at 1000 px/s: one frame per pixel. 120 BPM is a beat every 500 frames. */
 const clip = () => createAudioClip({sampleRate: 1000, channelData: [Float32Array.from({length: 4000}, (_, index) => Math.sin(index / 7) * .5)]});
@@ -203,9 +203,9 @@ describe('clip view beat grid', () => {
   });
 });
 
-describe('<audio-clip-view> grid attributes', () => {
+describe('<audio-clip> grid attributes', () => {
   it('reflects grid settings and seeks a playing player with the beat phase kept', async () => {
-    defineAudioClipViewElement();
+    defineAudioClipElement();
     const editor = createAudioClipEditor(clip());
     editor.execute({version: 1, documentId: editor.getSnapshot().documentId, expectedRevision: 0, label: 'Grid', operations: [{type: 'set-beat-grid', grid}]});
     const player = Object.assign(document.createElement('div'), {
@@ -215,7 +215,7 @@ describe('<audio-clip-view> grid attributes', () => {
         return {status: 'ready', attempt: 1, applied: {documentId: snapshot.documentId, documentRevision: snapshot.documentRevision}, documentCoordinates: true};
       },
     });
-    const view = document.createElement('audio-clip-view') as AudioClipViewElement;
+    const view = document.createElement('audio-clip') as AudioClipElement;
     view.setAttribute('input', '#deck');
     view.setAttribute('grid', '');
     view.setAttribute('quantize', '');

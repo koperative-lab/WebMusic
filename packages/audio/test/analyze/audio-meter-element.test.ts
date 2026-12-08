@@ -511,7 +511,7 @@ describe('<audio-meter> display types', () => {
     element.setAttribute('type', 'bogus');
     expect(element.type).toBe('vu');
     // The displays an Analyze tool owns are no meter type (DEC-157), nor the
-    // scrolling histories <audio-live-view> draws (DEC-159): they read as an unknown word.
+    // scrolling histories <audio-live> draws (DEC-159): they read as an unknown word.
     for (const retired of ['spectrum', 'oscilloscope', 'waveform', 'spectrogram']) {
       element.setAttribute('type', retired);
       expect(element.type, retired).toBe('vu');

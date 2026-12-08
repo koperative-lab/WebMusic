@@ -2,7 +2,7 @@
 
 import {describe, expect, it} from 'vitest';
 import {
-  AudioLiveViewElement,
+  AudioLiveElement,
   AudioMeterElement,
   AudioViewElement,
   defineAllAudioElements,
@@ -12,7 +12,7 @@ describe('Audio View element registration', () => {
   it('registers the retained View tags and leaves retired tags undefined', () => {
     const retained = [
       ['audio-view', AudioViewElement],
-      ['audio-live-view', AudioLiveViewElement],
+      ['audio-live', AudioLiveElement],
       ['audio-meter', AudioMeterElement], // Legacy View entry for the Analyze meter.
     ] as const;
     const retired = ['audio-clip-thumbnail', 'audio-minimap', 'audio-region-list'] as const;

@@ -82,7 +82,7 @@ alone on a page. A slider, a dial or a button is not, so interface objects
 are objects; a keyboard, an oscilloscope or a piano roll is, so each is a
 component. `score` and `sample` are Headless players with no interface and
 are objects. A `buffer` holds named samples and shows nothing; its waveform is
-the official component `<audio-clip-view>`, bound to the buffer by name.
+the official component `<audio-clip>`, bound to the buffer by name.
 
 The packages hold no objects (DEC-097). They ship Components, Headless classes
 and API with UI Kit presenters, and a member belongs in a package only if a
