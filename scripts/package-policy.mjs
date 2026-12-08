@@ -126,7 +126,7 @@ export const expectedPublicEntries = Object.freeze({
     "./react",
     "./package.json",
   ],
-  "@webmusic/bridge": [".", "./component", "./component/global", "./package.json"],
+  "@webmusic/bridge": [".", "./component", "./app", "./component/global", "./package.json"],
 });
 
 /**
@@ -137,6 +137,9 @@ export const expectedPublicEntries = Object.freeze({
  */
 export const internalBuildEntries = Object.freeze({
   "@webmusic/score": ["analyze/worker-url.ts"],
+  // The browser runtime's source (DEC-142): `/component` and `/app` in one
+  // bundle. Built as a module only so it is a build entry; nothing exports it.
+  "@webmusic/bridge": ["runtime.ts"],
 });
 
 /**
@@ -329,6 +332,8 @@ export const staticOptionalPeerEntries = Object.freeze({
   }),
   "@webmusic/bridge": Object.freeze({
     "component.ts": ["@webmusic/ui"],
+    "app.ts": ["@webmusic/ui"],
+    "runtime.ts": ["@webmusic/ui"],
   }),
 });
 

@@ -179,6 +179,25 @@ const CONTROLS: readonly StyleContract[] = [
     tokens: [token('--wm-control-height', 'length', 'multislider-root', ['--wm-control-size'], '2rem')],
   }),
   contract({
+    name: 'plot',
+    parts: [
+      part('plot-root', 'box', 'The control: the frame round what it draws', ['disabled']),
+      part('plot-area', 'shape', 'The drawing area'),
+      part('plot-mark', 'shape', 'What draws the values: the line through them, a bar for each, or a cell for each, darker for more'),
+    ],
+    states: [state('disabled', '[data-disabled="true"]', 'root')],
+    tokens: [token('--wm-control-height', 'length', 'plot-root', ['--wm-control-size'], '2rem')],
+  }),
+  contract({
+    name: 'canvas',
+    parts: [
+      part('canvas-root', 'box', 'The control: the frame round the drawing', ['disabled']),
+      part('canvas-area', 'canvas', 'The canvas the drawing is lent'),
+    ],
+    states: [state('disabled', '[data-disabled="true"]', 'root')],
+    tokens: [token('--wm-control-height', 'length', 'canvas-root', ['--wm-control-size'], '2rem')],
+  }),
+  contract({
     name: 'matrix',
     parts: [
       part('matrix-root', 'box', 'The control'),

@@ -232,7 +232,13 @@ export interface ProjectSessionState {
   readonly rate: number;
   readonly loop?: Readonly<{startSeconds: number; endSeconds: number}> | null;
   /** Tempo and meter of the Session's musical time (DEC-077); 120 bpm in 4/4 when absent. */
-  readonly tempo?: Readonly<{bpm: number; beatsPerBar: number; beatUnit: number}>;
+  /**
+   * The Session's tempo and meter at its downbeat, and (DEC-143) where that
+   * downbeat is — `anchor`, Session seconds — the changes after it, each at
+   * a Session position, and in words what the tempo follows.
+   */
+  readonly tempo?: Readonly<{bpm: number; beatsPerBar: number; beatUnit: number; anchor?: number;
+    changes?: readonly Readonly<{at: number; bpm?: number; beatsPerBar?: number; beatUnit?: number}>[]; follows?: string}>;
 }
 /** Serializable project state. DSP objects, DOM, storage and undo history are deliberately absent. */
 export interface ModuleProject {

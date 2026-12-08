@@ -80,9 +80,9 @@ describe('message modules in a project', () => {
     expect(ids).toEqual(['webmusic.select', 'webmusic.route', 'webmusic.trigger', 'webmusic.pack', 'webmusic.unpack', 'webmusic.expr',
       'webmusic.scale', 'webmusic.random', 'webmusic.print', 'webmusic.load-bang', 'webmusic.metro', 'webmusic.delay', 'webmusic.pipe',
       'webmusic.line', 'webmusic.counter', 'webmusic.gate', 'webmusic.switch', 'webmusic.control-source', 'webmusic.control-ramp',
-      'webmusic.button', 'webmusic.toggle', 'webmusic.number', 'webmusic.choice', 'webmusic.message-box', 'webmusic.value-list',
-      'webmusic.matrix', 'webmusic.span', 'webmusic.curve', 'webmusic.transport-readout', 'webmusic.gamepad', 'webmusic.hid', 'webmusic.osc-in', 'webmusic.osc-out',
-      'webmusic.script', 'webmusic.note-maker', 'webmusic.nested', 'webmusic.poly', 'webmusic.inlet', 'webmusic.outlet', 'webmusic.voice',
+      'webmusic.button', 'webmusic.toggle', 'webmusic.number', 'webmusic.choice', 'webmusic.message-box', 'webmusic.value-list', 'webmusic.plot',
+      'webmusic.matrix', 'webmusic.span', 'webmusic.curve', 'webmusic.transport-readout', 'webmusic.session-control', 'webmusic.quantize', 'webmusic.judge', 'webmusic.key', 'webmusic.latency', 'webmusic.gamepad', 'webmusic.hid', 'webmusic.osc-in', 'webmusic.osc-out',
+      'webmusic.script', 'webmusic.canvas', 'webmusic.note-maker', 'webmusic.nested', 'webmusic.poly', 'webmusic.inlet', 'webmusic.outlet', 'webmusic.voice',
       'webmusic.preset', 'webmusic.nodes', 'webmusic.mc.pack', 'webmusic.mc.unpack', 'webmusic.parameter-control', 'webmusic.parameter-envelope', 'webmusic.parameter-pad', 'webmusic.parameter-wavetable', 'webmusic.modulation-depth', 'webmusic.modulation-edit', 'webmusic.modulation-matrix',
       'webmusic.parameter', 'webmusic.sequencer']);
     expect(new Set(ids).size).toBe(ids.length);
@@ -327,7 +327,8 @@ describe('message classes without a project runtime (FORM-A2)', () => {
       'webmusic.parameter': {name: 'depth'},
     };
     // A script needs a Worker, which the script tests supply.
-    for (const plugin of plugins.filter(item => item.id !== 'webmusic.script')) {
+    // A script and a drawing need a Worker, which this environment has not: their own tests run them in a VM.
+    for (const plugin of plugins.filter(item => item.id !== 'webmusic.script' && item.id !== 'webmusic.canvas')) {
       const environmentAudio = new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext});
       const report = await checkModuleConformance(async () => {
         const context = new ModuleContext({id: 'root', audio: environmentAudio});

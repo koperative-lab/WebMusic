@@ -161,6 +161,24 @@ export function publishedTargetValue(published: ParamDescriptor, value: number, 
   return clamp(byRatio ? low * Math.pow(high / low, at) : low + at * (high - low));
 }
 
+/**
+ * The published value a target's value stands for: the inverse of
+ * {@link publishedTargetValue}, moved into the published parameter's range.
+ * A published parameter reads its first target back with it when the target
+ * changes by itself — a judge's accuracy it computes, a value a message set.
+ */
+export function publishedValueOf(published: ParamDescriptor, value: number, target: PublishedParameterTarget, descriptor: ParamDescriptor): number {
+  const own = published.range;
+  const clamp = (next: number) => Math.min(own.max, Math.max(own.min, next));
+  if (target.min === undefined && target.max === undefined) return clamp(value);
+  const shown = descriptor.displayRange ?? descriptor.range;
+  const low = target.min ?? shown.min, high = target.max ?? shown.max;
+  if (high === low) return own.min;
+  const byRatio = descriptor.scale === 'logarithmic' && low > 0 && high > 0 && value > 0;
+  const at = Math.min(1, Math.max(0, byRatio ? Math.log(value / low) / Math.log(high / low) : (value - low) / (high - low)));
+  return clamp(published.scale === 'logarithmic' && own.min > 0 ? own.min * Math.pow(own.max / own.min, at) : own.min + at * (own.max - own.min));
+}
+
 function targetsOf(value: unknown): PublishedParameterTarget[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new TypeError('A published parameter\'s targets are a list.');
@@ -200,6 +218,11 @@ export class PublishedParameter extends GraphModule {
   readonly #followers: {target: PublishedParameterTarget; follower: ParameterFollower}[] = [];
   #baseRevision: number;
   #silent = false;
+  /** True while this parameter writes its targets, so their change is not read back as their own. */
+  #applying = false;
+  /** True while it reads its first target back, so that is not written to the targets again. */
+  #reflecting = false;
+  #watched?: {handle: ParamHandle; release: () => void};
   #time?: number;
   #release?: () => void;
 
@@ -218,8 +241,31 @@ export class PublishedParameter extends GraphModule {
       const entry = {target, follower: undefined as unknown as ParameterFollower};
       this.#followers.push(entry);
       // A target that appears later takes the value as soon as it is there.
-      entry.follower = followParameter(this.context, target, this, handle => { if (handle && this.active) this.#apply(target, handle); });
+      const first = this.#followers.length === 1;
+      entry.follower = followParameter(this.context, target, this, handle => {
+        if (first) this.#watch(target, handle);
+        if (handle && this.active) this.#apply(target, handle);
+      });
     }
+  }
+
+  /** Read the first target back when it changes by itself: what it computes is what an app reads (DEC-100's refinement). */
+  #watch(target: PublishedParameterTarget, handle: ParamHandle | undefined): void {
+    if (this.#watched?.handle === handle) return;
+    this.#watched?.release();
+    this.#watched = undefined;
+    if (!handle) return;
+    let revision = handle.snapshot.baseRevision;
+    const release = handle.subscribe(snapshot => {
+      if (snapshot.disposed || snapshot.baseRevision === revision) return;
+      revision = snapshot.baseRevision;
+      if (this.#applying || this.disposed || this.handle.snapshot.disposed) return;
+      const value = publishedValueOf(this.handle.descriptor, snapshot.baseValue, target, handle.descriptor);
+      if (Math.abs(value - this.value) < 1e-9) return;
+      this.#reflecting = true;
+      try { this.handle.setBaseValue(value); } catch (error) { this.fail(error); } finally { this.#reflecting = false; }
+    });
+    this.#watched = {handle, release};
   }
 
   /** This module's own parameter surface; undefined when the enclosing component owns the handle. */
@@ -258,6 +304,8 @@ export class PublishedParameter extends GraphModule {
   protected override onDispose(): void {
     this.#release?.();
     this.#release = undefined;
+    this.#watched?.release();
+    this.#watched = undefined;
     for (const entry of this.#followers.splice(0)) entry.follower.release();
     if (!this.lent) this.handle.dispose();
   }
@@ -267,7 +315,9 @@ export class PublishedParameter extends GraphModule {
     this.#baseRevision = snapshot.baseRevision;
     this.changed();
     if (!this.active) return;
-    this.#applyAll();
+    // A value read back from the first target is not written to it again; the others still follow it.
+    if (this.#reflecting) { for (const {target, follower} of this.#followers.slice(1)) if (follower.handle) this.#apply(target, follower.handle); }
+    else this.#applyAll();
     if (!this.#silent) this.outputs.value.send(floatMessage(snapshot.baseValue, this.#time));
   }
 
@@ -278,7 +328,9 @@ export class PublishedParameter extends GraphModule {
   #apply(target: PublishedParameterTarget, handle: ParamHandle): void {
     if (handle.snapshot.disposed) return;
     // A parameter that refuses a write keeps its value; the others still follow.
+    this.#applying = true;
     try { handle.setBaseValue(publishedTargetValue(this.handle.descriptor, this.value, target, handle.descriptor)); }
     catch (error) { this.fail(error); }
+    finally { this.#applying = false; }
   }
 }

@@ -25,7 +25,7 @@ import {floatAtom, intAtom, message, symbolAtom, type Atom, type Message} from '
 export interface ScriptWorkerLike {
   onmessage: ((event: {data: unknown}) => void) | null;
   onerror: ((event: {message?: string}) => void) | null;
-  postMessage(data: unknown): void;
+  postMessage(data: unknown, transfer?: readonly unknown[]): void;
   terminate(): void;
 }
 

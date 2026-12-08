@@ -26,6 +26,7 @@ export {
   type OnsetIntervalBin,
   type OnsetIntervalHistogramOptions,
 } from "../core";
+export {detectNoteOnsets, type NoteOnset, type NoteOnsetOptions} from "../core";
 export {detectDrumHits, type DrumHit, type DrumHitOptions, type DrumKind} from "../core";
 export {detectDownbeats, type DownbeatOptions, type DownbeatResult} from "../core";
 export {detectAudioKey, computeChromagram, keyFromChroma, type KeyOptions} from "../core";

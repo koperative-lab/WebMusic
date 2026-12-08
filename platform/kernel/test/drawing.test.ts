@@ -1,0 +1,125 @@
+// A picture drawn by code (DEC-146): the author's draw runs on its own
+// thread on a canvas the page lends it, once a frame, with the Session's
+// time and the module's parameters; messages reach its handlers, outlet()
+// leaves the module, and a failure is shown, not thrown at the page.
+import vm from 'node:vm';
+import {describe, expect, it} from 'vitest';
+import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, moduleControlOf, parseMessage, type Message, type MusicalTimeSource} from '../src/module';
+import {Drawing, type DrawingFrame, type ScriptWorkerLike} from '../src/message';
+import {TempoMap, createMusicalTempo} from '../src/transport';
+
+/** The prelude in a VM, as a Worker runs it: what the page sends arrives as it was sent, canvas and all. */
+function drawWorker(source: string): ScriptWorkerLike & {terminated: boolean} {
+  const worker = {terminated: false, onmessage: null as ScriptWorkerLike['onmessage'], onerror: null as ScriptWorkerLike['onerror'],
+    postMessage: (data: unknown) => { queueMicrotask(() => (global.onmessage as ((event: {data: unknown}) => void) | null)?.({data})); },
+    terminate() { worker.terminated = true; }};
+  const global: Record<string, unknown> = {console, queueMicrotask, Math, postMessage: (data: unknown) => queueMicrotask(() => worker.onmessage?.({data: structuredClone(data)}))};
+  global.self = global;
+  vm.runInContext(source, vm.createContext(global));
+  return worker;
+}
+const settle = async () => { for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setTimeout(resolve, 0)); };
+
+/** A 2D context that writes down what is drawn. */
+function recorder() {
+  const calls: string[] = [];
+  const context = new Proxy({}, {
+    get: (_, name) => (...args: unknown[]) => { calls.push(`${String(name)} ${args.join(',')}`); },
+    set: (_, name, value) => { calls.push(`${String(name)}=${String(value)}`); return true; },
+  });
+  const offscreen = {width: 0, height: 0, getContext: () => context};
+  return {calls, offscreen, canvas: {transferControlToOffscreen: () => offscreen}};
+}
+
+const time: MusicalTimeSource = {
+  tempo: () => ({bpm: 120, beatsPerBar: 4, beatUnit: 4}), playing: () => true, position: () => 1.25,
+  barsBeatsTicks: () => ({bar: 1, beat: 3, tick: 240}), timeAt: () => 0, subscribe: () => () => {},
+};
+
+describe('a drawing (DEC-146)', () => {
+  it('draws once a frame on the canvas it is lent, with the Session\'s time, and never two frames at once', async () => {
+    const {calls, offscreen, canvas} = recorder();
+    const failures: unknown[] = [];
+    const module = new Drawing({id: 'draw', width: 100, height: 50, musicalTime: time, clock: new ManualMessageClock(0), createWorker: drawWorker, print: () => {}, onError: error => failures.push(error),
+      code: 'function draw(ctx, frame) { ctx.fillRect(frame.phase, frame.beat, frame.width, frame.height); }'});
+    const control = moduleControlOf(module)!;
+    expect([control.kind, control.snapshot()]).toEqual(['canvas', {width: 100, height: 50}]);
+    const release = control.surface!.attach(canvas, {width: 100, height: 50, ratio: 2});
+    await settle();
+    // The canvas is as many device pixels as it is shown at.
+    expect([offscreen.width, offscreen.height]).toEqual([200, 100]);
+    control.surface!.frame();
+    control.surface!.frame();
+    await settle();
+    expect(calls).toEqual(['setTransform 2,0,0,2,0,0', 'fillRect 0.5,3,100,50']);
+    control.surface!.frame();
+    await settle();
+    expect(calls.filter(call => call.startsWith('fillRect'))).toHaveLength(2);
+    // Given back, it draws nowhere until it is lent another.
+    release();
+    control.surface!.frame();
+    await settle();
+    expect(calls.filter(call => call.startsWith('fillRect'))).toHaveLength(2);
+    expect(() => control.surface!.attach({}, {width: 10, height: 10})).not.toThrow();
+    expect(moduleControlOf(module)!.snapshot()).toMatchObject({error: expect.stringMatching(/cannot draw off the page/)});
+    expect(failures).toHaveLength(1);
+    module.dispose();
+  });
+
+  it('gives a frame the Session as heard: the position, bar, beat and phase the output\'s latency ago', () => {
+    const sent: {type?: string; frame?: DrawingFrame}[] = [];
+    const worker: ScriptWorkerLike = {onmessage: null, onerror: null, postMessage: data => { sent.push(data as never); }, terminate: () => {}};
+    // What leaves the speakers now was scheduled a tenth of a second ago.
+    const audio = {currentTime: 10, sampleRate: 48000, state: 'running', getOutputTimestamp: () => ({contextTime: 9.9, performanceTime: performance.now()})};
+    const context = new ModuleContext({id: 'heard', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext})});
+    let playing = true;
+    const map = new TempoMap(createMusicalTempo({bpm: 120, beatsPerBar: 4, beatUnit: 4}));
+    const heard: MusicalTimeSource = {...time, playing: () => playing, position: () => 5, timeAt: position => 10 + position - 5, map: () => map};
+    const module = new Drawing({id: 'draw', context, musicalTime: heard, clock: new ManualMessageClock(10), createWorker: () => worker, print: () => {}});
+    const control = moduleControlOf(module)!;
+    control.surface!.attach({transferControlToOffscreen: () => ({})}, {width: 10, height: 10});
+    const next = () => { control.surface!.frame(); const frame = sent.filter(item => item.type === 'frame').at(-1)!.frame!; worker.onmessage?.({data: {type: 'drawn'}}); return frame; };
+    // 4.9 s at 120 to the quarter is the tenth beat: bar 3, beat 2, eight tenths through it.
+    const playingFrame = next();
+    expect(playingFrame.position).toBeCloseTo(4.9, 3);
+    expect([playingFrame.bar, playingFrame.beat, Math.round(playingFrame.phase * 10) / 10]).toEqual([3, 2, 0.8]);
+    // Paused, nothing is on its way: the frame is where the Session is.
+    playing = false;
+    expect(next().position).toBe(5);
+    module.dispose();
+  });
+
+  it('hears its messages and parameters, sends from outlet(), and shows what failed', async () => {
+    const failures: unknown[] = [];
+    const sent: Message[] = [];
+    const created: (ScriptWorkerLike & {terminated: boolean})[] = [];
+    const module = new Drawing({id: 'draw', musicalTime: time, clock: new ManualMessageClock(0), print: () => {}, onError: error => failures.push(error),
+      createWorker: source => { const worker = drawWorker(source); created.push(worker); return worker; },
+      parameters: [{name: 'size', min: 0, max: 10, value: 4}] as never,
+      code: 'function bang() { outlet(0, "size", params.size); }\nfunction draw() {}'});
+    module.outputs.out.subscribe(value => sent.push(value));
+    expect(module.exportOptions()).toMatchObject({width: 192, height: 96, parameters: [{name: 'size', min: 0, max: 10}]});
+    await settle();
+    module.inputs.control.receive(parseMessage('bang'));
+    await settle();
+    module.params!.get('size')!.setBaseValue(7);
+    module.inputs.control.receive(parseMessage('bang'));
+    await settle();
+    expect(sent.map(value => `${value.selector} ${value.atoms.map(atom => atom.value).join(' ')}`)).toEqual(['size 4', 'size 7']);
+    // A failure is the drawing's: it is shown and reported, and the next code draws again.
+    const {canvas} = recorder();
+    const control = moduleControlOf(module)!;
+    control.surface!.attach(canvas, {width: 20, height: 20});
+    module.setCode('function draw() { throw new Error("no ink"); }');
+    await settle();
+    control.surface!.frame();
+    await settle();
+    expect(control.snapshot()).toMatchObject({error: 'no ink'});
+    expect(String(failures.at(-1))).toMatch(/canvas: no ink/);
+    module.setCode('function draw() {}');
+    await settle();
+    expect(control.snapshot()).toEqual({width: 192, height: 96});
+    module.dispose();
+    expect(created[0]!.terminated).toBe(true);
+  });
+});

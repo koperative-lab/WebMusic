@@ -248,6 +248,9 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
   /** The followed player or its score was replaced: what was held belongs to the old one. */
   protected playerReset(): void {}
 
+  /** After each frame is painted, with the state it showed: what follows the playhead says what changed. */
+  protected painted(_state: DisplayState): void {}
+
   /** Say a problem once, however many frames meet it. */
   protected warn(message: string): void {
     if (REPORTED.has(message)) return;
@@ -429,6 +432,7 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
     }
     this.#slider?.update();
     this.#stage?.redraw();
+    this.painted(state);
   }
 
   #status(): StatusState {

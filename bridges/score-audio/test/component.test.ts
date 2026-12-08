@@ -236,7 +236,7 @@ describe('mountComponent', () => {
 
   it('declares which components scroll their music; every other shows all of itself in its box (DEC-099)', () => {
     expect(OFFICIAL_COMPONENTS.filter(manifest => manifest.scrolls).map(manifest => manifest.name))
-      .toEqual(['roll', 'clip', 'sheet', 'view']);
+      .toEqual(['roll', 'lanes', 'clip', 'sheet', 'view']);
   });
 
   it('gives each control a natural size from its kind and its module\'s options', () => {

@@ -924,6 +924,18 @@ change the Session's tempo and meter, as a metronome a person taps does, and the
 project saves it. It is optional on the interface; `createMusicalTimeSource`
 takes it as its third argument, and a source without it only reads.
 
+A tempo has a downbeat and changes (DEC-143): `project.session.tempo` may hold
+`anchor` (the Session seconds where bar 1 begins), `changes` — each `{at, bpm?,
+beatsPerBar?, beatUnit?}` at a Session position, a meter change beginning a bar —
+and `follows`, a few words on what the tempo follows. A graph's source then has
+`map()`, a `TempoMap` (the fourth argument of `createMusicalTimeSource`), and
+its `tempo()` and `barsBeatsTicks()` are the ones in force where the Session is.
+`SessionControl`'s beats and bars, a `metro` on a note value, a `seq` in ticks, a
+`Quantizer`, a page action's `at` and Score's metronome follow its lines, through
+every change and across a seek and a loop; with no changes everything is as
+before. `updateTempo` keeps the downbeat, the changes and `follows` unless it is
+given them.
+
 It also lends them `MODULATION_ROUTES` (DEC-106), a `ModulationRoutes` with
 one command: `connect({source: {moduleId, port}, target: {moduleId, param},
 depth, polarity?})` connects that control outlet to that parameter as one
@@ -990,7 +1002,9 @@ the options: `in0`, `out1`.
 A module that shows a control offers a `ModuleControl` under the
 `MODULE_CONTROL` capability, read with `moduleControlOf(module)`: `kind` (such
 as `toggle`, `slider` or `matrix`), `snapshot()`, `subscribe(listener)` and
-`interact(message)`, an untimed message into the module's first input. It may
+`interact(message, gesture?)`, a message into the module's first input — with
+the gesture's `{timeStamp}`, an untimed one carries the gesture's time on the
+audio clock, as heard (DEC-143), through `inputClockFor` and the device's offset. It may
 also offer `live()`: where the control's value is now, for a control whose
 value something else moves (DEC-104); a presenter asks it at its own display
 rate. `ofParameter` is true for a control of a parameter, which holds no
@@ -1002,9 +1016,9 @@ an `ofParameter` that is false unless the subclass overrides them.
 | Class | Module type and options | Ports | Notes |
 | --- | --- | --- | --- |
 | `NoteMaker` | `webmusic.note-maker`: `velocity` 0–127 (100), `duration` — ms or a time value such as `8n` (250) | `pitch` (a pitch, or pitch velocity duration), `velocity`, `duration` → note output `notes` | `play(pitch, time?)`; a note sounds at the message's time and is released a duration later, stamped with the Session's scheduling epoch. Velocity 0 plays nothing |
-| `NestedComponent` | `webmusic.nested`: `inlets`, `outlets` — each channel's kind: `message`, `audio`, `note` or `source` — and `parameters`, the `PublishedParameterSpec` of each parameter it publishes | `in0`…, `out0`…, one per channel | Owns a child context whose modules are its contents and lends it a `ComponentBoundary` under `COMPONENT_BOUNDARY` (DEC-076, DEC-089). Its first audio outlet follows the default route. With `parameters` it owns one `ParamHandle` for each, lists them as its `params` and lends them to its child context under `PUBLISHED_PARAMETERS`, the same handles to every voice of a poly (DEC-100) |
+| `NestedComponent` | `webmusic.nested`: `inlets`, `outlets` — each channel's kind (`message`, `audio`, `note` or `source`), or a `BoundaryChannel` that also names it (DEC-147) — and `parameters`, the `PublishedParameterSpec` of each parameter it publishes | `in0`…, `out0`…, one per channel | Owns a child context whose modules are its contents and lends it a `ComponentBoundary` under `COMPONENT_BOUNDARY` (DEC-076, DEC-089). Its first audio outlet follows the default route. With `parameters` it owns one `ParamHandle` for each, lists them as its `params` and lends them to its child context under `PUBLISHED_PARAMETERS`, the same handles to every voice of a poly (DEC-100) |
 | `PolyComponent` | `webmusic.poly`: `voices` 1–64 (4), `inlets`, `outlets` | note input `notes`, then the channels | Owns one child context per voice and gives each note to one voice, stealing the oldest; lends each context a `PolyVoice` under `POLY_VOICE` (DEC-077) |
-| `InletModule`, `OutletModule` | `webmusic.inlet`, `webmusic.outlet`: `kind` (`message`), `index` (0) | `output`; `input` | Inside a component: what crosses channel `index` of the enclosing component's boundary. A source inlet carries a `SourceRelay` |
+| `InletModule`, `OutletModule` | `webmusic.inlet`, `webmusic.outlet`: `kind` (`message`), `index` (0), and optionally `name`, `description`, for messages `words`, and `order`, where the channel is listed on its side (DEC-147) | `output`; `input` | Inside a component: what crosses channel `index` of the enclosing component's boundary. A source inlet carries a `SourceRelay`. `channel` is what it declares, the `BoundaryChannel` a host copies to the shell |
 | `VoiceNotes` | `webmusic.voice` | note output `notes` | Inside a `PolyComponent`'s voice: the notes allocated to that voice |
 | `PresetModule` | `webmusic.preset`: `count` 1–64 (16), `slots` | `control` (a slot recalls; `store n`, `clear n`, `interp a b f`, `weights …`) → `slot` | Captures every parameter and every value-holding control of the other modules in its context's registry into a `PresetBank`; `store(slot)`, `recall(slot, time?)`, `blend(values)`, `bank`. A control: `{count, stored, current}` |
 | `NodesModule` | `webmusic.nodes`: `count` 2–12 (4), `nodes`, `cursor` | `control` (`cursor x y`, `node i x y [radius]`) → `weights` | An interpolation pad; `moveCursor`, `moveNode`, `weights`, and `nodeWeights(nodes, cursor)` as a function. A control: `{nodes, cursor, weights}` |
@@ -1015,7 +1029,27 @@ an `ofParameter` that is false unless the subclass overrides them.
 | `ModulationDepth` | `webmusic.modulation-depth`: `module` and `parameter` — the modulated parameter, as a `ParameterControl` names one — `modulation`, the ID of one of its modulations (the first connected, without one), `span`, the most the depth can be set to either way (the parameter's display span, without one), and `control`: `dial` (default), `slider` or `number` | `value` (a number sets the depth, `set` sets it without output, a bang sends it) → `value`, a float on every change of the depth | A control of how far one control signal carries a parameter of a module beside it (DEC-104): `handle`, `value`, `set(depth, {silent?, time?})`. It finds the mapping among `ParamHandle.modulations` by its `id`, holds and saves no value — a project keeps the depth in its modulation record — and is disabled while that modulation is not there. A control: the number control's `{value, min, max, float}` from `-span` to `span` with `origin` 0, so a slider of it fills from its middle (DEC-109), with `label`, `unit`, `scale`, `disabled` and `target` |
 | `ModulationMatrix` | `webmusic.modulation-matrix`: `sources` — at most 8, each a module ID in the same context or `{module, port?, label?}`, the control outlet being `output` without a `port` — and `targets`, at most 16, each `{module, parameter, label?, span?}`, `span` being the most a depth in that column can be set to either way (the parameter's display span, without one) | `cell` (`column row depth` sets one depth in its parameter's unit, `set` before them sets it without output, `clear` sets every connected cell to zero, a bang sends every connected cell) → `cell`, `column row depth` on every change of a depth | A grid of how far each of several control signals carries each of several parameters (DEC-106): `depth(column, row)`, `set(column, row, depth, {silent?, time?})`, `clear()`. A cell is the first modulation of the column's parameter whose `source` is the row's module, found among `ParamHandle.modulations`; it holds and saves no depth. A depth other than zero in a cell nothing is connected in asks the context's `MODULATION_ROUTES` for one more modulation, and without that capability `set` answers `false`; a depth of zero leaves a modulation connected. A control of kind `modmatrix`: `{rows, columns, depths, disabled}` — each row `{label, module, disabled}`, each column `{label, module, parameter, unit, span, disabled}`, `depths` by row and then column, zero where nothing is connected; a row is disabled while its module is not there, a column while its parameter is not there or takes no modulation |
 | `ModulationEdit` | `webmusic.modulation-edit`: `source`, a module ID in the same context | `value` (a number above zero turns it on, zero off, a bang flips it) → `value`, 1 or 0 when it changes | A switch that chooses a modulation source (DEC-104): `on`, `set(on)`. `modulationEditOf(context)` is the choice its context's modules share, a `ModulationEditState` — `source`, `choose(source?)`, `subscribe(listener)` — one source at a time, so turning one switch on turns another off. While a source is chosen, a `ParameterControl` of a parameter it modulates sets that modulation's depth. It saves its `source` and not that it is on, and lets go of its choice when it is disposed. A control of kind `toggle`: `{on, source, disabled}` |
-| `PublishedParameter` | `webmusic.parameter`: `name`, and optionally `label`, `unit` (`value`), `min` (0), `max` (1), `value` (`min`), `scale` (`linear` or `logarithmic`), `step`, `type` (`integer`, `enum` with `choices`, `boolean` or `trigger`; an enum's range is its choices' and a boolean's or trigger's 0–1), and `targets` — each a `module` and `parameter` in the same context with optional `min` and `max` | `value` (a number sets the parameter, `set` sets it without output, a bang sends it) → `value`, a float at activation and on every change | Inside a component: one parameter the component publishes (DEC-100). Where the enclosing `NestedComponent` or `PolyComponent` declares a parameter of this name it borrows that handle (`lent`); anywhere else it owns one and offers it as its own `params`. `handle`, `value`, `set(value, {silent?, time?})`. At activation and on every change it sets each target: the value itself, moved into the target's legal range, or with `min` or `max` its position in its own range mapped onto those ends. A target that appears later is set then; one that refuses a write is reported and the others still follow |
+| `PublishedParameter` | `webmusic.parameter`: `name`, and optionally `label`, `unit` (`value`), `min` (0), `max` (1), `value` (`min`), `scale` (`linear` or `logarithmic`), `step`, `type` (`integer`, `enum` with `choices`, `boolean` or `trigger`; an enum's range is its choices' and a boolean's or trigger's 0–1), and `targets` — each a `module` and `parameter` in the same context with optional `min` and `max` | `value` (a number sets the parameter, `set` sets it without output, a bang sends it) → `value`, a float at activation and on every change | Inside a component: one parameter the component publishes (DEC-100). Where the enclosing `NestedComponent` or `PolyComponent` declares a parameter of this name it borrows that handle (`lent`); anywhere else it owns one and offers it as its own `params`. `handle`, `value`, `set(value, {silent?, time?})`. At activation and on every change it sets each target: the value itself, moved into the target's legal range, or with `min` or `max` its position in its own range mapped onto those ends. A target that appears later is set then; one that refuses a write is reported and the others still follow. When its first target changes by itself — a value a module computes, such as a judge's accuracy, or one a message set — it reads it back, through the inverse of that map (`publishedValueOf`), and sends it; what it reads back is not written to that target again, and its own writes are not read back. So a component publishes what one of its objects computes |
+
+A component publishes its edge by name (DEC-147). A `BoundaryChannel` is a
+`kind` and optionally a `name` — a letter followed by letters, digits, `-` or
+`_`, 32 at most, unique on its side — a one-line `description` of 200
+characters at most, and, for a message channel, `words`: the messages it
+takes or sends, each a usage such as `reset` or `seek <position>`, 32 at most
+of 64 characters, and an `order`: where it is listed and drawn on its side,
+from 0, when that is not its number. A `BoundaryChannelSpec` is a kind alone
+or a channel. A port keeps its number (`in<n>`, `out<n>`) whatever its
+channel is called and wherever it is listed, and a named channel's port is
+labelled with its name; `NestedComponent` adds its ports in that order, and
+`channelOrder(channels)` gives the numbers in it. `NestedComponent` lists
+`inletChannels` and `outletChannels` beside the kinds in `inlets` and
+`outlets`, and refuses two channels of one name on a side.
+`boundaryChannel(value, at?)` reads one from untrusted data and throws a
+`TypeError` or `RangeError` that says what is wrong; `boundaryChannelJson`
+writes it back, as its kind alone when it says nothing else, so a file
+written before names reads and saves unchanged; `edgeChannelOf(config)` is
+the channel an inlet or outlet module's options declare, or undefined for
+options that do not read.
 
 `publishedParameterDescriptor(spec)` reads the `ParamDescriptor` a
 `PublishedParameterSpec` stands for and throws a `TypeError` or `RangeError`
@@ -1209,6 +1243,9 @@ Old lease releases cannot cancel a newer owner.
 change its anchor. Every member's binding shares `authority` identity while
 naming its own local `axis` and affine mapping. The clock is continuous through
 loops; read `positionAt()` for folded position or `segments()` for future passes.
+When a loop is cleared or moved, the clock is put at the folded position, so
+playback continues from where it is heard rather than from the time counted
+through the passes (a once-policy curve then reads that position).
 
 | Member | Contract |
 | --- | --- |
@@ -1526,6 +1563,23 @@ to consumers. Both families' schedulers anchor on it, and the
 contract for musical-position-to-seconds mappings; score's `TimeMap` and
 audio's `BeatGrid` both satisfy it.
 
+### The project's automation, lent to its modules
+
+`ModuleProjectRuntime.updateAutomation(records)` replaces the project's
+automation (DEC-145): the records are read with the project first — nothing
+changes when one does not — the tracks running are let go and the new ones
+follow the Session at once. A record whose parameter cannot follow (one not
+scheduled on the audio clock) is reported in `unresolved` and the others
+still follow theirs. The runtime lends the same to its modules under
+`PROJECT_AUTOMATION`, a `ProjectAutomationAccess`: `records()`,
+`parameters()` — each `AutomatableParameter` `{moduleId, param, label, min,
+max}` a record may name, only parameters scheduled on the audio clock —
+`update(records)` and `subscribe(listener)`. An arrangement's lanes use it.
+
+A module may also change the tempo map through its musical time:
+`setTempo` takes a `MusicalTempoEdit`, its tempo and meter with the map's
+`anchor` and `changes`, which the runtime saves with the project (DEC-143).
+
 ### Tempo grids and the tempo clock
 
 A `TempoGrid` is a constant-tempo beat grid on a transport position axis:
@@ -1588,6 +1642,9 @@ beat from 1, with `TICKS_PER_QUARTER` = 480 (DEC-077).
 | `secondsAtBarsBeatsTicks(position, tempo, anchor = 0)` | The Session seconds of a position |
 | `formatBarsBeatsTicks(position)` | `bar.beat.tick`, as Max shows it |
 | `nextGridTime(position, interval, anchor = 0)` | The next multiple of `interval` seconds at or after `position` |
+| `TempoMap` · `TempoChange` · `TempoMapInit` | A tempo and meter over the Session's timeline (DEC-143): `new TempoMap(tempo, {anchor, changes})`; `quarterAt(seconds)` and `secondsAtQuarter(quarter)`, `tempoAt(seconds)`, `barsBeatsTicksAt(seconds)` and `secondsAt(position)` through the changes; `nextLine(seconds, grid, inclusive = true)` for `beat`, `bar` or a note value; `simple` when it is one tempo from 0; `toJSON()` its `anchor` and `changes`. Pure |
+| `InputClock` · `inputClockFor(context)` · `InputClockOptions` · `InputClockContext` | When a person did something, on the audio clock (DEC-143): `audioTimeOf(performanceMs)` and `timeOfEvent({timeStamp})` place a gesture against what was heard — through the context's `getOutputTimestamp()`, else its current time less `outputLatency` — less `offset`, the device's latency, between −0.5 and 0.5 s (`setOffset`). `inputClockFor` gives one clock per context, made with the stored offset. The clock borrows its context; `InputClockContext` is the part of an AudioContext it reads (`currentTime`, and where given `getOutputTimestamp()`, `outputLatency`, `baseLatency`), so this DOM-free entry names no DOM type |
+| `readInputOffset(store?)` · `writeInputOffset(seconds, store?)` · `INPUT_OFFSET_KEY` · `InputOffsetStore` | The device's offset as a page keeps it in `localStorage` (`webmusic-input-offset`), or in a store with its `getItem` and `setItem`; `writeInputOffset` throws `RangeError` outside ±0.5 s |
 
 ```ts
 import {barsBeatsTicksAt, createMusicalTempo, formatBarsBeatsTicks, timeValueSeconds} from '@webmusic/kernel/transport';
@@ -2154,6 +2211,7 @@ silently; a bang sends what is held.
 | `Choice` | `webmusic.choice`: `control` — `menu` or `tab`; `items` (at least one), `value`, the index | `index` → `index`, `item` | `value`, `set(index, …)`, `items`; `{items, index}` |
 | `MessageBox` | `webmusic.message-box`: `text`, with `$1`…`$9` and commas between messages | `trigger` (bang sends, any message fills `$n`) → `message` | `text`, `send(values?, time?)`; `{text}` |
 | `ValueList` | `webmusic.value-list`: `count` (8), `min` (0), `max` (1), `float` (true), `values` | `values` → `values` | `values`, `set(values, …)`; `{values, min, max, float}` |
+| `Plot` | `webmusic.plot`: `mode` (`line`, `bars` or `map`), `min`, `max`, `values` | `values` (a list sets, a number adds, `mode …`, `clear`) | A list of numbers drawn (DEC-144), at most `PLOT_MOST` (4096), the oldest leaving first; `values`, `mode`, `set(values)`, `add(value)`; `{values, mode, min, max}`, the ends from the values when none is given. It sends nothing |
 | `Curve` | `webmusic.curve`: `points`, each `[x, y]` or `[x, y, bend]` on the unit square (a rise to the top at the middle and a fall back) | `curve` (a list of `x y bend` for each point sets it; `set` stores silently; a bang sends; `point i x y [bend]`, `bend i amount`, `add x y [bend]`, `remove i`) → `curve`, the points as that list | A curve that is drawn (DEC-105): `points`, `valueAt(x)`, `set(points, …)`; `{points, most}`. The curve itself — `CurvePoint`, `normalizeCurve`, `curveValueAt`, `curveBend`, `sampleCurve`, `curveToList`, `curveFromList`, `DEFAULT_CURVE` and `CURVE_MOST_POINTS` (64) — is in `/module`: points in order of `x` with the first at 0 and the last at 1, two at one place a step, and a `bend` from −1 to 1 for the segment that leaves a point |
 | `Matrix` | `webmusic.matrix`: `columns` (4), `rows` (4), `cells` | `cell` (`column row value`, `clear`, bang) → `cell` | `cells`, `set(column, row, on, …)`, `clear()`; `{columns, rows, cells}` |
 
@@ -2164,6 +2222,11 @@ silently; a bang sends what is held.
 | `ControlSource` | `webmusic.control-source`: `value` (0) | `value` → control output `output` | Drives a `ConstantSourceNode` with `setValueAtTime`, so the output changes on the message's sample; `set(value, time?)`, `value`, `control`. Needs a context |
 | `ControlRamp` | `webmusic.control-ramp`: `value` (0) | `target` (a target, or target and ms pairs; `stop`) → `done`, control output `output` | `ramp(pairs, time?)`, `stop(time?)`, `value`, `control`. Needs a context |
 | `TransportReadout` | `webmusic.transport-readout` | `trigger` → `position` (`bar beat tick`), `tempo`, `seconds`, `playing` | `report(time?)`; silent without a Session's musical time |
+| `Quantizer` | `webmusic.quantize`; `grid` (`beat` by default, `bar` or a note value such as `8n`), `session` | `message` (anything), `grid` (a new grid) → `message`, timed | Passes a message on at the Session's next grid line, with that time (DEC-143); while the Session does not play it passes at once. `landing(time?)` says when one would land; `gridSeconds(grid, tempo?)` and `nextGridLine(segments, time, grid)` are the same steps on their own |
+| `TimingJudge` | `webmusic.judge`; `windows` (`perfect`, `great`, `good` in ms; 35, 70 and 120), `match` (`pitch`, `lane` with `lanes`, or `any`), `session` | `command` (`reset`), note inputs `expected` and `played` → `result`: `hit <lane> <ms> <grade>`, `miss <lane>`, `extra <lane>`, each timed | A judge (DEC-143): an expected note waits until the widest window has passed, then is a miss; a played note takes the nearest expected one of its lane inside the windows. `params`: `score` (300, 200 or 100 a hit), `combo` and `accuracy` (0–1). A seek of the Session or `reset()` starts the count again. `judgeTiming(expected, played, windows?)` grades two lists of `TimedHit` the same way, `timingGrade(error, windows?)` one error, with `DEFAULT_TIMING_WINDOWS` |
+| `KeySource` | `webmusic.key`; `keys` (codes, `KeyD KeyF KeyJ KeyK` by default), `base` (60), `target` (the document by default) | → note output `notes`, `lane` (`<lane> 1` and `<lane> 0`), timed | The computer keyboard as lanes (DEC-143): each key plays a note `base` + its lane with the time it went down on the audio clock; a key typed into a field is the field's. `press(lane, down, time?)` does it from code |
+| `LatencyCheck` | `webmusic.latency`; `clicks` (8), `interval` (0.5 s) | `command` (`start`, `keep`, `reset`), `tap` → `offset` (`offset <ms>`) | A latency check (DEC-143): `start()` plays clicks; each tap is set against the nearest one; after four, the middle of their errors plus the offset in use is sent and kept as the `offset` parameter; `keep()` makes it the device's offset |
+| `SessionControl` | `webmusic.session-control`; in code also `session`, a borrowed `ModuleSession` (the context's by default) | `command`: `play`, `pause`, `stop`, `toggle` (a bang too), a number (0 pauses, any other plays), `seek <position>`, `loop <start> <end>` or `loop 0`, `tempo <bpm>` → `bar` (the bar that begins), `beat` (the beat of the bar), `start`, `stop`, `end`, `loop` (bangs) | The Session as a module an app or a graph chooses (DEC-141). Each bar and beat is sent with the audio-clock time it sounds, on the content's grid and through loop passes, from the Session's scheduling binding; a pause, seek or tempo change takes back what was scheduled. `start` carries the time the Session's origin sounds, `end` replaces `stop` when it stopped at its end, and `loop` marks each pass. `params` holds `tempo` (bpm, 20–300, `SESSION_CONTROL_TEMPO`) and `playing` (boolean): setting one commands the Session, and each follows it. `play()`, `pause()`, `stop()`, `toggle()`, `seek(seconds)`, `loop(start, end)` or `loop(null)`, `setTempo(bpm)`, `playing`, `tempo`, `position()` and `phase()` — how far through the beat and the bar, each 0–1. Without a Session it takes commands and does nothing. A position is seconds (`5.5`), two or three whole numbers `bar beat [tick]` or one word `bar.beat.tick` (`5.1.0`; a lone `5.1` is seconds), counted through the Session's tempo map as its bar events are, as `sessionPosition(atoms, tempo?, map?)` reads one |
 | `GamepadSource` | `webmusic.gamepad`: `index` (0) | `trigger` (bang reports all) → `events`: `button i value`, `axis i value` | Polls every 16 ms while active; `report(all?)` |
 | `HidSource` | `webmusic.hid` | `control` (`open`, `close`) → `reports` (`report id bytes…`), `device` | `open()` asks the browser for a device, from a user gesture; `close()` |
 | `OscSource` | `webmusic.osc-in`: `url`, a `ws://` or `wss://` bridge | → `messages` (`/address args…`), `status` | Connects in `activate()` and reconnects every 2 s; a page cannot open UDP, so the application runs the bridge |
@@ -2176,7 +2239,7 @@ messages whose selector is an address.
 
 ### Scripts
 
-`new ScriptModule({inputs?, outputs?, code?, parameters?, createWorker?, print?})`
+`new ScriptModule({inputs?, outputs?, code?, parameters?, createWorker?, print?, buffers?})`
 (`webmusic.script`; 1 to 16 ports each side, `in0`… and `out0`…) runs user code
 in a `ScriptSandbox`. A message at input i calls the script's function named
 by its selector (`bang`, `msg_int`, `msg_float`, `list`, or any word), else
@@ -2184,6 +2247,14 @@ by its selector (`bang`, `msg_int`, `msg_float`, `list`, or any word), else
 sends with `outlet(index, …values)` and writes with `post(…)`. Outputs arrive
 asynchronously and untimed (DEC-078). `deliver(index, message)` hands it a
 message and `code` reads its source.
+
+With `buffers` — a `ScriptBuffers` a host lends, as the Bridge's standard
+plugins lend a context's named buffers through `ModuleEnvironment.scriptBuffers`
+— a script reaches named buffers (DEC-144): `await buffers.read(name)` gives
+`{sampleRate, channels}` with each channel an array of samples, or `null`, and
+`await buffers.write(name, sampleRate, channels)` replaces one, each sample kept
+between −1 and 1. Both move copies, at most `SCRIPT_BUFFER_LIMIT` samples
+(2 000 000) at a time; a sandbox is lent no shared memory.
 
 A script declares parameters and sends timed output (DEC-100). `parameters`
 is a list of `PublishedParameterSpec` — a name, a range, a unit, a first
@@ -2235,6 +2306,36 @@ const sandbox = new ScriptSandbox({namespace: 'app', api: {tempo: () => 96}, onP
 await sandbox.evaluate('const bpm = await app.tempo(); post("quarter is", 60 / bpm, "s")');
 sandbox.terminate();
 ```
+
+### A picture drawn by code
+
+`new Drawing({code?, width?, height?, parameters?, createWorker?, print?})`
+(`webmusic.canvas`, DEC-146) runs an author's drawing in a Worker on an
+`OffscreenCanvas` a page lends it: the page only shows the canvas. Its code
+defines `draw(ctx, frame)`, called once each time the page draws a frame,
+with a 2D context scaled to CSS pixels and a `DrawingFrame`: `time` (the
+audio clock), `position`, `playing`, `bar`, `beat`, `phase` (0–1 through the
+beat) and `bpm` from the Session's musical time, with `width`, `height` and
+`params`. A picture shows what is heard: while the Session plays, the
+position and the bar, beat, phase and tempo at it are those leaving the
+speakers, scheduled the output's latency ago as the context's input clock
+reckons it (the device's measured offset included, at most half a second);
+paused, they are where the Session is. It may define `setup(ctx, size)`, `param(name, value)` and message
+handlers as a script does (`bang`, `msg_int`, `msg_float`, `list`, a word,
+`anything`); `outlet(0, …)` leaves `out` and `post(…)` prints. `parameters`
+are declared as a script's are and read as `params.<name>`.
+
+It is shown by the control of kind `canvas`: its `ModuleControl` has a
+`surface` (`DrawingSurface`) whose `attach(canvas, {width, height, ratio})`
+moves the canvas off the page and returns what gives it back, `frame()`
+sends one frame unless the last is still being drawn, and `resize(size)`
+follows the box. A browser without `OffscreenCanvas` is told so in the
+control's `error`, as a failure of the code is; the page keeps running.
+Members: `code`, `setCode(code)`, `error`, `params`, `width`, `height`;
+`exportOptions()` is `{code, width, height, parameters?}`. `DEFAULT_DRAWING`
+is the code a new one starts with, `DRAWING_PRELUDE` the source its Worker
+runs first. A script's Worker may now be handed transferred objects
+(`ScriptWorkerLike.postMessage(data, transfer?)`).
 
 ### Message modules in a project
 
@@ -2435,3 +2536,25 @@ Members: `document`, `running`, `loop`, `start()`, `stop()`, and the
 `sequencerPlugin(environment?)` is its restore registration: without a
 Session's musical time, or with a saved sequence that does not read, the
 module stays unresolved with the reason.
+
+### Clip tracks
+
+A track of kind `clip` (`CLIP_TRACK`, DEC-145) holds regions of something
+else, each an event with a duration on a sequence in seconds. Its value says
+what it plays from and how: `{source, offset?, gain?, fadeIn?, fadeOut?}`,
+where `source` is `{buffer: name}` (a named buffer), `{asset: id}` or
+`{score: id}`, `offset` is where it starts in its source, in seconds (0),
+`gain` 0–4 (1) and the fades are seconds (0). The Kernel reads and edits
+regions; Audio and Score play them.
+
+| Function | Does |
+| --- | --- |
+| `clipRegion(value)` | Reads a region's value from untrusted data; undefined for one that is not a region |
+| `clipRegionValue(region)` | The value a sequence keeps, leaving out what is at its default |
+| `regionsBetween(sequence, from, to)` | The regions of unmuted clip tracks that sound anywhere in `[from, to)`, in time order, each `{track, event, region, start, end}` |
+| `moveRegion(sequence, track, event, start)` | Moves a region, not before 0 |
+| `trimRegion(sequence, track, event, start, end)` | Trims it to `[start, end)`; moving its start moves its offset with it, so what is heard stays in place, never before its source's start |
+| `splitRegion(sequence, track, event, at)` | Cuts it in two at `at`, the second part's offset moved on; nothing when `at` is not inside it |
+| `removeRegion(sequence, track, event)` | The sequence without it |
+
+Each returns a new sequence; commit it to a `SequenceDocument` for undo.

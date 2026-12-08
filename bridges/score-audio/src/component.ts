@@ -36,7 +36,7 @@ export {
   DECORATION_KINDS, componentDecorations, decorationPart, styleDecorations, withComponentDecoration, withComponentDecorations,
   type ComponentDecoration, type DecorationFit, type DecorationKind,
 } from './component/decorations';
-export {ComponentSurfaces, SurfaceSlot, type ComponentDocumentState, type SurfaceChannel, type SurfaceEntry} from './component/surfaces';
+export {ComponentSurfaces, SurfaceSlot, type ComponentDocumentState, type SurfaceChannel, type SurfaceEntry, type SurfaceMedia} from './component/surfaces';
 export {
   bindBufferView, bindComponentElement, componentTarget, configureComponentElement, createComponentElement, defineComponentElements, fitComponentElement, rebindsOnConfig,
   type BufferViewOptions, type ComponentBindOptions,
@@ -50,6 +50,8 @@ export {
   componentStandaloneModuleSource, componentStandalonePageSource, componentWamSource, embeddedProcessorPlugin, standardPluginIds,
   type ComponentExportOptions, type ComponentPageOptions, type ComponentStandaloneOptions, type ComponentWamExportOptions, type EmbeddedProcessor,
 } from './component/export';
+export {ARRANGEMENT_VIEW_STYLE_CONTRACT, ArrangementViewElement, defineArrangementViewElement, type ArrangementViewEventMap} from './component/arrangement-view';
+export {createComponentBench, projectChannelKinds, type BenchOutput, type ComponentBench, type ComponentBenchOptions} from './component/bench';
 export {
   createComponentWam,
   type ComponentWamConstructor, type ComponentWamDescriptor, type ComponentWamInstance, type ComponentWamNode, type ComponentWamOptions, type ComponentWamParameterInfo,

@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+// The arrangement as a component (DEC-145, APPS-A12): a box of clip tracks
+// along the graph's Session, which saves its sequence, gives it back when the
+// box is made again, and plays each track from an output of its own when it
+// is asked to.
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {AudioOutputPort, ModuleAudioEnvironment, parseModuleProject} from '@webmusic/kernel/module';
+import {createSequence, CLIP_TRACK} from '@webmusic/kernel/sequence';
+import {sharedBuffersFor} from '@webmusic/audio/play/headless';
+import {createAudioClip} from '@webmusic/audio';
+import {Duration, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
+import {componentPorts, defineArrangementViewElement, findComponentManifest, mountComponent, type ComponentHandle} from '../src/component';
+import type {Arrangement} from '../src/arrangement';
+import {FakeAudioContext, fakeAudioBuffer} from '../../../test-support/web-audio';
+import {elementContractChecks, type ElementContractSuite} from '../../../test-support/element-contract';
+
+const ROOT = `${path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')}/`;
+const handles: ComponentHandle[] = [];
+afterEach(() => {
+  for (const handle of handles.splice(0)) handle.destroy();
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
+
+type ArrangementView = HTMLElement & {arrangement?: Arrangement; module?: Arrangement};
+
+async function mount(config: Record<string, unknown> = {}, more: unknown[] = []) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const audio = new FakeAudioContext();
+  sharedBuffersFor(audio.native).set('take', fakeAudioBuffer(1, 48_000 * 2, 48_000) as unknown as AudioBuffer);
+  const manifest = findComponentManifest('arrange')!;
+  const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'arrangement', contexts: [{id: 'root'}],
+    modules: [{id: 'arrange', contextId: 'root', label: 'arrange', plugin: {id: manifest.plugin, version: '1.0.0'}, config}, ...more],
+    layout: {modules: [{moduleId: 'arrange', x: 0, y: 0}, ...(more as {id: string}[]).map((module, index) => ({moduleId: module.id, x: 0, y: 400 + index * 200}))]}});
+  const errors: unknown[] = [];
+  const handle = mountComponent(host, project, {audio: new ModuleAudioEnvironment({context: audio.native}), onError: error => errors.push(error)});
+  handles.push(handle);
+  await handle.ready;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const view = host.querySelector('arrangement-view') as ArrangementView;
+  return {host, handle, errors, view, audio};
+}
+
+const saved = () => createSequence({unit: 'seconds', tracks: [{id: 'track1', kind: CLIP_TRACK, label: 'Track 1',
+  events: [{id: 'e1', time: 1, duration: 2, value: {source: {buffer: 'take'}}}]}]});
+
+describe('the arrange component (DEC-145, APPS-A12)', () => {
+  it('has one mix output, or one output for each track that reaches only its cords', () => {
+    const ports = (config: Record<string, unknown>) => componentPorts({plugin: {id: findComponentManifest('arrange')!.plugin}, config})!.map(port => port.id);
+    expect(ports({})).toEqual(['output']);
+    expect(ports({outputs: 3})).toEqual(['track1', 'track2', 'track3']);
+  });
+
+  it('starts from the sequence its box saved, and saves each edit with the box', async () => {
+    const {handle, errors, view} = await mount({sequence: saved()});
+    expect(errors).toEqual([]);
+    expect(view.arrangement!.sequence).toEqual(saved());
+    // The Element's lanes show its regions on the Session's bars.
+    expect(view.shadowRoot!.querySelectorAll('[part~="arrangement-track"]')).toHaveLength(1);
+    const added = view.arrangement!.place('track1', {source: {buffer: 'take'}, start: 4});
+    const config = handle.runtime.exportProject().modules.find(module => module.id === 'arrange')!.config as {sequence: {tracks: {events: {id: string; time: number}[]}[]}};
+    expect(config.sequence.tracks[0]!.events.map(event => [event.id, event.time])).toEqual([['e1', 1], [added, 4]]);
+    // Undo is the Element's: the box saves what it holds now.
+    view.arrangement!.undo();
+    const after = handle.runtime.exportProject().modules.find(module => module.id === 'arrange')!.config as {sequence: {tracks: {events: unknown[]}[]}};
+    expect(after.sequence.tracks[0]!.events).toHaveLength(1);
+  });
+
+  it('sends each track\'s output into its box\'s bus when it has outputs of its own', async () => {
+    const sent = vi.spyOn(AudioOutputPort.prototype, 'send');
+    const {handle, view} = await mount({outputs: 2});
+    const bus = (handle.runtime.getModule('arrange')!.getPort!('track1') as unknown as {node: AudioNode}).node;
+    await vi.waitFor(() => expect(sent.mock.calls.some(([node]) => node === bus)).toBe(true));
+    expect(view.module!.getPort('track1')).toBeDefined();
+    expect(view.module!.getPort('output')).toBeUndefined();
+  });
+
+  it('places a named buffer from its card at the Session\'s position on the selected track', async () => {
+    const {view} = await mount();
+    const root = view.shadowRoot!;
+    (root.querySelector('[aria-label="Place a recording or a score"]') as HTMLButtonElement).click();
+    const choice = [...root.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === 'take')!;
+    expect(root.querySelector('[role="dialog"]')).not.toBeNull();
+    choice.click();
+    expect(root.querySelector('[role="dialog"]')).toBeNull();
+    const [region] = view.arrangement!.sequence.tracks[0]!.events;
+    expect(region).toMatchObject({time: 0, duration: 2, value: {source: {buffer: 'take'}}});
+  });
+
+  it('adds a lane of the project\'s automation for a parameter chosen from its card, and removes it', async () => {
+    // A gain insert's level is a parameter on the audio clock, which the Session's automation can follow.
+    const {handle, view} = await mount({}, [{id: 'gain', contextId: 'root', label: 'gain', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type: 'gain', options: {gain: 0.5}}}]);
+    const root = view.shadowRoot!;
+    const failures: string[] = [];
+    view.addEventListener('webmusic:error', event => failures.push(String((event as CustomEvent).detail?.stack ?? (event as CustomEvent).detail)));
+    const automate = root.querySelector('[aria-label="Automate a parameter"]') as HTMLButtonElement;
+    expect(automate.hidden).toBe(false);
+    automate.click();
+    const choice = [...root.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => /^gain /.test(item.textContent ?? ''))!;
+    choice.click();
+    const [record] = handle.runtime.exportProject().automation;
+    expect(record).toMatchObject({id: 'lane1', target: {moduleId: 'gain'}});
+    expect(handle.runtime.snapshot().unresolved.filter(item => item.kind === 'automation')).toEqual([]);
+    expect(failures).toEqual([]);
+    expect(root.querySelectorAll('[part~="arrangement-automation"] [part~="curve-plot"]')).toHaveLength(1);
+    (root.querySelector('[aria-label^="Remove the automation of"]') as HTMLButtonElement).click();
+    expect(handle.runtime.exportProject().automation).toEqual([]);
+    expect(root.querySelectorAll('[part~="arrangement-automation"] [part~="curve-plot"]')).toHaveLength(0);
+  });
+
+  it('sets the tempo, and adds a change at the playhead, from its tempo lane', async () => {
+    const {handle, view} = await mount();
+    const root = view.shadowRoot!;
+    const lane = root.querySelector('[part~="arrangement-tempo"]') as HTMLElement;
+    expect(lane.hidden).toBe(false);
+    const choose = (bpm: string) => {
+      (root.querySelector('[aria-label="Change the tempo at the playhead"]') as HTMLButtonElement).click();
+      [...root.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === bpm)!.click();
+    };
+    choose('90');
+    expect(handle.runtime.exportProject().session.tempo).toMatchObject({bpm: 90});
+    await handle.runtime.session!.seek(4);
+    choose('140');
+    expect(handle.runtime.exportProject().session.tempo).toMatchObject({bpm: 90, changes: [{at: 4, bpm: 140}]});
+    // The lane marks the tempo at the start and the change, once it has drawn.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect([...lane.querySelectorAll('[part~="timeline-region"]')].map(item => item.textContent)).toEqual(['90', '140']);
+  });
+
+  it('places the recordings and scores its box holds, named by their files', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    defineArrangementViewElement();
+    const view = document.createElement('arrangement-view') as ArrangementView & {media?: unknown};
+    document.body.append(view);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const builder = new ScoreBuilder();
+    const part = builder.newPartId();
+    builder.addPart({id: part, name: 'Piano'});
+    builder.addNote(part, {id: builder.newNoteId(), pitch: Pitch.parse('C4'), onsetQuarters: new Rational(0), duration: Duration.whole(), voice: VoiceId('v')});
+    view.media = [{id: 'media1', label: 'take.wav', clip: createAudioClip({sampleRate: 48000, channelData: [new Float32Array(48000 * 3)]})},
+      {id: 'media2', label: 'tune.mid', score: builder.build()}];
+    const root = view.shadowRoot!;
+    (root.querySelector('[aria-label="Place a recording or a score"]') as HTMLButtonElement).click();
+    expect([...root.querySelectorAll('[role="option"]')].map(item => item.textContent)).toEqual(['take.wav', 'tune.mid']);
+    (root.querySelector('[role="option"]') as HTMLButtonElement).click();
+    // A recording's region is as long as the recording, and is named by its file on its track.
+    expect(view.arrangement!.sequence.tracks[0]!.events[0]).toMatchObject({time: 0, duration: 3, value: {source: {asset: 'media1'}}});
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect([...root.querySelectorAll('[part~="timeline-region"]')].map(item => item.textContent)).toContain('take.wav');
+    view.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows no automation button when it stands alone, outside a project', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    defineArrangementViewElement();
+    const view = document.createElement('arrangement-view') as ArrangementView;
+    document.body.append(view);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect((view.shadowRoot!.querySelector('[aria-label="Automate a parameter"]') as HTMLButtonElement).hidden).toBe(true);
+    expect(view.arrangement).toBeDefined();
+    view.remove();
+    vi.unstubAllGlobals();
+  });
+});
+
+const suite: ElementContractSuite = {
+  define: () => defineArrangementViewElement(),
+  sources: {'arrangement-view': ['bridges/score-audio/src/component/arrangement-view.ts']},
+  read: file => readFileSync(ROOT + file, 'utf8'),
+};
+
+describe('<arrangement-view>\'s style contract (DEC-101)', () => {
+  const checks = elementContractChecks('arrangement-view', suite);
+  it('is well formed', () => checks.wellFormed());
+  it('holds for what it renders, bare and with its card', () => checks.held());
+  it('declares every token and part its source names', () => checks.declared());
+});

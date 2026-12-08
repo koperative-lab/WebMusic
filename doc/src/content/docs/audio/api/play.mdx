@@ -321,7 +321,9 @@ functions are data operations whose clips feed those modules. `AudioEffectElemen
 
 DEC-077 adds named sample memory. `sharedBuffersFor(context)` returns the
 `SharedBuffers` of an AudioContext: `get(name)`, `set(name, buffer)`,
-`revision(name)`, `names()` and `subscribe(name, listener)`; `claim` and
+`revision(name)`, `names()`, `edited(name)` — true for samples recorded or
+written since a module made the entry, which an app keeps in its document
+(DEC-146) — and `subscribe(name, listener)`; `claim` and
 `release` are what a `BufferModule` uses to own an entry, which goes with its
 last owner. `clipOfBuffer(buffer)` copies one into an `AudioClip` for a
 waveform view.
@@ -378,6 +380,17 @@ const editor = createAudioClipEditor(clipOfBuffer(buffers.get('arabesque')!));
 // …after the view commits an edit:
 buffers.set('arabesque', (await renderAudioClipEditor(editor)).toAudioBuffer(context));
 ```
+
+### Buffer regions
+
+`playBufferRegion(context, destination, buffer, region)` plays a region of a
+recording (DEC-145), Audio's part of an arrangement: it starts at clock time
+`region.when`, `region.from` seconds into a region `region.duration` long,
+read from `region.offset` seconds into the buffer, at `region.gain` with
+`fadeIn` and `fadeOut` seconds over the region's own ends — one joined
+part-way starts where its fade had got to — and at the Session's `rate`
+(1). It returns the function that stops it at once; the source and gain it
+made are its own, and the context, buffer and destination are borrowed.
 
 ### Parameter groups
 

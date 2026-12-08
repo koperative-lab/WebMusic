@@ -441,6 +441,22 @@ describe('the Elements', () => {
     expect(element.seek).toHaveBeenLastCalledWith(2.2);
   });
 
+  it('following a score, announces each chord under the cursor once, as it changes', async () => {
+    const {element, snapshot} = owner();
+    const host = document.createElement('score-chord') as ChordAnalysisElement;
+    host.setAttribute('input', '#performance');
+    const changes = vi.fn();
+    host.addEventListener('webscore:chordchange', changes);
+    document.body.append(host);
+    await flush();
+    element.dispatchEvent(new CustomEvent('webscore:timeupdate', {detail: snapshot}));
+    element.dispatchEvent(new CustomEvent('webscore:timeupdate', {detail: snapshot}));
+    // 120 bpm: 1.2 s is 2.4 quarters, inside the G7.
+    snapshot.nominalSeconds = 1.2;
+    element.dispatchEvent(new CustomEvent('webscore:timeupdate', {detail: snapshot}));
+    expect(changes.mock.calls.map(([event]) => (event as CustomEvent<{chord?: string}>).detail.chord)).toEqual(['C', 'G7']);
+  });
+
   it('in live mode names the notes held, announces a steady chord and clears when the player stops', async () => {
     const {element} = owner();
     const host = document.createElement('score-chord') as ChordAnalysisElement;

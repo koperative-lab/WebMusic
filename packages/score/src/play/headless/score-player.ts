@@ -97,6 +97,22 @@ export async function playScoreFromUrl(
  * lazily-created audio graph, and forwards timing work to an internal rolling
  * lookahead scheduler. Construction remains safe in Node and SSR environments.
  */
+/** A note the player has committed to sound (DEC-143): when, on the audio clock, and for how long. */
+export interface ScoreScheduledNote {
+  readonly noteId: string;
+  readonly partId: string;
+  /** Sounding MIDI pitch, including part transposition. */
+  readonly midi: number;
+  /** 0–1. */
+  readonly velocity: number;
+  readonly nominalStartSeconds: number;
+  readonly nominalEndSeconds: number;
+  /** Audio-clock seconds it sounds at. */
+  readonly time: number;
+  /** Seconds it sounds for, at the playing rate. */
+  readonly duration: number;
+}
+
 export class ScorePlayer {
   private readonly emitter = new EventEmitter<ScorePlayerEvents>();
   private score: Score;
@@ -125,6 +141,7 @@ export class ScorePlayer {
   private activeGraphBuild?: number;
   private playbackState: ScorePlaybackState = 'stopped';
   private readonly activeNotes = new Map<number, ScorePlaybackNote>();
+  private readonly scheduledListeners = new Set<(note: ScoreScheduledNote) => void>();
   private readonly liveNotes = new LiveNotes(() => this.ensureAudio());
   private readonly playbackPublisher = new PlaybackPublisher(
     () => {
@@ -208,6 +225,12 @@ export class ScorePlayer {
           }));
           this.playbackPublisher.notify();
           if (this.activeNotes.has(id)) this.emit('noteOn', note);
+        },
+        onScheduled: (entry, time, duration) => {
+          if (!this.scheduledListeners.size) return;
+          const note: ScoreScheduledNote = Object.freeze({noteId: entry.note.id, partId: entry.partId, midi: entry.midi, velocity: Math.min(1, Math.max(0, entry.velocity > 1 ? entry.velocity / 127 : entry.velocity)),
+            nominalStartSeconds: entry.start, nominalEndSeconds: entry.end, time, duration});
+          for (const listener of [...this.scheduledListeners]) { try { listener(note); } catch (error) { this.reportOperationError('scheduled note listener', error); } }
         },
         onNoteOff: (note, {id}) => {
           this.activeNotes.delete(id);
@@ -654,6 +677,16 @@ export class ScorePlayer {
     payload: ScorePlayerEvents[TName],
   ): void {
     emitPlaybackEvent(this.emitter, 'ScorePlayer', event, payload);
+  }
+
+  /**
+   * Hear each note as it is committed to sound, ahead of its time (DEC-143):
+   * what a judge expects or a lane view draws coming. A seek or a pause takes
+   * back nothing already reported; a listener reads the Session for that.
+   */
+  onScheduledNote(listener: (note: ScoreScheduledNote) => void): () => void {
+    this.scheduledListeners.add(listener);
+    return () => { this.scheduledListeners.delete(listener); };
   }
 
   isPlaying(): boolean {

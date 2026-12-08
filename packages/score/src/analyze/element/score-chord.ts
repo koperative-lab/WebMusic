@@ -105,6 +105,18 @@ export class ChordAnalysisElement extends AnalysisDisplayElement {
     this.#scheduleChange();
   }
 
+  /**
+   * Following a score, the chord under the playhead is announced as it changes, as a held one is in live mode:
+   * a box's `chord` outlet and an app's page hear the music's chords as it plays (DEC-144).
+   */
+  protected override painted(state: DisplayState): void {
+    if (this.mode !== 'score' || !state.score) return;
+    const chord = chordMoment(this.#source(), state, new HeldHistory()).current?.chord?.symbol;
+    if (chord === this.#lastEmitted) return;
+    this.#lastEmitted = chord;
+    this.dispatchEvent(new CustomEvent('webscore:chordchange', {detail: {chord, midis: [...state.sounding]}, bubbles: true, composed: true}));
+  }
+
   protected override playerReset(): void {
     this.#history.clear();
     this.#clearChange();

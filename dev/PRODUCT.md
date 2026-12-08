@@ -121,6 +121,15 @@ same listing of official and the user's own components as Studio's
 libraries, and places a user's own as a linked nested component (DEC-093);
 community components have no place that holds them yet.
 
+The accepted direction for apps (DEC-141 to DEC-148, 2026-12-05) is that an app
+chooses and a component computes. An app picks among what its components
+publish by name — streams, values and events — and among the Session's and
+its own values; its page shows values, takes gestures and changes scene; and
+a component is proven through that face before an app holds it.
+[App layer](design/APP-LAYER.md) and
+[Component layer](design/COMPONENT-LAYER.md) own the contract. None of it is
+delivered ([STATUS](STATUS.md), APPS-01).
+
 Each layer keeps its contract when it moves up: an object behaves the same in
 every component, and a component behaves the same whether it is pasted into a
 web project, placed in a graph or placed in an app.

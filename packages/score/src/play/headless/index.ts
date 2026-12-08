@@ -33,6 +33,7 @@ export {
   type ScorePlayerOptions,
   type ScoreSessionRequests,
   type ScorePlayerEvents,
+  type ScoreScheduledNote,
   type PlayerOptions,
   type PlayerEvents,
   type PlayerTimeUpdate,
@@ -246,3 +247,4 @@ export {
   type MidiAccessLike, type MidiDeviceInfo, type MidiDeviceInput, type MidiDeviceOutput, type MidiPortLike,
 } from './midi-plugins';
 export {SOUND_MODULE_TYPE, SoundModule, soundModulePlugin, type SoundModuleOptions} from './sound-module';
+export {playScoreRegion, type ScoreRegionPlay} from './regions';

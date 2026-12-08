@@ -66,6 +66,8 @@ export class ScoreMetronomeElement extends WebMusicElement {
   #next?: {index: number; time: number};
   /** Session: the last beat index scheduled on the Session's axis. */
   #last?: number;
+  /** The last beat clicked on a tempo map, as a Session position. */
+  #lastLine?: number;
   #scheduled: Scheduled[] = [];
   #shown = -1;
   #taps: number[] = [];
@@ -208,6 +210,7 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.#scheduled = [];
     this.#next = undefined;
     this.#last = undefined;
+    this.#lastLine = undefined;
     this.#show(-1);
   }
 
@@ -247,7 +250,21 @@ export class ScoreMetronomeElement extends WebMusicElement {
   }
 
   #scheduleSession(musical: MusicalTimeSource, now: number): void {
-    if (!musical.playing()) { this.#last = undefined; return; }
+    if (!musical.playing()) { this.#last = undefined; this.#lastLine = undefined; return; }
+    // A tempo with changes (DEC-143): the beats are the map's, the accent its bar lines.
+    const map = musical.map?.();
+    if (map && !map.simple) {
+      const position = musical.position();
+      let line = this.#lastLine !== undefined && this.#lastLine >= position - LOOKAHEAD ? map.nextLine(this.#lastLine, 'beat', false) : map.nextLine(position, 'beat');
+      while (line <= position + LOOKAHEAD) {
+        const time = musical.timeAt(line);
+        const {beat} = map.barsBeatsTicksAt(line);
+        if (time !== undefined && time >= now - 0.01) this.#click(Math.max(time, now), beat === 1 ? 0 : 1);
+        this.#lastLine = line;
+        line = map.nextLine(line, 'beat', false);
+      }
+      return;
+    }
     const tempo = musical.tempo();
     const length = (60 / tempo.bpm) * (4 / tempo.beatUnit);
     const position = musical.position();

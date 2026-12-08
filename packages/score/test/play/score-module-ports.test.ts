@@ -54,7 +54,7 @@ describe('ScorePlayerModule ports', () => {
     const {scope, session, audio} = fixture();
     const module = new ScorePlayerModule(score(), {id: 'lead', context: scope});
     cleanups.push(() => audio.dispose(), () => session.dispose(), () => module.dispose());
-    expect(module.ports().map(port => `${port.family}/${port.id}`)).toEqual(['note/notes', 'source/source', 'transport/transport']);
+    expect(module.ports().map(port => `${port.family}/${port.id}`)).toEqual(['note/notes', 'source/source', 'note/scored', 'transport/transport']);
     const source = getModulePort(module, 'source', 'source')!;
     expect(source.schemaId).toBe(SOURCE_SCHEMAS.score);
     expect(source.snapshot().value).toBe(module.player.playback);

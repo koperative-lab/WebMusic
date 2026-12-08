@@ -213,6 +213,8 @@ export class SessionTransport implements ModuleSession {
       timeAt: (position: number) => clock.timeAt(position),
     });
     this.#scheduling = new SessionSchedulingAuthority(this.#reader, now, () => this.#group ? this.#group.loop : options.loop ?? null);
+    // The clock counts on through a loop's passes, and the position is folded into the loop.
+    let folding: SyncLoopRegion | null = options.loop ? {...options.loop} : null;
     this.scheduling = this.#scheduling.createBinding('session-seconds');
     this.#leadIn = options.leadInSeconds ?? 0.06;
     this.#group = new TransportGroup({
@@ -220,7 +222,17 @@ export class SessionTransport implements ModuleSession {
       get position() { return clock.positionAt(now()); },
       continuousLoop: true,
       invalidate: command => this.#scheduling.invalidate(command.type),
-      loopChanged: (_loop, isCurrent) => { if (isCurrent?.() !== false) this.#scheduling.anchor(); },
+      loopChanged: (loop, isCurrent) => {
+        // When the loop goes or moves, the clock is put where the music is, so it
+        // goes on from there instead of ahead by the passes it played.
+        const was = folding;
+        folding = loop ? {...loop} : null;
+        if (was && !(loop && loop.startSeconds === was.startSeconds && loop.endSeconds === was.endSeconds)) {
+          const at = now(), counted = clock.positionAt(at);
+          if (counted >= was.endSeconds) clock.seekTo(was.startSeconds + (counted - was.startSeconds) % (was.endSeconds - was.startSeconds), at);
+        }
+        if (isCurrent?.() !== false) this.#scheduling.anchor();
+      },
       play: () => this.#start(),
       pause: () => { ++this.#generation; clock.pause(now()); this.#scheduling.anchor(); },
       stop: () => {

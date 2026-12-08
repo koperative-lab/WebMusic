@@ -27,6 +27,8 @@ export interface ModuleEnvironment {
   readonly onError?: (error: unknown, moduleId: string) => void;
   /** Creates the Worker a script module runs in, from its source text. Defaults to a Worker from a Blob URL (DEC-078). */
   readonly createScriptWorker?: (source: string) => import('../message/script').ScriptWorkerLike;
+  /** The named buffers a script may read and write (DEC-144), for the context a module is made in; none by default. */
+  readonly scriptBuffers?: (context: BaseAudioContext) => import('../message/script-module').ScriptBuffers;
 }
 
 /** What a module may add to its project instance beyond ports and options. */

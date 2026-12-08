@@ -56,6 +56,7 @@ never creates one.
 | audio | `main` | output | After `prepare()` routes it through the scope |
 | note | `notes` | input | Always |
 | source | `source` (`webmusic.score`) | output | Always; its value is `player.playback` |
+| note | `scored` | output | Always: each note of the score as the engine commits it to sound, ahead of its time — a note-on at the audio-clock time it sounds and a note-off at its end, velocity 0–1 (DEC-143). `ScorePlayer.onScheduledNote(listener)` hears the same, as a `ScoreScheduledNote` (`noteId`, `partId`, `midi`, `velocity`, nominal start and end, `time`, `duration`); a seek or a pause takes back nothing already reported |
 | transport | `transport` | output | When the context lends the Session's port |
 | control | `params` | input | When the synth exposes parameters |
 

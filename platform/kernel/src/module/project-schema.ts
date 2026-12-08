@@ -317,12 +317,31 @@ function session(value: unknown): ProjectSessionState {
   let tempo: ProjectSessionState['tempo'];
   if (data.tempo !== undefined) {
     const value = object(data.tempo, 'session.tempo');
-    fields(value, ['bpm', 'beatsPerBar', 'beatUnit'], 'session.tempo');
+    fields(value, ['bpm', 'beatsPerBar', 'beatUnit', 'anchor', 'changes', 'follows'], 'session.tempo');
     const beatUnit = number(value.beatUnit ?? 4, 'session.tempo.beatUnit', 1, 32);
     if (![1, 2, 4, 8, 16, 32].includes(beatUnit)) throw new TypeError('session.tempo.beatUnit must be 1, 2, 4, 8, 16 or 32.');
     const beatsPerBar = number(value.beatsPerBar ?? 4, 'session.tempo.beatsPerBar', 1, 64);
     if (!Number.isInteger(beatsPerBar)) throw new TypeError('session.tempo.beatsPerBar must be an integer.');
-    tempo = {bpm: number(value.bpm, 'session.tempo.bpm', Number.MIN_VALUE, 1000), beatsPerBar, beatUnit};
+    // A downbeat and changes (DEC-143): each change at a Session position, a tempo, a meter or both.
+    const anchor = value.anchor === undefined ? undefined : number(value.anchor, 'session.tempo.anchor', 0);
+    let changes: NonNullable<ProjectSessionState['tempo']>['changes'];
+    if (value.changes !== undefined) {
+      if (!Array.isArray(value.changes) || value.changes.length > 2000) throw new TypeError('session.tempo.changes must be a list of 2000 changes at most.');
+      changes = value.changes.map((item, index) => {
+        const change = object(item, `session.tempo.changes[${index}]`);
+        fields(change, ['at', 'bpm', 'beatsPerBar', 'beatUnit'], `session.tempo.changes[${index}]`);
+        const unit = change.beatUnit === undefined ? undefined : number(change.beatUnit, `session.tempo.changes[${index}].beatUnit`, 1, 32);
+        if (unit !== undefined && ![1, 2, 4, 8, 16, 32].includes(unit)) throw new TypeError(`session.tempo.changes[${index}].beatUnit must be 1, 2, 4, 8, 16 or 32.`);
+        const bar = change.beatsPerBar === undefined ? undefined : number(change.beatsPerBar, `session.tempo.changes[${index}].beatsPerBar`, 1, 64);
+        if (bar !== undefined && !Number.isInteger(bar)) throw new TypeError(`session.tempo.changes[${index}].beatsPerBar must be an integer.`);
+        return Object.freeze({at: number(change.at, `session.tempo.changes[${index}].at`, 0),
+          ...(change.bpm !== undefined ? {bpm: number(change.bpm, `session.tempo.changes[${index}].bpm`, Number.MIN_VALUE, 1000)} : {}),
+          ...(bar !== undefined ? {beatsPerBar: bar} : {}), ...(unit !== undefined ? {beatUnit: unit} : {})});
+      });
+    }
+    if (value.follows !== undefined && (typeof value.follows !== 'string' || value.follows.length > 120)) throw new TypeError('session.tempo.follows is a few words.');
+    tempo = {bpm: number(value.bpm, 'session.tempo.bpm', Number.MIN_VALUE, 1000), beatsPerBar, beatUnit,
+      ...(anchor ? {anchor} : {}), ...(changes?.length ? {changes} : {}), ...(typeof value.follows === 'string' && value.follows ? {follows: value.follows} : {})};
   }
   let loop: ProjectSessionState['loop'];
   if (data.loop === null) loop = null;

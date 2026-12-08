@@ -317,6 +317,53 @@ const bins = histogramOnsetIntervals(onsets);
 invalid bucket or overflow options throw `RangeError`. Use
 `OnsetIntervalBin[]` in application-owned charts or tables.
 
+## Note onsets
+
+`detectNoteOnsets` finds when the notes of a pitched recording begin — a
+piano, a guitar, a voice — and the note most likely beginning at each. It
+returns `NoteOnset[]` in time order: `{seconds, strength, midi}`, `strength`
+being the onset's rise against the largest, in (0, 1].
+
+```ts
+import {detectNoteOnsets} from '@webmusic/audio/analyze';
+
+const notes = detectNoteOnsets(mono, clip.sampleRate);
+// [{seconds: 0.51, strength: 0.42, midi: 64}, …]
+```
+
+`detectOnsets` suits drums and clicks and misses most notes of a pedalled
+piano: in a fast arpeggio each rise sits inside its neighbours' mean, a soft
+note falls under the floor the loudest rise sets, and a new note adds little to
+what still sounds. Here the spectrum is folded into semitone bands and
+compressed by a logarithm, so a soft note rises as a loud one does; each
+band's rise is measured against the frame before last and the bands beside it,
+so a held or bending note does not rise again; and a peak must be the highest
+within 30 ms and stand above the mean of the 100 ms before and 70 ms after it
+by `delta` of the largest. A rise smaller than a note's partials make across
+the bands is a sound settling, and is no onset. The note is the pitch whose
+first six harmonics rose most in the frames that follow (harmonic summation on
+square-rooted band energies): one note, of a chord often the loudest,
+sometimes an octave or a fifth away. Frames are folded as they are made, so a
+long recording does not hold its spectrogram.
+
+On Arabesque No. 1's recording, against its MIDI aligned to the performance,
+it finds 69% of the onsets with 68% of what it reports on a note
+(`detectOnsets`: 45% and 70%); of notes 120 to 200 ms apart 88% (52%), of
+the softest 56% (6%). The note it reads is one beginning there half the time,
+and within half an octave of one 78% of the time.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `fftSize` | the power of two nearest 43 ms | STFT window size: `2048` at 44.1 and 48 kHz. |
+| `hopSeconds` | `0.01` | Seconds between frames. |
+| `delta` | `0.02` | How far above the mean around it a peak must stand, as a share of the largest. |
+| `minIntervalSeconds` | `0.03` | Minimum gap between onsets. |
+| `minMidi`, `maxMidi` | `28`, `100` | Lowest and highest note a pitch may be read as. |
+| `fromSilence` | `true` | As for `detectOnsets`. |
+
+A sample rate that is not a positive finite number, or a negative `delta`,
+throws `RangeError`.
+
 ## Drum hits
 
 `detectDrumHits` reports the kick, snare and hat hits of a mix, each with a
@@ -769,6 +816,32 @@ const {durationSeconds, sampleRate, channels, integratedLufs} = summarizeClip(cl
 [Headless › Analyze](/audio/headless/#analyze). Everything on this page is
 one-shot: hand it a clip, get the numbers.
 
+## An analysis as a job
+
+`AnalysisJob` (`webmusic.analyze`, restored by `createAnalysisPlugins`; from
+`@webmusic/audio/analyze/headless`) is an offline analysis with one result
+(DEC-144): a named buffer of the context's shared buffers and a `kind` —
+`tempo`, `onsets`, `notes`, `key` or `loudness` (`ANALYSIS_KINDS`) — in. `run(name?)`, or
+`run`/a bang at its `run` input (`run <name>` another buffer, `kind <kind>`,
+`cancel`), reads the buffer, runs this API on a copy and sends one message from
+`result`: `tempo <bpm> <confidence> <beats>`, `onsets <count>`,
+`notes <count>`, `key <tonic> <mode> <confidence>` or `loudness <lufs> <peak dB>`, or
+`failed <reason>`; `result` keeps the whole `AnalysisResult` and
+`analysisMessage(result, time?)` writes one. Before that message, `found`
+sends each thing the run found as a message of its own, in time order:
+`beat <seconds>` for each beat of a tempo, `onset <seconds> <strength>` for
+each onset, its strength the height of its rise against the largest, 0 to 1
+(`detectOnsetEvents`; the result keeps them as `strengths` beside `onsets`),
+and `note <seconds> <midi> <strength>` for each note's onset
+([`detectNoteOnsets`](#note-onsets); the result keeps them as `notes`). A
+`notes` run is read a slice of six seconds at a time, the page drawing between
+the slices, and a `cancel` between them stops it.
+`analysisItems(result, time?)` writes them. So a drawing, a script or a
+sequencer can place every onset of a recording on its own time, and the
+result says the list is complete. A run always answers later than it is
+asked, and a new run, `cancel()` or dispose drops a result still on its way,
+and stops a list it interrupts.
+
 ## Analysis in a Worker
 
 Even incrementally, the session runs on the calling thread. To move peaks / loudness / STFT / tempo off the main thread, `createAnalysisWorker` spawns the bundled module worker (`@webmusic/audio/analyze/worker`), which hosts a worker-resident session and exposes the same results behind a Promise API. The worker is **stateful**: `analyze` first makes defensive channel copies, then transfers those copies without another copy. Later `update` calls re-analyze by `clipId` from a serializable list of edits — the big sample arrays do not cross the boundary again. `release` drops a clip's cache.
@@ -862,6 +935,7 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `PART_NAMES` | Parts | The parts `trackParts` reads, in the order their activities are stored. |
 | `detectOnsets(channel, sampleRate, opts?)` | Onsets | Spectral-flux onset times in seconds, optionally of one band. |
 | `detectOnsetEvents(channel, sampleRate, opts?)` | Onsets | The same onsets with a strength each. |
+| `detectNoteOnsets(channel, sampleRate, opts?)` | Note onsets | The onsets of a pitched recording's notes, each with its strength and the note most likely beginning. |
 | `detectDrumHits(input, sampleRate, opts?)` | Drum hits | Kick, snare and hat hits of a mix with time and strength. |
 | `histogramOnsetIntervals(onsets, opts?)` | Onsets | Static spacing distribution, with 50 ms bins and a 2 s overflow by default. |
 | `detectAudioKey(channels, sampleRate, opts?)` | Key | Krumhansl–Schmuckler key, mode, confidence, and candidates. |
@@ -887,7 +961,7 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `createRequestTracker()` | Worker | Pure request-id correlation helper used by the client. |
 | `createAnalysisWorkerState()`, `handleAnalyzeRequest(state, msg)` | Worker | The worker's mutable state and its pure, testable message handler. |
 | `ComputePeaksOptions`, `SpectrogramOptions`, `FFTBackend`, `OnsetOptions`, `OnsetIntervalHistogramOptions`, `OnsetIntervalBin`, `KeyOptions`, `TempoOptions`, `TempoEngine`, `PitchOptions`, `PitchEngine`, `ExtractFeaturesOptions` | Type | Analyzer option bags, interval bins and engine unions. |
-| `OnsetEvent`, `DrumHit`, `DrumKind`, `DrumHitOptions`, `DownbeatOptions`, `DownbeatResult`, `PitchNoteOptions` | Type | Events, options and results of the onset, drum, bar and note functions. |
+| `OnsetEvent`, `NoteOnset`, `NoteOnsetOptions`, `DrumHit`, `DrumKind`, `DrumHitOptions`, `DownbeatOptions`, `DownbeatResult`, `PitchNoteOptions` | Type | Events, options and results of the onset, note-onset, drum, bar and note functions. |
 | `ChromaOptions`, `ChromaSpectrumOptions`, `ChromaFrames`, `ChordOptions`, `ChordQuality`, `AudioChordCandidate`, `AudioChordResult`, `AudioChordSegment`, `AudioChordOptions` | Type | Options and results of the chroma and chord functions. |
 | `StereoField`, `StereoTrack`, `StereoTrackOptions`, `StereoBand`, `StereoBandOptions`, `SectionOptions`, `SectionAnalysis`, `AudioSection`, `SectionRole`, `BandEnvelopeOptions`, `BandEnvelopes`, `PartOptions`, `PartActivity`, `PartName` | Type | Options and results of the stereo, section, band envelope and part functions. |
 | `RealtimeAnalyzer`, `RealtimeAnalyzerOptions`, `RealtimeFrame`, `RealtimeSource` | Type | The realtime analyzer handle, options, frame, and source. |

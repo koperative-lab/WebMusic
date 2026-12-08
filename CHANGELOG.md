@@ -8,6 +8,154 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Bars, loops and chords an app reads agree with the music (DEC-141, DEC-143,
+  DEC-144). **Fixed:** a Session that loops goes on from where it is heard
+  when the loop is cleared or moved, not ahead by the time it played in the
+  loop; `SessionControl`'s `seek` and `loop` count a `bar.beat.tick` through
+  the Session's tempo map, as its bar events do (`sessionPosition(atoms,
+  tempo?, map?)`); a page's bar, beat, phases, tempo and `position` format
+  read the tempo map too (`formatAppValue` takes a `TempoMap`).
+  **Added:** `<score-chord>` following a score sends `webscore:chordchange`
+  as the chord under the playhead changes, so its `chord` outlet speaks in
+  an app as it does in live mode. `AppHandle.read(source)` gives what a
+  source reads now, as the page reads it, so an editor or a test can check
+  a running page.
+  The UI Kit timeline adds a region where none is by a double click on its
+  lane (`addRegion`), snapped as its other edits are.
+  **Changed:** a `PublishedParameter` reads its first target back when that
+  target changes by itself (`publishedValueOf`), so a component publishes a
+  value one of its objects computes — a judge's accuracy and combo — and an
+  app reads it as it changes (DEC-100).
+  **Added:** a `BoundaryChannel`'s `order` lists and draws a component's
+  channel where it is moved, its port keeping its number (`channelOrder`);
+  `componentPorts` and `projectManifest` list ports in that order (DEC-147).
+- An app's page is laid out and styled as a web page (DEC-155). **Added:**
+  a node's `class`; a page's own style sheet, `css`, kept inside the app and
+  loading nothing (`pageStyleSheet`, `pageCssProblem`, `PAGE_CSS_LIMIT`); a
+  component node's `fit: 'fill'`, whose face covers the node; the properties
+  of `PLACE_PROPERTIES` (`position`, `inset`, the sides, `z-index`, transforms)
+  and, in the other lists, `display`, grid templates and placement, `order`,
+  `filter`, `backdrop-filter`, `mix-blend-mode`, `transition`, `animation`,
+  `pointer-events`, `cursor`, `text-shadow`, `text-decoration` and
+  `white-space`. An analysis job finds notes a slice at a time, so the page
+  keeps drawing (`noteOnsetSteps`). **Changed:** a component the page does not
+  place is mounted unseen and runs on the app's Session.
+- An analysis job sends what it found, and finds notes (DEC-144). **Added:**
+  the `webmusic.analyze` job's outlet `found`, which sends each beat
+  (`beat <seconds>`), onset (`onset <seconds> <strength>`) or note
+  (`note <seconds> <midi> <strength>`) before the result, and
+  `analysisItems`; its kind `notes`; Analyze `detectNoteOnsets` (`NoteOnset`,
+  `NoteOnsetOptions`), the onsets of a pitched recording's notes with the
+  note most likely beginning at each; an onsets result keeps each onset's
+  `strengths`. **Changed:** a drawing's frame gives the Session as heard while
+  it plays (DEC-146); a `spectrum` sends a pitch only within the piano's
+  range.
+- **Fixed:** a mounted component, and an app or page exported from one,
+  decodes a compressed recording such as an MP3 with the browser's own
+  decoder in the context it plays in, as the Bridge API page says; before,
+  only the optional decoders were tried. `resolveComponentAsset` takes that
+  context as a fifth argument.
+- A picture drawn by code, phase 9 of the App layer (DEC-146). **Added:**
+  Kernel `Drawing` (`webmusic.canvas`), whose code draws in a Worker on an
+  `OffscreenCanvas` once a frame with the Session's time (`DrawingFrame`,
+  `DEFAULT_DRAWING`, `DRAWING_PRELUDE`) and is shown through a control's
+  `surface` (`DrawingSurface`); UI Kit `mountCanvas` (`CanvasSurface`,
+  `CanvasState`, the `canvas` style contract); the Bridge control kind
+  `canvas`. **Changed:** `ScriptWorkerLike.postMessage` takes a transfer
+  list. **Fixed:** a `plot` box placed in a component's interface is shown
+  by its control.
+- Documents and export, phase 8 of the App layer (DEC-146). **Added:** an
+  app's document in Bridge `/app` (`AppDocument`, `parseAppDocument`,
+  `APP_DOCUMENT_SCHEMA`), the stores `browserDocumentStore` and
+  `fileDocumentStore`, `downloadFile` and base64 helpers; `AppHandle`
+  gains `document()`, `load()` and `exportAudio()`, which plays the app in
+  real time and gives its whole output as WAV bytes; `mountApp` takes
+  `store` and `name` and does the page's `save`, `open`, `new` and
+  `export-audio` itself; Audio `SharedBuffers.edited`. **Changed:** a page
+  `appPageSource` writes keeps its document as a file; `mountApp` passes
+  its output through a node of its own and keeps one audio environment for
+  every document it mounts.
+- The arrangement, phase 7 of the App layer (DEC-145). **Added:** Kernel clip
+  tracks in `/sequence` (`CLIP_TRACK`, `clipRegion`, `clipRegionValue`,
+  `regionsBetween`, `moveRegion`, `trimRegion`, `splitRegion`,
+  `removeRegion`); `ModuleProjectRuntime.updateAutomation` and the
+  `PROJECT_AUTOMATION` capability (`ProjectAutomationAccess`,
+  `AutomatableParameter`); `MusicalTempoEdit`, so a module's `setTempo` may
+  set the tempo map's changes; Audio `playBufferRegion`; Score
+  `playScoreRegion`; UI Kit timeline edits (`moveRegion`, `trimRegion`,
+  `splitRegion` on the binding, `snap` in the state); Bridge `Arrangement`
+  (regions of named buffers, clips and scores scheduled over the Session's
+  passes, a loop without a gap, one mix or an output per track) and
+  `<arrangement-view>` with a tempo lane and the project's automation lanes;
+  the `arrange` component, which saves its sequence with its box
+  (`keeps: 'sequence'`) and holds recordings and scores as `media`
+  (`SurfaceMedia`, `ComponentAssetSources.media`). **Changed:** a project's
+  automation record that cannot follow its parameter is reported and no
+  longer stops the others.
+- Measurements and computation, phase 6 of the App layer (DEC-144). **Added:**
+  message outlets on the analysis components — `level` (meter, level),
+  `pitch` and `bands` (spectrum), `onset` (transients) and `chord` (chords) —
+  timed and at most twenty a second; Audio `AnalysisJob`, `analysisMessage`,
+  `createAnalysisPlugins` and `ANALYSIS_KINDS` (`webmusic.analyze`, restored by
+  the Bridge's standard plugins); Bridge `tempoFromBeats` and `onsetsSequence`;
+  Kernel `ScriptBuffers`, `SCRIPT_BUFFER_LIMIT`, `ModuleEnvironment.scriptBuffers`
+  and `ScriptModule`'s `buffers`; Kernel `Plot`, `PLOT_MOST` and `PlotOptions`
+  (`webmusic.plot`) and UI Kit `mountPlot`, `PlotState` and `PlotBinding`.
+- A tempo with a downbeat and changes, phase 5 of the App layer (DEC-143).
+  **Added:** Kernel `TempoMap`, `TempoChange` and `TempoMapInit`;
+  `session.tempo`'s `anchor`, `changes` and `follows`; `MusicalTimeSource.map()`
+  and `createMusicalTimeSource`'s fourth argument; Bridge `scoreTempoMap`.
+  **Changed:** the musical time source's `tempo()` and `barsBeatsTicks()` are
+  the ones in force where the Session is; `SessionControl`'s beats and bars, a
+  `metro` on a note value, a `seq` in ticks, `Quantizer`, a page action's `at`
+  and Score's metronome follow the map; with no changes nothing differs.
+- Time for interaction, phase 4 of the App layer (DEC-143). **Added:** Kernel
+  `InputClock`, `inputClockFor`, `readInputOffset`, `writeInputOffset` and
+  `INPUT_OFFSET_KEY` (transport); `Quantizer`, `TimingJudge`, `KeySource`,
+  `LatencyCheck`, `judgeTiming`, `timingGrade`, `gridSeconds`,
+  `nextGridLine` and `DEFAULT_TIMING_WINDOWS` (message), registered as
+  `webmusic.quantize`, `webmusic.judge`, `webmusic.key` and
+  `webmusic.latency`; `ModuleControl.interact(message, gesture?)`. UI Kit
+  `ControlGesture`: a button's and a message box's `press` is given the
+  click's time. Score: the player module's `scored` note output and
+  `ScorePlayer.onScheduledNote`; `<score-view type="waterfall">`'s `lanes`
+  attribute and `markPlayed`. Bridge: a page action's `at` (`AppGrid`) and
+  gesture times on what a page sends; the player component's `scored`
+  outlet and a `lanes` component.
+- Scenes, layout and motion, phase 3 of the App layer (DEC-142). **Added:** an
+  `ImageNode` may name one of the project's image assets by `asset` in place
+  of a `src`; `mountApp` resolves it as a style's pictures are resolved and
+  revokes what it made when the app is destroyed, and `appPageMarkup` writes
+  it with a `data-asset` and no address.
+- What an app's page does, phase 2 of the App and Component layers
+  (DEC-142, DEC-147). **Added:** `@webmusic/bridge/app`, a new entry (also
+  in the browser runtime): `parseAppPage` reads a page of schema version 2
+  from untrusted data — text fields that show a value, an event, a Session
+  reading or the scene in a format; a condition a node is shown while;
+  motion; a box's layout (row, grid, stack), pin and stage; a style for a
+  narrow page; scenes; and interactions that start on a press, a release, a
+  key or an event, are filtered by its word or number and do their actions
+  in order — and a version-1 page reads unchanged. `mountApp` runs a page
+  over a mounted project (`AppHandle`: `ready`, `scene`, `setScene`,
+  `press`, `release`, `act`, `save`, `destroy`), adopting the markup
+  `appPageMarkup` and `appPageSource` write, with `APP_PAGE_CSS`,
+  `formatAppValue` and `passesFilter`. `@webmusic/bridge/component` adds
+  `createComponentBench` and `projectChannelKinds`: a `ComponentBoundary` a
+  host lends to try a component — feeding its own inlets and reading its
+  own outlets — with nothing added to it.
+- What an app chooses from, phase 1 of the App and Component layers
+  (DEC-141, DEC-147). **Added:** a
+  nested component's channels may be named, described and, for messages,
+  given the words they take or send — `BoundaryChannel`,
+  `BoundaryChannelSpec`, `boundaryChannel`, `boundaryChannelJson`,
+  `edgeChannelOf`, `NestedComponent.inletChannels` / `outletChannels`, and
+  `name`, `description` and `words` on `InletModule` and `OutletModule` and
+  their `channel` — with port IDs unchanged and a named port labelled by its
+  name; `componentPorts` and `projectManifest` return them; and
+  `SessionControl` (`webmusic.session-control`), the Session as a module:
+  commands by message, its bars, beats, start, stop, end and loop as timed
+  messages, each sent once for its time, and `tempo` and `playing` as
+  parameters, with `sessionPosition` and `SESSION_CONTROL_TEMPO`.
 - Audio Analyze reads which parts of a mix are sounding (DEC-154).
   **Added:** `trackParts` and `PART_NAMES` (kick, snare, hat, bass, sustained
   and melodic, each from 0 to 1 per frame over a whole recording), and the

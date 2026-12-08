@@ -19,6 +19,7 @@ import {defineAudioClipViewElement} from '@webmusic/audio/view/element';
 import {createAudioClipEditor, renderAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
 import type {AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
+import {chordMessage} from './measures';
 import {elementFitOf, fitElementHeight, notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
 import type {AudioOutputPort, ConnectionLease, ModuleHandle, NoteEvent, NoteOutputPort, ParamHandle, ProjectJsonObject} from '@webmusic/kernel/module';
 import {OFFICIAL_COMPONENTS, parameterValue, publishedParameterStart, type ComponentManifest} from './manifest';
@@ -222,7 +223,7 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
     const unlisten = listen(element, admit);
     releases.push(() => { unlisten(); retire(); });
   }
-  if (slot.forwardsElement || manifest.ports.some(port => port.family === 'source' && port.direction === 'output')) {
+  if (slot.forwardsElement || manifest.keeps || manifest.ports.some(port => port.family === 'source' && port.direction === 'output')) {
     let provided: {module: ModuleHandle; release: () => void} | undefined;
     const forward = () => {
       const module = view.module;
@@ -295,6 +296,19 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
   }
   for (const port of manifest.ports) {
     if (port.bind === 'source') { releases.push(bindSend(element, view, port.id, slot, report)); continue; }
+    if (port.bind === 'measure') {
+      // A chord is the Element's own measurement (DEC-144): it says when it changes, and the box sends it.
+      if (port.measure === 'chord') {
+        const changed = (event: Event) => {
+          const detail = (event as CustomEvent<{chord?: string; midis?: readonly number[]}>).detail ?? {};
+          const time = slot.context.current?.audio.peek?.()?.currentTime;
+          try { slot.measure.current?.('chord', chordMessage(detail.chord, detail.midis ?? [], time)); } catch (error) { report(error); }
+        };
+        element.addEventListener('webscore:chordchange', changed);
+        releases.push(() => element.removeEventListener('webscore:chordchange', changed));
+      }
+      continue;
+    }
     if (port.bind === 'context' || port.bind === 'admit' || port.bind === 'insert' || (port.family === 'source' && port.direction === 'output')) continue;
     if (port.bind === 'player') {
       const apply = () => { view.player = slot.sourceOwner.current ?? UNLINKED; };
@@ -314,11 +328,29 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
       apply();
       releases.push(provided.subscribe(apply));
     } else {
-      const output = view.module?.ports?.().find(item => item.family === 'note' && item.direction === 'output') as NoteOutputPort | undefined;
-      const unsubscribe = output?.subscribe((event: NoteEvent) => {
-        try { slot.notes.current?.(event); } catch (error) { queueMicrotask(() => { throw error; }); }
-      });
-      if (unsubscribe) releases.push(unsubscribe);
+      // A note output of the Element's module, by its own ID (a player's `scored`, DEC-143), else its first: followed
+      // when the module arrives — a player makes its module once its score is there — and when it is replaced.
+      let followed: NoteOutputPort | undefined, unfollow: (() => void) | undefined;
+      let watched: ModuleHandle | undefined, unwatch: (() => void) | undefined;
+      let retry: ReturnType<typeof setTimeout> | undefined, tries = 0, released = false;
+      const outputs = (module: ModuleHandle | undefined) => (module?.ports?.() ?? []).filter(item => item.family === 'note' && item.direction === 'output') as NoteOutputPort[];
+      const relay = () => {
+        if (released) return;
+        const module = view.module as ModuleHandle | undefined;
+        if (module !== watched) { unwatch?.(); watched = module; unwatch = module?.subscribe?.(relay); }
+        const candidates = outputs(module);
+        const output = candidates.find(item => item.id === port.id) ?? candidates[0];
+        if (output !== followed) {
+          unfollow?.();
+          followed = output;
+          unfollow = output?.subscribe((event: NoteEvent) => {
+            try { slot.notes.current?.(event); } catch (error) { queueMicrotask(() => { throw error; }); }
+          });
+        }
+        if (!output && tries++ < 100) retry = setTimeout(relay, 100);
+      };
+      relay();
+      releases.push(() => { released = true; if (retry) clearTimeout(retry); unfollow?.(); unwatch?.(); });
     }
   }
   for (const parameter of manifest.parameters) {

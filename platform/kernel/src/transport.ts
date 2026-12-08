@@ -536,3 +536,149 @@ export function nextGridTime(position: number, interval: number, anchor = 0): nu
   if (!(interval > 0)) throw new RangeError('A grid interval must be > 0.');
   return anchor + Math.ceil((position - anchor) / interval - 1e-9) * interval;
 }
+
+export {INPUT_OFFSET_KEY, InputClock, inputClockFor, readInputOffset, writeInputOffset, type InputClockContext, type InputClockOptions, type InputOffsetStore} from './input-clock';
+
+// --- A tempo with a downbeat and changes (DEC-143) ------------------------------------------------
+// Where bar 1 begins on the Session's timeline, and the tempo and meter
+// changes after it. The Session's clock stays one affine map of seconds
+// (DEC-077); the tempo map is read on top of it, so a position in Session
+// seconds is placed in bars, beats and ticks, and a grid line is found in
+// Session seconds, through every change. A meter change begins a bar. With
+// no changes and the anchor at 0 the map is the single tempo it always was.
+
+/** One change, at a Session position in seconds: a new tempo, a new meter, or both. */
+export interface TempoChange {
+  readonly at: number;
+  readonly bpm?: number;
+  readonly beatsPerBar?: number;
+  readonly beatUnit?: number;
+}
+
+export interface TempoMapInit {
+  /** The Session position, in seconds, where bar 1 begins. Default 0. */
+  readonly anchor?: number;
+  readonly changes?: readonly TempoChange[];
+}
+
+interface Pace { readonly seconds: number; readonly quarter: number; readonly bpm: number }
+interface Meter { readonly quarter: number; readonly bar: number; readonly beatsPerBar: number; readonly beatUnit: number }
+
+const EPSILON = 1e-9;
+
+/** A tempo and meter over the Session's timeline. */
+export class TempoMap {
+  readonly tempo: MusicalTempo;
+  readonly anchor: number;
+  readonly changes: readonly TempoChange[];
+  readonly #paces: Pace[];
+  readonly #meters: Meter[];
+
+  constructor(tempo: MusicalTempo = DEFAULT_MUSICAL_TEMPO, init: TempoMapInit = {}) {
+    this.tempo = Object.freeze({...tempo});
+    this.anchor = Number.isFinite(init.anchor) ? init.anchor! : 0;
+    const changes = (init.changes ?? []).filter(change => Number.isFinite(change.at) && change.at > this.anchor + EPSILON)
+      .slice().sort((a, b) => a.at - b.at);
+    this.changes = Object.freeze(changes.map(change => Object.freeze({...change})));
+    this.#paces = [{seconds: this.anchor, quarter: 0, bpm: tempo.bpm}];
+    this.#meters = [{quarter: 0, bar: 1, beatsPerBar: tempo.beatsPerBar, beatUnit: tempo.beatUnit}];
+    for (const change of changes) {
+      const quarter = this.quarterAt(change.at);
+      if (change.bpm !== undefined && Number.isFinite(change.bpm) && change.bpm > 0) this.#paces.push({seconds: change.at, quarter, bpm: change.bpm});
+      if (change.beatsPerBar !== undefined || change.beatUnit !== undefined) {
+        const last = this.#meters[this.#meters.length - 1]!;
+        // A meter begins a bar: the one under way ends where it changes.
+        const bars = (quarter - last.quarter) / barQuarters(last);
+        this.#meters.push({quarter, bar: last.bar + Math.ceil(bars - EPSILON), beatsPerBar: change.beatsPerBar ?? last.beatsPerBar, beatUnit: change.beatUnit ?? last.beatUnit});
+      }
+    }
+  }
+
+  /** True when the map is one tempo from position 0. */
+  get simple(): boolean { return this.anchor === 0 && this.#paces.length === 1 && this.#meters.length === 1; }
+
+  /** Quarter notes from the anchor at a Session position (negative before it). */
+  quarterAt(seconds: number): number {
+    const pace = lastAtOrBefore(this.#paces, item => item.seconds <= seconds + EPSILON) ?? this.#paces[0]!;
+    return pace.quarter + (seconds - pace.seconds) * pace.bpm / 60;
+  }
+
+  /** The Session position of a quarter note counted from the anchor. */
+  secondsAtQuarter(quarter: number): number {
+    const pace = lastAtOrBefore(this.#paces, item => item.quarter <= quarter + EPSILON) ?? this.#paces[0]!;
+    return pace.seconds + (quarter - pace.quarter) * 60 / pace.bpm;
+  }
+
+  /** The tempo and meter in force at a Session position. */
+  tempoAt(seconds: number): MusicalTempo {
+    const pace = lastAtOrBefore(this.#paces, item => item.seconds <= seconds + EPSILON) ?? this.#paces[0]!;
+    const meter = this.#meterAt(this.quarterAt(seconds));
+    return {bpm: pace.bpm, beatsPerBar: meter.beatsPerBar, beatUnit: meter.beatUnit};
+  }
+
+  /** Bars, beats and ticks at a Session position; before the anchor, bar 1 beat 1. */
+  barsBeatsTicksAt(seconds: number): BarsBeatsTicks {
+    const quarter = Math.max(0, this.quarterAt(seconds));
+    const meter = this.#meterAt(quarter);
+    const into = quarter - meter.quarter;
+    const bars = Math.floor(into / barQuarters(meter) + EPSILON);
+    const inBar = Math.max(0, into - bars * barQuarters(meter));
+    const beat = Math.floor(inBar / beatQuarters(meter) + EPSILON);
+    const tick = Math.max(0, Math.round((inBar - beat * beatQuarters(meter)) * TICKS_PER_QUARTER));
+    return {bar: meter.bar + bars, beat: beat + 1, tick};
+  }
+
+  /** The Session position of bars, beats and ticks. */
+  secondsAt(position: BarsBeatsTicks): number {
+    const meter = lastAtOrBefore(this.#meters, item => item.bar <= position.bar) ?? this.#meters[0]!;
+    const quarter = meter.quarter + (position.bar - meter.bar) * barQuarters(meter) + (position.beat - 1) * beatQuarters(meter) + position.tick / TICKS_PER_QUARTER;
+    return this.secondsAtQuarter(quarter);
+  }
+
+  /**
+   * The next grid line at or after a Session position — after it, with
+   * `inclusive` false: `beat`, `bar`, or a note value such as `8n` counted
+   * from the anchor. Each meter's beats and bars begin where it begins.
+   */
+  nextLine(seconds: number, grid: string, inclusive = true): number {
+    const quarter = this.quarterAt(seconds);
+    const due = (line: number) => inclusive ? line >= quarter - 1e-7 : line > quarter + 1e-7;
+    if (grid === 'beat' || grid === 'bar') {
+      // The meter in force, then the ones after it: a line of the next meter may come first.
+      const start = Math.max(0, this.#meters.indexOf(this.#meterAt(quarter)));
+      for (let index = start; index < this.#meters.length; index++) {
+        const meter = this.#meters[index]!, next = this.#meters[index + 1];
+        const size = grid === 'beat' ? beatQuarters(meter) : barQuarters(meter);
+        let line = meter.quarter + Math.ceil((quarter - meter.quarter) / size - 1e-7) * size;
+        if (line < meter.quarter) line = meter.quarter;
+        if (!due(line)) line += size;
+        if (!next || line < next.quarter - 1e-7) return this.secondsAtQuarter(line);
+      }
+      return this.secondsAtQuarter(quarter);
+    }
+    const ticks = timeValueTicks(grid, this.tempo);
+    if (ticks === undefined || !(ticks > 0)) throw new RangeError(`${grid} is not a grid: say beat, bar or a note value such as 8n.`);
+    const size = ticks / TICKS_PER_QUARTER;
+    let line = Math.ceil(quarter / size - 1e-7) * size;
+    if (!due(line)) line += size;
+    return this.secondsAtQuarter(line);
+  }
+
+  /** The plain data of the map, as a project keeps it. */
+  toJSON(): {readonly anchor?: number; readonly changes?: readonly TempoChange[]} {
+    return {...(this.anchor ? {anchor: this.anchor} : {}), ...(this.changes.length ? {changes: this.changes} : {})};
+  }
+
+  #meterAt(quarter: number): Meter {
+    return lastAtOrBefore(this.#meters, item => item.quarter <= quarter + EPSILON) ?? this.#meters[0]!;
+  }
+}
+
+const barQuarters = (meter: Pick<Meter, 'beatsPerBar' | 'beatUnit'>) => meter.beatsPerBar * 4 / meter.beatUnit;
+const beatQuarters = (meter: Pick<Meter, 'beatUnit'>) => 4 / meter.beatUnit;
+
+function lastAtOrBefore<T>(items: readonly T[], holds: (item: T) => boolean): T | undefined {
+  let found: T | undefined;
+  for (const item of items) { if (holds(item)) found = item; else break; }
+  return found;
+}

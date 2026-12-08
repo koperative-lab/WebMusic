@@ -56,6 +56,20 @@ const object = (id: string, name: string, args: string, extra: object = {}) => (
 const cord = (id: string, from: string, to: string) => ({id, kind: 'message', from: {moduleId: from, port: portOf(from, 'out0')}, to: {moduleId: to, port: portOf(to, 'in0')}});
 
 describe('shared buffers', () => {
+  it('tell a buffer recorded or written apart from one made from a declaration (DEC-146)', () => {
+    const store = sharedBuffersFor({} as BaseAudioContext);
+    const owner = {};
+    const made = store.claim('loop', owner, 'key', () => ({duration: 1}) as AudioBuffer);
+    expect([store.edited('loop'), store.edited('none')]).toEqual([false, false]);
+    store.claim('loop', {}, 'key', () => { throw new Error('A rebuild keeps the samples.'); });
+    expect(store.edited('loop')).toBe(false);
+    store.set('loop', made);
+    expect(store.edited('loop')).toBe(true);
+    // Written with no module that made it: a take.
+    store.set('take', {duration: 2} as AudioBuffer);
+    expect(store.edited('take')).toBe(true);
+  });
+
   it('loads a named buffer from its asset and shares it with a player', async () => {
     const {audio, runtime, printed, send} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'b', contexts: [{id: 'root'}],

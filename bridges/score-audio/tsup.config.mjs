@@ -6,10 +6,10 @@ import {defineConfig} from 'tsup';
  * list against the exports map, so add entries here and in
  * package.json#exports together.
  */
-export const moduleEntries = ['src/index.ts', 'src/component.ts', 'src/component/global.ts'];
+export const moduleEntries = ['src/index.ts', 'src/component.ts', 'src/app.ts', 'src/runtime.ts', 'src/component/global.ts'];
 
 const globalDeclarationEntry = 'src/component/global.ts';
-const declarationEntries = moduleEntries.filter(entry => entry !== globalDeclarationEntry);
+const declarationEntries = moduleEntries.filter(entry => entry !== globalDeclarationEntry && entry !== 'src/runtime.ts');
 
 /**
  * Optional engines of the packages the browser bundle carries (decoders,
@@ -41,14 +41,15 @@ export default defineConfig([
     outDir: 'dist/component',
     format: ['esm'],
     tsconfig: 'tsconfig.build.json',
-    external: ['../component.js'],
+    external: ['../component.js', '../app.js'],
     dts: {only: true},
   },
   // Browser IIFE (DEC-095): `@webmusic/bridge/component` with Kernel, UI Kit,
   // Score and Audio bundled from SOURCE through the repo-level browser
   // tsconfig paths — never from dist — as the WebMusicComponent global.
   {
-    entry: {component: 'src/component.ts'},
+    // `/component` and `/app` together (DEC-142): an exported app runs on the same global.
+    entry: {component: 'src/runtime.ts'},
     format: ['iife'],
     globalName: 'WebMusicComponent',
     platform: 'browser',

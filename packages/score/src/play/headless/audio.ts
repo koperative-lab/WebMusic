@@ -6,6 +6,7 @@ export {
   createScorePlayerFromUrl,
   playScore,
   playScoreFromUrl,
+  type ScoreScheduledNote,
 } from './score-player';
 export {OscillatorSynth, createOscillatorSynth} from './oscillator-synth';
 export {SoundfontSynth, createSoundfontSynth} from './soundfont-synth';

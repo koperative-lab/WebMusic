@@ -18,3 +18,4 @@ export {
   type ScoreFromTranscriptionOptions,
 } from './transcription';
 export {createWebMusicProjectPlugins, type WebMusicProjectPluginOptions} from './project';
+export {Arrangement, type ArrangementOptions, type ArrangementPlacement} from './arrangement';

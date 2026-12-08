@@ -128,7 +128,7 @@ All emitted events bubble and are composed.
 | Event | Detail | Trigger |
 | --- | --- | --- |
 | `webscore:seek` | `AnalysisSeekDetail`: `{quarters, seconds}` | A display with a time axis moved the playhead; quarter notes and nominal score seconds. |
-| `webscore:chordchange` | `{chord, midis}` | Live mode: a named held chord stayed still for `stability-ms`. |
+| `webscore:chordchange` | `{chord, midis}` | Live mode: a named held chord stayed still for `stability-ms`. Score mode: the chord under the playhead changed, once per change as frames are painted; `chord` is undefined where the collected notes have no name, and `midis` are the notes the player holds then. |
 
 The canvas stage is an image named by `aria-label` (or the type's name) followed by its current reading, such as `Chord name: G7 dominant seventh, V7`; passive playback changes the name without announcing it. Loading, waiting for a score and errors show the shared status over the display and are described to screen readers. A display with a time axis is the UI Kit's surface slider: it takes focus, the arrow keys move the playhead one beat, Home and End go to the ends, and a click seeks to the point under it. Its value is nominal seconds and its value text the reading.
 

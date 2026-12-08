@@ -274,7 +274,34 @@ describe('source-free SessionTransport', () => {
     expect(w.session.snapshot.ended).toBe(false);
     await w.session.setLoop(null);
     w.session.checkDrift();
+    // With the loop gone the Session goes on from where the loop had it (0.95 s, after the lead-in),
+    // not from the time it counted through the passes, and ends when that reaches the member's end.
+    expect(w.session.snapshot.ended).toBe(false);
+    expect(w.session.position).toBeCloseTo(0.95, 6);
+    w.advance(0.1);
+    w.session.checkDrift();
     expect(w.session.snapshot).toMatchObject({ended: true, paused: true, position: 1});
+    w.session.dispose();
+  });
+
+  it('goes on from where a loop had it when the loop moves or goes, not from the time counted through its passes', async () => {
+    const w = world();
+    w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 100});
+    await w.session.setLoop({startSeconds: 2, endSeconds: 4});
+    await w.session.seek(2);
+    await w.session.play();
+    // After the lead-in, five seconds: two passes and a half, so a second into the loop.
+    w.advance(5.05);
+    expect(w.session.position).toBeCloseTo(3, 6);
+    await w.session.setLoop({startSeconds: 8, endSeconds: 10});
+    expect(w.session.position).toBeCloseTo(3, 6);
+    w.advance(1);
+    expect(w.session.position).toBeCloseTo(4, 6);
+    await w.session.setLoop(null);
+    w.advance(1);
+    expect(w.session.position).toBeCloseTo(5, 6);
+    const [segment, ...more] = w.session.scheduling.segments(w.now(), w.now() + 1);
+    expect([segment!.positionStart, segment!.positionEnd, more.length]).toEqual([expect.closeTo(5, 6), expect.closeTo(6, 6), 0]);
     w.session.dispose();
   });
 

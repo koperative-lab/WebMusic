@@ -114,14 +114,17 @@ export class Metro extends GraphModule {
     this.#cancel?.(); this.#cancel = undefined;
     const musical = this.musicalTime;
     if (this.#interval.kind !== 'musical' || !this.#running || !this.active || !musical?.playing()) return;
-    const step = timeValueSeconds(this.#interval.text, musical.tempo());
-    const position = from ?? nextGridTime(musical.position(), step);
+    // On the tempo map's lines (DEC-143): a 4n is a beat of each tempo in turn, through every change.
+    const map = musical.map?.();
+    const text = this.#interval.text;
+    const step = map ? 0 : timeValueSeconds(text, musical.tempo());
+    const position = from ?? (map ? map.nextLine(musical.position(), text) : nextGridTime(musical.position(), step));
     const when = musical.timeAt(position);
     if (when === undefined) return;
     this.#cancel = this.clock.schedule(Math.max(this.clock.now(), when), time => {
       this.#cancel = undefined;
       this.outputs.ticks.send(bang(time));
-      this.#scheduleLocked(position + step);
+      this.#scheduleLocked(map ? map.nextLine(position, text, false) : position + step);
     });
   }
 

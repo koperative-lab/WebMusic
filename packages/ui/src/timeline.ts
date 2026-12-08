@@ -36,6 +36,8 @@ export interface TimelineState {
   selection?: TimelineRange;
   loop?: TimelineRange;
   regions: readonly TimelineRegion[];
+  /** Positions an edit snaps to; the ticks' by default (DEC-145). */
+  snap?: readonly number[];
   disabled?: boolean;
 }
 
@@ -51,6 +53,18 @@ export interface TimelineBinding {
     id: string,
     options: TimelineSelectOptions,
   ): Promise<void> | void;
+  /**
+   * Edits of a region (DEC-145), each told once, on release: a drag of its
+   * body moves it, a drag of an edge trims it, a double click splits it there.
+   * A position snaps to the nearest of `snap` (the ticks by default) unless
+   * Alt is held. Alt with an arrow key moves a focused region by the keyboard
+   * step.
+   */
+  moveRegion?(id: string, start: number): Promise<void> | void;
+  trimRegion?(id: string, start: number, end: number): Promise<void> | void;
+  splitRegion?(id: string, at: number): Promise<void> | void;
+  /** With it, a double click on the lane where no region is adds one at that position, snapped as an edit is. */
+  addRegion?(at: number): Promise<void> | void;
   subscribe?(notify: () => void): () => void;
 }
 
@@ -499,6 +513,70 @@ export function mountTimeline(
     observeRuler();
   };
 
+  // --- editing regions (DEC-145) --------------------------------------------------------------
+  let dragged = false;
+  const positionAtClient = (clientX: number): number => {
+    const bounds = lane.getBoundingClientRect();
+    const width = bounds.width || lane.clientWidth;
+    if (!(width > 0)) return viewport.start;
+    return viewport.start + clamp((clientX - bounds.left) / width, 0, 1) * (viewport.end - viewport.start);
+  };
+  const snapped = (position: number, free: boolean): number => {
+    if (free) return position;
+    const state = binding.snapshot();
+    const lines = state.snap ?? (state.ticks ?? []).map(tick => tick.position);
+    let best = position, distance = Number.POSITIVE_INFINITY;
+    for (const line of lines) { const gap = Math.abs(line - position); if (gap < distance) { distance = gap; best = line; } }
+    return best;
+  };
+  const EDGE = 6;
+  function bindRegionEdits(button: HTMLButtonElement, region: TimelineRegion, start: number, end: number): void {
+    let drag: {mode: 'move' | 'start' | 'end'; from: number; pointer: number} | undefined;
+    let next: {start: number; end: number} | undefined;
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || button.disabled) return;
+      const rect = button.getBoundingClientRect();
+      const mode = binding.trimRegion && event.clientX - rect.left < EDGE ? 'start' : binding.trimRegion && rect.right - event.clientX < EDGE ? 'end' : binding.moveRegion ? 'move' : undefined;
+      if (!mode) return;
+      drag = {mode, from: positionAtClient(event.clientX), pointer: event.pointerId};
+      next = undefined;
+      button.setPointerCapture?.(event.pointerId);
+    });
+    button.addEventListener('pointermove', event => {
+      if (!drag || drag.pointer !== event.pointerId) return;
+      const delta = positionAtClient(event.clientX) - drag.from;
+      if (Math.abs(delta) < 1e-9) return;
+      dragged = true;
+      const free = event.altKey;
+      if (drag.mode === 'move') { const moved = Math.max(0, snapped(start + delta, free)); next = {start: moved, end: moved + end - start}; }
+      else if (drag.mode === 'start') next = {start: clamp(snapped(start + delta, free), 0, end - 1e-3), end};
+      else next = {start, end: clamp(snapped(end + delta, free), start + 1e-3, duration)};
+      button.style.left = `${positionPercent(Math.max(next.start, viewport.start))}%`;
+      button.style.width = `${positionPercent(Math.min(next.end, viewport.end)) - positionPercent(Math.max(next.start, viewport.start))}%`;
+    });
+    const finish = () => {
+      const done = drag, change = next;
+      drag = undefined; next = undefined;
+      if (!done || !change) return;
+      if (done.mode === 'move' && binding.moveRegion) runCommand(() => binding.moveRegion!(region.id, change.start));
+      else if (done.mode !== 'move' && binding.trimRegion) runCommand(() => binding.trimRegion!(region.id, change.start, change.end));
+    };
+    button.addEventListener('pointerup', finish);
+    button.addEventListener('pointercancel', () => { drag = undefined; next = undefined; update(); });
+    button.addEventListener('dblclick', event => {
+      if (!binding.splitRegion) return;
+      event.stopPropagation();
+      const at = snapped(positionAtClient(event.clientX), event.altKey);
+      runCommand(() => binding.splitRegion!(region.id, at));
+    });
+    button.addEventListener('keydown', event => {
+      if (!event.altKey || !binding.moveRegion || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+      event.preventDefault();
+      const step = options.keyboardStep ?? (viewport.end - viewport.start) / 32;
+      runCommand(() => binding.moveRegion!(region.id, Math.max(0, start + (event.key === 'ArrowLeft' ? -step : step))));
+    });
+  }
+
   const renderRegions = (state: TimelineState): void => {
     const nodes: HTMLElement[] = [];
     const ids = new Set<string>();
@@ -533,10 +611,12 @@ export function mountTimeline(
       if (region.color) {
         button.style.setProperty('--wui-timeline-region-color', region.color);
       }
+      const editable = !marker && (binding.moveRegion !== undefined || binding.trimRegion !== undefined || binding.splitRegion !== undefined);
       button.disabled =
         state.disabled === true ||
         region.disabled === true ||
-        binding.selectRegion === undefined;
+        (binding.selectRegion === undefined && !editable);
+      if (editable) button.dataset.editable = 'true';
       button.setAttribute('aria-pressed', String(region.selected === true));
       button.setAttribute(
         'aria-label',
@@ -560,8 +640,10 @@ export function mountTimeline(
       setParts(label, timelinePart('label'), options.parts?.label);
       button.append(label);
 
+      if (editable) bindRegionEdits(button, region, start, end);
       button.addEventListener('click', (event) => {
         event.stopPropagation();
+        if (dragged) { dragged = false; return; }
         if (!binding.selectRegion || button.disabled) return;
         const pointer = event as MouseEvent;
         runCommand(() =>
@@ -711,6 +793,13 @@ export function mountTimeline(
       update();
     });
   };
+
+  // A double click where no region is adds one there (a region's own double click splits it and stops here).
+  lane.addEventListener('dblclick', (event) => {
+    if (!binding.addRegion || event.target !== lane) return;
+    const at = snapped(positionAtClient(event.clientX), event.altKey);
+    runCommand(() => binding.addRegion!(at));
+  });
 
   lane.addEventListener('click', (event) => {
     if (!binding.seek || seek.disabled) return;

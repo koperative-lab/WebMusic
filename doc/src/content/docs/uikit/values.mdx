@@ -120,14 +120,16 @@ Importing the entry needs no DOM.
 
 | Mount | Snapshot | Command |
 | --- | --- | --- |
-| `mountButton` | `ButtonState`: `active?`, `disabled?` | `press()` |
+| `mountButton` | `ButtonState`: `active?`, `disabled?` | `press(gesture?)` — the click's `{timeStamp}` (`ControlGesture`, DEC-143), so a host places the press on the audio clock |
 | `mountToggle` | `ToggleState`: `on`, `disabled?` | `setOn(on: boolean)` |
 | `mountNumber` | `NumberState`: `value`, `min?`, `max?`, `step?`, `float?`, `disabled?` | `setValue(value: number)` |
 | `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — `origin?`, where a slider's fill starts, and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to, with `depth?` and `editing?` while a drag sets that depth | `setValue(value: number)`; optional `live()`, the value now; optional `setDepth(depth: number)` |
 | `mountRangeSlider` | `SpanState`: `low`, `high`, `min`, `max`, `step?`, `float?`, `disabled?` | `setSpan(low, high)`: both ends, never crossed |
-| `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press()` |
+| `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press(gesture?)`, as `mountButton`'s |
 | `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
+| `mountPlot` | `PlotState`: `values`, `mode` (`line`, `bars` or `map`), `min`, `max`, `disabled?` | — (it draws what it is given; parts `plot-root`, `plot-area`, `plot-mark`; DEC-144) |
+| `mountCanvas` | `CanvasState`: `label?`, `error?`, `disabled?`; the binding's `surface()` is what the canvas is lent to (`CanvasSurface`: `attach(canvas, size)`, `frame()`, `resize(size)`) | — (a canvas filling the control, a new one for each surface, asked for a frame each time the page draws one; parts `canvas-root`, `canvas-area`; DEC-146) |
 | `mountMatrix` | `MatrixState`: `columns`, `rows`, `cells` (row-major, 1 is on), `disabled?` | `setCell(column, row, on)` |
 | `mountPresetGrid` | `PresetGridState`: `count`, `stored` (slot numbers), `current`, `disabled?` | `recall(slot)`, `store(slot)`, optional `clear(slot)` |
 

@@ -9,12 +9,14 @@
 
 import {NoteOutputPort, type NoteEvent} from '../module/note-port';
 import {message, floatAtom, parseMessage, type Message} from '../module/message';
-import type {MusicalTempo} from '../transport';
+import {TICKS_PER_QUARTER, type MusicalTempo, type TempoMap} from '../transport';
 import {eventIndexAt, sequenceEnd, sequenceNote, sequenceSeconds, type Sequence, type SequenceEvent, type SequenceTrack} from './data';
 
 /** What the player reads time from. A Kernel `MusicalTimeSource` is one. */
 export interface SequenceTimeSource {
   tempo(): MusicalTempo;
+  /** The Session's tempo map (DEC-143): a sequence in ticks follows its changes. */
+  map?(): TempoMap;
   playing(): boolean;
   /** Transport position in seconds. */
   position(): number;
@@ -76,7 +78,7 @@ export interface SequencePlayerOptions {
 const LATE_LIMIT = 0.1;
 
 /** The last event group handed out, used to continue without repeating or skipping. */
-interface Mark { pass: number; time: number; position: number; when: number; scale: number; fired: number }
+interface Mark { pass: number; time: number; position: number; when: number; scale: number; map?: TempoMap; fired: number }
 
 export class SequencePlayer {
   readonly #options: SequencePlayerOptions;
@@ -179,7 +181,13 @@ export class SequencePlayer {
     try { sequence = this.#options.read(); } catch (error) { this.#guard(() => { throw error; }); return; }
     const scale = sequenceSeconds(sequence, 1, time.tempo());
     const end = sequenceEnd(sequence);
-    const length = end * scale;
+    // Ticks follow the tempo map's changes (DEC-143): positions are found through its quarters, from where the sequence starts.
+    const map = sequence.unit === 'ticks' ? time.map?.() : undefined;
+    const curved = map && !map.simple ? map : undefined;
+    const start = curved ? curved.quarterAt(this.#offset) : 0;
+    const positionOf = (units: number) => curved ? curved.secondsAtQuarter(start + units / TICKS_PER_QUARTER) : this.#offset + units * scale;
+    const unitsAt = (position: number) => curved ? (curved.quarterAt(position) - start) * TICKS_PER_QUARTER : (position - this.#offset) / scale;
+    const length = positionOf(end) - this.#offset;
     // A loop shorter than a millisecond would never let the clock catch up.
     const looping = this.#loop && length >= 0.001;
 
@@ -188,19 +196,19 @@ export class SequencePlayer {
     let recent: Mark | undefined;
     if (mark) {
       const when = time.timeAt(mark.position);
-      if (when === undefined || Math.abs(when - mark.when) > 1e-4 || mark.scale !== scale) { recent = mark; this.#break(); }
+      if (when === undefined || Math.abs(when - mark.when) > 1e-4 || mark.scale !== scale || mark.map !== curved) { recent = mark; this.#break(); }
     }
 
     let pass: number, cursor: number, inclusive: boolean, exact: number;
     if (this.#mark) {
       pass = this.#mark.pass; cursor = this.#mark.time; inclusive = false; exact = cursor;
     } else {
-      const local = time.position() - this.#offset;
-      pass = looping && local > 0 ? Math.floor(local / length) : 0;
-      const within = Math.max(0, local - pass * length);
-      exact = within / scale;
+      const local = unitsAt(time.position());
+      pass = looping && local > 0 ? Math.floor(local / end) : 0;
+      const within = Math.max(0, local - pass * end);
+      exact = within;
       // A group that just started still plays; one this player already handed out does not.
-      cursor = Math.max(0, (within - (resumed ? 0 : this.#catchUp)) / scale - 1e-9);
+      cursor = Math.max(0, within - (resumed ? 0 : this.#catchUp / scale) - 1e-9);
       inclusive = true;
     }
 
@@ -227,7 +235,7 @@ export class SequencePlayer {
       return;
     }
 
-    const at = next, position = this.#offset + pass * length + at * scale;
+    const at = next, position = positionOf(pass * end + at);
     const when = time.timeAt(position);
     if (when === undefined) return;
     // The clock fell far behind (a throttled page): do not play the backlog at once, rejoin the transport.
@@ -238,9 +246,9 @@ export class SequencePlayer {
       this.#cancel = undefined;
       if (!this.#running) return;
       if (clock.now() - when > LATE_LIMIT) { this.#break(); this.#schedule(); return; }
-      this.#mark = {pass: group, time: at, position, when, scale, fired: clock.now()};
+      this.#mark = {pass: group, time: at, position, when, scale, ...(curved ? {map: curved} : {}), fired: clock.now()};
       this.#live = true;
-      this.#emit(sequence, at, fired, group, position, scale);
+      this.#emit(sequence, at, fired, group, position, units => positionOf(group * end + units) - position, scale);
       this.#schedule();
     });
   }
@@ -259,7 +267,7 @@ export class SequencePlayer {
     return found;
   }
 
-  #emit(sequence: Sequence, at: number, fired: number, pass: number, position: number, scale: number): void {
+  #emit(sequence: Sequence, at: number, fired: number, pass: number, position: number, after: (units: number) => number, scale: number): void {
     const {time, sinks} = this.#options;
     for (const track of sequence.tracks) {
       if (track.muted) continue;
@@ -270,7 +278,7 @@ export class SequencePlayer {
         const event = events[index]!;
         let duration: number | undefined;
         if (event.duration !== undefined) {
-          const until = time.timeAt(position + event.duration * scale);
+          const until = time.timeAt(position + after(at + event.duration));
           const from = time.timeAt(position);
           duration = until !== undefined && from !== undefined ? Math.max(0, until - from) : event.duration * scale;
         }

@@ -6,7 +6,7 @@ import {vi} from 'vitest';
 import {
   mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard,
   mountLevelAnalyzer, mountLfo, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountMeter,
-  mountMinimap, mountMixer, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
+  mountCanvas, mountMinimap, mountMixer, mountModulationMatrix, mountMultislider, mountPlot, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
   mountPad, mountParameterRack, mountPlaylist, mountPresetGrid, mountRangeSlider, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
   mountStage, mountStatus, mountStatusOver, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
   mountWorkbench, pianoKeyLayout,
@@ -114,6 +114,8 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   },
   tabs: () => render((host) => mountTabs(host, choice)),
   multislider: () => render((host) => mountMultislider(host, {snapshot: () => ({values: [.2, .8], min: 0, max: 1, float: true}), setValues: noop})),
+  plot: () => render((host) => mountPlot(host, {snapshot: () => ({values: [.2, .8, .5], mode: 'bars', min: 0, max: 1})})),
+  canvas: () => render((host) => mountCanvas(host, {snapshot: () => ({label: 'Drawing'}), surface: () => ({attach: () => () => {}, frame: () => {}, resize: () => {}})})),
   matrix: () => render((host) => mountMatrix(host, {snapshot: () => ({columns: 2, rows: 2, cells: [1, 0, 0, 1]}), setCell: noop})),
   preset: () => render((host) => mountPresetGrid(host, {snapshot: () => ({count: 4, stored: [1], current: 1}), recall: noop, store: noop})),
   curve: () => render((host) => mountCurve(host, {snapshot: () => ({points: [{x: 0, y: 0}, {x: .5, y: 1, bend: .5}, {x: 1, y: 0}]}), setPoints: noop, phase: () => .25})),

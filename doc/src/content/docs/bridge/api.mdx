@@ -18,7 +18,7 @@ here is only the work that needs *both*.
 
 ## Install
 
-`npm install @webmusic/bridge` — use an available published version or the local workspace. Its one optional peer is `@webmusic/ui`, needed only by `/component`; otherwise it inherits whatever the two families need.
+`npm install @webmusic/bridge` — use an available published version or the local workspace. Its one optional peer is `@webmusic/ui`, needed only by `/component` and `/app`; otherwise it inherits whatever the two families need.
 
 ## Entry map
 
@@ -27,7 +27,8 @@ here is only the work that needs *both*.
 | `@webmusic/bridge` | root · the whole API | Everything below. |
 | — | [Headless](/bridge/headless/) | `createScoreAudioSession` and `registerAudioParticipant` are root exports, documented under the headless contract because the composition is constructed and disposed rather than called. |
 | `@webmusic/bridge/component` | element and code generators | [Components as page elements](#components-as-page-elements): a saved project running as a custom element, and its exported code. |
-| `@webmusic/bridge/component/global` | browser bundle | The `/component` API as the `WebMusicComponent` global, with the five packages inside: what a [component complete in one file](#a-component-complete-in-one-file) carries. A classic script, not a module. |
+| `@webmusic/bridge/app` | page runtime and generator | [Apps as pages](#apps-as-pages): an app's page read from data, drawn and run over its project by `mountApp`, and the page it is exported as (DEC-142). |
+| `@webmusic/bridge/component/global` | browser bundle | The `/component` and `/app` APIs as the `WebMusicComponent` global, with the five packages inside: what a [component complete in one file](#a-component-complete-in-one-file) carries. A classic script, not a module. |
 
 There is no `/headless`, `/element` or `/auto` subpath: the Bridge ships no
 Components of its own; `/component` defines the element a project asks for.
@@ -216,6 +217,195 @@ sample data or install missing code. A saved plugin reference without a matching
 registry entry remains unresolved until an explicit registration and retry.
 See [the complete project example](/bridge/modular-composition/#save-and-edit-a-project).
 
+## Apps as pages
+
+`@webmusic/bridge/app` runs an app (DEC-092, DEC-142): a page of boxes, text,
+images and components over one project on one Session. The page is the
+project's `layout.page`; `mountApp` draws it, mounts the project with each
+component in its place, and does what the page says. It needs `@webmusic/ui`.
+
+```ts
+import {mountApp} from '@webmusic/bridge/app';
+
+declare const project: unknown; // an app's project, as an editor saves it
+const app = mountApp(document.querySelector<HTMLElement>('#app')!, project);
+await app.ready;
+app.press('start');          // as a pointer or Enter would
+app.setScene('play');
+```
+
+An image may name one of the project's image assets by `asset` in place of a
+`src`: `mountApp` resolves it as a style's pictures are resolved — by the
+component options' `resolveAsset`, else against `base` and `embedded` — and
+revokes any object URL it made when the app is destroyed; the markup
+`appPageMarkup` writes gives such an image a `data-asset` and no address.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `parseAppPage` | function | Read a page from untrusted data: version 1 is DEC-092's page, read unchanged; version 2 adds text fields, interactions, conditions, motion, scenes and the box layouts. A style outside the list, a value that loads, an image address that is not a web address or a path, an unknown node or action is left out or refused with a `TypeError` or `RangeError` that says what is wrong. |
+| `readSource` · `readInteraction` | functions | One source or one interaction, read the same way. |
+| `tempoFromBeats` · `onsetsSequence` | functions | A beat analysis as the Session's tempo, and onsets as a note track (DEC-144); see [Measurements leave their analyzers](#measurements-leave-their-analyzers). |
+| `scoreTempoMap` | function | A tempo that follows a score (DEC-143): `scoreTempoMap(score)` is its first tempo and meter and each change at the score time it is reached, as a `TempoMap` an app keeps in `session.tempo` so its beats land on the music's. |
+| `AppGrid` | type | Where a page's `send` or `session` action lands (DEC-143): `at: 'beat'`, `'bar'` or a note value such as `'8n'` — the Session's next grid line; while the Session does not play it is done at once. What a press, a release or a key sends carries the gesture's time on the audio clock. |
+| `AppPage` · `PageNode` · `BoxNode` · `TextNode` · `ImageNode` · `ComponentNode` · `TextLevel` · `BoxLayout` · `NodeStyle` | types | The page: a box with an optional `version`, `scenes` (its first-level boxes are scenes, by name), `interactions` and `css`, its own style sheet (DEC-155). Any node may carry `class`, `style`, `narrow` (the style a page 640 px wide or less adds), `shownWhile`, `motion` and `label`; a component node may `fit: 'fill'`. A box lays out as a `column` (default), `row`, `grid` of `columns` or `stack`; it may `pin` to the top or bottom and be a `stage` of a fixed width and height scaled to fit. Text may hold `fields`. |
+| `AppSource` · `AppValueRef` · `AppEventRef` · `AppSessionReading` | types | What a field shows, a condition reads or motion follows: a parameter (`{value: {module, param}}`), the last of an event (`{event: {module, port}}`), the Session (`position`, `bar`, `beat`, `beat-phase`, `bar-phase`, `tempo`, `playing`) or the scene. Bars, beats, their phases and the tempo are read through the Session's tempo map, as its bar shows them. |
+| `AppField` · `AppFormat` | types | `{key}` in a text replaced by its source, as a `number` with `decimals` and a `unit`, a `word`, a `position` (bar.beat) or a `time` (m:ss). |
+| `AppInteraction` · `AppTrigger` · `AppFilter` · `AppAction` · `AppSessionCommand` | types | When a node is pressed or released, a key goes down or an event arrives — filtered by its `word` or one comparison of its first number — do each action in order: `send` message text to an inlet, `set`, `step` or `toggle` a value (held in its range), command the Session (`play`, `pause`, `stop`, `toggle`), go to a `scene`, or ask the host for a `document` action. |
+| `AppCondition` · `AppMotion` | types | Shown while a source `is` a number or a word, or is `above` or `below` a number; a hidden node's components keep running. Motion maps a source's `range` onto `to` for `opacity`, `scale`, `rotate`, `translate-x`, `translate-y` or a `--wm-` token, each frame, and stops under `prefers-reduced-motion`. |
+| `mountApp` · `MountAppOptions` · `AppHandle` | function · types | Draw and run a page. Options: `component` (how the project is mounted; `place` is the app's), `address` (follow the scene in `#scene=name`, default true), `scene`, `document` (the host's own save, open, new and export-audio), `store` and `name` (see [An app keeps a document](#an-app-keeps-a-document)) and `onError`. The handle has `component`, `ready`, `page`, `scene`, `setScene`, `press`, `release`, `act`, `read(source)`, `save()`, `document()`, `load()`, `exportAudio()` and `destroy()`. `read` gives what an `AppSource` reads now, as the page's texts, conditions and motions read it: a value (a choice as its word), the last event of an outlet the page watches, the scene, or a Session reading counted through its tempo map; undefined for what is not there yet. A pressed node is a button to assistive technology and answers Enter and Space; a key typed into a field is the field's. Markup `appPageSource` wrote is adopted where it stands and left in place on `destroy()`. |
+| `appPageMarkup` · `APP_PAGE_CSS` | function · constant | A page as plain markup, and the rules every page needs. |
+| `appPageSource` · `AppPageOptions` | function · type | An app as one HTML page: its markup, then one module script that mounts it from `moduleUrl` (the published `/app` by default), keeping its document as a file (`fileDocumentStore`). |
+| `formatAppValue` · `passesFilter` | functions | Write a value as a field does — `formatAppValue(value, format?, tempo?)`, where a `position` counts bars at a tempo or through a `TempoMap` — and test a message against a filter. |
+| `isNodeStyle` · `isImageSource` · `nodeLabel` · `pageNodes` · `pageScenes` · `LAYOUT_PROPERTIES` · `SIZE_PROPERTIES` · `PLACE_PROPERTIES` · `FACE_PROPERTIES` · `TEXT_PROPERTIES` · `IMAGE_PROPERTIES` · `TEXT_LEVELS` · `BOX_LAYOUTS` | functions · constants | What a node may carry, what a node is called, every node and the scenes of a page. |
+| `pageCssProblem` · `pageStyleSheet` · `PAGE_CSS_LIMIT` | functions · constant | What is wrong with a page's style sheet, or nothing; the sheet as it is written into the page, kept inside the app; its longest length (DEC-155). See [A page laid out and styled as a web page](#a-page-laid-out-and-styled-as-a-web-page). |
+
+### A page laid out and styled as a web page
+
+A page is laid out and styled as a web page is (DEC-155), from untrusted data
+still. A node's `style` may carry, beside a box's layout, its size, its face
+and its type: `display` and a grid's template; a node's place in a grid and
+its `order`; where it stands — `position`, `inset`, `top`, `right`, `bottom`,
+`left`, `z-index` — and how it is turned (`transform`, `translate`, `rotate`,
+`scale`); and its effects: `filter`, `backdrop-filter`, `mix-blend-mode`,
+`text-shadow`, `transition`, `animation`, `pointer-events` and `cursor`. A
+value still loads nothing. The app's root contains its layout, so a node
+placed `fixed` stays inside the app.
+
+A page may hold its own style sheet, `css`: rules over its nodes, by the
+`class` a node carries (up to eight names), by `[data-node="ID"]` or by
+element, with `:hover` and the other states, keyframes, `@media`,
+`@container` and `@supports`, and fonts the device has, by `local()`.
+`pageStyleSheet(page, scope?)` writes it into the page: its rules nested
+inside the app's root (`[data-wm-app]`), so they reach nothing outside it,
+and its keyframes, font faces and properties before them. `mountApp` and the
+page `appPageSource` writes add it after the rules every page needs, so its
+rules win. `pageCssProblem(css)` says what is wrong with one: more than
+`PAGE_CSS_LIMIT` characters; a `<` or a `\` escape; anything that fetches or
+imports (`url()`, `image-set()`, `src()`, `@import`, `@namespace`); a string
+or comment that does not end, braces that do not pair; or an at-rule other
+than those. `parseAppPage` leaves such a sheet out.
+
+A component node with `fit: 'fill'` is covered by its component's face: an
+official component draws as large as the node, and one made of objects
+places its boxes in proportion to the node, so a canvas or a view can fill
+the screen behind the rest of the page. The node needs a size of its own,
+such as `position: absolute; inset: 0` in a box that has one.
+
+Every component of an app runs on its Session, shown or not: one the page
+does not place is mounted in a holder that is not shown (`[data-wm-unplaced]`,
+inside the app's root), where it plays and computes as the others do. The
+page chooses what is seen, not what runs, so a recording, a sequence or an
+analysis with no place on the page keeps to the app's one clock.
+
+```ts
+import {mountApp} from '@webmusic/bridge/app';
+
+const page = {
+  id: 'page', type: 'box', version: 2, css: `
+    .caption { font-size: clamp(24px, 5vw, 44px); text-align: center; animation: rise 1.8s ease-out backwards; }
+    .gold { color: #f6c453; }
+    @keyframes rise { from { opacity: 0; translate: 0 14px; } }`,
+  style: {position: 'relative', height: '100vh', background: '#000'},
+  children: [
+    {id: 'meadow', type: 'component', module: 'field', fit: 'fill', style: {position: 'absolute', inset: '0'}},
+    {id: 'caption', type: 'text', as: 'p', class: 'caption gold', text: 'Arabesque No. 1',
+      style: {position: 'absolute', top: '8%', left: '0', right: '0', 'z-index': '2'}},
+  ],
+};
+declare const project: {layout: object};
+mountApp(document.querySelector<HTMLElement>('#app')!, {...project, layout: {...project.layout, page}});
+```
+
+### An app keeps a document
+
+What the user of an app makes is its document (DEC-146): `app.document()`
+gives the project as it stands — edited scores and sequences, its values,
+its page — and the takes recorded into its named buffers, each a named
+buffer written since it was made (`SharedBuffers.edited`), kept as 16-bit
+WAV bytes in base64. `app.load(document)` mounts a document, or a project,
+in place: the page and its components are made again in the same audio
+context and the takes are written back; one that does not read leaves the
+app as it was. Undo stays with each editor.
+
+The page's `document` actions are the app's own unless the host passes
+`document`: `save` keeps `app.document()` in `store` under `name` (the
+project's ID by default), `open` mounts the one the store gives, `new`
+mounts the project the app started from, and `export-audio` offers
+`exportAudio()`'s bytes as `<name>.wav`. Without a store, `save` and `open`
+report that none was given.
+
+`app.exportAudio({from?, seconds?, onProgress?, signal?})` plays the app from
+`from` (0) in real time and gives what it played — its whole output, a
+microphone as it was heard — as 16-bit stereo WAV bytes: `seconds` long, by
+default to the end of its longest arrangement or 30 s; a `signal` stops it
+early with what was played. It pauses the Session when it ends, and rejects
+while another export is under way.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `parseAppDocument` · `AppDocument` · `AppDocumentTake` · `APP_DOCUMENT_SCHEMA` · `APP_DOCUMENT_VERSION` | function · types · constants | Read a document from untrusted data or its JSON text: `{schema: 'webmusic.app-document', version: 1, project, takes: [{name, wav}]}`, its project read as `parseModuleProject` reads one. Throws a readable error and never returns part of one. |
+| `AppDocumentStore` · `browserDocumentStore` · `BROWSER_DOCUMENT_LIMIT` | type · function · constant | `save(document, name)` and `open()`. `browserDocumentStore(key, storage?)` keeps one document in the browser's storage, up to four million characters; a larger one is refused with a message to keep it as a file. |
+| `fileDocumentStore` · `downloadFile` | functions | A store of files: `save` offers `<name>.webmusic.json`, `open` asks for one with the browser's file picker, of any size. `downloadFile(bytes, name, type)` offers bytes as a file. |
+| `bytesToBase64` · `base64ToBytes` | functions | The text a take's bytes are kept as. |
+| `AppExportOptions` | type | What `exportAudio` plays. |
+
+## Measurements leave their analyzers
+
+The analysis components send what they measure out of message outlets
+(DEC-144), timed on the audio clock and at most twenty a second, a value that
+did not move not sent again: `meter` and `level` send `level <rms dB> <peak dB>`;
+`spectrum` sends `pitch <midi> <hz> <clarity>` while a pitch is clear and
+within the piano's range, A0 to C8 (a lower period is a chord's or a rumble's,
+not a note), and
+`bands <low> <mid> <high>` (0–1); `transients` sends `onset <strength>` at each
+attack; `chords` sends `chord <name> <midi…>`, or `chord none`, when its chord
+changes. An app picks them as events; a value follows their first number.
+`tempoFromBeats(result, {beatsPerBar?, tolerance?})` makes a beat analysis the
+Session's `TempoMap`, bar 1 at its first downbeat, a beat that strays more than
+`tolerance` (0.1 of a beat) starting a change; `onsetsSequence(onsets, {pitch?,
+lanes?, duration?})` makes onsets a note track in seconds, round the lanes from
+`pitch`, for a `seq` to play into a judge — a chart from a recording. The standard
+plugins restore Audio's `webmusic.analyze` job, and lend a script the context's
+named buffers.
+
+## The arrangement
+
+`Arrangement` (from `@webmusic/bridge`, DEC-145) is clip tracks along a
+Session: it holds a `SequenceDocument` in seconds whose `clip` tracks hold
+regions, and plays each at the clock time of its place — Audio's
+`playBufferRegion` for a named buffer or an asset's recording, Score's
+`playScoreRegion` for a score — scheduled a second ahead over the Session's
+scheduling segments, so the next pass of a loop starts at the loop's start
+without a gap and a region crossing the loop's end is cut there. A play,
+pause, seek or new loop, and every edit, let go of what was scheduled and
+schedule again; edits never touch a recording or a score.
+
+`new Arrangement({context, sequence?, outputs?, scores?, clips?,
+historyLimit?, lookahead?, onError?, clock?})` takes a borrowed
+`ModuleContext` with a Session; `scores(id)` and `clips(id)` find what a
+region names. With `outputs` 0 (the default) it plays one mix through its
+`output` port on the context's default route; with 1–16 each clip track
+plays from `track<N>`, which reaches only what it is cabled to, the last
+taking the tracks past the count. Members: `document`, `sequence`, `tracks`,
+`musicalTime`, `sounding`, `getPort(name)`, `subscribe(listener)`,
+`addTrack(label?)`, `muteTrack(id, muted)`, `place(track, {source, start,
+duration?, offset?, gain?, fadeIn?, fadeOut?})` — a buffer's or clip's
+length when no duration is given —, `placeBuffer(name, track?, start?)`,
+`move`, `trim`, `split`, `remove`, `undo`, `redo` and `dispose()`.
+
+`<arrangement-view>` (from `@webmusic/bridge/component`) is the component: a
+toolbar to add a track, place a named buffer, a clip or a score at the
+Session's position, split and remove the selected region, undo, redo and
+snap to the beats; one UI Kit timeline per track over the Session's bars; a
+tempo lane over them whose card sets the tempo at the playhead, and whose
+changes are moved along it; and, in a project, a lane of the project's
+automation for each parameter chosen from its card. Its `module` is its
+`Arrangement`; `sequence` starts it from a saved one; `score`, `scores` and
+`clips` give what regions name; it sends `webmusic:arrangementchange` after
+each edit. Inside a module scope it plays in that scope's Session; alone, in
+one of its own. In a graph it is `arrange` (`outputs` its argument), which
+saves its sequence with its box and plays its asset's score as `score`.
+
 ## Components as page elements
 
 `@webmusic/bridge/component` runs a graph-authored component (DEC-074) outside
@@ -311,6 +501,7 @@ and out of its `output`, in the graph's AudioContext.
 | `pads` | `<score-note-input layout="grid">`, thirty pads from C2 | `notes` note out | — |
 | `chordpad` | `<score-note-input layout="chords">` | `notes` note out | — |
 | `roll` | `<score-grid>` | `source` source in | — |
+| `lanes` | `<score-view type="waterfall">` in lanes (DEC-143) | `source` source in | lanes (4) |
 | `scope` | `<audio-oscilloscope>` | `input` audio in | milliseconds (10) |
 | `meter` | `<audio-meter>` | `input` audio in | — |
 | `spectrum` | `<audio-spectrum-analyzer>` | `input` audio in | — |
@@ -325,7 +516,7 @@ and out of its `output`, in the graph's AudioContext.
 | `degrees` | `<score-scale>` | `source` source in | scale (major), tonic |
 | `transients` | `<audio-transient-analyzer>` | `input` audio in | — |
 | `live` | `<audio-live-view>` | `input` audio in | type: `waveform` or `spectrogram` (waveform) |
-| `player` | `<score-player>` with its transport | `output` audio out, `source` source out | — (asset `source`: a Score) |
+| `player` | `<score-player>` with its transport | `output` audio out, `source` source out, `scored` note out (its notes as they are committed to sound, ahead of their time, DEC-143) | — (asset `source`: a Score) |
 | `track` | `<audio-player>` with its transport | `output` audio out | — (asset `source`: an AudioClip) |
 | `playbar` | `<score-player session="conduct" time-control="full">`: play, pause and seek the graph's Session, with its clock | — | — |
 | `rack` | `<score-rack-control>` | `in1`–`in4` audio in, one channel each; `output` audio out | — |
@@ -459,7 +650,7 @@ defineComponentElement('arabesque-filter', project);
 | `createComponentPlugins` | function | Every plugin a component may use: the standard set of `createWebMusicProjectPlugins` (the score player with a `source` outlet), `webmusic.mc.effect`, the official components, `webmusic.wam` when `wam` is given, and `extra`. |
 | `resolveComponentAsset` | function | Load an asset by URI: MIDI and MusicXML as a Score, audio files as an AudioClip, a script (`.js`, `.mjs`) as its source text and a `.wasm` binary as its bytes — what a `webmusic.processor` module asks for (DEC-100). `createComponentPlugins` includes that module's plugin, so a processor a project carries plays in a mounted component and in an exported one, whose complete form carries the worklet among its `assets`. |
 | `manifestFor` | function | A manifest as it applies to one box: a manifest with `portsFor`, such as a desk's, gets the ports its config gives (a desk's `inputs` strips); any other is returned as it is (DEC-094). |
-| `componentPorts` | function | The ports of a placed component, official (from its manifest, through `manifestFor`) or a nested graph-authored one (from the channel kinds its options list, as `in<n>` and `out<n>`); undefined for a module that is not a component (DEC-093). |
+| `componentPorts` | function | The ports of a placed component, official (from its manifest, through `manifestFor`) or a nested graph-authored one (from the channels its options list, as `in<n>` and `out<n>` with the `name`, `description` and `words` each is published as, DEC-147); undefined for a module that is not a component (DEC-093). Ports are listed in their channels' `order`, else by number; a moved channel keeps its port. |
 | `componentPublishedParameters` · `componentParameterDescriptor` · `publishedParameterStart` · `ComponentPublishedParameter` | functions · type | The parameters a placed component publishes (DEC-100), as Kernel `PublishedParameterSpec`s: an official component's from its manifest's `params`, a `NestedComponent`'s or `PolyComponent`'s from the `parameters` its options list; undefined for a module that is not a component and empty for one that publishes none. The live values are on the `params` of the module. `componentParameterDescriptor(parameter)` is the `ParamDescriptor` of one manifest entry, with the range a control shows (`display`); `publishedParameterStart(manifest, parameter, config)` is the value a new box's parameter starts with: the box argument or the saved setting that wrote its attribute, otherwise the manifest's. |
 | `OFFICIAL_COMPONENTS` · `ComponentManifest` · `ComponentAsset` · `componentManifestOf` · `findComponentManifest` · `isListener` | constant · type · functions | The manifests of the official components a graph can hold, by plugin ID or box name; `isListener(plugin)` is true for a component whose inputs only listen, so its audio cords are sends. |
 | `componentAssetRoles` · `ComponentAssetSources` | function · type | The asset roles of a new box (DEC-094). `componentAssetRoles(manifest, {score?, clip?, entries?})` returns the `assets` of its module record, naming the host's project asset under the role the manifest's `asset` plays: a Score for `kind: 'score'`, an AudioClip for `'clip'`, and `entry1`, `entry2`, … for `'entries'` (the `clip` once, unless `entries` lists them). It returns `undefined` for a component that plays no asset or whose kind the host gave none for, and the box then waits. |
@@ -480,7 +671,7 @@ defineComponentElement('arabesque-filter', project);
 | `styleSource` · `withStyleSource` · `ownStyle` · `StyleSource` | functions · type | Whose style is shown (DEC-090): `'own'`, the default, or `'inherit'` for that of what holds it. `styleSource(config)` reads a box's choice from its config's `styling`; `withStyleSource(config, source)` writes it, leaving no key for `'own'`; `ownStyle(config)` is the box's `style` as it may be written, or nothing while it inherits. `componentSettings` returns no style for a box that inherits, nor a colour one of its attributes gives: `isColorAttribute(name)` is true for `color` and for a name ending in `-color`, such as `note-color` (DEC-094). Its other attributes stay, an attribute that chooses a kind of colouring (`scheme`, `color-map`) among them. For a whole component, pass `styling` to `mountComponent`, call `ComponentHandle.setStyling(source)`, or write `styling="inherit"` on a defined element: neither the theme nor any box's own style is then written, in place, and `save()` still resolves to the project with them. |
 | `encodeScore` · `decodeScore` · `canSaveScores` · `SAVED_SCORE_FORMAT` · `SAVED_SCORE_ENCODING` | functions · constants | The saved form of a score: `{format: 'webmusic.score+json', encoding: 'gzip+base64', data: string[]}`, the Score's JSON gzipped as base64 text in strings of at most 32 768 characters. `encodeScore(score)` resolves to it, or to undefined when it cannot be saved. `decodeScore(value)` resolves to the Score and rejects for a value that is not one, holds more than 1 000 000 characters, inflates beyond 24 MB or is not a valid Score. Both need `CompressionStream` and `DecompressionStream`; `canSaveScores()` says whether they are there. |
 | `fitComponentElement` · `bindBufferView` | functions | `fitComponentElement(element, manifest, box?)` makes the Element as tall as its box and follows the box's size (DEC-080), by the fit its Element declares as `hostFit` or the manifest's `fit` in its place, through Kernel `fitElementHeight` (DEC-094); a component without a fit keeps its own height. All of the component is shown whatever the box (DEC-099): one that cannot be laid out as small as its box is scaled down to it, so a box never cuts a component off. `bindBufferView` shows a shared buffer in an `<audio-clip-view>`. |
-| `projectManifest` · `migrateBufferViews` | functions | A graph-authored component's ports, published parameters and assets; an older project's presented buffer moved into a `clip`. |
+| `projectManifest` · `migrateBufferViews` | functions | A graph-authored component's ports — each with the `name`, `description` and `words` its inlet or outlet module declares (DEC-147) — published parameters and assets; an older project's presented buffer moved into a `clip`. |
 | `mountModuleControl` · `ModuleControlView` · `CONTROL_KINDS` · `controlKindOf` · `controlSize` · `controlCaption` | functions · type · constant | The UI Kit control of a module that shows one, following its rebuilt instances through `refresh(moduleControlOf(module))`; it fills its host, so the host needs a size. `controlKindOf(record)` reads which control a record shows from its module type and options (`slider` for a `webmusic.number` whose `control` is `slider`; a `webmusic.parameter-control` is a `dial` unless its `control` says `slider`, `number`, `toggle`, `menu`, `tab` or `button` — a switch for a boolean parameter, a menu or tabs for an enum, a button for a trigger — and is drawn over its parameter's own range, step and scale, disabled while its target is not there), and `controlSize(kind, config?, skin?)` is that control's natural size in CSS pixels, which is its skin's design size when it is drawn with one. A dial whose box names a `caption` — `controlCaption(config)` reads it: trimmed text of at most 64 characters under `config.caption` — shows that name under itself as the part `dial-caption`, and is taller by its line, 14 pixels, with a skin or without (DEC-103); `mountModuleControl` takes it as `caption`. `mountModuleControl` takes a `skin` option, and `ModuleControlView.setSkin(skin)` mounts the control again with another skin or, for `undefined`, with its own drawing, keeping its binding (DEC-101). A dial or a slider of a parameter that a control signal moves draws the reach of the modulation and a mark at the value now (DEC-104), from its module's `modulation` and `live()`. A `webmusic.modulation-edit` is a `toggle`; while it is on, a drag on a dial or a slider of a parameter its source modulates sends the module `depth <number>` and not a value. A `webmusic.modulation-depth` is a `dial` unless its `control` says `slider` or `number`: the depth of one modulation, over its span either way. A `webmusic.parameter-envelope` is the kind `envelope`, 192 by 128: the UI Kit envelope presenter filling its box, each time placed by its parameter's range and scale and said in its unit, sustain as a part of its parameter's range. A `webmusic.modulation-matrix` is the kind `modmatrix` (DEC-106), 56 pixels of row names and 48 for each target wide, 16 of column names and 32 for each source high: each cell drawn as its depth's part of its column's `span`, read out in the parameter's unit, and a drag written back as `column row depth` in that unit. A `webmusic.span` is the kind `range` (DEC-109), 128 by 32: a slider with two handles, written back as a list of its two ends. A slider whose module's state has an `origin` — a `webmusic.number` that names one, and every `webmusic.modulation-depth` shown as a slider — fills from there to its value. |
 | `padResponseTrace` | function | The line a `pad` control draws for a filter response (DEC-105): `padResponseTrace(response, x, y)` is the gain of a second-order `lowpass`, `bandpass`, `highpass` or `notch` over the pad's first direction, its corner where `x` stands and its quality from where `y` stands — 0.5 at the bottom of `y`'s range, 12.5 at the top — as 65 places on the unit square, +24 dB at the top and −36 dB at the bottom. A picture for the eye, not a measurement of the module behind the pad. The control kinds `curve`, `pad` and `wavetable` show Kernel's `Curve`, `ParameterPad` and `ParameterWavetable` with the UI Kit's `mountCurve`, `mountPad` and `mountWavetable`, 192 by 96, 160 by 96 and 128 by 64 unless their box is sized. |
 | `componentModuleSource` · `componentPageSource` · `componentResources` · `standardPluginIds` | functions | Exported code: a module that defines the element, a standalone page, and the assets and plugins either needs beyond the packages. |
@@ -514,6 +705,7 @@ Every export of the root, exactly once.
 | `AudioParticipantOptions` · `AudioParticipantPlayer` | types | Options and engine surface of `registerAudioParticipant`. |
 | `BeatGridFromTimeMapOptions` | type | Options for `beatGridFromTimeMap`. |
 | `ScoreFromTranscriptionOptions` | type | Options for `scoreFromTranscription`. |
+| `createComponentBench` · `projectChannelKinds` · `ComponentBench` · `ComponentBenchOptions` · `BenchOutput` | functions · types | A bench (DEC-147): a `ComponentBoundary` a host lends through `mountComponent`'s `boundary` to try a component — `send`, `note`, `audioInput` and `follow` feed the component's own inlets, `listen`, `analyser` and `source` read its own outlets — each channel made when the component first asks for it, by the kind `kindOf(side, index)` names (`projectChannelKinds(project)` reads them from the project's own level), kept while that kind stays the same and released by `dispose()`, which is repeatable; the audio context is borrowed. |
 | `createComponentWam` · `componentWamSource` · `ComponentWamOptions` · `ComponentWamConstructor` · `ComponentWamInstance` · `ComponentWamNode` · `ComponentWamDescriptor` · `ComponentWamParameterInfo` · `ComponentWamExportOptions` | functions · types | [A component as a Web Audio Module](#a-component-as-a-web-audio-module) (DEC-100): the plugin a WAM host imports, and a module that exports it. |
 | `componentStandalonePageSource` · `componentStandaloneModuleSource` · `ComponentStandaloneOptions` | functions · type | [A component complete in one file](#a-component-complete-in-one-file) (DEC-095): one HTML page or one JavaScript module carrying the runtime, the project, its embedded assets and processors. |
 | `componentAssetDataUri` · `componentAssetMediaType` | functions | An asset's bytes as a `data:` URI to embed, typed by its file name (`.mid`, `.mxl`, `.musicxml`, `.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.webm`, and the pictures and fonts of `STYLE_ASSET_MEDIA_TYPES`) unless a type is given. |
@@ -617,8 +809,12 @@ project keeps its own asset URIs, since its schema refuses long ones; the
 bytes travel beside it and reach the element as `embedded`, an option of
 `mountComponent` and `defineComponentElement` that maps an asset URI to a
 `data:` URI read in its place. `resolveComponentAsset(asset, signal, base?,
-embedded?)` reads such an asset by its media type: `audio/midi` or MusicXML
-as a Score, `audio/*` as an AudioClip.
+embedded?, context?)` reads such an asset by its media type: `audio/midi` or
+MusicXML as a Score, `audio/*` as an AudioClip. `context` is an audio
+context, or a function that gives one, in which the browser decodes a
+compressed recording such as an MP3; a mounted component passes the context
+it plays in. Without a context, or when its decoding fails, the optional
+decoders below are tried; WAV is read without either.
 
 The bundle is about 2.7 MB before compression. Optional engines stay outside
 it and are imported by name only when their feature is used: the decoders

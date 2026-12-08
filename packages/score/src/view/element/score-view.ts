@@ -48,6 +48,8 @@ const NUMERIC_OPTION_ATTRS: ReadonlyArray<readonly [attr: string, key: keyof Sco
   // Waterfall: pitch-column geometry.
   ['white-note-width', 'whiteNoteWidth'],
   ['black-note-width', 'blackNoteWidth'],
+  // Waterfall: equal lanes in place of pitch columns (DEC-143).
+  ['lanes', 'lanes'],
   // Staff: key signature fallback (chromatic pitch class, 0 = C).
   ['default-key', 'defaultKey'],
   // Tab: the highest fret a note may take.
@@ -213,6 +215,16 @@ export class ScoreViewElement extends ScoreViewElementBase {
    * changing this view. Replaces `.options`; attribute defaults still apply.
    * The legacy `.options` property remains permissive for existing callers.
    */
+  /**
+   * Mark what a person played (DEC-143): on a waterfall, a short bar in the
+   * pitch's column, or its lane, at the score time it was played. Returns a
+   * function that takes the mark away; nothing on another type of view.
+   */
+  markPlayed(seconds: number, pitch: number): () => void {
+    const visualizer = this.rendered?.visualizer as {markPlayed?(seconds: number, pitch: number): () => void} | undefined;
+    return visualizer?.markPlayed?.(seconds, pitch) ?? (() => {});
+  }
+
   configure(configuration: ScoreViewConfiguration): void {
     validateScoreViewConfiguration(configuration);
     const options = configuration.options ? {...configuration.options} : undefined;

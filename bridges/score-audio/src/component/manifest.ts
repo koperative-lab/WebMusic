@@ -12,6 +12,7 @@
 //
 // Pure data and functions: no DOM is touched until an Element is defined.
 
+import type {MeasureKind} from './measures';
 import {defineAudioLevelAnalyzerElement, defineAudioMeterElement, defineAudioOscilloscopeElement, defineAudioSpectrumAnalyzerElement,
   defineAudioTransientAnalyzerElement} from '@webmusic/audio/analyze/element';
 import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMicrophoneElement, defineAudioMixerElement, defineAudioPanelElement, defineAudioPlayerElement, defineAudioPlaylistElement,
@@ -19,13 +20,14 @@ import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMicrophoneEleme
 import {defineAudioClipViewElement, defineAudioLiveViewElement, defineAudioViewElement} from '@webmusic/audio/view/element';
 import type {ElementHeightFit} from '@webmusic/kernel/element';
 import {BufferModule} from '@webmusic/audio/play/headless';
-import {InletModule, NestedComponent, OutletModule, PolyComponent, numberedPort, parseModuleProject, publishedParameterDescriptor, publishedParameterDescriptors, publishedParameterSpec,
-  publishedParametersOf, type ModuleProject, type ParamDescriptor, type ProjectAssetReference, type PublishedParameterSpec} from '@webmusic/kernel/module';
+import {InletModule, NestedComponent, OutletModule, PolyComponent, boundaryChannel, edgeChannelOf, numberedPort, parseModuleProject, publishedParameterDescriptor, publishedParameterDescriptors, publishedParameterSpec,
+  publishedParametersOf, type BoundaryChannel, type ModuleProject, type ParamDescriptor, type ProjectAssetReference, type PublishedParameterSpec} from '@webmusic/kernel/module';
 import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmAnalysisElement,
   defineScaleAnalysisElement} from '@webmusic/score/analyze/element';
 import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScoreMetronomeElement, defineScorePlayerElement, defineScoreRecorderElement,
   defineSynthPanelElement} from '@webmusic/score/play/element';
 import {Effect} from '@webmusic/score/play/headless';
+import {defineArrangementViewElement} from './arrangement-view';
 import {definePitchViewElement, defineScoreGridViewElement, defineScoreViewElement, defineSheetViewElement} from '@webmusic/score/view/element';
 
 /** A port of a component, as a graph sees it. */
@@ -33,7 +35,21 @@ export interface ComponentPort {
   readonly id: string;
   readonly family: 'audio' | 'note' | 'source' | 'message';
   readonly direction: 'input' | 'output';
+  /** What a graph-authored component publishes the port as (DEC-147); its ID stays `in<n>` or `out<n>`. */
+  readonly name?: string;
+  /** One line on what it carries. */
+  readonly description?: string;
+  /** For a message port: the messages it takes or sends, each a usage such as `reset` or `seek <position>`. */
+  readonly words?: readonly string[];
 }
+
+/** A port with what its channel is published as. */
+const facePort = (id: string, direction: ComponentPort['direction'], channel: BoundaryChannel): ComponentPort => Object.freeze({
+  id, family: channel.kind, direction,
+  ...(channel.name !== undefined ? {name: channel.name} : {}),
+  ...(channel.description !== undefined ? {description: channel.description} : {}),
+  ...(channel.words?.length ? {words: channel.words} : {}),
+});
 
 /** A port of a code-authored component, with the Element member that carries it. */
 export type ComponentPortBinding =
@@ -64,6 +80,8 @@ export type ComponentPortBinding =
   | (ComponentPort & {readonly family: 'note'; readonly direction: 'input'; readonly bind: 'inputModule'; readonly attributes?: Readonly<Record<string, string>>})
   /** Notes out: the host forwards the note output port of the Element's `module`. */
   | (ComponentPort & {readonly family: 'note'; readonly direction: 'output'; readonly bind: 'module'})
+  /** What the component measures, sent out timed at a bounded rate (DEC-144). */
+  | (ComponentPort & {readonly family: 'message'; readonly direction: 'output'; readonly bind: 'measure'; readonly measure: MeasureKind})
   /** A source out: a cord hands the Element's `module` to the `inputModule` of the companion it reaches (DEC-063). */
   | (ComponentPort & {readonly family: 'source'; readonly direction: 'output'; readonly bind: 'module'})
   /**
@@ -84,10 +102,15 @@ export type ComponentPortBinding =
 
 /** A project asset the box's module loads and the host hands to an Element property. */
 export interface ComponentAsset {
-  /** The asset role in the module record; for `entries`, the prefix of its roles (`entry1`, `entry2`, …). */
+  /** The asset role in the module record; for `entries` and `media`, the prefix of its roles (`entry1`, `entry2`, …). */
   readonly role: string;
-  /** What it loads as: a Score, an AudioClip, or every matching role as a playlist's `{id, label, clip}` entries, in role order. */
-  readonly kind: 'score' | 'clip' | 'entries';
+  /**
+   * What it loads as: a Score, an AudioClip, every matching role as a
+   * playlist's `{id, label, clip}` entries, or as `media` — recordings and
+   * scores, each `{id, label, clip}` or `{id, label, score}` (DEC-145) — in
+   * role order.
+   */
+  readonly kind: 'score' | 'clip' | 'entries' | 'media';
   /** The Element property the loaded value is assigned to. */
   readonly property: string;
 }
@@ -100,6 +123,8 @@ export interface ComponentAssetSources {
   readonly clip?: string;
   /** The IDs of the project assets a playlist queues, in order; without it, `clip` once. */
   readonly entries?: readonly string[];
+  /** The IDs of the recordings and scores an arrangement holds, in order; without it, `clip` then `score`. */
+  readonly media?: readonly string[];
 }
 
 /**
@@ -122,6 +147,10 @@ export function componentAssetRoles(manifest: Pick<ComponentManifest, 'asset'>, 
     if (entries.length === 0) return undefined;
     // `entry1`, `entry2`, …: the host reads them back in role order.
     return Object.freeze(Object.fromEntries(entries.map((id, index) => [`${wanted.role}${index + 1}`, id])));
+  }
+  if (wanted.kind === 'media') {
+    const media = sources.media ?? [sources.clip, sources.score].filter((id): id is string => id !== undefined);
+    return media.length ? Object.freeze(Object.fromEntries(media.map((id, index) => [`${wanted.role}${index + 1}`, id]))) : undefined;
   }
   const id = sources[wanted.kind];
   return id === undefined ? undefined : Object.freeze({[wanted.role]: id});
@@ -252,6 +281,12 @@ export interface ComponentManifest {
    * document of the box its `source` cord comes from.
    */
   readonly edits?: 'score';
+  /**
+   * Set when the Element's `module` holds a document the box saves (DEC-145):
+   * `sequence`, an arrangement's, saved in the box's config under `sequence`
+   * and given back to the Element when the box is made.
+   */
+  readonly keeps?: 'sequence';
   /** Register the custom element; safe to call again. */
   define(): void;
 }
@@ -268,6 +303,10 @@ export const CLIP_PLUGIN = 'webmusic.component.audio-clip-view';
 export const LEVEL_PLUGIN = 'webmusic.component.audio-level-analyzer';
 
 const audioIn = (fftSize: number): ComponentPortBinding => ({id: 'input', family: 'audio', direction: 'input', bind: 'analyser', fftSize});
+/** A measurement out (DEC-144): `level`, `pitch`, `bands`, `onset` or `chord`, timed, twenty a second at most. */
+const measureOut = (measure: MeasureKind, description: string, words: readonly string[]): ComponentPortBinding =>
+  ({id: measure, family: 'message', direction: 'output', bind: 'measure', measure, description, words});
+const LEVEL_OUT = measureOut('level', 'RMS and peak in dB, as they move', ['level <rms dB> <peak dB>']);
 const sourceIn: ComponentPortBinding = {id: 'source', family: 'source', direction: 'input', bind: 'inputModule'};
 /** The notes a box plays into the graph: the note output of its Element's `module`. */
 const notesOut: ComponentPortBinding = {id: 'notes', family: 'note', direction: 'output', bind: 'module'};
@@ -293,6 +332,16 @@ const deskPorts = (config: Readonly<Record<string, unknown>>): readonly Componen
   const count = Math.min(DESK_INPUTS.max!, Math.max(DESK_INPUTS.min!, Math.round(value)));
   return Object.freeze([...channelsIn(count), audioOut]);
 };
+/** How many outputs an arrangement has (DEC-145): 0 plays one mix; 1–16 play each track from its own, for a desk. */
+const ARRANGE_OUTPUTS: ComponentParameter = {name: 'outputs', label: 'outputs', kind: 'number', fallback: 0, min: 0, max: 16, attribute: 'outputs'};
+const arrangePorts = (config: Readonly<Record<string, unknown>>): readonly ComponentPortBinding[] => {
+  const count = Math.min(16, Math.max(0, Math.round(Number(parameterValue(ARRANGE_OUTPUTS, config)) || 0)));
+  if (!count) return Object.freeze([audioOut]);
+  // A track's output reaches only what it is cabled to, as a microphone's does: a desk's strip.
+  return Object.freeze(Array.from({length: count}, (_, index): ComponentPortBinding => ({id: `track${index + 1}`, family: 'audio', direction: 'output', bind: 'source'})));
+};
+/** The Elements given their saved sequence once, when their box is made: a later config never replaces their edits. */
+const seeded = new WeakSet<HTMLElement>();
 
 /**
  * A player's live attributes (DEC-100): its volume, which the Elements take
@@ -343,6 +392,14 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     edits: 'score',
     scrolls: true, width: 320,
     define: () => defineScoreGridViewElement()},
+  // A chart for a game (DEC-143): the score's notes falling in equal lanes, a note's lane its pitch modulo their count.
+  {name: 'lanes', summary: 'A score\'s notes falling in lanes, following a player: the chart of a game played on the beat', tag: 'score-view', plugin: pluginOf('lanes'),
+    ports: [{id: 'source', family: 'source', direction: 'input', bind: 'inputModule'}],
+    parameters: [{name: 'lanes', label: 'lanes', kind: 'number', fallback: 4, min: 1, max: 16, attribute: 'lanes'}],
+    attributes: {type: 'waterfall', height: '320', 'pixels-per-second': '160'},
+    locked: ['type'],
+    scrolls: true, width: 320,
+    define: () => defineScoreViewElement()},
   {name: 'scope', summary: 'Oscilloscope of the incoming audio', tag: 'audio-oscilloscope', plugin: SCOPE_PLUGIN,
     ports: [audioIn(2048)],
     parameters: [{name: 'timebaseMs', label: 'milliseconds', kind: 'number', fallback: 10, min: 1, max: 40, attribute: 'timebase-ms'}],
@@ -353,15 +410,16 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     width: 288,
     define: () => defineAudioOscilloscopeElement()},
   {name: 'meter', summary: 'Level meter of the incoming audio', tag: 'audio-meter', plugin: METER_PLUGIN,
-    ports: [audioIn(2048)], parameters: [],
+    ports: [audioIn(2048), LEVEL_OUT], parameters: [],
     width: 224,
     define: () => defineAudioMeterElement()},
   {name: 'spectrum', summary: 'Spectrum of the incoming audio', tag: 'audio-spectrum-analyzer', plugin: SPECTRUM_PLUGIN,
-    ports: [audioIn(4096)], parameters: [],
+    ports: [audioIn(4096), measureOut('pitch', 'The pitch sounding, while it is clear', ['pitch <midi> <hz> <clarity>']),
+      measureOut('bands', 'Low, middle and high energy, 0 to 1', ['bands <low> <mid> <high>'])], parameters: [],
     width: 288,
     define: () => defineAudioSpectrumAnalyzerElement()},
   {name: 'level', summary: 'RMS, peak and crest of the incoming audio', tag: 'audio-level-analyzer', plugin: LEVEL_PLUGIN,
-    ports: [audioIn(2048)],
+    ports: [audioIn(2048), LEVEL_OUT],
     parameters: [{name: 'thresholdDbfs', label: 'threshold dBFS', kind: 'number', fallback: -12, min: -60, max: 0, attribute: 'threshold-dbfs'}],
     params: [{name: 'thresholdDbfs', label: 'Threshold', unit: 'dBFS', min: -60, max: 0, value: -12, attribute: 'threshold-dbfs'}],
     width: 288,
@@ -396,7 +454,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
   // The four Analyze boxes keep the plugin identifiers saved projects hold, which name the tags before DEC-112.
   // Notes have no score to lay out in lanes: while they are what the box follows, it names the chord held.
   {name: 'chords', summary: 'Chords of a score as it plays, or the chord of the notes held', tag: 'score-chord', plugin: pluginOf('score-chord-analysis'),
-    ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule', attributes: {mode: 'live'}}],
+    ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule', attributes: {mode: 'live'}}, measureOut('chord', 'The chord sounding, when it changes', ['chord <name> <midi…>', 'chord none'])],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'name', choices: ['name', 'track', 'wheel', 'tonnetz'], attribute: 'type'}], width: 320,
     define: () => defineChordAnalysisElement()},
   {name: 'intervals', summary: 'Intervals of a score as it plays', tag: 'score-interval', plugin: pluginOf('score-interval-analysis'),
@@ -418,7 +476,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     width: 320,
     define: () => defineScaleAnalysisElement()},
   {name: 'transients', summary: 'Onsets in the incoming audio', tag: 'audio-transient-analyzer', plugin: pluginOf('audio-transient-analyzer'),
-    ports: [audioIn(2048)], parameters: [], width: 288,
+    ports: [audioIn(2048), measureOut('onset', 'Each attack, with its strength', ['onset <strength>'])], parameters: [], width: 288,
     define: () => defineAudioTransientAnalyzerElement()},
   {name: 'live', summary: 'Scrolling waveform or spectrogram of the incoming audio', tag: 'audio-live-view', plugin: pluginOf('audio-live-view'),
     ports: [audioIn(2048)],
@@ -429,7 +487,8 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
   // Players and desks (DEC-084): each plays in the graph's Session through the
   // module context its box lends it, so its transport and the graph's are one.
   {name: 'player', summary: 'Play a score with its own transport, in the graph\'s Session', tag: 'score-player', plugin: pluginOf('score-player'),
-    ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}], parameters: [],
+    // `scored` gives out the score's notes as they are committed to sound, ahead of their time (DEC-143): what a judge expects.
+    ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}, {id: 'scored', family: 'note', direction: 'output', bind: 'module'}], parameters: [],
     asset: {role: 'source', kind: 'score', property: 'score'},
     params: PLAYER_PARAMS,
     attributes: {controls: 'show', 'aria-label': 'Score player'}, width: 320,
@@ -543,6 +602,19 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     container: {tag: 'score-rack-control', attributes: {master: 'false', 'aria-label': 'Part'}, define: () => defineRackControlElement()},
     width: 96,
     define: () => defineRackPartElement()},
+  // The arrangement (DEC-145): clip tracks along the graph's Session, saved with its box. A take recorded into a
+  // named buffer, a buffer loaded with a recording, or a recording or score the box holds is placed at the Session's position.
+  {name: 'arrange', summary: 'Clip tracks along the graph\'s Session: place recordings and scores, move, trim and split them, and automate', tag: 'arrangement-view', plugin: pluginOf('arrangement-view'),
+    ports: arrangePorts({}), portsFor: arrangePorts, parameters: [ARRANGE_OUTPUTS], keeps: 'sequence', scope: true,
+    // Its recordings and scores (`media1`, `media2`, …) are what its regions play, beside the graph's named buffers.
+    asset: {role: 'media', kind: 'media', property: 'media'},
+    attributes: {'aria-label': 'Arrangement'}, width: 480,
+    configure: (element, config) => {
+      if (seeded.has(element)) return;
+      seeded.add(element);
+      if (config.sequence !== undefined) (element as HTMLElement & {sequence?: unknown}).sequence = config.sequence;
+    },
+    define: () => defineArrangementViewElement()},
 ]);
 
 
@@ -571,8 +643,9 @@ const PORT_FAMILIES: readonly ComponentPort['family'][] = ['message', 'audio', '
 /**
  * The ports of a component placed in a project, by what it is (DEC-081 rule 3,
  * DEC-089): an official component's from its manifest, a graph-authored one's
- * — a `NestedComponent` — from the channel kinds its options list, as `in<n>`
- * and `out<n>`. Undefined for a module that is not a component. A host that
+ * — a `NestedComponent` — from the channels its options list, as `in<n>`
+ * and `out<n>` with the name, description and words each is published as
+ * (DEC-147). Undefined for a module that is not a component. A host that
  * connects components, such as an app's inspector (DEC-092), reads both the
  * same way.
  */
@@ -581,9 +654,14 @@ export function componentPorts(record: {readonly plugin: {readonly id: string}; 
   const manifest = found && manifestFor(found, record.config);
   if (manifest) return Object.freeze(manifest.ports.map(({id, family, direction}) => Object.freeze({id, family, direction})));
   if (record.plugin.id !== NestedComponent.type) return undefined;
+  // A channel is its kind or an object naming it (DEC-147); one that does not read is left out, as an unknown kind was.
+  // Listed where each channel's order puts it; its port is its number (DEC-147).
   const side = (value: unknown, direction: ComponentPort['direction']): ComponentPort[] => Array.isArray(value)
-    ? value.flatMap((kind, index) => PORT_FAMILIES.includes(kind as ComponentPort['family'])
-      ? [Object.freeze({id: numberedPort(direction === 'input' ? 'in' : 'out', index), family: kind as ComponentPort['family'], direction})] : [])
+    ? value.flatMap((item, index) => {
+      let channel: BoundaryChannel;
+      try { channel = boundaryChannel(item); } catch { return []; }
+      return PORT_FAMILIES.includes(channel.kind) ? [{at: channel.order ?? index, index, port: facePort(numberedPort(direction === 'input' ? 'in' : 'out', index), direction, channel)}] : [];
+    }).sort((a, b) => a.at - b.at || a.index - b.index).map(item => item.port)
     : [];
   return Object.freeze([...side(record.config.inlets, 'input'), ...side(record.config.outlets, 'output')]);
 }
@@ -736,7 +814,8 @@ export function ownLevelContexts(project: ModuleProject): ReadonlySet<string> {
 /**
  * The manifest of a graph-authored component: the ports its inlet and outlet
  * modules make (an inlet of index n is `in<n>`, an outlet `out<n>`, as a
- * `NestedComponent` names them), the parameters its `PublishedParameter`
+ * `NestedComponent` names them), each with the name, description and words
+ * its module declares (DEC-147), the parameters its `PublishedParameter`
  * modules publish and its assets. `contextId` picks one context; by default
  * the project's own level — its top-level contexts and every context beneath
  * them that no nested component owns.
@@ -745,19 +824,24 @@ export function projectManifest(input: unknown, contextId?: string): ProjectMani
   const project: ModuleProject = parseModuleProject(input);
   const top = contextId !== undefined ? new Set([contextId]) : ownLevelContexts(project);
   const ports = new Map<string, ComponentPort>();
+  // Where each is listed: its channel's order, else its number (a moved channel keeps its port).
+  const places = new Map<string, number>();
   for (const record of project.modules) {
     const direction = record.plugin.id === InletModule.type ? 'input' : record.plugin.id === OutletModule.type ? 'output' : undefined;
     if (!top.has(record.contextId) || !direction) continue;
-    const family = record.config.kind === undefined ? 'message' : record.config.kind as ComponentPort['family'];
-    if (!EDGE_FAMILIES.includes(family)) continue;
+    // The channel the edge module declares: its kind, and what it is published as (DEC-147).
+    const channel = edgeChannelOf(record.config);
+    if (!channel || !EDGE_FAMILIES.includes(channel.kind)) continue;
     const index = record.config.index;
     const number = typeof index === 'number' && Number.isFinite(index) ? Math.max(0, Math.trunc(index)) : 0;
     const id = numberedPort(direction === 'input' ? 'in' : 'out', number);
-    if (!ports.has(id)) ports.set(id, Object.freeze({id, family, direction}));
+    if (!ports.has(id)) { ports.set(id, facePort(id, direction, channel)); places.set(id, channel.order ?? number); }
   }
-  const order = (port: ComponentPort) => (port.direction === 'input' ? 0 : 1e6) + Number(port.id.replace(/\D+/g, ''));
+  // Inputs before outputs, then each side by its place, then by its number.
+  const side = (port: ComponentPort) => port.direction === 'input' ? 0 : 1;
+  const number = (port: ComponentPort) => Number(port.id.replace(/\D+/g, ''));
   return Object.freeze({
-    ports: Object.freeze([...ports.values()].sort((a, b) => order(a) - order(b))),
+    ports: Object.freeze([...ports.values()].sort((a, b) => side(a) - side(b) || (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0) || number(a) - number(b))),
     parameters: Object.freeze(publishedParametersOf(project.modules.filter(record => top.has(record.contextId))).map(spec => Object.freeze(spec))),
     assets: Object.freeze([...project.assets]),
   });

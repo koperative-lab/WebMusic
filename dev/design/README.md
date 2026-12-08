@@ -29,6 +29,8 @@ its original phase sequence and alternatives.
 | [PACKAGE-FORMS.md](PACKAGE-FORMS.md) | What a graph places, in the packages' three forms: modules as Headless classes and API functions, structured project options, what stays Studio's, and the mapping of today's object code (DEC-097) |
 | [PARAMETERS.md](PARAMETERS.md) | One parameter surface for every module: an inlet for each parameter, controls that are views of a parameter, published parameters, bindings, authored code and plugins, with the development sequence (DEC-100) |
 | [SEQUENCES.md](SEQUENCES.md) | Sequence data, its document and player, the `seq` object and their acceptance (DEC-095) |
+| [APP-LAYER.md](APP-LAYER.md) | What an app is beyond its layout: the three kinds of endpoint and of choice, the Session and an app's own values, a page that shows, acts and changes scene, `mountApp`, gesture time, judging, analyzer outputs, the arrangement component and an app's document, with what each package adds (DEC-141 to DEC-146); accepted targets, not current API |
+| [COMPONENT-LAYER.md](COMPONENT-LAYER.md) | What a component is to an app: its four parts, a face declared by name with stable IDs, the bench it is proven on, what each editor owns, and the rules for an editor's operations (DEC-147, DEC-148); accepted targets, not current API |
 | [ANALYZE-COMPONENTS.md](ANALYZE-COMPONENTS.md) | Score's live analysis roles, sibling composition and Headless report boundary |
 | [VIEW-COMPONENTS.md](VIEW-COMPONENTS.md) | Score's type-selected representations and separate engraving/view responsibilities |
 | [STAFF-NOTATION.md](STAFF-NOTATION.md) | Written-time staff projection, beam grouping, glyph rendering and the boundary with page engraving |

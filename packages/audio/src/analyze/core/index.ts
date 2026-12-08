@@ -17,6 +17,7 @@ export {
   type OnsetIntervalBin,
   type OnsetIntervalHistogramOptions,
 } from './onsets';
+export {NOTE_ONSET_FRAMES_PER_STEP, detectNoteOnsets, noteOnsetSteps, type NoteOnset, type NoteOnsetOptions} from './note-onsets';
 export {detectDrumHits, type DrumHit, type DrumHitOptions, type DrumKind} from './drums';
 export {detectDownbeats, type DownbeatOptions, type DownbeatResult} from './downbeats';
 export {detectAudioKey, computeChromagram, keyFromChroma, type KeyOptions} from './key';

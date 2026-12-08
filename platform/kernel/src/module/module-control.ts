@@ -7,6 +7,7 @@ import {GraphModule} from './graph-module';
 import type {MappableParameter} from './mapping';
 import {floatAtom, intAtom, message, type JsonValue, type Message} from './message';
 import type {ModuleHandle} from './registry';
+import {inputClockFor} from '../input-clock';
 
 export interface ModuleControl {
   /** Which control shows the module, such as `toggle`, `slider` or `matrix`. */
@@ -15,8 +16,12 @@ export interface ModuleControl {
   snapshot(): JsonValue;
   /** Notified after every change of the snapshot. */
   subscribe(listener: () => void): () => void;
-  /** A user action, as an untimed message into the module's first input. */
-  interact(message: Message): void;
+  /**
+   * A user action, as a message into the module's first input. With the
+   * gesture that made it, an untimed message carries the gesture's time on
+   * the audio clock (DEC-143), as heard.
+   */
+  interact(message: Message, gesture?: {readonly timeStamp: number}): void;
   /**
    * What the module shows of something that moves by itself (DEC-104): a
    * parameter's value as its modulation has it now. Read when a frame is
@@ -30,6 +35,21 @@ export interface ModuleControl {
    * the parameter, and a mapping finds no value of the control's own to write.
    */
   readonly ofParameter?: boolean;
+  /**
+   * For a control of kind `canvas` (DEC-146): what its canvas is lent to. The
+   * module draws there off the page, once each time the page draws a frame.
+   */
+  readonly surface?: DrawingSurface;
+}
+
+/** What a page lends a drawing (DEC-146): a canvas, the frames it draws, and the size it is shown at. */
+export interface DrawingSurface {
+  /** Take `canvas` (an `HTMLCanvasElement` the drawing may move off the page), shown at `size`; returns what gives it back. */
+  attach(canvas: unknown, size: {readonly width: number; readonly height: number; readonly ratio?: number}): () => void;
+  /** Called once each time the page draws a frame. */
+  frame(): void;
+  /** The canvas is shown at a new size. */
+  resize(size: {readonly width: number; readonly height: number; readonly ratio?: number}): void;
 }
 
 /** The capability key under which a module offers its control. */
@@ -97,6 +117,10 @@ export abstract class ControlModule extends GraphModule {
   abstract snapshot(): JsonValue;
   /** A message at the first input. */
   protected abstract receive(value: Message): void;
+  /** A message given the time of the gesture that made it; as it was when there is no audio clock to place it on. */
+  #timed(value: Message, gesture: {readonly timeStamp: number}): Message {
+    try { return {...value, time: inputClockFor(this.audio()).timeOfEvent(gesture)}; } catch { return value; }
+  }
   /** What moves by itself, for a presenter that draws it on a frame (DEC-104); nothing unless a module says so. */
   live(): JsonValue | undefined { return undefined; }
   /** Whether this is a control of a parameter, which holds no value of its own (DEC-100); false unless a module says so. */
@@ -107,7 +131,7 @@ export abstract class ControlModule extends GraphModule {
       kind: this.kind,
       snapshot: () => this.snapshot(),
       subscribe: listener => this.watch(listener),
-      interact: value => { if (!this.disposed) this.guard(() => this.receive(value)); },
+      interact: (value, gesture) => { if (!this.disposed) this.guard(() => this.receive(value.time === undefined && gesture ? this.#timed(value, gesture) : value)); },
       live: () => this.disposed ? undefined : this.live(),
       ...(this.ofParameter ? {ofParameter: true} : {}),
     }));

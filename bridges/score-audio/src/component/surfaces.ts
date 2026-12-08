@@ -35,8 +35,8 @@
 
 import {AudioClip} from '@webmusic/audio';
 import {
-  AudioOutputPort, NoteInputPort, NoteOutputPort, ParamHandle, ParamSurface, SOURCE_SCHEMAS, SourcePublisher, SourceRelay, createConnectionLease, routeModuleOutput, sourceOrigin,
-  type ConnectionLease, type ModuleContext, type ModuleHandle, type NoteEvent, type ProjectConnector,
+  AudioOutputPort, MessageOutputPort, NoteInputPort, NoteOutputPort, ParamHandle, ParamSurface, SOURCE_SCHEMAS, SourcePublisher, SourceRelay, createConnectionLease, routeModuleOutput, sourceOrigin,
+  type ConnectionLease, type Message, type ModuleContext, type ModuleHandle, type NoteEvent, type ProjectConnector,
   ProjectModuleUnavailableError,
   type ProjectFactoryRequest, type ProjectJson, type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory, type ProjectPortDescriptor,
 } from '@webmusic/kernel/module';
@@ -44,6 +44,7 @@ import {Score, type ScorePlaybackNote, type ScorePlaybackSnapshot, type ScorePla
 import {createScoreEditor, type ScoreEditor} from '@webmusic/score/view/headless';
 import {decodeScore, encodeScore} from './document';
 import {OFFICIAL_COMPONENTS, componentParameterDescriptor, manifestFor, publishedParameterStart, type ComponentManifest} from './manifest';
+import {startMeasuring, type MeasureKind} from './measures';
 
 const PLUGIN_VERSION = '1.0.0';
 
@@ -143,6 +144,11 @@ export interface SurfaceEntry {
   readonly clip: AudioClip;
 }
 
+/** One recording or score an arrangement's box loaded (DEC-145): its asset role, the file's name, and what it is. */
+export type SurfaceMedia =
+  | {readonly id: string; readonly label: string; readonly clip: AudioClip; readonly score?: undefined}
+  | {readonly id: string; readonly label: string; readonly score: Score; readonly clip?: undefined};
+
 /** What one component's Element borrows, by module ID: one value per binding. */
 export class SurfaceSlot {
   /** The analyser an audio input hands the Element's `analyser`. */
@@ -151,6 +157,8 @@ export class SurfaceSlot {
   readonly source = new Provided<ModuleHandle>();
   /** The note output of the newest module; the Element's `module` plays into it. */
   readonly notes = new Provided<(event: NoteEvent) => void>();
+  /** Sends what the Element measures out of the box's outlet of that kind (DEC-144). */
+  readonly measure = new Provided<(kind: MeasureKind, value: Message) => void>();
   /** The module context lent to a player or desk: the graph's Session, with this box's output as its destination. */
   readonly context = new Provided<ModuleContext>();
   /** A desk's inputs, which the Element admits as channels. */
@@ -164,7 +172,7 @@ export class SurfaceSlot {
   /** Provided while a note cord reaches this box: a box that also takes a source follows its notes only then. */
   readonly notesCabled = new Provided<true>();
   /** The asset the box loaded for the Element: a Score, an AudioClip, or a playlist's entries. */
-  readonly asset = new Provided<Score | AudioClip | readonly SurfaceEntry[]>();
+  readonly asset = new Provided<Score | AudioClip | readonly SurfaceEntry[] | readonly SurfaceMedia[]>();
   /** The Element's own module, provided by the host; a source cord from this box carries it. */
   readonly element = new Provided<ModuleHandle>();
   /** An insert's ends: the graph's AudioContext, the node the box's input feeds and the node its output plays from. */
@@ -467,21 +475,23 @@ export class ComponentSurfaces {
   #create(manifest: ComponentManifest, request: ProjectFactoryRequest): ProjectModuleInstance | Promise<ProjectModuleInstance> {
     manifest = manifestFor(manifest, request.record.config);
     const wanted = manifest.asset;
-    if (wanted?.kind === 'entries') {
+    if (wanted?.kind === 'entries' || wanted?.kind === 'media') {
       // Every role with the prefix, in number order: `entry2` before `entry10`.
       const roles = Object.keys(request.record.assets ?? {}).filter(role => role.startsWith(wanted.role))
         .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
       if (!roles.length) return this.#build(manifest, request, undefined);
-      return Promise.all(roles.map(role => request.resolveAsset(role))).then(clips => {
+      return Promise.all(roles.map(role => request.resolveAsset(role))).then(loaded => {
         request.signal.throwIfAborted();
-        const entries = clips.map((clip, index) => {
+        const entries = loaded.map((value, index) => {
           const role = roles[index]!;
-          if (!(clip instanceof AudioClip)) throw new TypeError(`The ${manifest.name} asset ${role} must resolve to an AudioClip.`);
           let label = (request.asset(role)?.uri ?? role).split(/[?#]/)[0]!.split('/').pop() || role;
           try { label = decodeURIComponent(label); } catch { /* Keep the raw name. */ }
-          return Object.freeze({id: role, label, clip});
+          // An arrangement's media are recordings or scores; a playlist's entries are recordings.
+          if (wanted.kind === 'media' && value instanceof Score) return Object.freeze({id: role, label, score: value});
+          if (!(value instanceof AudioClip)) throw new TypeError(`The ${manifest.name} asset ${role} must resolve to an AudioClip${wanted.kind === 'media' ? ' or a Score' : ''}.`);
+          return Object.freeze({id: role, label, clip: value});
         });
-        return this.#build(manifest, request, Object.freeze(entries));
+        return this.#build(manifest, request, Object.freeze(entries) as readonly SurfaceEntry[] | readonly SurfaceMedia[]);
       });
     }
     if (!wanted || !request.asset(wanted.role)) return this.#build(manifest, request, undefined);
@@ -499,7 +509,7 @@ export class ComponentSurfaces {
     });
   }
 
-  #build(manifest: ComponentManifest, {record, context}: ProjectFactoryRequest, asset: Score | AudioClip | readonly SurfaceEntry[] | undefined, leave?: () => void): ProjectModuleInstance {
+  #build(manifest: ComponentManifest, {record, context}: ProjectFactoryRequest, asset: Score | AudioClip | readonly SurfaceEntry[] | readonly SurfaceMedia[] | undefined, leave?: () => void): ProjectModuleInstance {
     const slot = this.slot(record.id);
     const ports: ProjectPortDescriptor[] = [];
     const inputs = new Map<string, AudioNode>();
@@ -512,6 +522,7 @@ export class ComponentSurfaces {
     let insertEnds: {context: BaseAudioContext; input: GainNode; output: GainNode} | undefined;
     const sends = new Map<string, AudioNode>();
     let carried: SourceRelay | undefined;
+    const measures = new Map<MeasureKind, MessageOutputPort>();
     for (const port of manifest.ports) {
       if (port.bind === 'source') {
         // A source's audio reaches only its cords: the port has no default route, unlike a player's.
@@ -555,6 +566,12 @@ export class ComponentSurfaces {
           carried = relay;
         }
         ports.push({id: port.id, kind: 'source', direction: 'output'});
+      } else if (port.bind === 'measure') {
+        // What the component measures (DEC-144): sent from its analyser below, or by its Element through the slot.
+        const out = new MessageOutputPort({id: port.id});
+        measures.set(port.measure, out);
+        releases.push(() => out.dispose());
+        ports.push({id: port.id, kind: 'message', direction: 'output'});
       } else if (port.bind === 'analyser') {
         const analyser = context.audio.prepare().createAnalyser();
         analyser.fftSize = port.fftSize;
@@ -620,6 +637,13 @@ export class ComponentSurfaces {
         ports.push({id: port.id, kind: 'note', direction: 'output'});
       }
     }
+    // An audio analyzer measures its own analyser; another measure (a chord) is sent by its Element through the slot.
+    if (measures.size) {
+      const analyser = [...inputs.values()].find((node): node is AnalyserNode => typeof (node as AnalyserNode).getFloatTimeDomainData === 'function');
+      const audio = new Map([...measures].filter(([kind]) => kind !== 'chord').map(([kind, out]) => [kind, (value: Message) => out.send(value)] as const));
+      if (analyser && audio.size) releases.push(startMeasuring(analyser, audio, error => queueMicrotask(() => { throw error; })));
+      releases.push(slot.measure.provide((kind, value) => measures.get(kind)?.send(value)));
+    }
     // Published parameters (DEC-100): made with the module, before any Element, so saved values and cords find them.
     const handles = (manifest.params ?? []).map(parameter => new ParamHandle(componentParameterDescriptor(parameter),
       {baseValue: publishedParameterStart(manifest, parameter, record.config)}));
@@ -627,7 +651,7 @@ export class ComponentSurfaces {
     if (params) releases.push(() => { for (const handle of handles) handle.dispose(); }, slot.params.provide(params));
     const module: ModuleHandle = {id: record.id,
       ...(params ? {params} : {}),
-      ...(notePorts.length || noteInputs.length ? {ports: () => [...notePorts, ...noteInputs]} : {}),
+      ...(notePorts.length || noteInputs.length || measures.size ? {ports: () => [...notePorts, ...noteInputs, ...measures.values()]} : {}),
       ...(outputs.size ? {getPort: (name: string) => outputs.get(name)} : {})};
     const registration = notePorts.length || noteInputs.length ? context.registry.register(module) : undefined;
     // The box's output plays to the graph like any module's until a cord replaces it.
@@ -643,13 +667,29 @@ export class ComponentSurfaces {
     if (asset !== undefined) releases.push(slot.asset.provide(asset));
     // A player's score is what a view cabled to it may edit.
     if (asset instanceof Score) releases.push(slot.score.provide(asset));
+    // An arrangement's sequence (DEC-145) is what its box saves: a host hears of each edit, and the box's config holds the newest.
+    if (manifest.keeps === 'sequence') {
+      let unwatch: (() => void) | undefined;
+      const watch = () => {
+        unwatch?.();
+        const held = slot.element.current as {subscribe?: (listener: () => void) => () => void} | undefined;
+        unwatch = typeof held?.subscribe === 'function' ? held.subscribe(() => this.#notify()) : undefined;
+      };
+      watch();
+      const stop = slot.element.subscribe(watch);
+      releases.push(() => { stop(); unwatch?.(); unwatch = undefined; });
+    }
+    const kept = manifest.keeps === 'sequence' ? (): ProjectJsonObject => {
+      const sequence = (slot.element.current as {sequence?: unknown} | undefined)?.sequence;
+      return sequence === undefined ? record.config : {...record.config, sequence: sequence as ProjectJson};
+    } : undefined;
     const carries = carried;
     return {
       module,
       ports,
       ...(inputs.size ? {getInput: (name: string) => inputs.get(name)} : {}),
       ...(carries ? {sourceOutput: () => carries} : {}),
-      ...(leave ? {exportConfig: () => this.withDocument(record.id, record.config)} : {}),
+      ...(leave ? {exportConfig: () => this.withDocument(record.id, kept ? kept() : record.config)} : kept ? {exportConfig: kept} : {}),
       dispose: () => {
         for (const lease of leases) lease.release();
         // A desk's channels and the lent context go first, so the Element lets go of them before they close.

@@ -10,6 +10,7 @@ export * from './module/preset';
 export * from './module/mapping';
 export * from './module/binding';
 export * from './module/musical-time';
+export * from './module/project-automation';
 export * from './module/voices';
 export * from './module/observe';
 export * from './module/wam';

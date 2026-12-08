@@ -136,6 +136,17 @@ operation for every matching voice. Sample playback still ends when its source
 buffer ends; a held gate does not make a one-shot sample loop. External instruments
 and MIDI devices retain their own envelope and voice capabilities.
 
+## Score regions
+
+`playScoreRegion(synth, score, region)` plays a region of a score (DEC-145),
+Score's part of an arrangement: the notes between `region.offset` and
+`region.offset + region.duration` seconds of the score, through `synth`,
+from `region.from` seconds into the region at clock time `region.when` and
+at the Session's `rate` (1). A note under way at the region's end is cut
+there; velocities are scaled by `region.gain`. It returns the function that
+stops it, which cancels what is scheduled; the synth and the score are
+borrowed.
+
 ## Shared parameter controllers
 
 `ParamLfoController` and `ParameterMacroController` adapt Kernel's native control

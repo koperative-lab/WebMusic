@@ -128,6 +128,10 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control__bar) { position: relative; flex: 1 1 0; min-width: 0; background: ${SURFACE}; }
 :where(.wui-control__bar-fill) { position: absolute; left: 0; right: 0; bottom: 0; background: ${INK}; pointer-events: none; }
+:where(.wui-control__plot) { display: block; width: 100%; height: 100%; min-height: var(--wm-control-height, var(--wm-control-size, 2rem)); background: ${SURFACE}; color: ${INK}; }
+:where(.wui-control__plot polyline) { fill: none; stroke: currentColor; stroke-width: 1.5; }
+:where(.wui-control__canvas) { display: block; width: 100%; height: 100%; min-height: var(--wm-control-height, var(--wm-control-size, 2rem)); }
+:where(.wui-control__plot rect) { fill: currentColor; }
 :where(.wui-control--matrix) { display: inline-grid; gap: 0; }
 :where(.wui-control--matrix .wui-control__cell) { width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); }
 :where(.wui-control__scrim) { display: block; position: absolute; inset: 0; z-index: 20; background: var(--wm-control-scrim, var(--wm-scrim, rgb(0 0 0 / 45%))); }
@@ -318,7 +322,9 @@ const cell = (document: Document, kind: string, label: string): HTMLButtonElemen
 // --- button ---------------------------------------------------------------------
 
 export interface ButtonState { active?: boolean; disabled?: boolean }
-export interface ButtonBinding extends Subscribable { snapshot(): ButtonState; press(): unknown }
+/** The gesture a press came from: its time on the page's clock (DEC-143). */
+export interface ControlGesture { readonly timeStamp: number }
+export interface ButtonBinding extends Subscribable { snapshot(): ButtonState; press(gesture?: ControlGesture): unknown }
 export interface ButtonOptions extends ControlOptions {
   /** How long a press or {@link ButtonHandle.flash} shows inverted, in ms. Defaults to 120. */
   flashMs?: number;
@@ -350,7 +356,7 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
     button = cell(root.ownerDocument, 'button', options.label ?? 'Bang');
     skinned = options.skin ? attachSkin(button, options.skin) : undefined;
     if (!skinned) setIcon(button, ICONS.bang, 'button');
-    button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
+    button.addEventListener('click', event => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); });
     root.append(button);
     return {
       paint: () => {
@@ -737,7 +743,7 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
 // --- message box --------------------------------------------------------------------
 
 export interface MessageBoxState { text: string; disabled?: boolean }
-export interface MessageBoxBinding extends Subscribable { snapshot(): MessageBoxState; press(): unknown }
+export interface MessageBoxBinding extends Subscribable { snapshot(): MessageBoxState; press(gesture?: ControlGesture): unknown }
 
 /** A clickable message box showing its text; pressing it issues `press()` and flashes. */
 export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBoxBinding, options: ButtonOptions = {}): ButtonHandle {
@@ -759,7 +765,7 @@ export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBox
   const handle = mountControl('message', host, binding, options, (root, report) => {
     button = cell(root.ownerDocument, 'message', options.label ?? 'Message');
     skinned = options.skin ? attachSkin(button, options.skin) : undefined;
-    button.addEventListener('click', () => { flash(); command(report, () => binding.press()); });
+    button.addEventListener('click', event => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); });
     root.append(button);
     return {
       paint: () => {
@@ -1026,6 +1032,136 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
       });
     };
     return {paint};
+  });
+}
+
+// --- plot ---------------------------------------------------------------------------
+
+export interface PlotState { values: readonly number[]; mode: 'line' | 'bars' | 'map'; min: number; max: number; disabled?: boolean }
+export interface PlotBinding extends Subscribable { snapshot(): PlotState }
+
+/**
+ * A list of numbers drawn (DEC-144): a line through them, a bar for each, or
+ * a strip of cells, darker for more. It takes no input; a screen reader hears
+ * how many values it shows and their range.
+ */
+export function mountPlot(host: HTMLElement | ShadowRoot, binding: PlotBinding, options: ControlOptions = {}): ControlHandle {
+  return mountControl('plot', host, binding, options, root => {
+    const document = root.ownerDocument;
+    root.setAttribute('role', 'img');
+    const svg = document.createElementNS(PLOT_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('wui-control__plot');
+    setParts(svg as unknown as HTMLElement, 'plot-area');
+    root.append(svg);
+    const paint = () => {
+      const state = binding.snapshot();
+      const values = state.values;
+      const span = state.max - state.min || 1;
+      const level = (value: number) => Math.max(0, Math.min(1, (value - state.min) / span));
+      root.setAttribute('aria-label', `${options.label ?? 'Plot'}: ${values.length} values from ${round(state.min)} to ${round(state.max)}`);
+      root.dataset.mode = state.mode;
+      const shapes: Element[] = [];
+      if (state.mode === 'line' && values.length) {
+        const line = document.createElementNS(PLOT_NS, 'polyline');
+        line.setAttribute('points', values.map((value, index) => `${values.length === 1 ? 50 : index / (values.length - 1) * 100},${100 - level(value) * 100}`).join(' '));
+        line.setAttribute('vector-effect', 'non-scaling-stroke');
+        setParts(line as unknown as HTMLElement, 'plot-mark');
+        shapes.push(line);
+      } else {
+        const width = 100 / Math.max(1, values.length);
+        values.forEach((value, index) => {
+          const cell = document.createElementNS(PLOT_NS, 'rect');
+          const height = state.mode === 'bars' ? level(value) * 100 : 100;
+          cell.setAttribute('x', String(index * width));
+          cell.setAttribute('y', String(100 - height));
+          cell.setAttribute('width', String(Math.max(0.1, width - (state.mode === 'bars' ? width * 0.15 : 0))));
+          cell.setAttribute('height', String(height));
+          if (state.mode === 'map') cell.setAttribute('fill-opacity', String(round(level(value))));
+          setParts(cell as unknown as HTMLElement, 'plot-mark');
+          shapes.push(cell);
+        });
+      }
+      svg.replaceChildren(...shapes);
+    };
+    return {paint};
+  });
+}
+const PLOT_NS = 'http://www.w3.org/2000/svg';
+const round = (value: number) => Math.round(value * 100) / 100;
+
+// --- canvas -------------------------------------------------------------------------
+
+/** What a canvas is lent to (DEC-146): it draws there off the page, and is asked for a frame each time the page draws one. */
+export interface CanvasSurface {
+  /** Take the canvas, in its size in CSS pixels and the device's pixel ratio; returns what gives it back. */
+  attach(canvas: HTMLCanvasElement, size: {readonly width: number; readonly height: number; readonly ratio: number}): () => void;
+  /** Called once each time the page draws a frame. */
+  frame(): void;
+  /** The canvas was resized. */
+  resize(size: {readonly width: number; readonly height: number; readonly ratio: number}): void;
+}
+export interface CanvasState { label?: string; error?: string; disabled?: boolean }
+export interface CanvasBinding extends Subscribable {
+  snapshot(): CanvasState;
+  /** What the canvas is lent to now; a new one is given a new canvas. */
+  surface(): CanvasSurface | undefined;
+}
+
+/**
+ * A canvas lent to a drawing (DEC-146): it fills the control, is handed to
+ * the binding's surface, and asks for a frame each time the page draws one.
+ * A surface is given its own canvas element, which it may take off the page
+ * once; a new surface is given a new one. It takes no input; a screen reader
+ * hears its label, and a failure as an alert.
+ */
+export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBinding, options: ControlOptions = {}): ControlHandle {
+  return mountControl('canvas', host, binding, options, root => {
+    const document = root.ownerDocument;
+    const view = document.defaultView;
+    root.setAttribute('role', 'img');
+    let canvas: HTMLCanvasElement | undefined, lent: {surface: CanvasSurface; release: () => void} | undefined;
+    let frame = 0;
+    const measure = () => ({width: Math.max(1, Math.round(root.clientWidth || 192)), height: Math.max(1, Math.round(root.clientHeight || 96)), ratio: view?.devicePixelRatio || 1});
+    const lend = () => {
+      const surface = binding.surface();
+      if (surface === lent?.surface) return;
+      lent?.release();
+      lent = undefined;
+      canvas?.remove();
+      canvas = undefined;
+      if (!surface) return;
+      // A canvas goes off the page once: each surface has one of its own.
+      canvas = document.createElement('canvas');
+      canvas.className = 'wui-control__canvas';
+      setParts(canvas, 'canvas-area');
+      canvas.setAttribute('aria-hidden', 'true');
+      root.append(canvas);
+      try { lent = {surface, release: surface.attach(canvas, measure())}; } catch (error) { options.onError?.(error); }
+    };
+    const tick = () => {
+      frame = view?.requestAnimationFrame?.(tick) ?? 0;
+      try { lent?.surface.frame(); } catch (error) { options.onError?.(error); }
+    };
+    frame = view?.requestAnimationFrame?.(tick) ?? 0;
+    const Observer = view?.ResizeObserver;
+    const observer = Observer ? new Observer(() => { try { lent?.surface.resize(measure()); } catch (error) { options.onError?.(error); } }) : undefined;
+    observer?.observe(root);
+    const paint = () => {
+      const state = binding.snapshot();
+      lend();
+      root.setAttribute('aria-label', state.error ? `${options.label ?? 'Canvas'}: ${state.error}` : state.label ?? options.label ?? 'Canvas');
+      if (state.error) root.dataset.error = 'true'; else delete root.dataset.error;
+    };
+    return {paint, destroy: () => {
+      if (frame) view?.cancelAnimationFrame?.(frame);
+      observer?.disconnect();
+      lent?.release();
+      lent = undefined;
+      canvas?.remove();
+    }};
   });
 }
 

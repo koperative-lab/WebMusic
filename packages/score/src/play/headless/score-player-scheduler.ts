@@ -78,6 +78,12 @@ export interface ScorePlayerSchedulerHost {
   onCursor(snapshot: ScorePlayerTransportSnapshot): void;
   onNoteOn(note: Note, occurrence: {id: number; entry: ScheduledScoreNote}): void;
   onNoteOff(note: Note, occurrence: {id: number; entry: ScheduledScoreNote}): void;
+  /**
+   * A note handed to the synth ahead of when it sounds (DEC-143): its
+   * audio-clock start and its gate in seconds. Called once per sounding,
+   * at commitment, so a judge or a lane view knows what is coming.
+   */
+  onScheduled?(entry: ScheduledScoreNote, time: number, duration: number): void;
   onEnd(): void;
   /** Route contained backend failures through the owning public player. */
   onOperationError?(operation: string, error: unknown): void;
@@ -766,6 +772,7 @@ export class ScorePlayerScheduler {
         this.cancelRecord(record, false, context.currentTime);
         return;
       }
+      this.announce(record.entry, audioStart, durationSeconds);
 
       // noteOn() is third-party code and may synchronously stop/dispose the
       // player. Never publish or retain a voice after its record/synth owner
@@ -875,6 +882,7 @@ export class ScorePlayerScheduler {
     let handle: unknown;
     try {
       handle = synth.noteOn(record.entry.midi, record.entry.velocity, audioStart, durationSeconds);
+      this.announce(record.entry, audioStart, durationSeconds);
     } catch (error) {
       this.reportOperationError('noteOn', error);
       // A third-party synth must not leave the transport permanently playing.
@@ -903,6 +911,11 @@ export class ScorePlayerScheduler {
     this.activeVoices.set(voiceId, {midi: record.entry.midi, handle, synth});
     this.scheduleOff(record, audioStart, nominalNow);
     this.host.onNoteOn(record.entry.note, {id: voiceId, entry: record.entry});
+  }
+
+  /** Tell the host a note is committed to sound; a host that throws stops nothing. */
+  private announce(entry: ScheduledScoreNote, time: number, duration: number): void {
+    try { this.host.onScheduled?.(entry, time, duration); } catch (error) { this.reportOperationError('onScheduled', error); }
   }
 
   private scheduleOff(record: CommittedRecord, now: number, nominalNow: number): void {

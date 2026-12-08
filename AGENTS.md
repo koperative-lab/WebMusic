@@ -125,6 +125,14 @@ another tool's names for the layers.
   are not renamed.
 - Component export from Studio is open work (STATUS LAYER-01); do not describe
   it as delivered.
+- An app chooses and a component computes (DEC-141 to DEC-148, accepted on
+  2026-12-05). An app holds no object, cord or script: it picks among the
+  streams, values and events its components publish by name, the Session and
+  its own values, and logic is a component. Read the
+  [App layer](dev/design/APP-LAYER.md) and the
+  [Component layer](dev/design/COMPONENT-LAYER.md) before work on either
+  editor or on what they need from the packages. None of it is implemented
+  (STATUS APPS-01); do not describe it as delivered.
 
 ## Start every task
 
@@ -185,6 +193,8 @@ another tool's names for the layers.
 | What a graph places, and the form it takes in the packages | [PACKAGE-FORMS.md](dev/design/PACKAGE-FORMS.md) | DEC-097's three forms, the test for a package member, modules as Headless classes and API, structured project options and what stays Studio's; STATUS FORM-01 owns delivery |
 | Parameters on controls, published, bound or driven by authored code | [PARAMETERS.md](dev/design/PARAMETERS.md) | DEC-100's one parameter surface, parameter inlets and controls, published parameters, bindings, authored code and the development sequence; STATUS PARAM-01 owns delivery |
 | Timed events on tracks, and what belongs in an editor | [SEQUENCES.md](dev/design/SEQUENCES.md) | DEC-095's sequence data, document, player and `seq` object; the packages ship no editor; STATUS SEQ-01 owns delivery |
+| What an app chooses, shows and keeps time with | [APP-LAYER.md](dev/design/APP-LAYER.md) | DEC-141 to DEC-146's endpoints and choices, the page that shows, acts and changes scene, `mountApp`, gesture time and judging, analyzer outputs, the arrangement and an app's document, with each package's additions; accepted targets, and STATUS APPS-01 owns delivery |
+| What a component publishes, how it is tried, and an editor's operations | [COMPONENT-LAYER.md](dev/design/COMPONENT-LAYER.md) | DEC-147 and DEC-148's four parts, the named face, the bench, what each editor owns and the rules for operations; STATUS APPS-01 owns delivery |
 | Analyze component boundaries | [ANALYZE-COMPONENTS.md](dev/design/ANALYZE-COMPONENTS.md) | Live analysis surfaces, retained roles and API/Headless report ownership |
 | View component families | [VIEW-COMPONENTS.md](dev/design/VIEW-COMPONENTS.md), [Audio View](dev/design/AUDIO-VIEW-COMPONENTS.md) | Type-selected representations, independent views and notation boundaries |
 | Play component boundaries | [Score Play](dev/design/PLAY-COMPONENTS.md), [Audio Play](dev/design/AUDIO-PLAY-COMPONENTS.md) | Domain-specific playback/input/control roles, shared transport and lifecycle ownership |
