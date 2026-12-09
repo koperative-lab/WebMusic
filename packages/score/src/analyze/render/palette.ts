@@ -5,8 +5,6 @@
 
 import type {DisplayPalette, DisplayRGB, DisplayTheme} from '@webmusic/ui/stage';
 
-export {defaultDisplayPalette as defaultPalette} from '@webmusic/ui/stage';
-
 export type RGB = DisplayRGB;
 
 /** `mono` draws in the page's neutral roles only; `color` adds a hue per pitch class and key. */

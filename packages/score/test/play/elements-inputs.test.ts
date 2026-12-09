@@ -5,26 +5,25 @@ import {describe, expect, it, vi} from 'vitest';
 import {
   DEFAULT_CHORDS,
   DEFAULT_TR808_GRID_MAP,
-  NoteInputElement,
   QWERTY_GRID_COLS,
   QWERTY_GRID_KEYS,
   QWERTY_GRID_ROWS,
   QWERTY_KEY_MAP,
-  defineNoteInputElement,
   gridIndexToRef,
   gridKeyboardMidi,
   gridPadIndex,
   gridPadMidi,
   gridQwertyCellMidi,
   gridRefToIndex,
+  lfoWave,
   parseGridMap,
   qwertyMidi,
   qwertyOffsetIsBlack,
-} from '../../src/play/element/score-note-input';
+} from '../../src/play';
+import {NoteInputElement, defineNoteInputElement} from '../../src/play/element/score-note-input';
 import {
   SynthPanelElement,
   defineSynthPanelElement,
-  lfoWave,
   parseSections,
 } from '../../src/play/element/score-synth-panel';
 

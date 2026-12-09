@@ -3,7 +3,7 @@
 // Headless/API analysis remains separate.
 
 export type {AnalysisErrorDetail, AnalysisSeekDetail} from './internal/display/display-element';
-export type {AnalysisTheme} from './internal/display/palette';
+export type {AnalysisTheme} from '../render/palette';
 export type {DisplaySize as AnalysisSize} from '@webmusic/ui/stage';
 export {ChordAnalysisElement, defineChordAnalysisElement} from './score-chord';
 export {IntervalAnalysisElement, defineIntervalAnalysisElement} from './score-interval';
@@ -16,7 +16,7 @@ import {defineScaleAnalysisElement} from './score-scale';
 import {defineRhythmAnalysisElement} from './score-rhythm';
 
 /** Register the four Analyze components at their default tags. Idempotent and SSR-safe. */
-export function defineAllAnalysisElements(): void {
+export function defineAllScoreAnalyzeElements(): void {
   defineChordAnalysisElement();
   defineIntervalAnalysisElement();
   defineScaleAnalysisElement();

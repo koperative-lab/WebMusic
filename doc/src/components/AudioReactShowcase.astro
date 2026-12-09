@@ -1,0 +1,138 @@
+---
+import LiveDemoCanvas from './LiveDemoCanvas.astro';
+
+interface Props {
+  demo: 'player' | 'waveform' | 'spectrogram' | 'pitch' | 'analysis' | 'workspace';
+}
+
+const { demo } = Astro.props;
+const canvasSize =
+  demo === 'player' || demo === 'analysis'
+    ? 'compact'
+    : demo === 'workspace'
+      ? 'tall'
+      : 'default';
+---
+
+<div class="wui-panel wui-panel--flow not-content audio-react-showcase" data-audio-react-preset={demo}>
+  <div class="wui-panel__title">
+    <span>@webmusic/audio/react</span>
+    <strong data-audio-react-title>React preset</strong>
+  </div>
+  <LiveDemoCanvas size={canvasSize}>
+    <div class="audio-react-showcase__surface" data-audio-react-root></div>
+  </LiveDemoCanvas>
+</div>
+
+<script>
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { loadArabesqueAudioExcerpt } from './headless/arabesque-audio';
+  import {
+    AudioAnalysisSummary,
+    SimpleAudioPlayer,
+    SimpleAudioWorkspace,
+    SimplePitch,
+    SimpleSpectrogram,
+    SimpleWaveform,
+  } from '@webmusic/audio/react';
+
+  // The opening twenty seconds of Arabesque No. 1, decoded once for every showcase.
+  const demoClip = loadArabesqueAudioExcerpt(20);
+
+  const renderPreset = async (root: HTMLElement) => {
+    if (root.dataset.initialized) return;
+    root.dataset.initialized = 'true';
+
+    const mount = root.querySelector<HTMLElement>('[data-audio-react-root]')!;
+    const title = root.querySelector<HTMLElement>('[data-audio-react-title]')!;
+    let clip: Awaited<typeof demoClip>;
+    try {
+      clip = await demoClip;
+    } catch {
+      mount.textContent = 'Could not load Arabesque No. 1.';
+      return;
+    }
+    if (!root.isConnected) return;
+    const demo = root.dataset.audioReactPreset;
+    let element: React.ReactNode;
+
+    if (demo === 'player') {
+      title.textContent = 'SimpleAudioPlayer';
+      element = React.createElement(SimpleAudioPlayer, { clip, controlsClassName: 'audio-react-demo-transport' });
+    }
+    if (demo === 'waveform') {
+      title.textContent = 'SimpleWaveform';
+      element = React.createElement(SimpleWaveform, { clip, ariaLabel: 'Arabesque No. 1 waveform' });
+    }
+    if (demo === 'spectrogram') {
+      title.textContent = 'SimpleSpectrogram';
+      element = React.createElement(SimpleSpectrogram, { clip, ariaLabel: 'Arabesque No. 1 spectrogram' });
+    }
+    if (demo === 'pitch') {
+      title.textContent = 'SimplePitch';
+      element = React.createElement(SimplePitch, { clip, ariaLabel: 'Arabesque No. 1 pitch' });
+    }
+    if (demo === 'analysis') {
+      title.textContent = 'AudioAnalysisSummary';
+      element = React.createElement(AudioAnalysisSummary, { clip, className: 'audio-react-demo-analysis' });
+    }
+    if (demo === 'workspace') {
+      title.textContent = 'SimpleAudioWorkspace';
+      element = React.createElement(SimpleAudioWorkspace, {
+        clip,
+        className: 'audio-react-demo-workspace',
+        controlsClassName: 'audio-react-demo-transport',
+        analysis: { className: 'audio-react-demo-analysis' },
+        spectrogram: {},
+      });
+    }
+
+    createRoot(mount).render(element);
+  };
+
+  document.querySelectorAll<HTMLElement>('[data-audio-react-preset]').forEach(renderPreset);
+</script>
+
+<style>
+  .audio-react-showcase__surface {
+    min-height: 4rem;
+    overflow: auto;
+  }
+
+  .audio-react-demo-analysis {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0;
+  }
+
+  .audio-react-demo-analysis div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    border-top: 1px solid var(--wm-border, #e3e3e3);
+    padding-top: 0.4rem;
+  }
+
+  .audio-react-demo-analysis div:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .audio-react-demo-analysis dt,
+  .audio-react-demo-analysis dd {
+    margin: 0;
+    font-family: var(--ws-mono);
+    font-size: 0.74rem;
+  }
+
+  .audio-react-demo-analysis dd {
+    font-weight: 800;
+    text-align: right;
+  }
+
+  .audio-react-demo-workspace {
+    display: grid;
+    gap: 0.75rem;
+  }
+</style>

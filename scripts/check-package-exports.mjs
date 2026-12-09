@@ -7,7 +7,7 @@ import {promisify} from 'node:util';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {runInNewContext} from 'node:vm';
 import ts from 'typescript';
-import {expectedBrowserGlobals, expectedPublicEntries, expectedPublicEntryKinds, packageDirectories} from './package-policy.mjs';
+import {expectedBrowserGlobals, expectedPublicEntries, expectedPublicEntryKinds, packageDirectories, rootReexportExemptions} from './package-policy.mjs';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -145,6 +145,7 @@ await checkKernelReexports();
 await checkCommonJsWorkerFallbacks();
 await checkAnalysisWorkerEntryPurity();
 await checkCombinedAudioGlobals();
+await checkCombinedScoreGlobals();
 checkPublicDeclarations();
 
 if (errors.length > 0) {
@@ -167,6 +168,7 @@ async function checkKernelReexports() {
       const namespace = await load('.');
       for (const subpath of expectedPublicEntries[manifest.name]) {
         if (subpath === '.' || subpath === './package.json') continue;
+        if (rootReexportExemptions[manifest.name]?.includes(subpath)) continue;
         for (const [name, value] of Object.entries(await load(subpath))) {
           if (namespace[name] !== value) {
             errors.push(`@webmusic/kernel ${condition} ${subpath}: root re-export ${name} has a different identity.`);
@@ -421,6 +423,42 @@ async function checkCombinedAudioGlobals() {
       }
     } catch (error) {
       errors.push(`@webmusic/audio globals (${order.join(' then ')}): ${message(error)}.`);
+    }
+  }
+}
+
+// Score's three bundles on one page (DEC-165): in any order each registers its
+// own tags once, and none redefines another's.
+async function checkCombinedScoreGlobals() {
+  const directory = path.join(packagesRoot, 'score');
+  const manifest = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
+  const globals = expectedBrowserGlobals['@webmusic/score'];
+  for (const order of [['play', 'view', 'analyze'], ['analyze', 'view', 'play'], ['view', 'analyze']]) {
+    const defined = new Map();
+    const sandbox = {
+      HTMLElement: class {},
+      customElements: {
+        get: tag => defined.get(tag),
+        define: (tag, constructor) => {
+          if (defined.has(tag)) throw new Error(`Duplicate registration of <${tag}>`);
+          defined.set(tag, constructor);
+        },
+      },
+    };
+    try {
+      for (const capability of order) {
+        const entry = manifest.exports[`./${capability}/global`].default;
+        const sourcePath = path.join(directory, entry);
+        runInNewContext(await readFile(sourcePath, 'utf8'), sandbox, {filename: sourcePath});
+      }
+      for (const capability of order) {
+        const contract = globals[`./${capability}/global`];
+        for (const tag of contract.elements) {
+          if (!defined.has(tag)) throw new Error(`the ${capability} bundle did not register <${tag}>`);
+        }
+      }
+    } catch (error) {
+      errors.push(`@webmusic/score globals (${order.join(' then ')}): ${message(error)}.`);
     }
   }
 }

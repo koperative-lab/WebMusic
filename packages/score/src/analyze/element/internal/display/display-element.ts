@@ -19,15 +19,17 @@ import {
 } from '@webmusic/ui/stage';
 import type {StatusState} from '@webmusic/ui/status';
 import {Rational, type Score} from '../../../../core';
-import {createTransportClock, rateFromDurations, type TransportClock} from '../../../headless/transport-clock';
+import {createTransportClock, type TransportClock} from '../../../headless/transport-clock';
+import {rateFromDurations} from '../../../core/transport-rate';
 import {HTMLElementBase, cssSizeAttr, upgradeProperties} from '../../base';
 import {
   bindAnalysisPlayer, readAnalysisPlayerScore, seekAnalysisPlayer,
   type AnalysisPlayerOwner, type AnalysisTimeUpdate,
 } from '../player-binding';
 import {createScoreSource} from '../score-source';
-import {defaultPalette, type AnalysisPalette, type AnalysisTheme} from './palette';
-import type {AnalysisDisplay, DisplayState} from './types';
+import {defaultDisplayPalette as defaultPalette} from '@webmusic/ui/stage';
+import type {AnalysisPalette, AnalysisTheme} from '../../../render/palette';
+import type {AnalysisDisplay, DisplayState} from '../../../render/types';
 
 /** Detail of the `webscore:error` a display dispatches when it cannot load, draw or seek. */
 export interface AnalysisErrorDetail {

@@ -41,7 +41,7 @@ import {defineScoreLiveElement} from './score-live';
 import {defineSheetViewElement} from './score-sheet';
 
 /** Register every score View Element. Idempotent and SSR-safe. */
-export function defineAllViewElements(): void {
+export function defineAllScoreViewElements(): void {
   defineScoreViewElement();
   defineScoreGridViewElement();
   definePitchViewElement();

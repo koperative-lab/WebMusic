@@ -16,7 +16,7 @@ const headlessSources = {
   'play/effect': ['effects'],
   'play/score-player': ['score-player', 'score-module', 'note-modules'],
   'play/rack': ['rack', 'score-rack-module'],
-  'analyze/analysis-session': ['session', 'report'],
+  'analyze/analysis-session': ['session'],
   'analyze/analysis-follower': ['follower', 'transport-clock'],
   'view/score-map-view': ['score-map'],
   'view/score-view': ['score-view', 'score-editing'],

@@ -37,10 +37,10 @@ const rules = Object.freeze([
  */
 export const componentSurfaceExemptions = Object.freeze([
   Object.freeze({
-    source: 'packages/audio/src/react/index.tsx',
+    source: 'packages/audio/src/react/views.tsx',
     rule: 'widget-role',
     detail: 'gives its own node the role "slider"',
-    reason: 'WaveformView is the waveform itself; with a player, a click on it and its arrow keys move the playhead, and the role says so.',
+    reason: 'WaveformView, SpectrogramView and PitchView are the drawing itself; with a player, a click on one and its arrow keys move the playhead, and the role says so.',
   }),
 ]);
 
@@ -151,12 +151,12 @@ const ROLL = 'Notes drawn on a time axis from the score — the domain view itse
  * here with its reason or composed from the kit instead.
  */
 export const scoreDrawingOwners = Object.freeze({
-  'packages/score/src/analyze/element/internal/display/chord-circles.ts': ANALYSIS,
-  'packages/score/src/analyze/element/internal/display/chord-displays.ts': ANALYSIS,
-  'packages/score/src/analyze/element/internal/display/draw.ts': ANALYSIS,
-  'packages/score/src/analyze/element/internal/display/interval-displays.ts': ANALYSIS,
-  'packages/score/src/analyze/element/internal/display/rhythm-displays.ts': ANALYSIS,
-  'packages/score/src/analyze/element/internal/display/scale-displays.ts': ANALYSIS,
+  'packages/score/src/analyze/render/chord-circles.ts': ANALYSIS,
+  'packages/score/src/analyze/render/chord-displays.ts': ANALYSIS,
+  'packages/score/src/analyze/render/draw.ts': ANALYSIS,
+  'packages/score/src/analyze/render/interval-displays.ts': ANALYSIS,
+  'packages/score/src/analyze/render/rhythm-displays.ts': ANALYSIS,
+  'packages/score/src/analyze/render/scale-displays.ts': ANALYSIS,
   'packages/score/src/react/views.tsx': 'The SVG a React view hands its renderer to draw the score into; it draws nothing itself.',
   'packages/score/src/view/render/annotations.ts': `Expression marks of the score on its views. ${ENGRAVING}`,
   'packages/score/src/view/render/renderers/staff.ts': ENGRAVING,

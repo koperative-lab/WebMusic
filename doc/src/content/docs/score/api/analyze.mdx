@@ -793,7 +793,7 @@ Choose a report and a Arabesque No. 1 import below. MIDI and MXL expose differen
 ### Report Import
 
 ```ts
-import {createScoreReport} from '@webmusic/score/analyze/headless';
+import {createScoreReport} from '@webmusic/score/analyze';
 
 const report = createScoreReport(score);
 console.table(report.rows);
@@ -862,7 +862,9 @@ Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Ana
 
 | API | Kind | Use it for |
 | --- | --- | --- |
-| `defineAllAnalysisElements()` | Components | Register the four elementary Analyze tools from `@webmusic/score/analyze/element`; individual classes and helpers are owned by the [Element references](/score/element/#analyze). |
+| `defineAllScoreAnalyzeElements()` | Components | Register the four elementary Analyze tools from `@webmusic/score/analyze/element`; individual classes and helpers are owned by the [Element references](/score/element/#analyze). |
+| `createChordDisplay` · `createIntervalDisplay` · `createScaleDisplay` · `createRhythmDisplay` and their `create*Source` | Displays (`@webmusic/score/analyze/render`) | [Draw the four tools' displays in your own canvas](#draw-the-displays-yourself). |
+| `rateFromDurations(nominal, transport)` | Transport rate | The rate read from two durations; [the transport clock](#the-transport-clock) computes with it. |
 | `summarizeScore(score)` | Summary | Metadata, counts, duration, tempo, meter, key, and pitch range. |
 | `distributions(score)` | Statistics | Duration-weighted pitch classes, melodic interval counts and note-duration counts. |
 | `chordTimeline(score, opts?)` | Harmony analysis | Zero-config chord labels over fixed musical windows (quarters). |
@@ -879,7 +881,7 @@ Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Ana
 | `inspectScoreRhythm(score, options?)` | Rhythm inspection | Inspect meter-aligned beats, subdivisions, note onsets and explicit accent/offbeat cues in a quarter-note region. |
 | `rhythmPatterns(score, length?)` | Rhythm analysis | Count repeated duration patterns and their onset positions. |
 | `voiceLeading(score)` | Voice-leading analysis | Report large leaps and simple parallel-motion issues. |
-| `createScoreReport(score)`, `ScoreReport` | Headless helper / type | [Whole-score formatted reports](#reports); exported from `@webmusic/score/analyze/headless`. |
+| `createScoreReport(score)`, `ScoreReport` | Report / type | [Whole-score formatted reports](#reports); stateless, so the API's (DEC-165). |
 | `createScoreAnalysisSession(score, opts?)` | Headless session | [Incremental analysis](/score/headless/analyze/analysis-session/), from `@webmusic/score/analyze/headless`. |
 | `createAnalysisFollower(options?)` | Headless follower | [Playback-connected analysis and navigation](/score/headless/analyze/analysis-follower/), from `/headless`. |
 | `createLiveChordTracker(callbacks)` | Live analysis | Track sounding MIDI notes and publish chord, note-set and recent-history state with no UI. |
@@ -1042,10 +1044,60 @@ string pitches, inlays and neck length as well as the requested search window.
 They take the `Score` and not just the `ScoreAnalysisResult` on purpose: a
 `ChordSegment` carries pitch classes, and a stave needs octaves.
 
+## Draw the displays yourself
+
+`@webmusic/score/analyze/render` holds the displays of the four Analyze tools —
+`<score-chord>`, `<score-interval>`, `<score-scale>` and `<score-rhythm>` — for a
+canvas you own, as `@webmusic/audio/analyze/render` holds the meter's painters
+(DEC-165). A display paints one frame from one state; it reads its data through
+a source made from the options the tag takes as attributes, memoised on the
+state's `revision`. The tags compose the same displays with a player binding
+and the UI Kit's display frame.
+
+```ts
+import {Rational} from '@webmusic/score';
+import {loadScoreFromUrl} from '@webmusic/score/io';
+import {createChordDisplay, createChordSource} from '@webmusic/score/analyze/render';
+import {defaultDisplayPalette} from '@webmusic/ui/stage';
+
+const score = await loadScoreFromUrl('/midi/Arabesque%20No.1.mid');
+const display = createChordDisplay('wheel', createChordSource({key: {tonic: 'E', mode: 'major'}}));
+
+const canvas = document.querySelector('canvas')!;
+const frame = {context: canvas.getContext('2d')!, canvas, width: canvas.width, height: canvas.height, pixelRatio: 1, time: 0};
+const quarters = 8;
+display.paint(frame, {
+  score, revision: 1, quarters, seconds: score.timeMap.quartersToSeconds(Rational.from(quarters)),
+  playing: false, sounding: [], soundingAt: -Infinity, now: performance.now(), palette: defaultDisplayPalette(),
+});
+console.log(display.describe({score, revision: 1, quarters, seconds: 0, playing: false, sounding: [], soundingAt: -Infinity, now: 0, palette: defaultDisplayPalette()}));
+```
+
+| Display | Types | Source and its options |
+| --- | --- | --- |
+| `createChordDisplay(type, source)` | `CHORD_DISPLAY_TYPES`: `name`, `track`, `wheel`, `tonnetz` | `createChordSource({mode, grouping, beatGroups, key, spelling, pitchMode})`: the chord under the playhead, or in `live` mode the notes held. |
+| `createIntervalDisplay(type, source)` | `INTERVAL_DISPLAY_TYPES`: `clock`, `ladder`, `contour` | `createIntervalSource({kind, part, voice, pitchMode})`: melodic, harmonic or both. |
+| `createScaleDisplay(type, source)` | `SCALE_DISPLAY_TYPES`: `chroma`, `necklace`, `keyscape` | `createScaleSource({tonic, scale, part, voice, pitchMode})`: the pitches against a chosen tonic and scale; no tonic draws no reference. |
+| `createRhythmDisplay(type, source)` | `RHYTHM_DISPLAY_TYPES`: `necklace`, `grid`, `radar` | `createRhythmSource({part, beatGroups, subdivision})`: the written attacks against the beats. |
+
+A source takes its options as a value or as a function read when needed, so it
+can follow settings that change — bump `revision` when they do, as the tags do
+when an attribute changes. Its second argument receives a setting it cannot
+use, such as an unspelled tonic; the display then draws nothing for it, and
+nothing throws. The state (`ScoreAnalysisDisplayState`) carries the score, the
+playhead in quarters and nominal seconds, whether it plays, the MIDI notes held
+and when they changed, the frame clock in milliseconds and the palette, the UI
+Kit's `DisplayPalette` (`ScoreAnalysisPalette`). A display
+(`ScoreAnalysisDisplay`) also reports its `label`, preferred `aspect` and
+`minHeight`, its reading in words through `describe(state)`, whether it still
+moves while the transport is still through `animating?(state)`, and — for one
+that `seeks` — the quarter under a point through `hit?(x, y, frame, state)`.
+
 ## The transport clock
 
-[createTransportClock](/score/headless/analyze/analysis-follower/#presentation-clock) and
-`rateFromDurations` are exported by `@webmusic/score/analyze/headless`. The
+[createTransportClock](/score/headless/analyze/analysis-follower/#presentation-clock) is
+exported by `@webmusic/score/analyze/headless`; `rateFromDurations`, the
+stateless rate it reads from two durations, by this entry (DEC-165). The
 object reference owns samples, readings, scrubbing, defaults and time units.
 It predicts display motion between supplied timestamps and owns no playback
 clock or scheduler.

@@ -29,26 +29,32 @@ capability pages below document what is inside each entry.
 | `@webmusic/score/io/load` | code-only sub-entry | The loader surface on its own, for consumers that want only `loadScore`. |
 | `@webmusic/score/io/formats` | code-only sub-entry | Per-format parsers and serializers (MIDI, MusicXML, MXL, ABC). |
 | `@webmusic/score/io/worker-client` · `@webmusic/score/io/worker-protocol` · `@webmusic/score/io/worker` | worker triple | Off-main-thread parsing: the client, the wire protocol, and the worker runtime. |
-| `@webmusic/score/play` | [capability root](/score/api/play/) | Stateless playback: SFZ parsing, offline WAV render, recording → `Score`. |
+| `@webmusic/score/play` | [capability root](/score/api/play/) | Stateless playback: SFZ parsing, offline WAV render, recording → `Score`, and the helpers the engines compute with (tap tempo, LFO waves, EQ scales, MIDI bytes, zone choice). |
 | `@webmusic/score/play/headless` | [Headless](/score/headless/#play) | `ScorePlayer`, `InteractivePlayer`, `Rack`, `Sound`, `Effect`, `LfoController`, `PlayerController`. |
-| `@webmusic/score/play/drivers` | code-only sub-entry | Browser transport adapters: scroll, pointer, orientation, arbitrary values. |
-| `@webmusic/score/play/element` | [Components](/score/element/#play) | `<score-player>`, `<score-rack-control>`, `<score-note-input>`, `<score-recorder>`, `<score-synth-panel>`. |
+| `@webmusic/score/play/drivers` | code-only sub-entry | Browser transport adapters: scroll, pointer, orientation, arbitrary values — Kernel's, as `@webmusic/audio/play/drivers` carries them. |
+| `@webmusic/score/play/element` | [Components](/score/element/#play) | `<score-player>`, `<score-rack-control>`, `<score-rack-part>`, `<score-note-input>`, `<score-recorder>`, `<score-synth-panel>`, `<score-effect>`, `<score-metronome>`. |
 | `@webmusic/score/play/auto` | registration | Imports the play elements and registers them on evaluation. |
 | `@webmusic/score/play/global` | browser IIFE | `<script>`-tag bundle exposing `WebMusicScorePlay` and registering the play elements. |
-| `@webmusic/score/play/demos` | teaching entry | Ready-made demo elements with built-in sample music. |
-| `@webmusic/score/analyze` | [capability root](/score/api/analyze/) | Key, chords, roman numerals, motifs, voice leading, rhythm, distributions, summaries. |
-| `@webmusic/score/analyze/headless` | [Headless](/score/headless/#analyze) | `ScoreAnalysisSession`, the live trackers, `createScoreReport`. |
+| `@webmusic/score/analyze` | [capability root](/score/api/analyze/) | Key, chords, roman numerals, motifs, voice leading, rhythm, distributions, summaries, reports. |
+| `@webmusic/score/analyze/headless` | [Headless](/score/headless/#analyze) | `ScoreAnalysisSession`, the follower, the transport clock, the live trackers. |
+| `@webmusic/score/analyze/render` | code-only sub-entry | The four Analyze tools' displays and their sources, to draw in a canvas the caller owns ([Draw the displays yourself](/score/api/analyze/#draw-the-displays-yourself)). |
 | `@webmusic/score/analyze/element` | [Components](/score/element/#analyze) | Chord score/live modes, spelled intervals, explicit scale degrees and grouped rhythmic placement. |
+| `@webmusic/score/analyze/auto` | registration | Imports the four Analyze tools and registers them on evaluation. |
+| `@webmusic/score/analyze/global` | browser IIFE | `<script>`-tag bundle exposing `WebMusicScoreAnalyze` and registering the four tools. |
 | `@webmusic/score/analyze/worker-client` · `@webmusic/score/analyze/worker-protocol` · `@webmusic/score/analyze/worker` | worker triple | Off-main-thread analysis: the client, the wire protocol, and the worker runtime. |
 | `@webmusic/score/view` | [capability root](/score/api/view/) | Layout and projection helpers, pure edit operations, document contracts and position maps. |
 | `@webmusic/score/view/headless` | [Headless](/score/headless/#view) | `createScoreView`, map/pitch/editing models, `createActiveNoteTracker`, `ScoreEditor` and `loadScoreEditor`. |
 | `@webmusic/score/view/render` | code-only sub-entry | Imperative DOM/canvas/SVG renderers and the player binding. |
-| `@webmusic/score/view/element` | [Components](/score/element/#view) | `<score-view>`, `<score-grid>`, `<score-pitch>` and `<score-sheet>`. |
+| `@webmusic/score/view/element` | [Components](/score/element/#view) | `<score-view>`, `<score-grid>`, `<score-pitch>`, `<score-live>` and `<score-sheet>`. |
+| `@webmusic/score/view/auto` | registration | Imports the view elements and registers them on evaluation. |
+| `@webmusic/score/view/global` | browser IIFE | `<script>`-tag bundle exposing `WebMusicScoreView` and registering the view elements. |
 | `@webmusic/score/react` | [capability root](/score/api/react/) | React components and hooks for the existing I/O, Play, Analyze and View composition; React is an optional peer. |
 
-Score has no `/view/auto` or `/view/global`, and no `/analyze/auto`.
-Only Play supplies automatic registration and a browser IIFE; View tags
-register explicitly. Document editing has no React wrapper.
+Play, View and Analyze each supply automatic registration and a browser IIFE,
+as Audio's do (DEC-165): `defineAllScorePlayElements()`,
+`defineAllScoreViewElements()` and `defineAllScoreAnalyzeElements()` are what
+each `/auto` entry calls, and the three bundles load together on one page,
+each registering its own tags once. Document editing has no React wrapper.
 
 ## Install
 

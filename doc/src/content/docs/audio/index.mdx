@@ -87,7 +87,7 @@ Add the view and analysis elements the same way — each capability has its own 
 ```
 
 Play, View and Analyze supply these IIFEs. Each IIFE is its capability's `/global` entry and exposes one window
-global carrying its exports plus a `defineAllAudioElements()`:
+global carrying its exports plus its capability's register-all function (`defineAllAudioPlayElements()`, `defineAllAudioViewElements()` or `defineAllAudioAnalyzeElements()`):
 **`WebMusicAudioPlay`** (`dist/play/auto.global.js`),
 **`WebMusicAudioView`** (`dist/view/auto.global.js`), and
 **`WebMusicAudioAnalyze`** (`dist/analyze/auto.global.js`).
@@ -128,12 +128,12 @@ The original `view/element` and `view/auto` meter entries remain compatibility
 paths to the same `<audio-meter>` implementation; using both auto entries does
 not register a second class.
 
-Every capability also exports a `defineAllAudioElements()` aggregate from its `/element` subpath — exactly what each `/auto` entry calls for you:
+Every capability also exports a register-all function from its `/element` subpath — `defineAllAudioPlayElements()`, `defineAllAudioViewElements()` and `defineAllAudioAnalyzeElements()`, exactly what each `/auto` entry calls for you:
 
 ```ts
-import { defineAllAudioElements } from "@webmusic/audio/play/element";
+import { defineAllAudioPlayElements } from "@webmusic/audio/play/element";
 
-defineAllAudioElements(); // every element in @webmusic/audio/play, at default tags
+defineAllAudioPlayElements(); // every element in @webmusic/audio/play, at default tags
 ```
 
 Elements ship from the `/element` subpath, so each capability root tree-shakes free of DOM code. Every tag, its owning page and the shared theming variables are on the **[Components page](/audio/element/)**.

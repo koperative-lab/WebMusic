@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {defineAudioLevelAnalyzerElement, type AudioLevelAnalyzerElement} from '../../src/analyze/element/audio-level';
-import {defineAllAudioElements} from '../../src/analyze/element';
+import {defineAllAudioAnalyzeElements} from '../../src/analyze/element';
 import {modulePlayerElement} from './module-player-fixture';
 import {recordCanvas, type CanvasRecord} from './canvas-recorder';
 
 defineAudioLevelAnalyzerElement();
-defineAllAudioElements();
+defineAllAudioAnalyzeElements();
 
 function analyser() {
   let amplitude = 0.2;

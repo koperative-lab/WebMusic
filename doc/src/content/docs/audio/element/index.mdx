@@ -33,7 +33,7 @@ mixer display selection and mix controls without a duplicate transport bar.
 | [`<audio-recorder>`](/audio/element/play/audio-recorder/) | `defineAudioRecorderElement(tag?)` | Capture microphone input and audition the finished take through the player. |
 | [`<audio-microphone>`](/audio/element/play/audio-microphone/) | `defineAudioMicrophoneElement(tag?)` | Open the microphone as an audio source an analyzer, a view or a meter taps. |
 | [`<audio-panel>`](/audio/element/play/audio-panel/) | `defineAudioPanelElement(tag?)` | Dials for the parameters of a player and of each of its inserts. |
-| — | `defineAllAudioElements()` | Register the Play tags, including the nonvisual effect declaration. |
+| — | `defineAllAudioPlayElements()` | Register the Play tags, including the nonvisual effect declaration. |
 
 Imports come from `@webmusic/audio/play/element`; `/play/auto` registers them on
 import.
@@ -101,7 +101,7 @@ point regions and assign them to [`<audio-view>.regions`](/audio/element/view/au
 ```
 
 `import '@webmusic/audio/analyze/auto'` registers the five tags at their default
-names. `defineAllAudioElements()` does the same from the tree-shakeable
+names. `defineAllAudioAnalyzeElements()` does the same from the tree-shakeable
 `@webmusic/audio/analyze/element` entry, which does not auto-register. Individual
 registration helpers allow a smaller selected surface.
 
@@ -112,7 +112,7 @@ registration helpers allow a smaller selected surface.
 | `<audio-oscilloscope>` | `defineAudioOscilloscopeElement(tag?)` | Triggered time-domain inspection. |
 | `<audio-spectrum>` | `defineAudioSpectrumAnalyzerElement(tag?)` | Probeable live spectrum. |
 | `<audio-transient>` | `defineAudioTransientAnalyzerElement(tag?)` | Approximate streaming attack inspection. |
-| — | `defineAllAudioElements()` | Register all five default tags. |
+| — | `defineAllAudioAnalyzeElements()` | Register all five default tags. |
 
 ## View
 
@@ -157,7 +157,7 @@ Point `<audio-view>` at an [`<audio-player>`](/audio/element/play/audio-player/)
 | [`<audio-view type="pitch">`](/audio/element/view/audio-view/#what-each-drawing-needs) | — | The recording's pitch contour on a note axis. |
 | [`<audio-clip>`](/audio/element/view/audio-clip/) | `defineAudioClipElement(tag?)` | Waveform clip editor over a borrowed editor. |
 | [`<audio-live>`](/audio/element/view/audio-live/) | `defineAudioLiveElement(tag?)` | A scrolling projection of a live `AnalyserNode`: waveform, spectrogram or pitch. |
-| `AudioViewElement`, `AudioClipElement`, `AudioLiveElement` | `defineAllAudioElements()` | The classes behind the tags — extend one to build a custom surface, or register every element at its default tag. |
+| `AudioViewElement`, `AudioClipElement`, `AudioLiveElement` | `defineAllAudioViewElements()` | The classes behind the tags — extend one to build a custom surface, or register every element at its default tag. |
 | [`AudioViewDragMode`](/audio/element/view/audio-view/#dragging-and-seeking) | type from `@webmusic/audio/view/element` | `seek`, `scrub`, `pan` or `none` for the AudioView Element's `dragMode` property. |
 
 ## Theming

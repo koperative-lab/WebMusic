@@ -6,7 +6,8 @@ import type {ModuleHandle} from '@webmusic/kernel/module';
 import {isScoreEditorPort, type Score, type ScoreEditorPort, type ScoreInteractionSession,
   type ScorePlaybackSnapshot} from '../../../core';
 import {observeElementSource} from '@webmusic/kernel/element';
-import {createScoreViewEditing, scoreDocumentPlaybackCompatible, type ScoreViewEditing} from '../../headless/score-editing';
+import {createScoreViewEditing, type ScoreViewEditing} from '../../headless/score-editing';
+import {scoreDocumentPlaybackCompatible} from '../../core/document-playback';
 import {HTMLElementBase, cssSizeAttr} from '../base';
 import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
 

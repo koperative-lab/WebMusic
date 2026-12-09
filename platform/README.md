@@ -26,7 +26,8 @@ introducing another mechanism for time, events or resource correlation. Being
 domain-neutral is necessary; a hypothetical future consumer alone is insufficient.
 
 Kernel knows no `Note`, `Score`, `TimeMap`, `AudioClip` or `BeatGrid` and has no
-workspace or third-party dependencies. Domain packages use its public subpaths;
+workspace or third-party dependencies; React is an optional peer of its `/react`
+entry alone (DEC-165). Domain packages use its public subpaths;
 UI remains independent of Kernel. The zero-domain dependency boundary is checked
 by [package-policy.mjs](../scripts/package-policy.mjs) and
 [check-architecture.mjs](../scripts/check-architecture.mjs). Admission still needs
@@ -45,6 +46,7 @@ migration checklist.
 | `/worker` | `WorkerLike`, `RequestTracker` correlation, and `dedicatedWorkerScope()` detection. | Protocol versions, cancellation, latest-wins, restart and replacement; Score analyze's session model remains distinct. |
 | `/audio-context` | SSR-safe `getAudioContextConstructor` and `createWebAudioContext`. | Liveness, resume, creation versus borrowing, and closure; sharing the helper does not share a context instance. |
 | `/player` | Structural `PlayerLike`, timed/stateful/rate/volume/disposable capability interfaces and guards. | Musical time, backends, loading and domain events; `InteractivePlayer` need not pretend to own a timeline. |
+| `/drivers` | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport`, extracted from Score's `/play/drivers` (DEC-165); both families' `/play/drivers` carry them. | The players that satisfy the transport, their rate limits and what a caller binds. |
 | `/effect` | `Effect` / `EffectNodes` over `BaseAudioContext`, plus the modular `InsertChain` and effect-instance lifecycle used by both domains. | Effect catalogs, DSP algorithms, backend-specific switching/tail policies and legacy chain adapters. Sharing a recipe does not share its live instance. |
 | `/module` | Structural module/context/route/parameter contracts; versioned project schema, staged runtime, exact plugin registry and structural editor projection. | Domain models/factories, asset loading, instrument capabilities, parameter-to-DSP adapters, storage and undo. Registration does not grant disposal rights. |
 | `/transport` | `TransportClock` affine anchors and `TimelineMapping`. | Score quarters/nominal seconds, Audio clip seconds/samples, duration clamping and loop policy. |
@@ -52,6 +54,7 @@ migration checklist.
 | `/meter` | `AnalyserMeter`, byte-domain RMS/peak, subtractive peak hold and `aggregateSpectrumBars`, extracted from Score/Audio analyser taps. | Public frames, default scale/decay, spectrum-bar floors and error policy; Audio PCM `calculateLevelMeter` belongs in Audio when migrated. |
 | `/sync` | `TransportGroup` roles, N followers, fixed offsets, rate/drift reconciliation, command serialization, generations and intent; `MirrorClockMaster` for clockless adaptation. | Score/Audio axis conversion, the shared rate's domain limits, model conversion and application session assembly. |
 | `/session` | Source-free SessionTransport, mapped read-only scheduling anchors, invalidation epochs and Session-relative automation/phase. | Domain participant adapters, content/time conversions, audio routing and backend scheduling precision. A Session does not fabricate source data or an audio master output. |
+| `/react` | `useSessionSnapshot` and `useModulePorts`, extracted from Score's React entry (DEC-165); React is Kernel's optional peer, and both families' `/react` carry them. | The provider, players, views and controls each family's React entry owns. |
 
 `dedicatedWorkerScope()` serves Score `io`/`analyze` and Audio `play`/`analyze`
 runtimes.

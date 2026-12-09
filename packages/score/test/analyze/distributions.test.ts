@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../../src/core';
 import {distributions} from '../../src/analyze/core/distributions';
-import {createScoreReport} from '../../src/analyze/headless/report';
+import {createScoreReport} from '../../src/analyze/api/report';
 
 function melody(pitches: string[], durations?: Duration[]): Score {
   const builder = new ScoreBuilder();

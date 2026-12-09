@@ -86,10 +86,6 @@ export function sharedBuffersFor(context: BaseAudioContext): SharedBuffers {
   return buffers;
 }
 
-/** An AudioClip of a buffer's samples, for a waveform view. */
-export function clipOfBuffer(buffer: AudioBuffer): AudioClip {
-  return new AudioClip({sampleRate: buffer.sampleRate, channelData: Array.from({length: buffer.numberOfChannels}, (_, channel) => buffer.getChannelData(channel).slice())});
-}
 
 function bufferName(what: string, name: unknown): string {
   if (typeof name !== 'string' || !name.trim()) throw new TypeError(`${what} needs the name of its buffer.`);

@@ -14,11 +14,11 @@
 // and import the individual `define*` functions from `@webmusic/audio/play/element`.
 // ============================================================================
 
-import {defineAllAudioElements} from './index';
+import {defineAllAudioPlayElements} from './index';
 
 // The side effect: register all elements as soon as this module is evaluated.
 // The elements decode on the main thread; the opt-in decode worker is I/O's.
-defineAllAudioElements();
+defineAllAudioPlayElements();
 
 // Re-export the named API too, so the same module can also be used imperatively
 // (e.g. `import { defineAudioPlayerElement } from '@webmusic/audio/play/auto'`).

@@ -7,7 +7,7 @@ import {createLiveChordTracker, createLiveKeyTracker, type LiveChordState} from 
 import {identifyChordFromMidi, segmentChords} from '../../src/analyze/core/chords';
 import {rhythmPatterns} from '../../src/analyze/core/motif';
 import {voiceLeading} from '../../src/analyze/core/voice-leading';
-import {createScoreReport} from '../../src/analyze/headless/report';
+import {createScoreReport} from '../../src/analyze/api/report';
 import {createTransportClock} from '../../src/analyze/headless/transport-clock';
 import {createScoreAnalysisSession} from '../../src/analyze/headless/session';
 import {projectMotifFlow, projectVoiceFlow} from '../../src/analyze/api/workbench';

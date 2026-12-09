@@ -2,13 +2,13 @@
 // a score, or the notes held in live mode (DEC-113). Every chord display draws
 // from this one reading, so they agree on what the chord is.
 
-import {Pitch, type Score} from '../../../../core';
+import {Pitch, type Score} from '../../core';
 import {
   inspectChordPitches, inspectScoreChords, spellChord,
   type BasicChordCandidate, type BeatGroups, type IntervalPitchMode, type Key, type ScoreChordGrouping,
   type ScoreChordSpan, type SpellingPreference,
-} from '../../../core';
-import {spanIndexAt} from '../../../core/display-timeline';
+} from '../core';
+import {spanIndexAt} from '../core/display-timeline';
 import type {DisplayState} from './types';
 
 /** One chord as a display draws it. */

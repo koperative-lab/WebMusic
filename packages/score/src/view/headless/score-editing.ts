@@ -1,7 +1,7 @@
 import {
   ScoreEditError, type NoteId, type ScoreDocumentSnapshot, type ScoreDraftResult,
   type ScoreEditOperation, type ScoreEditResult, type ScoreEditorPort, type ScoreEditorState,
-  type ScoreInteractionSession, type ScoreInteractionSnapshot, type ScorePlaybackSnapshot,
+  type ScoreInteractionSession, type ScoreInteractionSnapshot,
 } from '../../core';
 
 export interface ScoreViewEditingOptions {
@@ -137,11 +137,4 @@ export function createScoreViewEditing(editor: ScoreEditorPort, options: ScoreVi
       }
     },
   };
-}
-
-/** A matching document ID alone is insufficient for transport overlays or seeking. */
-export function scoreDocumentPlaybackCompatible(document: ScoreDocumentSnapshot, playback?: ScorePlaybackSnapshot): boolean {
-  return document.status === 'ready' && playback?.readiness === 'ready' &&
-    playback.documentBinding?.status === 'ready' && playback.documentBinding.documentCoordinates === true &&
-    playback.documentId === document.documentId && playback.documentRevision === document.documentRevision;
 }

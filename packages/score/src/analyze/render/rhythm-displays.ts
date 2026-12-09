@@ -2,9 +2,9 @@
 // score fall against its beats and their divisions.
 
 import type {CanvasStageFrame} from '@webmusic/ui/stage';
-import type {Score} from '../../../../core';
-import type {RhythmBeat, RhythmInspection, RhythmOnset} from '../../../core';
-import {upperBound} from '../../../core/display-timeline';
+import type {Score} from '../../core';
+import type {RhythmBeat, RhythmInspection, RhythmOnset} from '../core';
+import {upperBound} from '../core/display-timeline';
 import {caption, drawReading, figureAndReading, label, line, polar, ring, square} from './draw';
 import {mix, rgba, type RGB} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';

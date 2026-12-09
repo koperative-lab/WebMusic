@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {Sound, playbackRateFor, chooseZone, type HeadlessSynth} from '../../src/play/headless';
-import {parseSfz, resolveSfzZones, parseSfzKey} from '../../src/play';
+import {Sound, type HeadlessSynth} from '../../src/play/headless';
+import {chooseZone, parseSfz, parseSfzKey, playbackRateFor, resolveSfzZones} from '../../src/play';
 
 type Z = {sample: string; loKey: number; hiKey: number; loVel: number; hiVel: number};
 const zone = (sample: string, loKey: number, hiKey: number, loVel: number, hiVel: number): Z => ({sample, loKey, hiKey, loVel, hiVel});

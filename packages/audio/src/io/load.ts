@@ -15,7 +15,6 @@ import {
 } from '../core';
 import {decodeAudio, type DecodeOptions} from './decode';
 import {detectAudioFormat, formatFromExtension} from './format-detect';
-import {parseWav} from './wav';
 import {
   assertDecodedSize,
   assertDecodedDimensions,
@@ -62,7 +61,7 @@ export async function loadClip(
   // Already-decoded AudioBuffer (duck-typed so SSR builds need no DOM lib).
   if (isAudioBuffer(input)) {
     assertDecodedDimensions(input.numberOfChannels, input.length, opts);
-    return clipFromAudioBuffer(input, opts, opts.sourceUrl);
+    return clipFromChannels(input, opts, opts.sourceUrl);
   }
 
   if (!(input instanceof ArrayBuffer) && typeof input.size === 'number') assertInputSize(input.size, opts);
@@ -120,7 +119,7 @@ export async function loadClipFromUrl(url: string, opts: LoadClipFromUrlOptions 
 // ---------------------------------------------------------------------------
 
 /** Minimal structural AudioBuffer surface (avoids a DOM dependency at runtime). */
-interface AudioBufferLike {
+export interface AudioBufferLike {
   readonly sampleRate: number;
   readonly numberOfChannels: number;
   readonly length: number;
@@ -137,7 +136,23 @@ function isAudioBuffer(value: unknown): value is AudioBufferLike {
   );
 }
 
-function clipFromAudioBuffer(buffer: AudioBufferLike, options: AudioResourceLimits, sourceUrl?: string): AudioClip {
+/** Options for {@link clipFromAudioBuffer}. */
+export interface ClipFromAudioBufferOptions extends Omit<AudioResourceLimits, 'signal'> {
+  /** The URL the buffer was decoded from, kept on the clip. */
+  sourceUrl?: string;
+}
+
+/**
+ * An immutable {@link AudioClip} of an already decoded `AudioBuffer`'s
+ * samples, copied at once and checked against the decoded-size limits. The
+ * synchronous form of `loadClip(buffer)`.
+ */
+export function clipFromAudioBuffer(buffer: AudioBufferLike, options: ClipFromAudioBufferOptions = {}): AudioClip {
+  assertDecodedDimensions(buffer.numberOfChannels, buffer.length, options);
+  return clipFromChannels(buffer, options, options.sourceUrl);
+}
+
+function clipFromChannels(buffer: AudioBufferLike, options: AudioResourceLimits, sourceUrl?: string): AudioClip {
   const channels: Float32Array[] = [];
   for (let c = 0; c < buffer.numberOfChannels; c++) {
     const channel = buffer.getChannelData(c);
@@ -207,6 +222,15 @@ async function readMetadata(buffer: ArrayBuffer): Promise<AudioClipMetadata | un
   }
 }
 
-// Expose the wav fast-path so callers (and the decode worker) can reuse it
-// without an extra import hop.
-export {parseWav};
+// The loader's limits and typed failures (DEC-165), as Score's `io/load`
+// exports its own.
+export {
+  DEFAULT_MAX_INPUT_BYTES,
+  DEFAULT_MAX_DECODED_FRAMES,
+  DEFAULT_MAX_DECODED_BYTES,
+  DEFAULT_MAX_CHANNELS,
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  type AudioResourceLimits,
+  type AudioFetchOptions,
+} from './resource-limits';
+export {AudioDecodeLimitError, AudioInputLimitError, AudioLoadAbortError, AudioLoadTimeoutError} from './errors';

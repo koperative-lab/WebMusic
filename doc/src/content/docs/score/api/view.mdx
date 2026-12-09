@@ -1067,7 +1067,7 @@ Output:
 | `definePitchViewElement(tag?)` | Component | Register `<score-pitch>` with keyboard, current staff and fretboard types. |
 | `defineSheetViewElement(tag?)` | Component | Register `<score-sheet>`, engraved pages with notation editing. |
 | `defineScoreGridViewElement(tag?)` | Component | Register `<score-grid>`, the piano-roll grid with an editing toolbar. |
-| `defineAllViewElements()` | Component | Register the four default View tags. |
+| `defineAllScoreViewElements()` | Component | Register the four default View tags. |
 | `ScoreViewElement`, `ScoreGridViewElement`, `PitchViewElement`, `SheetViewElement` | Component | Classes from `@webmusic/score/view/element`; owning [Element references](/score/element/#view) describe properties, attributes and lifecycle. |
 | `ScoreGridFeature`, `ScoreGridTool`, `ScoreGridSnap`, `ScoreGridSettings`, `ScoreGridSettingsChangeDetail` | Element types | [Grid features, settings and the `webscore:gridsettingschange` detail](/score/element/view/score-grid/). |
 | `SHEET_VIEW_FEATURES`, `ScoreSheetFeature`, `ScoreSheetLayout`, `ScoreSheetDuration`, `ScoreSheetSettings`, `ScoreSheetSettingsChangeDetail` | Element exports | [Sheet features, settings and the `webscore:sheetsettingschange` detail](/score/element/view/score-sheet/). |
@@ -1082,7 +1082,7 @@ Output:
 | `ScoreEditorOptions` | Type | [History limit and listener error handling](/score/headless/view/score-editor/), from `/headless`. |
 | `LoadScoreEditorOptions` | Type | [`LoadScoreOptions` plus `ScoreEditorOptions`](/score/headless/view/score-editor/#load-from-a-url), from `/headless`. |
 | `createScoreViewEditing(editor, options?)` | Headless model | [Selection/draft controller](/score/headless/view/score-view/#follow-an-editing-document), from `/headless`. |
-| `scoreDocumentPlaybackCompatible(document, playback?)` | Headless helper | Exact ready/applied revision and authored-coordinate compatibility, from `/headless`. |
+| `scoreDocumentPlaybackCompatible(document, playback?)` | Predicate | Exact ready/applied revision and authored-coordinate compatibility; stateless, so the API's (DEC-165), as Audio's `audioDocumentPlaybackCompatible` is. |
 | `createScoreMapView(options?)` | Headless model | [Map navigation and source following](/score/headless/view/score-map-view/), from `/headless`. |
 | `createPitchView(options?)` | Headless model | [Current pitches and source following](/score/headless/view/pitch-view/), from `/headless`. |
 | `renderPianoRollVisualizer(score, svg, config?)` | Visualizer | Render an SVG piano roll and return a visualizer handle (from `@webmusic/score/view/render`). |

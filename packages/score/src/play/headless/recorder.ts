@@ -1,25 +1,12 @@
 import type {Score} from '../../core';
-import {notesToScore, type RecordedNote} from '../core/record';
-
-export const SCORE_RECORDER_VOICE = 'rec';
+import {recorderNow, SCORE_RECORDER_VOICE, type RecordedNote} from '../core/record';
 
 /** Detail payload of `webscore:recorded`. */
 export interface ScoreRecorderRecordedDetail {
   score: Score;
 }
 
-export interface ScoreRecorderNotationOptions {
-  bpm: number;
-  quantize: number;
-  title?: string;
-}
-
 type Clock = () => number;
-
-/** Current monotonic time in seconds, with an SSR-safe fallback. */
-export function recorderNow(): number {
-  return (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
-}
 
 /**
  * DOM-free note-pairing model for one recording take. It owns no event
@@ -89,15 +76,3 @@ export class ScoreRecorderSession {
   }
 }
 
-/** Convert a completed performance into its notated Score representation. */
-export function recordedNotesToScore(
-  notes: ReadonlyArray<RecordedNote>,
-  {bpm, quantize, title = 'Recording'}: ScoreRecorderNotationOptions,
-): Score | undefined {
-  if (notes.length === 0) return undefined;
-  return notesToScore(notes, {
-    bpm,
-    quantizeGrid: quantize || undefined,
-    title,
-  });
-}

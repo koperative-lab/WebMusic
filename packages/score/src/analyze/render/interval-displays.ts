@@ -3,9 +3,9 @@
 // notes that sound together.
 
 import type {CanvasStageFrame} from '@webmusic/ui/stage';
-import {Pitch} from '../../../../core';
-import {NOTE_NAMES, type AnalyzedInterval} from '../../../core';
-import {upperBound} from '../../../core/display-timeline';
+import {Pitch} from '../../core';
+import {NOTE_NAMES, type AnalyzedInterval} from '../core';
+import {upperBound} from '../core/display-timeline';
 import {pcOfName} from './chord-model';
 import {barlines, trackWindow} from './axis';
 import {caption, drawReading, figureAndReading, label, line, MIN_TYPE, polar, ring, square, type Box, type Reading} from './draw';

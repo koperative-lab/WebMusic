@@ -2,7 +2,8 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, ScoreEditError, VoiceId, type ScoreEditOperation, type ScorePlaybackSnapshot} from '../../src/core';
 import {createScoreEditor} from '../../src/view/headless';
-import {createScoreView, createScoreViewEditing, scoreDocumentPlaybackCompatible} from '../../src/view/headless';
+import {createScoreView, createScoreViewEditing} from '../../src/view/headless';
+import {scoreDocumentPlaybackCompatible} from '../../src/view';
 import {mountScoreGrid} from '../../src/view/render/score-grid';
 import {ScoreViewElement} from '../../src/view/element/score-view';
 import {ScoreGridViewElement} from '../../src/view/element/score-grid';

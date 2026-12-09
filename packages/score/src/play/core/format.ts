@@ -1,5 +1,5 @@
-// Presentation formatting kept within the element layer and unit-testable
-// without evaluating a Custom Element class.
+// Transport time as text. Stateless, so it is the API's (DEC-165), as
+// Audio's `formatTime` is.
 
 /** Format seconds as `m:ss`. */
 export function formatTime(seconds: number): string {

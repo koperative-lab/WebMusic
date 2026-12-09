@@ -1,7 +1,7 @@
 // The moving time axis the Score Analyze timeline displays share (DEC-113):
 // a fixed span of quarters with the playhead a third of the way in.
 
-import type {Score} from '../../../../core';
+import type {Score} from '../../core';
 
 /** Quarters in view on a timeline display of unknown width, and how far into it the playhead stands. */
 export const TRACK_QUARTERS = 16;

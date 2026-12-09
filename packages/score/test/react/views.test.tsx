@@ -83,7 +83,7 @@ vi.mock('../../src/view/render', () => ({
 }));
 
 import {ScoreProvider} from '../../src/react/context';
-import {PianoRollView, PlayerControls, StaffView} from '../../src/react/views';
+import {PianoRollView, ScorePlayerControls, StaffView} from '../../src/react/views';
 
 afterEach(() => {
   cleanup();
@@ -92,11 +92,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('PlayerControls transport coordinates', () => {
+describe('ScorePlayerControls transport coordinates', () => {
   it('uses transport duration/position and seekFraction instead of the nominal cursor', () => {
     render(
       <ScoreProvider score={{durationSeconds: 4} as Score}>
-        <PlayerControls />
+        <ScorePlayerControls />
       </ScoreProvider>,
     );
     const player = state.instances[0]!;
@@ -128,7 +128,7 @@ describe('PlayerControls transport coordinates', () => {
   it('makes its controls from the UI Kit\'s objects (DEC-110)', () => {
     render(
       <ScoreProvider score={{durationSeconds: 4} as Score}>
-        <PlayerControls />
+        <ScorePlayerControls />
       </ScoreProvider>,
     );
     const controls = document.querySelector<HTMLElement>('.webscore-react-controls')!;
@@ -146,7 +146,7 @@ describe('PlayerControls transport coordinates', () => {
     const secondScore = {id: 'second', durationSeconds: 4} as unknown as Score;
     const {rerender} = render(
       <ScoreProvider score={firstScore}>
-        <PlayerControls />
+        <ScorePlayerControls />
       </ScoreProvider>,
     );
     const firstPlayer = state.instances[0]!;
@@ -156,7 +156,7 @@ describe('PlayerControls transport coordinates', () => {
 
     rerender(
       <ScoreProvider score={secondScore}>
-        <PlayerControls />
+        <ScorePlayerControls />
       </ScoreProvider>,
     );
     const secondPlayer = state.instances[1]!;
@@ -176,7 +176,7 @@ describe('PlayerControls transport coordinates', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     render(
       <ScoreProvider score={{id: 'same-player', durationSeconds: 4} as unknown as Score}>
-        <PlayerControls />
+        <ScorePlayerControls />
       </ScoreProvider>,
     );
     const player = state.instances[0]!;

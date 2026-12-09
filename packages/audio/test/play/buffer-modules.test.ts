@@ -3,7 +3,8 @@ import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, Projec
 import {ModuleContext, moduleControlOf} from '@webmusic/kernel/module';
 import {createMessagePlugins} from '@webmusic/kernel/message';
 import {createAudioClip} from '../../src/core';
-import {BufferModule, BufferPlayer, clipOfBuffer, createBufferPlugins, sharedBuffersFor} from '../../src/play/headless/buffers';
+import {BufferModule, BufferPlayer, createBufferPlugins, sharedBuffersFor} from '../../src/play/headless/buffers';
+import {clipFromAudioBuffer} from '../../src/io';
 import {moduleRecord, portOf} from '../../../../test-support/module-text';
 
 class Node {
@@ -73,7 +74,7 @@ describe('shared buffers', () => {
     expect([source.loop, source.loopStart, source.loopEnd]).toEqual([true, 0.5, 1.5]);
     send('play', 'stop', 1);
     expect(source.stop).toHaveBeenCalledWith(1);
-    expect(clipOfBuffer(store.get('loop')!).duration).toBe(2);
+    expect(clipFromAudioBuffer(store.get('loop')!).duration).toBe(2);
     runtime.dispose();
     expect(store.get('loop')).toBeUndefined();
   });

@@ -25,20 +25,20 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   ChordAnalysisElement,
   IntervalAnalysisElement, ScaleAnalysisElement, RhythmAnalysisElement,
-  defineAllAnalysisElements,
+  defineAllScoreAnalyzeElements,
   defineChordAnalysisElement,
   defineIntervalAnalysisElement, defineScaleAnalysisElement, defineRhythmAnalysisElement,
 } from '../../src/analyze/element/index';
 import * as elements from '../../src/analyze/element/index';
 import {ScoreBuilder} from '../../src/core';
 import {distributions, rhythmPatterns} from '../../src/analyze';
-import {createScoreReport} from '../../src/analyze/headless';
+import {createScoreReport} from '../../src/analyze';
 
 describe('elements module (SSR safety)', () => {
   it('does not export retired Element classes or registration helpers', () => {
     expect(Object.keys(elements).sort()).toEqual([
       'ChordAnalysisElement', 'IntervalAnalysisElement', 'ScaleAnalysisElement', 'RhythmAnalysisElement',
-      'defineAllAnalysisElements', 'defineChordAnalysisElement', 'defineIntervalAnalysisElement',
+      'defineAllScoreAnalyzeElements', 'defineChordAnalysisElement', 'defineIntervalAnalysisElement',
       'defineScaleAnalysisElement', 'defineRhythmAnalysisElement',
     ].sort());
   });
@@ -61,7 +61,7 @@ describe('elements module (SSR safety)', () => {
     expect((globalThis as Record<string, unknown>).customElements).toBeUndefined();
     expect(() => defineChordAnalysisElement()).not.toThrow();
     for (const define of [defineIntervalAnalysisElement, defineScaleAnalysisElement, defineRhythmAnalysisElement]) expect(() => define()).not.toThrow();
-    expect(() => defineAllAnalysisElements()).not.toThrow();
+    expect(() => defineAllScoreAnalyzeElements()).not.toThrow();
   });
 });
 
@@ -94,7 +94,7 @@ describe('define functions', () => {
     expect(registry.has('score-live-chord-analysis')).toBe(false);
   });
 
-  it('registers only the four supported capabilities through defineAllAnalysisElements', () => {
+  it('registers only the four supported capabilities through defineAllScoreAnalyzeElements', () => {
     const registry = new Map<string, CustomElementConstructor>();
     const define = vi.fn((tag: string, ctor: CustomElementConstructor) => registry.set(tag, ctor));
     globals.customElements = {
@@ -102,8 +102,8 @@ describe('define functions', () => {
       define,
     };
 
-    defineAllAnalysisElements();
-    defineAllAnalysisElements();
+    defineAllScoreAnalyzeElements();
+    defineAllScoreAnalyzeElements();
 
     expect([...registry.keys()].sort()).toEqual(['score-chord', 'score-interval', 'score-rhythm', 'score-scale']);
     expect(define).toHaveBeenCalledTimes(4);

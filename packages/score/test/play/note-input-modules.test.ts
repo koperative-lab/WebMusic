@@ -7,13 +7,15 @@ import * as model from '../../src/play/core/note-input-model';
 import {mountNoteInputSurface, type NoteInputSurfaceState} from '../../src/play/element/internal/note-input-surface';
 
 describe('note-input module boundaries', () => {
-  it('keeps historical mapping exports on the element facade', () => {
-    expect(facade.DEFAULT_CHORDS).toBe(model.DEFAULT_CHORDS);
+  it('keeps the mappings in the API and out of the element facade (DEC-165)', () => {
     expect(api.DEFAULT_CHORDS).toBe(model.DEFAULT_CHORDS);
-    expect(facade.QWERTY_KEY_MAP).toBe(model.QWERTY_KEY_MAP);
-    expect(facade.gridKeyboardMidi).toBe(model.gridKeyboardMidi);
-    expect(facade.parseGridMap).toBe(model.parseGridMap);
+    expect(api.QWERTY_KEY_MAP).toBe(model.QWERTY_KEY_MAP);
+    expect(api.gridKeyboardMidi).toBe(model.gridKeyboardMidi);
     expect(api.parseGridMap).toBe(model.parseGridMap);
+    for (const name of ['DEFAULT_CHORDS', 'QWERTY_KEY_MAP', 'gridKeyboardMidi', 'parseGridMap']) {
+      expect(name in facade, name).toBe(false);
+    }
+    expect(typeof facade.defineNoteInputElement).toBe('function');
     expect(model.normalizeNoteInputLayout('unknown')).toBe('piano');
   });
 

@@ -43,8 +43,10 @@ helpers or optional integrations. In your own app you bring your own UI, or
 none. Each reference separates API details from its example.
 
 Import from `@webmusic/score/play/headless`. The stateless half of the
-capability — SFZ parsing, offline WAV render, recording back into a `Score` —
-is on [`@webmusic/score/play`](/score/api/play/).
+capability — SFZ parsing, offline WAV render, recording back into a `Score`,
+and the [helpers these objects compute with](/score/api/play/#stateless-helpers):
+tap tempo, LFO waves, the equalizer's scales, MIDI bytes and sample-zone choice
+— is on [`@webmusic/score/play`](/score/api/play/).
 
 **Engines**
 
@@ -62,7 +64,7 @@ is on [`@webmusic/score/play`](/score/api/play/).
 | `OscillatorSynth` · `createOscillatorSynth` | class · factory | [Synth backends](/score/headless/play/sound/#synth-backends) |
 | `SoundfontSynth` · `createSoundfontSynth` | class · factory | [Synth backends](/score/headless/play/sound/#synth-backends) |
 | `SpessaSynthSynth` | class | [Synth backends](/score/headless/play/sound/#synth-backends) — the optional SF2 peer |
-| `RangeSampler` · `chooseZone` · `playbackRateFor` | sampler helpers | [Synth backends](/score/headless/play/sound/#synth-backends) |
+| `RangeSampler` | sampler | [Synth backends](/score/headless/play/sound/#synth-backends) |
 
 **Effects**
 
@@ -84,25 +86,23 @@ is on [`@webmusic/score/play`](/score/api/play/).
 | Export | Kind | Page |
 | --- | --- | --- |
 | `PlayerController` | class | [PlayerController](/score/headless/play/player-controller/) |
-| `TempoController` · `appendTap` · `tapBpm` · `TAP_WINDOW` · `TAP_RESET_GAP` | class · tap helpers | [Metronome](/score/headless/play/metronome/) |
-| `LfoController` · `createLfoController` · `lfoWave` · `LFO_SHAPES` | class · factory · helpers | [Synth backends](/score/headless/play/sound/#synth-backends) |
+| `TempoController` | class | [Metronome](/score/headless/play/metronome/) |
+| `LfoController` · `createLfoController` | class · factory | [Synth backends](/score/headless/play/sound/#synth-backends) |
 | `NoteInputController` · `SCORE_NOTE_INPUT` | class · capability key | [Live note occurrences](/score/headless/play/score-player/#live-note-occurrences); `NoteInputTarget` and `NoteInputOccurrence` define the borrowed target and paired gate. |
 | `MidiNoteSource` · `MidiNoteSink` · `recordNoteOutput` | note modules · helper | [Note sources and sinks](/score/headless/play/score-player/#note-sources-and-sinks) — Web MIDI input and output as note ports, and recording a note output into a take. |
 | `MidiControlSource` | control module | [Note sources and sinks](/score/headless/play/score-player/#note-sources-and-sinks) — MIDI control change, pitch bend, program change and pressure as control events and messages, plus sysex. |
-| `MidiClockSource` · `MidiClockSink` · `MidiMessageSink` · `MIDI_CLOCK_PPQ` · `midiBytes` · `sendSysex` | clock modules · sink · constant · helpers | [MIDI devices, clock and MPE](/score/api/play/#midi-devices-clock-and-mpe) — MIDI clock in and out, and messages to a MIDI output. |
+| `MidiClockSource` · `MidiClockSink` · `MidiMessageSink` | clock modules · sink | [MIDI devices, clock and MPE](/score/api/play/#midi-devices-clock-and-mpe) — MIDI clock in and out, and messages to a MIDI output. |
 | `MidiAccessSource` · `createMidiPlugins` · `MIDI_MODULE_TYPES` | device access · project plugins · module types | [MIDI devices, clock and MPE](/score/api/play/#midi-devices-clock-and-mpe) — the restore registrations of the MIDI classes over one shared Web MIDI access. |
 | `SoundModule` · `soundModulePlugin` · `SOUND_MODULE_TYPE` | class · project plugin · module type | [MIDI devices, clock and MPE](/score/api/play/#midi-devices-clock-and-mpe) — any `Sound` as an instrument in a graph, with a note input and an audio output. |
 | `ParamLfoController` · `getParamLfoController` · `ParameterMacroController` · `getParameterMacroController` | classes · shared-controller accessors | [Shared parameter controllers](/score/headless/play/sound/#shared-parameter-controllers); configuration/state types and ownership live with that reference. |
 | `EqController` · `createEqController` | class · factory | [Effect](/score/headless/play/effect/) |
-| `eqFrequencyToX` · `eqXToFrequency` · `eqGainToY` · `eqYToGain` | curve maths | [Effect](/score/headless/play/effect/) |
-| `DEFAULT_EQ_BANDS` · `EQ_MIN_FREQUENCY` · `EQ_MAX_FREQUENCY` · `EQ_MAX_GAIN` · `EQ_RESPONSE_SAMPLES` | constants | [Effect](/score/headless/play/effect/) |
 | `LevelMeterController` · `createLevelMeterController` | class · factory | [Synth backends](/score/headless/play/sound/#synth-backends) — the score-side meter over the kernel tap |
 
 **Recording and rendering**
 
 | Export | Kind | Page |
 | --- | --- | --- |
-| `ScoreRecorderSession` · `recordedNotesToScore` · `recorderNow` · `SCORE_RECORDER_VOICE` | session · helpers | [InteractivePlayer](/score/headless/play/interactive-player/) — capture back into a `Score` |
+| `ScoreRecorderSession` | session | [InteractivePlayer](/score/headless/play/interactive-player/) — capture back into a `Score` |
 | `renderScoreToBuffer` · `renderScoreToWav` · `bufferToWav` | offline render | [ScorePlayer](/score/headless/play/score-player/) |
 
 **Input drivers**
@@ -121,7 +121,8 @@ reference audit.
 
 `@webmusic/score/analyze/headless` contains analysis objects: a session with
 caches that survive edits, a playback follower, a worker client, and trackers
-that accumulate notes. It also exports the pure `createScoreReport` presentation helper.
+that accumulate notes. The report and the transport's rate are stateless, so they are
+the API's ([createScoreReport](/score/api/analyze/#reports)).
 The capability root provides the stateless analytical functions.
 
 No DOM, no styles, no rendering. Import from
@@ -135,8 +136,7 @@ under [Components › Analyze](/score/element/#analyze).
 | `createAnalysisWorker` · `AnalysisWorkerRemoteError` · `ANALYSIS_WORKER_PROTOCOL` · `ANALYSIS_WORKER_PROTOCOL_VERSION` | factory · error · constants | [createAnalysisWorker](/score/headless/analyze/analysis-session/#analysis-worker) |
 | `createLiveChordTracker` | tracker | [Live trackers](/score/headless/analyze/live-trackers/) |
 | `createLiveKeyTracker` | tracker | [Live trackers](/score/headless/analyze/live-trackers/) |
-| `createScoreReport` | report builder | [createScoreReport](/score/api/analyze/#reports) |
-| `createTransportClock` · `rateFromDurations` | predictor · helper | [createTransportClock](/score/headless/analyze/analysis-follower/#presentation-clock) |
+| `createTransportClock` | predictor | [createTransportClock](/score/headless/analyze/analysis-follower/#presentation-clock) |
 | `projectBasicInspection` · `projectSounding` · `projectNameplate` · `soundingMidisAt` · `projectProgression` · `projectKeyFlow` · `projectMotifFlow` · `projectMotifOccurrences` · `projectRhythmPatternFlow` · `projectVoiceFlow` · `projectTonality` · `projectKeyCandidates` · `projectPitchClassMeters` · `keyPitchClasses` · `formatMetricalPosition` | projections (API) | [Analyze API projections](/score/api/analyze/#the-projections) |
 
 The worker row is one module rather than one object: the entry re-exports
@@ -192,7 +192,6 @@ implementation.
 | `ScoreEditor` · `createScoreEditor` | document owner · factory | [ScoreEditor](/score/headless/view/score-editor/) |
 | `loadScoreEditor` | URL loader | [Load from a URL](/score/headless/view/score-editor/#load-from-a-url) |
 | `createScoreViewEditing` | document interaction model | [Editing controller](/score/headless/view/score-view/#follow-an-editing-document) |
-| `scoreDocumentPlaybackCompatible` | compatibility helper | [Document revision gating](/score/headless/view/score-view/#follow-an-editing-document) |
 | `createScoreMapView` | navigation model | [createScoreMapView](/score/headless/view/score-map-view/) |
 | `createPitchView` | held-pitch model | [createPitchView](/score/headless/view/pitch-view/) |
 | `createActiveNoteTracker` | tracker | [createActiveNoteTracker](/score/headless/view/pitch-view/#active-note-tracker) |

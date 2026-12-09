@@ -3,7 +3,8 @@
 // everything in between is arithmetic that can be driven with integers.
 
 import {describe, expect, it} from 'vitest';
-import {createTransportClock, rateFromDurations} from '../../src/analyze/headless/transport-clock';
+import {createTransportClock} from '../../src/analyze/headless/transport-clock';
+import {rateFromDurations} from '../../src/analyze';
 
 /** A cursor tick, as `webscore:timeupdate` delivers one. */
 const tick = (atMs: number, nominalSeconds: number, rate = 1) => ({atMs, nominalSeconds, rate});

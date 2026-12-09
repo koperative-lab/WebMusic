@@ -6,8 +6,8 @@ import {renderScoreThumbnail} from '../../src/view/render/thumbnail';
 
 describe('consolidated View families', () => {
   it('registers three families without duplicate legacy tags', () => {
-    elements.defineAllViewElements();
-    elements.defineAllViewElements();
+    elements.defineAllScoreViewElements();
+    elements.defineAllScoreViewElements();
     expect(customElements.get('score-view')).toBe(elements.ScoreViewElement);
     expect(customElements.get('score-pitch')).toBe(elements.PitchViewElement);
     expect(customElements.get('score-sheet')).toBe(elements.SheetViewElement);

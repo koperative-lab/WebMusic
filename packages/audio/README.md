@@ -85,12 +85,15 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | Entry | What it is |
 |---|---|
 | `@webmusic/audio` | The core model: immutable `AudioClip`, regions, edit sessions, `BeatGrid`, peaks, events, JSON. Zero DOM. |
-| `@webmusic/audio/io` | Loading, format detection and decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), the WAV codec and writing a clip as WAV (DEC-164). |
+| `@webmusic/audio/io` | Loading, format detection and decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), the WAV codec and writing a clip as WAV (DEC-164), with typed failures (DEC-165). |
+| `@webmusic/audio/io/load` | Just the loader: `loadClip`, `loadClipFromUrl`, `clipFromAudioBuffer`, limits and typed failures. |
+| `@webmusic/audio/io/formats` | Decoding and the WAV codec only. |
 | `@webmusic/audio/io/worker-client` | Main-thread client for worker-offloaded decoding (`createDecoderWorker`). |
 | `@webmusic/audio/io/worker-protocol` | The decode-worker wire types, engine-free. |
 | `@webmusic/audio/io/worker` | The self-registering decode Worker runtime. |
 | `@webmusic/audio/play` | Offline render of clips, edited sequences and documents (`renderClipWithEffect`, `exportAudioSequenceWav`, `renderAudioDocument`) and transport helpers. |
 | `@webmusic/audio/play/headless` | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, effects and playback engines — code-only. |
+| `@webmusic/audio/play/drivers` | Pointer / scroll / orientation / value transport adapters — Kernel's, shared with Score. |
 | `@webmusic/audio/play/element` | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`. |
 | `@webmusic/audio/view` | Stateless view data: peaks, pitch contours, live columns, geometry and colormaps, plus sequence operations, document contracts and range-processor recipes for editing. |
 | `@webmusic/audio/view/headless` | `createAudioView`, the view models, the timeline, `createLiveAudioView` and `AudioClipEditor` (one document, transactions/history and interaction sessions). |
@@ -102,7 +105,7 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and `<audio-transient>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |
 | `@webmusic/audio/analyze/transcribe` | Audio→note transcription emitting family-neutral note events (assemble a `Score` with `@webmusic/bridge`). |
 | `@webmusic/audio/analyze/worker-client` / `…/worker-protocol` / `…/worker` | The analysis Worker trio. |
-| `@webmusic/audio/react` | React hooks and components over the other capabilities (optional `react>=18` peer). |
+| `@webmusic/audio/react` | React provider, hooks, views, controls and presets in the shape of `@webmusic/score/react` (optional `react>=18` peer). |
 | `@webmusic/audio/{play,view,analyze}/auto` | Import-side-effect element registration per capability. |
 | `@webmusic/audio/{play,view,analyze}/global` | CDN `<script>` IIFE per capability (`WebMusicAudioPlay` / `…View` / `…Analyze` globals). |
 

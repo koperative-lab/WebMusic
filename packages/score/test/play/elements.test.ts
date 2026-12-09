@@ -1,6 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {pianoKeys} from '../../src/play/core/piano-keys';
-import {formatTime} from '../../src/play/element/internal/transport-format';
+import {formatTime, pianoKeys} from '../../src/play';
 
 describe('formatTime', () => {
   it('formats seconds as m:ss', () => {

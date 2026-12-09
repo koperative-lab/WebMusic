@@ -4,9 +4,9 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {defineAllViewElements} from '../src/view/element';
-import {defineAllElements} from '../src/play/element';
-import {defineAllAnalysisElements} from '../src/analyze/element';
+import {defineAllScoreViewElements} from '../src/view/element';
+import {defineAllScorePlayElements} from '../src/play/element';
+import {defineAllScoreAnalyzeElements} from '../src/analyze/element';
 import {elementContractChecks, type ElementContractSuite} from '../../../test-support/element-contract';
 
 // A path string, not a URL: under jsdom the global URL is not the one `node:url` reads.
@@ -73,10 +73,10 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   'score-chord': [
     'packages/score/src/analyze/element/base.ts',
     'packages/score/src/analyze/element/internal/display/display-element.ts',
-    'packages/score/src/analyze/element/internal/display/draw.ts',
-    'packages/score/src/analyze/element/internal/display/palette.ts',
+    'packages/score/src/analyze/render/draw.ts',
+    'packages/score/src/analyze/render/palette.ts',
     'packages/ui/src/internal/display-frame.ts',
-    'packages/score/src/analyze/element/internal/display/chord-displays.ts',
+    'packages/score/src/analyze/render/chord-displays.ts',
     'packages/score/src/analyze/element/internal/player-binding.ts',
     'packages/score/src/analyze/element/internal/score-source.ts',
     'packages/score/src/analyze/element/score-chord.ts',
@@ -84,10 +84,10 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   'score-interval': [
     'packages/score/src/analyze/element/base.ts',
     'packages/score/src/analyze/element/internal/display/display-element.ts',
-    'packages/score/src/analyze/element/internal/display/draw.ts',
-    'packages/score/src/analyze/element/internal/display/palette.ts',
+    'packages/score/src/analyze/render/draw.ts',
+    'packages/score/src/analyze/render/palette.ts',
     'packages/ui/src/internal/display-frame.ts',
-    'packages/score/src/analyze/element/internal/display/interval-displays.ts',
+    'packages/score/src/analyze/render/interval-displays.ts',
     'packages/score/src/analyze/element/internal/player-binding.ts',
     'packages/score/src/analyze/element/internal/score-source.ts',
     'packages/score/src/analyze/element/score-interval.ts',
@@ -95,10 +95,10 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   'score-scale': [
     'packages/score/src/analyze/element/base.ts',
     'packages/score/src/analyze/element/internal/display/display-element.ts',
-    'packages/score/src/analyze/element/internal/display/draw.ts',
-    'packages/score/src/analyze/element/internal/display/palette.ts',
+    'packages/score/src/analyze/render/draw.ts',
+    'packages/score/src/analyze/render/palette.ts',
     'packages/ui/src/internal/display-frame.ts',
-    'packages/score/src/analyze/element/internal/display/scale-displays.ts',
+    'packages/score/src/analyze/render/scale-displays.ts',
     'packages/score/src/analyze/element/internal/player-binding.ts',
     'packages/score/src/analyze/element/internal/score-source.ts',
     'packages/score/src/analyze/element/score-scale.ts',
@@ -106,10 +106,10 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
   'score-rhythm': [
     'packages/score/src/analyze/element/base.ts',
     'packages/score/src/analyze/element/internal/display/display-element.ts',
-    'packages/score/src/analyze/element/internal/display/draw.ts',
-    'packages/score/src/analyze/element/internal/display/palette.ts',
+    'packages/score/src/analyze/render/draw.ts',
+    'packages/score/src/analyze/render/palette.ts',
     'packages/ui/src/internal/display-frame.ts',
-    'packages/score/src/analyze/element/internal/display/rhythm-displays.ts',
+    'packages/score/src/analyze/render/rhythm-displays.ts',
     'packages/score/src/analyze/element/internal/player-binding.ts',
     'packages/score/src/analyze/element/internal/score-source.ts',
     'packages/score/src/analyze/element/score-rhythm.ts',
@@ -190,7 +190,7 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
 };
 
 const suite: ElementContractSuite = {
-  define: () => { defineAllViewElements(); defineAllElements(); defineAllAnalysisElements(); },
+  define: () => { defineAllScoreViewElements(); defineAllScorePlayElements(); defineAllScoreAnalyzeElements(); },
   sources: SOURCES,
   read: (file) => readFileSync(ROOT + file, 'utf8'),
 };

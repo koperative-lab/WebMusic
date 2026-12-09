@@ -40,7 +40,7 @@ describe('Score Analyze live-tool demos', () => {
     expect(demo).not.toContain('<score-live-chord-analysis');
     expect(demo).not.toContain('pattern-recurrence.musicxml');
     expect(demo).toContain('defineScorePlayerElement()');
-    expect(demo).toContain('defineAllAnalysisElements()');
+    expect(demo).toContain('defineAllScoreAnalyzeElements()');
   });
 
   it('offers explicit chord modes and scale context without a key-estimation control', () => {

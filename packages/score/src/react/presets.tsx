@@ -2,10 +2,10 @@ import React from 'react';
 import type {Score} from '../core';
 import type {PlayerOptions} from '../play/headless';
 import {ScoreProvider} from './context';
-import {AnalysisSummary, type AnalysisSummaryProps} from './analysis';
+import {ScoreAnalysisSummary, type ScoreAnalysisSummaryProps} from './analysis';
 import {
   PianoRollView,
-  PlayerControls,
+  ScorePlayerControls,
   StaffView,
   WaterfallView,
   type StaffViewProps,
@@ -28,7 +28,7 @@ export function SimpleScorePlayer({
   return (
     <ScoreProvider score={score} playerOptions={playerOptions}>
       <div className={className}>
-        <PlayerControls className={controlsClassName} />
+        <ScorePlayerControls className={controlsClassName} />
       </div>
     </ScoreProvider>
   );
@@ -81,7 +81,7 @@ export interface SimpleScoreWorkspaceProps {
   pianoRoll?: ViewProps | false;
   staff?: StaffViewProps | false;
   waterfall?: ViewProps | false;
-  analysis?: Omit<AnalysisSummaryProps, 'score'> | boolean;
+  analysis?: Omit<ScoreAnalysisSummaryProps, 'score'> | boolean;
 }
 
 export function SimpleScoreWorkspace({
@@ -99,8 +99,8 @@ export function SimpleScoreWorkspace({
   return (
     <ScoreProvider score={score} playerOptions={playerOptions}>
       <section className={className}>
-        <PlayerControls className={controlsClassName} />
-        {analysisProps ? <AnalysisSummary {...analysisProps} /> : null}
+        <ScorePlayerControls className={controlsClassName} />
+        {analysisProps ? <ScoreAnalysisSummary {...analysisProps} /> : null}
         {pianoRoll !== false ? <PianoRollView {...pianoRoll} /> : null}
         {staff !== false ? <StaffView {...staff} /> : null}
         {waterfall !== false ? <WaterfallView {...waterfall} /> : null}

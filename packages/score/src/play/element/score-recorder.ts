@@ -12,12 +12,8 @@ import {Sound} from '../headless/sound';
 import {numAttr} from './internal/base';
 import {HTMLElementBase, upgradeProperties} from './internal/base';
 import {downloadScoreRecorderTake} from './internal/score-recorder-export';
-import {
-  recordedNotesToScore,
-  SCORE_RECORDER_VOICE,
-  ScoreRecorderSession,
-  type ScoreRecorderRecordedDetail,
-} from '../headless/recorder';
+import {ScoreRecorderSession, type ScoreRecorderRecordedDetail} from '../headless/recorder';
+import {recordedNotesToScore, SCORE_RECORDER_VOICE} from '../core/record';
 import {mountScoreRecorderStrip, type ScoreRecorderStripHandle} from './internal/recorder-strip';
 import {observeModuleContext, observeModuleInput} from '@webmusic/kernel/element';
 import {

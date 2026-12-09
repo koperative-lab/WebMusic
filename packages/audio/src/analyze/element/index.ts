@@ -13,7 +13,7 @@ import {defineAudioSpectrumAnalyzerElement} from './audio-spectrum';
 import {defineAudioTransientAnalyzerElement} from './audio-transient';
 
 /** Register the five live Analyze tools. Idempotent and SSR-safe. */
-export function defineAllAudioElements(): void {
+export function defineAllAudioAnalyzeElements(): void {
   defineAudioLevelAnalyzerElement();
   defineAudioMeterElement();
   defineAudioOscilloscopeElement();

@@ -4,9 +4,9 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {defineAllAudioElements as defineViewElements} from '../src/view/element';
-import {defineAllAudioElements as definePlayElements} from '../src/play/element';
-import {defineAllAudioElements as defineAnalyzeElements} from '../src/analyze/element';
+import {defineAllAudioViewElements as defineViewElements} from '../src/view/element';
+import {defineAllAudioPlayElements as definePlayElements} from '../src/play/element';
+import {defineAllAudioAnalyzeElements as defineAnalyzeElements} from '../src/analyze/element';
 import {elementContractChecks, type ElementContractSuite} from '../../../test-support/element-contract';
 
 // A path string, not a URL: under jsdom the global URL is not the one `node:url` reads.

@@ -56,7 +56,7 @@ and **grid-edit** on the element. Reloading the page discards edits.
 <audio-clip input="#clip-player" editable grid snap="grid"></audio-clip>
 ```
 
-`defineAllAudioElements()` from the same entry also registers this tag, and
+`defineAllAudioViewElements()` from the same entry also registers this tag, and
 `@webmusic/audio/view/auto` registers it on import. A read-only clip view needs
 no editor: `src` decodes a file and `.clip` takes a decoded `AudioClip`.
 

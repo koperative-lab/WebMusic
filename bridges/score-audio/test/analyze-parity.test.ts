@@ -5,11 +5,11 @@
 
 import {afterEach, describe, expect, it} from 'vitest';
 import type {StyleContract} from '@webmusic/ui';
-import {defineAllAnalysisElements} from '@webmusic/score/analyze/element';
-import {defineAllAudioElements} from '@webmusic/audio/analyze/element';
+import {defineAllScoreAnalyzeElements} from '@webmusic/score/analyze/element';
+import {defineAllAudioAnalyzeElements} from '@webmusic/audio/analyze/element';
 
-defineAllAnalysisElements();
-defineAllAudioElements();
+defineAllScoreAnalyzeElements();
+defineAllAudioAnalyzeElements();
 
 const SCORE = ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'];
 const AUDIO = ['audio-meter', 'audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient'];

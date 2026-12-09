@@ -1,7 +1,7 @@
 import {
   AudioEditError, makeId, type AudioFrameRange, type AudioEditFailure, type AudioDocumentSnapshot, type AudioDraftResult,
   type AudioEditOperation, type AudioEditResult, type AudioClipEditorPort, type AudioEditorState,
-  type AudioInteractionSession, type AudioInteractionSnapshot, type AudioDocumentPlaybackBinding,
+  type AudioInteractionSession, type AudioInteractionSnapshot,
 } from '../../core';
 
 export interface AudioViewEditingOptions {
@@ -144,10 +144,4 @@ export function createAudioViewEditing(editor: AudioClipEditorPort, options: Aud
       }
     },
   };
-}
-
-/** A matching document ID alone is insufficient for transport overlays or seeking. */
-export function audioDocumentPlaybackCompatible(document: AudioDocumentSnapshot, binding?: AudioDocumentPlaybackBinding): boolean {
-  return document.status === 'ready' && binding?.status === 'ready' && binding.documentCoordinates === true &&
-    binding.applied?.documentId === document.documentId && binding.applied.documentRevision === document.documentRevision;
 }

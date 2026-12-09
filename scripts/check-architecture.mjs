@@ -553,13 +553,13 @@ function checkFeatureLayers(name, pkg) {
       errors.push(`${name} ${capability} root source must be a forwarding barrel containing only an export from ./api.`);
     }
 
-    // render/ and demos/ are DOM-capable siblings that may legally import
-    // @webmusic/ui, so a code-only layer reaching them would open a two-hop
-    // route to the presenter surface.
+    // render/ is a DOM-capable sibling that may legally import @webmusic/ui,
+    // so a code-only layer reaching it would open a two-hop route to the
+    // presenter surface.
     const forbiddenLayers = {
-      core: [`${capability}/api/`, `${capability}/headless/`, `${capability}/element/`, `${capability}/render/`, `${capability}/demos/`],
-      api: [`${capability}/element/`, `${capability}/render/`, `${capability}/demos/`],
-      headless: [`${capability}/api/`, `${capability}/element/`, `${capability}/render/`, `${capability}/demos/`],
+      core: [`${capability}/api/`, `${capability}/headless/`, `${capability}/element/`, `${capability}/render/`],
+      api: [`${capability}/element/`, `${capability}/render/`],
+      headless: [`${capability}/api/`, `${capability}/element/`, `${capability}/render/`],
     };
 
     // Audit every physically classified source, not just files re-exported by
@@ -952,11 +952,9 @@ function checkLayerBoundary(name, pkg) {
     const relative = path.relative(pkg.sourceRoot, entry).replaceAll(path.sep, '/');
     // `element/global.ts` is the declaration source for the browser-only
     // IIFE global. Like the element index/auto entries, it intentionally
-    // belongs to the element/browser surface rather than a headless root;
-    // demos are published element compositions. Since the merge these live
-    // one capability directory down.
-    return !/(?:^|\/)element\/(?:index|auto|global)\.ts$/.test(relative) &&
-      !/(?:^|\/)demos\/index\.ts$/.test(relative);
+    // belongs to the element/browser surface rather than a headless root.
+    // Since the merge these live one capability directory down.
+    return !/(?:^|\/)element\/(?:index|auto|global)\.ts$/.test(relative);
   }));
   const domFreeRelatives = domFreeEntrySources[name] ?? [];
   const domFreeEntries = new Set(domFreeRelatives.map((relative) => path.join(pkg.sourceRoot, relative)));

@@ -42,7 +42,7 @@ describe('Audio Analyze live-tool demos', () => {
     expect(demo.match(/<audio-player\b/g)).toHaveLength(1);
     for (const tag of tags) expect(demo).toContain(`<${tag} input={`);
     expect(demo).toContain('defineAudioPlayerElement()');
-    expect(demo).toContain('defineAllAudioElements()');
+    expect(demo).toContain('defineAllAudioAnalyzeElements()');
     expect(demo).not.toContain('<audio-analysis ');
     expect(demo).toContain('mp3/Arabesque%20No.1.mp3');
     expect(statSync(resolve(root, 'public/mp3/Arabesque No.1.mp3')).size).toBeGreaterThan(0);

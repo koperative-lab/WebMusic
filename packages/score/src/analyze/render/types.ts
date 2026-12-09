@@ -2,7 +2,7 @@
 // A display paints one frame from one state; it keeps nothing of the Element.
 
 import type {CanvasStageFrame} from '@webmusic/ui/stage';
-import type {Score} from '../../../../core';
+import type {Score} from '../../core';
 import type {AnalysisPalette} from './palette';
 
 export interface DisplayState {

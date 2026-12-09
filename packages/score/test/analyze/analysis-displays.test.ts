@@ -7,21 +7,21 @@ import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../.
 import {analyzeIntervals, inspectScoreRhythm} from '../../src/analyze/core';
 import {keyscape, PitchTimeline, timedPitches} from '../../src/analyze/core/display-timeline';
 import {
-  defineAllAnalysisElements, type ChordAnalysisElement, type IntervalAnalysisElement,
+  defineAllScoreAnalyzeElements, type ChordAnalysisElement, type IntervalAnalysisElement,
   type RhythmAnalysisElement, type ScaleAnalysisElement,
 } from '../../src/analyze/element';
-import {ChordTimeline, HeldHistory, setNames, spellPc, type ChordSource} from '../../src/analyze/element/internal/display/chord-model';
-import {createChordDisplay, fifthsFrom} from '../../src/analyze/element/internal/display/chord-displays';
-import {trackWindow} from '../../src/analyze/element/internal/display/axis';
-import {keyRegion, riemann, tonnetzPc, wheelSeat} from '../../src/analyze/element/internal/display/chord-circles';
-import {createIntervalDisplay, IntervalTimeline, RUNG_NAMES, sizeClass} from '../../src/analyze/element/internal/display/interval-displays';
-import {defaultPalette} from '../../src/analyze/element/internal/display/palette';
-import {beatsText, createRhythmDisplay, RhythmTimeline} from '../../src/analyze/element/internal/display/rhythm-displays';
-import {createScaleDisplay, keyDistance, scaleReference, spelledDegree} from '../../src/analyze/element/internal/display/scale-displays';
-import type {DisplayState} from '../../src/analyze/element/internal/display/types';
-import {figureAndReading, label, musical} from '../../src/analyze/element/internal/display/draw';
+import {ChordTimeline, HeldHistory, setNames, spellPc, type ChordSource} from '../../src/analyze/render/chord-model';
+import {createChordDisplay, fifthsFrom} from '../../src/analyze/render/chord-displays';
+import {trackWindow} from '../../src/analyze/render/axis';
+import {keyRegion, riemann, tonnetzPc, wheelSeat} from '../../src/analyze/render/chord-circles';
+import {createIntervalDisplay, IntervalTimeline, RUNG_NAMES, sizeClass} from '../../src/analyze/render/interval-displays';
+import {defaultDisplayPalette as defaultPalette} from '@webmusic/ui/stage';
+import {beatsText, createRhythmDisplay, RhythmTimeline} from '../../src/analyze/render/rhythm-displays';
+import {createScaleDisplay, keyDistance, scaleReference, spelledDegree} from '../../src/analyze/render/scale-displays';
+import type {DisplayState} from '../../src/analyze/render/types';
+import {figureAndReading, label, musical} from '../../src/analyze/render/draw';
 
-defineAllAnalysisElements();
+defineAllScoreAnalyzeElements();
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** C, F, G7, C: one chord a quarter, then a melody over the last bar. */

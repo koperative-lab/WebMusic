@@ -167,7 +167,8 @@ create a notation cursor or written-note entry.
 
 With `playback`, `state.playbackAvailable` is true only for a ready binding with
 matching applied document ID/revision and valid authored coordinates. The helper
-`scoreDocumentPlaybackCompatible(document, playback?)` performs that same check.
+`scoreDocumentPlaybackCompatible(document, playback?)`, from `@webmusic/score/view`,
+performs that same check.
 During mismatch/preparation/error or unmapped repeat playback, active notes clear
 and the local playback projection resets to zero. Read `playbackAvailable` before
 drawing a playhead; zero is not a substitute for a compatible clock. `seek()`
@@ -275,9 +276,10 @@ Mutation commands return typed `failed` results while editing is disabled or
 the document is unavailable. They preserve the underlying editor's validation,
 revision conflict and unsupported-structure errors. Void commands throw where
 shown. Each failed result retains its own typed error even if a synchronous
-subscriber clears `state.error`. `ScoreViewEditing`, `ScoreViewEditingOptions`, `ScoreViewEditingState`,
-`createScoreViewEditing` and `scoreDocumentPlaybackCompatible` are exported from
-`/view/headless`; the three types are also available from `/view`.
+subscriber clears `state.error`. `ScoreViewEditing`, `ScoreViewEditingOptions`, `ScoreViewEditingState` and
+`createScoreViewEditing` are exported from `/view/headless`; the three types are
+also available from `/view`, and `scoreDocumentPlaybackCompatible`, a stateless
+predicate, only from `/view` (DEC-165).
 
 </details>
 

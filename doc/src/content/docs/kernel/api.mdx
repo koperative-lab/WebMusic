@@ -4,8 +4,9 @@ description: Kernel entries for lifecycle, module capabilities, routing, paramet
 ---
 
 Every entry is import-safe in Node, workers, and SSR. The root entry
-re-exports all of them; the subpaths exist so applications and bundlers can
-take exactly what they use.
+re-exports all of them except `/react`, whose optional React peer the root
+does not require; the subpaths exist so applications and bundlers can take
+exactly what they use.
 
 | Entry | Contract |
 | --- | --- |
@@ -14,6 +15,7 @@ take exactly what they use.
 | [`/worker`](#worker--webmusickernelworker) | `WorkerLike` + `RequestTracker` correlation plumbing |
 | [`/audio-context`](#audio-context--webmusickernelaudio-context) | SSR-safe AudioContext construction |
 | [`/player`](#player--webmusickernelplayer) | `PlayerLike` playback control contract |
+| [`/drivers`](#drivers--webmusickerneldrivers) | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport` |
 | [`/effect`](#effect--webmusickerneleffect) | `Effect`/`EffectNodes` over `BaseAudioContext`, `InsertChain`, and the eleven effect recipes both families insert |
 | [`/meter`](#meter--webmusickernelmeter) | Shared analyser meter contract and implementation |
 | [`/transport`](#transport--webmusickerneltransport) | `TransportClock` affine anchor math, `TimelineMapping`, tempo grids and `TempoClock` |
@@ -24,6 +26,7 @@ take exactly what they use.
 | [`/processor-worklet`](#processor-worklet--webmusickernelprocessor-worklet) | Audio-thread kit: `defineProcessor` over a reused render block |
 | [`/message`](#message--webmusickernelmessage) | Message functions on values with the adapter that gives one ports, and Headless classes for timers, counters, values with a control, control sources, scripts and device input |
 | [`/sequence`](#sequence--webmusickernelsequence) | Timed events on tracks: immutable data with pure edits, a document with history, and a player over a borrowed transport |
+| [`/react`](#react--webmusickernelreact) | React readings of a Session's snapshot and a module's ports; React is an optional peer |
 
 ## events — @webmusic/kernel/events
 
@@ -190,8 +193,10 @@ A generic consumer narrows once with a guard and gets the non-optional
 members; a failed guard means the capability is absent, never an error.
 Implementers advertise a tier by making its members non-optional. Both
 families pin their players against the tiers they advertise at the type
-level (`ScorePlayer`: timed, rate-controlled, disposable;
-`AudioClipPlayer`: all five), so drift fails `typecheck`.
+level (`ScorePlayer` and `AudioClipPlayer`: all five; `AudioPlayer`: timed,
+stateful, rate-controlled, disposable), so drift fails `typecheck`.
+`ScorePlayer` reads its playing state as `playing`, as Audio's players do,
+besides its own `isPlaying()` (DEC-165).
 
 ```ts
 import {isTimedPlayer, type PlayerLike} from '@webmusic/kernel/player';
@@ -200,6 +205,38 @@ function renderProgress(player: PlayerLike): number | undefined {
   return isTimedPlayer(player) ? player.seconds / player.duration : undefined;
 }
 ```
+
+## drivers — @webmusic/kernel/drivers
+
+Browser input mapped onto a player's transport (DEC-165): page or element
+scroll, a pointer drag, device orientation and any polled value. Nothing here
+is a domain's, so `@webmusic/score/play/drivers` and
+`@webmusic/audio/play/drivers` carry these functions for their players. The
+transport is structural; `ScorePlayer` and `AudioPlayer` satisfy it:
+
+```ts
+interface PlaybackTransport {
+  readonly seconds: number;   // real seconds at the current rate
+  readonly duration: number;
+  readonly playing: boolean;
+  scrub(deltaSeconds: number): void;
+  seekFraction(fraction: number): void;
+  setRate(rate: number): void;
+  play(): void | Promise<void>;
+  pause(): void;
+}
+```
+
+| Function | Input |
+| --- | --- |
+| `bindScroll(transport, {container?, mode?, pixelsPerSecond?, autoplay?})` | Scroll position seeks (`position`, the default) or scroll movement scrubs (`delta`); `autoplay` plays while scrolling down and pauses 200 ms after it stops. |
+| `bindPointer(transport, element, {axis?, pixelsPerSecond?, cursor?})` | A drag scrubs by `pixelsPerSecond` (150), pausing a playing transport until the release. |
+| `bindOrientation(transport, {axis?, range?, mode?})` | Tilt across `range` (−45° to 45° of `gamma`) seeks, or sets the rate from ¼× to 4×. |
+| `bindValue(transport, {getValue, interval?, mode?})` | A number polled every `interval` ms (50) seeks as a fraction 0–1, or sets the rate (at least 0.1). |
+
+Each returns the release of the listeners or timer it installed; the
+transport and the elements stay the caller's. The entry evaluates anywhere,
+and a binding needs a browser.
 
 ## effect — @webmusic/kernel/effect
 
@@ -2495,3 +2532,24 @@ Members: `document`, `running`, `loop`, `start()`, `stop()`, and the
 `sequencerPlugin(environment?)` is its restore registration: without a
 Session's musical time, or with a saved sequence that does not read, the
 module stays unresolved with the reason.
+
+## react — @webmusic/kernel/react
+
+React readings of Kernel's module contracts (DEC-165). `useSessionSnapshot(session)`
+reads a Session's committed `SessionTransportSnapshot` and re-renders on each
+notification; `useModulePorts(module)` reads a module's current `ports()` and
+re-renders on its change notifications. Both borrow what they read: they
+subscribe while mounted and never command or dispose it, and an `undefined`
+argument reads nothing. `@webmusic/score/react` and `@webmusic/audio/react`
+carry the same two hooks. React is an optional peer of Kernel: importing this
+entry without React is a caller error, as for a family's `/react`.
+
+```tsx
+import {useSessionSnapshot} from '@webmusic/kernel/react';
+import type {ModuleSession} from '@webmusic/kernel/session';
+
+export function Position({session}: {session: ModuleSession}) {
+  const snapshot = useSessionSnapshot(session);
+  return <output>{snapshot?.position.toFixed(2) ?? '—'}</output>;
+}
+```

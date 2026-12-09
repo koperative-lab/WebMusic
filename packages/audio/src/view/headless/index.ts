@@ -62,7 +62,7 @@ export {
 } from './binding';
 
 export {
-  createAudioViewEditing, audioDocumentPlaybackCompatible,
+  createAudioViewEditing,
   type AudioViewEditing, type AudioViewEditingOptions, type AudioViewEditingState,
 } from './audio-editing';
 export {

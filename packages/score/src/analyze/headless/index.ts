@@ -16,7 +16,6 @@ export {
 } from './live-trackers';
 export * from './worker-client';
 
-export {createScoreReport, type ScoreReport} from './report';
 export {
   createAnalysisFollower,
   type AnalysisFollower,
@@ -29,12 +28,12 @@ export {
 // arithmetic — every time is an argument, so none of it needs a browser.
 export {
   createTransportClock,
-  rateFromDurations,
   type TransportClock,
   type TransportClockOptions,
   type TransportReading,
   type TransportSample,
 } from './transport-clock';
 
-// The projections — an analysis shaped for the surfaces that draw it — are
-// stateless functions, so they are the API's (`@webmusic/score/analyze`, DEC-164).
+// The projections — an analysis shaped for the surfaces that draw it — the
+// report and the transport's rate are stateless functions, so they are the
+// API's (`@webmusic/score/analyze`, DEC-164, DEC-165).

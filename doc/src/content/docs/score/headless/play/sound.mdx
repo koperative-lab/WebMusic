@@ -373,7 +373,8 @@ It is exported for a caller building an equivalent panel; for a timbre, see
 [`Sound`](/score/headless/play/sound/).
 
 ```ts
-import {DEFAULT_EQ_BANDS, SynthPanelAudioGraph} from '@webmusic/score/play/headless';
+import {SynthPanelAudioGraph} from '@webmusic/score/play/headless';
+import {DEFAULT_EQ_BANDS} from '@webmusic/score/play';
 
 const graph = new SynthPanelAudioGraph();
 graph.rebuild({context, effects: [], bands: DEFAULT_EQ_BANDS, sections: ['sound', 'eq'], effectValues: []});
@@ -460,8 +461,8 @@ the outer `Sound.sfz()` wrapper and definition-loading step.
 | `supportsScheduledCancellation` | state | Always `true`. |
 | `dispose()` | lifecycle | Idempotently aborts owned fetches, invalidates loading, stops owned voices, clears samples, and disconnects output. |
 | `SampleZone` | type | `sample` URL; inclusive `loKey`, `hiKey`, `loVel`, `hiVel`; `rootKey`; optional `tuneCents` and `volume` in dB. |
-| `chooseZone(zones, midi, velocity, roundRobin?)` | helper | Selects matching key/velocity ranges; falls back to key-only matches. Equally matching candidates rotate using the supplied `Map<string, number>`. Retain that map across calls for round-robin selection. |
-| `playbackRateFor(rootKey, midi, tuneCents = 0)` | helper | Pure ratio: `2 ** ((midi - rootKey) / 12) * 2 ** (tuneCents / 1200)`. |
+| `chooseZone(zones, midi, velocity, roundRobin?)` | helper (`@webmusic/score/play`) | Selects matching key/velocity ranges; falls back to key-only matches. Equally matching candidates rotate using the supplied `Map<string, number>`. Retain that map across calls for round-robin selection. |
+| `playbackRateFor(rootKey, midi, tuneCents = 0)` | helper (`@webmusic/score/play`) | Pure ratio: `2 ** ((midi - rootKey) / 12) * 2 ** (tuneCents / 1200)`. |
 
 A newer load or disposal invalidates the previous load and aborts its fetches;
 superseded work cannot commit zones, and its promise may resolve without a
@@ -507,7 +508,7 @@ suspended. Timer wake-up and external-device latency remain unbounded by this ad
 | `snapshot()` | state | Fresh `LfoControllerState`: shape, rate, depth, phase, running. |
 | `subscribe(notify)` | subscription | Changes and frame updates; no initial notification. Returns an unsubscribe callback. |
 | `dispose()` / `destroy()` | lifecycle | Final, idempotent cleanup of callbacks/subscribers. Never destroys the target; subsequent commands are inert. |
-| `lfoWave(shape, phase)` / `LFO_SHAPES` | helper | Pure waveform value for phase in the conventional 0–1 cycle, and supported shapes. The helper itself does not wrap phase. |
+| `lfoWave(shape, phase)` / `LFO_SHAPES` | helper (`@webmusic/score/play`) | Pure waveform value for phase in the conventional 0–1 cycle, and supported shapes. The helper itself does not wrap phase. |
 
 The frame advances phase, applies the target, publishes state, then schedules
 the next callback. It is a control-rate driver, not an audio-rate oscillator or

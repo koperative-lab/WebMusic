@@ -3,7 +3,7 @@
 // any custom-element / DOM registration code for code-only consumers.
 //
 // Side-effect free: nothing registers until `defineAudioViewElement()` (or the
-// aggregate `defineAllAudioElements()`) runs.
+// aggregate `defineAllAudioViewElements()`) runs.
 //
 // Three elements, one job each (DEC-161):
 //   <audio-view>   a recording along its time axis: waveform / spectrogram / pitch
@@ -44,7 +44,7 @@ import {defineAudioClipElement} from './audio-clip';
  * in the browser, or import `@webmusic/audio/view/auto` to have it called for you.
  * Idempotent: each `define*` skips a tag that is already defined.
  */
-export function defineAllAudioElements(): void {
+export function defineAllAudioViewElements(): void {
   defineAudioViewElement();
   defineAudioLiveElement();
   defineAudioClipElement();

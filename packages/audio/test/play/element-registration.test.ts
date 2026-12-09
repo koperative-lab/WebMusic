@@ -8,7 +8,7 @@ import * as auto from '../../src/play/element/auto';
 
 describe('Audio Play registration', () => {
   it('registers only the current Play family and remains idempotent', () => {
-    expect(() => play.defineAllAudioElements()).not.toThrow();
+    expect(() => play.defineAllAudioPlayElements()).not.toThrow();
     expect(customElements.get('audio-player')).toBe(play.AudioPlayerElement);
     expect(customElements.get('audio-playlist')).toBe(play.AudioPlaylistElement);
     expect(customElements.get('audio-mixer')).toBe(play.AudioMixerElement);

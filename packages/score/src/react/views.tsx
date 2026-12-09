@@ -9,7 +9,7 @@ import {
   renderWaterfallVisualizer,
 } from '../view/render';
 import type {RenderedScoreVisualizer, ViewLayoutOptions} from '../view/api';
-import {useCursor, usePlayer, useScore} from './context';
+import {useScoreCursor, useScorePlayer, useScore} from './context';
 import {componentSurfaceStyle} from './surface';
 
 const stageSurfaceStyle = componentSurfaceStyle('stage');
@@ -59,7 +59,7 @@ export function PianoRollView({
   ...layoutOptions
 }: ViewProps) {
   const score = useScore();
-  const player = usePlayer();
+  const player = useScorePlayer();
   const svgRef = React.useRef<SVGSVGElement>(null);
 
   React.useEffect(() => {
@@ -110,7 +110,7 @@ export function StaffView({
   ...layoutOptions
 }: StaffViewProps) {
   const score = useScore();
-  const player = usePlayer();
+  const player = useScorePlayer();
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -155,7 +155,7 @@ export function WaterfallView({
   ...layoutOptions
 }: ViewProps) {
   const score = useScore();
-  const player = usePlayer();
+  const player = useScorePlayer();
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -189,12 +189,12 @@ export function WaterfallView({
  * `<score-player>`'s strip composes them. The player stays the one owner of
  * the playing state and the position; the objects read it and send commands.
  */
-export function PlayerControls({className}: {className?: string}) {
-  const player = usePlayer();
+export function ScorePlayerControls({className}: {className?: string}) {
+  const player = useScorePlayer();
   // The cursor context causes this component to re-render on the player's
   // cadence, but its TimePosition is nominal score time. Read the transport
   // fields from the player itself so progress and seek use one time domain.
-  useCursor();
+  useScoreCursor();
   const [playbackState, setPlaybackState] = React.useState(() => ({player, playing: false}));
   const playerOwnership = React.useMemo(() => ({active: true, player}), [player]);
   const playRequestGeneration = React.useRef(0);

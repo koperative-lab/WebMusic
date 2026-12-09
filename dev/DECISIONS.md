@@ -9369,3 +9369,133 @@ URL, `createAudioPlayerFromUrl` and `createAudioView`'s peaks, pitch tracking,
 abort and timeline. Score's tests pin the projections in the API, the renamed
 names and the renders only in `/play`.
 
+
+## DEC-165 — Score and Audio offer the same entries: functions in the API, bundles and renderers in both, shared drivers, and React in one shape
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. The
+owner asked whether Score's Headless and API were aligned and whether the two
+packages were aligned with each other and with the architecture —
+"Score的headless和api也对齐了吗，现在整个score包和audio包是否相互对齐以及符合webmusic设计架构"
+— and, on the differences found, answered "Apply all". The entry and member
+names below are the implementer's and stand until the owner changes them.
+
+**Problem:** After DEC-164 the dependency direction held in both packages, but
+their entries still differed in nine ways. Score's `/play/headless` exported
+stateless functions — tap tempo, LFO waves, the equalizer's scales, MIDI
+bytes, sample-zone choice and recording to a score — `createScoreReport` and
+`rateFromDurations` were Analyze Headless's, both document-playback
+predicates were View Headless's, and Audio's `clipOfBuffer` sat in Play
+Headless and repeated `loadClip(buffer)`. Element entries repeated API
+functions: Score Play's note-surface mappings, `lfoWave`, `formatTime` and
+`pianoKeys`, Audio Play's `formatTime` and `parseLoopAttr`.
+`@webmusic/score/play/demos` published demo elements and `sampleScore` /
+`sampleRack`, notes built by hand, against the Arabesque-only rule and
+DEC-097's test for a package member. Score had `/auto` and `/global` for Play
+alone and drew its Analyze displays only inside its elements, where Audio has
+both bundles for every capability and `/analyze/render`. The register-all
+functions were Score's `defineAllElements`, `defineAllViewElements` and
+`defineAllAnalysisElements` beside three identical `defineAllAudioElements`.
+Audio's I/O threw untyped errors and had no `/io/load` or `/io/formats`, which
+Score's has. Score's `/play/drivers` had no Audio counterpart, though nothing
+in it is Score's. Audio's React entry had four hooks and one view, its player
+hook on `AudioClipPlayer` rather than `AudioPlayer`, where Score's has a
+provider, hooks, three views, controls, analysis and presets, whose shared
+names lacked Score's prefix. Score's entry map omitted `<score-live>`,
+`<score-effect>`, `<score-metronome>` and `<score-rack-part>`.
+
+**Decision:**
+
+1. **Every stateless function is the API's** (DEC-164, extended). Score's
+   `appendTap`, `tapBpm`, `TAP_RESET_GAP`, `TAP_WINDOW`, `lfoWave`,
+   `LFO_SHAPES`, `eqFrequencyToX`, `eqXToFrequency`, `eqGainToY`,
+   `eqYToGain`, `DEFAULT_EQ_BANDS`, the `EQ_*` constants, `midiBytes`,
+   `sendSysex`, `MIDI_CLOCK_PPQ`, `chooseZone`, `playbackRateFor`,
+   `recordedNotesToScore`, `recorderNow`, `SCORE_RECORDER_VOICE`,
+   `formatTime` and `pianoKeys` are `/play`'s; `createScoreReport` and
+   `rateFromDurations` are `/analyze`'s, superseding DEC-164's note that the
+   rate stays beside its clock; `scoreDocumentPlaybackCompatible` and
+   `audioDocumentPlaybackCompatible` are each `/view`'s. Their code lives in
+   each capability's core, so Headless computes with it without depending on
+   the API. Audio's `clipOfBuffer` becomes I/O's `clipFromAudioBuffer`, the
+   synchronous form of `loadClip(buffer)` under the same limits. Effect
+   recipes and their resolution
+   (`Effect`, `resolveEffect`, `insertEffect`, Audio's `gain()` and the rest)
+   stay Headless: they make objects that build audio graphs, as factories do.
+2. **An Element entry repeats no API function.** It exports its elements,
+   their registration, their types and the words their attributes take.
+3. **`@webmusic/score/play/demos` is retired**, with its elements and sample
+   builders.
+4. **Score has Audio's entries.** `/view/auto`, `/view/global`
+   (`WebMusicScoreView`), `/analyze/auto` and `/analyze/global`
+   (`WebMusicScoreAnalyze`) join Play's pair; the three bundles load on one
+   page, each registering its own tags once. `/analyze/render` publishes the
+   four tools' displays — `createChordDisplay`, `createIntervalDisplay`,
+   `createScaleDisplay`, `createRhythmDisplay` and their types — with
+   `createChordSource`, `createIntervalSource`, `createScaleSource` and
+   `createRhythmSource`, which make from options the data the tags make from
+   attributes. The tags compose them as before.
+5. **Register-all functions name the domain and the capability:**
+   `defineAllScorePlayElements`, `defineAllScoreViewElements`,
+   `defineAllScoreAnalyzeElements`, `defineAllAudioPlayElements`,
+   `defineAllAudioViewElements` and `defineAllAudioAnalyzeElements`.
+6. **Audio's I/O fails with types**, as Score's does: `AudioInputLimitError`,
+   `AudioDecodeLimitError`, `AudioLoadTimeoutError` and `AudioLoadAbortError`,
+   each with a stable `code`; an invalid option stays `TypeError` or
+   `RangeError`. `/io/load` holds the loader, its limits and these errors,
+   `/io/formats` decoding and the WAV codec.
+7. **The drivers are Kernel's.** `@webmusic/kernel/drivers` holds
+   `bindScroll`, `bindPointer`, `bindOrientation`, `bindValue` and
+   `PlaybackTransport`, which reads `playing` as Kernel's `StatefulPlayerLike`
+   does; `@webmusic/score/play/drivers` and the new
+   `@webmusic/audio/play/drivers` carry them. `ScorePlayer` gains the
+   `playing` getter; `ScorePlayer` and `AudioPlayer` are pinned to the
+   transport at the type level.
+8. **React takes one shape.** Audio's entry gains `AudioProvider` (one
+   `AudioPlayer` for one clip), `useAudioClip`, `useOptionalAudioClip`,
+   `useAudioPlayer`, `useAudioCursor`, `WaveformView`, `SpectrogramView`,
+   `PitchView`, `AudioPlayerControls`, `AudioAnalysisSummary`, a
+   context-aware `useAudioAnalysis` returning `{result, pending, error}`, and
+   the `Simple*` presets; `useClipFromUrl` replaces the loading
+   `useAudioClip(src)`, `useAudioClipPlayer` and the re-exported model types
+   go. Score's names take its prefix — `useScorePlayer`, `useScoreCursor`,
+   `ScorePlayerControls`, `ScoreAnalysisSummary` — and it gains
+   `useScoreFromUrl` and `useScoreRecorder`. `useSessionSnapshot` and
+   `useModulePorts` move to `@webmusic/kernel/react`, with React as Kernel's
+   optional peer, and both families' React entries carry them. Kernel's root
+   re-exports `/drivers` with every other entry, but not `/react`, so the root
+   never requires React.
+9. **The entry map is complete:** Score's lists every element its entries
+   register.
+
+**Alternatives considered:** keeping the repeated element exports and an
+alias for each moved or renamed member, which keeps two homes for one thing;
+one register-all name per package, which collides when Score and Audio are
+imported together; copying the drivers and the two module hooks into Audio,
+which leaves the same code in two packages; keeping Audio's React hooks
+hook-based beside Score's provider; and unifying how effects are built —
+Score's `Effect.gain()` against Audio's `gain()` — which DEC-150 kept per
+family and the owner was not asked to reverse.
+
+**Consequences:** Breaking for `0.4.0` code: imports of every moved member
+from its former Headless or Element entry, the six register-all names,
+`/play/demos`, `clipOfBuffer`, Audio's React hooks and Score's four renamed
+React names; Audio's I/O failures change class but keep their messages.
+Audio's Play Headless keeps re-exporting Kernel's `parameterGroupsOf` and
+`watchParameterGroups`, as DEC-152 decided: `<audio-panel>` reads them there. The
+[0.5.0 notes](release/0.5.0.md) list each. Kernel gains its first optional
+peer, React, for `/react` alone. Three differences remain and are recorded in
+STATUS: effect construction (above); Score's imperative player mounters
+(`mountPresetPlayer`, `mountControllerPlayer`, `mountRackPlayer`) and
+`createPlayerIcon` in its Play element entry, with no Audio counterpart; and
+Audio View and Analyze depending on Play where Score's capabilities depend on
+`core` and `io` alone.
+
+**Verification:** Score's tests pin the helpers in `/play`, the report and
+the rate in `/analyze`, the predicate in `/view`, the element facades without
+the mappings or `lfoWave`, `/analyze/render`'s displays and sources painting
+without an element, and `useScoreFromUrl` and `useScoreRecorder`; Audio's pin
+the typed failures, `/io/load`, `/io/formats`, `clipFromAudioBuffer` and the
+React entry's provider, views, controls, analysis, summary and presets;
+Kernel's pin the drivers. The package export check loads each of Score's
+three bundles and all three together on one page. Type-level pins hold
+`ScorePlayer` and `AudioPlayer` to `PlaybackTransport` and Kernel's tiers.

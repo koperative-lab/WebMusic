@@ -109,7 +109,7 @@ import type {PlayerLikeKernelContract} from './playerlike-contract';
 // runtime import into otherwise side-effect-free bundles.
 type _PlayerLikeKernelContractAnchor = PlayerLikeKernelContract;
 export {
-  BufferModule, BufferPlayer, BufferRecorder, MicrophoneInput, SharedBuffers, clipOfBuffer, createBufferPlugins, sharedBuffersFor,
+  BufferModule, BufferPlayer, BufferRecorder, MicrophoneInput, SharedBuffers, createBufferPlugins, sharedBuffersFor,
   type BufferModuleOptions, type BufferUserOptions,
 } from './buffers';
 export {parameterGroupsOf, watchParameterGroups, type ParameterGroup} from './parameter-groups';

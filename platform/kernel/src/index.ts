@@ -3,6 +3,7 @@ export * from './elements';
 export * from './worker';
 export * from './audio-context';
 export * from './player';
+export * from './drivers';
 export * from './effect';
 export * from './module';
 export * from './meter';
@@ -13,3 +14,5 @@ export * from './processor';
 export * from './processor-worklet';
 export * from './message';
 export * from './sequence';
+// `/react` is left out: it imports React, Kernel's optional peer, and the root
+// stays importable without it (DEC-165).

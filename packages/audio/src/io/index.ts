@@ -10,28 +10,29 @@
 // `@webmusic/audio/io/worker`.
 // ============================================================================
 
-// ---- Load / format detection ----
+// ---- Load / format detection, limits and typed failures (`./load`) ----
 export {
   loadClip,
   loadClipFromUrl,
+  clipFromAudioBuffer,
   detectAudioFormat,
   formatFromExtension,
-  type LoadClipOptions,
-  type LoadClipFromUrlOptions,
-} from './load';
-export {
   DEFAULT_MAX_INPUT_BYTES,
   DEFAULT_MAX_DECODED_FRAMES,
   DEFAULT_MAX_DECODED_BYTES,
   DEFAULT_MAX_CHANNELS,
   DEFAULT_REQUEST_TIMEOUT_MS,
-  type AudioResourceLimits,
+  AudioDecodeLimitError,
+  AudioInputLimitError,
+  AudioLoadAbortError,
+  AudioLoadTimeoutError,
+  type AudioBufferLike,
   type AudioFetchOptions,
-} from './resource-limits';
+  type AudioResourceLimits,
+  type ClipFromAudioBufferOptions,
+  type LoadClipOptions,
+  type LoadClipFromUrlOptions,
+} from './load';
 
-// ---- Decode ----
-export {decodeAudio, decodeAudioChunked, type DecodedAudio, type DecodeOptions} from './decode';
-
-// ---- WAV (pure-JS, the testable byte-level core) ----
-export {parseWav, serializeWav, type DecodedWav, type WavBitDepth} from './wav';
-export {clipToWav, clipToBlob, type ClipToWavOptions} from './export';
+// ---- Decode and the WAV codec (`./formats`) ----
+export * from './formats';

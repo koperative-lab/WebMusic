@@ -60,7 +60,8 @@ longer than `TAP_RESET_GAP` (2) seconds starts a fresh series rather than
 averaging across a pause — the alternative is a tempo that drifts toward wrong
 for as long as anyone remembers tapping. `tapBpm(taps)` is that inference on
 its own and `appendTap(taps, time, resetGap?, windowSize?)` is the windowing,
-both exported so a caller can hold the tap array itself.
+both stateless and so exported from `@webmusic/score/play` (DEC-165), for a
+caller that holds the tap array itself.
 
 <details class="component-section">
 <summary>API</summary>
@@ -111,8 +112,8 @@ cleanup of a metronome that drives a player (see [Clock input](/score/headless/p
 | `snapshot()` | state | `TempoControllerState` — `mode`, `conduct`, inferred `bpm` (`null` before enough valid taps), `holding`, accepted-press `activation` count, optional conduct `secondsPerBeat` (capped at 2 s). |
 | `subscribe(notify)` | subscription | Fires on state change. Returns the unsubscribe. |
 | `dispose()` | lifecycle | Idempotent. Releases held sound and makes the controller inert. |
-| `tapBpm(taps)` · `appendTap(taps, time, …)` | helper | The inference and the windowing as pure functions. |
-| `TAP_WINDOW` · `TAP_RESET_GAP` | constant | The window (6 intervals / at most 7 timestamps) and reset gap (2 s). |
+| `tapBpm(taps)` · `appendTap(taps, time, …)` | helper (`@webmusic/score/play`) | The inference and the windowing as pure functions. |
+| `TAP_WINDOW` · `TAP_RESET_GAP` | constant (`@webmusic/score/play`) | The window (6 intervals / at most 7 timestamps) and reset gap (2 s). |
 
 </details>
 

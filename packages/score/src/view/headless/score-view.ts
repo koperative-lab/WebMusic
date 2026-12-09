@@ -1,5 +1,6 @@
 import {isScoreEditorPort, observeScorePlayback, type Score, type ScoreEditorPort, type ScorePlaybackSnapshot, type ScorePlaybackSource} from '../../core';
-import {createScoreViewEditing, scoreDocumentPlaybackCompatible, type ScoreViewEditing, type ScoreViewEditingOptions, type ScoreViewEditingState} from './score-editing';
+import {createScoreViewEditing, type ScoreViewEditing, type ScoreViewEditingOptions, type ScoreViewEditingState} from './score-editing';
+import {scoreDocumentPlaybackCompatible} from '../core/document-playback';
 import {scoreToNoteSequence} from '../core/note-sequence';
 import type {
   ScoreNoteSequence,

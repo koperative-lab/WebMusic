@@ -1,19 +1,15 @@
-/** One peaking equalizer band. */
-export interface EqBand {
-  /** Centre frequency in Hz. */
-  frequency: number;
-  /** Gain in dB. Defaults to 0. */
-  gain?: number;
-  /** Quality factor. Defaults to 1. */
-  q?: number;
-}
+import {
+  DEFAULT_EQ_BANDS,
+  EQ_MAX_FREQUENCY,
+  EQ_MAX_GAIN,
+  EQ_MIN_FREQUENCY,
+  EQ_RESPONSE_SAMPLES,
+  eqXToFrequency,
+  type EqBand,
+  type EqResponsePoint,
+} from '../core/eq';
 
-export interface EqResponsePoint {
-  /** Normalized logarithmic frequency position. */
-  x: number;
-  /** Summed response in decibels. */
-  gain: number;
-}
+export type {EqBand, EqResponsePoint} from '../core/eq';
 
 export interface EqControllerState {
   bands: EqBand[];
@@ -26,16 +22,6 @@ export interface EqControllerOptions {
   bands?: readonly EqBand[];
 }
 
-export const EQ_MIN_FREQUENCY = 30;
-export const EQ_MAX_FREQUENCY = 18_000;
-export const EQ_MAX_GAIN = 18;
-export const EQ_RESPONSE_SAMPLES = 64;
-
-export const DEFAULT_EQ_BANDS: readonly EqBand[] = [
-  {frequency: 120, gain: 0, q: 0.8},
-  {frequency: 1_000, gain: 0, q: 0.9},
-  {frequency: 6_000, gain: 0, q: 0.9},
-];
 
 interface EqGraph {
   input: GainNode;
@@ -138,38 +124,6 @@ function buildGraph(context: AudioContext, bands: readonly EqBand[]): EqGraph {
   }
 }
 
-/** Convert a frequency to a normalized logarithmic X coordinate. */
-export function eqFrequencyToX(frequency: number): number {
-  const value = clamp(
-    frequency,
-    EQ_MIN_FREQUENCY,
-    EQ_MAX_FREQUENCY,
-    EQ_MIN_FREQUENCY,
-  );
-  return (
-    Math.log2(value / EQ_MIN_FREQUENCY) /
-    Math.log2(EQ_MAX_FREQUENCY / EQ_MIN_FREQUENCY)
-  );
-}
-
-/** Convert a normalized logarithmic X coordinate to frequency. */
-export function eqXToFrequency(x: number): number {
-  const position = clamp(x, 0, 1, 0);
-  return (
-    EQ_MIN_FREQUENCY *
-    Math.pow(EQ_MAX_FREQUENCY / EQ_MIN_FREQUENCY, position)
-  );
-}
-
-/** Convert a normalized top-to-bottom Y coordinate to gain in dB. */
-export function eqYToGain(y: number): number {
-  return -(clamp(y, 0, 1, 0.5) - 0.5) * 2 * EQ_MAX_GAIN;
-}
-
-/** Convert gain in dB to a normalized top-to-bottom Y coordinate. */
-export function eqGainToY(gain: number): number {
-  return 0.5 - clamp(gain, -EQ_MAX_GAIN, EQ_MAX_GAIN, 0) / (2 * EQ_MAX_GAIN);
-}
 
 /**
  * DOM-free equalizer graph and response controller.

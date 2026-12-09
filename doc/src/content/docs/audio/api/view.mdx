@@ -255,8 +255,8 @@ owns one. A disposed document or foreign/disposed session is rejected.
 Mutation results are `committed`, `noop` or `failed`; failures do not create
 history. A failed result retains its own typed error even if a synchronous
 subscriber clears `state.error`. Local selections and drafts do not mark content dirty. A conflicting
-revision cancels the draft. `audioDocumentPlaybackCompatible(document, binding)`
-returns true only for a ready document and binding with exact applied document
+revision cancels the draft. `audioDocumentPlaybackCompatible(document, binding)`,
+a stateless predicate of this entry as Score's is of `/view` (DEC-165), returns true only for a ready document and binding with exact applied document
 ID/revision and `documentCoordinates: true`. Use it to gate transport overlays
 and document-coordinate seeks; it does not issue a player command.
 
@@ -668,7 +668,6 @@ The `/view/headless` values have one explanation owner in the
 [Headless View inventory](/audio/headless/#view), including `AudioTimeline`,
 `WaveformViewModel`, `SpectrogramViewModel`, live projection helpers and peaks
 readers. The root re-exports their **types** as listed above. The `createAudioViewEditing`,
-`audioDocumentPlaybackCompatible`, `createAudioSequenceWaveform`,
-`createAudioClipEditor` and `loadAudioClipEditor` runtime values belong only to
-`/view/headless`; the first three are documented above and the editor and its
-loader on [AudioClipEditor](/audio/headless/view/audio-clip-editor/).
+`createAudioSequenceWaveform`, `createAudioClipEditor` and `loadAudioClipEditor`
+runtime values belong only to `/view/headless`; the first two are documented
+above and the editor and its loader on [AudioClipEditor](/audio/headless/view/audio-clip-editor/).

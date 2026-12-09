@@ -117,7 +117,9 @@ have this complete four-directory structure.
 
 A stateless function is the API's, even where a Headless object computes with
 it; Headless holds the objects — engines, sessions, controllers, views and
-state machines — and the clients of workers (DEC-164).
+state machines — and the clients of workers (DEC-164). An Element entry does
+not repeat an API function; it exports its elements, their registration, their
+types and the words their attributes take (DEC-165).
 
 Dependencies point **from higher to lower layers**:
 `element → api → headless → core`. Higher layers may directly reach lower ones;
@@ -138,12 +140,15 @@ enforces it in package source, and STATUS FORM-01 records what remains.
 Technical adapters are separate; imperative code is not automatically Headless:
 
 - `/render`: DOM/canvas/SVG view renderers.
-- Score `/play/drivers`: browser scroll, pointer, orientation and similar input
-  mapped to transport; Audio has no corresponding driver entry.
+- `/play/drivers`: browser scroll, pointer, orientation and similar input
+  mapped to transport. Both families carry Kernel's `/drivers` (DEC-165).
 - `/worker-client`, `/worker-protocol`, `/worker`: client, protocol and runtime.
-- `/auto`, `/global`: Element registration and browser distribution forms.
-- `/demos`: explicitly published teaching material, checked against its actual
-  reachable dependencies.
+- `/auto`, `/global`: Element registration and browser distribution forms, one
+  pair per capability with Elements in both families; each capability's
+  `defineAll<Domain><Capability>Elements()` is what its `/auto` calls (DEC-165).
+- `/react`: the framework adapter, the same shape in both families — a
+  provider owning one player for one document, hooks, views, controls,
+  analysis, recording, loading and presets (DEC-165).
 
 The capability DAG is enforced by `capabilityDependencies` in
 [scripts/package-policy.mjs](../scripts/package-policy.mjs).

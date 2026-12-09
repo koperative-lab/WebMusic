@@ -14,7 +14,7 @@ export type {PlaybackListenerError, PlaybackOperationError} from './playback-eve
 export {SCORE_NOTE_INPUT, NoteInputController, type NoteInputControllerOptions} from './note-input';
 export {MidiNoteSource, MidiNoteSink, recordNoteOutput, type MidiNoteSourceOptions, type MidiNoteSinkOptions} from './note-modules';
 export {MidiControlSource, type MidiControlSourceOptions} from './control-source';
-export {MIDI_CLOCK_PPQ, MidiClockSink, MidiClockSource, MidiMessageSink, midiBytes, sendSysex, type MidiClockSinkOptions, type MidiClockSourceOptions, type MidiClockTransport} from './midi-clock';
+export {MidiClockSink, MidiClockSource, MidiMessageSink, type MidiClockSinkOptions, type MidiClockSourceOptions, type MidiClockTransport} from './midi-clock';
 export type {NoteInputOccurrence, NoteInputTarget} from '../core/note-input-model';
 
 export {
@@ -42,8 +42,6 @@ export {
 export {
   Sound,
   RangeSampler,
-  chooseZone,
-  playbackRateFor,
   type SoundOptions,
   type Soundfont2Options,
   type SfzOptions,
@@ -110,10 +108,6 @@ export {
 // ---- DOM-free tap tempo / conducted-play controller ----
 export {
   TempoController,
-  appendTap,
-  tapBpm,
-  TAP_RESET_GAP,
-  TAP_WINDOW,
   type AdvanceTarget,
   type TempoConductMode,
   type TempoControllerConfig,
@@ -127,8 +121,6 @@ export {
 export {
   LfoController,
   createLfoController,
-  lfoWave,
-  LFO_SHAPES,
   type LfoCancelFrame,
   type LfoControllerConfig,
   type LfoControllerOptions,
@@ -143,15 +135,6 @@ export {
 export {
   EqController,
   createEqController,
-  eqFrequencyToX,
-  eqGainToY,
-  eqXToFrequency,
-  eqYToGain,
-  DEFAULT_EQ_BANDS,
-  EQ_MAX_FREQUENCY,
-  EQ_MAX_GAIN,
-  EQ_MIN_FREQUENCY,
-  EQ_RESPONSE_SAMPLES,
   type EqBand,
   type EqControllerOptions,
   type EqControllerState,
@@ -211,10 +194,6 @@ export {
 // ---- DOM-free score recording take/session model ----
 export {
   ScoreRecorderSession,
-  recordedNotesToScore,
-  recorderNow,
-  SCORE_RECORDER_VOICE,
-  type ScoreRecorderNotationOptions,
   type ScoreRecorderRecordedDetail,
 } from './recorder';
 
@@ -229,8 +208,9 @@ export {
 export {ScorePlayerModule, type ScorePlayerModuleOptions} from './score-module';
 export {ScoreRackModule, type ScoreRackModuleChannel} from './score-rack-module';
 
-// Offline rendering and WAV encoding are stateless functions, the API's
-// (`@webmusic/score/play`, DEC-164).
+// Offline rendering, WAV encoding and every other stateless function are the
+// API's (`@webmusic/score/play`, DEC-164, DEC-165): tap tempo, LFO waves, the
+// equalizer's scales, MIDI bytes, sample-zone choice and recording to a Score.
 import type {PlayerLikeKernelContract} from './playerlike-contract';
 
 // Keep the compile-time kernel contract reachable without emitting a bare

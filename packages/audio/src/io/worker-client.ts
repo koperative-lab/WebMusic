@@ -27,6 +27,7 @@ import {
   throwIfAborted,
   type AudioResourceLimits,
 } from './resource-limits';
+import {AudioLoadTimeoutError} from './errors';
 
 // Re-export the same local binding so the emitted module performs one kernel
 // import instead of a second import solely for the public forwarding seam.
@@ -248,7 +249,7 @@ export function createDecoderWorker(
     effectiveOptions.signal?.addEventListener('abort', onAbort, {once: true});
     const timer =
       timeoutMs > 0
-        ? setTimeout(() => tracker.reject(id, new Error(`Decoder worker timed out after ${timeoutMs}ms`)), timeoutMs)
+        ? setTimeout(() => tracker.reject(id, new AudioLoadTimeoutError(timeoutMs, `Decoder worker timed out after ${timeoutMs}ms`)), timeoutMs)
         : null;
     try {
       throwIfAborted(effectiveOptions.signal);

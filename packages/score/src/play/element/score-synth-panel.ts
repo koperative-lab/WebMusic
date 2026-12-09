@@ -67,7 +67,6 @@ import {
 } from '@webmusic/kernel/element';
 import {
   LfoController,
-  lfoWave,
   type LfoControllerState,
   type LfoTarget,
 } from "../headless/lfo";
@@ -219,7 +218,7 @@ const SYNTH_EQ_COMPATIBILITY_STYLE = `
 :where(.graph.eq [part~="point"].point) { fill: var(--synth-graph, var(--wm-eq-point, ${INK})); }
 `;
 
-export { lfoWave, parseSections };
+export { parseSections };
 export type {
   Envelope,
   EnvelopeRanges,

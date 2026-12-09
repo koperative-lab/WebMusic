@@ -109,27 +109,31 @@ and shared theming.
 
 ### With a bundler
 
-Importing `@webmusic/score/play/auto` registers all **Play** elements at their default names.
-It registers no Analyze or View elements. Use their
-`@webmusic/score/analyze/element` and `@webmusic/score/view/element` entries and
-call the registration functions listed in the inventory.
+Importing `@webmusic/score/play/auto` registers all **Play** elements at their
+default names; `@webmusic/score/view/auto` and `@webmusic/score/analyze/auto` do
+the same for View and Analyze (DEC-165). Each registers only its own
+capability's tags.
 
 ### Custom registration
 
 Import an individual `define*` function from the capability's `/element` entry
 to register a selected tag or choose a custom tag name. The group registration
-functions register their default names; `defineAllElements()` does not accept
+functions register their default names; `defineAllScorePlayElements()` does not accept
 custom names. See the [Play](/score/element/#play),
 [Analyze](/score/element/#analyze) and [View](/score/element/#view) registration
 references.
 
 ### From a CDN
 
-Only Play provides a prebuilt browser IIFE through
-`@webmusic/score/play/global`, emitted as `dist/play/auto.global.js`. Loading that
-published bundle registers the Play elements and exposes `WebMusicScorePlay`
-on `window`. This path needs no bundler, but the requested package version and
-its assets must be available from the CDN.
+Play, View and Analyze each provide a prebuilt browser IIFE, as Audio's
+capabilities do: `@webmusic/score/play/global` (`dist/play/auto.global.js`,
+`WebMusicScorePlay`), `@webmusic/score/view/global` (`dist/view/auto.global.js`,
+`WebMusicScoreView`) and `@webmusic/score/analyze/global`
+(`dist/analyze/auto.global.js`, `WebMusicScoreAnalyze`). Loading one registers
+its capability's elements and exposes its global on `window`; the three load
+together on one page, each registering its own tags once. This path needs no
+bundler, but the requested package version and its assets must be available
+from the CDN.
 
 The ESM entries retain package imports; a plain browser module URL needs an
 application-provided resolution strategy. Use the bundler setup above for the

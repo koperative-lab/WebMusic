@@ -14,7 +14,8 @@
 // attribute or the parameter of the Element's module that the manifest names,
 // and takes back a value the Element's own tools write there.
 
-import {clipOfBuffer, type SharedBuffers} from '@webmusic/audio/play/headless';
+import {clipFromAudioBuffer} from '@webmusic/audio/io';
+import type {SharedBuffers} from '@webmusic/audio/play/headless';
 import {defineAudioClipElement} from '@webmusic/audio/view/element';
 import {createAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
 import {renderAudioDocument} from '@webmusic/audio/play';
@@ -329,7 +330,12 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
     const {store, context} = options.buffers;
     if (parameter.buffer === 'clip') {
       // Read-only: the buffer's samples are the Element's clip, and follow the buffer.
-      const show = () => { const buffer = store.get(name); view.clip = buffer ? clipOfBuffer(buffer) : undefined; refreshSpectrogram(); };
+      // A buffer past io's decoded-size limits shows nothing and is reported.
+      const show = () => {
+        const buffer = store.get(name);
+        try { view.clip = buffer ? clipFromAudioBuffer(buffer) : undefined; } catch (error) { view.clip = undefined; report(error); }
+        refreshSpectrogram();
+      };
       show();
       const unsubscribe = store.subscribe(name, show);
       releases.push(() => { unsubscribe(); view.clip = undefined; });
@@ -640,7 +646,12 @@ export function bindBufferView(element: HTMLElement, name: string, buffers: Shar
     const buffer = buffers.get(name);
     if (buffer && buffer === written) return;
     editor?.dispose();
-    editor = buffer ? createAudioClipEditor(clipOfBuffer(buffer)) : undefined;
+    try {
+      editor = buffer ? createAudioClipEditor(clipFromAudioBuffer(buffer)) : undefined;
+    } catch (error) {
+      editor = undefined;
+      options.onError?.(error);
+    }
     view.editor = editor;
   };
   const commit = () => {

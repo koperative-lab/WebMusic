@@ -21,7 +21,7 @@ describe('<audio-meter> belongs to Analyze (DEC-164)', () => {
       expect(name in viewRender, name).toBe(false);
     }
     expect('AudioMeterElement' in viewElement).toBe(false);
-    viewElement.defineAllAudioElements();
+    viewElement.defineAllAudioViewElements();
     expect(customElements.get('audio-meter')).toBeUndefined();
   });
 

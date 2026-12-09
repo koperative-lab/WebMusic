@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
+// Audio's React entry in Score's shape (DEC-165): a provider owning one
+// AudioPlayer per clip, hooks reading the clip, the player and its position,
+// three views and player controls, analysis, recording, loading, Kernel's
+// module hooks and presets.
 
-import {act, cleanup, fireEvent, render, renderHook} from '@testing-library/react';
+import React from 'react';
+import {act, cleanup, fireEvent, render, renderHook, screen} from '@testing-library/react';
 import type {AudioClip} from '../../src/core';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import * as kernelReact from '@webmusic/kernel/react';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -24,10 +30,14 @@ const mocks = vi.hoisted(() => ({
   loadRequests: [] as Array<{src: string; signal?: AbortSignal; request: Deferred<unknown>}>,
   players: [] as Array<any>,
   recorders: [] as Array<any>,
-  analysisRequests: [] as Array<Deferred<unknown>>,
+  analysisRequests: [] as Array<{clip: unknown; options: unknown; request: Deferred<unknown>}>,
+  pitchRequests: [] as Array<{signal?: AbortSignal; request: Deferred<unknown>}>,
   renderWaveform: vi.fn(),
+  renderSpectrogram: vi.fn(),
+  renderPitch: vi.fn(),
   bindWaveform: vi.fn(),
   computePeaks: vi.fn(() => ({levels: []})),
+  computeSpectrogram: vi.fn(() => ({frames: 1})),
 }));
 
 vi.mock('../../src/io', () => ({
@@ -39,106 +49,108 @@ vi.mock('../../src/io', () => ({
 }));
 
 vi.mock('../../src/play/headless', () => {
-  class AudioClipPlayer {
+  class Emitter {
     readonly listeners = new Map<string, Set<(value: any) => void>>();
+    on(event: string, listener: (value: any) => void): () => void {
+      const listeners = this.listeners.get(event) ?? new Set();
+      listeners.add(listener);
+      this.listeners.set(event, listeners);
+      return () => listeners.delete(listener);
+    }
+    emit(event: string, value: unknown): void {
+      for (const listener of this.listeners.get(event) ?? []) listener(value);
+    }
+  }
+  class AudioPlayer extends Emitter {
     readonly dispose = vi.fn();
-    readonly pause = vi.fn(() => {
-      this.playing = false;
-    });
-    readonly stop = vi.fn(() => {
-      this.playing = false;
-      this.seconds = 0;
-    });
-    readonly seek = vi.fn((seconds: number) => {
-      this.seconds = seconds;
-    });
+    readonly pause = vi.fn(() => { this.playing = false; });
+    readonly stop = vi.fn(() => { this.playing = false; this.seconds = 0; });
+    readonly seek = vi.fn((seconds: number) => { this.seconds = seconds; });
+    readonly seekFraction = vi.fn((fraction: number) => { this.seconds = fraction * this.duration; });
     readonly setRate = vi.fn();
     readonly setVolume = vi.fn();
     readonly duration: number;
     seconds = 0;
     playing = false;
     playRequest: Deferred<void> | undefined;
-
-    constructor(readonly clip: AudioClip) {
+    constructor(readonly clip: AudioClip, readonly options: unknown) {
+      super();
       this.duration = clip.duration;
       mocks.players.push(this);
     }
-
-    on(event: string, listener: (value: any) => void): () => void {
-      const listeners = this.listeners.get(event) ?? new Set();
-      listeners.add(listener);
-      this.listeners.set(event, listeners);
-      return () => listeners.delete(listener);
-    }
-
-    emit(event: string, value: unknown): void {
-      for (const listener of this.listeners.get(event) ?? []) listener(value);
-    }
-
     async play(): Promise<void> {
       if (this.playRequest) await this.playRequest.promise;
       this.playing = true;
     }
   }
-
-  class AudioRecorder {
-    readonly listeners = new Map<string, Set<(value: any) => void>>();
+  class AudioRecorder extends Emitter {
     readonly dispose = vi.fn();
     startRequest: Deferred<void> | undefined;
     stopRequest: Deferred<AudioClip> | undefined;
     isRecording = false;
-
     constructor() {
+      super();
       mocks.recorders.push(this);
     }
-
-    on(event: string, listener: (value: any) => void): () => void {
-      const listeners = this.listeners.get(event) ?? new Set();
-      listeners.add(listener);
-      this.listeners.set(event, listeners);
-      return () => listeners.delete(listener);
-    }
-
     async start(): Promise<void> {
       if (this.startRequest) await this.startRequest.promise;
       this.isRecording = true;
     }
-
     async stop(): Promise<AudioClip> {
       if (!this.stopRequest) throw new Error('No stop result configured');
       this.isRecording = false;
       return this.stopRequest.promise;
     }
   }
-
-  return {AudioClipPlayer, AudioRecorder};
+  return {createAudioPlayer: (clip: AudioClip, options: unknown) => new AudioPlayer(clip, options), AudioRecorder};
 });
 
 vi.mock('../../src/analyze/api', () => ({
   computePeaks: mocks.computePeaks,
+  computeSpectrogram: mocks.computeSpectrogram,
 }));
 
 vi.mock('../../src/analyze/headless', () => ({
-  createAudioAnalysisSession: vi.fn(() => ({
+  createAudioAnalysisSession: vi.fn((clip: unknown, options: unknown) => ({
     analyze: () => {
       const request = deferred<unknown>();
-      mocks.analysisRequests.push(request);
+      mocks.analysisRequests.push({clip, options, request});
       return request.promise;
     },
   })),
 }));
 
+vi.mock('../../src/view/api', () => ({
+  computePitchContour: vi.fn((_clip: unknown, options?: {signal?: AbortSignal}) => {
+    const request = deferred<unknown>();
+    mocks.pitchRequests.push({signal: options?.signal, request});
+    return request.promise;
+  }),
+}));
+
 vi.mock('../../src/view/render', () => ({
   renderWaveformVisualizer: mocks.renderWaveform,
+  renderSpectrogramVisualizer: mocks.renderSpectrogram,
+  renderPitchVisualizer: mocks.renderPitch,
   bindPlayerToWaveform: mocks.bindWaveform,
 }));
 
 import {
+  AudioAnalysisSummary,
+  AudioPlayerControls,
+  AudioProvider,
+  PitchView,
+  SimpleAudioWorkspace,
+  SpectrogramView,
   WaveformView,
   useAudioAnalysis,
   useAudioClip,
-  useAudioClipPlayer,
+  useAudioCursor,
+  useAudioPlayer,
   useAudioRecorder,
+  useClipFromUrl,
+  useModulePorts,
+  useSessionSnapshot,
 } from '../../src/react/index';
 
 afterEach(() => {
@@ -147,20 +159,31 @@ afterEach(() => {
   mocks.players.length = 0;
   mocks.recorders.length = 0;
   mocks.analysisRequests.length = 0;
-  mocks.renderWaveform.mockReset();
-  mocks.bindWaveform.mockReset();
+  mocks.pitchRequests.length = 0;
+  for (const mock of [mocks.renderWaveform, mocks.renderSpectrogram, mocks.renderPitch, mocks.bindWaveform]) mock.mockReset();
   mocks.computePeaks.mockClear();
+  mocks.computeSpectrogram.mockClear();
 });
 
-describe('useAudioClip', () => {
+function clip(id: string, duration: number): AudioClip {
+  return {
+    id,
+    duration,
+    sampleRate: 100,
+    channels: () => [new Float32Array(Math.max(1, duration * 100))],
+    channelData: () => new Float32Array(Math.max(1, duration * 100)),
+  } as unknown as AudioClip;
+}
+
+describe('useClipFromUrl', () => {
   it('publishes only the latest URL result and clears state for a null source', async () => {
     const first = clip('first', 1);
     const second = clip('second', 2);
-    const {result, rerender} = renderHook(({src}) => useAudioClip(src), {
-      initialProps: {src: '/first.wav' as string | null},
+    const {result, rerender} = renderHook(({src}) => useClipFromUrl(src), {
+      initialProps: {src: '/wav/Arabesque%20No.1.wav' as string | null},
     });
 
-    rerender({src: '/second.wav'});
+    rerender({src: '/mp3/Arabesque%20No.1.mp3'});
     expect(mocks.loadRequests[0].signal?.aborted).toBe(true);
     await act(async () => mocks.loadRequests[0].request.resolve(first));
     expect(result.current).toEqual({clip: null, loading: true, error: null});
@@ -178,77 +201,104 @@ describe('useAudioClip', () => {
   });
 });
 
-describe('useAudioClipPlayer', () => {
-  it('does not let an old play completion mutate a replacement player', async () => {
+describe('AudioProvider', () => {
+  function Readout() {
+    const provided = useAudioClip();
+    const player = useAudioPlayer();
+    const cursor = useAudioCursor();
+    return <output data-testid="readout">{`${(provided as unknown as {id: string}).id} ${player.duration} ${cursor.seconds}`}</output>;
+  }
+
+  it('owns one player per clip, provides its position and disposes a replaced player', () => {
     const first = clip('first', 4);
-    const second = clip('second', 8);
-    const {result, rerender} = renderHook(({current}) => useAudioClipPlayer(current), {
-      initialProps: {current: first as AudioClip | null},
-    });
-    const firstPlayer = mocks.players[0];
-    firstPlayer.playRequest = deferred<void>();
+    const {rerender, unmount} = render(<AudioProvider clip={first} playerOptions={{volume: 0.5}}><Readout /></AudioProvider>);
+    expect(mocks.players).toHaveLength(1);
+    expect(mocks.players[0].options).toEqual({volume: 0.5});
+    expect(screen.getByTestId('readout').textContent).toBe('first 4 0');
+    act(() => mocks.players[0].emit('timeupdate', {seconds: 1.5, duration: 4, progress: 0.375}));
+    expect(screen.getByTestId('readout').textContent).toBe('first 4 1.5');
 
-    let playPromise!: Promise<void>;
-    act(() => {
-      playPromise = result.current.play();
-    });
-    rerender({current: second});
-    expect(firstPlayer.dispose).toHaveBeenCalledOnce();
-    expect(result.current.playing).toBe(false);
-    expect(result.current.duration).toBe(8);
-
-    await act(async () => firstPlayer.playRequest.resolve());
-    await playPromise;
-    expect(result.current.playing).toBe(false);
-
-    rerender({current: null});
-    expect(result.current).toMatchObject({
-      player: null,
-      playing: false,
-      seconds: 0,
-      duration: 0,
-      progress: 0,
-      error: null,
-    });
+    rerender(<AudioProvider clip={clip('second', 8)}><Readout /></AudioProvider>);
+    expect(mocks.players[0].dispose).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('readout').textContent).toBe('second 8 0');
+    unmount();
+    expect(mocks.players[1].stop).toHaveBeenCalled();
+    expect(mocks.players[1].dispose).toHaveBeenCalledOnce();
   });
 
-  it('surfaces a current playback rejection without claiming to be playing', async () => {
-    const currentClip = clip('failure', 3);
-    const {result} = renderHook(() => useAudioClipPlayer(currentClip));
-    const player = mocks.players[0];
-    player.playRequest = deferred<void>();
-    const failure = new Error('context resume failed');
+  it('refuses its hooks outside a provider', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => renderHook(() => useAudioPlayer())).toThrow(/inside AudioProvider/);
+    expect(() => renderHook(() => useAudioClip())).toThrow(/inside AudioProvider/);
+    vi.restoreAllMocks();
+  });
+});
 
-    let request!: Promise<void>;
-    act(() => {
-      request = result.current.play();
-    });
-    const rejection = expect(request).rejects.toBe(failure);
+describe('AudioPlayerControls', () => {
+  it('makes a play toggle and a seek slider of the UI Kit and drops back on a rejected play', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const {container} = render(<AudioProvider clip={clip('controls', 10)}><AudioPlayerControls /></AudioProvider>);
+    const player = mocks.players[0];
+    const toggle = container.querySelector('.webaudio-react-controls__play [role="switch"], .webaudio-react-controls__play button') as HTMLElement;
+    expect(toggle).not.toBeNull();
+    expect(container.querySelector('.webaudio-react-controls__seek [role="slider"]')).not.toBeNull();
+
+    player.playRequest = deferred<void>();
+    fireEvent.click(toggle);
+    const failure = new Error('autoplay blocked');
     await act(async () => {
       player.playRequest.reject(failure);
-      await rejection;
+      await Promise.resolve();
     });
-    expect(result.current.playing).toBe(false);
-    expect(result.current.error).toBe(failure);
+    expect(player.playing).toBe(false);
+    vi.restoreAllMocks();
   });
 });
 
 describe('useAudioAnalysis', () => {
-  it('clears pending/error state when its clip is removed and ignores the stale request', async () => {
-    const {result, rerender} = renderHook(({current}) => useAudioAnalysis(current), {
+  it('reads the provided clip, keeps the latest result while a newer clip is pending and ignores a stale request', async () => {
+    const wrapper = ({children, current}: {children: React.ReactNode; current: AudioClip}) => <AudioProvider clip={current}>{children}</AudioProvider>;
+    const first = clip('first', 1);
+    const {result, rerender} = renderHook(() => useAudioAnalysis({tasks: ['tempo']}), {
+      wrapper: ({children}) => wrapper({children, current: first}),
+    });
+    expect(result.current).toEqual({result: null, pending: true, error: null});
+    expect(mocks.analysisRequests[0].clip).toBe(first);
+    expect(mocks.analysisRequests[0].options).toEqual({tasks: ['tempo']});
+    const analysis = {loudness: {integratedLufs: -14, truePeakDb: -1}};
+    await act(async () => mocks.analysisRequests[0].request.resolve(analysis));
+    expect(result.current).toEqual({result: analysis, pending: false, error: null});
+    rerender();
+    expect(result.current.result).toBe(analysis);
+  });
+
+  it('analyzes a given clip outside a provider, and none for null', async () => {
+    const {result, rerender} = renderHook(({current}) => useAudioAnalysis({}, current), {
       initialProps: {current: clip('first', 1) as AudioClip | null},
     });
-    expect(result.current).toEqual({result: null, analyzing: true, error: null});
-
     rerender({current: null});
-    expect(result.current).toEqual({result: null, analyzing: false, error: null});
-    await act(async () => mocks.analysisRequests[0].reject(new Error('stale failure')));
-    expect(result.current).toEqual({result: null, analyzing: false, error: null});
-
+    expect(result.current).toEqual({result: null, pending: false, error: null});
+    await act(async () => mocks.analysisRequests[0].request.reject(new Error('stale failure')));
+    expect(result.current).toEqual({result: null, pending: false, error: null});
     rerender({current: clip('second', 2)});
-    const currentFailure = new Error('analysis failed');
-    await act(async () => mocks.analysisRequests[1].reject(currentFailure));
-    expect(result.current).toEqual({result: null, analyzing: false, error: currentFailure});
+    const failure = new Error('analysis failed');
+    await act(async () => mocks.analysisRequests[1].request.reject(failure));
+    expect(result.current).toEqual({result: null, pending: false, error: failure});
+  });
+});
+
+describe('AudioAnalysisSummary', () => {
+  it('reads length, tempo, key, loudness and peak', async () => {
+    render(<AudioAnalysisSummary clip={clip('summary', 125)} />);
+    expect(screen.getByText('2:05')).toBeTruthy();
+    expect(screen.getAllByText('…')).toHaveLength(4);
+    await act(async () => mocks.analysisRequests[0].request.resolve({
+      tempo: {bpm: 96.4}, key: {tonic: 'E', mode: 'major'}, loudness: {integratedLufs: -18.25, truePeakDb: -0.5},
+    }));
+    expect(screen.getByText('96 BPM')).toBeTruthy();
+    expect(screen.getByText('E major')).toBeTruthy();
+    expect(screen.getByText('-18.3 LUFS')).toBeTruthy();
+    expect(screen.getByText('-0.5 dBFS')).toBeTruthy();
   });
 });
 
@@ -257,61 +307,91 @@ describe('useAudioRecorder', () => {
     const {result, unmount} = renderHook(() => useAudioRecorder());
     const recorder = mocks.recorders[0];
     recorder.startRequest = deferred<void>();
-
     let request!: Promise<void>;
     act(() => {
       request = result.current.start();
     });
     unmount();
     expect(recorder.dispose).toHaveBeenCalledOnce();
-
     recorder.startRequest.resolve();
     await request;
   });
 });
 
-describe('WaveformView', () => {
-  it('passes the rendered surface to the binding and supports keyboard seeking', () => {
+describe('Audio views', () => {
+  it('draws a given clip, binds a given player and seeks with the keyboard', () => {
     const visualizer = {dispose: vi.fn()};
     const unsubscribe = vi.fn();
     mocks.renderWaveform.mockReturnValue(visualizer);
     mocks.bindWaveform.mockReturnValue({unsubscribe});
-    const player = {
-      duration: 100,
-      seconds: 25,
-      seek: vi.fn(),
-      on: vi.fn(() => vi.fn()),
-    } as any;
+    const player = {duration: 100, seconds: 25, seek: vi.fn(), on: vi.fn(() => vi.fn())} as any;
 
-    const {container, unmount} = render(
-      <WaveformView clip={clip('wave', 100)} player={player} seekOnClick />,
-    );
+    const {container, unmount} = render(<WaveformView clip={clip('wave', 100)} player={player} seekOnClick />);
     const surface = container.firstElementChild as HTMLDivElement;
     const renderSurface = surface.firstElementChild as HTMLDivElement;
     expect(surface.style.padding).toContain('--wm-component-padding');
-    expect(surface.style.border).toContain('--wm-component-border');
-    expect(surface.style.background).toContain('--wm-component-background');
-    expect(mocks.bindWaveform).toHaveBeenCalledWith(
-      player,
-      visualizer,
-      expect.objectContaining({surface: renderSurface, seekOnClick: true}),
-    );
+    expect(mocks.bindWaveform).toHaveBeenCalledWith(player, visualizer, expect.objectContaining({surface: renderSurface, seekOnClick: true}));
     expect(surface.getAttribute('role')).toBe('slider');
-
     fireEvent.keyDown(surface, {key: 'ArrowRight'});
     expect(player.seek).toHaveBeenCalledWith(26);
-
     unmount();
     expect(unsubscribe).toHaveBeenCalledOnce();
     expect(visualizer.dispose).toHaveBeenCalledOnce();
   });
+
+  it('follows the provided player inside a provider, and none with player={null}', () => {
+    mocks.renderWaveform.mockReturnValue({dispose: vi.fn()});
+    mocks.bindWaveform.mockReturnValue({unsubscribe: vi.fn()});
+    render(<AudioProvider clip={clip('provided', 3)}><WaveformView /><WaveformView player={null} /></AudioProvider>);
+    expect(mocks.renderWaveform).toHaveBeenCalledTimes(2);
+    expect(mocks.bindWaveform).toHaveBeenCalledOnce();
+    expect(mocks.bindWaveform.mock.calls[0][0]).toBe(mocks.players[0]);
+  });
+
+  it('analyses the first channel for a spectrogram, bounded in frames, unless one is given', () => {
+    mocks.renderSpectrogram.mockReturnValue({dispose: vi.fn()});
+    render(<SpectrogramView clip={clip('spectrum', 2)} player={null} />);
+    expect(mocks.computeSpectrogram).toHaveBeenCalledWith(expect.any(Float32Array), 100, {maxFrames: 2048});
+    const given = {frames: 7} as any;
+    render(<SpectrogramView clip={clip('given', 2)} player={null} spectrogram={given} />);
+    expect(mocks.computeSpectrogram).toHaveBeenCalledOnce();
+    expect(mocks.renderSpectrogram).toHaveBeenLastCalledWith(expect.any(HTMLDivElement), given, undefined);
+  });
+
+  it('tracks pitch once per clip and abandons it on unmount', async () => {
+    const visualizer = {dispose: vi.fn()};
+    mocks.renderPitch.mockReturnValue(visualizer);
+    const first = render(<PitchView clip={clip('voice', 2)} player={null} />);
+    const contour = {times: [], frequencies: []};
+    await act(async () => mocks.pitchRequests[0].request.resolve(contour));
+    expect(mocks.renderPitch).toHaveBeenCalledWith(expect.any(HTMLDivElement), contour, undefined);
+    first.unmount();
+    expect(visualizer.dispose).toHaveBeenCalledOnce();
+
+    const second = render(<PitchView clip={clip('later', 2)} player={null} />);
+    second.unmount();
+    expect(mocks.pitchRequests[1].signal?.aborted).toBe(true);
+    await act(async () => mocks.pitchRequests[1].request.resolve(contour));
+    expect(mocks.renderPitch).toHaveBeenCalledOnce();
+  });
+
+  it('composes controls, a summary and the chosen views over one player in the workspace preset', () => {
+    mocks.renderWaveform.mockReturnValue({dispose: vi.fn()});
+    mocks.renderSpectrogram.mockReturnValue({dispose: vi.fn()});
+    mocks.bindWaveform.mockReturnValue({unsubscribe: vi.fn()});
+    const {container} = render(<SimpleAudioWorkspace clip={clip('workspace', 4)} spectrogram={{}} analysis />);
+    expect(mocks.players).toHaveLength(1);
+    expect(container.querySelector('.webaudio-react-controls')).not.toBeNull();
+    expect(container.querySelector('dl')).not.toBeNull();
+    expect(mocks.renderWaveform).toHaveBeenCalledOnce();
+    expect(mocks.renderSpectrogram).toHaveBeenCalledOnce();
+    expect(mocks.bindWaveform).toHaveBeenCalledTimes(2);
+  });
 });
 
-function clip(id: string, duration: number): AudioClip {
-  return {
-    id,
-    duration,
-    sampleRate: 100,
-    channels: () => [new Float32Array(Math.max(1, duration * 100))],
-  } as unknown as AudioClip;
-}
+describe('Kernel readings', () => {
+  it('carries Kernel\'s module and Session hooks, as Score\'s React entry does', () => {
+    expect(useModulePorts).toBe(kernelReact.useModulePorts);
+    expect(useSessionSnapshot).toBe(kernelReact.useSessionSnapshot);
+  });
+});

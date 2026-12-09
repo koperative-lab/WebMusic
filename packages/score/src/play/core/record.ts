@@ -106,3 +106,30 @@ export function notesToScore(notes: ReadonlyArray<RecordedNote>, options: Record
 
   return builder.build();
 }
+
+/** The voice a recorder writes its captured notes to. */
+export const SCORE_RECORDER_VOICE = 'rec';
+
+export interface ScoreRecorderNotationOptions {
+  bpm: number;
+  quantize: number;
+  title?: string;
+}
+
+/** Current monotonic time in seconds, with an SSR-safe fallback. */
+export function recorderNow(): number {
+  return (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+}
+
+/** Convert a completed performance into its notated Score representation. */
+export function recordedNotesToScore(
+  notes: ReadonlyArray<RecordedNote>,
+  {bpm, quantize, title = 'Recording'}: ScoreRecorderNotationOptions,
+): Score | undefined {
+  if (notes.length === 0) return undefined;
+  return notesToScore(notes, {
+    bpm,
+    quantizeGrid: quantize || undefined,
+    title,
+  });
+}

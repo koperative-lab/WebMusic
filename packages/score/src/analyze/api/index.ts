@@ -80,6 +80,8 @@ export type {LiveChordState} from '../headless/live-trackers';
 // consumer rendering its own markup calls these instead of mounting an element,
 // and gets exactly what the element draws. Stateless, so API (DEC-164).
 export * from './workbench';
+export {createScoreReport, type ScoreReport} from './report';
+export {rateFromDurations} from '../core/transport-rate';
 export {projectRhythmPatternFlow} from './rhythm-pattern-flow';
 export {
   projectBasicInspection,

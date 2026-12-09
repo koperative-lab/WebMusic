@@ -181,7 +181,7 @@ ignoring case and surrounding whitespace. Other present values enable it.
 These keyboard settings do not change staff/fretboard layout or replace the
 held-note tracker or player.
 
-`PitchViewElement`, `PitchViewType` and `definePitchViewElement(tag?)` are exported from `@webmusic/score/view/element`. Registration is idempotent and SSR-safe; `defineAllViewElements()` registers all View tags. There are no emitted events or public commands.
+`PitchViewElement`, `PitchViewType` and `definePitchViewElement(tag?)` are exported from `@webmusic/score/view/element`. Registration is idempotent and SSR-safe; `defineAllScoreViewElements()` registers all View tags. There are no emitted events or public commands.
 
 **Accessibility.** Each surface is a labeled passive graphic (`role="img"`) with current-pitch labels. It has no playable or focusable piano keys; the keyboard’s visual active state is not a button’s `aria-pressed` state. Configure it with native controls outside the component.
 

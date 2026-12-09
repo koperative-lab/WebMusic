@@ -84,7 +84,6 @@ describe.skipIf(!hasDist)('@webmusic/score built dist', () => {
     expect(typeof headless.ScorePlayer).toBe('function');
     expect(Object.keys(await entry('play/drivers.js')).length).toBeGreaterThan(0);
     expect(Object.keys(await entry('play/element/index.js')).length).toBeGreaterThan(0);
-    expect(Object.keys(await entry('play/demos/index.js')).length).toBeGreaterThan(0);
   });
 
   it('analyze entries are populated', async () => {

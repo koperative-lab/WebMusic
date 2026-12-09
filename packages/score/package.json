@@ -7,6 +7,8 @@
     "./src/io/worker.ts",
     "./src/analyze/worker.ts",
     "./src/play/element/auto.ts",
+    "./src/view/element/auto.ts",
+    "./src/analyze/element/auto.ts",
     "./dist/worker.js",
     "./dist/io/worker.js",
     "./dist/io/worker.cjs",
@@ -130,6 +132,16 @@
         "default": "./dist/view/element/index.cjs"
       }
     },
+    "./view/auto": {
+      "import": {
+        "types": "./dist/view/element/auto.d.ts",
+        "default": "./dist/view/element/auto.js"
+      },
+      "require": {
+        "types": "./dist/view/element/auto.d.cts",
+        "default": "./dist/view/element/auto.cjs"
+      }
+    },
     "./play": {
       "import": {
         "types": "./dist/play/index.d.ts",
@@ -180,16 +192,6 @@
         "default": "./dist/play/element/auto.cjs"
       }
     },
-    "./play/demos": {
-      "import": {
-        "types": "./dist/play/demos/index.d.ts",
-        "default": "./dist/play/demos/index.js"
-      },
-      "require": {
-        "types": "./dist/play/demos/index.d.cts",
-        "default": "./dist/play/demos/index.cjs"
-      }
-    },
     "./analyze": {
       "import": {
         "types": "./dist/analyze/index.d.ts",
@@ -210,6 +212,16 @@
         "default": "./dist/analyze/headless/index.cjs"
       }
     },
+    "./analyze/render": {
+      "import": {
+        "types": "./dist/analyze/render/index.d.ts",
+        "default": "./dist/analyze/render/index.js"
+      },
+      "require": {
+        "types": "./dist/analyze/render/index.d.cts",
+        "default": "./dist/analyze/render/index.cjs"
+      }
+    },
     "./analyze/element": {
       "import": {
         "types": "./dist/analyze/element/index.d.ts",
@@ -218,6 +230,16 @@
       "require": {
         "types": "./dist/analyze/element/index.d.cts",
         "default": "./dist/analyze/element/index.cjs"
+      }
+    },
+    "./analyze/auto": {
+      "import": {
+        "types": "./dist/analyze/element/auto.d.ts",
+        "default": "./dist/analyze/element/auto.js"
+      },
+      "require": {
+        "types": "./dist/analyze/element/auto.d.cts",
+        "default": "./dist/analyze/element/auto.cjs"
       }
     },
     "./analyze/worker-client": {
@@ -263,6 +285,14 @@
     "./play/global": {
       "types": "./dist/play/element/global.d.ts",
       "default": "./dist/play/auto.global.js"
+    },
+    "./view/global": {
+      "types": "./dist/view/element/global.d.ts",
+      "default": "./dist/view/auto.global.js"
+    },
+    "./analyze/global": {
+      "types": "./dist/analyze/element/global.d.ts",
+      "default": "./dist/analyze/auto.global.js"
     },
     "./package.json": "./package.json"
   },

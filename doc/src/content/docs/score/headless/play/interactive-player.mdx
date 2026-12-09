@@ -166,7 +166,8 @@ those before disposing. There is no built-in `play()` transport toggle,
 [`<score-note-input>`](/score/element/play/score-note-input/), a MIDI device, this very
 player — and the recorded notes back out when you finish.
 `recordedNotesToScore()` is the second half, turning that flat list into a
-real `Score`. It is the model behind
+real `Score`; being stateless, it is exported from `@webmusic/score/play`
+with `recorderNow` and `SCORE_RECORDER_VOICE` (DEC-165). It is the model behind
 [`<score-recorder>`](/score/element/play/score-recorder/).
 
 It owns no audio and no clock: you tell it when a note goes on or off, and it
@@ -188,7 +189,8 @@ gets a separate part, including an unnamed voice alongside a voice named
 `part`; fallback identifiers cannot merge those voices.
 
 ```ts
-import {ScoreRecorderSession, recordedNotesToScore} from '@webmusic/score/play/headless';
+import {ScoreRecorderSession} from '@webmusic/score/play/headless';
+import {recordedNotesToScore} from '@webmusic/score/play';
 
 const session = new ScoreRecorderSession();
 session.start();
@@ -211,9 +213,9 @@ const score = notes ? recordedNotesToScore(notes, {bpm: 100, quantize: 0.25}) : 
 | `finish()` | command | Ends the take, drops unmatched presses, and returns completed `RecordedNote[]`, or `null` when the session was not armed. |
 | `cancel()` | command | Ends it and discards. |
 | `active` · `noteCount` | state | Whether a take is running, and the notes captured so far. |
-| `recordedNotesToScore(notes, {bpm, quantize, title?})` | helper | Assembles captured notes into a `Score`; `quantize` is a fraction of a quarter (`0.25` means sixteenths, `0` disables snapping). Returns `undefined` for an empty list. |
-| `recorderNow()` | helper | The default monotonic seconds clock, SSR-safe. |
-| `SCORE_RECORDER_VOICE` | constant | The voice id captured notes are written to (`'rec'`). |
+| `recordedNotesToScore(notes, {bpm, quantize, title?})` | helper (`@webmusic/score/play`) | Assembles captured notes into a `Score`; `quantize` is a fraction of a quarter (`0.25` means sixteenths, `0` disables snapping). Returns `undefined` for an empty list. |
+| `recorderNow()` | helper (`@webmusic/score/play`) | The default monotonic seconds clock, SSR-safe. |
+| `SCORE_RECORDER_VOICE` | constant (`@webmusic/score/play`) | The voice id captured notes are written to (`'rec'`). |
 
 The recorder retains one press per MIDI pitch: another press of the same
 pitch replaces its pending onset. A completed note stores `midi`, `velocity`,

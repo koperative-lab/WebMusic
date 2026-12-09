@@ -85,7 +85,8 @@ construction leaves the previous graph and state usable. A successful
 manual caller must reconnect its external route.
 
 ```ts
-import {DEFAULT_EQ_BANDS, createEqController, eqFrequencyToX} from '@webmusic/score/play/headless';
+import {createEqController} from '@webmusic/score/play/headless';
+import {DEFAULT_EQ_BANDS, eqFrequencyToX} from '@webmusic/score/play';
 
 const eq = createEqController({bands: DEFAULT_EQ_BANDS});
 const off = eq.subscribe(() => paint(eq.snapshot()));
@@ -194,8 +195,8 @@ An explicit empty band array gives a pass-through graph and empty response.
 | `context` · `input` · `output` | state | The borrowed context and the splice points, once a context exists. |
 | `subscribe(notify)` | subscription | Fires on state change, without an initial callback. Returns the unsubscribe. |
 | `dispose()` · `destroy()` | lifecycle | Final, idempotent cleanup; `destroy` is an alias. Disconnects owned nodes and clears subscribers; never closes the context. Subsequent mutation commands are inert. |
-| `eqFrequencyToX(frequency)` · `eqXToFrequency(x)` · `eqGainToY(gain)` · `eqYToGain(y)` | helper | Pure logarithmic-frequency/linear-gain coordinate conversions; normalized coordinates clamp to 0–1. |
-| `DEFAULT_EQ_BANDS` · `EQ_MIN_FREQUENCY` · `EQ_MAX_FREQUENCY` · `EQ_MAX_GAIN` · `EQ_RESPONSE_SAMPLES` | constant | The default band set and the drawable range (30–18000 Hz, ±18 dB, 64 samples). |
+| `eqFrequencyToX(frequency)` · `eqXToFrequency(x)` · `eqGainToY(gain)` · `eqYToGain(y)` | helper (`@webmusic/score/play`) | Pure logarithmic-frequency/linear-gain coordinate conversions; normalized coordinates clamp to 0–1. Stateless, so the API's (DEC-165). |
+| `DEFAULT_EQ_BANDS` · `EQ_MIN_FREQUENCY` · `EQ_MAX_FREQUENCY` · `EQ_MAX_GAIN` · `EQ_RESPONSE_SAMPLES` | constant (`@webmusic/score/play`) | The default band set and the drawable range (30–18000 Hz, ±18 dB, 64 samples). |
 
 `EqControllerOptions`, `EqControllerState`, `EqBand`, and `EqResponsePoint` are
 exported alongside the class. The EQ has no timer, transport, or named event

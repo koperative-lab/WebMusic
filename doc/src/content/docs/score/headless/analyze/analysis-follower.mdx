@@ -217,7 +217,8 @@ timestamps retain the previous anchor timestamp.
 `rateFromDurations(nominalDurationSeconds, transportDurationSeconds): number`
 returns their ratio when both durations are positive finite numbers and the
 ratio is finite; otherwise it returns `1`. Unlike dividing current positions,
-this remains defined at the start of playback.
+this remains defined at the start of playback. It is stateless, so it is
+exported from `@webmusic/score/analyze` rather than beside the clock (DEC-165).
 
 **Lifecycle and events**
 

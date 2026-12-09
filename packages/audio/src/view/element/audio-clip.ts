@@ -5,7 +5,8 @@ import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '
 import {tempoGridJump} from '@webmusic/kernel/transport';
 import {audioSequenceTempoGrid, createAudioClip, isAudioClipEditorPort, type AudioClip, type AudioClipEditorPort, type AudioDocumentPlaybackBinding,
   type AudioInteractionSession} from '../../core';
-import {audioDocumentPlaybackCompatible, createAudioViewEditing, type AudioViewEditing} from '../headless/audio-editing';
+import {createAudioViewEditing, type AudioViewEditing} from '../headless/audio-editing';
+import {audioDocumentPlaybackCompatible} from '../core/document-playback';
 import {AUDIO_FADE_CURVES, type AudioFadeCurve} from '../core/clip-edits';
 import {
   AUDIO_CLIP_SNAPS, mountAudioClip, parseAudioClipFeatures,

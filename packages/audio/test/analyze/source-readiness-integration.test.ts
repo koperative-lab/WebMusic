@@ -2,8 +2,8 @@
 
 import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '../../src/core';
-import {defineAllAudioElements as defineAnalyze} from '../../src/analyze/element';
-import {defineAllAudioElements as defineViews} from '../../src/view/element';
+import {defineAllAudioAnalyzeElements as defineAnalyze} from '../../src/analyze/element';
+import {defineAllAudioViewElements as defineViews} from '../../src/view/element';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 
 const tags = ['audio-meter', 'audio-level', 'audio-spectrum',

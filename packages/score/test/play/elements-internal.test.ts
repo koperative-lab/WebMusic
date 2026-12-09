@@ -92,11 +92,11 @@ describe('SSR safety', () => {
     // Pre-fix, `class X extends HTMLElement` at module top level threw a
     // ReferenceError on import in any non-browser runtime.
     const mod = await import('../../src/play/element/index');
-    expect(typeof mod.defineAllElements).toBe('function');
+    expect(typeof mod.defineAllScorePlayElements).toBe('function');
     expect(typeof mod.ScorePlayerElement).toBe('function');
     expect(typeof mod.NoteInputElement).toBe('function');
     // And registering is a safe no-op without customElements.
-    expect(() => mod.defineAllElements()).not.toThrow();
+    expect(() => mod.defineAllScorePlayElements()).not.toThrow();
   });
 
   it('registers only the nine prefixed Play tags, once each', async () => {
@@ -113,8 +113,8 @@ describe('SSR safety', () => {
     };
 
     try {
-      mod.defineAllElements();
-      mod.defineAllElements();
+      mod.defineAllScorePlayElements();
+      mod.defineAllScorePlayElements();
 
       expect([...registry.keys()].sort()).toEqual([
         'score-effect',
@@ -139,37 +139,6 @@ describe('SSR safety', () => {
       expect(mod).not.toHaveProperty('ScoreRenderElement');
       expect(mod).not.toHaveProperty('SimpleScorePlayerElement');
       expect(mod).not.toHaveProperty('defineSimpleScorePlayerElement');
-    } finally {
-      if (previous === undefined) delete target.customElements;
-      else target.customElements = previous;
-    }
-  });
-
-  it('registers six prefixed demo tags and no old demo names', async () => {
-    const demos = await import('../../src/play/demos');
-    const target = globalThis as Record<string, unknown>;
-    const previous = target.customElements;
-    const registry = new Map<string, CustomElementConstructor>();
-    const define = vi.fn((tag: string, constructor: CustomElementConstructor) => {
-      registry.set(tag, constructor);
-    });
-    target.customElements = {
-      define,
-      get: (tag: string) => registry.get(tag),
-    };
-
-    try {
-      demos.defineAllDemoElements();
-      demos.defineAllDemoElements();
-      expect([...registry.keys()].sort()).toEqual([
-        'score-note-input-demo',
-        'score-preset-player-demo',
-        'score-rack-control-demo',
-        'score-recorder-demo',
-        'score-simple-player-demo',
-        'score-synth-panel-demo',
-      ]);
-      expect(define).toHaveBeenCalledTimes(6);
     } finally {
       if (previous === undefined) delete target.customElements;
       else target.customElements = previous;

@@ -1,15 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Effect, EffectNode } from "../../src/play/headless/effects";
-import {
-  lfoWave as facadeLfoWave,
-  parseSections as facadeParseSections,
-} from "../../src/play/element/score-synth-panel";
+import * as synthPanelFacade from "../../src/play/element/score-synth-panel";
 import {SynthPanelAudioGraph} from '../../src/play/headless';
 import {
-  lfoWave,
   parseSections,
   type EqBand,
 } from "../../src/play/element/internal/synth-panel-model";
+import * as playApi from "../../src/play";
+import {lfoWave} from "../../src/play/core/lfo";
 
 function audioNode() {
   const connections = new Set<AudioNode>();
@@ -41,9 +39,10 @@ afterEach(() => {
 });
 
 describe("synth-panel module boundaries", () => {
-  it("keeps the historical facade pointed at the model functions", () => {
-    expect(facadeParseSections).toBe(parseSections);
-    expect(facadeLfoWave).toBe(lfoWave);
+  it("keeps the panel's attribute parser on its facade and the LFO wave in the API (DEC-165)", () => {
+    expect(synthPanelFacade.parseSections).toBe(parseSections);
+    expect(playApi.lfoWave).toBe(lfoWave);
+    expect("lfoWave" in synthPanelFacade).toBe(false);
   });
 
   it("owns effects and EQ nodes as one disposable audio graph", () => {

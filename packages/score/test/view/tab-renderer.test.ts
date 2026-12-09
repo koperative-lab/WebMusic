@@ -5,7 +5,7 @@ import {arrangeForGuitar} from '../../src/view/core/guitar-arrangement';
 import {validateScoreViewConfiguration} from '../../src/view/core/configuration';
 import {renderScoreVisualizer} from '../../src/view/render';
 import {beamGroups, layoutGuitarTab, tabRhythm} from '../../src/view/render/renderers/tab';
-import {defineAllViewElements} from '../../src/view/element';
+import {defineAllScoreViewElements} from '../../src/view/element';
 import {parseMusicXML} from '../../src/io';
 import {GUITAR} from '../guitar-fixture';
 import type {ScoreViewElement} from '../../src/view/element';
@@ -211,7 +211,7 @@ describe('<score-view type="tab">', () => {
   it('accepts the type and its options, and draws the tablature with the tuning it is given', async () => {
     expect(() => validateScoreViewConfiguration({type: 'tab', options: {tuning: [38, 45, 50, 55, 59, 64], frets: 15, scrollType: 2}})).not.toThrow();
     expect(() => validateScoreViewConfiguration({type: 'tab', options: {showAnnotations: true}} as never)).toThrow(TypeError);
-    defineAllViewElements();
+    defineAllScoreViewElements();
     const view = document.createElement('score-view') as ScoreViewElement;
     view.setAttribute('type', 'tab');
     view.setAttribute('tuning', '38 45 50 55 59 64');

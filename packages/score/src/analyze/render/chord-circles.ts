@@ -4,7 +4,7 @@
 // Neo-Riemannian literature draw it.
 
 import type {CanvasStageFrame} from '@webmusic/ui/stage';
-import type {BasicChordCandidate, Key} from '../../../core';
+import type {BasicChordCandidate, Key} from '../core';
 import {chordMoment, describeReading, HeldHistory, pcOfName, setNames, spellPc, type ChordReading, type ChordSource} from './chord-model';
 import {drawReading, figureAndReading, label, line, polar, square, type Reading} from './draw';
 import {mix, rgba, toneColor, type AnalysisPalette, type RGB} from './palette';

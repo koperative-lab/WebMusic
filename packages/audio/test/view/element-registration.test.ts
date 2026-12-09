@@ -5,7 +5,7 @@ import {
   AudioClipElement,
   AudioLiveElement,
   AudioViewElement,
-  defineAllAudioElements,
+  defineAllAudioViewElements,
 } from '../../src/view/element/index';
 
 describe('Audio View element registration', () => {
@@ -21,13 +21,13 @@ describe('Audio View element registration', () => {
     for (const [tag] of retained) expect(customElements.get(tag)).toBeUndefined();
     for (const tag of retired) expect(customElements.get(tag)).toBeUndefined();
 
-    defineAllAudioElements();
+    defineAllAudioViewElements();
 
     for (const [tag, element] of retained) expect(customElements.get(tag)).toBe(element);
     for (const tag of retired) expect(customElements.get(tag)).toBeUndefined();
 
     // Importers may call the explicit registration path more than once.
-    expect(() => defineAllAudioElements()).not.toThrow();
+    expect(() => defineAllAudioViewElements()).not.toThrow();
     for (const [tag, element] of retained) expect(customElements.get(tag)).toBe(element);
   });
 });

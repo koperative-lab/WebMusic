@@ -26,13 +26,13 @@ const wav = `${import.meta.env.BASE_URL}wav/Arabesque%20No.1.wav`;
 </section>
 
 <script>
-  import {defineAllElements, type ScorePlayerElement} from '@webmusic/score/play/element';
-  import {defineAllAudioElements} from '@webmusic/audio/play/element';
+  import {defineAllScorePlayElements, type ScorePlayerElement} from '@webmusic/score/play/element';
+  import {defineAllAudioPlayElements} from '@webmusic/audio/play/element';
   import {defineAudioSpectrumAnalyzerElement} from '@webmusic/audio/analyze/element';
   import {mountDemos} from './demo-lifecycle';
 
-  defineAllElements();
-  defineAllAudioElements();
+  defineAllScorePlayElements();
+  defineAllAudioPlayElements();
   defineAudioSpectrumAnalyzerElement();
 
   mountDemos('[data-modular-demo]', (root, scope) => {

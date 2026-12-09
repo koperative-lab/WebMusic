@@ -58,7 +58,7 @@ vi.mock('../../src/play/headless', () => {
   return {ScorePlayer: Player};
 });
 
-import {ScoreProvider, useCursor, usePlayer, useScore} from '../../src/react/context';
+import {ScoreProvider, useScoreCursor, useScorePlayer, useScore} from '../../src/react/context';
 
 afterEach(() => {
   cleanup();
@@ -220,8 +220,8 @@ describe('ScoreProvider under StrictMode', () => {
 
 function ContextProbe() {
   const currentScore = useScore() as Score & {id: string};
-  const player = usePlayer();
-  const cursor = useCursor();
+  const player = useScorePlayer();
+  const cursor = useScoreCursor();
   return (
     <>
       <output data-testid="score-id">{currentScore.id}</output>

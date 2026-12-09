@@ -19,7 +19,7 @@ export interface UseScoreAnalysisOptions {
 /**
  * Analyze a score. By default the score comes from the enclosing
  * ScoreProvider; pass `score` explicitly to analyze outside a provider
- * (this is what `<AnalysisSummary score={...}>` does).
+ * (this is what `<ScoreAnalysisSummary score={...}>` does).
  *
  * Internally an incremental `ScoreAnalysisSession` is kept across renders: when
  * the score identity changes (an edit), only what the edit touched is
@@ -304,12 +304,12 @@ function errorFrom(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error(String(reason));
 }
 
-export interface AnalysisSummaryProps extends UseScoreAnalysisOptions {
+export interface ScoreAnalysisSummaryProps extends UseScoreAnalysisOptions {
   className?: string;
   score?: Score;
 }
 
-export function AnalysisSummary({score, className, ...options}: AnalysisSummaryProps) {
+export function ScoreAnalysisSummary({score, className, ...options}: ScoreAnalysisSummaryProps) {
   return <AnalysisSummaryContent className={className} options={options} score={score} />;
 }
 

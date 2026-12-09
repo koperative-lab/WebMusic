@@ -38,7 +38,8 @@ describe('MidiControlSource', () => {
   });
 });
 
-import {MidiClockSink, MidiClockSource, MidiMessageSink, MidiNoteSource, midiBytes, sendSysex} from '../src/play/headless';
+import {MidiClockSink, MidiClockSource, MidiMessageSink, MidiNoteSource} from '../src/play/headless';
+import {midiBytes, sendSysex} from '../src/play';
 import {parseMessage} from '@webmusic/kernel/module';
 
 describe('MIDI completion', () => {

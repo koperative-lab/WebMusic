@@ -57,7 +57,8 @@ import {
 } from '../../core';
 import {observeElementSource} from '@webmusic/kernel/element';
 import type {ModuleHandle, SourcePort} from '@webmusic/kernel/module';
-import {createAudioViewEditing, audioDocumentPlaybackCompatible, type AudioViewEditing} from '../headless/audio-editing';
+import {createAudioViewEditing, type AudioViewEditing} from '../headless/audio-editing';
+import {audioDocumentPlaybackCompatible} from '../core/document-playback';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 import {renderWaveformVisualizer} from '../render/waveform';
 import {renderSpectrogramVisualizer} from '../render/spectrogram-view';

@@ -66,10 +66,41 @@ const { sampleRate, channelData } = await decodeAudio(bytes, { context: ctx });
 | --- | --- | --- |
 | `loadClip` | `(input, opts?) → Promise<AudioClip>` | `input`: `ArrayBuffer` \| `Blob`/`File` \| `AudioBuffer`. Opts: `format`, `context`, `metadata`, `sourceUrl`. |
 | `loadClipFromUrl` | `(url, opts?) → Promise<AudioClip>` | Adds `streaming` (skip fetch and decode, keep `sourceUrl`). |
+| `clipFromAudioBuffer` | `(buffer, opts?) → AudioClip` | The synchronous form of `loadClip(buffer)`: copies a decoded `AudioBuffer`'s samples into a clip, checked against the decoded-size limits. Opts: `sourceUrl` and the limits. |
 | `detectAudioFormat` | `(buffer) → AudioFormat \| undefined` | Sniff from leading magic bytes. |
 | `formatFromExtension` | `(url) → AudioFormat \| undefined` | Infer from the path extension. |
 | `decodeAudio` | `(bytes, opts?) → Promise<DecodedAudio>` | `{ sampleRate, channelData }`. WAV pure-JS → native → WASM. |
 | `decodeAudioChunked` | `(bytes, opts?) → AsyncGenerator<DecodedAudio>` | ~1 s windows; `chunkFrames` to tune. |
+
+### Failures and their types
+
+A load fails with a typed error carrying a stable `code`, as Score's I/O does
+(DEC-165); an invalid option stays a `TypeError` or `RangeError`, the caller's
+mistake rather than the input's.
+
+| Error | `code` | When |
+| --- | --- | --- |
+| `AudioInputLimitError` | `audio-input-limit` | The input, its declared `Content-Length` or the bytes streamed so far exceed `maxInputBytes`, before anything is copied or decoded. |
+| `AudioDecodeLimitError` | `audio-decode-limit` | Decoded audio exceeds `maxChannels`, `maxDecodedFrames` or `maxDecodedBytes`. |
+| `AudioLoadTimeoutError` | `audio-load-timeout` | A fetch or a worker decode outlasts its `timeoutMs`; `timeoutMs` and the interrupted failure (`cause`) are kept. |
+| `AudioLoadAbortError` | `audio-load-aborted` | The `signal` aborted without an `Error` reason; its `name` is `AbortError`. A reason that is an `Error` is thrown as given. |
+
+```ts
+import {AudioInputLimitError, loadClipFromUrl} from '@webmusic/audio/io';
+
+try {
+  await loadClipFromUrl('/wav/Arabesque%20No.1.wav', {maxInputBytes: 64 * 1024 * 1024});
+} catch (error) {
+  if (error instanceof AudioInputLimitError) console.warn('too large to load:', error.message);
+  else throw error;
+}
+```
+
+`@webmusic/audio/io/load` holds the loader on its own — `loadClip`,
+`loadClipFromUrl`, `clipFromAudioBuffer`, format detection, the limits and these
+errors — and `@webmusic/audio/io/formats` holds decoding and the WAV codec, as
+Score's `/io/load` and `/io/formats` divide its I/O. `@webmusic/audio/io`
+carries both.
 
 ## WAV — the pure-JS byte core
 
@@ -175,17 +206,20 @@ When a required decoder peer is absent, compressed decoding throws an error nami
 
 | API | Kind | Use it for |
 | --- | --- | --- |
-| `loadClip`, `loadClipFromUrl` | Loader | Bytes / Blob / File / URL → `AudioClip` (auto-detect, streaming). |
+| `loadClip`, `loadClipFromUrl`, `clipFromAudioBuffer` | Loader | Bytes / Blob / File / URL / decoded buffer → `AudioClip` (auto-detect, streaming). |
 | `detectAudioFormat`, `formatFromExtension` | Loader | Sniff format from magic bytes / file extension. |
 | `decodeAudio`, `decodeAudioChunked` | Decode | Bytes → float channels (WAV pure-JS → native → WASM); chunked variant. |
 | `parseWav`, `serializeWav` | WAV | Dependency-free RIFF/WAVE decode / encode (8/16/24/32-bit, float). |
 | `clipToWav`, `clipToBlob` | Write | Clip → WAV bytes / Blob. |
 | `DEFAULT_MAX_INPUT_BYTES`, `DEFAULT_MAX_DECODED_FRAMES`, `DEFAULT_MAX_DECODED_BYTES`, `DEFAULT_MAX_CHANNELS`, `DEFAULT_REQUEST_TIMEOUT_MS` | Constants | Default resource ceilings: 128 MiB input, 30 million frames per channel, 256 MiB decoded PCM, 32 channels, and 30 seconds per request. |
+| `AudioInputLimitError`, `AudioDecodeLimitError`, `AudioLoadTimeoutError`, `AudioLoadAbortError` | Errors | [Typed failures](#failures-and-their-types) with stable codes. |
 | `AudioResourceLimits`, `AudioFetchOptions` | Types | Size/cancellation limits and fetch timeout; `timeoutMs: 0` disables the fetch timeout. |
-| `DecodedAudio`, `DecodeOptions`, `DecodedWav`, `WavBitDepth`, `LoadClipOptions`, `LoadClipFromUrlOptions`, `ClipToWavOptions` | Types | Decode / load / WAV / write option shapes. |
+| `DecodedAudio`, `DecodeOptions`, `DecodedWav`, `WavBitDepth`, `LoadClipOptions`, `LoadClipFromUrlOptions`, `ClipFromAudioBufferOptions`, `AudioBufferLike`, `ClipToWavOptions` | Types | Decode / load / WAV / write option shapes. |
 
 | Entry | Exports |
 | --- | --- |
+| `@webmusic/audio/io/load` | `loadClip`, `loadClipFromUrl`, `clipFromAudioBuffer`, `detectAudioFormat`, `formatFromExtension`, the `DEFAULT_*` limits, the four error classes and the load option types. |
+| `@webmusic/audio/io/formats` | `decodeAudio`, `decodeAudioChunked`, `parseWav`, `serializeWav`, `clipToWav`, `clipToBlob` and their types. |
 | `@webmusic/audio/io/worker-client` | `createDecoderWorker`, `configureDecoderWorkerScriptUrl`, `resolveDecoderWorkerUrl`, `createRequestTracker` and the `DecoderWorker`, `DecodedResult`, `DecoderRequestOptions`, `DecoderWorkerOptions`, `DecodeClipOptions`, `WorkerLike` and `RequestTracker` types. |
 | `@webmusic/audio/io/worker-protocol` | `handleDecodeRequest`, `transferablesOf`, `DECODE_WORKER_PROTOCOL`, `DECODE_WORKER_PROTOCOL_VERSION` and the `DecodeRequest`, `DecodeResponse` and `DecodeWorkerFormat` types. |
 | `@webmusic/audio/io/worker` | The self-registering decode worker runtime; exports nothing. |

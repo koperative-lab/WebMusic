@@ -15,10 +15,10 @@
 // and import the individual `define*` functions from `@webmusic/audio/view/element`.
 // ============================================================================
 
-import {defineAllAudioElements} from './index';
+import {defineAllAudioViewElements} from './index';
 
 // The side effect: register all elements as soon as this module is evaluated.
-defineAllAudioElements();
+defineAllAudioViewElements();
 
 // Re-export the named API too, so the same module can also be used imperatively
 // (e.g. `import { defineAudioViewElement } from '@webmusic/audio/view/auto'`).

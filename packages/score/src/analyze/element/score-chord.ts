@@ -1,10 +1,11 @@
 import type {BeatGroups, Key, ScoreChordGrouping, SpellingPreference, IntervalPitchMode} from '../core';
 import {defineOnce} from './base';
-import {chordMoment, ChordTimeline, HeldHistory, readHeld, type ChordReading, type ChordSource} from './internal/display/chord-model';
-import {CHORD_DISPLAY_TYPES, createChordDisplay, type ChordDisplayType} from './internal/display/chord-displays';
+import {chordMoment, HeldHistory} from '../render/chord-model';
+import {CHORD_DISPLAY_TYPES, createChordDisplay, type ChordDisplayType} from '../render/chord-displays';
+import {createChordSource} from '../render/sources';
 import {AnalysisDisplayElement, DISPLAY_ATTRIBUTES, pickWord} from './internal/display/display-element';
 import {parseBeatGroups, parseKey} from './internal/display/settings';
-import type {AnalysisDisplay, DisplayState} from './internal/display/types';
+import type {AnalysisDisplay} from '../render/types';
 import {SCORE_ANALYZE_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** The chord under the playhead, or the chord of the notes held, drawn as `type` chooses (DEC-113). */
@@ -18,8 +19,15 @@ export class ChordAnalysisElement extends AnalysisDisplayElement {
   protected readonly displayTag = 'score-chord';
   protected readonly displayTypes: readonly string[] = CHORD_DISPLAY_TYPES;
 
-  #timeline?: {revision: number; value?: ChordTimeline; error?: string};
-  #held?: {key: string; value: ChordReading};
+  /** The chords every display of this Element reads, from its attributes (DEC-165). */
+  readonly #source = createChordSource(() => ({
+    mode: this.mode,
+    grouping: this.grouping,
+    beatGroups: this.#beatGroups(),
+    key: this.#keyReference(),
+    spelling: this.spelling,
+    pitchMode: this.pitchMode,
+  }), (message) => this.warn(message));
   #history = new HeldHistory();
   #changeTimer?: ReturnType<typeof setTimeout>;
   #lastEmitted?: string;
@@ -65,7 +73,7 @@ export class ChordAnalysisElement extends AnalysisDisplayElement {
   /** The chord named now: under the playhead, or of the notes held. Absent for a rest or an unnamed set. */
   get chord(): string | undefined {
     const state = this.stateAt(this.ownerDocument?.defaultView?.performance?.now?.() ?? Date.now());
-    return chordMoment(this.#source(), state, new HeldHistory()).current?.chord?.symbol;
+    return chordMoment(this.#source, state, new HeldHistory()).current?.chord?.symbol;
   }
 
   protected override get readsHeldNotes(): boolean { return this.mode === 'live'; }
@@ -75,7 +83,7 @@ export class ChordAnalysisElement extends AnalysisDisplayElement {
   }
 
   protected createDisplay(type: string): AnalysisDisplay {
-    return createChordDisplay(type as ChordDisplayType, this.#source());
+    return createChordDisplay(type as ChordDisplayType, this.#source);
   }
 
   override attributeChangedCallback(name?: string, previous?: string | null, next?: string | null): void {
@@ -116,37 +124,6 @@ export class ChordAnalysisElement extends AnalysisDisplayElement {
     const key = parseKey(raw);
     if (raw && !key) this.warn(`key="${raw}" must name a tonic and major or minor mode — no key assumed.`);
     return key;
-  }
-
-  /** The chord source every display of this Element reads, memoised on the state's revision. */
-  #source(): ChordSource {
-    const live = () => this.mode === 'live';
-    const key = () => this.#keyReference();
-    return {
-      get live() { return live(); },
-      get key() { return key(); },
-      timeline: (state: DisplayState): ChordTimeline | undefined => {
-        if (!state.score) return undefined;
-        const cached = this.#timeline;
-        if (cached?.revision === state.revision) return cached.value;
-        try {
-          const value = new ChordTimeline(state.score, {grouping: this.grouping, beatGroups: this.#beatGroups(),
-            key: this.#keyReference(), pitchMode: this.pitchMode, spelling: this.spelling});
-          this.#timeline = {revision: state.revision, value};
-          return value;
-        } catch (error) {
-          this.warn(error instanceof Error ? error.message : String(error));
-          this.#timeline = {revision: state.revision};
-          return undefined;
-        }
-      },
-      held: (state: DisplayState): ChordReading => {
-        const key = this.#keyReference();
-        const signature = `${state.sounding.join(',')}|${key ? `${key.tonic} ${key.mode}` : ''}|${this.spelling}`;
-        if (this.#held?.key !== signature) this.#held = {key: signature, value: readHeld(state.sounding, key, this.spelling)};
-        return this.#held.value;
-      },
-    };
   }
 
   #beatGroups(): BeatGroups | undefined {

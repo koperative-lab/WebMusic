@@ -165,7 +165,7 @@ or an editor keep the owners. `groove` starts and stops at the message's time.
 shares one microphone stream per AudioContext, stops it with its last user,
 and never follows the default route, which would feed back.
 
-`clipOfBuffer(buffer)` copies a buffer into an `AudioClip` for
+I/O's `clipFromAudioBuffer(buffer)` (DEC-165) copies a buffer into an `AudioClip` for
 `<audio-clip>` and `AudioClipEditor`; `renderAudioDocument(editor)` (Audio
 `/play`, DEC-164) renders the editor's current sound back to a clip, which the caller writes to
 the store.

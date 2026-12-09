@@ -25,7 +25,7 @@ import {observeModuleContext} from '@webmusic/kernel/element';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import {mountButton, mountNumber, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
 import {mountSteps, type SignalHandle} from '@webmusic/ui/signal';
-import {appendTap, tapBpm} from '../headless/tempo';
+import {appendTap, tapBpm} from '../core/tempo';
 import {WebMusicElement, numAttr} from './internal/base';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 

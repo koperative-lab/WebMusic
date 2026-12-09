@@ -22,16 +22,20 @@ export const moduleEntries = [
   'src/view/headless/index.ts',
   'src/view/render/index.ts',
   'src/view/element/index.ts',
+  'src/view/element/auto.ts',
+  'src/view/element/global.ts',
   'src/play/index.ts',
   'src/play/headless/index.ts',
   'src/play/drivers.ts',
   'src/play/element/index.ts',
   'src/play/element/auto.ts',
   'src/play/element/global.ts',
-  'src/play/demos/index.ts',
   'src/analyze/index.ts',
   'src/analyze/headless/index.ts',
+  'src/analyze/render/index.ts',
   'src/analyze/element/index.ts',
+  'src/analyze/element/auto.ts',
+  'src/analyze/element/global.ts',
   'src/analyze/worker-client.ts',
   'src/analyze/worker-protocol.ts',
   'src/analyze/worker.ts',
@@ -39,8 +43,11 @@ export const moduleEntries = [
   'src/react/index.tsx',
 ];
 
-const globalDeclarationEntry = 'src/play/element/global.ts';
-const declarationEntries = moduleEntries.filter((entry) => entry !== globalDeclarationEntry);
+// Each capability's browser global has one declaration file of its own (see
+// `globalDeclarations` below), so the shared declaration pass skips them.
+const capabilitiesWithGlobals = ['play', 'view', 'analyze'];
+const globalDeclarationEntries = capabilitiesWithGlobals.map((capability) => `src/${capability}/element/global.ts`);
+const declarationEntries = moduleEntries.filter((entry) => !globalDeclarationEntries.includes(entry));
 // Tonal's package metadata can drift from its published files across patch
 // versions. Bundle this internal music-theory implementation so Score's public
 // entries resolve from our built artifact alone in an external install.
@@ -74,25 +81,35 @@ export default defineConfig([
     sourcemap: true,
     define: {'import.meta.url': 'undefined'},
   },
-  // Preserve the browser global's reference to the public Element declaration.
+  // Preserve each browser global's reference to the public Element declaration.
   // Bundling its namespace with all entries turns imported type-only aliases
   // into invalid `typeof` values in rollup-plugin-dts's namespace rewriting.
-  // This IIFE has one ESM declaration target, not a CommonJS module contract.
-  {
-    entry: {global: globalDeclarationEntry},
-    outDir: 'dist/play/element',
+  // Each IIFE has one ESM declaration target, not a CommonJS module contract.
+  ...capabilitiesWithGlobals.map(globalDeclarations),
+  // Browser IIFEs: <script>-tag bundles registering each capability's elements
+  // and its WebMusicScore* global. They bundle kernel and sibling capabilities
+  // from SOURCE via the repo-level browser tsconfig paths — never from dist.
+  iife('play', 'WebMusicScorePlay'),
+  iife('view', 'WebMusicScoreView'),
+  iife('analyze', 'WebMusicScoreAnalyze'),
+]);
+
+function globalDeclarations(capability) {
+  return {
+    entry: {global: `src/${capability}/element/global.ts`},
+    outDir: `dist/${capability}/element`,
     format: ['esm'],
     tsconfig: 'tsconfig.build.json',
     external: ['./index.js'],
     dts: {only: true},
-  },
-  // Browser IIFE: <script>-tag bundle registering every play element and the
-  // WebMusicScorePlay global. Bundles kernel and sibling capabilities from
-  // SOURCE via the repo-level browser tsconfig paths — never from dist.
-  {
-    entry: {'play/auto': 'src/play/element/auto.ts'},
+  };
+}
+
+function iife(capability, globalName) {
+  return {
+    entry: {[`${capability}/auto`]: `src/${capability}/element/auto.ts`},
     format: ['iife'],
-    globalName: 'WebMusicScorePlay',
+    globalName,
     platform: 'browser',
     tsconfig: '../../scripts/tsconfig.browser-iife.json',
     // Optional SoundFont playback must not add the peer's JS/WASM to every
@@ -101,7 +118,10 @@ export default defineConfig([
     esbuildOptions(options) {
       options.external = [...(options.external ?? []), 'spessasynth_lib'];
     },
+    // A classic script has no module URL: worker clients take their
+    // documented in-process fallback, as Audio's IIFEs do.
+    ...(capability === 'play' ? {} : {define: {'import.meta.url': 'undefined'}}),
     minify: true,
     sourcemap: true,
-  },
-]);
+  };
+}

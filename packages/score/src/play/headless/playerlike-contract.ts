@@ -9,10 +9,12 @@
 // it owns no musical clock.
 // ============================================================================
 
+import type {PlaybackTransport} from '@webmusic/kernel/drivers';
 import type {
   DisposablePlayerLike,
   PlayerLike,
   RateControlledPlayerLike,
+  StatefulPlayerLike,
   TimedPlayerLike,
   VolumeControlledPlayerLike,
 } from '@webmusic/kernel/player';
@@ -30,4 +32,8 @@ export type PlayerLikeKernelContract = [
   // ScorePlayer advertises volume control with a non-optional setVolume, so
   // isVolumeControlledPlayer() must keep narrowing it.
   Satisfies<ScorePlayer, VolumeControlledPlayerLike>,
+  // Its playing state reads synchronously, as Audio's players' does (DEC-165),
+  // and it is the transport the browser drivers move.
+  Satisfies<ScorePlayer, StatefulPlayerLike>,
+  Satisfies<ScorePlayer, PlaybackTransport>,
 ];

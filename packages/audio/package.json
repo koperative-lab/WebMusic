@@ -43,6 +43,26 @@
         "default": "./dist/io/index.cjs"
       }
     },
+    "./io/load": {
+      "import": {
+        "types": "./dist/io/load.d.ts",
+        "default": "./dist/io/load.js"
+      },
+      "require": {
+        "types": "./dist/io/load.d.cts",
+        "default": "./dist/io/load.cjs"
+      }
+    },
+    "./io/formats": {
+      "import": {
+        "types": "./dist/io/formats.d.ts",
+        "default": "./dist/io/formats.js"
+      },
+      "require": {
+        "types": "./dist/io/formats.d.cts",
+        "default": "./dist/io/formats.cjs"
+      }
+    },
     "./io/worker-client": {
       "import": {
         "types": "./dist/io/worker-client.d.ts",
@@ -141,6 +161,16 @@
       "require": {
         "types": "./dist/play/headless/index.d.cts",
         "default": "./dist/play/headless/index.cjs"
+      }
+    },
+    "./play/drivers": {
+      "import": {
+        "types": "./dist/play/drivers.d.ts",
+        "default": "./dist/play/drivers.js"
+      },
+      "require": {
+        "types": "./dist/play/drivers.d.cts",
+        "default": "./dist/play/drivers.cjs"
       }
     },
     "./play/element": {

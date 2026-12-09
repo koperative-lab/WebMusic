@@ -16,13 +16,14 @@ no `Note`, no `Score`, no `AudioClip`, no `BeatGrid`.
 
 ```text
 @webmusic/score ─┐
-                 ├─ required peer ─→ @webmusic/kernel   (no dependencies at all)
+                 ├─ required peer ─→ @webmusic/kernel   (no dependencies; React an optional peer of /react)
 @webmusic/audio ─┘                        ↑
                                           │
                      @webmusic/bridge ────┘  (peer-depends on both families)
 ```
 
-Zero dependencies, zero peer dependencies, ESM + CJS, `sideEffects: false`,
+Zero dependencies, one optional peer — React, for the `/react` entry alone
+(DEC-165) — ESM + CJS, `sideEffects: false`,
 one subpath export per module. Score, Audio and Bridge declare it as a required
 peer so applications select a compatible shared implementation. UI does not depend
 on Kernel. Package resolution does not allocate shared runtime objects: a shared
@@ -87,6 +88,7 @@ Common mechanisms do not make distinct domain policies interchangeable.
 | `@webmusic/kernel/worker` | `WorkerLike`, `RequestTracker` correlation plumbing, `dedicatedWorkerScope()` |
 | `@webmusic/kernel/audio-context` | SSR-safe AudioContext construction |
 | `@webmusic/kernel/player` | `PlayerLike` playback control contract, capability tiers + guards |
+| `@webmusic/kernel/drivers` | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport`; Score's and Audio's `/play/drivers` carry them |
 | `@webmusic/kernel/effect` | `Effect`/`EffectNodes`, stable modular InsertChain and effect instances, and the eleven effect recipes with `effectFromAttributes` |
 | `@webmusic/kernel/module` | Module handles, context/environment, route/CV leases, parameters and versioned project/runtime/editor contracts |
 | `@webmusic/kernel/meter` | `AnalyserMeter` tap, RMS/peak with peak hold, `aggregateSpectrumBars` |
@@ -97,6 +99,7 @@ Common mechanisms do not make distinct domain policies interchangeable.
 | `@webmusic/kernel/processor-worklet` | Audio-thread authoring kit: `defineProcessor` over a reused render block |
 | `@webmusic/kernel/message` | Message functions on values with the adapter that gives one ports, and Headless classes for timers, counters, values with a control, control sources, scripts and device input |
 | `@webmusic/kernel/sequence` | Timed events on tracks: immutable data with pure edits, `SequenceDocument`, and `SequencePlayer` over a borrowed transport |
+| `@webmusic/kernel/react` | `useSessionSnapshot` and `useModulePorts`, React readings of a borrowed Session and module; React is an optional peer, and both families' `/react` carry them |
 
 Pure time math remains in `/transport` and wakeups in `/tick`. The modular
 entries build the one composition model (DEC-068) on those foundations:

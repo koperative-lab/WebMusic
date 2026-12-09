@@ -30,8 +30,8 @@ export {
 export {AudioMicrophoneElement, defineAudioMicrophoneElement, type AudioMicrophoneEventMap} from './audio-microphone';
 export {AudioPanelElement, defineAudioPanelElement} from './audio-panel';
 
-// Pure helpers shared with custom UIs.
-export {formatTime, parseLoopAttr} from '../core/format';
+// `formatTime` and `parseLoopAttr` are stateless, so they are the API's
+// (`@webmusic/audio/play`, DEC-165), not repeated here.
 
 import {defineAudioPlayerElement} from './audio-player';
 import {defineAudioPlaylistElement} from './audio-playlist';
@@ -47,7 +47,7 @@ import {defineAudioPanelElement} from './audio-panel';
  * the browser, or import `@webmusic/audio/play/auto` to have it called for you.
  * Idempotent: each `define*` skips a tag that is already defined.
  */
-export function defineAllAudioElements(): void {
+export function defineAllAudioPlayElements(): void {
   defineAudioPlayerElement();
   defineAudioPlaylistElement();
   defineAudioMixerElement();

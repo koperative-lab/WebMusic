@@ -51,7 +51,7 @@ and **note-height** on the element. Reloading the page discards edits.
 <score-grid input="#grid-player" editable snap="1/16" velocity-lane></score-grid>
 ```
 
-`defineAllViewElements()` from the same entry also registers this tag. A
+`defineAllScoreViewElements()` from the same entry also registers this tag. A
 read-only grid needs no editor: `<score-grid input="#p">` borrows the
 player's score, and `src` or `.score` supply one directly.
 

@@ -2,11 +2,8 @@ import {describe, expect, it} from 'vitest';
 import {
   prepareScoreRecorderDownload,
 } from '../../src/play/element/internal/score-recorder-export';
-import {
-  recordedNotesToScore,
-  SCORE_RECORDER_VOICE,
-  ScoreRecorderSession,
-} from '../../src/play/headless/recorder';
+import {ScoreRecorderSession} from '../../src/play/headless/recorder';
+import {recordedNotesToScore, SCORE_RECORDER_VOICE} from '../../src/play';
 
 describe('score-recorder module boundaries', () => {
   it('pairs overlapping same-pitch presses in attack order without losing either onset', () => {

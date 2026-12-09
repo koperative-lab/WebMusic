@@ -8,6 +8,33 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Score and Audio offer the same entries (DEC-165). **Added:**
+  `@webmusic/score/view/auto`, `/view/global`, `/analyze/auto`,
+  `/analyze/global` and `/analyze/render` (the four Analyze tools' displays
+  and their `create*Source`); `@webmusic/audio/io/load`, `/io/formats`,
+  `clipFromAudioBuffer` and the `AudioInputLimitError`,
+  `AudioDecodeLimitError`, `AudioLoadTimeoutError` and `AudioLoadAbortError`
+  failures; `@webmusic/audio/play/drivers`; `@webmusic/kernel/drivers` and
+  `@webmusic/kernel/react` (React an optional peer of Kernel);
+  `ScorePlayer.playing`; Audio React's `AudioProvider`, `useAudioClip`,
+  `useOptionalAudioClip`, `useAudioPlayer`, `useAudioCursor`,
+  `SpectrogramView`, `PitchView`, `AudioPlayerControls`,
+  `AudioAnalysisSummary`, `useClipFromUrl` and the `Simple*` presets; Score
+  React's `useScoreFromUrl` and `useScoreRecorder`. **Moved:** Score's tap
+  tempo, LFO, EQ-scale, MIDI-byte, zone, recording, `formatTime` and
+  `pianoKeys` helpers to `@webmusic/score/play`; `createScoreReport` and
+  `rateFromDurations` to `/analyze`; both document-playback predicates to
+  `/view`; the drivers to Kernel (both `/play/drivers` carry them);
+  `useSessionSnapshot` and `useModulePorts` to Kernel (both `/react` carry
+  them). **Renamed:** the register-all functions to
+  `defineAll<Score|Audio><Play|View|Analyze>Elements`; Score React's
+  `usePlayer`, `useCursor`, `PlayerControls` and `AnalysisSummary` (with its
+  props type) to `useScorePlayer`, `useScoreCursor`, `ScorePlayerControls`
+  and `ScoreAnalysisSummary`; Audio React's `useAudioClip(src)` to
+  `useClipFromUrl(src)`, `useAudioAnalysis`'s `analyzing` to `pending`.
+  **Removed:** `@webmusic/score/play/demos`; Audio's `clipOfBuffer`,
+  `useAudioClipPlayer` and the React entry's re-exported model types; the API
+  functions the Element entries repeated.
 - Audio's API and Headless follow Score's (DEC-164). **Added:**
   `@webmusic/audio/io` with `/io/worker-client`, `/io/worker-protocol` and
   `/io/worker`; `createAudioView` and its `AudioView*` types;

@@ -660,6 +660,14 @@ export class ScorePlayer {
     return this.scheduler.isPlaying;
   }
 
+  /**
+   * Whether it plays now: `isPlaying()` read as Kernel's `StatefulPlayerLike`
+   * reads a player, as Audio's players do (DEC-165).
+   */
+  get playing(): boolean {
+    return this.scheduler.isPlaying;
+  }
+
   /** Musical position at the current transport point. */
   get currentTime(): TimePosition {
     return locateSecondsCompat(this.score, this.scheduler.nominalSeconds);

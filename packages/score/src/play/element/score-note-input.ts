@@ -43,26 +43,6 @@ import {
 import {noteName} from './internal/note-names';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
-export {
-  DEFAULT_CHORDS,
-  DEFAULT_TR808_GRID_MAP,
-  GRID_ROW_LETTERS,
-  gridCellMidi,
-  gridIndexToRef,
-  gridKeyboardMidi,
-  gridPadIndex,
-  gridPadMidi,
-  gridQwertyCellMidi,
-  gridRefToCoords,
-  gridRefToIndex,
-  parseGridMap,
-  qwertyMidi,
-  qwertyOffsetIsBlack,
-  QWERTY_GRID_COLS,
-  QWERTY_GRID_KEYS,
-  QWERTY_GRID_ROWS,
-  QWERTY_KEY_MAP,
-} from '../core/note-input-model';
 export type {
   NoteInputChord,
   NoteInputDetail,

@@ -1,9 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
-import {
-  TempoController,
-  appendTap,
-  tapBpm,
-} from '../../src/play/headless/tempo';
+import {TempoController} from '../../src/play/headless/tempo';
+import {appendTap, tapBpm} from '../../src/play';
 
 describe('TempoController pure tap tempo', () => {
   it('keeps tap history and reports a rolling BPM without any DOM', () => {

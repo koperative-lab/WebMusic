@@ -4,7 +4,7 @@ import {summarizeClip} from '../../src/analyze/core/summary';
 // Importing the elements entry in Node must not throw (SSR-safe: HTMLElementBase
 // + guarded define). The import itself is the test.
 import {
-  defineAllAudioElements,
+  defineAllAudioAnalyzeElements,
   defineAudioLevelAnalyzerElement,
   defineAudioMeterElement,
   defineAudioOscilloscopeElement,
@@ -46,14 +46,14 @@ describe('summarizeClip', () => {
 
 describe('elements (SSR-safe)', () => {
   it('imports without throwing and exposes define helpers', () => {
-    expect(typeof defineAllAudioElements).toBe('function');
+    expect(typeof defineAllAudioAnalyzeElements).toBe('function');
     expect(typeof defineAudioLevelAnalyzerElement).toBe('function');
     expect(typeof defineAudioMeterElement).toBe('function');
     expect(typeof defineAudioOscilloscopeElement).toBe('function');
     expect(typeof defineAudioSpectrumAnalyzerElement).toBe('function');
     expect(typeof defineAudioTransientAnalyzerElement).toBe('function');
     // Calling define* in Node (no customElements global) is a guarded no-op.
-    expect(() => defineAllAudioElements()).not.toThrow();
+    expect(() => defineAllAudioAnalyzeElements()).not.toThrow();
     expect(() => defineAudioLevelAnalyzerElement()).not.toThrow();
     expect(() => defineAudioMeterElement()).not.toThrow();
     expect(() => defineAudioOscilloscopeElement()).not.toThrow();

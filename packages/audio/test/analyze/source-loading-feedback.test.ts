@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {defineAllAudioElements} from '../../src/analyze/element';
+import {defineAllAudioAnalyzeElements} from '../../src/analyze/element';
 
-defineAllAudioElements();
+defineAllAudioAnalyzeElements();
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });

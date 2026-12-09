@@ -270,11 +270,11 @@ parameter of the module it targets:
 ```ts
 import type {ProcessorDefinition} from '@webmusic/kernel/processor';
 import {Sound} from '@webmusic/score/play/headless';
-import {defineAllElements} from '@webmusic/score/play/element';
+import {defineAllScorePlayElements} from '@webmusic/score/play/element';
 
 declare const polySynth: ProcessorDefinition; // from poly-synth.ts
 
-defineAllElements();
+defineAllScorePlayElements();
 const sound = Sound.processor(polySynth);
 const panel = document.querySelector('score-synth-panel') as HTMLElement & {moduleTarget?: unknown};
 panel.moduleTarget = {id: 'poly-synth', params: sound.params};

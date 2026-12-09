@@ -1,3 +1,5 @@
+import {AudioDecodeLimitError, AudioInputLimitError, AudioLoadAbortError, AudioLoadTimeoutError} from './errors';
+
 /** Conservative defaults for fully-buffered audio operations. */
 export const DEFAULT_MAX_INPUT_BYTES = 128 * 1024 * 1024;
 export const DEFAULT_MAX_DECODED_FRAMES = 30_000_000;
@@ -37,7 +39,7 @@ export function assertInputSize(byteLength: number, options: AudioResourceLimits
   }
   const limit = maxInputBytes(options);
   if (byteLength > limit) {
-    throw new RangeError(`Audio input is ${byteLength} bytes, exceeding maxInputBytes (${limit})`);
+    throw new AudioInputLimitError(`Audio input is ${byteLength} bytes, exceeding maxInputBytes (${limit})`);
   }
 }
 
@@ -51,15 +53,15 @@ export function assertDecodedSize(channelData: readonly {length: number}[], opti
   const channelLimit = positiveSafeInteger(options.maxChannels, DEFAULT_MAX_CHANNELS, 'maxChannels');
   const byteLimit = positiveSafeInteger(options.maxDecodedBytes, DEFAULT_MAX_DECODED_BYTES, 'maxDecodedBytes');
   if (channelData.length > channelLimit) {
-    throw new RangeError(`Decoded audio has ${channelData.length} channels, exceeding maxChannels (${channelLimit})`);
+    throw new AudioDecodeLimitError(`Decoded audio has ${channelData.length} channels, exceeding maxChannels (${channelLimit})`);
   }
   const frames = channelData.reduce((largest, channel) => Math.max(largest, channel.length), 0);
   if (frames > limit) {
-    throw new RangeError(`Decoded audio has ${frames} frames per channel, exceeding maxDecodedFrames (${limit})`);
+    throw new AudioDecodeLimitError(`Decoded audio has ${frames} frames per channel, exceeding maxDecodedFrames (${limit})`);
   }
   const decodedBytes = channelData.reduce((total, channel) => total + channel.length * Float32Array.BYTES_PER_ELEMENT, 0);
   if (!Number.isSafeInteger(decodedBytes) || decodedBytes > byteLimit) {
-    throw new RangeError(`Decoded audio requires ${decodedBytes} PCM bytes, exceeding maxDecodedBytes (${byteLimit})`);
+    throw new AudioDecodeLimitError(`Decoded audio requires ${decodedBytes} PCM bytes, exceeding maxDecodedBytes (${byteLimit})`);
   }
 }
 
@@ -77,13 +79,13 @@ export function assertDecodedDimensions(
   }
   const channelLimit = positiveSafeInteger(options.maxChannels, DEFAULT_MAX_CHANNELS, 'maxChannels');
   if (numberOfChannels > channelLimit) {
-    throw new RangeError(
+    throw new AudioDecodeLimitError(
       `Decoded audio has ${numberOfChannels} channels, exceeding maxChannels (${channelLimit})`,
     );
   }
   const frameLimit = maxDecodedFrames(options);
   if (frames > frameLimit) {
-    throw new RangeError(
+    throw new AudioDecodeLimitError(
       `Decoded audio has ${frames} frames per channel, exceeding maxDecodedFrames (${frameLimit})`,
     );
   }
@@ -94,7 +96,7 @@ export function assertDecodedDimensions(
   );
   const decodedBytes = numberOfChannels * frames * Float32Array.BYTES_PER_ELEMENT;
   if (!Number.isSafeInteger(decodedBytes) || decodedBytes > byteLimit) {
-    throw new RangeError(
+    throw new AudioDecodeLimitError(
       `Decoded audio requires ${decodedBytes} PCM bytes, exceeding maxDecodedBytes (${byteLimit})`,
     );
   }
@@ -104,9 +106,7 @@ export function throwIfAborted(signal?: AbortSignal): void {
   if (!signal?.aborted) return;
   const reason = signal.reason;
   if (reason instanceof Error) throw reason;
-  const error = new Error(reason == null ? 'Audio operation was aborted' : String(reason));
-  error.name = 'AbortError';
-  throw error;
+  throw new AudioLoadAbortError(reason == null ? undefined : String(reason));
 }
 
 /** Fetch bytes with timeout, cancellation, Content-Length and streamed caps. */
@@ -136,13 +136,13 @@ export async function fetchAudioBytes(url: string, options: AudioFetchOptions = 
     if (Number.isFinite(declaredLength) && declaredLength > limit) {
       cancelResponseBody(response.body, 'maxInputBytes exceeded');
       controller.abort();
-      throw new RangeError(`Audio input is ${declaredLength} bytes, exceeding maxInputBytes (${limit})`);
+      throw new AudioInputLimitError(`Audio input is ${declaredLength} bytes, exceeding maxInputBytes (${limit})`);
     }
     const buffer = await readResponseWithLimit(response, limit, controller.signal);
     throwIfAborted(options.signal);
     return buffer;
   } catch (error) {
-    if (timedOut) throw Object.assign(new Error(`Timed out loading audio from ${url} after ${timeoutMs}ms`), {cause: error});
+    if (timedOut) throw new AudioLoadTimeoutError(timeoutMs, `Timed out loading audio from ${url} after ${timeoutMs}ms`, error);
     throwIfAborted(options.signal);
     throw error;
   } finally {
@@ -157,7 +157,7 @@ async function readResponseWithLimit(response: Response, limit: number, signal?:
     const buffer = await raceWithAbort(response.arrayBuffer(), signal);
     throwIfAborted(signal);
     if (buffer.byteLength > limit) {
-      throw new RangeError(`Audio input is ${buffer.byteLength} bytes, exceeding maxInputBytes (${limit})`);
+      throw new AudioInputLimitError(`Audio input is ${buffer.byteLength} bytes, exceeding maxInputBytes (${limit})`);
     }
     return buffer;
   }
@@ -186,7 +186,7 @@ async function readResponseWithLimit(response: Response, limit: number, signal?:
         } catch {
           /* preserve the useful limit failure */
         }
-        throw new RangeError(`Audio input exceeds maxInputBytes (${limit})`);
+        throw new AudioInputLimitError(`Audio input exceeds maxInputBytes (${limit})`);
       }
       total = nextTotal;
       chunks.push(value);

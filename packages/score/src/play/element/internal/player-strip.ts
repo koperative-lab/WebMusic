@@ -3,7 +3,7 @@
 // let go, the clock as text, and a slider or a dial for the volume when asked.
 // The strip is this package's own interface; the objects are the kit's.
 import {mountDial, mountSlider, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
-import {formatTime} from './transport-format';
+import {formatTime} from '../../core/format';
 
 /** What the strip shows: the binding's state, read again on each notification. */
 export interface PlayerStripState {

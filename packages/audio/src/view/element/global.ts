@@ -11,7 +11,7 @@ import type {
   AudioClipElement,
   AudioLiveElement,
   AudioViewElement,
-  defineAllAudioElements,
+  defineAllAudioViewElements,
   defineAudioClipElement,
   defineAudioLiveElement,
   defineAudioViewElement,
@@ -23,7 +23,7 @@ type AudioViewGlobal = {
   readonly AudioClipElement: typeof AudioClipElement;
   readonly AudioLiveElement: typeof AudioLiveElement;
   readonly AudioViewElement: typeof AudioViewElement;
-  readonly defineAllAudioElements: typeof defineAllAudioElements;
+  readonly defineAllAudioViewElements: typeof defineAllAudioViewElements;
   readonly defineAudioClipElement: typeof defineAudioClipElement;
   readonly defineAudioLiveElement: typeof defineAudioLiveElement;
   readonly defineAudioViewElement: typeof defineAudioViewElement;

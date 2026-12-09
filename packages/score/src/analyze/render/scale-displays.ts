@@ -3,8 +3,8 @@
 // classes, from C, and leave the degrees out: no key is inferred to fill it.
 
 import type {CanvasStageFrame} from '@webmusic/ui/stage';
-import {degreeAccidental, NOTE_NAMES, theoryScalePitches, type TheoryScale} from '../../../core';
-import {keyscape, type KeyscapeCell, type PitchTimeline} from '../../../core/display-timeline';
+import {degreeAccidental, NOTE_NAMES, theoryScalePitches, type TheoryScale} from '../core';
+import {keyscape, type KeyscapeCell, type PitchTimeline} from '../core/display-timeline';
 import {pcOfName} from './chord-model';
 import {caption, drawReading, figureAndReading, label, line, polar, ring, square} from './draw';
 import {mix, pitchClassColor, rgba, toneColor, type AnalysisPalette, type RGB} from './palette';

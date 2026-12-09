@@ -9,6 +9,7 @@
 // it advertises, the `Satisfies` constraints below fail typecheck.
 // ============================================================================
 
+import type {PlaybackTransport} from '@webmusic/kernel/drivers';
 import type {
   DisposablePlayerLike,
   PlayerLike,
@@ -17,6 +18,7 @@ import type {
   TimedPlayerLike,
   VolumeControlledPlayerLike,
 } from '@webmusic/kernel/player';
+import type {AudioPlayer} from './audio-player';
 import type {AudioClipPlayer} from './player';
 
 type Satisfies<T extends U, U> = T;
@@ -30,4 +32,13 @@ export type PlayerLikeKernelContract = [
   Satisfies<AudioClipPlayer, RateControlledPlayerLike>,
   Satisfies<AudioClipPlayer, VolumeControlledPlayerLike>,
   Satisfies<AudioClipPlayer, DisposablePlayerLike>,
+  // The unified player is Audio's counterpart of ScorePlayer (DEC-153): it
+  // meets the same tiers and is the transport the browser drivers move
+  // (DEC-165).
+  Satisfies<AudioPlayer, PlayerLike>,
+  Satisfies<AudioPlayer, TimedPlayerLike>,
+  Satisfies<AudioPlayer, StatefulPlayerLike>,
+  Satisfies<AudioPlayer, RateControlledPlayerLike>,
+  Satisfies<AudioPlayer, DisposablePlayerLike>,
+  Satisfies<AudioPlayer, PlaybackTransport>,
 ];
