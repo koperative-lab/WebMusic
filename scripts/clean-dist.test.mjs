@@ -3,7 +3,7 @@ import {mkdtemp, mkdir, readdir, rm, utimes, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {beginDist, pruneDist} from './clean-dist.mjs';
+import {DIST_CLOCK_MARGIN, beginDist, pruneDist} from './clean-dist.mjs';
 
 async function workspace() {
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'webmusic-clean-dist-'));
@@ -27,6 +27,18 @@ test('a build keeps its previous files until it replaces them, then loses only t
     const removed = await pruneDist('dist', {cwd, cache});
     assert.deepEqual(removed.map((file) => path.relative(dist, file)).sort(), ['chunk-OLD.js', path.join('old', 'entry.js')]);
     assert.deepEqual((await readdir(dist)).sort(), ['chunk-NEW.js', 'index.js']);
+  } finally { await rm(cwd, {recursive: true, force: true}); }
+});
+
+test('a build begins only once the clock files are stamped with is past its moment', async () => {
+  const {cwd, cache} = await workspace();
+  try {
+    const start = await beginDist('dist', {cwd, cache});
+    // A filesystem's coarse clock trails Date.now(): returning at the moment itself let a file written next read as older.
+    assert.ok(DIST_CLOCK_MARGIN >= 20);
+    assert.ok(Date.now() >= start + DIST_CLOCK_MARGIN, `returned ${start + DIST_CLOCK_MARGIN - Date.now()} ms early`);
+    await writeFile(path.join(cwd, 'dist', 'first.js'), 'next');
+    assert.deepEqual(await pruneDist('dist', {cwd, cache}), []);
   } finally { await rm(cwd, {recursive: true, force: true}); }
 });
 

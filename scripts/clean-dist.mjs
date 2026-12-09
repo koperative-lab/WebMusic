@@ -40,9 +40,18 @@ function markerOf(resolved, cache) {
 }
 
 /**
- * Record the start of a build of `target`. The moment is a whole second that
- * has already passed when this returns, so a file written afterwards is never
- * older than it, even where a filesystem keeps whole seconds only.
+ * How long past the recorded moment `beginDist` waits, in milliseconds. A
+ * filesystem stamps a file with the kernel's coarse clock, which can trail
+ * `Date.now()` by a tick (a few milliseconds on Linux): a file written just
+ * as the moment passed could otherwise read as older than it and be pruned.
+ */
+export const DIST_CLOCK_MARGIN = 50;
+
+/**
+ * Record the start of a build of `target`. The moment is a whole second, and
+ * this returns only once the coarse clock files are stamped with has passed it
+ * too, so a file written afterwards is never older than it, even where a
+ * filesystem keeps whole seconds only.
  */
 export async function beginDist(target, {cwd = process.cwd(), cache = path.join(repoRoot, 'node_modules', '.cache', 'webmusic-dist')} = {}) {
   const resolved = resolveTarget(target, cwd);
@@ -50,7 +59,7 @@ export async function beginDist(target, {cwd = process.cwd(), cache = path.join(
   await mkdir(cache, {recursive: true});
   await mkdir(resolved, {recursive: true});
   await writeFile(markerOf(resolved, cache), JSON.stringify({start}));
-  const wait = start - Date.now();
+  const wait = start + DIST_CLOCK_MARGIN - Date.now();
   if (wait > 0) await delay(wait);
   return start;
 }
