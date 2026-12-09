@@ -244,7 +244,7 @@ function documentationMap(files) {
 // exactly one topic; a new DEC entry fails the check until it is filed here.
 const DECISION_TOPICS = [
   ['Foundations', [1, 2, 3, 4, 5, 6, 7, 8, 9, 74, 81, 94, 97]],
-  ['Playback binding and transport commands', [11, 17, 18]],
+  ['Playback binding and transport commands', [11, 17, 18, 163]],
   ['Modular composition and Session', [63, 64, 65, 68, 69, 73, 75, 76, 77, 78, 79, 80, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 95, 100, 107, 108, 111]],
   ['Editing', [53, 55, 57, 58, 60, 61, 96]],
   ['Score components', [12, 13, 14, 15, 16, 19, 24, 32, 34, 38, 39, 40, 41, 42, 43, 47, 48, 49, 50, 54, 56, 67, 113, 129, 130, 162]],

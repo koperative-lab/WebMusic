@@ -45,6 +45,7 @@ resolve their module context through it, and the outermost player is the
 | Port | Family | Direction | Notes |
 | --- | --- | --- | --- |
 | `output` (alias `main`) | `audio` | output | The player's own chain after its inserts, created when it prepares (play or `preload`). Over a linked playlist or mixer backend it is that group's own stable output (the queue bus or the mix master), observed for taps and never rerouted by the player. Absent while the player is empty; a source-free root has no fabricated output. |
+| `source` | `source` | output | `webmusic.audio-clip`: the clip the player plays, which `<audio-view port="source">` and `<audio-clip port="source">` draw. While the player loads a new `src` or `load()` input, or a caller sets `loading`, the port says `loading` and then any failure, while the clip it had stays playable (DEC-163). |
 
 Containment connects in both directions. Nested players, playlists, recorders,
 views, analysers and `<audio-effect>` declarations attach to the nearest player;

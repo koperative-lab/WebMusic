@@ -13,6 +13,7 @@ export {
   AudioPlayer,
   createAudioPlayer,
   type AudioPlayerOptions,
+  type AudioPlayerPreparation,
   type AudioPlayerTransport,
   type AudioPlayerEvents,
   type AudioPlayerSourceDetail,

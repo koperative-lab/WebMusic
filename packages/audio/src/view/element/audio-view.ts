@@ -1241,14 +1241,12 @@ export class AudioViewElement extends WebMusicElement {
   }
 
   /**
-   * Loading and failure of what lends the clip: the followed owner's own —
-   * an Element's load is not always published on its source port — then the
-   * named source port's.
+   * Loading and failure of what lends the clip: the named source port's,
+   * which publishes its owner's own load (DEC-163), else the followed owner's.
    */
   private ownerState(): {loading?: boolean; loadError?: Error} {
-    const owner = (this.boundPlayer as {loading?: boolean; loadError?: Error} | undefined) ?? {};
     const snapshot = this.followedSource?.snapshot();
-    if (!snapshot || owner.loading || owner.loadError) return owner;
+    if (!snapshot) return (this.boundPlayer as {loading?: boolean; loadError?: Error} | undefined) ?? {};
     const failure = snapshot.error;
     return {loading: snapshot.readiness === 'loading',
       loadError: snapshot.readiness !== 'error' ? undefined : failure instanceof Error ? failure : new Error(String(failure ?? 'Source failed'))};

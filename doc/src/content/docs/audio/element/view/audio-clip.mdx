@@ -88,7 +88,8 @@ link in the import example:
 Score view's `port` do (DEC-161). Without a clip of its own — `.clip`, `src`
 or an `.editor` — the element draws, read-only, the `webmusic.audio-clip` that
 port lends, with its loading and failure; an `<audio-player>` publishes its
-clip as `source`:
+clip as `source`, and the loading and failure of its own `src` there too
+(DEC-163):
 
 ```html
 <audio-player id="deck" src="/wav/Arabesque%20No.1.wav" controls></audio-player>

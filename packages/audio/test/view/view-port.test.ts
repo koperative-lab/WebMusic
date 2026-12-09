@@ -77,12 +77,13 @@ describe('<audio-view port>', () => {
     expect(view.querySelector('[role="alert"]')?.textContent).toBe('Decode failed');
   });
 
-  it("shows the owner element's loading and failure, which its port may not publish", async () => {
+  it('reads loading and failure from the port it follows, which publishes its owner\'s own load (DEC-163)', async () => {
     mocks.waveform.mockImplementation(() => fakeVisualizer());
     const {notifyModuleChange} = await import('@webmusic/kernel/element');
     const {module, source} = clipModule();
     source.ready(tone(2));
-    const owner = Object.assign(document.createElement('div'), {module, loading: false, loadError: undefined as Error | undefined});
+    // The owner element's own state is not read on the port path: the port is the one authority.
+    const owner = Object.assign(document.createElement('div'), {module, loading: true, loadError: new Error('Stale owner state')});
     document.body.append(owner);
     notifyModuleChange(owner);
     const view = document.createElement('port-audio-view') as AudioViewElement;
@@ -90,11 +91,10 @@ describe('<audio-view port>', () => {
     view.inputModule = module;
     document.body.append(view);
     expect(view.querySelector('[role="alert"]')).toBeNull();
-    owner.loadError = new Error('Not a RIFF file');
-    owner.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
+    expect(view.querySelector('[data-kind="loading"]')).toBeNull();
+    source.fail(new Error('Not a RIFF file'));
     expect(view.querySelector('[role="alert"]')?.textContent).toBe('Not a RIFF file');
-    owner.loadError = undefined;
-    owner.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
+    source.ready(tone(3));
     expect(view.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -123,6 +123,14 @@ describe('<audio-clip port>', () => {
     view.setAttribute('port', 'source');
     view.inputModule = module;
     document.body.append(view);
+    source.ready(clip);
+    expect(mocks.mountClip.mock.calls.at(-1)![1]).toEqual({clip});
+
+    // The port's loading and failure replace the lent drawing (DEC-163).
+    source.loading();
+    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
+    source.fail(new Error('Not a RIFF file'));
+    expect(view.querySelector('[role="alert"]')?.textContent).toBe('Not a RIFF file');
     source.ready(clip);
     expect(mocks.mountClip.mock.calls.at(-1)![1]).toEqual({clip});
 

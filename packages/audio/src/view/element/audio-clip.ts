@@ -355,22 +355,13 @@ export class AudioClipElement extends HTMLElementBase {
       const update = () => this.updatePlayback();
       const events = ['webaudio:timeupdate', 'webaudio:end', 'webaudio:loaded', 'webaudio:documentstatechange', 'webaudio:sourcechange'];
       for (const event of events) target.addEventListener(event, update);
-      // Drawing a lent clip, the owner's loading and failure are shown too (DEC-161).
-      const lent = (event: Event) => { if (event.target === target && this.lendsClip()) this.render(); };
-      target.addEventListener('webaudio:loadstatechange', lent);
       const previous = this.playerCleanup;
       this.playerCleanup = () => {
         previous?.();
         for (const event of events) target.removeEventListener(event, update);
-        target.removeEventListener('webaudio:loadstatechange', lent);
       };
     }
     this.updatePlayback();
-  }
-
-  /** True when the clip drawn is the one the named source port lends. */
-  private lendsClip(): boolean {
-    return !!this.followedSource && !this.hasEditorIntent() && !this.explicitClip && !this.sourceClip;
   }
 
   private unbindPlayer(): void {
@@ -452,11 +443,9 @@ export class AudioClipElement extends HTMLElementBase {
     if (this.loading) { this.showStatus('loading', 'Loading audio'); return; }
     if (this.loadError !== undefined) { this.showStatus('error', this.errorText(this.loadError)); return; }
     // Without a clip of its own, the one the named source port lends (DEC-161),
-    // with its owner's loading and failure, which a port may not publish.
+    // with the loading and the failure the port publishes (DEC-163).
     const lent = this.clip ? undefined : this.followedSource?.snapshot();
-    const lender = lent ? this.playerTarget as {loading?: boolean; loadError?: unknown} | undefined : undefined;
-    if (lender?.loading || lent?.readiness === 'loading') { this.showStatus('loading', 'Loading audio'); return; }
-    if (lender?.loadError !== undefined) { this.showStatus('error', this.errorText(lender.loadError)); return; }
+    if (lent?.readiness === 'loading') { this.showStatus('loading', 'Loading audio'); return; }
     if (lent?.readiness === 'error') { this.showStatus('error', this.errorText(lent.error)); return; }
     const clip = this.clip ?? (lent?.readiness === 'ready' ? lent.value : undefined);
     if (!clip) { this.mountWaiting('Waiting for audio'); return; }

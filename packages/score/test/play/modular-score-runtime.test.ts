@@ -398,3 +398,24 @@ describe('Score module graph and Session integration', () => {
     expect(session.snapshot.participantCount).toBe(0);
   });
 });
+
+describe('<score-player controls> without a score (DEC-163)', () => {
+  it('hides the waiting transport it shows in place of one, as every other part it draws', async () => {
+    const player = document.createElement('score-player') as ScorePlayerElement;
+    player.setAttribute('controls', 'hide');
+    document.body.append(player);
+    await settle();
+    const host = player.querySelector<HTMLElement>(':scope > [part~="score-player-transport"]')!;
+    expect(host).not.toBeNull();
+    expect(host.hidden).toBe(true);
+    // The disabled strip and its waiting indicator are still there, ready for the controls to return.
+    expect(host.querySelector('.webscore-strip, [data-kind="waiting"]')).not.toBeNull();
+    player.setAttribute('controls', 'show');
+    expect(host.hidden).toBe(false);
+    // An outermost player shows them by default; `hide` takes them away again.
+    player.removeAttribute('controls');
+    expect(host.hidden).toBe(false);
+    player.setAttribute('controls', 'hide');
+    expect(host.hidden).toBe(true);
+  });
+});

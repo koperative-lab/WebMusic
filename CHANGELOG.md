@@ -8,6 +8,14 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- A player's source port publishes its own load, and `controls="hide"` hides
+  all of a player's chrome (DEC-163). **Added:** `AudioPlayer.setPreparation`
+  and the `AudioPlayerPreparation` type in `@webmusic/audio/play/headless`.
+  **Changed:** `<audio-player>`'s `source` port says `loading`, then any
+  failure, while the element loads its `src` or a `load()` input or a caller
+  sets `loading`; `<audio-view port>` and `<audio-clip port>` read that state
+  from the port alone; a source-free `<score-player controls="hide">` hides
+  the waiting transport it shows in place of one.
 - Score View draws live notes as they are played (DEC-162). **Added:**
   `<score-live>` (`ScoreLiveElement`, `defineScoreLiveElement`,
   `ScoreLiveType`), a `piano-roll` or `waterfall` of the notes heard in the

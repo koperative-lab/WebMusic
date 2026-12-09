@@ -9210,3 +9210,64 @@ Element following a note source, a stop, a source port and a new source, with
 its size defaults and its style contract. Bridge's tests place `played`. The
 runner's group L shows it against a keyboard and a player of Arabesque No. 1.
 
+## DEC-163 — A player's source port publishes its own load, and `controls="hide"` hides all its chrome
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. The
+two gaps DEC-161 and DEC-162 recorded were put to the owner, who answered
+"修复" (fix them). The member names below are the implementer's and stand until
+the owner changes them.
+
+**Problem:** `<audio-player>` fetches and decodes its own `src` outside its
+Headless `AudioPlayer`, so while it loaded, or after the load failed, the
+player's `source` port still said `ready` with the clip it had. A view
+following that port (`<audio-view port="source">`, `<audio-clip
+port="source">`) drew the old clip; DEC-161 made the views read the owner
+element's state first, which only works when the port's owner is such an
+element. Separately, `<score-player>` without a score showed a disabled
+transport with the waiting indicator in place of one whatever its `controls`
+said, so `controls="hide"` hid a mounted transport but not that one.
+
+**Decision:**
+
+1. **`AudioPlayer.setPreparation(state | undefined)`** (Headless,
+   `AudioPlayerPreparation` `{loading?, error?}`) reports the owner preparing
+   the next source outside the facade. While it lasts `loading`, `loadError`,
+   `loadstatechange` and the `source` port say so — `loading`, then the
+   failure — and the selected clip stays selected and playable. Committing a
+   clip or a transport ends it, the same clip included, and so does
+   `undefined`; an equal state publishes nothing.
+2. **`<audio-player>` reports what it prepares itself**: its own `src` or
+   `load()` input and a caller's `loading` attribute, on every change of its
+   load feedback and to a player it attaches. Its `source` port therefore
+   publishes its loading and failure, as Score's player publishes `loading` on
+   its playback source.
+3. **The port is the one authority on the port path.** `<audio-view>` and
+   `<audio-clip>` following a source port read its loading and failure only,
+   no longer the owner element's; without `port` they read the owner element as
+   before.
+4. **`controls="hide"` hides all of a `<score-player>`'s own chrome**: the
+   waiting, loading or failure chrome shown in place of a transport too, as
+   `<audio-player>`'s does (DEC-151). An outermost player without `controls`
+   still shows it; a nested one hides it, as it hides its transport. A caller's
+   `loading` attribute keeps its own status.
+
+**Alternatives considered:** keeping the views' owner-element fallback, which
+leaves a port that misreports and a rule only Elements can meet; moving the
+element's fetch and decode into the Headless player, a larger change of
+ownership with its own cancellation contract; a `loading` and `loadError`
+setter pair, which splits one state into two writes that can disagree; hiding
+the waiting transport through CSS on the documented part, which leaves the
+attribute meaning less than its words.
+
+**Consequences:** Behavioural, on unpublished work and on `0.4.0` code that read
+the port: a source port of an `<audio-player>` says `loading` or `error` while
+the element loads, where it said `ready`. A page that showed a source-free
+`<score-player controls="hide">`'s waiting transport no longer sees it. The
+runner's R3 and L1 read the published state and the hidden chrome directly.
+
+**Verification:** Audio's tests pin `setPreparation` — loading, failure,
+withdrawal, the same and a new clip ending it, and the events — the element's
+`src` load, failure and next clip on its port and a caller's `loading`, and the
+views reading the port alone; Score's test pins a source-free player hiding its
+waiting chrome with `controls`. The runner's R3 and L1 show both.
+

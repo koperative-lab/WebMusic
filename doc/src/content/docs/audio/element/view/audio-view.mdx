@@ -65,7 +65,8 @@ precedence over the player's clip, and an `.editor` draws its document instead.
 lends that port's `webmusic.audio-clip`, which the view draws, while the
 module's owner lends only time; a new clip published there redraws, and the
 port's loading and failure show over the drawing. An `<audio-player>` publishes
-its clip as `source`:
+its clip as `source`, and the loading and failure of its own `src` there too
+(DEC-163):
 
 ```html
 <audio-player id="p" src="/wav/Arabesque%20No.1.wav" controls></audio-player>
@@ -494,7 +495,7 @@ view.type = 'spectrogram';                                   // switch the drawi
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `input` | attribute | — | CSS selector of an [`<audio-player>`](/audio/element/play/audio-player/) to follow (`webaudio:timeupdate`, `webaudio:loaded`). It resolves exactly one element in the view's Document or ShadowRoot and observes late insertion, upgrade, removal and replacement. Multiple matches are ambiguous and bind nothing until one remains; invalid selector syntax binds nothing and dispatches `webaudio:error`. Neither falls back to containment. Absent, the view follows the enclosing `<audio-player>`, if any. Borrows live position/activity for visible display-frame updates when available; event-only targets remain event-driven. Binding pulls in no play-package code. |
-| `port` | attribute | — | A source port of the input module to draw (DEC-161): the module found through `.inputModule`, `input` or containment lends that port's `webmusic.audio-clip`, and the module's owner lends only time. Its loading and failure show over the drawing; a module without a port of that name is waited for. An `<audio-player>` publishes its clip as `source`. |
+| `port` | attribute | — | A source port of the input module to draw (DEC-161): the module found through `.inputModule`, `input` or containment lends that port's `webmusic.audio-clip`, and the module's owner lends only time. Its loading and failure show over the drawing, the port being the one authority for them; a module without a port of that name is waited for. An `<audio-player>` publishes its clip as `source`, with the loading and failure of its own `src` (DEC-163). |
 | `interactive` | attribute / property | `false` | Enable seeking in `seek`, `scrub` and `none` modes (waveform · spectrogram), and the **default** for `follow`. The property setter writes `"true"` / `"false"`. |
 | `drag-mode` / `.dragMode` | attribute / property | `seek` | `seek` follows the pointer; `scrub` centers the playhead and uses an optional audible scratch session with release inertia; `pan` changes only the viewport with pointer and keyboard input; `none` keeps click/keyboard seeking. See [Dragging and seeking](#dragging-and-seeking) for prerequisites, annotation priority and follow behavior. Unknown values fall back to `seek`. |
 | `annotate` | attribute / property | `false` | Drag to create a region, overriding every `drag-mode`. |

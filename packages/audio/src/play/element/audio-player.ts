@@ -1315,6 +1315,8 @@ export class AudioPlayerElement extends WebMusicElement {
     this.offFns.push(player.on('loadstatechange', () => {
       if (this._player === player) this.updateLoadFeedback();
     }));
+    // A player attached while this element prepares a source learns it now.
+    this.syncPreparation();
     this.offFns.push(
       player.on('timeupdate', (d) => {
         // `playing` as `<score-player>`'s timeupdate carries it (DEC-151).
@@ -1595,6 +1597,7 @@ export class AudioPlayerElement extends WebMusicElement {
   }
 
   private updateLoadFeedback(): void {
+    this.syncPreparation();
     const loading = this.loading;
     const error = this.loadError;
     if (loading) this.setAttribute('aria-busy', 'true');
@@ -1609,6 +1612,19 @@ export class AudioPlayerElement extends WebMusicElement {
     this.statusHost.hidden = state.kind === 'ready';
     this.statusHost.dataset.kind = state.kind;
     this.statusHandle?.update();
+  }
+
+  /**
+   * Hand the player what this element prepares itself — its own `src` or
+   * `load()` and a caller's `loading` attribute — so the player's `source`
+   * port publishes the loading and the failure while the old clip stays
+   * selected (DEC-163). The committed clip ends it.
+   */
+  private syncPreparation(): void {
+    const loading = boolAttr(this, 'loading', false) || this.loadController !== null;
+    const error = this._loadError;
+    try { this._player?.setPreparation(loading || error ? {loading, ...(error ? {error} : {})} : undefined); }
+    catch (failure) { this.onPlayerError(failure); }
   }
 
   /**

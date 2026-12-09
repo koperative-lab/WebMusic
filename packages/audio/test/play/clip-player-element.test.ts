@@ -812,3 +812,49 @@ describe('<audio-player> takes the words and settings <score-player> takes (DEC-
   });
 });
 
+
+describe('<audio-player> publishes its own load on its source port (DEC-163)', () => {
+  type Readiness = {readiness: string; value?: unknown; error?: unknown};
+  const sourceOf = (element: AudioPlayerElement): {snapshot(): Readiness} => {
+    const port = element.module?.ports?.().find((each) => each.id === 'source' && each.family === 'source');
+    if (!port) throw new Error('no source port');
+    return port as unknown as {snapshot(): Readiness};
+  };
+
+  it('says loading and then the failure while the clip it had stays selected, and the next clip ends both', async () => {
+    const first = clip(2);
+    vi.spyOn(load, 'loadClipFromUrl').mockResolvedValueOnce(first);
+    const element = mount({src: '/first.wav'});
+    await flush();
+    expect(sourceOf(element).snapshot()).toMatchObject({readiness: 'ready', value: first});
+
+    let fail!: (error: Error) => void;
+    vi.mocked(load.loadClipFromUrl).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    element.setAttribute('src', '/missing.wav');
+    expect(sourceOf(element).snapshot().readiness).toBe('loading');
+    fail(new Error('Not a RIFF file'));
+    await flush();
+    const failed = sourceOf(element).snapshot();
+    expect(failed.readiness).toBe('error');
+    expect((failed.error as Error).message).toBe('Not a RIFF file');
+    expect(element.clip).toBe(first);
+
+    const next = clip(3);
+    vi.mocked(load.loadClipFromUrl).mockResolvedValueOnce(next);
+    element.setAttribute('src', '/next.wav');
+    await flush();
+    expect(sourceOf(element).snapshot()).toMatchObject({readiness: 'ready', value: next});
+    expect(element.loadError).toBeUndefined();
+  });
+
+  it('says loading while a caller declares its own preparation', async () => {
+    const element = mount();
+    element.clip = clip(1);
+    await flush();
+    expect(sourceOf(element).snapshot().readiness).toBe('ready');
+    element.loading = true;
+    expect(sourceOf(element).snapshot().readiness).toBe('loading');
+    element.loading = false;
+    expect(sourceOf(element).snapshot().readiness).toBe('ready');
+  });
+});

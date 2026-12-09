@@ -340,6 +340,7 @@ export class ScorePlayerElement extends WebMusicElement {
     }
     if (name === 'controls') {
       if (this.handle?.element) setModuleTransportVisibility(this.handle.element, this.moduleControlsVisible);
+      this.syncTransportHost();
       return;
     }
     if (name === 'preload') {
@@ -1044,14 +1045,26 @@ export class ScorePlayerElement extends WebMusicElement {
       this.insertBefore(host, this.firstChild);
       this.rackHost = host;
     }
-    this.rackHost.hidden = boolAttr(this, 'loading', false);
+    this.syncTransportHost();
     return this.rackHost;
+  }
+
+  /**
+   * The owned host is hidden while a caller prepares the player, and so is the
+   * waiting or status chrome it shows in place of a transport while controls
+   * are hidden (DEC-163): `controls="hide"` hides everything the player draws,
+   * as on `<audio-player>`. A mounted transport hides through its own element.
+   */
+  private syncTransportHost(): void {
+    if (!this.rackHost) return;
+    const preparing = this.isConnected && boolAttr(this, 'loading', false);
+    this.rackHost.hidden = preparing || (this.status !== undefined && !this.moduleControlsVisible);
   }
 
   /** Hide only the owned chrome, retaining its engine, position and authored children. */
   private syncPreparationStatus(): void {
     const preparing = this.isConnected && boolAttr(this, 'loading', false);
-    if (this.rackHost) this.rackHost.hidden = preparing;
+    this.syncTransportHost();
     if (preparing) {
       this.preparationStatus ??= mountStatus(this, {
         snapshot: () => ({kind: 'loading', message: 'Preparing score playback'}),
@@ -1065,6 +1078,7 @@ export class ScorePlayerElement extends WebMusicElement {
   private clearStatus(): void {
     this.status?.destroy();
     this.status = undefined;
+    this.syncTransportHost();
   }
 
   /**
