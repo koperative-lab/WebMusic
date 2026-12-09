@@ -34,10 +34,12 @@ import {COMPONENT_FRAME_CONTRACT, adoptStyleRules, boxStyleContracts, compileSty
 import type {StyleSource} from './settings';
 import {componentDecorations, decorationPart, type ComponentDecoration} from './decorations';
 import {SKINNED_CONTROL_KINDS, componentSkins, controlSkin, skinAssetIds, skinStyleContract} from './skins';
-import {createStyleAssets, loadStyleFonts, styleFonts} from './style-assets';
+import {createStyleAssets, styleFonts} from './style-assets';
+import {applyComponentStyle, loadStyleFonts} from './presentation';
 import {createLayeredSkin, type ControlSkin, type LayeredSkinDefinition} from '@webmusic/ui';
-import {applyComponentStyle, ownStyle, styleDeclarations} from './theme';
-import {bindComponentElement, componentTarget, configureComponentElement, createComponentElement, defineComponentElements, fitComponentElement} from './views';
+import {ownStyle, styleDeclarations} from './theme';
+import {defineComponentElements} from './registry';
+import {bindComponentElement, componentTarget, configureComponentElement, createComponentElement, fitComponentElement} from './views';
 
 export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'surfaces'> {
   /** Replace the standard plugins entirely; `extra`, `midi`, `wam` and `modules` are then ignored. */

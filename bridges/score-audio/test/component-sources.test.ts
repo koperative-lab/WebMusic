@@ -5,7 +5,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AudioOutputPort, ModuleAudioEnvironment, parseModuleProject} from '@webmusic/kernel/module';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {createAudioClip} from '@webmusic/audio';
-import {OFFICIAL_COMPONENTS, findComponentManifest, mountComponent, type ComponentHandle} from '../src/component';
+import {OFFICIAL_COMPONENTS, findComponentManifest} from '../src/component';
+import {mountComponent, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 /** A context that can take a microphone: the shared fake with a stream source. */

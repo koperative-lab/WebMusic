@@ -1,0 +1,74 @@
+---
+title: '@webmusic/kernel/player'
+description: 'The structural PlayerLike contract and the guards for the capabilities a player may add.'
+---
+
+`PlayerLike` is the lowest-common-denominator playback control contract both
+families' players satisfy:
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## The contract
+
+```ts
+interface PlayerLike {
+  play(): Promise<void> | void;
+  pause(): void;
+  stop(): void;
+  seek(seconds: number): void;
+  setRate?(rate: number): void;
+  setVolume?(volume: number): void;
+  readonly seconds?: number;
+  readonly duration?: number;
+  readonly playing?: boolean;
+  on(event: string, listener: (data: unknown) => void): () => void;
+  dispose?(): void;
+}
+```
+
+The optional members are deliberate: the base contract is the lowest common
+denominator both families can always promise. The named **capability tiers**
+and their guards are the supported feature-testing protocol:
+
+| Capability interface | Adds | Guard |
+| --- | --- | --- |
+| `TimedPlayerLike` | `seconds`, `duration` | `isTimedPlayer()` |
+| `StatefulPlayerLike` | `playing` | `isStatefulPlayer()` |
+| `RateControlledPlayerLike` | `setRate()` | `isRateControlledPlayer()` |
+| `VolumeControlledPlayerLike` | `setVolume()` | `isVolumeControlledPlayer()` |
+| `DisposablePlayerLike` | `dispose()` | `isDisposablePlayer()` |
+
+## Capability guards
+
+A generic consumer narrows once with a guard and gets the non-optional
+members; a failed guard means the capability is absent, never an error.
+Implementers advertise a tier by making its members non-optional. Both
+families pin their players against the tiers they advertise at the type
+level (`ScorePlayer` and `AudioClipPlayer`: all five; `AudioPlayer`: timed,
+stateful, rate-controlled, disposable), so drift fails `typecheck`.
+`ScorePlayer` reads its playing state as `playing`, as Audio's players do,
+besides its own `isPlaying()` (DEC-165).
+
+```ts
+import {isTimedPlayer, type PlayerLike} from '@webmusic/kernel/player';
+
+function renderProgress(player: PlayerLike): number | undefined {
+  return isTimedPlayer(player) ? player.seconds / player.duration : undefined;
+}
+```
+
+## API Reference
+
+Every value `@webmusic/kernel/player` exports, from its barrel. A class with a Headless page links to it.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `isDisposablePlayer` | function | True when the player releases what it holds through `dispose`. |
+| `isRateControlledPlayer` | function | True when the player takes a playback rate through `setRate`. |
+| `isStatefulPlayer` | function | True when the player says whether it plays: `playing` is a boolean. |
+| `isTimedPlayer` | function | True when the player reads its position and length: `seconds` and `duration` are numbers. |
+| `isVolumeControlledPlayer` | function | True when the player takes a volume through `setVolume`. |
+
+**Types.** `DisposablePlayerLike` · `PlayerLike` · `RateControlledPlayerLike` · `StatefulPlayerLike` · `TimedPlayerLike` · `VolumeControlledPlayerLike` — each is explained with the export that takes or returns it.

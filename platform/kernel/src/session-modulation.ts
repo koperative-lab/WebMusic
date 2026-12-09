@@ -173,8 +173,11 @@ export type SessionLFOWaveform = typeof SESSION_LFO_WAVEFORMS[number];
  * axis, or — with `run: 'free'` — one looping source on the context's clock.
  */
 export class SessionLFO {
+  /** The control signal it produces, -1 to 1; connect it to a parameter's modulation input. */
   readonly signal: ControlSignal;
+  /** Cycles per second, as a parameter. */
   readonly frequency: ParamHandle;
+  /** The phase offset of its cycle, as a parameter. */
   readonly phase: ParamHandle;
   /** The waveform as a parameter (DEC-104): an `enum` of `SESSION_LFO_WAVEFORMS`, so a menu can choose it and a project saves it. */
   readonly shapeParam: ParamHandle;
@@ -252,6 +255,7 @@ export class SessionLFO {
     } catch (error) { this.dispose(); throw error; }
   }
 
+  /** The waveform it plays now. */
   get waveform(): SessionLFOWaveform { return this.shape; }
   /** The drawn cycle a `custom` waveform plays (DEC-105): normalized, frozen and replaced whole by `setShape`. */
   get customShape(): readonly CurvePoint[] { return this.drawn; }
@@ -288,8 +292,10 @@ export class SessionLFO {
     source.onended = () => { this.sources.delete(source); source.disconnect(); };
     try { source.stop(now + GATE_CLOSE_SECONDS); } catch { source.onended = null; this.sources.delete(source); source.disconnect(); }
   }
+  /** The failure that stopped it, if any. */
   get error(): unknown { return this.failure; }
 
+  /** Play `waveform`; written through `shapeParam`, so a menu of the waveform and this call are one write. Throws once disposed. */
   setWaveform(waveform: SessionLFOWaveform): void {
     if (this.stopped) throw new Error('Session LFO is disposed.');
     validateWaveform(waveform);
@@ -315,6 +321,7 @@ export class SessionLFO {
     this.startFree(phase);
   }
 
+  /** Stop its sources and release its parameters, ticker and output. Repeatable. */
   dispose(): void {
     if (this.stopped) return;
     this.stopped = true;

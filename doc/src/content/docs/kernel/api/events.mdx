@@ -1,0 +1,34 @@
+---
+title: '@webmusic/kernel/events'
+description: 'A typed event emitter with throwing and isolating delivery, which both families re-export.'
+---
+
+`EventEmitter<TEvents>` is a typed emitter with two delivery modes: `emit`
+propagates listener throws to the caller, while `emitSafely` snapshots the
+listener list, keeps delivering after a faulty observer, and reports both
+synchronous throws and async rejections through a failure callback.
+
+```ts
+import {EventEmitter} from '@webmusic/kernel/events';
+
+const events = new EventEmitter<{tick: {beat: number}}>();
+const off = events.on('tick', ({beat}) => console.log(beat));
+events.emit('tick', {beat: 1});
+off();
+```
+
+Both families re-export this implementation as their public `EventEmitter`.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## API Reference
+
+Every value `@webmusic/kernel/events` exports, from its barrel. A class with a Headless page links to it.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `EventEmitter` | class | Tiny typed pub-sub. [Headless page](/kernel/headless/event-emitter/) |
+
+**Types.** `EventListenerFailureMode` — each is explained with the export that takes or returns it.

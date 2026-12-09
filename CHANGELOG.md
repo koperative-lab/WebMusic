@@ -8,6 +8,22 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Kernel and Bridge organize their entries by concern, each with its own
+  reference (DEC-166). **Added:** `@webmusic/bridge/component/element`, with
+  `defineManifestElement`, `OFFICIAL_ELEMENT_TAGS` and everything that puts a
+  component on a page; `formatTime` in `@webmusic/kernel/transport` (Score's
+  and Audio's `/play` re-export it); stable `code`s on Kernel's
+  `MessageStackOverflowError`, `ProjectModuleUnavailableError` and
+  `ProcessorUnavailableError`; a reference page per Kernel and Bridge entry,
+  Kernel Headless pages and a Bridge Components guide. **Moved:**
+  `mountComponent`, `defineComponentElement`, `createComponentWam`,
+  `componentSettings`, `settableAttributes`, `applyComponentStyle`,
+  `loadStyleFonts`, `THEME_TOKENS`, `themeToken`, the component views,
+  controls, rules and skins from `@webmusic/bridge/component` to
+  `/component/element`; `@webmusic/bridge/component` now needs no DOM or UI
+  Kit. **Renamed:** Kernel's `*_MOST_*` limits to `MAX_*`. **Removed:**
+  `define` from `ComponentManifest` and its `container` (use
+  `defineManifestElement(manifest)`).
 - Score and Audio offer the same entries (DEC-165). **Added:**
   `@webmusic/score/view/auto`, `/view/global`, `/analyze/auto`,
   `/analyze/global` and `/analyze/render` (the four Analyze tools' displays

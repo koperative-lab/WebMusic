@@ -1,7 +1,7 @@
 {
   "name": "@webmusic/bridge",
   "version": "0.4.0",
-  "description": "Bridge between the score and audio families of the WebMusic ecosystem: synchronized score+audio playback on one AudioContext clock, score-to-clip offline rendering, and TimeMap/BeatGrid conversions. The only package allowed to import both families.",
+  "description": "Bridge between the score and audio families of the WebMusic ecosystem: Score and Audio under one Session, score-to-clip offline rendering, TimeMap/BeatGrid conversions, transcription to a Score, and the component runtime — components as data and on a page. The only package allowed to import both families.",
   "type": "module",
   "sideEffects": [
     "./dist/component.global.js"
@@ -28,6 +28,16 @@
       "require": {
         "types": "./dist/component.d.cts",
         "default": "./dist/component.cjs"
+      }
+    },
+    "./component/element": {
+      "import": {
+        "types": "./dist/component/element.d.ts",
+        "default": "./dist/component/element.js"
+      },
+      "require": {
+        "types": "./dist/component/element.d.cts",
+        "default": "./dist/component/element.cjs"
       }
     },
     "./component/global": {

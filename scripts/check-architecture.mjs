@@ -56,7 +56,8 @@ for (const directory of packageDirs) {
   const sourceRoot = path.join(directory, 'src');
   const files = await sourceFiles(sourceRoot);
   const buildEntries = await buildEntriesFor(manifest, directory);
-  packages.set(manifest.name, {directory, sourceRoot, files, manifest, tsconfig, buildEntries});
+  const bundleEntries = await bundleEntriesFor(directory);
+  packages.set(manifest.name, {directory, sourceRoot, files, manifest, tsconfig, buildEntries, bundleEntries});
 }
 
 compareExactSet('Root workspace', 'workspace directory', rootManifest.workspaces ?? [], [
@@ -98,6 +99,18 @@ for (const [name, pkg] of packages) {
   checkLayerBoundary(name, pkg);
   checkInternalSourceReachability(name, pkg);
   checkInternalCycles(name, pkg);
+}
+
+/**
+ * Sources a browser bundle is built from that no module entry publishes:
+ * `bundleEntries` in tsup.config.mjs. They are reachability roots only; the
+ * bundle's own export (`./…/global`) maps to its declaration source.
+ */
+async function bundleEntriesFor(directory) {
+  const configPath = path.join(directory, 'tsup.config.mjs');
+  if (!existsSync(configPath)) return [];
+  const config = await import(pathToFileURL(configPath).href);
+  return (config.bundleEntries ?? []).map((entry) => path.join(directory, entry));
 }
 
 /**
@@ -1040,7 +1053,7 @@ function staticReachable(entry, {includeTypeOnly = false, includeDynamic = false
 
 function checkInternalSourceReachability(name, pkg) {
   const reachable = new Set();
-  const pending = [...pkg.buildEntries];
+  const pending = [...pkg.buildEntries, ...pkg.bundleEntries];
   while (pending.length > 0) {
     const file = pending.pop();
     if (reachable.has(file)) continue;

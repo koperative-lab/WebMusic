@@ -79,6 +79,13 @@ const domain = (family: 'score' | 'audio', label: string, entries: readonly stri
   group('API', entries.map((entry) => link(`@webmusic/${family}${entry ? `/${entry}` : ''}`, `/${family}/api/${entry ? `${entry}/` : ''}`))),
 ]);
 
+/** Kernel's entries by concern, as its package map lists them; '' is the root. */
+const KERNEL_ENTRIES = ['', 'events', 'element', 'worker', 'audio-context', 'player', 'drivers', 'effect', 'module', 'meter',
+  'transport', 'tick', 'session', 'processor', 'processor-worklet', 'message', 'sequence', 'react'] as const;
+
+/** The Bridge's entries by concern; '' is the root. */
+const BRIDGE_ENTRIES = ['', 'component', 'component/element', 'component/global'] as const;
+
 /** The published hierarchy. Top-level links are the start section; top-level groups are sections. */
 export const SITE_NAVIGATION: readonly Spec[] = [
   link('Introduction', '/'),
@@ -95,8 +102,10 @@ export const SITE_NAVIGATION: readonly Spec[] = [
     link('Overview', '/bridge/'),
     link('Playback composition', '/bridge/composition/'),
     link('Modular composition', '/bridge/modular-composition/'),
+    link('Components', '/bridge/components/'),
     group('Headless', [directory('bridge/headless')]),
-    link('@webmusic/bridge', '/bridge/api/'),
+    // One reference page per entry (DEC-166).
+    group('API', BRIDGE_ENTRIES.map((entry) => link(`@webmusic/bridge${entry ? `/${entry}` : ''}`, `/bridge/api/${entry ? `${entry}/` : ''}`)), true),
   ]),
   group('UI Kit', [
     link('Overview', '/uikit/'),
@@ -109,7 +118,9 @@ export const SITE_NAVIGATION: readonly Spec[] = [
   group('Kernel', [
     link('Overview', '/kernel/'),
     link('Write a processor', '/kernel/processors/'),
-    link('@webmusic/kernel', '/kernel/api/'),
+    group('Headless', [directory('kernel/headless')]),
+    // One reference page per entry, in the order the package map lists them (DEC-166).
+    group('API', KERNEL_ENTRIES.map((entry) => link(`@webmusic/kernel${entry ? `/${entry}` : ''}`, `/kernel/api/${entry ? `${entry}/` : ''}`)), true),
   ]),
 ];
 

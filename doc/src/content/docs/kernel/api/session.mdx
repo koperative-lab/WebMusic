@@ -1,0 +1,390 @@
+---
+title: '@webmusic/kernel/session'
+description: 'The source-free Session conductor: shared scheduling anchors, participants and their leases, and Session-relative automation and LFOs.'
+---
+
+`SessionTransport` owns a source-free conductor and an internal command group
+that sequences participant commands. Each participant declares its real `timing`
+(`ParticipantTiming`: `shared-anchor`, `callback`, `media-follower` or
+`external`; default `shared-anchor` with `attachScheduling`, otherwise
+`media-follower`). The snapshot counts them in `participantTiming`, and
+`schedulingMode` is `shared-anchor` only when every participant reports it. It implements `ModuleSession`, the interface a
+`ModuleContext` lends to modules and the type of each player Element's
+`sessionTransport`. It creates no fake clip, score, audio output or AudioContext.
+The injected `now` must use the same reference clock as every participant.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Make a Session and register participants
+
+```ts
+import {ModuleAudioEnvironment, ModuleContext} from '@webmusic/kernel/module';
+import {SessionTransport} from '@webmusic/kernel/session';
+
+const audio = new ModuleAudioEnvironment();
+const session = new SessionTransport(() => audio.peek()?.currentTime ?? 0);
+const context = new ModuleContext({id: 'session', audio, session});
+// Domain module adapters receive context and register their real engines.
+// A user action calls session.play(); preparation precedes the start anchor.
+// At teardown, release domain modules first, then:
+session.dispose();
+context.registry.dispose();
+audio.dispose();
+```
+
+| API | Contract |
+| --- | --- |
+| `new SessionTransport(now, options?)` | `leadInSeconds` (default 0.06), `driftToleranceSeconds` (0.03), `driftCheckIntervalMs` (250), `loop`, `tick`, `onOperationError`, plus optional finite `range: {startSeconds, endSeconds}`. |
+| `register(follower, metadata)` | Borrow one `SyncFollowerTransport`; returns a unique `SessionParticipantLease`. |
+| `holdPendingSource()` | Reserve asynchronous data readiness without inventing an engine or incrementing participant count. |
+| `preload()` | Explicitly prepare current participants; registration in a paused Session does not allocate resources. |
+| `dispatch(command)` | Await committed/superseded `TransportCommit`; failures reject through the existing authority. |
+| `play`, `pause`, `stop`, `seek`, `setRate`, `setLoop` | Promise-returning command conveniences; seek uses Session seconds. |
+| `clock`, `position`, `snapshot`, `participantCount` | Read-only observation; `snapshot` is a getter, not a method. |
+| `scheduling` | Borrowed `SessionSchedulingBinding` on `session-seconds`; schedulers consume anchors without acquiring write authority. |
+| `subscribe(listener)` | Immediate snapshot followed by group, membership, participant-error and source-error events. |
+| `checkDrift()` | Explicit group drift/reconciliation check, usually handled by the existing watcher. |
+| `dispose()` | Cancel memberships and the conductor; never dispose borrowed engines. |
+
+## Participant metadata
+
+Metadata requires `axis` and `durationSeconds` (number, null, or a callback).
+`identity` names the actual engine so different adapters cannot register it twice.
+Finite `offsetSeconds` and `positionScale > 0` mean
+`localSeconds = offsetSeconds + sessionSeconds * positionScale`; the same scale
+applies to playback rate. A negative offset requires `attachScheduling`; legacy
+followers require a nonnegative offset. Optional `prepare` runs before scheduling;
+`assertStartable` is called synchronously for each play, before anything is
+prepared, and what it throws rejects that play, while a preload does not ask
+(DEC-094);
+`activate` explicitly resumes reference-clock resources for playback, separately
+from resource-only preload. `ended`
+reports actual completion, and `endPolicy: 'position'` explicitly opts into a
+finite mapped-endpoint policy. Optional `attachScheduling(binding)` returns a
+`ConnectionLease` after preparation; this participant consumes the mapped shared
+anchor instead of becoming an additional legacy group follower. A local `loop`
+describes an already native-looping legacy participant; it does not configure the
+engine's loop.
+
+## The snapshot
+
+The snapshot adds `axis: 'session-seconds'`, `durationSeconds`, `participantCount`,
+`pendingSourceCount`, `membershipRevision`, `ended`, `range`, `schedulingEpoch`
+and `schedulingMode` to `TransportSnapshot`. `schedulingMode` is `shared-anchor`
+when every member supplies scheduling attachment (including an empty Session),
+`legacy` when none do, and `mixed` otherwise. Unknown duration
+is null and live/unbounded duration is Infinity. Default completion requires all
+finite members to report ended; a paused member is not inferred to be finished.
+An explicit range or Session loop overrides the default end policy.
+
+## Pending sources
+
+Before starting an asynchronous source load, take a `SessionPendingSourceLease`
+with `holdPendingSource()`. Register the actual loaded participant before calling
+its `resolve()`. While any reservation exists, `durationSeconds` is null and
+natural completion is suppressed; `play()`/`preload()` wait for readiness. A
+reservation never increases `participantCount`. `reject(error)` reports
+`source-error` and rejects waiting/future starts, preserving the failed reservation
+until retry, replacement or cancellation explicitly calls `release()`. Release
+unblocks a cancelled wait and makes late completion harmless. Session disposal
+releases outstanding reservations. The lease exposes `token`, `active` and `ready`.
+
+A lease exposes `token`, `active`, `ready`, `settled`, `cancellationError`,
+`release()` and `refresh()`. `refresh()` tells observers the member's source
+changed in place (a new duration or end) without a new registration: they get a
+`participants` event and re-read the snapshot; it is ignored once released. `ready` waits for first explicit preparation/attachment or release;
+preparation, activation and scheduling-attachment failures reject it. After a
+rejection, a retried preparation replaces the getter's value with a fresh promise,
+so read `ready` again to observe recovery. Do not await it before the action that
+starts preparation. `release()` unregisters
+and cancels only its member. In-flight work retains engine identity until
+`settled`; cancellation failure blocks reuse and can be retried with `release()`.
+Old lease releases cannot cancel a newer owner.
+
+## Shared scheduling binding
+
+`SessionSchedulingBinding` is immutable and borrowed. Only Session commands
+change its anchor. Every member's binding shares `authority` identity while
+naming its own local `axis` and affine mapping. The clock is continuous through
+loops; read `positionAt()` for folded position or `segments()` for future passes.
+
+| Member | Contract |
+| --- | --- |
+| `authority`, `axis`, `epoch` | Stable authority identity, explicit position unit and current invalidation generation. |
+| `clock` | Read-only `TransportClockReader` on the mapped, unwrapped local axis. |
+| `snapshot` | `SessionSchedulingSnapshot`: `epoch`, `phase`, `referenceTime`, `originTime`, `originPosition`, `rate`, `paused`, `holding`, `loop`. |
+| `positionAt(referenceTime)` | Loop-folded local position at an absolute reference instant. |
+| `segments(fromReferenceTime, toReferenceTime)` | Ordered `SessionScheduleSegment[]`, split at future loop boundaries. Empty while invalidated, paused or before a held start. |
+| `subscribe(listener)` | Synchronous initial anchor/invalidation followed by `SessionSchedulingEvent` (`invalidate`, `anchor`, `dispose`); returns unsubscribe. Callbacks must complete synchronously. |
+
+Events also include optional `cause`, the triggering transport command type.
+Snapshot `phase` is `invalidated`, `ready` or `disposed`. Invalidation advances
+the epoch before old work is retracted; an anchor publishes its replacement.
+Superseded queued commands cannot publish a ready anchor in the latest epoch.
+Terminal disposal still reaches every registered listener if an earlier listener
+issues another Session command; only nonterminal stale events are suppressed.
+Each segment contains `epoch`, `iteration`, `referenceStart`, `referenceEnd`,
+`positionStart`, `positionEnd` and `rate`. Iteration zero includes the intro and
+first pass. Time windows require finite ordered bounds and are limited to 10,000
+segments per call; request smaller windows for short loops.
+
+Native schedulers can schedule the next pass before the boundary without waiting
+for a display tick. Native Audio buffer looping and lookahead Score scheduling
+retain their own capabilities and cancellation limits. Media/external followers
+remain explicitly approximate; a mixed Session does not upgrade them. No shared
+writable engine clock or output-device latency guarantee is implied. See
+[the runnable project](/bridge/modular-composition/#save-and-edit-a-project).
+
+## Session automation and phase
+
+`attachSessionAutomation(binding, context, parameter, points, options?)` owns one
+Session-relative base trajectory and returns a `SessionAutomationLease` with
+`active`, `error`, `initialValue` and `release()`. The target, binding and context
+remain borrowed. Targets require native scheduled capability; a second active
+track on the same handle rejects. `SessionAutomationPoint` is
+`{type: 'set' | 'linear' | 'exponential', value, timeSeconds}` in the binding's
+named seconds axis. Points require ordered nonnegative times and legal target
+values; exponential segments need positive endpoints.
+
+`SessionAutomationOptions` extends `SessionModulationOptions` with optional
+`initialValue`, the baseline at position zero before the first point. It defaults
+to the parameter base at attachment and is retained by the lease for export.
+Optional `onRelease` observes the terminal ownership change once, synchronously
+after cleanup. Callback errors are contained; the callback does not retain or
+reactivate the released lease.
+Common options are `loop: 'repeat' | 'once'` (default repeat),
+`lookaheadSeconds` (default 0.25 reference seconds, finite and in `(0, 60]`),
+optional Kernel tick options and `onError`.
+
+Repeat follows loop-folded position; once follows the continuous unwrapped
+axis and holds its final point. Pause holds the trajectory at the current
+position; paused seek/stop reconstruct its base at the new position. Resume and
+rate changes re-arm native automation against the new anchor. An explicit manual
+pause, stop or seek issued by an observer during initial attachment invalidates
+that attachment's pending ticker start; scheduling resumes only for the current
+ready, playing anchor. An explicit manual
+base or macro write releases the track, preventing the next tick from silently
+overwriting the user's edit. This includes a write made by a parameter observer
+during scheduling or pause. Releasing the lease cancels future automation and
+holds its modeled current base. Async scheduler failures populate `error`,
+release the track and call `onError`.
+
+`new SessionLFO(context, binding, options?)` produces a native `ControlSignal`
+with a-rate output and range −1…1. `SessionLFOOptions` adds `frequency` (default 1,
+0.001…1000 cycles per binding-axis second), `phase` (default 0, 0…1 cycles) and
+`waveform` (sine default, square, triangle, sawtooth or custom) and `shape`,
+the cycle a `custom` waveform plays (DEC-105). It also accepts the common
+loop/lookahead/tick/error options above.
+
+`run` says what moves it (DEC-104): `'session'`, `'free'` or `'note'`.
+`'session'`, the default, is the contract above. `'free'` is one looping source on the context's own clock, started when
+the oscillator is made at `frequency` cycles a second: the Session's
+transport, rate, seeks and loops do not move it, `loop` does not apply, and
+it ends when the oscillator or its binding is disposed. Editing `frequency`
+on a free oscillator keeps its phase; editing `phase` or the waveform starts
+it again. A free oscillator is for an instrument that is played and is on no
+timeline; a render of the Session does not reproduce its phase.
+
+`'note'` is a free oscillator behind a gate: nothing runs and its output is
+nothing until `gate(true)`, which starts it from its `phase` and brings the
+output up over 10 ms; `gate(false)` brings it to nothing over 30 ms and stops
+it. `gateOpen` says which. Opening an open gate does nothing, and an
+oscillator made any other way ignores its gate.
+
+`shapeParam` is the waveform as a third `ParamHandle`, named `waveform`: an
+`enum` over `SESSION_LFO_WAVEFORMS` (`sine`, `square`, `triangle`,
+`sawtooth`, `custom`), so a menu chooses it. `setWaveform(value)` writes the
+same parameter.
+
+`custom` plays a drawn cycle (DEC-105): `shape`, a `CurvePoint[]` whose level
+0 is the bottom of the oscillator's swing and 1 the top — a rise to the top
+at the middle and a fall back until one is given. `setShape(points)` gives
+another and `customShape` reads it. While the waveform is `custom` the new
+shape is played from where the oscillator is: one that runs free keeps its
+phase, so a shape is heard as it is drawn. With another waveform the shape
+is kept for when `custom` is chosen. `frequency` is declared `logarithmic` with a display range of
+0.01–20, so a control of it turns by ratio.
+
+| Member | Contract |
+| --- | --- |
+| `signal` | Borrowable native control output; map its excursion with `ParamHandle.connectModulation`. |
+| `frequency`, `phase` | Owned synchronous `ParamHandle`s; editing either re-arms phase from the shared anchor. |
+| `waveform`, `setWaveform(value)` | Current waveform and explicit replacement. |
+| `customShape`, `setShape(points)` | The drawn cycle of the `custom` waveform, normalized, and its replacement. |
+| `error` | Last asynchronous scheduling failure, if any. |
+| `dispose()` | Cancel native waveform segments, dispose handles/ticker and detach; retain borrowed context/binding. |
+
+Phase is `position × frequency + phase`, modulo one. Repeat uses wrapped
+position; once uses unwrapped position. Session rate scales cycles per audio
+second. Pause outputs zero; resume/seek reconstructs phase, including after
+restore. This is a sampled periodic waveform scheduled through native buffer
+sources with lookahead, not a callback-driven parameter write. Scheduling stalls
+longer than the prepared horizon can underrun. For independent audio-clock
+modulation use [`ControlLFO`](/kernel/api/module/#control-generators) instead.
+
+## Command authority and participants
+
+Under each `SessionTransport` a command group drives the participants on a
+shared lead-in, checks drift on a cadence and re-seeks a follower that has
+slipped past tolerance. It is a Session internal (DEC-068); its participant
+and command contracts —
+`SyncFollowerTransport`, `FollowerOptions`, `SyncLoopRegion`,
+`TransportCommand`, `TransportCommit`, `TransportEvent`, `TransportSnapshot` —
+are exported from `@webmusic/kernel/session`. Commands are serialized, so a
+late async settlement cannot reorder state.
+
+A continuous shared-anchor master receives an optional `isCurrent()` callback
+as the third argument of `seekPosition(position, when?, isCurrent?)` and the
+second argument of `loopChanged(loop, isCurrent?)`. Apply queued state changes
+in order, but publish native scheduling work only while that callback returns
+true: a newer command may already own the invalidation epoch. Other masters
+can continue implementing the shorter signatures.
+
+### Session commands and observation
+
+The group is one command authority on the master's **stable position axis**.
+`dispatch()` uses the same participant engines as the existing controls; it
+creates no second player or writable clock. Commands should go through the group
+while those participants form a session. Direct engine changes cannot receive a
+group revision until observed reconciliation detects them.
+
+| Member | Contract |
+| --- | --- |
+| `dispatch(command: TransportCommand)` | Returns `Promise<TransportCommit>`. Play, seek and rate wait for participant preparation/re-entry; pause/stop take effect immediately and await late-start reconciliation. Invalid commands throw before changing revision. Current-operation failure rejects, publishes `error`, and attempts to pause participants after partial application. Cleanup continues if an adapter throws; a superseded failure cannot override a newer command. |
+| `snapshot` | `TransportSnapshot` read at one reference instant: `revision`, `referenceTime`, stable `position`, `rate`, `paused`, pre-roll `holding`, `loop`, `pending`, `disposed`. This is a frozen value, not a ticking event source. |
+| `subscribe(listener)` | Registers before synchronously delivering `{type: 'snapshot', snapshot}`; returns an idempotent unsubscribe function. An initial listener failure removes its subscription; subsequent listener failures are contained. Detaching leaves playback alive. |
+| `TransportCommand` | `{type: 'play'}`, `{type: 'pause'}`, `{type: 'stop'}`, `{type: 'seek', position}`, `{type: 'rate', rate}`, or `{type: 'loop', loop}`. Positions/bounds use the master's content axis; rate is finite and positive. `loop` is `{startSeconds, endSeconds}` or `null`; bounds must be finite, nonnegative and ordered. |
+| `TransportCommit` | `{revision, command, status, snapshot}`. `status` is `committed` or `superseded`: a newer command, background reconciliation or disposal prevents old work claiming the current authority. Settlement describes the adapters' work, not proof of audible output. |
+| `TransportEvent` | Initial/disposal `snapshot`; `invalidate` before a command with its revision/command/snapshot; `commit` with its result/snapshot; `error` with revision/command/error/snapshot; background `reconcile` with operation, `invalidate` or `settled` phase and snapshot; `operation-error` with operation/error/snapshot. |
+
+`dispatch({type: 'rate', rate})` checks accepted rates where readers expose them;
+transports without observable rate state cannot prove they honored a request.
+A master that remains paused after a running seek is a rejected dispatch, even
+when its adapter resolves instead of throwing. Older `play`, `pause`, `stop`,
+`seek`, `setRate` and `setLoop` methods retain their signatures and compatibility
+behavior, including best-effort optional rate matching. Their changes also pass
+through the observation surface; use `dispatch` when command failure must be
+awaited. Background errors are visible through both `operation-error` events and
+the optional `onOperationError` construction callback.
+
+Use `snapshot.position` or `clock.positionAt(referenceTime)` for moving display
+positions. Subscription events describe state transitions rather than animation
+frames. Invalidation precedes engine commands: engines cancel and re-arm through
+their existing methods. It is not a callback enabling unrelated engines to share
+a writable `TransportClock`. Disposal publishes a final snapshot, removes
+observers and invokes registered optional participant disposers; its snapshot
+retains the last readable position and is not a continuing playback observation.
+
+### Participant-local time and native loops
+
+`addFollower(transport, options?)` accepts `FollowerOptions`:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `offsetSeconds` | `0` | Finite nonnegative local position at master zero. |
+| `positionScale` | `1` | Finite positive scale; local position is `offset + masterPosition × scale`, local rate is `masterRate × scale`. A non-unit scale requires `setRate`. |
+| `loop` | absent | `{startSeconds, endSeconds}` in the follower's local seconds, for a participant **already configured to loop natively**. This option maps phase; it does not enable a loop on the transport. |
+
+Before the local loop end, intro positions pass through. At/past the end, local
+positions fold into `[startSeconds, endSeconds)`. Scheduled joins and seeks use
+this mapped phase; drift reads normalize wrapped or unwrapped clocks and compare
+shortest circular phase error, converted back to master units for the tolerance.
+Several followers may have different periods while the master remains continuous.
+All mappings and loops are copied on registration; remove/re-add to change them.
+`removeFollower` leaves that participant's current playback/resources with its
+caller, while group disposal invokes the disposers of remaining members.
+
+These mappings support affine scaling and native-loop phase. They do not consume
+arbitrary nonlinear `TimelineMapping`, implement audio warping, or make tick-watched
+**group** loops sample accurate. A native-loop adapter must expose consistent
+local seconds, rate and scheduling behavior; incorrect metadata can produce
+incorrect alignment even when its shape is valid.
+
+Internally, a transport that has **no readable clock** is adapted into the
+master role by a mirror clock: it dead-reckons a mirror `TransportClock` across the command
+surface and reconciles it against the transport's real position at drift checks
+or periodic lifecycle samples when drift checks are disabled. Once forward
+motion has established an observed position step, a long enough stationary
+interval can report `stalled`; before any observed motion, repeated positions
+alone are inconclusive. A moving transport that diverged re-anchors the mirror.
+This is the one home of the sampled fallback
+the bridge used to interleave through its clocked path.
+
+### Element target discovery
+
+`observeElementTarget(host, selector, listener)` is exported from
+`@webmusic/kernel/element`. It resolves one unique target within the host's current
+Document or ShadowRoot and calls `listener(target, state)` immediately. The exported
+`ElementTargetState` is `ready`, `missing`, `invalid` or `ambiguous`; unsuccessful
+resolution supplies `undefined`, never an arbitrary matching element.
+
+Discovery follows insertion, removal, relevant attribute changes, replacement and
+late custom-element definition while attached. A target changing a non-reflected
+source property can dispatch a bubbling `webmusic:sourcechange` event to request a
+fresh connection. The helper contains no musical models or playback policy.
+
+The returned idempotent cleanup stops observation and ignores pending upgrade
+callbacks. Call it on host disconnection, selector changes or moving the host to
+another root; create a new observation after reconnecting. An initial listener
+exception releases the observer before being rethrown. This helper never disposes
+the selected target or grants authority to its commands.
+
+### Borrowed Element sources
+
+`observeElementSource<T>(host, options, listener)` adapts an explicit object or
+a selected element's public property to `ElementSourceResolution<T>`. It builds
+on `observeElementTarget`; it does not subscribe to or dispose the domain source.
+The consumer supplies a type guard and owns any content/state subscriptions.
+
+| `ElementSourceOptions<T>` field | Contract |
+|---|---|
+| `source?: unknown` | Explicit source takes precedence. Only `undefined` enables selector lookup; invalid explicit values never fall back. |
+| `selector?: string` | One unique target in the host Document/ShadowRoot. Missing/empty selector reports `missing`. |
+| `property: string` | Public property to read from the selected target, such as `editor`. |
+| `accepts(value): value is T` | Domain validation. A false result or exception reports `invalid`; Kernel supplies no domain-specific check. |
+
+The listener receives the current resolution synchronously, then selector
+replacement, late upgrade or `webmusic:sourcechange` updates. The exported
+`ElementSourceState` is `ready | missing | invalid | ambiguous | unavailable`.
+`ElementSourceResolution<T>` contains `state`, optional validated `source`,
+optional selected `target`, and optional `error`. A target with an undefined
+property is `unavailable`; malformed or throwing property reads are `invalid`.
+Invalid CSS and ambiguous targets retain the discovery states above.
+
+The helper captures its options for one binding. Its idempotent cleanup stops
+discovery; call it and create a new binding when properties/selectors change or
+the host reconnects in another root. Listener exceptions propagate; an initial
+exception cleans up discovery. Source disposal is the domain owner's job, and
+runtime readiness still comes from that domain's snapshots.
+
+```ts
+import {observeElementSource} from '@webmusic/kernel/element';
+import {isScoreDocumentSource} from '@webmusic/score';
+
+// A custom application element that discovers a sibling exposing `.editor`.
+const host = document.querySelector('my-score-panel');
+if (host) {
+  const stop = observeElementSource(host, {
+    selector: '#editor-host', property: 'editor', accepts: isScoreDocumentSource,
+  }, ({state, source}) => {
+    console.log(state, source?.getSnapshot().documentRevision);
+  });
+  // Retain stop for this host's teardown or configuration change.
+  stop();
+}
+```
+
+## API Reference
+
+Every value `@webmusic/kernel/session` exports, from its barrel. A class with a Headless page links to it.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `attachSessionAutomation` | function | Own a relative automation track; bindings/parameters/context remain borrowed. |
+| `SESSION_LFO_WAVEFORMS` | constant | The waveforms a Session LFO makes, in the order its `waveform` parameter counts them; `custom` plays its `shape` (DEC-105). |
+| `SessionLFO` | class | Native waveform segments whose phase is derived from the shared Session axis, or — with `run: 'free'` — one looping source on the context's clock. [Headless page](/kernel/headless/session-transport/) |
+| `SessionTransport` | class | A source-free conductor on Session seconds. [Headless page](/kernel/headless/session-transport/) |
+
+**Types.** `FollowerOptions` · `ModuleSession` · `ParticipantTiming` · `SessionAutomationLease` · `SessionAutomationOptions` · `SessionAutomationPoint` · `SessionLFOOptions` · `SessionLFOWaveform` · `SessionModulationOptions` · `SessionParticipantLease` · `SessionParticipantOptions` · `SessionPendingSourceLease` · `SessionScheduleSegment` · `SessionSchedulingBinding` · `SessionSchedulingEvent` · `SessionSchedulingSnapshot` · `SessionTransportEvent` · `SessionTransportOptions` · `SessionTransportSnapshot` · `SyncFollowerTransport` · `SyncLoopRegion` · `TransportCommand` · `TransportCommit` · `TransportEvent` · `TransportSnapshot` — each is explained with the export that takes or returns it.

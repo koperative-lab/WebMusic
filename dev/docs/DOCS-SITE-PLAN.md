@@ -145,31 +145,35 @@ styling is the style contract as `STYLE_CONTRACTS` renders it.
 
 | Page/group | URL | Responsibility |
 |---|---|---|
-| Bridge Overview | `/bridge/` | Cross-family role and when to use it |
+| Bridge Overview | `/bridge/` | Cross-family role, the four entries and when to use each |
 | Reference composition | `/bridge/composition/` | Runnable Score + Audio composition, shared transport, source replacement, late followers and explicit cleanup; links to owning member references |
-| Bridge Headless Overview | `/bridge/headless/` | Navigation to the domain sync object |
-| ScoreAudioSync | `/bridge/headless/score-audio-sync/` | Object and factory lifecycle under the Headless template |
-| Bridge root API | `/bridge/api/` | Every actual root export, linking to the object where appropriate |
-| Kernel Overview | `/kernel/` | Platform scope and admission boundary |
-| Write a processor | `/kernel/processors/` | Self-contained author guide for authored DSP: definition, DSP, worklet file, instrument/effect/module use, controls, Element recipe, projects and testing, with a live demo of the reference processor playing Arabesque No. 1; members stay in the root API |
-| Kernel root API | `/kernel/api/` | Root and public sub-entry contracts, grouped by sub-entry |
+| Components | `/bridge/components/` | A component as data and on a page, with a live Arabesque component mounted by `mountComponent`, and the forms it leaves an editor in |
+| Bridge Headless Overview | `/bridge/headless/` | Navigation to `createScoreAudioSession` |
+| createScoreAudioSession | `/bridge/headless/score-audio-session/` | Composition lifecycle under the Headless template |
+| Bridge API | `/bridge/api/` and one page per entry: `/bridge/api/component/`, `/bridge/api/component/element/`, `/bridge/api/component/global/` | The root page maps all four entries and documents the root; each entry page is titled with its path and its API Reference names every value its barrel exports (DEC-166) |
+| Kernel Overview | `/kernel/` | Platform scope, the seventeen entries by concern and the admission boundary |
+| Write a processor | `/kernel/processors/` | Self-contained author guide for authored DSP: definition, DSP, worklet file, instrument/effect/module use, controls, Element recipe, projects and testing, with a live demo of the reference processor playing Arabesque No. 1; members stay in the processor entry pages |
+| Kernel Headless | `/kernel/headless/` and one page per main object | Construction, ownership, members and composition of Kernel's objects, with a demo where the object can be heard at work (DEC-166) |
+| Kernel API | `/kernel/api/` and `/kernel/api/<entry>/` for each entry | The root page maps the entries; each entry page is titled with its path and its API Reference names every value its barrel exports (DEC-166) |
 
-Bridge has no published `/headless` subpath. Its sync class and factories are
-root exports: list them in the root API Reference and link to their full object
-page. Stateless conversions, role adapters, rendering bridges, and types remain
-on the API page. Do not create a Components navigation group without a
-published element.
+Bridge has no published `/headless` subpath. Its composition factory and
+participant adapter are root exports: list them in the root API Reference and
+link to their full object page. Stateless conversions, rendering, and types
+remain on the API pages. The Bridge publishes no Element of its own, so it has
+no Components inventory group; the Components guide explains the component
+runtime, whose element `defineComponentElement` defines on demand.
 
 The Bridge object page can use working prose, links, and demos without assuming
 a catalog generator exists. Any proposed `headless-params/bridge.ts` integration
 is an implementation task until the file and wiring exist; STATUS records it.
 The Headless template defines the content requirement and supported fallback.
 
-Kernel's classes are platform contracts rather than domain objects, so it has
-no Headless documentation group. Its API page groups public sub-entries under
-path-bearing headings, for example `## events — @webmusic/kernel/events`.
-Derive the inventory from the package manifest rather than maintaining a count
-in this plan.
+The platform packages organize their entries by concern (DEC-166), so Kernel
+and Bridge have one API page per entry rather than capability pages. Kernel's
+main objects have Headless pages under `/kernel/headless/`; a page shows a
+demo only where the object can be heard or seen at work, and the shape check
+allows a Kernel object page without one. Derive the inventory from the
+package manifest rather than maintaining a count in this plan.
 
 ## Orientation page contracts
 

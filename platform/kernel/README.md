@@ -81,6 +81,10 @@ Common mechanisms do not make distinct domain policies interchangeable.
 
 ## Module map
 
+Each entry has its own [reference page](../../doc/src/content/docs/kernel/api/index.mdx), and
+its main objects have [Headless pages](../../doc/src/content/docs/kernel/headless/index.mdx)
+(DEC-166).
+
 | Entry | Contract |
 |---|---|
 | `@webmusic/kernel/events` | Hardened typed `EventEmitter` |
@@ -141,7 +145,7 @@ does not fabricate an aggregate audio output.
 
 The [modular composition contract](../../dev/design/MODULAR-COMPOSITION.md)
 defines the ownership, routing and migration invariants. Concrete public
-signatures belong in the [Kernel API reference](../../doc/src/content/docs/kernel/api.mdx);
+signatures belong in the [Kernel API reference](../../doc/src/content/docs/kernel/api/index.mdx);
 [STATUS](../../dev/STATUS.md) distinguishes delivered integration from the
 remaining sound, modulation and precision work.
 
@@ -371,7 +375,7 @@ settlement, background reconciliation and errors. Existing controls remain
 migration surfaces. Strict dispatch checks observable failures and distinguishes
 superseded commands; the engines cancel and re-arm through their existing methods,
 retaining their private clocks. See the complete
-[command contract](../../doc/src/content/docs/kernel/api.mdx).
+[command contract](../../doc/src/content/docs/kernel/api/session.mdx#command-authority-and-participants).
 
 `FollowerOptions.positionScale` adds a positive constant local-axis scale to the
 offset, applied to both positions and rates. Optional `loop` metadata maps into

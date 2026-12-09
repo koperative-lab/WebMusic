@@ -38,7 +38,7 @@ playback may need a user gesture to resume the context.
 and its members keep separate clocks. `<score-player>`'s `.rack` borrows one as
 an explicit ensemble. The module bus is
 `new ScoreRackModule(upstream, {id?, effect?, onError?})`: the Kernel
-[`RackModule`](/kernel/api/#racks-provider-scopes-and-sinks) with Score `Effect`
+[`RackModule`](/kernel/api/module/#racks-provider-scopes-and-sinks) with Score `Effect`
 recipes on its master compatibility slot. It registers in the `upstream`
 `ModuleContext` and lends `.context`, a child scope whose admission gives every
 module routed inside it a channel keyed by its module ID. It passes the upstream

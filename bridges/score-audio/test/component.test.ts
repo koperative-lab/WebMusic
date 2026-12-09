@@ -3,13 +3,16 @@ import {gzipSync} from 'node:zlib';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, sourceOrigin} from '@webmusic/kernel/module';
 import {
-  CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN,
-  componentManifestOf, componentModuleSource, componentPageSource, componentResources, configOfArguments, controlKindOf, controlSize, defineComponentElement,
-  COMPONENT_FRAME, componentContents, componentFrame, componentPorts, componentStage, withComponentStage, componentUsage, findComponentManifest, fitComponentElement, isListener, manifestFor, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
-  bindComponentElement, componentSettings, configureComponentElement, createComponentElement, isStyleSetting, settableAttributes, withComponentSetting,
-  SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins, decodeScore, encodeScore,
-  keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
+  CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, componentManifestOf, componentModuleSource,
+  componentPageSource, componentResources, configOfArguments, componentPorts, componentUsage, findComponentManifest, isListener, manifestFor,
+  migrateBufferViews, projectManifest, isStyleSetting, withComponentSetting, SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins,
+  decodeScore, encodeScore, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
 } from '../src/component';
+import {
+  controlKindOf, controlSize, defineComponentElement, COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage,
+  fitComponentElement, mountComponent, type ComponentHandle, bindComponentElement, componentSettings, configureComponentElement, createComponentElement,
+  settableAttributes, keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, defineManifestElement
+} from '../src/component/element';
 import manifest from '../package.json';
 import {NestedComponent, createStructurePlugins} from '@webmusic/kernel/module';
 import {moduleRecord, portOf} from '../../../test-support/module-text';
@@ -41,14 +44,14 @@ describe('component export', () => {
 
   it('writes a module and a standalone page that define the element', () => {
     const module = componentModuleSource(project(), {tag: 'arabesque-controls'});
-    expect(module).toContain(`import {defineComponentElement} from '@webmusic/bridge/component';`);
+    expect(module).toContain(`import {defineComponentElement} from '@webmusic/bridge/component/element';`);
     expect(module).toContain(`export default defineComponentElement("arabesque-controls", project);`);
     expect(module).toContain('//   webmusic.reference.poly-synth');
     const page = componentPageSource({...project(), id: 'x</script><b>'}, {tag: 'arabesque-controls', title: 'A <b>', assetBase: 'https://example.org/'});
     expect(page).toContain('<arabesque-controls></arabesque-controls>');
     // The default CDN build is the release that wrote the page, read from the manifest.
-    expect(page).toContain(`https://cdn.jsdelivr.net/npm/@webmusic/bridge@${manifest.version}/component/+esm`);
-    expect(componentPageSource(project(), {tag: 'arabesque-controls', version: '9.9.9'})).toContain('@webmusic/bridge@9.9.9/component/+esm');
+    expect(page).toContain(`https://cdn.jsdelivr.net/npm/@webmusic/bridge@${manifest.version}/component/element/+esm`);
+    expect(componentPageSource(project(), {tag: 'arabesque-controls', version: '9.9.9'})).toContain('@webmusic/bridge@9.9.9/component/element/+esm');
     expect(page).toContain('<title>A &lt;b></title>');
     expect(page).not.toContain('</script><b>');
     expect(page).toContain('{base: "https://example.org/"}');
@@ -555,7 +558,7 @@ describe('a component\'s own settings (DEC-085)', () => {
 
   it('lets a setting write only what the Element observes and the graph does not own', () => {
     // Nothing is settable until the Element is defined.
-    for (const manifest of [meter, keys, roll]) manifest.define();
+    for (const manifest of [meter, keys, roll]) defineManifestElement(manifest);
     expect(settableAttributes(meter)).toEqual(expect.arrayContaining(['type', 'theme', 'size', 'bands']));
     // Sources and connections are the graph's; a box argument's attribute is its text's; a locked one is the host's.
     for (const name of ['input', 'port', 'id', 'style']) expect(settableAttributes(meter)).not.toContain(name);
@@ -788,7 +791,7 @@ describe('players and desks in a graph (DEC-084)', () => {
     // One Element, three boxes: each is held to its layout, and its notes are the host's to forward.
     expect(OFFICIAL_COMPONENTS.filter(manifest => manifest.tag === 'score-note-input').map(manifest => [manifest.name, manifest.attributes?.layout, manifest.locked]))
       .toEqual([['keys', 'piano', ['layout', 'routing']], ['pads', 'grid', ['layout', 'routing']], ['chordpad', 'chords', ['layout', 'routing']]]);
-    pads.define();
+    defineManifestElement(pads);
     for (const manifest of [pads, chordpad]) {
       expect(manifest.ports, manifest.name).toEqual([{id: 'notes', family: 'note', direction: 'output', bind: 'module'}]);
       // No setting writes what holds the box to its layout, nor the attribute its velocity parameter drives.
@@ -1269,7 +1272,7 @@ describe('choosing whose style is shown (DEC-090)', () => {
     expect(withStyleSource(inheriting, 'own')).toEqual(config);
     expect([ownStyle(config), ownStyle(inheriting)]).toEqual([{'--wm-note-height': '96px'}, {}]);
     const meter = findComponentManifest('meter')!;
-    meter.define();
+    defineManifestElement(meter);
     const settings = {attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}};
     expect(componentSettings(meter, settings)).toEqual(settings);
     // What the box does stays; only how it looks is set aside.

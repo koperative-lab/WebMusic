@@ -1,0 +1,50 @@
+---
+title: 'Headless'
+description: 'The stateful objects @webmusic/kernel exports, each with its construction, ownership and members, and the rules every one of them follows.'
+sidebar:
+  label: 'Overview'
+  order: 0
+---
+
+Kernel has no `/headless` subpath: its objects are exported by the entry whose
+contract they carry, such as `InsertChain` from `@webmusic/kernel/effect` and
+`SessionTransport` from `@webmusic/kernel/session`. This section documents the
+objects you construct, hold and release, rather than a function you call. They
+have no DOM or styles of their own; each says what it creates, what it borrows
+and what `dispose()` releases. A page shows a demo where the object can be
+heard or seen at work; a clock, a document or a registry is explained without
+one.
+
+## Objects documented here
+
+| Object | Entry | Page |
+| --- | --- | --- |
+| `WebMusicElement`, `HTMLElementBase` | [`/element`](/kernel/api/element/) | [WebMusicElement](/kernel/headless/web-music-element/) |
+| `EventEmitter` | [`/events`](/kernel/api/events/) | [EventEmitter](/kernel/headless/event-emitter/) |
+| `InsertChain`, `TransitionInsertChain` | [`/effect`](/kernel/api/effect/) | [InsertChain](/kernel/headless/insert-chain/) |
+| `AnalyserMeter` | [`/meter`](/kernel/api/meter/) | [AnalyserMeter](/kernel/headless/analyser-meter/) |
+| `TransportClock`, `TempoClock` | [`/transport`](/kernel/api/transport/) | [TransportClock](/kernel/headless/transport-clock/) |
+| `SessionTransport`, `SessionLFO` | [`/session`](/kernel/api/session/) | [SessionTransport](/kernel/headless/session-transport/) |
+| `ModuleContext`, `ModuleAudioEnvironment`, `ModuleRegistry` | [`/module`](/kernel/api/module/) | [ModuleContext](/kernel/headless/module-context/) |
+| `GraphModule`, `FunctionModule` | [`/module`](/kernel/api/module/), [`/message`](/kernel/api/message/) | [GraphModule](/kernel/headless/graph-module/) |
+| `ParamHandle`, `ParamSurface`, `ParamMacro` | [`/module`](/kernel/api/module/) | [ParamHandle](/kernel/headless/param-handle/) |
+| `ModuleProjectRuntime`, `ProjectPluginRegistry` | [`/module`](/kernel/api/module/) | [ModuleProjectRuntime](/kernel/headless/module-project-runtime/) |
+| `ProcessorModule`, `ProcessorInstrument` | [`/processor`](/kernel/api/processor/) | [ProcessorModule](/kernel/headless/processor-module/) |
+| `SequenceDocument`, `SequencePlayer`, `Sequencer` | [`/sequence`](/kernel/api/sequence/) | [SequencePlayer](/kernel/headless/sequence-player/) |
+
+## The rules they share
+
+- **Borrowed or owned, never both.** An object that is given an
+  `AudioContext`, a Session, a registry or an analyser borrows it and never
+  closes or disposes it; one it creates, it releases in `dispose()`.
+- **`dispose()` is repeatable.** It releases everything it can even when one
+  release throws, then rethrows the first failure.
+- **Subscriptions return their release.** `subscribe(listener)` returns the
+  function that removes the listener; a disposed object calls no one.
+- **Errors carry codes.** Kernel's error classes carry a stable `code`
+  (DEC-166), listed on the [package map](/kernel/api/#errors).
+
+The message modules of [`/message`](/kernel/api/message/) — `Metro`,
+`Counter`, `Toggle` and the rest — are `GraphModule` subclasses; their page is
+the entry's, and [GraphModule](/kernel/headless/graph-module/) explains what
+they share.

@@ -1,0 +1,59 @@
+---
+title: '@webmusic/kernel/meter'
+description: 'The analyser meter both families read levels from: RMS, peak, decaying peak hold and spectrum bars.'
+---
+
+`AnalyserMeter` owns the transparent `input → analyser → output` tap both
+families' level meters read, plus the byte-domain arithmetic over it: RMS,
+scaled `level`, instantaneous `peak` and a decaying `peakHold`. It decides
+nothing about *when* a frame is read — a presenter, canvas renderer or
+framework drives that — and it holds no score, clip or DOM.
+`aggregateSpectrumBars()` is the same maths for the frequency domain, folding
+FFT bins into a bar count. Both existed once per family and had begun to
+drift; only the mechanism moved here, while genuinely editorial differences
+(minimum bar count, the frame shape each family publishes) stayed with the
+families.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Read a meter
+
+```ts
+import {createAnalyserMeter} from '@webmusic/kernel/meter';
+
+const meter = createAnalyserMeter({context, levelScale: 1.4, peakDecay: 0.02});
+sourceNode.connect(meter.input!);                  // owned tap: input → analyser → output
+meter.output!.connect(context.destination);
+const {level, peak, peakHold} = meter.readLevel(); // call it from your own frame loop
+meter.configure({fftSize: 2048, smoothingTimeConstant: 0.5}); // ports stay connected
+```
+
+## Configuration and peak hold
+
+`configure(options?: AnalyserMeterConfiguration)` accepts the tuning fields of
+`AnalyserMeterOptions` (`fftSize`, `smoothingTimeConstant`, `levelScale`,
+`peakDecay`, `minimumBars`), excluding source ownership. Omitted fields retain
+their current values. Owned FFT size must be a power of two from 32 to 32768,
+and smoothing must be finite in 0–1; a rejected candidate leaves previous
+settings and ports intact. Borrowed analyser settings are never assigned.
+The display scalars retain constructor normalization. Configuration after
+`dispose()` throws.
+
+For compatibility, live `peakHold` is `max(level, previousHold - peakDecay)`: it
+holds scaled RMS with an absolute decrement per read. `peak` is a separate
+scaled sample peak. These byte-analyser display measurements are not calibrated
+loudness/true-peak measurements or decay measured in seconds.
+
+## API Reference
+
+Every value `@webmusic/kernel/meter` exports, from its barrel. A class with a Headless page links to it.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `aggregateSpectrumBars` | function | Aggregate an FFT vector into a fixed number of normalized bars. |
+| `AnalyserMeter` | class | Live analyser meter. [Headless page](/kernel/headless/analyser-meter/) |
+| `createAnalyserMeter` | function | Build an `AnalyserMeter` (the `createX` convention). |
+
+**Types.** `AnalyserMeterConfiguration` · `AnalyserMeterFrame` · `AnalyserMeterOptions` · `SpectrumBarOptions` — each is explained with the export that takes or returns it.

@@ -131,8 +131,8 @@ service. Its media and other resources are declared, so the receiving project
 knows what to serve. The packages' own Components — `<score-player>`,
 `<audio-oscilloscope>` and the rest — are the official components. A
 component built from objects in Studio meets the same contract: Studio
-exports it as a module or a standalone page over `@webmusic/bridge/component`
-(DEC-078). Running one in a fresh project that installs only the packages is
+exports it as a module or a standalone page over
+`@webmusic/bridge/component/element` (DEC-078, DEC-166). Running one in a fresh project that installs only the packages is
 not yet verified ([STATUS](STATUS.md), LAYER-01).
 
 Earlier names are retired in current writing. The packages' tags are

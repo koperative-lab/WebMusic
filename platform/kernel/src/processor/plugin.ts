@@ -105,8 +105,9 @@ export function processorPlugin(
 
 /** The module type of a processor restored from a project's own options and asset (DEC-100). */
 export const PROCESSOR_MODULE_TYPE = 'webmusic.processor';
-/** The asset role of its worklet module, and of its WebAssembly binary when its definition declares one. */
+/** The asset role of its worklet module. */
 export const PROCESSOR_WORKLET_ROLE = 'worklet';
+/** The asset role of its WebAssembly binary, when its definition declares one. */
 export const PROCESSOR_WASM_ROLE = 'wasm';
 const PROCESSOR_MODULE_VERSION = '1.0.0';
 

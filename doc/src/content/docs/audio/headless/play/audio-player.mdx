@@ -54,7 +54,7 @@ const dispose = () => {
 `player.module` is the facade's `ModuleHandle`: its `id`, `inserts`,
 `prepare()` (which preloads), `subscribe`, `getPort(name)` and a `ports()`
 enumeration, so
-[`getModulePort(player.module, 'main', 'audio')`](/kernel/api/#module--webmusickernelmodule) resolves its output.
+[`getModulePort(player.module, 'main', 'audio')`](/kernel/api/module/) resolves its output.
 
 | Family | Port | Direction | Present |
 | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ With the `moduleContext` option the facade prepares its AudioContext from that
 scope's audio environment, installs no default speaker route and never closes the
 context. An editor document's sequence scheduler takes its lookahead ticks from
 that environment's `createTickSource`, so an offline module render
-([`renderModuleGraph`](/kernel/api/#module--webmusickernelmodule)) advances it
+([`renderModuleGraph`](/kernel/api/module/)) advances it
 in rendered time. It does not register itself with a Session; its host does.
 `<audio-player>` and Bridge's [`registerAudioParticipant`](/bridge/headless/score-audio-session/) register
 it on `clip-seconds`, reporting `shared-anchor` when the buffer engine attaches
@@ -141,7 +141,7 @@ resources: observing module capabilities does not prepare a graph.
 The `AudioPlayer` facade exposes `.module` for capability discovery. Its
 `insertChain` is available for its owned clip engine; a source-free or borrowed
 backend does not invent a chain. Explicit preparation and ownership follow the
-selected backend. Use [Kernel routing leases](/kernel/api/#module--webmusickernelmodule)
+selected backend. Use [Kernel routing leases](/kernel/api/module/)
 when admitting an output to a mixer or adding a side tap.
 Readiness observers may start playback. Preparation retains that same engine,
 so subsequent stop/dispose commands release its sources and timers. A source
@@ -271,7 +271,7 @@ throws. Sequence scratch sessions are unavailable.
 | `audioContext` | Lazily creates or returns the borrowed AudioContext for shared decoding/owned playback. Throws after disposal. A borrowed group may own a different context; sharing must be configured explicitly. |
 | `clock` | Selected engine's optional read-only transport clock; the facade owns no clock. |
 | `tempoGrid` | Kernel `TempoGrid` of the playing content on the clock's seconds axis: the applied document's `beatGrid`, else the selected clip's `BeatGrid` (its tempo, anchored at its first downbeat or beat); `undefined` without one. |
-| `tempoClock` | Kernel [`TempoClock`](/kernel/api/#tempo-grids-and-the-tempo-clock) pairing `clock` with `tempoGrid`, for beats, bars and the next beat's reference time; `undefined` without either. A new object per read; it never re-anchors the clock. |
+| `tempoClock` | Kernel [`TempoClock`](/kernel/api/transport/#tempo-grids-and-the-tempo-clock) pairing `clock` with `tempoGrid`, for beats, bars and the next beat's reference time; `undefined` without either. A new object per read; it never re-anchors the clock. |
 | `analyser` | Stable owned clip-output analyser or a borrowed backend's optional analyser. Empty input does not create a graph. |
 
 ### Events and lifecycle

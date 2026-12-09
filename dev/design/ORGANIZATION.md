@@ -20,7 +20,7 @@ Source: [platform/kernel/src/module/nested.ts](../../platform/kernel/src/module/
 [preset.ts](../../platform/kernel/src/module/preset.ts),
 [mapping.ts](../../platform/kernel/src/module/mapping.ts) and
 [control-source.ts](../../packages/score/src/play/headless/control-source.ts).
-Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
+Owning references: [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx) and
 [UI Kit controls](../../doc/src/content/docs/uikit/values.mdx).
 Delivery owner: [STATUS](../STATUS.md), ORG-01.
 

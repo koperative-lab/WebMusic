@@ -29,7 +29,7 @@ Headless applications and custom UI must have the same composition capabilities.
 
 This contract fixes semantics for the modular redesign. `ModuleContext`,
 `InsertChain`, `SessionTransport` and the opt-in attributes below are implemented
-public surfaces. The [Kernel API](../../doc/src/content/docs/kernel/api.mdx)
+public surfaces. The [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx)
 and domain references own concrete signatures and defaults. Shared-anchor
 scheduling and project restoration follow DEC-064; their backend limits remain
 explicit. [Player binding](PLAYER-BINDING.md) retains

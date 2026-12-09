@@ -1,0 +1,156 @@
+---
+title: '@webmusic/kernel/processor-worklet'
+description: 'What a processor''s worklet imports on the audio thread: the processor kit, the shared ring, FFT frames and drawn curves.'
+---
+
+The audio-thread authoring kit. A worklet file imports it and calls
+`defineProcessor(definition, implementation)` once at its top level, with the
+same definition object the main thread prepares. The entry touches no global
+when imported, so it is safe to import anywhere; `defineProcessor` itself
+throws outside an `AudioWorklet` scope. A scope that two copies of the kit
+share — a page and a plugin it hosts each carry their own, in one
+AudioContext — registers a name once: a second `defineProcessor` of the same
+`id@version` with the same definition does nothing, and a different
+definition under that name throws.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Define a processor
+
+```ts
+import {defineProcessor} from '@webmusic/kernel/processor-worklet';
+import type {ProcessorDefinition} from '@webmusic/kernel/processor';
+
+declare const softClip: ProcessorDefinition; // the shared definition
+
+defineProcessor(softClip, {
+  create: () => ({}),
+  process(_state, block) {
+    const drive = block.params.drive;
+    for (let channel = 0; channel < block.outputs[0].length; channel++) {
+      const input = block.inputs[0][channel], output = block.outputs[0][channel];
+      if (!input) continue;
+      for (let frame = 0; frame < output.length; frame++) {
+        output[frame] = Math.tanh(input[frame] * (drive.length > 1 ? drive[frame] : drive[0]));
+      }
+    }
+  },
+});
+```
+
+`create(setup)` allocates all state; `process(state, block)` runs once per
+render quantum and must not allocate. The block object and its arrays are
+reused between calls. `block.params[id]` holds one value per block, or one per
+frame for an a-rate parameter that changes within it. `block.frame /
+block.sampleRate` is audio reference time. If `create`, `note` or `process`
+throws, the processor reports the error once, outputs silence and stops.
+
+## Messages and notes
+
+A definition with `messageInput` should have a `message(state, data)`
+callback: `data` is a `ProcessorGraphMessage`. It runs on the audio thread
+between blocks, so it may allocate, and long work in it is heard as a gap:
+keep what it does small and leave the rest to `process`, a part a block. The
+entry also exports the curve helpers `curveFromList`, `normalizeCurve`,
+`curveValueAt` and `sampleCurve`, pure functions, so a processor that is
+sent a drawn curve reads it as the module that drew it does.
+
+A definition with `noteInput` needs a `note(state, event)` callback. The kit
+keeps the incoming changes sorted by frame and calls `note` for each change
+in the coming block, in time order, just before `process`; `event.frameOffset`
+says where in that block it applies, so a voice can start mid-block. `cancel`
+means stop at once. A cancel before its onset withdraws the note entirely, a
+release never moves ahead of its own onset, a later release replaces one still
+queued, and epochs are passed through but never compared across sources. When the module's Session invalidates its schedule, the kit withdraws
+queued scheduled onsets and cancels sounding scheduled notes; immediate live
+gestures are untouched. The event object is reused.
+
+## WebAssembly and the transport
+
+`setup.wasm` is the module compiled from `source.wasm`; instantiate it in
+`create`. Pass only integers to its exports and keep floats in its memory: V8
+boxes a fractional argument once one call site reaches the exports of several
+instances, which happens as soon as two nodes run the processor. `setup.ring`
+is the writer side of the node's shared ring, when there is one.
+
+With `transport: true`, `block.transport` gives `playing`, `position` (Session
+seconds at the block's first frame, folded into the loop), `rate`, `loop` and
+`epoch`. It reads stopped until the module receives a Session anchor.
+
+```ts
+import {defineProcessor} from '@webmusic/kernel/processor-worklet';
+import type {ProcessorDefinition} from '@webmusic/kernel/processor';
+
+declare const voice: ProcessorDefinition; // {..., noteInput: true}
+
+defineProcessor(voice, {
+  create: () => ({phase: 0, step: 0, gain: 0, startAt: 0}),
+  note(state, event) {
+    if (event.gate === 'on') {
+      state.step = (2 * Math.PI * 440 * 2 ** ((event.midi - 69) / 12)) / sampleRate;
+      state.gain = 0.2 * event.velocity;
+      state.startAt = event.frameOffset;
+    } else state.gain = 0;
+  },
+  process(state, block) {
+    const out = block.outputs[0][0];
+    for (let frame = state.startAt; frame < out.length; frame++) {
+      out[frame] = Math.sin((state.phase += state.step)) * state.gain;
+    }
+    state.startAt = 0;
+  },
+});
+
+declare const sampleRate: number; // an AudioWorkletGlobalScope global
+```
+
+## Spectral frames
+
+`createSpectralFrame({size, hop = size / 4})` does overlap-add spectral
+processing for one channel (DEC-077). `process(input, output, onFrame)` takes
+blocks of any length; every `hop` samples a Hann-windowed frame is transformed
+and handed to `onFrame(real, imag)` to change in place, then inverted, windowed
+again and added to the output, scaled so an unchanged frame passes unchanged.
+The output lags the input by `latency` (= `size`) samples; `reset()` clears it.
+`hop` must divide `size` and be at most half of it. `createFFT(size)` (a power
+of two; `forward` and `inverse` in place, `inverse` scaled by 1/N) and
+`hannWindow(size)` are the parts it uses. Everything is allocated on creation.
+
+```ts
+import {createSpectralFrame, defineProcessor} from '@webmusic/kernel/processor-worklet';
+import type {ProcessorDefinition} from '@webmusic/kernel/processor';
+
+declare const brickwall: ProcessorDefinition; // one input, one output, mono
+
+defineProcessor(brickwall, {
+  create: () => ({frame: createSpectralFrame({size: 1024}), cut: (real: Float32Array, imag: Float32Array) => {
+    // Keep the lowest 64 bins and their mirror images.
+    for (let bin = 64; bin < real.length - 64; bin++) { real[bin] = 0; imag[bin] = 0; }
+  }}),
+  process(state, block) {
+    const input = block.inputs[0][0];
+    if (input) state.frame.process(input, block.outputs[0][0], state.cut);
+  },
+});
+```
+
+## API Reference
+
+Every value `@webmusic/kernel/processor-worklet` exports, from its barrel. A class with a Headless page links to it.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `createFFT` | function | Create an FFT of `size` (a power of two from 2 to 65536). |
+| `createSpectralFrame` | function | A spectral frame of `size` samples (a power of two) and `hop` (a quarter of the size by default, or half). |
+| `curveFromList` | function | A curve from such a list. |
+| `curveValueAt` | function | The level of a normalized curve at `x`, 0 to 1. |
+| `defineProcessor` | function | Register a processor for `definition` in the current worklet scope. |
+| `hannWindow` | function | A periodic Hann window of `size` samples, suited to overlap-add at hop size/2 or size/4. |
+| `isProcessorGraphMessage` | function | Whether `data` is a `ProcessorGraphMessage`. |
+| `normalizeCurve` | function | A curve as it is kept: every point inside the unit square, in order of `x` (points given at one `x` keep the order they came in, which is a step), the first at 0 and the last at 1, at most `MAX_CURVE_POINTS` of them. |
+| `ProcessorRing` | class | A lock-free ring of `float32` samples in one `SharedArrayBuffer`. |
+| `sampleCurve` | function | `count` levels of a normalized curve, evenly spaced: with `cycle`, the samples of one cycle, from 0 up to but not at 1, as a wave that repeats is read; without it, from 0 to 1 with both ends. |
+
+**Types.** `CurvePoint` · `FFT` · `ProcessorBlock` · `ProcessorGraphMessage` · `ProcessorImplementation` · `ProcessorNoteEvent` · `ProcessorSetup` · `ProcessorTransport` · `ProcessorWorkletScope` · `SpectralFrame` · `SpectralFrameOptions` — each is explained with the export that takes or returns it.

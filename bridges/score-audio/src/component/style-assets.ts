@@ -15,8 +15,8 @@
 // an image, so nothing in it runs.
 //
 // Pure except `createStyleAssets`, which may make object URLs and releases
-// the ones it made, and `loadStyleFonts`, which adds faces to a document and
-// takes back the ones it added.
+// the ones it made. Adding a theme's faces to a document is
+// `@webmusic/bridge/component/element`'s `loadStyleFonts` (DEC-166).
 
 import {parseModuleProject, type ModuleProject, type ProjectAssetReference, type ProjectFont} from '@webmusic/kernel/module';
 
@@ -235,59 +235,3 @@ export function withComponentFonts(project: ModuleProject, fonts: readonly Proje
   return parseModuleProject({...project, layout: fonts.length ? {...layout, fonts} : layout});
 }
 
-/** The faces a component has added to a document. */
-export interface LoadedStyleFonts {
-  /** Load `fonts` whose asset has an address and take back the faces that are no longer among them. */
-  update(fonts: readonly ProjectFont[], address: (asset: string) => string | undefined): void;
-  /** Take back every face this added; one another component still uses stays. */
-  release(): void;
-}
-
-interface FaceSet { add(face: unknown): unknown; delete(face: unknown): unknown }
-type FontView = {FontFace?: new (family: string, source: string, descriptors?: Record<string, string>) => {load(): Promise<unknown>}};
-const shared = new WeakMap<Document, Map<string, {face: unknown; count: number}>>();
-
-/**
- * Add a theme's fonts to `document` as font faces, which reach every shadow
- * root in it. A face is shared by the components that declare the same
- * family, weight, style and address, and leaves the document with the last
- * of them. Where the document has no font faces to add to, nothing is done.
- */
-export function loadStyleFonts(document: Document, onError: (error: unknown) => void = () => {}): LoadedStyleFonts {
-  const view = document.defaultView as FontView | null;
-  const faces = (document as unknown as {fonts?: FaceSet}).fonts;
-  const able = typeof view?.FontFace === 'function' && !!faces && typeof faces.add === 'function' && typeof faces.delete === 'function';
-  const held = new Set<string>();
-  const registry = () => { let found = shared.get(document); if (!found) shared.set(document, found = new Map()); return found; };
-  const drop = (key: string) => {
-    const all = registry(), entry = all.get(key);
-    held.delete(key);
-    if (!entry || (entry.count -= 1) > 0) return;
-    all.delete(key);
-    faces!.delete(entry.face);
-  };
-  return {
-    update(fonts, address) {
-      if (!able) return;
-      const wanted = new Map<string, {font: ProjectFont; source: string}>();
-      for (const font of fonts) {
-        const source = address(font.asset);
-        if (source !== undefined) wanted.set(JSON.stringify([font.family, font.weight ?? 'normal', font.style ?? 'normal', source]), {font, source});
-      }
-      for (const key of [...held]) if (!wanted.has(key)) drop(key);
-      for (const [key, {font, source}] of wanted) {
-        if (held.has(key)) continue;
-        const all = registry(), entry = all.get(key);
-        held.add(key);
-        if (entry) { entry.count += 1; continue; }
-        try {
-          const face = new view!.FontFace!(font.family, styleAssetUrl(source), {weight: font.weight ?? 'normal', style: font.style ?? 'normal'});
-          all.set(key, {face, count: 1});
-          faces!.add(face);
-          void face.load().catch(onError);
-        } catch (error) { held.delete(key); onError(error); }
-      }
-    },
-    release() { if (able) for (const key of [...held]) drop(key); },
-  };
-}

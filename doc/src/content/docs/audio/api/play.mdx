@@ -190,7 +190,7 @@ offPointer();
 [Modular composition](/bridge/modular-composition/) is the only composition
 model (DEC-068): transport, audio routing, realized effect slots, parameter
 controls and analysis taps are separate borrowed relationships. Kernel owns the
-neutral [ModuleContext and SessionTransport](/kernel/api/#module--webmusickernelmodule).
+neutral [ModuleContext and SessionTransport](/kernel/api/module/).
 
 The [player](/audio/headless/play/audio-player/#ports-and-composition) and
 [mixer](/audio/headless/play/audio-mixer/#ports-and-composition) expose `.module`
@@ -212,7 +212,7 @@ last owner. I/O's `clipFromAudioBuffer(buffer)` copies one into an
 
 Four Headless classes (from `@webmusic/audio/play/headless`, DEC-097) hold,
 play and fill a named buffer. Each extends Kernel's
-[`GraphModule`](/kernel/api/#graph-modules-and-restore-registrations), takes a
+[`GraphModule`](/kernel/api/module/#graph-modules-and-restore-registrations), takes a
 borrowed `context` and is used through its members or its ports:
 
 | Class | Module type and options | Ports | Members |

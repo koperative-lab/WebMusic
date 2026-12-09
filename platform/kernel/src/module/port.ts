@@ -6,6 +6,7 @@ export type PortMultiplicity = 'single' | 'sum';
 /** Observable resolution state. `detached` is terminal for a disposed or revoked port. */
 export type PortReadiness = 'unresolved' | 'preparing' | 'ready' | 'error' | 'detached';
 
+/** The six port families, in the order a host lists them: audio, note, control, transport, source and message. */
 export const PORT_FAMILIES: readonly PortFamily[] = Object.freeze(['audio', 'note', 'control', 'transport', 'source', 'message']);
 const directions: readonly PortDirection[] = ['input', 'output'];
 const multiplicities: readonly PortMultiplicity[] = ['single', 'sum'];

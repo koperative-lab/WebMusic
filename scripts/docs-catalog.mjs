@@ -75,8 +75,9 @@ function uiEntryPage(presenter) {
 
 function referenceForEntry(manifest, entry) {
   const family = manifest.name.split('/')[1];
-  if (family === 'kernel') return `${DOCS}/kernel/api.mdx`;
-  if (family === 'bridge') return `${DOCS}/bridge/api.mdx`;
+  // Kernel organizes its entries by concern, one reference page each (DEC-166).
+  if (family === 'kernel') return entry === '.' ? `${DOCS}/kernel/api/index.mdx` : `${DOCS}/kernel/api/${entry.slice(2)}.mdx`;
+  if (family === 'bridge') return entry === '.' ? `${DOCS}/bridge/api/index.mdx` : `${DOCS}/bridge/api/${entry.slice(2)}.mdx`;
   if (family === 'ui') {
     // DEC-110: an object entry is documented on its objects' family page; a
     // deprecated component-level entry in the root page's list; a shared entry
@@ -150,7 +151,11 @@ async function componentIndex(files) {
   for (const file of headlessPages) {
     const source = read(file);
     const segments = file.slice(DOCS.length + 1).split('/');
-    const barrel = segments[0] === 'bridge' ? 'bridges/score-audio/src/index.ts' : `packages/${segments[0]}/src/${segments[2]}/headless/index.ts`;
+    // A Kernel object page imports its object from the entry that carries it (DEC-166).
+    const kernelEntry = segments[0] === 'kernel' ? /from '@webmusic\/kernel\/([a-z-]+)'/.exec(source)?.[1] : undefined;
+    const barrel = segments[0] === 'bridge' ? 'bridges/score-audio/src/index.ts'
+      : segments[0] === 'kernel' ? `platform/kernel/src/${kernelEntry === 'element' ? 'elements' : kernelEntry ?? 'index'}.ts`
+        : `packages/${segments[0]}/src/${segments[2]}/headless/index.ts`;
     lines.push(`| ${link(output, file, clean(frontmatter(source, 'title')))} | ${clean(frontmatter(source, 'description'))} | ${link(output, barrel, 'Barrel and contracts')} |`);
   }
   lines.push('', '## API and resource entry map', '', 'This manifest-derived map includes worker, driver, render, registration, framework, and metadata entries. The referenced page owns usage; each manifest remains authoritative for resolution and packaging. Some entries have import side effects or optional runtime requirements.', '', '| Import | Manifest | Owning reference |', '|---|---|---|');
@@ -251,7 +256,7 @@ const DECISION_TOPICS = [
   ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 161, 164]],
   ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109, 110, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 131, 132, 133, 134, 135, 136, 137, 138, 139, 141, 149, 160]],
   ['Documentation and demos', [10, 20, 22, 33, 66, 70, 71, 72]],
-  ['Packaging and release scope', [21, 45, 46, 112, 128, 165]],
+  ['Packaging and release scope', [21, 45, 46, 112, 128, 165, 166]],
 ];
 const decisionId = (number) => `DEC-${String(number).padStart(3, '0')}`;
 const headingSlug = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');

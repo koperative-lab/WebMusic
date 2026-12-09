@@ -1,12 +1,14 @@
 ---
 title: Kernel
-description: Domain-neutral contracts and runtime utilities for Score, Audio, Bridge and custom integrations.
+description: Domain-neutral contracts and runtime for Score, Audio, Bridge and custom integrations, in seventeen entries organized by concern.
 ---
 
-`@webmusic/kernel` supplies domain-neutral contracts and runtime logic for
-WebMusic players and custom integrations. It contains event emitters,
-custom-element and worker lifecycle helpers, AudioContext construction,
-playback and effect contracts, and transport math. It imports no Score or Audio model.
+`@webmusic/kernel` holds what every WebMusic family shares and no family owns:
+the Session that conducts playback, the module graph and its parameters,
+insert effects, transport time, authored DSP, messages, sequences, and the
+base every Element extends. It imports no `Score`, `Note`, `AudioClip` or
+`TimeMap`; Score, Audio and Bridge implement its structural contracts, and so
+can a third party's player, effect or Element.
 
 ## Install
 
@@ -14,56 +16,69 @@ playback and effect contracts, and transport math. It imports no Score or Audio 
 npm install @webmusic/kernel
 ```
 
-Kernel has no runtime or peer dependencies. Node.js 22 or later is supported;
-ES modules and CommonJS use the same public import paths. Browser-specific
-operations require the relevant Web APIs, while imports remain safe during SSR.
+Kernel has no runtime dependencies. React is an optional peer, needed only by
+`@webmusic/kernel/react`. Node.js 22 or later is supported; ES modules and
+CommonJS use the same import paths. Every entry imports safely in Node,
+workers and SSR; browser operations need the relevant Web APIs only when they
+run.
 
-## Source workspaces
+## Seventeen entries by concern
 
-The source tree contains five packages. Kernel provides shared runtime
-contracts for both domain families:
+Kernel organizes its entries by concern (DEC-166): each is one contract an
+application imports alone, and the root re-exports all of them except
+`/react`. The [package map](/kernel/api/) links each entry's reference page.
+
+| Concern | Entries |
+| --- | --- |
+| Time and playback | [`/transport`](/kernel/api/transport/) — affine clocks, tempo grids and time formatting · [`/session`](/kernel/api/session/) — the Session conductor · [`/tick`](/kernel/api/tick/) — scheduler ticks · [`/player`](/kernel/api/player/) — the `PlayerLike` contract · [`/drivers`](/kernel/api/drivers/) — browser input onto a transport |
+| Sound | [`/audio-context`](/kernel/api/audio-context/) — SSR-safe context construction · [`/effect`](/kernel/api/effect/) — insert chains and the eleven shared recipes · [`/meter`](/kernel/api/meter/) — the analyser meter |
+| Graphs | [`/module`](/kernel/api/module/) — contexts, ports, parameters, projects and their runtime · [`/message`](/kernel/api/message/) — message functions and modules · [`/sequence`](/kernel/api/sequence/) — timed events on tracks |
+| Authored DSP | [`/processor`](/kernel/api/processor/) — definitions, preparation, modules and plugins · [`/processor-worklet`](/kernel/api/processor-worklet/) — the audio-thread kit |
+| Pages and platforms | [`/element`](/kernel/api/element/) — the Element base and module-context discovery · [`/events`](/kernel/api/events/) — the typed emitter · [`/worker`](/kernel/api/worker/) — worker plumbing · [`/react`](/kernel/api/react/) — React readings of a Session and a module |
+
+The objects these entries export — `SessionTransport`, `InsertChain`,
+`ModuleProjectRuntime`, `ParamHandle` and the rest — each have a
+[Headless page](/kernel/headless/) with their construction, ownership and
+members.
+
+## Shared contracts and explicit instances
+
+Score and Audio declare Kernel as a required peer so an application resolves
+one compatible copy. A compatible version shares contracts, not instances: it
+does not allocate or share an `AudioContext`, a player or a Session.
+Applications create, pass and release those explicitly, as each object's page
+describes. Bridge declares Kernel, Score and Audio as required peers.
 
 | Package | Role | Workspace peer dependencies |
 | --- | --- | --- |
-| `@webmusic/kernel` | Domain-neutral runtime contracts and pure logic | — |
-| [`@webmusic/ui`](/uikit/) | Domain-neutral DOM presenters and styling hooks | — |
+| `@webmusic/kernel` | Domain-neutral contracts and runtime | React optional, for `/react` only |
+| [`@webmusic/ui`](/uikit/) | Domain-neutral presenters and styling hooks | — |
 | [`@webmusic/score`](/score/) | Symbolic music — MIDI, MusicXML, MXL, ABC | Kernel required; UI optional |
 | [`@webmusic/audio`](/audio/) | Digital audio — clips, playback, analysis and views | Kernel required; UI optional |
-| [`@webmusic/bridge`](/bridge/) | Score/Audio coordination and conversion | Kernel, Score and Audio required |
+| [`@webmusic/bridge`](/bridge/) | Score and Audio under one Session, conversions and the component runtime | Kernel, Score and Audio required; UI optional |
 
 The earlier published release included Kernel, UI and Score. Source presence
 does not establish that Audio and Bridge are available in the npm registry.
 
-## Shared contracts and explicit instances
-
-Score and Audio declare Kernel as a required peer so the application resolves a
-compatible runtime contract. UI is optional for code-only use and is required
-by Elements and UI-backed renderers. Bridge declares the domain packages and
-Kernel as required peers.
-
-A compatible dependency version does not allocate or share an AudioContext,
-player or transport group. Applications explicitly create, pass and release
-those runtime instances according to the owning API. A custom player can
-implement `PlayerLike` structurally, and Element authors can reuse
-`WebMusicElement` for connected-lifetime cleanup.
-
 ## The admission rule
 
-Code qualifies for the kernel only if:
+Code belongs in Kernel only if:
 
-1. existing duplicated implementations demonstrate a reusable need, or
-2. it is a domain-neutral contract shared by compatible participants.
+1. existing duplicated implementations in the families demonstrate a reusable
+   need, or
+2. it is a domain-neutral contract compatible participants share.
 
 Domain behavior stays with its owning package. The extraction ledger — what
-moved here, from where, and what stayed behind — lives in the repository's
+moved here, from where, and what stayed behind — is the repository's
 `platform/README.md`.
 
 ## For third parties
 
-Implementing a WebMusic-compatible player, effect, or timeline mapping means
-depending on `@webmusic/kernel` directly and implementing its structural
-contracts — no domain package required. Element authors can subclass
-`WebMusicElement` for connected-lifetime cleanup with SSR-safe imports.
-
-See the [API reference](/kernel/api/) for the capability subpaths, including
-explicit module and Session contracts.
+A WebMusic-compatible player, effect, module or timeline mapping depends on
+`@webmusic/kernel` alone and implements its structural contracts: register a
+player with a [Session](/kernel/headless/session-transport/), insert an
+`Effect` in an [InsertChain](/kernel/headless/insert-chain/), extend
+[GraphModule](/kernel/headless/graph-module/) for a module a graph can place,
+or [write a processor](/kernel/processors/) for your own DSP. Element authors
+extend [WebMusicElement](/kernel/headless/web-music-element/) for
+connected-lifetime cleanup with SSR-safe imports.

@@ -138,7 +138,7 @@ export const expectedPublicEntries = Object.freeze({
     "./react",
     "./package.json",
   ],
-  "@webmusic/bridge": [".", "./component", "./component/global", "./package.json"],
+  "@webmusic/bridge": [".", "./component", "./component/element", "./component/global", "./package.json"],
 });
 
 /**
@@ -388,8 +388,9 @@ export const staticOptionalPeerEntries = Object.freeze({
     "analyze/render/index.ts": ["@webmusic/ui"],
     "react/index.tsx": ["react", "@webmusic/ui"],
   }),
+  // A component on a page uses the UI Kit; the components as data do not (DEC-166).
   "@webmusic/bridge": Object.freeze({
-    "component.ts": ["@webmusic/ui"],
+    "component/element.ts": ["@webmusic/ui"],
   }),
 });
 
@@ -453,7 +454,12 @@ export const domFreeEntrySources = Object.freeze({
     "analyze/worker-client.ts",
     "analyze/worker-protocol.ts",
   ],
-  "@webmusic/bridge": [],
+  // The Bridge's API and its components as data (DEC-166); a component on a
+  // page is `/component/element`'s.
+  "@webmusic/bridge": [
+    "index.ts",
+    "component.ts",
+  ],
 });
 
 /** Known implementation layers that selected public entries must never reach
@@ -507,5 +513,19 @@ export const forbiddenEntryReachability = Object.freeze({
     "view/core/index.ts": ["view/render/", "view/headless/", "view/element/"],
     "view/api/index.ts": ["view/render/", "view/headless/", "view/element/"],
     "view/headless/index.ts": ["view/render/", "view/element/"],
+  },
+  "@webmusic/bridge": {
+    "index.ts": ["component.ts", "component/"],
+    "component.ts": [
+      "component/element.ts",
+      "component/mount.ts",
+      "component/views.ts",
+      "component/controls.ts",
+      "component/rules.ts",
+      "component/skins.ts",
+      "component/wam.ts",
+      "component/presentation.ts",
+      "component/registry.ts",
+    ],
   },
 });

@@ -28,7 +28,7 @@ Source: [musical-time.ts](../../platform/kernel/src/module/musical-time.ts),
 [midi-plugins.ts](../../packages/score/src/play/headless/midi-plugins.ts),
 [midi-clock.ts](../../packages/score/src/play/headless/midi-clock.ts) and
 [buffers.ts](../../packages/audio/src/play/headless/buffers.ts).
-Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx),
+Owning references: [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx),
 [Score Play API](../../doc/src/content/docs/score/api/play.mdx) and
 [Audio Play API](../../doc/src/content/docs/audio/api/play.mdx).
 Delivery owner: [STATUS](../STATUS.md), MUS-01.

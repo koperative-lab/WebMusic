@@ -1,0 +1,52 @@
+---
+// A component made of the packages' own Components, mounted from its project
+// data by @webmusic/bridge/component/element: a score player playing
+// Arabesque No. 1, cabled by a source cord to a piano roll that follows it.
+// The project is plain data — what @webmusic/bridge/component reads and
+// writes — and mountComponent is the one call that puts it on the page.
+import LiveDemoCanvas from '../LiveDemoCanvas.astro';
+---
+<section class="component-mount not-content" data-component-mount>
+  <LiveDemoCanvas label="Arabesque No. 1 in a component: a score player and the piano roll its source cord drives">
+    <div class="component-mount__host" data-component-host></div>
+    <p class="component-mount__status" data-hl-feedback role="status" hidden></p>
+  </LiveDemoCanvas>
+</section>
+
+<script>
+  import type {ModuleProject} from '@webmusic/kernel/module';
+  import {findComponentManifest, COMPONENT_PLUGIN_VERSION} from '@webmusic/bridge/component';
+  import {mountComponent} from '@webmusic/bridge/component/element';
+  import {mountProgrammaticDemo} from '../programmatic/programmatic-demo-lifecycle';
+  import {loadArabesqueScore} from '../headless/arabesque-score';
+
+  mountProgrammaticDemo('[data-component-mount]', async (root, scope) => {
+    const host = root.querySelector<HTMLElement>('[data-component-host]')!;
+    // Each box's plugin comes from its manifest: data, with no Element loaded yet.
+    const player = findComponentManifest('player')!;
+    const roll = findComponentManifest('roll')!;
+    const project = {
+      schema: 'webmusic.module-project', version: 1, id: 'arabesque-roll', contexts: [{id: 'root'}],
+      assets: [{id: 'arabesque', uri: 'midi/Arabesque%20No.1.mid', mediaType: 'audio/midi'}],
+      modules: [
+        {id: 'player', contextId: 'root', label: 'player', plugin: {id: player.plugin, version: COMPONENT_PLUGIN_VERSION}, assets: {source: 'arabesque'}},
+        {id: 'roll', contextId: 'root', label: 'roll', plugin: {id: roll.plugin, version: COMPONENT_PLUGIN_VERSION}},
+      ],
+      connections: [{id: 'follow', kind: 'source', from: {moduleId: 'player', port: 'source'}, to: {moduleId: 'roll', port: 'source'}}],
+      layout: {
+        modules: [{moduleId: 'player', x: 0, y: 0}, {moduleId: 'roll', x: 0, y: 64}],
+        presentation: [{moduleId: 'player', x: 0, y: 0, width: 560, height: 56}, {moduleId: 'roll', x: 0, y: 64, width: 560, height: 220}],
+      },
+    } as unknown as ModuleProject;
+    // The shared loader fetches Arabesque once for every demo on the site.
+    const handle = mountComponent(host, project, {resolveAsset: () => loadArabesqueScore(), onError: (error) => console.error('[WebMusic demo]', error)});
+    scope.add(() => handle.destroy());
+    await handle.ready;
+  });
+</script>
+
+<style>
+  .component-mount__host { width: 100%; min-width: 0; }
+  .component-mount__status { margin: .5rem 0 0; font-size: .85rem; }
+  .component-mount [hidden] { display: none !important; }
+</style>

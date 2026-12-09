@@ -4,9 +4,10 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, parseModuleProject, serializeModuleProject, type ModuleProject, type ProjectAssetReference} from '@webmusic/kernel/module';
 import {
-  COMPONENT_FRAME_CONTRACT, DECORATION_KINDS, componentDecorations, componentFrame, componentModuleSource, decorationPart, isRuleDeclaration, mountComponent, styleAssetKind, styleDecorations,
-  withComponentDecoration, withComponentDecorations, type ComponentHandle,
+  DECORATION_KINDS, componentDecorations, componentModuleSource, decorationPart, styleAssetKind, styleDecorations, withComponentDecoration,
+  withComponentDecorations,
 } from '../src/component';
+import {COMPONENT_FRAME_CONTRACT, componentFrame, isRuleDeclaration, mountComponent, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];

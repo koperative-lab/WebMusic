@@ -48,8 +48,11 @@ let sequence = 0;
  * Ordinary InsertChain edits retain their existing reuse and immediate-cut rules.
  */
 export class TransitionInsertChain {
+  /** The chain's ID: `options.id`, or a generated one. */
   readonly id: string;
+  /** Where the signal enters; stable across generations. */
   readonly input: GainNode;
+  /** Where the processed signal leaves; stable across generations. */
   readonly output: GainNode;
   private active: Generation;
   private previous: Generation[] = [];
@@ -60,7 +63,8 @@ export class TransitionInsertChain {
   private ended = false;
   private editing = false;
 
-  constructor(readonly context: BaseAudioContext, private readonly options: TransitionInsertChainOptions = {}) {
+  /** Make a chain whose first generation is empty, in a live or an offline `context`. */
+  constructor(/** The live or offline context its nodes belong to; borrowed, never closed. */ readonly context: BaseAudioContext, private readonly options: TransitionInsertChainOptions = {}) {
     this.id = options.id ?? `transition-insert-${++sequence}`;
     if (!this.id) throw new Error('A TransitionInsertChain requires a nonempty id.');
     this.maxRetiring = options.maxRetiring ?? 8;
@@ -79,15 +83,20 @@ export class TransitionInsertChain {
     }
   }
 
+  /** The generation that sounds now. */
   get current(): InsertChain { return this.active.chain; }
+  /** Generations fading out, each with the audio time it is released at. */
   get retiring(): readonly RetiringInsertChain[] {
     return Object.freeze(this.previous.map((generation) => Object.freeze({
       chain: generation.chain, retireAt: generation.retireAt!,
     })));
   }
+  /** Counts every committed change, disposal included. */
   get revision(): number { return this.graphRevision; }
+  /** True once `dispose()` has run. */
   get disposed(): boolean { return this.ended; }
 
+  /** Build a fresh generation from `slots` and crossfade to it over `fadeSeconds` (0.02 by default), letting the old one ring for `tailSeconds`. Slots must be owned; throws when `maxRetiring` generations are already fading. */
   replace(slots: readonly InsertSlot[], options: InsertTransitionOptions = {}): void {
     this.assertEditable();
     const fade = duration(options.fadeSeconds ?? 0.02, 'fadeSeconds');
@@ -173,6 +182,7 @@ export class TransitionInsertChain {
     if (!this.previous.length) this.ticker?.stop();
   }
 
+  /** Disconnect every generation and release them. Repeatable. */
   dispose(): void {
     if (this.ended) return;
     this.ended = true;

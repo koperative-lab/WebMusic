@@ -1,0 +1,62 @@
+---
+title: '@webmusic/kernel'
+description: 'The map of Kernel''s seventeen entries: the domain-neutral contracts Score, Audio and Bridge share, each importable alone.'
+---
+
+`@webmusic/kernel` holds the contracts every WebMusic family shares and no
+family owns: events, Element discovery, workers, players, effects, the module
+graph, the Session, transport time, processors, messages and sequences. It
+knows no `Score`, `Note`, `AudioClip` or `TimeMap`; the families and Bridge
+implement its structural contracts and re-export what their readers need.
+
+Every entry is import-safe in Node, workers and SSR. The root entry re-exports
+all of them except `/react`, whose optional React peer the root does not
+require; the subpaths exist so applications and bundlers take exactly what
+they use. Install it with `npm install @webmusic/kernel`; the
+[Kernel overview](/kernel/#install) has the full setup.
+
+## Entry map
+
+Kernel organizes its entries by concern, not by layer (DEC-166): each is one
+contract an application imports alone. The [Headless pages](/kernel/headless/)
+explain the objects these entries export.
+
+| Entry | Contract |
+| --- | --- |
+| [`@webmusic/kernel/events`](/kernel/api/events/) | Typed `EventEmitter` with throwing and isolating delivery |
+| [`@webmusic/kernel/element`](/kernel/api/element/) | `WebMusicElement` connected-lifetime cleanup, SSR-safe attributes and registration, and module-context discovery |
+| [`@webmusic/kernel/worker`](/kernel/api/worker/) | `WorkerLike`, `RequestTracker` correlation and `dedicatedWorkerScope()` |
+| [`@webmusic/kernel/audio-context`](/kernel/api/audio-context/) | SSR-safe AudioContext construction |
+| [`@webmusic/kernel/player`](/kernel/api/player/) | `PlayerLike` playback control contract and capability guards |
+| [`@webmusic/kernel/drivers`](/kernel/api/drivers/) | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport` |
+| [`@webmusic/kernel/effect`](/kernel/api/effect/) | `Effect`/`EffectNodes` over `BaseAudioContext`, `InsertChain`, and the eleven effect recipes both families insert |
+| [`@webmusic/kernel/module`](/kernel/api/module/) | Module contexts, audio/control routing, parameter handles, versioned projects and their runtime |
+| [`@webmusic/kernel/meter`](/kernel/api/meter/) | Shared analyser meter contract and implementation |
+| [`@webmusic/kernel/transport`](/kernel/api/transport/) | `TransportClock` affine anchor math, `TimelineMapping`, tempo grids, `TempoClock` and time formatting |
+| [`@webmusic/kernel/tick`](/kernel/api/tick/) | Throttling-resistant tick delivery for lookahead schedulers |
+| [`@webmusic/kernel/session`](/kernel/api/session/) | Source-free Session conductor, shared scheduling anchors and participant leases |
+| [`@webmusic/kernel/processor`](/kernel/api/processor/) | Authored DSP definitions, per-context worklet preparation, processor modules, insert effects, instruments, project plugins and the thread protocol |
+| [`@webmusic/kernel/processor-worklet`](/kernel/api/processor-worklet/) | Audio-thread kit: `defineProcessor` over a reused render block, the ring, FFT frames and drawn curves |
+| [`@webmusic/kernel/message`](/kernel/api/message/) | Message functions given ports, and Headless classes for timers, counters, values, control sources, scripts and device input |
+| [`@webmusic/kernel/sequence`](/kernel/api/sequence/) | Timed events on tracks: immutable data with pure edits, a document with history, and a player over a borrowed transport |
+| [`@webmusic/kernel/react`](/kernel/api/react/) | React readings of a Session's snapshot and a module's ports; React is an optional peer |
+
+## Errors
+
+Kernel's own errors carry a stable `code`, as the families' errors do
+(DEC-166): `MessageStackOverflowError` (`kernel-message-stack-overflow`) from
+[`/module`](/kernel/api/module/), `ProjectModuleUnavailableError`
+(`kernel-project-module-unavailable`) from [`/module`](/kernel/api/module/),
+and `ProcessorUnavailableError` (`kernel-processor-unavailable`) from
+[`/processor`](/kernel/api/processor/). Match on the code, not the message.
+
+## Limits
+
+Limits are named `MAX_*` (DEC-166). `/module` bounds messages
+(`MAX_MESSAGE_DEPTH`), curves (`MAX_CURVE_POINTS`), multichannel modules
+(`MAX_MC_CHANNELS`), modulation matrices (`MAX_MODULATION_MATRIX_SOURCES`,
+`MAX_MODULATION_MATRIX_TARGETS`) and wavetables (`MAX_WAVETABLE_TABLES`,
+`MAX_WAVETABLE_FRAMES`, `MAX_WAVETABLE_SAMPLES`); `/transport` bounds tempo
+grids (`MAX_TEMPO_GRID_BPM`, `MAX_TEMPO_GRID_BEATS_PER_BAR`); `/tick` bounds a
+timer's delay (`MAX_TIMER_DELAY_MS`). Each entry's API Reference gives what the
+limit bounds.

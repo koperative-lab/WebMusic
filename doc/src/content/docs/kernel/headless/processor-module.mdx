@@ -1,0 +1,93 @@
+---
+title: 'ProcessorModule'
+description: 'An authored DSP processor running as a module or an instrument: one AudioWorkletNode with typed ports and its parameters.'
+sidebar:
+  order: 11
+---
+`ProcessorModule` runs an authored processor (DEC-073) as a module: one
+`AudioWorkletNode` with typed audio inputs and outputs, a note input when the
+processor takes notes, message ports when it takes or sends graph messages,
+and one parameter per declared processor parameter. `createProcessorModule`
+makes one once the definition is prepared in the context's audio
+environment.
+
+`ProcessorInstrument` plays a note-input processor directly on the audio
+clock, for an adapter whose caller already schedules in `AudioContext` time,
+such as a Score synth.
+
+## Import
+
+```ts
+import {createProcessorModule, prepareProcessor, resolveProcessorDefinition} from '@webmusic/kernel/processor';
+
+const definition = resolveProcessorDefinition(foldDefinition);
+await prepareProcessor(context.audio.prepare(), definition, {module: '/processors/fold.js'});
+const fold = createProcessorModule(context, definition, {id: 'fold'});
+```
+
+## Ports and composition
+
+The module's ports come from its definition: `getInput(name)` and
+`getPort(name)` reach its audio inputs and outputs, `notes` its note input and
+`messages` its graph message ports. `params` is a `ParamSurface`, so
+controls, bindings and modulation reach a processor's parameters as any
+module's. `processorEffect` makes the same processor an insert recipe for an
+`InsertChain`, and `processorPlugin` a project plugin.
+
+## Failure
+
+Preparing a processor where the context has no `audioWorklet` throws
+`ProcessorUnavailableError` (`kernel-processor-unavailable`). A processor that
+fails while running moves the module to `error` with its message; its routes
+stay, so the graph remains valid and that branch falls silent. Notes that
+arrive too late to play on time are counted in `lateNotes`.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`ProcessorModule`** — `new ProcessorModule(parts)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `id` | readonly property | The module's ID. |
+| `definition` | readonly property | The processor's definition with its defaults resolved: name, channels, parameters and messages. |
+| `node` | readonly property | The worklet node it runs in; connect through its ports, not this node. |
+| `params` | readonly property | One parameter per declared processor parameter. |
+| `latencySeconds` | readonly property | Declared processing latency, `latencySamples / sampleRate`; never measured. |
+| `notes` | readonly property | The `notes` input when the definition declares note input. |
+| `messages` | readonly property | The `messages` input when the definition declares message input (DEC-109): each message is posted to the processor. |
+| `reports` | readonly property | The `reports` output when the definition declares message output: what the processor reports as a graph message. |
+| `ring` | getter | The reader side of the node's shared ring; absent unless the definition requests one and memory can be shared. |
+| `state` | getter | `ready` while it runs, `error` after the processor failed, `detached` once disposed. |
+| `error` | getter | The processor's failure message while `state` is `error`. |
+| `lateNotes` | getter | Note changes the processor played after their frame, as reported so far. Zero means every note was on time. |
+| `ports()` | method | Every port: audio inputs, `notes` with note input, `messages` with message input, audio outputs, `reports` with message output, then `params` when the definition has parameters. |
+| `getPort(name)` | method | An audio output by its definition ID. |
+| `getInput(name)` | method | An audio input by its definition ID. |
+| `configure(data)` | method | Post configuration to the processor's `message` callback. Not for per-block control; use parameters. |
+| `subscribe(listener)` | method | Called after a state change and after a late-note report. |
+| `dispose()` | method | Release routes, registration, ports, parameter bindings and the node, in reverse order of acquisition. Continues after an individual failure and is safe to repeat. The audio context stays open. |
+
+**`ProcessorInstrument`** — `new ProcessorInstrument(parts)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `definition` | readonly property | The processor's definition with its defaults resolved. |
+| `node` | readonly property | The worklet node it runs in. |
+| `params` | readonly property | One parameter per declared processor parameter. |
+| `ring` | getter | The reader side of the node's shared ring; absent unless the definition requests one and memory can be shared. |
+| `state` | getter | `ready` while it plays, `error` after the processor failed, `detached` once disposed. |
+| `error` | getter | The processor's failure message, once it has failed. |
+| `lateNotes` | getter | Note changes played after their frame, as reported so far. |
+| `start(midi, velocity, time, cents?)` | method | Start a note at `time` (AudioContext seconds) and return its occurrence. |
+| `release(occurrence, time)` | method | Release `occurrence` at `time`, replacing a release still queued. |
+| `cancel(occurrence, time)` | method | Stop `occurrence` at `time` without a release phase; before its onset, it never sounds. |
+| `dispose()` | method | Stop the processor and release its node and parameter bindings, in reverse order of acquisition. Continues after an individual failure, rethrows the first, and is safe to repeat. The audio context stays open. |
+
+</details>
+
+## Related
+
+- [Write a processor](/kernel/processors/) — define, write, register and use a processor, step by step.
+- [@webmusic/kernel/processor](/kernel/api/processor/) — definitions, preparation, effects, instruments and plugins.
+- [@webmusic/kernel/processor-worklet](/kernel/api/processor-worklet/) — what the worklet side imports.

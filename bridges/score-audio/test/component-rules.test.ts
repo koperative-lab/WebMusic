@@ -5,12 +5,12 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, parseModuleProject, serializeModuleProject, type ModuleProject, type ProjectStyleRule} from '@webmusic/kernel/module';
 import {STYLE_CONTRACTS as KIT_CONTRACTS, styleContractsOf as kitContractsOf} from '@webmusic/ui';
+import {COMPONENT_PLUGIN_VERSION, componentModuleSource, findComponentManifest, isStyleSetting, isStyleValue} from '../src/component';
 import {
-  COMPONENT_FRAME_CONTRACT, COMPONENT_PLUGIN_VERSION, CONTROL_KINDS, STYLE_CONTRACTS, adoptStyleRules, boxStyleContracts, compileStyleRules, componentModuleSource,
-  componentRules, componentStyleContract, componentStyleContracts, controlStyleContract, defineComponentElement, defineComponentElements, findComponentManifest, isRuleDeclaration,
-  isStyleSetting, isStyleValue, mountComponent, ownRules, styleContract, styleContractsOf, styleRules, withComponentRules, withOwnRules, withStyleRule,
-  type ComponentHandle,
-} from '../src/component';
+  COMPONENT_FRAME_CONTRACT, CONTROL_KINDS, STYLE_CONTRACTS, adoptStyleRules, boxStyleContracts, compileStyleRules, componentRules,
+  componentStyleContract, componentStyleContracts, controlStyleContract, defineComponentElement, defineComponentElements, isRuleDeclaration,
+  mountComponent, ownRules, styleContract, styleContractsOf, styleRules, withComponentRules, withOwnRules, withStyleRule, type ComponentHandle,
+} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];

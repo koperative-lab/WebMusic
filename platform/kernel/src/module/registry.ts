@@ -55,6 +55,7 @@ export function getModulePort<F extends PortFamily>(
   return undefined;
 }
 
+/** A frozen handle that delegates to `module`, after checking its ID: what a registry stores, so a caller cannot replace a member of the module it registered. */
 export function createModuleHandle(module: ModuleHandle): ModuleHandle {
   assertModuleId(module.id);
   // Delegate to the original receiver: copying a class prototype would break its private fields.
@@ -70,6 +71,7 @@ export function createModuleHandle(module: ModuleHandle): ModuleHandle {
   });
 }
 
+/** Throw a `TypeError` unless `id` is a nonempty string without leading or trailing spaces, as every module ID must be. */
 export function assertModuleId(id: string): void {
   if (typeof id !== 'string' || !id.trim() || id !== id.trim()) {
     throw new TypeError('Module ID must be a nonempty trimmed string');
@@ -86,12 +88,18 @@ export class ModuleRegistry {
   #disposed = false;
   #revision = 0;
 
+  /** An empty scope; `onObserverError` receives a subscriber's throw. */
   constructor(options: ModuleRegistryOptions = {}) { this.#onError = options.onObserverError; }
+  /** True once `dispose()` has run. */
   get disposed(): boolean { return this.#disposed; }
+  /** Counts every registration, removal and disposal. */
   get revision(): number { return this.#revision; }
+  /** The module registered under `id`. */
   get(id: string): ModuleHandle | undefined { return this.#entries.get(id)?.module; }
+  /** Every registered module, in registration order. */
   snapshot(): readonly ModuleHandle[] { return Object.freeze([...this.#entries.values()].map(entry => entry.module)); }
 
+  /** Borrow `module` under its ID; the lease removes it. Throws for a duplicate ID or once disposed. The registry never disposes a module. */
   register(module: ModuleHandle): ConnectionLease {
     if (this.#disposed) throw new Error('ModuleRegistry is disposed');
     assertModuleId(module.id);
@@ -119,6 +127,7 @@ export class ModuleRegistry {
     this.#notify();
   }
 
+  /** Call `callback` now and after every change; returns the unsubscribe. */
   subscribe(callback: () => void): () => void {
     if (this.#disposed) throw new Error('ModuleRegistry is disposed');
     const entry = {callback};
@@ -127,6 +136,7 @@ export class ModuleRegistry {
     return () => { this.#listeners.delete(entry); };
   }
 
+  /** Release every registration and notify once; the modules themselves stay their owners'. Repeatable. */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;

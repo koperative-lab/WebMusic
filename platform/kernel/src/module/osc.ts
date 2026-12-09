@@ -16,6 +16,7 @@ export interface OscMessage { readonly address: string; readonly args: readonly 
 export interface OscBundle { readonly timetag: bigint; readonly elements: readonly (OscMessage | OscBundle)[] }
 export type OscPacket = OscMessage | OscBundle;
 
+/** True for an OSC bundle (a timetag and elements), false for a single message. */
 export const isOscBundle = (packet: OscPacket): packet is OscBundle => 'elements' in packet;
 
 // Made on first use: evaluating this entry must not need TextEncoder (browser IIFE globals load without one).

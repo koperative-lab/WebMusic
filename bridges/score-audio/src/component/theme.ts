@@ -14,14 +14,12 @@
 // A project file may come from anyone: a theme takes only what a setting
 // takes — a name under `--wm-` and a value that loads nothing.
 //
-// Pure: strings and plain records; `applyComponentStyle` writes the given element.
+// Pure: strings and plain records. Writing a style on an element is
+// `@webmusic/bridge/component/element`'s `applyComponentStyle` (DEC-166).
 
 import {parseModuleProject, type ModuleProject} from '@webmusic/kernel/module';
 import {isStyleSetting, styleSource} from './settings';
 
-// The shared roles are the UI Kit's own list (DEC-094): this entry passes
-// them on, so a host that mounts components need not import the kit for them.
-export {THEME_TOKENS, themeToken, type ThemeToken, type ThemeTokenKind} from '@webmusic/ui';
 
 const entries = (value: unknown): [string, unknown][] =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value as Record<string, unknown>) : [];
@@ -57,18 +55,3 @@ export function styleDeclarations(style: unknown): string {
   return Object.entries(styleSettings(style)).map(([name, value]) => `${name}: ${value};`).join(' ');
 }
 
-const written = new WeakMap<HTMLElement, Map<string, string>>();
-
-/**
- * Write `style` on `element` as custom properties and take back those an
- * earlier call wrote that it no longer holds. Used for a box's own style
- * and for a theme on a root the host owns.
- */
-export function applyComponentStyle(element: HTMLElement, style: unknown): void {
-  const next = styleSettings(style);
-  const before = written.get(element) ?? new Map<string, string>();
-  for (const name of before.keys()) if (!(name in next)) element.style.removeProperty(name);
-  // Only what changed is written: a host applies the same style again every time it draws its boxes.
-  for (const [name, value] of Object.entries(next)) if (before.get(name) !== value) element.style.setProperty(name, value);
-  written.set(element, new Map(Object.entries(next)));
-}

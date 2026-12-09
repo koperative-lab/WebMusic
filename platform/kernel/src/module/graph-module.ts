@@ -35,7 +35,15 @@ export interface GraphModuleOptions {
 /** A value saved for a module: its options and the state it exports, by name. */
 export type ModuleOptionsJson = ProjectJsonObject;
 
+/**
+ * The Headless base of the modules a graph places (DEC-097): a subclass names
+ * its ports, holds its state and is used from code through its members, while
+ * a graph reaches the same instance through `ports()` and a project saves it as
+ * its `type` and `exportOptions()`. It owns its ports and the clock events it
+ * scheduled and releases them in `dispose()`; the context is borrowed.
+ */
 export abstract class GraphModule implements ModuleHandle {
+  /** The ID it is registered and saved under: `options.id`, or the short name of its type. */
   readonly id: string;
   /** The module type this instance is saved as, such as `webmusic.metro`. */
   readonly type: string;
@@ -58,6 +66,7 @@ export abstract class GraphModule implements ModuleHandle {
 
   /** True once `activate()` ran: timers run and load-time output has been sent. */
   get active(): boolean { return this.#active; }
+  /** True once `dispose()` has run. */
   get disposed(): boolean { return this.#disposed; }
   /** Capabilities this module lends, when it has any. */
   get capabilities(): ModuleCapabilities | undefined { return undefined; }
@@ -93,6 +102,7 @@ export abstract class GraphModule implements ModuleHandle {
    */
   abstract exportOptions(): ModuleOptionsJson;
 
+  /** Release its ports, the clock events it scheduled and what its subclass created; the context stays borrowed. Repeatable. */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;

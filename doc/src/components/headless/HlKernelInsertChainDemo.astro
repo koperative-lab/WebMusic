@@ -1,0 +1,44 @@
+---
+// Kernel's InsertChain between an AudioClipPlayer and the speakers, playing the
+// opening of Arabesque No. 1: the player's own chain, borrowed, given one
+// reverb slot. The stage reads what the chain committed — its revision and the
+// instances it realized — because the chain itself draws nothing.
+import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
+import HeadlessTransport from './HeadlessTransport.astro';
+---
+<HeadlessDemoFrame
+  entry="@webmusic/kernel/effect"
+  name="InsertChain"
+  rootAttrs={{'data-hl-kernel-insert-chain': true}}
+>
+  <HeadlessTransport />
+  <div class="wui-row"><span class="wui-readout" data-chain>—</span></div>
+</HeadlessDemoFrame>
+
+<script>
+  import {AudioClipPlayer} from '@webmusic/audio/play/headless';
+  import {reverbEffect, type InsertChain} from '@webmusic/kernel/effect';
+  import {mountProgrammaticDemo} from '../programmatic/programmatic-demo-lifecycle';
+  import {loadArabesqueAudioExcerpt} from './arabesque-audio';
+  import {bindTransport} from './hl-transport';
+
+  mountProgrammaticDemo('[data-hl-kernel-insert-chain]', async (root, scope) => {
+    const readout = root.querySelector<HTMLElement>('[data-chain]')!;
+    let player: AudioClipPlayer | undefined = undefined;
+    const transport = bindTransport(root, scope, () => player);
+    const clip = await loadArabesqueAudioExcerpt(30);
+    if (!scope.active) return;
+    player = new AudioClipPlayer(clip);
+    scope.add(() => player?.dispose());
+    // Borrowed: the player made this chain and disposes it with itself.
+    const chain: InsertChain = player.insertChain;
+    const paint = (): void => {
+      const slots = chain.instances.map((instance) => `${instance.slotId} (${instance.ownership})`).join(' → ');
+      readout.textContent = `revision ${chain.revision} · ${slots || 'pass-through'}`;
+    };
+    scope.add(chain.subscribe(paint));
+    chain.setSlot({id: 'room', recipe: reverbEffect({seconds: 2, wet: 0.35})});
+    paint();
+    transport.paint();
+  });
+</script>

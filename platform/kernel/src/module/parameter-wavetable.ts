@@ -15,8 +15,12 @@ import {floatMessage, isNumberAtom, numberOf, type JsonValue, type Message} from
 import {ControlModule} from './module-control';
 import {watchParameter, type WatchedParameter} from './parameter-watch';
 
-/** The most tables a wavetable control holds, the most frames in a table and the most samples in a frame. */
-export const WAVETABLE_MOST_TABLES = 16, WAVETABLE_MOST_FRAMES = 64, WAVETABLE_MOST_SAMPLES = 512;
+/** The most tables a wavetable control holds. */
+export const MAX_WAVETABLE_TABLES = 16;
+/** The most frames in one table. */
+export const MAX_WAVETABLE_FRAMES = 64;
+/** The most samples in one frame. */
+export const MAX_WAVETABLE_SAMPLES = 512;
 
 export interface ParameterWavetableOptions extends GraphModuleOptions {
   /** The module whose position this shows: a module ID in the control's own context. Without one the control is disabled. */
@@ -39,10 +43,10 @@ const id = (label: string, value: unknown): string => {
 
 /** One table as it is kept: frames of the same length, every sample a finite number inside −1…1. */
 function table(value: unknown, label: string): readonly (readonly number[])[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > WAVETABLE_MOST_FRAMES) throw new TypeError(`${label} holds 1 to ${WAVETABLE_MOST_FRAMES} frames.`);
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_WAVETABLE_FRAMES) throw new TypeError(`${label} holds 1 to ${MAX_WAVETABLE_FRAMES} frames.`);
   const frames = value.map(frame => {
-    if (!Array.isArray(frame) || frame.length < 2 || frame.length > WAVETABLE_MOST_SAMPLES || !frame.every(sample => typeof sample === 'number' && Number.isFinite(sample))) {
-      throw new TypeError(`A frame of ${label} is 2 to ${WAVETABLE_MOST_SAMPLES} numbers.`);
+    if (!Array.isArray(frame) || frame.length < 2 || frame.length > MAX_WAVETABLE_SAMPLES || !frame.every(sample => typeof sample === 'number' && Number.isFinite(sample))) {
+      throw new TypeError(`A frame of ${label} is 2 to ${MAX_WAVETABLE_SAMPLES} numbers.`);
     }
     return Object.freeze(frame.map(sample => Math.min(1, Math.max(-1, sample as number))));
   });
@@ -92,7 +96,7 @@ export class ParameterWavetable extends ControlModule {
     this.parameters = Object.freeze({position: id('parameter', options.parameter), table: id('table', options.table)});
     this.#several = options.tables !== undefined;
     if (options.tables !== undefined) {
-      if (!Array.isArray(options.tables) || options.tables.length < 1 || options.tables.length > WAVETABLE_MOST_TABLES) throw new TypeError(`A wavetable control holds 1 to ${WAVETABLE_MOST_TABLES} tables.`);
+      if (!Array.isArray(options.tables) || options.tables.length < 1 || options.tables.length > MAX_WAVETABLE_TABLES) throw new TypeError(`A wavetable control holds 1 to ${MAX_WAVETABLE_TABLES} tables.`);
       this.#tables = Object.freeze(options.tables.map((item, index) => table(item, `table ${index + 1}`)));
     } else this.#tables = Object.freeze([options.frames === undefined ? SILENCE : table(options.frames, 'the table')]);
     this.#position = watchParameter(this.context, {module: this.module, parameter: this.parameters.position}, this, base => {
@@ -132,7 +136,7 @@ export class ParameterWavetable extends ControlModule {
    * past the next free one.
    */
   setTable(index: number, frames: readonly (readonly number[])[]): void {
-    if (!Number.isInteger(index) || index < 0 || index > this.#tables.length || index >= WAVETABLE_MOST_TABLES) throw new RangeError(`A wavetable control has no table ${index} to replace or add.`);
+    if (!Number.isInteger(index) || index < 0 || index > this.#tables.length || index >= MAX_WAVETABLE_TABLES) throw new RangeError(`A wavetable control has no table ${index} to replace or add.`);
     const next = [...this.#tables];
     next[index] = table(frames, `table ${index + 1}`);
     if (next.length > 1) this.#several = true;

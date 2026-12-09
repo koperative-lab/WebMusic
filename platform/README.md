@@ -1,13 +1,11 @@
 # Platform: shared contracts and implementation ownership
 
-> **2026-11-07 (DEC-068, MOD-15 round 8):** Bridge's master/follower sync family
-> (`ScoreAudioSync`, `createSyncedPlayback`, `createAudioMasteredPlayback`,
-> `clipAsMaster`, `scoreAsFollower`, `transport-contracts.ts`), Score's `TonePlayer`
-> and Kernel's public `@webmusic/kernel/sync` entry are removed. Score and Audio now
-> play together under one Session — `createScoreAudioSession` in code, nested
-> players and Racks in markup. Sections below that describe `TransportGroup`,
-> `MirrorClockMaster` and the pair factories are a historical record of the 0.2
-> design; the [modular composition contract](../dev/design/MODULAR-COMPOSITION.md) is current.
+> **2026-11-07 (DEC-068, MOD-15 round 8):** Kernel's public
+> `@webmusic/kernel/sync` entry and Bridge's master/follower factories were
+> removed; Score and Audio play together under one Session. The follower group
+> that entry published is now a private part of `SessionTransport`. The
+> [0.2 sync design](../dev/plans/bridge-sync-design-0.2.md) is kept as a
+> historical record.
 
 `platform/kernel` is the source and build boundary of `@webmusic/kernel`. This
 ledger records extracted capabilities, their consumers and policies that remain
@@ -52,8 +50,11 @@ migration checklist.
 | `/transport` | `TransportClock` affine anchors and `TimelineMapping`. | Score quarters/nominal seconds, Audio clip seconds/samples, duration clamping and loop policy. |
 | `/tick` | Worker-backed wakeups and main-thread fallback. | Lookahead horizons, note commitments, boundaries and UI refresh cadence; each instance has an owner responsible for stopping it. |
 | `/meter` | `AnalyserMeter`, byte-domain RMS/peak, subtractive peak hold and `aggregateSpectrumBars`, extracted from Score/Audio analyser taps. | Public frames, default scale/decay, spectrum-bar floors and error policy; Audio PCM `calculateLevelMeter` belongs in Audio when migrated. |
-| `/sync` | `TransportGroup` roles, N followers, fixed offsets, rate/drift reconciliation, command serialization, generations and intent; `MirrorClockMaster` for clockless adaptation. | Score/Audio axis conversion, the shared rate's domain limits, model conversion and application session assembly. |
-| `/session` | Source-free SessionTransport, mapped read-only scheduling anchors, invalidation epochs and Session-relative automation/phase. | Domain participant adapters, content/time conversions, audio routing and backend scheduling precision. A Session does not fabricate source data or an audio master output. |
+| `/session` | Source-free SessionTransport, mapped read-only scheduling anchors, invalidation epochs and Session-relative automation/phase; its private follower group serializes commands, guards generations and reconciles rate and drift. | Domain participant adapters, content/time conversions, audio routing and backend scheduling precision. A Session does not fabricate source data or an audio master output. |
+| `/processor` | Authored DSP (DEC-073): the processor definition, its preparation and protocol, the ring buffer, and processor modules, effects, instruments and plugins on the module graph. | The DSP each processor computes, its worklet file and binary, and where an application serves them. |
+| `/processor-worklet` | What a worklet imports on the audio thread: the worklet kit, the ring, FFT frames and drawn curves (DEC-109). No main-thread code. | The processor's own algorithm and its messages' meaning. |
+| `/sequence` | Timed events on tracks (DEC-095): the data and its edits as pure functions, a document that owns committed content, and a player that follows a borrowed transport. | What an event plays; the packages ship no sequence editor. |
+| `/message` | Message modules (DEC-097): functions given ports and Headless classes for timers, counters, values, control sources, scripts and device, network and Session sources. The message port family itself is `/module`'s. | Object names, argument text and palettes, which are Studio's. |
 | `/react` | `useSessionSnapshot` and `useModulePorts`, extracted from Score's React entry (DEC-165); React is Kernel's optional peer, and both families' `/react` carry them. | The provider, players, views and controls each family's React entry owns. |
 
 `dedicatedWorkerScope()` serves Score `io`/`analyze` and Audio `play`/`analyze`
@@ -86,33 +87,24 @@ Objects that need a shared shape rather than a shared base class use type-only
 - [Score playerlike-contract](../packages/score/src/play/headless/playerlike-contract.ts)
   and [Audio playerlike-contract](../packages/audio/src/play/headless/playerlike-contract.ts)
   pin the capability tiers implemented by real players.
-- Bridge `transport-contracts.ts` (removed 2026-11-07)
-  pins ScorePlayer/TonePlayer's master interface and AudioClipPlayer's follower interface.
-- Reverse composition adapts domain positions in
-  `audio-master.ts` (removed 2026-11-07); real-player
-  integration tests cover the behavior.
 
 Public type imports/exports keep these assertions in the checked
 reachability graph without runtime code. Structural compatibility does not
 establish timing accuracy, cleanup or concurrency ordering; those require
-behavioral tests.
-
-The `/sync` extraction originated in cross-domain coordination work, not two
-historical copies. It resides in Kernel together with the structural
-master/follower roles. Bridge adapters reuse these roles and the group rather
-than copying queues and drift monitors.
+behavioral tests. Bridge's parity suites (`player-parity`, `effect-parity`,
+`analyze-parity`, `desk-recorder-parity`) hold Score's and Audio's
+same-named members to the same behavior, and `session.test.ts` runs both
+engines as participants of one Session.
 
 ## Session-time contract boundary
 
 The accepted rule is one authoritative timeline per session, with independent
-sessions. The current Kernel group reads one structural master as its position
-authority and coordinates participants against one reference clock. The Score
-scheduler and Audio buffer engine retain private clocks for independent playback;
-the legacy Bridge sync factories coordinate both master directions.
+sessions. The Score scheduler and Audio buffer engine keep private clocks for
+playback outside a Session.
 
-Modular composition also has a source-free SessionTransport conductor. It owns
-the Session position axis and coordinates explicitly mapped participants without
-selecting the first source as a hidden master. It does not connect their audio
+The source-free SessionTransport conductor owns the Session position axis and
+coordinates explicitly mapped participants without selecting the first source
+as a hidden master. It does not connect their audio
 outputs. Native participants borrow `SessionSchedulingBinding`: one mapped,
 read-only authority with invalidation epochs and future loop segments. Domain-aware mappings still
 belong in Bridge; sharing neutral audio/control ports does not require them.

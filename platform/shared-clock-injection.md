@@ -6,7 +6,7 @@
 borrow its reference-time anchor; independent Sessions may share an audio context
 without sharing transport authority. [DEC-064](../dev/DECISIONS.md#dec-064--session-scheduling-is-a-borrowed-anchor-projects-store-declarative-identity)
 records the accepted protocol. [STATUS](../dev/STATUS.md) owns current verification;
-the [Kernel API](../doc/src/content/docs/kernel/api.mdx) owns exact
+the [Kernel API](../doc/src/content/docs/kernel/api/index.mdx) owns exact
 public members.
 
 ## Layers and ownership

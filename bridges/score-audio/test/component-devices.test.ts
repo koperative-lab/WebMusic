@@ -5,7 +5,8 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {CONTROL_VALUE, ModuleAudioEnvironment, PublishedParameter, moduleControlOf, parseModuleProject} from '@webmusic/kernel/module';
 import {MidiAccessSource, type MidiDeviceInput} from '@webmusic/score/play/headless';
-import {createComponentWam, listenToMidiControls, midiControlEvent, mountComponent, projectFollowsMidi, type ComponentHandle, type ComponentWamInstance} from '../src/component';
+import {listenToMidiControls, midiControlEvent, projectFollowsMidi} from '../src/component';
+import {createComponentWam, mountComponent, type ComponentHandle, type ComponentWamInstance} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];

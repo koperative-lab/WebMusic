@@ -168,7 +168,7 @@ The native LFO's excursion is `depth * amount`, added to the target base. A runn
 controller uses the audio thread, without animation-frame writes. Stopping it
 releases the mapping; a subsequent start begins a new native oscillator. Phase
 restoration, transport synchronization and seek-aware automation are separate
-contracts. See [Kernel modulation](/kernel/api/#native-control-signals-and-automation)
+contracts. See [Kernel modulation](/kernel/api/module/#native-control-signals-and-automation)
 for units, scheduled base automation, declared rate and unavailable effective readback.
 
 <details class="component-section">
@@ -243,7 +243,7 @@ methods are inert when no backend is connected; they do not queue attacks for
 future readiness.
 
 `Sound.processor` plays an authored DSP processor (see the Kernel
-[`processor` entry](/kernel/api/#processor--webmusickernelprocessor)). Your
+[`processor` entry](/kernel/api/processor/)). Your
 bundler emits the worklet file; `source` names it, so the first connection
 prepares it in the player's context and `preload()` waits for that. Each
 connection creates one `AudioWorkletNode`; reconnecting keeps the parameter
@@ -311,7 +311,7 @@ The compatibility `LfoController` owns a repeating control-rate callback, not an
 oscillator. It can drive any borrowed `LfoTarget` through `apply(value)`.
 Modulation is centered between the target's `min` and `max`, with amplitude
 scaled by depth; the compatibility `value` field does not set the center.
-Use the [Kernel parameter modulation runtime](/kernel/api/#shared-parameters)
+Use the [Kernel parameter modulation runtime](/kernel/api/module/#shared-parameters)
 for native audio-rate control of shared parameters and polyphonic voices.
 
 ```ts

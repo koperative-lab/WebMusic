@@ -38,6 +38,7 @@ export class ModuleAudioEnvironment {
   /** Tick driver for lookahead schedulers; undefined selects the default. */
   readonly createTickSource?: (intervalMs: number) => TickSource;
 
+  /** Borrow `options.context`, or create one lazily on `prepare()` and own it. */
   constructor(options: ModuleAudioEnvironmentOptions = {}) {
     this.#context = options.context;
     this.createTickSource = options.createTickSource;
@@ -48,8 +49,11 @@ export class ModuleAudioEnvironment {
       return new Constructor();
     });
   }
+  /** True once `dispose()` has run. */
   get disposed(): boolean { return this.#disposed; }
+  /** The context if it exists now; never creates or resumes one. */
   peek(): BaseAudioContext | undefined { return this.#context; }
+  /** The context, created on first call when none was given. Throws once disposed, when re-entered, or when the context is closed. */
   prepare(): BaseAudioContext {
     if (this.#disposed) throw new Error('ModuleAudioEnvironment is disposed');
     if (this.#preparing) throw new Error('Module audio preparation cannot re-enter');
@@ -69,6 +73,7 @@ export class ModuleAudioEnvironment {
       return context;
     } finally { this.#preparing = false; }
   }
+  /** Close a context it created; a borrowed one stays open. Repeatable. */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
@@ -112,16 +117,25 @@ export interface DerivedModuleContextOptions {
 
 /** Explicit borrowed context. Inheritance is an explicit derive operation, never a DOM lookup. */
 export class ModuleContext {
+  /** The context's ID. */
   readonly id: string;
+  /** The audio environment its members prepare from: borrowed, never closed by the context. */
   readonly audio: ModuleAudioEnvironment;
+  /** The modules registered in this scope. */
   readonly registry: ModuleRegistry;
+  /** The Session its members follow, if any. */
   readonly session?: ModuleSession;
+  /** Where a member's audio output goes by default, read when it routes. */
   readonly destination?: () => AudioNode | undefined;
+  /** Decides which modules may join this scope; none admits every module. */
   readonly admit?: ModuleAdmission;
+  /** The module this scope lends companions as their owner, if any. */
   readonly target?: ModuleHandle;
+  /** Capabilities lent by key, such as musical time or a component boundary. */
   readonly capabilities: ModuleCapabilities;
   readonly #transport?: TransportPort | null;
 
+  /** A context over the given environment; the registry is a new one unless `registry` is given. */
   constructor(options: ModuleContextOptions) {
     assertModuleId(options.id);
     this.id = options.id;
@@ -142,6 +156,7 @@ export class ModuleContext {
     return this.#transport ?? (this.session ? sessionPort(this.session) : undefined);
   }
 
+  /** A child context with a new `id` that inherits every member it does not override; `null` clears an inherited Session, admission or target. Replacing the Session drops the inherited transport. */
   derive(options: DerivedModuleContextOptions): ModuleContext {
     const sessionChanged = options.session !== undefined && (options.session ?? undefined) !== this.session;
     // An explicit transport wins; a replaced Session drops the inherited one.

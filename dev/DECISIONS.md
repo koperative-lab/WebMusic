@@ -2574,7 +2574,7 @@ cannot follow rubato or edits after its anchor; dynamic grids remain open. The
 `TransportGroup` still coordinates positions, not beats; beat-synchronous
 group commands are a later step.
 
-**Owner:** [Kernel API](../doc/src/content/docs/kernel/api.mdx),
+**Owner:** [Kernel API](../doc/src/content/docs/kernel/api/index.mdx),
 [Audio clip editing](design/EDIT-COMPONENTS.md#audio-clip-editing) and the
 [clip View reference](../doc/src/content/docs/audio/element/view/audio-clip.mdx).
 
@@ -2783,7 +2783,7 @@ Audio state but recreates Score engines and Rack channel state.
 **2026-11-06 refinement:** under [DEC-068](#dec-068--modular-composition-is-the-only-composition-model), the classification applies to every module, including Score (MOD-13). Sound, source-data and parameter changes also edit a module in place; only a scope change rebinds.
 
 **Owner:** [Modular composition](design/MODULAR-COMPOSITION.md), the
-[Kernel API](../doc/src/content/docs/kernel/api.mdx) and the Audio
+[Kernel API](../doc/src/content/docs/kernel/api/index.mdx) and the Audio
 player/mixer Element references; [Status](STATUS.md) owns MOD-13.
 
 **Verification implications:** unit tests cover classification, routing leases,
@@ -4350,7 +4350,7 @@ before it is saved a moment later; a page closed in that moment keeps the
 earlier one.
 
 **Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#saving-an-edited-score)
-and the [Bridge API](../doc/src/content/docs/bridge/api.mdx).
+and the [Bridge API](../doc/src/content/docs/bridge/api/index.mdx).
 
 **Verification:** Bridge tests that a score encodes to text a project holds
 and decodes to the same notes and IDs; that input which is not a saved score
@@ -4446,7 +4446,7 @@ component's interface objects carry their own style as top-level ones do.
 
 **Owner:** [Visual design](design/VISUAL-DESIGN.md#palette) for the roles,
 [Developer tools](design/DEVELOPER-TOOLS.md#component-theme) for the theme,
-and the [Bridge API](../doc/src/content/docs/bridge/api.mdx).
+and the [Bridge API](../doc/src/content/docs/bridge/api/index.mdx).
 
 **Verification:** a Kernel test that `layout.style` round-trips and refuses
 what is not a custom property; Bridge tests that every listed role takes its
@@ -4626,7 +4626,7 @@ LAYER-01). An appearance attribute an Element has, such as a note colour, is
 an attribute and stays while the box inherits.
 
 **Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#component-theme) and
-the [Bridge API](../doc/src/content/docs/bridge/api.mdx).
+the [Bridge API](../doc/src/content/docs/bridge/api/index.mdx).
 
 **Verification:** Bridge tests that the choice is read and written and keeps
 the style it sets aside; that one box follows the theme while the others
@@ -5128,9 +5128,9 @@ optional peers the manifest declares have no import in the source; whether
 they stay declared is not decided here (STATUS DEP-02).
 
 **Owner:** [Architecture](ARCHITECTURE.md) for the Element contract;
-[Kernel API](../doc/src/content/docs/kernel/api.mdx) for
+[Kernel API](../doc/src/content/docs/kernel/api/index.mdx) for
 `observeElementModule`, `fitElementHeight` and the runtime's edits;
-[Bridge API](../doc/src/content/docs/bridge/api.mdx) for the frame.
+[Bridge API](../doc/src/content/docs/bridge/api/index.mdx) for the frame.
 
 **Verification:** a Kernel test that `observeElementModule` reports the
 module now and each new identity from either event, and nothing after
@@ -5510,7 +5510,7 @@ change lands before `0.4.0` is published, so no published release carries
 the earlier frame.
 
 **Owner:** [Visual design](design/VISUAL-DESIGN.md) for strips and frames;
-the [Bridge reference](../doc/src/content/docs/bridge/api.mdx) for
+the [Bridge reference](../doc/src/content/docs/bridge/api/index.mdx) for
 `mountComponent`, `COMPONENT_FRAME` and the `playbar` component; the
 [`<score-player>` reference](../doc/src/content/docs/score/element/play/score-player.mdx)
 for `session="conduct"`.
@@ -5585,8 +5585,8 @@ the seek handle; `--wm-transport-thumb` sets it alone. The change lands
 before `0.4.0` is published.
 
 **Owner:** [Visual design](design/VISUAL-DESIGN.md) for the rule and the
-handle; the [Kernel API](../doc/src/content/docs/kernel/api.mdx) for
-`fitElementHeight`; the [Bridge reference](../doc/src/content/docs/bridge/api.mdx)
+handle; the [Kernel API](../doc/src/content/docs/kernel/api/index.mdx) for
+`fitElementHeight`; the [Bridge reference](../doc/src/content/docs/bridge/api/index.mdx)
 for `fitComponentElement` and the manifest's `scrolls`; the presenter pages
 for their tokens.
 
@@ -5868,7 +5868,7 @@ place them; Studio lists and edits them and draws them when the component
 runs.
 
 **Owner:** [Styling](design/STYLING.md#text-and-media-in-a-presentation) for
-the contract; the [Bridge API](../doc/src/content/docs/bridge/api.mdx) for
+the contract; the [Bridge API](../doc/src/content/docs/bridge/api/index.mdx) for
 the functions.
 
 **Verification:** Kernel tests of the schema; Bridge tests of what is read,
@@ -6355,7 +6355,7 @@ Bridge's own — are not decided here.
 
 **Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#component-manifest)
 for the manifest contract and acceptance scenarios LAYER-A8 and A9; the
-[Bridge reference](../doc/src/content/docs/bridge/api.mdx) for the boxes.
+[Bridge reference](../doc/src/content/docs/bridge/api/index.mdx) for the boxes.
 
 ## DEC-108 — The microphone, a metronome, Audio's own panel and a score rendered to audio are official components
 
@@ -6437,7 +6437,7 @@ has no component.
 **Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#component-manifest)
 for the boxes and acceptance scenario LAYER-A10; [Score Play](design/PLAY-COMPONENTS.md)
 and [Audio Play](design/AUDIO-PLAY-COMPONENTS.md) for the components; the
-[Kernel reference](../doc/src/content/docs/kernel/api.mdx) for `setTempo`.
+[Kernel reference](../doc/src/content/docs/kernel/api/index.mdx) for `setTempo`.
 
 ## DEC-109 — A processor takes and sends messages of a graph, and a slider has two handles or fills from an origin
 
@@ -8360,7 +8360,7 @@ and compressor expose the parameters Audio's did; a panel shows them. Score's
 factories now carry labels (`'Reverb'`). Audio's inserts are titled by their
 type (`filter`) rather than `Filter`.
 
-**Owner:** the [Kernel API](../doc/src/content/docs/kernel/api.mdx#the-effects-both-families-insert),
+**Owner:** the [Kernel API](../doc/src/content/docs/kernel/api/effect.mdx#the-effects-both-families-insert),
 [`<audio-effect>`](../doc/src/content/docs/audio/element/play/audio-effect.mdx) and
 [`<score-effect>`](../doc/src/content/docs/score/element/play/score-effect.mdx)
 references; STATUS UIKIT-01.
@@ -9499,3 +9499,103 @@ React entry's provider, views, controls, analysis, summary and presets;
 Kernel's pin the drivers. The package export check loads each of Score's
 three bundles and all three together on one page. Type-level pins hold
 `ScorePlayer` and `AudioPlayer` to `PlaybackTransport` and Kernel's tiers.
+
+## DEC-166 — Kernel and Bridge organize their entries by concern, each with its own reference, and Bridge's component runtime splits into data and page
+
+**Date / status:** 2026-12-09; accepted at the repository owner's request. The
+owner asked whether Bridge and Kernel were aligned and said their
+documentation held little — "再为我查看Bridge和Kernel有没有对齐，现在文档里面的信息也比较少"
+— and, on the five suggestions that followed, answered "Apply all". The entry,
+member and page names below are the implementer's and stand until the owner
+changes them.
+
+**Problem:** Kernel and Bridge had drifted from what they ship and from the
+families. Current guidance was stale: the Kernel overview said Kernel had no
+peer dependencies after DEC-165 gave it React; ARCHITECTURE listed the retired
+`/objects` entry, omitted `/message`, `/drivers` and `/react`, and named only
+Score Play's browser global; the platform ledger kept the removed `/sync` row
+and had no row for `/processor`, `/processor-worklet`, `/sequence` or
+`/message`; `bridges/README.md` still described the 0.2 master/follower
+design; the Bridge reference called a table "every export of the root" and
+mixed `/component` into it. Kernel's seventeen entries shared one 2,555-line
+page, no Kernel object had a Headless page, 26 exported values were never
+named — among them the whole module-context discovery group,
+`dedicatedWorkerScope`, `MAX_TIMER_DELAY_MS`, seventeen of `/module` and six
+of `/processor` — and 47 values and about 140 public members had no JSDoc.
+Bridge's `/component` mixed a component as data with its page: every manifest
+held a `define` hook importing its family Element, so reading a manifest
+reached the UI Kit and all 32 Element modules, and no build script, server or
+document model could use it without a DOM. Kernel named limits `*_MOST_*`
+where the families say `MAX_*`, its three error classes carried no stable
+code where the families' do, and Score and Audio each kept their own
+`formatTime`.
+
+**Decision:**
+
+1. **The platform packages organize their entries by concern.** Score and
+   Audio organize theirs by capability and layer (`/play`, `/play/headless`,
+   `/play/element`); Kernel and Bridge organize theirs by concern: each entry
+   is one contract an application imports alone, and an entry that touches
+   the DOM is separate from one that does not. ARCHITECTURE records the rule.
+2. **Bridge's component runtime is two entries.** `@webmusic/bridge/component`
+   holds a component as data — manifests, settings, themes, decorations, style
+   assets, saved scores, devices, plugins, surfaces and the code an exporter
+   writes — and touches no DOM, Element or UI Kit module.
+   `@webmusic/bridge/component/element` puts it on a page: `mountComponent`,
+   `defineComponentElement`, `createComponentWam`, the views, controls, rules
+   and skins, `componentSettings`, `settableAttributes`,
+   `applyComponentStyle`, `loadStyleFonts`, the UI Kit's `THEME_TOKENS`, and a
+   registry — `defineManifestElement(manifest)`, `defineComponentElements()`
+   and `OFFICIAL_ELEMENT_TAGS` — that registers the Element a manifest's tag
+   names. `ComponentManifest` and its `container` lose `define`. Exported code
+   imports `/component/element`, whose jsDelivr build is the default module
+   URL; `/component/global` carries both entries as `WebMusicComponent`. The
+   package policy holds `/component` DOM-free and away from the page modules,
+   and lets only `/component/element` import the UI Kit.
+3. **Limits are `MAX_*`.** `MAX_WAVETABLE_TABLES`, `MAX_WAVETABLE_FRAMES`,
+   `MAX_WAVETABLE_SAMPLES`, `MAX_CURVE_POINTS`, `MAX_MODULATION_MATRIX_SOURCES`
+   and `MAX_MODULATION_MATRIX_TARGETS` replace `WAVETABLE_MOST_TABLES`,
+   `CURVE_MOST_POINTS` and the other `*_MOST_*` names.
+4. **Kernel's errors carry stable codes:** `MessageStackOverflowError`
+   (`kernel-message-stack-overflow`), `ProjectModuleUnavailableError`
+   (`kernel-project-module-unavailable`) and `ProcessorUnavailableError`
+   (`kernel-processor-unavailable`).
+5. **`formatTime` is Kernel's.** `@webmusic/kernel/transport` exports it;
+   Score's and Audio's `/play` re-export it, so every readout writes time
+   alike.
+6. **Every entry of Kernel and Bridge has its own reference page**, titled with
+   its path, whose API Reference names every value its barrel exports; the
+   documentation check enforces both. Kernel's main objects have Headless
+   pages under `/kernel/headless/`, with a demo where the object can be heard
+   at work (`InsertChain`, `AnalyserMeter` and `SessionTransport`, on
+   Arabesque No. 1) and none where it cannot. Bridge gains a Components guide
+   with an Arabesque demo. Every Kernel value has JSDoc. `bridges/README.md`
+   states the current contracts; the 0.2 design moves to
+   `dev/plans/bridge-sync-design-0.2.md`.
+
+**Alternatives considered:** keeping one Kernel reference with a section per
+entry, which no reader could scan and no check could hold per entry; giving
+Kernel a `/headless` subpath, which would organize a platform package by
+layer; keeping `/component` whole with the UI Kit as an optional peer, which
+still reaches the UI Kit and every Element from a manifest read; and making
+each manifest's `define` a dynamic import, which hides the same dependency
+from the policy and from bundlers without removing it.
+
+**Consequences:** Breaking for `0.4.x` code: `mountComponent`,
+`defineComponentElement`, `createComponentWam`, `componentSettings`,
+`settableAttributes`, `applyComponentStyle`, `loadStyleFonts`,
+`THEME_TOKENS`, `themeToken`, the views, controls, rules and skins move from
+`@webmusic/bridge/component` to `/component/element`; `manifest.define()`
+becomes `defineManifestElement(manifest)`; the renamed limits; and code that
+generated pages with the old module URL. Studio, the runner and the Bridge
+tests import from both entries. `@webmusic/bridge/component` now imports in
+Node with no DOM. The [0.5.0 notes](release/0.5.0.md) list each change.
+
+**Verification:** the Bridge component suite runs against both entries; the
+architecture check holds `@webmusic/bridge` and `/component` DOM-free and
+`/component` away from the page modules, and its identifier rule no longer
+mistakes a destructured property name for a DOM global; the documentation
+check requires a page per Kernel and Bridge entry and every value named in
+its API Reference, and its policy tests cover a Kernel object page without a
+demo; Kernel's tests pin `formatTime`; Studio's and the runner's type checks
+and tests pass on the split.

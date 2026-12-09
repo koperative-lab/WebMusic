@@ -17,7 +17,7 @@ Source today: [theme.ts](../../packages/ui/src/theme.ts) and
 [style-assets.ts](../../bridges/score-audio/src/component/style-assets.ts) and
 [mount.ts](../../bridges/score-audio/src/component/mount.ts).
 Owning references: the [UI contracts](../../packages/ui/README.md#6-styling-model)
-and the [Bridge API](../../doc/src/content/docs/bridge/api.mdx).
+and the [Bridge API](../../doc/src/content/docs/bridge/api/index.mdx).
 Delivery owner: [STATUS](../STATUS.md), STYLE-01.
 
 ## User task and boundary

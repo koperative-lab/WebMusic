@@ -79,7 +79,12 @@ function pageShapeProblems({pages, readFile, frameFile, kind}) {
       .sort((a, b) => a.index - b.index);
     const first = body.search(/\S/);
     const main = demos[0];
-    if (!main || main.index + body.slice(main.index).search(/\S/) !== first) {
+    // A Kernel object page shows a demo only where one means something (DEC-166):
+    // a clock or a document has nothing to hear or see on its own.
+    const demoOptional = kind === 'headless' && /(?:^|\/)kernel\/headless\//.test(file);
+    if (!main && demoOptional) {
+      // The introduction opens the page.
+    } else if (!main || main.index + body.slice(main.index).search(/\S/) !== first) {
       problem('the main demo must be the first visible content, before the introduction and every heading');
     } else if (!reachesFrame(join(dirname(file), main.specifier))) {
       problem(`<${main.name}> must render the shared ${frameName} through relative Astro imports`);
@@ -96,8 +101,8 @@ function pageShapeProblems({pages, readFile, frameFile, kind}) {
     }
     if (titles.length && titles.at(-1) !== 'Related') problem('## Related must be the last section');
 
-    if (main && headings.length) {
-      const intro = raw.slice(main.end, headings[0].index).trim();
+    if ((main || demoOptional) && headings.length) {
+      const intro = raw.slice(main ? main.end : first, headings[0].index).trim();
       const blocks = intro ? intro.split(/\n[ \t]*\n/).map((block) => block.trim()).filter(Boolean) : [];
       if (blocks.length < 1 || blocks.length > MAX_INTRO_BLOCKS) {
         problem(`the introduction must be 1–${MAX_INTRO_BLOCKS} paragraphs, found ${blocks.length}`);

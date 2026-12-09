@@ -1,0 +1,92 @@
+---
+title: Components
+description: A component is a project of modules with a presentation; @webmusic/bridge/component holds it as data and @webmusic/bridge/component/element puts it on a page.
+---
+
+import ComponentMountDemo from "../../../components/bridges/ComponentMountDemo.astro";
+
+A component is portable music software made of modules (DEC-074, DEC-081): a
+saved project of the packages' own Components and other modules, cabled
+together, with a presentation that says what is shown and where. Studio
+authors one as a graph; code can write the same project by hand. Bridge runs
+it anywhere the packages are installed, in two entries (DEC-166):
+[`@webmusic/bridge/component`](/bridge/api/component/) holds the component as
+data, and
+[`@webmusic/bridge/component/element`](/bridge/api/component/element/) puts it
+on a page.
+
+<ComponentMountDemo />
+
+The component above is two boxes: a `player` box — `<score-player>` playing
+Arabesque No. 1 — and a `roll` box — `<score-grid>` — that its `source` cord
+drives. Its project names each box's plugin from the box's manifest, and
+`mountComponent` builds the graph, places each Element where the presentation
+puts it and binds the cord, so the roll follows the player's Session without a
+transport of its own.
+
+## A component is data
+
+Everything a component is can be read and written without a page:
+`OFFICIAL_COMPONENTS` and `findComponentManifest(name)` give each official
+component's tag, plugin, ports, parameters and the asset it plays; a box's
+settings, theme, decorations and style assets are project data; and the code
+an exporter writes is text. `@webmusic/bridge/component` touches no DOM and
+reaches no Element or UI Kit module, so a build script, a server or an
+editor's document model imports it directly.
+
+```ts
+import {componentModuleSource, findComponentManifest, projectManifest} from '@webmusic/bridge/component';
+import type {ModuleProject} from '@webmusic/kernel/module';
+
+declare const project: ModuleProject; // a component saved by an editor
+
+const roll = findComponentManifest('roll');            // tag 'score-grid', one source input
+const ports = projectManifest(project).ports;          // what the component offers when placed in another graph
+const source = componentModuleSource(project, {tag: 'arabesque-roll'});
+```
+
+## Put it on a page
+
+`@webmusic/bridge/component/element` runs the project. `mountComponent(host,
+project, options)` shows it in a host the page owns and returns a handle with
+`ready`, its published `params`, `save()`, `play()`, `pause()` and
+`destroy()`; `defineComponentElement(tag, project, options)` makes it a
+custom element that mounts while connected. Both register the Elements the
+project's manifests name, by tag, and resolve its assets through
+`resolveAsset` — relative to the page by default.
+
+```ts
+import {defineComponentElement} from '@webmusic/bridge/component/element';
+import type {ModuleProject} from '@webmusic/kernel/module';
+
+declare const project: ModuleProject;
+
+defineComponentElement('arabesque-roll', project);
+// <arabesque-roll></arabesque-roll> now plays Arabesque No. 1 and shows its piano roll.
+```
+
+This entry needs `@webmusic/ui`, because the Elements and the controls it
+draws are built from the UI Kit; the data entry does not.
+
+## Leave the editor
+
+A component leaves the editor that made it in one of four forms, each written
+by `@webmusic/bridge/component` and run by `@webmusic/bridge/component/element`:
+
+| Form | Written by | Runs on |
+| --- | --- | --- |
+| A module that defines the element | `componentModuleSource` | A project that installs the five packages |
+| A page | `componentPageSource` | The published packages, from jsDelivr's ESM build |
+| One file with everything inside | `componentStandalonePageSource`, `componentStandaloneModuleSource` | [`@webmusic/bridge/component/global`](/bridge/api/component/global/), carried in the file |
+| A Web Audio Module | `componentWamSource` | A WAM 2 host, through `createComponentWam` |
+
+Each lists, as comments, what it does not hold: assets left as URIs and
+plugins outside the standard set, such as an authored DSP processor, to supply
+through `extra`.
+
+## Related
+
+- [`@webmusic/bridge/component`](/bridge/api/component/) — manifests, the official components in a graph, settings, styles and exported code.
+- [`@webmusic/bridge/component/element`](/bridge/api/component/element/) — mounting, custom elements, controls and Web Audio Modules.
+- [Modular composition](/bridge/modular-composition/) — the Session and module graph a component runs on.
+- [ModuleProjectRuntime](/kernel/headless/module-project-runtime/) — Kernel's runtime that restores the project.

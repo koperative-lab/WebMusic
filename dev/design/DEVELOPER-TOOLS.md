@@ -20,8 +20,8 @@ Source: [observe.ts](../../platform/kernel/src/module/observe.ts),
 [script.ts](../../platform/kernel/src/message/script.ts),
 [wam.ts](../../platform/kernel/src/module/wam.ts) and
 [bridges/score-audio/src/component/](../../bridges/score-audio/src/component/).
-Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
-[Bridge API](../../doc/src/content/docs/bridge/api.mdx).
+Owning references: [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx) and
+[Bridge API](../../doc/src/content/docs/bridge/api/index.mdx).
 Delivery owner: [STATUS](../STATUS.md), DEVX-01 and LAYER-01.
 The [component manifest](#component-manifest) is an accepted target
 ([DEC-081](../DECISIONS.md#dec-081--a-layer-is-a-contract-a-component-in-a-graph-is-an-object))
@@ -109,30 +109,41 @@ you trust.
 
 ## Components outside Studio
 
-`@webmusic/bridge/component` needs `@webmusic/ui` installed and provides:
+The component runtime is two entries (DEC-166). `@webmusic/bridge/component`
+holds components as data: it touches no DOM and reaches no Element or UI Kit
+module, so a build script, a server or an editor's document model can use it.
 
 | Export | Role |
 |---|---|
-| `createComponentPlugins(options)` | Every plugin a component may use: Bridge players and effects (the score player with its `source` outlet), `mc.` effects, Kernel objects, sampler and MIDI objects, the official components, WAMs when configured, and `extra` |
-| `OFFICIAL_COMPONENTS`, `ComponentManifest`, `projectManifest` | The [component manifests](#component-manifest) of the official components a graph can hold, and a graph-authored component's derived ports |
+| `createComponentPlugins(options)` | Every plugin a component may use: Bridge players and effects (the score player with its `source` outlet), `mc.` effects, Kernel modules, sampler and MIDI modules, the official components, WAMs when configured, and `extra` |
+| `OFFICIAL_COMPONENTS`, `ComponentManifest`, `projectManifest` | The [component manifests](#component-manifest) of the official components a graph can hold, and a graph-authored component's derived ports; a manifest names its Element by tag and registers nothing |
 | `ComponentSurfaces`, `SurfaceSlot` | One project plugin per manifest, and the slots the Elements borrow from |
-| `createComponentElement`, `bindComponentElement`, `fitComponentElement`, `bindBufferView` | A component's Element made, bound and fitted to its box from its manifest (DEC-080); a shared buffer in a clip view |
 | `migrateBufferViews` | An older project's presented `buffer` moved into a `clip` |
-| `mountObjectControl`, `controlSize` | The UI Kit control of an interface object, filling its host, and its natural size |
 | `resolveComponentAsset` | MIDI and MusicXML as a Score, audio files as an AudioClip, by URI |
-| `mountComponent(host, project, options)` | Run a project and show its presentation, with no transport or room of its own round it (DEC-098) |
-| `defineComponentElement(tag, project, options)` | A custom element that mounts the project in its shadow root while connected |
 | `componentModuleSource`, `componentPageSource`, `componentResources` | Exported code: a module defining the element, a standalone page, and what either needs beyond the packages |
 | `componentStandalonePageSource`, `componentStandaloneModuleSource` | A component complete in one file (DEC-095): the runtime, the project, embedded assets and processors |
 | `componentAssetDataUri`, `componentAssetMediaType`, `embeddedProcessorPlugin` | An asset as a `data:` URI typed by its file name; a processor plugin from worklet text |
+
+`@webmusic/bridge/component/element` puts a component on a page. It uses the
+UI Kit and the families' Elements, so it needs `@webmusic/ui` installed:
+
+| Export | Role |
+|---|---|
+| `mountComponent(host, project, options)` | Run a project and show its presentation, with no transport or room of its own round it (DEC-098) |
+| `defineComponentElement(tag, project, options)` | A custom element that mounts the project in its shadow root while connected |
+| `createComponentWam(project, options)` | The component as a Web Audio Module (DEC-100) |
+| `defineManifestElement`, `defineComponentElements` | Register the Element a manifest names by its tag, or every official component's |
+| `createComponentElement`, `bindComponentElement`, `fitComponentElement`, `bindBufferView` | A component's Element made, bound and fitted to its box from its manifest (DEC-080); a shared buffer in a clip view |
+| `settableAttributes`, `componentSettings`, `applyComponentStyle` | Which of a box's settings its Element takes, read from the attributes it observes, and a style written on an element |
+| `mountModuleControl`, `controlSize` | The UI Kit control of an interface module, filling its host, and its natural size |
 
 A mounted component shows the modules placed in the project's presentation,
 or every official component and interface object at its editing position when
 nothing is placed. Copies of a poly's voices are not shown. The first pointer
 or key in the component resumes its AudioContext.
 
-An exported module imports `@webmusic/bridge/component`, so a project that
-installs the five packages can import it and write the element. An exported
+An exported module imports `@webmusic/bridge/component/element`, so a project
+that installs the five packages can import it and write the element. An exported
 page imports the published entry from jsDelivr's ESM build, so every package
 loads once from the same URLs; it works only once the version it names is
 published. Plugins outside the standard set (DSP processors such as Studio's
@@ -142,8 +153,8 @@ reference synth) are listed in the code as resources to supply through
 Under [DEC-095](../DECISIONS.md#dec-095--the-packages-are-what-a-component-runs-on-editors-are-tools-built-on-them)
 a component exported from an editor must run as it is. A complete export is
 one HTML page or one JavaScript module that carries
-`@webmusic/bridge/component/global` — `/component` as the `WebMusicComponent`
-browser bundle with the five packages inside — the project, the assets the
+`@webmusic/bridge/component/global` — `/component` and `/component/element`
+as the `WebMusicComponent` browser bundle with the five packages inside — the project, the assets the
 exporter embeds as `data:` URIs and the DSP processors it embeds as worklet
 text. The project keeps its own asset URIs; the bytes reach the element
 through `embedded`, an option of `mountComponent`. It installs nothing, loads nothing it does not carry, and does not

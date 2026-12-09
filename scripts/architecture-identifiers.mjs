@@ -13,6 +13,8 @@ export function isIdentifierReference(node) {
       ts.isImportClause(parent) || ts.isImportSpecifier(parent) ||
       ts.isBindingElement(parent)) && parent.name === node
   ) return false;
+  // `const {document: saved} = config` reads a property, not the global.
+  if (ts.isBindingElement(parent) && parent.propertyName === node) return false;
   if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
   if (ts.isPropertyAssignment(parent) && parent.name === node && !ts.isComputedPropertyName(parent.name)) return false;
   return true;

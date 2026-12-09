@@ -43,7 +43,7 @@ output is `outputPort`, an `AudioOutputPort` named `main`; `peekOutputPort()`
 observes it without preparing. With the `moduleContext` option it takes its
 AudioContext from that scope's audio environment and never closes it, while its
 default route stays the `destination` option or the context's speakers until a
-Rack, mixer or [`routeModuleOutput`](/kernel/api/#module--webmusickernelmodule) takes it over. It joins a Session
+Rack, mixer or [`routeModuleOutput`](/kernel/api/module/) takes it over. It joins a Session
 only through an adapter: Bridge's [`registerAudioParticipant`](/bridge/headless/score-audio-session/)
 registers it on `clip-seconds`, reporting `shared-anchor` for the buffer engine
 and `media-follower` for the media engine. The
@@ -150,7 +150,7 @@ fields into public API.
 ## Shared Session scheduling
 
 Buffer playback can borrow a read-only
-[Session scheduling binding](/kernel/api/#session--webmusickernelsession).
+[Session scheduling binding](/kernel/api/session/).
 Register `prepare: () => player.preload()`,
 `activate: () => player.activateScheduling()` and
 `attachScheduling: binding => player.attachScheduling(binding)` on the Session
@@ -194,7 +194,7 @@ resources: observing module capabilities does not prepare a graph.
 The `AudioPlayer` facade exposes `.module` for capability discovery. Its
 `insertChain` is available for its owned clip engine; a source-free or borrowed
 backend does not invent a chain. Explicit preparation and ownership follow the
-selected backend. Use [Kernel routing leases](/kernel/api/#module--webmusickernelmodule)
+selected backend. Use [Kernel routing leases](/kernel/api/module/)
 when admitting an output to a mixer or adding a side tap.
 
 <details class="component-section">

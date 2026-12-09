@@ -5,7 +5,7 @@ Status: accepted contract
 delivered in the five packages on 2026-11-24. [STATUS](../STATUS.md) FORM-01
 records what remains, and the
 [dated plan](../plans/2026-11-23-modules-in-package-forms.md) the sequence
-that was followed. The [Kernel](../../doc/src/content/docs/kernel/api.mdx),
+that was followed. The [Kernel](../../doc/src/content/docs/kernel/api/index.mdx),
 [Score](../../doc/src/content/docs/score/api/play.mdx) and
 [Audio](../../doc/src/content/docs/audio/api/play.mdx) references own exact
 members.

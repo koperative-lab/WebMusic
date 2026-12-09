@@ -28,14 +28,17 @@ export interface Message {
 
 const freezeAtoms = (atoms: readonly Atom[]): readonly Atom[] => Object.freeze(atoms.map(atom => Object.freeze({...atom})));
 
+/** An `int` atom: the value truncated toward zero. Throws a `RangeError` for a value that is not finite. */
 export function intAtom(value: number): Atom {
   if (!Number.isFinite(value)) throw new RangeError('An int atom requires a finite number.');
   return Object.freeze({type: 'int', value: Math.trunc(value)});
 }
+/** A `float` atom. Throws a `RangeError` for a value that is not finite. */
 export function floatAtom(value: number): Atom {
   if (!Number.isFinite(value)) throw new RangeError('A float atom requires a finite number.');
   return Object.freeze({type: 'float', value});
 }
+/** A `symbol` atom. Throws a `TypeError` for a value that is not a string. */
 export function symbolAtom(value: string): Atom {
   if (typeof value !== 'string') throw new TypeError('A symbol atom requires a string.');
   return Object.freeze({type: 'symbol', value});
@@ -48,9 +51,13 @@ export function message(selector: string, atoms: readonly Atom[] = [], time?: nu
   return Object.freeze({selector, atoms: freezeAtoms(atoms), ...(time === undefined ? {} : {time})});
 }
 
+/** A `bang` message, at `time` on the message clock when given. */
 export const bang = (time?: number): Message => message('bang', [], time);
+/** An `int` message of one atom, at `time` when given. */
 export const intMessage = (value: number, time?: number): Message => message('int', [intAtom(value)], time);
+/** A `float` message of one atom, at `time` when given. */
 export const floatMessage = (value: number, time?: number): Message => message('float', [floatAtom(value)], time);
+/** A `symbol` message of one atom, at `time` when given. */
 export const symbolMessage = (value: string, time?: number): Message => message('symbol', [symbolAtom(value)], time);
 
 /** A copy of `value` at `time` (or untimed when `time` is undefined). */
@@ -142,6 +149,8 @@ export function formatMessage(value: Message): string {
 
 /** Raised when nested message deliveries exceed {@link MAX_MESSAGE_DEPTH}. */
 export class MessageStackOverflowError extends Error {
+  /** Stable across releases, as the families' error codes are (DEC-166). */
+  readonly code = 'kernel-message-stack-overflow';
   constructor() {
     super(`Message delivery nested deeper than ${MAX_MESSAGE_DEPTH}; a patch is probably feeding back into itself.`);
     this.name = 'MessageStackOverflowError';

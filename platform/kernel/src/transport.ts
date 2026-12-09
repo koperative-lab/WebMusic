@@ -55,6 +55,7 @@ export class TransportClock {
     this.#now = now;
   }
 
+  /** Its anchor as plain values: origin time, origin position, rate and pause. */
   get state(): TransportClockState {
     return {
       originTime: this.#originTime,
@@ -64,10 +65,12 @@ export class TransportClock {
     };
   }
 
+  /** Position seconds per reference second. */
   get rate(): number {
     return this.#rate;
   }
 
+  /** True while the position does not advance. */
   get paused(): boolean {
     return this.#paused;
   }
@@ -384,7 +387,9 @@ export function tapTempo(times: readonly number[], resetSeconds = 2): number | u
  * through {@link withGrid}. All reference times are the clock's.
  */
 export class TempoClock {
+  /** The transport it reads positions from, borrowed. */
   readonly clock: TransportClockReader;
+  /** The tempo map that turns those positions into beats and bars. */
   readonly grid: TempoGrid;
 
   constructor(clock: TransportClockReader, grid: TempoGrid) {
@@ -452,6 +457,7 @@ export interface MusicalTempo {
 /** A position as bars, beats and ticks, all counted from 1 except ticks (from 0). */
 export interface BarsBeatsTicks { readonly bar: number; readonly beat: number; readonly tick: number }
 
+/** 120 beats per minute in 4/4: the tempo a musical-time source starts with when none is given. */
 export const DEFAULT_MUSICAL_TEMPO: MusicalTempo = Object.freeze({bpm: 120, beatsPerBar: 4, beatUnit: 4});
 
 /** Validate and freeze a tempo. */
@@ -527,6 +533,18 @@ export function secondsAtBarsBeatsTicks(position: BarsBeatsTicks, tempo: Musical
 }
 
 /** `bar.beat.tick`, as Max shows a transport position. */
+/**
+ * Seconds as `m:ss`, as every player strip and readout in both families writes
+ * a position or a length (DEC-166). Fractions are dropped and negatives read
+ * as `0:00`.
+ */
+export function formatTime(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(total / 60);
+  return `${minutes}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** A bars-beats-ticks position as `bar.beat.tick`, such as `3.2.240`. */
 export function formatBarsBeatsTicks(position: BarsBeatsTicks): string {
   return `${position.bar}.${position.beat}.${position.tick}`;
 }

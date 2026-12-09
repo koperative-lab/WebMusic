@@ -99,3 +99,14 @@ describe('TempoClock', () => {
     expect(tempo.grid.bpm).toBe(120);
   });
 });
+
+describe('formatTime (DEC-166)', () => {
+  it('writes seconds as m:ss, dropping fractions and reading negatives as zero', async () => {
+    const {formatTime} = await import('../src/transport');
+    expect(formatTime(0)).toBe('0:00');
+    expect(formatTime(9.99)).toBe('0:09');
+    expect(formatTime(212.4)).toBe('3:32');
+    expect(formatTime(-4)).toBe('0:00');
+    expect(formatTime(3600)).toBe('60:00');
+  });
+});

@@ -1,0 +1,23 @@
+---
+title: '@webmusic/kernel/audio-context'
+description: 'SSR-safe construction of an AudioContext, for code that runs in Node, workers and browsers alike.'
+---
+
+`createWebAudioContext(missingMessage, options?)` constructs an
+`AudioContext` where available and throws the caller's message where not
+(SSR, Node), keeping AudioContext construction out of import-time paths.
+`getAudioContextConstructor()` returns the constructor or `undefined` for
+feature-testing.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## API Reference
+
+Every value `@webmusic/kernel/audio-context` exports, from its barrel. A class with a Headless page links to it.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `createWebAudioContext` | function | Construct an AudioContext, throwing `missingMessage` when Web Audio is unavailable. |
+| `getAudioContextConstructor` | function | The runtime AudioContext constructor (standard, else legacy `webkitAudioContext`); `undefined` when Web Audio is absent (SSR / Node). |

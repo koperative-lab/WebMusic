@@ -13,7 +13,7 @@ Status: accepted under
 [DEC-095](../DECISIONS.md#dec-095--the-packages-are-what-a-component-runs-on-editors-are-tools-built-on-them);
 implemented in Kernel `/sequence` and as the `seq` object in `/objects`.
 [STATUS](../STATUS.md), SEQ-01, owns delivery and what remains. The
-[Kernel API](../../doc/src/content/docs/kernel/api.mdx) owns exact members.
+[Kernel API](../../doc/src/content/docs/kernel/api/index.mdx) owns exact members.
 
 ## User task and boundary
 

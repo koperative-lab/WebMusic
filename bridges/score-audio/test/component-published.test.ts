@@ -8,9 +8,12 @@ import {notifyModuleChange} from '@webmusic/kernel/element';
 import {ModuleAudioEnvironment, NestedComponent, ParamHandle, ParamSurface, ParameterControl, PolyComponent, PublishedParameter, parseModuleProject,
   type ModuleHandle} from '@webmusic/kernel/module';
 import {
-  OFFICIAL_COMPONENTS, SurfaceSlot, bindComponentElement, componentParameterDescriptor, componentPublishedParameters, configureComponentElement, defineComponentElement,
-  findComponentManifest, mountComponent, projectManifest, publishedParameterStart, settableAttributes, type ComponentHandle, type ComponentManifest,
+  OFFICIAL_COMPONENTS, SurfaceSlot, componentParameterDescriptor, componentPublishedParameters, findComponentManifest, projectManifest,
+  publishedParameterStart, type ComponentManifest,
 } from '../src/component';
+import {
+  bindComponentElement, configureComponentElement, defineComponentElement, mountComponent, settableAttributes, type ComponentHandle, defineManifestElement
+} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];
@@ -74,7 +77,7 @@ describe('what an official component publishes (DEC-100, PARAM-A9)', () => {
         // A marked attribute is not a locked one, and is one the Element observes.
         if (parameter.attribute !== undefined) {
           expect(manifest.locked ?? [], manifest.name).not.toContain(parameter.attribute);
-          manifest.define();
+          defineManifestElement(manifest);
           const observed = (customElements.get(manifest.tag) as unknown as {observedAttributes?: readonly string[]}).observedAttributes ?? [];
           expect(observed, `${manifest.name} ${parameter.attribute}`).toContain(parameter.attribute);
         }
@@ -87,7 +90,7 @@ describe('what an official component publishes (DEC-100, PARAM-A9)', () => {
 
   it('leaves a marked attribute to its parameter: no setting writes it', () => {
     const keys = findComponentManifest('keys')!, track = findComponentManifest('track')!, scope = findComponentManifest('scope')!;
-    for (const manifest of [keys, track, scope]) manifest.define();
+    for (const manifest of [keys, track, scope]) defineManifestElement(manifest);
     expect(settableAttributes(keys)).not.toContain('velocity');
     expect(settableAttributes(keys)).toEqual(expect.arrayContaining(['keyboard']));
     for (const name of ['volume', 'pan']) expect(settableAttributes(track)).not.toContain(name);
@@ -190,7 +193,7 @@ describe('a parameter the Element\'s module already holds (DEC-100)', () => {
     document.body.append(box);
     return element;
   };
-  const manifest: ComponentManifest = {name: 'desk', summary: '', tag: 'div', plugin: 'test.desk', ports: [], parameters: [], width: 100, define: () => {},
+  const manifest: ComponentManifest = {name: 'desk', summary: '', tag: 'div', plugin: 'test.desk', ports: [], parameters: [], width: 100,
     params: [{name: 'masterVolume', min: 0, max: 1, value: 1, parameter: 'master-volume'}]};
   const master = (value = 1, max = 2) => new ParamHandle({id: 'master-volume', unit: 'gain', range: {min: 0, max}, defaultValue: value});
 

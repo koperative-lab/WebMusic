@@ -92,6 +92,7 @@ export const audioBridgeContext = Object.freeze({
     'AudioLivePlayground', 'AudioMixerDemo',
     'AudioPlaylistPlayground', 'AudioViewDemo', 'AudioWorkbenchDemo',
     'MultibandWaveformDemo', 'WaveformExamplesDemo', 'IndependentLoopsDemo', 'ScoreAudioSessionDemo',
+    'ComponentMountDemo',
   ],
   componentInventories: ['/audio/element/', '/audio/headless/'],
   sourceScope: 'Selected owning implementation files from the identified source snapshot. Package version labels do not establish release compatibility; imports and internal selectors are not public entries.',

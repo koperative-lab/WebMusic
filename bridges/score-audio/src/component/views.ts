@@ -23,8 +23,10 @@ import type {AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
 import {elementFitOf, fitElementHeight, notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
 import type {AudioOutputPort, ConnectionLease, ModuleHandle, NoteEvent, NoteOutputPort, ParamHandle, ProjectJsonObject} from '@webmusic/kernel/module';
-import {OFFICIAL_COMPONENTS, parameterValue, publishedParameterStart, type ComponentManifest} from './manifest';
-import {componentSettings, type ComponentSettings} from './settings';
+import {parameterValue, publishedParameterStart, type ComponentManifest} from './manifest';
+import {componentSettings} from './presentation';
+import type {ComponentSettings} from './settings';
+import {defineManifestElement} from './registry';
 import type {SurfaceSlot} from './surfaces';
 
 type ClipElement = HTMLElement & {editor: AudioClipEditor | undefined; editable: boolean};
@@ -39,21 +41,17 @@ const UNLINKED = Object.freeze({player: undefined});
 const listen = (element: HTMLElement, listener: () => void): (() => void) => observeElementModule(element, () => listener());
 const admitting = (module: ModuleHandle | undefined): module is Admitting => typeof (module as Partial<Admitting> | undefined)?.admit === 'function';
 
-/** Register the custom element of every official component; safe to call again. */
-export function defineComponentElements(): void {
-  for (const manifest of OFFICIAL_COMPONENTS) manifest.define();
-}
 
 /** A component's Element, configured from its module's config. */
 export function createComponentElement(manifest: ComponentManifest, config: ProjectJsonObject, document: Document = globalThis.document): HTMLElement {
-  manifest.define();
+  defineManifestElement(manifest);
   const element = document.createElement(manifest.tag);
   for (const [name, value] of Object.entries(manifest.attributes ?? {})) element.setAttribute(name, value);
   configureComponentElement(element, manifest, config);
   const container = manifest.container;
   if (!container) return element;
   // A declaration works inside its owner: the box holds the owner, and the owner holds the declaration.
-  container.define();
+  defineManifestElement(container);
   const outer = document.createElement(container.tag);
   for (const [name, value] of Object.entries(container.attributes ?? {})) outer.setAttribute(name, value);
   outer.append(element);

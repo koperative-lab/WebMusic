@@ -112,6 +112,7 @@ const NO_MAPPINGS: readonly ParamMapping[] = Object.freeze([]);
 
 /** One authoritative numeric parameter, shared by any number of controls. */
 export class ParamHandle {
+  /** What the parameter is: its ID, unit, range, default, display range, type and whether it takes modulation. */
   readonly descriptor: ParamDescriptor;
   private value: ParamSnapshot;
   private readonly apply?: (value: number) => void;
@@ -126,6 +127,7 @@ export class ParamHandle {
   private readonly audioTargets = new Set<{param: AudioParam; lease: ConnectionLease; binding?: ConnectionLease}>();
   private readonly listeners = new Set<{listener: (snapshot: ParamSnapshot) => void}>();
 
+  /** A parameter at `options.baseValue` (its default when omitted); `apply` writes each new value to a backend, and a write it throws leaves the value unchanged. */
   constructor(descriptor: ParamDescriptor, options: ParamHandleOptions = {}) {
     assertParamDescriptor(descriptor);
     const {min, max} = descriptor.range;
@@ -144,6 +146,7 @@ export class ParamHandle {
     this.value = Object.freeze({baseValue, revision: 0, baseRevision: 0, disposed: false, effectiveReadback: unavailable});
   }
 
+  /** The committed base value, revision and whether it is disposed. */
   get snapshot(): ParamSnapshot {
     if (!this.bus?.active) return this.value;
     return Object.freeze({...this.value, baseValue: this.bus.baseValueAt(this.bus.context.currentTime),
@@ -224,6 +227,7 @@ export class ParamHandle {
     } finally { this.bindingAudio = false; }
   }
 
+  /** Modulate the parameter by a control signal, mapped through `options`; the returned mapping disconnects it. */
   connectModulation(signal: ControlSignal, options: ParamMappingOptions): ParamMapping {
     return this.audio(signal.output.context).connect(signal, options);
   }
@@ -318,6 +322,7 @@ export class ParamHandle {
     }
   }
 
+  /** Call `listener` after every committed change; returns the unsubscribe. A disposed parameter calls nothing. */
   subscribe(listener: (snapshot: ParamSnapshot) => void): () => void {
     if (this.value.disposed) return () => {};
     const subscription = {listener};
@@ -325,6 +330,7 @@ export class ParamHandle {
     return () => { this.listeners.delete(subscription); };
   }
 
+  /** Release its audio bus and notify once; later writes throw. Repeatable. */
   dispose(): void {
     if (this.value.disposed) return;
     this.value = Object.freeze({...this.value, disposed: true, revision: this.value.revision + 1});
@@ -380,9 +386,11 @@ export class ParamHandle {
 
 /** A borrowed enumeration; creating a surface never transfers handle ownership. */
 export class ParamSurface implements Iterable<ParamHandle> {
+  /** Every parameter, in the order given. */
   readonly handles: readonly ParamHandle[];
   private readonly byId = new Map<string, ParamHandle>();
 
+  /** A surface over `handles`; two with the same ID throw. */
   constructor(handles: Iterable<ParamHandle>) {
     const entries = [...handles];
     for (const handle of entries) {
@@ -392,6 +400,7 @@ export class ParamSurface implements Iterable<ParamHandle> {
     this.handles = Object.freeze(entries);
   }
 
+  /** The parameter with descriptor ID `id`. */
   get(id: string): ParamHandle | undefined { return this.byId.get(id); }
 
   [Symbol.iterator](): Iterator<ParamHandle> { return this.handles[Symbol.iterator](); }

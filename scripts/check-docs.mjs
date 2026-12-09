@@ -343,7 +343,7 @@ function checkTitles(files) {
     if (page === 'uikit/api.mdx' && title !== '@webmusic/ui') {
       fail('title', `${page}: title is "${title}", expected '@webmusic/ui'`);
     }
-    if (page === 'bridge/api.mdx' && title !== '@webmusic/bridge') {
+    if (page === 'bridge/api/index.mdx' && title !== '@webmusic/bridge') {
       fail('title', `${page}: title is "${title}", expected '@webmusic/bridge'`);
     }
   }
@@ -413,15 +413,63 @@ async function checkUiKitLabels() {
 }
 
 /** Every sub-entry section of a root API page carries its subpath (API template). */
-function checkEntrySections(page, packageJson, entryHeading) {
-  const exports = entryNames(packageJson);
-  const documented = [...read(page).matchAll(entryHeading)].map((m) => m[1]);
-  for (const entry of exports) {
-    if (!documented.includes(entry)) fail('plan', `${relative(DOCS, page)}: no section for the ${entry} entry`);
+/**
+ * A package whose entries each have a reference page (DEC-166): `<dir>/<entry>.mdx`
+ * for every published entry, nested as the entry is (`component/element`), and
+ * no page for anything else; each titled with its entry path, and each page's
+ * `## API Reference` naming every value its entry's barrel exports. Values
+ * only, as `valueExports` reads them.
+ */
+function checkEntryPages(dir, packageJson, packageName) {
+  const entries = entryNames(packageJson);
+  const pages = [];
+  const collect = (sub) => {
+    for (const name of readdirSync(abs(sub ? `${dir}/${sub}` : dir))) {
+      const path = sub ? `${sub}/${name}` : name;
+      if (statSync(abs(`${dir}/${path}`)).isDirectory()) collect(path);
+      else if (name.endsWith('.mdx') && path !== 'index.mdx') pages.push(path.slice(0, -4));
+    }
+  };
+  collect('');
+  for (const entry of entries) {
+    if (!pages.includes(entry)) fail('plan', `${relative(DOCS, dir)}: no page for the ${packageName}/${entry} entry`);
   }
-  for (const entry of documented) {
-    if (!exports.includes(entry)) fail('plan', `${relative(DOCS, page)}: documents ${entry}, which is not an entry`);
+  for (const page of pages) {
+    if (!entries.includes(page)) { fail('plan', `${relative(DOCS, dir)}/${page}.mdx documents ${page}, which is not an entry`); continue; }
+    const file = `${dir}/${page}.mdx`;
+    const title = /^title:\s*['"]?([^'"\n]+)['"]?\s*$/m.exec(read(file))?.[1];
+    if (title !== `${packageName}/${page}`) fail('plan', `${relative(DOCS, file)}: title must be '${packageName}/${page}'`);
+    const exports = JSON.parse(read(packageJson)).exports[`./${page}`];
+    const types = typeof exports === 'string' ? exports : exports.import?.types ?? exports.types;
+    const barrel = typesSource(packageJson, types);
+    if (!barrel) { fail('plan', `${relative(DOCS, file)}: cannot find the source of ${packageName}/${page}`); continue; }
+    checkReferenceNames(file, barrel, `${packageName}/${page}`);
   }
+}
+
+/** A page's `## API Reference` names every value `barrel` exports, in the first column of its tables. */
+function checkReferenceNames(file, barrel, entry) {
+  const source = read(file);
+  const at = source.indexOf('\n## API Reference');
+  if (at < 0) { fail('plan', `${relative(DOCS, file)}: no ## API Reference`); return; }
+  const named = new Set();
+  for (const row of source.slice(at).matchAll(/^\|([^|\n]*)\|/gm)) {
+    for (const name of row[1].matchAll(/`([A-Za-z_$][\w$]*)/g)) named.add(name[1]);
+  }
+  for (const name of valueExports(barrel)) {
+    if (!named.has(name)) fail('plan', `${relative(DOCS, file)}: the API Reference does not name ${name}, which ${entry} exports`);
+  }
+}
+
+/** The source module behind a built declaration path such as `./dist/elements.d.ts`. */
+function typesSource(packageJson, types) {
+  if (!types) return undefined;
+  const base = packageJson.replace(/package\.json$/, '');
+  const stem = types.replace(/^\.\/dist\//, '').replace(/\.d\.ts$/, '');
+  for (const candidate of [`${base}src/${stem}.ts`, `${base}src/${stem}.tsx`, `${base}src/${stem}/index.ts`]) {
+    if (existsSync(abs(candidate))) return candidate;
+  }
+  return undefined;
 }
 
 /** The package's published subpaths, without the leading "./". */
@@ -437,10 +485,10 @@ function entryNames(packageJson) {
  * DOCS-SITE-PLAN.md §"Install": the package subpath table lives on the root
  * API page only).
  *
- * Kernel documents its ten entries as sections, because none has a page of
- * its own; the family roots carry a subpath table whose rows link to the
- * capability, headless and element pages. Both satisfy the same rule — the
- * entry is NAMED on the root page — so this check looks for the entry
+ * Kernel's and Bridge's root pages map their entries, each of which has a page
+ * of its own (DEC-166); the family roots carry a subpath table whose rows link
+ * to the capability, headless and element pages. Both satisfy the same rule —
+ * the entry is NAMED on the root page — so this check looks for the entry
  * specifier rather than prescribing which form it appears in.
  */
 function checkRootEntryCoverage(page, packageJson, packageName) {
@@ -806,7 +854,7 @@ for (const message of elementDocProblems({
 })) fail('page', message);
 await checkTypeSwitches(paramsCatalog);
 for (const message of headlessShapeProblems({
-  pages: files.filter((file) => /\/(?:score|audio|bridge)\/headless\//.test(file)).map((file) => ({file, source: read(file)})),
+  pages: files.filter((file) => /\/(?:score|audio|bridge|kernel)\/headless\//.test(file)).map((file) => ({file, source: read(file)})),
   readFile: read,
   frameFile: 'doc/src/components/HeadlessDemoFrame.astro',
 })) fail('headless-page', message);
@@ -819,20 +867,20 @@ checkLiveDemoCanvases(files);
 checkTitles(files);
 checkCapabilityGroups(files);
 await checkUiKitLabels();
-checkEntrySections(
-  `${DOCS}/kernel/api.mdx`,
-  'platform/kernel/package.json',
-  /^## [a-z-]+ — @webmusic\/kernel\/([a-z-]+)$/gm,
-);
-checkRootEntryCoverage(`${DOCS}/kernel/api.mdx`, 'platform/kernel/package.json', '@webmusic/kernel');
+// Kernel organizes its entries by concern, one reference page each (DEC-166):
+// a page per entry, titled with its path, and its API Reference names every
+// value the entry exports.
+checkEntryPages(`${DOCS}/kernel/api`, 'platform/kernel/package.json', '@webmusic/kernel');
+checkRootEntryCoverage(`${DOCS}/kernel/api/index.mdx`, 'platform/kernel/package.json', '@webmusic/kernel');
 checkRootEntryCoverage(`${DOCS}/score/api/index.mdx`, 'packages/score/package.json', '@webmusic/score');
 checkRootEntryCoverage(`${DOCS}/audio/api/index.mdx`, 'packages/audio/package.json', '@webmusic/audio');
 checkRootEntryCoverage(`${DOCS}/uikit/api.mdx`, 'packages/ui/package.json', '@webmusic/ui');
-// The bridge is a single-entry package: its export map has nothing but the
-// root and ./package.json, so coverage is vacuous and the page is held to the
-// title rule instead. Every root EXPORT is listed in its API Reference table,
-// which no check verifies yet — the same gap the other API pages have.
-checkRootEntryCoverage(`${DOCS}/bridge/api.mdx`, 'bridges/score-audio/package.json', '@webmusic/bridge');
+// The Bridge organizes its entries by concern as Kernel does (DEC-166): the
+// root page maps all four, each component entry has its page, and every page's
+// API Reference names every value its barrel exports.
+checkRootEntryCoverage(`${DOCS}/bridge/api/index.mdx`, 'bridges/score-audio/package.json', '@webmusic/bridge');
+checkEntryPages(`${DOCS}/bridge/api`, 'bridges/score-audio/package.json', '@webmusic/bridge');
+checkReferenceNames(`${DOCS}/bridge/api/index.mdx`, 'bridges/score-audio/src/index.ts', '@webmusic/bridge');
 for (const [packageName, capabilities] of Object.entries(requiredFeatureLayers)) {
   const family = packageName.slice('@webmusic/'.length);
   for (const [capability, layers] of Object.entries(capabilities)) {

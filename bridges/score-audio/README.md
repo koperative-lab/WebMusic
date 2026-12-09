@@ -1,8 +1,16 @@
 # @webmusic/bridge
 
 Compose `@webmusic/score` and `@webmusic/audio` under one Session, with offline
-rendering and timeline/note conversion. Score and Audio remain independent
-packages; Bridge supplies the integration between them.
+rendering and timeline/note conversion, and run components made of their
+modules. Score and Audio remain independent packages; Bridge supplies the
+integration between them.
+
+| Entry | What it holds |
+|---|---|
+| `@webmusic/bridge` | One Session for Score and Audio, conversions, offline render, transcription and the standard project plugins |
+| `@webmusic/bridge/component` | Components as data: manifests, settings, themes, saved scores, plugins and exported code; no DOM |
+| `@webmusic/bridge/component/element` | A component on a page: mounted, defined as a custom element or made a Web Audio Module; needs `@webmusic/ui` |
+| `@webmusic/bridge/component/global` | Both component entries as the `WebMusicComponent` browser bundle |
 
 ## Playback
 
@@ -45,27 +53,34 @@ the application.
 Native participants consume mapped read-only Session anchors with invalidation
 epochs and future loop segments. Backend lookahead, media fallback, effect tails
 and device latency retain explicit limits. The
-[public factory reference](../../doc/src/content/docs/bridge/api.mdx)
+[public factory reference](../../doc/src/content/docs/bridge/api/index.mdx)
 owns exact IDs, configuration and ports; the
 [runnable guide](../../doc/src/content/docs/bridge/modular-composition.mdx)
 shows save/load, missing-plugin recovery and keyboard-accessible patch editing.
 
-## Components as page elements
+## Components
 
-`@webmusic/bridge/component` (DEC-078) runs a graph-authored component outside
-the editor that made it: `createComponentPlugins` registers everything such a project may use,
+A component is a project of modules with a presentation (DEC-078, DEC-081).
+The runtime is two entries (DEC-166).
+
+`@webmusic/bridge/component` holds a component as data, with no DOM:
+`createComponentPlugins` registers everything such a project may use,
 including the official Components a graph can hold, placed by their
-manifests (DEC-081); `mountComponent` shows its
-presentation under a transport; `defineComponentElement` makes it a custom
-element; `componentModuleSource` and `componentPageSource` write exported code
-and list what it needs beyond the packages. A placed component is set by its
-Element's own attributes and `--wm-` tokens, kept in its module's config and
-checked against what the Element observes (DEC-085). A score a view edits in
-a graph is saved in the config of the box that plays it, as the Score's JSON
-gzipped into base64 text, and `ComponentHandle.save()` resolves to the
-project that holds it (DEC-087). This entry needs `@webmusic/ui`;
-the root entry does not. The [component reference](../../doc/src/content/docs/bridge/api.mdx#components-as-page-elements)
-owns the contract.
+manifests; `componentModuleSource` and `componentPageSource` write exported
+code and list what it needs beyond the packages. A placed component is set by
+its Element's own attributes and `--wm-` tokens, kept in its module's config
+(DEC-085). A score a view edits in a graph is saved in the config of the box
+that plays it, as the Score's JSON gzipped into base64 text (DEC-087).
+
+`@webmusic/bridge/component/element` puts it on a page: `mountComponent`
+shows its presentation, with no transport of its own round it (DEC-098);
+`defineComponentElement` makes it a custom element; `createComponentWam`
+makes it a Web Audio Module; `ComponentHandle.save()` resolves to the project
+with the boxes' current values. Which settings an Element takes is checked
+against the attributes it observes. This entry needs `@webmusic/ui`; the
+others do not. The [component guide](../../doc/src/content/docs/bridge/components.mdx)
+and [reference](../../doc/src/content/docs/bridge/api/component.mdx) own the
+contract.
 
 ## Conversion
 
@@ -85,7 +100,7 @@ uses `maxNotes` and `maxMeasures` to bound work.
 `dispose()` on the composition releases the engines it created and an owned
 context. A context passed in `options.context` stays caller-owned.
 
-Kernel, Score and Audio are required peers; UI is an optional peer used only by `/component`. Install compatible versions in the
+Kernel, Score and Audio are required peers; UI is an optional peer used only by `/component/element`. Install compatible versions in the
 application; Bridge externalizes them. Sharing package implementations does not
 itself share live clocks, contexts or players. Bridge boundaries live in
 [bridges/README.md](../README.md). Accepted session

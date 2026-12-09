@@ -21,6 +21,7 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
 export class EventEmitter<TEvents extends object = Record<string, unknown>> {
   private readonly listeners = new Map<keyof TEvents, Set<Listener<unknown>>>();
 
+  /** Call `listener` for every `event`; returns the function that removes it. */
   on<K extends keyof TEvents>(event: K, listener: Listener<TEvents[K]>): () => void {
     let set = this.listeners.get(event);
     if (!set) {
@@ -31,6 +32,7 @@ export class EventEmitter<TEvents extends object = Record<string, unknown>> {
     return () => this.off(event, listener);
   }
 
+  /** Call `listener` for the next `event` only; returns the function that removes it first. */
   once<K extends keyof TEvents>(event: K, listener: Listener<TEvents[K]>): () => void {
     let fired = false;
     const off = this.on(event, (data) => {
@@ -44,6 +46,7 @@ export class EventEmitter<TEvents extends object = Record<string, unknown>> {
     return off;
   }
 
+  /** Remove `listener` from `event`. */
   off<K extends keyof TEvents>(event: K, listener: Listener<TEvents[K]>): void {
     this.listeners.get(event)?.delete(listener as Listener<unknown>);
   }
@@ -108,6 +111,7 @@ export class EventEmitter<TEvents extends object = Record<string, unknown>> {
     return snapshot.length;
   }
 
+  /** Remove every listener of `event`, or of every event when none is named. */
   removeAllListeners(event?: keyof TEvents): void {
     // Tested against `undefined`, not truthiness: `keyof TEvents` admits `''`
     // and `0`, and a caller clearing one of those keys would otherwise wipe

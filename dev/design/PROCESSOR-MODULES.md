@@ -5,7 +5,7 @@ Steps 0–4 below are implemented; later steps are targets, not current API.
 Layer and public entry: Kernel `/processor` (main thread) and
 `/processor-worklet` (audio thread); domain adapters stay in Score and Audio.
 Source: [platform/kernel/src/processor/](../../platform/kernel/src/processor/).
-Owning reference: [Kernel API](../../doc/src/content/docs/kernel/api.mdx).
+Owning reference: [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx).
 Delivery owner: [STATUS](../STATUS.md), DSP-01.
 
 The [2026-11-12 proposal](../plans/2026-11-12-authored-dsp-modules.md) keeps

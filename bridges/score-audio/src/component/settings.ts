@@ -12,11 +12,11 @@
 // published parameter (DEC-100), whose value is the parameter's. A custom property is written only
 // under the public `--wm-` prefix and only with a value that fetches nothing.
 //
-// Pure: no DOM is touched beyond reading the Element class's observed
-// attributes from the custom element registry.
+// Pure: no DOM is touched. Which of these settings an Element accepts reads
+// its observed attributes, and is `@webmusic/bridge/component/element`'s
+// (`settableAttributes`, `componentSettings`, DEC-166).
 
 import type {ProjectJsonObject} from '@webmusic/kernel/module';
-import type {ComponentManifest} from './manifest';
 
 /** A component's settings, as read from its module's config. */
 export interface ComponentSettings {
@@ -41,23 +41,8 @@ export const GRAPH_ATTRIBUTES: readonly string[] = Object.freeze([
 const TOKEN_NAME = /^--wm-[a-z0-9-]+$/;
 /** Functions that load something: a token's value is a colour, a length or a number, never a resource. */
 const LOADS = /(?:url|src|image-set|image|cross-fade|element|paint)\s*\(/i;
-const MAX_VALUE = 256;
+export const MAX_VALUE = 256;
 
-type Registry = Pick<CustomElementRegistry, 'get'>;
-const registryOf = (registry?: Registry): Registry | undefined => registry ?? (globalThis as {customElements?: Registry}).customElements;
-
-/**
- * The attributes a setting may write on a component's Element: those the
- * Element observes, less the graph's, the box arguments', the manifest's
- * locked ones and those it marks as published parameters (DEC-100). Empty
- * until the Element is defined.
- */
-export function settableAttributes(manifest: ComponentManifest, registry?: Registry): readonly string[] {
-  const observed = (registryOf(registry)?.get(manifest.tag) as {observedAttributes?: readonly string[]} | undefined)?.observedAttributes ?? [];
-  const taken = new Set([...GRAPH_ATTRIBUTES, ...(manifest.locked ?? []), ...manifest.parameters.flatMap(parameter => parameter.attribute ? [parameter.attribute] : []),
-    ...(manifest.params ?? []).flatMap(parameter => parameter.attribute ? [parameter.attribute] : [])]);
-  return observed.filter(name => !taken.has(name));
-}
 
 /**
  * True for a value a setting or a rule may write: text that ends no
@@ -74,7 +59,7 @@ export function isStyleSetting(name: string, value: unknown): value is string {
   return TOKEN_NAME.test(name) && isStyleValue(value);
 }
 
-const entries = (value: unknown): [string, unknown][] =>
+export const entries = (value: unknown): [string, unknown][] =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value as Record<string, unknown>) : [];
 
 /**
@@ -108,24 +93,6 @@ export function isColorAttribute(name: string): boolean {
   return name === 'color' || name.endsWith('-color');
 }
 
-/**
- * The settings in `config` that may be applied to the component's Element;
- * anything else in `attributes` or `style` is left out without an error, so
- * a project written for a later Element still loads. A box that inherits its
- * style (DEC-090) has none of its own applied, nor a colour an attribute
- * gives it ({@link isColorAttribute}); its other attributes stay.
- */
-export function componentSettings(manifest: ComponentManifest, config: Readonly<Record<string, unknown>>, registry?: Registry): ComponentSettings {
-  const settable = new Set(settableAttributes(manifest, registry));
-  const own = styleSource(config) === 'own';
-  const attributes: Record<string, string> = {};
-  for (const [name, value] of entries(config.attributes)) {
-    if (settable.has(name) && typeof value === 'string' && value.length <= MAX_VALUE && (own || !isColorAttribute(name))) attributes[name] = value;
-  }
-  const style: Record<string, string> = {};
-  if (own) for (const [name, value] of entries(config.style)) if (isStyleSetting(name, value)) style[name] = value.trim();
-  return {attributes, style};
-}
 
 /**
  * `config` with one setting written, or removed when `value` is undefined.

@@ -78,6 +78,7 @@ const LATE_LIMIT = 0.1;
 /** The last event group handed out, used to continue without repeating or skipping. */
 interface Mark { pass: number; time: number; position: number; when: number; scale: number; fired: number }
 
+/** Plays a sequence against a borrowed transport (DEC-095): it reads positions from a time source, asks a borrowed clock to call it shortly before each event is due, and hands the events to sinks with their exact time. It makes no sound and owns no clock. */
 export class SequencePlayer {
   readonly #options: SequencePlayerOptions;
   readonly #catchUp: number;
@@ -106,10 +107,14 @@ export class SequencePlayer {
     this.#catchUp = catchUp;
   }
 
+  /** True between `start()` and `stop()`. */
   get running(): boolean { return this.#running; }
+  /** True once `dispose()` has run. */
   get disposed(): boolean { return this.#disposed; }
+  /** Whether it plays the sequence again from its start when it reaches its length. */
   get loop(): boolean { return this.#loop; }
   set loop(value: boolean) { this.#alive(); if (this.#loop === value) return; this.#loop = value; this.#ended = false; if (this.#running) this.#schedule(); }
+  /** The transport position, in seconds, at which the sequence begins. */
   get offset(): number { return this.#offset; }
   set offset(value: number) {
     this.#alive();
@@ -145,6 +150,7 @@ export class SequencePlayer {
     if (this.#running) this.#schedule();
   }
 
+  /** Stop and refuse further use. Repeatable. */
   dispose(): void {
     if (this.#disposed) return;
     this.stop();

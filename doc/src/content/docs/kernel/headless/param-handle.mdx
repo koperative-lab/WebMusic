@@ -1,0 +1,89 @@
+---
+title: 'ParamHandle'
+description: 'One authoritative numeric parameter shared by every control, binding, macro and modulation that writes or reads it.'
+sidebar:
+  order: 9
+---
+`ParamHandle` is one parameter: a descriptor that says what it is — ID, unit,
+range, default, display range, type — and a committed base value with a
+revision. Every control that shows it, every binding and macro that writes
+it, and every modulation that moves it share the one handle, so they never
+disagree (DEC-100). A module publishes its parameters as handles; a
+`ParamSurface` collects them by ID.
+
+`ParamMacro` writes several parameters at once from one value from 0 to 1,
+each through its own endpoints, as an ordinary control would.
+
+## Import
+
+```ts
+import {ParamHandle} from '@webmusic/kernel/module';
+
+const cutoff = new ParamHandle({
+  id: 'cutoff', unit: 'hertz', range: {min: 20, max: 20000}, defaultValue: 1000,
+}, {apply: (value) => { filter.frequency.value = value; }});
+
+const off = cutoff.subscribe(({baseValue}) => console.log(baseValue));
+cutoff.setBaseValue(2400);
+```
+
+## Ports and composition
+
+A parameter is reached through the module that publishes it, as one of its
+`params`. `bindAudioParam(context, param)` lets the handle drive a native
+`AudioParam`; `connectModulation(signal, options)` adds a control signal on
+top of the base value and returns the mapping that removes it;
+`scheduleAutomation` writes base automation on the audio clock. A modulation
+never changes the base value a control shows and a project saves.
+
+## Ownership
+
+A handle owns its CV bus in one audio context and releases it with
+`releaseAudio(context)` or `dispose()`. Writing the base value is synchronous:
+`apply` runs first, and a throw leaves the snapshot unchanged. A macro writes
+its targets through `setBaseValue` and never disposes them.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`ParamHandle`** — `new ParamHandle(descriptor, options?)`. A parameter at `options.baseValue` (its default when omitted); `apply` writes each new value to a backend, and a write it throws leaves the value unchanged.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `descriptor` | readonly property | What the parameter is: its ID, unit, range, default, display range, type and whether it takes modulation. |
+| `snapshot` | getter | The committed base value, revision and whether it is disposed. |
+| `meter()` | method | A meter of this parameter's value with its modulation (DEC-104), for a control that shows it; undefined while nothing modulates or automates it, since its value is then its base value. The caller releases the meter. |
+| `modulations` | getter | The control signals connected to this parameter now, in the order they were connected (DEC-104): each mapping's `depth` is how far it carries the value and `setDepth` changes it, which this parameter's observers hear as a change of `modulationRange`. A mapping a project connected has its modulation record's `id`. |
+| `audio(context)` | method | Lazily prepares one context's full-value CV bus. |
+| `bindAudioParam(context, param, options?)` | method | Borrow a native target; lazy bindings need no nodes until modulation starts. |
+| `connectModulation(signal, options)` | method | Modulate the parameter by a control signal, mapped through `options`; the returned mapping disconnects it. |
+| `scheduleAutomation(context, events, referenceTime?)` | method | Replaces base automation using a clock captured before planning the events. referenceTime is absolute AudioContext seconds and defaults to call entry; it must be finite, nonnegative and no later than context.currentTime. Events must be ordered at or after it. Clock advance during submission evaluates elapsed ramps and retains their future endpoints. An empty schedule holds the current modeled base. Native clock crossings receive bounded repair; prolonged stalls can underrun. |
+| `cancelAutomation()` | method | Cancels the future trajectory and holds its current modeled base. |
+| `releaseAudio(context)` | method | Dispose only this context's CV graph, keeping the shared parameter reusable. |
+| `setBaseValue(value)` | method | Commit a base value. A parameter that is not a plain number (DEC-100) takes the nearest whole number; a `trigger` written above zero fires — its backend and its observers see 1 — and is then 0 again, with a second notification. |
+| `subscribe(listener)` | method | Call `listener` after every committed change; returns the unsubscribe. A disposed parameter calls nothing. |
+| `dispose()` | method | Release its audio bus and notify once; later writes throw. Repeatable. |
+
+**`ParamSurface`** — `new ParamSurface(handles)`. A surface over `handles`; two with the same ID throw.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `handles` | readonly property | Every parameter, in the order given. |
+| `get(id)` | method | The parameter with descriptor ID `id`. |
+
+**`ParamMacro`** — `new ParamMacro(targets, options?)`. A macro over `targets` at `options.value` (0 by default). Throws when a target appears twice, is disposed, or has endpoints outside its range.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `targets` | readonly property | Each parameter it writes, with the endpoints its 0–1 value maps to in that parameter's unit. |
+| `value` | getter | The macro's value, 0 to 1. |
+| `setValue(value)` | method | Write every target at once from `value` (0 to 1), as a control would. Throws once disposed or when re-entered. |
+| `subscribe(listener)` | method | Call `listener` after each new value; returns the unsubscribe. |
+| `dispose()` | method | Stop notifying; the targets keep their values and stay their owners'. |
+
+</details>
+
+## Related
+
+- [Shared parameters](/kernel/api/module/#shared-parameters) — descriptors, units, modulation and automation in the module entry.
+- [GraphModule](/kernel/headless/graph-module/) — modules publish their parameters as handles.

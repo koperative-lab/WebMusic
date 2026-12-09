@@ -5,12 +5,15 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, parseModuleProject, serializeModuleProject, type ModuleProject, type ProjectAssetReference} from '@webmusic/kernel/module';
 import {
-  COMPONENT_PLUGIN_VERSION, CONTROL_KINDS, SKINNED_CONTROL_KINDS, SKIN_LAYER_KINDS, STYLE_ASSET_MEDIA_TYPES, compileStyleRules, componentAssetDataUri, componentAssetMediaType,
-  componentFonts, componentSkins, componentStandaloneModuleSource, componentStyleContracts, controlCaption, controlSize, controlSkin, createStyleAssets, defineComponentElements, findComponentManifest,
-  isRuleDeclaration, loadStyleFonts, mountComponent, ownSkin, skinAssetIds, skinStyleContract, styleAssetAddress, styleAssetIds, styleAssetKind, styleAssetUrl, styleFonts, styleRules,
-  styleSkin, withComponentFonts, withComponentSkin, withOwnSkin, withStyleAssets,
-  type ComponentHandle,
+  COMPONENT_PLUGIN_VERSION, STYLE_ASSET_MEDIA_TYPES, componentAssetDataUri, componentAssetMediaType, componentFonts, componentStandaloneModuleSource,
+  createStyleAssets, findComponentManifest, styleAssetAddress, styleAssetIds, styleAssetKind, styleAssetUrl, styleFonts, withComponentFonts,
+  withStyleAssets,
 } from '../src/component';
+import {
+  CONTROL_KINDS, SKINNED_CONTROL_KINDS, SKIN_LAYER_KINDS, compileStyleRules, componentSkins, componentStyleContracts, controlCaption, controlSize,
+  controlSkin, defineComponentElements, isRuleDeclaration, loadStyleFonts, mountComponent, ownSkin, skinAssetIds, skinStyleContract, styleRules,
+  styleSkin, withComponentSkin, withOwnSkin, type ComponentHandle,
+} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];

@@ -39,6 +39,13 @@ export interface ScrollDriverOptions {
   autoplay?: boolean;
 }
 
+/**
+ * Drive `transport` from scrolling `container` (the window by default). In
+ * `position` mode the scroll fraction seeks the same fraction of the length;
+ * in `delta` mode each scrolled pixel scrubs `1 / pixelsPerSecond` seconds
+ * (200 by default), and `autoplay` plays while scrolling down and pauses 200 ms
+ * after it stops. Returns the release, which removes the listener.
+ */
 export function bindScroll(transport: PlaybackTransport, options: ScrollDriverOptions = {}): () => void {
   const {container = window, mode = 'position', pixelsPerSecond = 200, autoplay = false} = options;
   const isWindow = container === window || container instanceof Window;
@@ -83,6 +90,12 @@ export interface PointerDriverOptions {
   cursor?: string;
 }
 
+/**
+ * Scrub `transport` by dragging on `element` along `axis` (`x` by default):
+ * each pixel moves `1 / pixelsPerSecond` seconds (150 by default). A drag
+ * pauses a playing transport and plays it again on release. Returns the
+ * release, which removes the listeners.
+ */
 export function bindPointer(transport: PlaybackTransport, element: Element, options: PointerDriverOptions = {}): () => void {
   const {axis = 'x', pixelsPerSecond = 150, cursor = axis === 'x' ? 'ew-resize' : 'ns-resize'} = options;
   let dragging = false;
@@ -129,6 +142,12 @@ export interface OrientationDriverOptions {
   mode?: 'seek' | 'rate';
 }
 
+/**
+ * Drive `transport` from device orientation: the `axis` angle (`gamma` by
+ * default) across `range` (−45° to 45°) is a fraction that seeks the same
+ * fraction of the length (`seek`), or sets a rate from 0.25× to 4× (`rate`).
+ * Returns the release, which removes the listener.
+ */
 export function bindOrientation(transport: PlaybackTransport, options: OrientationDriverOptions = {}): () => void {
   const {axis = 'gamma', range = [-45, 45], mode = 'seek'} = options;
   const [minAngle, maxAngle] = range;
@@ -152,6 +171,12 @@ export interface ValueDriverOptions {
   mode?: 'seek' | 'rate';
 }
 
+/**
+ * Drive `transport` from any value read every `interval` milliseconds (50 by
+ * default): in `seek` mode a value from 0 to 1 seeks that fraction of the
+ * length; in `rate` mode it is the rate, at least 0.1. Returns the release,
+ * which stops the polling.
+ */
 export function bindValue(transport: PlaybackTransport, options: ValueDriverOptions): () => void {
   const {getValue, interval = 50, mode = 'seek'} = options;
   const id = setInterval(() => {

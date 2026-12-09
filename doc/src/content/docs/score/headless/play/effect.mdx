@@ -120,7 +120,7 @@ slot index. Custom recipes without metadata retain native parameter descriptors.
 recipe again. Numeric base-value edits update the existing instance; replacing
 a recipe builds a candidate chain and preserves the working chain on failure.
 The legacy effect occupies the reserved compatibility slot before explicit
-inserts. See [Kernel effect ownership](/kernel/api/#effect--webmusickerneleffect).
+inserts. See [Kernel effect ownership](/kernel/api/effect/).
 
 <details class="component-section">
 <summary>API</summary>
@@ -149,7 +149,7 @@ optional. The option types are exported from the same Headless entry.
 | `Effect.chain(...effects)` | Series composition; skips `null`/`undefined`. An empty chain is unity gain. | No combined map for a nonempty chain |
 
 The insert effects — every factory above but `analyser`, `custom`, `from` and
-`chain` — are [Kernel's effect recipes](/kernel/api/#the-effects-both-families-insert)
+`chain` — are [Kernel's effect recipes](/kernel/api/effect/#the-effects-both-families-insert)
 (DEC-150), the ones Audio's effect functions are: each carries its `label`
 (`'Reverb'`) and the parameters a panel sweeps, a gain stage from 0 to 2, and its
 multi-node graphs take down only their own edges on `dispose()`.

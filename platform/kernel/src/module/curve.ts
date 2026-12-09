@@ -18,7 +18,7 @@ export interface CurvePoint {
 }
 
 /** The most points a curve holds. */
-export const CURVE_MOST_POINTS = 64;
+export const MAX_CURVE_POINTS = 64;
 
 /** The curve a control starts with: up to the top at the middle and down again. */
 export const DEFAULT_CURVE: readonly CurvePoint[] = Object.freeze([
@@ -31,12 +31,12 @@ const bendOf = (value: unknown): number => typeof value === 'number' && Number.i
 /**
  * A curve as it is kept: every point inside the unit square, in order of
  * `x` (points given at one `x` keep the order they came in, which is a
- * step), the first at 0 and the last at 1, at most `CURVE_MOST_POINTS` of
+ * step), the first at 0 and the last at 1, at most `MAX_CURVE_POINTS` of
  * them. Fewer than two points give a level line at the one point's level, or
  * at 0. The points are new frozen objects; a `bend` of 0 is left out.
  */
 export function normalizeCurve(points: readonly Partial<CurvePoint>[] | undefined): readonly CurvePoint[] {
-  const given = (Array.isArray(points) ? points : []).filter(point => point !== null && typeof point === 'object').slice(0, CURVE_MOST_POINTS)
+  const given = (Array.isArray(points) ? points : []).filter(point => point !== null && typeof point === 'object').slice(0, MAX_CURVE_POINTS)
     .map((point, index) => ({x: unit(point.x, 0), y: unit(point.y, 0), bend: bendOf(point.bend), index}));
   given.sort((a, b) => a.x - b.x || a.index - b.index);
   if (given.length < 2) {
@@ -93,7 +93,7 @@ export function curveToList(points: readonly CurvePoint[]): number[] {
  * finite number, is no curve and gives `undefined`.
  */
 export function curveFromList(numbers: readonly unknown[]): readonly CurvePoint[] | undefined {
-  if (!Array.isArray(numbers) || numbers.length < 6 || numbers.length % 3 !== 0 || numbers.length > CURVE_MOST_POINTS * 3) return undefined;
+  if (!Array.isArray(numbers) || numbers.length < 6 || numbers.length % 3 !== 0 || numbers.length > MAX_CURVE_POINTS * 3) return undefined;
   if (!numbers.every(value => typeof value === 'number' && Number.isFinite(value))) return undefined;
   const points: CurvePoint[] = [];
   for (let index = 0; index < numbers.length; index += 3) points.push({x: numbers[index] as number, y: numbers[index + 1] as number, bend: numbers[index + 2] as number});

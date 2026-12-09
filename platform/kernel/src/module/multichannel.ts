@@ -15,6 +15,7 @@ import {
 // channel through its own instance and merges them again.
 // ============================================================================
 
+/** The most channels a multichannel module splits a connection into. */
 export const MAX_MC_CHANNELS = 32;
 
 function channelCount(value: unknown): number {

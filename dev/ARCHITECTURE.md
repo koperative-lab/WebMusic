@@ -37,11 +37,11 @@ boundary is not necessarily a separate npm package.
 
 | Path | Package / responsibility |
 |---|---|
-| `platform/kernel` | `@webmusic/kernel`: domain-neutral events, lifecycle and worker utilities, playback/effect contracts, time math and synchronization. |
+| `platform/kernel` | `@webmusic/kernel`: domain-neutral contracts every family shares — events, Element discovery and lifecycle, workers, players, drivers and insert effects, the module graph and its processors, messages, metering, transport time, the Session, sequences and their React readings. |
 | `packages/ui` | `@webmusic/ui`: DOM presenters, structural bindings and semantic styling hooks; no workspace dependencies. |
 | `packages/score` | `@webmusic/score`: immutable Score model, MIDI/MusicXML/MXL/ABC I/O, playback, analysis, views and React composition. |
 | `packages/audio` | `@webmusic/audio`: AudioClip, decoding, playback, recording, analysis, views and React composition; format support depends on the selected decoder. |
-| `bridges/score-audio` | `@webmusic/bridge`: Score/Audio synchronization, rendering and model conversion. |
+| `bridges/score-audio` | `@webmusic/bridge`: Score/Audio synchronization, rendering and model conversion at its root; the component runtime — components as data in `/component`, on a page in `/component/element` (DEC-166). |
 | `doc` | Astro documentation app with its own page shell (`src/site/`, DEC-070); content is organized under `kernel/`, `uikit/`, `bridge/`, `score/` and `audio/`. |
 | `doc/shared` | Shared documentation `ui.css`, `ui.ts` and `ui-catalog.ts`; not a separate workspace package. |
 | `scripts/` | Package, source, component, documentation and release-manifest checks; `release-pipeline/` preserves historical release machinery. |
@@ -61,11 +61,11 @@ specified by each package manifest.
 
 | Package | Workspace dependencies | Workspace peer dependencies |
 |---|---|---|
-| Kernel | None | None |
+| Kernel | None | None (React optional, for `/react` only) |
 | UI | None | None |
 | Score | None | Kernel required; UI optional |
 | Audio | None | Kernel required; UI optional |
-| Bridge | None | Kernel, Score and Audio required |
+| Bridge | None | Kernel, Score and Audio required; UI optional, for `/component/element` only |
 
 Required peers let the application select compatible Kernel/domain implementations
 and keep those packages external to consumer builds. They do not allocate a shared
@@ -405,8 +405,9 @@ introduced modular composition;
 makes it the only model: every Element and Headless runtime is a module with
 typed audio, note, control, transport and source ports; DEC-075 adds message
 ports for discrete values between objects. Kernel `/module`, `/session` and
-`/effect` supply the shared runtime, `/objects` the message object library, and
-`/element` scoped browser discovery.
+`/effect` supply the shared runtime, `/message` the message modules (DEC-097
+moved them out of the retired `/objects`), and `/element` scoped browser
+discovery.
 [Modular composition](design/MODULAR-COMPOSITION.md) owns the context, typed-port,
 route-lease, effect/parameter and Session invariants. DOM layout, resource
 ownership, audio routing and Session membership remain separate relationships.
@@ -426,14 +427,24 @@ persistence and precision remain later stages.
 
 Each package exports `.` and `/package.json`. Score/Audio capability roots are
 APIs; `/element` is the only element spelling. `/elements` and `/api` are not
-public aliases. Kernel exports `/events`, `/element`, `/worker`,
-`/audio-context`, `/player`, `/effect`, `/module`, `/session`, `/meter`,
-`/transport`, `/tick`, `/processor`, `/processor-worklet`, `/objects` and
-`/sequence`. Domain packages have no `/session` alias. Bridge exports its
-capabilities from its package root, components as page elements and code from
-`/component`, and `/component/global`, that entry as one browser bundle
-(DEC-095). Exact entry sets
-are reconciled between manifests and `expectedPublicEntries`.
+public aliases.
+
+The two families organize their entries by capability and layer (`/play`,
+`/play/headless`, `/play/element` and so on). The platform packages, Kernel
+and Bridge, organize theirs by concern (DEC-166): each entry is one contract a
+family or an application imports alone, and an entry that touches the DOM is
+separate from one that does not. Kernel exports `/events`, `/element`,
+`/worker`, `/audio-context`, `/player`, `/drivers`, `/effect`, `/module`,
+`/meter`, `/transport`, `/tick`, `/session`, `/processor`,
+`/processor-worklet`, `/sequence`, `/message` and `/react`; its root
+re-exports every entry except `/react`, which needs React. Domain packages have
+no `/session` alias. Bridge exports its Score/Audio coordination from its
+package root; `/component`, the component runtime as data — manifests,
+settings, themes, saved documents, plugins and exported code — with no DOM or
+UI Kit; `/component/element`, a component on a page, with the UI Kit and the
+families' Elements; and `/component/global`, both as one browser bundle
+(DEC-095). Exact entry sets are reconciled between manifests and
+`expectedPublicEntries`.
 
 Editing adds no entries of its own: its API, Headless and Element pieces ship
 through the existing View entries, and Audio sequence export through Play.
@@ -449,12 +460,13 @@ require: { types: *.d.cts, default: *.cjs }
 ```
 
 `/global` is a browser IIFE of `/auto`, with `types` + `default` only, not ESM/CJS
-conditions. Bridge's `/component/global` is the IIFE of `/component`: it
-exposes `WebMusicComponent`, carries Kernel, UI Kit, Score and Audio from
-source, and registers no element until a page calls
-`defineComponentElement`. Score play exposes `WebMusicScorePlay`; Audio exposes
-`WebMusicAudioPlay`, `WebMusicAudioAnalyze` and `WebMusicAudioView`. These entries
-register elements on evaluation and declare side effects. Worker runtimes also
+conditions. Bridge's `/component/global` is the IIFE of `/component` and
+`/component/element` together: it exposes `WebMusicComponent`, carries Kernel,
+UI Kit, Score and Audio from source, and registers no element until a page
+calls `defineComponentElement`. Score exposes `WebMusicScoreView`,
+`WebMusicScorePlay` and `WebMusicScoreAnalyze`; Audio exposes
+`WebMusicAudioView`, `WebMusicAudioPlay` and `WebMusicAudioAnalyze`. The
+families' bundles register elements on evaluation and declare side effects. Worker runtimes also
 declare registration effects, guarded by `dedicatedWorkerScope()` so SSR and
 main-thread imports register no worker handler. Other public entries remain free
 of import-time side effects.

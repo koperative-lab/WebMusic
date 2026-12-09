@@ -21,6 +21,8 @@ export type ProcessorSource =
 
 /** The context cannot host a processor: it has no `audioWorklet`. */
 export class ProcessorUnavailableError extends Error {
+  /** Stable across releases, as the families' error codes are (DEC-166). */
+  readonly code = 'kernel-processor-unavailable';
   constructor(message = 'AudioWorklet is unavailable in this audio context.') {
     super(message);
     this.name = 'ProcessorUnavailableError';

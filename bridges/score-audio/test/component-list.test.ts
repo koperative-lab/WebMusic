@@ -3,7 +3,7 @@
 // its own, sized by its items, mounted with the UI Kit list over the module.
 import {afterEach, describe, expect, it} from 'vitest';
 import type {Message, ModuleControl} from '@webmusic/kernel/module';
-import {CONTROL_KINDS, controlStyleContract, mountModuleControl} from '../src/component';
+import {CONTROL_KINDS, controlStyleContract, mountModuleControl} from '../src/component/element';
 
 afterEach(() => { document.body.replaceChildren(); });
 

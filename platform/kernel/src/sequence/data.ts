@@ -6,7 +6,9 @@
 import type {JsonValue} from '../module/message';
 import {tickSeconds, type MusicalTempo} from '../transport';
 
+/** The `schema` of a saved sequence. */
 export const SEQUENCE_SCHEMA = 'webmusic.sequence';
+/** The `version` of a saved sequence this Kernel writes and reads. */
 export const SEQUENCE_VERSION = 1;
 
 /** The axis event times are written on: musical ticks (480 per quarter note) or seconds. */
@@ -189,6 +191,7 @@ export function addTrack(sequence: Sequence, init: SequenceTrackInit, index = se
   return parseSequence({...sequence, tracks});
 }
 
+/** The sequence without the track `trackId`. Throws when it has no such track. */
 export function removeTrack(sequence: Sequence, trackId: string): Sequence {
   trackOf(sequence, trackId);
   return parseSequence({...sequence, tracks: sequence.tracks.filter(item => item.id !== trackId)});

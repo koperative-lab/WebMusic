@@ -1,0 +1,51 @@
+---
+title: '@webmusic/kernel/drivers'
+description: 'Browser input — scroll, pointer drag, device orientation and polled values — mapped onto any structural playback transport.'
+---
+
+Browser input mapped onto a player's transport (DEC-165): page or element
+scroll, a pointer drag, device orientation and any polled value. Nothing here
+is a domain's, so `@webmusic/score/play/drivers` and
+`@webmusic/audio/play/drivers` carry these functions for their players. The
+transport is structural; `ScorePlayer` and `AudioPlayer` satisfy it:
+
+```ts
+interface PlaybackTransport {
+  readonly seconds: number;   // real seconds at the current rate
+  readonly duration: number;
+  readonly playing: boolean;
+  scrub(deltaSeconds: number): void;
+  seekFraction(fraction: number): void;
+  setRate(rate: number): void;
+  play(): void | Promise<void>;
+  pause(): void;
+}
+```
+
+| Function | Input |
+| --- | --- |
+| `bindScroll(transport, {container?, mode?, pixelsPerSecond?, autoplay?})` | Scroll position seeks (`position`, the default) or scroll movement scrubs (`delta`); `autoplay` plays while scrolling down and pauses 200 ms after it stops. |
+| `bindPointer(transport, element, {axis?, pixelsPerSecond?, cursor?})` | A drag scrubs by `pixelsPerSecond` (150), pausing a playing transport until the release. |
+| `bindOrientation(transport, {axis?, range?, mode?})` | Tilt across `range` (−45° to 45° of `gamma`) seeks, or sets the rate from ¼× to 4×. |
+| `bindValue(transport, {getValue, interval?, mode?})` | A number polled every `interval` ms (50) seeks as a fraction 0–1, or sets the rate (at least 0.1). |
+
+Each returns the release of the listeners or timer it installed; the
+transport and the elements stay the caller's. The entry evaluates anywhere,
+and a binding needs a browser.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## API Reference
+
+Every value `@webmusic/kernel/drivers` exports, from its barrel. A class with a Headless page links to it.
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `bindOrientation` | function | Drive `transport` from device orientation: the `axis` angle (`gamma` by default) across `range` (−45° to 45°) is a fraction that seeks the same fraction of the length (`seek`), or sets a rate from 0.25× to 4× (`rate`). |
+| `bindPointer` | function | Scrub `transport` by dragging on `element` along `axis` (`x` by default): each pixel moves `1 / pixelsPerSecond` seconds (150 by default). |
+| `bindScroll` | function | Drive `transport` from scrolling `container` (the window by default). |
+| `bindValue` | function | Drive `transport` from any value read every `interval` milliseconds (50 by default): in `seek` mode a value from 0 to 1 seeks that fraction of the length; in `rate` mode it is the rate, at least 0.1. |
+
+**Types.** `OrientationDriverOptions` · `PlaybackTransport` · `PointerDriverOptions` · `ScrollDriverOptions` · `ValueDriverOptions` — each is explained with the export that takes or returns it.

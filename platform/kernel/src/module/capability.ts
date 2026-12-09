@@ -5,6 +5,7 @@ export interface CapabilityKey<T> {
   readonly type?: T;
 }
 
+/** A new key a context lends a capability under; two keys with the same name are still distinct. Throws a `TypeError` for an empty name. */
 export function createCapabilityKey<T>(name: string): CapabilityKey<T> {
   if (!name.trim()) throw new TypeError('Capability name must not be empty');
   return Object.freeze({name, identity: Symbol(name)});

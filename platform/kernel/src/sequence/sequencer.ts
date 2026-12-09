@@ -61,10 +61,13 @@ function ensureTrack(sequence: Sequence, id: string, kind: string): Sequence {
  * loop ends.
  */
 export class Sequencer extends GraphModule {
+  /** The module type a project saves it as. */
   static readonly type = 'webmusic.sequencer';
+  /** Its control inlet: `start`, `stop`, `loop`, `note`, `event`, `length` and `clear` messages. */
   readonly inputs = {control: this.input('control', 'start, stop, loop, note, event, length, clear', value => this.#receive(value))};
   /** The notes of the `note` tracks, on the audio clock. */
   readonly notes: NoteOutputPort;
+  /** `events`: each event of a message track as `<track> message…` as it plays; `done`: a bang when a sequence that does not loop ends. */
   readonly outputs: {readonly events: MessageOutputPort; readonly done: MessageOutputPort};
   /** The sequence it plays, to read, edit and subscribe to. */
   readonly document: SequenceDocument;
@@ -104,10 +107,12 @@ export class Sequencer extends GraphModule {
   override get capabilities(): ModuleCapabilities { return this.#capabilities; }
   /** Whether it follows the transport. */
   get running(): boolean { return this.#running; }
+  /** Whether it plays the sequence again when it reaches its length. */
   get loop(): boolean { return this.#player.loop; }
   set loop(value: boolean) { this.#player.loop = value; }
   /** Follow the transport. Activates the module if it is not yet active. */
   start(): void { this.#running = true; if (!this.active) this.activate(); else this.#follow(); }
+  /** Stop playing and release the notes that sound. */
   stop(): void { this.#running = false; this.#follow(); }
 
   exportOptions(): ModuleOptionsJson {

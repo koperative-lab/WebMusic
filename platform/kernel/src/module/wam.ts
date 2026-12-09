@@ -78,6 +78,7 @@ export interface WamModule {
   destroyGui(gui: Element): void;
 }
 
+/** The capability a Web Audio Module's module lends: the plugin instance with its own GUI. */
 export const WAM_MODULE: CapabilityKey<WamModule> = createCapabilityKey<WamModule>('webmusic.wam-module');
 
 async function defaultLoad(url: string): Promise<WamConstructorLike> {

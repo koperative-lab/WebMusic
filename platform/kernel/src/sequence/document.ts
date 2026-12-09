@@ -19,6 +19,7 @@ export interface SequenceDocumentOptions {
   readonly onListenerError?: (error: unknown) => void;
 }
 
+/** The one owner that commits a sequence's content and its revision, with optional bounded history (DEC-095); clocks, players and views borrow its snapshot and subscribe. */
 export class SequenceDocument {
   #sequence: Sequence;
   #revision = 0;
@@ -39,6 +40,7 @@ export class SequenceDocument {
     this.#sequence = initial === undefined ? createSequence() : parseSequence(initial);
   }
 
+  /** True once `dispose()` has run. */
   get disposed(): boolean { return this.#disposed; }
 
   /** The committed state; the same object until the next change. */

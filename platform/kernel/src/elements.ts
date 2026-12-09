@@ -12,6 +12,7 @@
 
 import {observeElementTarget, type ElementTargetState} from './element-target';
 
+/** `HTMLElement` in a browser and an empty class elsewhere: the base every package Element extends, so its module imports in Node, workers and SSR. */
 export const HTMLElementBase = (
   typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown)
 ) as typeof HTMLElement;

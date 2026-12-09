@@ -16,7 +16,7 @@ a render.
 
 The eleven insert effects — `gain`, `panner`, `filter`, `delay`, `reverb`,
 `compressor`, `limiter`, `tremolo`, `chorus`, `distortion` and `bitcrusher` — are
-[Kernel's effect recipes](/kernel/api/#the-effects-both-families-insert)
+[Kernel's effect recipes](/kernel/api/effect/#the-effects-both-families-insert)
 (DEC-150), the ones Score's `Effect` factories are: the same parameters, ranges
 and sound on either side.
 
@@ -101,7 +101,7 @@ slot index. Custom recipes without metadata retain native parameter descriptors.
 recipe again. Numeric base-value edits update the existing instance; replacing
 a recipe builds a candidate chain and preserves the working chain on failure.
 The legacy effect occupies the reserved compatibility slot before explicit
-inserts. See [Kernel effect ownership](/kernel/api/#effect--webmusickerneleffect).
+inserts. See [Kernel effect ownership](/kernel/api/effect/).
 
 <details class="component-section">
 <summary>API</summary>

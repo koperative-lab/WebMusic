@@ -201,15 +201,21 @@ export class ModuleProjectRuntime {
       for (const observer of [...this.#observers]) { try { observer(event); } catch (error) { this.#report(error); } }
     };
   }
+  /** The active graph's module context; none before the first restore commits. */
   get context(): ModuleContext | undefined { return this.#graph?.context; }
+  /** The active graph's Session: the only command authority of its transport. */
   get session(): SessionTransport | undefined { return this.#graph?.session; }
+  /** The active graph's context, Session and a module lookup, together. */
   get resources(): ProjectRuntimeResources | undefined {
     const graph = this.#graph;
     return graph && Object.freeze({context: graph.context, session: graph.session, module: (id: string) => graph.handles.get(id)});
   }
+  /** The running module saved under `id` in the active graph. */
   getModule(id: string): ModuleHandle | undefined { return this.#graph?.handles.get(id); }
+  /** The macro saved under `id` in the active graph. */
   getMacro(id: string): ParamMacro | undefined { return this.#graph?.macros.get(id); }
 
+  /** The active project as it would be saved, each module's status and ports, and what could not be resolved. */
   snapshot(): ProjectRuntimeSnapshot {
     const graph = this.#graph;
     return this.#captureSnapshot(graph, graph ? this.#exportGraph(graph) : undefined);
@@ -231,6 +237,7 @@ export class ModuleProjectRuntime {
     });
   }
 
+  /** The active project with its modules' current parameters, configs, macros, modulation depths and Session position. Throws before the first commit. */
   exportProject(): ModuleProject {
     return this.#exportGraph(this.#requireGraph());
   }
@@ -291,9 +298,11 @@ export class ModuleProjectRuntime {
     }
   }
 
+  /** Restore the active project again, so plugins registered since resolve the modules that were missing. */
   retryMissing(options: ProjectRestoreOptions = {}): Promise<ProjectRestoreResult> {
     return this.restore(this.exportProject(), options);
   }
+  /** Abandon the restore in progress; the active graph stays as it is. */
   cancelRestore(): void {
     const pending = this.#pending;
     if (!pending) return;
@@ -401,6 +410,7 @@ export class ModuleProjectRuntime {
     if (bindings !== graph.boundBindings) { graph.boundBindings = bindings; graph.bindings.set(graph.project.bindings ?? []); }
     else graph.bindings.refresh();
   }
+  /** Change module labels and the layout without rebuilding anything. */
   updatePresentation(options: {modules?: readonly {id: string; label?: string}[]; layout?: ProjectLayout}): void {
     const graph = this.#requireEditable();
     const records = new Map(graph.project.modules.map(record => [record.id, record]));
@@ -439,6 +449,7 @@ export class ModuleProjectRuntime {
     } catch (error) { this.#retire(lease); throw error; }
     finally { this.#finishEdit(committed); }
   }
+  /** Remove the connection `id` without recreating playing modules. */
   disconnect(id: string): ProjectRuntimeSnapshot {
     const graph = this.#requireEditable();
     const generation = this.#generation;
@@ -460,6 +471,7 @@ export class ModuleProjectRuntime {
     } finally { this.#finishEdit(committed); }
   }
 
+  /** Connect one modulation of a control output to a parameter (DEC-104), without rebuilding. */
   async connectModulation(record: ProjectModulationRecord): Promise<ProjectRuntimeSnapshot> { return this.#connectModulationNow(record); }
   /** The whole of `connectModulation`, which waits for nothing: a module that asks for a modulation is given it at once (DEC-106). */
   #connectModulationNow(record: ProjectModulationRecord): ProjectRuntimeSnapshot {
@@ -501,6 +513,7 @@ export class ModuleProjectRuntime {
       depth: route.depth, ...(route.polarity ? {polarity: route.polarity} : {})});
     return graph.modulationLeases.get(id);
   }
+  /** Remove the modulation `id`; its parameter returns to its base value. */
   disconnectModulation(id: string): ProjectRuntimeSnapshot {
     const graph = this.#requireEditable();
     const generation = this.#generation;
@@ -658,12 +671,14 @@ export class ModuleProjectRuntime {
     } else if (observed) this.#changed();
   }
 
+  /** Call `listener` with the snapshot now and after every change; returns the unsubscribe. */
   subscribe(listener: (snapshot: ProjectRuntimeSnapshot) => void): () => void {
     this.#assertActive();
     this.#listeners.add(listener);
     this.#call(listener);
     return () => { this.#listeners.delete(listener); };
   }
+  /** Abort a restore in progress, dispose the active graph and every probe. The borrowed audio environment stays open. Repeatable. */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;

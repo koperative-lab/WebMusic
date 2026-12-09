@@ -64,22 +64,27 @@ export interface DisposablePlayerLike extends PlayerLike {
   dispose(): void;
 }
 
+/** True when the player reads its position and length: `seconds` and `duration` are numbers. */
 export function isTimedPlayer(player: PlayerLike): player is TimedPlayerLike {
   return typeof player.seconds === 'number' && typeof player.duration === 'number';
 }
 
+/** True when the player says whether it plays: `playing` is a boolean. */
 export function isStatefulPlayer(player: PlayerLike): player is StatefulPlayerLike {
   return typeof player.playing === 'boolean';
 }
 
+/** True when the player takes a playback rate through `setRate`. */
 export function isRateControlledPlayer(player: PlayerLike): player is RateControlledPlayerLike {
   return typeof player.setRate === 'function';
 }
 
+/** True when the player takes a volume through `setVolume`. */
 export function isVolumeControlledPlayer(player: PlayerLike): player is VolumeControlledPlayerLike {
   return typeof player.setVolume === 'function';
 }
 
+/** True when the player releases what it holds through `dispose`. */
 export function isDisposablePlayer(player: PlayerLike): player is DisposablePlayerLike {
   return typeof player.dispose === 'function';
 }
