@@ -12,10 +12,10 @@ import {
   createAudioClip,
   type AudioClipMetadata,
   type AudioFormat,
-} from '../../core';
-import {decodeAudio, type DecodeOptions} from '../core/decode';
-import {detectAudioFormat, formatFromExtension} from '../core/format-detect';
-import {parseWav} from '../core/wav';
+} from '../core';
+import {decodeAudio, type DecodeOptions} from './decode';
+import {detectAudioFormat, formatFromExtension} from './format-detect';
+import {parseWav} from './wav';
 import {
   assertDecodedSize,
   assertDecodedDimensions,
@@ -46,7 +46,7 @@ export interface LoadClipFromUrlOptions extends LoadClipOptions {
 }
 
 
-export {detectAudioFormat, formatFromExtension} from '../core/format-detect';
+export {detectAudioFormat, formatFromExtension} from './format-detect';
 
 /**
  * Load an immutable {@link AudioClip} from raw bytes, a Blob/File, or an already

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {detectAudioFormat, formatFromExtension} from '../../src/play/api/load';
+import {detectAudioFormat, formatFromExtension} from '../../src/io/load';
 
 /** Build an ArrayBuffer from a list of byte values (zero-padded to `length`). */
 function bytes(values: number[], length = values.length): ArrayBuffer {

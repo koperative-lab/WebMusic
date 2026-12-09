@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 import {Duration, PartId, Pitch, Rational, Score, ScoreBuilder, VoiceId} from '../../src/core';
-import {detectKey} from '../../src/analyze/core/key';
+import {detectScoreKey} from '../../src/analyze/core/key';
 import {spellChord} from '../../src/analyze/core/chord-spelling';
 import {fretboardVoicing, TUNINGS} from '../../src/analyze/core/fretboard-voicing';
 import {createLiveChordTracker, createLiveKeyTracker, type LiveChordState} from '../../src/analyze/headless/live-trackers';
@@ -9,8 +9,8 @@ import {rhythmPatterns} from '../../src/analyze/core/motif';
 import {voiceLeading} from '../../src/analyze/core/voice-leading';
 import {createScoreReport} from '../../src/analyze/headless/report';
 import {createTransportClock} from '../../src/analyze/headless/transport-clock';
-import {createAnalysisSession} from '../../src/analyze/headless/session';
-import {projectMotifFlow, projectVoiceFlow} from '../../src/analyze/headless/workbench';
+import {createScoreAnalysisSession} from '../../src/analyze/headless/session';
+import {projectMotifFlow, projectVoiceFlow} from '../../src/analyze/api/workbench';
 import {createAnalysisWorkerState, handleAnalyzeRequest} from '../../src/analyze/headless/worker';
 import {ANALYSIS_WORKER_PROTOCOL, ANALYSIS_WORKER_PROTOCOL_VERSION, createAnalysisWorker, type AnalysisWorkerEventLike, type AnalysisWorkerLike, type AnalysisWorkerRequest, type AnalysisWorkerResponse} from '../../src/analyze/headless/worker-client';
 
@@ -104,12 +104,12 @@ describe('Analyze Headless independent boundary regressions', () => {
       upper: [['G4', 0, 3], ['A4', 3, 1]],
     });
     expect(voiceLeading(score).filter((issue) => issue.type === 'parallel-fifth')).toEqual([]);
-    expect(createAnalysisSession(score).result.issues.filter((issue) => issue.type === 'parallel-fifth')).toEqual([]);
+    expect(createScoreAnalysisSession(score).result.issues.filter((issue) => issue.type === 'parallel-fifth')).toEqual([]);
   });
 
   it('projects actual motif occurrence bounds when notes have sounding gaps', () => {
     const score = scoreOf({one: [['C4', 0, 1], ['D4', 2, 1], ['E4', 5, 1], ['F#4', 7, 1]]});
-    const result = createAnalysisSession(score, {motifLength: 2}).result;
+    const result = createScoreAnalysisSession(score, {motifLength: 2}).result;
     expect(result.motifs).toHaveLength(1);
     expect(projectMotifFlow(result, score).bands.map((band) => [band.stampStart, band.stampEnd]))
       .toEqual([[0, 3], [2, 6], [5, 8]]);
@@ -152,7 +152,7 @@ describe('Analyze Headless independent boundary regressions', () => {
       }));
     }
     const score = builder.build();
-    const session = createAnalysisSession(score);
+    const session = createScoreAnalysisSession(score);
     expect(session.result.issues).toMatchObject([{
       type: 'parallel-fifth', voices: ['1', '1'], voiceParts: ['lower', 'upper'],
     }]);
@@ -194,7 +194,7 @@ describe('Analyze Headless independent boundary regressions', () => {
         const score = scoreOf({one: weights.map((duration, degree) => [
           `${names[(root + degree) % 12]}4`, 0, duration,
         ] as NoteSpec)});
-        const result = detectKey(score);
+        const result = detectScoreKey(score);
         expect(result).toMatchObject({tonic: names[root], mode});
         expect(result.scores[0].score).toBeCloseTo(1, 12);
         expect(result.confidence).toBeCloseTo(1, 12);
@@ -203,10 +203,10 @@ describe('Analyze Headless independent boundary regressions', () => {
   });
 
   it('uses an unknown ranking for silence and no preference for a uniform chromatic histogram', () => {
-    expect(detectKey(new ScoreBuilder().build())).toMatchObject({scores: [], confidence: 0});
+    expect(detectScoreKey(new ScoreBuilder().build())).toMatchObject({scores: [], confidence: 0});
     const score = scoreOf({one: ['C4', 'C#4', 'D4', 'Eb4', 'E4', 'F4', 'F#4', 'G4', 'Ab4', 'A4', 'Bb4', 'B4']
       .map((pitch) => [pitch, 0, 1] as NoteSpec)});
-    const result = detectKey(score);
+    const result = detectScoreKey(score);
     expect(result.confidence).toBe(0);
     expect(result.scores.every((candidate) => candidate.score === 0)).toBe(true);
   });
@@ -280,7 +280,7 @@ describe('Analyze Headless independent boundary regressions', () => {
 
   it('keeps the full sounding extent of overlapping notes in a voice lane', () => {
     const score = scoreOf({one: [['C4', 0, 8], ['D4', 1, 1]]});
-    const lane = projectVoiceFlow(createAnalysisSession(score).result, score);
+    const lane = projectVoiceFlow(createScoreAnalysisSession(score).result, score);
     expect(lane.bands[0]).toMatchObject({stampStart: 0, stampEnd: 8, start: 0, end: 4});
   });
 
@@ -309,7 +309,7 @@ describe('Analyze worker mixed command ordering', () => {
       const results = await Promise.all([first, skipped, latest]);
       expect(results[0]).toBe(results[2]);
       expect(results[1]).toBe(results[2]);
-      expect(results[2]).toEqual(createAnalysisSession(latestScore, {motifLength: 2}).result);
+      expect(results[2]).toEqual(createScoreAnalysisSession(latestScore, {motifLength: 2}).result);
       expect(h.sent.map((request) => request.action)).toEqual(['update', 'analyze']);
       expect(h.requests).toEqual([]);
       expect(h.state.session?.score.toJSON()).toEqual(latestScore.toJSON());
@@ -331,7 +331,7 @@ describe('Analyze worker mixed command ordering', () => {
       h.reply(oldReply);
       expect(h.sent).toHaveLength(2);
       h.reply(h.compute());
-      expect(await analyzed).toEqual(createAnalysisSession(analyzedScore, {motifLength: 2}).result);
+      expect(await analyzed).toEqual(createScoreAnalysisSession(analyzedScore, {motifLength: 2}).result);
       expect(h.sent.map((request) => request.action)).toEqual(['update', 'analyze', 'update']);
       expect(h.sent[2].score).toEqual(newestScore.toJSON());
       h.reply(h.compute());
@@ -353,10 +353,10 @@ describe('Analyze worker mixed command ordering', () => {
       const finalScore = d();
       const finalUpdate = client.update(finalScore);
       h.reply(h.compute());
-      expect(await older).toEqual(createAnalysisSession(a(), {motifLength: 4}).result);
+      expect(await older).toEqual(createScoreAnalysisSession(a(), {motifLength: 4}).result);
       expect(h.sent.map((request) => request.action)).toEqual(['analyze', 'analyze']);
       h.reply(h.compute());
-      expect(await newer).toEqual(createAnalysisSession(c(), {motifLength: 2}).result);
+      expect(await newer).toEqual(createScoreAnalysisSession(c(), {motifLength: 2}).result);
       expect(h.sent.map((request) => request.action)).toEqual(['analyze', 'analyze', 'update']);
       h.reply(h.compute());
       const results = await Promise.all([replacedUpdate, finalUpdate]);
@@ -386,7 +386,7 @@ describe('Analyze worker mixed command ordering', () => {
       expect(h.requests).toEqual([]);
       const retry = client.update(d());
       h.reply(h.compute());
-      await expect(retry).resolves.toEqual(createAnalysisSession(d()).result);
+      await expect(retry).resolves.toEqual(createScoreAnalysisSession(d()).result);
     } finally { client.dispose(); }
   });
 

@@ -33,8 +33,8 @@ import {
   AudioMeterController,
   type AudioMeterControllerOptions,
 } from '../headless/meter';
+import {AUDIO_METER_DISPLAY_TYPES} from '../core/meter-math';
 import {
-  AUDIO_METER_DISPLAY_TYPES,
   AudioMeterDisplay,
   type AudioMeterDisplayOptions,
   type AudioMeterDisplaySource,

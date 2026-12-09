@@ -30,7 +30,7 @@
 // ============================================================================
 
 import {peakCount, peaksLevelForResolution, type AudioPeaks, type Region} from '../../core';
-import {peaksDuration} from '../headless/peaks';
+import {peaksDuration} from '../core/peaks';
 import {secondsToPixel, pixelToSeconds, clampCanvasBackingSize, MAX_CANVAS_DIMENSION} from '../core/windowing';
 import {computeFrameColors, type FrameColors} from '../core/waveform-color';
 import type {

@@ -7,7 +7,7 @@ import {
   type AudioRecorderExportedDetail,
 } from '../../src/play/element/audio-recorder';
 import {AudioRecorder, type AudioRecorderOptions} from '../../src/play/headless/recorder';
-import {parseWav} from '../../src/play/core/wav';
+import {parseWav} from '../../src/io/wav';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
 
 /** What the fake hardware settles on, whatever `sample-rate` asks for. */

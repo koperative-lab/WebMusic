@@ -16,7 +16,8 @@
 
 import {clipOfBuffer, type SharedBuffers} from '@webmusic/audio/play/headless';
 import {defineAudioClipElement} from '@webmusic/audio/view/element';
-import {createAudioClipEditor, renderAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
+import {createAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
+import {renderAudioDocument} from '@webmusic/audio/play';
 import type {AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
 import {elementFitOf, fitElementHeight, notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
@@ -646,7 +647,7 @@ export function bindBufferView(element: HTMLElement, name: string, buffers: Shar
     const current = editor;
     if (!current) return;
     const mine = ++job;
-    void renderAudioClipEditor(current).then(clip => {
+    void renderAudioDocument(current).then(clip => {
       if (mine !== job || current !== editor) return;
       written = clip.toAudioBuffer(context);
       buffers.set(name, written);

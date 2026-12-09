@@ -1,6 +1,6 @@
 ---
-title: 'WaveformViewModel and SpectrogramViewModel'
-description: 'Project AudioPeaks or SpectrogramData through a caller-controlled timeline into visible columns and frames.'
+title: 'createAudioView and the view models'
+description: 'The code-only view behind <audio-view>, and the models that project AudioPeaks or SpectrogramData through a caller-controlled timeline into visible columns and frames.'
 sidebar:
   order: 3
 ---
@@ -8,8 +8,11 @@ import HlViewModelsDemo from '../../../../../components/headless/HlViewModelsDem
 
 <HlViewModelsDemo />
 
-Two view models, one job: given a clip and a viewport, produce the **columns**
-a renderer paints — and only the columns in view. They share a page because a
+`createAudioView` is the code-only view behind `<audio-view>`, as
+`createScoreView` is behind `<score-view>` (DEC-164): the drawing type, the
+clip, the data each type draws and a timeline over the clip's duration. Below
+it, two view models do one job: given data and a viewport, produce the
+**columns** a renderer paints — and only the columns in view. They share a page because a
 reader picks between them by asking what they want to see, not by learning two
 different objects.
 
@@ -21,10 +24,8 @@ or publish events. The models need no disposal method; dispose a borrowed sequen
 ## Import
 
 ```ts
-import {
-  createWaveformViewModel,
-  computeClipPeaks,
-} from '@webmusic/audio/view/headless';
+import {computeClipPeaks} from '@webmusic/audio/view';
+import {createWaveformViewModel} from '@webmusic/audio/view/headless';
 
 const peaks = computeClipPeaks(clip);
 if (!peaks) throw new Error("Decoded samples are required");
@@ -36,9 +37,47 @@ const columns = waveform.columns(); // one column per visible timeline pixel
 
 ## Ports and composition
 
-`WaveformViewModel` and `SpectrogramViewModel` are pure view state, not modules:
+`createAudioView`, `WaveformViewModel` and `SpectrogramViewModel` are pure view state, not modules:
 no ports and no Session. They take a clip or spectrogram data, and their
 `timeline` controls the viewport, never playback.
+
+## createAudioView
+
+`createAudioView(clip?, options?)` holds one recording drawn along time. Its
+`state` is `{type, clip?, duration, spectrogram?, pitch}`: `type` is
+`waveform`, `spectrogram` or `pitch`; `pitch` is `{status, data?, range?,
+error?}`, where `status` is `none`, `tracking`, `ready` or `error`. `peaks()`
+returns the peaks a waveform draws — those given with `setPeaks`, else the
+clip's, computed once per clip. A spectrogram is given with `setSpectrogram`;
+the view computes none. Once the type is `pitch` and no contour was given with
+`setPitch`, the view tracks the clip's pitch itself, off the caller's stack,
+and tells its listeners when the contour is ready or failed; a new clip aborts
+the old tracking. `timeline` is an `AudioTimeline` over the duration for
+viewport, zoom, playhead and regions.
+
+```ts
+import {createAudioView} from '@webmusic/audio/view/headless';
+
+const view = createAudioView(clip, {pixelsPerSecond: 80, viewportWidth: 640});
+view.subscribe((state) => {
+  if (state.pitch.status === 'ready') draw(state.pitch.data!, state.pitch.range);
+});
+view.setType('pitch');            // starts tracking the clip's pitch
+view.timeline.setPlayhead(12);    // seconds
+view.dispose();                   // aborts tracking, drops listeners
+```
+
+| Member | Description |
+| --- | --- |
+| `createAudioView(clip?, options?)` | Options: `type` (`waveform`), `peaks`, `spectrogram`, `pitch`, and the `AudioTimeline` options but `durationSeconds`. |
+| `state`, `subscribe(listener)` | The current `AudioViewState`; listeners hear each later one. |
+| `setType`, `setClip`, `setPeaks`, `setSpectrogram`, `setPitch` | Replace one input and publish; an unknown type throws `RangeError`. |
+| `peaks()` | Peaks given, else the clip's, computed once per clip; `undefined` without either. |
+| `timeline` | The `AudioTimeline` over `state.duration`. |
+| `dispose()` | Aborts tracking and drops listeners; later commands throw. |
+
+`<audio-view>` uses this view for its peaks and its pitch, so a custom
+renderer that reads it draws what the Element draws.
 
 ## WaveformViewModel
 
@@ -47,7 +86,8 @@ the pyramid level whose resolution matches the zoom. That level choice is why
 a waveform stays cheap at every zoom: each draw reads one coarse layer rather
 than the samples.
 
-`fitWaveformColumns(peaks, width)` is the whole-clip shortcut: one merged
+`fitWaveformColumns(peaks, width)`, a stateless function of the
+[View API](/audio/api/view/) (DEC-164), is the whole-clip shortcut: one merged
 `{min, max}` column per pixel, fitting the entire pyramid into `width` with no
 timeline at all. A caller-owned compact preview can use that fit-to-box
 geometry and recompute it on resize.
@@ -145,6 +185,6 @@ caller-owned canvas without instantiating both model classes.
 ## Related
 
 - [AudioTimeline](/audio/headless/view/audio-timeline/) — zoom, offset, playhead and hit testing for an audio view.
-- [Peaks](/audio/headless/view/peaks/) — computeClipPeaks and peaksDuration.
+- [Fit a static overview](/audio/api/view/#fit-a-static-overview) — computeClipPeaks, peaksDuration and fitWaveformColumns.
 - [Analyze API](/audio/api/analyze/) — audio analysis.
 - [Render adapters](/audio/api/view/) — audio visualization.

@@ -176,7 +176,7 @@ Evidence: `error-retain` cases in `elements/native-results-public.json`.
 
 Owners: [tsup.config.mjs](../../../packages/audio/tsup.config.mjs), independent
 View/Analyze IIFEs at lines 37–45 and 77–79;
-[audio-meter.ts](../../../packages/audio/src/view/element/audio-meter.ts),
+[audio-meter.ts](../../../packages/audio/src/analyze/element/audio-meter.ts),
 registration at lines 463–465.
 
 The public CDN example loads both View and Analyze. Both expose

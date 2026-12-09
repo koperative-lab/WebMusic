@@ -1,5 +1,5 @@
 ---
-// LiveViewController projecting an AudioClipPlayer's analyser into a 4-second
+// LiveAudioView projecting an AudioClipPlayer's analyser into a 4-second
 // LiveScrollBuffer. The application owns the cadence: the demo captures once
 // per animation frame and shows what the buffer holds.
 import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
@@ -7,7 +7,7 @@ import HeadlessTransport from './HeadlessTransport.astro';
 ---
 <HeadlessDemoFrame
   entry="@webmusic/audio/view/headless"
-  name="LiveViewController"
+  name="LiveAudioView"
   rootAttrs={{'data-hl-live': true}}
 >
   <HeadlessTransport />
@@ -16,7 +16,7 @@ import HeadlessTransport from './HeadlessTransport.astro';
 
 <script>
   import {AudioClipPlayer} from '@webmusic/audio/play/headless';
-  import {createLiveViewController} from '@webmusic/audio/view/headless';
+  import {createLiveAudioView} from '@webmusic/audio/view/headless';
   import {mountProgrammaticDemo} from '../programmatic/programmatic-demo-lifecycle';
   import {loadArabesqueAudioExcerpt} from './arabesque-audio';
   import {bindTransport} from './hl-transport';
@@ -28,7 +28,7 @@ import HeadlessTransport from './HeadlessTransport.astro';
     const clip = await loadArabesqueAudioExcerpt(30);
     if (!scope.active) return;
     player = new AudioClipPlayer(clip);
-    const live = createLiveViewController({analyser: player.analyser, type: 'waveform', windowSeconds: 4});
+    const live = createLiveAudioView({analyser: player.analyser, type: 'waveform', windowSeconds: 4});
     scope.add(() => { live.clear(); player?.dispose(); });
     transport.paint();
     // The application owns the cadence: one capture per animation frame.

@@ -18,7 +18,7 @@ materializing clip-transform API.
 ## Import
 
 ```ts
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {createAudioClipEditor} from '@webmusic/audio/view/headless';
 
 const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
@@ -55,10 +55,10 @@ editor.
 and returns `Promise<AudioClipEditor>`. The default loader never streams and
 never creates an AudioContext: WAV uses the built-in parser and other formats use
 the optional WASM decoders. To decode natively, inject `loader` and pass your
-own context to [`loadClipFromUrl`](/audio/api/play/#load--decode):
+own context to [`loadClipFromUrl`](/audio/api/io/#load--decode):
 
 ```ts
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {defineAudioPlayerElement, type AudioPlayerElement} from '@webmusic/audio/play/element';
 import {createAudioRangeProcessor} from '@webmusic/audio/view';
 import {defineAudioViewElement, type AudioViewElement} from '@webmusic/audio/view/element';

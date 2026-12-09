@@ -15,9 +15,8 @@
 // Square cells, square dots, square indicator lamps: nothing here is rounded.
 // ============================================================================
 
+import {PPM_MARKS, ppmMarkDeflection} from '../core/meter-math';
 import {
-  PPM_MARKS,
-  ppmMarkDeflection,
   type AudioMeterDisplaySnapshot,
   type AudioMeterHistorySnapshot,
   type AudioMeterLoudnessSnapshot,

@@ -2,7 +2,7 @@
 // public entries only, so the same project runs in Studio and in any page
 // that installs the packages.
 
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {
   multichannelPlugin, wamPlugin,
   type ModuleEnvironment, type ProjectAssetReference, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,

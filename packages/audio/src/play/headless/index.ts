@@ -12,6 +12,8 @@
 export {
   AudioPlayer,
   createAudioPlayer,
+  createAudioPlayerFromUrl,
+  type AudioPlayerFromUrlOptions,
   type AudioPlayerOptions,
   type AudioPlayerPreparation,
   type AudioPlayerTransport,

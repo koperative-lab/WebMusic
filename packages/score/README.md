@@ -656,7 +656,7 @@ no DOM, so it runs in Node, Workers, tests, and batch jobs:
 import {
   summarizeScore,
   chordTimeline,
-  detectKey,
+  detectScoreKey,
   segmentChords,
   romanNumerals,
   findMotifs,
@@ -666,7 +666,7 @@ import {
 
 const summary = summarizeScore(score);           // metadata, counts, duration, tempo, key, range
 const chords = chordTimeline(score, {windowQuarters: 1});
-const key = detectKey(score);                    // {tonic, mode, confidence, scores}
+const key = detectScoreKey(score);                    // {tonic, mode, confidence, scores}
 const segments = segmentChords(score, {windowQuarters: 4});
 const roman = romanNumerals(score, key);         // I, IV, V7 … relative to the key
 const motifs = findMotifs(score, {length: 4, minOccurrences: 2});
@@ -675,7 +675,7 @@ const issues = voiceLeading(score);              // large leaps, parallel fifths
 ```
 
 `@webmusic/score/analyze/headless` adds stateful code-only components:
-`createAnalysisSession`, `createLiveChordTracker`, `createLiveKeyTracker`.
+`createScoreAnalysisSession`, `createLiveChordTracker`, `createLiveKeyTracker`.
 The pure `createScoreReport` helper returns formatted summary rows. Whole-score
 summary, distribution and rhythm reports use these code-only inputs rather than
 Element wrappers; see the [report workflow](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/api/analyze.mdx#reports).

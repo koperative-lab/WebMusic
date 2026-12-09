@@ -8,8 +8,9 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '../../src/core';
 import {frequencyToPitch, trackPitchFrames} from '../../src/core/dsp/pitch';
 import {trackPitch} from '../../src/analyze/core/pitch';
-import {computePitchContour, fitPitchRange} from '../../src/view/headless/pitch';
-import {createLiveViewController, pitchColumn} from '../../src/view/headless/live';
+import {computePitchContour, fitPitchRange} from '../../src/view/core/pitch';
+import {createLiveAudioView} from '../../src/view/headless/live';
+import {pitchColumn} from '../../src/view/core/live-columns';
 import {renderPitchVisualizer} from '../../src/view/render/pitch-view';
 import {paintLiveProjection} from '../../src/view/render/live';
 
@@ -155,7 +156,7 @@ describe('live pitch', () => {
       context: {sampleRate: RATE},
       getFloatTimeDomainData(target: Float32Array) { if (silent) target.fill(0); else target.set(tone); },
     } as unknown as AnalyserNode;
-    const live = createLiveViewController({analyser, type: 'pitch', windowSeconds: 1});
+    const live = createLiveAudioView({analyser, type: 'pitch', windowSeconds: 1});
     live.capture(0);
     const first = live.buffer!.at(0)!.values;
     expect(live.buffer!.rows).toBe(2);
@@ -173,7 +174,7 @@ describe('live pitch', () => {
       fftSize: 2048, frequencyBinCount: 1024, context: {sampleRate: RATE},
       getFloatTimeDomainData(target: Float32Array) { target.set(tone); },
     } as unknown as AnalyserNode;
-    const live = createLiveViewController({analyser, type: 'pitch', windowSeconds: 1});
+    const live = createLiveAudioView({analyser, type: 'pitch', windowSeconds: 1});
     live.capture(0);
     live.capture(16);
     const {context, calls} = recordingContext();

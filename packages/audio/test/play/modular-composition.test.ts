@@ -14,7 +14,7 @@ import {bindModuleAudioInput} from '../../src/play/element/internal/module-input
 
 interface PendingLoad {src: string; signal?: AbortSignal; context?: BaseAudioContext; resolve(clip: AudioClip): void; reject(error: unknown): void}
 const loads = vi.hoisted(() => [] as PendingLoad[]);
-vi.mock('../../src/play/api/load', () => ({
+vi.mock('../../src/io/load', () => ({
   loadClipFromUrl: vi.fn((src: string, options?: {signal?: AbortSignal; context?: BaseAudioContext}) => new Promise<AudioClip>((resolve, reject) => {
     loads.push({src, signal: options?.signal, context: options?.context, resolve, reject});
   })),

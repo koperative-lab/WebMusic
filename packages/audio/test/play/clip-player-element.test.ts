@@ -8,7 +8,7 @@ import {
   type AudioPlayerSeekDetail,
 } from '../../src/play/element/audio-player';
 import {AudioPlayer, type AudioPlayerOptions, type AudioPlayerTransport} from '../../src/play/headless/audio-player';
-import * as load from '../../src/play/api/load';
+import * as load from '../../src/io/load';
 
 function clip(seconds = 1): AudioClip {
   return createAudioClip({

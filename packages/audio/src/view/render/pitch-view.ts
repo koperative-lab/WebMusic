@@ -8,7 +8,7 @@
 // ============================================================================
 
 import type {PitchContourData, PitchRenderOptions, ViewportAudioVisualizer} from '../core/types';
-import {clampRange, fitPitchRange, frequencyToPitch} from '../headless/pitch';
+import {clampRange, fitPitchRange, frequencyToPitch} from '../core/pitch';
 import {mountTimeRaster} from './time-raster';
 
 const DEFAULTS = {

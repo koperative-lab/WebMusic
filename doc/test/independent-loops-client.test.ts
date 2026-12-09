@@ -5,7 +5,7 @@ import {mountDemos} from '../src/components/demo-lifecycle';
 import type {mountIndependentLoops as mountIndependentLoopsFn} from '../src/components/bridges/independent-loops-client';
 
 const boundaries = vi.hoisted(() => ({players: vi.fn(), groups: vi.fn(), loadClip: vi.fn()}));
-vi.mock('@webmusic/audio/play', () => ({loadClipFromUrl: boundaries.loadClip}));
+vi.mock('@webmusic/audio/io', () => ({loadClipFromUrl: boundaries.loadClip}));
 vi.mock('@webmusic/audio/play/headless', () => ({AudioClipPlayer: class {
   constructor(...args: unknown[]) { return boundaries.players(...args); }
 }}));

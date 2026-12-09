@@ -17,7 +17,7 @@ interface LoadRequest {
 
 const loadState = vi.hoisted(() => ({requests: [] as LoadRequest[]}));
 
-vi.mock('../../src/play/api/load', () => ({
+vi.mock('../../src/io/load', () => ({
   loadClipFromUrl: vi.fn((url: string, options?: {signal?: AbortSignal}) => {
     let resolvePromise!: (clip: AudioClip) => void;
     let rejectPromise!: (reason: unknown) => void;

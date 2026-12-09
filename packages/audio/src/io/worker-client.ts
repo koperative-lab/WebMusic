@@ -7,16 +7,16 @@
 // to synchronous in-process decoding behind the same Promise API.
 // ============================================================================
 
-import {createAudioClip, type AudioClip, type AudioFormat} from '../../core';
-import {decodeAudio} from '../core/decode';
-import {detectAudioFormat, formatFromExtension} from '../core/format-detect';
+import {createAudioClip, type AudioClip, type AudioFormat} from '../core';
+import {decodeAudio} from './decode';
+import {detectAudioFormat, formatFromExtension} from './format-detect';
 import {
   DECODE_WORKER_PROTOCOL,
   DECODE_WORKER_PROTOCOL_VERSION,
   type DecodeRequest,
   type DecodeResponse,
   type DecodeWorkerFormat,
-} from '../core/worker-protocol';
+} from './worker-protocol';
 import {createRequestTracker, type RequestTracker, type WorkerLike} from '@webmusic/kernel/worker';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
@@ -75,30 +75,33 @@ export interface DecoderWorker {
 // Client
 // ---------------------------------------------------------------------------
 
-/** Resolve the shipped decoder worker for both module and classic-script bundles. */
+/**
+ * Resolve the shipped decoder worker, `io/worker`, from the URL of a script of
+ * this package. A public subpath (`…/audio/play/global`) resolves to the
+ * `…/audio/io/worker` subpath; a file under the package's `dist/` resolves to
+ * `dist/io/worker.js`; any other file to the `worker.js` beside it.
+ */
 export function resolveDecoderWorkerUrl(
   moduleUrl?: string,
   classicScriptUrl?: string,
 ): URL | undefined {
   const base = moduleUrl ?? classicScriptUrl;
   if (!base) return undefined;
-  const resolvedBase = new URL(base);
+  const resolved = new URL(base);
+  resolved.search = '';
+  resolved.hash = '';
   // A classic CDN/server may expose package exports directly, so the script's
-  // observable URL is `.../global` rather than the redirected
-  // `.../dist/auto.global.js`. Keep that public-subpath form and resolve the
-  // sibling `/worker` export; filesystem-shaped dist URLs still use worker.js.
-  if (!moduleUrl && /\/global\/?$/.test(resolvedBase.pathname)) {
-    resolvedBase.pathname = resolvedBase.pathname.replace(/\/global\/?$/, '/worker');
-    resolvedBase.search = '';
-    resolvedBase.hash = '';
-    return resolvedBase;
+  // observable URL is `…/<capability>/global` rather than a dist file.
+  if (!moduleUrl && /\/[^/]+\/global\/?$/.test(resolved.pathname)) {
+    resolved.pathname = resolved.pathname.replace(/\/[^/]+\/global\/?$/, '/io/worker');
+    return resolved;
   }
-  // Split ESM chunks and compatibility/global entries are emitted at `dist`
-  // beside worker.js. Explicit subpath entries are one directory deeper.
-  const relative = /\/(?:api|element|headless)\/[^/]*$/.test(resolvedBase.pathname)
-    ? '../worker.js'
-    : './worker.js';
-  return new URL(relative, resolvedBase);
+  const dist = resolved.pathname.lastIndexOf('/dist/');
+  if (dist !== -1) {
+    resolved.pathname = `${resolved.pathname.slice(0, dist)}/dist/io/worker.js`;
+    return resolved;
+  }
+  return new URL('./worker.js', resolved);
 }
 
 let configuredClassicWorkerUrl: URL | undefined;

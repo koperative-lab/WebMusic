@@ -1,6 +1,6 @@
 ---
 // Homepage workbench: a player driving a live waveform. Shows the cross-package
-// data flow — @webmusic/audio/play loads + decodes the clip, @webmusic/audio/analyze turns it
+// data flow — @webmusic/audio/io loads + decodes the clip, @webmusic/audio/analyze turns it
 // into a peaks pyramid, @webmusic/audio/view draws it, and the <audio-view> follows the
 // <audio-player> through its public source, readiness and time contracts
 // (view never imports play or analyze).

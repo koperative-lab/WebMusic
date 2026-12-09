@@ -1,14 +1,14 @@
 ---
-title: 'LiveViewController and LiveScrollBuffer'
+title: 'LiveAudioView and LiveScrollBuffer'
 description: 'Caller-paced analyser projection and fixed-capacity timestamped column storage, without a renderer or scheduler.'
 sidebar:
-  order: 5
+  order: 4
 ---
 import HlLiveProjectionDemo from '../../../../../components/headless/HlLiveProjectionDemo.astro';
 
 <HlLiveProjectionDemo />
 
-`LiveViewController` turns a borrowed `AnalyserNode` into a scrolling
+`LiveAudioView` turns a borrowed `AnalyserNode` into a scrolling
 projection: it samples frames, converts each to a column, and appends it to a
 `LiveScrollBuffer` whose capacity is sized from the expected window and sampling
 rate. It retains a fixed number of columns, not an exact time-pruned interval. The renderer
@@ -16,16 +16,16 @@ draws whatever the ring holds.
 
 It **borrows** the analyser and never mutates or disconnects it — the same
 rule everywhere in this repository, because a tap usually has other readers.
-Sampling is caller-paced: the controller never schedules a frame, so each
+Sampling is caller-paced: the live view never schedules a frame, so each
 `capture(nowMs)` you make reads exactly one column. `clear()` drops the
 history; the buffer itself is yours to drop.
 
 ## Import
 
 ```ts
-import {createLiveViewController} from '@webmusic/audio/view/headless';
+import {createLiveAudioView} from '@webmusic/audio/view/headless';
 
-const live = createLiveViewController({
+const live = createLiveAudioView({
   analyser: player.analyser,
   type: 'spectrogram',
   windowSeconds: 8,
@@ -46,7 +46,7 @@ const dispose = () => {
 
 ## Ports and composition
 
-The live view controller is not a module: it captures frames from a borrowed
+The live view is not a module: it captures frames from a borrowed
 `AnalyserNode` at the caller's cadence and has no ports or Session role. To analyse a module, tap its audio output: `port.tap(analyser)` on an `AudioOutputPort` adds a leased branch without changing the audible route.
 `<audio-live>` does this for the module named by `input`.
 
@@ -66,8 +66,9 @@ thread.
 
 ## Three frame shapes
 
-The analyser gives two different kinds of data, and the three column builders
-are how one buffer takes them:
+The analyser gives two different kinds of data, and three column builders are
+how one buffer takes them. They are stateless functions of the
+[View API](/audio/api/view/), `@webmusic/audio/view` (DEC-164):
 
 - `timeDomainColumn(frame)` reduces a time-domain window to a `[min, max]`
   pair — two rows, a waveform band in normalized −1…1 units.
@@ -76,10 +77,10 @@ are how one buffer takes them:
   the hot path allocates nothing.
 - `pitchColumn(hz, clarity)` holds one frame's fundamental as its fractional
   MIDI pitch and its clarity — two rows, the pitch `NaN` below a clarity of
-  0.8 or without a fundamental (DEC-161). The controller reads the frame with
+  0.8 or without a fundamental (DEC-161). The live view reads the frame with
   `getFloatTimeDomainData` and the McLeod method.
 
-`LiveViewController` uses two rows for the waveform pair and the pitch, and
+`LiveAudioView` uses two rows for the waveform pair and the pitch, and
 frequencyBinCount rows for a spectrum. LiveScrollBuffer itself accepts any positive row count.
 
 Time-domain frames have **no dB mapping** — that is a frequency-domain notion
@@ -88,7 +89,7 @@ Time-domain frames have **no dB mapping** — that is a frequency-domain notion
 ## Time, ownership and contract source
 
 Capture timestamps locate observations relative to the first capture; they are
-not an AudioContext or musical transport authority. The controller and buffer have
+not an AudioContext or musical transport authority. The live view and buffer have
 no events or dispose methods. The application owns frame scheduling and must stop
 it before dropping the projection.
 
@@ -99,15 +100,15 @@ fields into public API.
 <details class="component-section">
 <summary>API</summary>
 
-**LiveViewController construction**
+**LiveAudioView construction**
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `new LiveViewController(options?)` | constructor | No graph or timer is created. |
-| `createLiveViewController(options?)` | factory | Returns the same controller type. |
+| `new LiveAudioView(options?)` | constructor | No graph or timer is created. |
+| `createLiveAudioView(options?)` | factory | Returns the same live view type. |
 | `analyser` | option | Optional borrowed tap; no reconfiguration/disconnection. |
 | `type` | option | 'waveform' by default; LiveProjectionType also permits 'spectrogram' and 'pitch'. |
-| `windowSeconds` | option | 5 by default, minimum 0.5 for controller history sizing. |
+| `windowSeconds` | option | 5 by default, minimum 0.5 for history sizing. |
 | `columnsPerSecond` | option | 60 by default, minimum 1; sizes capacity without scheduling captures. |
 
 **Controller commands and state**
@@ -147,25 +148,25 @@ fields into public API.
 | `at(index)` | LiveColumn or undefined | Age index 0 is oldest; returned values are copied. |
 | `clear()` | void | Resets count/cursor; allocated storage remains reusable. |
 
-**Pure helpers and types**
+**Types, and the API's column builders**
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `timeDomainColumn(frame)` | [min, max] | Byte time-domain samples mapped around 128 into normalized −1…1; empty input yields [0,0]. |
-| `frequencyColumn(frame, out)` | Float32Array | Writes byte spectrum normalized to 0–1 into caller output and returns it. |
-| `pitchColumn(hz, clarity)` | Float32Array | `[midiPitch, clarity]`; the pitch is `NaN` without a fundamental or below a clarity of 0.8. |
+| `timeDomainColumn(frame)` (API) | [min, max] | Byte time-domain samples mapped around 128 into normalized −1…1; empty input yields [0,0]. |
+| `frequencyColumn(frame, out)` (API) | Float32Array | Writes byte spectrum normalized to 0–1 into caller output and returns it. |
+| `pitchColumn(hz, clarity)` (API) | Float32Array | `[midiPitch, clarity]`; the pitch is `NaN` without a fundamental or below a clarity of 0.8. |
 | `LiveColumn` | type | `{seconds, values}`; units of values depend on the projection. |
 | `LiveProjectionType` | type | waveform, spectrogram or pitch. |
 | `LiveScrollOptions` | type | rows, windowSeconds, columnsPerSecond. |
-| `LiveViewControllerOptions` | type | analyser, type, windowSeconds, columnsPerSecond. |
+| `LiveAudioViewOptions` | type | analyser, type, windowSeconds, columnsPerSecond. |
 
 </details>
 
 <div class="component-section">
 
 **Composed by.** [`<audio-live>`](/audio/element/view/audio-live/) —
-Audio / View, whose `type` picks between the two projections over one
-controller.
+Audio / View, whose `type` picks among the three projections over one
+live view.
 
 </div>
 

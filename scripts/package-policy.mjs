@@ -101,6 +101,10 @@ export const expectedPublicEntries = Object.freeze({
   ],
   "@webmusic/audio": [
     ".",
+    "./io",
+    "./io/worker-client",
+    "./io/worker-protocol",
+    "./io/worker",
     "./view",
     "./view/headless",
     "./view/render",
@@ -112,9 +116,6 @@ export const expectedPublicEntries = Object.freeze({
     "./play/element",
     "./play/auto",
     "./play/global",
-    "./play/worker-client",
-    "./play/worker-protocol",
-    "./play/worker",
     "./analyze",
     "./analyze/headless",
     "./analyze/render",
@@ -160,27 +161,21 @@ export const capabilityDependencies = Object.freeze({
   "@webmusic/audio": Object.freeze({
     root: ["core"],
     core: [],
-    view: ["core", "play"],
-    play: ["core"],
-    analyze: ["core", "play"],
-    react: ["core", "view", "play", "analyze"],
+    io: ["core"],
+    view: ["core", "io", "play"],
+    play: ["core", "io"],
+    analyze: ["core", "io", "play"],
+    react: ["core", "io", "view", "play", "analyze"],
   }),
 });
 
 /**
  * Files that only alias another capability's module, by package: each may
  * import its one target, across the capability DAG, and must consist of
- * re-exports alone. `<audio-meter>` moved from View into Analyze (DEC-159);
- * these keep its names at `@webmusic/audio/view/*`.
+ * re-exports alone. None remain: `<audio-meter>`'s names left View with
+ * DEC-164.
  */
-export const capabilityAliases = Object.freeze({
-  "@webmusic/audio": Object.freeze({
-    "view/headless/meter.ts": "analyze/headless/meter.ts",
-    "view/headless/meter-display.ts": "analyze/headless/meter-display.ts",
-    "view/render/meter-display.ts": "analyze/render/index.ts",
-    "view/element/audio-meter.ts": "analyze/element/audio-meter.ts",
-  }),
-});
+export const capabilityAliases = Object.freeze({});
 
 /** Domain families with reviewed capability contracts in this checkout. */
 export const domainFamilies = Object.freeze(
@@ -260,7 +255,7 @@ export const expectedBrowserGlobals = Object.freeze({
     "./view/global": {
       globalName: "WebMusicAudioView",
       defineFunction: "defineAllAudioElements",
-      elements: ["audio-view", "audio-meter"],
+      elements: ["audio-view", "audio-live", "audio-clip"],
     },
   }),
   // The component runtime in one file (DEC-095). It carries the five
@@ -312,7 +307,7 @@ export const expectedSideEffectEntries = Object.freeze({
     "./view/global",
     "./play/auto",
     "./play/global",
-    "./play/worker",
+    "./io/worker",
     "./analyze/auto",
     "./analyze/global",
     "./analyze/worker",
@@ -392,6 +387,7 @@ export const domFreeEntrySources = Object.freeze({
   "@webmusic/audio": [
     "index.ts",
     "core/index.ts",
+    "io/index.ts",
     "view/index.ts",
     "view/core/index.ts",
     "view/api/index.ts",
@@ -401,11 +397,9 @@ export const domFreeEntrySources = Object.freeze({
     "play/api/index.ts",
     "play/headless/index.ts",
     // The worker client/protocol pairs are code-only wire plumbing, exactly as
-    // on the score side, which has listed its own since the split. Audio's
-    // were simply never added, so the rule went unenforced for half the
-    // ecosystem's worker entries.
-    "play/worker-client.ts",
-    "play/worker-protocol.ts",
+    // on the score side.
+    "io/worker-client.ts",
+    "io/worker-protocol.ts",
     "analyze/index.ts",
     "analyze/core/index.ts",
     "analyze/api/index.ts",
@@ -446,13 +440,14 @@ export const forbiddenEntryReachability = Object.freeze({
     "view/headless/index.ts": ["view/render/", "view/element/"],
   },
   "@webmusic/audio": {
-    "index.ts": ["view/", "play/", "analyze/", "react/"],
-    "play/index.ts": ["play/element/", "play/worker.ts"],
+    "index.ts": ["io/", "view/", "play/", "analyze/", "react/"],
+    "io/index.ts": ["io/worker-client.ts", "io/worker-protocol.ts", "io/worker.ts"],
+    "io/worker-client.ts": ["io/worker.ts"],
+    "io/worker-protocol.ts": ["io/worker.ts"],
+    "play/index.ts": ["play/element/", "io/worker-client.ts", "io/worker.ts"],
     "play/core/index.ts": ["play/headless/", "play/element/"],
     "play/api/index.ts": ["play/element/"],
     "play/headless/index.ts": ["play/element/"],
-    "play/worker-client.ts": ["play/worker.ts"],
-    "play/worker-protocol.ts": ["play/worker.ts"],
     "analyze/index.ts": ["analyze/headless/", "analyze/render/", "analyze/element/", "analyze/worker.ts"],
     "analyze/core/index.ts": ["analyze/headless/", "analyze/render/", "analyze/element/"],
     "analyze/api/index.ts": ["analyze/headless/", "analyze/render/", "analyze/element/"],

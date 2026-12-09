@@ -1,5 +1,6 @@
 // ============================================================================
-// LiveViewController — the headless half of a live, scrolling projection.
+// LiveAudioView — the headless half of a live, scrolling projection, as
+// Score's LiveNoteView is of <score-live> (DEC-164).
 //
 // Every offline surface in this capability draws data that already exists.
 // A live one has the opposite shape: one column arrives per animation frame
@@ -11,7 +12,7 @@
 
 import {PitchDetector} from 'pitchy';
 import {LiveScrollBuffer} from '../../core/live-scroll';
-import {frequencyToPitch} from '../../core/dsp/pitch';
+import {frequencyColumn, pitchColumn, timeDomainColumn} from '../core/live-columns';
 
 export {LiveScrollBuffer};
 export type {LiveColumn, LiveScrollOptions} from '../../core/live-scroll';
@@ -23,11 +24,8 @@ export type {LiveColumn, LiveScrollOptions} from '../../core/live-scroll';
  */
 export type LiveProjectionType = 'waveform' | 'spectrogram' | 'pitch';
 
-/** Clarity below which a live frame counts as unpitched. */
-const PITCH_CLARITY = 0.8;
-
-export interface LiveViewControllerOptions {
-  /** Borrowed analyser. The controller never mutates or disconnects it. */
+export interface LiveAudioViewOptions {
+  /** Borrowed analyser. The live view never mutates or disconnects it. */
   analyser?: AnalyserNode;
   type?: LiveProjectionType;
   windowSeconds?: number;
@@ -37,9 +35,9 @@ export interface LiveViewControllerOptions {
 /**
  * DOM-free owner of a live projection's analyser scratch buffers, clock and
  * fixed-capacity history. A presenter decides when to call `capture()` and how
- * to paint `buffer`; this controller never schedules a frame or creates DOM.
+ * to paint `buffer`; this live view never schedules a frame or creates DOM.
  */
-export class LiveViewController {
+export class LiveAudioView {
   #analyser?: AnalyserNode;
   #type: LiveProjectionType;
   #windowSeconds: number;
@@ -51,7 +49,7 @@ export class LiveViewController {
   #detector?: PitchDetector<Float32Array<ArrayBuffer>>;
   #startedAt?: number;
 
-  constructor(options: LiveViewControllerOptions = {}) {
+  constructor(options: LiveAudioViewOptions = {}) {
     this.#analyser = options.analyser;
     this.#type = options.type ?? 'waveform';
     this.#windowSeconds = Math.max(0.5, options.windowSeconds ?? 5);
@@ -159,35 +157,8 @@ export class LiveViewController {
   }
 }
 
-export function createLiveViewController(
-  options?: LiveViewControllerOptions,
-): LiveViewController {
-  return new LiveViewController(options);
-}
-
-/** Reduce a time-domain frame to one min/max band, both normalized to -1..1. */
-export function timeDomainColumn(frame: Uint8Array): [min: number, max: number] {
-  let min = 1;
-  let max = -1;
-  for (let index = 0; index < frame.length; index += 1) {
-    // getByteTimeDomainData centres silence at 128.
-    const value = (frame[index]! - 128) / 128;
-    if (value < min) min = value;
-    if (value > max) max = value;
-  }
-  return min > max ? [0, 0] : [min, max];
-}
-
-/** One pitch column: the MIDI pitch, NaN below the clarity a live reading needs, and the clarity. */
-export function pitchColumn(hz: number, clarity: number): Float32Array {
-  const pitched = hz > 0 && Number.isFinite(hz) && clarity >= PITCH_CLARITY;
-  return Float32Array.of(pitched ? frequencyToPitch(hz) : Number.NaN, Number.isFinite(clarity) ? clarity : 0);
-}
-
-/** Normalize a byte frequency frame to 0..1, in place into `out`. */
-export function frequencyColumn(frame: Uint8Array, out: Float32Array): Float32Array {
-  const limit = Math.min(frame.length, out.length);
-  for (let index = 0; index < limit; index += 1) out[index] = frame[index]! / 255;
-  for (let index = limit; index < out.length; index += 1) out[index] = 0;
-  return out;
+export function createLiveAudioView(
+  options?: LiveAudioViewOptions,
+): LiveAudioView {
+  return new LiveAudioView(options);
 }

@@ -1,7 +1,7 @@
-import {peakCount, peaksLevelForResolution, readPeak, type AudioPeaks, type Region} from '../../core';
+import {peakCount, peaksLevelForResolution, readPeak, type AudioPeaks} from '../../core';
 import {AudioTimeline, type AudioTimelineOptions} from './timeline';
-import {peaksDuration} from './peaks';
-import type {AudioWaveformSource} from '../core/types';
+import {mergePeaks, peaksDuration} from '../core/peaks';
+import type {AudioWaveformSource, WaveformChannelPeak, WaveformColumn} from '../core/types';
 
 export interface WaveformViewModelOptions
   extends Omit<AudioTimelineOptions, 'durationSeconds'> {
@@ -10,18 +10,7 @@ export interface WaveformViewModelOptions
   mergeChannels?: boolean;
 }
 
-export interface WaveformChannelPeak {
-  min: number;
-  max: number;
-}
-
-export interface WaveformColumn {
-  /** Absolute timeline pixel occupied by this column. */
-  x: number;
-  seconds: number;
-  peaks: readonly WaveformChannelPeak[];
-  region?: Region;
-}
+export type {WaveformChannelPeak, WaveformColumn} from '../core/types';
 
 /** Calculates visible min/max columns without choosing a drawing technology. */
 export class WaveformViewModel {
@@ -97,36 +86,4 @@ export function createWaveformViewModel(
   options?: WaveformViewModelOptions,
 ): WaveformViewModel {
   return new WaveformViewModel(peaks, options);
-}
-
-/**
- * Resolve a whole peaks pyramid into one merged min/max column per CSS pixel.
- * This provides fit-to-box geometry for compact waveform previews.
- */
-export function fitWaveformColumns(
-  peaks: AudioPeaks,
-  width: number,
-): readonly WaveformColumn[] {
-  const viewportWidth = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
-  const durationSeconds = peaksDuration(peaks);
-  if (!(durationSeconds > 0)) return [];
-  return new WaveformViewModel(peaks, {
-    durationSeconds,
-    pixelsPerSecond: viewportWidth / durationSeconds,
-    viewportWidth,
-    mergeChannels: true,
-  }).columns();
-}
-
-function mergePeaks(peaks: readonly WaveformChannelPeak[]): WaveformChannelPeak {
-  let min = Number.POSITIVE_INFINITY;
-  let max = Number.NEGATIVE_INFINITY;
-  for (const peak of peaks) {
-    if (peak.min < min) min = peak.min;
-    if (peak.max > max) max = peak.max;
-  }
-  return {
-    min: Number.isFinite(min) ? min : 0,
-    max: Number.isFinite(max) ? max : 0,
-  };
 }

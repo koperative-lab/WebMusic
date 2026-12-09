@@ -25,9 +25,9 @@ import {bindModuleAudioInput} from '../../play/element/internal/module-input';
 // ============================================================================
 
 import {
-  createLiveViewController,
+  createLiveAudioView,
   type LiveProjectionType,
-  type LiveViewController,
+  type LiveAudioView,
 } from '../headless/live';
 import {paintLiveProjection} from '../render/live';
 import {
@@ -84,7 +84,7 @@ export class AudioLiveElement extends HTMLElementBase {
 
   private explicitAnalyser?: AnalyserNode;
   private boundAnalyser?: AnalyserNode;
-  private readonly controller: LiveViewController = createLiveViewController();
+  private readonly controller: LiveAudioView = createLiveAudioView();
   private presenter?: CanvasStageHandle;
   /** Whether the mounted stage runs its frame loop: only while a source exists. */
   private presenterAnimates = false;

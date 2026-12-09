@@ -21,6 +21,10 @@ export const optionalEngines = Object.entries(manifest.peerDependenciesMeta ?? {
  */
 export const moduleEntries = [
   'src/index.ts',
+  'src/io/index.ts',
+  'src/io/worker-client.ts',
+  'src/io/worker-protocol.ts',
+  'src/io/worker.ts',
   'src/view/index.ts',
   'src/view/headless/index.ts',
   'src/view/render/index.ts',
@@ -32,9 +36,6 @@ export const moduleEntries = [
   'src/play/element/index.ts',
   'src/play/element/auto.ts',
   'src/play/element/global.ts',
-  'src/play/worker-client.ts',
-  'src/play/worker-protocol.ts',
-  'src/play/worker.ts',
   'src/analyze/index.ts',
   'src/analyze/headless/index.ts',
   'src/analyze/render/index.ts',

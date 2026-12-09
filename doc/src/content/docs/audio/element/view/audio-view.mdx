@@ -39,7 +39,7 @@ for pitch and amplitude 1.
 <audio-view id="v" input="#p" type="waveform" pixels-per-second="100" interactive drag-mode="scrub"></audio-view>
 
 <script type="module">
-  import { loadClipFromUrl } from '@webmusic/audio/play';
+  import { loadClipFromUrl } from '@webmusic/audio/io';
   import { computePeaks } from '@webmusic/audio/analyze';
   const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
   const view = /** @type {import('@webmusic/audio/view/element').AudioViewElement | null} */ (document.getElementById('v'));
@@ -141,7 +141,7 @@ player's — and is `undefined` while it draws an editor's document or nothing
 ## Three ways in
 
 ```html
-<!-- 1. Decode: the element loads and decodes through @webmusic/audio/play -->
+<!-- 1. Decode: the element loads and decodes through @webmusic/audio/io -->
 <audio-view type="waveform" src="/wav/Arabesque%20No.1.wav" interactive></audio-view>
 
 <!-- 2. No decode: BBC audiowaveform v2 JSON, hydrated straight into the pyramid -->
@@ -152,7 +152,7 @@ player's — and is `undefined` while it draws an editor's document or nothing
 <audio-view input="#p" type="waveform" interactive pixels-per-second="100"></audio-view>
 ```
 
-`peaks-src` is the path that draws a long file with **no decode at all**: no `AudioContext`, no samples and no `@webmusic/audio/play` import. Its duration comes from the pyramid, since there is no clip to ask. A failed request surfaces as `webaudio:error`; while either loader is in flight the element carries `aria-busy`.
+`peaks-src` is the path that draws a long file with **no decode at all**: no `AudioContext`, no samples and no `@webmusic/audio/io` import. Its duration comes from the pyramid, since there is no clip to ask. A failed request surfaces as `webaudio:error`; while either loader is in flight the element carries `aria-busy`.
 
 ## Follow an editor
 
@@ -366,7 +366,7 @@ the borrowed player's position. Set it before awaiting external work and clear
 it in `finally` after assigning the prepared payload:
 
 ```ts
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
 
 view.loading = true;
@@ -478,7 +478,7 @@ view.type = 'spectrogram';                                   // switch the drawi
 | `loading` / `.loading` | boolean attribute / reflected property | `false` | Application-owned preparation indicator. True displays loading while retaining assigned payloads and player position; it initiates no work. False restores automatic readiness and does not cancel or suppress an internal request. The getter reports this explicit flag, not aggregate loader state. |
 | `.peaks` | property | — | **Waveform only.** Multi-resolution `AudioPeaks` from [`computePeaks`](/audio/api/analyze/) — the waveform's shape. |
 | `peaks-src` | attribute | — | **Waveform only.** URL of BBC `audiowaveform` **v2 JSON**, hydrated into the pyramid with **no decode** — no `AudioContext`, no samples, no play import. |
-| `src` | attribute | — | URL of an audio file, decoded through the sibling [`@webmusic/audio/play`](/audio/api/play/) capability (resolved dynamically). |
+| `src` | attribute | — | URL of an audio file, decoded through [`@webmusic/audio/io`](/audio/api/io/) (resolved dynamically). |
 | `format` | attribute | — | Force a decoder when the extension is missing or ambiguous; an unsupported value surfaces as `webaudio:error`. |
 | `.editor` | property | — | Follow an editor from `loadAudioClipEditor`/`createAudioClipEditor` (any `AudioClipEditorPort`) read-only; borrowed, never disposed. `undefined` detaches it. Conflicts with independent audio sources. There is no `editor` attribute; edit with [`<audio-clip>`](/audio/element/view/audio-clip/). |
 | `.interactionSession` | property | owned local session | Optional borrowed same-document `AudioInteractionSession`; another view's draft in it is drawn. |

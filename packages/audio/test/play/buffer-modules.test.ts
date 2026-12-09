@@ -105,12 +105,13 @@ describe('shared buffers', () => {
   });
 });
 
-describe('renderAudioClipEditor', () => {
+describe('renderAudioDocument', () => {
   it('renders an edited clip back to samples', async () => {
-    const {createAudioClipEditor, renderAudioClipEditor} = await import('../../src/view/headless');
+    const {createAudioClipEditor} = await import('../../src/view/headless');
+    const {renderAudioDocument} = await import('../../src/play/api');
     const editor = createAudioClipEditor(createAudioClip({sampleRate: 8000, channelData: [Float32Array.from({length: 8}, (_, i) => i)]}));
     editor.execute({version: 1, documentId: editor.getSnapshot().documentId, expectedRevision: 0, label: 'Trim', operations: [{type: 'trim', startFrame: 2, endFrame: 6}]});
-    const clip = await renderAudioClipEditor(editor);
+    const clip = await renderAudioDocument(editor);
     expect([clip.sampleRate, Array.from(clip.channelData(0)!)]).toEqual([8000, [2, 3, 4, 5]]);
     editor.dispose();
   });

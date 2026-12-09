@@ -1,5 +1,5 @@
 import type {Score} from '../../core';
-import type {AnalysisResult, AnalysisSessionOptions} from './session';
+import type {ScoreAnalysisResult, ScoreAnalysisSessionOptions} from './session';
 
 /**
  * The plain-data shape `Score.toJSON()` produces and `scoreFromJSON` accepts.
@@ -37,7 +37,7 @@ interface AnalysisWorkerRequestEnvelope {
 export interface AnalyzeRequestMessage extends AnalysisWorkerRequestEnvelope {
   action: 'analyze';
   score: ScoreJSON;
-  options?: AnalysisSessionOptions;
+  options?: ScoreAnalysisSessionOptions;
 }
 
 /** `update`: feed an edited score to the worker-resident session. */
@@ -88,7 +88,7 @@ export type AnalysisWorkerResponse =
       protocol: typeof ANALYSIS_WORKER_PROTOCOL;
       id: number;
       ok: true;
-      result: AnalysisResult;
+      result: ScoreAnalysisResult;
     }
   | {
       protocolVersion: typeof ANALYSIS_WORKER_PROTOCOL_VERSION;

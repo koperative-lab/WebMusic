@@ -9,7 +9,7 @@ import {
   type KeyWheelSegment,
 } from '../../src/analyze/core/key-wheel';
 import {keySignatureFifths} from '../../src/analyze/core/staff-placement';
-import type {Key, KeyResult} from '../../src/analyze/core/types';
+import type {Key, ScoreKeyResult} from '../../src/analyze/core/types';
 
 /** The three spellings, so no test can quietly cover only the default. */
 const SPELLINGS = ['auto', 'sharp', 'flat'] as const;
@@ -27,8 +27,8 @@ function histogramFrom(shape: readonly number[], tonic: number): {histogram: num
   return {histogram, total: histogram.reduce((sum, value) => sum + value, 0)};
 }
 
-/** A `KeyResult` the detector itself produced, so the test never hand-builds scores it did not earn. */
-function detected(tonic: number, mode: Key['mode']): KeyResult {
+/** A `ScoreKeyResult` the detector itself produced, so the test never hand-builds scores it did not earn. */
+function detected(tonic: number, mode: Key['mode']): ScoreKeyResult {
   const {histogram, total} = histogramFrom(mode === 'minor' ? MINOR_SHAPE : MAJOR_SHAPE, tonic);
   const result = keyFromHistogram(histogram, total);
   // If this ever fails the fixture drifted, not the wheel.
@@ -37,7 +37,7 @@ function detected(tonic: number, mode: Key['mode']): KeyResult {
 }
 
 /** The silent score's result: `keyFromHistogram`'s documented "nothing to detect" shape. */
-function silence(): KeyResult {
+function silence(): ScoreKeyResult {
   return keyFromHistogram(Array.from({length: 12}, () => 0), 0);
 }
 
@@ -134,8 +134,8 @@ describe('keyWheel spelling', () => {
     expect(keySignatureFifths(flat)).toBe(-6);
   });
 
-  it('re-spells the ring instead of repeating KeyResult.tonic', () => {
-    // `detectKey` can only ever say `F#` for this chroma — `NOTE_NAMES` holds
+  it('re-spells the ring instead of repeating ScoreKeyResult.tonic', () => {
+    // `detectScoreKey` can only ever say `F#` for this chroma — `NOTE_NAMES` holds
     // no flat spelling of it — so a flat wheel that agreed with the result
     // would be one that never re-spelled anything.
     const result = detected(6, 'major');
@@ -200,7 +200,7 @@ describe('keyWheel weights', () => {
     // emit two spellings of one pitch class — but `scores` is a public field
     // and a caller assembling it by hand can. The pitch class is worth its
     // BEST reading; the other entry is the same key spelled worse.
-    const doubled: KeyResult = {
+    const doubled: ScoreKeyResult = {
       tonic: 'C#',
       mode: 'major',
       confidence: 0.8,
@@ -218,7 +218,7 @@ describe('keyWheel weights', () => {
   });
 
   it('weighs a candidate the caller left out as zero', () => {
-    const partial: KeyResult = {
+    const partial: ScoreKeyResult = {
       tonic: 'C',
       mode: 'major',
       confidence: 1,
@@ -236,7 +236,7 @@ describe('keyWheel weights', () => {
   });
 
   it('answers a flat tie with zeros rather than with a wheel of ones', () => {
-    const tied: KeyResult = {
+    const tied: ScoreKeyResult = {
       tonic: 'C',
       mode: 'major',
       confidence: 0,
@@ -272,7 +272,7 @@ describe('keyWheel weights', () => {
     // One entry is not a tie: it is a caller who kept only the winner, and the
     // one key on the ring is the whole ranking. A wheel that weighed it 0
     // would light a segment it also said was worthless.
-    const trimmed: KeyResult = {
+    const trimmed: ScoreKeyResult = {
       tonic: 'C',
       mode: 'major',
       confidence: 1,
@@ -308,7 +308,7 @@ describe('keyWheel on silence', () => {
 
   it('lights nothing up for a tonic it cannot read', () => {
     const junk = {tonic: 'H', mode: 'major', confidence: 0.4, scores: [{tonic: 'H', mode: 'major', score: 1}]};
-    const wheel = keyWheel(junk as unknown as KeyResult);
+    const wheel = keyWheel(junk as unknown as ScoreKeyResult);
 
     expect(segments(wheel).some((segment) => segment.active)).toBe(false);
     expect(wheel.centre.primary).toBe('—');
@@ -329,7 +329,7 @@ describe('keyWheel centre', () => {
 
   it('hands out the key it PRINTED, so a stave cannot be signed against the dial', () => {
     // The detector can only say `F#` for this chroma; the auto wheel spells it
-    // `G♭`. A caller signing a stave from `KeyResult.tonic` would draw six
+    // `G♭`. A caller signing a stave from `ScoreKeyResult.tonic` would draw six
     // sharps under a centre reading `G♭ major` — six accidentals of daylight
     // between two surfaces reading one key. `centre.key` is the reconciliation.
     const result = detected(6, 'major');
@@ -352,7 +352,7 @@ describe('keyWheel centre', () => {
 
 describe('keyWheel arithmetic', () => {
   it('keeps every number finite over inputs a caller can actually produce', () => {
-    const spread: readonly KeyResult[] = [
+    const spread: readonly ScoreKeyResult[] = [
       silence(),
       detected(0, 'major'),
       detected(6, 'major'),
@@ -633,7 +633,7 @@ describe('keyWheel relatedness (a claim about harmony, written down once)', () =
     // Every relatedness is in (0, 1] with the reference at exactly 1 and
     // nothing else there. They deliberately do NOT sum to one: twenty-four
     // affinities made into a distribution would invent a claim about how likely
-    // each key is, which is `detectKey`'s question and is answered by `weight`.
+    // each key is, which is `detectScoreKey`'s question and is answered by `weight`.
     for (const result of [detected(0, 'major'), detected(9, 'minor'), detected(3, 'major')]) {
       const all = segments(keyWheel(result));
       expect(all).toHaveLength(24);

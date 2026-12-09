@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {loadClip, loadClipFromUrl} from '../../src/play/api/load';
-import {serializeWav} from '../../src/play/core/wav';
+import {loadClip, loadClipFromUrl} from '../../src/io/load';
+import {serializeWav} from '../../src/io/wav';
 
 afterEach(() => {
   vi.useRealTimers();

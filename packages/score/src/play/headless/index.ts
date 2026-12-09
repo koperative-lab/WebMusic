@@ -229,13 +229,8 @@ export {
 export {ScorePlayerModule, type ScorePlayerModuleOptions} from './score-module';
 export {ScoreRackModule, type ScoreRackModuleChannel} from './score-rack-module';
 
-// ---- Offline code-only rendering / encoding actions -----------------------
-export {
-  renderScoreToBuffer,
-  renderScoreToWav,
-  bufferToWav,
-  type RenderOptions,
-} from './render';
+// Offline rendering and WAV encoding are stateless functions, the API's
+// (`@webmusic/score/play`, DEC-164).
 import type {PlayerLikeKernelContract} from './playerlike-contract';
 
 // Keep the compile-time kernel contract reachable without emitting a bare

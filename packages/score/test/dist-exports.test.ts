@@ -89,9 +89,9 @@ describe.skipIf(!hasDist)('@webmusic/score built dist', () => {
 
   it('analyze entries are populated', async () => {
     const analyze = await entry('analyze/index.js');
-    expect(typeof analyze.detectKey).toBe('function');
+    expect(typeof analyze.detectScoreKey).toBe('function');
     const headless = await entry('analyze/headless/index.js');
-    expect(typeof headless.createAnalysisSession).toBe('function');
+    expect(typeof headless.createScoreAnalysisSession).toBe('function');
     const workerClient = await entry('analyze/worker-client.js');
     expect(typeof workerClient.createAnalysisWorker).toBe('function');
     expect(Object.keys(await entry('analyze/element/index.js')).length).toBeGreaterThan(0);

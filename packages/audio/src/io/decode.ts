@@ -9,7 +9,7 @@
 // Everything returns deinterleaved float channels — the AudioClip currency.
 // ============================================================================
 
-import type {AudioFormat} from '../../core';
+import type {AudioFormat} from '../core';
 import {detectAudioFormat} from './format-detect';
 import {parseWav} from './wav';
 

@@ -6,7 +6,7 @@ import {
   AudioPlaylistElement,
   defineAudioPlaylistElement,
 } from '../../src/play/element/audio-playlist';
-import * as load from '../../src/play/api/load';
+import * as load from '../../src/io/load';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 

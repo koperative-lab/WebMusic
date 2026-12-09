@@ -30,7 +30,7 @@ vi.mock('../../src/view/render/pitch-view', () => ({renderPitchVisualizer: mocks
 import {
   AudioViewElement,
   defineAudioViewElement,
-  type AudioViewOptions,
+  type AudioViewRenderOptions,
 } from '../../src/view/element';
 
 const TAG = 'composition-audio-view';
@@ -259,7 +259,7 @@ describe('<audio-view> upgrade', () => {
       (_host: HTMLElement, _peaks: unknown, options: WaveformRenderOptions) =>
         fakeVisualizer({options}),
     );
-    const options: AudioViewOptions = {pixelsPerSecond: 140, waveColor: '#fff'};
+    const options: AudioViewRenderOptions = {pixelsPerSecond: 140, waveColor: '#fff'};
     const view = document.createElement(tag) as AudioViewElement;
     Object.assign(view, {clip: toneClip(4), options, interactive: true});
     document.body.append(view);

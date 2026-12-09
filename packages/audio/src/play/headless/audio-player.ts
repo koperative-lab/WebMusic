@@ -10,6 +10,7 @@ import type {ConnectionLease} from '@webmusic/kernel/module';
 import {EXTERNAL_TIMING_CAPABILITIES, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES, type PlaybackTimingCapabilities, type PlaybackSchedulingMode} from './engines/buffer-engine';
 import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type PlayerTimeUpdate} from './player';
 import {normalizeLoopOption} from './engines/buffer-engine';
+import type {LoadClipFromUrlOptions} from '../../io/load';
 
 /** Borrowed group playback. Releasing a connection never stops or disposes it. */
 export interface AudioPlayerTransport {
@@ -793,6 +794,25 @@ export class AudioPlayer {
 
 export function createAudioPlayer(clip?: AudioClip, options?: AudioPlayerOptions): AudioPlayer {
   return new AudioPlayer(clip, options);
+}
+
+/** How {@link createAudioPlayerFromUrl} loads the clip, besides the player's own options. */
+export interface AudioPlayerFromUrlOptions extends AudioPlayerOptions {
+  /** Load options for `loadClipFromUrl`: `format`, `streaming`, `metadata`, `timeoutMs`, `signal`… */
+  load?: LoadClipFromUrlOptions;
+}
+
+/**
+ * Load an audio file and give it to a new player in one code-only operation,
+ * as Score's `createScorePlayerFromUrl` does (DEC-164). Decoding uses the
+ * player's `audioContext` when one is given; I/O is imported on demand.
+ */
+export async function createAudioPlayerFromUrl(url: string, options: AudioPlayerFromUrlOptions = {}): Promise<AudioPlayer> {
+  const {loadClipFromUrl} = await import('../../io/load');
+  const {load = {}, ...playerOptions} = options;
+  const context = load.context ?? playerOptions.audioContext;
+  const clip = await loadClipFromUrl(url, {...load, ...(context ? {context} : {})});
+  return new AudioPlayer(clip, playerOptions);
 }
 
 function finite(value: number, min: number, max: number): number {

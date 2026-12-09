@@ -22,7 +22,7 @@ context and clip engine.
 
 ```ts
 import {AudioPlayer, AudioPlaylist, AudioMixer} from '@webmusic/audio/play/headless';
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 
 const player = new AudioPlayer();
 const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav', {context: player.audioContext});
@@ -152,7 +152,7 @@ replacement or disposal during readiness cancels the superseded preparation.
 ```ts
 import {createAudioClipEditor} from '@webmusic/audio/view/headless';
 import {AudioPlayer} from '@webmusic/audio/play/headless';
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 
 const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
 const editor = createAudioClipEditor(clip);
@@ -236,6 +236,7 @@ throws. Sequence scratch sessions are unavailable.
 
 | Member | Contract |
 | --- | --- |
+| `createAudioPlayerFromUrl(url, options?)` | Load a file through [`@webmusic/audio/io`](/audio/api/io/) and give it to a new player in one call, as Score's `createScorePlayerFromUrl` does (DEC-164). `options` are the player's, plus `load`: the `loadClipFromUrl` options; decoding uses the player's `audioContext` when one is given. |
 | `new AudioPlayer(clip?, options?)` / `createAudioPlayer(clip?, options?)` | Empty by default. `AudioPlayerOptions` uses the [clip engine options](/audio/headless/play/audio-clip-player/): context/destination, engine, media adapter, rate, volume, pan, loop, pitch preservation and effects. Adds positive safe-integer `chunkFrames` (16,384) and `preparedBytesLimit` (67,108,864 bytes) for document sequences. |
 | `setClip(clip \| undefined)` | Replace the selected source; undefined clears it. Source replacement invalidates the old owned playback and scratch work. While a document source is attached, a clip rejects with `source-conflict` and undefined detaches the document. |
 | `setPreparation(state \| undefined)` | Report the owner preparing the next source outside the facade: `AudioPlayerPreparation` `{loading?, error?}`. Publishes through `loading`, `loadError`, `loadstatechange` and the `source` port; an equal state publishes nothing. Ended by the next committed clip or transport, or by undefined (DEC-163). |

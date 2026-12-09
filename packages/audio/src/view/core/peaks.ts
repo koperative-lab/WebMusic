@@ -1,4 +1,5 @@
-import type {AudioClip, AudioPeaks, PeaksLevel} from '../../core';
+import {peaksLevelForResolution, readPeak, peakCount as levelPeakCount, type AudioClip, type AudioPeaks, type PeaksLevel} from '../../core';
+import type {WaveformChannelPeak, WaveformColumn} from './types';
 
 /** Total clip seconds represented by the finest level of a peaks pyramid. */
 export function peaksDuration(peaks: AudioPeaks): number {
@@ -96,3 +97,53 @@ function quantize(sample: number): number {
   const value = Math.round(sample * 128);
   return Math.max(-128, Math.min(127, value));
 }
+
+/** The min/max of several channels' peaks as one. */
+export function mergePeaks(peaks: readonly WaveformChannelPeak[]): WaveformChannelPeak {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const peak of peaks) {
+    if (peak.min < min) min = peak.min;
+    if (peak.max > max) max = peak.max;
+  }
+  return {
+    min: Number.isFinite(min) ? min : 0,
+    max: Number.isFinite(max) ? max : 0,
+  };
+}
+
+/**
+ * Resolve a whole peaks pyramid into one merged min/max column per CSS pixel,
+ * the fit-to-box geometry of a compact waveform preview (DEC-164). The same
+ * columns a merged `WaveformViewModel` gives for the whole duration.
+ */
+export function fitWaveformColumns(peaks: AudioPeaks, width: number): readonly WaveformColumn[] {
+  const viewportWidth = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
+  const durationSeconds = peaksDuration(peaks);
+  if (!(durationSeconds > 0)) return [];
+  const pixelsPerSecond = viewportWidth / durationSeconds;
+  const samplesPerPixel = peaks.sampleRate / pixelsPerSecond;
+  const level = peaksLevelForResolution(peaks, samplesPerPixel);
+  const count = levelPeakCount(level, peaks.channels);
+  const endX = Math.ceil(durationSeconds * pixelsPerSecond);
+  const result: WaveformColumn[] = [];
+  for (let x = 0; x < endX; x += 1) {
+    const firstPeak = Math.max(0, Math.floor((x * samplesPerPixel) / level.samplesPerPeak));
+    const lastPeak = Math.min(count - 1, Math.max(firstPeak, Math.ceil(((x + 1) * samplesPerPixel) / level.samplesPerPeak) - 1));
+    if (firstPeak >= count || count === 0) continue;
+    const channelPeaks: WaveformChannelPeak[] = [];
+    for (let channel = 0; channel < peaks.channels; channel += 1) {
+      let min = Number.POSITIVE_INFINITY;
+      let max = Number.NEGATIVE_INFINITY;
+      for (let index = firstPeak; index <= lastPeak; index += 1) {
+        const peak = readPeak(level, peaks.channels, channel, index);
+        if (peak.min < min) min = peak.min;
+        if (peak.max > max) max = peak.max;
+      }
+      channelPeaks.push({min: Number.isFinite(min) ? min : 0, max: Number.isFinite(max) ? max : 0});
+    }
+    result.push({x, seconds: x / pixelsPerSecond, peaks: [mergePeaks(channelPeaks)]});
+  }
+  return result;
+}
+

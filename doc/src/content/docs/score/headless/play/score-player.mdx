@@ -386,15 +386,16 @@ call subscription cleanups when a view detaches before the player does.
 
 ### Offline rendering helpers
 
-These stateless helpers are exported by both `@webmusic/score/play` and
-`@webmusic/score/play/headless`. They use an `OfflineAudioContext`, not the
+These stateless helpers are exported by `@webmusic/score/play`, the API, and
+no longer by `@webmusic/score/play/headless` (DEC-164). They use an `OfflineAudioContext`, not the
 live player's clock, and await sample preparation before rendering. A synth
 must route into the renderer's destination through `connect()` to be
 captured. Self-routing Tone/Spessa backends do not meet that requirement;
 use a context-adaptable `Sound` or compatible backend.
 
 ```ts
-import {renderScoreToWav, Sound} from '@webmusic/score/play/headless';
+import {renderScoreToWav} from '@webmusic/score/play';
+import {Sound} from '@webmusic/score/play/headless';
 
 const wav = await renderScoreToWav(score, {
   synth: Sound.oscillator(),

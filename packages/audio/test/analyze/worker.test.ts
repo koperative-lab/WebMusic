@@ -16,7 +16,7 @@ import {
   prepareResponseForPost,
   type AnalyzeWorkerResponse,
   type AudioWorkerState,
-} from "../../src/analyze/api/worker-protocol";
+} from "../../src/analyze/headless/worker-protocol";
 import {
   createAnalysisWorker,
   createRequestTracker,

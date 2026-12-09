@@ -21,8 +21,7 @@ const headlessSources = {
   'view/audio-clip-editor': ['audio-clip-editor'],
   'view/audio-timeline': ['timeline', 'binding'],
   'view/live-projection': ['live'],
-  'view/peaks': ['peaks'],
-  'view/view-models': ['waveform', 'spectrogram'],
+  'view/view-models': ['audio-view', 'waveform', 'spectrogram'],
 };
 
 async function inspectSources(root) {
@@ -86,7 +85,7 @@ export const audioBridgeContext = Object.freeze({
   demoComponents: [
     'AudioAnalysisDemo', 'AudioAnalysisTimelinePlayground', 'AudioAnalysisViewDemo',
     'HlAudioPlayerDemo', 'HlAudioClipPlayerDemo', 'HlAudioMixerDemo', 'HlAudioPlaylistDemo', 'HlAudioRecorderDemo', 'HlEffectsDemo', 'HlBufferEngineDemo',
-    'HlAudioAnalysisSessionDemo', 'HlRealtimeAnalyzerDemo', 'HlAudioMeterControllerDemo', 'HlAudioTimelineDemo', 'HlLiveProjectionDemo', 'HlPeaksDemo', 'HlViewModelsDemo',
+    'HlAudioAnalysisSessionDemo', 'HlRealtimeAnalyzerDemo', 'HlAudioMeterControllerDemo', 'HlAudioTimelineDemo', 'HlLiveProjectionDemo', 'HlViewModelsDemo',
     'AudioPlayerDemo', 'AudioRecorderDemo', 'AudioMicrophoneDemo', 'AudioPanelDemo', 'AudioClipSummaryPlayground',
     'AudioCustomStyleDemo', 'AudioHistogramPlayground',
     'AudioClipEditorHeadlessDemo', 'AudioClipDemo',
@@ -115,6 +114,7 @@ export const audioBridgeContext = Object.freeze({
   },
   functionalIndexGroup({route}) {
     if (route.startsWith('/bridge/')) return 'Coordinate Score and Audio';
+    if (route === '/audio/api/io/') return 'Load, decode and write audio';
     if (/^\/audio\/(?:element|headless|api)\/play\//.test(route)) return 'Play audio, record and mix';
     if (/^\/audio\/(?:element|headless|api)\/view\//.test(route)) return 'Display and edit audio waveforms and spectral data';
     if (/^\/audio\/(?:element|headless|api)\/analyze\//.test(route)) return 'Analyze audio and follow playback';

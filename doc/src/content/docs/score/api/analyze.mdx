@@ -126,12 +126,12 @@ console.table(
 
 ## Detect key
 
-`detectKey` estimates the tonal center and mode from pitch-class duration weights (a Krumhansl-style profile correlation). The result includes the best key, a confidence value, and the ranked candidate scores.
+`detectScoreKey` estimates the tonal center and mode from pitch-class duration weights (a Krumhansl-style profile correlation). The result includes the best key, a confidence value, and the ranked candidate scores.
 
 ```ts
-import { detectKey } from '@webmusic/score/analyze';
+import { detectScoreKey } from '@webmusic/score/analyze';
 
-const key = detectKey(score);
+const key = detectScoreKey(score);
 
 const values = {
   tonic: key.tonic,
@@ -195,7 +195,7 @@ Sounding applies each part's declared transposition once while retaining
 original note IDs and written-pitch evidence; the Score itself is unchanged.
 The matching chord, interval and scale Elements expose `pitch-mode`.
 
-Legacy `detectKey`, `segmentChords`, pitch distributions and cross-part
+Legacy `detectScoreKey`, `segmentChords`, pitch distributions and cross-part
 voice-leading comparisons still read stored `Note.pitch` values. The
 incremental analysis session and its worker/projection paths retain that
 written-pitch basis. Their results for mixed concert-pitch and transposing
@@ -643,16 +643,16 @@ Output:
 Because every function returns plain data, analysis can run after loading a file and before rendering or exporting.
 
 ```ts
-import { detectKey, findMotifs, romanNumerals, segmentChords, summarizeScore, voiceLeading } from '@webmusic/score/analyze';
+import { detectScoreKey, findMotifs, romanNumerals, segmentChords, summarizeScore, voiceLeading } from '@webmusic/score/analyze';
 import { loadScoreFromUrl } from '@webmusic/score/io';
 
 const score = await loadScoreFromUrl('/scores/etude.mid');
 
 const report = {
   summary: summarizeScore(score),
-  key: detectKey(score),
+  key: detectScoreKey(score),
   chords: segmentChords(score),
-  roman: romanNumerals(score, detectKey(score)),
+  roman: romanNumerals(score, detectScoreKey(score)),
   motifs: findMotifs(score),
   issues: voiceLeading(score),
 };
@@ -660,12 +660,12 @@ const report = {
 
 ## Incremental analysis for live editing
 
-When a score is being edited interactively, re-running every analysis from scratch on each keystroke wastes work. `createAnalysisSession` keeps the previous result and, on `update(nextScore)`, recomputes only what the edit touched — it relies on the core model's structural sharing (`Score.edit` / `Score.withPart` keep untouched `Part` objects identical by reference) to skip unchanged parts entirely.
+When a score is being edited interactively, re-running every analysis from scratch on each keystroke wastes work. `createScoreAnalysisSession` keeps the previous result and, on `update(nextScore)`, recomputes only what the edit touched — it relies on the core model's structural sharing (`Score.edit` / `Score.withPart` keep untouched `Part` objects identical by reference) to skip unchanged parts entirely.
 
 ```ts
-import { createAnalysisSession } from '@webmusic/score/analyze/headless';
+import { createScoreAnalysisSession } from '@webmusic/score/analyze/headless';
 
-const session = createAnalysisSession(score, { windowQuarters: 2 });
+const session = createScoreAnalysisSession(score, { windowQuarters: 2 });
 session.result; // { key, chords, roman, motifs, issues } — same values as the standalone functions
 
 const next = score.edit((tx) => tx.updateNote(noteId, { pitch }));
@@ -751,7 +751,7 @@ interface AnalysisWorkerErrorDetails {
 ```
 
 The client validates response identity/version, correlated id, the complete
-`AnalysisResult` wire shape, discriminant, and structured error fields before
+`ScoreAnalysisResult` wire shape, discriminant, and structured error fields before
 settling a call. A malformed, mis-correlated, or incompatible response is
 terminal: all pending promises reject, listeners are detached when the Worker
 supports `removeEventListener`, and an owned Worker is terminated.
@@ -803,7 +803,7 @@ console.table(report.rows);
 
 `createScoreReport` combines the summary, key estimate and chord segmentation into a title, composer and label/value rows. It is pure: the same `Score` produces the same report, with no retained state or disposal.
 
-Rows are already formatted: confidence becomes a percentage, tempo is rounded and suffixed with `bpm`, and meter is a fraction. For underlying numeric values, use [`summarizeScore`, `detectKey` and `segmentChords`](/score/api/analyze/). Missing title/composer remain `undefined`; a report can omit them. With no pitched-note duration evidence, the Key row says `Unknown` and Confidence is `0%`; the key algorithm’s compatibility placeholder is not presented as a detected key.
+Rows are already formatted: confidence becomes a percentage, tempo is rounded and suffixed with `bpm`, and meter is a fraction. For underlying numeric values, use [`summarizeScore`, `detectScoreKey` and `segmentChords`](/score/api/analyze/). Missing title/composer remain `undefined`; a report can omit them. With no pitched-note duration evidence, the Key row says `Unknown` and Confidence is `0%`; the key algorithm’s compatibility placeholder is not presented as a detected key.
 
 ### Report Histograms
 
@@ -837,7 +837,7 @@ The second argument is notes per pattern, a positive safe integer; invalid value
 
 ### Report Updating and presenting reports
 
-Call these functions again with the next immutable score when an editor or importer changes it. They describe the supplied score rather than the player's current position. [`createAnalysisSession`](/score/headless/analyze/analysis-session/) separately maintains key, chord, Roman, melodic-motif and voice-leading results across score edits; its `result` does not contain summary, histogram or rhythmic-vocabulary fields.
+Call these functions again with the next immutable score when an editor or importer changes it. They describe the supplied score rather than the player's current position. [`createScoreAnalysisSession`](/score/headless/analyze/analysis-session/) separately maintains key, chord, Roman, melodic-motif and voice-leading results across score edits; its `result` does not contain summary, histogram or rhythmic-vocabulary fields.
 
 For a custom visual report, pass these plain values to [`renderSummaryCard`, `renderHistogram` or `renderRhythmPatternList`](/uikit/api/#component-level-entries). DOM ownership and presenter cleanup remain in the application or demo, outside the Headless calculation.
 
@@ -866,7 +866,7 @@ Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Ana
 | `summarizeScore(score)` | Summary | Metadata, counts, duration, tempo, meter, key, and pitch range. |
 | `distributions(score)` | Statistics | Duration-weighted pitch classes, melodic interval counts and note-duration counts. |
 | `chordTimeline(score, opts?)` | Harmony analysis | Zero-config chord labels over fixed musical windows (quarters). |
-| `detectKey(score)` | Key analysis | Estimate tonic, mode, confidence, and ranked candidate keys. |
+| `detectScoreKey(score)` | Key analysis | Estimate tonic, mode, confidence, and ranked candidate keys. |
 | `segmentChords(score, opts?)` | Harmony analysis | Label sounding pitch sets between note boundaries, with contiguous equal labels merged. |
 | `identifyChord(notes)`, `identifyChordFromMidi(midis)` | Harmony analysis | Name a supplied sounding set, retaining notated spelling or using the fixed MIDI spelling. |
 | `romanNumerals(score, key, opts?)`, `romanNumeralForChord(symbol, key)` | Harmony analysis | Convert chord segments or one symbol into coarse key-relative Roman labels. |
@@ -880,11 +880,11 @@ Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Ana
 | `rhythmPatterns(score, length?)` | Rhythm analysis | Count repeated duration patterns and their onset positions. |
 | `voiceLeading(score)` | Voice-leading analysis | Report large leaps and simple parallel-motion issues. |
 | `createScoreReport(score)`, `ScoreReport` | Headless helper / type | [Whole-score formatted reports](#reports); exported from `@webmusic/score/analyze/headless`. |
-| `createAnalysisSession(score, opts?)` | Headless session | [Incremental analysis](/score/headless/analyze/analysis-session/), from `@webmusic/score/analyze/headless`. |
+| `createScoreAnalysisSession(score, opts?)` | Headless session | [Incremental analysis](/score/headless/analyze/analysis-session/), from `@webmusic/score/analyze/headless`. |
 | `createAnalysisFollower(options?)` | Headless follower | [Playback-connected analysis and navigation](/score/headless/analyze/analysis-follower/), from `/headless`. |
 | `createLiveChordTracker(callbacks)` | Live analysis | Track sounding MIDI notes and publish chord, note-set and recent-history state with no UI. |
 | `createLiveKeyTracker(onUpdate)` | Live analysis | Accumulate heard pitch classes and publish the current key estimate with no UI. |
-| `AnalysisSession`, `AnalysisResult`, `AnalysisSessionOptions` | Type | The session interface, its combined result, and its options. |
+| `ScoreAnalysisSession`, `ScoreAnalysisResult`, `ScoreAnalysisSessionOptions` | Type | The session interface, its combined result, and its options. |
 | `LiveChordState` | Type | Plain chord, sounding-MIDI and history result published by `createLiveChordTracker` (type-only export from `@webmusic/score/analyze`). |
 | `createAnalysisWorker(workerOrFactory?)` | Worker client | [Promise-based analysis and worker ownership](/score/headless/analyze/analysis-session/#analysis-worker). |
 | `AnalysisWorkerClient`, `AnalysisWorkerLike`, `AnalysisWorkerFactory` | Type | The worker client and the worker/factory shapes it accepts, including borrowed-versus-owned disposal. |
@@ -901,7 +901,7 @@ Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Ana
 | `RhythmInspectionOptions`, `RhythmBeat`, `RhythmSubdivision`, `RhythmPerformedOnset`, `RhythmOnset`, `RhythmInspection` | Type | Meter grid, subdivision, authored/performed onset evidence and rhythm-inspection result. |
 | `BasicChordQuality`, `BasicChordCandidate`, `ChordInspection`, `ScoreChordGrouping`, `ScoreChordInspectionOptions`, `ScoreChordSpan`, `ScoreChordInspection` | Type | Elementary chord qualities/candidates, grouping/options and source-rich spans. |
 | `TheoryScale`, `ScaleKind`, `ScaleInspectionOptions`, `ScaleDegreePitch`, `ScaleNoteInspection`, `ScaleInspection`, `TheoryNoteEvidence` | Type | Explicit scale form/reference, spelling, degree alterations and source-note provenance. |
-| `Key`, `KeyResult` | Type | A `{ tonic, mode }` target, and a key result with confidence and candidates. |
+| `Key`, `ScoreKeyResult` | Type | A `{ tonic, mode }` target, and a key result with confidence and candidates. |
 | `ChordSegment` | Type | A chord window (in quarters) with pitch classes and chord label. |
 | `RNAResult` | Type | A roman-numeral entry (in quarters) with chord and roman labels. |
 | `Motif` | Type | A repeated interval/rhythm pattern with occurrence positions (quarters). |
@@ -910,8 +910,8 @@ Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Ana
 
 ## The projections
 
-Import these projections from `@webmusic/score/analyze/headless`; they are not
-exports of the stateless capability root. They return data without mounting UI.
+Import these projections from the capability root, `@webmusic/score/analyze`:
+they are stateless functions and return data without mounting UI (DEC-164).
 
 The **projections** turn a result into the shapes a read-out draws: marks for a
 keyboard, columns for a stave, dots for a fretboard, bands for a scrolling lane,
@@ -990,9 +990,9 @@ configuration changes; the owning UI chooses how and when to draw it.
 | `projectProgression(result, score, mode, options?)` | Returns `FlowLaneView` for `'chords'` or `'roman'`; `FlowProjectionOptions.roll` defaults to `true` and applies to chord mode. |
 | `projectKeyFlow(score, options?)` | Returns a key `FlowLaneView`; `windowQuarters` defaults to `8`, with a minimum of `1`. |
 | `projectMotifFlow(result, score)` | Returns motif occurrence bands and contours; four leading motif tracks are shown individually and remaining motifs share a folded track. |
-| `projectMotifOccurrences(motifs, score)` | Returns the same motif lane from an existing `Motif[]`, without requiring a combined `AnalysisResult`. |
+| `projectMotifOccurrences(motifs, score)` | Returns the same motif lane from an existing `Motif[]`, without requiring a combined `ScoreAnalysisResult`. |
 | `projectRhythmPatternFlow(patterns, score)` | Returns recurrence bands, attack flags and measure marks from `RhythmPatternOccurrenceGroup[]`; four leading pattern tracks are shown individually and the rest share a folded track. |
-| `projectVoiceFlow(result, score)` | Returns voice bands and issue brackets for up to six voice tracks; issues without unambiguous rendered voices have no bracket. Full results remain in `AnalysisResult.issues`. |
+| `projectVoiceFlow(result, score)` | Returns voice bands and issue brackets for up to six voice tracks; issues without unambiguous rendered voices have no bracket. Full results remain in `ScoreAnalysisResult.issues`. |
 | `projectTonality(key, options?)` | Returns `TonalityView` with outer/inner wheel segments, optional needle and centre labels. `key` may be `undefined`; options accept a reference `Key` and spelling preference. |
 | `projectKeyCandidates(key, options?)` | Returns ranked `ChipItemView[]`; `limit` defaults to `5`. Undefined key produces no chips. |
 | `projectPitchClassMeters(bins, options?)` | Returns `ChipItemView[]` normalized to the largest supplied/heard weight. Optional `heard` bins add comparison values without changing bin order. |
@@ -1032,14 +1032,14 @@ where a position sits in the written music — `bar 12 · beat 3`.
 defaults to `true` for existing API callers. Set it to `false` for chord bands
 alone and compose an independent note view; it affects chord mode only.
 
-Pass the same `Score` that produced the `AnalysisResult`. Motif bands use the
+Pass the same `Score` that produced the `ScoreAnalysisResult`. Motif bands use the
 referenced notes’ maximum actual offset, so gaps and overlaps do not turn summed
 note durations into an incorrect occurrence end. Voice bands likewise extend
 through the last sounding offset, including an earlier long note that overlaps
 later short notes. Fretboard projection caching distinguishes tuning labels,
 string pitches, inlays and neck length as well as the requested search window.
 
-They take the `Score` and not just the `AnalysisResult` on purpose: a
+They take the `Score` and not just the `ScoreAnalysisResult` on purpose: a
 `ChordSegment` carries pitch classes, and a stave needs octaves.
 
 ## The transport clock

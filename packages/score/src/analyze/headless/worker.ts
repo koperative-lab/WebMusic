@@ -1,6 +1,6 @@
 import {dedicatedWorkerScope} from '@webmusic/kernel/worker';
 import {ScoreJSONError, scoreFromJSON, type Part, type Score} from '../../core';
-import {createAnalysisSession, type AnalysisSession} from './session';
+import {createScoreAnalysisSession, type ScoreAnalysisSession} from './session';
 import {
   ANALYSIS_WORKER_PROTOCOL,
   ANALYSIS_WORKER_PROTOCOL_VERSION,
@@ -26,7 +26,7 @@ interface PartCacheEntry {
  * callers; create one with {@link createAnalysisWorkerState}.
  */
 export interface AnalysisWorkerState {
-  session: AnalysisSession | null;
+  session: ScoreAnalysisSession | null;
   partCache: Map<string, PartCacheEntry>;
 }
 
@@ -37,7 +37,7 @@ export function createAnalysisWorkerState(): AnalysisWorkerState {
 /**
  * Parse an incoming score JSON, reusing the previous update's `Part` objects
  * for parts whose serialized JSON is unchanged. This restores the object
- * identity `AnalysisSession` keys its caches on (the structural sharing that
+ * identity `ScoreAnalysisSession` keys its caches on (the structural sharing that
  * `Score.edit` provides in-process is lost across `postMessage`), so an
  * update that edited one part re-analyzes only that part.
  */
@@ -117,7 +117,7 @@ export function handleAnalyzeRequest(
     const score = reviveScore(state, request.score);
     if (request.action === 'analyze' || !state.session) {
       const options = request.action === 'analyze' ? (request.options ?? {}) : {};
-      state.session = createAnalysisSession(score, options);
+      state.session = createScoreAnalysisSession(score, options);
       return {
         protocol: ANALYSIS_WORKER_PROTOCOL,
         protocolVersion: ANALYSIS_WORKER_PROTOCOL_VERSION,

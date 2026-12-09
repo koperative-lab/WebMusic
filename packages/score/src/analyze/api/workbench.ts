@@ -21,7 +21,7 @@
 // `ChordSegment` carries pitch CLASSES. A stave, a keyboard and a fretboard all
 // need octaves, and inventing them from pitch classes is fake precision that a
 // musician spots instantly. So the score comes in and
-// {@link soundingMidisAt} reads the real notes out of it. `AnalysisResult`
+// {@link soundingMidisAt} reads the real notes out of it. `ScoreAnalysisResult`
 // itself is untouched — it is the frozen worker payload and not a place to park
 // a rendering convenience.
 //
@@ -75,10 +75,10 @@ import {
 import type {
   DistributionBin,
   Key,
-  KeyResult,
+  ScoreKeyResult,
   Motif,
 } from '../core/types';
-import type {AnalysisResult} from './session';
+import type {ScoreAnalysisResult} from '../headless/session';
 
 // ---------------------------------------------------------------------------
 // The view types. Structural twins of the kit's; see the header.
@@ -504,7 +504,7 @@ export interface FlowProjectionOptions {
  * eight equal chips into the phrase's breathing), and the numerals themselves.
  */
 export function projectProgression(
-  result: AnalysisResult,
+  result: ScoreAnalysisResult,
   score: Score,
   mode: 'chords' | 'roman',
   options: FlowProjectionOptions = {},
@@ -517,7 +517,7 @@ export function projectProgression(
 }
 
 function chordLane(
-  result: AnalysisResult,
+  result: ScoreAnalysisResult,
   score: Score,
   clock: (quarters: number) => number,
   span: {start: number; end: number},
@@ -590,7 +590,7 @@ function rollBands(score: Score, clock: (quarters: number) => number): FlowBandV
 }
 
 function romanLane(
-  result: AnalysisResult,
+  result: ScoreAnalysisResult,
   score: Score,
   clock: (quarters: number) => number,
   span: {start: number; end: number},
@@ -605,7 +605,7 @@ function romanLane(
   // exists to remove.
   const numeralTrack = keyed ? 2 : 0;
 
-  // Row 0 — the key. One band, because `AnalysisResult` holds one key for the
+  // Row 0 — the key. One band, because `ScoreAnalysisResult` holds one key for the
   // whole piece; the rolling read that can show a modulation is projectKeyFlow.
   //
   // Only when there IS a key. At zero confidence the caption already says the
@@ -710,7 +710,7 @@ export function projectKeyFlow(
   const window = Math.max(1, options.windowQuarters ?? DEFAULT_KEY_WINDOW_QUARTERS);
   const duration = score.durationQuarters.toFloat();
   const readings: {start: number; end: number; value: string}[] = [];
-  const readingAt = new Map<number, KeyResult>();
+  const readingAt = new Map<number, ScoreKeyResult>();
 
   for (let start = 0; start < duration; start += window) {
     const end = Math.min(duration, start + window);
@@ -769,7 +769,7 @@ export function projectKeyFlow(
  * the ones that have not happened yet. A list can print `×3`; it cannot show
  * you that you are about to hear bar 1 again.
  */
-export function projectMotifFlow(result: AnalysisResult, score: Score): FlowLaneView {
+export function projectMotifFlow(result: ScoreAnalysisResult, score: Score): FlowLaneView {
   return projectMotifOccurrences(result.motifs, score);
 }
 
@@ -836,7 +836,7 @@ export function projectMotifOccurrences(motifs: readonly Motif[], score: Score):
  * spanning the two rows it implicates. A twelve-row list of issues cannot say
  * "two of the three are crammed into bar 3", and a picture says it at a glance.
  */
-export function projectVoiceFlow(result: AnalysisResult, score: Score): FlowLaneView {
+export function projectVoiceFlow(result: ScoreAnalysisResult, score: Score): FlowLaneView {
   const clock = secondsClock(score);
   const span = spanOf(score, clock);
   const lanes: {partId: string; voice: string; notes: readonly Note[]}[] = [];
@@ -923,7 +923,7 @@ export function projectVoiceFlow(result: AnalysisResult, score: Score): FlowLane
  * reading arrives into it.
  */
 export function projectTonality(
-  key: KeyResult | undefined,
+  key: ScoreKeyResult | undefined,
   options: {reference?: Key; spelling?: SpellingPreference} = {},
 ): TonalityView {
   const wheel = keyWheel(key ?? keyFromHistogram([], 0), {
@@ -963,11 +963,11 @@ export function projectTonality(
  * The ranked key candidates — a league table, and honestly one.
  *
  * It has no time axis, so it belongs on a chip strip and not on a lane. The
- * full table is `KeyResult.scores`: all twenty-four, already sorted, which is
+ * full table is `ScoreKeyResult.scores`: all twenty-four, already sorted, which is
  * strictly more than any component ever printed.
  */
 export function projectKeyCandidates(
-  key: KeyResult | undefined,
+  key: ScoreKeyResult | undefined,
   options: {limit?: number} = {},
 ): ChipItemView[] {
   if (!key || key.scores.length === 0) return [];

@@ -8,7 +8,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {CSSProperties, KeyboardEvent, ReactElement} from 'react';
 import type {AudioClip} from '../core';
-import {loadClipFromUrl} from '../play/api';
+import {loadClipFromUrl} from '../io';
 import {AudioClipPlayer, AudioRecorder, type AudioClipPlayerOptions} from '../play/headless';
 import {computePeaks, type AudioAnalysisResult, type AudioAnalysisTask} from '../analyze/api';
 import {

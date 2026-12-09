@@ -29,7 +29,7 @@ Every other View surface draws a recording that already exists — a decoded cli
 
 Three drawings live under one `type`, as `<audio-view>` keeps its drawings under one attribute: each appends one column per frame and scrolls, and they differ only in what a column holds and how it is painted. `waveform` reduces each frame to a min/max band; `spectrogram` paints one bin per row, low frequencies at the bottom, coloured through `color-map`; `pitch` reads the frame's fundamental with the McLeod method and places it at its MIDI pitch between `min-pitch` and `max-pitch` (C2 to C6 by default), with a line at each C — a sung or played line, and how true it is, scrolling past. Frames within a step and a half join into one line; a frame whose clarity is below 0.8 is a gap. An unknown `type` falls back to `waveform`.
 
-The Element itself owns none of the live canvas machinery. Headless `LiveViewController` owns the
+The Element itself owns none of the live canvas machinery. Headless `LiveAudioView` owns the
 borrowed-analyser sampling, scratch arrays, clock and bounded history; `paintLiveProjection()` owns
 only waveform/spectrogram pixels; published `@webmusic/ui` `CanvasStage` owns canvas creation,
 DPR/resize, RAF, accessible label, status overlay and teardown. The Element resolves attributes and
@@ -73,18 +73,18 @@ Without `port`, the node is **borrowed**. This element never creates, mutates or
 </audio-player>
 ```
 
-## Headless controller and binding
+## Headless live view and binding
 
-The model behind the drawing is `LiveViewController` from `@webmusic/audio/view/headless`. It borrows
+The model behind the drawing is `LiveAudioView` from `@webmusic/audio/view/headless`. It borrows
 the analyser and owns type/window configuration, capture clock, reusable byte/float scratch arrays
 and a [`LiveScrollBuffer`](/audio/api/view/) — a fixed-capacity ring covering the most recent
 `windowSeconds`. Capacity never grows, so a view that runs for hours has bounded history.
 
 ```ts
-import {createLiveViewController} from '@webmusic/audio/view/headless';
+import {createLiveAudioView} from '@webmusic/audio/view/headless';
 import {paintLiveProjection} from '@webmusic/audio/view/render';
 
-const live = createLiveViewController({analyser, type: 'waveform', windowSeconds: 4});
+const live = createLiveAudioView({analyser, type: 'waveform', windowSeconds: 4});
 
 function draw(frame) {
   live.capture(frame.time);
@@ -98,7 +98,7 @@ Invalid or ambiguous selectors show an error. Disconnect releases discovery and 
 subscriptions without stopping the source. An explicit `.analyser` takes precedence over
 bound-source feedback.
 
-Changing analyser, type or window clears incompatible scratch/history state. The controller never
+Changing analyser, type or window clears incompatible scratch/history state. The live view never
 schedules, mutates or disconnects the borrowed node. It is DOM-free and the painter accepts a
 structural canvas frame, so both halves are independently reusable without the Element.
 
@@ -165,6 +165,6 @@ after host resize.
 
 ## Related
 
-- [Live projection](/audio/headless/view/live-projection/) — the Headless controller and painter behind this element.
+- [Live projection](/audio/headless/view/live-projection/) — the Headless live view and painter behind this element.
 - [`<audio-recorder>`](/audio/element/play/audio-recorder/) — a live input this view can follow.
 - [`<audio-view>`](/audio/element/view/audio-view/) — draw decoded audio rather than a live tap.

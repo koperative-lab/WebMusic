@@ -8,6 +8,29 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Audio's API and Headless follow Score's (DEC-164). **Added:**
+  `@webmusic/audio/io` with `/io/worker-client`, `/io/worker-protocol` and
+  `/io/worker`; `createAudioView` and its `AudioView*` types;
+  `createAudioPlayerFromUrl` and `AudioPlayerFromUrlOptions`;
+  `renderAudioDocument` and `AudioDocumentHolder` in `/play`.
+  **Moved:** loading, decoding, WAV and `clipToWav`/`clipToBlob` from
+  `/play` to `/io`, and the decode worker from `/play/worker-*` to
+  `/io/worker-*`; `computeClipPeaks`, `peaksDuration`, `fitWaveformColumns`,
+  `computePitchContour`, `fitPitchRange` and the live column builders from
+  `/view/headless` to `/view`; the meter's arithmetic from
+  `/analyze/headless` to `/analyze`; the analysis worker client from
+  `/analyze` to `/analyze/headless`; Score's analysis projections from
+  `/analyze/headless` to `/analyze`. **Renamed:** `LiveViewController` →
+  `LiveAudioView` (`createLiveAudioView`, `LiveAudioViewOptions`);
+  `renderAudioClipEditor` → `renderAudioDocument`; the element's
+  `AudioViewOptions` → `AudioViewRenderOptions`; Score's
+  `createAnalysisSession` → `createScoreAnalysisSession`,
+  `AnalysisSession(Options)` → `ScoreAnalysisSession(Options)`,
+  `AnalysisResult` → `ScoreAnalysisResult`, `detectKey` → `detectScoreKey`,
+  `KeyResult` → `ScoreKeyResult`. **Removed:** `<audio-meter>`'s names from
+  every View entry, and `renderScoreToBuffer`, `renderScoreToWav` and
+  `bufferToWav` from `@webmusic/score/play/headless` (they remain in
+  `/play`).
 - A player's source port publishes its own load, and `controls="hide"` hides
   all of a player's chrome (DEC-163). **Added:** `AudioPlayer.setPreparation`
   and the `AudioPlayerPreparation` type in `@webmusic/audio/play/headless`.

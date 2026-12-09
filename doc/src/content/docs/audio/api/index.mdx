@@ -7,7 +7,8 @@ The `@webmusic/audio` root is the **foundation** of Audio: sequence/asset/docume
 
 It is intentionally thin. Functional APIs live in capability subpaths of the same package:
 
-- **Decode, loading, playback, mixing, recording, effects, and audio export** live in [`@webmusic/audio/play`](/audio/api/play/).
+- **Loading, decoding and writing WAV** live in [`@webmusic/audio/io`](/audio/api/io/), as Score's file formats live in `@webmusic/score/io` (DEC-164).
+- **Playback, mixing, recording, effects and offline render** live in [`@webmusic/audio/play`](/audio/api/play/).
 - **Document editing, history and range processing** are part of View ([editable documents](/audio/api/view/#editable-documents)); **sequence rendering and WAV export** are part of [Play](/audio/api/play/#render-an-edited-sequence).
 - **Analysis** (peak computation, tempo/beat detection, …) lives in `@webmusic/audio/analyze`.
 - **Visualization** lives in `@webmusic/audio/view`; its Components and those from [`@webmusic/audio/play`](/audio/api/play/) live under each capability's `/element` subpath.
@@ -25,12 +26,13 @@ capability pages below document what is inside each entry.
 | Entry | Form | What is there |
 | --- | --- | --- |
 | `@webmusic/audio` | package root | `AudioClip`, `Region`, `BeatGrid`, `ClipEditSession`, `AudioPeaks`, events, JSON — this page. |
-| `@webmusic/audio/play` | [capability root](/audio/api/play/) | Decoding and loading, playback engines, mixing, recording, effects, clip and edited-sequence WAV export. |
+| `@webmusic/audio/io` | [I/O](/audio/api/io/) | Loading, format detection, decoding, the WAV codec and writing a clip as WAV. |
+| `@webmusic/audio/io/worker-client` · `@webmusic/audio/io/worker-protocol` · `@webmusic/audio/io/worker` | worker triple | Off-main-thread decoding: the client, the wire protocol, and the worker runtime. |
+| `@webmusic/audio/play` | [capability root](/audio/api/play/) | Offline render of clips and edited sequences, transport helpers, and the option and result types of Headless Play. |
 | `@webmusic/audio/play/headless` | [Headless](/audio/headless/#play) | `AudioClipPlayer`, `AudioMixer`, `AudioRecorder`, the playlist controller, `Effect`. |
 | `@webmusic/audio/play/element` | [Components](/audio/element/#play) | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`. |
 | `@webmusic/audio/play/auto` | registration | Imports the play elements and registers them on evaluation. |
 | `@webmusic/audio/play/global` | browser IIFE | `<script>`-tag bundle exposing `WebMusicAudioPlay`. |
-| `@webmusic/audio/play/worker-client` · `@webmusic/audio/play/worker-protocol` · `@webmusic/audio/play/worker` | worker triple | Off-main-thread decoding: the client, the wire protocol, and the worker runtime. |
 | `@webmusic/audio/analyze` | [capability root](/audio/api/analyze/) | Peaks, loudness, tempo, key, onsets, pitch, chromagram, spectrogram, features, summaries. |
 | `@webmusic/audio/analyze/headless` | [Headless](/audio/headless/#analyze) | The analysis session, realtime analyzer and streaming transient detector. |
 | `@webmusic/audio/analyze/render` | code-only sub-entry | The `<audio-meter>` painters and palette helpers (DEC-159); see [Paint meter displays](/audio/api/analyze/#paint-meter-displays). |
@@ -40,15 +42,14 @@ capability pages below document what is inside each entry.
 | `@webmusic/audio/analyze/transcribe` | code-only sub-entry | `transcribe()` — audio → family-neutral note events, behind an optional peer. |
 | `@webmusic/audio/analyze/worker-client` · `@webmusic/audio/analyze/worker-protocol` · `@webmusic/audio/analyze/worker` | worker triple | Off-main-thread analysis: the client, the wire protocol, and the worker runtime. |
 | `@webmusic/audio/view` | [capability root](/audio/api/view/) | Signal projection: waveform and spectrogram surfaces, colormaps, geometry; editable-document contracts, operations and range processors. |
-| `@webmusic/audio/view/headless` | [Headless](/audio/headless/#view) | `AudioTimeline`, the view models, `LiveScrollBuffer`, `AudioClipEditor` and `loadAudioClipEditor`; re-exports the meter's controller and display from Analyze. |
-| `@webmusic/audio/view/render` | code-only sub-entry | Imperative canvas renderers and the player binding; re-exports the meter's painters from Analyze. |
-| `@webmusic/audio/view/element` | [Components](/audio/element/#view) | `<audio-view>` and `<audio-live>`; also re-exports Analyze's `<audio-meter>` for compatibility. |
-| `@webmusic/audio/view/auto` | registration | Registers the View elements, including the retained meter compatibility tag. |
+| `@webmusic/audio/view/headless` | [Headless](/audio/headless/#view) | `createAudioView`, `AudioTimeline`, the view models, `createLiveAudioView`, `LiveScrollBuffer`, `AudioClipEditor` and `loadAudioClipEditor`. |
+| `@webmusic/audio/view/render` | code-only sub-entry | Imperative canvas renderers and the player binding. |
+| `@webmusic/audio/view/element` | [Components](/audio/element/#view) | `<audio-view>`, `<audio-live>` and `<audio-clip>`. |
+| `@webmusic/audio/view/auto` | registration | Registers the View elements. |
 | `@webmusic/audio/view/global` | browser IIFE | `<script>`-tag bundle exposing `WebMusicAudioView`. |
 | `@webmusic/audio/react` | [capability root](/audio/api/react/) | React components and hooks over the three capabilities; React is an optional peer. |
 
 Audio Play, Analyze and View ship `/auto` and `/global`.
-Audio has no `/io` — decoding lives inside `play`.
 
 ## Install
 

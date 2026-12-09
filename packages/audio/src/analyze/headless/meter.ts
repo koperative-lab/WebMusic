@@ -16,25 +16,8 @@
 // disconnects a borrowed node's existing connections.
 // ============================================================================
 
-import {AnalyserMeter, aggregateSpectrumBars} from '@webmusic/kernel/meter';
-
-export interface LevelMeterOptions {
-  previousPeak?: number;
-  /** Peak retained per calculation, in [0, 1]. Default 0.96. */
-  peakDecay?: number;
-}
-
-export interface LevelMeterFrame {
-  rms: number;
-  peak: number;
-  peakHold: number;
-}
-
-export interface SpectrumBarsOptions {
-  bars?: number;
-  /** Convert byte FFT input (0..255) to [0, 1]. Default true. */
-  normalizeBytes?: boolean;
-}
+import {AnalyserMeter} from '@webmusic/kernel/meter';
+import {type LevelMeterFrame} from '../core/meter-math';
 
 export interface AudioMeterControllerOptions {
   /** Build and own a transparent input -> analyser -> output tap. */
@@ -72,43 +55,6 @@ export interface AudioMeterFrequencyInfo {
   frequencyBinCount: number;
   minDecibels: number;
   maxDecibels: number;
-}
-
-/**
- * Calculate RMS, instantaneous peak and decaying peak hold from PCM samples.
- *
- * This is the offline/pull counterpart of {@link AudioMeterController}: it
- * reads a caller's sample buffer rather than an analyser, and its `peakDecay`
- * is a multiplicative retention factor, not the controller's absolute
- * per-read decay.
- */
-export function calculateLevelMeter(
-  samples: ArrayLike<number>,
-  options: LevelMeterOptions = {},
-): LevelMeterFrame {
-  let sumSquares = 0;
-  let peak = 0;
-  for (let index = 0; index < samples.length; index += 1) {
-    const sample = Number.isFinite(samples[index]) ? samples[index] : 0;
-    sumSquares += sample * sample;
-    const magnitude = Math.abs(sample);
-    if (magnitude > peak) peak = magnitude;
-  }
-  const rms = samples.length > 0 ? Math.sqrt(sumSquares / samples.length) : 0;
-  const decay = clamp(options.peakDecay ?? 0.96, 0, 1);
-  const held = Math.max(0, options.previousPeak ?? 0) * decay;
-  return {rms, peak, peakHold: Math.max(peak, held)};
-}
-
-/** Aggregate an FFT vector into a requested number of normalized bars. */
-export function calculateSpectrumBars(
-  spectrum: ArrayLike<number>,
-  options: SpectrumBarsOptions = {},
-): Float32Array {
-  return aggregateSpectrumBars(spectrum, {
-    ...(options.bars === undefined ? {} : {bars: options.bars}),
-    ...(options.normalizeBytes === undefined ? {} : {normalizeBytes: options.normalizeBytes}),
-  });
 }
 
 /**
@@ -401,9 +347,6 @@ export function createAudioMeterController(
   return new AudioMeterController(options);
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
 
 function finiteOr(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;

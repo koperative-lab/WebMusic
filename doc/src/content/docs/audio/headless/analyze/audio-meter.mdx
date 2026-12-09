@@ -16,8 +16,8 @@ of [`<audio-meter>`](/audio/element/analyze/audio-meter/): VU, PPM, peak,
 loudness, loudness history, band levels, stereometer and tuner. Neither draws;
 the [Analyze render entry](/audio/api/analyze/#paint-meter-displays) paints a
 snapshot. The Element composes exactly these two objects. They moved here
-from View with the Element (DEC-159); `@webmusic/audio/view/headless` still
-exports the same names.
+from View with the Element (DEC-159); View's entries no longer carry their
+names (DEC-164).
 
 ## Import
 
@@ -83,7 +83,9 @@ The three window reads and `readStereo()` return scratch buffers that the next
 call of the same method overwrites; copy a frame to retain it.
 
 The pure helpers `calculateLevelMeter(samples, {previousPeak?, peakDecay?})` and
-`calculateSpectrumBars(spectrum, {bars?, normalizeBytes?})` share this entry.
+`calculateSpectrumBars(spectrum, {bars?, normalizeBytes?})` are stateless, so
+they are the [Analyze API](/audio/api/analyze/#meter-arithmetic)'s,
+`@webmusic/audio/analyze` (DEC-164).
 The PCM helper returns unscaled `{rms, peak, peakHold}`, ignores nonfinite
 samples as zero, and retains the previous sample peak by a multiplicative
 `peakDecay` in 0–1 (default 0.96). It differs intentionally from the live scaled
@@ -139,7 +141,9 @@ material give no steady reading.
 
 ### Helpers
 
-The reduction's arithmetic is exported for custom displays: `windowLevel`
+The reduction's arithmetic is exported for custom displays from the
+[Analyze API](/audio/api/analyze/#meter-arithmetic), `@webmusic/audio/analyze`
+(DEC-164), all but `LoudnessHistogram`, which keeps state and stays here: `windowLevel`
 (mean square and absolute peak), `alignTrigger` (latest rising zero crossing
 that fits a window, kept for custom displays), `stereoCorrelation` (Pearson correlation, 0 for silence),
 `stereoField` (`balance` and `width` of two windows), `bandLevels` (one frame's power per band of an
@@ -164,15 +168,15 @@ true-peak measurements. Holds decay per read or capture, not by elapsed time.
 
 ### Migration
 
-Import the controller, the display and the pure helpers from
+Import the controller and the display from
 `@webmusic/audio/analyze/headless`, where they moved with `<audio-meter>`
-(DEC-159). `@webmusic/audio/view/headless` re-exports the same values, so an
-existing import keeps working and compares equal. Their former `play/headless`
+(DEC-159), and the stateless helpers from `@webmusic/audio/analyze` (DEC-164).
+View's entries no longer re-export them. Their former `play/headless`
 exports were removed earlier so Play depends on neither. The retired
 `waveform` and `spectrogram` displays took `AudioMeterWaveformSnapshot`,
 `AudioMeterSpectrogramSnapshot` and the `scale` and `spectrogramRows` options
 with them; a scrolling waveform or spectrogram is
-[`LiveViewController`](/audio/headless/view/live-projection/)'s.
+[`LiveAudioView`](/audio/headless/view/live-projection/)'s.
 
 </details>
 

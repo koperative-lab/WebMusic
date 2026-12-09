@@ -8,7 +8,7 @@
 
 import type {Score} from '../../core';
 import {segmentChords} from '../core/chords';
-import {detectKey} from '../core/key';
+import {detectScoreKey} from '../core/key';
 import {summarizeScore} from '../core/summary';
 
 export interface ScoreReport {
@@ -25,7 +25,7 @@ export interface ScoreReport {
  */
 export function createScoreReport(score: Score): ScoreReport {
   const summary = summarizeScore(score);
-  const key = detectKey(score);
+  const key = detectScoreKey(score);
   const chords = segmentChords(score);
 
   const rows: Array<{label: string; value: string}> = [

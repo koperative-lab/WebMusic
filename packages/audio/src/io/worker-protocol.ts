@@ -7,11 +7,11 @@
 // transferred zero-copy.
 // ============================================================================
 
-import type {AudioFormat} from '../../core';
+import type {AudioFormat} from '../core';
 import {decodeAudio} from './decode';
 
 /** Stable identity and version for decode Worker messages. */
-export const DECODE_WORKER_PROTOCOL = '@webmusic/audio/play/decode-worker' as const;
+export const DECODE_WORKER_PROTOCOL = '@webmusic/audio/io/decode-worker' as const;
 export const DECODE_WORKER_PROTOCOL_VERSION = 1 as const;
 
 /** Format hint accepted by the decode worker; omitted/`'auto'` sniffs the bytes. */

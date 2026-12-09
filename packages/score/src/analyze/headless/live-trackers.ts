@@ -1,7 +1,7 @@
 import {identifyChordFromMidi} from '../core/chords';
 import {keyFromHistogram} from '../core/key';
 import {pitchClass} from '../core/pitch-class';
-import type {KeyResult} from '../core/types';
+import type {ScoreKeyResult} from '../core/types';
 
 export interface LiveChordState {
   chord: string;
@@ -75,11 +75,11 @@ export interface LiveKeyTracker {
   noteOn(midi: number): void;
   reset(): void;
   readonly heard: number;
-  result(): KeyResult | undefined;
+  result(): ScoreKeyResult | undefined;
 }
 
 /** Estimate a key from the pitch classes heard during playback. */
-export function createLiveKeyTracker(onUpdate: (result: KeyResult, heard: number) => void): LiveKeyTracker {
+export function createLiveKeyTracker(onUpdate: (result: ScoreKeyResult, heard: number) => void): LiveKeyTracker {
   const histogram = new Array<number>(12).fill(0);
   let total = 0;
   return {

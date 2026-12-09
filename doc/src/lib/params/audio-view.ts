@@ -48,7 +48,7 @@ export const AUDIO_VIEW_PARAMS: ElementParamCatalog = {
         kind: 'text',
         placeholder: 'song.wav',
         fallback: 'no audio until you assign .clip / .peaks or bind a player',
-        note: 'URL of an audio file, decoded through the sibling @webmusic/audio/play capability (imported dynamically).',
+        note: 'URL of an audio file, decoded through @webmusic/audio/io (imported dynamically).',
       },
       PEAKS_SRC,
       {

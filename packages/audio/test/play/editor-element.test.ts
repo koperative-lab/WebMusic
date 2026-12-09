@@ -7,7 +7,7 @@ import {AudioPlayer, type AudioPlayerTransport} from '../../src/play/headless/au
 import {AudioPlaylist} from '../../src/play/headless/playlist';
 
 const loaded = vi.hoisted(() => ({clip: undefined as unknown}));
-vi.mock('../../src/play/api/load', async (original) => ({...await original<object>(), loadClipFromUrl: vi.fn(async () => loaded.clip)}));
+vi.mock('../../src/io/load', async (original) => ({...await original<object>(), loadClipFromUrl: vi.fn(async () => loaded.clip)}));
 
 const editors: AudioClipEditor[] = [];
 const flush = async () => { for (let index = 0; index < 30; index++) await Promise.resolve(); };

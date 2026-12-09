@@ -11,10 +11,10 @@ import {
 } from '../../src/core';
 import {describe, expect, it, vi} from 'vitest';
 import {segmentChords} from '../../src/analyze/core/chords';
-import {detectKey} from '../../src/analyze/core/key';
+import {detectScoreKey} from '../../src/analyze/core/key';
 import {findMotifs} from '../../src/analyze/core/motif';
 import {romanNumerals} from '../../src/analyze/core/roman';
-import {type AnalysisResult} from '../../src/analyze/headless/session';
+import {type ScoreAnalysisResult} from '../../src/analyze/headless/session';
 import {voiceLeading} from '../../src/analyze/core/voice-leading';
 // Importing the worker entry in Node must be a no-op (the self-registration
 // is guarded for real worker scopes only) — the import itself is the test.
@@ -84,8 +84,8 @@ function buildScore(notesPerVoice: number, voices = 4, parts = 2, seed = 42): Sc
 }
 
 /** From-scratch analysis with the standalone functions (the ground truth). */
-function freshAnalysis(score: Score): AnalysisResult {
-  const key = detectKey(score);
+function freshAnalysis(score: Score): ScoreAnalysisResult {
+  const key = detectScoreKey(score);
   return {
     key,
     chords: segmentChords(score, {}),
@@ -128,7 +128,7 @@ function ship<T>(value: T): T {
   return structuredClone(value);
 }
 
-function expectOk(response: AnalysisWorkerResponse): AnalysisResult {
+function expectOk(response: AnalysisWorkerResponse): ScoreAnalysisResult {
   if (!response.ok) throw new Error(`expected ok response, got error: ${response.error}`);
   return response.result;
 }
@@ -294,7 +294,7 @@ describe('handleAnalyzeRequest (worker message handler)', () => {
       score: ship(score.toJSON()),
       options,
     });
-    const key = detectKey(score);
+    const key = detectScoreKey(score);
     expect(expectOk(response)).toEqual({
       key,
       chords: segmentChords(score, {windowQuarters: 1}),
@@ -356,7 +356,7 @@ describe('handleAnalyzeRequest (worker message handler)', () => {
     expect(expectOk(response)).toEqual({
       ...freshAnalysis(score),
       chords: segmentChords(score, {windowQuarters: 1}),
-      roman: romanNumerals(score, detectKey(score), {windowQuarters: 1}),
+      roman: romanNumerals(score, detectScoreKey(score), {windowQuarters: 1}),
     });
   });
 
@@ -497,7 +497,7 @@ function fakeWorker() {
     listenerCount: () => Number(onMessage !== null) + Number(onError !== null),
     respond(
       response:
-        | {id: number; ok: true; result: AnalysisResult}
+        | {id: number; ok: true; result: ScoreAnalysisResult}
         | {id: number; ok: false; error: string; errorDetails?: AnalysisWorkerErrorDetails},
     ) {
       const data: AnalysisWorkerResponse = response.ok
@@ -529,7 +529,7 @@ function fakeWorker() {
   };
 }
 
-const dummyResult = (tag: string): AnalysisResult =>
+const dummyResult = (tag: string): ScoreAnalysisResult =>
   ({
     key: {tonic: tag, mode: 'major', confidence: 0, scores: []},
     chords: [],
@@ -657,7 +657,7 @@ describe('createAnalysisWorker (worker-backed, latest-wins updates)', () => {
     expect(fake.listenerCount()).toBe(0);
   });
 
-  it('rejects an object that does not satisfy the AnalysisResult wire shape', async () => {
+  it('rejects an object that does not satisfy the ScoreAnalysisResult wire shape', async () => {
     const fake = fakeWorker();
     const client = createAnalysisWorker(fake.worker);
     const pending = client.analyze(buildScore(10, 1, 1, 1));

@@ -139,6 +139,7 @@ Current rules link to source/configuration. Package-local legacy notes, expansio
 | [doc/src/content/docs/agent-toolkit/skills.mdx](<../doc/src/content/docs/agent-toolkit/skills.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/api/analyze.mdx](<../doc/src/content/docs/audio/api/analyze.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/api/index.mdx](<../doc/src/content/docs/audio/api/index.mdx>) | Public reference / orientation; page type governed by dev templates |
+| [doc/src/content/docs/audio/api/io.mdx](<../doc/src/content/docs/audio/api/io.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/api/play.mdx](<../doc/src/content/docs/audio/api/play.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/api/react.mdx](<../doc/src/content/docs/audio/api/react.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/api/view.mdx](<../doc/src/content/docs/audio/api/view.mdx>) | Public reference / orientation; page type governed by dev templates |
@@ -172,7 +173,6 @@ Current rules link to source/configuration. Package-local legacy notes, expansio
 | [doc/src/content/docs/audio/headless/view/audio-clip-editor.mdx](<../doc/src/content/docs/audio/headless/view/audio-clip-editor.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/view/audio-timeline.mdx](<../doc/src/content/docs/audio/headless/view/audio-timeline.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/view/live-projection.mdx](<../doc/src/content/docs/audio/headless/view/live-projection.mdx>) | Public reference / orientation; page type governed by dev templates |
-| [doc/src/content/docs/audio/headless/view/peaks.mdx](<../doc/src/content/docs/audio/headless/view/peaks.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/headless/view/view-models.mdx](<../doc/src/content/docs/audio/headless/view/view-models.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/audio/index.mdx](<../doc/src/content/docs/audio/index.mdx>) | Public reference / orientation; page type governed by dev templates |
 | [doc/src/content/docs/bridge/api.mdx](<../doc/src/content/docs/bridge/api.mdx>) | Public reference / orientation; page type governed by dev templates |

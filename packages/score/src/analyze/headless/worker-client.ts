@@ -1,11 +1,11 @@
 import type {Score} from '../../core';
 import {spawnDefaultAnalysisWorker} from '../worker-url';
 import {
-  createAnalysisSession,
+  createScoreAnalysisSession,
   freezeAnalysisResult,
-  type AnalysisResult,
-  type AnalysisSession,
-  type AnalysisSessionOptions,
+  type ScoreAnalysisResult,
+  type ScoreAnalysisSession,
+  type ScoreAnalysisSessionOptions,
 } from './session';
 import {
   ANALYSIS_WORKER_PROTOCOL,
@@ -86,7 +86,7 @@ export interface AnalysisWorkerClient {
    * Failure of the newest analysis rejects all pending updates and drops their
    * queued score, because the requested session options were not installed.
    */
-  analyze(score: Score, options?: AnalysisSessionOptions): Promise<AnalysisResult>;
+  analyze(score: Score, options?: ScoreAnalysisSessionOptions): Promise<ScoreAnalysisResult>;
   /**
    * Incremental re-analysis after an edit. Latest-wins: when several
    * `update` calls overlap, every outstanding promise resolves with the
@@ -94,7 +94,7 @@ export interface AnalysisWorkerClient {
    * superseded before they were sent are skipped entirely (the worker only
    * ever analyzes the most recent one).
    */
-  update(score: Score): Promise<AnalysisResult>;
+  update(score: Score): Promise<ScoreAnalysisResult>;
   /**
    * Reject all in-flight promises and terminate the worker. A worker passed
    * as a ready-made instance is NOT terminated (the caller owns it); workers
@@ -104,7 +104,7 @@ export interface AnalysisWorkerClient {
 }
 
 interface Waiter {
-  resolve(result: AnalysisResult): void;
+  resolve(result: ScoreAnalysisResult): void;
   reject(error: Error): void;
 }
 
@@ -150,7 +150,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     }
   }
 
-  analyze(score: Score, options?: AnalysisSessionOptions): Promise<AnalysisResult> {
+  analyze(score: Score, options?: ScoreAnalysisSessionOptions): Promise<ScoreAnalysisResult> {
     if (this.#disposed) return Promise.reject(new Error('AnalysisWorkerClient is disposed'));
     if (this.#failure) return Promise.reject(this.#failure);
     let json: ScoreJSON;
@@ -160,7 +160,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     if (this.#disposed) return Promise.reject(new Error('AnalysisWorkerClient is disposed'));
     if (this.#failure) return Promise.reject(this.#failure);
     const id = this.#nextId++;
-    const promise = new Promise<AnalysisResult>((resolve, reject) => {
+    const promise = new Promise<ScoreAnalysisResult>((resolve, reject) => {
       this.#analyzeWaiters.set(id, {resolve, reject});
     });
     if (this.#inFlightUpdateId !== null) this.#retiredUpdateIds.add(this.#inFlightUpdateId);
@@ -178,7 +178,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     return promise;
   }
 
-  update(score: Score): Promise<AnalysisResult> {
+  update(score: Score): Promise<ScoreAnalysisResult> {
     if (this.#disposed) return Promise.reject(new Error('AnalysisWorkerClient is disposed'));
     if (this.#failure) return Promise.reject(this.#failure);
     let json: ScoreJSON;
@@ -187,7 +187,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     }
     if (this.#disposed) return Promise.reject(new Error('AnalysisWorkerClient is disposed'));
     if (this.#failure) return Promise.reject(this.#failure);
-    const promise = new Promise<AnalysisResult>((resolve, reject) => {
+    const promise = new Promise<ScoreAnalysisResult>((resolve, reject) => {
       this.#updateWaiters.push({resolve, reject});
     });
     if (this.#inFlightUpdateId === null && this.#analysisBarrierId === null) {
@@ -296,7 +296,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     this.#settleUpdates(response);
   }
 
-  #settleUpdates(response: AnalysisWorkerResponse, resolved?: AnalysisResult): void {
+  #settleUpdates(response: AnalysisWorkerResponse, resolved?: ScoreAnalysisResult): void {
     if (this.#queuedUpdate !== null) {
       // A newer score arrived while this one was being analyzed: drop this
       // (now stale) result and send the newest score. All waiters — including
@@ -320,7 +320,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     }
   }
 
-  #freezeRemoteResult(result: AnalysisResult): AnalysisResult | undefined {
+  #freezeRemoteResult(result: ScoreAnalysisResult): ScoreAnalysisResult | undefined {
     try {
       return freezeAnalysisResult(result);
     } catch (error) {
@@ -385,7 +385,7 @@ function isValidErrorDetails(value: unknown): value is AnalysisWorkerErrorDetail
     (value.causeCode === undefined || typeof value.causeCode === 'string');
 }
 
-function isAnalysisResult(value: unknown): value is AnalysisResult {
+function isAnalysisResult(value: unknown): value is ScoreAnalysisResult {
   if (!isObject(value) || !isKeyResult(value.key)) return false;
   return isArrayOf(value.chords, isChordSegment) &&
     isArrayOf(value.roman, isRomanResult) &&
@@ -479,25 +479,25 @@ function remoteError(response: Extract<AnalysisWorkerResponse, {ok: false}>): Er
 
 /** In-process fallback: same Promise API, runs synchronously on this thread. */
 class InProcessClient implements AnalysisWorkerClient {
-  #session: AnalysisSession | null = null;
+  #session: ScoreAnalysisSession | null = null;
   #disposed = false;
 
-  analyze(score: Score, options: AnalysisSessionOptions = {}): Promise<AnalysisResult> {
+  analyze(score: Score, options: ScoreAnalysisSessionOptions = {}): Promise<ScoreAnalysisResult> {
     if (this.#disposed) return Promise.reject(new Error('AnalysisWorkerClient is disposed'));
     try {
       const optionsError = validateAnalysisWorkerOptions(options);
       if (optionsError) throw new TypeError(optionsError);
-      this.#session = createAnalysisSession(score, options);
+      this.#session = createScoreAnalysisSession(score, options);
       return Promise.resolve(this.#session.result);
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
   }
 
-  update(score: Score): Promise<AnalysisResult> {
+  update(score: Score): Promise<ScoreAnalysisResult> {
     if (this.#disposed) return Promise.reject(new Error('AnalysisWorkerClient is disposed'));
     try {
-      if (!this.#session) this.#session = createAnalysisSession(score);
+      if (!this.#session) this.#session = createScoreAnalysisSession(score);
       return Promise.resolve(this.#session.update(score));
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
@@ -522,7 +522,7 @@ class InProcessClient implements AnalysisWorkerClient {
  * - When `Worker` is unavailable or its default module Worker cannot be
  *   constructed (Node, SSR, old runtimes, CSP / bundler restrictions), and no
  *   worker was supplied, the client transparently falls back to an in-process
- *   `createAnalysisSession` behind the same Promise API.
+ *   `createScoreAnalysisSession` behind the same Promise API.
  *
  * Transfer strategy: scores cross the boundary as `score.toJSON()` plain
  * objects via `postMessage`. The JSON output contains no class instances, so

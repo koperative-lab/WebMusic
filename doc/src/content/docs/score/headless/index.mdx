@@ -130,20 +130,20 @@ under [Components › Analyze](/score/element/#analyze).
 
 | Export | Kind | Page |
 | --- | --- | --- |
-| `createAnalysisSession` | session | [createAnalysisSession](/score/headless/analyze/analysis-session/) |
+| `createScoreAnalysisSession` | session | [createScoreAnalysisSession](/score/headless/analyze/analysis-session/) |
 | `createAnalysisFollower` | playback follower | [createAnalysisFollower](/score/headless/analyze/analysis-follower/) |
 | `createAnalysisWorker` · `AnalysisWorkerRemoteError` · `ANALYSIS_WORKER_PROTOCOL` · `ANALYSIS_WORKER_PROTOCOL_VERSION` | factory · error · constants | [createAnalysisWorker](/score/headless/analyze/analysis-session/#analysis-worker) |
 | `createLiveChordTracker` | tracker | [Live trackers](/score/headless/analyze/live-trackers/) |
 | `createLiveKeyTracker` | tracker | [Live trackers](/score/headless/analyze/live-trackers/) |
 | `createScoreReport` | report builder | [createScoreReport](/score/api/analyze/#reports) |
 | `createTransportClock` · `rateFromDurations` | predictor · helper | [createTransportClock](/score/headless/analyze/analysis-follower/#presentation-clock) |
-| `projectBasicInspection` · `projectSounding` · `projectNameplate` · `soundingMidisAt` · `projectProgression` · `projectKeyFlow` · `projectMotifFlow` · `projectMotifOccurrences` · `projectRhythmPatternFlow` · `projectVoiceFlow` · `projectTonality` · `projectKeyCandidates` · `projectPitchClassMeters` · `keyPitchClasses` · `formatMetricalPosition` | projections | [The projections](/score/api/analyze/#the-projections) |
+| `projectBasicInspection` · `projectSounding` · `projectNameplate` · `soundingMidisAt` · `projectProgression` · `projectKeyFlow` · `projectMotifFlow` · `projectMotifOccurrences` · `projectRhythmPatternFlow` · `projectVoiceFlow` · `projectTonality` · `projectKeyCandidates` · `projectPitchClassMeters` · `keyPitchClasses` · `formatMetricalPosition` | projections (API) | [Analyze API projections](/score/api/analyze/#the-projections) |
 
 The worker row is one module rather than one object: the entry re-exports
 `./worker-client` wholesale, and `@webmusic/score/analyze/worker-client`
 publishes the same four values as an entry of its own. Result and option types
-(`AnalysisResult`,
-`AnalysisSession`, `AnalysisSessionOptions`, `AnalysisFollower`,
+(`ScoreAnalysisResult`,
+`ScoreAnalysisSession`, `ScoreAnalysisSessionOptions`, `AnalysisFollower`,
 `AnalysisFollowerOptions`, `AnalysisFollowerState`, `AnalysisSeekOutcome`, `LiveChordState`,
 `LiveChordTracker`, `LiveKeyTracker`, `ScoreReport`) are described with the
 object that produces them. Clock types (`TransportClock`,

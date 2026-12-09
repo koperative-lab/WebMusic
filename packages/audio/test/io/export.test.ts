@@ -1,7 +1,7 @@
 import {createAudioClip} from '../../src/core';
 import {describe, expect, it} from 'vitest';
-import {clipToWav} from '../../src/play/api/export';
-import {parseWav} from '../../src/play/core/wav';
+import {clipToWav} from '../../src/io/export';
+import {parseWav} from '../../src/io/wav';
 
 describe('clipToWav', () => {
   it('serializes a decoded clip to a WAV that parses back to the same samples', () => {

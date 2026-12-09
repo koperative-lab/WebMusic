@@ -253,9 +253,9 @@ export class AudioClipElement extends HTMLElementBase {
     this.loading = true;
     this.render();
     try {
-      const play = await import('../../play/api');
+      const io = await import('../../io');
       const format = this.getAttribute('format')?.trim();
-      const clip = await play.loadClipFromUrl(src, {...(format ? {format: format as never} : {}), signal: controller.signal});
+      const clip = await io.loadClipFromUrl(src, {...(format ? {format: format as never} : {}), signal: controller.signal});
       if (token !== this.loadToken || !this.isConnected) return;
       this.sourceClip = clip;
     } catch (error) {

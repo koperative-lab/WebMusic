@@ -18,7 +18,8 @@ import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
 </style>
 
 <script>
-  import {computeClipPeaks, createWaveformViewModel} from '@webmusic/audio/view/headless';
+  import {computeClipPeaks} from '@webmusic/audio/view';
+  import {createWaveformViewModel} from '@webmusic/audio/view/headless';
   import {mountProgrammaticDemo} from '../programmatic/programmatic-demo-lifecycle';
   import {loadArabesqueAudioExcerpt} from './arabesque-audio';
 

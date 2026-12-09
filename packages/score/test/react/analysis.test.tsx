@@ -20,7 +20,7 @@ vi.mock('../../src/analyze/worker-client', () => ({
 }));
 
 vi.mock('../../src/analyze/headless', () => ({
-  createAnalysisSession: vi.fn(),
+  createScoreAnalysisSession: vi.fn(),
 }));
 
 import {

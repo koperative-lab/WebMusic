@@ -10,7 +10,7 @@
 
 import type {AudioClip} from '../../core';
 import {frequencyToPitch, trackPitchFrames, type PitchTrackResult} from '../../core/dsp/pitch';
-import type {PitchContourData} from '../core/types';
+import type {PitchContourData} from './types';
 
 export {frequencyToPitch};
 

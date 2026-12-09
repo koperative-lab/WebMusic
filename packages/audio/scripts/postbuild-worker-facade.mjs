@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
  * Relative worker spawns resolve against wherever esbuild placed the
  * surrounding code — an entry file, or a shared chunk at the dist root. Each
  * family worker spawns via a UNIQUE static filename (`decoder-worker.js` for
- * play, `analysis-worker.js` for analyze), and this script re-hosts the right
+ * io, `analysis-worker.js` for analyze), and this script re-hosts the right
  * worker next to every emitted spawn site, so the relative URL is correct in
  * every placement and consumer bundlers see a statically analyzable asset.
  * It fails the build if a spawn site cannot be paired with its worker.
@@ -18,7 +18,7 @@ const FACADES = [
   {
     filename: "decoder-worker.js",
     spawn: 'new URL("./decoder-worker.js", import.meta.url)',
-    worker: path.join("play", "worker.js"),
+    worker: path.join("io", "worker.js"),
   },
   {
     filename: "analysis-worker.js",

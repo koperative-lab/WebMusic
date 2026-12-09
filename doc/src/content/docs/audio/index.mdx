@@ -54,7 +54,7 @@ npm install @webmusic/audio @webmusic/kernel @webmusic/ui
 
 `@webmusic/kernel` is required. The heavy, format-specific engines are **optional peer dependencies** — installed only when you opt in, and selected by entry or feature. UI composition entries import the presenter peer statically: `@webmusic/ui` for the `/element` forms, and `react` for `/react`.
 
-- The [`@webmusic/audio/play`](/audio/api/play/) capability uses optional decoder peers (`mpg123-decoder` for mp3, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`, `ogg-opus-decoder`, and `mediabunny` for AAC/containers), `music-metadata` for tags, and the time-stretch worklets (`signalsmith-stretch`, `@soundtouchjs/audio-worklet`). Each is needed only for the format or feature that uses it — WAV needs none of them.
+- [`@webmusic/audio/io`](/audio/api/io/) uses optional decoder peers (`mpg123-decoder` for mp3, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`, `ogg-opus-decoder`, and `mediabunny` for AAC/containers) and `music-metadata` for tags; the [`@webmusic/audio/play`](/audio/api/play/) capability uses the time-stretch worklets (`signalsmith-stretch`, `@soundtouchjs/audio-worklet`). Each is needed only for the format or feature that uses it — WAV needs none of them.
 - The [`@webmusic/audio/analyze`](/audio/api/analyze/) capability uses the package's bundled DSP dependencies (`fft.js`, `meyda`, `music-tempo`, `pitchy`) and the optional MIR and transcription peers (`essentia.js`, `aubiojs`, `pitchfinder`, `realtime-bpm-analyzer`, `webfft`, plus `@spotify/basic-pitch`, `@magenta/music`, `@tensorflow/tfjs` behind the `./transcribe` entry).
 
 The package imports each optional engine by its name only when the feature runs, so a bundler includes the ones you installed. Vite leaves out the rest by itself, from the package's `peerDependenciesMeta`, and the feature then reports the missing engine or falls back. With another bundler, mark the optional peers you have not installed as external; `@webmusic/audio/package.json` lists them.
@@ -141,7 +141,7 @@ Elements ship from the `/element` subpath, so each capability root tree-shakes f
 ## Load a clip
 
 ```ts
-import { loadClipFromUrl } from "@webmusic/audio/play";
+import { loadClipFromUrl } from "@webmusic/audio/io";
 
 const clip = await loadClipFromUrl("/wav/Arabesque%20No.1.wav");
 console.log(clip.sampleRate, clip.duration);
@@ -186,7 +186,7 @@ Use the [Arabesque No. 1 WAV](/wav/Arabesque%20No.1.wav) from the demos or your 
 ```
 
 ```ts
-import { loadClipFromUrl } from "@webmusic/audio/play";
+import { loadClipFromUrl } from "@webmusic/audio/io";
 import { AudioClipPlayer } from "@webmusic/audio/play/headless";
 
 export function mountAudioButtons(host: HTMLElement, src: string) {

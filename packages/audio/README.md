@@ -20,7 +20,7 @@ npm install @webmusic/audio @webmusic/ui
 Start playback:
 
 ```ts
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {AudioClipPlayer} from '@webmusic/audio/play/headless';
 
 const clip = await loadClipFromUrl('/song.wav');
@@ -85,18 +85,19 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | Entry | What it is |
 |---|---|
 | `@webmusic/audio` | The core model: immutable `AudioClip`, regions, edit sessions, `BeatGrid`, peaks, events, JSON. Zero DOM. |
-| `@webmusic/audio/play` | Stateless loading, decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), export (including `exportAudioSequenceWav` for edited sequences) and worker controls. |
+| `@webmusic/audio/io` | Loading, format detection and decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), the WAV codec and writing a clip as WAV (DEC-164). |
+| `@webmusic/audio/io/worker-client` | Main-thread client for worker-offloaded decoding (`createDecoderWorker`). |
+| `@webmusic/audio/io/worker-protocol` | The decode-worker wire types, engine-free. |
+| `@webmusic/audio/io/worker` | The self-registering decode Worker runtime. |
+| `@webmusic/audio/play` | Offline render of clips, edited sequences and documents (`renderClipWithEffect`, `exportAudioSequenceWav`, `renderAudioDocument`) and transport helpers. |
 | `@webmusic/audio/play/headless` | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, effects and playback engines — code-only. |
 | `@webmusic/audio/play/element` | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`. |
-| `@webmusic/audio/play/worker-client` | Main-thread client for worker-offloaded decoding (`createDecoderWorker`). |
-| `@webmusic/audio/play/worker-protocol` | The decode-worker wire types, engine-free. |
-| `@webmusic/audio/play/worker` | The self-registering decode Worker runtime. |
-| `@webmusic/audio/view` | Layout and view models for waveform / spectrogram views, plus sequence operations, document contracts and range-processor recipes for editing. |
-| `@webmusic/audio/view/headless` | Stateful code-only views and `AudioClipEditor` (one document, transactions/history and interaction sessions); re-exports the meter's Headless names from Analyze. |
-| `@webmusic/audio/view/render` | Imperative browser visualizers; re-exports the meter display painters from Analyze. |
-| `@webmusic/audio/view/element` | `<audio-view>` and `<audio-live>`; re-exports Analyze's `<audio-meter>` for existing imports. |
-| `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries. |
-| `@webmusic/audio/analyze/headless` | Stateful analysis sessions and live trackers; `AudioMeterController`, the `AudioMeterDisplay` reductions behind the eight meter displays and PCM metering helpers. |
+| `@webmusic/audio/view` | Stateless view data: peaks, pitch contours, live columns, geometry and colormaps, plus sequence operations, document contracts and range-processor recipes for editing. |
+| `@webmusic/audio/view/headless` | `createAudioView`, the view models, the timeline, `createLiveAudioView` and `AudioClipEditor` (one document, transactions/history and interaction sessions). |
+| `@webmusic/audio/view/render` | Imperative browser visualizers. |
+| `@webmusic/audio/view/element` | `<audio-view>`, `<audio-live>` and `<audio-clip>`. |
+| `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries, and the meter's arithmetic. |
+| `@webmusic/audio/analyze/headless` | Stateful analysis sessions, live trackers and the analysis worker client; `AudioMeterController` and the `AudioMeterDisplay` reductions behind the eight meter displays. |
 | `@webmusic/audio/analyze/render` | The meter display painters and palette helpers. |
 | `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and `<audio-transient>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |
 | `@webmusic/audio/analyze/transcribe` | Audio→note transcription emitting family-neutral note events (assemble a `Score` with `@webmusic/bridge`). |
@@ -433,8 +434,7 @@ import the side-effect-free `/element` classes and register your own tags.
 
 `@webmusic/ui` stays an **optional** peer because of that middle path — roots
 and `/headless` never reach it. One documented exception: `/view/render`
-imports it statically — its clip editor draws with the kit's controls, and the
-meter painters it re-exports from Analyze use the kit's display frame — so a
+imports it statically — its clip editor draws with the kit's controls — so a
 `/view/render` consumer resolves the presenter peer even when only the canvas
 waveform, spectrogram or pitch is wanted.
 

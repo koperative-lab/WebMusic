@@ -75,19 +75,6 @@ export type {
   SpectrogramFrameView,
 } from '../headless/spectrogram';
 export type {
-  LevelMeterFrame,
-  LevelMeterOptions,
-  SpectrumBarsOptions,
-} from '../headless/meter';
-export type {
-  AudioMeterDisplayType,
-  AudioMeterFrequencyScale,
-  AudioMeterLoudnessMode,
-  AudioMeterTrigger,
-  AudioMeterDisplayOptions,
-  AudioMeterDisplaySnapshot,
-} from '../headless/meter-display';
-export type {
   AudioTimelineBinding,
   BindAudioTimelineOptions,
   PlayheadTarget,
@@ -113,3 +100,16 @@ export {AUDIO_RANGE_PROCESSOR_KINDS, createAudioRangeProcessor, type AudioRangeP
 export * from '../../core/editing';
 export * from '../../core/audio-position-map';
 export * from '../../core/sequence';
+
+// ---- Stateless reductions of a clip or a frame (DEC-164) ----
+// What the Headless view models, the live view and <audio-view> compute from,
+// exposed as data functions as Score's view layouts are.
+export {computeClipPeaks, peaksDuration} from '../core/peaks';
+export {
+  computePitchContour,
+  fitPitchRange,
+  type PitchContourOptions,
+  type PitchRange,
+} from '../core/pitch';
+export {PITCH_CLARITY, frequencyColumn, pitchColumn, timeDomainColumn} from '../core/live-columns';
+export {fitWaveformColumns} from '../core/peaks';

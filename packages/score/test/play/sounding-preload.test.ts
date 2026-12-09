@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type Note} from '../../src/core';
-import {ScorePlayer, SoundfontSynth, renderScoreToBuffer} from '../../src/play/headless';
+import {ScorePlayer, SoundfontSynth} from '../../src/play/headless';
+import {renderScoreToBuffer} from '../../src/play';
 
 function score(transpose: number) {
   const b = new ScoreBuilder();

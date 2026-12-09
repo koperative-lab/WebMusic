@@ -19,7 +19,7 @@ exports, policies, demos and public references. The delivery target is `dev`;
 | Finding | Reproduction and correction |
 |---|---|
 | Structured readout gaps ignored the default `reservePinned: false` contract in [Harmony](../../packages/ui/src/harmony.ts) | Between two bands with readout fields, the presenter retained empty labeled columns even when reservation was omitted or disabled. Empty structured fields now persist only when reservation is enabled; an explicit pinned override still displays during a gap. Regression cases cover omitted/false options with and without the presenter stylesheet, override removal, and keyed slot reuse. |
-| Rhythm selection inherited accents from excluded notes in [the Headless projection](../../packages/score/src/analyze/headless/basic-inspection.ts) | Two notes share an onset, but only the unaccented note is selected. The Headless inspection previously inherited the onset's accent from the excluded note. It now computes authored accent from the selected members; separate `accent` and `marcato` cases also preserve the positive selected and whole-onset readings. |
+| Rhythm selection inherited accents from excluded notes in [the Headless projection](../../packages/score/src/analyze/api/basic-inspection.ts) | Two notes share an onset, but only the unaccented note is selected. The Headless inspection previously inherited the onset's accent from the excluded note. It now computes authored accent from the selected members; separate `accent` and `marcato` cases also preserve the positive selected and whole-onset readings. |
 
 No further merge-blocking issue was found in the reviewed scope. Element
 score/live switching, source replacement and borrowed player cleanup retain

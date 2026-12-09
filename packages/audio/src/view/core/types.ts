@@ -315,3 +315,19 @@ export interface ViewPlayerBinding {
  * for source compatibility and will be removed in a future major.
  */
 export type PlayerLike = ViewPlayerBinding;
+
+/** One channel's min/max in a waveform column, -1..1. */
+export interface WaveformChannelPeak {
+  min: number;
+  max: number;
+}
+
+/** One pixel column of a waveform: where it is, its time and each channel's (or the merged) min/max. */
+export interface WaveformColumn {
+  /** Absolute timeline pixel occupied by this column. */
+  x: number;
+  seconds: number;
+  peaks: readonly WaveformChannelPeak[];
+  region?: Region;
+}
+

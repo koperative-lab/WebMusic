@@ -17,7 +17,7 @@ export {
   type ScaleDegreePitch, type ScaleNoteInspection, type ScaleInspection,
   type TheoryNoteEvidence,
 } from '../core';
-export {detectKey} from '../core';
+export {detectScoreKey} from '../core';
 export {distributions, type DistributionBin, type Distributions} from '../core';
 export {findMotifs, rhythmPatterns} from '../core';
 export {
@@ -47,7 +47,7 @@ export {
 } from '../core';
 export {romanNumeralForChord, romanNumerals, type RomanNumeralOptions} from '../core';
 export {voiceLeading} from '../core';
-// Incremental re-analysis for live editing (`createAnalysisSession`) is a
+// Incremental re-analysis for live editing (`createScoreAnalysisSession`) is a
 // stateful analysis session — it lives at `@webmusic/score/analyze/headless`,
 // keeping this entry purely the stateless analysis API.
 // Headless summary + basic chord timeline (moved here from @webmusic/score).
@@ -62,7 +62,7 @@ export type {
   ChordSegment,
   ChordWindowOptions,
   Key,
-  KeyResult,
+  ScoreKeyResult,
   Motif,
   MotifOptions,
   RhythmPattern,
@@ -73,5 +73,21 @@ export type {
 // User-facing configuration and result contracts for the code-only stateful
 // components. Type-only re-exports keep this stateless runtime entry free of
 // session/worker implementation code.
-export type {AnalysisResult, AnalysisSessionOptions} from '../headless/session';
+export type {ScoreAnalysisResult, ScoreAnalysisSessionOptions} from '../headless/session';
 export type {LiveChordState} from '../headless/live-trackers';
+
+// The projections: an analysis, shaped for the surfaces that draw it. A
+// consumer rendering its own markup calls these instead of mounting an element,
+// and gets exactly what the element draws. Stateless, so API (DEC-164).
+export * from './workbench';
+export {projectRhythmPatternFlow} from './rhythm-pattern-flow';
+export {
+  projectBasicInspection,
+  type BasicAnalysisKind,
+  type BasicInspectionOptions,
+  type BasicInspectionProjection,
+  type AnalysisSelection,
+  type AnalysisInspection,
+  type AnalysisInspectionCandidate,
+} from './basic-inspection';
+

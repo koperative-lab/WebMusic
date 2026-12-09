@@ -17,7 +17,7 @@ Layers and public entries: Kernel `/transport` (tempo and position values),
 `hid`, `oscin`, `oscout`) and `/processor-worklet` (spectral frame); Score
 `/play/headless` (MIDI device objects, clock, sysex, MPE); Audio
 `/play/headless` (shared buffers and sampler objects) and `/view/headless`
-(`renderAudioClipEditor`).
+(`AudioClipEditor`), with `renderAudioDocument` on Audio `/play` (DEC-164).
 Source: [musical-time.ts](../../platform/kernel/src/module/musical-time.ts),
 [voices.ts](../../platform/kernel/src/module/voices.ts),
 [osc.ts](../../platform/kernel/src/module/osc.ts),
@@ -166,8 +166,8 @@ shares one microphone stream per AudioContext, stops it with its last user,
 and never follows the default route, which would feed back.
 
 `clipOfBuffer(buffer)` copies a buffer into an `AudioClip` for
-`<audio-clip>` and `AudioClipEditor`; `renderAudioClipEditor(editor)`
-renders the editor's current sound back to a clip, which the caller writes to
+`<audio-clip>` and `AudioClipEditor`; `renderAudioDocument(editor)` (Audio
+`/play`, DEC-164) renders the editor's current sound back to a clip, which the caller writes to
 the store.
 
 DEC-081 splits the buffer's data from its view: the `buffer` object shows

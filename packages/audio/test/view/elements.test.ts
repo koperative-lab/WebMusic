@@ -15,12 +15,12 @@ vi.mock('../../src/view/render/waveform', () => ({renderWaveformVisualizer: mock
 vi.mock('../../src/view/render/spectrogram-view', () => ({renderSpectrogramVisualizer: mocks.spectrogram}));
 vi.mock('../../src/view/render/pitch-view', () => ({renderPitchVisualizer: mocks.pitch}));
 vi.mock('../../src/view/render/binding', () => ({bindPlayerToWaveform: mocks.bind}));
-vi.mock('../../src/play/api', () => ({loadClipFromUrl: mocks.loadClip}));
+vi.mock('../../src/io', () => ({loadClipFromUrl: mocks.loadClip}));
 
 import {AudioViewElement, defineAudioViewElement} from '../../src/view/element/audio-view';
 import type {SpectrogramData} from '../../src/view/core/types';
-import {computeClipPeaks} from '../../src/view/headless/peaks';
-import * as peakHelpers from '../../src/view/headless/peaks';
+import {computeClipPeaks} from '../../src/view/core/peaks';
+import * as peakHelpers from '../../src/view/core/peaks';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 

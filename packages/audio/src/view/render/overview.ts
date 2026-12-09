@@ -1,5 +1,5 @@
 import type {AudioPeaks} from '../../core';
-import {fitWaveformColumns} from '../headless/waveform';
+import {fitWaveformColumns} from '../core/peaks';
 
 /** Structural subset shared with `@webmusic/ui`'s CanvasStageFrame. */
 export interface AudioCanvasFrame {

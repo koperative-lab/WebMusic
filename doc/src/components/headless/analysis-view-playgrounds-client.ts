@@ -1,5 +1,5 @@
 import {Pitch, type Score} from '@webmusic/score';
-import {createAnalysisSession, createLiveChordTracker, createLiveKeyTracker, type AnalysisSession, type LiveChordState} from '@webmusic/score/analyze/headless';
+import {createScoreAnalysisSession, createLiveChordTracker, createLiveKeyTracker, type ScoreAnalysisSession, type LiveChordState} from '@webmusic/score/analyze/headless';
 import {createScoreView, type ScoreView} from '@webmusic/score/view/headless';
 import {currentStaffMarks} from '@webmusic/score/view';
 import type {DemoScope} from '../demo-lifecycle';
@@ -28,11 +28,11 @@ function controls(root: HTMLElement, scope: DemoScope) {
 
 
 /** One session re-analyzes each edited immutable score and keeps its reusable caches. */
-export function mountAnalysisSessionDemo(root: HTMLElement, scope: DemoScope, sourceScore: Score): {readonly model: AnalysisSession} {
+export function mountAnalysisSessionDemo(root: HTMLElement, scope: DemoScope, sourceScore: Score): {readonly model: ScoreAnalysisSession} {
   const ui = controls(root, scope);
   const PITCHES = ['C#5', 'D5', 'E5', 'F#5'];
   let score = followerDemoScore(sourceScore);
-  const session = createAnalysisSession(score);
+  const session = createScoreAnalysisSession(score);
   let edits = 0;
   const paint = (): void => {
     if (!scope.active) return;

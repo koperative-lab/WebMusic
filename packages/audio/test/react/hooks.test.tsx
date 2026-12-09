@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
   computePeaks: vi.fn(() => ({levels: []})),
 }));
 
-vi.mock('../../src/play/api', () => ({
+vi.mock('../../src/io', () => ({
   loadClipFromUrl: vi.fn((src: string, options?: {signal?: AbortSignal}) => {
     const request = deferred<unknown>();
     mocks.loadRequests.push({src, signal: options?.signal, request});

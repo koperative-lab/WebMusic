@@ -22,10 +22,10 @@ vi.mock('../../src/view/render/spectrogram-view', () => ({
   renderSpectrogramVisualizer: mocks.spectrogram,
 }));
 vi.mock('../../src/view/render/pitch-view', () => ({renderPitchVisualizer: mocks.pitch}));
-vi.mock('../../src/play/api', () => ({loadClipFromUrl: mocks.loadClip}));
+vi.mock('../../src/io', () => ({loadClipFromUrl: mocks.loadClip}));
 
 import {AudioViewElement, defineAudioViewElement} from '../../src/view/element/audio-view';
-import {computeClipPeaks, peaksDuration} from '../../src/view/headless/peaks';
+import {computeClipPeaks, peaksDuration} from '../../src/view/core/peaks';
 
 beforeAll(() => defineAudioViewElement('probe-audio-view'));
 

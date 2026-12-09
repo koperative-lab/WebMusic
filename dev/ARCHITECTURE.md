@@ -115,6 +115,10 @@ have this complete four-directory structure.
 | `api/` | Supported functions, options, result types and selected Headless facades. | Capability root, e.g. `/play`; no `/play/api` entry. |
 | `element/` | Browser composition of attributes, events, ownership, Headless and UI presenters. | `/element`; import does not register tags. |
 
+A stateless function is the API's, even where a Headless object computes with
+it; Headless holds the objects — engines, sessions, controllers, views and
+state machines — and the clients of workers (DEC-164).
+
 Dependencies point **from higher to lower layers**:
 `element → api → headless → core`. Higher layers may directly reach lower ones;
 Headless never depends back on API, and none of those three layers reaches Element.
@@ -154,23 +158,20 @@ The capability DAG is enforced by `capabilityDependencies` in
 | Audio capability | May depend on |
 |---|---|
 | `core` | None |
-| `play` | `core` |
-| `view`, `analyze` | `core`, `play` |
-| `react` | `core`, `view`, `play`, `analyze`; editing has no React adapter yet |
+| `io` | `core` |
+| `play` | `core`, `io` |
+| `view`, `analyze` | `core`, `io`, `play` |
+| `react` | `core`, `io`, `view`, `play`, `analyze`; editing has no React adapter yet |
 
 Audio Play exposes a stable `AudioPlayer` command facade over its selected clip,
 queue, mix or document sequence backend. Linked playlist/mixer/recorder Elements compose with that
 owner; they do not add another transport presenter or clock. View draws along
 time only — a recording's waveform, spectrogram or pitch, a live signal scrolling
-past and the clip editor (DEC-161) — and re-exports the meter's names from
-Analyze. The independent `audio-meter` tag is a compact Analyze monitor beside sampled
+past and the clip editor (DEC-161); it no longer carries the meter's names
+(DEC-164). Audio reads and writes files at `io`, as Score does (DEC-164). The independent `audio-meter` tag is a compact Analyze monitor beside sampled
 level dynamics, frequency-spectrum probing, time-domain oscilloscope inspection
 and transient-cue inspection. These tools borrow the same player graph without
-creating another player or clock. The canonical Analyze meter Element facade
-may import the existing View meter implementation through one reviewed
-compatibility adapter; legacy View Element imports may still register the same
-tag. This is not a blanket Analyze-to-View dependency or permission for other
-Analyze layers to import View. See [Audio Play](design/AUDIO-PLAY-COMPONENTS.md),
+creating another player or clock. Analyze does not import View. See [Audio Play](design/AUDIO-PLAY-COMPONENTS.md),
 [Audio Analyze](design/AUDIO-ANALYZE-COMPONENTS.md), DEC-029 and DEC-037.
 
 ### Document editing in View

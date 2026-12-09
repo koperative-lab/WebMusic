@@ -14,12 +14,10 @@
 // and import the individual `define*` functions from `@webmusic/audio/play/element`.
 // ============================================================================
 
-import {configureDecoderWorkerScriptUrl} from '../api/worker-client';
 import {defineAllAudioElements} from './index';
 
 // The side effect: register all elements as soon as this module is evaluated.
-const currentScript = typeof document !== 'undefined' ? (document.currentScript as HTMLScriptElement | null) : null;
-configureDecoderWorkerScriptUrl(currentScript?.src);
+// The elements decode on the main thread; the opt-in decode worker is I/O's.
 defineAllAudioElements();
 
 // Re-export the named API too, so the same module can also be used imperatively

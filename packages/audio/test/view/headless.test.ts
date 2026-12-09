@@ -2,15 +2,12 @@ import {createAudioClip, createRegion, type AudioPeaks} from '../../src/core';
 import {describe, expect, it, vi} from 'vitest';
 import {
   bindPlayerToAudioTimeline,
-  calculateLevelMeter,
-  calculateSpectrumBars,
-  computeClipPeaks,
   createAudioTimeline,
   createSpectrogramViewModel,
   createWaveformViewModel,
-  fitWaveformColumns,
-  peaksDuration,
 } from '../../src/view/headless';
+import {computeClipPeaks, fitWaveformColumns, peaksDuration} from '../../src/view/api';
+import {calculateLevelMeter, calculateSpectrumBars} from '../../src/analyze/api';
 
 describe('AudioTimeline', () => {
   it('tracks zoom, viewport, follow and region hit-testing as code state', () => {

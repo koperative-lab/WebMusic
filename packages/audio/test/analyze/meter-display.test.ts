@@ -1,12 +1,15 @@
 import {describe, expect, it} from 'vitest';
 import {
-  AUDIO_METER_DISPLAY_TYPES,
   AudioMeterDisplay,
   LoudnessEstimator,
   LoudnessHistogram,
+  createAudioMeterDisplay,
+  type AudioMeterDisplaySource,
+} from '../../src/analyze/headless/meter-display';
+import {
+  AUDIO_METER_DISPLAY_TYPES,
   alignTrigger,
   bandLevels,
-  createAudioMeterDisplay,
   describeFrequency,
   fractionOf,
   frequencyAt,
@@ -21,8 +24,7 @@ import {
   vuDeflection,
   vuFromRms,
   windowLevel,
-  type AudioMeterDisplaySource,
-} from '../../src/analyze/headless/meter-display';
+} from '../../src/analyze/core/meter-math';
 
 const SAMPLE_RATE = 48_000;
 const BINS = 16;

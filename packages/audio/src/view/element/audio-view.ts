@@ -18,7 +18,7 @@ import {observeCompanionSource} from '../../play/element/internal/companion-targ
 // `peaks-src` reads BBC audiowaveform v2 JSON and decodes NOTHING. Binding to
 // an `<audio-player>` borrows structural live state/time and DOM events,
 // so binding does not require @webmusic/audio/play; only the `src` loader
-// resolves `@webmusic/audio/play/api` dynamically.
+// resolves `@webmusic/audio/io` dynamically (DEC-164).
 //
 // Geometry — zoom, offset and the visible window — lives in ONE headless
 // AudioTimeline the element owns, kept in step with what the renderer actually
@@ -62,10 +62,10 @@ import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headle
 import {renderWaveformVisualizer} from '../render/waveform';
 import {renderSpectrogramVisualizer} from '../render/spectrogram-view';
 import {renderPitchVisualizer} from '../render/pitch-view';
-import {computePitchContour} from '../headless/pitch';
+import {createAudioView, type AudioView, type AudioViewType} from '../headless/audio-view';
 import {bindPlayerToWaveform} from '../render/binding';
 import {createAudioTimeline, type AudioTimeline} from '../headless/timeline';
-import {computeClipPeaks, peaksDuration} from '../headless/peaks';
+import {computeClipPeaks, peaksDuration} from '../core/peaks';
 import type {
   AudioViewport,
   PitchContourData,
@@ -94,10 +94,10 @@ import {mountStatus, mountStatusOver, type StatusHandle, type StatusState} from 
 import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** The union of option bags `<audio-view>` accepts across its three types. */
-export type AudioViewOptions = WaveformRenderOptions & SpectrogramRenderOptions & PitchRenderOptions;
+export type AudioViewRenderOptions = WaveformRenderOptions & SpectrogramRenderOptions & PitchRenderOptions;
 
-/** The visualization a `<audio-view>` draws. */
-export type AudioViewType = 'waveform' | 'spectrogram' | 'pitch';
+/** The visualization a `<audio-view>` draws: the Headless view's type. */
+export type {AudioViewType} from '../headless/audio-view';
 
 /** Pointer behavior; seeking modes require `interactive`. */
 export type AudioViewDragMode = 'seek' | 'scrub' | 'pan' | 'none';
@@ -288,14 +288,18 @@ export class AudioViewElement extends WebMusicElement {
   private sourcePeaks?: AudioPeaks;
   private explicitSpectrogram?: SpectrogramData;
   private explicitPitch?: PitchContourData;
-  /** The pitch tracked from the drawn clip: one clip at a time, dropped when the clip changes. */
-  private derivedPitch?: {clip: AudioClip; abort: AbortController; data?: PitchContourData; error?: Error};
+  /**
+   * The Headless view of the drawn clip (DEC-164): its peaks, computed once per
+   * clip, and the pitch it tracks, dropped when the clip changes.
+   */
+  private model: AudioView = this.createModel();
+  private modelError?: Error;
   /** The source port `port` names on the input module (DEC-161), and its subscription. */
   private followedSource?: SourcePort<AudioClip>;
   private followedSourceCleanup?: () => void;
   private explicitFrequencyData?: SpectrogramData | readonly SpectrogramData[];
   private explicitRegions?: readonly Region[];
-  private explicitOptions?: AudioViewOptions;
+  private explicitOptions?: AudioViewRenderOptions;
   private explicitEditor?: AudioClipEditorPort;
   private explicitInteractionSession?: AudioInteractionSession;
   private editing?: AudioViewEditing;
@@ -341,8 +345,6 @@ export class AudioViewElement extends WebMusicElement {
   private vizBinding?: {unsubscribe(): void};
   private bindingRevision = 0;
   private presentationRevision = 0;
-  private derivedClip?: AudioClip;
-  private derivedPeaks?: AudioPeaks;
   private sourceToken = 0;
   private sourceAbort?: AbortController;
   private sourceError?: Error;
@@ -582,11 +584,11 @@ export class AudioViewElement extends WebMusicElement {
     return this.explicitRegions;
   }
 
-  set options(options: AudioViewOptions | undefined) {
+  set options(options: AudioViewRenderOptions | undefined) {
     this.explicitOptions = options;
     if (this.isConnected) this.refresh();
   }
-  get options(): AudioViewOptions | undefined {
+  get options(): AudioViewRenderOptions | undefined {
     return this.explicitOptions;
   }
 
@@ -862,9 +864,24 @@ export class AudioViewElement extends WebMusicElement {
     return revision;
   }
 
+  /** Drop what was derived from the drawn clip: a new model derives it again. */
   private invalidateDerivedPeaks(): void {
-    this.derivedClip = undefined;
-    this.derivedPeaks = undefined;
+    this.model.dispose();
+    this.model = this.createModel();
+  }
+
+  private createModel(): AudioView {
+    const model = createAudioView(undefined, {type: 'waveform'});
+    // Tracking ends off the render pass: redraw a pitch view, and say a failure once.
+    model.subscribe((state) => {
+      if (this.model !== model) return;
+      if (state.pitch.status === 'error' && state.pitch.error !== this.modelError) {
+        this.modelError = state.pitch.error;
+        this.onViewError(state.pitch.error!);
+      }
+      if (this.isConnected && this.type === 'pitch' && state.pitch.status !== 'tracking') this.refresh();
+    });
+    return model;
   }
 
   private resolveClip(): AudioClip | undefined {
@@ -888,11 +905,8 @@ export class AudioViewElement extends WebMusicElement {
     if (this.sourcePeaks) return this.sourcePeaks;
     const clip = this.resolveClip();
     if (!clip) return undefined;
-    if (this.derivedClip !== clip) {
-      this.derivedClip = clip;
-      this.derivedPeaks = computeClipPeaks(clip);
-    }
-    return this.derivedPeaks;
+    this.model.setClip(clip);
+    return this.model.peaks();
   }
 
   /** Only data drawable in the selected mode makes the view independent of its owner. */
@@ -921,7 +935,7 @@ export class AudioViewElement extends WebMusicElement {
    * The option bag handed to the renderer. Replace this hook to add or override
    * options without re-implementing the attribute mirroring.
    */
-  protected renderOptions(): AudioViewOptions {
+  protected renderOptions(): AudioViewRenderOptions {
     const opts: Record<string, unknown> = {};
     for (const [attr, key] of NUMERIC_OPTION_ATTRS) {
       if (this.getAttribute(attr) == null) continue;
@@ -941,7 +955,7 @@ export class AudioViewElement extends WebMusicElement {
     if (duration > 0) opts.durationSeconds = duration;
     // Element defaults follow the shared semantic palette. The renderers resolve
     // these paint tokens against their surface, retaining caller theme changes.
-    const skin: Partial<AudioViewOptions> =
+    const skin: Partial<AudioViewRenderOptions> =
       this.type === 'waveform'
         ? {
             waveColor: 'var(--wm-waveform, var(--wm-foreground-muted, light-dark(#999, #777)))',
@@ -960,7 +974,7 @@ export class AudioViewElement extends WebMusicElement {
       ...skin, ...opts, ...this.explicitOptions,
       // The gesture contract owns its anchor, including the silent clip edges.
       playheadMode: this.centeredPlayhead() ? 'center' : 'position',
-    } as AudioViewOptions;
+    } as AudioViewRenderOptions;
   }
 
   /**
@@ -1040,7 +1054,7 @@ export class AudioViewElement extends WebMusicElement {
       }
       case 'pitch': {
         const pitch = this.resolvePitch();
-        if (!pitch) return this.renderEmpty(host, this.derivedPitch?.error);
+        if (!pitch) return this.renderEmpty(host, this.pitchError());
         this.rendered = renderPitchVisualizer(host, pitch, options);
         break;
       }
@@ -1253,43 +1267,31 @@ export class AudioViewElement extends WebMusicElement {
   }
 
   /**
-   * The pitch to draw: `.pitch`, else the contour of the clip drawn. Tracking
-   * a clip starts here, once per clip, and redraws the view when it ends; a
-   * newer clip or the view's teardown aborts it.
+   * The pitch to draw: `.pitch`, else the contour the Headless view tracks for
+   * the clip drawn (DEC-164). Tracking starts once per clip and redraws the
+   * view when it ends; a newer clip or the view's teardown aborts it.
    */
   private resolvePitch(): PitchContourData | undefined {
     if (this.explicitPitch) return this.explicitPitch;
     const clip = this.resolveClip();
-    if (!clip?.hasSamples) { this.cancelPitch(); return undefined; }
-    const held = this.derivedPitch;
-    if (held?.clip === clip) return held.data;
-    this.cancelPitch();
-    const abort = new AbortController();
-    const tracking: NonNullable<AudioViewElement['derivedPitch']> = {clip, abort};
-    this.derivedPitch = tracking;
-    void computePitchContour(clip, {signal: abort.signal}).then((data) => {
-      if (this.derivedPitch !== tracking) return;
-      tracking.data = data;
-      if (this.isConnected && this.type === 'pitch') this.refresh();
-    }, (cause: unknown) => {
-      if (this.derivedPitch !== tracking || abort.signal.aborted) return;
-      tracking.error = cause instanceof Error ? cause : new Error(String(cause));
-      this.onViewError(tracking.error);
-      if (this.isConnected && this.type === 'pitch') this.refresh();
-    });
-    return undefined;
+    if (!clip?.hasSamples) { this.model.setClip(undefined); return undefined; }
+    this.model.setClip(clip);
+    this.model.setType('pitch');
+    return this.model.state.pitch.data;
   }
 
   /** True while the drawn clip's pitch is being tracked. */
   private tracksPitch(): boolean {
-    const held = this.derivedPitch;
-    return !!held && !held.data && !held.error && !this.explicitPitch;
+    return !this.explicitPitch && this.model.state.pitch.status === 'tracking';
+  }
+
+  /** The failure of tracking the drawn clip's pitch, if it failed. */
+  private pitchError(): Error | undefined {
+    return this.explicitPitch ? undefined : this.model.state.pitch.error;
   }
 
   private cancelPitch(): void {
-    const held = this.derivedPitch;
-    this.derivedPitch = undefined;
-    held?.abort.abort();
+    this.invalidateDerivedPeaks();
   }
 
   private connectPlayer(target: Element | undefined): void {
@@ -1947,10 +1949,10 @@ export class AudioViewElement extends WebMusicElement {
     }
     this.beginLoad();
     try {
-      const play = await import('../../play/api');
+      const io = await import('../../io');
       if (token !== this.sourceToken || !this.isConnected) return;
       const format = audioFormatAttr(this.getAttribute('format'));
-      const clip = await play.loadClipFromUrl(src, {
+      const clip = await io.loadClipFromUrl(src, {
         ...(format ? {format} : {}),
         signal: controller.signal,
       });

@@ -47,7 +47,7 @@ import {observeElementSource, playerControlsAttr, timeControlAttr, volumeControl
 import {AudioPlayer, type AudioPlayerOptions, type AudioPlayerTransport} from '../headless/audio-player';
 import type {AudioScratchSession, PlayerEngineKind} from '../headless/player';
 import type {Effect} from '../core/effect';
-import {loadClip, loadClipFromUrl} from '../api/load';
+import {loadClip, loadClipFromUrl} from '../../io/load';
 import {
   WebMusicElement,
   boolAttr,

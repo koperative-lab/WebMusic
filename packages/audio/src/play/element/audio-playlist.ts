@@ -21,7 +21,7 @@ import type {AudioClipPlayer, PlayerEngineKind} from '../headless/player';
 import type {AudioPlayer} from '../headless/audio-player';
 import {AUDIO_PLAYER_OWNER, AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
 import {observeModuleContext} from '@webmusic/kernel/element';
-import {loadClipFromUrl} from '../api/load';
+import {loadClipFromUrl} from '../../io/load';
 import {formatTime} from '../core/format';
 import {browserMediaAdapterFactory} from './internal/browser-media-adapter';
 import {

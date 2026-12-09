@@ -13,7 +13,7 @@ Related decisions: DEC-002, DEC-004, DEC-007, DEC-009, DEC-011 through DEC-015,
 DEC-017, DEC-034, DEC-038 through DEC-043, DEC-045, DEC-047 and DEC-048.
 Source and types: [Analyze barrel](../../packages/score/src/analyze/element/index.ts),
 [shared composition](../../packages/score/src/analyze/element/internal/display/display-element.ts),
-[Headless projection](../../packages/score/src/analyze/headless/basic-inspection.ts).
+[projection](../../packages/score/src/analyze/api/basic-inspection.ts) (Analyze API since DEC-164).
 Owning references and demos: [Analyze inventory](../../doc/src/content/docs/score/element/index.mdx#analyze).
 
 ## User task and boundary

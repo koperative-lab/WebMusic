@@ -36,8 +36,7 @@ export {
   type TransientObservation,
 } from './transient';
 
-// <audio-meter>'s Headless half, here since DEC-159; `@webmusic/audio/view/headless`
-// re-exports the same names.
+// <audio-meter>'s Headless half (DEC-159). Its arithmetic is the API's (DEC-164).
 export {
   AudioMeterController,
   createAudioMeterController,
@@ -46,37 +45,13 @@ export {
   type AudioMeterLevelFrame,
   type AudioMeterStereoFrame,
   type AudioMeterFrequencyInfo,
-  calculateLevelMeter,
-  calculateSpectrumBars,
-  type LevelMeterFrame,
-  type LevelMeterOptions,
-  type SpectrumBarsOptions,
 } from './meter';
 
 export {
   AudioMeterDisplay,
   createAudioMeterDisplay,
-  AUDIO_METER_DISPLAY_TYPES,
   LoudnessEstimator,
   LoudnessHistogram,
-  PPM_MARKS,
-  alignTrigger,
-  bandLevels,
-  decibelsFromLinear,
-  describeFrequency,
-  fractionOf,
-  frequencyAt,
-  kWeightingRatio,
-  peakFrequency,
-  projectSpectrum,
-  spectralCentroid,
-  stereoCorrelation,
-  stereoField,
-  ppmDeflection,
-  ppmMarkDeflection,
-  vuDeflection,
-  vuFromRms,
-  windowLevel,
   type AudioMeterDisplayOptions,
   type AudioMeterDisplaySource,
   type AudioMeterDisplaySnapshot,
@@ -96,3 +71,13 @@ export {
   type AudioMeterHistorySnapshot,
   type AudioMeterTunerSnapshot,
 } from './meter-display';
+
+// ---- Analysis worker client (stateful; also `/analyze/worker-client`) ----
+export {
+  createAnalysisWorker,
+  configureAnalysisWorkerScriptUrl,
+  type AnalysisWorkerClient,
+  type AnalysisWorkerFactory,
+  type AnalysisWorkerLike,
+  type AnalyzeCallOptions,
+} from './worker-client';

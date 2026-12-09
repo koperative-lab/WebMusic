@@ -9,12 +9,12 @@
 //   <audio-view>   a recording along its time axis: waveform / spectrogram / pitch
 //   <audio-live>   a live signal scrolling past: waveform / spectrogram / pitch
 //   <audio-clip>   the waveform editor over a borrowed AudioClipEditor
-// <audio-meter> is Analyze's (DEC-159); this entry keeps its names.
+// <audio-meter> is Analyze's (DEC-159, DEC-164).
 
 export {
   AudioViewElement,
   defineAudioViewElement,
-  type AudioViewOptions,
+  type AudioViewRenderOptions,
   type AudioViewType,
   type AudioViewDragMode,
 } from './audio-view';
@@ -34,10 +34,6 @@ export {
   type AudioClipSnap,
   type AudioClipTool,
 } from './audio-clip';
-export {AudioMeterElement, defineAudioMeterElement} from './audio-meter';
-export type {AudioMeterPlayer} from './audio-meter';
-
-import {defineAudioMeterElement} from './audio-meter';
 import {defineAudioViewElement} from './audio-view';
 import {defineAudioLiveElement} from './audio-live';
 import {defineAudioClipElement} from './audio-clip';
@@ -49,7 +45,6 @@ import {defineAudioClipElement} from './audio-clip';
  * Idempotent: each `define*` skips a tag that is already defined.
  */
 export function defineAllAudioElements(): void {
-  defineAudioMeterElement();
   defineAudioViewElement();
   defineAudioLiveElement();
   defineAudioClipElement();

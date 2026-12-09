@@ -4,9 +4,9 @@ import {
   createDecoderWorker,
   resolveDecoderWorkerUrl,
   type WorkerLike,
-} from '../../src/play/worker-client';
-import {DECODE_WORKER_PROTOCOL, DECODE_WORKER_PROTOCOL_VERSION, handleDecodeRequest, transferablesOf, type DecodeRequest, type DecodeResponse} from '../../src/play/core/worker-protocol';
-import {serializeWav} from '../../src/play/core/wav';
+} from '../../src/io/worker-client';
+import {DECODE_WORKER_PROTOCOL, DECODE_WORKER_PROTOCOL_VERSION, handleDecodeRequest, transferablesOf, type DecodeRequest, type DecodeResponse} from '../../src/io/worker-protocol';
+import {serializeWav} from '../../src/io/wav';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -332,28 +332,23 @@ describe('createDecoderWorker', () => {
 });
 
 describe('decoder worker URL resolution', () => {
-  it('resolves worker.js beside each emitted entry format', () => {
-    expect(resolveDecoderWorkerUrl('https://cdn.test/pkg/dist/api/worker-client.js')?.href).toBe(
-      'https://cdn.test/pkg/dist/worker.js',
+  it('resolves the io worker from any file of the package and from a public subpath (DEC-164)', () => {
+    // Files under dist/ resolve to dist/io/worker.js wherever they are emitted.
+    for (const file of ['io/worker-client.js', 'io/worker-client.cjs', 'chunk-ABC.js', 'play/auto.global.js', 'play/element/auto.cjs']) {
+      expect(resolveDecoderWorkerUrl(`https://cdn.test/pkg/dist/${file}`)?.href, file).toBe('https://cdn.test/pkg/dist/io/worker.js');
+    }
+    expect(resolveDecoderWorkerUrl(undefined, 'https://cdn.test/pkg/dist/play/auto.global.js?v=2')?.href).toBe(
+      'https://cdn.test/pkg/dist/io/worker.js',
     );
-    expect(resolveDecoderWorkerUrl('https://cdn.test/pkg/dist/chunk-ABC.js')?.href).toBe(
-      'https://cdn.test/pkg/dist/worker.js',
-    );
-    expect(resolveDecoderWorkerUrl(undefined, 'https://cdn.test/pkg/dist/auto.global.js')?.href).toBe(
-      'https://cdn.test/pkg/dist/worker.js',
-    );
-    expect(resolveDecoderWorkerUrl(undefined, 'https://cdn.test/pkg/dist/worker-client.cjs')?.href).toBe(
-      'https://cdn.test/pkg/dist/worker.js',
-    );
-    expect(resolveDecoderWorkerUrl(undefined, 'https://cdn.test/pkg/dist/element/auto.cjs')?.href).toBe(
-      'https://cdn.test/pkg/dist/worker.js',
-    );
-    expect(resolveDecoderWorkerUrl(undefined, 'https://cdn.test/@webmusic/audio/play@0.1.0/global')?.href).toBe(
-      'https://cdn.test/@webmusic/audio/play@0.1.0/worker',
+    // A public subpath, as a CDN serves the export map, resolves to the io/worker subpath.
+    expect(resolveDecoderWorkerUrl(undefined, 'https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/play/global')?.href).toBe(
+      'https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/io/worker',
     );
     expect(
-      resolveDecoderWorkerUrl(undefined, 'https://cdn.test/@webmusic/audio/play@0.1.0/global/?cache=1')?.href,
-    ).toBe('https://cdn.test/@webmusic/audio/play@0.1.0/worker');
+      resolveDecoderWorkerUrl(undefined, 'https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/view/global/?cache=1')?.href,
+    ).toBe('https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/io/worker');
+    // Any other file: the worker beside it.
+    expect(resolveDecoderWorkerUrl('https://example.test/assets/decoder.js')?.href).toBe('https://example.test/assets/worker.js');
     expect(resolveDecoderWorkerUrl()).toBeUndefined();
   });
 });

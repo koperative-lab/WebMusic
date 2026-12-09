@@ -12,15 +12,15 @@ import {motifsFromEntries, partMotifEntries, resolveMotifOptions, type MotifEntr
 import {pitchClass} from '../core/pitch-class';
 import {romanNumeralForChord} from '../core/roman';
 import {buildVoiceLanes, laneLeapIssues, pairIssues, type VoiceLane} from '../core/voice-leading';
-import type {ChordSegment, KeyResult, Motif, RNAResult, VoiceLeadingIssue} from '../core/types';
+import type {ChordSegment, ScoreKeyResult, Motif, RNAResult, VoiceLeadingIssue} from '../core/types';
 
 /**
- * Everything `createAnalysisSession` computes for a score. Field names match
+ * Everything `createScoreAnalysisSession` computes for a score. Field names match
  * the return shape of `useScoreAnalysis` in `@webmusic/score/react`.
  */
-export interface AnalysisResult {
-  /** Krumhansl–Schmuckler key estimate (same as `detectKey`). */
-  readonly key: KeyResult;
+export interface ScoreAnalysisResult {
+  /** Krumhansl–Schmuckler key estimate (same as `detectScoreKey`). */
+  readonly key: ScoreKeyResult;
   /** Harmonic segmentation (same as `segmentChords`). */
   readonly chords: ReadonlyArray<ChordSegment>;
   /** Roman-numeral analysis of `chords` in `key` (same as `romanNumerals`). */
@@ -43,7 +43,7 @@ export interface AnalysisResult {
  *
  * @internal
  */
-export function freezeAnalysisResult(result: AnalysisResult): AnalysisResult {
+export function freezeAnalysisResult(result: ScoreAnalysisResult): ScoreAnalysisResult {
   for (const score of result.key.scores) Object.freeze(score);
   Object.freeze(result.key.scores);
   Object.freeze(result.key);
@@ -79,8 +79,8 @@ export function freezeAnalysisResult(result: AnalysisResult): AnalysisResult {
   return Object.freeze(result);
 }
 
-/** Options for {@link createAnalysisSession}. Fixed for the session's lifetime. */
-export interface AnalysisSessionOptions {
+/** Options for {@link createScoreAnalysisSession}. Fixed for the session's lifetime. */
+export interface ScoreAnalysisSessionOptions {
   /** Chord window length in quarter notes (see `ChordWindowOptions`). Default `2`. */
   windowQuarters?: number;
   /** Notes per motif (see `MotifOptions.length`). Default `4`. */
@@ -91,21 +91,21 @@ export interface AnalysisSessionOptions {
 
 /**
  * A live analysis over an evolving score. `update(next)` recomputes only what
- * the edit touched (see {@link createAnalysisSession}) and is guaranteed to
+ * the edit touched (see {@link createScoreAnalysisSession}) and is guaranteed to
  * return a result deep-equal to a from-scratch analysis of `next`.
  */
-export interface AnalysisSession {
+export interface ScoreAnalysisSession {
   /** The score the current `result` describes. */
   readonly score: Score;
   /** Analysis of `score`. Stable reference until the next `update`. */
-  readonly result: AnalysisResult;
+  readonly result: ScoreAnalysisResult;
   /**
    * Re-analyze after an edit. Parts that kept identity (`===`) across the
    * edit — which `Score.withPart` / `Score.edit` guarantee for untouched
    * parts — are not rescanned. Calling with the current score is a no-op
    * that returns the cached result.
    */
-  update(score: Score): AnalysisResult;
+  update(score: Score): ScoreAnalysisResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -162,7 +162,7 @@ function partSounding(part: Part): PartSounding {
  * Duration-weighted pitch-class histogram of one part's sounding notes.
  * Weights are integer tick counts (`noteDurationTicks` rounds), so summing
  * per-part histograms is exact and bit-identical to the global accumulation
- * `detectKey` performs.
+ * `detectScoreKey` performs.
  */
 function partHistogram(part: Part): PartHistogram {
   let cached = histogramCache.get(part);
@@ -230,8 +230,8 @@ function partEntries(part: Part, length: number): MotifEntry[] {
 // Incremental algorithms over the per-part caches.
 // ---------------------------------------------------------------------------
 
-/** detectKey via cached per-part histograms: O(changed parts) + O(1) ranking. */
-function incrementalKey(score: Score): KeyResult {
+/** detectScoreKey via cached per-part histograms: O(changed parts) + O(1) ranking. */
+function incrementalKey(score: Score): ScoreKeyResult {
   const hist = Array.from({length: 12}, () => 0);
   let total = 0;
   for (const part of score.parts) {
@@ -382,9 +382,9 @@ function spliceChords(
 
 const ROMAN_CACHE_LIMIT = 10000;
 
-class AnalysisSessionImpl implements AnalysisSession {
+class AnalysisSessionImpl implements ScoreAnalysisSession {
   #score: Score;
-  #result: AnalysisResult;
+  #result: ScoreAnalysisResult;
   readonly #windowQuarters: number;
   readonly #motifLength: number;
   readonly #minOccurrences: number;
@@ -398,7 +398,7 @@ class AnalysisSessionImpl implements AnalysisSession {
   #romanBySegment = new WeakMap<ChordSegment, RNAResult>();
   #romanKeyId = '';
 
-  constructor(score: Score, options: AnalysisSessionOptions) {
+  constructor(score: Score, options: ScoreAnalysisSessionOptions) {
     this.#score = score;
     this.#windowQuarters = resolveChordWindowQuarters(options.windowQuarters);
     const motifOptions = resolveMotifOptions({
@@ -414,18 +414,18 @@ class AnalysisSessionImpl implements AnalysisSession {
     return this.#score;
   }
 
-  get result(): AnalysisResult {
+  get result(): ScoreAnalysisResult {
     return this.#result;
   }
 
-  update(score: Score): AnalysisResult {
+  update(score: Score): ScoreAnalysisResult {
     if (score === this.#score) return this.#result;
     this.#result = this.#analyze(score, this.#score);
     this.#score = score;
     return this.#result;
   }
 
-  #analyze(score: Score, previous: Score | null): AnalysisResult {
+  #analyze(score: Score, previous: Score | null): ScoreAnalysisResult {
     const key = incrementalKey(score);
     const chords = this.#chords(score, previous);
     const keyId = `${key.tonic} ${key.mode}`;
@@ -475,7 +475,7 @@ class AnalysisSessionImpl implements AnalysisSession {
     return spliceChords(this.#result.chords, score, dirty, this.#windowQuarters);
   }
 
-  #roman(chord: string, key: KeyResult): string {
+  #roman(chord: string, key: ScoreKeyResult): string {
     const cacheKey = `${chord}\0${key.tonic}\0${key.mode}`;
     let roman = this.#romanCache.get(cacheKey);
     if (roman === undefined) {
@@ -491,7 +491,7 @@ class AnalysisSessionImpl implements AnalysisSession {
  * Create an incremental analysis session over a score.
  *
  * `session.result` is a full analysis (key, chords, roman numerals, motifs,
- * voice-leading issues — the same values `detectKey`, `segmentChords`,
+ * voice-leading issues — the same values `detectScoreKey`, `segmentChords`,
  * `romanNumerals`, `findMotifs` and `voiceLeading` return). After an edit,
  * `session.update(nextScore)` recomputes only what changed, relying on the
  * core model's structural sharing: parts untouched by `Score.edit` /
@@ -511,15 +511,15 @@ class AnalysisSessionImpl implements AnalysisSession {
  * (array/object identities may differ).
  *
  * ```ts
- * const session = createAnalysisSession(score, {windowQuarters: 2});
+ * const session = createScoreAnalysisSession(score, {windowQuarters: 2});
  * render(session.result);
  * const next = score.edit((tx) => tx.updateNote(id, {pitch}));
  * render(session.update(next)); // O(edit), not O(score)
  * ```
  */
-export function createAnalysisSession(
+export function createScoreAnalysisSession(
   score: Score,
-  options: AnalysisSessionOptions = {},
-): AnalysisSession {
+  options: ScoreAnalysisSessionOptions = {},
+): ScoreAnalysisSession {
   return new AnalysisSessionImpl(score, options);
 }

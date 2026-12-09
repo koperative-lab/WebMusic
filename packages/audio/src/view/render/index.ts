@@ -10,26 +10,6 @@ export {
   type WaveformOverviewOptions,
 } from './overview';
 export {paintLiveProjection, type LiveProjectionRenderOptions} from './live';
-export {
-  createAudioMeterPainter,
-  paintAudioMeterDisplay,
-  paintVuMeter,
-  paintLoudnessMeter,
-  paintPpmMeter,
-  paintPeakMeter,
-  paintLoudnessHistory,
-  paintRtaBands,
-  paintStereometer,
-  paintTuner,
-  vuDialLayout,
-  defaultAudioMeterPalette,
-  meterHueColor,
-  parseCssColor,
-  VU_SCALE_MARKS,
-  type AudioMeterPainter,
-  type AudioMeterPalette,
-  type AudioMeterTheme,
-} from './meter-display';
 export {bindPlayerToWaveform, type BindWaveformOptions, type WaveformBinding} from './binding';
 export {
   bindAudioTimelineViewport,

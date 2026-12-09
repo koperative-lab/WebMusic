@@ -10,12 +10,12 @@ import {
   type Score,
 } from '../../src/core';
 import {describe, expect, it} from 'vitest';
-import type {AnalysisResult, AnalysisSessionOptions} from '../../src/analyze/api';
+import type {ScoreAnalysisResult, ScoreAnalysisSessionOptions} from '../../src/analyze/api';
 import {segmentChords} from '../../src/analyze/core/chords';
-import {detectKey} from '../../src/analyze/core/key';
+import {detectScoreKey} from '../../src/analyze/core/key';
 import {findMotifs} from '../../src/analyze/core/motif';
 import {romanNumerals} from '../../src/analyze/core/roman';
-import {createAnalysisSession} from '../../src/analyze/headless/session';
+import {createScoreAnalysisSession} from '../../src/analyze/headless/session';
 import {voiceLeading} from '../../src/analyze/core/voice-leading';
 
 /** Deterministic mulberry32 PRNG so failures are reproducible. */
@@ -73,11 +73,11 @@ function buildScore(notesPerVoice: number, voices = 4, parts = 2, seed = 42): Sc
   return builder.build();
 }
 
-type FreshOptions = AnalysisSessionOptions;
+type FreshOptions = ScoreAnalysisSessionOptions;
 
 /** From-scratch analysis with the standalone functions (the ground truth). */
-function freshAnalysis(score: Score, options: FreshOptions = {}): AnalysisResult {
-  const key = detectKey(score);
+function freshAnalysis(score: Score, options: FreshOptions = {}): ScoreAnalysisResult {
+  const key = detectScoreKey(score);
   return {
     key,
     chords: segmentChords(score, {windowQuarters: options.windowQuarters}),
@@ -124,10 +124,10 @@ function randomEdit(score: Score, rand: () => number, step: number): Score {
   });
 }
 
-describe('createAnalysisSession', () => {
+describe('createScoreAnalysisSession', () => {
   it('matches a from-scratch analysis across 20 random edits (2k notes)', () => {
     let score = buildScore(500); // 4 voices × 500 = 2000 notes
-    const session = createAnalysisSession(score);
+    const session = createScoreAnalysisSession(score);
     expect(session.result).toEqual(freshAnalysis(score));
 
     const rand = rng(1234);
@@ -143,7 +143,7 @@ describe('createAnalysisSession', () => {
   it('matches across edits with non-default options', () => {
     let score = buildScore(150, 4, 2, 7); // 600 notes
     const options = {windowQuarters: 1, motifLength: 3, minOccurrences: 3};
-    const session = createAnalysisSession(score, options);
+    const session = createScoreAnalysisSession(score, options);
     expect(session.result).toEqual(freshAnalysis(score, options));
 
     const rand = rng(99);
@@ -155,15 +155,15 @@ describe('createAnalysisSession', () => {
 
   it('rejects non-finite or structurally invalid analysis options', () => {
     const score = buildScore(4, 1, 1);
-    expect(() => createAnalysisSession(score, {windowQuarters: Number.NaN})).toThrow(/finite/);
-    expect(() => createAnalysisSession(score, {windowQuarters: Number.POSITIVE_INFINITY})).toThrow(/finite/);
-    expect(() => createAnalysisSession(score, {motifLength: 1.5})).toThrow(/positive safe integer/);
-    expect(() => createAnalysisSession(score, {minOccurrences: 0})).toThrow(/positive safe integer/);
+    expect(() => createScoreAnalysisSession(score, {windowQuarters: Number.NaN})).toThrow(/finite/);
+    expect(() => createScoreAnalysisSession(score, {windowQuarters: Number.POSITIVE_INFINITY})).toThrow(/finite/);
+    expect(() => createScoreAnalysisSession(score, {motifLength: 1.5})).toThrow(/positive safe integer/);
+    expect(() => createScoreAnalysisSession(score, {minOccurrences: 0})).toThrow(/positive safe integer/);
   });
 
   it('returns the cached result for the same score identity', () => {
     const score = buildScore(50);
-    const session = createAnalysisSession(score);
+    const session = createScoreAnalysisSession(score);
     const first = session.result;
     expect(session.update(score)).toBe(first);
   });
@@ -183,7 +183,7 @@ describe('createAnalysisSession', () => {
       });
     });
     const score = builder.build();
-    const first = createAnalysisSession(score).result;
+    const first = createScoreAnalysisSession(score).result;
     const issue = first.issues[0]!;
     const motif = first.motifs[0]!;
 
@@ -210,7 +210,7 @@ describe('createAnalysisSession', () => {
     }).toThrow(TypeError);
     expect(() => (motif.occurrences[0]!.noteIndexes as number[]).push(999)).toThrow(TypeError);
 
-    const second = createAnalysisSession(score).result;
+    const second = createScoreAnalysisSession(score).result;
     expect(second.issues[0]!.severity).toBe(originalSeverity);
     expect(second.issues[0]!.voices).toEqual(originalVoices);
     expect(second.motifs[0]!.intervals).toEqual(originalIntervals);
@@ -218,7 +218,7 @@ describe('createAnalysisSession', () => {
 
   it('falls back correctly when parts are added or removed', () => {
     const score = buildScore(100, 4, 2);
-    const session = createAnalysisSession(score);
+    const session = createScoreAnalysisSession(score);
 
     const without = score.withoutPart(score.parts[1].id);
     expect(session.update(without)).toEqual(freshAnalysis(without));
@@ -233,7 +233,7 @@ describe('createAnalysisSession', () => {
     const partId = PartId('p0');
     builder.addPart({id: partId, name: 'P'});
     const empty = builder.build();
-    const session = createAnalysisSession(empty);
+    const session = createScoreAnalysisSession(empty);
     expect(session.result).toEqual(freshAnalysis(empty));
 
     const withNotes = empty.edit((tx) => {

@@ -5,14 +5,14 @@
 // back zero-copy. Importing this file outside a worker (Node, SSR, main thread)
 // is a harmless no-op.
 //
-// Use `createDecoderWorker()` from `/play/worker-client` to resolve the shipped
+// Use `createDecoderWorker()` from `/io/worker-client` to resolve the shipped
 // worker asset, or pass it a host-created Worker/factory. A package specifier
 // passed to `new URL(specifier, import.meta.url)` resolves as a relative URL,
 // not through the package export map.
 // ============================================================================
 
 import {dedicatedWorkerScope} from '@webmusic/kernel/worker';
-import {handleDecodeRequest, transferablesOf, type DecodeRequest} from './core/worker-protocol';
+import {handleDecodeRequest, transferablesOf, type DecodeRequest} from './worker-protocol';
 
 const scope = dedicatedWorkerScope();
 if (scope) {

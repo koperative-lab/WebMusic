@@ -4,7 +4,7 @@
 // itself imports decode.ts) — keeping the module graph cycle-free.
 // ============================================================================
 
-import {type AudioFormat} from '../../core';
+import {type AudioFormat} from '../core';
 
 /** Infer a format from a URL or path file extension, if recognizable. */
 export function formatFromExtension(url: string): AudioFormat | undefined {

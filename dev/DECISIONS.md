@@ -9271,3 +9271,101 @@ withdrawal, the same and a new clip ending it, and the events — the element's
 views reading the port alone; Score's test pins a source-free player hiding its
 waiting chrome with `controls`. The runner's R3 and L1 show both.
 
+## DEC-164 — Audio's API and Headless follow Score's: an `io` entry, functions in the API, objects in Headless, names in pairs
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. The
+owner asked whether Audio's Headless and API were aligned —
+"为我查看audio的headless和api有没有对齐" — and, on the six differences found,
+answered "Apply all". The entry and member names below are the implementer's
+and stand until the owner changes them.
+
+**Problem:** Audio's Headless and API differed from Score's in six ways. Audio
+had no `io` entry: decoding, WAV and the decode worker lived in `/play`, so
+`<audio-view>`, `<audio-clip>` and the clip editor loaded files through Play,
+where Score's View and Analyze load through `@webmusic/score/io`. Stateless
+functions sat in Headless in both packages — Audio's peaks, pitch contour,
+live columns and some twenty meter functions; Score's analysis projections and
+three offline renderers that `/play` also exported. View still carried every
+name of `<audio-meter>` from before DEC-159, and its `defineAllAudioElements()`
+registered the meter. Audio's analysis worker client and its worker-side
+handler were API exports, where Score's client is Headless and its handler only
+a worker entry's. Paired names differed: Score's `createAnalysisSession`,
+`detectKey` and `createLiveNoteView` beside Audio's `createAudioAnalysisSession`,
+`detectAudioKey` and `createLiveViewController`; Score's
+`createScorePlayerFromUrl` had no Audio counterpart. And `<audio-view>` had no
+code-only view behind it, as `createScoreView` is behind `<score-view>`.
+
+**Decision:**
+
+1. **`@webmusic/audio/io`** reads and writes audio: `loadClip`,
+   `loadClipFromUrl`, `detectAudioFormat`, `formatFromExtension`,
+   `decodeAudio`, `decodeAudioChunked`, `parseWav`, `serializeWav`,
+   `clipToWav`, `clipToBlob` and the resource limits. The decode worker moves
+   with it: `/io/worker-client`, `/io/worker-protocol` and `/io/worker`
+   replace the `/play/worker-*` entries; the worker resolves from any file of
+   the package to `dist/io/worker.js`, and its protocol identifier is
+   `@webmusic/audio/io/decode-worker`. `/play` keeps playback, offline render
+   and transport helpers. Every capability that reads a file imports `io`.
+2. **A stateless function is the API's; Headless holds objects.** Audio's
+   `computeClipPeaks`, `peaksDuration`, `fitWaveformColumns`,
+   `computePitchContour`, `fitPitchRange`, `pitchColumn`, `timeDomainColumn`,
+   `frequencyColumn` and `PITCH_CLARITY` move to `/view`; the meter's
+   arithmetic (`calculateLevelMeter`, `calculateSpectrumBars`,
+   `vuDeflection`, `bandLevels`, `PPM_MARKS`, `AUDIO_METER_DISPLAY_TYPES` and
+   the rest) to `/analyze`. Score's analysis projections (`projectNameplate`,
+   `projectBasicInspection`, `projectRhythmPatternFlow` and the rest) move to
+   `/analyze`, and `renderScoreToBuffer`, `renderScoreToWav` and `bufferToWav`
+   leave `/play/headless`, which only repeated `/play`. Architecture states the
+   rule.
+3. **View carries no meter.** `/view/headless`, `/view/render`,
+   `/view/element`, `/view/auto` and `/view/global` no longer export or
+   register `<audio-meter>`'s names; the package policy's capability aliases
+   are gone.
+4. **Worker clients are Headless.** Audio's `createAnalysisWorker` and
+   `configureAnalysisWorkerScriptUrl` move from `/analyze` to
+   `/analyze/headless` (and `/analyze/worker-client`), as Score's are;
+   `handleAnalyzeRequest` and `createAnalysisWorkerState` stay only in
+   `/analyze/worker-protocol`. `createRequestTracker`, Kernel's, is no longer
+   re-exported by `/play` or `/analyze`.
+5. **Paired names.** Score's session and key detection carry the domain as
+   Audio's do: `createScoreAnalysisSession`, `ScoreAnalysisSession`,
+   `ScoreAnalysisSessionOptions`, `ScoreAnalysisResult`, `detectScoreKey`,
+   `ScoreKeyResult`. Audio's live view is `LiveAudioView`,
+   `createLiveAudioView`, `LiveAudioViewOptions`, beside Score's
+   `LiveNoteView`. Audio gains `createAudioPlayerFromUrl(url, options)`, which
+   loads through `io` with the player's context, as
+   `createScorePlayerFromUrl` loads through Score's. The editor's render
+   becomes Play's `renderAudioDocument(document)`, named for what it renders
+   rather than read as a drawing.
+6. **`createAudioView(clip?, options?)`** in `/view/headless` is the view
+   behind `<audio-view>`: its type, its clip, the peaks it draws (given, or the
+   clip's once per clip), a spectrogram given to it, the pitch contour it
+   tracks itself — aborted when the clip changes, announced when ready or
+   failed — and an `AudioTimeline` over the duration. `<audio-view>` derives
+   its peaks and pitch through it. The element's render-option bag is
+   `AudioViewRenderOptions`, as Score's is `ScoreViewRenderOptions`.
+
+**Alternatives considered:** keeping decoding in Play, which leaves View and
+Analyze depending on Play to read a file; keeping Audio's names and prefixing
+nothing, which keeps a page that imports both packages from reading them in
+parallel; unprefixing Audio's names, which collides when both are imported;
+moving only Audio's helpers, which leaves the rule broken in Score; a
+`createAudioView` that also owns the Element's timeline and player binding,
+a larger rewrite of `<audio-view>` than the alignment needs.
+
+**Consequences:** Breaking for `0.4.0` code: imports of the moved functions,
+the `/play/worker-*` entries, the meter names on View's entries, Score's
+renamed session and key names, Audio's `LiveViewController` and
+`renderAudioClipEditor`, and the element's `AudioViewOptions` type. The
+[0.5.0 notes](release/0.5.0.md) list each. The documentation gains
+`/audio/api/io/`; the Headless page for the peaks functions is retired into
+the View API page, with a redirect. Score's `rateFromDurations` stays beside
+the transport clock it serves.
+
+**Verification:** Audio's tests pin each entry's contents — I/O at `io`, the
+worker client Headless, View's reductions in its API and objects in Headless,
+no meter in View, the meter's arithmetic in Analyze's API — the decoder worker
+URL, `createAudioPlayerFromUrl` and `createAudioView`'s peaks, pitch tracking,
+abort and timeline. Score's tests pin the projections in the API, the renamed
+names and the renders only in `/play`.
+

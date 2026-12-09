@@ -55,7 +55,7 @@ import type {
   StaffView,
   TonalityView,
   WheelSegmentView,
-} from '../../src/analyze/headless/workbench';
+} from '../../src/analyze/api/workbench';
 
 // The pitch surfaces: one projection, three docks that cannot disagree.
 const _mark: PitchMark = {} as PitchMarkView;

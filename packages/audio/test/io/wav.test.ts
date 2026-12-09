@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {parseWav, serializeWav, type WavBitDepth} from '../../src/play/core/wav';
+import {parseWav, serializeWav, type WavBitDepth} from '../../src/io/wav';
 
 // ---------------------------------------------------------------------------
 // Small helpers for hand-building WAV bytes and asserting near-equality.

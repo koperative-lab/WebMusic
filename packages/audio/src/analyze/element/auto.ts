@@ -15,7 +15,7 @@
 // and import the individual `define*` functions from `@webmusic/audio/analyze/element`.
 // ============================================================================
 
-import {configureAnalysisWorkerScriptUrl} from '../api/worker-client';
+import {configureAnalysisWorkerScriptUrl} from '../headless/worker-client';
 import {AudioMeterElement as LocalAudioMeterElement, defineAllAudioElements} from './index';
 
 // The side effect: register all elements as soon as this module is evaluated.

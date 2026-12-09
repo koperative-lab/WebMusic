@@ -30,7 +30,7 @@ import type {AudioPlayer} from '../headless/audio-player';
 import {AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
 import {notifyModuleChange, observeModuleContext} from '@webmusic/kernel/element';
 import type {ModuleContext, ModuleHandle} from '@webmusic/kernel/module';
-import {clipToBlob, type ClipToWavOptions} from '../api/export';
+import {clipToBlob, type ClipToWavOptions} from '../../io/export';
 import {formatTime} from '../core/format';
 import {WebMusicElement, boolAttr, defineOnce, numAttr, upgradeProperties} from './internal/base';
 import {
