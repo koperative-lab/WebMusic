@@ -291,7 +291,7 @@ options, dormant-port behavior and cleanup contract; the
 owns section controls and asynchronous sound-parameter feedback.
 
 This page owns stateless functions and browser transport adapters. Headless
-objects and their supporting helpers link to the workflow that owns their
+classes and their supporting helpers link to the workflow that owns their
 construction and lifecycle contracts.
 
 ## SFZ data and recording conversion
@@ -417,7 +417,7 @@ Where `Worker` doesn't exist (Node, SSR) — or constructing one throws — ever
 
 ## Stateless helpers
 
-The Headless objects compute with these functions, and they live here because
+The Headless classes compute with these functions, and they live here because
 they keep no state: a stateless function is the API's even where an object uses
 it (DEC-164, DEC-165). None owns a device, an audio graph or a clock.
 

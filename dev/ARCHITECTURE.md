@@ -115,7 +115,7 @@ have this complete four-directory structure.
 | `api/` | Supported functions, options, result types and selected Headless facades. | Capability root, e.g. `/play`; no `/play/api` entry. |
 | `element/` | Browser composition of attributes, events, ownership, Headless and UI presenters. | `/element`; import does not register tags. |
 
-A stateless function is the API's, even where a Headless object computes with
+A stateless function is the API's, even where a Headless class computes with
 it; Headless holds the objects — engines, sessions, controllers, views and
 state machines — and the clients of workers (DEC-164). An Element entry does
 not repeat an API function; it exports its elements, their registration, their

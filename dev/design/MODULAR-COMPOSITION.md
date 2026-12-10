@@ -425,13 +425,13 @@ refer to the [roadmap](../plans/2026-11-06-unified-modular-composition.md).
 | Modulator | `transport` (optional) | `control` | LFO, envelope, follower, macro, Session automation | 2 |
 | Rack | N × `audio` | `audio` master, channel and master taps | `score-rack-control`, `audio-mixer` over one Kernel Rack | 3 |
 | Analyzer | `audio`, `note` or `source`; `transport` | Observations for its own presentation | Audio analysers and meter, Score analysis Elements and followers | 7 |
-| View | `source`, `transport` | Presentation; lent transport commands | Score and Audio views, editors, patch editor | 7–8 |
+| View | `source`, `transport` | Presentation; lent transport commands | Score and Audio views, editors, graph editor | 7–8 |
 | Sink | `audio` or `note` | External effect | Device output, MIDI out, capture, offline realization | 3–6 |
 
 A component can hold several roles. A player is a Source, hosts its own
 InsertChain and, when outermost, is the Session provider. Observations are not
 a port family: an analyser's results belong to its presentation and its Headless
-API, not to the patch graph. Pure data APIs (parsing, loading, offline analysis
+API, not to the graph. Pure data APIs (parsing, loading, offline analysis
 and conversion functions) remain functions whose results feed modules.
 
 ### Port families

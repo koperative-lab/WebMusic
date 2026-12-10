@@ -139,7 +139,7 @@ updates first. `subscribe(notify)` only says *when* to re-ask.
 
 **Structural, not nominal.** A binding is an object literal satisfying an
 interface. No base class, no registration, no framework adapter — a Headless
-object, a Redux selector, a signal, or a hand-written mock all qualify equally.
+instance, a Redux selector, a signal, or a hand-written mock all qualify equally.
 
 **Commands may be async.** Most commands return `void` or a `Promise`; the
 presenter awaits, repaints from the authoritative snapshot, and routes failures

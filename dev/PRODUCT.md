@@ -144,6 +144,9 @@ Component is built on. Some words keep a technical meaning beside the layers:
 a *module* is the Kernel runtime unit behind an object, a *project* is the
 serialized Kernel document a component's graph is saved as, an *Element* is
 the class behind a Component's tag, and a *presenter* is a UI Kit renderer.
+The documentation check rejects the retired names for a tag and for a Headless
+class wherever current writing uses them; a graph called a patch is caught in
+review, since the word also means patching a value or a cord.
 Dated records, earlier decisions and public API names such as `/element`,
 `define…Element` keep their wording.
 

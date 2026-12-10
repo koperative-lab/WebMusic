@@ -17,6 +17,7 @@
 // resolve. Keep it that way and this script needs no bundler.
 // ============================================================================
 
+import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative, dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -876,6 +877,37 @@ function checkDocumentedCssVariables(files) {
 }
 
 // ---------------------------------------------------------------------------
+// 11. Retired names stay retired.
+//
+//     AGENTS.md and PRODUCT.md retire three names for the packages' tags and
+//     the Headless form. They kept coming back in new writing — on the site's
+//     home page, in a reference written after the rule, in a source comment —
+//     so every tracked text file is read for the two that have no other
+//     meaning: the browser technology's name for a package's tag, and the
+//     Headless form called an object or a component. (The third, a graph of
+//     objects called a patch, shares its word with patching a value and a
+//     cord, so it stays a review item.) Dated records keep their wording:
+//     decisions, audits, logs, plans, prototypes, the changelog, the archived
+//     release pipeline and the packages' historical notes. AGENTS.md and
+//     PRODUCT.md name the words to retire them, and this file to find them.
+// ---------------------------------------------------------------------------
+
+const RETIRED_NAMES = /\bWeb(?: |\n[ \t>*]*)Components?\b|\bHeadless(?: |\n[ \t>*]*)(?:objects?|components?)\b/gi;
+const DATED_OR_DEFINING = /^(?:dev\/(?:DECISIONS|DECISION-INDEX|PRODUCT)\.md|dev\/(?:audits|log|plans|prototypes)\/|CHANGELOG\.md|AGENTS\.md|scripts\/release-pipeline\/|scripts\/check-docs\.mjs|packages\/[^/]+\/docs\/|doc\/public\/)/;
+
+function checkRetiredNames() {
+  const tracked = execFileSync('git', ['ls-files', '-z'], {cwd: ROOT, encoding: 'utf8'}).split('\0');
+  for (const file of tracked) {
+    if (!/\.(?:md|mdx|astro|ts|tsx|mjs|cjs|js)$/.test(file) || DATED_OR_DEFINING.test(file) || !existsSync(abs(file))) continue;
+    const text = read(file);
+    for (const match of text.matchAll(RETIRED_NAMES)) {
+      const line = text.slice(0, match.index).split('\n').length;
+      fail('vocabulary', `${file}:${line}: "${match[0].replace(/\s+/g, ' ')}" is retired; write Component for a package's tag, and Headless class or Headless instance (AGENTS.md)`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 
 const files = walk(DOCS);
 const sources = elementSources();
@@ -926,6 +958,7 @@ for (const [packageName, capabilities] of Object.entries(requiredFeatureLayers))
 }
 checkDocsCssNamespace();
 checkDocumentedCssVariables(files);
+checkRetiredNames();
 // Use the same Audio/Bridge additions as the docs integration. Built-output
 // verification checks emitted files; this source gate checks declared routes.
 const generatedAssets = await declaredAgentContextPaths({root: ROOT, extension: audioBridgeContext});

@@ -72,7 +72,7 @@ Subpaths follow a two-level grammar. The **first level is a capability** —
 `play`, `view`, `analyze`, `react`; the package root is the core model. The
 **second level is a form** of that capability: **`headless`** is stateful
 code with no UI DOM (operations still have entry-specific environment and
-resource requirements); **`element`** is Web
+resource requirements); **`element`** is
 Components; **`render`** is imperative browser renderers; **`auto`**
 registers all elements as an import side effect; **`global`** is the CDN
 IIFE bundle; and **`worker`** / **`worker-client`** / **`worker-protocol`**

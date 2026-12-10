@@ -142,4 +142,4 @@ steps through them in place when there is none.
 | MSG-A4 | `sig` and `ramp` change a modulated parameter on the scheduled sample in an offline render |
 | MSG-A5 | A rebuild keeps a running `metro`, a `counter`'s count and a `toggle`'s value; a failed rebuild emits nothing |
 | MSG-A6 | Every control is operable by pointer and keyboard, announces its value and follows the visual checklist |
-| MSG-A7 | A recursive patch stops with `MessageStackOverflowError` instead of hanging |
+| MSG-A7 | A recursive graph stops with `MessageStackOverflowError` instead of hanging |

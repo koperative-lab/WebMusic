@@ -13,7 +13,7 @@ export {
   type RecordToScoreOptions,
 } from '../core';
 
-// Stateless functions are the API's, even where a Headless object computes
+// Stateless functions are the API's, even where a Headless class computes
 // with them (DEC-164, DEC-165): tap tempo, LFO waves, the equalizer's scales,
 // MIDI bytes, sample-zone choice, recording to a Score and transport text.
 export {appendTap, tapTempo, TAP_RESET_GAP, TAP_WINDOW} from '../core';

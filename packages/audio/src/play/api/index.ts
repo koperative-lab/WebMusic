@@ -13,7 +13,7 @@
 // ---- Effect contract types (the factories live at `@webmusic/audio/play/headless`) ----
 export type {Effect, EffectNodes} from '../core/effect';
 
-// ---- Headless component configuration/result contracts (type-only) ----
+// ---- Headless class configuration/result contracts (type-only) ----
 // Runtime constructors and factories remain exclusive to `/headless`.
 export type {
   AudioPlayerOptions,

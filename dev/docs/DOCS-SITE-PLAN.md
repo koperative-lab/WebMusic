@@ -32,7 +32,7 @@ misrepresented as completed facilities.
 
 ## Reader paths and top-level sections
 
-The site serves a music interaction component package. Readers can use Web
+The site serves a music interaction component package. Readers can use
 Components, drive Headless classes, or compose API + UI according to PRODUCT.
 Examples should make those entry points and their ownership boundaries visible.
 Longer-term DAW or music installation compositions are direction, not evidence
@@ -205,7 +205,7 @@ matrix. Model explanation and option walkthroughs belong elsewhere.
 ### Family page — `/score/`, `/audio/`
 
 One page owns both what the family is and how to start using it. Scope first: a
-capability table giving each capability's purpose and links to its Web
+capability table giving each capability's purpose and links to its
 Components, Headless, and API forms where published. I/O and React route to
 their API references. Explain exclusions and the role of Bridge.
 
