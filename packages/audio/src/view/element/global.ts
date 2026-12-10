@@ -8,24 +8,24 @@
 // ============================================================================
 
 import type {
-  AudioLiveViewElement,
-  AudioMeterElement,
+  AudioClipElement,
+  AudioLiveElement,
   AudioViewElement,
-  defineAllAudioElements,
-  defineAudioLiveViewElement,
-  defineAudioMeterElement,
+  defineAllAudioViewElements,
+  defineAudioClipElement,
+  defineAudioLiveElement,
   defineAudioViewElement,
 } from './index';
 
 // Keep this to runtime members: the declaration bundler otherwise expands a
-// type-only re-export into `typeof AudioMeterPlayer` in the global namespace.
+// type-only re-export in the global namespace.
 type AudioViewGlobal = {
-  readonly AudioLiveViewElement: typeof AudioLiveViewElement;
-  readonly AudioMeterElement: typeof AudioMeterElement;
+  readonly AudioClipElement: typeof AudioClipElement;
+  readonly AudioLiveElement: typeof AudioLiveElement;
   readonly AudioViewElement: typeof AudioViewElement;
-  readonly defineAllAudioElements: typeof defineAllAudioElements;
-  readonly defineAudioLiveViewElement: typeof defineAudioLiveViewElement;
-  readonly defineAudioMeterElement: typeof defineAudioMeterElement;
+  readonly defineAllAudioViewElements: typeof defineAllAudioViewElements;
+  readonly defineAudioClipElement: typeof defineAudioClipElement;
+  readonly defineAudioLiveElement: typeof defineAudioLiveElement;
   readonly defineAudioViewElement: typeof defineAudioViewElement;
 };
 

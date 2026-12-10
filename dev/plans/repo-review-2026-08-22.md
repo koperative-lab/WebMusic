@@ -165,9 +165,9 @@ the repo today.
 | 4.8 | DEVELOPMENT.md:98 | Archived release scripts "still encode … the old repository slug" | `release-pipeline/{promote,publish,verify-promotion-authority}` hard-code `mrsteamedbun/WebMusic` — the current slug. (The thirteen-package-order half is correct.) |
 | 4.9 | DEVELOPMENT.md:68, README.md:60 | "`/` redirects to `/introduction/`" | Backwards. Introduction lives at `/` (`index.mdx`, per DOCS-SITE-PLAN's site tree); `astro.config.mjs:83` redirects `/introduction` → `/`. |
 | 4.10 | README.md:8 | `@webmusic/ui` ships "the optional `UIProfile` interface" | `profile.ts` deleted in `ad2bbff`; no `UIProfile` export exists on `main`. |
-| 4.11 | DOCS-CONVENTIONS.md:29 (`plan` row) | "a root API page has a section for every entry in the package export map" | Implemented for the kernel only — `checkEntrySections` is invoked exactly once, on `kernel/api.mdx`. Score/audio/ui/bridge root API pages get no export-map diff. |
+| 4.11 | DOCS-CONVENTIONS.md:29 (`plan` row) | "a root API page has a section for every entry in the package export map" | Implemented for the kernel only — `checkEntrySections` is invoked exactly once, on `kernel/api/index.mdx`. Score/audio/ui/bridge root API pages get no export-map diff. |
 | 4.12 | dev/plans/docs-site-backlog.md:8 | "Snapshot: 2026-08-22. Six items open, seven closed." | The file's own list is **8 open + 1 closed** (items 1–7 and 6′ open; item 0 closed). |
-| 4.13 | kernel/api.mdx frontmatter | "The nine kernel entries — events, element, worker, audio-context, player, effect, transport, and tick" | Says nine, lists eight, the page documents ten (`meter`, `sync` added; description never updated). |
+| 4.13 | kernel/api/index.mdx frontmatter | "The nine kernel entries — events, element, worker, audio-context, player, effect, transport, and tick" | Says nine, lists eight, the page documents ten (`meter`, `sync` added; description never updated). |
 | 4.14 | DEVELOPMENT.md commands table | — | Omits `docs:build` — the script CI's docs job actually runs — plus `lint`, `check:source`, `check:architecture`, `check:format`, `check:licenses`, `check:packages`, `check:release-manifests`, `typecheck`, `audit:production`, `build:kernel`. |
 | 4.15 | DEVELOPMENT.md document table | — | Registers only one of the six files in `dev/plans/` (the backlog). The five element-expansion plans have no owner row and no status. |
 
@@ -305,7 +305,7 @@ Small, mechanical, high value; no behavior changes.
   two-surface model** — it is currently folklore.
 - **1.3** Fix README.md (`UIProfile`, redirect direction) and PUBLISHING.md
   (tag claim, presenter list).
-- **1.4** Fix the backlog header count (4.12) and the `kernel/api.mdx`
+- **1.4** Fix the backlog header count (4.12) and the `kernel/api/index.mdx`
   description (4.13).
 - **1.5** Scope DOCS-CONVENTIONS's `plan` row to what is enforced (root
   export-map diff: kernel only, for now) — or bring the check to all five

@@ -17,7 +17,7 @@ Source today: [theme.ts](../../packages/ui/src/theme.ts) and
 [style-assets.ts](../../bridges/score-audio/src/component/style-assets.ts) and
 [mount.ts](../../bridges/score-audio/src/component/mount.ts).
 Owning references: the [UI contracts](../../packages/ui/README.md#6-styling-model)
-and the [Bridge API](../../doc/src/content/docs/bridge/api.mdx).
+and the [Bridge API](../../doc/src/content/docs/bridge/api/index.mdx).
 Delivery owner: [STATUS](../STATUS.md), STYLE-01.
 
 ## User task and boundary
@@ -521,11 +521,14 @@ be made to look as if it had been drawn for it.
 - **Parts taken out.** A rule's `display: none`, above.
 - **A canvas painted from tokens.** A plot is a `canvas` part: a rule
   reaches its box, and what it paints comes from tokens its contract
-  declares. The oscilloscope's are `--wm-oscilloscope-trace`,
+  declares. The UI Kit's oscilloscope presenter takes `--wm-oscilloscope-trace`,
   `-trace-width`, `-grid`, `-axis`, `-cursor` and `-plot-background`, and
-  the spectrum analyzer's the same under `--wm-spectrum-`, with `-peak` for
-  its held maxima. The meters (`--wm-meter-fill`, `-peak`, `-track`,
-  `-warning`, `-muted`), the waveform views (`--wm-waveform`,
+  its spectrum analyzer the same under `--wm-spectrum-`, with `-peak` for
+  its held maxima. Score's and Audio's Analyze components draw in the UI
+  Kit's display frame (DEC-168), whose probe reads eight roles under each
+  tag: `--wm-<tag>-foreground`, `-muted`, `-line`, `-active`, `-raised`,
+  `-playhead`, `-warning` and `-danger`. The UI Kit's meters
+  (`--wm-meter-fill`, `-peak`, `-track`, `-warning`, `-muted`), the waveform views (`--wm-waveform`,
   `--wm-waveform-progress`, `--wm-audio-clip-wave`, `-playhead`,
   `-background`) and the piano roll (`--wm-score-view-note`,
   `-active-note`, `-background`) already took every colour from tokens. Each
@@ -545,11 +548,10 @@ be made to look as if it had been drawn for it.
   part `dial-caption`, and makes the dial 14 pixels taller. The accessible
   name is still the box's label.
 - **A box followed.** A component with a fit is as high as its box, and its
-  drawing takes the room of a row a rule takes out. The level and transient
-  analyzers have one (`--wm-level-analyzer-height`,
-  `--wm-transient-analyzer-height`); a component that is a strip or a table
-  of its own height keeps it, and is scaled down only when its box is too
-  small (DEC-099).
+  drawing takes the room of a row a rule takes out. Every Analyze component
+  has one, its `height` attribute, down to 32 pixels (DEC-168); a component
+  that is a strip or a table of its own height keeps it, and is scaled down
+  only when its box is too small (DEC-099).
 - **A look changed without a rebuild.** A box's `rules`, `skin` and `style`
   are in its module's config and no module reads them. Kernel's
   `updateModuleLook` writes them and rebuilds nothing, so an editor's style

@@ -7,7 +7,7 @@ import {
   type AudioRecorderExportedDetail,
 } from '../../src/play/element/audio-recorder';
 import {AudioRecorder, type AudioRecorderOptions} from '../../src/play/headless/recorder';
-import {parseWav} from '../../src/play/core/wav';
+import {parseWav} from '../../src/io/wav';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
 
 /** What the fake hardware settles on, whatever `sample-rate` asks for. */
@@ -193,7 +193,7 @@ describe('<audio-recorder>', () => {
     feed(256, 0.5);
     const take = await element.stop();
 
-    const play = element.shadowRoot?.querySelector<HTMLButtonElement>('.wui-recorder__play');
+    const play = element.shadowRoot?.querySelector<HTMLButtonElement>('[part~="audio-recorder-play"] button');
     expect(play?.disabled).toBe(false);
     expect(play?.getAttribute('aria-label')).toBe('Play take');
     await element.playTake();
@@ -243,7 +243,7 @@ describe('<audio-recorder>', () => {
     await element.start();
     feed(64);
     await element.stop();
-    element.shadowRoot?.querySelector<HTMLButtonElement>('.wav')?.click();
+    element.shadowRoot?.querySelector<HTMLButtonElement>('[part~="audio-recorder-export"] button')?.click();
 
     // A host without object URLs still serializes the take and
     // announced, only the browser download step is skipped.
@@ -256,13 +256,13 @@ describe('<audio-recorder>', () => {
     feed(CAPTURE_RATE * 2);
     await element.stop();
 
-    const status = element.shadowRoot?.querySelector('.wui-recorder__status');
+    const status = element.shadowRoot?.querySelector('[part~="audio-recorder-status"]');
     expect(status?.textContent).toBe('take 1: 0:02 · 48 kHz');
   });
 
   it('registers the canonical element idempotently', () => {
     expect(customElements.get('audio-recorder')).toBe(AudioRecorderElement);
-    expect(mount().shadowRoot?.querySelector('.wui-recorder')).not.toBeNull();
+    expect(mount().shadowRoot?.querySelector('.war-strip')).not.toBeNull();
     expect(() => defineAudioRecorderElement()).not.toThrow();
   });
 
@@ -404,7 +404,7 @@ describe('recorder companion binding', () => {
     await element.playTake();
     expect(contexts).toHaveLength(count);
     expect(element.playing).toBe(false);
-    expect(element.shadowRoot!.querySelector<HTMLButtonElement>('.wui-recorder__play')!.disabled).toBe(true);
+    expect(element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="audio-recorder-play"] button')!.disabled).toBe(true);
   });
 
   it('pauses the selected group before switching to the retained take', async () => {
@@ -459,7 +459,7 @@ describe('<audio-recorder> passive source feedback', () => {
     getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
     const element = mount({input: '#missing-recorder-owner'});
     const feedback = () => element.shadowRoot!.querySelector<HTMLElement>('.wui-status')!;
-    const record = element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="record"]')!;
+    const record = element.shadowRoot!.querySelector<HTMLButtonElement>('[part~="audio-recorder-record"] button')!;
     expect(feedback().dataset.kind).toBe('waiting');
     expect(record.disabled).toBe(false);
     const pending = element.start();
@@ -473,6 +473,6 @@ describe('<audio-recorder> passive source feedback', () => {
     feed(64);
     await element.stop();
     expect(feedback().hidden).toBe(true);
-    expect(element.shadowRoot!.querySelector('[part~="status"]')?.textContent).toContain('take 1');
+    expect(element.shadowRoot!.querySelector('[part~="audio-recorder-status"]')?.textContent).toContain('take 1');
   });
 });

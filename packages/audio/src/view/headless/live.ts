@@ -1,33 +1,31 @@
 // ============================================================================
-// LiveScrollBuffer — the headless half of a live, scrolling projection.
+// LiveAudioView — the headless half of a live, scrolling projection, as
+// Score's LiveNoteView is of <score-live> (DEC-172).
 //
 // Every offline surface in this capability draws data that already exists.
 // A live one has the opposite shape: one column arrives per animation frame
 // and the oldest falls off the left edge. That is a ring buffer plus a clock,
 // and it is entirely DOM-free — which is what keeps the drawing side a thin
-// painter over a model that can be tested without a canvas.
+// painter over a model that can be tested without a canvas. The ring is the
+// package core's LiveScrollBuffer, re-exported here (DEC-167).
 // ============================================================================
 
-/** One captured column. `values` is normalized to 0..1. */
-export interface LiveColumn {
-  /** Seconds since capture began — the column's own timestamp. */
-  seconds: number;
-  values: Float32Array;
-}
+import {PitchDetector} from 'pitchy';
+import {LiveScrollBuffer} from '../../core/live-scroll';
+import {frequencyColumn, pitchColumn, timeDomainColumn} from '../core/live-columns';
 
-export interface LiveScrollOptions {
-  /** How much history to keep, in seconds. Default 5. */
-  windowSeconds?: number;
-  /** Expected columns per second, used to size the ring. Default 60. */
-  columnsPerSecond?: number;
-  /** Rows per column: 1 for a min/max pair band, N for a spectrum slice. */
-  rows: number;
-}
+export {LiveScrollBuffer};
+export type {LiveColumn, LiveScrollOptions} from '../../core/live-scroll';
 
-export type LiveProjectionType = 'waveform' | 'spectrogram';
+/**
+ * What a live column holds: a min/max band (`waveform`), one level per
+ * frequency bin (`spectrogram`), or the frame's MIDI pitch and its clarity,
+ * the pitch NaN when nothing is pitched (`pitch`, DEC-169).
+ */
+export type LiveProjectionType = 'waveform' | 'spectrogram' | 'pitch';
 
-export interface LiveViewControllerOptions {
-  /** Borrowed analyser. The controller never mutates or disconnects it. */
+export interface LiveAudioViewOptions {
+  /** Borrowed analyser. The live view never mutates or disconnects it. */
   analyser?: AnalyserNode;
   type?: LiveProjectionType;
   windowSeconds?: number;
@@ -35,97 +33,11 @@ export interface LiveViewControllerOptions {
 }
 
 /**
- * A fixed-capacity ring of columns covering the most recent
- * `windowSeconds`. Capacity is derived once and never grows: a live view runs
- * for as long as the page is open, so an unbounded history is a leak with a
- * pretty name.
- */
-export class LiveScrollBuffer {
-  readonly rows: number;
-  readonly capacity: number;
-  #windowSeconds: number;
-  #columns: Float32Array;
-  #times: Float64Array;
-  #count = 0;
-  #next = 0;
-
-  constructor(options: LiveScrollOptions) {
-    this.rows = Math.max(1, Math.floor(options.rows));
-    this.#windowSeconds = Math.max(0.1, options.windowSeconds ?? 5);
-    const perSecond = Math.max(1, options.columnsPerSecond ?? 60);
-    this.capacity = Math.max(2, Math.ceil(this.#windowSeconds * perSecond));
-    this.#columns = new Float32Array(this.capacity * this.rows);
-    this.#times = new Float64Array(this.capacity);
-  }
-
-  get windowSeconds(): number {
-    return this.#windowSeconds;
-  }
-
-  /** Columns currently held, oldest first. */
-  get length(): number {
-    return this.#count;
-  }
-
-  /** Seconds of the newest column, or 0 before anything arrived. */
-  get latestSeconds(): number {
-    if (this.#count === 0) return 0;
-    const newest = (this.#next - 1 + this.capacity) % this.capacity;
-    return this.#times[newest]!;
-  }
-
-  /**
-   * Append one column. `values` is copied — the caller almost always owns a
-   * single scratch array it refills every frame, and keeping a reference would
-   * make every stored column the same live buffer.
-   */
-  push(seconds: number, values: ArrayLike<number>): void {
-    const base = this.#next * this.rows;
-    const limit = Math.min(this.rows, values.length);
-    for (let row = 0; row < limit; row += 1) this.#columns[base + row] = Number(values[row]);
-    for (let row = limit; row < this.rows; row += 1) this.#columns[base + row] = 0;
-    this.#times[this.#next] = seconds;
-    this.#next = (this.#next + 1) % this.capacity;
-    if (this.#count < this.capacity) this.#count += 1;
-  }
-
-  /**
-   * Walk the held columns oldest-first. A callback rather than an array so a
-   * 60 Hz repaint allocates nothing.
-   */
-  forEach(visit: (column: LiveColumn, index: number) => void): void {
-    const scratch = new Float32Array(this.rows);
-    const start = (this.#next - this.#count + this.capacity) % this.capacity;
-    for (let offset = 0; offset < this.#count; offset += 1) {
-      const slot = (start + offset) % this.capacity;
-      const base = slot * this.rows;
-      for (let row = 0; row < this.rows; row += 1) scratch[row] = this.#columns[base + row]!;
-      visit({seconds: this.#times[slot]!, values: scratch}, offset);
-    }
-  }
-
-  /** Read one held column by age index (0 = oldest). */
-  at(index: number): LiveColumn | undefined {
-    if (index < 0 || index >= this.#count) return undefined;
-    const start = (this.#next - this.#count + this.capacity) % this.capacity;
-    const slot = (start + index) % this.capacity;
-    const base = slot * this.rows;
-    return {seconds: this.#times[slot]!, values: this.#columns.slice(base, base + this.rows)};
-  }
-
-  /** Drop everything, e.g. when the source changes. */
-  clear(): void {
-    this.#count = 0;
-    this.#next = 0;
-  }
-}
-
-/**
  * DOM-free owner of a live projection's analyser scratch buffers, clock and
  * fixed-capacity history. A presenter decides when to call `capture()` and how
- * to paint `buffer`; this controller never schedules a frame or creates DOM.
+ * to paint `buffer`; this live view never schedules a frame or creates DOM.
  */
-export class LiveViewController {
+export class LiveAudioView {
   #analyser?: AnalyserNode;
   #type: LiveProjectionType;
   #windowSeconds: number;
@@ -133,9 +45,11 @@ export class LiveViewController {
   #buffer?: LiveScrollBuffer;
   #frame?: Uint8Array<ArrayBuffer>;
   #spectrum?: Float32Array;
+  #samples?: Float32Array<ArrayBuffer>;
+  #detector?: PitchDetector<Float32Array<ArrayBuffer>>;
   #startedAt?: number;
 
-  constructor(options: LiveViewControllerOptions = {}) {
+  constructor(options: LiveAudioViewOptions = {}) {
     this.#analyser = options.analyser;
     this.#type = options.type ?? 'waveform';
     this.#windowSeconds = Math.max(0.5, options.windowSeconds ?? 5);
@@ -186,6 +100,18 @@ export class LiveViewController {
     const seconds = Math.max(0, (timestamp - this.#startedAt) / 1_000);
     const buffer = this.#ensureBuffer(analyser);
 
+    if (this.#type === 'pitch') {
+      const size = analyser.fftSize;
+      if (!this.#samples || this.#samples.length !== size) {
+        this.#samples = new Float32Array(size);
+        this.#detector = PitchDetector.forFloat32Array(size);
+      }
+      analyser.getFloatTimeDomainData(this.#samples);
+      const [hz, clarity] = this.#detector!.findPitch(this.#samples, analyser.context.sampleRate);
+      buffer.push(seconds, pitchColumn(hz, clarity));
+      return buffer;
+    }
+
     if (this.#type === 'waveform') {
       const size = analyser.fftSize;
       if (!this.#frame || this.#frame.length !== size) this.#frame = new Uint8Array(size);
@@ -207,11 +133,13 @@ export class LiveViewController {
     this.#buffer = undefined;
     this.#frame = undefined;
     this.#spectrum = undefined;
+    this.#samples = undefined;
+    this.#detector = undefined;
     this.#startedAt = undefined;
   }
 
   #ensureBuffer(analyser: AnalyserNode): LiveScrollBuffer {
-    const rows = this.#type === 'waveform' ? 2 : analyser.frequencyBinCount;
+    const rows = this.#type === 'spectrogram' ? analyser.frequencyBinCount : 2;
     const current = this.#buffer;
     if (
       current &&
@@ -229,29 +157,8 @@ export class LiveViewController {
   }
 }
 
-export function createLiveViewController(
-  options?: LiveViewControllerOptions,
-): LiveViewController {
-  return new LiveViewController(options);
-}
-
-/** Reduce a time-domain frame to one min/max band, both normalized to -1..1. */
-export function timeDomainColumn(frame: Uint8Array): [min: number, max: number] {
-  let min = 1;
-  let max = -1;
-  for (let index = 0; index < frame.length; index += 1) {
-    // getByteTimeDomainData centres silence at 128.
-    const value = (frame[index]! - 128) / 128;
-    if (value < min) min = value;
-    if (value > max) max = value;
-  }
-  return min > max ? [0, 0] : [min, max];
-}
-
-/** Normalize a byte frequency frame to 0..1, in place into `out`. */
-export function frequencyColumn(frame: Uint8Array, out: Float32Array): Float32Array {
-  const limit = Math.min(frame.length, out.length);
-  for (let index = 0; index < limit; index += 1) out[index] = frame[index]! / 255;
-  for (let index = limit; index < out.length; index += 1) out[index] = 0;
-  return out;
+export function createLiveAudioView(
+  options?: LiveAudioViewOptions,
+): LiveAudioView {
+  return new LiveAudioView(options);
 }

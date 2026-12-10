@@ -59,6 +59,7 @@ export interface SessionParticipantOptions extends FollowerOptions {
   timing?: ParticipantTiming;
 }
 
+/** A participant's registration with a Session: its token, whether it is active, when it is ready, and the release. */
 export interface SessionParticipantLease {
   readonly token: symbol;
   readonly active: boolean;
@@ -93,11 +94,16 @@ export interface SessionPendingSourceLease {
   release(): void;
 }
 
+/** Options of `SessionTransport`: a transport group's options, and explicit bounds in Session seconds. */
 export interface SessionTransportOptions extends TransportGroupOptions {
   /** Explicit Session-seconds bounds override inferred member duration/end policy. */
   range?: SyncLoopRegion;
 }
 
+/**
+ * The Session's state: a transport snapshot on its seconds axis, with its
+ * duration, participants, pending sources and membership revision.
+ */
 export interface SessionTransportSnapshot extends TransportSnapshot {
   readonly axis: 'session-seconds';
   readonly durationSeconds: number | null;
@@ -117,6 +123,10 @@ type WithSessionSnapshot<Event> = Event extends {snapshot: TransportSnapshot}
   ? Omit<Event, 'snapshot'> & {readonly snapshot: SessionTransportSnapshot}
   : never;
 
+/**
+ * What a `SessionTransport` emits: a transport event with its snapshot, a change
+ * of participants, or a source's failure.
+ */
 export type SessionTransportEvent = WithSessionSnapshot<TransportEvent>
   | {readonly type: 'participants'; readonly snapshot: SessionTransportSnapshot}
   | {readonly type: 'source-error'; readonly error: unknown; readonly snapshot: SessionTransportSnapshot}
@@ -181,6 +191,7 @@ export class SessionTransport implements ModuleSession {
   readonly #clock: TransportClock;
   readonly #reader: TransportClockReader;
   readonly #scheduling: SessionSchedulingAuthority;
+  /** The read-only scheduling anchor native participants borrow: the Session position at a reference time, with the epoch that invalidates their submitted work. */
   readonly scheduling: SessionSchedulingBinding;
   readonly #group: TransportGroup;
   readonly #members = new Set<Member>();
@@ -194,6 +205,7 @@ export class SessionTransport implements ModuleSession {
   #ended = false;
   #disposed = false;
 
+  /** A Session on the reference clock `now` (seconds, such as an `AudioContext`'s `currentTime`), which every participant must share. It creates no audio resources. */
   constructor(now: () => number, options: SessionTransportOptions = {}) {
     this.#now = now;
     this.#clock = new TransportClock(now);
@@ -260,11 +272,16 @@ export class SessionTransport implements ModuleSession {
     this.#group.subscribe((event) => this.#publish({...event, snapshot: this.#extend(event.snapshot)}));
   }
 
+  /** The Session's own clock, read-only: its anchor, rate and pause state. */
   get clock(): TransportClockReader { return this.#reader; }
+  /** The Session position now, in Session seconds. */
   get position(): number { return this.scheduling.positionAt(this.#now()); }
+  /** The committed state: position, rate, pause, loop, duration, participants, pending sources and scheduling mode. */
   get snapshot(): SessionTransportSnapshot { return this.#extend(this.#group.snapshot); }
+  /** How many participants are registered. */
   get participantCount(): number { return this.#members.size; }
 
+  /** Hold the Session's start until a source still loading resolves, rejects or is released through the returned lease. */
   holdPendingSource(): SessionPendingSourceLease {
     this.#assertActive();
     let state: 'pending' | 'failed' | 'released' = 'pending';
@@ -301,6 +318,7 @@ export class SessionTransport implements ModuleSession {
     return lease;
   }
 
+  /** Call `listener` with the current snapshot now and with every later event; returns the unsubscribe. */
   subscribe(listener: (event: SessionTransportEvent) => void): () => void {
     this.#assertActive();
     const registration = (event: SessionTransportEvent) => listener(event);
@@ -309,6 +327,7 @@ export class SessionTransport implements ModuleSession {
     return () => { this.#listeners.delete(registration); };
   }
 
+  /** Add an engine as a participant on its named `axis`, mapped by `offsetSeconds` and `positionScale`; the lease removes it. Registration allocates nothing. */
   register(transport: SyncFollowerTransport, options: SessionParticipantOptions): SessionParticipantLease {
     this.#assertActive();
     if (!options.axis?.trim()) throw new TypeError('A participant must name its local seconds axis.');
@@ -449,6 +468,7 @@ export class SessionTransport implements ModuleSession {
     });
   }
 
+  /** Run one command in order after those already queued; resolves with the committed revision and snapshot, or rejects when a later command supersedes it or it fails. */
   dispatch(command: TransportCommand): Promise<TransportCommit> {
     this.#assertActive();
     return this.#group.dispatch(command).then(commit => Object.freeze({...commit, snapshot: this.#extend(commit.snapshot)}));
@@ -465,11 +485,17 @@ export class SessionTransport implements ModuleSession {
     }
     return this.dispatch({type: 'play'});
   }
+  /** Pause every participant at the current position. */
   pause(): Promise<TransportCommit> { return this.dispatch({type: 'pause'}); }
+  /** Stop every participant and return to the start. */
   stop(): Promise<TransportCommit> { return this.dispatch({type: 'stop'}); }
+  /** Move to `position` in Session seconds. */
   seek(position: number): Promise<TransportCommit> { return this.dispatch({type: 'seek', position}); }
+  /** Set the playback rate every participant follows. */
   setRate(rate: number): Promise<TransportCommit> { return this.dispatch({type: 'rate', rate}); }
+  /** Loop the region `{start, end}` in Session seconds, or stop looping with `null`. */
   setLoop(loop: SyncLoopRegion | null): Promise<TransportCommit> { return this.dispatch({type: 'loop', loop}); }
+  /** Measure and correct participants that have drifted from the Session position; returns the largest drift found, in seconds. */
   checkDrift(): number { return this.#group.checkDrift(); }
 
   /** Explicit resource preparation; registration alone cannot allocate audio. */
@@ -486,6 +512,7 @@ export class SessionTransport implements ModuleSession {
     }
   }
 
+  /** Release pending sources and participants, then the Session itself; rethrows the first release failure after releasing the rest. Repeatable. */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;

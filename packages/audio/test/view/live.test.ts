@@ -1,11 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import {paintLiveProjection} from '../../src/view/render/live';
-import {
-  LiveScrollBuffer,
-  LiveViewController,
-  frequencyColumn,
-  timeDomainColumn,
-} from '../../src/view/headless/live';
+import {LiveScrollBuffer, LiveAudioView} from '../../src/view/headless/live';
+import {frequencyColumn, timeDomainColumn} from '../../src/view/core/live-columns';
 
 describe('LiveScrollBuffer', () => {
   it('sizes its ring from the window and column rate, and never grows', () => {
@@ -92,7 +88,7 @@ describe('frame reducers', () => {
   });
 });
 
-describe('LiveViewController', () => {
+describe('LiveAudioView', () => {
   it('owns analyser sampling and resets its history when the projection changes', () => {
     const analyser = {
       fftSize: 4,
@@ -100,7 +96,7 @@ describe('LiveViewController', () => {
       getByteTimeDomainData: (frame: Uint8Array) => frame.set([0, 128, 255, 128]),
       getByteFrequencyData: (frame: Uint8Array) => frame.set([0, 255]),
     } as unknown as AnalyserNode;
-    const controller = new LiveViewController({analyser, columnsPerSecond: 4});
+    const controller = new LiveAudioView({analyser, columnsPerSecond: 4});
 
     const waveform = controller.capture(1_000)!;
     expect(waveform.rows).toBe(2);
@@ -119,7 +115,7 @@ describe('LiveViewController', () => {
       frequencyBinCount: 1,
       getByteTimeDomainData: (frame: Uint8Array) => frame.fill(128),
     } as unknown as AnalyserNode;
-    const controller = new LiveViewController({analyser});
+    const controller = new LiveAudioView({analyser});
 
     controller.capture(0);
     controller.clear();

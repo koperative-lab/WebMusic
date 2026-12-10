@@ -3,7 +3,7 @@ export interface Key {
   readonly mode: 'major' | 'minor';
 }
 
-export interface KeyResult extends Key {
+export interface ScoreKeyResult extends Key {
   readonly confidence: number;
   readonly scores: ReadonlyArray<Readonly<Key & {score: number}>>;
 }

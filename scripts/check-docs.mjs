@@ -17,12 +17,13 @@
 // resolve. Keep it that way and this script needs no bundler.
 // ============================================================================
 
+import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative, dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {headlessDocProblems} from './headless-docs-policy.mjs';
 import {elementDocProblems, headlessShapeProblems} from './element-docs-policy.mjs';
-import {requiredFeatureLayers} from './package-policy.mjs';
+import {capabilityAliases, packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {declaredAgentContextPaths} from '../doc/scripts/agent-context.mjs';
 import {audioBridgeContext} from '../doc/scripts/agent-context-audio-bridge.mjs';
 
@@ -78,12 +79,51 @@ function resolveList(source, name) {
   return [...body.matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]);
 }
 
-/** A list constant imported by name from a relative module, such as a shared base class. */
+/** Each workspace package's name, mapped to its source directory. */
+const workspaceSources = new Map(packageDirectories.map((directory) => [
+  JSON.parse(read(`${directory}/package.json`)).name,
+  `${directory}/src`,
+]));
+
+/** The source module behind a relative path or a workspace package entry such as `@webmusic/kernel/effect`. */
+function moduleSource(file, specifier) {
+  let base;
+  if (specifier.startsWith('.')) base = join(dirname(file), specifier);
+  else {
+    const entry = /^(@webmusic\/[^/]+)(?:\/(.+))?$/.exec(specifier);
+    const root = entry && workspaceSources.get(entry[1]);
+    if (!root) return null;
+    base = join(root, entry[2] ?? 'index');
+  }
+  return [`${base}.ts`, join(base, 'index.ts')].find((candidate) => existsSync(abs(candidate))) ?? null;
+}
+
+/** A list constant in a module, or in a module it re-exports by `export *` or by name. */
+function resolveModuleList(file, name, seen = new Set()) {
+  if (seen.has(file)) return null;
+  seen.add(file);
+  const source = read(file);
+  const own = resolveList(source, name);
+  if (own) return own;
+  for (const match of source.matchAll(/export\s*(?:\*|\{([^}]*)\})\s*from\s*['"]([^'"]+)['"]/g)) {
+    if (match[1] !== undefined && !match[1].split(',').some((part) => part.trim() === name)) continue;
+    const target = moduleSource(file, match[2]);
+    const found = target && resolveModuleList(target, name, seen);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * A list constant imported by name, from a relative module such as a shared
+ * base class or from a workspace package's entry, such as Kernel's effect
+ * attributes that both families' effect declarations observe (DEC-158).
+ */
 function resolveImportedList(source, file, name) {
-  for (const match of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"](\.[^'"]+)['"]/g)) {
+  for (const match of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
     if (!match[1].split(',').some((part) => part.trim() === name)) continue;
-    const target = join(dirname(file), `${match[2]}.ts`);
-    return existsSync(abs(target)) ? resolveList(read(target), name) : null;
+    const target = moduleSource(file, match[2]);
+    return target ? resolveModuleList(target, name) : null;
   }
   return null;
 }
@@ -135,6 +175,8 @@ function elementSources() {
       for (const name of readdirSync(abs(dir))) {
         if (!name.endsWith('.ts')) continue;
         if (['index.ts', 'auto.ts', 'global.ts', 'base.ts'].includes(name)) continue;
+        // A reviewed alias re-exports an Element another capability owns (DEC-167).
+        if (capabilityAliases[`@webmusic/${family}`]?.[`${capability}/element/${name}`]) continue;
         byTag[name.replace(/\.ts$/, '')] = {path: `${dir}/${name}`, family, capability};
       }
     }
@@ -302,7 +344,7 @@ function checkTitles(files) {
     if (page === 'uikit/api.mdx' && title !== '@webmusic/ui') {
       fail('title', `${page}: title is "${title}", expected '@webmusic/ui'`);
     }
-    if (page === 'bridge/api.mdx' && title !== '@webmusic/bridge') {
+    if (page === 'bridge/api/index.mdx' && title !== '@webmusic/bridge') {
       fail('title', `${page}: title is "${title}", expected '@webmusic/bridge'`);
     }
   }
@@ -372,15 +414,69 @@ async function checkUiKitLabels() {
 }
 
 /** Every sub-entry section of a root API page carries its subpath (API template). */
-function checkEntrySections(page, packageJson, entryHeading) {
-  const exports = entryNames(packageJson);
-  const documented = [...read(page).matchAll(entryHeading)].map((m) => m[1]);
-  for (const entry of exports) {
-    if (!documented.includes(entry)) fail('plan', `${relative(DOCS, page)}: no section for the ${entry} entry`);
+/**
+ * A package whose entries each have a reference page (DEC-174): `<dir>/<entry>.mdx`
+ * for every published entry, nested as the entry is (`component/element`), and
+ * no page for anything else; each titled with its entry path, and each page's
+ * `## API Reference` naming every value its entry's barrel exports. Values
+ * only, as `valueExports` reads them.
+ */
+function checkEntryPages(dir, packageJson, packageName) {
+  const entries = entryNames(packageJson);
+  const pages = [];
+  const collect = (sub) => {
+    for (const name of readdirSync(abs(sub ? `${dir}/${sub}` : dir))) {
+      const path = sub ? `${sub}/${name}` : name;
+      if (statSync(abs(`${dir}/${path}`)).isDirectory()) collect(path);
+      else if (name.endsWith('.mdx') && path !== 'index.mdx') pages.push(path.slice(0, -4));
+    }
+  };
+  collect('');
+  for (const entry of entries) {
+    if (!pages.includes(entry)) fail('plan', `${relative(DOCS, dir)}: no page for the ${packageName}/${entry} entry`);
   }
-  for (const entry of documented) {
-    if (!exports.includes(entry)) fail('plan', `${relative(DOCS, page)}: documents ${entry}, which is not an entry`);
+  for (const page of pages) {
+    if (!entries.includes(page)) { fail('plan', `${relative(DOCS, dir)}/${page}.mdx documents ${page}, which is not an entry`); continue; }
+    const file = `${dir}/${page}.mdx`;
+    const title = /^title:\s*['"]?([^'"\n]+)['"]?\s*$/m.exec(read(file))?.[1];
+    if (title !== `${packageName}/${page}`) fail('plan', `${relative(DOCS, file)}: title must be '${packageName}/${page}'`);
+    const exports = JSON.parse(read(packageJson)).exports[`./${page}`];
+    const types = typeof exports === 'string' ? exports : exports.import?.types ?? exports.types;
+    const barrel = typesSource(packageJson, types);
+    if (!barrel) { fail('plan', `${relative(DOCS, file)}: cannot find the source of ${packageName}/${page}`); continue; }
+    checkReferenceNames(file, barrel, `${packageName}/${page}`);
   }
+}
+
+/**
+ * A page's `## API Reference` names every value and every type `barrel`
+ * exports, in the first column of its tables (DEC-174, DEC-175).
+ */
+function checkReferenceNames(file, barrel, entry) {
+  const source = read(file);
+  const at = source.indexOf('\n## API Reference');
+  if (at < 0) { fail('plan', `${relative(DOCS, file)}: no ## API Reference`); return; }
+  const named = new Set();
+  for (const row of source.slice(at).matchAll(/^\|([^|\n]*)\|/gm)) {
+    for (const name of row[1].matchAll(/`([A-Za-z_$][\w$]*)/g)) named.add(name[1]);
+  }
+  for (const name of valueExports(barrel)) {
+    if (!named.has(name)) fail('plan', `${relative(DOCS, file)}: the API Reference does not name ${name}, which ${entry} exports`);
+  }
+  for (const name of new Set(typeExports(barrel))) {
+    if (!named.has(name)) fail('plan', `${relative(DOCS, file)}: the API Reference does not name the type ${name}, which ${entry} exports`);
+  }
+}
+
+/** The source module behind a built declaration path such as `./dist/elements.d.ts`. */
+function typesSource(packageJson, types) {
+  if (!types) return undefined;
+  const base = packageJson.replace(/package\.json$/, '');
+  const stem = types.replace(/^\.\/dist\//, '').replace(/\.d\.ts$/, '');
+  for (const candidate of [`${base}src/${stem}.ts`, `${base}src/${stem}.tsx`, `${base}src/${stem}/index.ts`]) {
+    if (existsSync(abs(candidate))) return candidate;
+  }
+  return undefined;
 }
 
 /** The package's published subpaths, without the leading "./". */
@@ -396,10 +492,10 @@ function entryNames(packageJson) {
  * DOCS-SITE-PLAN.md §"Install": the package subpath table lives on the root
  * API page only).
  *
- * Kernel documents its ten entries as sections, because none has a page of
- * its own; the family roots carry a subpath table whose rows link to the
- * capability, headless and element pages. Both satisfy the same rule — the
- * entry is NAMED on the root page — so this check looks for the entry
+ * Kernel's and Bridge's root pages map their entries, each of which has a page
+ * of its own (DEC-174); the family roots carry a subpath table whose rows link
+ * to the capability, headless and element pages. Both satisfy the same rule —
+ * the entry is NAMED on the root page — so this check looks for the entry
  * specifier rather than prescribing which form it appears in.
  */
 function checkRootEntryCoverage(page, packageJson, packageName) {
@@ -461,6 +557,36 @@ function valueExports(file, seen = new Set()) {
     const resolved = [`${base}.ts`, `${base}/index.ts`].find((candidate) => existsSync(abs(candidate)));
     if (resolved) names.push(...valueExports(resolved, seen));
     else fail('plan', `${file}: export * from '${star[1]}' resolves to no file`);
+  }
+  return names;
+}
+
+/**
+ * Type exports of one barrel, followed through `export * from './x'` as
+ * {@link valueExports} follows them: the `type` names of an `export {…}`
+ * list, every name of an `export type {…}` list, and the interfaces and type
+ * aliases the file declares. Kernel's and Bridge's API Reference gives each
+ * its row (DEC-175); the families' Headless pages describe theirs beside the
+ * object that takes them, as `valueExports` explains.
+ */
+function typeExports(file, seen = new Set()) {
+  if (seen.has(file)) return [];
+  seen.add(file);
+  const source = read(file);
+  const names = [];
+  const named = (part) => part.trim().split(/\s+as\s+/).pop().trim();
+  for (const block of source.matchAll(/export\s+type\s*\{([^}]*)\}/g)) {
+    for (const part of block[1].split(',')) if (part.trim()) names.push(named(part));
+  }
+  for (const block of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const part of block[1].split(',')) if (part.trim().startsWith('type ')) names.push(named(part.trim().slice(5)));
+  }
+  for (const decl of source.matchAll(/export\s+(?:declare\s+)?(?:interface|type)\s+([A-Za-z0-9_$]+)/g)) names.push(decl[1]);
+  const dir = file.slice(0, file.lastIndexOf('/'));
+  for (const star of source.matchAll(/export\s+\*\s+from\s+'(\.[^']*)'/g)) {
+    const base = join(dir, star[1]);
+    const resolved = [`${base}.ts`, `${base}/index.ts`].find((candidate) => existsSync(abs(candidate)));
+    if (resolved) names.push(...typeExports(resolved, seen));
   }
   return names;
 }
@@ -751,6 +877,37 @@ function checkDocumentedCssVariables(files) {
 }
 
 // ---------------------------------------------------------------------------
+// 11. Retired names stay retired.
+//
+//     AGENTS.md and PRODUCT.md retire three names for the packages' tags and
+//     the Headless form. They kept coming back in new writing — on the site's
+//     home page, in a reference written after the rule, in a source comment —
+//     so every tracked text file is read for the two that have no other
+//     meaning: the browser technology's name for a package's tag, and the
+//     Headless form called an object or a component. (The third, a graph of
+//     objects called a patch, shares its word with patching a value and a
+//     cord, so it stays a review item.) Dated records keep their wording:
+//     decisions, audits, logs, plans, prototypes, the changelog, the archived
+//     release pipeline and the packages' historical notes. AGENTS.md and
+//     PRODUCT.md name the words to retire them, and this file to find them.
+// ---------------------------------------------------------------------------
+
+const RETIRED_NAMES = /\bWeb(?: |\n[ \t>*]*)Components?\b|\bHeadless(?: |\n[ \t>*]*)(?:objects?|components?)\b/gi;
+const DATED_OR_DEFINING = /^(?:dev\/(?:DECISIONS|DECISION-INDEX|PRODUCT)\.md|dev\/(?:audits|log|plans|prototypes)\/|CHANGELOG\.md|AGENTS\.md|scripts\/release-pipeline\/|scripts\/check-docs\.mjs|packages\/[^/]+\/docs\/|doc\/public\/)/;
+
+function checkRetiredNames() {
+  const tracked = execFileSync('git', ['ls-files', '-z'], {cwd: ROOT, encoding: 'utf8'}).split('\0');
+  for (const file of tracked) {
+    if (!/\.(?:md|mdx|astro|ts|tsx|mjs|cjs|js)$/.test(file) || DATED_OR_DEFINING.test(file) || !existsSync(abs(file))) continue;
+    const text = read(file);
+    for (const match of text.matchAll(RETIRED_NAMES)) {
+      const line = text.slice(0, match.index).split('\n').length;
+      fail('vocabulary', `${file}:${line}: "${match[0].replace(/\s+/g, ' ')}" is retired; write Component for a package's tag, and Headless class or Headless instance (AGENTS.md)`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 
 const files = walk(DOCS);
 const sources = elementSources();
@@ -765,7 +922,7 @@ for (const message of elementDocProblems({
 })) fail('page', message);
 await checkTypeSwitches(paramsCatalog);
 for (const message of headlessShapeProblems({
-  pages: files.filter((file) => /\/(?:score|audio|bridge)\/headless\//.test(file)).map((file) => ({file, source: read(file)})),
+  pages: files.filter((file) => /\/(?:score|audio|bridge|kernel)\/headless\//.test(file)).map((file) => ({file, source: read(file)})),
   readFile: read,
   frameFile: 'doc/src/components/HeadlessDemoFrame.astro',
 })) fail('headless-page', message);
@@ -778,20 +935,20 @@ checkLiveDemoCanvases(files);
 checkTitles(files);
 checkCapabilityGroups(files);
 await checkUiKitLabels();
-checkEntrySections(
-  `${DOCS}/kernel/api.mdx`,
-  'platform/kernel/package.json',
-  /^## [a-z-]+ — @webmusic\/kernel\/([a-z-]+)$/gm,
-);
-checkRootEntryCoverage(`${DOCS}/kernel/api.mdx`, 'platform/kernel/package.json', '@webmusic/kernel');
+// Kernel organizes its entries by concern, one reference page each (DEC-174):
+// a page per entry, titled with its path, and its API Reference names every
+// value the entry exports.
+checkEntryPages(`${DOCS}/kernel/api`, 'platform/kernel/package.json', '@webmusic/kernel');
+checkRootEntryCoverage(`${DOCS}/kernel/api/index.mdx`, 'platform/kernel/package.json', '@webmusic/kernel');
 checkRootEntryCoverage(`${DOCS}/score/api/index.mdx`, 'packages/score/package.json', '@webmusic/score');
 checkRootEntryCoverage(`${DOCS}/audio/api/index.mdx`, 'packages/audio/package.json', '@webmusic/audio');
 checkRootEntryCoverage(`${DOCS}/uikit/api.mdx`, 'packages/ui/package.json', '@webmusic/ui');
-// The bridge is a single-entry package: its export map has nothing but the
-// root and ./package.json, so coverage is vacuous and the page is held to the
-// title rule instead. Every root EXPORT is listed in its API Reference table,
-// which no check verifies yet — the same gap the other API pages have.
-checkRootEntryCoverage(`${DOCS}/bridge/api.mdx`, 'bridges/score-audio/package.json', '@webmusic/bridge');
+// The Bridge organizes its entries by concern as Kernel does (DEC-174): the
+// root page maps all four, each component entry has its page, and every page's
+// API Reference names every value its barrel exports.
+checkRootEntryCoverage(`${DOCS}/bridge/api/index.mdx`, 'bridges/score-audio/package.json', '@webmusic/bridge');
+checkEntryPages(`${DOCS}/bridge/api`, 'bridges/score-audio/package.json', '@webmusic/bridge');
+checkReferenceNames(`${DOCS}/bridge/api/index.mdx`, 'bridges/score-audio/src/index.ts', '@webmusic/bridge');
 for (const [packageName, capabilities] of Object.entries(requiredFeatureLayers)) {
   const family = packageName.slice('@webmusic/'.length);
   for (const [capability, layers] of Object.entries(capabilities)) {
@@ -801,6 +958,7 @@ for (const [packageName, capabilities] of Object.entries(requiredFeatureLayers))
 }
 checkDocsCssNamespace();
 checkDocumentedCssVariables(files);
+checkRetiredNames();
 // Use the same Audio/Bridge additions as the docs integration. Built-output
 // verification checks emitted files; this source gate checks declared routes.
 const generatedAssets = await declaredAgentContextPaths({root: ROOT, extension: audioBridgeContext});

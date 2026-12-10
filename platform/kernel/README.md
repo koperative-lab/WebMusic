@@ -16,13 +16,14 @@ no `Note`, no `Score`, no `AudioClip`, no `BeatGrid`.
 
 ```text
 @webmusic/score ─┐
-                 ├─ required peer ─→ @webmusic/kernel   (no dependencies at all)
+                 ├─ required peer ─→ @webmusic/kernel   (no dependencies; React an optional peer of /react)
 @webmusic/audio ─┘                        ↑
                                           │
                      @webmusic/bridge ────┘  (peer-depends on both families)
 ```
 
-Zero dependencies, zero peer dependencies, ESM + CJS, `sideEffects: false`,
+Zero dependencies, one optional peer — React, for the `/react` entry alone
+(DEC-173) — ESM + CJS, `sideEffects: false`,
 one subpath export per module. Score, Audio and Bridge declare it as a required
 peer so applications select a compatible shared implementation. UI does not depend
 on Kernel. Package resolution does not allocate shared runtime objects: a shared
@@ -72,12 +73,17 @@ The counterpart rule matters as much: **policy that legitimately differs
 between the families stays with the families.** The `/audio-context` constructor
 helper does not decide ownership or resume playback. The modular audio environment
 adds an explicit create/borrow lifetime, while callers choose which policy to
-use. InsertChain supplies a common modular effect lifecycle; domain adapters
-retain legacy effect behavior and DSP catalogs. WorkerLike and request correlation
+use. InsertChain supplies a common modular effect lifecycle, and the eleven
+insert effects both families offer are Kernel's recipes (DEC-158): Score's
+`Effect.*` and Audio's effect functions are these under their own names. WorkerLike and request correlation
 still leave protocol versioning, cancellation and restart policy to callers.
 Common mechanisms do not make distinct domain policies interchangeable.
 
 ## Module map
+
+Each entry has its own [reference page](../../doc/src/content/docs/kernel/api/index.mdx), and
+its main objects have [Headless pages](../../doc/src/content/docs/kernel/headless/index.mdx)
+(DEC-174).
 
 | Entry | Contract |
 |---|---|
@@ -86,7 +92,8 @@ Common mechanisms do not make distinct domain policies interchangeable.
 | `@webmusic/kernel/worker` | `WorkerLike`, `RequestTracker` correlation plumbing, `dedicatedWorkerScope()` |
 | `@webmusic/kernel/audio-context` | SSR-safe AudioContext construction |
 | `@webmusic/kernel/player` | `PlayerLike` playback control contract, capability tiers + guards |
-| `@webmusic/kernel/effect` | `Effect`/`EffectNodes`, stable modular InsertChain and effect instances |
+| `@webmusic/kernel/drivers` | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport`; Score's and Audio's `/play/drivers` carry them |
+| `@webmusic/kernel/effect` | `Effect`/`EffectNodes`, stable modular InsertChain and effect instances, and the eleven effect recipes with `effectFromAttributes` |
 | `@webmusic/kernel/module` | Module handles, context/environment, route/CV leases, parameters and versioned project/runtime/editor contracts |
 | `@webmusic/kernel/meter` | `AnalyserMeter` tap, RMS/peak with peak hold, `aggregateSpectrumBars` |
 | `@webmusic/kernel/transport` | `TransportClock` affine anchor math, `TimelineMapping`, constant-tempo `TempoGrid` helpers and the read-only `TempoClock` |
@@ -96,6 +103,7 @@ Common mechanisms do not make distinct domain policies interchangeable.
 | `@webmusic/kernel/processor-worklet` | Audio-thread authoring kit: `defineProcessor` over a reused render block |
 | `@webmusic/kernel/message` | Message functions on values with the adapter that gives one ports, and Headless classes for timers, counters, values with a control, control sources, scripts and device input |
 | `@webmusic/kernel/sequence` | Timed events on tracks: immutable data with pure edits, `SequenceDocument`, and `SequencePlayer` over a borrowed transport |
+| `@webmusic/kernel/react` | `useSessionSnapshot` and `useModulePorts`, React readings of a borrowed Session and module; React is an optional peer, and both families' `/react` carry them |
 
 Pure time math remains in `/transport` and wakeups in `/tick`. The modular
 entries build the one composition model (DEC-068) on those foundations:
@@ -137,7 +145,7 @@ does not fabricate an aggregate audio output.
 
 The [modular composition contract](../../dev/design/MODULAR-COMPOSITION.md)
 defines the ownership, routing and migration invariants. Concrete public
-signatures belong in the [Kernel API reference](../../doc/src/content/docs/kernel/api.mdx);
+signatures belong in the [Kernel API reference](../../doc/src/content/docs/kernel/api/index.mdx);
 [STATUS](../../dev/STATUS.md) distinguishes delivered integration from the
 remaining sound, modulation and precision work.
 
@@ -367,7 +375,7 @@ settlement, background reconciliation and errors. Existing controls remain
 migration surfaces. Strict dispatch checks observable failures and distinguishes
 superseded commands; the engines cancel and re-arm through their existing methods,
 retaining their private clocks. See the complete
-[command contract](../../doc/src/content/docs/kernel/api.mdx).
+[command contract](../../doc/src/content/docs/kernel/api/session.mdx#command-authority-and-participants).
 
 `FollowerOptions.positionScale` adds a positive constant local-axis scale to the
 offset, applied to both positions and rates. Optional `loop` metadata maps into

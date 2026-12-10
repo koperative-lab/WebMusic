@@ -3,7 +3,7 @@ title: '@webmusic/audio/view'
 description: Audio visualization — retained visualizers, fitted overview and live-frame helpers, Headless view models/controllers, structural bindings, virtualization and colormaps.
 ---
 
-`@webmusic/audio/view` is the **visualization** capability of the `@webmusic/audio` package. The capability root exports colormaps, viewport math, data contracts and [editable-document](#editable-documents) operations; `/headless` supplies `AudioClipEditor`, its `loadAudioClipEditor` URL loader and document-editing controllers. Its `/render` subpath draws precomputed analysis data onto a Canvas — a min/max **waveform**, an STFT **spectrogram**, and a live **level/spectrum meter**. Drop-in Components live under [Components → View](/audio/element/#view): `<audio-view>` and `<audio-live-view>`. The standalone [`<audio-meter>`](/audio/element/analyze/audio-meter/) is now listed with live Analyze tools; its existing `view/element` and `view/auto` entries remain compatibility paths.
+`@webmusic/audio/view` is the **visualization** capability of the `@webmusic/audio` package. The capability root exports colormaps, viewport math, data contracts and [editable-document](#editable-documents) operations; `/headless` supplies `AudioClipEditor`, its `loadAudioClipEditor` URL loader and document-editing controllers. Its `/render` subpath draws precomputed analysis data onto a Canvas — a min/max **waveform**, an STFT **spectrogram**, and a live **level/spectrum meter**. Drop-in Components live under [Components → View](/audio/element/#view): `<audio-view>` and `<audio-live>`. The standalone [`<audio-meter>`](/audio/element/analyze/audio-meter/) is now listed with live Analyze tools; its existing `view/element` and `view/auto` entries remain compatibility paths.
 
 It is **bring-your-own-data**: the renderers consume the typed-array structures produced by [`@webmusic/audio/analyze`](/audio/api/analyze/) (the `AudioPeaks` pyramid and `SpectrogramData`), but `@webmusic/audio/view` does **not** depend on `@webmusic/audio/analyze` — the spectrogram payload is declared structurally here. Playback lives in [`@webmusic/audio/play`](/audio/api/play/), while the renderer binding talks to a structural `ViewPlayerBinding` interface and does not import the play capability. The optional `<audio-view src="…">` convenience resolves `@webmusic/audio/play` dynamically. All renderer DOM work is confined to call time, so importing the capability root or `/headless` remains safe in non-browser environments.
 
@@ -11,7 +11,7 @@ It is **bring-your-own-data**: the renderers consume the typed-array structures 
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The root model and this capability ship in that one package. `<audio-view src="…">` dynamically resolves the sibling `@webmusic/audio/play` capability; callers that provide clips, analysis data, or a structural player never load it.
+The root model and this capability ship in that one package. `<audio-view src="…">` dynamically resolves [`@webmusic/audio/io`](/audio/api/io/) (DEC-172); callers that provide clips, analysis data, or a structural player never load it.
 
 The view capability has these entry points — the [package subpath table](/audio/api/#package-subpaths) lists them with every other `@webmusic/audio` entry:
 
@@ -30,7 +30,7 @@ draw into a caller/presenter-owned canvas frame and create no DOM. The examples 
 decoded `clip` plus precomputed peaks / spectrogram from `@webmusic/audio/analyze`:
 
 ```ts
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {computePeaks, computeSpectrogram} from '@webmusic/audio/analyze';
 
 const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
@@ -139,7 +139,7 @@ console.log(wav.byteLength);
 editor.dispose();
 ```
 
-For file decoding use [Audio Play loading](/audio/api/play/#load--decode). The View root and `AudioClipEditor` never import Play or create an audio context. `loadAudioClipEditor(url, options?)` fetches and decodes one URL through Play's bounded, nonstreaming decoder without creating an audio context, then returns a new caller-owned editor; inject `loader` to decode with your own context. The [clip editor demo](/audio/element/view/audio-clip-view/) composes one editor, player and clip view.
+For file decoding use [Audio I/O](/audio/api/io/#load--decode). The View root and `AudioClipEditor` never import Play or create an audio context. `loadAudioClipEditor(url, options?)` fetches and decodes one URL through I/O's bounded, nonstreaming decoder without creating an audio context, then returns a new caller-owned editor; inject `loader` to decode with your own context. The [clip editor demo](/audio/element/view/audio-clip/) composes one editor, player and clip view.
 
 ### Sequence and asset contracts
 
@@ -167,7 +167,7 @@ All positions are **integer frames at the sequence's sample rate**. Ranges are h
 | `audioSegmentLength(segment)`, `audioEnvelopeGain(points, frame)`, `sameAudioFormat(a, b)` | Segment extent, interpolated gain and exact format comparison. |
 | `audioClipRegionsToFrameAnnotations(clip, anchoring)` | Explicit nearest-frame conversion from clip regions; requires the caller to select anchoring and rejects out-of-bounds regions. |
 | `AudioBeatGrid`, `audioBeatGrid(grid)` | The optional `sequence.beatGrid`: a constant-tempo grid on the output timeline with `bpm` in (0, 1000], a finite nonnegative (possibly fractional) `anchorFrame` downbeat and 1–64 `beatsPerBar`. `audioBeatGrid` validates and freezes one. |
-| `audioBeatGridBeatFrames(grid, sampleRate)`, `audioSequenceTempoGrid(sequence)` | Frames per beat; the grid as a Kernel [`TempoGrid`](/kernel/api/#tempo-grids-and-the-tempo-clock) on the seconds axis an Audio player's clock runs on, or `undefined`. |
+| `audioBeatGridBeatFrames(grid, sampleRate)`, `audioSequenceTempoGrid(sequence)` | Frames per beat; the grid as a Kernel [`TempoGrid`](/kernel/api/transport/#tempo-grids-and-the-tempo-clock) on the seconds axis an Audio player's clock runs on, or `undefined`. |
 | `sameAudioTimeline(a, b)` | True when two sequences sound the same: equal format, length and segments; annotations and the beat grid may differ. Players apply such revisions without pausing. |
 | `frameInteger(value, name?)`, `frameRange(start, length, extent)` | Validate nonnegative safe integer frames and a start/length range within an extent. |
 | `AudioSequenceError` | Typed sequence/format/asset/range/disposal error. `code` is `invalid-sequence`, `duplicate-id`, `unknown-asset`, `incompatible-audio-format`, `invalid-range` or `disposed`; the editor reports the same code in its failures. |
@@ -255,8 +255,8 @@ owns one. A disposed document or foreign/disposed session is rejected.
 Mutation results are `committed`, `noop` or `failed`; failures do not create
 history. A failed result retains its own typed error even if a synchronous
 subscriber clears `state.error`. Local selections and drafts do not mark content dirty. A conflicting
-revision cancels the draft. `audioDocumentPlaybackCompatible(document, binding)`
-returns true only for a ready document and binding with exact applied document
+revision cancels the draft. `audioDocumentPlaybackCompatible(document, binding)`,
+a stateless predicate of this entry as Score's is of `/view` (DEC-173), returns true only for a ready document and binding with exact applied document
 ID/revision and `documentCoordinates: true`. Use it to gate transport overlays
 and document-coordinate seeks; it does not issue a player command.
 
@@ -334,7 +334,7 @@ rendering and export reproduce the drawn shape exactly.
 ### Clip renderer — `@webmusic/audio/view/render`
 
 `mountAudioClip(host, content, options?)` mounts the waveform clip editor
-behind [`<audio-clip-view>`](/audio/element/view/audio-clip-view/). `content`
+behind [`<audio-clip>`](/audio/element/view/audio-clip/). `content`
 is `{clip}` for a read-only decoded clip or `{editing}` for a borrowed
 `AudioViewEditing` controller. The renderer owns its DOM, listeners, resize
 observer and a sequence waveform source, and borrows the controller and editor.
@@ -401,76 +401,40 @@ Supply sorted `times` and `frequencies`. The renderer chooses the nearest actual
 
 Because `SpectrogramData` is declared in `@webmusic/audio/view` itself (`times`, `frequencies`, the flat `magnitudes`, `binsPerFrame`), any source matching that shape works — you are not tied to `@webmusic/audio/analyze`.
 
-## Render a meter
+## Render a pitch contour
 
-`renderLoudnessMeter` draws a **live** RMS/peak bar (default) or an FFT bar graph, driven by a Web Audio `AnalyserNode`. It accepts a bare `AnalyserNode` or anything exposing one (`AnalyserSource`, i.e. `{analyser}`, e.g. an `AudioClipPlayer`). It reads the analyser each animation frame; it is SSR-safe (without `requestAnimationFrame` it simply never starts the paint loop).
+`renderPitchVisualizer` draws a recording's pitch along its time axis (DEC-169): each pitched frame at its time and its MIDI pitch, joined into one line with the frame before it when they are within a step and a half and a few frames apart, with a line at each C. It takes a `PitchContourData` — `{times, frequencies, confidences?}`, Hz per frame and `0` where nothing is pitched, exactly what [`trackPitch`](/audio/api/analyze/) returns. Its scrolling surface, regions, playhead overlay and viewport are the spectrogram's: both are rasterized into a buffered stripe of the visible window.
 
 ```ts
-import {renderLoudnessMeter} from '@webmusic/audio/view/render';
-import {createAudioClipPlayer} from '@webmusic/audio/play/headless';
+import {renderPitchVisualizer} from '@webmusic/audio/view/render';
+import {computePitchContour} from '@webmusic/audio/view';
 
-const player = createAudioClipPlayer(clip);
-const meter = renderLoudnessMeter(document.querySelector('#meter')!, player, {
-  mode: 'level',
-  height: 54,
+const contour = await computePitchContour(clip, {signal: abort.signal});
+const rendered = renderPitchVisualizer(document.querySelector('#pitch')!, contour, {
+  pixelsPerSecond: 100,
+  height: 160,
+  pitchColor: 'var(--wm-foreground)',
 });
-
-await player.play();
-// ...later
-meter.dispose();                 // stops the paint loop and removes the DOM
+rendered.redraw(4.0);
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `mode` | `'level'` | `'level'` = RMS/peak bar with peak-hold; `'spectrum'` = FFT bar graph. |
-| `bars` | `28` | Bars to draw in spectrum mode. |
-| `height` | `54` | Pixel height of the surface. |
-| `color` | shared `--wm-meter-fill` / `--wm-accent` | Bar/fill colour; omitted values inherit the UI presenter palette. |
-| `peakColor` | shared `--wm-meter-peak` / `--wm-danger` | Peak-hold tick colour. |
-| `backgroundColor` | `transparent` | Background colour. |
+| `minPitch` / `maxPitch` | fitted to the contour | MIDI pitch at the bottom and top edge. |
+| `pitchColor` | `currentColor` | The contour's line; custom properties and `light-dark()` are resolved in the surface's scope. |
+| `guideColor` | `--wm-border` → `light-dark(#d8d8d8, #333)` | The line at each C. |
+| `height` | `160` | Pixel height of the surface. |
+| `playheadColor` | `#000000` | Playhead overlay colour (the Element supplies its semantic playhead token). |
+| `durationSeconds`, `regions`, `devicePixelRatio`, `scrollable`, `playheadMode`, `virtualization` | | Shared timeline options (see the spectrogram table). |
 
-The meter uses the shared UI palette and transparent inner background. `<audio-view type="meter">` keeps those defaults and supplies a semantic red peak tick; explicit `color`, `peakColor` and `backgroundColor` options customize the drawing. The analyser is **borrowed** — `dispose()` tears down the presenter and its own controller, and never disconnects a node it did not create.
+`computePitchContour(clip, options?)` from `@webmusic/audio/view` (the API: a stateless function, DEC-172) tracks a clip's channels averaged into one, frame by frame, with the McLeod method — the package core's tracker that Analyze's `trackPitch` also runs. Its defaults are a 2048-sample window and a 1024-sample hop; it yields to the event loop every 256 frames and rejects with the signal's reason when `options.signal` aborts. A clip without samples resolves empty. `fitPitchRange(contour)` returns the `{minPitch, maxPitch}` the renderer fits by default: the pitched frames from the 2nd to the 98th percentile, a whole tone wider each side and at least an octave tall, or `undefined` when no frame is pitched.
 
 ## Paint meter displays
 
-The seven `<audio-meter>` displays are also available as code: a DOM-free
-[`AudioMeterDisplay`](/audio/headless/view/audio-meter/) reduces analyser
-windows into a typed snapshot, and `paintAudioMeterDisplay` draws that
-snapshot into any caller-owned 2D context with a resolved palette. Use
-`createAudioMeterPainter()` for a frame loop: it keeps the spectrogram's
-offscreen image and the spectrum's projection scratch between frames, and
-nothing audio-related.
-
-```ts
-import {createAudioMeterController, createAudioMeterDisplay} from '@webmusic/audio/view/headless';
-import {createAudioMeterPainter, defaultAudioMeterPalette} from '@webmusic/audio/view/render';
-
-const controller = createAudioMeterController({analyser});
-const display = createAudioMeterDisplay({type: 'spectrogram', scale: 'mel', windowSeconds: 6});
-const painter = createAudioMeterPainter();
-const palette = defaultAudioMeterPalette('color');
-const context = canvas.getContext('2d')!;
-
-function frame(time: number): void {
-  const snapshot = display.capture(controller, time);
-  painter.paint({context, width: canvas.width, height: canvas.height}, snapshot, palette);
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-```
-
-`AudioMeterPalette` carries RGB triples and a font family rather than CSS
-tokens, because a canvas cannot read `var()`: `defaultAudioMeterPalette(theme)`
-returns the neutral light defaults, and `parseCssColor` converts a computed
-colour so an application can resolve its own tokens the way the Element does.
-`meterRampColor(palette, t)` and `meterHueColor(palette, position)` expose the
-two encodings, intensity and frequency position, for overlays drawn in the same
-theme. The individual painters (`paintVuMeter`, `paintLoudnessMeter`,
-`paintWaveformHistory`, `paintOscilloscopeTrace`, `paintSpectrumFrame`,
-`paintSpectrogramHistory`, `paintStereometer`) accept the matching snapshot
-type; `VU_SCALE_MARKS` lists the dial marks in VU. Every painter clears nothing
-and assumes the frame's surface was cleared by its owner, exactly as
-`paintLiveProjection` does.
+The `<audio-meter>` painters, its controller and its display reduction moved
+into Analyze with the Element (DEC-167): see
+[Analyze › Paint meter displays](/audio/api/analyze/#paint-meter-displays).
+View's entries no longer carry their names (DEC-172).
 
 ## Bind a player to a visualizer
 
@@ -547,7 +511,7 @@ Two details matter if you drive `draggableRegions` yourself. The accumulated lis
 | `playing?` | Optional read-only live Boolean activity flag. When either flag exists, a visible binding samples `seconds` on display frames while either is `true`. |
 | `scratching?` | Optional read-only live Boolean for held scratch or release inertia. Omit both flags to retain event-only observation. |
 
-`@webmusic/audio/play`'s `AudioClipPlayer` satisfies this (and `AnalyserSource`, via its `analyser` getter), so it drops straight into both `bindPlayerToWaveform` and `renderLoudnessMeter`. This is **not** the kernel's transport contract: `@webmusic/kernel/player` owns the name `PlayerLike` for play/pause/stop/seek, and a bare kernel `PlayerLike` does not satisfy this binding — only its `TimedPlayerLike` tier does.
+`@webmusic/audio/play`'s `AudioClipPlayer` satisfies this, so it drops straight into `bindPlayerToWaveform`. This is **not** the kernel's transport contract: `@webmusic/kernel/player` owns the name `PlayerLike` for play/pause/stop/seek, and a bare kernel `PlayerLike` does not satisfy this binding — only its `TimedPlayerLike` tier does.
 
 ## Peaks without a decode
 
@@ -565,14 +529,14 @@ No `AudioContext`, no samples, no decode: this is the path that draws a three-ho
 
 ## Fit a static overview
 
-The `/headless` entry publishes data and geometry for a compact, caller-owned overview:
+This entry publishes the stateless data and geometry for a compact, caller-owned overview (DEC-172):
 
 ```ts
 import {
   computeClipPeaks,
   fitWaveformColumns,
   peaksDuration,
-} from '@webmusic/audio/view/headless';
+} from '@webmusic/audio/view';
 import {paintWaveformOverview} from '@webmusic/audio/view/render';
 
 const peaks = computeClipPeaks(clip)!;
@@ -585,8 +549,10 @@ paintWaveformOverview({context, width: 240, height: 48}, peaks, {color: '#4a9eff
 `computeClipPeaks` is the View capability's lightweight clip adapter; callers already using
 `@webmusic/audio/analyze` may pass that package's `computePeaks` result instead. `peaksDuration`
 is the one finest-level duration rule used by view models, retained waveform rendering and
-custom overviews. `fitWaveformColumns` delegates level selection and channel merging to
-`WaveformViewModel`. `paintWaveformOverview` is draw-only: it neither creates nor sizes a canvas.
+custom overviews. `fitWaveformColumns` gives the same columns a merged `WaveformViewModel`
+does over the whole duration. `computeClipPeaks(clip, samplesPerPeak = 256)` returns `undefined`
+for a clip without channel data; `peaksDuration(peaks)` is the base block count times
+`samplesPerPeak` over the sample rate. `paintWaveformOverview` is draw-only: it neither creates nor sizes a canvas.
 
 Applications can use this painter in a caller-owned canvas or with a UI Kit
 `CanvasStage`. It does not create a transport or viewport binding.
@@ -675,7 +641,7 @@ values of [`/view/headless`](/audio/headless/#view).
 | `DEFAULT_BUFFER_SCREENS`, `MAX_CANVAS_DIMENSION` | Constants | Virtualization buffer and canvas dimension cap. |
 | `RGB`, `Colormap`, `ColormapName`, `IndexRange`, `CanvasBackingSize` | Types | Color and geometry contracts. |
 | `AudioViewportSnapshot`, `AudioViewportUpdate`, `AudioViewportSubscriber`, `AudioViewportHandle`, `RenderedAudioVisualizer`, `ViewportAudioVisualizer` | Types | Observable viewport and visualizer contracts. `AudioViewport` is only a structural shape, not an exported type. |
-| `TimelineRenderOptions`, `WaveformRenderOptions`, `SpectrogramRenderOptions`, `SpectrogramData`, `MeterRenderOptions`, `AnalyserSource` | Types | Renderer inputs and options. |
+| `TimelineRenderOptions`, `WaveformRenderOptions`, `SpectrogramRenderOptions`, `SpectrogramData`, `PitchRenderOptions`, `PitchContourData` | Types | Renderer inputs and options. |
 | `ViewPlayerBinding`, `PlayerLike` | Types | Structural player input; `PlayerLike` is the deprecated alias. |
 | `AudioTimelineOptions`, `AudioTimelineSnapshot`, `AudioTimelineHit`, `AudioTimelineGeometryUpdate`, `AudioTimelineSubscriber` | Types | Headless timeline contracts. |
 | `WaveformViewModelOptions`, `WaveformColumn`, `WaveformChannelPeak`, `SpectrogramViewModelOptions`, `SpectrogramFrameView` | Types | Headless waveform and spectrogram model contracts. |
@@ -690,11 +656,8 @@ values of [`/view/headless`](/audio/headless/#view).
 | `mountAudioClip`, `parseAudioClipFeatures`, `AUDIO_CLIP_FEATURES`, `AUDIO_CLIP_SNAPS` | Renderer | [Waveform clip editor over a borrowed editor](#clip-renderer--webmusicaudioviewrender). |
 | `AudioClipContent`, `AudioClipFeature`, `AudioClipHandle`, `AudioClipOptions`, `AudioClipPlayback`, `AudioClipSettings`, `AudioClipSnap`, `AudioClipTool` | Types | Clip renderer configuration, callbacks and lifecycle. |
 | `AUDIO_CLIP_GRID_METERS` | Constant | Beats-per-bar choices of the Grid Edit meter card. |
-| `renderWaveformVisualizer`, `renderSpectrogramVisualizer`, `renderLoudnessMeter` | Renderers | Retained Canvas waveform, spectrogram and live meter surfaces. |
+| `renderWaveformVisualizer`, `renderSpectrogramVisualizer`, `renderPitchVisualizer` | Renderers | Retained Canvas waveform, spectrogram and [pitch](#render-a-pitch-contour) surfaces along a recording's time axis. |
 | `paintWaveformOverview`, `paintLiveProjection` | Paint adapters | Draw into caller-owned frames without creating DOM. |
-| `createAudioMeterPainter`, `paintAudioMeterDisplay`, `paintVuMeter`, `paintLoudnessMeter`, `paintWaveformHistory`, `paintOscilloscopeTrace`, `paintSpectrumFrame`, `paintSpectrogramHistory`, `paintStereometer` | Meter painters | Draw a meter display snapshot into a caller-owned frame; the factory retains only drawing scratch. |
-| `defaultAudioMeterPalette`, `meterRampColor`, `meterHueColor`, `parseCssColor`, `VU_SCALE_MARKS` | Palette helpers | Neutral palette defaults, the two theme encodings, computed-colour parsing and the VU dial marks. |
-| `AudioMeterPainter`, `AudioMeterPalette`, `AudioMeterTheme` | Types | Meter painter and palette contracts. |
 | `bindPlayerToWaveform`, `bindAudioTimelineViewport` | Bindings | Follow player position or a timeline viewport; release their subscriptions on teardown. |
 | `mountAudioTimeline`, `createAudioTimelinePresenterBinding` | UI adapters | Mount or bind a UI Kit audio timeline presenter. |
 | `audioTimelineTicks`, `formatAudioTimelinePosition` | Helpers | Timeline tick placement and position labels. |
@@ -705,7 +668,6 @@ The `/view/headless` values have one explanation owner in the
 [Headless View inventory](/audio/headless/#view), including `AudioTimeline`,
 `WaveformViewModel`, `SpectrogramViewModel`, live projection helpers and peaks
 readers. The root re-exports their **types** as listed above. The `createAudioViewEditing`,
-`audioDocumentPlaybackCompatible`, `createAudioSequenceWaveform`,
-`createAudioClipEditor` and `loadAudioClipEditor` runtime values belong only to
-`/view/headless`; the first three are documented above and the editor and its
-loader on [AudioClipEditor](/audio/headless/view/audio-clip-editor/).
+`createAudioSequenceWaveform`, `createAudioClipEditor` and `loadAudioClipEditor`
+runtime values belong only to `/view/headless`; the first two are documented
+above and the editor and its loader on [AudioClipEditor](/audio/headless/view/audio-clip-editor/).

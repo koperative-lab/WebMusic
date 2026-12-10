@@ -1,6 +1,6 @@
 ---
 title: '<audio-view>'
-description: 'Waveform, spectrogram and meter views that follow a player, and draw an edited document read-only with revision-aware playback.'
+description: 'Waveform, spectrogram and pitch views of a recording that follow a player, and draw an edited document read-only with revision-aware playback.'
 sidebar:
   order: 1
 ---
@@ -11,7 +11,7 @@ import MultibandWaveformDemo from '../../../../../components/MultibandWaveformDe
 
 <AudioViewDemo />
 
-`<audio-view>` is the Audio **projection stage** — one element that draws decoded audio onto a canvas and follows a player. Its three drawings, `waveform`, `spectrogram` and `meter`, are the *same* tag with a different `type` attribute (and the matching data property); use the type switch above the demo to see each one. Switching `type` at runtime disposes the old visualizer and re-renders; unknown values fall back to `waveform`.
+`<audio-view>` is the Audio **projection stage** — one element that draws a recording along its time axis onto a canvas and follows a player. Its three drawings, `waveform`, `spectrogram` and `pitch`, are the *same* tag with a different `type` attribute (and the matching data property); use the type switch above the demo to see each one. Switching `type` at runtime disposes the old visualizer and re-renders; unknown values fall back to `waveform`. What sounds at this instant is a measurement, so a live level belongs to Analyze's [`<audio-meter>`](/audio/element/analyze/audio-meter/), and a live signal scrolling past to [`<audio-live>`](/audio/element/view/audio-live/) (DEC-169). The former `meter` type is retired: `type="meter"` now draws the waveform.
 
 The demo starts in `drag-mode="scrub"`: the playhead stays centered while the
 track moves underneath. Drag left toward later audio, or right toward earlier
@@ -22,8 +22,8 @@ state. `drag-mode="pan"` makes dragging move the viewport only.
 The demo authors `height="96"` and `amplitude="1.6"` for a compact, fuller
 waveform. This fixed visual gain can crop tall peaks; it changes neither PCM nor
 playback volume. Switching drawing type retains the explicit height; the
-library defaults remain 128 px for waveform, 256 px for spectrogram and
-amplitude 1.
+library defaults remain 128 px for waveform, 256 px for spectrogram, 160 px
+for pitch and amplitude 1.
 
 ## Import
 
@@ -39,7 +39,7 @@ amplitude 1.
 <audio-view id="v" input="#p" type="waveform" pixels-per-second="100" interactive drag-mode="scrub"></audio-view>
 
 <script type="module">
-  import { loadClipFromUrl } from '@webmusic/audio/play';
+  import { loadClipFromUrl } from '@webmusic/audio/io';
   import { computePeaks } from '@webmusic/audio/analyze';
   const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
   const view = /** @type {import('@webmusic/audio/view/element').AudioViewElement | null} */ (document.getElementById('v'));
@@ -48,7 +48,7 @@ amplitude 1.
 </script>
 ```
 
-`defineAudioViewElement(tag?)` registers the one element; `defineAllAudioElements()` (also from `@webmusic/audio/view/element`) registers all View tags at their default names. Import `@webmusic/audio/view/auto` to register on module evaluation, or `@webmusic/audio/view/global` for a prebuilt `<script>`-tag bundle.
+`defineAudioViewElement(tag?)` registers the one element; `defineAllAudioViewElements()` (also from `@webmusic/audio/view/element`) registers all View tags at their default names. Import `@webmusic/audio/view/auto` to register on module evaluation, or `@webmusic/audio/view/global` for a prebuilt `<script>`-tag bundle.
 
 ## Ports and composition
 
@@ -60,9 +60,22 @@ draws only its own data. An invalid or ambiguous explicit `input` never falls
 back to containment. Explicit `.clip` / `.peaks` or loaded View data takes
 precedence over the player's clip, and an `.editor` draws its document instead.
 
+`port` names a source port of the input module, as a Score view's `port` does
+(DEC-169). The module found through `.inputModule`, `input` or containment then
+lends that port's `webmusic.audio-clip`, which the view draws, while the
+module's owner lends only time; a new clip published there redraws, and the
+port's loading and failure show over the drawing. An `<audio-player>` publishes
+its clip as `source`, and the loading and failure of its own `src` there too
+(DEC-171):
+
+```html
+<audio-player id="p" src="/wav/Arabesque%20No.1.wav" controls></audio-player>
+<audio-view input="#p" port="source" type="waveform"></audio-view>
+```
+
 The view registers no Session participant and owns no transport. Clicks and
 drags send seek or scratch commands to the bound player, which delegates them
-to its Session. In `meter` mode the view reads the bound player's `.analyser`.
+to its Session.
 
 ```html
 <audio-player src="/wav/Arabesque%20No.1.wav" controls>
@@ -76,7 +89,7 @@ to its Session. In `meter` mode the view reads the bound player's `.analyser`.
 | --- | --- | --- |
 | **`waveform`** (default) | Min/max waveform with a playhead. | `.peaks` — an `AudioPeaks` pyramid from [`computePeaks`](/audio/api/analyze/), a `peaks-src` JSON file, a `.clip` or a bound player. |
 | **`spectrogram`** | STFT magnitude heatmap (time × frequency). | `.spectrogram` — `SpectrogramData` from [`computeSpectrogram`](/audio/api/analyze/). |
-| **`meter`** | Live RMS / spectrum level bars, with no time axis. | An `AnalyserNode`, tapped from the bound player. |
+| **`pitch`** | The recording's pitch as a contour on a note axis, a line at each C. | `.pitch` — a contour from [`trackPitch`](/audio/api/analyze/) — or a clip to track: `.clip`, `src` or a bound player. |
 
 **Waveform** — the default. Give it a multi-resolution `AudioPeaks` pyramid and it draws a min/max waveform; with a bound player (`input` or containment) and `interactive`, it follows the playhead and turns clicks into `webaudio:seek`. Build the peaks once from the decoded channels with [`computePeaks`](/audio/api/analyze/):
 
@@ -101,26 +114,19 @@ view.spectrogram = computeSpectrogram(clip.channelData(0)!, clip.sampleRate, {
 
 This drawing is **precomputed only**: `src`, `peaks-src` and a bound player supply no spectrogram, so `.spectrogram` is the one way in. Without data, the view shows the square waiting animation; `No spectrogram to draw — assign .spectrogram` remains an accessible description rather than visible placeholder text. Set `.loading = true` while application-owned analysis prepares that data, then clear it when the operation settles. The view draws normally once data is assigned and loading has cleared. Everything time-axis-shaped is exactly what a waveform gets: a bound player + `follow` move the playhead, `interactive` seeks, `annotate` drags out regions, and `pixels-per-second` / `setZoom()` / `panTo()` / `visibleRange()` / `webaudio:viewportchange` are the same [one geometry model](#one-geometry-model).
 
-**Meter** — a live RMS-level (or `spectrum`) meter. It has no time axis and needs no precomputed data — instead it taps the **`AnalyserNode` of the player it is bound to**, reading it every animation frame. Resolution is structural: `<audio-view type="meter">` reads `.analyser` off the element named by `input="#id"`, or off the enclosing `<audio-player>` (or off that element's `.player`), so the target must expose an `AnalyserNode` — an [`AudioClipPlayer`](/audio/api/play/) has one at `.analyser`. **A meter only moves while audio is flowing — press play to see it react.**
+**Pitch** — which note sounds, and how true it is: each frame's fundamental placed at its time and its MIDI pitch, a line at each C (DEC-169). Frames close in time and within a step and a half join into one line, so a held note reads as a level stroke, a glide as a slope and a leap as a new line; unpitched frames leave a gap. Without `.pitch`, the view tracks the clip it draws — its channels averaged into one, frame by frame, with the tracker Analyze's `trackPitch` uses — and shows the loading animation while it works; the work yields to the page and is dropped when the clip changes. The vertical range is fitted to the contour, at least an octave tall, unless `min-pitch` and `max-pitch` set it.
 
 ```html
 <audio-player id="p" src="/wav/Arabesque%20No.1.wav" controls></audio-player>
-<audio-view input="#p" type="meter" mode="level"></audio-view>
+<audio-view input="#p" type="pitch" min-pitch="36" max-pitch="96"></audio-view>
 ```
 
-With no analyser to read, the view shows the shared square waiting animation with an accessible source description; binding a player that has one draws it immediately.
+```ts
+import { trackPitch } from '@webmusic/audio/analyze';
+view.pitch = await trackPitch(clip.channelData(0)!, clip.sampleRate);
+```
 
-:::note
-There are two meter surfaces. The `meter` **type** above is a passive drawing
-of the consolidated `<audio-view>` element; the standalone
-[`<audio-meter>`](/audio/element/analyze/audio-meter/) is a compact live Analyze
-monitor with its own analyser/context wiring and needs no view host. Its former
-`view/element` registration remains available for compatibility.
-:::
-
-:::caution[Instantaneous, not historical]
-A meter shows the level **now**. It has no time axis, no playhead, no seek and no viewport, so it cannot show what happened a second ago. For a scrolling history of a live signal — waveform or spectrogram — use [`<audio-live-view>`](/audio/element/view/audio-live-view/). For a triggered inspection of the current sample window, use [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/).
-:::
+The tracker follows one voice. A piano piece such as Arabesque No. 1 sounds several notes at once, so its contour follows the most clearly pitched one and leaves gaps where none is clear. Everything time-axis-shaped is what the waveform and the spectrogram get: the playhead, `interactive`, `annotate`, `drag-mode` and the [one geometry model](#one-geometry-model).
 
 When bound to `<audio-player>`, the view reads its resolved clip immediately
 and refreshes on `webaudio:sourcechange`, including borrowed-player replacement
@@ -135,7 +141,7 @@ player's — and is `undefined` while it draws an editor's document or nothing
 ## Three ways in
 
 ```html
-<!-- 1. Decode: the element loads and decodes through @webmusic/audio/play -->
+<!-- 1. Decode: the element loads and decodes through @webmusic/audio/io -->
 <audio-view type="waveform" src="/wav/Arabesque%20No.1.wav" interactive></audio-view>
 
 <!-- 2. No decode: BBC audiowaveform v2 JSON, hydrated straight into the pyramid -->
@@ -146,19 +152,19 @@ player's — and is `undefined` while it draws an editor's document or nothing
 <audio-view input="#p" type="waveform" interactive pixels-per-second="100"></audio-view>
 ```
 
-`peaks-src` is the path that draws a long file with **no decode at all**: no `AudioContext`, no samples and no `@webmusic/audio/play` import. Its duration comes from the pyramid, since there is no clip to ask. A failed request surfaces as `webaudio:error`; while either loader is in flight the element carries `aria-busy`.
+`peaks-src` is the path that draws a long file with **no decode at all**: no `AudioContext`, no samples and no `@webmusic/audio/io` import. Its duration comes from the pyramid, since there is no clip to ask. A failed request surfaces as `webaudio:error`; while either loader is in flight the element carries `aria-busy`.
 
 ## Follow an editor
 
 `<audio-view>` draws an edited document but never changes it. Edit with
-[`<audio-clip-view>`](/audio/element/view/audio-clip-view/), the waveform
+[`<audio-clip>`](/audio/element/view/audio-clip/), the waveform
 editor, and let this view follow the same
 [AudioClipEditor](/audio/headless/view/audio-clip-editor/) as a read-only
 waveform. Assign it through `.editor`; there is no `editor` attribute.
 
 ```html
 <audio-player id="audio-play"></audio-player>
-<audio-clip-view id="audio-edit" input="#audio-play" editable></audio-clip-view>
+<audio-clip id="audio-edit" input="#audio-play" editable></audio-clip>
 <audio-view id="audio-follow" input="#audio-play"></audio-view>
 <script type="module">
   import '@webmusic/audio/play/auto';
@@ -176,9 +182,8 @@ waveform. Assign it through `.editor`; there is no `editor` attribute.
 The view redraws the waveform whenever the visible document changes —
 a commit, an undo or another view's draft in a shared
 `.interactionSession`. Asset extrema are read lazily for visible ranges, so no
-complete PCM render or full peaks pyramid is created per edit. Spectrogram and
-meter types do not accept an editing document; a meter can still borrow the
-player's analyser without an editor binding.
+complete PCM render or full peaks pyramid is created per edit. The spectrogram
+and pitch types do not accept an editing document.
 
 Playback paint and seek requests need a ready player whose applied document ID
 and revision exactly match the editor. While the player prepares a newer
@@ -220,7 +225,7 @@ The element default is `seek`; these demos explicitly select `scrub`.
 
 With `interactive`, `seek`, `scrub` and `none` retain click and keyboard seeking.
 In `pan`, pointer and keyboard input operate only the viewport: a click does not
-seek. `annotate` takes priority over every drag mode; a meter ignores `drag-mode`.
+seek. `annotate` takes priority over every drag mode.
 An absent or unrecognized value falls back to `seek`. The matching JavaScript
 property is `view.dragMode`; its `AudioViewDragMode` union is exported from
 `@webmusic/audio/view/element`.
@@ -340,7 +345,10 @@ the following descriptions remain available to assistive technology:
 | --- | --- |
 | `waveform` | `No audio to draw — assign .clip or .peaks` |
 | `spectrogram` | `No spectrogram to draw — assign .spectrogram` |
-| `meter` | `No analyser to meter — bind a player with an analyser` |
+| `pitch` | `No pitch to draw — assign .pitch or .clip` |
+
+While a `pitch` view tracks its clip, it shows the loading animation, described
+as `Tracking pitch`; a failed tracking shows its error.
 
 A `waveform` view that is only waiting for audio — nothing loading, nothing
 failed — draws an empty waveform lane and puts the waiting animation over it,
@@ -358,7 +366,7 @@ the borrowed player's position. Set it before awaiting external work and clear
 it in `finally` after assigning the prepared payload:
 
 ```ts
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
 
 view.loading = true;
@@ -392,8 +400,6 @@ show an error when the view needs that source and never fall back to an
 enclosing player. Removing the target restores waiting;
 disconnecting the view releases discovery and subscriptions. Events and commands
 from an older binding cannot update or seek its replacement.
-In `meter` mode, a failure while obtaining the player's analyser is visible and
-still emits `webaudio:error`; a later source or graph readiness event retries it.
 
 ## Dressing the same peaks
 
@@ -468,32 +474,34 @@ view.type = 'spectrogram';                                   // switch the drawi
 
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
-| `type` | attribute / property | `waveform` | `waveform`, `spectrogram` or `meter`; unknown values fall back to `waveform`. Switching disposes the old visualizer and re-renders. |
+| `type` | attribute / property | `waveform` | `waveform`, `spectrogram` or `pitch`; unknown values — the retired `meter` among them — fall back to `waveform`. Switching disposes the old visualizer and re-renders. |
 | `loading` / `.loading` | boolean attribute / reflected property | `false` | Application-owned preparation indicator. True displays loading while retaining assigned payloads and player position; it initiates no work. False restores automatic readiness and does not cancel or suppress an internal request. The getter reports this explicit flag, not aggregate loader state. |
 | `.peaks` | property | — | **Waveform only.** Multi-resolution `AudioPeaks` from [`computePeaks`](/audio/api/analyze/) — the waveform's shape. |
 | `peaks-src` | attribute | — | **Waveform only.** URL of BBC `audiowaveform` **v2 JSON**, hydrated into the pyramid with **no decode** — no `AudioContext`, no samples, no play import. |
-| `src` | attribute | — | URL of an audio file, decoded through the sibling [`@webmusic/audio/play`](/audio/api/play/) capability (resolved dynamically). |
+| `src` | attribute | — | URL of an audio file, decoded through [`@webmusic/audio/io`](/audio/api/io/) (resolved dynamically). |
 | `format` | attribute | — | Force a decoder when the extension is missing or ambiguous; an unsupported value surfaces as `webaudio:error`. |
-| `.editor` | property | — | Follow an editor from `loadAudioClipEditor`/`createAudioClipEditor` (any `AudioClipEditorPort`) read-only; borrowed, never disposed. `undefined` detaches it. Conflicts with independent audio sources. There is no `editor` attribute; edit with [`<audio-clip-view>`](/audio/element/view/audio-clip-view/). |
+| `.editor` | property | — | Follow an editor from `loadAudioClipEditor`/`createAudioClipEditor` (any `AudioClipEditorPort`) read-only; borrowed, never disposed. `undefined` detaches it. Conflicts with independent audio sources. There is no `editor` attribute; edit with [`<audio-clip>`](/audio/element/view/audio-clip/). |
 | `.interactionSession` | property | owned local session | Optional borrowed same-document `AudioInteractionSession`; another view's draft in it is drawn. |
 | `.inputModule` | property | — | The module whose player the view follows (DEC-094): `null` follows nothing, a module follows the Element that owns it — through any relays, found when it announces the module — and `undefined` falls back to `input`, then containment. |
 | `.clip` | property | — | An `AudioClip` you already have; the element derives peaks from it, and takes its regions and duration. |
 | `.spectrogram` | property | — | **Spectrogram only, and required there.** Column-major `SpectrogramData` from [`computeSpectrogram`](/audio/api/analyze/) — `{ times, frequencies, magnitudes, binsPerFrame }`. Any source matching that shape works; view never imports analyze. |
+| `.pitch` | property | tracked from the clip | **Pitch only.** A contour `{ times, frequencies, confidences? }` — Hz per frame, `0` where nothing is pitched; [`trackPitch`](/audio/api/analyze/)'s result fits as it is. Without it, the view tracks the clip it draws. Assigning it redraws only a pitch view. |
 | `.frequencyData` | property | — | **Waveform only.** `SpectrogramData` (or one per channel, for `split`) driving the `multiband` / `colormap` colour modes. Falls back to `.spectrogram`, the same payload seen from the other drawing's point of view. |
 | `.regions` | property | `clip.regions` | `readonly Region[]` overlaid on the surface; defaults to the clip's own. Assigning updates the surface without a full rebuild. On a waveform, regions with no `color` are tinted `rgba(0, 0, 0, 0.12)`; on a spectrogram they are outlined `rgba(255,255,255,0.7)` on their own canvas, so editing one never re-rasterizes the image. |
-| `.options` | property | — | The render-options bag for the current `type` (`WaveformRenderOptions` / `SpectrogramRenderOptions` / `MeterRenderOptions`) — wins over the attributes, and the only way to reach options with no attribute (a custom `colorMap` function, `frequencyData`). |
+| `.options` | property | — | The render-options bag for the current `type` (`WaveformRenderOptions` / `SpectrogramRenderOptions` / `PitchRenderOptions`) — wins over the attributes, and the only way to reach options with no attribute (a custom `colorMap` function, `frequencyData`, `guideColor`). |
 
 **Binding and interaction**
 
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
-| `input` | attribute | — | CSS selector of an [`<audio-player>`](/audio/element/play/audio-player/) to follow (`webaudio:timeupdate`, `webaudio:loaded`). It resolves exactly one element in the view's Document or ShadowRoot and observes late insertion, upgrade, removal and replacement. Multiple matches are ambiguous and bind nothing until one remains; invalid selector syntax binds nothing and dispatches `webaudio:error`. Neither falls back to containment. Absent, the view follows the enclosing `<audio-player>`, if any. Borrows live position/activity for visible display-frame updates when available; event-only targets remain event-driven. Binding pulls in no play-package code. **A bound player is required for `meter`**, which reads `.analyser` from the target (or from its `.player`). |
-| `interactive` | attribute / property | `false` | Enable seeking in `seek`, `scrub` and `none` modes (waveform · spectrogram), and the **default** for `follow`. The property setter writes `"true"` / `"false"`. Never wired on a meter. |
+| `input` | attribute | — | CSS selector of an [`<audio-player>`](/audio/element/play/audio-player/) to follow (`webaudio:timeupdate`, `webaudio:loaded`). It resolves exactly one element in the view's Document or ShadowRoot and observes late insertion, upgrade, removal and replacement. Multiple matches are ambiguous and bind nothing until one remains; invalid selector syntax binds nothing and dispatches `webaudio:error`. Neither falls back to containment. Absent, the view follows the enclosing `<audio-player>`, if any. Borrows live position/activity for visible display-frame updates when available; event-only targets remain event-driven. Binding pulls in no play-package code. |
+| `port` | attribute | — | A source port of the input module to draw (DEC-169): the module found through `.inputModule`, `input` or containment lends that port's `webmusic.audio-clip`, and the module's owner lends only time. Its loading and failure show over the drawing, the port being the one authority for them; a module without a port of that name is waited for. An `<audio-player>` publishes its clip as `source`, with the loading and failure of its own `src` (DEC-171). |
+| `interactive` | attribute / property | `false` | Enable seeking in `seek`, `scrub` and `none` modes (waveform · spectrogram), and the **default** for `follow`. The property setter writes `"true"` / `"false"`. |
 | `drag-mode` / `.dragMode` | attribute / property | `seek` | `seek` follows the pointer; `scrub` centers the playhead and uses an optional audible scratch session with release inertia; `pan` changes only the viewport with pointer and keyboard input; `none` keeps click/keyboard seeking. See [Dragging and seeking](#dragging-and-seeking) for prerequisites, annotation priority and follow behavior. Unknown values fall back to `seek`. |
-| `annotate` | attribute / property | `false` | Drag to create a region (waveform · spectrogram), overriding every `drag-mode`. Has no effect on a meter. |
+| `annotate` | attribute / property | `false` | Drag to create a region, overriding every `drag-mode`. |
 | `follow` | attribute / property | = `interactive` | Auto-scroll in position mode; `follow="false"` opts out. `pan` suspends it while selected; `scrub` centers the playhead independently of this setting. Annotation overrides those track modes. |
 | `scrollable` | attribute / property | `true` | Allow wheel and trackpad panning (the scrollbar itself is hidden) and `drag-mode="pan"` on waveform and spectrogram. `false` disables those user actions. Centered scrub disables native panning regardless of this setting; its track gesture still works. |
-| `virtualization` | attribute | on | **Spectrogram only.** Tri-state boolean, or a number setting the buffer-screens window. On, only the visible stripe (± the buffer) is rasterized and it repaints on scroll; `false` gives one full-clip paint and no scroll cost, which is the better trade only for short clips. The waveform always paints only the columns in view, so this is the spectrogram's knob. |
+| `virtualization` | attribute | on | **Spectrogram · pitch.** Tri-state boolean, or a number setting the buffer-screens window. On, only the visible stripe (± the buffer) is rasterized and it repaints on scroll; `false` gives one full-clip paint and no scroll cost, which is the better trade only for short clips. The waveform always paints only the columns in view. |
 
 **Geometry**
 
@@ -502,10 +510,10 @@ view.type = 'spectrogram';                                   // switch the drawi
 | `pixels-per-second` | attribute / `.zoom` | `100` | Horizontal **zoom**. Changing it re-scales the existing surface in place, keeping the scroll position and playhead. |
 | `.zoom` | property | `100` | The scale the surface is actually drawn at: the attribute, else `.options.pixelsPerSecond`, else the renderers' default. Never `0` for a view that is being drawn. The setter calls `setZoom()`. |
 | `setZoom(pps)` | method | — | Live re-zoom with one repaint, anchored on the playhead while it is in view, else on the window centre (centred scrub keeps its centred playhead); ignores anything not finite and `> 0`. Reflects `pixels-per-second`. |
-| `visibleRange()` | method | — | The real clip-time intersection currently painted, `{ startSeconds, endSeconds }`, excluding centered-mode blank padding; `undefined` without a time axis or on a meter. |
+| `visibleRange()` | method | — | The real clip-time intersection currently painted, `{ startSeconds, endSeconds }`, excluding centered-mode blank padding; `undefined` before anything is drawn. |
 | `panTo(startSeconds)` | method | — | Scroll so the window starts there, clamped to the clip; ignored while scrub centers the playhead. Select pan mode for independent browsing. |
 | `width` | attribute | fills container | Element width — a bare number is `px`, or any CSS length (`80%`). Like an `<img>`'s, it is a default, which a page's `width` rule or the host's inline `width` overrides. |
-| `height` | attribute | `128` waveform · `256` spectrogram · `54` meter | Canvas height in CSS px. |
+| `height` | attribute | `128` waveform · `256` spectrogram · `160` pitch | Canvas height in CSS px. |
 | `amplitude` | attribute | `1` | **Waveform only.** Visual gain applied to the `[-1, 1]` peaks; may crop tall peaks without changing audio volume. |
 | `device-pixel-ratio` | attribute | `window.devicePixelRatio` | Canvas backing-resolution override. |
 
@@ -515,7 +523,7 @@ view.type = 'spectrogram';                                   // switch the drawi
 | --- | --- | --- | --- |
 | `wave-color` | attribute | `--wm-waveform` → `--wm-foreground-muted` → `#999` | **Waveform only.** Min/max column colour (`static` mode). |
 | `progress-color` | attribute | `--wm-waveform-progress` → `--wm-foreground` → `#444` | **Waveform only.** Played portion, left of the playhead (`static` mode). |
-| `playhead-color` | attribute | `--wm-playhead` → `#c0392b` | Playhead line colour (waveform · spectrogram). |
+| `playhead-color` | attribute | `--wm-playhead` → `#c0392b` | Playhead line colour of every drawing. |
 | `background-color` | attribute | transparent | Canvas background fill. |
 | `color-mode` | attribute | `static` | **Waveform only.** `static` / `multiband` / `colormap` — see [Colour modes](#colour-modes); the latter two read `.frequencyData`. |
 | `bands` | attribute | `3` | **Waveform only.** Band count for `color-mode="multiband"` (clamped 1–12). |
@@ -524,9 +532,8 @@ view.type = 'spectrogram';                                   // switch the drawi
 | `history` | attribute | `0` | **Waveform only.** Seconds of recent-history glow trailing the playhead during playback; columns outside the window dim. |
 | `min-freq` / `max-freq` | attribute | `0` / Nyquist of the data | **Spectrogram only.** Frequency range drawn, bottom to top (Hz). |
 | `min-db` / `max-db` | attribute | `-100` / `0` | **Spectrogram only.** dB floor and ceiling for the magnitude-to-colour mapping. |
-| `mode` | attribute | `level` | **Meter only.** `level` (RMS + peak-hold) or `spectrum` (FFT bars). |
-| `bars` | attribute | `28` | **Meter only.** Spectrum bar count, minimum `4`. |
-| `color` / `peak-color` | attribute | shared meter fill / `--wm-danger` → `#c0392b` | **Meter only.** Bar fill and peak-hold tick colours. |
+| `min-pitch` / `max-pitch` | attribute | fitted to the contour | **Pitch only.** MIDI pitch at the bottom and top edge (`60` is middle C). Fitted, the range spans the contour's pitched frames from the 2nd to the 98th percentile, a whole tone more each side, and at least an octave. |
+| `pitch-color` | attribute | `--wm-audio-view-pitch` → `--wm-foreground` | **Pitch only.** The contour's line. |
 
 **Events** — all `{ bubbles, composed }`
 
@@ -537,9 +544,7 @@ view.type = 'spectrogram';                                   // switch the drawi
 | `webaudio:viewportchange` | `{ startSeconds, endSeconds }` | The visible window moved — user pan or zoom, and programmatic `panTo()` / `setZoom()` alike. Once per distinct window; the first paint is not a pan. |
 | `webaudio:error` | `{ error }` | A `src` or `peaks-src` load or a render failed, or the `input` selector has invalid syntax. |
 
-**The meter is the exception.** It reads no precomputed data — it samples the analyser every animation frame, borrows that node and never disposes it. The time-axis members do nothing there, and do nothing quietly: `visibleRange()` returns `undefined`, `panTo()` moves nothing and announces no `webaudio:viewportchange`, click-to-seek is never wired, and the drag binding is not created at all — so `annotate` and `drag-mode` have no effect and `webaudio:regionchange` cannot fire. `webaudio:error` is the one event left.
-
-**Accessibility.** An `interactive` surface — waveform or spectrogram — is a `role="slider"` named `Audio position`, with `tabindex="0"` and live `aria-valuemin` / `aria-valuemax` / `aria-valuenow` in seconds; `←` / `→` step by a hundredth of the duration (at least one second) and `Home` / `End` jump to the ends. In `drag-mode="pan"` with annotation off and `scrollable` enabled, the slider is instead named `Audio viewport` and its value is the window start: arrows move a quarter-window (minimum 0.05 seconds), Shift+arrows move a whole window, and Home/End move to the first/last window. It works without `interactive`; no pan key seeks playback. Display-only, a waveform is a `role="img"` named `Audio waveform` and a spectrogram a `role="img"` named `Audio spectrogram`. A rendered meter is a `role="group"` labelled `Audio level meter` — a group rather than an `img` so the presenter's own `role="meter"` stays exposed to a screen reader. Your own `role`, `aria-label`, `aria-labelledby` or `tabindex` is never overwritten, and anything the element assigned is removed again when it no longer applies.
+**Accessibility.** An `interactive` surface of any drawing is a `role="slider"` named `Audio position`, with `tabindex="0"` and live `aria-valuemin` / `aria-valuemax` / `aria-valuenow` in seconds; `←` / `→` step by a hundredth of the duration (at least one second) and `Home` / `End` jump to the ends. In `drag-mode="pan"` with annotation off and `scrollable` enabled, the slider is instead named `Audio viewport` and its value is the window start: arrows move a quarter-window (minimum 0.05 seconds), Shift+arrows move a whole window, and Home/End move to the first/last window. It works without `interactive`; no pan key seeks playback. Display-only, a waveform is a `role="img"` named `Audio waveform`, a spectrogram one named `Audio spectrogram` and a pitch contour one named `Audio pitch`. Your own `role`, `aria-label`, `aria-labelledby` or `tabindex` is never overwritten, and anything the element assigned is removed again when it no longer applies.
 
 `.clip` returns the clip assigned to this Element, and `.peaks` returns assigned
 or fetched peaks. These getters do not publish the player-borrowed clip or
@@ -554,7 +559,7 @@ internally derived peaks.
 
 The element already owns the shared neutral outer surface (`--wm-component-background`,
 `--wm-component-border`, `--wm-component-padding`, `--wm-component-radius`). The **drawing** paints
-onto an inner canvas. Its default palette follows the public waveform, playhead and meter tokens
+onto an inner canvas. Its default palette follows the public waveform, pitch and playhead tokens
 below, so Score and Audio can share one theme. Render attributes or camelCase `.options` fields
 supply explicit paint overrides; `.options` takes precedence over attributes. Sizes and zoom remain
 render attributes or options.
@@ -583,8 +588,8 @@ An explicit custom palette can replace those defaults:
 <audio-view type="spectrogram" height="256"
   color-map="magma" min-db="-80" max-db="0"></audio-view>
 
-<audio-view type="meter" height="54" color="#4ea1ff" peak-color="#e0445b"
-  background-color="#15171c"></audio-view>
+<audio-view type="pitch" height="160" pitch-color="#4ea1ff"
+  min-pitch="48" max-pitch="84"></audio-view>
 ```
 
 ```ts
@@ -600,9 +605,9 @@ view.options = {
 | --- | --- | --- |
 | `wave-color` (`waveColor`) | `--wm-waveform` → `--wm-foreground-muted` → `#999` | **Waveform.** Min/max column colour (`static` mode) |
 | `progress-color` (`progressColor`) | `--wm-waveform-progress` → `--wm-foreground` → `#444` | **Waveform.** Played portion, left of the playhead |
-| `playhead-color` (`playheadColor`) | `--wm-playhead` → `#c0392b` | **Waveform · spectrogram.** Playhead line |
+| `playhead-color` (`playheadColor`) | `--wm-playhead` → `#c0392b` | Playhead line of every drawing |
 | `background-color` (`backgroundColor`) | transparent | Internal canvas background fill; it does not change the shared component surface |
-| `height` | `128` waveform · `256` spectrogram · `54` meter | Surface height (px) |
+| `height` | `128` waveform · `256` spectrogram · `160` pitch | Surface height (px) |
 | `width` | fills container | Element width (px / CSS length) |
 | `amplitude` | `1` | **Waveform.** Vertical gain on the peaks |
 | `device-pixel-ratio` (`devicePixelRatio`) | display dpr | Backing render resolution |
@@ -613,10 +618,11 @@ view.options = {
 | `history` (`historyTrail`) | `0` | **Waveform.** Playhead glow-trail length (seconds) |
 | `min-freq` / `max-freq` | `0` / Nyquist | **Spectrogram.** Y-axis range |
 | `min-db` / `max-db` | `-100` / `0` | **Spectrogram.** Magnitude mapping |
-| `color` | shared `--wm-meter-fill` / `--wm-accent` | **Meter.** Bar / fill colour, inherited from the same presenter as `<audio-meter>` |
-| `peak-color` | `--wm-danger` → `#c0392b` | **Meter.** Peak-hold tick |
+| `pitch-color` (`pitchColor`) | `--wm-audio-view-pitch` → `--wm-foreground` → `light-dark(#111, #eee)` | **Pitch.** The contour |
+| `guideColor` (options only) | `--wm-audio-view-guide` → `--wm-border` → `light-dark(#d8d8d8, #333)` | **Pitch.** The line at each C |
+| `min-pitch` / `max-pitch` (`minPitch` / `maxPitch`) | fitted | **Pitch.** Y-axis range in MIDI pitch |
 
-Those colours style the **inner drawing**, independently of the component-owned outer surface. The waveform renderer retains neutral black defaults for direct callers; the meter shares the UI presenter's semantic color tokens. See the [API page](/audio/api/view/) for those render contracts. Theme-token changes repaint the default waveform palette without replacing its timeline; explicit paint options remain authoritative.
+Those colours style the **inner drawing**, independently of the component-owned outer surface. The waveform renderer retains neutral black defaults for direct callers. See the [API page](/audio/api/view/) for those render contracts. Theme-token changes repaint the default waveform palette without replacing its timeline; explicit paint options remain authoritative.
 
 Changing a colour, size or zoom attribute rebuilds into the **same** stage surface: the scroll position, the window and anything you mounted beside the canvas survive. Changing the *data* (`.peaks`, `.clip`, `.spectrogram`, `.options`) is a real rebuild and does not.
 
@@ -633,7 +639,8 @@ not be created) or `source-conflict`, and `data-playback-state` reports
 
 ## Related
 
-- [`<audio-clip-view>`](/audio/element/view/audio-clip-view/) — the editable clip timeline.
-- [`<audio-live-view>`](/audio/element/view/audio-live-view/) — a scrolling view of live input.
+- [`<audio-clip>`](/audio/element/view/audio-clip/) — the editable clip timeline.
+- [`<audio-live>`](/audio/element/view/audio-live/) — a scrolling view of live input.
 - [`<audio-player>`](/audio/element/play/audio-player/) — the player this view follows.
-- [Audio Analyze API](/audio/api/analyze/) — `computePeaks` and `computeSpectrogram`.
+- [`<audio-meter>`](/audio/element/analyze/audio-meter/) — the level, loudness and other standard meters of what sounds now.
+- [Audio Analyze API](/audio/api/analyze/) — `computePeaks`, `computeSpectrogram` and `trackPitch`.

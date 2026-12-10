@@ -22,7 +22,7 @@ import {gridSeconds, nextGridLine} from '@webmusic/kernel/message';
 import {inputClockFor} from '@webmusic/kernel/transport';
 import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
 import {sequenceEnd, type Sequence} from '@webmusic/kernel/sequence';
-import {parseWav, serializeWav} from '@webmusic/audio/play';
+import {parseWav, serializeWav} from '@webmusic/audio/io';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {TempoMap, barsBeatsTicksAt, ticksPerBar, ticksPerBeat, type BarsBeatsTicks, type MusicalTempo} from '@webmusic/kernel/transport';
 import {componentPorts} from '../component/manifest';

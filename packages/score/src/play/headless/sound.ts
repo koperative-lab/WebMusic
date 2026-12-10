@@ -56,7 +56,7 @@ type OrderedTeardownBackend = SoundBackend & {
   [CONNECT_FAILURE_IS_ROLLED_BACK]?: boolean;
 };
 
-export {RangeSampler, chooseZone, playbackRateFor} from './sounds/range-sampler';
+export {RangeSampler} from './sounds/range-sampler';
 export type {ProcessorSoundOptions} from './sounds/processor';
 export type {
   FmOptions,

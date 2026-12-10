@@ -5,6 +5,7 @@ import type {
   SoundfontSynthOptions,
 } from '../audio-contracts';
 import type {SampleZone} from '../../core/sfz';
+import type {MidiOutputLike} from '../../core/midi-bytes';
 
 /** Internal backend shape accepted by the Sound lifecycle wrapper. */
 export type SoundBackend = HeadlessSynth & {preload?: (...args: any[]) => Promise<void> | void};
@@ -101,9 +102,7 @@ export interface NoiseOptions extends SoundOptions {
 }
 
 /** Structural Web MIDI output shape, independent of lib.dom WebMIDI types. */
-export interface MidiOutputLike {
-  send(data: number[] | Uint8Array, timestamp?: number): void;
-}
+export type {MidiOutputLike};
 
 export interface MidiOutOptions extends SoundOptions {
   /** A specific MIDI output. If omitted, the first available output is requested. */

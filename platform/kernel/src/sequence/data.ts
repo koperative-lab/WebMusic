@@ -6,12 +6,15 @@
 import type {JsonValue} from '../module/message';
 import {tickSeconds, type MusicalTempo} from '../transport';
 
+/** The `schema` of a saved sequence. */
 export const SEQUENCE_SCHEMA = 'webmusic.sequence';
+/** The `version` of a saved sequence this Kernel writes and reads. */
 export const SEQUENCE_VERSION = 1;
 
 /** The axis event times are written on: musical ticks (480 per quarter note) or seconds. */
 export type SequenceUnit = 'ticks' | 'seconds';
 
+/** One event on a track: its ID, its start and length on the sequence's axis, and its value. */
 export interface SequenceEvent {
   /** Unique within its track. */
   readonly id: string;
@@ -23,6 +26,7 @@ export interface SequenceEvent {
   readonly value: JsonValue;
 }
 
+/** One track of a sequence: its ID, the kind its events' values are read as, and its events in time order. */
 export interface SequenceTrack {
   /** Unique within its sequence. */
   readonly id: string;
@@ -38,6 +42,10 @@ export interface SequenceTrack {
   readonly events: readonly SequenceEvent[];
 }
 
+/**
+ * Timed events on tracks (DEC-095): the schema and version, the time unit, the
+ * length a loop wraps at, and the tracks.
+ */
 export interface Sequence {
   readonly schema: typeof SEQUENCE_SCHEMA;
   readonly version: typeof SEQUENCE_VERSION;
@@ -52,7 +60,9 @@ export interface SequenceNote { readonly pitch: number; readonly velocity?: numb
 
 /** An event before it has an ID; {@link insertEvents} gives it one. */
 export type SequenceEventInit = Omit<SequenceEvent, 'id'> & {readonly id?: string};
+/** A track as `createSequence` takes it: its events may be left out. */
 export type SequenceTrackInit = Omit<SequenceTrack, 'events'> & {readonly events?: readonly SequenceEventInit[]};
+/** What `createSequence` takes: the unit, the length and the tracks, each with a default. */
 export interface SequenceInit {
   readonly unit?: SequenceUnit;
   readonly length?: number;
@@ -189,6 +199,7 @@ export function addTrack(sequence: Sequence, init: SequenceTrackInit, index = se
   return parseSequence({...sequence, tracks});
 }
 
+/** The sequence without the track `trackId`. Throws when it has no such track. */
 export function removeTrack(sequence: Sequence, trackId: string): Sequence {
   trackOf(sequence, trackId);
   return parseSequence({...sequence, tracks: sequence.tracks.filter(item => item.id !== trackId)});
@@ -228,6 +239,7 @@ export function shiftEvents(sequence: Sequence, trackId: string, ids: Iterable<s
   return updateEvents(sequence, trackId, ids, entry => ({time: Math.max(0, entry.time + delta)}));
 }
 
+/** Options of `quantizeEvents`: how far each start moves toward the grid, and whether lengths are rounded too. */
 export interface QuantizeOptions {
   /** How far each start moves toward the grid, 0 to 1. Default 1. */
   readonly strength?: number;

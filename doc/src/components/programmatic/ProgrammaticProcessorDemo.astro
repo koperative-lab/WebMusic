@@ -13,14 +13,14 @@ import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
 <script>
   import {mountProgrammaticDemo} from './programmatic-demo-lifecycle';
   import {ScorePlayer, Sound} from '@webmusic/score/play/headless';
-  import {defineAllElements} from '@webmusic/score/play/element';
+  import {defineAllScorePlayElements} from '@webmusic/score/play/element';
   import type {ModuleHandle} from '@webmusic/kernel/module';
   import {loadArabesqueScore} from '../headless/arabesque-score';
   import {polySynth} from '../../../shared/processors/poly-synth';
   import polySynthUrl from '../../../shared/processors/poly-synth.worklet.ts?worker&url';
 
   mountProgrammaticDemo('[data-programmatic-processor]', async (root, scope) => {
-    defineAllElements();
+    defineAllScorePlayElements();
     const score = await loadArabesqueScore();
     if (!scope.active) return;
     const play = root.querySelector('[data-play]') as HTMLButtonElement;

@@ -17,6 +17,10 @@ function portsOf(resolved: ResolvedProcessorDefinition): readonly ProjectPortDes
   ]);
 }
 
+/**
+ * Options of `processorPlugin`: where to load the processor when a context has not
+ * prepared it, and how its node is made.
+ */
 export interface ProcessorPluginOptions {
   /**
    * Where to load the processor when a project restores it into a context
@@ -105,11 +109,13 @@ export function processorPlugin(
 
 /** The module type of a processor restored from a project's own options and asset (DEC-100). */
 export const PROCESSOR_MODULE_TYPE = 'webmusic.processor';
-/** The asset role of its worklet module, and of its WebAssembly binary when its definition declares one. */
+/** The asset role of its worklet module. */
 export const PROCESSOR_WORKLET_ROLE = 'worklet';
+/** The asset role of its WebAssembly binary, when its definition declares one. */
 export const PROCESSOR_WASM_ROLE = 'wasm';
 const PROCESSOR_MODULE_VERSION = '1.0.0';
 
+/** Options of `projectProcessorPlugin`: how a node is made, and where an instance's reports and failures go. */
 export interface ProjectProcessorPluginOptions {
   readonly createNode?: ProcessorNodeFactory;
   /** Author-defined observations from any instance, with its module ID. */

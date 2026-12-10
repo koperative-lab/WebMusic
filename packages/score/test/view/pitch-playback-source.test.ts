@@ -4,7 +4,7 @@ vi.mock('@webmusic/ui/pitch', () => import('../../../ui/src/pitch'));
 import type {ScorePlaybackNote, ScorePlaybackSnapshot, ScorePlaybackSource} from '../../src/core';
 import {definePitchViewElement, type PitchViewElement, type PitchViewType} from '../../src/view/element/score-pitch';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
-import {engravePitchStaff} from '../../src/view/render/pitch-staff';
+import {writtenStaffMarks, writtenStaffValue} from '../../src/view/core/pitch-readout';
 
 definePitchViewElement();
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
@@ -200,45 +200,56 @@ describe('the pitch staff draws what the score writes', () => {
     return builder.build();
   }
 
-  it('takes each sounding note\'s written value, voice and staff from the score', () => {
+  it('takes each sounding note\'s written value, voice and staff from the score, on the UI Kit\'s staff (DEC-139)', () => {
     const score = written();
     const sounding = (ids: [string, number][]) => ids.map(([id, midi]) => ({...note(id, midi), noteId: id}));
     const owner = player(snapshot({score, activeNotes: sounding([['low', 67], ['high', 72], ['bass', 48]])}));
     const staff = mount('staff');
-    // A dotted half and a quarter, stems down and up, and a whole note on the lower staff.
-    expect([...staff.querySelectorAll('[data-midi]')].map((head) => head.getAttribute('data-midi')).sort()).toEqual(['48', '67', '72']);
-    expect(staff.querySelectorAll('.vf-stem')).toHaveLength(2);
-    // The dot is drawn as a bare path: the dotted half draws one more than an undotted one would.
-    const paths = (dots: number) => {
-      const host = document.createElement('div');
-      engravePitchStaff(host, {system: 'treble', notes: [{midi: 67, step: 'G', alter: 0, octave: 4, duration: 'h', dots}]});
-      return host.querySelectorAll('path').length;
-    };
-    expect(paths(1)).toBeGreaterThan(paths(0));
+    const heads = () => [...staff.querySelectorAll<SVGElement>('[part~="staff-note"]')];
+    const stems = () => [...staff.querySelectorAll<SVGElement>('[part~="staff-stem"]')];
+    expect(staff.querySelector('[part~="staff-root"]')).not.toBeNull();
+    expect(heads().map((head) => head.getAttribute('data-midi')).sort()).toEqual(['48', '67', '72']);
+    // A dotted half and a quarter, the higher voice stemmed up and the lower down, and a whole note below without a stem.
+    const value = (midi: string) => heads().find((head) => head.getAttribute('data-midi') === midi)!.querySelector('[part~="staff-head"]')!.getAttribute('data-value');
+    expect([value('67'), value('72'), value('48')]).toEqual(['half', 'quarter', 'whole']);
+    expect(heads().find((head) => head.getAttribute('data-midi') === '67')!.querySelectorAll('[part~="staff-dot"]')).toHaveLength(1);
+    expect(stems().map((stem) => stem.getAttribute('data-direction')).sort()).toEqual(['down', 'up']);
     owner.emit(snapshot({revision: 1, score, activeNotes: sounding([['eighth', 74]])}));
-    expect([...staff.querySelectorAll('[data-midi]')].map((head) => head.getAttribute('data-midi'))).toEqual(['74']);
-    // An eighth: a stem and its flag, which a quarter on the same line lacks.
-    expect(staff.querySelectorAll('.vf-stem')).toHaveLength(1);
-    const flagged = (duration: string) => {
-      const host = document.createElement('div');
-      engravePitchStaff(host, {system: 'treble', notes: [{midi: 74, step: 'D', alter: 0, octave: 5, duration}]});
-      return host.querySelectorAll('path, text').length;
-    };
-    expect(flagged('8')).toBeGreaterThan(flagged('q'));
+    expect(heads().map((head) => head.getAttribute('data-midi'))).toEqual(['74']);
+    // An eighth: a stem and its flag.
+    expect(stems()).toHaveLength(1);
+    expect(stems()[0]!.querySelectorAll('[part~="staff-flag"]')).toHaveLength(1);
   });
 
-  it('keeps one width and one place for the chord whatever sounds', () => {
-    const box = (notes: Parameters<typeof engravePitchStaff>[1]['notes']) => {
-      const host = document.createElement('div');
-      const size = engravePitchStaff(host, {system: 'grand', notes});
-      const head = host.querySelector('[data-midi] path')?.getAttribute('d') ?? '';
-      return [size.width, Number(/M\s*([-\d.]+)/.exec(head)?.[1] ?? Number.NaN)];
-    };
-    const plain = box([{midi: 72, step: 'C', alter: 0, octave: 5}]);
-    const sharp = box([{midi: 73, step: 'C', alter: 1, octave: 5}, {midi: 66, step: 'F', alter: 1, octave: 4}, {midi: 70, step: 'B', alter: -1, octave: 4}]);
-    expect(sharp[0]).toBe(plain[0]);
-    expect(Math.abs(sharp[1]! - plain[1]!)).toBeLessThan(0.5);
-    expect(box([])[0]).toBe(plain[0]);
+  it('writes values, voices, staves and accidentals as the staff reads them', () => {
+    expect([4, 2, 1, .5, .25, .125, .0625, 8, 1 / 128].map(writtenStaffValue))
+      .toEqual(['whole', 'half', 'quarter', 'eighth', 'sixteenth', 'thirty-second', 'sixty-fourth', 'whole', 'sixty-fourth']);
+    const marks = writtenStaffMarks([
+      {midi: 73, step: 'C', alter: 1, octave: 5, quarters: 1, voice: 'a', staff: 1},
+      {midi: 66, step: 'F', alter: 1, octave: 4, quarters: 2, dots: 1, voice: 'b', staff: 1},
+      {midi: 46, step: 'B', alter: -2, octave: 2, voice: 'c'},
+    ], 'grand');
+    expect(marks.map(({label, value, dots, voice, staff, accidental, diatonic}) => ({label, value, dots, voice, staff, accidental, diatonic}))).toEqual([
+      {label: 'C#5', value: 'quarter', dots: undefined, voice: 0, staff: 'upper', accidental: 'sharp', diatonic: 35},
+      {label: 'F#4', value: 'half', dots: 1, voice: 1, staff: 'upper', accidental: 'sharp', diatonic: 31},
+      {label: 'Bbb2', value: 'whole', dots: undefined, voice: 0, staff: 'lower', accidental: 'double-flat', diatonic: 20},
+    ]);
+    // A single staff names none.
+    expect(writtenStaffMarks([{midi: 60, step: 'C', alter: 0, octave: 4}], 'treble')[0]!.staff).toBeUndefined();
+  });
+
+  it('keeps one width for the staff whatever sounds', () => {
+    const score = written();
+    const sounding = (ids: [string, number][]) => ids.map(([id, midi]) => ({...note(id, midi), noteId: id}));
+    const owner = player(snapshot({score, activeNotes: sounding([['high', 72]])}));
+    const staff = mount('staff');
+    const box = () => staff.querySelector('svg')!.getAttribute('viewBox');
+    expect(staff.querySelector('[part~="staff-root"]')!.getAttribute('data-fit')).toBe('content');
+    const plain = box();
+    owner.emit(snapshot({revision: 1, score, activeNotes: sounding([['low', 67], ['high', 72], ['bass', 48]])}));
+    expect(box()).toBe(plain);
+    owner.emit(snapshot({revision: 2, score, activeNotes: []}));
+    expect(box()).toBe(plain);
   });
 });
 

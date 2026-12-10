@@ -1,5 +1,6 @@
 import type {ParamHandle} from './parameter';
 
+/** One parameter a macro moves: the parameter, and the ends of its range in the parameter's own unit. */
 export interface ParamMacroTarget {
   readonly target: ParamHandle;
   /** Mapping endpoints in this target's native unit; reversal is allowed. */
@@ -9,12 +10,14 @@ export interface ParamMacroTarget {
 
 /** A normalized controller writing the same shared base handles as ordinary UI. */
 export class ParamMacro {
+  /** Each parameter it writes, with the endpoints its 0–1 value maps to in that parameter's unit. */
   readonly targets: readonly ParamMacroTarget[];
   private current: number;
   private disposed = false;
   private applying = false;
   private readonly listeners = new Set<{listener: (value: number) => void}>();
 
+  /** A macro over `targets` at `options.value` (0 by default). Throws when a target appears twice, is disposed, or has endpoints outside its range. */
   constructor(targets: Iterable<ParamMacroTarget>, options: {value?: number} = {}) {
     const entries = [...targets];
     const seen = new Set<ParamHandle>();
@@ -30,8 +33,10 @@ export class ParamMacro {
     this.targets = Object.freeze(entries.map(entry => Object.freeze({...entry})));
   }
 
+  /** The macro's value, 0 to 1. */
   get value(): number { return this.current; }
 
+  /** Write every target at once from `value` (0 to 1), as a control would. Throws once disposed or when re-entered. */
   setValue(value: number): void {
     if (this.disposed) throw new Error('Macro is disposed.');
     if (this.applying) throw new Error('Macro updates cannot re-enter.');
@@ -67,6 +72,7 @@ export class ParamMacro {
     }
   }
 
+  /** Call `listener` after each new value; returns the unsubscribe. */
   subscribe(listener: (value: number) => void): () => void {
     if (this.disposed) return () => {};
     const entry = {listener};
@@ -74,6 +80,7 @@ export class ParamMacro {
     return () => { this.listeners.delete(entry); };
   }
 
+  /** Stop notifying; the targets keep their values and stay their owners'. */
   dispose(): void { this.disposed = true; this.listeners.clear(); }
 
   private validate(value: number): void {

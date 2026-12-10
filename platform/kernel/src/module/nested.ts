@@ -23,6 +23,7 @@ import type {ModuleHandle} from './registry';
 import {SourceRelay} from './source-relay';
 import {VoiceAllocator} from './voices';
 
+/** What crosses a nested component's boundary: `message`, `audio`, `note` or `source`. */
 export type BoundaryKind = 'message' | 'audio' | 'note' | 'source';
 const BOUNDARY_KINDS: readonly BoundaryKind[] = ['message', 'audio', 'note', 'source'];
 
@@ -139,6 +140,7 @@ export interface ComponentBoundary {
   outlet(index: number): BoundaryOutlet | undefined;
 }
 
+/** The capability a nested component lends its child context: the inlets and outlets its inlet and outlet modules reach (DEC-077). */
 export const COMPONENT_BOUNDARY: CapabilityKey<ComponentBoundary> = createCapabilityKey<ComponentBoundary>('webmusic.component-boundary');
 
 /** What a PolyComponent lends each voice's context (DEC-077): its index and the notes allocated to it. */
@@ -147,6 +149,7 @@ export interface PolyVoice {
   readonly voices: number;
   readonly notes: NoteOutputPort;
 }
+/** The capability a `PolyComponent` lends each voice's context: its index, the voice count and the notes allocated to it. */
 export const POLY_VOICE: CapabilityKey<PolyVoice> = createCapabilityKey<PolyVoice>('webmusic.poly-voice');
 
 function channels(value: unknown, side: 'inlets' | 'outlets'): BoundaryChannel[] {
@@ -172,6 +175,7 @@ const repeat = (relay: NoteOutputPort) => (event: NoteEvent) => {
   relay.emit(event);
 };
 
+/** Options of `NestedComponent`: the kind of each inlet and outlet channel, in order. */
 export interface NestedComponentOptions extends GraphModuleOptions {
   /** Each inlet channel, in order: its kind, or the channel with its name (DEC-147). Ports `in0`, `in1`…. */
   readonly inlets?: readonly BoundaryChannelSpec[];
@@ -375,6 +379,7 @@ export class NestedComponent extends GraphModule {
   }
 }
 
+/** Options of `PolyComponent`: a nested component's options, and how many voices, 1 to 64. */
 export interface PolyComponentOptions extends NestedComponentOptions {
   /** How many voices, 1 to 64. Default 4. */
   readonly voices?: number;
@@ -403,6 +408,10 @@ export class PolyComponent extends NestedComponent {
 
 // --- the modules at the boundary, inside a component ------------------------------------
 
+/**
+ * Options of `InletModule` and `OutletModule`: what crosses the boundary there,
+ * and which of the enclosing component's channels.
+ */
 export interface BoundaryModuleOptions extends GraphModuleOptions {
   /** What crosses the boundary here. Default `message`. */
   readonly kind?: BoundaryKind;

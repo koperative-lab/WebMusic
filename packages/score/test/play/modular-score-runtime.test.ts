@@ -129,7 +129,7 @@ describe('Score module graph and Session integration', () => {
     const session = requestModuleContext(child)!.session!;
     expect(context.createGain).not.toHaveBeenCalled();
     for (const element of inputs) {
-      element.shadowRoot!.querySelector('.wui-note')!.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
+      element.shadowRoot!.querySelector('[part~="score-note-input-root"]')!.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyA', bubbles: true}));
     }
     await settle();
     expect(synth.noteOn).toHaveBeenCalledTimes(2);
@@ -241,15 +241,15 @@ describe('Score module graph and Session integration', () => {
     document.body.append(root);
     await settle();
     const style = document.createElement('style');
-    style.textContent = '.wui-transport { display: flex; }';
+    style.textContent = '.webscore-strip { display: flex; }';
     document.body.append(style);
     const session = requestModuleContext(child)!.session!;
     expect(session.snapshot.participantCount).toBe(1);
     expect(root.module?.getPort?.('output')).toBeUndefined();
     expect(root.resolvedScore).toBeUndefined();
     expect(context.createGain).not.toHaveBeenCalled();
-    const rootControls = root.querySelector<HTMLElement>(':scope > [data-rack-transport] > .wui-transport')!;
-    const childControls = child.querySelector<HTMLElement>(':scope > [data-rack-transport] > .wui-transport')!;
+    const rootControls = root.querySelector<HTMLElement>(':scope > [data-rack-transport] > .webscore-strip')!;
+    const childControls = child.querySelector<HTMLElement>(':scope > [data-rack-transport] > .webscore-strip')!;
     expect(rootControls.hidden).toBe(false);
     expect(getComputedStyle(rootControls).display).toBe('flex');
     expect(childControls.hidden).toBe(true);
@@ -396,5 +396,26 @@ describe('Score module graph and Session integration', () => {
     await settle();
     expect(session.snapshot.pendingSourceCount).toBe(0);
     expect(session.snapshot.participantCount).toBe(0);
+  });
+});
+
+describe('<score-player controls> without a score (DEC-171)', () => {
+  it('hides the waiting transport it shows in place of one, as every other part it draws', async () => {
+    const player = document.createElement('score-player') as ScorePlayerElement;
+    player.setAttribute('controls', 'hide');
+    document.body.append(player);
+    await settle();
+    const host = player.querySelector<HTMLElement>(':scope > [part~="score-player-transport"]')!;
+    expect(host).not.toBeNull();
+    expect(host.hidden).toBe(true);
+    // The disabled strip and its waiting indicator are still there, ready for the controls to return.
+    expect(host.querySelector('.webscore-strip, [data-kind="waiting"]')).not.toBeNull();
+    player.setAttribute('controls', 'show');
+    expect(host.hidden).toBe(false);
+    // An outermost player shows them by default; `hide` takes them away again.
+    player.removeAttribute('controls');
+    expect(host.hidden).toBe(false);
+    player.setAttribute('controls', 'hide');
+    expect(host.hidden).toBe(true);
   });
 });

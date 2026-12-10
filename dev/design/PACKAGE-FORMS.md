@@ -5,7 +5,7 @@ Status: accepted contract
 delivered in the five packages on 2026-11-24. [STATUS](../STATUS.md) FORM-01
 records what remains, and the
 [dated plan](../plans/2026-11-23-modules-in-package-forms.md) the sequence
-that was followed. The [Kernel](../../doc/src/content/docs/kernel/api.mdx),
+that was followed. The [Kernel](../../doc/src/content/docs/kernel/api/index.mdx),
 [Score](../../doc/src/content/docs/score/api/play.mdx) and
 [Audio](../../doc/src/content/docs/audio/api/play.mdx) references own exact
 members.
@@ -130,7 +130,7 @@ language uses; the packages do not know it.
 | `sig`, `ramp` | `ControlSource`, `ControlRamp` | `webmusic.control-source`, `webmusic.control-ramp` | Kernel `/message` |
 | `button`, `toggle`, `message`, `multislider`, `matrix` | `Button`, `Toggle`, `MessageBox`, `ValueList`, `Matrix` | `webmusic.button`, `webmusic.toggle`, `webmusic.message-box`, `webmusic.value-list`, `webmusic.matrix` | Kernel `/message` |
 | `number`, `slider`, `dial` | `NumberValue`, whose `control` option names the presenter | `webmusic.number` | Kernel `/message` |
-| `menu`, `tab` | `Choice`, whose `control` option names the presenter | `webmusic.choice` | Kernel `/message` |
+| `menu`, `tab`, `list` | `Choice`, whose `control` option names the presenter: a menu, tabs or a list of rows (DEC-114) | `webmusic.choice` | Kernel `/message` |
 | `js` | `ScriptModule` over `ScriptSandbox` | `webmusic.script` | Kernel `/message` |
 | `transport`, `gamepad`, `hid`, `oscin`, `oscout` | `TransportReadout`, `GamepadSource`, `HidSource`, `OscSource`, `OscSink` | `webmusic.transport-readout`, `webmusic.gamepad`, `webmusic.hid`, `webmusic.osc-in`, `webmusic.osc-out` | Kernel `/message` |
 | `makenote` | `NoteMaker` | `webmusic.note-maker` | Kernel `/module` |

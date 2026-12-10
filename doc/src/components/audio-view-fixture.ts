@@ -1,6 +1,7 @@
 import {createAudioClip, type AudioClip, type AudioPeaks} from '@webmusic/audio';
-import {createDecoderWorker, type DecoderWorker} from '@webmusic/audio/play';
-import {createAnalysisWorker, type AnalysisWorkerClient, type AnalyzeCallOptions, type SpectrogramData} from '@webmusic/audio/analyze';
+import {createDecoderWorker, type DecoderWorker} from '@webmusic/audio/io/worker-client';
+import {type SpectrogramData} from '@webmusic/audio/analyze';
+import {createAnalysisWorker, type AnalysisWorkerClient, type AnalyzeCallOptions} from '@webmusic/audio/analyze/headless';
 import type {DemoScope} from './demo-lifecycle';
 
 export type DemoChannel = 'left' | 'right' | 'mid' | 'side';

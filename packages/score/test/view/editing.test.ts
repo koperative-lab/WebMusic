@@ -2,7 +2,8 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, ScoreEditError, VoiceId, type ScoreEditOperation, type ScorePlaybackSnapshot} from '../../src/core';
 import {createScoreEditor} from '../../src/view/headless';
-import {createScoreView, createScoreViewEditing, scoreDocumentPlaybackCompatible} from '../../src/view/headless';
+import {createScoreView, createScoreViewEditing} from '../../src/view/headless';
+import {scoreDocumentPlaybackCompatible} from '../../src/view';
 import {mountScoreGrid} from '../../src/view/render/score-grid';
 import {ScoreViewElement} from '../../src/view/element/score-view';
 import {ScoreGridViewElement} from '../../src/view/element/score-grid';
@@ -35,6 +36,27 @@ function pointer(target: Element, type: string, x: number, y: number, extra: Rec
   const event = new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1, ...init});
   Object.defineProperty(event, 'pointerId', {value: pointerId}); target.dispatchEvent(event); return event;
 }
+/** Type into a field of the UI Kit as a person does: a key, the text, then leaving the field sends it (DEC-133). */
+function typeInto(field: HTMLInputElement, text: string): void {
+  field.dispatchEvent(new KeyboardEvent('keydown', {key: '0', bubbles: true}));
+  field.value = text;
+  field.dispatchEvent(new Event('input', {bubbles: true}));
+  field.dispatchEvent(new Event('blur'));
+}
+/** The note menu of the grid's form: its trigger, the note it shows, its choices, and choosing one from its card. */
+const noteMenu = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-grid-field="note"] button')!;
+const shownNote = (host: HTMLElement) => host.querySelector('[data-grid-field="note"] [part~="menu-value"]')!.textContent;
+function noteLabels(host: HTMLElement): string[] {
+  noteMenu(host).click();
+  const labels = [...host.querySelectorAll('[part~="menu-choice"]')].map((choice) => choice.textContent ?? '');
+  host.querySelector('[part~="menu-card"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  return labels;
+}
+function chooseNote(host: HTMLElement, match: (label: string) => boolean): void {
+  noteMenu(host).click();
+  [...host.querySelectorAll<HTMLButtonElement>('[part~="menu-choice"]')].find((choice) => match(choice.textContent ?? ''))!.click();
+}
+
 function mounted() {
   const editor = createScoreEditor(fixture());
   const editing = createScoreViewEditing(editor, {editable: true});
@@ -137,14 +159,16 @@ describe('document-bound Score views', () => {
 
 describe('score grid editing gestures', () => {
   it('repaints newly visible notes when its viewport widens and releases its resize observer', () => {
-    let resize = () => {};
-    let observed: Element | undefined;
-    const disconnect = vi.fn();
+    // The grid's own observer watches its viewport; the UI Kit objects inside it keep observers of their own.
+    const observers: {callback: () => void; targets: Element[]; disconnect: ReturnType<typeof vi.fn>}[] = [];
     vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { resize = callback; }
-      observe(target: Element) { observed = target; }
-      disconnect = disconnect;
+      readonly entry = {callback: () => {}, targets: [] as Element[], disconnect: vi.fn()};
+      constructor(callback: () => void) { this.entry.callback = callback; observers.push(this.entry); }
+      observe(target: Element) { this.entry.targets.push(target); }
+      disconnect() { this.entry.disconnect(); }
     });
+    const gridObserver = () => observers.find((entry) => entry.targets.some((target) => target.matches('[part~="viewport"]')));
+    const resize = () => gridObserver()!.callback();
     const builder = new ScoreBuilder(); builder.addPart({id: p, name: 'Piano'});
     // b sits past the drawn range: one viewport of overscan either side of a 232px view.
     for (const [id, at] of [[a, 1], [b, 20]] as const) builder.addNote(p, {id, pitch: Pitch.fromMidi(60),
@@ -155,7 +179,7 @@ describe('score grid editing gestures', () => {
     const viewport = host.querySelector<HTMLElement>('[part~="viewport"]')!;
     let width = 232;
     Object.defineProperty(viewport, 'clientWidth', {get: () => width});
-    expect(observed).toBe(viewport); resize();
+    expect(gridObserver()!.targets).toContain(viewport); resize();
     expect(host.querySelector('[data-note-id="a"]')).toBeTruthy();
     expect(host.querySelector('[data-note-id="b"]')).toBeNull();
     renderer.surface.focus(); const snapshot = editor.getSnapshot();
@@ -163,6 +187,7 @@ describe('score grid editing gestures', () => {
     expect(host.querySelector('[data-note-id="b"]')).toBeTruthy();
     expect(editor.getSnapshot()).toBe(snapshot); expect(snapshot.documentRevision).toBe(0);
     expect(document.activeElement).toBe(renderer.surface);
+    const {disconnect} = gridObserver()!;
     renderer.dispose(); expect(disconnect).toHaveBeenCalledOnce();
     const paint = vi.spyOn(renderer.surface, 'replaceChildren');
     width = 232; resize(); expect(paint).not.toHaveBeenCalled();
@@ -359,7 +384,7 @@ describe('score grid editing gestures', () => {
   it('offers exact numeric edits without intercepting text-field keys', () => {
     const {editor, editing, renderer, host} = mounted(); editing.select([a]);
     const field = host.querySelector<HTMLInputElement>('[aria-label="Onset (quarters)"]')!;
-    field.value = '1/3'; field.focus(); field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}));
+    typeInto(field, '1/3'); field.focus(); field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}));
     expect(editor.score.getNote(a)).toBeDefined();
     [...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'Apply to selected note')!.click();
     expect(editor.score.getNote(a)!.onsetQuarters.toJSON()).toEqual([1, 3]);
@@ -367,18 +392,18 @@ describe('score grid editing gestures', () => {
     renderer.dispose(); editing.dispose(); editor.dispose();
   });
 
-  it('rejects empty numeric pitch and velocity instead of committing zero', () => {
+  it('keeps pitch and velocity numbers, so an emptied field gives its value back and Apply never commits zero', () => {
     const {editor, editing, renderer, host, commits} = mounted(); editing.select([a]);
     const field = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const button = (label: string) => [...host.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === label)!;
     const status = () => host.querySelector('[part~="editing-status"]')!.textContent;
-    field('Written MIDI pitch').value = ''; button('Apply to selected note').click();
-    expect(status()).toMatch(/Written MIDI pitch must be an integer from 0 to 127/);
-    button('Insert note').click();
-    expect(editor.score.parts[0].notes).toHaveLength(2); expect(editor.score.getNote(a)!.pitch.midi).toBe(60);
-    field('Written MIDI pitch').value = '60'; field('Velocity').value = ''; button('Apply to selected note').click();
-    expect(status()).toMatch(/Velocity must be an integer from 1 to 127/);
+    typeInto(field('Written MIDI pitch'), ''); expect(field('Written MIDI pitch').value).toBe('60');
+    typeInto(field('Velocity'), ''); expect(field('Velocity').value).toBe('90');
+    button('Apply to selected note').click();
+    expect(status()).toBe('No change');
     expect(editor.getSnapshot().documentRevision).toBe(0); expect(commits).not.toHaveBeenCalled();
+    // The number box keeps a value within its range: 200 is held at 127.
+    typeInto(field('Written MIDI pitch'), '200'); expect(field('Written MIDI pitch').value).toBe('127');
     renderer.dispose();
   });
 
@@ -391,38 +416,38 @@ describe('score grid editing gestures', () => {
     apply();
     expect(editor.getSnapshot().documentRevision).toBe(revision); expect(editor.getState().history.canRedo).toBe(true);
     expect(host.querySelector('[part~="editing-status"]')!.textContent).toBe('No change'); expect(commits).not.toHaveBeenCalled();
-    field('Velocity').value = '70'; apply();
+    typeInto(field('Velocity'), '70'); apply();
     expect(commits).toHaveBeenCalledOnce();
     expect(commits.mock.calls[0][0].change.operations.map((operation: ScoreEditOperation) => operation.type)).toEqual(['set-velocity']);
     expect(editor.score.getNote(a)!.performed).toEqual({onsetSec: .45, durationSec: .48, velocity: 90});
     renderer.dispose();
   });
 
-  it('selects a non-first note through the native keyboard alternative and edits, deletes and undoes it', () => {
+  it('selects a non-first note through the note menu and edits, deletes and undoes it', () => {
     const {editor, editing, renderer, host, commits} = mounted();
-    const picker = host.querySelector<HTMLSelectElement>('[aria-label="Select existing note"]')!;
     const field = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const button = (label: string) => [...host.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === label)!;
-    host.querySelector<HTMLButtonElement>('[part~="values-toggle"]')!.click();
+    host.querySelector<HTMLButtonElement>('[part~="values-toggle"] button')!.click();
     expect(host.querySelector<HTMLElement>('[part~="note-properties"]')!.hidden).toBe(false);
-    picker.focus(); picker.value = 'note:b'; picker.dispatchEvent(new Event('change', {bubbles: true}));
-    expect(editing.state.interaction.selectedNoteIds).toEqual([b]); expect(document.activeElement).toBe(picker);
+    chooseNote(host, (label) => label.includes('quarter 3'));
+    expect(editing.state.interaction.selectedNoteIds).toEqual([b]); expect(document.activeElement).toBe(noteMenu(host));
     expect(field('Onset (quarters)').value).toBe('3'); expect(field('Written MIDI pitch').value).toBe('64');
     expect(button('Apply to selected note').disabled).toBe(false); expect(editor.getSnapshot().documentRevision).toBe(0);
-    for (const key of ['ArrowLeft', 'Home', 'End', 'Delete']) picker.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
+    for (const key of ['Home', 'End', 'Delete']) noteMenu(host).dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
     expect(editor.getSnapshot().documentRevision).toBe(0); expect(editor.score.getNote(b)).toBeDefined();
-    field('Onset (quarters)').focus(); field('Onset (quarters)').value = '7/2';
+    typeInto(field('Onset (quarters)'), '7/2');
     button('Apply to selected note').focus(); renderer.updatePlayback({seconds: .5});
     expect(field('Onset (quarters)').value).toBe('7/2');
     button('Apply to selected note').click();
     expect(editor.score.getNote(b)!.onsetQuarters.toJSON()).toEqual([7, 2]); expect(editor.score.getNote(b)!.pitch.midi).toBe(64);
     expect(editor.score.getNote(a)!.onsetQuarters.toJSON()).toEqual([1, 1]); expect(commits).toHaveBeenCalledOnce();
     button('Delete selected notes').focus(); button('Delete selected notes').click();
-    expect(editor.score.getNote(b)).toBeUndefined(); expect(picker.value).toBe(''); expect(picker.querySelector('[value="note:b"]')).toBeNull();
+    expect(editor.score.getNote(b)).toBeUndefined(); expect(shownNote(host)).toBe('No selection');
+    expect(noteLabels(host).some((label) => label.includes('quarter 7/2'))).toBe(false);
     button('Undo').focus(); button('Undo').click();
-    expect(editor.score.getNote(b)!.onsetQuarters.toJSON()).toEqual([7, 2]); expect(picker.querySelector('[value="note:b"]')).not.toBeNull();
-    expect(picker.value).toBe(''); expect(editing.state.interaction.selectedNoteIds).toEqual([]);
-    picker.focus(); picker.value = 'note:b'; picker.dispatchEvent(new Event('change', {bubbles: true}));
+    expect(editor.score.getNote(b)!.onsetQuarters.toJSON()).toEqual([7, 2]); expect(noteLabels(host).some((label) => label.includes('quarter 7/2'))).toBe(true);
+    expect(shownNote(host)).toBe('No selection'); expect(editing.state.interaction.selectedNoteIds).toEqual([]);
+    chooseNote(host, (label) => label.includes('quarter 7/2'));
     expect(field('Onset (quarters)').value).toBe('7/2'); expect(editor.getState().history.undoCount).toBe(1);
     renderer.dispose(); editing.dispose(); editor.dispose();
   });
@@ -435,30 +460,30 @@ describe('score grid editing gestures', () => {
     }
     const editor = createScoreEditor(builder.build()), editing = createScoreViewEditing(editor, {editable: true});
     const host = document.createElement('div'); document.body.append(host); const renderer = mountScoreGrid(host, {editing});
-    // The keyboard alternative lives in the note-values card; a closed card's fields cannot take focus.
-    host.querySelector<HTMLButtonElement>('[part~="values-toggle"]')!.click();
-    const picker = host.querySelector<HTMLSelectElement>('[aria-label="Select existing note"]')!;
-    expect([...picker.options].map((option) => option.value)).toEqual(['', 'note:early', 'note:late', 'note:same-pitch']);
-    expect(picker.options[1].textContent).toBe('Piano (part 1) · C4 · quarter 0 · voice 1 · note 1');
-    expect(picker.options[3].textContent).toBe('Piano (part 2) · C4 · quarter 0 · voice 1 · note 1');
-    picker.focus(); const changes = vi.fn(); picker.addEventListener('change', changes);
-    editing.select([NoteId('late')]); expect(picker.value).toBe('note:late');
-    const retained = picker.querySelector('[value="note:late"]'); renderer.updatePlayback({seconds: .5});
-    expect(picker.querySelector('[value="note:late"]')).toBe(retained);
+    // The keyboard alternative lives in the note-values card.
+    host.querySelector<HTMLButtonElement>('[part~="values-toggle"] button')!.click();
+    expect(noteLabels(host)).toEqual(['No selection', 'Piano (part 1) · C4 · quarter 0 · voice 1 · note 1',
+      'Piano (part 1) · C4 · quarter 3 · voice 1 · note 2', 'Piano (part 2) · C4 · quarter 0 · voice 1 · note 1']);
+    noteMenu(host).focus();
+    editing.select([NoteId('late')]); expect(shownNote(host)).toContain('quarter 3');
+    renderer.updatePlayback({seconds: .5});
     editor.transaction('External edit', tx => tx.add({type: 'transpose-notes', noteIds: [NoteId('late')], semitones: 2}));
-    expect(picker.value).toBe('note:late'); expect(picker.selectedOptions[0].textContent).toContain('D4');
+    expect(shownNote(host)).toContain('D4');
     expect(host.querySelector<HTMLInputElement>('[aria-label="Written MIDI pitch"]')!.value).toBe('62');
-    expect(document.activeElement).toBe(picker); expect(changes).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(noteMenu(host));
     editing.select([NoteId('early'), NoteId('same-pitch')]);
-    expect(picker.selectedOptions[0].textContent).toBe('2 notes selected'); expect(picker.selectedOptions[0].disabled).toBe(true);
+    expect(shownNote(host)).toBe('2 notes selected');
     expect(editing.state.interaction.selectedNoteIds).toEqual([NoteId('early'), NoteId('same-pitch')]);
     const revision = editor.getSnapshot().documentRevision;
     host.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     expect(editor.getSnapshot().documentRevision).toBe(revision);
-    picker.value = ''; picker.dispatchEvent(new Event('change', {bubbles: true})); expect(editing.state.interaction.selectedNoteIds).toEqual([]);
-    // A read-only grid hides its numeric alternative; its handlers stay inert.
+    // The summary row chooses nothing; No selection clears it.
+    chooseNote(host, (label) => label === '2 notes selected');
+    expect(editing.state.interaction.selectedNoteIds).toEqual([NoteId('early'), NoteId('same-pitch')]);
+    chooseNote(host, (label) => label === 'No selection'); expect(editing.state.interaction.selectedNoteIds).toEqual([]);
+    // A read-only grid hides its numeric alternative; its menu takes no input.
     editing.setEditable(false); expect(host.querySelector<HTMLDetailsElement>('[part~="note-properties"]')!.hidden).toBe(true);
-    picker.value = 'note:late'; picker.dispatchEvent(new Event('change', {bubbles: true})); expect(editing.state.interaction.selectedNoteIds).toEqual([]);
+    expect(noteMenu(host).disabled).toBe(true);
     renderer.dispose(); editing.dispose(); editor.dispose();
   });
 
@@ -467,12 +492,12 @@ describe('score grid editing gestures', () => {
     const peer = createScoreViewEditing(editor, {interactionSession: editing.session});
     const field = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const apply = [...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'Apply to selected note')!;
-    host.querySelector<HTMLButtonElement>('[part~="values-toggle"]')!.click();
-    editing.select([a]); field('Written MIDI pitch').value = '72';
+    host.querySelector<HTMLButtonElement>('[part~="values-toggle"] button')!.click();
+    editing.select([a]); typeInto(field('Written MIDI pitch'), '72');
     const active = focused === 'input' ? field('Written MIDI pitch') : apply; active.focus();
     peer.select([b]);
     expect(document.activeElement).toBe(active);
-    expect(host.querySelector<HTMLSelectElement>('[aria-label="Select existing note"]')!.value).toBe('note:b');
+    expect(shownNote(host)).toContain('quarter 3');
     expect(field('Onset (quarters)').value).toBe('3'); expect(field('Written MIDI pitch').value).toBe('64');
     expect(editor.getSnapshot().documentRevision).toBe(0);
     apply.click();
@@ -483,10 +508,10 @@ describe('score grid editing gestures', () => {
 
   it('refreshes fields on same-note revisions and history changes but preserves pending values within one binding', () => {
     const {editor, editing, renderer, host} = mounted(); editing.select([a]);
-    host.querySelector<HTMLButtonElement>('[part~="values-toggle"]')!.click();
+    host.querySelector<HTMLButtonElement>('[part~="values-toggle"] button')!.click();
     const field = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const apply = [...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'Apply to selected note')!;
-    field('Onset (quarters)').value = '9'; field('Written MIDI pitch').value = '72'; apply.focus();
+    typeInto(field('Onset (quarters)'), '9'); typeInto(field('Written MIDI pitch'), '72'); apply.focus();
     editor.transaction('External change', (tx) => {
       tx.add({type: 'move-notes', noteIds: [a], deltaQuarters: [1, 1]});
       tx.add({type: 'transpose-notes', noteIds: [a], semitones: 2});
@@ -498,7 +523,7 @@ describe('score grid editing gestures', () => {
     apply.click(); expect(editor.getSnapshot().documentRevision).toBe(1);
     editor.undo(); expect(field('Onset (quarters)').value).toBe('1'); expect(field('Written MIDI pitch').value).toBe('60');
     editor.redo(); expect(field('Onset (quarters)').value).toBe('2'); expect(field('Written MIDI pitch').value).toBe('62');
-    field('Onset (quarters)').value = '5/2';
+    typeInto(field('Onset (quarters)'), '5/2');
     editing.select([a]); editor.markSaved(); renderer.updatePlayback({seconds: .5});
     expect(field('Onset (quarters)').value).toBe('5/2');
     renderer.surface.focus(); renderer.updatePlayback({seconds: .5});
@@ -511,8 +536,8 @@ describe('score grid editing gestures', () => {
     const {editor, editing, renderer, host} = mounted(); editing.select([a]);
     const field = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const button = (label: string) => [...host.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === label)!;
-    field('Onset (quarters)').focus(); field('Onset (quarters)').value = '5';
-    field('Written MIDI pitch').value = '72'; field('Duration (quarters)').value = '1/2'; field('Velocity').value = '65';
+    typeInto(field('Onset (quarters)'), '5');
+    typeInto(field('Written MIDI pitch'), '72'); typeInto(field('Duration (quarters)'), '1/2'); typeInto(field('Velocity'), '65');
     editor.transaction('Delete externally', (tx) => tx.add({type: 'delete-notes', noteIds: [a]}));
     expect(button('Apply to selected note').disabled).toBe(true);
     host.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
@@ -550,7 +575,7 @@ describe('score grid editing gestures', () => {
   it('rejects a numeric edit superseded by a document change while cancelling the shared draft', () => {
     const {editor, editing, renderer, host, commits} = mounted(); editing.select([a]);
     const field = host.querySelector<HTMLInputElement>('[aria-label="Onset (quarters)"]')!;
-    field.focus(); field.value = '2'; editing.preview([move]);
+    typeInto(field, '2'); editing.preview([move]);
     let replace = true;
     const off = editing.session.subscribe((snapshot) => {
       if (replace && !snapshot.draft) {
@@ -575,7 +600,7 @@ describe('score grid editing gestures', () => {
           editor.transaction('External resize', (tx) => tx.add({type: 'resize-notes', noteIds: [a], durationQuarters: [4, 1]}));
         }
       });
-      if (command === 'delete-button') host.querySelector<HTMLButtonElement>('[part~="delete-button"]')!.click();
+      if (command === 'delete-button') host.querySelector<HTMLButtonElement>('[part~="delete-button"] button')!.click();
       else if (command === 'double-click') renderer.surface.dispatchEvent(new MouseEvent('dblclick', {clientX: X(6.25), clientY: Y(64), bubbles: true}));
       else renderer.surface.dispatchEvent(new KeyboardEvent('keydown', {
         key: command === 'delete-key' ? 'Delete' : command === 'transpose' ? 'ArrowUp' : 'ArrowRight',
@@ -603,7 +628,7 @@ describe('score grid editing gestures', () => {
           editor.transaction('External resize', (tx) => tx.add({type: 'resize-notes', noteIds: [a], durationQuarters: [4, 1]}));
         }
       });
-      if (command.endsWith('button')) host.querySelector<HTMLButtonElement>(`[part~="history-button"][aria-label="${command.startsWith('redo') ? 'Redo' : 'Undo'}"]`)!.click();
+      if (command.endsWith('button')) host.querySelector<HTMLButtonElement>(`[part~="history-button"] button[aria-label="${command.startsWith('redo') ? 'Redo' : 'Undo'}"]`)!.click();
       else renderer.surface.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, shiftKey: command.startsWith('redo'), bubbles: true}));
       expect(editor.getSnapshot().documentRevision).toBe(revision + 1);
       expect(editor.score.getNote(a)!.duration.quarters.toString()).toBe('4');

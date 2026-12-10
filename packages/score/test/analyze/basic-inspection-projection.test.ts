@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type NoteData} from '../../src/core';
-import {projectBasicInspection} from '../../src/analyze/headless/basic-inspection';
+import {projectBasicInspection} from '../../src/analyze/api/basic-inspection';
 
 function builder() {
   const value = new ScoreBuilder();

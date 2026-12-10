@@ -60,7 +60,7 @@ The spectrum is a sampled FFT display, not calibrated sound pressure.
 
 <score-synth-panel target="#room" sections="effects"></score-synth-panel>
 <score-synth-panel target="#room" sections="effects"></score-synth-panel>
-<audio-spectrum-analyzer input="#desk" port="master"></audio-spectrum-analyzer>
+<audio-spectrum input="#desk" port="master"></audio-spectrum>
 ```
 
 Use your site's base path for asset URLs. Every player is a module scope and the
@@ -201,7 +201,7 @@ panel.parameterMacros = [{id: 'brightness', label: 'Brightness', targets: [
 // Retain Sound while its player is in use; dispose it after removing that player.
 ```
 
-Use [`ParamHandle`, `ControlLFO` and `ParamMacro`](/kernel/api/#shared-parameters)
+Use [`ParamHandle`, `ControlLFO` and `ParamMacro`](/kernel/api/module/#shared-parameters)
 directly for Headless or custom UI, including Audio effect parameters. Native
 control signals are domain-neutral; connecting them requires compatible units,
 an explicit mapping depth and the same audio context. A legacy callback target
@@ -270,11 +270,11 @@ for (const registration of registrations) registration.release();
 audio.dispose();
 ```
 
-[`ModuleProjectRuntime`](/kernel/api/#project-runtime) validates and stages a
+[`ModuleProjectRuntime`](/kernel/api/module/#project-runtime) validates and stages a
 candidate before replacing the working graph. Factory or asset failure preserves
 that graph; missing plugins remain unresolved and recoverable. The
 [standard factories](/bridge/api/#project-module-factories) resolve exact
-ID/version pairs. The [editor binding](/kernel/api/#project-editor-binding)
+ID/version pairs. The [editor binding](/kernel/api/module/#project-editor-binding)
 projects real ports, routes and mappings into plain state with connect,
 disconnect and move commands. The packages ship no graph editor: an
 application or an authoring tool draws that state with its own interface.
@@ -300,12 +300,12 @@ context. Restoring a graph can cut its previous effects' tails; it does not
 promise an automatic crossfade, acoustic latency compensation or uninterrupted
 device output. For an application-owned effect bus that needs an explicit
 crossfade/tail budget, use
-[`TransitionInsertChain`](/kernel/api/#explicit-effect-transitions). It creates
+[`TransitionInsertChain`](/kernel/api/effect/#explicit-effect-transitions). It creates
 fresh effect generations; it does not silently migrate parameter or CV handles.
 
 ## Related
 
-- [Kernel module and Session contracts](/kernel/api/#module--webmusickernelmodule)
+- [Kernel module and Session contracts](/kernel/api/module/)
 - [Score effect declaration](/score/element/play/score-effect/)
 - [Audio effect declaration](/audio/element/play/audio-effect/)
 - [Explicit Score/Audio semantic coordination](/bridge/composition/)

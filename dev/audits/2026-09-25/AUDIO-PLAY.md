@@ -40,7 +40,7 @@ Source fixtures do not measure audible synchronization or native device capture.
 | AP-12 | Recorder reported success with a suspended context | Await running readiness, own pending resources and cancel late completion; [Recorder lifecycle tests](../../../packages/audio/test/play/recorder-lifecycle.test.ts) |
 | AP-13 | Input level ignored the right channel | RMS over the retained channel/frame energy, including right-only and opposite-phase fixtures; Recorder lifecycle tests |
 | AP-14 | Recorder error handlers could not immediately retry | Publish idle state and release the failed operation before failure notification; [Recorder Element tests](../../../packages/audio/test/play/recorder-element.test.ts) |
-| AP-15 | Meter tuning replaced public ports and broke the caller's audio route | In-place configuration, validation/rollback and failed replacement preservation; [Kernel meter tests](../../../platform/kernel/test/analyser-meter.test.ts), [Meter Element tests](../../../packages/audio/test/view/audio-meter-element.test.ts) |
+| AP-15 | Meter tuning replaced public ports and broke the caller's audio route | In-place configuration, validation/rollback and failed replacement preservation; [Kernel meter tests](../../../platform/kernel/test/analyser-meter.test.ts), [Meter Element tests](../../../packages/audio/test/analyze/audio-meter-element.test.ts) |
 
 Related alignment includes queue-preserving policy setters and autoplay edits,
 short naturally-ended mixer members rejoining a backwards seek while independent

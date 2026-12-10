@@ -7,6 +7,28 @@
 // ============================================================================
 
 import type {Effect, EffectNodes} from '../core';
+import {
+  bitcrusherEffect,
+  chorusEffect,
+  compressorEffect,
+  delayEffect,
+  distortionEffect,
+  filterEffect,
+  gainEffect,
+  limiterEffect,
+  pannerEffect,
+  reverbEffect,
+  tremoloEffect,
+  type BitcrusherEffectOptions,
+  type ChorusEffectOptions,
+  type CompressorEffectOptions,
+  type DelayEffectOptions,
+  type DistortionEffectOptions,
+  type FilterEffectOptions,
+  type LimiterEffectOptions,
+  type ReverbEffectOptions,
+  type TremoloEffectOptions,
+} from '@webmusic/kernel/effect';
 
 export {insertEffect, type Effect, type EffectNodes} from '../core';
 
@@ -15,25 +37,16 @@ type EffectFactory = (context: BaseAudioContext) => EffectNodes;
 export interface GainOptions {
   value?: number;
 }
-export interface FilterOptions {
-  type?: BiquadFilterType;
-  frequency?: number;
-  Q?: number;
-  gain?: number;
-}
-export interface DelayOptions {
-  delaySeconds?: number;
-  feedback?: number;
-  wet?: number;
-  dry?: number;
-}
-export interface CompressorOptions {
-  threshold?: number;
-  knee?: number;
-  ratio?: number;
-  attack?: number;
-  release?: number;
-}
+/** The options of the insert effects, which are Kernel's recipes (DEC-158), under their Audio names. */
+export type FilterOptions = FilterEffectOptions;
+export type DelayOptions = DelayEffectOptions;
+export type CompressorOptions = CompressorEffectOptions;
+export type ReverbOptions = ReverbEffectOptions;
+export type LimiterOptions = LimiterEffectOptions;
+export type TremoloOptions = TremoloEffectOptions;
+export type ChorusOptions = ChorusEffectOptions;
+export type DistortionOptions = DistortionEffectOptions;
+export type BitcrusherOptions = BitcrusherEffectOptions;
 
 /** Wrap a factory function as an Effect. The escape hatch / shared internal ctor. */
 function makeEffect(factory: EffectFactory, label?: string, parameterDescriptors?: Effect['parameterDescriptors']): Effect {
@@ -51,78 +64,62 @@ export function customEffect(impl: EffectFactory | EffectNodes, label?: string):
   return makeEffect(typeof impl === 'function' ? impl : () => impl, label);
 }
 
+// The insert effects are Kernel's recipes (DEC-158), the ones Score's `Effect.*` are: one set of types,
+// parameters and sounds on both sides. Each is lazy, carries its label and the parameters a panel turns.
+
 /** A simple gain stage. */
 export function gain(options: GainOptions | number = {}): Effect {
-  const value = typeof options === 'number' ? options : options.value ?? 1;
-  return makeEffect((ctx) => {
-    const g = ctx.createGain();
-    g.gain.value = value;
-    return {input: g, output: g, params: {gain: g.gain}};
-  }, 'Gain', {gain: {unit: 'linear-gain', defaultValue: value, displayRange: {min: 0, max: 2}, step: 0.01}});
+  return gainEffect(typeof options === 'number' ? options : options.value ?? 1);
+}
+
+/** A stereo panner, -1 left to 1 right. */
+export function panner(pan = 0): Effect {
+  return pannerEffect(pan);
 }
 
 /** A biquad filter (lowpass by default). */
 export function filter(options: FilterOptions = {}): Effect {
-  return makeEffect((ctx) => {
-    const f = ctx.createBiquadFilter();
-    f.type = options.type ?? 'lowpass';
-    f.frequency.value = options.frequency ?? 1000;
-    f.Q.value = options.Q ?? 1;
-    if (options.gain != null) f.gain.value = options.gain;
-    return {input: f, output: f, params: {frequency: f.frequency, Q: f.Q, gain: f.gain}};
-  }, 'Filter', {
-    frequency: {unit: 'Hz', defaultValue: options.frequency ?? 1000, displayRange: {min: 20, max: 12_000}, step: 1},
-    Q: {unit: !options.type || ['lowpass', 'highpass'].includes(options.type) ? 'dB' : 'ratio', defaultValue: options.Q ?? 1, displayRange: {min: 0.1, max: 20}, step: 0.1},
-    gain: {unit: 'dB', defaultValue: options.gain ?? 0, displayRange: {min: -24, max: 24}, step: 0.1},
-  });
+  return filterEffect(options);
 }
 
 /** A feedback delay with wet/dry mix. */
 export function delay(options: DelayOptions = {}): Effect {
-  return makeEffect((ctx) => {
-    const time = options.delaySeconds ?? 0.25;
-    const input = ctx.createGain();
-    const output = ctx.createGain();
-    const node = ctx.createDelay(Math.max(1, time + 1));
-    node.delayTime.value = time;
-    const feedback = ctx.createGain();
-    feedback.gain.value = options.feedback ?? 0.3;
-    const wet = ctx.createGain();
-    wet.gain.value = options.wet ?? 0.3;
-    const dry = ctx.createGain();
-    dry.gain.value = options.dry ?? 1;
+  return delayEffect(options);
+}
 
-    const edges: EffectEdge[] = [
-      [input, dry], [dry, output], [input, node], [node, feedback],
-      [feedback, node], [node, wet], [wet, output],
-    ];
-    const dispose = connectOwnedEdges(edges);
-    return {input, output, params: {time: node.delayTime, feedback: feedback.gain, wet: wet.gain, dry: dry.gain}, dispose};
-  }, 'Delay', {
-    time: {unit: 's', range: {min: 0, max: Math.max(1, (options.delaySeconds ?? 0.25) + 1)}, defaultValue: options.delaySeconds ?? 0.25, displayRange: {min: 0, max: 1}, step: 0.01},
-    feedback: {unit: 'linear-gain', defaultValue: options.feedback ?? 0.3, displayRange: {min: 0, max: 0.95}, step: 0.01},
-    wet: {unit: 'linear-gain', defaultValue: options.wet ?? 0.3, displayRange: {min: 0, max: 1}, step: 0.01},
-    dry: {unit: 'linear-gain', defaultValue: options.dry ?? 1, displayRange: {min: 0, max: 1}, step: 0.01},
-  });
+/** A convolution reverb with wet/dry mix. */
+export function reverb(options: ReverbOptions = {}): Effect {
+  return reverbEffect(options);
 }
 
 /** A dynamics compressor. */
 export function compressor(options: CompressorOptions = {}): Effect {
-  return makeEffect((ctx) => {
-    const c = ctx.createDynamicsCompressor();
-    if (options.threshold != null) c.threshold.value = options.threshold;
-    if (options.knee != null) c.knee.value = options.knee;
-    if (options.ratio != null) c.ratio.value = options.ratio;
-    if (options.attack != null) c.attack.value = options.attack;
-    if (options.release != null) c.release.value = options.release;
-    return {input: c, output: c, params: {threshold: c.threshold, knee: c.knee, ratio: c.ratio, attack: c.attack, release: c.release}};
-  }, 'Compressor', {
-    threshold: {unit: 'dB', defaultValue: options.threshold ?? -24, displayRange: {min: -60, max: 0}, step: 0.1},
-    knee: {unit: 'dB', defaultValue: options.knee ?? 30, displayRange: {min: 0, max: 40}, step: 0.1},
-    ratio: {unit: 'ratio', defaultValue: options.ratio ?? 12, displayRange: {min: 1, max: 20}, step: 0.1},
-    attack: {unit: 's', defaultValue: options.attack ?? 0.003, displayRange: {min: 0, max: 1}, step: 0.001},
-    release: {unit: 's', defaultValue: options.release ?? 0.25, displayRange: {min: 0, max: 1}, step: 0.01},
-  });
+  return compressorEffect(options);
+}
+
+/** A brick-wall limiter. */
+export function limiter(options: LimiterOptions = {}): Effect {
+  return limiterEffect(options);
+}
+
+/** A tremolo: the level rises and falls. */
+export function tremolo(options: TremoloOptions = {}): Effect {
+  return tremoloEffect(options);
+}
+
+/** A chorus: a short swept delay over the untouched signal. */
+export function chorus(options: ChorusOptions = {}): Effect {
+  return chorusEffect(options);
+}
+
+/** A wave-shaping distortion with drive and wet/dry mix. */
+export function distortion(options: DistortionOptions = {}): Effect {
+  return distortionEffect(options);
+}
+
+/** A bit crusher with wet/dry mix. */
+export function bitcrusher(options: BitcrusherOptions = {}): Effect {
+  return bitcrusherEffect(options);
 }
 
 /** Compose several effects in series; nullish entries are skipped. */

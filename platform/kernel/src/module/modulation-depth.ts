@@ -17,9 +17,14 @@ import type {ParamMapping} from './param-audio';
 import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamHandle, ParamSnapshot} from './parameter';
 
+/** The control that shows a `ModulationDepth`: a dial, a slider or a number. */
 export type ModulationDepthKind = 'dial' | 'slider' | 'number';
 const KINDS: readonly string[] = ['dial', 'slider', 'number'];
 
+/**
+ * Options of `ModulationDepth`: the module and parameter whose modulation depth it
+ * shows, the modulation, its span, and the control that shows it.
+ */
 export interface ModulationDepthOptions extends GraphModuleOptions {
   /** The module whose parameter is modulated: a module ID in the control's own context. Without one the control is disabled. */
   readonly module?: string;

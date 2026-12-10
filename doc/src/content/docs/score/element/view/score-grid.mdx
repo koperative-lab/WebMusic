@@ -51,7 +51,7 @@ and **note-height** on the element. Reloading the page discards edits.
 <score-grid input="#grid-player" editable snap="1/16" velocity-lane></score-grid>
 ```
 
-`defineAllViewElements()` from the same entry also registers this tag. A
+`defineAllScoreViewElements()` from the same entry also registers this tag. A
 read-only grid needs no editor: `<score-grid input="#p">` borrows the
 player's score, and `src` or `.score` supply one directly.
 
@@ -313,21 +313,27 @@ alone. A read-only grid is one labeled image outside the tab order.
 
 The grid is light DOM, so style its parts with ordinary attribute selectors
 such as `score-grid [part~="toolbar"]`, not `::part()`. The host is a
-block filling its container; `width` and `height` size it.
+block filling its container; `width` and `height` size it. Every control in it
+is an object of the UI Kit (DEC-134): the tools are [toggles and
+buttons](/uikit/values/) with the kit's glyphs, the snap and the card's note
+and part are [menus](/uikit/values/) whose cards open over the grid, the onset
+and length are [text fields](/uikit/values/) that take fractions such as
+`3/2`, and the pitch and velocity are [numbers](/uikit/values/). The grid lays
+them out and draws the piano roll; the objects are styled through their own
+contracts.
 
 | Part | Element |
 | --- | --- |
 | `grid` | The bordered window holding the toolbar, viewport and card overlay. |
-| `toolbar` | The one-row icon toolbar along the top; contains `tool-button`, `snap`, `lane-toggle`, `zoom-button`, `delete-button`, `history-button` and `values-toggle`. |
+| `toolbar` | The one-row icon toolbar along the top; its places, each named by `data-grid-tool`, are `tool-button`, `snap`, `lane-toggle`, `zoom-button`, `delete-button`, `history-button` and `values-toggle`. |
 | `overlay` | The dimmed backdrop covering the window while a card is open. |
 | `card` | The adjustment card (a modal `dialog`); its header holds `card-close`. |
-| `snap-options` | The snap choices in the card; each is a `snap-option`. |
-| `note-properties` | The note-values form in the card. |
+| `note-properties` | The note-values form in the card: each `score-grid-field` a `score-grid-caption` over the place of an object (`score-grid-input`), then the `score-grid-actions`. The snap, note and part menus' cards are the UI Kit's (`menu-card`). |
 | `viewport` | The scrolling frame around the drawing. |
 | `canvas` | The scrolled content holding the surface and the sticky layers. |
 | `surface` | The SVG note rows, grid lines, notes and playhead. |
-| `ruler` | The bar ruler, sticky at the top. |
-| `keys` | The piano keys, sticky at the left. |
+| `ruler` | The bar ruler, sticky at the top; its `score-grid-ruler-track` holds the UI Kit's [timeline](/uikit/readouts/#timeline) drawn alone (DEC-138), styled by its `timeline-*` parts and `--wm-timeline-*` tokens. |
+| `keys` | The piano keys, sticky at the left: the UI Kit's [keyboard](/uikit/readouts/#keyboard-staff-and-fretboard) with one row per pitch (DEC-137), styled by its `keyboard-*` parts and `--wm-note-*` tokens. |
 | `velocity-lane` | The velocity lane, sticky at the bottom. |
 | `editing-instructions` | The gesture and key summary, read by assistive technology only. |
 | `editing-status` | The live status, read by assistive technology only. |

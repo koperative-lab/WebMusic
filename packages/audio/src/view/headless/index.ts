@@ -1,26 +1,32 @@
 // ============================================================================
 // @webmusic/audio/view/headless — code-first audio view components.
 //
-// These objects calculate viewport state, waveform columns, spectrogram frames
-// and meter values. They never create a surface or apply visual defaults, so a
+// These objects keep viewport state, waveform columns, spectrogram frames and a
+// live window. They never create a surface or apply visual defaults, so a
 // framework, terminal, native shell or custom renderer can consume the same
 // results. Browser renderers are explicitly available from `/render`; styled
 // Components live at `/element`.
 // ============================================================================
 
 export {
+  createAudioView,
+  type AudioView,
+  type AudioViewListener,
+  type AudioViewOptions,
+  type AudioViewPitchStatus,
+  type AudioViewState,
+  type AudioViewType,
+} from './audio-view';
+
+export {
   LiveScrollBuffer,
-  LiveViewController,
-  createLiveViewController,
-  frequencyColumn,
-  timeDomainColumn,
+  LiveAudioView,
+  createLiveAudioView,
   type LiveColumn,
   type LiveProjectionType,
   type LiveScrollOptions,
-  type LiveViewControllerOptions,
+  type LiveAudioViewOptions,
 } from './live';
-
-export {computeClipPeaks, peaksDuration} from './peaks';
 
 export {
   AudioTimeline,
@@ -35,7 +41,6 @@ export {
 export {
   WaveformViewModel,
   createWaveformViewModel,
-  fitWaveformColumns,
   type WaveformViewModelOptions,
   type WaveformColumn,
   type WaveformChannelPeak,
@@ -48,55 +53,6 @@ export {
   type SpectrogramFrameView,
 } from './spectrogram';
 
-export {
-  AudioMeterController,
-  createAudioMeterController,
-  type AudioMeterControllerOptions,
-  type AudioMeterConfiguration,
-  type AudioMeterLevelFrame,
-  type AudioMeterStereoFrame,
-  type AudioMeterFrequencyInfo,
-  calculateLevelMeter,
-  calculateSpectrumBars,
-  type LevelMeterFrame,
-  type LevelMeterOptions,
-  type SpectrumBarsOptions,
-} from './meter';
-
-export {
-  AudioMeterDisplay,
-  createAudioMeterDisplay,
-  AUDIO_METER_DISPLAY_TYPES,
-  LoudnessEstimator,
-  alignTrigger,
-  decibelsFromLinear,
-  describeFrequency,
-  fractionOf,
-  frequencyAt,
-  kWeightingRatio,
-  peakFrequency,
-  projectSpectrum,
-  spectralCentroid,
-  stereoCorrelation,
-  vuDeflection,
-  vuFromRms,
-  windowLevel,
-  type AudioMeterDisplayOptions,
-  type AudioMeterDisplaySource,
-  type AudioMeterDisplaySnapshot,
-  type AudioMeterDisplayType,
-  type AudioMeterFrequencyScale,
-  type AudioMeterLoudnessMode,
-  type AudioMeterTrigger,
-  type AudioMeterVuSnapshot,
-  type AudioMeterLoudnessSnapshot,
-  type AudioMeterWaveformSnapshot,
-  type AudioMeterOscilloscopeSnapshot,
-  type AudioMeterSpectrumSnapshot,
-  type AudioMeterSpectrumPeak,
-  type AudioMeterSpectrogramSnapshot,
-  type AudioMeterStereometerSnapshot,
-} from './meter-display';
 
 export {
   bindPlayerToAudioTimeline,
@@ -106,7 +62,7 @@ export {
 } from './binding';
 
 export {
-  createAudioViewEditing, audioDocumentPlaybackCompatible,
+  createAudioViewEditing,
   type AudioViewEditing, type AudioViewEditingOptions, type AudioViewEditingState,
 } from './audio-editing';
 export {
@@ -117,4 +73,3 @@ export {AudioClipEditor, createAudioClipEditor, type AudioClipEditorOptions} fro
 export {
   loadAudioClipEditor, type LoadAudioClipEditorOptions, type AudioClipEditorLoader, type AudioClipEditorLoadLimits,
 } from './load-audio-clip-editor';
-export {renderAudioClipEditor} from './buffer-editor';

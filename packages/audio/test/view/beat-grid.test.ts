@@ -8,7 +8,7 @@ import {applyAudioOperations} from '../../src/view/core/edit-operations';
 import {createAudioClipEditor, type AudioClipEditor} from '../../src/view/headless';
 import {createAudioViewEditing} from '../../src/view/headless/audio-editing';
 import {mountAudioClip, type AudioClipOptions} from '../../src/view/render/audio-clip';
-import {AudioClipViewElement, defineAudioClipViewElement} from '../../src/view/element/audio-clip-view';
+import {AudioClipElement, defineAudioClipElement} from '../../src/view/element/audio-clip';
 
 /** 4 s at 1 kHz drawn at 1000 px/s: one frame per pixel. 120 BPM is a beat every 500 frames. */
 const clip = () => createAudioClip({sampleRate: 1000, channelData: [Float32Array.from({length: 4000}, (_, index) => Math.sin(index / 7) * .5)]});
@@ -81,7 +81,8 @@ const stage = (host: HTMLElement) => host.querySelector('[part~="stage"]')!;
 const viewport = (host: HTMLElement) => host.querySelector('[part~="viewport"]')!;
 const key = (host: HTMLElement, value: string, init: KeyboardEventInit = {}) =>
   viewport(host).dispatchEvent(new KeyboardEvent('keydown', {key: value, bubbles: true, cancelable: true, ...init}));
-const action = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`[data-clip-action="${name}"]`)!;
+/** The UI Kit object's button in the place named for an action (DEC-132). */
+const action = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`[data-clip-action="${name}"] button`)!;
 const group = (host: HTMLElement, name: string) => host.querySelector<HTMLElement>(`[data-group="${name}"]`)!;
 const gridOf = (editor: AudioClipEditor) => editor.getSnapshot().content.beatGrid;
 
@@ -116,7 +117,7 @@ describe('clip view beat grid', () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith(expect.objectContaining({gridEdit: true}), 'gridEdit');
     expect(group(host, 'grid-shift').hidden).toBe(false);
     expect(group(host, 'clipboard').hidden).toBe(true);
-    expect(host.querySelector<HTMLInputElement>('[part~="bpm"]')!.value).toBe('120.00');
+    expect(host.querySelector<HTMLInputElement>('[part~="bpm"] input')!.value).toBe('120.0');
     key(host, 'Escape');
     expect(group(host, 'grid-shift').hidden).toBe(true);
   });
@@ -134,7 +135,7 @@ describe('clip view beat grid', () => {
     action(host, 'grid-half').click();
     expect(gridOf(editor)?.bpm).toBe(60);
     action(host, 'grid-meter').click();
-    host.querySelector<HTMLButtonElement>('[part~="choice"][data-value="3"]')!.click();
+    [...host.querySelectorAll<HTMLButtonElement>('[part~="menu-choice"]')].find((choice) => choice.textContent === '3')!.click();
     expect(gridOf(editor)?.beatsPerBar).toBe(3);
     expect(editor.getState().history.undoCount).toBe(6);
     editor.undo();
@@ -143,9 +144,11 @@ describe('clip view beat grid', () => {
 
   it('types a tempo, sets the downbeat at the cursor and removes the grid', () => {
     const {host, editor, editing} = mount({gridEdit: true});
-    const field = host.querySelector<HTMLInputElement>('[part~="bpm"]')!;
+    // The tempo is the UI Kit's number: typed and entered.
+    const field = host.querySelector<HTMLInputElement>('[part~="bpm"] input')!;
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: '9', bubbles: true}));
     field.value = '93.5';
-    field.dispatchEvent(new Event('change'));
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
     expect(gridOf(editor)?.bpm).toBe(93.5);
     editing.select({startFrame: 777, endFrame: 777});
     key(host, 'd');
@@ -181,6 +184,25 @@ describe('clip view beat grid', () => {
     expect(editor.getState().history.undoCount).toBe(1);
   });
 
+  it('taps a tempo from the median of the taps, as Score\'s metronome does, and starts again after a pause (DEC-175)', () => {
+    vi.useFakeTimers();
+    const {host, editing} = mount({gridEdit: true});
+    const now = vi.spyOn(performance, 'now');
+    const tap = (time: number) => { now.mockReturnValue(time); action(host, 'grid-tap').click(); };
+    // Intervals of 0.5, 0.5, 0.9 and 0.5 s: their median, 0.5 s, is 120 beats a minute; their mean would read 100.
+    for (const time of [20_000, 20_500, 21_000, 21_900, 22_400]) tap(time);
+    expect(editing.state.interaction.draft?.content.beatGrid?.bpm).toBeCloseTo(120);
+    // A tap more than two seconds after the last starts a new run.
+    for (const time of [30_000, 30_400]) tap(time);
+    expect(editing.state.interaction.draft?.content.beatGrid?.bpm).toBeCloseTo(150);
+  });
+
+  it('reads a selection to the millisecond with Kernel\'s formatTime (DEC-175)', () => {
+    const {host} = mount();
+    pointer(stage(host), 'pointerdown', 380); pointer(stage(host), 'pointermove', 1290); pointer(stage(host), 'pointerup', 1290);
+    expect(host.querySelector('[role="status"][part~="audio-clip-offscreen"]')!.textContent).toBe('Selected 0:00.380 to 0:01.290');
+  });
+
   it('snaps to beats and bars, quantizes ruler seeks and jumps by bars', () => {
     const {host, editing, onSeek, onBeatJump, handle} = mount({snap: 'beat', quantize: true});
     pointer(stage(host), 'pointerdown', 380); pointer(stage(host), 'pointermove', 1290); pointer(stage(host), 'pointerup', 1290);
@@ -200,9 +222,9 @@ describe('clip view beat grid', () => {
   });
 });
 
-describe('<audio-clip-view> grid attributes', () => {
+describe('<audio-clip> grid attributes', () => {
   it('reflects grid settings and seeks a playing player with the beat phase kept', async () => {
-    defineAudioClipViewElement();
+    defineAudioClipElement();
     const editor = createAudioClipEditor(clip());
     editor.execute({version: 1, documentId: editor.getSnapshot().documentId, expectedRevision: 0, label: 'Grid', operations: [{type: 'set-beat-grid', grid}]});
     const player = Object.assign(document.createElement('div'), {
@@ -212,7 +234,7 @@ describe('<audio-clip-view> grid attributes', () => {
         return {status: 'ready', attempt: 1, applied: {documentId: snapshot.documentId, documentRevision: snapshot.documentRevision}, documentCoordinates: true};
       },
     });
-    const view = document.createElement('audio-clip-view') as AudioClipViewElement;
+    const view = document.createElement('audio-clip') as AudioClipElement;
     view.setAttribute('input', '#deck');
     view.setAttribute('grid', '');
     view.setAttribute('quantize', '');
@@ -224,7 +246,7 @@ describe('<audio-clip-view> grid attributes', () => {
     expect(view.grid).toBe(true);
     expect(view.quantize).toBe(true);
     expect(view.gridEdit).toBe(false);
-    view.querySelector<HTMLButtonElement>('[data-clip-action="grid-edit"]')!.click();
+    view.querySelector<HTMLButtonElement>('[data-clip-action="grid-edit"] button')!.click();
     expect(view.getAttribute('grid-edit')).toBe('');
     // 0.225 s is a quarter into beat 0 (anchor 0.1); a click near 1.1 s lands a quarter into that beat.
     pointer(view.querySelector('[part~="stage"]')!, 'pointerdown', 1270, 10);

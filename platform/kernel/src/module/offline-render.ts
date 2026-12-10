@@ -2,6 +2,10 @@ import {SessionTransport} from '../session';
 import {ModuleContext} from './context';
 import {createOfflineModuleEnvironment, type OfflineEnvironmentOptions} from './sinks';
 
+/**
+ * Options of `renderModuleGraph`: the offline environment, the root scope's ID,
+ * the Session position to start from, and the graph to build.
+ */
 export interface ModuleGraphRenderOptions extends OfflineEnvironmentOptions {
   /** Root scope ID. Default `offline`. */
   id?: string;

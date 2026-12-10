@@ -178,9 +178,11 @@ declare members, and `.rack` can supply an existing Rack. Transport remains on
 | --- | --- | --- |
 | `master` | attribute | Show the master strip. Absent means shown; `master="false"` leaves the channel strips alone. |
 | `mute` | attribute | Show per-channel mute, enabled by default; `mute="false"` removes the command from the mixer. |
-| `solo` | attribute | Show per-channel solo, enabled by default. Soloing one channel clears the rest; `solo="false"` removes the command. |
+| `solo` | attribute | Show per-channel solo, enabled by default. Soloing one channel clears the rest; `solo="false"` (or `0`, `no`, `off`) removes the command, and any other value names the channel to solo, by its part's id, applied live and once a part that is not there yet arrives. `<audio-mixer>` reads the same words (DEC-161). |
+| `master-volume` | attribute | Master level (linear, `1` unchanged), applied live; a present attribute wins when a Rack is bound, as on `<audio-mixer>`. |
 | `preload` | attribute | An outermost desk, which owns its Session, prepares every part as it joins: the AudioContext (created suspended; the first play resumes it), each part's engine, its channel and the inserts on it, so faders and effect panels are live before the first play. On by default; `preload="none"` defers all of it to the first play. A desk inside a player follows that player's `preload`. |
 | child `<score-rack-part>` | markup | Each declares one rack member. Labelled by its `id`, or by position when it has none. |
+| `.masterVolume` | property | Reads the bound Rack's master level and writes it; set before a Rack is bound, the level waits for it. |
 | `.rack` | property | The `Rack` to mix. Assigning one adopts it — it is never disposed here. Left unset, the element creates its own and disposes it on disconnect. |
 | `.sessionTransport` | property | Read-only `ModuleSession` the parts play in: the desk's own when it is outermost, otherwise the enclosing provider's; `undefined` while disconnected or when a Headless `.rack` is assigned. |
 | `.effect` | property | Post-processing recipe for the rack's summed output. Assign an `Effect` or `Effect.chain(...)`; replacing it updates the owned or assigned Rack in place without rebuilding members. |
@@ -191,18 +193,24 @@ declare members, and `.rack` can supply an existing Rack. Transport remains on
 <details class="component-section">
 <summary>Styling</summary>
 
-The host fits its container and respects native `hidden`. The master stays beside
-the channel bank, which shows every strip and does not scroll (DEC-099); strips are separated by
-hairlines and narrow before any is cut off, names are uppercase mono captions that wrap within their strips, and a
-nonempty bank is a named group that can receive keyboard focus. Resizing does
-not rebuild controls or alter the Rack.
+The host fits its container and respects native `hidden`. The desk is built
+from [UI Kit objects](/uikit/values/) (DEC-117): each strip is an upright slider,
+its name, and toggles showing `M` and `S` to mute and solo. The master stays
+beside the channel bank, which shows every strip and does not scroll (DEC-099);
+strips are separated by hairlines and narrow before any is cut off, names are
+uppercase mono captions that wrap within their strips, and the bank is a named
+group. Resizing does not rebuild controls or alter the Rack.
 
 The `--rc-*` aliases override this desk only. Without them, controls keep their
 `--wm-mixer-*` and shared UIKit theme inputs, including `--wm-foreground`,
 `--wm-foreground-muted`, `--wm-surface-muted` and `--wm-focus-ring`. The fader fill falls back
 to `--rc-fill` → `--wm-mixer-fill` → `--wm-foreground-muted`, and labels to `--rc-text` →
-`--wm-mixer-text` → `--wm-foreground-muted`. Use the exposed parts to
-change the strip or label layout without replacing the fader behavior.
+`--wm-mixer-text` → `--wm-foreground-muted`. Use the exposed parts —
+`::part(score-rack-control-desk)`, `-board`, `-master`, `-channels`, `-strip`,
+`-channel`, `-fader`, `-label`, `-actions`, `-mute`, `-solo` and `-status`, and
+inside them the objects' own, such as `::part(fader-fill)` and
+`::part(toggle-cell)` — to change the strip or label layout without replacing
+the controls' behavior.
 
 The outer surface also reads `--wm-component-background`, `--wm-component-border`,
 `--wm-component-radius` and `--wm-component-padding`. Override just this desk

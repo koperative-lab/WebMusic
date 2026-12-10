@@ -66,7 +66,7 @@ the module named by `input` or found from the nearest provider
 ([modular composition](/bridge/modular-composition/)).
 
 The [Analyze Elements](/audio/element/#analyze) instead inspect a live signal:
-sampled level dynamics, probeable FFT bins, or a sounding note against an A4
+sampled level dynamics, FFT spectra, waveform windows and attacks, or a sounding note against an A4
 reference. They do not replace these report APIs. To show estimated beat
 positions without a dedicated Analyze Element, convert a Headless session's
 `tempo.grid.beats` to point regions for
@@ -77,7 +77,7 @@ positions without a dedicated Analyze Element, convert a Headless session's
 Every analyzer takes decoded samples and returns plain data. The single-channel analyzers (`computeSpectrogram`, `detectOnsets`, `detectOnsetEvents`, `trackPitch`, `extractFeatures`) take one `Float32Array`; the whole-clip analyzers (`computePeaks`, `measureLoudness`, `detectAudioKey`, `detectTempo`) take the channel array. The functions that read a mix — `detectDrumHits`, `detectDownbeats`, `computeChromaFrames`, `detectAudioChords`, `detectSections`, `computeBandEnvelopes`, `trackParts` — take either (the `AnalysisInput` type) and mix channels to mono; the stereo functions take the channel array and read its first two channels. The examples below assume a decoded `clip` from `@webmusic/audio/play`:
 
 ```ts
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 
 const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
 const channels = clip.channels()!;        // Float32Array[] — null for a streaming-only clip
@@ -811,10 +811,89 @@ const {durationSeconds, sampleRate, channels, integratedLufs} = summarizeClip(cl
 
 ## The session and the realtime analyzer
 
-`createAudioAnalysisSession` and `createRealtimeAnalyzer` live on
+`createAudioAnalysisSession`, `createRealtimeAnalyzer` and `<audio-meter>`'s
+`AudioMeterController` and `AudioMeterDisplay` live on
 `@webmusic/audio/analyze/headless` and are documented under
-[Headless › Analyze](/audio/headless/#analyze). Everything on this page is
-one-shot: hand it a clip, get the numbers.
+[Headless › Analyze](/audio/headless/#analyze). Everything else on this page
+is one-shot: hand it a clip, get the numbers.
+
+## Paint meter displays
+
+The eight `<audio-meter>` displays are also available as code (DEC-167): a
+DOM-free [`AudioMeterDisplay`](/audio/headless/analyze/audio-meter/) reduces
+analyser windows into a typed snapshot, and `paintAudioMeterDisplay`, from
+`@webmusic/audio/analyze/render`, draws that snapshot into any caller-owned 2D
+context with a resolved palette. Use `createAudioMeterPainter()` for a frame
+loop; it holds nothing between frames.
+
+```ts
+import {createAudioMeterController, createAudioMeterDisplay} from '@webmusic/audio/analyze/headless';
+import {createAudioMeterPainter, defaultAudioMeterPalette} from '@webmusic/audio/analyze/render';
+
+declare const analyser: AnalyserNode;
+declare const canvas: HTMLCanvasElement;
+
+const controller = createAudioMeterController({analyser});
+const display = createAudioMeterDisplay({type: 'history', windowSeconds: 6});
+const painter = createAudioMeterPainter();
+const palette = defaultAudioMeterPalette('color');
+const context = canvas.getContext('2d')!;
+
+function frame(time: number): void {
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  const snapshot = display.capture(controller, time);
+  painter.paint({context, width: canvas.width, height: canvas.height}, snapshot, palette);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+```
+
+`AudioMeterPalette` carries RGB triples and a font family rather than CSS
+tokens, because a canvas cannot read `var()`: `defaultAudioMeterPalette(theme)`
+returns the neutral light defaults, and `parseCssColor` converts a computed
+colour so an application can resolve its own tokens the way the Element does.
+`meterHueColor(palette, position)` gives a frequency position its hue in
+`color` and the ink in `mono`, for overlays drawn in the same theme. The
+individual painters (`paintVuMeter`, `paintPpmMeter`, `paintPeakMeter`,
+`paintLoudnessMeter`, `paintLoudnessHistory`, `paintRtaBands`,
+`paintStereometer`, `paintTuner`) accept the matching snapshot type and an
+`AudioMeterFrame` — a context with its width and height in CSS pixels;
+`VU_SCALE_MARKS` lists the dial marks in VU and `vuDialLayout(width, height)`
+the radius and pivot both dials fit their frame with. Every painter clears
+nothing and assumes the frame's surface was cleared by its owner.
+
+The meter's palette, type sizes, insets and lamps are the ones the four
+Analyze tools draw with, and its frame is theirs, so the five read alike on a
+page. View's entries no longer carry these names (DEC-172).
+
+## Meter arithmetic
+
+What the displays reduce a window to is stateless, so it is this entry's
+(DEC-172): a custom meter reads the same numbers `<audio-meter>` does.
+
+```ts
+import {calculateLevelMeter, decibelsFromLinear, vuDeflection, vuFromRms} from '@webmusic/audio/analyze';
+
+declare const samples: Float32Array;
+const {rms, peak} = calculateLevelMeter(samples);
+const needle = vuDeflection(vuFromRms(rms, -18));   // 0..1 across the dial
+const peakDbfs = decibelsFromLinear(peak);
+```
+
+| Function | Returns |
+| --- | --- |
+| `calculateLevelMeter(samples, {previousPeak?, peakDecay?})` | `{rms, peak, peakHold}` of a sample window, with a decayed hold. |
+| `calculateSpectrumBars(spectrum, {bars?, normalizeBytes?})` | An FFT vector aggregated into normalized bars. |
+| `decibelsFromLinear(value)` | dBFS of a linear amplitude; `-Infinity` for silence. |
+| `frequencyAt(fraction, scale, minHz?, maxHz?)`, `fractionOf(hz, scale, minHz?, maxHz?)` | A frequency axis — `log`, `mel` or `linear` — in both directions. |
+| `projectSpectrum(bins, sampleRate, columns, scale, …)` | A spectrum resampled onto that axis. |
+| `peakFrequency(bins, sampleRate, …)`, `spectralCentroid(bins, sampleRate)`, `describeFrequency(hz)` | The strongest bin, the centroid, and the nearest note with its cents. |
+| `windowLevel(samples)`, `alignTrigger(samples, count, trigger)` | Mean square and peak of a window; the start of a rising-edge trigger. |
+| `stereoCorrelation(left, right)`, `stereoField(left, right)` | Correlation −1..1; balance and width. |
+| `vuFromRms(rms, referenceDbfs)`, `vuDeflection(vu)` | VU calibration and the dial's needle. |
+| `ppmDeflection(relative)`, `ppmMarkDeflection(mark)`, `PPM_MARKS` | The PPM needle and scale. |
+| `bandLevels(decibels, sampleRate, centers, resolution)`, `kWeightingRatio(spectrumDecibels, weights)` | Band levels around the given centre frequencies, in octaves or thirds; the K-weighting ratio of a frame. |
+| `AUDIO_METER_DISPLAY_TYPES` | The eight display types in catalog order. |
 
 ## An analysis as a job
 
@@ -847,7 +926,7 @@ and stops a list it interrupts.
 Even incrementally, the session runs on the calling thread. To move peaks / loudness / STFT / tempo off the main thread, `createAnalysisWorker` spawns the bundled module worker (`@webmusic/audio/analyze/worker`), which hosts a worker-resident session and exposes the same results behind a Promise API. The worker is **stateful**: `analyze` first makes defensive channel copies, then transfers those copies without another copy. Later `update` calls re-analyze by `clipId` from a serializable list of edits — the big sample arrays do not cross the boundary again. `release` drops a clip's cache.
 
 ```ts
-import {createAnalysisWorker} from '@webmusic/audio/analyze';
+import {createAnalysisWorker} from '@webmusic/audio/analyze/headless';
 
 const client = createAnalysisWorker();    // spawns @webmusic/audio/analyze/worker as a module worker
 const result = await client.analyze(clip, {tasks: ['peaks', 'loudness', 'onsets', 'drums', 'downbeats', 'sections']});
@@ -866,7 +945,7 @@ client.dispose();                          // terminate the worker; in-flight re
 - **Fallback.** When `Worker` is unavailable (Node, SSR) — or constructing one throws — the client transparently runs an in-process session behind the same Promise API.
 - **Custom bundling.** Pass your own Worker or factory — `createAnalysisWorker(worker)` or `createAnalysisWorker(() => worker)` — if the default `new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})` does not suit your bundler.
 
-The wire protocol is exported for advanced use: `handleAnalyzeRequest(state, message)` is the pure, worker-global-free message handler (paired with `createAnalysisWorkerState()`), and the request/response shapes (`AnalyzeWorkerRequest`, `AnalyzeWorkerResponse`, and the per-message `RegisterRequest` / `AnalyzeRequest` / `UpdateRequest` / `ReleaseRequest`) describe the `@webmusic/audio/analyze/worker` boundary. `createRequestTracker()` is the pure id-correlation helper the client uses to match responses to pending promises.
+The client is stateful, so it is Headless — `@webmusic/audio/analyze/headless`, or the `@webmusic/audio/analyze/worker-client` entry — as Score's is (DEC-172). The wire protocol is its own entry, `@webmusic/audio/analyze/worker-protocol`: `handleAnalyzeRequest(state, message)` is the pure, worker-global-free message handler (paired with `createAnalysisWorkerState()`), and the request/response shapes (`AnalyzeWorkerRequest`, `AnalyzeWorkerResponse`, and the per-message `RegisterRequest` / `AnalyzeRequest` / `UpdateRequest` / `ReleaseRequest`) describe the `@webmusic/audio/analyze/worker` boundary.
 
 ## Audio → Score transcription
 
@@ -956,22 +1035,32 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `extractFeatures(channel, sampleRate, names?, opts?)` | Features | Per-frame Meyda features (scalar + vector). |
 | `DEFAULT_FEATURES` | Features | The default Meyda feature set. |
 | `summarizeClip(clip)` | Summary | Duration, sample rate, channels, tags, and integrated LUFS. |
-| `createAnalysisWorker(workerOrFactory?)` | Worker | Off-main-thread analysis behind `analyze` / `update` promises, with an in-process fallback. |
-| `configureAnalysisWorkerScriptUrl(scriptUrl?)`, `resolveAnalysisWorkerUrl(moduleUrl?, classicScriptUrl?)` | Worker | Resolve or configure the shipped worker URL for classic-script hosting; see [Analysis in a Worker](#analysis-in-a-worker). |
-| `createRequestTracker()` | Worker | Pure request-id correlation helper used by the client. |
-| `createAnalysisWorkerState()`, `handleAnalyzeRequest(state, msg)` | Worker | The worker's mutable state and its pure, testable message handler. |
+| `calculateLevelMeter`, `calculateSpectrumBars`, `decibelsFromLinear`, `frequencyAt`, `fractionOf`, `projectSpectrum`, `peakFrequency`, `spectralCentroid`, `describeFrequency`, `windowLevel`, `alignTrigger`, `stereoCorrelation`, `stereoField`, `vuFromRms`, `vuDeflection`, `ppmDeflection`, `ppmMarkDeflection`, `bandLevels`, `kWeightingRatio`, `PPM_MARKS`, `AUDIO_METER_DISPLAY_TYPES` | Meter | [Meter arithmetic](#meter-arithmetic). |
 | `ComputePeaksOptions`, `SpectrogramOptions`, `FFTBackend`, `OnsetOptions`, `OnsetIntervalHistogramOptions`, `OnsetIntervalBin`, `KeyOptions`, `TempoOptions`, `TempoEngine`, `PitchOptions`, `PitchEngine`, `ExtractFeaturesOptions` | Type | Analyzer option bags, interval bins and engine unions. |
 | `OnsetEvent`, `NoteOnset`, `NoteOnsetOptions`, `DrumHit`, `DrumKind`, `DrumHitOptions`, `DownbeatOptions`, `DownbeatResult`, `PitchNoteOptions` | Type | Events, options and results of the onset, note-onset, drum, bar and note functions. |
 | `ChromaOptions`, `ChromaSpectrumOptions`, `ChromaFrames`, `ChordOptions`, `ChordQuality`, `AudioChordCandidate`, `AudioChordResult`, `AudioChordSegment`, `AudioChordOptions` | Type | Options and results of the chroma and chord functions. |
 | `StereoField`, `StereoTrack`, `StereoTrackOptions`, `StereoBand`, `StereoBandOptions`, `SectionOptions`, `SectionAnalysis`, `AudioSection`, `SectionRole`, `BandEnvelopeOptions`, `BandEnvelopes`, `PartOptions`, `PartActivity`, `PartName` | Type | Options and results of the stereo, section, band envelope and part functions. |
 | `RealtimeAnalyzer`, `RealtimeAnalyzerOptions`, `RealtimeFrame`, `RealtimeSource` | Type | The realtime analyzer handle, options, frame, and source. |
 | `AudioAnalysisSession`, `AudioAnalysisSessionOptions` | Type | The incremental session interface and its options. |
-| `AnalysisWorkerClient`, `AnalysisWorkerLike`, `AnalysisWorkerFactory`, `AnalyzeCallOptions`, `RequestTracker` | Type | The worker client and the worker/factory shapes it accepts. |
-| `AnalyzeWorkerRequest`, `AnalyzeWorkerResponse`, `RegisterRequest`, `AnalyzeRequest`, `UpdateRequest`, `ReleaseRequest`, `AudioWorkerState` | Type | The `@webmusic/audio/analyze/worker` message protocol. |
+| `LevelMeterFrame`, `LevelMeterOptions`, `SpectrumBarsOptions`, `AudioMeterDisplayType`, `AudioMeterFrequencyScale`, `AudioMeterBandResolution`, `AudioMeterLoudnessMode`, `AudioMeterTrigger` | Type | Meter arithmetic results and option words. |
 | `AudioAnalysisResult`, `AudioAnalysisTask`, `LoudnessResult`, `TempoResult`, `AudioKeyResult`, `PitchTrackResult`, `PitchNote`, `SpectrogramData`, `AudioFeatureFrames`, `ClipSummary`, `AnalysisInput` | Type | Shared analysis input, result and summary shapes. |
 
 The [`@webmusic/audio/analyze/headless`](/audio/headless/#analyze) entry owns
-`createAudioAnalysisSession` and `createRealtimeAnalyzer`.
+`createAudioAnalysisSession`, `createRealtimeAnalyzer`, `createTransientDetector`
+and the meter's `AudioMeterController` and `AudioMeterDisplay` with their
+helpers.
 `@webmusic/audio/analyze/transcribe` exports `transcribe`, `TranscribeOptions`,
 `TranscribedNote` and `TranscriptionResult`; its options and conversion boundary
 are explained [above](#audio--score-transcription).
+
+### `@webmusic/audio/analyze/render`
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `createAudioMeterPainter`, `paintAudioMeterDisplay` | Meter painters | Draw any meter display snapshot into a caller-owned frame. |
+| `paintVuMeter`, `paintPpmMeter`, `paintPeakMeter`, `paintLoudnessMeter`, `paintLoudnessHistory`, `paintRtaBands`, `paintStereometer`, `paintTuner` | Meter painters | Draw one display's snapshot. |
+| `vuDialLayout`, `VU_SCALE_MARKS` | Helpers | The radius and pivot a dial fits its frame with, and the VU dial marks. |
+| `defaultAudioMeterPalette`, `meterHueColor`, `parseCssColor` | Palette helpers | Neutral palette defaults, the frequency hue and computed-colour parsing. |
+| `AudioMeterFrame`, `AudioMeterPainter`, `AudioMeterPalette`, `AudioMeterTheme` | Types | The frame, painter and palette contracts. |
+
+See [Paint meter displays](#paint-meter-displays).

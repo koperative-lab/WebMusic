@@ -7,7 +7,7 @@ import {
   type ScorePlaybackSource,
   type ScorePlaybackState,
 } from '../../core';
-import {createAnalysisSession, type AnalysisResult, type AnalysisSession, type AnalysisSessionOptions} from './session';
+import {createScoreAnalysisSession, type ScoreAnalysisResult, type ScoreAnalysisSession, type ScoreAnalysisSessionOptions} from './session';
 import {bindAnalysisPlayback, type AnalysisPlaybackBinding, type AnalysisPlaybackUpdate} from './playback-binding';
 import {seekAnalysisPlayback, type AnalysisSeekOutcome} from './seek';
 export type {AnalysisSeekOutcome} from './seek';
@@ -17,13 +17,13 @@ export interface AnalysisFollowerOptions {
   score?: Score;
   playback?: ScorePlaybackSource;
   /** Fixed analysis options for this follower's lifetime. */
-  analysis?: AnalysisSessionOptions;
+  analysis?: ScoreAnalysisSessionOptions;
 }
 
 export interface AnalysisFollowerState {
   readonly revision: number;
   readonly score?: Score;
-  readonly result?: AnalysisResult;
+  readonly result?: ScoreAnalysisResult;
   readonly readiness: ScorePlaybackReadiness | 'mismatched';
   readonly playbackState: ScorePlaybackState;
   readonly nominalSeconds: number | null;
@@ -52,7 +52,7 @@ export function createAnalysisFollower(options: AnalysisFollowerOptions = {}): A
   let source: ScorePlaybackSource | undefined;
   let latestPlayback: ScorePlaybackSnapshot | undefined;
   let binding: AnalysisPlaybackBinding | undefined;
-  let session: AnalysisSession | undefined;
+  let session: ScoreAnalysisSession | undefined;
   const analysisOptions = {...options.analysis};
   const listeners = new Set<(state: AnalysisFollowerState) => void>();
   let disposed = false;
@@ -69,12 +69,12 @@ export function createAnalysisFollower(options: AnalysisFollowerOptions = {}): A
 
   function publish(score: Score | undefined, playback?: ScorePlaybackSnapshot, update?: AnalysisPlaybackUpdate, localTime = 0): void {
     if (disposed) return;
-    let result: AnalysisResult | undefined;
+    let result: ScoreAnalysisResult | undefined;
     let error = playback?.error;
     let readiness: AnalysisFollowerState['readiness'] = playback?.readiness ?? (score ? 'ready' : 'empty');
     try {
       if (score) {
-        if (!session) session = createAnalysisSession(score, analysisOptions);
+        if (!session) session = createScoreAnalysisSession(score, analysisOptions);
         result = session.update(score);
       } else session = undefined;
     } catch (failure) {

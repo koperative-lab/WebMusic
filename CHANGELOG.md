@@ -188,6 +188,326 @@ say what a host upgrading from `0.4.0` has to know.
   right); `extractFeatures` threw on `spectralFlux` and returned zeros for
   `amplitudeSpectrum` and `powerSpectrum`; `tempo.grid` came back from an
   analysis Worker without the methods of a `BeatGrid`.
+- Every Kernel and Bridge type is documented with a row of its own, a
+  component's layout is data, and tap tempo is Kernel's (DEC-175). **Added:**
+  `appendTap`, `TAP_RESET_GAP` and `TAP_WINDOW` in
+  `@webmusic/kernel/transport` (Score's `/play` re-exports them with
+  `tapTempo`); a `step` argument to `formatTime`, which writes Audio's clip
+  readouts to the millisecond. **Changed:** `tapTempo`'s second parameter is
+  `resetGap`; Score's metronome and `TempoController` read the median of their
+  taps; `@webmusic/bridge/component` holds a component's layout and the rules
+  its project keeps, so `controlKindOf`, `controlSize`, `controlCaption`,
+  `CONTROL_KINDS`, `componentContents`, `COMPONENT_FRAME`, `componentFrame`,
+  `componentStage`, `withComponentStage`, `keepComponentSessionPreloaded`,
+  `componentRules`, `withComponentRules`, `ownRules`, `withOwnRules` and
+  `withStyleRule` stay there. **Removed:** Score's `tapBpm` (round `tapTempo`
+  instead).
+- Kernel and Bridge organize their entries by concern, each with its own
+  reference (DEC-174). **Added:** `@webmusic/bridge/component/element`, with
+  `defineManifestElement`, `OFFICIAL_ELEMENT_TAGS` and everything that puts a
+  component on a page; `formatTime` in `@webmusic/kernel/transport` (Score's
+  and Audio's `/play` re-export it); stable `code`s on Kernel's
+  `MessageStackOverflowError`, `ProjectModuleUnavailableError` and
+  `ProcessorUnavailableError`; a reference page per Kernel and Bridge entry,
+  Kernel Headless pages and a Bridge Components guide. **Moved:**
+  `mountComponent`, `defineComponentElement`, `createComponentWam`,
+  `componentSettings`, `settableAttributes`, `applyComponentStyle`,
+  `loadStyleFonts`, `THEME_TOKENS`, `themeToken`, the component views,
+  `mountModuleControl`, the rule checks and stylesheet, and the skins from
+  `@webmusic/bridge/component` to `/component/element`;
+  `@webmusic/bridge/component` now needs no DOM or UI Kit. **Renamed:**
+  Kernel's `*_MOST_*` limits to `MAX_*`. **Removed:** `define` from
+  `ComponentManifest` and its `container` (use
+  `defineManifestElement(manifest)`).
+- Score and Audio offer the same entries (DEC-173). **Added:**
+  `@webmusic/score/view/auto`, `/view/global`, `/analyze/auto`,
+  `/analyze/global` and `/analyze/render` (the four Analyze tools' displays
+  and their `create*Source`); `@webmusic/audio/io/load`, `/io/formats`,
+  `clipFromAudioBuffer` and the `AudioInputLimitError`,
+  `AudioDecodeLimitError`, `AudioLoadTimeoutError` and `AudioLoadAbortError`
+  failures; `@webmusic/audio/play/drivers`; `@webmusic/kernel/drivers` and
+  `@webmusic/kernel/react` (React an optional peer of Kernel);
+  `ScorePlayer.playing`; Audio React's `AudioProvider`, `useAudioClip`,
+  `useOptionalAudioClip`, `useAudioPlayer`, `useAudioCursor`,
+  `SpectrogramView`, `PitchView`, `AudioPlayerControls`,
+  `AudioAnalysisSummary`, `useClipFromUrl` and the `Simple*` presets; Score
+  React's `useScoreFromUrl` and `useScoreRecorder`. **Moved:** Score's tap
+  tempo, LFO, EQ-scale, MIDI-byte, zone, recording, `formatTime` and
+  `pianoKeys` helpers to `@webmusic/score/play`; `createScoreReport` and
+  `rateFromDurations` to `/analyze`; both document-playback predicates to
+  `/view`; the drivers to Kernel (both `/play/drivers` carry them);
+  `useSessionSnapshot` and `useModulePorts` to Kernel (both `/react` carry
+  them). **Renamed:** the register-all functions to
+  `defineAll<Score|Audio><Play|View|Analyze>Elements`; Score React's
+  `usePlayer`, `useCursor`, `PlayerControls` and `AnalysisSummary` (with its
+  props type) to `useScorePlayer`, `useScoreCursor`, `ScorePlayerControls`
+  and `ScoreAnalysisSummary`; Audio React's `useAudioClip(src)` to
+  `useClipFromUrl(src)`, `useAudioAnalysis`'s `analyzing` to `pending`.
+  **Removed:** `@webmusic/score/play/demos`; Audio's `clipOfBuffer`,
+  `useAudioClipPlayer` and the React entry's re-exported model types; the API
+  functions the Element entries repeated.
+- Audio's API and Headless follow Score's (DEC-172). **Added:**
+  `@webmusic/audio/io` with `/io/worker-client`, `/io/worker-protocol` and
+  `/io/worker`; `createAudioView` and its `AudioView*` types;
+  `createAudioPlayerFromUrl` and `AudioPlayerFromUrlOptions`;
+  `renderAudioDocument` and `AudioDocumentHolder` in `/play`.
+  **Moved:** loading, decoding, WAV and `clipToWav`/`clipToBlob` from
+  `/play` to `/io`, and the decode worker from `/play/worker-*` to
+  `/io/worker-*`; `computeClipPeaks`, `peaksDuration`, `fitWaveformColumns`,
+  `computePitchContour`, `fitPitchRange` and the live column builders from
+  `/view/headless` to `/view`; the meter's arithmetic from
+  `/analyze/headless` to `/analyze`; the analysis worker client from
+  `/analyze` to `/analyze/headless`; Score's analysis projections from
+  `/analyze/headless` to `/analyze`. **Renamed:** `LiveViewController` →
+  `LiveAudioView` (`createLiveAudioView`, `LiveAudioViewOptions`);
+  `renderAudioClipEditor` → `renderAudioDocument`; the element's
+  `AudioViewOptions` → `AudioViewRenderOptions`; Score's
+  `createAnalysisSession` → `createScoreAnalysisSession`,
+  `AnalysisSession(Options)` → `ScoreAnalysisSession(Options)`,
+  `AnalysisResult` → `ScoreAnalysisResult`, `detectKey` → `detectScoreKey`,
+  `KeyResult` → `ScoreKeyResult`. **Removed:** `<audio-meter>`'s names from
+  every View entry, and `renderScoreToBuffer`, `renderScoreToWav` and
+  `bufferToWav` from `@webmusic/score/play/headless` (they remain in
+  `/play`).
+- A player's source port publishes its own load, and `controls="hide"` hides
+  all of a player's chrome (DEC-171). **Added:** `AudioPlayer.setPreparation`
+  and the `AudioPlayerPreparation` type in `@webmusic/audio/play/headless`.
+  **Changed:** `<audio-player>`'s `source` port says `loading`, then any
+  failure, while the element loads its `src` or a `load()` input or a caller
+  sets `loading`; `<audio-view port>` and `<audio-clip port>` read that state
+  from the port alone; a source-free `<score-player controls="hide">` hides
+  the waiting transport it shows in place of one.
+- Score View draws live notes as they are played (DEC-170). **Added:**
+  `<score-live>` (`ScoreLiveElement`, `defineScoreLiveElement`,
+  `ScoreLiveType`), a `piano-roll` or `waterfall` of the notes heard in the
+  last `window-seconds` that scrolls in real time, following what
+  `<score-pitch>` follows, with `port`, `width`, `height`, `min-pitch`,
+  `max-pitch`, `note-color`, `active-note-color` and `--wm-score-live-guide`;
+  `defineAllViewElements()` registers it; `createLiveNoteView` and its
+  `LiveNote`, `LiveNoteSnapshot`, `LiveNoteView` and `LiveNoteViewOptions`
+  types in `/view/headless`; `paintLiveNotes`, `liveNotesRange` and their
+  types in `/view/render`; the Bridge component `played`. **Changed:** the
+  Bridge components `live` and `wave` offer the `pitch` type DEC-169 gave
+  their Elements.
+- Audio View draws recordings and live signals along time, under Audio names
+  (DEC-169). **Added:** the `pitch` type on `<audio-view>` — a contour on a
+  note axis from `.pitch` or tracked from the clip drawn, with `min-pitch`,
+  `max-pitch`, `pitch-color` and `--wm-audio-view-pitch` / `-guide` — and on
+  `<audio-live>`, with the same attributes and `--wm-audio-live-pitch` /
+  `-guide`; `port` on `<audio-view>`, `<audio-clip>` (a source port whose clip
+  is drawn) and `<audio-live>` (an audio output tapped); `width` on
+  `<audio-live>`; `renderPitchVisualizer`, `computePitchContour`,
+  `fitPitchRange`, `pitchColumn` and the `PitchContourData`,
+  `PitchRenderOptions`, `PitchContourOptions` and `PitchRange` types.
+  **Renamed:** `<audio-live-view>` → `<audio-live>` (`AudioLiveElement`,
+  `defineAudioLiveElement`, `AudioLiveType`, `--wm-audio-live-surface-*`) and
+  `<audio-clip-view>` → `<audio-clip>` (`AudioClipElement`,
+  `defineAudioClipElement`, `AUDIO_CLIP_FEATURES`, parts `audio-clip-*`, root
+  part `root audio-clip-root`). **Removed:** `<audio-view type="meter">` with
+  `mode`, `bars`, `color` and `peak-color` (use `<audio-meter>`),
+  `renderLoudnessMeter`, `MeterRenderOptions` and `AnalyserSource`.
+  **Changed:** Analyze's `trackPitch` runs the package core's frame loop,
+  which View shares; its results are unchanged.
+- Score's and Audio's Analyze components draw in one display frame, the UI
+  Kit's (DEC-168). **Added:** `mountDisplayFrame`, `displayFrameStyle`,
+  `displayFrameStyleContract`, `defaultDisplayPalette`, `parseDisplayColor`,
+  `DISPLAY_ROLES`, `DISPLAY_SIZES`, `DISPLAY_FRAME_LEAST` and the `Display*`
+  types on `@webmusic/ui/stage`; `size` and `width` on `<score-chord>`,
+  `<score-interval>`, `<score-scale>` and `<score-rhythm>`, and
+  `webscore:error` with `AnalysisErrorDetail` and the `AnalysisSize` type;
+  `frozen` and `resetHold()` on `<audio-meter>` and
+  `AudioMeterDisplay.resetHolds()`. **Changed:** every Audio Analyze token is
+  `--wm-<tag>-*` — the frame's `-height`, `-min-height`, `-background`,
+  `-border`, `-padding` and `-radius`, and eight colour roles
+  (`-foreground`, `-muted`, `-line`, `-active`, `-raised`, `-playhead`,
+  `-warning`, `-danger`) — in place of `--wm-<tag>-surface-*`,
+  `--wm-level-analyzer-*`, `--wm-transient-analyzer-*`,
+  `--wm-oscilloscope-*`, `--wm-spectrum-*`, `--wm-meter-*` and `--wameter-*`;
+  `AudioMeterPalette` is the UI Kit's `DisplayPalette` (`ink` → `foreground`,
+  `grid` → `line`, `fontFamily` → `mono`); the meter's stage part is
+  `audio-meter-stage`; Score's tags default to the 144px `md` cap and a least
+  height of 32px.
+- `<audio-meter>` is Analyze's, reads only standard meters and draws in the
+  four tools' frame; `<audio-level>`'s chart is `timeline` (DEC-167).
+  **Added:** `@webmusic/audio/analyze/render` (the meter's painters and
+  palette helpers, with the `AudioMeterFrame` type);
+  `AudioMeterController`, `AudioMeterDisplay` and their helpers on
+  `@webmusic/audio/analyze/headless`. **Removed:** `<audio-meter>`'s
+  `waveform` and `spectrogram` types (they read as `vu`; use
+  `<audio-live>`) with the `scale` attribute,
+  `AudioMeterWaveformSnapshot`, `AudioMeterSpectrogramSnapshot`, the `scale`
+  and `spectrogramRows` options, `paintWaveformHistory`,
+  `paintSpectrogramHistory` and `meterRampColor`. **Changed:** `<audio-level
+  type="history">` is `type="timeline"`; a fixed meter `height` under 3rem is
+  honoured; the meter probe reads `--wm-meter-warning` through
+  `border-bottom-color`; the `color` theme's green zone is one colour on the
+  meter and the tools. View's meter imports keep working: four reviewed alias
+  files re-export them.
+- `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and
+  `<audio-transient>` are each one frame of a chart or a readout, with no
+  control in it (DEC-166). **Added:** `type` (`timeline|readout`,
+  `curve|readout`, `trace|readout`, `timeline|readout`), `theme`, `size`,
+  `width` and `height` as on `<audio-meter>`; a reflected `frozen` attribute
+  on `<audio-level>` and `<audio-transient>`; `<audio-level>.resetHold()`;
+  `--wm-audio-<tool>-height` and `-min-height`. **Removed:** the panels'
+  toggles, buttons, sliders, tabs and readout rows and their parts, the
+  frequency and time probes (`selectedFrequency`, `selectedTimeMs`,
+  `webaudio:spectrumprobe`, `webaudio:oscilloscopeprobe` and their detail
+  types) and the tokens only the panels read. **Changed:** the tools render
+  in a shadow root and fit a box by their `height` attribute.
+- `<audio-meter>` keeps no display of an Analyze tool's, and reads PPM and
+  band levels (DEC-165). **Added:** `type="ppm"` (a quasi-peak programme
+  meter, marks 1 to 7), `type="rta"` with `bands="third|octave"` (band levels
+  with holds); `paintPpmMeter`, `paintRtaBands`, `bandLevels`,
+  `ppmDeflection`, `ppmMarkDeflection`, `PPM_MARKS` and the snapshot types.
+  **Removed:** `type="spectrum"` and `type="oscilloscope"` — use
+  `<audio-spectrum>` and `<audio-oscilloscope>`, or `rta` and `waveform` to
+  glance at — with `bars`, `timebase-ms`, `trigger`, their snapshot types and
+  painters; `mode="spectrum"` now draws `rta`.
+- `<audio-meter>` gains three types and a wider stereometer (DEC-164).
+  **Added:** `type="peak"` (per-channel sample peaks with hold, clip lamps
+  and the held value), `type="history"` (momentary and short-term loudness
+  over time with gated integrated loudness and loudness range) and
+  `type="tuner"` (one voice's note and cents); in
+  `@webmusic/audio/view/headless` `LoudnessHistogram`, `stereoField` and the
+  snapshot types `AudioMeterPeakSnapshot`, `AudioMeterPeakChannel`,
+  `AudioMeterHistorySnapshot` and `AudioMeterTunerSnapshot`; the
+  stereometer snapshot's optional `balance`, `width` and `history`.
+  **Changed:** a wide stereometer draws correlation, balance and width bars
+  and the correlation's history beside the diamond, its adaptive aspect is
+  2.6:1, and `AUDIO_METER_DISPLAY_TYPES` lists ten types in a new order.
+- **Fixed:** each `<audio-meter>` display lays itself out in its frame
+  (DEC-163): the VU dial is as large as the frame allows and centred in it;
+  the loudness display reads its value at the left of a wide frame with the
+  bars across the rest, or stands them upright under it in a tall one; the
+  spectrum's frequency labels have a strip under the plot; the stereometer's
+  diamond and correlation bar are centred together.
+- Audio's Analyze tags take Score's pattern, the domain and the subject
+  (DEC-162). **Changed:** `<audio-level-analyzer>`,
+  `<audio-spectrum-analyzer>` and `<audio-transient-analyzer>` are
+  `<audio-level>`, `<audio-spectrum>` and `<audio-transient>`; their parts
+  and tokens named after the tag follow (`audio-level-root`,
+  `--wm-audio-level-surface-*`), their pages move and the former routes
+  redirect. Classes, `define…Element` functions, events, attributes and the
+  graph boxes' plugin identifiers are unchanged.
+- The recorders and the mixing desks take the same words (DEC-161).
+  **Added:** `<score-recorder>`'s `toggle()`, `.recording`, `.playing`,
+  `playTake()`, `stopPlayback()`, `togglePlayback()`, `downloadTake()` and
+  `webscore:recordingstart`; `<audio-recorder>`'s `record()`;
+  `<score-rack-control>`'s `master-volume` and `.masterVolume`;
+  `<audio-mixer>`'s `master` and `mute`; `mixerSoloAttr` in
+  `@webmusic/kernel/element`. **Changed:** `<score-rack-control solo="piano">`
+  solos the part `piano`; `<audio-mixer solo="false">` removes its solo
+  toggles, and `solo="true"` solos nothing.
+- Both panels read a module's parameters through Kernel (DEC-160).
+  **Added:** in `@webmusic/kernel/module` `parameterGroupsOf`,
+  `watchParameterGroups` and `ParameterGroup` (Audio's Headless entry
+  re-exports them), `panelParameterOf` with `PanelParameter`, and
+  `formatPanelValue`. **Changed:** `<audio-panel>`'s dials draw a modulation
+  range, sweep a range widened to hold the value and print no `native` unit;
+  the Synth Panel's effects section captions an unlabelled insert `Insert 1`,
+  … and leaves trigger parameters out.
+- Score's and Audio's players take the same words (DEC-159). **Added:**
+  `<audio-player>`'s `time-control` and `volume-control`, its `.volume`,
+  `.rate`, `.pan` and `.loop` properties, the `webaudio:stop` event,
+  `playing` in `webaudio:timeupdate`, the `audio-player-volume` part; in
+  `@webmusic/kernel/element` `playerControlsAttr`, `timeControlAttr`,
+  `volumeControlAttr` and their types. **Changed:** `<score-player>` shows
+  its whole clock unless `time-control` says otherwise, and reads an unknown
+  `time-control` word as `full`; both players read `false`, `0`, `no` and
+  `off` in `controls` as `hide`, and a standalone `<audio-player
+  controls="hide">` hides its transport. **Fixed:** a `<score-player>`'s
+  volume control now moves when `.volume` is set from code.
+- The effects both families insert are Kernel's, so `<audio-effect>` offers
+  all eleven of `<score-effect>`'s types (DEC-158). **Added:** in
+  `@webmusic/kernel/effect` the eleven recipes (`gainEffect` …
+  `bitcrusherEffect`), their option types, `EFFECT_TYPES`,
+  `EFFECT_ATTRIBUTES`, `EFFECT_FILTER_TYPES`, `effectFromAttributes` and the
+  curves; Audio's `panner`, `reverb`, `limiter`, `tremolo`, `chorus`,
+  `distortion` and `bitcrusher`; the `audio-effect` types `panner`, `reverb`,
+  `limiter`, `tremolo`, `chorus`, `distortion` and `bitcrusher`, and the same
+  six in Bridge's `webmusic.effect`. **Changed:** Score's filter, delay and
+  compressor expose a filter's `gain`, a delay's `dry` and a compressor's
+  `knee`, `attack` and `release`; a gain stage sweeps 0–2 on both sides;
+  Score's factories carry labels; an `<audio-effect>` is titled by its type;
+  multi-node effects take down their own edges on disposal. The
+  `<audio-effect>` demo edits its insert with `<audio-panel>`.
+- **Fixed:** a seek to the start of a `createScoreMap` cell of a score
+  without measures read back in the cell before it: the even cells' edges
+  fell between the 1/480-quarter grid positions are read on, and now sit on
+  it (`createScoreMapView`, the map demo).
+- The UI Kit's staff is engraved by VexFlow with the Bravura font, as a
+  score is, so the Readouts canvas, `<score-pitch type="staff">` and a staff
+  in a page are one engraving (DEC-157). **Added:** `@webmusic/ui` depends on
+  `vexflow` 4.2.5, which `/pitch` and the root entry load; the staff parts
+  `staff-lines`, `staff-barline`, `staff-chords` and `staff-chord`, and
+  `data-flags` on a stem; `writtenStaffMarks`, `writtenStaffValue` and their
+  types exported from `@webmusic/score/view`. **Changed:** clefs, heads,
+  accidentals, flags, dots, ledgers, the brace and the key signature are
+  Bravura's outlines; each staff shows its own clef unless `clefs` is
+  `false` or names other slots, and clef strings are no longer drawn; a head
+  without a role is ink rather than the grey of `other`; a flag is one glyph;
+  a column dims as one, its stems and ledgers with its heads. **Fixed:** the
+  metronome's dividers before the tempo and the tap, which a transparent
+  control border had hidden, and a sheet that stopped letting go of its
+  objects when one of them threw.
+- Score draws only its domain views, and the grid's keys and ruler and the
+  pitch view's staff are the UI Kit's (DEC-137–139, DEC-156). **Added:**
+  `KeyboardOptions.layout: 'rows'`, `TimelineOptions.lane` and `surface`,
+  `StaffMark.value`, `dots`, `voice` and `staff`, `StaffOptions.fit`, the
+  staff parts `staff-stem`, `staff-stem-line`, `staff-flag` and `staff-dot`,
+  and Score's `writtenStaffMarks`. **Changed:** `<score-grid>`'s key column
+  is a rows keyboard and its ruler a lane-less timeline (new part
+  `score-grid-ruler-track`); `<score-pitch type="staff">` is the kit staff,
+  its parts `score-pitch-staff`, `-staff-svg` and tokens
+  `--wm-score-pitch-staff-*` gone. `check:architecture` lists what Score
+  draws.
+- No package Component builds a control of its own (DEC-136). **Changed:**
+  Score's React `PlayerControls` is the UI Kit's play toggle and seek slider;
+  its arrow keys step the position by a twentieth. **Added:**
+  `check:architecture` rejects a native form control, widget role, 24-unit
+  icon or text-editable node in Score, Audio or Bridge source.
+- The notation sheet's controls are the UI Kit's objects, and a menu can
+  show glyphs (DEC-135). **Added:** `MenuOptions.glyphs` and the part
+  `menu-glyph` in `@webmusic/ui/controls`; the glyphs `dot`, `rest`, `flat`,
+  `natural`, `sharp`, `tie`, `page`, `flow`, `larger`, `smaller` and
+  `note-whole` to `note-64th`. **Changed:** `<score-sheet>`'s tools are
+  toggles and buttons and its note value a menu of glyphs; its card parts
+  (`score-sheet-overlay`, `-card`, `-card-header`, `-card-title`,
+  `-card-close`, `-duration-options`, `-duration-option`) and
+  `--wm-score-sheet-scrim` are gone.
+- The note grid's controls are the UI Kit's objects (DEC-134). **Added:**
+  the glyphs `draw`, `velocity`, `rows-shorter` and `rows-taller`.
+  **Changed:** `<score-grid>`'s tools are toggles and buttons, the snap a
+  menu, and the values form menus, text fields, numbers and buttons; the
+  parts `score-grid-snap-value`, `-snap-options`, `-snap-option`,
+  `-snap-blank` and `-select` are gone; Score's `/view/render` and `/react`
+  need the optional peer `@webmusic/ui`.
+- The UI Kit gains a field of text (DEC-133). **Added:** `mountText` in
+  `@webmusic/ui/controls`, a line of text sent on Enter or blur, with its
+  card on the Values page.
+- The audio clip editor's controls are the UI Kit's objects (DEC-132).
+  **Added:** thirty-one editor glyphs in `ControlGlyph`. **Changed:**
+  `<audio-clip-view>`'s (now `<audio-clip>`, DEC-169) tools are buttons and
+  toggles, the fade curve and beats per bar menus, the tempo and card fields
+  numbers and the gain HUD a dial; `audio-clip-view-tool-button` is now
+  `audio-clip-tool` and `audio-clip-view-tool-readout` is gone.
+- The metronome and the microphone are strips of the UI Kit's objects
+  (DEC-131). **Added:** `mountSteps` in `@webmusic/ui/signal`, the steps of
+  a cycle with the current one inverted, and the glyphs `microphone` and
+  `tap`. **Changed:** `<score-metronome>` composes a toggle, the steps, a
+  number and a tap button, and `<audio-microphone>` a toggle and the level
+  object; the parts `score-metronome-beat` and `audio-microphone-track` are
+  retired, and their toggles set no `aria-pressed`.
+- The read-outs look like the other objects. **Changed:** in UI Kit
+  `/harmony`, the flow lane, nameplate, chip strip and wheel draw the shared
+  hairline frame and a `.6rem` inset by default (`surface: 'none'` still
+  leaves the frame to a host); in `/timeline`, a region is unfilled until it
+  is selected, when it is inverted, with the new tokens
+  `--wm-timeline-region-selected` and
+  `--wm-timeline-region-selected-foreground`. The Readouts canvas shows the
+  excerpt's bars, whole octaves on the keyboard, the sounding chord on the
+  staff and the guitarist's hand on the fretboard.
 - A note carries how a guitarist plays it, and the tab writes it (DEC-130).
   **Added:** `Note.guitar` (`GuitarTechnique`): string, fret, hammer-on,
   pull-off or slide from the note before, bend with pre-bend and release,
@@ -230,6 +550,140 @@ say what a host upgrading from `0.4.0` has to know.
   identifiers keep theirs. **Fixed:** the documentation site pre-bundles
   VexFlow, so a notation page no longer meets an outdated optimised
   dependency and leaves the View Components undefined.
+- The stage stays (DEC-127). **Changed:** `@webmusic/ui/stage` is no longer
+  deprecated: it is the API a drawing is hosted in, documented among the
+  shared exports of the `@webmusic/ui` reference.
+- The status part stays (DEC-126). **Changed:** `@webmusic/ui/status` is no
+  longer deprecated: it is the kit's shared status part, documented among
+  the shared exports of the `@webmusic/ui` reference.
+- The kit's glyphs stand alone (DEC-125). **Added:** in UI Kit
+  `/controls`, `createControlGlyph(document, glyph)`, the glyph a button or a
+  toggle draws as an SVG of its own. **Changed:** Score's deprecated
+  `createPlayerIcon` draws the players' stroked play and pause glyphs through
+  it, in place of the filled ones of `@webmusic/ui/transport`.
+- Audio's panel is dials (DEC-124). **Changed:** `<audio-panel>`, new in
+  this release (DEC-108), draws a dial for each parameter, in a captioned
+  group for its target and one for each insert, with the parts
+  `audio-panel-*`, in place of `@webmusic/ui/parameter`; the
+  `--wm-parameter-*` tokens keep their meaning.
+- The note input is a keyboard and held buttons (DEC-122). **Added:** in UI
+  Kit `/pitch`, a keyboard state's `held` and `keyLabels` and its handle's
+  `release()`; in `/controls`, a held button — one whose binding has
+  `release()` — a button with text and no glyph, and the glyph `keyboard`.
+  **Changed:** `<score-note-input>` draws its piano as the played keyboard of
+  `/pitch` and its pads and chords as held buttons, under a toolbar with a
+  toggle for musical typing, in place of `@webmusic/ui/note`. Its events,
+  typing and attributes are unchanged and its documented tokens and the
+  `--note-input-*` aliases stay; its parts are now `score-note-input-*` beside
+  the objects' own, and a rule on a `note-surface-*` part or a `.wui-note*`
+  class no longer applies. A held key shows a bar along its front edge; pads
+  are not played by sliding across them; `--wm-note-key-min-width`,
+  `--wm-note-key-alt-border`, `--wm-note-label-alt`, `--wm-note-focus` and
+  `::part(viewport)` are no longer read.
+- The synth panel is a panel of objects (DEC-121). **Added:** in UI Kit
+  `/controls`, a dial's `valueText` and `keyStep`. **Changed:**
+  `<score-synth-panel>` lays out its own sections and draws a dial for each
+  parameter and macro and an LFO of a run toggle, shape tabs, rate and depth
+  dials and a trace of one cycle, in place of `@webmusic/ui/panel`,
+  `/parameter`, `/macro` and `/lfo`. Its documented tokens and the `--synth-*`
+  aliases stay; its parts are now `score-synth-panel-*` beside the objects'
+  own, and a rule on a retired part or class (`section-panel-*`,
+  `parameter-rack-*`, `macro-*`, `lfo-*`, `.lfo-row`, `.shape`, `.rate`…) no
+  longer applies. The LFO's box, chip, track, thumb and button tokens are no
+  longer read.
+- The meter is a level object (DEC-120). **Changed:** `renderLoudnessMeter`
+  and `<audio-view type="meter">` draw with the level of `@webmusic/ui/signal`
+  in place of `@webmusic/ui/meter`: one channel across with its held peak, or
+  a channel for each band. `mode`, `bars`, `height`, `color`, `peakColor`,
+  `backgroundColor` and the `--wm-meter-*` and `--wameter-*` tokens keep their
+  meaning; the parts are the level's (`level-root`, `level-channel`,
+  `level-fill`, `level-peak`), and a style rule on a `meter-*` part or a
+  `.wui-meter*` class no longer applies.
+- The live analysers are panels of objects (DEC-119). **Added:** in UI Kit
+  `/signal`, a cursor on a trace and a spectroscope — a frame's `cursor` and
+  `cursorText`, and the binding's `setCursor`, which makes the object a
+  slider over its drawing — a trace's `level` and `divisions`, a
+  spectroscope's `held` magnitudes, a history's `peaks` and `marks`, and
+  their tokens `--wm-trace-level`, `--wm-trace-cursor`,
+  `--wm-spectroscope-held`, `--wm-spectroscope-cursor`, `--wm-history-peak`
+  and `--wm-history-mark`; in `/controls`, a slider's `keyStep`.
+  **Changed:** `<audio-level-analyzer>`, `<audio-transient-analyzer>`,
+  `<audio-oscilloscope>` and `<audio-spectrum-analyzer>` draw panels of
+  readouts, a history, a trace or a spectroscope, toggles, buttons, sliders
+  and tabs in place of the four presenters. Their documented tokens stay; their
+  parts are now `audio-level-analyzer-*`, `audio-transient-analyzer-*`,
+  `audio-oscilloscope-*` and `audio-spectrum-analyzer-*` beside the objects'
+  own, and a style rule on a retired part, or on the bare `root`, `surface`,
+  `plot` and the like, no longer applies. The surface is a stylesheet, no
+  longer inline style. A probe moves while pressed, not on hover; the trigger
+  edge is a radio group; the scope and the spectrum draw no axis numbers.
+- The playlist is a queue of objects (DEC-118). **Added:** in UI Kit
+  `/controls`, a list row as a `ListItem` `{label, detail?, mark?}` (the
+  parts `list-label`, `list-detail`, `list-mark` and `list-mark-square`, the
+  states `loading` and `failed`, and the token `--wm-list-error`), and the
+  list options `numbered` (the part `list-number`), `followFocus` and
+  `markLabels`. **Changed:** `<audio-playlist>` draws buttons for the previous
+  and the next entry, a play toggle, a seek slider that commits on release,
+  a numbered list of its entries and the status, in place of
+  `@webmusic/ui/playlist`. Its tokens and the `--wapl-*` aliases stay; its
+  parts are now `audio-playlist-*` beside the objects' own, and a style rule
+  on a retired `playlist-*` part no longer applies. The current row has
+  `aria-selected` in place of `aria-current` and a marked one `data-mark` in
+  place of `data-status`; the arrow keys move between rows without choosing.
+  The never-read `--wm-playlist-button*` and `--wm-playlist-primary-*`
+  tokens are no longer declared. **Fixed:** a streamed entry shows its length
+  once its player knows it, not `0:00`; the mixing desks mount their objects
+  where they stay, so a desk's shadow root holds one copy of the controls
+  stylesheet.
+- The mixing desks are strips of objects (DEC-117). **Added:** in UI Kit
+  `/controls`, a toggle's `text` (the part `toggle-text`). **Changed:** an
+  upright slider is as wide as its fader. `<score-rack-control>` and
+  `<audio-mixer>` draw an upright slider, the name and mute and solo toggles
+  for each strip, and buttons for the transport, in place of
+  `@webmusic/ui/mixer`. Their tokens and the `--rc-*` and `--wam-*` aliases
+  stay; their parts are now `score-rack-control-*` and `audio-mixer-*`
+  beside the objects' own, and a style rule on a retired `mixer-*` part or on
+  `rack-control-root`, `-fader`, `-input` or `-label` no longer applies. The
+  channels row is no longer a tab stop.
+- The recorders are strips of objects (DEC-116). **Added:** in UI Kit
+  `/controls`, the type `ControlGlyph`, a toggle's `glyph` as a pair
+  `{off, on}` of glyph names, and a button's `glyph` and `text` (the part
+  `button-text`). **Changed:** `<score-recorder>` and `<audio-recorder>` draw
+  toggles to record and to play the take, the time recorded, the input level
+  of `/signal`, buttons to export and the status line in place of
+  `@webmusic/ui/recorder`. Their tokens and the `--rec-*` and `--war-*`
+  aliases stay; their parts are now `score-recorder-*` and `audio-recorder-*`
+  beside the objects' own, and a style rule on a retired `recorder-*` part,
+  or on `::part(root)`, `record`, `play`, `meter`, `level`, `exports`,
+  `export` or `status`, no longer applies. `--war-muted` and
+  `--war-button-border` colour the idle icons and the lines between groups
+  again.
+- The players' transports are strips of objects (DEC-115). **Added:** in UI
+  Kit `/controls`, the toggle's `glyph` (`'play'` draws play and pause) and
+  `labels` (its name in each state), the slider's `commit: 'release'` (one
+  `setValue` when a drag is let go) and `valueText`, the fader's `commitOn`,
+  and the dial's `readout: false`. **Changed:** `<score-player>`, the
+  transports of `mountPresetPlayer`, `mountRackPlayer` and
+  `mountControllerPlayer`, and `<audio-player>` draw a toggle, a seek slider
+  and the clock (and Score's volume slider or dial) in place of
+  `@webmusic/ui/transport`. A drag on the seek bar seeks once, on release;
+  the play glyph is the kit's. Their documented tokens stay, falling back
+  through the `--wm-transport-*` tokens as before; their parts are now
+  `score-player-*` and `audio-player-*` beside the objects' own, and a style
+  rule on a retired `transport-*` part, or on `<audio-player>`'s `wrap`,
+  `play`, `bar`, `fill` or `time`, no longer applies. **Deprecated:**
+  `createPlayerIcon` in `@webmusic/score/play/element`; a custom control
+  uses a toggle with `glyph: 'play'`.
+- The objects the kit lacked (DEC-114). **Added:** in UI Kit `/controls`,
+  `mountList`, a choice as a column of rows with the style contract `list`;
+  in `/pitch`, `setNote` on a keyboard's binding, which makes it played by
+  pointer and keyboard, with the `keyName` option, the states `held` and
+  `focus` and the token `--wm-pitch-key-held`; and the entry `/signal`, with
+  `mountLevel`, `mountTrace`, `mountSpectroscope` and `mountHistory`, read-outs
+  of an audio signal that pull `read()` once a frame. In Kernel,
+  `control: 'list'` on `Choice` and `ParameterControl`; in Bridge
+  `/component`, the control kind `list`. The documentation gains the Signals
+  family. A project that uses `control: 'list'` is not read by `0.4.0`.
 - Score's Analyze tools draw on a canvas, each in several types (DEC-113).
   **Added:** `type` chooses the drawing — `<score-chord>` `name` (a tuner-like
   readout), `track` (chord blocks on a scrolling timeline that seeks, with
@@ -262,12 +716,14 @@ say what a host upgrading from `0.4.0` has to know.
   the frame it has rendered instead of all at once, so voices not yet due are
   not processed from the first frame: Arabesque No. 1 renders in about a
   second instead of nearly a minute. The audio is the same.
-- The UI Kit holds objects (DEC-110). **Deprecated:** twenty
+- The UI Kit holds objects (DEC-110). **Deprecated:** eighteen
   `@webmusic/ui` entries that draw a component's interface rather than one
   object — `/analysis`, `/level-analyzer`, `/lfo`, `/macro`, `/meter`,
   `/minimap`, `/mixer`, `/note`, `/oscilloscope`, `/panel`, `/parameter`,
-  `/playlist`, `/recorder`, `/spectrum-analyzer`, `/stage`, `/status`,
-  `/track-list`, `/transient-analyzer`, `/transport` and `/workbench`. They
+  `/playlist`, `/recorder`, `/spectrum-analyzer`,
+  `/track-list`, `/transient-analyzer`, `/transport` and `/workbench`;
+  `/status` and `/stage` stay, as what every object and component builds on
+  (DEC-126, DEC-127). They
   stay exported and unchanged while the official Components compose them;
   the `@webmusic/ui` reference lists what replaces each. **Changed:** the
   documentation shows the objects of `/controls`, `/envelope`, `/eq`,

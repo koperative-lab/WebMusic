@@ -12,13 +12,9 @@ import {Sound} from '../headless/sound';
 import {numAttr} from './internal/base';
 import {HTMLElementBase, upgradeProperties} from './internal/base';
 import {downloadScoreRecorderTake} from './internal/score-recorder-export';
-import {
-  recordedNotesToScore,
-  SCORE_RECORDER_VOICE,
-  ScoreRecorderSession,
-  type ScoreRecorderRecordedDetail,
-} from '../headless/recorder';
-import {mountRecorder, type RecorderHandle} from '@webmusic/ui/recorder';
+import {ScoreRecorderSession, type ScoreRecorderRecordedDetail} from '../headless/recorder';
+import {recordedNotesToScore, SCORE_RECORDER_VOICE} from '../core/record';
+import {mountScoreRecorderStrip, type ScoreRecorderStripHandle} from './internal/recorder-strip';
 import {observeModuleContext, observeModuleInput} from '@webmusic/kernel/element';
 import {
   AudioOutputPort,
@@ -47,25 +43,11 @@ interface NoteEventDetail {
   velocity?: number;
 }
 
-const RECORDER_THEME = [
-  ['background', 'bg', 'var(--wm-surface,light-dark(#fff,#111))'],
-  ['border', 'border', 'var(--wm-border,light-dark(#d8d8d8,#333))'],
-  ['text', 'text', 'var(--wm-foreground,light-dark(#111,#eee))'],
-  // Recording is a listed colour meaning, so it has its own token rather than
-  // borrowing an accent (Visual design → Palette).
-  ['accent', 'rec', 'var(--wm-recording,light-dark(#c62828,#ef5350))'],
-  ['accent-text', 'rec-color', 'var(--wm-accent-foreground,light-dark(#fff,#111))'],
-  ['button', 'btn', 'var(--wm-surface,light-dark(#fff,#111))'],
-  ['button-border', 'btn-border', 'var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))'],
-  ['muted', 'label', 'var(--wm-foreground-muted,light-dark(#777,#aaa))'],
-  ['radius', 'radius', 'var(--wm-control-radius,0)'],
-];
-// Preserve inherited public tokens before mapping the legacy --rec-* names.
-const RECORDER_COMPATIBILITY_STYLE = `
-:host{min-width:0;max-width:100%;box-sizing:border-box;${RECORDER_THEME.map(([name, , fallback]) => `--wui-recorder-host-${name}:var(--wm-recorder-${name},${fallback});`).join('')}}
+// The host's box; the strip paints itself from its own stylesheet (DEC-116).
+const RECORDER_HOST_STYLE = `
+:host{min-width:0;max-width:100%;box-sizing:border-box}
 :host(:not([hidden])){display:block}
 :host([hidden]){display:none}
-:where([part~="root"]){background:var(--wm-score-recorder-surface-background,var(--wm-recorder-surface-background,var(--wm-component-background,var(--wm-recorder-background,var(--wm-surface,light-dark(#fff,#111))))));border:var(--wm-score-recorder-surface-border,var(--wm-recorder-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-recorder-border,var(--wm-border,light-dark(#d8d8d8,#333))))));${RECORDER_THEME.map(([name, legacy]) => `--wm-recorder-${name}:var(--rec-${legacy},var(--wui-recorder-host-${name}));`).join('')}}
 `;
 
 /**
@@ -102,7 +84,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private auditionSequence = 0;
 
   private root?: ShadowRoot;
-  private ui?: RecorderHandle;
+  private ui?: ScoreRecorderStripHandle;
   private compatibilityStyle?: HTMLStyleElement;
   private readonly session = new ScoreRecorderSession();
   private live?: InteractivePlayer;
@@ -115,7 +97,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private playback?: ScorePlayer;
   private playbackOff?: () => void;
   private playbackGeneration = 0;
-  private playing = false;
+  private takePlaying = false;
   private playbackPending = false;
   private playbackFailure?: string;
   private selfListening = false;
@@ -355,6 +337,37 @@ export class ScoreRecorderElement extends HTMLElementBase {
     return this.session.active;
   }
 
+  /** Whether a take is being captured: `.recordingActive`, named as `<audio-recorder>` names it (DEC-161). */
+  get recording(): boolean {
+    return this.session.active;
+  }
+
+  /** Whether the last take is playing back. */
+  get playing(): boolean {
+    return this.takePlaying;
+  }
+
+  /** Start a take when idle and stop it while recording, as the record button does. */
+  toggle(): void {
+    if (this.session.active) this.stop();
+    else this.record();
+  }
+
+  /** Play the last take back; nothing happens without one, or while it plays. */
+  playTake(): void {
+    if (this.takeScore && !this.playback) this.togglePlayback();
+  }
+
+  /**
+   * Download the last take, under `fileName`: a name ending `.musicxml` or
+   * `.xml` is MusicXML, any other MIDI — as `<audio-recorder>` downloads its
+   * take as WAV (DEC-161). Nothing happens without a take.
+   */
+  downloadTake(fileName = 'recording.mid'): void {
+    if (!this.takeScore) return;
+    downloadScoreRecorderTake(this.takeScore, /\.(musicxml|xml)$/i.test(fileName) ? 'musicxml' : 'midi', fileName);
+  }
+
   /** Feed and monitor a note directly; recording is conditional on being armed. */
   input = (midi: number, velocity: number, on: boolean): void => {
     // A supplied Sound has one route. Live input takes precedence over take
@@ -372,6 +385,8 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.session.start();
     this.takeScore = undefined;
     this.refresh();
+    // Capture began, as `<audio-recorder>` announces it (DEC-161).
+    this.dispatchEvent(new CustomEvent('webscore:recordingstart', {bubbles: true, composed: true}));
   }
 
   /** Stop and notate the active take, returning the last take when already idle. */
@@ -423,7 +438,8 @@ export class ScoreRecorderElement extends HTMLElementBase {
     source?.removeEventListener('webscore:noteoff', this.onNoteEvent);
   }
 
-  private togglePlayback(): void {
+  /** Play the last take back, or stop it while it plays. */
+  togglePlayback(): void {
     if (!this.takeScore) return;
     if (this.playback) {
       this.stopPlayback();
@@ -472,7 +488,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
         this.stopPlayback();
       }
     });
-    this.playing = true;
+    this.takePlaying = true;
     this.playbackPending = true;
     this.refresh();
     const audition = this.auditionModule;
@@ -497,7 +513,8 @@ export class ScoreRecorderElement extends HTMLElementBase {
     }));
   }
 
-  private stopPlayback(): void {
+  /** Stop the take playing back; nothing happens while none plays. */
+  stopPlayback(): void {
     this.playbackFailure = undefined;
     this.playbackGeneration += 1;
     this.playbackOff?.();
@@ -507,7 +524,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     if (audition) audition.dispose();
     else this.playback?.dispose();
     this.playback = undefined;
-    this.playing = false;
+    this.takePlaying = false;
     this.playbackPending = false;
     this.refresh();
   }
@@ -515,10 +532,10 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private render(): void {
     if (!this.root) return;
     this.ui?.destroy();
-    this.ui = mountRecorder(this.root, {
+    this.ui = mountScoreRecorderStrip(this.root, {
       snapshot: () => ({
         recording: this.session.active,
-        playing: this.playing,
+        playing: this.takePlaying,
         busy: this.playbackPending,
         ...(this.playbackPending ? {status: 'Preparing take playback…'}
           : this.playbackFailure ? {status: this.playbackFailure, statusKind: 'error' as const} : {}),
@@ -542,7 +559,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.dataset.webmusicCompatibility = 'score-recorder';
-      this.compatibilityStyle.textContent = RECORDER_COMPATIBILITY_STYLE;
+      this.compatibilityStyle.textContent = RECORDER_HOST_STYLE;
     }
     this.root.append(this.compatibilityStyle);
     this.refresh();

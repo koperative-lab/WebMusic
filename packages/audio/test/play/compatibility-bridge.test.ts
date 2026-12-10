@@ -56,13 +56,14 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     const element = document.createElement(MIXER_TAG);
     document.body.append(element);
 
-    // The presenter consumes its private bridge without redeclaring the public
-    // token, so the caller can still theme --wm-mixer-text on an ancestor.
-    expect(sheet(element)).toContain('--wui-mixer-text:var(--wam-fg');
-    expect(sheet(element)).toContain('--wui-mixer-fill:var(--wam-accent');
+    // The desk is built from objects (DEC-117): its aliases feed the faders' tokens, and it
+    // redeclares no public token, so the caller can still theme --wm-mixer-text on an ancestor.
+    expect(sheet(element)).toContain('color:var(--wam-fg,var(--wm-mixer-text');
+    expect(sheet(element)).toContain('--wm-fader-fill:var(--wam-accent');
     expect(sheet(element)).toContain(
-      '--wui-mixer-track-border:var(--wam-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))',
+      '--wm-fader-track-border:var(--wam-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))',
     );
+    expect(sheet(element)).not.toContain('--wm-mixer-text:');
 
     element.remove();
   });
@@ -72,11 +73,12 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     document.body.append(element);
     const css = sheet(element);
 
-    expect(css).toContain('--cp-text:var(--wap-fg');
-    expect(css).toContain('--cp-button-color:var(--wap-fg');
-    // `--wm-transport-accent` has no reader anywhere in @webmusic/ui; the fill
-    // token is the one the seek gradient reads.
-    expect(css).toContain('--cp-fill:var(--wap-accent');
+    // The strip is built from objects (DEC-115): it sets the objects' tokens.
+    expect(css).toContain('color:var(--wap-fg');
+    expect(css).toContain('--wm-foreground:var(--wap-fg');
+    // `--wm-transport-accent` has no reader anywhere in @webmusic/ui; the seek
+    // slider's fill reads the fader's fill token.
+    expect(css).toContain('--wm-fader-fill:var(--wap-accent');
     expect(css).not.toContain('--wm-transport-accent');
 
     element.remove();
@@ -88,7 +90,6 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
       [PLAYLIST_TAG, 'audio-playlist', 'playlist'],
       [MIXER_TAG, 'audio-mixer', 'mixer'],
       [RECORDER_TAG, 'audio-recorder', 'recorder'],
-      [METER_TAG, 'audio-meter', 'meter'],
     ] as const;
 
     for (const [tag, purpose, presenter] of cases) {
@@ -123,22 +124,28 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     document.body.append(player, recorder, meter);
 
     // One control high unless the legacy alias asks for more, with the button flush against the track.
-    expect(sheet(player)).toContain('min-height:var(--wap-height,0);height:auto');
-    expect(sheet(player)).toContain('--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,0));');
-    expect(sheet(recorder)).toContain('--wui-recorder-track:var(--war-track');
-    expect(sheet(recorder)).toContain(
-      '--wui-recorder-button-border:var(--war-button-border,var(--wm-recorder-button-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))',
-    );
+    expect(sheet(player)).toContain('min-height:var(--wap-height,0);');
+    expect(sheet(player)).toContain('gap:var(--wm-transport-gap,var(--wm-control-gap,0));');
+    // The recorder is a strip of objects (DEC-116): its aliases feed the level's track and the lines between its groups.
+    expect(sheet(recorder)).toContain('--wm-level-track:var(--war-track');
+    expect(sheet(recorder)).toContain('border-inline-start:var(--wm-line-width, 1px) solid var(--war-button-border,var(--wm-recorder-button-border,var(--war-strip-line)))');
+    expect(sheet(recorder)).toContain('--war-strip-line:var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))');
     expect(sheet(recorder)).not.toContain('--wm-recorder-border:var(--war-track');
     expect(sheet(recorder)).not.toContain('--wm-recorder-button:var(--war-track');
-    expect(sheet(meter)).toContain('var(--wameter-track, var(--wm-meter-track,');
-    expect(parsedSurfaceRule(meter, 'audio-meter').getPropertyValue('--wm-meter-track')).toBe('');
+    // The meter is Analyze's and draws in the UI Kit's display frame (DEC-167, DEC-168): its tag's tokens, then the shared roles, and no alias.
+    expect(sheet(meter)).toContain('background:var(--wm-audio-meter-background,var(--wm-component-background,var(--wm-surface,');
+    expect(sheet(meter)).not.toContain('--wameter-');
+    expect(sheet(meter)).not.toContain('--wm-meter-');
 
     const playlist = document.createElement(PLAYLIST_TAG);
     document.body.append(playlist);
-    expect(sheet(playlist)).toContain('--wui-playlist-primary-background:var(--wapl-accent');
-    expect(sheet(playlist)).toContain('--wui-playlist-primary-border:var(--wapl-accent');
-    expect(sheet(playlist)).toContain('--wui-playlist-primary-foreground:var(--wapl-bg');
+    // The queue is built from objects (DEC-118): its aliases feed the seek slider's fill and the
+    // muted ink of the rows' numbers and durations, and it redeclares no public token.
+    expect(sheet(playlist)).toContain('color:var(--wapl-fg,var(--wm-playlist-text');
+    expect(sheet(playlist)).toContain('--wm-fader-fill:var(--wapl-accent,var(--wm-playlist-accent');
+    expect(sheet(playlist)).toContain('--wapl-queue-muted:var(--wapl-muted,var(--wm-playlist-muted');
+    expect(sheet(playlist)).not.toContain('--wui-playlist-');
+    expect(sheet(playlist)).not.toContain('--wm-playlist-text:');
     expect(sheet(playlist)).not.toContain('--wm-playlist-button:var(--wapl-accent');
     expect(sheet(playlist)).not.toContain('--wm-playlist-button-border:var(--wapl-accent');
     expect(sheet(playlist)).not.toContain('--wm-playlist-button-text:var(--wapl-bg');

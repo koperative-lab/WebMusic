@@ -37,6 +37,10 @@ export interface Effect {
   createAudioNodes(context: BaseAudioContext): EffectNodes;
 }
 
+/**
+ * One slot of an insert chain: its ID, the effect recipe it realizes, who owns the
+ * realized bundle, and its parameter descriptors.
+ */
 export interface InsertSlot {
   readonly id: string;
   readonly recipe: Effect;
@@ -45,6 +49,7 @@ export interface InsertSlot {
   readonly parameterDescriptors?: Effect['parameterDescriptors'];
 }
 
+/** A realized slot of an insert chain: its identity, recipe, Web Audio nodes, parameter surface and ownership. */
 export interface EffectInstance {
   /** Stable realization identity; a slot replacement receives a new identity. */
   readonly id: string;
@@ -55,6 +60,7 @@ export interface EffectInstance {
   readonly ownership: 'owned' | 'borrowed';
 }
 
+/** Options of `InsertChain`: its ID, and where errors from retiring old effects go. */
 export interface InsertChainOptions {
   readonly id?: string;
   /** Retirement errors occur after commit and cannot invalidate the new graph. */
@@ -63,6 +69,7 @@ export interface InsertChainOptions {
 
 interface Edge {readonly source: AudioNode; readonly destination: AudioNode}
 
+/** The slot ID `setCompatibility` holds a single legacy effect in; it comes first, before the explicit slots, and `replace`, `setSlot` and `removeSlot` refuse it. */
 export const COMPATIBILITY_EFFECT_SLOT = '$compat';
 let chainSequence = 0;
 
@@ -72,8 +79,11 @@ let chainSequence = 0;
  * atomic switch or a crossfade. Callers own connections outside these ports.
  */
 export class InsertChain {
+  /** The chain's ID: `options.id`, or a generated one. */
   readonly id: string;
+  /** Where the signal enters; stable for the chain's life whatever its slots. */
   readonly input: GainNode;
+  /** Where the processed signal leaves; stable for the chain's life. Connections from it are the caller's. */
   readonly output: GainNode;
   private explicitSlots: readonly InsertSlot[] = Object.freeze([]);
   private compatibility?: InsertSlot;
@@ -85,7 +95,8 @@ export class InsertChain {
   private sequence = 0;
   private readonly listeners = new Set<{listener: (chain: InsertChain) => void}>();
 
-  constructor(readonly context: BaseAudioContext, private readonly options: InsertChainOptions = {}) {
+  /** Make an empty chain in `context`, a live or an offline one: `input` connects straight to `output` until a slot is set. */
+  constructor(/** The live or offline context its nodes belong to; borrowed, never closed. */ readonly context: BaseAudioContext, private readonly options: InsertChainOptions = {}) {
     this.id = options.id ?? `insert-chain-${++chainSequence}`;
     if (!this.id) throw new Error('An InsertChain requires a nonempty id.');
     this.input = context.createGain();
@@ -98,9 +109,13 @@ export class InsertChain {
     this.edges = [edge];
   }
 
+  /** The explicit slots, in order; the compatibility slot is not among them. */
   get slots(): readonly InsertSlot[] { return this.explicitSlots; }
+  /** The effect instances realized now, compatibility slot first. */
   get instances(): readonly EffectInstance[] { return this.active; }
+  /** Counts every committed change of the graph, disposal included. */
   get revision(): number { return this.graphRevision; }
+  /** True once `dispose()` has run. */
   get disposed(): boolean { return this.ended; }
 
   /** Replace explicit slots only; the legacy compatibility slot remains first. */
@@ -121,16 +136,19 @@ export class InsertChain {
     this.replace(next);
   }
 
+  /** Remove the slot `id`, if present; the others keep their order. */
   removeSlot(id: string): void {
     if (id === COMPATIBILITY_EFFECT_SLOT) throw new Error('Use setCompatibility() for the compatibility slot.');
     this.replace(this.explicitSlots.filter((slot) => slot.id !== id));
   }
 
+  /** Hold one legacy effect in the compatibility slot, first in the chain, or clear it with `undefined`. */
   setCompatibility(recipe: Effect | undefined): void {
     this.assertEditable();
     this.update(this.explicitSlots, recipe ? {id: COMPATIBILITY_EFFECT_SLOT, recipe} : undefined);
   }
 
+  /** Call `listener` after each committed change; returns the unsubscribe. A disposed chain calls nothing. */
   subscribe(listener: (chain: InsertChain) => void): () => void {
     if (this.ended) return () => {};
     const subscription = {listener};
@@ -138,6 +156,7 @@ export class InsertChain {
     return () => { this.listeners.delete(subscription); };
   }
 
+  /** Disconnect the chain and retire every owned instance; borrowed ones are left to their owner. Repeatable. */
   dispose(): void {
     if (this.ended) return;
     this.ended = true;

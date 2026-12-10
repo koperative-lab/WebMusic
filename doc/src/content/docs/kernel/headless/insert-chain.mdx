@@ -1,0 +1,102 @@
+---
+title: 'InsertChain'
+description: 'An ordered chain of insert effects with stable input and output nodes, edited transactionally in a live or an offline context.'
+sidebar:
+  order: 3
+---
+import HlKernelInsertChainDemo from '../../../../components/headless/HlKernelInsertChainDemo.astro';
+
+<HlKernelInsertChainDemo />
+`InsertChain` holds an ordered list of insert slots between two gain nodes
+that never change: `input`, where the signal enters, and `output`, where it
+leaves. Each slot names an `Effect` recipe; the chain realizes it, connects the
+slots in order and swaps a slot in place when its declaration changes. A slot
+whose recipe is the same keeps its realized nodes, so editing one effect does
+not rebuild the others.
+
+`TransitionInsertChain` keeps the same stable nodes but replaces the whole
+chain as a new generation, crossfading to it and letting the old one ring out,
+for an effect change that must not click.
+
+## Import
+
+```ts
+import {InsertChain, delayEffect, reverbEffect} from '@webmusic/kernel/effect';
+
+const chain = new InsertChain(context);
+source.connect(chain.input);
+chain.output.connect(context.destination);
+
+chain.setSlot({id: 'echo', recipe: delayEffect({delaySeconds: 0.25, feedback: 0.3})});
+chain.setSlot({id: 'room', recipe: reverbEffect({seconds: 2, wet: 0.35})});
+chain.removeSlot('echo');
+
+// Later, when the graph is torn down:
+chain.dispose();
+```
+
+## Ports and composition
+
+Both families' players, Racks and effect modules hold an `InsertChain` after
+their fader: Audio's `AudioClipPlayer.insertChain` and Score's
+`ScorePlayer.inserts` (once the player is prepared) are this class, and `<score-effect>` and
+`<audio-effect>` declare slots in the chain of the player they target. A chain
+has no module ports of its own: what connects to `input` and from `output` is
+the caller's, and the chain never connects or disconnects those edges.
+
+`setCompatibility(recipe)` holds one legacy effect in a reserved first slot,
+`COMPATIBILITY_EFFECT_SLOT`, which is how a player's single `.effect` setter
+shares the chain with explicit slots.
+
+## Ownership
+
+A slot is `owned` by default: the chain realizes its recipe and disposes the
+instance when the slot goes. A `borrowed` slot's instance stays its owner's.
+`dispose()` disconnects every edge the chain made, retires its owned
+instances and releases its two nodes; a slot edit after it throws.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`InsertChain`** — `new InsertChain(context, options?)`. Make an empty chain in `context`, a live or an offline one: `input` connects straight to `output` until a slot is set.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `id` | readonly property | The chain's ID: `options.id`, or a generated one. |
+| `input` | readonly property | Where the signal enters; stable for the chain's life whatever its slots. |
+| `output` | readonly property | Where the processed signal leaves; stable for the chain's life. Connections from it are the caller's. |
+| `context` | readonly property | The live or offline context its nodes belong to; borrowed, never closed. |
+| `slots` | getter | The explicit slots, in order; the compatibility slot is not among them. |
+| `instances` | getter | The effect instances realized now, compatibility slot first. |
+| `revision` | getter | Counts every committed change of the graph, disposal included. |
+| `disposed` | getter | True once `dispose()` has run. |
+| `replace(slots)` | method | Replace explicit slots only; the legacy compatibility slot remains first. |
+| `setSlot(slot)` | method | Add a slot or update it in place without reordering other declarations. |
+| `removeSlot(id)` | method | Remove the slot `id`, if present; the others keep their order. |
+| `setCompatibility(recipe)` | method | Hold one legacy effect in the compatibility slot, first in the chain, or clear it with `undefined`. |
+| `subscribe(listener)` | method | Call `listener` after each committed change; returns the unsubscribe. A disposed chain calls nothing. |
+| `dispose()` | method | Disconnect the chain and retire every owned instance; borrowed ones are left to their owner. Repeatable. |
+
+**`TransitionInsertChain`** — `new TransitionInsertChain(context, options?)`. Make a chain whose first generation is empty, in a live or an offline `context`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `id` | readonly property | The chain's ID: `options.id`, or a generated one. |
+| `input` | readonly property | Where the signal enters; stable across generations. |
+| `output` | readonly property | Where the processed signal leaves; stable across generations. |
+| `context` | readonly property | The live or offline context its nodes belong to; borrowed, never closed. |
+| `current` | getter | The generation that sounds now. |
+| `retiring` | getter | Generations fading out, each with the audio time it is released at. |
+| `revision` | getter | Counts every committed change, disposal included. |
+| `disposed` | getter | True once `dispose()` has run. |
+| `replace(slots, options?)` | method | Build a fresh generation from `slots` and crossfade to it over `fadeSeconds` (0.02 by default), letting the old one ring for `tailSeconds`. Slots must be owned; throws when `maxRetiring` generations are already fading. |
+| `collect()` | method | Release expired generations; useful after deterministic offline rendering. |
+| `dispose()` | method | Disconnect every generation and release them. Repeatable. |
+
+</details>
+
+## Related
+
+- [@webmusic/kernel/effect](/kernel/api/effect/) — the eleven recipes both families insert, `effectFromAttributes` and explicit transitions.
+- [Score Effect](/score/headless/play/effect/) — Score's effects as data, realized in this chain.
+- [Audio effects](/audio/headless/play/effects/) — Audio's effect helpers over the same recipes.

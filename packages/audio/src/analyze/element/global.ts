@@ -13,7 +13,7 @@ import type {
   AudioOscilloscopeElement,
   AudioSpectrumAnalyzerElement,
   AudioTransientAnalyzerElement,
-  defineAllAudioElements,
+  defineAllAudioAnalyzeElements,
   defineAudioLevelAnalyzerElement,
   defineAudioMeterElement,
   defineAudioOscilloscopeElement,
@@ -30,7 +30,7 @@ type AudioAnalyzeGlobal = {
   readonly AudioOscilloscopeElement: typeof AudioOscilloscopeElement;
   readonly AudioSpectrumAnalyzerElement: typeof AudioSpectrumAnalyzerElement;
   readonly AudioTransientAnalyzerElement: typeof AudioTransientAnalyzerElement;
-  readonly defineAllAudioElements: typeof defineAllAudioElements;
+  readonly defineAllAudioAnalyzeElements: typeof defineAllAudioAnalyzeElements;
   readonly defineAudioLevelAnalyzerElement: typeof defineAudioLevelAnalyzerElement;
   readonly defineAudioMeterElement: typeof defineAudioMeterElement;
   readonly defineAudioOscilloscopeElement: typeof defineAudioOscilloscopeElement;

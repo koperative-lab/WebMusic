@@ -2,6 +2,10 @@ import {SessionTransport, type ModuleSession, type SessionTransportOptions} from
 import {ModuleAudioEnvironment, ModuleContext, type ModuleAdmission, type ModuleAudioEnvironmentOptions} from './context';
 import type {ModuleRegistry, ModuleHandle} from './registry';
 
+/**
+ * Options of `createProviderScope`: the derived context's ID, the context it
+ * borrows, and whether it owns a Session of its own.
+ */
 export interface ProviderScopeOptions {
   /** ID of the derived child context. */
   id: string;

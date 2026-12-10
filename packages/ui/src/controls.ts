@@ -3,7 +3,7 @@ import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
-import {iconMarkup, visuallyHiddenDeclarations} from './internal/icons';
+import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
 import {attachSkin} from './internal/skin';
 import type {ControlSkin, SkinView} from './skin';
@@ -101,13 +101,19 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control :focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
 :where(.wui-control__cell > svg, .wui-control__cell > span > svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
 :where(.wui-control--button .wui-control__cell, .wui-control--toggle .wui-control__cell) { width: ${SIZE}; padding: 0; }
+:where(.wui-control--button .wui-control__cell[data-text="true"], .wui-control--toggle .wui-control__cell[data-text="true"]) { gap: .25rem; width: auto; padding: 0 .375rem; }
+:where(.wui-control__text) { font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: nowrap; }
 :where(.wui-control__field) {
   width: 100%; min-width: 4.5rem; height: ${SIZE}; margin: 0; padding: 0 .5rem; border: ${HAIR} solid ${LINE}; border-radius: var(--wm-control-radius, 0);
   background: ${FACE}; color: ${INK}; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize;
 }
 :where(.wui-control__field:focus) { cursor: text; }
 :where(.wui-control--number) { width: 100%; }
+:where(.wui-control--text) { width: 100%; }
+:where(.wui-control--text .wui-control__field) { cursor: text; font-variant-numeric: normal; }
 :where(.wui-control--slider) { align-items: center; width: 100%; min-width: 6rem; }
+/* An upright slider is as wide as its fader (DEC-117). */
+:where(.wui-control--slider[data-orientation="vertical"]) { justify-content: center; width: auto; min-width: 0; }
 :where(.wui-control--dial) { flex-direction: column; align-items: center; gap: .25rem; }
 :where(.wui-control__readout) { color: ${MUTED}; font-size: ${CAPTION_SIZE}; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :where(.wui-control__caption) { flex: none; max-width: 100%; overflow: hidden; color: ${MUTED}; font-size: ${CAPTION_SIZE}; line-height: 1.25; letter-spacing: var(--wm-caption-spacing, .08em); text-transform: var(--wm-caption-transform, uppercase); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
@@ -144,7 +150,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__card-head button) { width: ${SIZE}; height: ${SIZE}; border: 0; background: transparent; color: ${MUTED}; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 :where(.wui-control__card-head button svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 :where(.wui-control__choices) { display: grid; grid-template-columns: 1fr; }
-:where(.wui-control__choices .wui-control__cell) { justify-content: flex-start; border-width: 0 0 ${HAIR}; }
+:where(.wui-control__choices .wui-control__cell) { justify-content: flex-start; gap: .5rem; border-width: 0 0 ${HAIR}; }
+:where(.wui-control--menu .wui-control__value[data-glyph]) { display: inline-flex; overflow: visible; }
 :where(.wui-control--preset) { display: inline-grid; grid-template-columns: repeat(8, auto); }
 :where(.wui-control--preset .wui-control__cell) { width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); color: ${MUTED}; font-size: .625rem; }
 :where(.wui-control--preset .wui-control__cell[data-stored="true"]) { color: ${INK}; box-shadow: inset 0 -3px 0 ${INK}; }
@@ -236,6 +243,34 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__cell[data-skin-size="true"]) { width: var(--wui-skin-width); height: var(--wui-skin-height); }
 :where(.wui-control[data-fill="true"] > .wui-control__cell[data-skinned="true"]) { width: auto; height: auto; }
 :where(.wui-control__cell[data-skinned="true"] > svg) { position: static; inset: auto; width: 100%; height: 100%; fill: initial; stroke: initial; stroke-width: initial; stroke-linecap: initial; stroke-linejoin: initial; }
+/* A list (DEC-114): rows one control height tall, the current one inverted. It is a declared scrolling
+   surface (DEC-099): past --wm-list-height, or past its host's height with fill, it scrolls with no bar. */
+:where(.wui-control--list) { flex-direction: column; width: 100%; max-height: var(--wm-list-height, none); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+:where(.wui-control--list)::-webkit-scrollbar { display: none; }
+:where(.wui-control--list .wui-control__cell) { flex: none; justify-content: flex-start; width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+:where(.wui-control--list .wui-control__cell + .wui-control__cell) { border-top-width: 0; }
+:where(.wui-control--list[data-fill="true"]) { max-height: none; }
+:where(.wui-control--list[data-fill="true"] > .wui-control__cell) { flex: none; width: 100%; height: ${SIZE}; }
+/* A list row's number, label, detail and mark (DEC-118): the label takes the room and is cut short, the
+   number and the detail are muted mono, and on the current row they take its ink. */
+:where(.wui-control--list .wui-control__cell) { gap: .6rem; }
+:where(.wui-control__label) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(.wui-control__number, .wui-control__detail) { flex: none; color: ${MUTED}; font-variant-numeric: tabular-nums; }
+:where(.wui-control__cell[aria-selected="true"]) :where(.wui-control__number, .wui-control__detail) { color: inherit; }
+:where(.wui-control__mark) { flex: none; display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); gap: 20%; width: .75rem; height: .75rem; }
+:where(.wui-control__mark > span) { background: currentColor; animation: wui-list-loading var(--wm-status-loading-duration, 1.2s) ease-in-out infinite; }
+:where(.wui-control__mark > span:nth-child(2)) { animation-delay: calc(var(--wm-status-loading-duration, 1.2s) * -.75); }
+:where(.wui-control__mark > span:nth-child(3)) { animation-delay: calc(var(--wm-status-loading-duration, 1.2s) * -.25); }
+:where(.wui-control__mark > span:nth-child(4)) { animation-delay: calc(var(--wm-status-loading-duration, 1.2s) * -.5); }
+:where(.wui-control__mark[data-mark="error"]) { display: flex; }
+:where(.wui-control__mark > svg) { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; }
+:where(.wui-control__cell[data-mark="loading"]) { opacity: .7; }
+:where(.wui-control__cell[data-mark="error"], .wui-control__cell[data-mark="error"] .wui-control__mark) { color: var(--wm-list-error, var(--wm-danger, light-dark(#b42318, #f97066))); }
+/* On the current row the text keeps the inverted ink, so it stays legible; the cross alone is the danger colour. */
+:where(.wui-control__cell[data-mark="error"][aria-selected="true"]) { color: ${ON_INK}; }
+@keyframes wui-list-loading { 0%, 60%, 100% { opacity: .22; } 30% { opacity: .9; } }
+:where([data-motion="none"], [data-motion="stepped"]) :where(.wui-control__mark > span) { animation: none; opacity: .65; }
+@media (prefers-reduced-motion: reduce) { :where(.wui-control__mark > span) { animation: none; opacity: .65; } }
 `);
 
 const ICONS = {
@@ -243,6 +278,31 @@ const ICONS = {
   cross: '<path d="M6 6l12 12M18 6L6 18"/>',
   chevron: '<path d="M7 10l5 5 5-5"/>',
 };
+
+/**
+ * The glyphs a button or a toggle can draw (DEC-116): the kit's bang and
+ * cross, and the transport and action marks of its icon set.
+ */
+export type ControlGlyph = 'bang' | 'cross' | 'play' | 'pause' | 'stop' | 'record' | 'previous' | 'next' | 'download' | 'reset' | 'clear' | 'freeze' | 'hold' | 'keyboard' | 'microphone' | 'tap'
+  // The editors' tools (DEC-132).
+  | 'select' | 'razor' | 'points' | 'cut' | 'copy' | 'paste' | 'delete' | 'trim' | 'silence' | 'fade-in' | 'fade-out' | 'marker' | 'process' | 'snap' | 'lines' | 'undo' | 'redo' | 'zoom-out' | 'zoom-in' | 'fit' | 'values' | 'grid' | 'grid-edit' | 'downbeat' | 'earlier' | 'later' | 'widen' | 'narrow' | 'double' | 'half' | 'grid-clear' | 'draw' | 'velocity' | 'rows-shorter' | 'rows-taller'
+  // Notation editing (DEC-135).
+  | 'dot' | 'rest' | 'flat' | 'natural' | 'sharp' | 'tie' | 'page' | 'flow' | 'larger' | 'smaller'
+  | 'note-whole' | 'note-half' | 'note-quarter' | 'note-eighth' | 'note-16th' | 'note-32nd' | 'note-64th';
+
+const glyphPaths = (glyph: ControlGlyph | undefined): string | undefined =>
+  glyph === undefined ? undefined
+    : glyph === 'bang' || glyph === 'cross' ? ICONS[glyph]
+      : (ICON_PATHS as Record<string, string>)[glyph];
+
+/**
+ * The glyph a button or a toggle draws, as an SVG of its own for a caller's
+ * control (DEC-125): 16 px, stroked in `currentColor`, hidden from assistive
+ * technology, as the objects draw it.
+ */
+export function createControlGlyph(document: Document, glyph: ControlGlyph): SVGSVGElement {
+  return strokeIcon(document, glyphPaths(glyph) ?? ICONS.bang);
+}
 
 /** An icon inside `element`, as the `icon` part (DEC-101). */
 const setIcon = (element: Element, paths: string, kind: string): void => {
@@ -324,10 +384,30 @@ const cell = (document: Document, kind: string, label: string): HTMLButtonElemen
 export interface ButtonState { active?: boolean; disabled?: boolean }
 /** The gesture a press came from: its time on the page's clock (DEC-143). */
 export interface ControlGesture { readonly timeStamp: number }
-export interface ButtonBinding extends Subscribable { snapshot(): ButtonState; press(gesture?: ControlGesture): unknown }
+export interface ButtonBinding extends Subscribable {
+  snapshot(): ButtonState;
+  press(gesture?: ControlGesture): unknown;
+  /**
+   * With it the button is held (DEC-122), as a pad is: `press()` when a
+   * pointer goes down on it or Space or Enter is pressed on it, `release()`
+   * when that pointer lifts or is lost, the key is let go or the button loses
+   * focus. It shows pressed while it is held, or while the binding says it is
+   * `active`, and does not flash.
+   */
+  release?(): unknown;
+}
 export interface ButtonOptions extends ControlOptions {
   /** How long a press or {@link ButtonHandle.flash} shows inverted, in ms. Defaults to 120. */
   flashMs?: number;
+  /** What it draws (DEC-116). Defaults to `'bang'`, a circle. */
+  glyph?: ControlGlyph;
+  /**
+   * A few characters after the glyph, such as `WAV` (DEC-116): the part
+   * `button-text`, for the eye only, since `label` stays the accessible name.
+   * The button widens to hold it. With text and no `glyph` it draws no
+   * glyph (DEC-122), as the toggle does.
+   */
+  text?: string;
 }
 export interface ButtonHandle extends ControlHandle {
   /** Show the inverted state briefly, as when the button receives a bang. */
@@ -355,17 +435,82 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
   const handle = mountControl('button', host, binding, options, (root, report) => {
     button = cell(root.ownerDocument, 'button', options.label ?? 'Bang');
     skinned = options.skin ? attachSkin(button, options.skin) : undefined;
-    if (!skinned) setIcon(button, ICONS.bang, 'button');
-    button.addEventListener('click', event => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); });
+    if (!skinned) {
+      const text = typeof options.text === 'string' ? options.text.trim() : '';
+      // Text alone draws no glyph (DEC-122).
+      if (options.glyph !== undefined || !text) setIcon(button, glyphPaths(options.glyph) ?? ICONS.bang, 'button');
+      if (text) {
+        const readout = root.ownerDocument.createElement('span');
+        readout.className = 'wui-control__text';
+        setParts(readout, 'text button-text');
+        readout.setAttribute('aria-hidden', 'true');
+        readout.textContent = text;
+        button.append(readout);
+        button.dataset.text = 'true';
+      }
+    }
+    // A held button (DEC-122) sounds while it is held; a bang button presses on a click and flashes.
+    const holding = typeof binding.release === 'function';
+    let pointer: number | undefined;
+    let key = false;
+    let active = false;
+    const pressed = () => button.setAttribute('aria-pressed', String(active || pointer !== undefined || key));
+    // A press carries the time of the gesture that made it (DEC-143).
+    const hold = (timeStamp: number): void => { pressed(); draw(); command(report, () => binding.press({timeStamp})); };
+    const let_go = (): void => { pressed(); draw(); command(report, () => binding.release!()); };
+    const cleanups: Array<() => void> = [];
+    const listen = <K extends keyof HTMLElementEventMap>(type: K, listener: (event: HTMLElementEventMap[K]) => void): void => {
+      button.addEventListener(type, listener as EventListener);
+      cleanups.push(() => button.removeEventListener(type, listener as EventListener));
+    };
+    if (holding) {
+      listen('pointerdown', (event) => {
+        if (button.disabled || pointer !== undefined || (event.button !== undefined && event.button !== 0)) return;
+        pointer = event.pointerId;
+        try { button.setPointerCapture?.(event.pointerId); } catch { /* A synthetic pointer has nothing to capture. */ }
+        event.preventDefault();
+        hold(event.timeStamp);
+      });
+      const lift = (event: PointerEvent): void => {
+        if (pointer !== event.pointerId) return;
+        pointer = undefined;
+        try { button.releasePointerCapture?.(event.pointerId); } catch { /* Released already. */ }
+        let_go();
+      };
+      listen('pointerup', lift);
+      listen('pointercancel', lift);
+      listen('lostpointercapture', lift);
+      listen('keydown', (event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        event.preventDefault();
+        if (event.repeat || key || button.disabled) return;
+        key = true;
+        hold(event.timeStamp);
+      });
+      const keyUp = (): void => { if (!key) return; key = false; let_go(); };
+      listen('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') keyUp(); });
+      listen('blur', keyUp);
+      // The press has already sounded; the click a pointer or a key ends with is not another.
+      listen('click', (event) => event.preventDefault());
+    } else {
+      listen('click', (event) => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); });
+    }
     root.append(button);
     return {
       paint: () => {
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
-        button.setAttribute('aria-pressed', String(state.active === true));
+        active = state.active === true;
+        pressed();
         draw();
       },
-      destroy: () => { if (timer) clearTimeout(timer); skinned?.destroy(); },
+      destroy: () => {
+        if (timer) clearTimeout(timer);
+        for (const cleanup of cleanups.splice(0)) cleanup();
+        // Whatever is still held is let go.
+        if (holding && (pointer !== undefined || key)) { pointer = undefined; key = false; command(report, () => binding.release!()); }
+        skinned?.destroy();
+      },
     };
   });
   return Object.assign(handle, {flash});
@@ -375,12 +520,49 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
 
 export interface ToggleState { on: boolean; disabled?: boolean }
 export interface ToggleBinding extends Subscribable { snapshot(): ToggleState; setOn(on: boolean): unknown }
+/** A toggle's options: those of any control, what it draws and how it is named in each state (DEC-115). */
+export interface ToggleOptions extends ControlOptions {
+  /**
+   * What it draws. `'cross'` (the default) draws a cross while it is on and
+   * nothing while it is off; `'play'` draws a play glyph while off and a pause
+   * glyph while on, for a toggle that starts and stops something. A pair
+   * `{off, on}` draws one glyph in each state (DEC-116), such as
+   * `{off: 'record', on: 'stop'}`; a state left out draws nothing.
+   */
+  glyph?: 'cross' | 'play' | {off?: ControlGlyph; on?: ControlGlyph};
+  /**
+   * Its accessible name in each state, such as `{off: 'Play', on: 'Pause'}`.
+   * With it the name says what a press does and the toggle sets no
+   * `aria-pressed`; without it the name is `label` and `aria-pressed` says
+   * whether it is on.
+   */
+  labels?: {off: string; on: string};
+  /**
+   * A few characters it shows, such as `M` for a mute (DEC-117): the part
+   * `toggle-text`, after the glyph, for the eye only. With text and no
+   * `glyph` it draws no glyph.
+   */
+  text?: string;
+}
 
 /** A square on/off switch drawn with a cross when on. */
-export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBinding, options: ControlOptions = {}): ControlHandle {
+export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBinding, options: ToggleOptions = {}): ControlHandle {
   return mountControl('toggle', host, binding, options, (root, report) => {
-    const button = cell(root.ownerDocument, 'toggle', options.label ?? 'Toggle');
+    const button = cell(root.ownerDocument, 'toggle', options.label ?? options.labels?.off ?? 'Toggle');
     const skinned = options.skin ? attachSkin(button, options.skin) : undefined;
+    const pair = options.glyph === 'play' ? {off: 'play' as const, on: 'pause' as const}
+      : typeof options.glyph === 'object' && options.glyph ? options.glyph : undefined;
+    const text = typeof options.text === 'string' ? options.text.trim() : '';
+    const readout = text ? root.ownerDocument.createElement('span') : undefined;
+    if (readout) {
+      readout.className = 'wui-control__text';
+      setParts(readout, 'text toggle-text');
+      readout.setAttribute('aria-hidden', 'true');
+      readout.textContent = text;
+      button.dataset.text = 'true';
+    }
+    // Text in place of a glyph, unless a glyph is asked for as well.
+    const crossed = !readout || options.glyph === 'cross';
     button.addEventListener('click', () => command(report, () => binding.setOn(!binding.snapshot().on)));
     root.append(button);
     let shown: boolean | undefined;
@@ -388,9 +570,19 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
       paint: () => {
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
-        button.setAttribute('aria-pressed', String(state.on));
+        if (options.labels) {
+          const name = state.on ? options.labels.on : options.labels.off;
+          button.setAttribute('aria-label', name);
+          button.title = name;
+        } else button.setAttribute('aria-pressed', String(state.on));
+        root.dataset.on = String(state.on);
         if (skinned) { skinned.paint({value: state.on ? 1 : 0, on: state.on, disabled: button.disabled}); return; }
-        if (shown !== state.on) { shown = state.on; if (state.on) setIcon(button, ICONS.cross, 'toggle'); else button.replaceChildren(); }
+        if (shown === state.on) return;
+        shown = state.on;
+        const paths = pair ? glyphPaths(state.on ? pair.on : pair.off) : state.on && crossed ? ICONS.cross : undefined;
+        if (paths) setIcon(button, paths, 'toggle');
+        else button.replaceChildren();
+        if (readout) button.append(readout);
       },
       destroy: () => skinned?.destroy(),
     };
@@ -531,11 +723,27 @@ export interface RangeBinding extends Subscribable {
 }
 export interface SliderOptions extends ControlOptions {
   /**
+   * When a drag sets the value (DEC-115). `'continuous'` (the default) sends
+   * every move to `setValue`; `'release'` shows the drag on the slider and
+   * sends one value when the pointer is let go — what a seek bar needs, since
+   * each value starts work — and keeps showing the drag while the binding
+   * repaints. The keyboard sets each step either way.
+   */
+  commit?: 'continuous' | 'release';
+  /** What assistive technology reads for a value, such as `0:12 of 1:30`. Defaults to the number. */
+  valueText?: (value: number) => string;
+  /**
    * Track direction. `'auto'` follows the control's own shape: upright when it
    * is taller than it is wide, level otherwise, and again whenever its size
    * changes. Meant for use with `fill`.
    */
   orientation?: 'horizontal' | 'vertical' | 'auto';
+  /**
+   * How far an arrow key moves the value, in the slider's own units, such as
+   * one decibel (DEC-119). Defaults to a twentieth of the range. On a
+   * logarithmic slider it is taken as a share of the range all the same.
+   */
+  keyStep?: number;
 }
 
 const byRatio = (state: RangeState) => state.scale === 'logarithmic' && state.min > 0 && state.max > state.min;
@@ -644,7 +852,14 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
         label: options.label ?? 'Slider',
         orientation,
         ...(options.skin ? {skin: options.skin} : {}),
-        formatValue: level => formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
+        ...(options.commit === 'release' ? {commitOn: 'release' as const} : {}),
+        ...(options.keyStep !== undefined && options.keyStep > 0 ? {keyboardStep: () => {
+          const state = binding.snapshot();
+          return options.keyStep! / Math.max(Number.EPSILON, Math.abs(state.max - state.min));
+        }} : {}),
+        formatValue: level => options.valueText
+          ? options.valueText(fromFraction(binding.snapshot(), level))
+          : formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
         onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
         onError: report,
       });
@@ -697,6 +912,22 @@ export interface DialOptions extends ControlOptions {
    * for the eye, so that a row of dials can be told apart.
    */
   caption?: string;
+  /**
+   * Show the value under the knob (DEC-115). `false` draws the knob alone,
+   * for a dial in a strip whose value is read elsewhere; it still speaks
+   * its value.
+   */
+  readout?: boolean;
+  /**
+   * What the dial says and shows for a value, such as `'440 Hz'` or the name
+   * of a choice (DEC-121). Defaults to the number.
+   */
+  valueText?: (value: number) => string;
+  /**
+   * How far an arrow key turns the value, in the dial's own units (DEC-121).
+   * Defaults to a twentieth of the range.
+   */
+  keyStep?: number;
 }
 
 export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding, options: DialOptions = {}): ControlHandle {
@@ -706,7 +937,14 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
       gesture: 'drag',
       dragDistance: DIAL_DRAG_DISTANCE,
       ...(options.skin ? {skin: options.skin} : {}),
-      formatValue: level => formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
+      ...(options.keyStep !== undefined && options.keyStep > 0 ? {keyboardStep: () => {
+        const state = binding.snapshot();
+        return options.keyStep! / Math.max(Number.EPSILON, Math.abs(state.max - state.min));
+      }} : {}),
+      formatValue: level => {
+        const value = fromFraction(binding.snapshot(), level);
+        return options.valueText ? options.valueText(value) : formatControlNumber(value, binding.snapshot().float);
+      },
       onInput: level => command(report, () => binding.setValue(fromFraction(binding.snapshot(), level))),
       onError: report,
     });
@@ -715,7 +953,7 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
     setParts(readout, 'readout dial-readout');
     readout.setAttribute('aria-hidden', 'true');
     // A skin draws the whole dial, its value included where it has a layer for it.
-    if (options.skin) root.append(knob.element); else root.append(knob.element, readout);
+    if (options.skin || options.readout === false) root.append(knob.element); else root.append(knob.element, readout);
     const caption = typeof options.caption === 'string' ? options.caption.trim() : '';
     if (caption) {
       const name = root.ownerDocument.createElement('span');
@@ -732,7 +970,8 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
       paint: () => {
         const state = binding.snapshot();
         knob.paint(fraction(state), state.disabled === true);
-        readout.textContent = formatControlNumber(state.value, state.float);
+        const text = options.valueText ? options.valueText(state.value) : formatControlNumber(state.value, state.float);
+        if (readout.textContent !== text) readout.textContent = text;
         modulation.paint();
       },
       destroy: () => { modulation.destroy(); knob.destroy(); },
@@ -744,6 +983,52 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
 
 export interface MessageBoxState { text: string; disabled?: boolean }
 export interface MessageBoxBinding extends Subscribable { snapshot(): MessageBoxState; press(gesture?: ControlGesture): unknown }
+
+// --- text --------------------------------------------------------------------------
+
+/** What a text field shows: its value, a hint while it is empty, and whether it takes input. */
+export interface TextState { value: string; placeholder?: string; disabled?: boolean }
+export interface TextBinding extends Subscribable { snapshot(): TextState; setValue(value: string): unknown }
+
+/**
+ * A field of one line of text (DEC-133): a name, a title, a value a number
+ * box cannot hold such as `3/2`. Typing is the field's own until Enter or
+ * leaving it sends the text to `setValue`; Escape gives back the bound value.
+ * What the text means, and whether it is allowed, is the binding's.
+ */
+export function mountText(host: HTMLElement | ShadowRoot, binding: TextBinding, options: ControlOptions = {}): ControlHandle {
+  return mountControl('text', host, binding, options, (root, report) => {
+    const field = root.ownerDocument.createElement('input');
+    field.type = 'text';
+    field.className = 'wui-control__field';
+    setParts(field, 'field text-field');
+    field.spellcheck = false;
+    field.autocomplete = 'off';
+    field.setAttribute('aria-label', options.label ?? 'Text');
+    root.append(field);
+    let editing = false;
+    const commit = () => {
+      if (!editing) return;
+      editing = false;
+      const value = field.value;
+      command(report, () => binding.setValue(value));
+      paint();
+    };
+    field.addEventListener('input', () => { editing = true; });
+    field.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); commit(); return; }
+      if (event.key === 'Escape' && editing) { event.preventDefault(); editing = false; paint(); }
+    });
+    field.addEventListener('blur', commit);
+    const paint = () => {
+      const current = binding.snapshot();
+      field.disabled = current.disabled === true;
+      if (!editing) field.value = current.value;
+      field.placeholder = current.placeholder ?? '';
+    };
+    return {paint};
+  });
+}
 
 /** A clickable message box showing its text; pressing it issues `press()` and flashes. */
 export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBoxBinding, options: ButtonOptions = {}): ButtonHandle {
@@ -794,6 +1079,13 @@ export interface MenuOptions extends ControlOptions {
    * moves to the next one, and the arrow keys move either way.
    */
   cardHost?: HTMLElement;
+  /**
+   * A glyph for each item, in the order of `items` (DEC-135). The menu then
+   * shows the current item's glyph in place of its text, as an icon control
+   * of a toolbar, and the card each choice's glyph before its text; the item
+   * text stays the name.
+   */
+  glyphs?: readonly ControlGlyph[];
 }
 
 /** A menu: the current item, opening its choices as an adjustment card. */
@@ -854,7 +1146,9 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
       const options_ = state.items.map((item, index) => {
         const choice = cell(document, 'menu', item);
         setParts(choice, 'choice menu-choice');
-        choice.textContent = item;
+        const glyph = options.glyphs?.[index];
+        if (glyph) choice.replaceChildren(menuGlyph(document, glyph), document.createTextNode(item));
+        else choice.textContent = item;
         choice.setAttribute('role', 'option');
         choice.setAttribute('aria-selected', String(index === state.index));
         choice.addEventListener('click', () => { finish(); choose(index); });
@@ -899,13 +1193,23 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
         const state = binding.snapshot();
         trigger.disabled = state.disabled === true;
         const item = state.items[state.index] ?? '';
-        value.textContent = item;
+        const glyph = options.glyphs?.[state.index];
+        if (glyph) {
+          if (value.dataset.glyph !== glyph) { value.replaceChildren(menuGlyph(document, glyph)); value.dataset.glyph = glyph; }
+        } else { value.textContent = item; delete value.dataset.glyph; }
         trigger.setAttribute('aria-label', `${label}: ${item}`);
         trigger.title = item;
       },
       destroy: () => card?.close(),
     };
   });
+}
+
+/** An item's glyph in a menu, as the `glyph` part (DEC-135). */
+function menuGlyph(document: Document, glyph: ControlGlyph): SVGSVGElement {
+  const svg = createControlGlyph(document, glyph);
+  svg.setAttribute('part', 'glyph menu-glyph');
+  return svg;
 }
 
 /** Tabs: one square cell per item, edge to edge, the current one inverted. */
@@ -946,6 +1250,169 @@ export function mountTabs(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
       });
     };
     return {paint};
+  });
+}
+
+// --- list --------------------------------------------------------------------------
+
+/**
+ * A row of a list that says more than its text (DEC-118): a detail at its
+ * end, and a mark while it is loading or after it failed.
+ */
+export interface ListItem {
+  label: string;
+  /** Short text at the row's end, in mono: a duration, a size, a count. */
+  detail?: string;
+  /**
+   * `loading` draws the loading squares in place of the detail and dims the
+   * row; `error` draws a cross there in the danger colour. A marked row can
+   * still be chosen.
+   */
+  mark?: 'loading' | 'error';
+}
+export interface ListState { items: readonly (string | ListItem)[]; index: number; disabled?: boolean }
+export interface ListBinding extends Subscribable { snapshot(): ListState; select(index: number): unknown }
+export interface ListOptions extends ControlOptions {
+  /** Number the rows from 1 before their text. Default false. */
+  numbered?: boolean;
+  /**
+   * Default true: the arrow keys, Home and End choose the row they move to,
+   * as the menu and the tabs do. False: they only move the focus, and a click,
+   * Enter or Space chooses — for a list whose choice starts work, such as
+   * playing an entry.
+   */
+  followFocus?: boolean;
+  /** What a marked row adds to its name for assistive technology. Default `loading` and `failed to load`. */
+  markLabels?: {loading?: string; error?: string};
+}
+
+interface ListRow { row: HTMLButtonElement; label: string; detail?: HTMLSpanElement; mark?: HTMLSpanElement; shown: string }
+
+/**
+ * A choice shown as a column of rows, one of them current (DEC-114): the third
+ * view of a choice beside the menu and the tabs. Click a row, or move with the
+ * arrow keys, Home and End; the current row is kept in view. A row may be
+ * numbered and carry a detail and a mark (DEC-118); the rows are rebuilt only
+ * when their labels change, so a detail or a mark that changes keeps the focus
+ * where it is.
+ */
+export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, options: ListOptions = {}): ControlHandle {
+  return mountControl('list', host, binding, options, (root, report) => {
+    const document = root.ownerDocument;
+    root.setAttribute('role', 'listbox');
+    root.setAttribute('aria-label', options.label ?? 'List');
+    const follow = options.followFocus !== false;
+    const markLabel = {loading: options.markLabels?.loading ?? 'loading', error: options.markLabels?.error ?? 'failed to load'};
+    let rows: ListRow[] = [];
+    let shown = '';
+    let current = -2;
+    /** The row the keyboard is on, when it is not the current one. */
+    let focus = -1;
+    const choose = (index: number) => command(report, () => binding.select(index));
+    const span = (className: string, part: string): HTMLSpanElement => {
+      const node = document.createElement('span');
+      node.className = className;
+      setParts(node, part);
+      return node;
+    };
+    const roving = (state: ListState) => {
+      const active = focus >= 0 && focus < rows.length ? focus : state.index;
+      rows.forEach(({row}, index) => {
+        row.tabIndex = index === active || (active < 0 && index === 0) ? 0 : -1;
+      });
+    };
+    const paint = () => {
+      const state = binding.snapshot();
+      const items = state.items.map((item): ListItem => (typeof item === 'string' ? {label: item} : {...item, label: String(item?.label ?? '')}));
+      const key = JSON.stringify(items.map(item => item.label));
+      if (key !== shown) {
+        shown = key;
+        current = -2;
+        focus = -1;
+        rows = items.map((item, index) => {
+          const row = cell(document, 'list', item.label);
+          row.setAttribute('role', 'option');
+          if (options.numbered) {
+            const number = span('wui-control__number', 'list-number');
+            number.textContent = String(index + 1);
+            number.setAttribute('aria-hidden', 'true');
+            row.append(number);
+          }
+          const text = span('wui-control__label', 'list-label');
+          text.textContent = item.label;
+          row.append(text);
+          row.addEventListener('click', () => choose(index));
+          row.addEventListener('focus', () => { focus = index; });
+          row.addEventListener('keydown', event => {
+            const last = rows.length - 1;
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
+              : {ArrowDown: index + 1, ArrowRight: index + 1, ArrowUp: index - 1, ArrowLeft: index - 1}[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            const target = Math.max(0, Math.min(last, next));
+            focus = target;
+            if (follow) choose(target);
+            else roving(binding.snapshot());
+            rows[target]?.row.focus();
+          });
+          return {row, label: item.label, shown: ''};
+        });
+        root.replaceChildren(...rows.map(entry => entry.row));
+      }
+      root.toggleAttribute('aria-disabled', state.disabled === true);
+      if (follow) focus = -1;
+      rows.forEach((entry, index) => {
+        const item = items[index] ?? {label: entry.label};
+        const {row} = entry;
+        const selected = index === state.index;
+        row.setAttribute('aria-selected', String(selected));
+        row.disabled = state.disabled === true;
+        // The detail and the mark are patched onto the row, never rebuilt.
+        const mark = item.mark === 'loading' || item.mark === 'error' ? item.mark : undefined;
+        const detail = item.detail === undefined || item.detail === null ? '' : String(item.detail);
+        const look = `${mark ?? ''}\u0000${detail}`;
+        if (look === entry.shown) return;
+        entry.shown = look;
+        if (mark) row.dataset.mark = mark;
+        else delete row.dataset.mark;
+        row.toggleAttribute('aria-busy', mark === 'loading');
+        if (detail || mark) {
+          entry.detail ??= row.appendChild(span('wui-control__detail', 'list-detail'));
+          entry.detail.textContent = mark ? '' : detail;
+          entry.detail.hidden = !!mark;
+        } else if (entry.detail) entry.detail.hidden = true;
+        if (mark) {
+          if (!entry.mark) {
+            entry.mark = row.appendChild(span('wui-control__mark', 'list-mark'));
+            entry.mark.setAttribute('aria-hidden', 'true');
+          }
+          entry.mark.dataset.mark = mark;
+          entry.mark.innerHTML = mark === 'loading' ? '<span part="list-mark-square"></span>'.repeat(4) : iconMarkup(ICONS.cross);
+          entry.mark.hidden = false;
+        } else if (entry.mark) entry.mark.hidden = true;
+        const name = [entry.label, mark ? '' : detail, mark ? markLabel[mark] : ''].filter(Boolean).join(', ');
+        row.setAttribute('aria-label', name);
+      });
+      roving(state);
+      // Keep a newly current row in view, inside the list only: never scroll the page.
+      if (state.index !== current) {
+        current = state.index;
+        const row = rows[state.index]?.row;
+        if (row && root.clientHeight > 0) {
+          if (row.offsetTop < root.scrollTop) root.scrollTop = row.offsetTop;
+          else if (row.offsetTop + row.offsetHeight > root.scrollTop + root.clientHeight) root.scrollTop = row.offsetTop + row.offsetHeight - root.clientHeight;
+        }
+      }
+    };
+    // Leaving the list hands its tab stop back to the current row.
+    const leave = (event: Event) => {
+      const next = (event as FocusEvent).relatedTarget as Node | null;
+      if (next && root.contains(next)) return;
+      focus = -1;
+      try { roving(binding.snapshot()); } catch (error) { report(error); }
+    };
+    root.addEventListener('focusout', leave);
+    return {paint, destroy: () => root.removeEventListener('focusout', leave)};
   });
 }
 

@@ -1,0 +1,212 @@
+---
+title: '@webmusic/bridge/component/element'
+description: 'A component on a page: mounted in a host, defined as a custom element or made a Web Audio Module, with the Elements its manifests name, its controls and its compiled style.'
+---
+
+`@webmusic/bridge/component/element` puts a component on a page (DEC-174): it
+runs a project in a host or as a custom element (DEC-078), registers the
+packages' Elements its manifests name, draws its controls with the UI Kit,
+applies a box's settings to its Element, compiles rules and skins against the
+UI Kit's style contracts (DEC-101), adds a theme's fonts to a document, and
+makes a component a Web Audio Module (DEC-100). It needs `@webmusic/ui`
+installed; the same component as data is
+[`@webmusic/bridge/component`](/bridge/api/component/)'s.
+
+## Entry map
+
+One of the Bridge's four entries; the [package map](/bridge/api/#entry-map)
+lists them all. `defineManifestElement(manifest)` registers the Element a
+manifest names by its tag, and `defineComponentElements()` every official
+component's; `OFFICIAL_ELEMENT_TAGS` lists the tags it can register.
+
+## Mount a component
+
+`mountComponent(host, project, options?)` runs the project in a
+`ModuleProjectRuntime` over `createComponentPlugins` and shows its
+presentation and nothing else (DEC-098): the modules placed in
+`layout.presentation`, or every component and control at its editing
+position when nothing is placed. It draws no transport of its own — a
+component that is played by hand places a `player`, a `track` or a
+`playbar`, and a host can call `play()` and `pause()` — and keeps no room
+round the contents. It returns `{runtime, ready, params, save(),
+setStyling(), restyle(), play(), pause(), destroy()}`; `params` is a `ParamSurface` of the parameters the component publishes (DEC-100) — the handle of each `PublishedParameter` of the project's own level, as `projectManifest` reads it, by name, the first of a name winning — which the page sets with `setBaseValue` and follows with `subscribe`, never disposes, and reads again after `ready`, before which it is empty; the project's `bindings` and `mappings` (DEC-100) are applied by `runtime`, a plain key pressed inside the component — not one typed into a field of it — is handed to them, and so is what the MIDI inputs send when the project follows a MIDI device — a controller, a pitch bend, a program change or a pressure, as `projectFollowsMidi(project)` says — through `midi`, the access the project's MIDI modules share; a project that follows none asks for no MIDI access, a browser without Web MIDI or a user who refuses it leaves the component as it is, and `midiControls: false` is for a host that hands those events to `runtime.control(event)` itself, as it does for any other device, with `listenToMidiControls(midi, control)` for the listening; `restyle(project)` shows the style of another version of the mounted project in place — its theme's tokens, rules, skins and fonts and each box's own settings, style, rules and skin, with the pictures and fonts read from that project's assets, and its text and media as they now are (DEC-102) — rebuilding nothing but a control whose skin changed (DEC-101); a `place(record)` option puts each shown box in an element of a page the host lays out itself, with no frame or stage (DEC-092); `save()` resolves to the project as it stands,
+with live parameter values and every score as its views edited it (DEC-087),
+and mounting that project gives the same component again; `destroy` releases
+the runtime, the audio environment it made, the elements and their bindings. Each placed Element is bound before it
+is shown and taken off the page before its binding is released, so a player
+never starts a Session of its own. `mountComponent` owns the runtime's Session
+and preloads it as members join, so a placed player's parameters and inserts
+exist before the first play. A component starts at the beginning (DEC-094):
+the position a project was saved at is restored only with `keepPosition`,
+and exported code carries position 0. It draws the frame and the stage that the
+[layout functions of `/component`](/bridge/api/component/#what-a-component-shows-and-where)
+compute — `componentFrame(boxes, componentStage(project))` — so an editor lays
+a component out as it is mounted, with no page (DEC-175). Whether a sized
+stage is there is settled when the component is mounted, since it says where
+every box is; its size follows `restyle`. Boxes are placed
+in pixels, so the frame sets `--wm-control-size` to `COMPONENT_FRAME.controlSize` pixels under
+the component's theme: a strip is as high on a page with another root font
+size as it was where a box was placed under it. A theme may set another size,
+and a component that inherits its style takes the page's. Each cell of the
+stage carries `data-kind` — `control`, `component` or `nested` — and a
+control lays out its own cells to fill its box. Options: `extra` (more factories, such
+as a prepared `processorPlugin`), `midi`, `wam`, `modules` (Kernel's
+`ModuleEnvironment`), `plugins` (replace the set), `resolveAsset` and `base` (assets,
+by default `resolveComponentAsset` relative to the page), `audio` (lend an
+environment), `editableBuffers` (let a `clip` edit its buffer), `label` and
+`onError`. The first pointer or
+key in the component resumes its AudioContext.
+
+## A custom element
+
+`defineComponentElement(tag, project, options?)` defines a custom element that
+mounts the project in its shadow root while connected (its `component`
+property is the handle, and its `params` the handle's published parameters)
+and returns the class; a defined tag is left as it is. Wait for
+`component.ready` before reading `params`:
+
+```ts
+import type {ComponentHandle} from '@webmusic/bridge/component/element';
+
+const filter = document.querySelector<HTMLElement & {component?: ComponentHandle}>('arabesque-filter');
+await filter?.component?.ready;
+filter?.component?.params.get('cutoff')?.setBaseValue(1800);
+```
+
+That reaches a parameter the project publishes with a `webmusic.parameter`
+module named `cutoff`; the example below publishes none.
+
+```ts
+import {defineComponentElement} from '@webmusic/bridge/component/element';
+
+const project = {
+  schema: 'webmusic.module-project', version: 1, id: 'arabesque-filter', contexts: [{id: 'root'}],
+  assets: [{id: 'midi', uri: 'midi/Arabesque%20No.1.mid', mediaType: 'audio/midi'}],
+  modules: [
+    {id: 'piano', contextId: 'root', plugin: {id: 'webmusic.score-player', version: '1.0.0'}, config: {waveform: 'sawtooth'}, assets: {source: 'midi'}},
+    {id: 'filter', contextId: 'root', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type: 'filter', options: {type: 'lowpass', frequency: 900}}},
+    {id: 'cutoff', contextId: 'root', label: 'cutoff', plugin: {id: 'webmusic.number', version: '1.0.0'}, config: {control: 'dial', min: 200, max: 4000, float: true}},
+  ],
+  connections: [
+    {id: 'a', kind: 'audio', from: {moduleId: 'piano', port: 'output'}, to: {moduleId: 'filter', port: 'input'}, mode: 'replace'},
+    {id: 'b', kind: 'message', from: {moduleId: 'cutoff', port: 'value'}, to: {moduleId: 'filter', port: 'param:frequency'}},
+  ],
+};
+defineComponentElement('arabesque-filter', project);
+// <arabesque-filter></arabesque-filter> now plays Arabesque No. 1 through a filter its dial controls.
+```
+
+## A component as a Web Audio Module
+
+`createComponentWam(project, options?)` returns the component as a Web Audio
+Module (DEC-100): the default export a WAM 2 host imports and calls
+`createInstance(hostGroupId, audioContext, initialState?)` on. It speaks the
+WAM interface structurally, as Kernel's `wamPlugin` hosts one, so nothing
+depends on a WAM library. Each instance runs the project in the host's
+AudioContext and is the project's own outside:
+
+| The plugin's | Is the project's |
+| --- | --- |
+| Audio input | Every audio inlet of its own level (`webmusic.inlet` with `kind: 'audio'`) |
+| Audio output | Every audio outlet of its own level, and whatever plays to the default route |
+| MIDI notes the host schedules (`wam-midi`) | Every note inlet of its own level, at each event's time |
+| MIDI controllers, pitch bends, program changes and channel pressures the host sends (`wam-midi`) | Its bindings and mappings, when the event arrives; the plugin listens to no MIDI input itself |
+| Parameters (`getParameterInfo`, `getParameterValues`, `setParameterValues`, `wam-automation`) | The parameters it publishes: range, unit, `float`, `int`, `boolean` or `choice` with its choices |
+| State (`getState`, `setState`) | `{params}`, the values of those parameters; a trigger is not fired by a restored state |
+| Interface (`createGui`, `destroyGui`) | Its presentation, as `mountComponent` shows it; the same element each time |
+
+`descriptor` — on the constructor and on each instance — says what the
+project gives the plugin: `hasAudioInput` and `hasMidiInput` from its inlets,
+`isInstrument` for notes in and no audio in, `hasAutomationInput` when it
+publishes a parameter. `options` are `mountComponent`'s, less `audio`,
+`destination`, `boundary`, `place` and `midiControls`, which the plugin
+supplies, with `name`, `vendor`, `version`, `identifier` and `context` — one
+context whose inlets and outlets are the ports and whose published
+parameters are the parameters, where it is part of the project's own level;
+by default the whole of that level, as `projectManifest` reads it. The node's
+`component` is the mounted `ComponentHandle`. `audioNode.destroy()` releases
+the component, its nodes and its interface; the AudioContext stays the
+host's. The class needs a `document`, since the interface is part of it.
+Only this is promised as a plugin form: a Web Audio graph does not run on a
+native host's audio thread, so VST3 and Audio Unit are later work outside
+the packages.
+
+```ts
+import {createComponentWam} from '@webmusic/bridge/component/element';
+
+declare const project: unknown; // a component that publishes `cutoff` and has an audio inlet and outlet
+declare const audioContext: AudioContext;
+declare const hostGroupId: string; // from the host's `initializeWamHost(audioContext)`
+
+const Filter = createComponentWam(project, {name: 'Arabesque filter'});
+const plugin = await Filter.createInstance(hostGroupId, audioContext);
+plugin.audioNode.connect(audioContext.destination);
+await plugin.audioNode.setParameterValues({cutoff: {id: 'cutoff', value: 1800, normalized: false}});
+document.body.append(await plugin.createGui());
+```
+
+`componentWamSource(project, {name?, vendor?, version?, identifier?, context?, provided?})`
+writes a module whose default export is that plugin, for a project that
+installs the packages; like `componentModuleSource`, it lists the assets the
+project loads and the plugins it needs at its top. `mountComponent` takes the
+two options the plugin is built on: `destination`, a node of the same
+AudioContext the component plays into, and `boundary`, the outside the
+inlets and outlets of its own level reach.
+
+## API Reference
+
+Every value `@webmusic/bridge/component/element` exports, grouped by what it is for, then every type with the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `mountComponent` · `defineComponentElement` | function | Run a project in a host or as a custom element. |
+| `createComponentElement` · `configureComponentElement` · `bindComponentElement` · `rebindsOnConfig` · `defineComponentElements` | function | Make a component's Element from its config, apply a changed config, and bind it to its slot (and a named buffer); `rebindsOnConfig` is true when a changed config needs a new binding. A player or desk must be inside its box when bound, and is best bound before the box is shown; take it off the page before calling the release function. |
+| `componentSettings` · `settableAttributes` | function | A component's own settings in a graph (DEC-085): `attributes` and `style` in its module's config. `componentSettings(manifest, config)` returns those that may be applied: an attribute the Element observes that is not graph-owned (`GRAPH_ATTRIBUTES`), written by a box argument, `locked` by the manifest or marked by it as a published parameter (DEC-100), and a `--wm-` custom property whose value loads nothing (`isStyleSetting`; `isStyleValue(value)` is the test of the value alone: text of at most 256 characters that ends no declaration, opens no block, holds no backslash and names no function that loads). `settableAttributes(manifest)` lists the attributes, and is empty until the Element is defined. `withComponentSetting(config, kind, name, value)` returns a config with one setting written, or removed for `undefined`. `configureComponentElement` applies them; anything else in the two records is ignored without an error. |
+| `THEME_TOKENS` · `themeToken` · `applyComponentStyle` | constant · function | A component's theme and an control's own style (DEC-088). `THEME_TOKENS` lists the shared roles every display part falls back to, each with its `kind` (`color`, `length`, `border` or `font`), `role` and `fallback`; it is the [UI Kit's own list](/uikit/api/#object-entries), passed on with `themeToken(name)` (DEC-094). `componentTheme(project)` is the project's `layout.style` as it may be applied: `--wm-` names with values that load nothing. `withComponentTheme(project, name, value)` returns the project with one token written, or removed for `undefined`, and throws for a value a setting would refuse. `styleSettings(style)` filters any such record, `styleDeclarations(style)` writes it as CSS declarations, and `applyComponentStyle(element, style)` writes it on an element and takes back what an earlier call wrote. `mountComponent` writes the theme on the root it makes, or at `:host` inside a shadow root, and each control's `style` on its box. |
+| `styleRules` · `compileStyleRules` · `isRuleDeclaration` · `adoptStyleRules` | function | Style rules (DEC-101): declarations for one named part, in one state or in all. A theme keeps its rules in the project's `layout.rules` and a box its own in its config under `rules`; reading and writing them is [`/component`'s](/bridge/api/component/#api-reference) (DEC-175). `styleRules(rules, contracts)` is what may be applied: a part and a state the contracts declare, and for each declaration `isRuleDeclaration(part, property, value)` — a property of the style vocabulary that applies to the part's kind and that the presenter does not write from its data, or a `--wm-` token, with a value that loads nothing, ends no declaration, holds no backslash and no `!important`. Anything else is left out without an error. A background's value, or a token's, may show a picture of the project with `asset(<id>)`, which is written as that asset's address when the rules are compiled. `compileStyleRules(rules, contracts, scope?, image?)` is the stylesheet, where `image(id)` gives the address of a declared image and a declaration that names an asset without one is left out: one `:where([part~="…"])` selector for each rule, with its state where the presenter sets it, the rules without a state first; `scope` is a selector for what the rules belong to. `adoptStyleRules(root, fallback, css?)` adopts a stylesheet after every other in a document or shadow root that takes constructed stylesheets, and otherwise appends a `<style data-webmusic-rules>` to `fallback`; it returns `{update(css), remove()}`. |
+| `styleSkin` · `componentSkins` · `withComponentSkin` · `ownSkin` · `withOwnSkin` · `controlSkin` · `skinAssetIds` · `skinStyleContract` · `SKINNED_CONTROL_KINDS` · `SKIN_LAYER_KINDS` | function · constant | Skins (DEC-101): for a control, the data its drawing is made of, a [layered skin](/uikit/styling/#skins) of the UI Kit. A theme keeps one for a control kind in the project's `layout.skins` (`componentSkins`, `withComponentSkin`) and a box its own in its config under `skin` (`ownSkin`, `withOwnSkin`, none while the box inherits its style). `SKINNED_CONTROL_KINDS` lists the kinds a skin draws: `button`, `toggle`, `slider`, `dial` and `message`; `withComponentSkin` throws for another. `styleSkin(value)` is a skin that may be drawn: the kit's `normalizeLayeredSkin`, with every `fill`, `stroke`, `color` and `font` that would load something, end a declaration or carry `!important` taken off its layer. `controlSkin(kind, config, theme?)` is the one a control is drawn with: its box's own, else the theme's for its kind. `skinAssetIds(skin)` lists the assets its layers name. `skinStyleContract(skins?)` is the kit's `skin` contract with a part for every named layer, `skin-layer-<name>`, in the states `on` and `disabled`, and with `transform` driven where the value turns or moves the layer: what a rule may name in a component drawn with those skins. |
+| `loadStyleFonts` | function | A theme's fonts (DEC-101), kept in the project's `layout.fonts` as `{family, asset, weight?, style?}`. `styleFonts(fonts, assets?)` is what may be loaded: a family of letters, digits, spaces, hyphens and underscores, a weight that is `normal`, `bold`, a number or a range, a style that is `normal`, `italic` or `oblique`, and with `assets` an asset the project declares as a font. `loadStyleFonts(document)` adds faces to the document, where they reach every shadow root: `update(fonts, address)` loads those with an address and takes back the ones no longer named, `release()` takes back all, and a face two components declare leaves with the last. A rule or a token then names the family (`font-family`, `--wm-font-family`). |
+| `COMPONENT_FRAME_CONTRACT` · `componentStyleContracts` · `componentStyleContract` · `controlStyleContract` · `boxStyleContracts` · `STYLE_CONTRACTS` · `STYLE_PROPERTIES` · `styleContract` · `styleContractsOf` · `styleProperty` · `stylePropertiesOf` · the style contract types | constant · function | The contracts a rule may name. The [style contracts](/uikit/styling/#every-contract) are the UI Kit's own data and functions, passed on. `COMPONENT_FRAME_CONTRACT` is the frame's: `component-root`, `component-stage`, `component-box` (each box; in a box's own rules, that box) and `component-nested`. `controlStyleContract(kind)` is the kit contract of a control kind (`tab` is `tabs`); `componentStyleContract(manifest)` the static `styleContract` of an official component's Element, once it is defined; `componentStyleContracts()` every one a theme may name; `boxStyleContracts(contract)` the frame's and that contract with those it is made of, which is what a box's own rules may name. |
+| `fitComponentElement` · `bindBufferView` | function | `fitComponentElement(element, manifest, box?)` makes the Element as tall as its box and follows the box's size (DEC-080), by the fit its Element declares as `hostFit` or the manifest's `fit` in its place, through Kernel `fitElementHeight` (DEC-094); a component without a fit keeps its own height. All of the component is shown whatever the box (DEC-099): one that cannot be laid out as small as its box is scaled down to it, so a box never cuts a component off. `bindBufferView` shows a shared buffer in an `<audio-clip>`. |
+| `mountModuleControl` | function | The UI Kit control of a module that shows one, following its rebuilt instances through `refresh(moduleControlOf(module))`; it fills its host, so the host needs a size: [`controlSize`](/bridge/api/component/#what-a-component-shows-and-where) gives its natural one, and `controlKindOf` the `kind` to mount. A dial whose box names a `caption` shows it under itself as the part `dial-caption` (DEC-103); `mountModuleControl` takes it as `caption`. It takes a `skin` option, and `ModuleControlView.setSkin(skin)` mounts the control again with another skin or, for `undefined`, with its own drawing, keeping its binding (DEC-101). A dial or a slider of a parameter that a control signal moves draws the reach of the modulation and a mark at the value now (DEC-104), from its module's `modulation` and `live()`. While a `webmusic.modulation-edit` is on, a drag on a dial or a slider of a parameter its source modulates sends the module `depth <number>` and not a value. An `envelope` is the UI Kit envelope presenter filling its box, each time placed by its parameter's range and scale and said in its unit, sustain as a part of its parameter's range. A `modmatrix` draws each cell as its depth's part of its column's `span`, read out in the parameter's unit, and writes a drag back as `column row depth` in that unit. A `range` is a slider with two handles, written back as a list of its two ends. A slider whose module's state has an `origin` — a `webmusic.number` that names one, and every `webmusic.modulation-depth` shown as a slider — fills from there to its value. A `list` is the UI Kit list; the rows past eight scroll inside it. |
+| `padResponseTrace` | function | The line a `pad` control draws for a filter response (DEC-105): `padResponseTrace(response, x, y)` is the gain of a second-order `lowpass`, `bandpass`, `highpass` or `notch` over the pad's first direction, its corner where `x` stands and its quality from where `y` stands — 0.5 at the bottom of `y`'s range, 12.5 at the top — as 65 places on the unit square, +24 dB at the top and −36 dB at the bottom. A picture for the eye, not a measurement of the module behind the pad. The control kinds `curve`, `pad` and `wavetable` show Kernel's `Curve`, `ParameterPad` and `ParameterWavetable` with the UI Kit's `mountCurve`, `mountPad` and `mountWavetable`, 192 by 96, 160 by 96 and 128 by 64 unless their box is sized. |
+| `createComponentWam` | function | [A component as a Web Audio Module](#a-component-as-a-web-audio-module) (DEC-100): the plugin a WAM host imports, and a module that exports it. |
+| `componentTarget` | function | The Element a manifest describes, inside the one a host placed: itself, or the declaration inside its container. |
+| `defineManifestElement` | function | Register the Element a manifest, or the container it sits in, names by its tag; safe to call again. |
+| `OFFICIAL_ELEMENT_TAGS` | constant | The tags whose Element this registers: every official component's, and the containers they sit in. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `AdoptedStyleRules` | type | A stylesheet of rules adopted in one root. |
+| `BufferViewOptions` | type | Options of `bindBufferView`: whether the waveform may be edited, and where a failed write goes. |
+| `ComponentBindOptions` | type | Options of `bindComponentElement`: the callback inside a gesture, the shared buffers a buffer parameter names, whether a shown buffer may be edited, and where errors go. |
+| `ComponentHandle` | type | A mounted component: its runtime, `ready`, the parameters it publishes, and the commands that save, restyle, play, pause and destroy it. |
+| `ComponentWamConstructor` | type | The class `createComponentWam` returns: a WAM constructor whose `descriptor` says what the plugin is before any instance, and whose `createInstance` makes one. |
+| `ComponentWamDescriptor` | type | What a WAM host reads of a plugin before it makes one. |
+| `ComponentWamInstance` | type | One instance of a component's Web Audio Module, as a WAM host holds it: its IDs, descriptor, context, audio node, state and interface. |
+| `ComponentWamNode` | type | The plugin's node: a `WamNode`, with what the adapter adds for a host that knows it. |
+| `ComponentWamOptions` | type | Options of `createComponentWam`: the plugin's name, vendor and version as a host shows them, with the options of `mountComponent` but those a WAM host decides. |
+| `ComponentWamParameterInfo` | type | One parameter as a WAM host reads it, with an enum's choices. |
+| `LayeredSkinDefinition` | type | A skin as data: the size it is designed at, and its layers from back to front. |
+| `LoadedStyleFonts` | type | The faces a component has added to a document. |
+| `ModuleControlView` | type | The control `mountModuleControl` mounted for a module: rebind it to the module's current control, draw it with a skin, or destroy it. |
+| `MountComponentOptions` | type | Options of `mountComponent` and `defineComponentElement`: the plugins, how assets load, the audio environment and destination, whose style is shown, and the devices the host hands over itself. |
+| `Registry` | type | A custom element registry, or the part of one a setting reads. |
+| `SkinKind` | type | How a control with a replaceable drawing is driven: by a level, a switch or a press. |
+| `SkinLayer` | type | One layer of a layered skin: an image, a film strip, a turning or sliding picture, a fill, an arc, a shape, or the value as text. |
+| `SkinLayerKind` | type | The kind of a skin layer, one of `SKIN_LAYER_KINDS`: `image`, `strip`, `rotate`, `slide`, `fill`, `arc`, `shape` or `text`. |
+| `StyleContract` | type | What of one presenter can be styled. |
+| `StylePart` | type | One named part: the word `[part~="…"]` and `::part()` select. |
+| `StylePartKind` | type | What a part is, which decides the properties a rule may set on it: a `box` is an HTML box, `text` a run of text, a `shape` an SVG shape, an `icon` an inline SVG icon and a `canvas` a surface its presenter paints, which takes its colours from tokens. |
+| `StyleProperty` | type | One property a rule may set. |
+| `StylePropertyGroup` | type | A group of properties an editor shows together. |
+| `StyleRule` | type | One rule that may be applied: a declared part, a state it declares or none, and what the rule sets. |
+| `StyleState` | type | One state under one name: the selector the presenter already sets, and whether the presenter's root or the part itself carries it. |
+| `StyleToken` | type | A presenter's own token: the tokens it falls back through, then the literal. |
+| `StyleValueKind` | type | What a token's value is; the kinds a shared role takes. |
+| `ThemeToken` | type | One shared role every presenter and Element falls back to. |
+| `ThemeTokenKind` | type | What a theme token's value is, for an editor that offers it. |

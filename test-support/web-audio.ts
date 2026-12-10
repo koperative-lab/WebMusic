@@ -35,6 +35,12 @@ export class FakeAudioNode {
   readonly pan = new FakeAudioParam(0);
   readonly delayTime = new FakeAudioParam(0);
   readonly playbackRate = new FakeAudioParam(1);
+  // A dynamics compressor's, at the browser's defaults.
+  readonly threshold = new FakeAudioParam(-24);
+  readonly knee = new FakeAudioParam(30);
+  readonly ratio = new FakeAudioParam(12);
+  readonly attack = new FakeAudioParam(0.003);
+  readonly release = new FakeAudioParam(0.25);
   type = '';
   buffer: unknown = null;
   curve: unknown = null;

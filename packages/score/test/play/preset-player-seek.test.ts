@@ -50,31 +50,39 @@ afterEach(() => {
 });
 
 describe('native preset seek controls', () => {
-  it('keeps shared state styling through control swaps and removes it with the facade', () => {
+  it('styles its strip from one stylesheet in the document that stays through control swaps (DEC-115)', () => {
     const container = document.createElement('div');
     document.body.append(container);
     const handle = mountPresetPlayer(music(), container, {volumeControl: 'fader'});
     handles.push(handle);
-    const style = container.querySelector<HTMLStyleElement>('style[data-webmusic-ui="transport-state"]')!;
-    expect(style).not.toBeNull();
-    expect(style.textContent).toContain(':focus-visible');
-    expect(style.textContent).not.toContain(':host');
+    const sheets = () => [...document.querySelectorAll<HTMLStyleElement>('style[data-webscore-strip]')];
+    expect(sheets()).toHaveLength(1);
+    const [style] = sheets();
+    expect(style!.parentNode).toBe(document.head);
+    // Zero specificity, so a page's own rule always wins.
+    expect(style!.textContent).toContain(':where(.webscore-strip)');
     const play = handle.button;
     handle.setChrome({volume: 'knob', time: 'full'});
-    expect(container.querySelector('style[data-webmusic-ui="transport-state"]')).toBe(style);
+    expect(sheets()).toEqual([style]);
     expect(handle.button).toBe(play);
-    handle.destroy();
-    expect(style.isConnected).toBe(false);
+    // A second player in the same document shares it.
+    const other = document.createElement('div');
+    document.body.append(other);
+    handles.push(mountPresetPlayer(music(), other));
+    expect(sheets()).toEqual([style]);
   });
 
-  it('restores the UIKit clock layout when optional time controls change in place', async () => {
+  it('shows and hides the clock in place when its time control changes', async () => {
     const {owner} = await nativePlayer();
-    const time = owner.querySelector<HTMLElement>('.wui-transport__time')!;
-    expect(time.style.display).toBe('none');
+    const time = owner.querySelector<HTMLElement>('[part~="score-player-time"]')!;
+    const total = owner.querySelector<HTMLElement>('[part~="score-player-total"]')!;
+    // Without the attribute the whole clock shows, as on <audio-player> (DEC-159).
+    expect([time.hidden, total.hidden]).toEqual([false, false]);
     for (const mode of ['full', 'off', 'simple', 'full']) {
       owner.setAttribute('time-control', mode);
-      expect(owner.querySelector('.wui-transport__time')).toBe(time);
-      expect(time.style.display).toBe(mode === 'off' ? 'none' : 'flex');
+      expect(owner.querySelector('[part~="score-player-time"]')).toBe(time);
+      expect(time.hidden).toBe(mode === 'off');
+      expect(total.hidden).toBe(mode === 'simple');
     }
   });
 
@@ -166,7 +174,7 @@ describe('native preset seek controls', () => {
     await flush();
     expect(onSeek).toHaveBeenCalledOnce();
     expect(reported).toHaveBeenCalledWith('PresetPlayer', 'onSeek callback', callbackFailure);
-    expect(reported).toHaveBeenCalledWith('PresetPlayer', 'transport presenter', operationFailure);
+    expect(reported).toHaveBeenCalledWith('PresetPlayer', 'transport strip', operationFailure);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   type ProjectFactoryRequest, type ProjectJson, type ProjectModuleInstance,
 } from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
+import {EFFECT_TYPES} from '@webmusic/kernel/effect';
 import {createWebMusicProjectPlugins} from '../src/project';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
@@ -28,6 +29,21 @@ function setup(observe?: (instance: ProjectModuleInstance) => void) {
 }
 
 describe('standard WebMusic project factories', () => {
+  it('restores every one of Kernel\'s effect types as an effect module, each with its live parameters (DEC-158)', async () => {
+    const {runtime} = setup();
+    const options: Record<string, Record<string, number>> = {gain: {gain: 0.5}, panner: {pan: -0.5}, limiter: {threshold: -6}, tremolo: {frequency: 3},
+      chorus: {frequency: 1.2}, distortion: {drive: 2}, bitcrusher: {bits: 4}};
+    const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'desk', contexts: [{id: 'root'}],
+      modules: EFFECT_TYPES.map((type) => ({id: type, contextId: 'root', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type, options: options[type] ?? {}}}))});
+    expect((await runtime.restore(project)).status).toBe('committed');
+    for (const type of EFFECT_TYPES) {
+      const module = runtime.getModule(type);
+      expect([...(module?.params ?? [])].length, type).toBeGreaterThan(0);
+    }
+    expect(runtime.getModule('panner')!.params!.get('pan')!.snapshot.baseValue).toBe(-0.5);
+    expect(runtime.getModule('tremolo')!.params!.get('rate')!.snapshot.baseValue).toBe(3);
+  });
+
   it('restores actual effect parameters and nested normal routing with stable IDs', async () => {
     const {runtime, audio} = setup();
     const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'desk',

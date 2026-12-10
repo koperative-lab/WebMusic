@@ -11,6 +11,7 @@ const contextEvent = 'webmusic:contextchange';
 const moduleEvent = 'webmusic:modulechange';
 const providers = new WeakMap<Element, () => ModuleContext | undefined>();
 
+/** Whether an element has its module context: `ready`, `pending` while a provider may still answer, or `missing`. */
 export type ModuleContextState = 'ready' | 'pending' | 'missing';
 interface ContextRequest {
   requester: Element;
@@ -104,10 +105,15 @@ function resolveContext(host: Element): {context?: ModuleContext; state: ModuleC
   return {context: request.context, state: request.context ? 'ready' : request.claimed || nearest ? 'pending' : 'missing'};
 }
 
+/** The context the nearest provider above `host` lends now, read once; `undefined` while it is pending or when there is none. */
 export function requestModuleContext(host: Element): ModuleContext | undefined { return resolveContext(host).context; }
+/** Whether a context reaches `host` now: `ready` with one, `pending` under a provider that has none yet, `missing` under no provider. */
 export function getModuleContextState(host: Element): ModuleContextState { return resolveContext(host).state; }
+/** True when `host` sits under a provider, or under a custom element not yet defined inside one, whether or not it lends a context yet. */
 export function hasModuleContextBoundary(host: Element): boolean { return resolveContext(host).state !== 'missing'; }
+/** Tell the observers below `host` that the context it provides changed, so they read it again. */
 export function notifyModuleContext(host: Element): void { dispatch(host, contextEvent); }
+/** Tell the companions that follow `host` that its `.module` changed, and remember `host` as that module's owner. */
 export function notifyModuleChange(host: Element): void {
   rememberOwner(host);
   dispatch(host, moduleEvent);
@@ -411,6 +417,10 @@ export interface ModuleInputState<F extends PortFamily> {
   readonly error?: unknown;
 }
 
+/**
+ * Options of `observeModuleInput`: the port family and direction, the port's name,
+ * an explicit module binding, and the host's generation guard.
+ */
 export interface ObserveModuleInputOptions<F extends PortFamily> {
   family: F;
   direction?: PortDirection;
@@ -533,6 +543,10 @@ export interface CompanionInput {
   readonly error?: unknown;
 }
 
+/**
+ * Options of `observeCompanionInput`: the capability a provider lends companions,
+ * an explicit binding, and the schema the follower accepts.
+ */
 export interface ObserveCompanionInputOptions {
   /** Capability a provider scope lends to companions found by containment. */
   readonly capability: CapabilityKey<unknown>;

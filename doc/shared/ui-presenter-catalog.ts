@@ -30,6 +30,7 @@ export type UiPresenterName =
   | 'pitch'
   | 'playlist'
   | 'recorder'
+  | 'signal'
   | 'spectrum-analyzer'
   | 'stage'
   | 'status'
@@ -39,8 +40,8 @@ export type UiPresenterName =
   | 'transport'
   | 'workbench';
 
-/** An object draws one value, drawn control or read-out; a component entry draws an interface. */
-export type UiPresenterLevel = 'object' | 'component';
+/** An object a family page shows; what every object and component builds on — the status part, the stage (DEC-126, DEC-127); or a deprecated component-level entry. */
+export type UiPresenterLevel = 'object' | 'shared' | 'component';
 
 export interface UiPresenterEntry {
   presenter: UiPresenterName;
@@ -53,7 +54,7 @@ export interface UiPresenterEntry {
   replacement?: string;
 }
 
-export type UiObjectFamilySlug = 'values' | 'drawn' | 'readouts';
+export type UiObjectFamilySlug = 'values' | 'drawn' | 'readouts' | 'signals';
 
 export interface UiObject {
   /** The object's style contract name in `STYLE_CONTRACTS`. */
@@ -76,17 +77,19 @@ export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
   {
     slug: 'values',
     label: 'Values',
-    summary: 'One value per object: a bang, an on/off, a number, a level, a span, a choice, a list of values, a grid of cells or a stored slot.',
+    summary: 'One value per object: a bang, an on/off, a number, a line of text, a level, a span, a choice, a list of values, a grid of cells or a stored slot.',
     objects: [
       {name: 'button', label: 'Button', entry: 'controls', mount: 'mountButton'},
       {name: 'toggle', label: 'Toggle', entry: 'controls', mount: 'mountToggle'},
       {name: 'number', label: 'Number', entry: 'controls', mount: 'mountNumber'},
+      {name: 'text', label: 'Text', entry: 'controls', mount: 'mountText'},
       {name: 'slider', label: 'Slider', entry: 'controls', mount: 'mountSlider'},
       {name: 'range', label: 'Range', entry: 'controls', mount: 'mountRangeSlider'},
       {name: 'dial', label: 'Dial', entry: 'controls', mount: 'mountDial'},
       {name: 'message', label: 'Message', entry: 'controls', mount: 'mountMessage'},
       {name: 'menu', label: 'Menu', entry: 'controls', mount: 'mountMenu'},
       {name: 'tabs', label: 'Tabs', entry: 'controls', mount: 'mountTabs'},
+      {name: 'list', label: 'List', entry: 'controls', mount: 'mountList'},
       {name: 'multislider', label: 'Multislider', entry: 'controls', mount: 'mountMultislider'},
       {name: 'matrix', label: 'Matrix', entry: 'controls', mount: 'mountMatrix'},
       {name: 'preset', label: 'Preset grid', entry: 'controls', mount: 'mountPresetGrid'},
@@ -109,9 +112,10 @@ export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
   {
     slug: 'readouts',
     label: 'Readouts',
-    summary: 'Read-outs of what is sounding and where: a timeline, a keyboard, a staff and a fretboard, and four read-outs of an analysis as it happens.',
+    summary: 'Read-outs of what is sounding and where: a timeline, the steps of a cycle, a keyboard that can also be played, a staff and a fretboard, and four read-outs of an analysis as it happens.',
     objects: [
       {name: 'timeline', label: 'Timeline', entry: 'timeline', mount: 'mountTimeline'},
+      {name: 'steps', label: 'Steps', entry: 'signal', mount: 'mountSteps'},
       {name: 'keyboard', label: 'Keyboard', entry: 'pitch', mount: 'mountKeyboard'},
       {name: 'staff', label: 'Staff', entry: 'pitch', mount: 'mountStaff'},
       {name: 'fretboard', label: 'Fretboard', entry: 'pitch', mount: 'mountFretboard'},
@@ -119,6 +123,17 @@ export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
       {name: 'nameplate', label: 'Nameplate', entry: 'harmony', mount: 'mountNameplate'},
       {name: 'chip-strip', label: 'Chip strip', entry: 'harmony', mount: 'mountChipStrip'},
       {name: 'wheel', label: 'Wheel', entry: 'harmony', mount: 'mountWheel'},
+    ],
+  },
+  {
+    slug: 'signals',
+    label: 'Signals',
+    summary: 'Read-outs of an audio signal: the level of each channel, the wave, its spectrum and a history of recent values.',
+    objects: [
+      {name: 'level', label: 'Level', entry: 'signal', mount: 'mountLevel'},
+      {name: 'trace', label: 'Trace', entry: 'signal', mount: 'mountTrace'},
+      {name: 'spectroscope', label: 'Spectroscope', entry: 'signal', mount: 'mountSpectroscope'},
+      {name: 'history', label: 'History', entry: 'signal', mount: 'mountHistory'},
     ],
   },
 ] as const;
@@ -130,15 +145,15 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Analysis',
     summary: 'One-shot cards, timelines, summaries and a reusable analysis playhead controller.',
-    consumerTags: ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'],
-    replacement: 'Not an object: report rendering moves to its domain\'s Analyze views.',
+    consumerTags: [],
+    replacement: "Not an object: report rendering moves to its domain's Analyze views. Score's Analyze tools draw on a canvas (DEC-113), and the Score API page draws the data a report returns itself (DEC-123).",
   },
   {
     presenter: 'controls',
     level: 'object',
     label: 'Controls',
-    summary: 'The value and drawn controls: button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix, preset grid, curve, pad, nodes, wavetable and modulation matrix, with a mapping overlay and page tooltips.',
-    consumerTags: ['score-metronome'],
+    summary: 'The value and drawn controls: button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid, curve, pad, nodes, wavetable and modulation matrix, with a mapping overlay and page tooltips.',
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'score-metronome', 'audio-microphone', 'audio-panel', 'audio-clip', 'score-grid'],
   },
   {
     presenter: 'envelope',
@@ -159,39 +174,39 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'object',
     label: 'Harmony read-outs',
     summary: 'A flow lane, a nameplate, a chip strip and a wheel that show an analysis happening.',
-    consumerTags: ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'],
+    consumerTags: [],
   },
   {
     presenter: 'level-analyzer',
     level: 'component',
     label: 'Level analyzer',
     summary: 'Live dBFS RMS and sample-peak history with hold, threshold and freeze controls.',
-    consumerTags: ['audio-level-analyzer'],
-    replacement: 'A history plot (stage 2) with a toggle to freeze, a button to reset, a slider for the threshold and numbers.',
+    consumerTags: [],
+    replacement: 'A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold for a page to bind to the properties of `<audio-level>` beside its canvas (DEC-166).',
   },
   {
     presenter: 'lfo',
     level: 'component',
     label: 'LFO',
     summary: 'Oscillator run, shape, rate and depth controls with a live phase waveform.',
-    consumerTags: ['score-synth-panel'],
-    replacement: 'Tabs for the shape, a toggle to run, dials for rate and depth, and a wavetable as its picture.',
+    consumerTags: [],
+    replacement: 'Tabs for the shape, a toggle to run, dials with a `valueText` for rate and depth, and a trace of one cycle with its phase as the cursor — as `<score-synth-panel>` draws it (DEC-121).',
   },
   {
     presenter: 'macro',
     level: 'component',
     label: 'Macro controls',
     summary: 'A macro control or compound macro rack with read-only destination values.',
-    consumerTags: ['score-synth-panel'],
-    replacement: 'A dial, and a number for each destination.',
+    consumerTags: [],
+    replacement: 'A dial, and the value it gives each target as text — as `<score-synth-panel>` draws it (DEC-121).',
   },
   {
     presenter: 'meter',
     level: 'component',
     label: 'Meter',
     summary: 'A self-driven level or spectrum meter that pulls per-frame data from its binding.',
-    consumerTags: ['audio-view'],
-    replacement: 'A level meter and a spectrum plot (stage 2).',
+    consumerTags: [],
+    replacement: 'A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum (DEC-120).',
   },
   {
     presenter: 'minimap',
@@ -206,46 +221,46 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Mixer',
     summary: 'Master and channel faders with optional mute, solo and transport commands.',
-    consumerTags: ['score-rack-control', 'audio-mixer'],
-    replacement: 'A slider and two toggles, mute and solo, for each strip.',
+    consumerTags: [],
+    replacement: 'An upright slider and two toggles with `text` `M` and `S` for each strip, and buttons for the transport — as the desks draw it (DEC-117).',
   },
   {
     presenter: 'note',
     level: 'component',
     label: 'Note surface',
     summary: 'Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction.',
-    consumerTags: ['score-note-input'],
-    replacement: 'A keyboard that is played (stage 2), a matrix for the grid and tabs or buttons for chords.',
+    consumerTags: [],
+    replacement: 'The keyboard of `/pitch` played through `setNote`, with `held` and `keyLabels` for typed notes, and a held button — one with `release()` — for each pad and chord — as `<score-note-input>` draws it (DEC-122).',
   },
   {
     presenter: 'oscilloscope',
     level: 'component',
     label: 'Oscilloscope',
     summary: 'Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls.',
-    consumerTags: ['audio-oscilloscope'],
-    replacement: 'A scope plot (stage 2) with a toggle to freeze, a dial for the timebase and tabs for the trigger edge.',
+    consumerTags: [],
+    replacement: 'A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge for a page to bind to the properties of `<audio-oscilloscope>` beside its canvas (DEC-166).',
   },
   {
     presenter: 'panel',
     level: 'component',
     label: 'Section panel',
     summary: 'A compound section-and-slot skeleton for composing specialized presenters.',
-    consumerTags: ['score-synth-panel'],
-    replacement: 'Not an object: layout is the component author\'s.',
+    consumerTags: [],
+    replacement: "Not an object: layout is the component author's, as `<score-synth-panel>` lays out its own sections (DEC-121).",
   },
   {
     presenter: 'parameter',
     level: 'component',
     label: 'Parameter rack',
     summary: 'An accessible rotary-control rack with stable per-item input and node accessors.',
-    consumerTags: ['score-synth-panel', 'audio-panel'],
-    replacement: 'A dial or a slider for each parameter.',
+    consumerTags: [],
+    replacement: 'A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` and `<audio-panel>` draw it (DEC-121, DEC-124).',
   },
   {
     presenter: 'pitch',
     level: 'object',
     label: 'Pitch read-outs',
-    summary: 'A keyboard, a staff and a fretboard that press, spell and slide with the pitches they are given.',
+    summary: 'A keyboard, a staff and a fretboard that press, spell and slide with the pitches they are given; the keyboard is also played when its binding has setNote.',
     consumerTags: ['score-pitch'],
   },
   {
@@ -253,40 +268,45 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     level: 'component',
     label: 'Playlist',
     summary: 'Playlist transport, track selection and per-entry loading or error state.',
-    consumerTags: ['audio-playlist'],
-    replacement: 'A list (stage 2), buttons to step, a toggle to play and a slider to seek.',
+    consumerTags: [],
+    replacement: "A list with `numbered`, `followFocus: false` and a `detail` or a `mark` on each row; buttons with the glyphs `previous` and `next`; a toggle with `glyph: 'play'`; and a slider with `commit: 'release'` to seek — as the playlist draws it (DEC-118).",
   },
   {
     presenter: 'recorder',
     level: 'component',
     label: 'Recorder',
     summary: 'Record, playback and export controls with live input level and take status.',
-    consumerTags: ['score-recorder', 'audio-recorder'],
-    replacement: 'Toggles to record and play, a number for the time, buttons to export and a level meter (stage 2).',
+    consumerTags: [],
+    replacement: 'Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-116).',
+  },
+  {
+    presenter: 'signal',
+    level: 'object',
+    label: 'Signal read-outs',
+    summary: 'A level meter, a waveform trace, a spectroscope and a history, each drawn from what its binding reads, and the steps of a cycle.',
+    consumerTags: ['score-recorder', 'score-synth-panel', 'score-metronome', 'audio-recorder', 'audio-microphone', 'audio-view'],
   },
   {
     presenter: 'spectrum-analyzer',
     level: 'component',
     label: 'Spectrum analyzer',
     summary: 'Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold.',
-    consumerTags: ['audio-spectrum-analyzer'],
-    replacement: 'A spectrum plot (stage 2) with toggles to freeze and hold peaks and a button to reset them.',
+    consumerTags: [],
+    replacement: 'A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them for a page to bind to the properties of `<audio-spectrum>` beside its canvas (DEC-166).',
   },
   {
     presenter: 'stage',
-    level: 'component',
+    level: 'shared',
     label: 'Stage',
     summary: 'Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles.',
-    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet', 'audio-view', 'audio-live-view', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer'],
-    replacement: 'Not an object: hosting a caller\'s canvas stays as API.',
+    consumerTags: ['score-player', 'audio-player', 'score-view', 'score-sheet', 'score-live', 'audio-view', 'audio-live', 'audio-meter', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient'],
   },
   {
     presenter: 'status',
-    level: 'component',
+    level: 'shared',
     label: 'Status',
     summary: 'Square loading and waiting animations, empty and error feedback, with live-region semantics.',
-    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid', 'score-pitch', 'score-sheet', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip-view', 'audio-live-view', 'audio-meter', 'audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer', 'audio-microphone'],
-    replacement: 'Not an object: a part every object and component shows.',
+    consumerTags: ['score-player', 'score-rack-control', 'score-recorder', 'score-synth-panel', 'score-view', 'score-grid', 'score-pitch', 'score-sheet', 'score-live', 'score-chord', 'score-interval', 'score-scale', 'score-rhythm', 'audio-player', 'audio-playlist', 'audio-mixer', 'audio-recorder', 'audio-view', 'audio-clip', 'audio-live', 'audio-meter', 'audio-level', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient', 'audio-microphone'],
   },
   {
     presenter: 'timeline',
@@ -301,31 +321,31 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Track list',
     summary: 'An accessible index of named, keyboard-operable rows with one current item.',
     consumerTags: [],
-    replacement: 'A list (stage 2).',
+    replacement: 'A list.',
   },
   {
     presenter: 'transient-analyzer',
     level: 'component',
     label: 'Transient analyzer',
     summary: 'Recent attack-strength and hit history with sensitivity, freeze and clear actions.',
-    consumerTags: ['audio-transient-analyzer'],
-    replacement: 'A history plot (stage 2) with a toggle to freeze, a button to clear and a slider for the sensitivity.',
+    consumerTags: [],
+    replacement: 'A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity for a page to bind to the properties of `<audio-transient>` beside its canvas (DEC-166).',
   },
   {
     presenter: 'transport',
     level: 'component',
     label: 'Transport',
     summary: 'Play/pause, seek and elapsed-time controls backed by caller-owned state.',
-    consumerTags: ['score-player', 'audio-player'],
-    replacement: 'A toggle to play, a slider to seek, a number for the time and a slider for the volume.',
+    consumerTags: [],
+    replacement: "A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115); `createControlGlyph` draws the play or pause glyph alone (DEC-125).",
   },
   {
     presenter: 'workbench',
     level: 'component',
     label: 'Analysis workbench',
     summary: 'The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock.',
-    consumerTags: ['score-chord', 'score-interval', 'score-scale', 'score-rhythm'],
-    replacement: 'Not an object: layout is the component author\'s.',
+    consumerTags: [],
+    replacement: "Not an object: layout is the component author's. Score's Analyze tools no longer sit in it (DEC-113, DEC-123).",
   },
 ] as const;
 

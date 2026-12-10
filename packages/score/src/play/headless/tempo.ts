@@ -1,8 +1,4 @@
-/** Taps further apart than this many seconds start a fresh measurement. */
-export const TAP_RESET_GAP = 2;
-
-/** Average over at most this many recent intervals. */
-export const TAP_WINDOW = 6;
+import {appendTap, tapTempo, TAP_RESET_GAP, TAP_WINDOW} from '../core/tempo';
 
 export type TempoMode = 'tap' | 'conduct';
 export type TempoConductMode = 'hold' | 'full';
@@ -20,7 +16,9 @@ export interface TempoControllerOptions {
   target?: AdvanceTarget;
   /** Injectable monotonic clock, in seconds. */
   now?: () => number;
+  /** Taps further apart than this many seconds start again; Kernel's `TAP_RESET_GAP`, 2, by default. */
   resetGap?: number;
+  /** How many of the latest intervals the tempo is read from; Kernel's `TAP_WINDOW`, 6, by default. */
   windowSize?: number;
 }
 
@@ -33,6 +31,7 @@ export interface TempoControllerConfig {
 export interface TempoControllerState {
   mode: TempoMode;
   conduct: TempoConductMode;
+  /** The tapped tempo, rounded: Kernel's `tapTempo`, the median of the latest intervals (DEC-175); null until two taps. */
   bpm: number | null;
   holding: boolean;
   /** Increments once for every accepted press. Useful to drive transient UI. */
@@ -45,34 +44,6 @@ export type TempoPressResult =
   | {type: 'tap'; bpm: number | null}
   | {type: 'beat'; secondsPerBeat?: number};
 
-/**
- * Append a tap timestamp to a history, applying the reset gap and rolling
- * window. Pure: the input is never mutated.
- */
-export function appendTap(
-  taps: readonly number[],
-  time: number,
-  resetGap = TAP_RESET_GAP,
-  windowSize = TAP_WINDOW,
-): number[] {
-  const last = taps[taps.length - 1];
-  const next = last != null && time - last > resetGap ? [time] : [...taps, time];
-  return next.length > windowSize + 1
-    ? next.slice(next.length - (windowSize + 1))
-    : next;
-}
-
-/** Return the rounded BPM implied by a tap history, or null if invalid. */
-export function tapBpm(taps: readonly number[]): number | null {
-  if (taps.length < 2) return null;
-  let sum = 0;
-  for (let index = 1; index < taps.length; index += 1) {
-    sum += taps[index] - taps[index - 1];
-  }
-  const average = sum / (taps.length - 1);
-  if (!(average > 0) || !Number.isFinite(average)) return null;
-  return Math.round(60 / average);
-}
 
 function defaultNow(): number {
   return (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
@@ -200,7 +171,8 @@ export class TempoController {
 
     if (this.modeValue === 'tap') {
       this.taps = appendTap(this.taps, time, this.resetGap, this.windowSize);
-      this.bpmValue = tapBpm(this.taps);
+      const tempo = tapTempo(this.taps, this.resetGap);
+      this.bpmValue = tempo === undefined ? null : Math.round(tempo);
       this.emit();
       return {type: 'tap', bpm: this.bpmValue};
     }

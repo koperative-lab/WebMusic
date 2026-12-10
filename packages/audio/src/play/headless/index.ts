@@ -12,7 +12,10 @@
 export {
   AudioPlayer,
   createAudioPlayer,
+  createAudioPlayerFromUrl,
+  type AudioPlayerFromUrlOptions,
   type AudioPlayerOptions,
+  type AudioPlayerPreparation,
   type AudioPlayerTransport,
   type AudioPlayerEvents,
   type AudioPlayerSourceDetail,
@@ -73,9 +76,16 @@ export {
 // ---- Effects (the post-processing chain factories) ----
 export {
   gain,
+  panner,
   filter,
   delay,
+  reverb,
   compressor,
+  limiter,
+  tremolo,
+  chorus,
+  distortion,
+  bitcrusher,
   chainEffects,
   customEffect,
   insertEffect,
@@ -85,6 +95,12 @@ export {
   type FilterOptions,
   type DelayOptions,
   type CompressorOptions,
+  type ReverbOptions,
+  type LimiterOptions,
+  type TremoloOptions,
+  type ChorusOptions,
+  type DistortionOptions,
+  type BitcrusherOptions,
 } from './effects';
 
 import type {PlayerLikeKernelContract} from './playerlike-contract';
@@ -93,7 +109,7 @@ import type {PlayerLikeKernelContract} from './playerlike-contract';
 // runtime import into otherwise side-effect-free bundles.
 type _PlayerLikeKernelContractAnchor = PlayerLikeKernelContract;
 export {
-  BufferModule, BufferPlayer, BufferRecorder, MicrophoneInput, SharedBuffers, clipOfBuffer, createBufferPlugins, sharedBuffersFor,
+  BufferModule, BufferPlayer, BufferRecorder, MicrophoneInput, SharedBuffers, createBufferPlugins, sharedBuffersFor,
   type BufferModuleOptions, type BufferUserOptions,
 } from './buffers';
 export {parameterGroupsOf, watchParameterGroups, type ParameterGroup} from './parameter-groups';

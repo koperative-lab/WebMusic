@@ -13,6 +13,7 @@ import {createComponentPlugins} from './plugins';
 import {STYLE_ASSET_MEDIA_TYPES} from './style-assets';
 import {ComponentSurfaces} from './surfaces';
 
+/** What every exporter takes: the custom element's tag, and the plugin IDs the host's own code supplies. */
 export interface ComponentExportOptions {
   /** The custom element's tag: lowercase, with a hyphen. */
   readonly tag: string;
@@ -20,9 +21,14 @@ export interface ComponentExportOptions {
   readonly provided?: readonly string[];
 }
 
+/**
+ * Options of `componentPageSource`: the page's title, where
+ * `@webmusic/bridge/component/element` loads from, and the base its assets resolve
+ * against.
+ */
 export interface ComponentPageOptions extends ComponentExportOptions {
   readonly title?: string;
-  /** Where `@webmusic/bridge/component` loads from. Defaults to jsDelivr's ESM build of `version`. */
+  /** Where `@webmusic/bridge/component/element` loads from. Defaults to jsDelivr's ESM build of `version`. */
   readonly moduleUrl?: string;
   /** Package version for the default module URL. Defaults to the version of the `@webmusic/bridge` that writes the page. */
   readonly version?: string;
@@ -77,7 +83,7 @@ export function componentModuleSource(input: unknown, options: ComponentExportOp
   return `// <${options.tag}> — a WebMusic component.
 // Needs @webmusic/kernel, @webmusic/ui, @webmusic/score, @webmusic/audio and
 // @webmusic/bridge. Import this module once, then write <${options.tag}></${options.tag}>.
-${resourceComment(componentResources(project, options.provided))}import {defineComponentElement} from '@webmusic/bridge/component';
+${resourceComment(componentResources(project, options.provided))}import {defineComponentElement} from '@webmusic/bridge/component/element';
 
 export const project = ${json(project)};
 
@@ -113,7 +119,7 @@ export function componentWamSource(input: unknown, options: ComponentWamExportOp
   return `// ${options.name ?? project.id} — a WebMusic component as a Web Audio Module.
 // Needs @webmusic/kernel, @webmusic/ui, @webmusic/score, @webmusic/audio and
 // @webmusic/bridge. A WAM host imports this module's default export.
-${resourceComment(componentResources(project, provided))}import {createComponentWam} from '@webmusic/bridge/component';
+${resourceComment(componentResources(project, provided))}import {createComponentWam} from '@webmusic/bridge/component/element';
 
 export const project = ${json(project)};
 
@@ -126,7 +132,7 @@ export function componentPageSource(input: unknown, options: ComponentPageOption
   checkTag(options.tag);
   const project = parseModuleProject(input);
   const title = (options.title ?? project.id).replace(/[<&]/g, character => character === '<' ? '&lt;' : '&amp;');
-  const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? BRIDGE_VERSION}/component/+esm`;
+  const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? BRIDGE_VERSION}/component/element/+esm`;
   const resources = componentResources(project, options.provided);
   const base = options.assetBase === undefined ? '' : `, {base: ${JSON.stringify(options.assetBase)}}`;
   return `<!doctype html>
@@ -161,6 +167,11 @@ export interface EmbeddedProcessor {
   readonly worklet: string;
 }
 
+/**
+ * Options of `componentStandalonePageSource` and
+ * `componentStandaloneModuleSource`: the text of the global runtime to carry, the
+ * page's title, and the assets and processors to embed.
+ */
 export interface ComponentStandaloneOptions extends ComponentExportOptions {
   /**
    * The text of `@webmusic/bridge/component/global`: the file

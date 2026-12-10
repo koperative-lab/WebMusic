@@ -30,6 +30,7 @@ export interface NoteProbeEvent extends ProbeEventBase {
   readonly event: NoteEvent;
 }
 
+/** What a `MessageDebugger` probe saw on a connection: a message or a note. */
 export type ProbeEvent = MessageProbeEvent | NoteProbeEvent;
 
 /** A signal probe: an analyser that listens to one output across rebuilds. */
@@ -54,6 +55,7 @@ export interface HoldableClock {
   step(): boolean;
 }
 
+/** A watchpoint on a connection: whether it traces each hit or also breaks, and the condition a message must meet. */
 export interface Watchpoint {
   readonly id: string;
   readonly connectionId: string;
@@ -63,6 +65,7 @@ export interface Watchpoint {
   readonly condition?: (event: ProbeEvent) => boolean;
 }
 
+/** One hit of a watchpoint: the watchpoint, and the event that hit it. */
 export interface WatchpointHit {
   readonly watchpoint: Watchpoint;
   readonly event: ProbeEvent;

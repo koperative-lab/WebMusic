@@ -48,6 +48,7 @@ export function modulationEditOf(context: ModuleContext | undefined): Modulation
   return state;
 }
 
+/** Options of `ModulationEdit`: the module whose modulations are set while it is on. */
 export interface ModulationEditOptions extends GraphModuleOptions {
   /** The module whose modulations are set while this is on: a module ID in the switch's own context. Without one it is disabled. */
   readonly source?: string;

@@ -6,13 +6,14 @@ import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
   name="Rack"
   rootAttrs={{'data-programmatic-rack': true}}
 >
-  <div class="wui-row"><button class="wui-btn" data-play type="button">▶ Play</button><div class="wui-track"><div class="wui-track__fill" data-fill></div></div><span class="wui-readout" data-time>0.0s</span><span class="wui-seg" aria-label="Mute parts"><button class="wui-btn" data-mute="upper" data-variant="ghost" type="button" aria-pressed="false">Mute upper</button><button class="wui-btn" data-mute="lower" data-variant="ghost" type="button" aria-pressed="false">Mute lower</button></span></div>
+  <div class="wui-row"><button class="wui-btn" data-play type="button">▶ Play</button><div class="wui-track"><div class="wui-track__fill" data-fill></div></div><span class="wui-readout" data-time>0.0000s</span><span class="wui-seg" aria-label="Mute parts"><button class="wui-btn" data-mute="upper" data-variant="ghost" type="button" aria-pressed="false">Mute upper</button><button class="wui-btn" data-mute="lower" data-variant="ghost" type="button" aria-pressed="false">Mute lower</button></span></div>
 </HeadlessDemoFrame>
 
 <script>
   import {mountProgrammaticDemo} from './programmatic-demo-lifecycle';
   import { createRack, ScorePlayer, Sound } from '@webmusic/score/play/headless';
   import {arabesqueExcerpt, loadArabesqueScore} from '../headless/arabesque-score';
+  import {decimal} from '../headless/musical-stage';
 
   mountProgrammaticDemo('[data-programmatic-rack]', async (root, scope) => {
     const score = arabesqueExcerpt(await loadArabesqueScore());
@@ -52,7 +53,7 @@ import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
       const cur = player.seconds;
       const dur = player.durationSeconds || 1;
       fill.style.width = `${Math.min(100, (cur / dur) * 100)}%`;
-      time.textContent = `${cur.toFixed(1)}s`;
+      time.textContent = `${decimal(cur)}s`;
     };
 
     rack.on('end', () => {
@@ -60,7 +61,7 @@ import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
       btn.textContent = '▶ Play';
       rack.seek(0);
       fill.style.width = '0%';
-      time.textContent = '0.0s';
+      time.textContent = `${decimal(0)}s`;
     });
 
     let cursorBound = false;

@@ -4,6 +4,7 @@
 
 import {createSequence, parseSequence, type Sequence} from './data';
 
+/** A sequence document's state: the sequence, its revision, and whether it can undo or redo. */
 export interface SequenceDocumentSnapshot {
   readonly sequence: Sequence;
   /** Rises by one with every commit, undo and redo. */
@@ -12,6 +13,10 @@ export interface SequenceDocumentSnapshot {
   readonly canRedo: boolean;
 }
 
+/**
+ * Options of `SequenceDocument`: how many earlier sequences undo can return to,
+ * and where a listener's failure goes.
+ */
 export interface SequenceDocumentOptions {
   /** How many earlier sequences undo can return to. 0 keeps no history. Default 100. */
   readonly historyLimit?: number;
@@ -19,6 +24,7 @@ export interface SequenceDocumentOptions {
   readonly onListenerError?: (error: unknown) => void;
 }
 
+/** The one owner that commits a sequence's content and its revision, with optional bounded history (DEC-095); clocks, players and views borrow its snapshot and subscribe. */
 export class SequenceDocument {
   #sequence: Sequence;
   #revision = 0;
@@ -39,6 +45,7 @@ export class SequenceDocument {
     this.#sequence = initial === undefined ? createSequence() : parseSequence(initial);
   }
 
+  /** True once `dispose()` has run. */
   get disposed(): boolean { return this.#disposed; }
 
   /** The committed state; the same object until the next change. */

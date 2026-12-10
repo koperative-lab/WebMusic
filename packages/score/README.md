@@ -66,7 +66,7 @@ Subpaths follow a two-level grammar. The **first level is a capability** —
 `io`, `edit`, `view`, `play`, `analyze`, `react`; the package root is the core model.
 The **second level is a form** of that capability: **`headless`** is stateful
 code with no UI DOM (operations still have entry-specific environment and
-resource requirements); **`element`** is Web
+resource requirements); **`element`** is
 Components; **`render`** is imperative browser renderers; **`drivers`** binds
 browser input to a player; **`auto`** registers all elements as an import
 side effect; **`global`** is the CDN IIFE bundle; and **`worker`** /
@@ -88,17 +88,21 @@ these API entries are DOM-free.
 | `@webmusic/score/view` | Stateless view API: layout geometry, note sequences, types, plus atomic note operations, document contracts and position maps for editing. |
 | `@webmusic/score/view/headless` | Score windows, map navigation and held-pitch state with optional borrowed playback, and the persistent `ScoreEditor` (bounded history, checkpoints, draft/selection sessions); no DOM. |
 | `@webmusic/score/view/render` | Imperative browser visualizers (SVG / canvas), the piano-roll grid and engraved sheet pages. |
-| `@webmusic/score/view/element` | `<score-view>`, `<score-grid>`, `<score-pitch>` and `<score-sheet>` Components. |
-| `@webmusic/score/play` | Stateless playback API: SFZ data helpers, offline render types. |
-| `@webmusic/score/play/headless` | Players, synths, `Sound`, `Effect`, `Rack`, `LfoController`, offline rendering. |
-| `@webmusic/score/play/drivers` | Pointer / scroll / orientation / value transport adapters. |
+| `@webmusic/score/view/element` | `<score-view>`, `<score-grid>`, `<score-pitch>`, `<score-sheet>` and `<score-live>` Components. |
+| `@webmusic/score/view/auto` | Import for side effect: registers every view element. |
+| `@webmusic/score/view/global` | Browser IIFE bundle (`window.WebMusicScoreView`). |
+| `@webmusic/score/play` | Stateless playback API: SFZ data, offline render, recording to a Score, and the helpers the engines compute with — tap tempo, LFO waves, EQ scales, MIDI bytes, zone choice. |
+| `@webmusic/score/play/headless` | Players, synths, `Sound`, `Effect`, `Rack`, `LfoController` and the other controllers; no DOM. |
+| `@webmusic/score/play/drivers` | Pointer / scroll / orientation / value transport adapters — Kernel's, shared with Audio. |
 | `@webmusic/score/play/element` | All playback Components (`<score-player>`, …). |
 | `@webmusic/score/play/auto` | Import for side effect: registers every play element. |
 | `@webmusic/score/play/global` | Browser IIFE bundle (`window.WebMusicScorePlay`). |
-| `@webmusic/score/play/demos` | Demo elements and sample scores. |
-| `@webmusic/score/analyze` | Stateless analysis: key, chords, Roman numerals, motifs, voice leading. |
+| `@webmusic/score/analyze` | Stateless analysis: key, chords, Roman numerals, motifs, voice leading, reports. |
 | `@webmusic/score/analyze/headless` | Sessions, playback followers, live trackers, worker clients and presentation prediction; no DOM. |
+| `@webmusic/score/analyze/render` | The four tools' canvas displays and their sources, for a canvas you own. |
 | `@webmusic/score/analyze/element` | Four elementary tools: chord (score/live), interval, explicit scale and grouped rhythm. |
+| `@webmusic/score/analyze/auto` | Import for side effect: registers the four tools. |
+| `@webmusic/score/analyze/global` | Browser IIFE bundle (`window.WebMusicScoreAnalyze`). |
 | `@webmusic/score/analyze/worker-client` | Main-thread analysis Worker client (`createAnalysisWorker`). |
 | `@webmusic/score/analyze/worker-protocol` | Pure analysis wire types and constants. |
 | `@webmusic/score/analyze/worker` | Self-registering analysis Worker runtime. |
@@ -330,8 +334,8 @@ notation editing).
 The Component entry provides three composable tags:
 
 ```ts
-import {defineAllViewElements} from '@webmusic/score/view/element';
-defineAllViewElements();
+import {defineAllScoreViewElements} from '@webmusic/score/view/element';
+defineAllScoreViewElements();
 ```
 
 ```html
@@ -354,6 +358,11 @@ defineAllViewElements();
   package's own VexFlow engraver. With a borrowed `.editor` and `editable` it
   edits like a notation program: select, move pitches, note input mode and
   duration changes. It follows `player` like the other View Elements.
+- **`<score-live>`** draws the notes played in the last `window-seconds` as a
+  `piano-roll` (default) or a `waterfall` that scrolls in real time: a note
+  appears when it begins, grows while held and slides away once released. It
+  follows what `<score-pitch>` follows, such as a player or a
+  `<score-note-input>`, and owns no clock.
 
 Each instance renders one surface. Configuration belongs to attributes or
 application-owned controls; documentation demos put it in external Parameters.
@@ -494,7 +503,8 @@ new ScorePlayer(score, {synth: Sound.sfz('piano.sfz'), effect: room});
 
 Built-ins: `reverb`, `delay`, `filter`, `distortion`, `compressor`,
 `limiter`, `gain`, `panner`, `bitcrusher`, `tremolo`, `chorus`, `analyser`,
-`chain`, and `custom`.
+`chain`, and `custom`. The eleven insert effects are Kernel's recipes
+(DEC-158), the same ones Audio's effect functions and `<audio-effect>` offer.
 
 For an ensemble, give each instrument its own player and group them in a
 `Rack` — one shared AudioContext, one master bus, per-member mix strips:
@@ -587,9 +597,9 @@ Offline rendering is code-only too: `renderScoreToBuffer` /
 Registration is explicit, so the headless entries stay DOM-free:
 
 ```ts
-import {defineScorePlayerElement, defineAllElements} from '@webmusic/score/play/element';
+import {defineScorePlayerElement, defineAllScorePlayElements} from '@webmusic/score/play/element';
 defineScorePlayerElement(); // just <score-player>
-defineAllElements();              // …or the whole set (what './play/auto' calls)
+defineAllScorePlayElements();              // …or the whole set (what './play/auto' calls)
 ```
 
 ```html
@@ -650,7 +660,7 @@ no DOM, so it runs in Node, Workers, tests, and batch jobs:
 import {
   summarizeScore,
   chordTimeline,
-  detectKey,
+  detectScoreKey,
   segmentChords,
   romanNumerals,
   findMotifs,
@@ -660,7 +670,7 @@ import {
 
 const summary = summarizeScore(score);           // metadata, counts, duration, tempo, key, range
 const chords = chordTimeline(score, {windowQuarters: 1});
-const key = detectKey(score);                    // {tonic, mode, confidence, scores}
+const key = detectScoreKey(score);                    // {tonic, mode, confidence, scores}
 const segments = segmentChords(score, {windowQuarters: 4});
 const roman = romanNumerals(score, key);         // I, IV, V7 … relative to the key
 const motifs = findMotifs(score, {length: 4, minOccurrences: 2});
@@ -669,7 +679,7 @@ const issues = voiceLeading(score);              // large leaps, parallel fifths
 ```
 
 `@webmusic/score/analyze/headless` adds stateful code-only components:
-`createAnalysisSession`, `createLiveChordTracker`, `createLiveKeyTracker`.
+`createScoreAnalysisSession`, `createLiveChordTracker`, `createLiveKeyTracker`.
 The pure `createScoreReport` helper returns formatted summary rows. Whole-score
 summary, distribution and rhythm reports use these code-only inputs rather than
 Element wrappers; see the [report workflow](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/api/analyze.mdx#reports).
@@ -696,8 +706,8 @@ live at `@webmusic/score/analyze/worker-protocol`; the runtime at
 Analysis Components expose four elementary inspection tools:
 
 ```ts
-import {defineAllAnalysisElements} from '@webmusic/score/analyze/element';
-defineAllAnalysisElements();
+import {defineAllScoreAnalyzeElements} from '@webmusic/score/analyze/element';
+defineAllScoreAnalyzeElements();
 ```
 
 ```html
@@ -757,12 +767,12 @@ parts, or use a single preset (`<SimpleScorePlayer score={score} />`,
 Provider + hooks + views for custom application design:
 
 ```tsx
-import {ScoreProvider, useCursor, usePlayer, useScore, PlayerControls, PianoRollView} from '@webmusic/score/react';
+import {ScoreProvider, useScoreCursor, useScorePlayer, useScore, ScorePlayerControls, PianoRollView} from '@webmusic/score/react';
 
 function App({score}) {
   return (
     <ScoreProvider score={score} playerOptions={{tempo: 96}}>
-      <PlayerControls />
+      <ScorePlayerControls />
       <PianoRollView width={720} height={240} />
       <CursorReadout />
     </ScoreProvider>
@@ -770,13 +780,13 @@ function App({score}) {
 }
 
 function CursorReadout() {
-  const cursor = useCursor();
+  const cursor = useScoreCursor();
   return <span>m.{cursor?.measure} b.{cursor?.beat}</span>;
 }
 ```
 
 `useScoreAnalysis({windowQuarters: 4})` exposes analysis results as React
-state; `<AnalysisSummary />` renders them. For large scores,
+state; `<ScoreAnalysisSummary />` renders them. For large scores,
 `useScoreAnalysisAsync()` returns `{result, pending, error}` and works
 through the analysis Worker client. Your app provides the `Score` (parse
 one with `@webmusic/score/io`); the bindings do not own an app shell.
@@ -835,7 +845,7 @@ The core install stays lean; each optional peer unlocks one capability:
 | `spessasynth_lib` | `^4.0.0` | `Sound.soundfont2()` — `.sf2` / `.sf3` SoundFont playback (see the `workletUrl` recipe above). |
 | `tone` | `>=14.0.0` | `Sound.from(toneInstrument)` — play a Tone.js instrument as a synth. |
 | `react` | `>=18` | `@webmusic/score/react` hooks and components. |
-| `@webmusic/ui` | `^0.4.0` | `/element`, `/auto`, visible analysis elements and default Component presenters. |
+| `@webmusic/ui` | `^0.4.0` | `/element`, `/auto`, visible analysis elements, default Component presenters, and `/view/render` (with the React entry that imports it), whose note grid composes UI Kit controls. |
 
 Everything else — parsing, the built-in oscillator / FM / wavetable / sampler
 sounds, Headless views and analysis — works without optional peers.

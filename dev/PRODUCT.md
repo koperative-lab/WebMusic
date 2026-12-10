@@ -82,7 +82,7 @@ alone on a page. A slider, a dial or a button is not, so interface objects
 are objects; a keyboard, an oscilloscope or a piano roll is, so each is a
 component. `score` and `sample` are Headless players with no interface and
 are objects. A `buffer` holds named samples and shows nothing; its waveform is
-the official component `<audio-clip-view>`, bound to the buffer by name.
+the official component `<audio-clip>`, bound to the buffer by name.
 
 The packages hold no objects (DEC-097). They ship Components, Headless classes
 and API with UI Kit presenters, and a member belongs in a package only if a
@@ -140,8 +140,8 @@ service. Its media and other resources are declared, so the receiving project
 knows what to serve. The packages' own Components — `<score-player>`,
 `<audio-oscilloscope>` and the rest — are the official components. A
 component built from objects in Studio meets the same contract: Studio
-exports it as a module or a standalone page over `@webmusic/bridge/component`
-(DEC-078). Running one in a fresh project that installs only the packages is
+exports it as a module or a standalone page over
+`@webmusic/bridge/component/element` (DEC-078, DEC-174). Running one in a fresh project that installs only the packages is
 not yet verified ([STATUS](STATUS.md), LAYER-01).
 
 Earlier names are retired in current writing. The packages' tags are
@@ -153,6 +153,9 @@ Component is built on. Some words keep a technical meaning beside the layers:
 a *module* is the Kernel runtime unit behind an object, a *project* is the
 serialized Kernel document a component's graph is saved as, an *Element* is
 the class behind a Component's tag, and a *presenter* is a UI Kit renderer.
+The documentation check rejects the retired names for a tag and for a Headless
+class wherever current writing uses them; a graph called a patch is caught in
+review, since the word also means patching a value or a cord.
 Dated records, earlier decisions and public API names such as `/element`,
 `define…Element` keep their wording.
 

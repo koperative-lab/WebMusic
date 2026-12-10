@@ -26,9 +26,10 @@ import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamHandle} from './parameter';
 import type {ProjectJson} from './project-types';
 
-/** The most rows and the most columns a matrix holds. */
-export const MODULATION_MATRIX_MOST_SOURCES = 8;
-export const MODULATION_MATRIX_MOST_TARGETS = 16;
+/** The most rows a matrix holds: the modules that make its control signals. */
+export const MAX_MODULATION_MATRIX_SOURCES = 8;
+/** The most columns a matrix holds: the parameters it modulates. */
+export const MAX_MODULATION_MATRIX_TARGETS = 16;
 
 /** One row: a module that makes a control signal. */
 export interface ModulationMatrixSource {
@@ -56,10 +57,11 @@ export interface ModulationMatrixTarget {
   readonly span?: number;
 }
 
+/** Options of `ModulationMatrix`: its sources as rows and the parameters they modulate as columns. */
 export interface ModulationMatrixOptions extends GraphModuleOptions {
-  /** The rows, at most `MODULATION_MATRIX_MOST_SOURCES`: a module ID, or a module with its outlet and a label. */
+  /** The rows, at most `MAX_MODULATION_MATRIX_SOURCES`: a module ID, or a module with its outlet and a label. */
   readonly sources?: readonly (string | ModulationMatrixSource)[];
-  /** The columns, at most `MODULATION_MATRIX_MOST_TARGETS`. */
+  /** The columns, at most `MAX_MODULATION_MATRIX_TARGETS`. */
   readonly targets?: readonly ModulationMatrixTarget[];
 }
 
@@ -106,13 +108,13 @@ export class ModulationMatrix extends ControlModule {
 
   constructor(options: ModulationMatrixOptions = {}) {
     super(ModulationMatrix.type, options);
-    this.#rows = Object.freeze(list('sources', options.sources, MODULATION_MATRIX_MOST_SOURCES).map(item => {
+    this.#rows = Object.freeze(list('sources', options.sources, MAX_MODULATION_MATRIX_SOURCES).map(item => {
       if (typeof item === 'string') return Object.freeze({module: name('source', item), port: 'output'});
       if (item === null || typeof item !== 'object') throw new TypeError('A modulation matrix\'s source is a module ID, or a module with its outlet and a label.');
       const given = item as ModulationMatrixSource, label = text('label', given.label);
       return Object.freeze({module: name('source', given.module), port: given.port === undefined ? 'output' : name('outlet', given.port), ...(label !== undefined ? {label} : {})});
     }));
-    const columns = list('targets', options.targets, MODULATION_MATRIX_MOST_TARGETS).map(item => {
+    const columns = list('targets', options.targets, MAX_MODULATION_MATRIX_TARGETS).map(item => {
       if (item === null || typeof item !== 'object') throw new TypeError('A modulation matrix\'s target is a module and a parameter.');
       const given = item as ModulationMatrixTarget, label = text('label', given.label);
       if (given.span !== undefined && (typeof given.span !== 'number' || !Number.isFinite(given.span) || given.span <= 0)) throw new RangeError('A modulation matrix\'s span is a number above zero.');

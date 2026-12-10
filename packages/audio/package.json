@@ -4,13 +4,13 @@
   "description": "Digital audio for the web: immutable clip model, mp3/wav/ogg/flac decoding via optional WASM peers, playback, MIR analysis, transcription, views, Components and React bindings.",
   "type": "module",
   "sideEffects": [
-    "./src/play/worker.ts",
+    "./src/io/worker.ts",
     "./src/analyze/worker.ts",
     "./src/view/element/auto.ts",
     "./src/play/element/auto.ts",
     "./src/analyze/element/auto.ts",
-    "./dist/play/worker.js",
-    "./dist/play/worker.cjs",
+    "./dist/io/worker.js",
+    "./dist/io/worker.cjs",
     "./dist/analyze/worker.js",
     "./dist/analyze/worker.cjs",
     "**/decoder-worker.js",
@@ -31,6 +31,66 @@
       "require": {
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
+      }
+    },
+    "./io": {
+      "import": {
+        "types": "./dist/io/index.d.ts",
+        "default": "./dist/io/index.js"
+      },
+      "require": {
+        "types": "./dist/io/index.d.cts",
+        "default": "./dist/io/index.cjs"
+      }
+    },
+    "./io/load": {
+      "import": {
+        "types": "./dist/io/load.d.ts",
+        "default": "./dist/io/load.js"
+      },
+      "require": {
+        "types": "./dist/io/load.d.cts",
+        "default": "./dist/io/load.cjs"
+      }
+    },
+    "./io/formats": {
+      "import": {
+        "types": "./dist/io/formats.d.ts",
+        "default": "./dist/io/formats.js"
+      },
+      "require": {
+        "types": "./dist/io/formats.d.cts",
+        "default": "./dist/io/formats.cjs"
+      }
+    },
+    "./io/worker-client": {
+      "import": {
+        "types": "./dist/io/worker-client.d.ts",
+        "default": "./dist/io/worker-client.js"
+      },
+      "require": {
+        "types": "./dist/io/worker-client.d.cts",
+        "default": "./dist/io/worker-client.cjs"
+      }
+    },
+    "./io/worker-protocol": {
+      "import": {
+        "types": "./dist/io/worker-protocol.d.ts",
+        "default": "./dist/io/worker-protocol.js"
+      },
+      "require": {
+        "types": "./dist/io/worker-protocol.d.cts",
+        "default": "./dist/io/worker-protocol.cjs"
+      }
+    },
+    "./io/worker": {
+      "import": {
+        "types": "./dist/io/worker.d.ts",
+        "default": "./dist/io/worker.js"
+      },
+      "require": {
+        "types": "./dist/io/worker.d.cts",
+        "default": "./dist/io/worker.cjs"
       }
     },
     "./view": {
@@ -103,6 +163,16 @@
         "default": "./dist/play/headless/index.cjs"
       }
     },
+    "./play/drivers": {
+      "import": {
+        "types": "./dist/play/drivers.d.ts",
+        "default": "./dist/play/drivers.js"
+      },
+      "require": {
+        "types": "./dist/play/drivers.d.cts",
+        "default": "./dist/play/drivers.cjs"
+      }
+    },
     "./play/element": {
       "import": {
         "types": "./dist/play/element/index.d.ts",
@@ -123,36 +193,6 @@
         "default": "./dist/play/element/auto.cjs"
       }
     },
-    "./play/worker-client": {
-      "import": {
-        "types": "./dist/play/worker-client.d.ts",
-        "default": "./dist/play/worker-client.js"
-      },
-      "require": {
-        "types": "./dist/play/worker-client.d.cts",
-        "default": "./dist/play/worker-client.cjs"
-      }
-    },
-    "./play/worker-protocol": {
-      "import": {
-        "types": "./dist/play/worker-protocol.d.ts",
-        "default": "./dist/play/worker-protocol.js"
-      },
-      "require": {
-        "types": "./dist/play/worker-protocol.d.cts",
-        "default": "./dist/play/worker-protocol.cjs"
-      }
-    },
-    "./play/worker": {
-      "import": {
-        "types": "./dist/play/worker.d.ts",
-        "default": "./dist/play/worker.js"
-      },
-      "require": {
-        "types": "./dist/play/worker.d.cts",
-        "default": "./dist/play/worker.cjs"
-      }
-    },
     "./analyze": {
       "import": {
         "types": "./dist/analyze/index.d.ts",
@@ -171,6 +211,16 @@
       "require": {
         "types": "./dist/analyze/headless/index.d.cts",
         "default": "./dist/analyze/headless/index.cjs"
+      }
+    },
+    "./analyze/render": {
+      "import": {
+        "types": "./dist/analyze/render/index.d.ts",
+        "default": "./dist/analyze/render/index.js"
+      },
+      "require": {
+        "types": "./dist/analyze/render/index.d.cts",
+        "default": "./dist/analyze/render/index.cjs"
       }
     },
     "./analyze/element": {

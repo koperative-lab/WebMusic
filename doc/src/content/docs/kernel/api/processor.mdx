@@ -1,0 +1,381 @@
+---
+title: '@webmusic/kernel/processor'
+description: 'Authored DSP on the main thread: processor definitions, worklet preparation, processor modules, effects, instruments and project plugins.'
+---
+
+Main-thread contracts for authored DSP: a developer's own per-sample code
+running in an `AudioWorklet`. A `ProcessorDefinition` is plain data — identity,
+audio buses, parameters, declared latency and tail — shared by both threads.
+`resolveProcessorDefinition()` validates it and applies defaults (no inputs,
+one stereo `output`); `processorName()` is its `id@version` registration name.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Prepare a processor
+
+`prepareProcessor(context, definition, source)` loads the author's worklet
+file into one audio context. Preparation is asynchronous and separate from
+graph edits, so every wait happens before a node is created. Repeated and
+concurrent calls share one load; a different definition under the same
+`id@version` rejects; a failed load is forgotten so a retry is an explicit
+call; a context without `audioWorklet` rejects with
+`ProcessorUnavailableError`. It creates and resumes no context.
+
+```ts
+import {prepareProcessor, isProcessorPrepared, type ProcessorDefinition} from '@webmusic/kernel/processor';
+
+export const softClip: ProcessorDefinition = {
+  id: 'example.soft-clip',
+  version: '1.0.0',
+  audioInputs: [{id: 'input', channels: 2}],
+  params: [{id: 'drive', unit: 'ratio', range: {min: 1, max: 20}, defaultValue: 1, modulation: 'audio-rate'}],
+};
+
+declare const context: AudioContext;
+declare const workletUrl: URL; // emitted by your bundler for the worklet file
+
+await prepareProcessor(context, softClip, {module: workletUrl});
+isProcessorPrepared(context, softClip); // true
+```
+
+Every parameter becomes an `AudioParam` of the node: `modulation:
+'audio-rate'` makes it a-rate, anything else k-rate. The entry also exports the
+message protocol between the two threads (`ProcessorMessage`,
+`ProcessorReport`, `PROCESSOR_PROTOCOL_VERSION`).
+
+## Processor modules
+
+`createProcessorModule(context, definition, options)` turns a prepared
+definition into a module: one `AudioWorkletNode`, an `AudioInputPort` and
+`AudioOutputPort` per declared bus, and a `params` control port whose
+`ParamHandle`s drive the node's `AudioParam`s. It throws, without creating a
+node, unless `prepareProcessor` has resolved in the context's audio
+environment. Each input has an entry node with its declared channel count, so
+producers are mixed explicitly; the first output follows the scope's
+admission or default destination unless `route: 'none'`. Parameters declared
+`audio-rate` or `control-rate` accept modulation through their handles; others
+write the `AudioParam` directly. The module registers in the scope's registry,
+reports `ready`, `error` (the processor failed and is silent; routes stay) or
+`detached`, and `dispose()` releases its node, ports, handles, route and
+registration without closing the context.
+
+In a scope with a Session, a module whose definition declares note input or
+`transport` borrows the Session's scheduling binding (`session: 'none'` opts
+out). It is not a Session participant: it owns no content with a duration.
+When the Session invalidates its schedule — seek, pause, stop, loop or rate
+change — queued scheduled notes are withdrawn and sounding ones cancelled,
+while live gestures continue; a scheduler following the same binding then
+schedules the new pass. A `transport` definition receives every anchor, so the
+processor reads the Session position in `block.transport`. The Session must
+use the module's audio context as its reference clock.
+
+A definition with `messageInput: true` gives the module a message input
+port, `messages` (`module.messages`), and one with `messageOutput: true` a
+message output port, `reports` (`module.reports`) (DEC-109). A message that
+arrives is posted to the processor as a `ProcessorGraphMessage` —
+`{selector, values}`, the selector and the numbers and words of its atoms —
+and reaches the implementation's `message` callback, as `configure(data)`
+does: configuration that is cloned between the threads, not control for
+every block. A `ProcessorGraphMessage` the processor hands to `setup.report`
+is sent from `reports` as a message, whole numbers as ints; any other report
+reaches only `onReport`, which hears every one. `isProcessorGraphMessage`
+tells the shape. A processor that has failed takes no more messages.
+
+A definition with `noteInput: true` gives the module a `notes` input port
+(`module.notes`). Connect any note producer to it, or call `accept()` directly.
+Each event is placed on the audio clock by `noteTime`: the default takes
+`audio-context-seconds` as is and plays live `performance-seconds` gestures at
+the next block; another axis is rejected unless `noteTime` maps it. The
+processor plays every change at its exact frame. One that arrives after its
+frame plays at the next block and is counted in `module.lateNotes`, which
+subscribers hear about. Releasing a producer or disposing the module cancels
+only the notes it started.
+
+```ts
+import {NoteOutputPort} from '@webmusic/kernel/module';
+import {createProcessorModule, type ProcessorDefinition} from '@webmusic/kernel/processor';
+import type {ModuleContext} from '@webmusic/kernel/module';
+
+declare const scope: ModuleContext; // its audio context has the processor prepared
+declare const voice: ProcessorDefinition; // {..., noteInput: true}
+
+const synth = createProcessorModule(scope, voice, {id: 'voice'});
+const keys = new NoteOutputPort({id: 'keys'});
+synth.notes?.connect(keys);
+keys.emit({occurrenceId: 'a', sourceId: 'keys', pitch: {midi: 64}, velocity: 0.8,
+  gate: 'on', axis: 'audio-context-seconds', time: 1.5, epoch: 0});
+```
+
+```ts
+import {ModuleAudioEnvironment, ModuleContext} from '@webmusic/kernel/module';
+import {createProcessorModule, prepareProcessor, type ProcessorDefinition} from '@webmusic/kernel/processor';
+
+declare const audio: AudioContext;
+declare const softClip: ProcessorDefinition;
+declare const workletUrl: URL;
+
+const scope = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: audio})});
+await prepareProcessor(audio, softClip, {module: workletUrl});
+
+const clip = createProcessorModule(scope, softClip, {id: 'clip', params: {drive: 4}});
+clip.params.get('drive')?.setBaseValue(8);
+clip.getInput('input');  // AudioInputPort: connect a producer's output port to it
+clip.dispose();
+```
+
+## Insert effects
+
+`processorEffect(definition, options)` returns an `Effect` recipe for an
+`InsertChain` slot, including a module's `inserts`. Score takes its own
+`Effect` class, so wrap the recipe with Score's `Effect.from()` for a player's
+`effect`, a Rack channel or master, or a `<score-effect>`.
+Each realization creates its own node, which is both the slot's input and
+output; the chain feeds the first input bus (at its declared channel count)
+and reads the first output. `createAudioNodes` stays synchronous, so it throws
+— and the chain keeps its working graph — unless the processor is prepared in
+that context. The chain builds the slot's parameter handles from the
+definition, so a synth panel shows the declared labels, units and ranges, and
+`audio-rate` parameters accept modulation. `onError` reports a realization
+whose processor failed; it stays in the chain, silent. Offline rendering works
+the same way: prepare the processor on the offline context inside
+`renderModuleGraph`'s `build` before creating the effect.
+
+```ts
+import {InsertChain} from '@webmusic/kernel/effect';
+import {prepareProcessor, processorEffect, type ProcessorDefinition} from '@webmusic/kernel/processor';
+
+declare const audio: AudioContext;
+declare const softClip: ProcessorDefinition;
+declare const workletUrl: URL;
+
+await prepareProcessor(audio, softClip, {module: workletUrl});
+const chain = new InsertChain(audio);
+chain.setSlot({id: 'clip', recipe: processorEffect(softClip, {label: 'Soft clip'})});
+chain.instances[0].params.get('drive')?.setBaseValue(6);
+```
+
+## Instruments
+
+`createProcessorInstrument(audio, definition, options)` plays a prepared
+note-input processor directly on the audio clock, for an adapter whose callers
+already speak in AudioContext seconds, such as a synth backend; Score's
+`Sound.processor` is built on it. It has one node and no ports, registry or
+Session: `instrument.node` is its output, which the owner connects. `start(midi,
+velocity, time, cents?)` returns a new occurrence; `release(occurrence, time)`
+and `cancel(occurrence, time)` name it. A time at or before `currentTime`
+applies at the next block. A later `release` replaces one still queued, so a
+scheduled end can move earlier or later until it is reached; `cancel` before
+the onset withdraws the note. With `params`, it binds borrowed handles (each
+declared ID, same modulation) and leaves them alive, so a surface can outlive
+one node; the owner calls `releaseAudio(context)` when it leaves the context.
+Without them it creates and owns its handles, starting from `values`.
+`onError`, `onLateNotes` and `onReport` relay the processor's reports;
+`dispose()` stops the processor and releases the node and bindings.
+
+```ts
+import {createProcessorInstrument, type ProcessorDefinition} from '@webmusic/kernel/processor';
+
+declare const audio: AudioContext; // the processor is prepared here
+declare const voice: ProcessorDefinition; // {..., noteInput: true}
+
+const instrument = createProcessorInstrument(audio, voice, {onLateNotes: count => console.warn(count)});
+instrument.node.connect(audio.destination);
+const note = instrument.start(64, 0.8, audio.currentTime + 0.1);
+instrument.release(note, audio.currentTime + 1.1);
+instrument.release(note, audio.currentTime + 0.6); // the earlier end replaces the queued one
+```
+
+## Project plugins
+
+`processorPlugin(definition, options)` is the project plugin for one
+processor, registered under the definition's `id` and `version`. Each module
+record becomes a processor module in its context: the record's `config` goes
+to the processor's `create`, saved parameters restore and export through the
+parameter surface, the first output takes the context's default route, and
+audio and note connections reach its ports. When the processor is not
+prepared in the project's audio context, `options.source` prepares it during
+restoration; without a source, or when loading fails, the module stays
+unresolved with the reason and its record, parameters and connections are
+kept, so `retryMissing()` recovers it once the processor is prepared. A project
+saved with another processor version finds no plugin and stays unresolved.
+
+```ts
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry} from '@webmusic/kernel/module';
+import {processorPlugin, type ProcessorDefinition} from '@webmusic/kernel/processor';
+
+declare const audio: AudioContext;
+declare const softClip: ProcessorDefinition;
+declare const workletUrl: URL;
+declare const saved: unknown; // a project document containing a soft-clip module
+
+const plugins = new ProjectPluginRegistry();
+plugins.register(processorPlugin(softClip, {source: {module: workletUrl}}));
+const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio}), plugins});
+await runtime.restore(saved);
+runtime.snapshot().unresolved; // empty unless the worklet failed to load
+```
+
+`projectProcessorPlugin(options?)` is the plugin of `webmusic.processor`
+(`PROCESSOR_MODULE_TYPE`, DEC-100): a processor a project carries itself, so
+authored DSP is saved, shared and exported with the component that uses it
+and needs no plugin written for it.
+
+| In the module record | Holds |
+| --- | --- |
+| `config.definition` | The `ProcessorDefinition`, as plain data |
+| `config.options` | What the processor's `create` receives as its config; `{}` when absent |
+| `assets.worklet` (`PROCESSOR_WORKLET_ROLE`) | The worklet module: one script that imports nothing and calls `defineProcessor` with the same definition |
+| `assets.wasm` (`PROCESSOR_WASM_ROLE`) | The WebAssembly binary, when the definition declares `wasm` |
+
+The code is an asset because a project string holds 65,536 characters. The
+host's asset resolver gives the worklet as its source text, a `Blob` of it or
+a `URL` to load, and the binary as anything `ProcessorSource.wasm` accepts;
+text becomes a Blob URL, made once for one text (`options.moduleUrl` replaces
+that). The module's ports, parameters, saved values and routing are a
+processor module's. A record whose definition does not read, whose asset is
+missing or fails to load, or whose worklet registers another name than
+`id@version` stays unresolved with the reason and keeps everything it holds,
+so `retryMissing()` recovers it. A processor whose `process` throws on the
+audio thread stays in the graph, silent; `options.onError(error, moduleId)`
+is told once for that instance, as it is on `processorPlugin`.
+`processorSourceVersion(text)` gives a
+version from a source text — the same text the same version, any change
+another — because a processor is registered once in an audio context and
+cannot be replaced there: an editor that reloads authored code gives each
+text its own version, in the definition it saves and in the worklet module it
+builds. Processor code runs on the audio thread of the page that opens the
+project, so a host opens only code it trusts.
+
+```ts
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry} from '@webmusic/kernel/module';
+import {PROCESSOR_MODULE_TYPE, processorSourceVersion, projectProcessorPlugin, type ProcessorDefinition} from '@webmusic/kernel/processor';
+
+declare const audio: AudioContext;
+declare const source: string;  // the author's DSP, before it is bundled
+declare const worklet: string; // the worklet module built from it: one script that imports nothing
+const definition: ProcessorDefinition = {id: 'user.fold', version: processorSourceVersion(source), audioInputs: [{id: 'input', channels: 2}],
+  params: [{id: 'drive', unit: 'ratio', range: {min: 1, max: 20}, defaultValue: 2}]};
+
+const plugins = new ProjectPluginRegistry();
+plugins.register(projectProcessorPlugin());
+const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio}), plugins,
+  // The host loads assets; here the one worklet this project names.
+  resolveAsset: () => worklet});
+await runtime.restore({schema: 'webmusic.module-project', version: 1, id: 'authored', contexts: [{id: 'root'}],
+  assets: [{id: 'fold-code', uri: 'processors/fold.js', mediaType: 'text/javascript'}],
+  modules: [{id: 'fold', contextId: 'root', plugin: {id: PROCESSOR_MODULE_TYPE, version: '1.0.0'},
+    config: {definition: {...definition}, options: {stages: 3}}, assets: {worklet: 'fold-code'}}]});
+```
+
+## WebAssembly and shared memory
+
+A source may add `wasm`: a URL, the bytes, or a compiled `WebAssembly.Module`.
+`prepareProcessor` compiles it once per context, before registering the
+worklet, and hands the module to every node; the processor's `create` receives
+it as `setup.wasm` and instantiates it with its own memory. A definition with
+`wasm: true` cannot be prepared without one, and a binary that fails to compile
+or load rejects preparation and is forgotten.
+
+A definition may request `sharedRing: {capacity, required?}`: a
+`ProcessorRing` of `float32` samples in a `SharedArrayBuffer` that the
+processor writes (`setup.ring`) and the main thread reads (`module.ring`,
+`instrument.ring`). It exists only where `processorCapabilities().sharedMemory`
+is true — a cross-origin isolated page. Elsewhere the processor runs without
+it, or, with `required: true`, preparation rejects with
+`ProcessorUnavailableError` and the reason. Insert effects never get a ring.
+`write` never blocks or allocates: what does not fit is dropped and counted in
+`dropped`; one slot stays empty.
+
+| Export | Meaning |
+| --- | --- |
+| `processorCapabilities()` | `{audioWorklet, wasm, sharedMemory}` for this environment |
+| `ProcessorRing` | `available`, `dropped`, `write(source, start?, length?)` (audio thread), `read(target)` (main thread), `buffer`, `capacity`; `ProcessorRing.create(capacity)` and `new ProcessorRing(buffer)` |
+| `ProcessorWasmSource` | `string \| URL \| ArrayBuffer \| ArrayBufferView \| WebAssembly.Module` |
+
+```ts
+import {createProcessorModule, prepareProcessor, processorCapabilities, type ProcessorDefinition} from '@webmusic/kernel/processor';
+import type {ModuleContext} from '@webmusic/kernel/module';
+
+declare const scope: ModuleContext;
+declare const audio: AudioContext;
+declare const scopeView: ProcessorDefinition; // {..., wasm: true, sharedRing: {capacity: 16384}}
+declare const workletUrl: URL;
+
+await prepareProcessor(audio, scopeView, {module: workletUrl, wasm: new URL('./scope.wasm', location.href)});
+const view = createProcessorModule(scope, scopeView, {id: 'scope'});
+const samples = new Float32Array(4096);
+if (processorCapabilities().sharedMemory && view.ring) view.ring.read(samples);
+```
+
+Disposing a module, effect realization or instrument posts a `close` message
+before closing the port, so the processor stops at its next block instead of
+rendering until the node is collected.
+
+## API Reference
+
+Every value and type `@webmusic/kernel/processor` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `createProcessorInstrument` | function | Create a processor instrument in `audio`. |
+| `createProcessorModule` | function | Create a processor module in `context`. |
+| `defaultProcessorNoteTime` | function | Accepts scheduled `audio-context-seconds` notes and plays live `performance-seconds` gestures at once. |
+| `isProcessorGraphMessage` | function | Whether `data` is a `ProcessorGraphMessage`. |
+| `isProcessorPrepared` | function | Whether this exact definition finished preparing in this context. |
+| `prepareProcessor` | function | Load and register a processor in one audio context. |
+| `PROCESSOR_IMMEDIATE_FRAME` | constant | `frame` of a note that plays as soon as possible: a live gesture with no scheduled time. |
+| `PROCESSOR_MODULE_TYPE` | constant | The module type of a processor restored from a project's own options and asset (DEC-100). |
+| `PROCESSOR_PROTOCOL_VERSION` | constant | Bumped when a message shape changes incompatibly; the two sides must match. |
+| `PROCESSOR_WASM_ROLE` | constant | The asset role of its WebAssembly binary, when its definition declares one. |
+| `PROCESSOR_WORKLET_ROLE` | constant | The asset role of its worklet module. |
+| `processorAudioParams` | function | The node's `AudioParam` declarations, in definition order. |
+| `processorCapabilities` | function | What this environment offers processors. |
+| `processorEffect` | function | A prepared processor as an insert `Effect` recipe for `InsertChain`, a Rack channel or a player's `.effect`. |
+| `ProcessorInstrument` | class | A note-input processor played directly on the audio clock, for adapters whose callers already speak in AudioContext seconds and note occurrences, such as a synth backend. [Headless page](/kernel/headless/processor-module/) |
+| `ProcessorModule` | class | An authored DSP processor as a module: one `AudioWorkletNode`, typed audio input and output ports, and a parameter surface whose handles drive the node's `AudioParam`s. [Headless page](/kernel/headless/processor-module/) |
+| `processorName` | function | The `registerProcessor` name of a definition: `id@version`. |
+| `processorPlugin` | function | A project plugin for one processor definition, registered under the definition's `id` and `version`. |
+| `ProcessorRing` | class | A lock-free ring of `float32` samples in one `SharedArrayBuffer`. |
+| `processorSignature` | function | A stable text form of everything two registrations of one name must agree on. |
+| `processorSourceVersion` | function | A stable version for a processor from its source text: the same text gives the same version, and any change another. |
+| `ProcessorUnavailableError` | error class | The context cannot host a processor: it has no `audioWorklet`. |
+| `projectProcessorPlugin` | function | The project plugin of `webmusic.processor` (DEC-100): a processor a project carries itself, so authored DSP is saved, shared and exported with the component that uses it and needs no plugin written for it. |
+| `resolveProcessorDefinition` | function | Validate a definition and apply its defaults. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `ProcessorAudioParamDescriptor` | type | The `AudioParamDescriptor` shape, declared here because worklet globals have no DOM types. |
+| `ProcessorAudioPort` | type | One audio bus of a processor. |
+| `ProcessorCapabilities` | type | Where shared memory and the other optional processor features are available. |
+| `ProcessorCloseMessage` | type | The owner released the node: the processor stops at its next block instead of waiting for collection. |
+| `ProcessorConfigMessage` | type | Author-defined configuration; never used for per-block control. |
+| `ProcessorDataReport` | type | Author-defined observation, posted at a bounded rate. |
+| `ProcessorDefinition` | type | Serializable description of one authored DSP processor. |
+| `ProcessorEffectOptions` | type | Options of `processorEffect`: its caption, the configuration each realization receives, and how its node is made. |
+| `ProcessorErrorReport` | type | The processor threw; Web Audio has stopped calling it. |
+| `ProcessorFlushMessage` | type | The Session invalidated its schedule (seek, pause, stop, loop or rate change): withdraw every queued scheduled onset and cancel every sounding scheduled note. |
+| `ProcessorGraphMessage` | type | A message of a graph as it crosses to and from a processor (DEC-109): its selector — `list`, `float`, `bang` or a word — and the values of its atoms in order. |
+| `ProcessorInstrumentOptions` | type | Options of `createProcessorInstrument`: borrowed parameter handles that outlive one node, and how the node is made. |
+| `ProcessorInstrumentState` | type | `ready` until the processor fails (`error`) or the instrument is disposed (`detached`, terminal). |
+| `ProcessorLateReport` | type | Note events that arrived after their frame since the last report. |
+| `ProcessorMessage` | type | Everything the main thread can post to a processor. |
+| `ProcessorModuleOptions` | type | Options of `createProcessorModule`: the module's ID, the configuration the processor's `create` receives, and how its node is made. |
+| `ProcessorModuleState` | type | `ready` until the processor fails (`error`) or the module is disposed (`detached`, terminal). |
+| `ProcessorNodeFactory` | type | Builds the node; injectable for tests and for applications that wrap node creation. |
+| `ProcessorNodeOptions` | type | `processorOptions` handed to the processor's constructor. |
+| `ProcessorNoteMessage` | type | One gate change of one note occurrence, already converted for the audio thread: an absolute context frame instead of seconds, an integer occurrence instead of a string ID. |
+| `ProcessorNoteTime` | type | Where a note event falls on the audio clock; see `ProcessorModuleOptions.noteTime`. |
+| `ProcessorPluginOptions` | type | Options of `processorPlugin`: where to load the processor when a context has not prepared it, and how its node is made. |
+| `ProcessorReport` | type | Everything a processor can post to the main thread. |
+| `ProcessorSharedRingRequest` | type | A processor's request for a shared ring. |
+| `ProcessorSource` | type | Where a processor's code comes from. |
+| `ProcessorTransportMessage` | type | A Session anchor copied to the audio thread. |
+| `ProcessorWasmSource` | type | A WebAssembly binary: its URL, its bytes, or an already compiled module. |
+| `ProjectProcessorPluginOptions` | type | Options of `projectProcessorPlugin`: how a node is made, and where an instance's reports and failures go. |
+| `ResolvedProcessorDefinition` | type | A validated definition with every default applied. |

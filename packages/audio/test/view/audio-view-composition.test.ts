@@ -18,19 +18,19 @@ import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 const mocks = vi.hoisted(() => ({
   waveform: vi.fn(),
   spectrogram: vi.fn(),
-  meter: vi.fn(),
+  pitch: vi.fn(),
 }));
 
 vi.mock('../../src/view/render/waveform', () => ({renderWaveformVisualizer: mocks.waveform}));
 vi.mock('../../src/view/render/spectrogram-view', () => ({
   renderSpectrogramVisualizer: mocks.spectrogram,
 }));
-vi.mock('../../src/view/render/meter', () => ({renderLoudnessMeter: mocks.meter}));
+vi.mock('../../src/view/render/pitch-view', () => ({renderPitchVisualizer: mocks.pitch}));
 
 import {
   AudioViewElement,
   defineAudioViewElement,
-  type AudioViewOptions,
+  type AudioViewRenderOptions,
 } from '../../src/view/element';
 
 const TAG = 'composition-audio-view';
@@ -41,7 +41,7 @@ afterEach(() => {
   document.body.replaceChildren();
   mocks.waveform.mockReset();
   mocks.spectrogram.mockReset();
-  mocks.meter.mockReset();
+  mocks.pitch.mockReset();
 });
 
 describe('<audio-view> player composition', () => {
@@ -195,14 +195,13 @@ describe('<audio-view> type switching', () => {
   it('disposes the previous drawing on every type change', () => {
     const waveform = fakeVisualizer();
     const spectrogram = fakeVisualizer();
-    const meter = fakeVisualizer();
+    const pitch = fakeVisualizer();
     mocks.waveform.mockReturnValue(waveform);
     mocks.spectrogram.mockReturnValue(spectrogram);
-    mocks.meter.mockReturnValue(meter);
+    mocks.pitch.mockReturnValue(pitch);
     const player = playerElement('mode-player', {
       duration: 4,
       seconds: 0,
-      analyser: {} as AnalyserNode,
     });
     document.body.append(player.element);
 
@@ -211,21 +210,23 @@ describe('<audio-view> type switching', () => {
       spectrogram: spectrogramData(),
       attributes: {input: '#mode-player'},
     });
+    view.pitch = {times: [0, 2], frequencies: [440, 0]};
     expect(mocks.waveform).toHaveBeenCalledOnce();
 
     view.type = 'spectrogram';
     expect(waveform.dispose).toHaveBeenCalledOnce();
     expect(mocks.spectrogram).toHaveBeenCalledOnce();
 
-    view.type = 'meter';
+    view.type = 'pitch';
     expect(spectrogram.dispose).toHaveBeenCalledOnce();
-    expect(mocks.meter).toHaveBeenCalledOnce();
-    // A meter has no time axis, so it has no window to report and no slider.
-    expect(view.visibleRange()).toBeUndefined();
-    expect(view.getAttribute('role')).toBe('group');
+    expect(mocks.pitch).toHaveBeenCalledOnce();
+    expect(mocks.pitch.mock.calls[0]![1]).toBe(view.pitch);
+    // Pitch is drawn along the time axis like the others (DEC-169).
+    expect(view.getAttribute('role')).toBe('img');
+    expect(view.getAttribute('aria-label')).toBe('Audio pitch');
 
     view.remove();
-    expect(meter.dispose).toHaveBeenCalledOnce();
+    expect(pitch.dispose).toHaveBeenCalledOnce();
   });
 });
 
@@ -258,7 +259,7 @@ describe('<audio-view> upgrade', () => {
       (_host: HTMLElement, _peaks: unknown, options: WaveformRenderOptions) =>
         fakeVisualizer({options}),
     );
-    const options: AudioViewOptions = {pixelsPerSecond: 140, waveColor: '#fff'};
+    const options: AudioViewRenderOptions = {pixelsPerSecond: 140, waveColor: '#fff'};
     const view = document.createElement(tag) as AudioViewElement;
     Object.assign(view, {clip: toneClip(4), options, interactive: true});
     document.body.append(view);

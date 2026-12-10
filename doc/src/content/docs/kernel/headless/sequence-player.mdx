@@ -1,0 +1,97 @@
+---
+title: 'SequencePlayer'
+description: 'Timed events on tracks played against a borrowed transport: the document that owns a sequence, the player that follows a Session, and the Sequencer module.'
+sidebar:
+  order: 12
+---
+A sequence is immutable data: tracks of timed events, edited by pure
+functions (DEC-095). `SequenceDocument` is the one owner that commits a
+sequence's content and its revision, with optional bounded history;
+`SequencePlayer` plays what the document holds against a borrowed transport;
+`Sequencer` is both in a module a graph can place. None of them makes sound
+or owns a clock.
+
+## Import
+
+```ts
+import {SequenceDocument, SequencePlayer, createMessageSink, createSequence} from '@webmusic/kernel/sequence';
+
+const document = new SequenceDocument(createSequence(), {historyLimit: 50});
+const player = new SequencePlayer({
+  read: () => document.snapshot.sequence,
+  time: musicalTime,
+  clock: messageClock,
+  sinks: {message: createMessageSink((track, message) => outlet.send(message))},
+});
+player.start();
+```
+
+## Ports and composition
+
+A player reads positions from a time source — a Session's musical time — and
+asks a borrowed message clock to call it shortly before each event is due,
+then hands each event to the sink for its track's kind with its exact time:
+`createNoteSink` plays notes on a note port and releases them after their
+duration, `createMessageSink` sends messages. `Sequencer` takes its musical
+time from its context, plays its `note` tracks on `notes` and sends each event
+of its message tracks from its `events` outlet as `<track> message…`, with a
+bang from `done` when a sequence that does not loop ends.
+
+## Ownership
+
+The document owns its content; a player owns its subscription to the time
+source and the one clock event it has pending, nothing else. `stop()`
+releases what the sinks hold, and a sequence edited while it plays is read
+again with `refresh()`; sounding events finish.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`SequenceDocument`** — `new SequenceDocument(initial?, options?)`. `initial` is validated as untrusted JSON; an empty sequence in ticks when omitted.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `disposed` | getter | True once `dispose()` has run. |
+| `snapshot` | getter | The committed state; the same object until the next change. |
+| `commit(next)` | method | Replace the sequence with `next`, or with what `next` makes of the current one. The result is validated before anything changes; a change that throws leaves the document as it was. Returning the current sequence commits nothing. Returns the revision now current. |
+| `undo()` | method | Return to the sequence before the last commit. False when there is none. |
+| `redo()` | method | Reapply the commit last undone. False when there is none. |
+| `subscribe(listener)` | method | Called after every change, with the new state already readable from `snapshot`. |
+| `dispose()` | method | Drop history and listeners. The last snapshot stays readable; changes throw. |
+
+**`SequencePlayer`** — `new SequencePlayer(options)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `running` | getter | True between `start()` and `stop()`. |
+| `disposed` | getter | True once `dispose()` has run. |
+| `loop` | property | Whether it plays the sequence again from its start when it reaches its length. |
+| `offset` | property | The transport position, in seconds, at which the sequence begins. |
+| `start()` | method | Follow the transport: events play while it plays. Starting twice changes nothing. |
+| `stop()` | method | Stop following the transport and release what the sinks hold. |
+| `refresh()` | method | The sequence changed: schedule again from what `read()` returns now. Sounding events finish. |
+| `dispose()` | method | Stop and refuse further use. Repeatable. |
+
+**`Sequencer`** — `new Sequencer(options?)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `inputs` | readonly property | Its control inlet: `start`, `stop`, `loop`, `note`, `event`, `length` and `clear` messages. |
+| `notes` | readonly property | The notes of the `note` tracks, on the audio clock. |
+| `outputs` | readonly property | `events`: each event of a message track as `<track> message…` as it plays; `done`: a bang when a sequence that does not loop ends. |
+| `document` | readonly property | The sequence it plays, to read, edit and subscribe to. |
+| `capabilities` | getter | Capabilities this module lends, when it has any. |
+| `running` | getter | Whether it follows the transport. |
+| `loop` | property | Whether it plays the sequence again when it reaches its length. |
+| `start()` | method | Follow the transport. Activates the module if it is not yet active. |
+| `stop()` | method | Stop playing and release the notes that sound. |
+| `exportOptions()` | method | The options a project saves: those the module was made with and the state it keeps, so that `new Type(module.exportOptions())` restores it. A value an input merely stored for the next output is not saved. |
+| `Sequencer.type` | readonly property | The module type a project saves it as. |
+
+</details>
+
+## Related
+
+- [@webmusic/kernel/sequence](/kernel/api/sequence/) — sequence data and every pure edit.
+- [GraphModule](/kernel/headless/graph-module/) — the base the `Sequencer` extends.
+- [Sequences](/kernel/api/sequence/#sequencer) — the sequencer's messages and options.

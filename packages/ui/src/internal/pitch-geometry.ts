@@ -96,6 +96,26 @@ export function pianoKeyLayout(
   }));
 }
 
+/**
+ * Every key one equal row along the pitch axis, as a piano roll's key column
+ * draws them beside its note rows (DEC-137): key `n` of the range spans
+ * `n / count` to `(n + 1) / count`. A raised key keeps its own row, and its
+ * `left` is the centre of that row, as `pianoKeyLayout` gives a raised key
+ * the centre it is translated about; a white key's `left` is its edge.
+ */
+export function rowKeyLayout(startMidi: number, endMidi: number, labels?: ReadonlyMap<number, string>): NotePianoKey[] {
+  const lo = Math.min(startMidi, endMidi);
+  const hi = Math.max(startMidi, endMidi);
+  const row = 100 / Math.max(1, hi - lo + 1);
+  const keys: NotePianoKey[] = [];
+  for (let midi = lo; midi <= hi; midi += 1) {
+    const black = isBlackKey(midi);
+    keys.push({midi, black, left: (midi - lo + (black ? .5 : 0)) * row, width: row,
+      ...(labels?.get(midi) !== undefined ? {label: labels.get(midi)!} : {})});
+  }
+  return keys;
+}
+
 /** The lowest and highest MIDI numbers a keyboard may be asked to draw. */
 export const MIDI_FLOOR = 0;
 export const MIDI_CEILING = 127;

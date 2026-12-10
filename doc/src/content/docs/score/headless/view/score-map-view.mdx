@@ -57,7 +57,10 @@ seek command.
 The map’s cells and marks use quarter notes. `seekQuarters()` clamps a finite
 requested position to the score extent, converts it through the tempo map to
 nominal seconds and calls the native source’s `seekNominal` command. Rate-scaled
-transport conversion remains the playback owner’s responsibility.
+transport conversion remains the playback owner’s responsibility. The position
+it reads back comes through the tempo map on its 1/480-quarter grid, the grid
+the map's cell edges sit on, so seeking to a cell's `startQuarters` leaves
+`state.quarters` inside that cell.
 
 Without a native source, an optional `seekNominal` callback can adapt an
 application-owned command. Feed authoritative positions back through

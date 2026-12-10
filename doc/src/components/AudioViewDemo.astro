@@ -1,6 +1,7 @@
 ---
 // One visible view; data is shared with the optional examples below it.
-// Spectral analysis starts only when the selected representation needs it.
+// Spectral analysis starts only when the selected representation needs it;
+// the pitch drawing tracks the player's clip itself (DEC-169).
 import ElementDemo from './ElementDemo.astro';
 import ElementComposition from './ElementComposition.astro';
 
@@ -78,16 +79,6 @@ const PEAKS_WIN = 'the demo assigns .peaks, which wins over both loaders';
     const observer = new MutationObserver(() => scope.run(update()));
     observer.observe(view, {attributes: true, attributeFilter: ['type', 'color-mode']});
     scope.add(() => observer.disconnect());
-    const tap = (): void => {
-      if (view.type === 'meter' && player.analyser) view.type = 'meter';
-    };
-    scope.listen(player, 'webaudio:loaded', tap);
-    let tapFrame = 0;
-    scope.listen(player, 'click', () => {
-      cancelAnimationFrame(tapFrame);
-      tapFrame = requestAnimationFrame(() => { if (scope.active) tap(); });
-    });
-    scope.add(() => cancelAnimationFrame(tapFrame));
     scope.run((async () => {
       status.textContent = '';
       setLoading(true);

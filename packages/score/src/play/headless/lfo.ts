@@ -1,13 +1,6 @@
-/** LFO value in -1…1 for a phase in the conventional 0…1 cycle. */
-export type LfoShape = 'sine' | 'triangle' | 'square' | 'saw';
+import {LFO_SHAPES, lfoWave, type LfoShape} from '../core/lfo';
 
-export const LFO_SHAPES: readonly LfoShape[] = [
-  'sine',
-  'triangle',
-  'square',
-  'saw',
-];
-
+export type {LfoShape} from '../core/lfo';
 /** Borrowed destination. The controller never destroys or otherwise owns it. */
 export interface LfoTarget {
   min: number;
@@ -121,19 +114,6 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
-/** Pure waveform helper shared by standalone and composed LFO surfaces. */
-export function lfoWave(shape: LfoShape, phase: number): number {
-  switch (shape) {
-    case 'triangle':
-      return 4 * Math.abs(phase - 0.5) - 1;
-    case 'square':
-      return phase < 0.5 ? 1 : -1;
-    case 'saw':
-      return 2 * phase - 1;
-    default:
-      return Math.sin(phase * Math.PI * 2);
-  }
-}
 
 /**
  * DOM-free low-frequency modulation controller.

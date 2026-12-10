@@ -6,6 +6,10 @@ import type {Score} from '@webmusic/score';
 import {ScorePlayerModule, type HeadlessSynth} from '@webmusic/score/play/headless';
 import {registerAudioParticipant} from './audio-participant';
 
+/**
+ * Options of `createScoreAudioSession`: a borrowed context, the Score synth, and
+ * where the Score and Audio timelines sit against the Session's.
+ */
 export interface CreateScoreAudioSessionOptions {
   /** Borrowed context; without one the composition creates and owns a lazy one. */
   context?: AudioContext;

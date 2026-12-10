@@ -73,6 +73,17 @@ describe('the shared harmony stylesheet', () => {
   });
 });
 
+describe('the harmony read-outs stand alone', () => {
+  it('draw the frame every object draws: the shared hairline and inset, unless a host takes the paint', () => {
+    for (const root of ['.wui-harmony-flow', '.wui-harmony-nameplate', '.wui-harmony-chip', '.wui-harmony-wheel']) {
+      const rule = harmonyPresenterStyle.slice(harmonyPresenterStyle.indexOf(`:where(${root}) {`));
+      const body = rule.slice(0, rule.indexOf('}'));
+      expect(body, root).toContain('border: var(--wm-harmony-surface-border, var(--wm-component-border, var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))))');
+      expect(body, root).toContain('padding: var(--wm-harmony-surface-padding, var(--wm-component-padding, .6rem))');
+    }
+  });
+});
+
 describe('mountNameplate', () => {
   const chord = (symbol: string, key?: string): NameplateState['primary'] => ({symbol, key});
 

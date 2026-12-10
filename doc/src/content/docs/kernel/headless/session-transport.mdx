@@ -1,0 +1,112 @@
+---
+title: 'SessionTransport'
+description: 'The source-free Session conductor: one timeline that commands every participant from one anchor, with shared scheduling and Session-relative LFOs.'
+sidebar:
+  order: 6
+---
+import HlKernelSessionDemo from '../../../../components/headless/HlKernelSessionDemo.astro';
+
+<HlKernelSessionDemo />
+`SessionTransport` is the one command authority of a coordinated session
+(DEC-068). It owns a timeline in Session seconds and a clock on a reference
+clock every participant shares; engines join it as participants, each mapped
+onto its own axis. Play, pause, stop, seek, rate and loop go to the Session,
+which runs them in order and starts every participant from one origin. It
+creates no audio resources and never promotes a participant to a hidden
+master.
+
+`SessionLFO` is a low-frequency oscillator whose phase follows the Session's
+position, so a modulation repeats exactly where the music does.
+
+## Import
+
+```ts
+import {SessionTransport} from '@webmusic/kernel/session';
+
+const session = new SessionTransport(() => context.currentTime);
+const lease = session.register(engine, {axis: 'clip-seconds', durationSeconds: () => engine.duration});
+
+await session.play();
+await session.seek(12.5);
+const off = session.subscribe((event) => console.log(event.type, event.snapshot.position));
+
+// Later:
+off();
+lease.release();
+session.dispose();
+```
+
+## Ports and composition
+
+A participant is any structural transport — `play(when?)`, `pause`, `stop`,
+`seek`, a `position` — registered with the `axis` its positions are on and an
+affine mapping, `local = session × positionScale + offsetSeconds`. A native
+engine that can follow the shared anchor passes `attachScheduling`; it then
+reads `scheduling`, the read-only binding of Session position to reference
+time, and re-arms its own work when the binding's epoch changes. Score's and
+Audio's adapters, and Bridge's `registerAudioParticipant`, register the
+families' engines this way.
+
+In a module graph the Session is the context's `session`, and its command
+port is what a transport control borrows; `ModuleProjectRuntime` makes one per
+graph. A `SessionLFO` borrows the Session's scheduling binding and the audio
+context it plays in.
+
+## Commands
+
+Commands run one at a time, in the order dispatched. Each returns a promise of
+its `TransportCommit` — the revision and the snapshot it committed — or
+rejects when a later command supersedes it or a participant fails. `play()`
+first prepares every participant and waits for sources held by
+`holdPendingSource()`; registration alone allocates nothing.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`SessionTransport`** — `new SessionTransport(now, options?)`. A Session on the reference clock `now` (seconds, such as an `AudioContext`'s `currentTime`), which every participant must share. It creates no audio resources.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `scheduling` | readonly property | The read-only scheduling anchor native participants borrow: the Session position at a reference time, with the epoch that invalidates their submitted work. |
+| `clock` | getter | The Session's own clock, read-only: its anchor, rate and pause state. |
+| `position` | getter | The Session position now, in Session seconds. |
+| `snapshot` | getter | The committed state: position, rate, pause, loop, duration, participants, pending sources and scheduling mode. |
+| `participantCount` | getter | How many participants are registered. |
+| `holdPendingSource()` | method | Hold the Session's start until a source still loading resolves, rejects or is released through the returned lease. |
+| `subscribe(listener)` | method | Call `listener` with the current snapshot now and with every later event; returns the unsubscribe. |
+| `register(transport, options)` | method | Add an engine as a participant on its named `axis`, mapped by `offsetSeconds` and `positionScale`; the lease removes it. Registration allocates nothing. |
+| `dispatch(command)` | method | Run one command in order after those already queued; resolves with the committed revision and snapshot, or rejects when a later command supersedes it or it fails. |
+| `play(when?)` | method | Start every participant from one shared origin. With `when` (a time on the Session's reference clock) the origin is no earlier than `when`, so a caller can schedule a start; an expired `when` starts after the lead-in. |
+| `pause()` | method | Pause every participant at the current position. |
+| `stop()` | method | Stop every participant and return to the start. |
+| `seek(position)` | method | Move to `position` in Session seconds. |
+| `setRate(rate)` | method | Set the playback rate every participant follows. |
+| `setLoop(loop)` | method | Loop the region `{start, end}` in Session seconds, or stop looping with `null`. |
+| `checkDrift()` | method | Measure and correct participants that have drifted from the Session position; returns the largest drift found, in seconds. |
+| `preload()` | method | Explicit resource preparation; registration alone cannot allocate audio. |
+| `dispose()` | method | Release pending sources and participants, then the Session itself; rethrows the first release failure after releasing the rest. Repeatable. |
+
+**`SessionLFO`** — `new SessionLFO(context, binding, options?)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `signal` | readonly property | The control signal it produces, -1 to 1; connect it to a parameter's modulation input. |
+| `frequency` | readonly property | Cycles per second, as a parameter. |
+| `phase` | readonly property | The phase offset of its cycle, as a parameter. |
+| `shapeParam` | readonly property | The waveform as a parameter (DEC-104): an `enum` of `SESSION_LFO_WAVEFORMS`, so a menu can choose it and a project saves it. |
+| `waveform` | getter | The waveform it plays now. |
+| `customShape` | getter | The drawn cycle a `custom` waveform plays (DEC-105): normalized, frozen and replaced whole by `setShape`. |
+| `gateOpen` | getter | Whether an oscillator that runs with a note is running now; always false for the others. |
+| `gate(open)` | method | Open or close the gate of an oscillator made with `run: 'note'` (DEC-104). Opening starts it from its `phase` and brings its output up over ten milliseconds; closing brings the output to nothing over thirty and stops it. Opening an open gate, or closing a closed one, does nothing. Any other oscillator ignores its gate. |
+| `error` | getter | The failure that stopped it, if any. |
+| `setWaveform(waveform)` | method | Play `waveform`; written through `shapeParam`, so a menu of the waveform and this call are one write. Throws once disposed. |
+| `setShape(shape)` | method | Give the cycle a `custom` waveform plays (DEC-105), as a drawn curve. While the waveform is `custom` the oscillator plays it from where it is: one that runs free keeps its phase, so a shape that is being drawn is heard as it is drawn. With another waveform the shape is kept for when `custom` is chosen. |
+| `dispose()` | method | Stop its sources and release its parameters, ticker and output. Repeatable. |
+
+</details>
+
+## Related
+
+- [@webmusic/kernel/session](/kernel/api/session/) — participants, scheduling bindings, automation and phase.
+- [createScoreAudioSession](/bridge/headless/score-audio-session/) — a Score and an Audio clip under one Session.
+- [TransportClock](/kernel/headless/transport-clock/) — the time math the Session's clock carries.

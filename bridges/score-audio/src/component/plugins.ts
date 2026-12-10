@@ -1,11 +1,11 @@
 // The plugins and assets a component made in Studio needs (DEC-078), from
 // public entries only, so the same project runs in Studio and in any page
-// that installs the packages.
+// that installs the packages, and the preloading of its runtime's Session.
 
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {
-  multichannelPlugin, wamPlugin,
-  type ModuleEnvironment, type ProjectAssetReference, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
+  keepProjectSessionPreloaded, multichannelPlugin, wamPlugin,
+  type ModuleEnvironment, type ModuleProjectRuntime, type ProjectAssetReference, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
   type WamPluginOptions,
 } from '@webmusic/kernel/module';
 import {projectProcessorPlugin} from '@webmusic/kernel/processor';
@@ -15,6 +15,11 @@ import type {ScoreEditor} from '@webmusic/score/view/headless';
 import {createWebMusicProjectPlugins} from '../project';
 import type {ComponentSurfaces} from './surfaces';
 
+/**
+ * Options of `createComponentPlugins`: where module failures go, the surfaces of
+ * the official components, Web MIDI, Web Audio Modules and the plugins a host
+ * adds.
+ */
 export interface ComponentPluginOptions {
   /** Where printing, script output and module failures go; see Kernel's `ModuleEnvironment`. */
   readonly modules?: ModuleEnvironment;
@@ -144,4 +149,22 @@ export async function resolveComponentAsset(
     return binary ? response.arrayBuffer() : response.text();
   }
   throw new Error(`No loader for the asset ${inline ? `${carried === undefined ? '' : `${asset.uri}, `}embedded as ${type || 'an unknown type'}` : asset.uri}.`);
+}
+
+/**
+ * A member whose score is a document still being applied (DEC-086) cannot
+ * prepare yet: a moment, not a failure.
+ */
+export const notYetApplied = (error: unknown): boolean => (error as {name?: unknown; code?: unknown} | null)?.name === 'ScoreDocumentApplicationError'
+  && (error as {code?: unknown}).code === 'not-ready';
+
+/**
+ * Preload a runtime's Session as members join it (DEC-069): the host owns that
+ * Session, so a placed player's sound, parameters and inserts are real before
+ * the first play. Kernel's `keepProjectSessionPreloaded` with the Score
+ * documents' wait (DEC-094); a runtime made with `preload` needs neither.
+ * Returns the release function.
+ */
+export function keepComponentSessionPreloaded(runtime: ModuleProjectRuntime, onError: (error: unknown) => void = () => {}): () => void {
+  return keepProjectSessionPreloaded(runtime, {transient: notYetApplied, onError});
 }

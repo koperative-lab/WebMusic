@@ -2,14 +2,14 @@
 // @webmusic/score/analyze — score analysis in three public layers:
 //
 //   @webmusic/score/analyze           — this root entry, the stateless API:
-//                                 one-shot analysis functions (detectKey,
+//                                 one-shot analysis functions (detectScoreKey,
 //                                 segmentChords, analyzeIntervals,
 //                                 inspectScoreRhythm, romanNumerals, findMotifs,
 //                                 voiceLeading, summarizeScore, …).
 //                                 Pure data in / data out, no DOM. `./api` is
 //                                 the internal source directory backing it.
 //   @webmusic/score/analyze/headless  — code-only stateful analysis components:
-//                                 createAnalysisSession, live chord/key
+//                                 createScoreAnalysisSession, live chord/key
 //                                 trackers and the Worker client. No UI/DOM.
 //   @webmusic/score/analyze/element  — live musical inspection surfaces for
 //                                 chord names and harmony.

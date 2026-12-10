@@ -66,6 +66,10 @@ export interface MappableParameter {
   setBaseValue(value: number): void;
 }
 
+/**
+ * Options of `ControlMappings`: how a mapping finds its live parameter, and the
+ * callback after learning or removing one.
+ */
 export interface ControlMappingOptions {
   /** Find the live parameter a mapping targets; undefined while it is unavailable. */
   resolve(target: ProjectParamEndpoint): MappableParameter | undefined;

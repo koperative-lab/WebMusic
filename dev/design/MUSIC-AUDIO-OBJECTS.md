@@ -17,7 +17,7 @@ Layers and public entries: Kernel `/transport` (tempo and position values),
 `hid`, `oscin`, `oscout`) and `/processor-worklet` (spectral frame); Score
 `/play/headless` (MIDI device objects, clock, sysex, MPE); Audio
 `/play/headless` (shared buffers and sampler objects) and `/view/headless`
-(`renderAudioClipEditor`).
+(`AudioClipEditor`), with `renderAudioDocument` on Audio `/play` (DEC-172).
 Source: [musical-time.ts](../../platform/kernel/src/module/musical-time.ts),
 [voices.ts](../../platform/kernel/src/module/voices.ts),
 [osc.ts](../../platform/kernel/src/module/osc.ts),
@@ -28,7 +28,7 @@ Source: [musical-time.ts](../../platform/kernel/src/module/musical-time.ts),
 [midi-plugins.ts](../../packages/score/src/play/headless/midi-plugins.ts),
 [midi-clock.ts](../../packages/score/src/play/headless/midi-clock.ts) and
 [buffers.ts](../../packages/audio/src/play/headless/buffers.ts).
-Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx),
+Owning references: [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx),
 [Score Play API](../../doc/src/content/docs/score/api/play.mdx) and
 [Audio Play API](../../doc/src/content/docs/audio/api/play.mdx).
 Delivery owner: [STATUS](../STATUS.md), MUS-01.
@@ -165,13 +165,13 @@ or an editor keep the owners. `groove` starts and stops at the message's time.
 shares one microphone stream per AudioContext, stops it with its last user,
 and never follows the default route, which would feed back.
 
-`clipOfBuffer(buffer)` copies a buffer into an `AudioClip` for
-`<audio-clip-view>` and `AudioClipEditor`; `renderAudioClipEditor(editor)`
-renders the editor's current sound back to a clip, which the caller writes to
+I/O's `clipFromAudioBuffer(buffer)` (DEC-173) copies a buffer into an `AudioClip` for
+`<audio-clip>` and `AudioClipEditor`; `renderAudioDocument(editor)` (Audio
+`/play`, DEC-172) renders the editor's current sound back to a clip, which the caller writes to
 the store.
 
 DEC-081 splits the buffer's data from its view: the `buffer` object shows
-nothing, and its waveform is the `clip name` component, an `<audio-clip-view>`
+nothing, and its waveform is the `clip name` component, an `<audio-clip>`
 bound to the buffer by name; editing it writes back to the store
 ([component manifest](DEVELOPER-TOOLS.md#component-manifest)).
 
@@ -208,7 +208,7 @@ and both report `open`, `closed` and `error` and reconnect every 2 s.
 | MUS-A6 | Two MIDI objects on one device both receive; removing one restores nothing until the last goes |
 | MUS-A7 | A refused MIDI permission leaves the object unresolved and the graph built |
 | MUS-A8 | A recording survives a rebuild of the same `buffer`, and a cancelled rebuild removes nothing |
-| MUS-A9 | An edit in `<audio-clip-view>` rendered back changes what `groove` plays |
+| MUS-A9 | An edit in `<audio-clip>` rendered back changes what `groove` plays |
 
 Automated tests cover MUS-A1–A8; the private runner's L1–L6 and the owner's
 manual checks cover audible timing, real devices and A9 by ear.

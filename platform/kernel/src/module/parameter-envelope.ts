@@ -19,8 +19,10 @@ import type {ParamHandle, ParamSnapshot} from './parameter';
 
 /** The stages of the envelope, in the order a list names them. */
 export const ENVELOPE_STAGES = Object.freeze(['attack', 'decay', 'sustain', 'release'] as const);
+/** One of `ENVELOPE_STAGES`: `attack`, `decay`, `sustain` or `release`. */
 export type EnvelopeStage = typeof ENVELOPE_STAGES[number];
 
+/** Options of `ParameterEnvelope`: the module whose envelope it shows, and the parameter of each stage. */
 export interface ParameterEnvelopeOptions extends GraphModuleOptions {
   /** The module whose envelope this shows: a module ID in the control's own context. Without one the control is disabled. */
   readonly module?: string;

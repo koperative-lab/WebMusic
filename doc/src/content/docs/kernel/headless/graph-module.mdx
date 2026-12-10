@@ -1,0 +1,84 @@
+---
+title: 'GraphModule'
+description: 'The Headless base of the modules a graph places, and the adapter that gives a message function ports.'
+sidebar:
+  order: 8
+---
+`GraphModule` is the base of every module a graph places (DEC-097): a
+Headless class that names its ports, holds its own state and is used from
+code through its members, while a graph reaches the same instance through
+`ports()` and a project saves it as its `type` and `exportOptions()`. Kernel's
+message modules — `Metro`, `Counter`, `Toggle`, `ScriptModule` and the rest —
+and the `Sequencer` are subclasses.
+
+`FunctionModule` gives a pure message function ports: one inlet per argument
+and one outlet for its result, so a function from the
+[message entry](/kernel/api/message/) runs in a graph unchanged.
+
+## Import
+
+```ts
+import {Metro} from '@webmusic/kernel/message';
+
+const metro = new Metro({interval: 500});
+const off = metro.outputs.ticks.subscribe((message) => console.log(message.selector));
+metro.start();
+
+// Later:
+off();
+metro.dispose();
+```
+
+## Ports and composition
+
+A subclass declares its message inlets with `this.input(id, label, handler)`
+and outlets with `this.output(id, label)`; `ports()` lists them, inputs first,
+and `describePorts()` gives the descriptors a project saves. A module takes
+its clock, musical time and registry from the context it is given, all
+borrowed. `activate()` starts it once its ports are connected — timers begin
+and load-time output is sent — and `watch(listener)` tells a view each time
+its displayed state changes.
+
+## Saving
+
+`type` is the module type a project records, such as `webmusic.metro`, and
+`exportOptions()` the options it restores from. A plugin restores a module
+from a record by passing those options back to its constructor, so a module
+saved by one page runs the same in another.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`GraphModule`** — abstract: a subclass passes its options to `super(type, options)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `id` | readonly property | The ID it is registered and saved under: `options.id`, or the short name of its type. |
+| `type` | readonly property | The module type this instance is saved as, such as `webmusic.metro`. |
+| `active` | getter | True once `activate()` ran: timers run and load-time output has been sent. |
+| `disposed` | getter | True once `dispose()` has run. |
+| `capabilities` | getter | Capabilities this module lends, when it has any. |
+| `control` | getter | A control output for modulation, when the module has one. |
+| `ports()` | method | Every port, inputs first, in the order the module declares them. |
+| `describePorts()` | method | Each port's ID, label, kind and direction, in the same order. |
+| `activate()` | method | Start the module: timers begin and load-time output is sent. Call it once the ports are connected; a project runtime calls it when its graph commits. Repeated calls do nothing. |
+| `watch(listener)` | method | Be told after each change of the module's displayed state. Returns the cleanup. |
+| `exportOptions()` | method | The options a project saves: those the module was made with and the state it keeps, so that `new Type(module.exportOptions())` restores it. A value an input merely stored for the next output is not saved. |
+| `dispose()` | method | Release its ports, the clock events it scheduled and what its subclass created; the context stays borrowed. Repeatable. |
+
+**`FunctionModule`** — `new FunctionModule(fn, init?)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `inputs` | readonly property | The message inputs, by port ID. |
+| `outputs` | readonly property | The message outputs, by port ID. |
+| `options` | getter | The options it was made with. Operands stored through an input are not saved. |
+| `exportOptions()` | method | The options a project saves: those the module was made with and the state it keeps, so that `new Type(module.exportOptions())` restores it. A value an input merely stored for the next output is not saved. |
+
+</details>
+
+## Related
+
+- [@webmusic/kernel/message](/kernel/api/message/) — the message modules and functions, and how a project restores them.
+- [Package forms](/kernel/api/module/#graph-modules-and-restore-registrations) — graph modules and their restore registrations.
+- [SequencePlayer](/kernel/headless/sequence-player/) — the `Sequencer`, a graph module that plays a sequence.

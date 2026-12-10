@@ -1,11 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
-import {
-  EqController,
-  eqFrequencyToX,
-  eqGainToY,
-  eqXToFrequency,
-  eqYToGain,
-} from "../../src/play/headless/eq";
+import {EqController} from "../../src/play/headless/eq";
+import {eqFrequencyToX, eqGainToY, eqXToFrequency, eqYToGain} from "../../src/play";
 
 function node(extra: Record<string, unknown> = {}) {
   return Object.assign({connect: vi.fn(), disconnect: vi.fn()}, extra);

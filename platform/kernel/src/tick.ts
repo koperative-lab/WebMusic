@@ -21,6 +21,7 @@ export interface TickWorkerLike {
   addEventListener(type: 'error', listener: (event: unknown) => void): void;
 }
 
+/** Options of `createTickSource`: the cadence in milliseconds, and an injected worker factory. */
 export interface TickSourceOptions {
   /** Tick cadence in milliseconds. Default 25. */
   intervalMs?: number;
@@ -32,6 +33,7 @@ export interface TickSourceOptions {
   createWorker?: () => TickWorkerLike | null;
 }
 
+/** A steady tick that keeps time in a background tab: start it with a callback, stop it, and read whether it runs. */
 export interface TickSource {
   /** Start delivering ticks. Replaces any previous callback. Idempotent. */
   start(onTick: () => void): void;

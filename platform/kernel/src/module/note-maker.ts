@@ -9,6 +9,7 @@ import {atomsOf, isNumberAtom, numberOf, type Atom, type Message} from './messag
 import {NoteOutputPort} from './note-port';
 import {timeValueSeconds} from '../transport';
 
+/** Options of `NoteMaker`: the next note's velocity, and how long a note sounds. */
 export interface NoteMakerOptions extends GraphModuleOptions {
   /** Velocity of the next note, 0 to 127. Default 100. */
   readonly velocity?: number;

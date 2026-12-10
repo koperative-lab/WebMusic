@@ -18,6 +18,7 @@ export * from "./controls";
 export * from "./parameter";
 export * from "./pitch";
 export * from "./playlist";
+export * from "./signal";
 export * from "./spectrum-analyzer";
 export * from "./transient-analyzer";
 export * from "./style";

@@ -1,0 +1,22 @@
+---
+// <score-live> draws what is being played, so the demo ships what plays:
+// a <score-player> of Arabesque No. 1 beside it, followed through `input`.
+import ElementDemo from '../ElementDemo.astro';
+import ElementComposition from '../ElementComposition.astro';
+const playerId = 'pg-score-live-player';
+const SRC = `${import.meta.env.BASE_URL}midi/Arabesque%20No.1.mid`;
+---
+
+<ElementDemo tag="score-live">
+  <ElementComposition>
+    <score-player id={playerId} src={SRC}></score-player>
+    <score-live input={`#${playerId}`}></score-live>
+  </ElementComposition>
+</ElementDemo>
+
+<script>
+  import {defineScorePlayerElement} from '@webmusic/score/play/element';
+  import {defineScoreLiveElement} from '@webmusic/score/view/element';
+  defineScorePlayerElement();
+  defineScoreLiveElement();
+</script>

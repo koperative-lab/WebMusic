@@ -1,0 +1,63 @@
+---
+title: 'EventEmitter'
+description: 'A typed event emitter with two delivery modes: one that lets a listener throw to the caller and one that isolates a faulty listener.'
+sidebar:
+  order: 2
+---
+`EventEmitter<Events>` delivers a typed payload per event name. `emit` calls
+each listener and lets a throw reach the caller; `emitSafely` keeps
+delivering after a listener throws or rejects, and reports each failure to a
+callback. Score and Audio re-export this class as their own
+`EventEmitter`, so every player's and session's events behave alike.
+
+## Import
+
+```ts
+import {EventEmitter} from '@webmusic/kernel/events';
+
+const events = new EventEmitter<{tick: {beat: number}}>();
+const off = events.on('tick', ({beat}) => console.log(beat));
+events.emit('tick', {beat: 1});
+off();
+```
+
+## Ports and composition
+
+An emitter has no ports: it is how an object tells observers what changed.
+Objects that join a graph expose `subscribe(listener)` instead, which returns
+its release; both families' players also expose their events through an
+emitter of this class.
+
+## Delivery
+
+- Both deliver to the listeners present when delivery starts, in the order
+  they were added: one added or removed during delivery waits for the next
+  event.
+- `emit(event, data)` stops at a listener that throws and lets the error
+  reach the caller.
+- `emitSafely(event, data, onError)` hands a synchronous throw or a rejected
+  promise to `onError` and goes on to the next listener.
+- `once(event, listener)` runs the listener at most once, even when a nested
+  delivery of the same event reaches it first.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`EventEmitter`** — `new EventEmitter()`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `on(event, listener)` | method | Call `listener` for every `event`; returns the function that removes it. |
+| `once(event, listener)` | method | Call `listener` for the next `event` only; returns the function that removes it first. |
+| `off(event, listener)` | method | Remove `listener` from `event`. |
+| `emit(event, data)` | method | Delivery snapshots the subscribers present at dispatch start — the same membership semantics as `emitSafely`. Iterating the live set instead would deliver the in-flight event to listeners added during dispatch, making the ordinary self-rearming `once` idiom an infinite loop. |
+| `emitSafely(event, data, onError)` | method | Deliver an event without allowing one subscriber to prevent later subscribers from running. The ordinary `emit` method deliberately retains its historic exception propagation; lifecycle-sensitive owners such as playback engines opt into this boundary explicitly. Delivery snapshots the subscribers present at dispatch start. Synchronous throws and rejected promises are both reported. Errors thrown or rejected by the observer are ignored: a diagnostic hook must never become a second path out of a scheduler callback. |
+| `removeAllListeners(event?)` | method | Remove every listener of `event`, or of every event when none is named. |
+| `clear(event?)` | method | Alias of removeAllListeners for backward compatibility. |
+
+</details>
+
+## Related
+
+- [@webmusic/kernel/events](/kernel/api/events/) — the entry and its types.
+- [SessionTransport](/kernel/headless/session-transport/) — a Session publishes its events through `subscribe`.

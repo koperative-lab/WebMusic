@@ -6,6 +6,7 @@ import {
   selectOscilloscopeTrace,
   type AudioOscilloscopeElement,
 } from '../../src/analyze/element/audio-oscilloscope';
+import {recordCanvas, type CanvasRecord} from './canvas-recorder';
 
 interface FakeRunner {
   source: AnalyserNode;
@@ -47,12 +48,10 @@ function panel(selector = '#source'): AudioOscilloscopeElement {
   return element;
 }
 
-beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {},
-    lineTo() {}, stroke() {}, fillText() {}, setLineDash() {},
-  } as unknown as CanvasRenderingContext2D);
-});
+let canvas: CanvasRecord;
+beforeEach(() => { canvas = recordCanvas(); });
+
+const shadowOf = (element: HTMLElement) => element.shadowRoot!;
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -89,12 +88,13 @@ describe('selectOscilloscopeTrace', () => {
 });
 
 describe('<audio-oscilloscope>', () => {
-  it('borrows the playing graph, probes a triggered window, edits controls and freezes without changing FFT size', () => {
+  it('borrows the playing graph, draws a triggered window, takes its timebase, trigger and freeze from code and reads the window (DEC-166)', () => {
     const tap = analyser();
     const owner = player(tap);
     const scope = panel();
     expect(realtime.runners).toHaveLength(0);
-    expect(scope.querySelectorAll('[part~="surface"]')).toHaveLength(1);
+    expect(shadowOf(scope).querySelectorAll('[part~="audio-oscilloscope-frame"]')).toHaveLength(1);
+    expect(scope.type).toBe('trace');
     owner.playing = true;
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: true}}));
     expect(realtime.runners).toHaveLength(1);
@@ -107,34 +107,34 @@ describe('<audio-oscilloscope>', () => {
     expect(scope.trace?.triggered).toBe(false);
     scope.timebaseMs = 2;
     expect(scope.trace?.triggered).toBe(true);
-    expect(scope.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);
-    const probes: Array<{timeMs: number; amplitude?: number}> = [];
-    scope.addEventListener('webaudio:oscilloscopeprobe', (event) => probes.push((event as CustomEvent).detail));
-    scope.querySelector<HTMLCanvasElement>('[part~="plot"]')!
-      .dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}));
-    expect(probes.at(-1)?.timeMs).toBe(scope.trace?.timebaseMs);
-    expect(probes.at(-1)?.amplitude).toBe(1);
-    // The trigger edge is a segmented group of square cells, not a native select.
-    const off = scope.querySelector<HTMLButtonElement>('[part~="trigger-edge"] button[data-value="off"]')!;
-    off.click();
-    expect(off.getAttribute('aria-pressed')).toBe('true');
-    expect(scope.triggerEdge).toBe('off');
+    expect(shadowOf(scope).querySelector<HTMLElement>('.wui-status')!.hidden).toBe(true);
+    // No slider, tab or probe in the frame: the span of the window is its only label.
+    expect(shadowOf(scope).querySelector('button, [role="slider"], [role="radiogroup"]')).toBeNull();
+    expect(canvas.texts).toContain('2.0 ms');
+    scope.triggerEdge = 'off';
+    expect(scope.getAttribute('trigger-edge')).toBe('off');
     expect(scope.trace?.triggered).toBe(false);
-    const freeze = scope.querySelector<HTMLButtonElement>('[part~="freeze"]')!;
-    freeze.click();
+    scope.frozen = true;
     expect(scope.frozen).toBe(true);
     expect(realtime.runners[0]!.stop).toHaveBeenCalledOnce();
     const frozenTrace = scope.trace;
     realtime.runners[0]!.emit();
     expect(scope.trace).toBe(frozenTrace);
-    freeze.click();
+    scope.frozen = false;
     expect(scope.frozen).toBe(false);
     expect(realtime.runners).toHaveLength(2);
+    // The readout measures the analyser's whole window: a 100 Hz sine at 1 kHz.
+    canvas.reset();
+    scope.type = 'readout';
+    realtime.runners[1]!.emit(Float32Array.from({length: 200}, (_, index) => Math.sin(2 * Math.PI * 100 * index / 1_000)));
+    expect(canvas.texts).toEqual(expect.arrayContaining(['FREQUENCY', 'PEAK TO PEAK', 'RMS', '100', '1.90', '0.71']));
+    expect(shadowOf(scope).querySelector('[part~="audio-oscilloscope-stage"]')!.getAttribute('aria-label'))
+      .toBe('Oscilloscope readout: 100 Hz, peak-to-peak 1.90, RMS 0.71');
     owner.playing = false;
     owner.dispatchEvent(new CustomEvent('webaudio:statechange', {detail: {playing: false}}));
     expect(realtime.runners[1]!.stop).toHaveBeenCalledOnce();
     expect(scope.trace).toBeUndefined();
-    expect(scope.querySelector<HTMLElement>('[part~="status"]')?.hidden).toBe(true);
+    expect(shadowOf(scope).querySelector<HTMLElement>('.wui-status')!.hidden).toBe(true);
     expect(tap.fftSize).toBe(8);
   });
 
@@ -195,7 +195,7 @@ describe('<audio-oscilloscope>', () => {
     scope.addEventListener('webaudio:error', (event) => errors.push((event as CustomEvent).detail.error));
     vi.advanceTimersByTime(501);
     expect(scope.trace).toBeUndefined();
-    expect(scope.textContent).toContain('Analyser unavailable');
+    expect(shadowOf(scope).querySelector('.wui-status')!.textContent).toContain('Analyser unavailable');
     expect(errors.map((error) => error.message)).toEqual(['Oscilloscope stopped producing frames']);
     vi.advanceTimersByTime(500);
     expect(realtime.runners).toHaveLength(2);

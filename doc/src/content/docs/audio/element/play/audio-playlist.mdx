@@ -43,7 +43,7 @@ The entries live in light DOM, so the markup degrades to a plain list without Ja
 ```
 
 ```ts
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import type {AudioPlaylistElement} from '@webmusic/audio/play/element';
 
 const list = document.querySelector<AudioPlaylistElement>('audio-playlist');
@@ -145,7 +145,7 @@ continuously retry failed entries in the background.
 
 **What prefetch covers.** It fetches and decodes the next entry's clip — the dominant cost — while the current one plays. The per-entry audio graph is still built when that entry starts. A prefetch failure is not fatal: the entry is marked and retried when it actually becomes current.
 
-For the queue without a custom element, use `createAudioPlaylist(options)` from [`@webmusic/audio/play/headless`](/audio/api/play/). The element is that controller plus attribute plumbing and the shared UI-kit presenter — and it is the element that supplies the controller's `loadEntry`, since the headless layer may not reach the loading API itself.
+For the queue without a custom element, use `createAudioPlaylist(options)` from [`@webmusic/audio/play/headless`](/audio/api/play/). The element is that controller plus attribute plumbing and a queue built from UI Kit objects — and it is the element that supplies the controller's `loadEntry`, since the headless layer may not reach the loading API itself.
 
 </details>
 
@@ -154,9 +154,15 @@ For the queue without a custom element, use `createAudioPlaylist(options)` from 
 
 The host fills its container width by default, can shrink inside flex/grid
 layouts, and respects `hidden`. Set host width in your application for a narrower
-control; spacing between components belongs to their composition.
+control; spacing between components belongs to their composition. The queue is
+built from [UI Kit objects](/uikit/values/) (DEC-118): buttons for the previous
+and the next entry, a toggle to play and pause, a slider to seek, a numbered
+list of the entries and the status. Reach them with `::part()`:
+`audio-playlist-queue`, `-transport`, `-previous`, `-play`, `-next`, `-seek`,
+`-entries` and `-status`, with the objects' own parts inside them, such as
+`list-cell`, `list-detail`, `list-mark` and `fader-fill`.
 
-The shared playlist presenter supplies the neutral `--wm-component-*` outer surface. Its padding
+The default surface supplies the neutral `--wm-component-*` outer frame. Its padding
 falls back to `0` (`--wm-audio-playlist-surface-padding` → `--wm-playlist-surface-padding` →
 `--wm-component-padding` → `0`), so the transport row and the rows run edge to edge. The legacy
 `--wapl-*` aliases remain available for a playlist-specific skin:
@@ -170,14 +176,22 @@ audio-playlist {
 }
 ```
 
-In linked mode, the transport bar is omitted. An independent playlist shows its
-transport: previous, play/pause and next icon buttons (muted when idle, inverted while
-playing) and a seek rail whose filled part uses `--wapl-accent` → `--wm-playlist-accent` →
-`--wm-foreground-muted`. The current row is inverted ink through `--wm-playlist-active` and
-`--wm-playlist-active-foreground`; the legacy active-row alias no longer styles it. Numbers and durations
-use mono type.
+In linked mode, the transport row is omitted. An independent playlist shows its
+transport: previous, play and next in one icon row in the muted colour, the play
+toggle showing pause in full ink while playing, then a seek slider whose filled part uses
+`--wapl-accent` → `--wm-playlist-accent` → `--wm-foreground-muted`. A drag seeks once, when it
+is let go. The current row is inverted ink through `--wapl-active` →
+`--wm-playlist-active` and `--wm-playlist-active-foreground`. Numbers and durations
+are mono in the muted colour, `--wapl-muted` → `--wm-playlist-muted`.
 
-Rows carry `aria-current="true"` for the entry playing and `data-status="loading" | "error"` while an entry is being fetched or after it failed, so a stylesheet can mark both. The presenter patches those in place rather than rebuilding the list, so a keyboard user's focus survives playback ticks.
+The current row has `aria-selected="true"`. While an entry is being fetched or
+decoded its row has `data-mark="loading"` and the loading squares in place of
+its duration; after it failed, `data-mark="error"`, a cross, and the danger
+colour through `--wm-playlist-error` → `--wm-error` → `--wm-danger` — on the
+current row only the cross, so its name stays legible on the ink. These are
+written onto the same row rather than rebuilding the list, so a keyboard user's
+focus survives playback ticks. The arrow keys move between rows without
+choosing; Enter, Space or a click chooses an entry.
 
 </details>
 

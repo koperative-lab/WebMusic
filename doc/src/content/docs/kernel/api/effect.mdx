@@ -1,0 +1,168 @@
+---
+title: '@webmusic/kernel/effect'
+description: 'Insert effects over BaseAudioContext: the Effect contract, the insert chains that hold them and the eleven recipes both families insert.'
+---
+
+`Effect` describes an audio post-processing unit over `BaseAudioContext`:
+`createAudioNodes(context)` returns an `EffectNodes` value — an
+`input`/`output` node pair, optionally live `params` (`AudioParam`s for
+real-time control) and a `dispose`. An optional `label` lets UIs caption
+controls. Both families' effect chains and the score synth panel speak this
+contract.
+
+`InsertChain` realizes ordered recipes over one context. Its stable `input` and
+`output` ports bracket the chain; `slots`, `instances` and `revision` describe
+the committed graph. Failed candidates preserve the previous working graph.
+
+| API | Contract |
+| --- | --- |
+| `new InsertChain(context, options?)` | Creates owned gain endpoints; options include `id` and `onCleanupError`. |
+| `replace(slots)` | Replace the explicit ordered `InsertSlot` list. Duplicate ids reject. |
+| `setSlot(slot)` / `removeSlot(id)` | Append/update one slot without reordering other declarations; remove only that slot. |
+| `setCompatibility(effect)` | Manage the reserved `COMPATIBILITY_EFFECT_SLOT` (`$compat`) before explicit slots. |
+| `subscribe(listener)` | Observe graph changes; read the initial getters explicitly. |
+| `dispose()` | Disconnect managed edges and release owned instances/endpoints; borrowed instances remain borrowed. |
+
+An `InsertSlot` contains `id`, `recipe`, optional `ownership` (`owned` by default)
+and `parameterDescriptors`. Each `EffectInstance` has its own `id`, `slotId`,
+recipe, nodes, ownership and shared `params: ParamSurface`. Parameter descriptors
+name units, ranges and defaults; they do not turn `AudioParam.value` into a
+measurement of total modulated output. Legacy `.effect` writes affect only the
+compatibility slot and preserve explicit declarations.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## The effects both families insert
+
+The eleven insert effects are Kernel's (DEC-158): Score's `Effect.gain()` …
+`Effect.bitcrusher()` and Audio's `gain()` … `bitcrusher()` are these recipes
+under their own names, and `<score-effect>` and `<audio-effect>` read their
+`type` and attributes through `effectFromAttributes`. Each recipe is lazy, built
+from Web Audio nodes alone, carries a `label` and the `parameterDescriptors` a
+panel sweeps, and a graph of more than one node takes down only the edges it
+made and stops its oscillators on `dispose()`.
+
+```ts
+import {InsertChain, effectFromAttributes, reverbEffect} from '@webmusic/kernel/effect';
+
+const chain = new InsertChain(context);
+chain.setSlot({id: 'room', recipe: reverbEffect({seconds: 2, wet: 0.35})});
+const declared = effectFromAttributes((name) => element.getAttribute(name), 'my-effect');
+chain.setSlot({id: 'declared', recipe: declared.recipe, parameterDescriptors: declared.parameterDescriptors});
+```
+
+| Recipe | Options | Live parameters |
+| --- | --- | --- |
+| `gainEffect(value = 1)` | Linear gain. | `gain` (sweep 0–2) |
+| `pannerEffect(pan = 0)` | Clamped to −1…1. | `pan` |
+| `filterEffect(options?)` | `FilterEffectOptions`: `type` (`EFFECT_FILTER_TYPES`, lowpass), `frequency` 1000 Hz, `Q` 1, `gain` dB. | `frequency`, `Q`, `gain` |
+| `delayEffect(options?)` | `DelayEffectOptions`: `delaySeconds` 0.25, `feedback` 0.3, `wet` 0.3, `dry` 1. | `time`, `feedback`, `wet`, `dry` |
+| `reverbEffect(options?)` | `ReverbEffectOptions`: `seconds` 1.8, `decay` 2.2 (minimum 0.1 each), `wet` 0.28, `dry` 0.82; a stereo noise impulse. | `wet`, `dry` |
+| `compressorEffect(options?)` | `CompressorEffectOptions`: `threshold`, `knee`, `ratio`, `attack`, `release`; unset values keep the node's defaults. | all five |
+| `limiterEffect(options?)` | `LimiterEffectOptions`: `threshold` −3 dB, `release` 0.1 s; 20:1, no knee, 2 ms attack. | `threshold`, `ratio` |
+| `tremoloEffect(options?)` | `TremoloEffectOptions`: `frequency` 5 Hz, `depth` 0.5. | `rate`, `depth` |
+| `chorusEffect(options?)` | `ChorusEffectOptions`: `delaySeconds` 0.025, `depth` 0.005 s, `frequency` 0.8 Hz, `wet` 0.5. | `rate`, `depth`, `wet` |
+| `distortionEffect(options?)` | `DistortionEffectOptions`: `amount` 0.4, `oversample` 2x, `drive` 1, `wet` 1, `dry` 0. | `drive`, `wet`, `dry` |
+| `bitcrusherEffect(options?)` | `BitcrusherEffectOptions`: `bits` 6 (1–16), `wet` 1, `dry` 0. | `wet`, `dry` |
+
+| Helper | Contract |
+| --- | --- |
+| `EFFECT_TYPES` / `EffectType` | The eleven `type` values in the order a list shows them. |
+| `EFFECT_ATTRIBUTES` | The attributes a declaration reads besides `target`: `type`, `gain`, `pan`, `frequency`, `q`, `filter-type`, `time`, `feedback`, `wet`, `dry`, `seconds`, `decay`, `threshold`, `ratio`, `knee`, `attack`, `release`, `depth`, `amount`, `bits`, `drive`. |
+| `EFFECT_FILTER_TYPES` | The biquad shapes `filter-type` accepts. |
+| `effectFromAttributes(read, owner = 'effect')` | `read(name)` returns an attribute's text or `null`. Returns `DeclaredEffect` `{type, recipe, parameterDescriptors}`: the recipe titled by its type, and each parameter's label, unit, step and range — the recipe's sweep widened to hold a declared value beyond it. Throws a `TypeError` naming `owner` for an unknown `type` or `filter-type` or a number that is not finite. |
+| `bitcrushCurve(bits)` / `distortionCurve(amount)` | The transfer curves the bit crusher and distortion shape through. |
+
+## Explicit effect transitions
+
+`TransitionInsertChain` is an opt-in wrapper for whole effect generations with
+stable external input/output nodes. Ordinary `InsertChain` retains its reuse and
+immediate retirement behavior; component `.effect` setters do not automatically
+acquire a crossfade or tail policy.
+
+| Member | Contract |
+| --- | --- |
+| `new TransitionInsertChain(context, options?)` | Borrow context; own boundary nodes and an initial empty chain. `TransitionInsertChainOptions` includes `id`, `onCleanupError`, `maxRetiring` (8, positive integer) and optional Kernel tick options. |
+| `input`, `output`, `context`, `id` | Stable same-context boundaries and identity. |
+| `current` | Borrow the active generation's `InsertChain` and its handles. |
+| `retiring` | Frozen `RetiringInsertChain[]` records with `chain` and absolute audio-clock `retireAt`. |
+| `revision`, `disposed` | Committed generation revision and terminal disposal state. |
+| `replace(slots, options?)` | Build a fresh owned generation before modifying the current one. `InsertTransitionOptions` accepts finite nonnegative `fadeSeconds` (0.02) and `tailSeconds` (0). |
+| `collect()` | Release generations whose audio-clock retirement time has passed; useful after offline rendering. |
+| `dispose()` | Cancel cleanup scheduling and release every owned generation; retain context and borrowed outer graph. |
+
+With no tail, replacement linearly crossfades old/new outputs over `fadeSeconds`.
+If another replacement interrupts that fade, all still-fading no-tail generations
+hand off their current combined mix over the new fade; their retirement deadlines
+move to its end. An immediate replacement cuts those unfinished contributions.
+Previously draining tails retain their own ramps and retirement deadlines.
+With a positive tail, the outgoing input fades to zero while its output is
+retained through the fade, then that output fades to silence over `tailSeconds`.
+The new output fades in over the same initial fade. Tail mixing can temporarily
+sum old and new energy; it is not normalization or latency compensation. Audio
+ramps reach silence at the scheduled bound even if the cleanup tick is late.
+Context suspension does not consume the tail budget.
+
+Every replacement has fresh effect, parameter, CV and automation identities,
+even when a recipe or slot ID is reused. Bind new views/mappings to the new
+`current`; old handles remain alive only until their generation retires. Direct
+edits to `current` use ordinary InsertChain semantics. Borrowed slots and aliases
+of a live generation's circuit are rejected. Failed candidate construction
+preserves the working generation; reaching `maxRetiring` rejects an additional
+timed replacement until old generations can retire. The wrapper does not promise
+hardware-atomic, perceptually click-free or device-latency-corrected switching.
+
+## API Reference
+
+Every value and type `@webmusic/kernel/effect` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `bitcrushCurve` | function | The transfer curve a bit crusher steps the signal through. |
+| `bitcrusherEffect` | function | A bit crusher: the signal stepped to `bits` of depth. |
+| `chorusEffect` | function | A chorus: a short delay swept by a slow oscillator, mixed over the untouched signal. |
+| `COMPATIBILITY_EFFECT_SLOT` | constant | The slot ID `setCompatibility` holds a single legacy effect in; it comes first, before the explicit slots, and `replace`, `setSlot` and `removeSlot` refuse it. |
+| `compressorEffect` | function | A dynamics compressor. |
+| `delayEffect` | function | A feedback delay with its echoes mixed over the untouched signal. |
+| `distortionCurve` | function | The transfer curve a distortion bends the signal through. |
+| `distortionEffect` | function | A wave-shaping distortion, its drive and blend live. |
+| `EFFECT_ATTRIBUTES` | constant | The attributes an effect declaration reads besides `target`. |
+| `EFFECT_FILTER_TYPES` | constant | The filter shapes `filterEffect` and the `filter-type` attribute accept. |
+| `EFFECT_TYPES` | constant | The `type` values an effect declaration accepts, in the order a list shows them. |
+| `effectFromAttributes` | function | Read an effect declaration — `<score-effect>`, `<audio-effect>` or a host's own — from its attributes. |
+| `filterEffect` | function | A biquad filter, lowpass by default. |
+| `gainEffect` | function | A gain stage. |
+| `InsertChain` | class | An ordered insert graph with stable ports in either a live or offline context. [Headless page](/kernel/headless/insert-chain/) |
+| `limiterEffect` | function | A brick-wall limiter: a compressor at 20:1 with no knee and a fast attack. |
+| `pannerEffect` | function | A stereo panner, -1 left to 1 right. |
+| `reverbEffect` | function | A convolution room, its impulse a decaying noise tail. |
+| `TransitionInsertChain` | class | Explicit whole-generation effect changes with stable external ports. [Headless page](/kernel/headless/insert-chain/) |
+| `tremoloEffect` | function | A tremolo: the level rises and falls at `frequency`. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `BitcrusherEffectOptions` | type | Options of `bitcrusherEffect`: the bit depth, and the wet and dry levels. |
+| `ChorusEffectOptions` | type | Options of `chorusEffect`: the delay and its sweep in seconds, the rate in hertz, and the wet level. |
+| `CompressorEffectOptions` | type | Options of `compressorEffect`: threshold and knee in decibels, ratio, attack and release; a value left out keeps the node's default. |
+| `DeclaredEffect` | type | What an effect declaration builds from its attributes: its type, its recipe, and the parameters a panel turns. |
+| `DelayEffectOptions` | type | Options of `delayEffect`: the delay in seconds, the feedback, and the levels of the echoes and of the untouched signal. |
+| `DistortionEffectOptions` | type | Options of `distortionEffect`: the curve's amount, oversampling, the drive into the shaper, and the wet and dry levels. |
+| `Effect` | type | The structural Effect contract. |
+| `EffectInstance` | type | A realized slot of an insert chain: its identity, recipe, Web Audio nodes, parameter surface and ownership. |
+| `EffectNodes` | type | A built effect sub-graph: signal enters `input`, leaves `output`. |
+| `EffectType` | type | One of `EFFECT_TYPES`: the name of a built-in effect recipe. |
+| `FilterEffectOptions` | type | Options of `filterEffect`: the biquad shape, its frequency in hertz, its Q and, for shelves and peaks, its gain in decibels. |
+| `InsertChainOptions` | type | Options of `InsertChain`: its ID, and where errors from retiring old effects go. |
+| `InsertSlot` | type | One slot of an insert chain: its ID, the effect recipe it realizes, who owns the realized bundle, and its parameter descriptors. |
+| `InsertTransitionOptions` | type | How a `TransitionInsertChain` swaps its graph: the crossfade in seconds, and the tail the outgoing graph keeps. |
+| `LimiterEffectOptions` | type | Options of `limiterEffect`: the ceiling in decibels and the release in seconds. |
+| `RetiringInsertChain` | type | An old graph a `TransitionInsertChain` is fading out: the chain, and the context time it is retired at. |
+| `ReverbEffectOptions` | type | Options of `reverbEffect`: the length and decay of the room's tail, and the wet and dry levels. |
+| `TransitionInsertChainOptions` | type | Options of `TransitionInsertChain`: an insert chain's options, how many old graphs may fade at once, and the tick that retires them. |
+| `TremoloEffectOptions` | type | Options of `tremoloEffect`: the rate in hertz and the depth from 0 to 1. |

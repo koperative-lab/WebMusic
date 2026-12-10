@@ -1,8 +1,9 @@
-import {analyzeIntervals, type IntervalPitchMode} from '../core';
+import type {IntervalPitchMode} from '../core';
 import {defineOnce} from './base';
 import {AnalysisDisplayElement, DISPLAY_ATTRIBUTES, pickWord} from './internal/display/display-element';
-import {createIntervalDisplay, INTERVAL_DISPLAY_TYPES, IntervalTimeline, type IntervalDisplayType} from './internal/display/interval-displays';
-import type {AnalysisDisplay, DisplayState} from './internal/display/types';
+import {createIntervalDisplay, INTERVAL_DISPLAY_TYPES, type IntervalDisplayType} from '../render/interval-displays';
+import {createIntervalSource} from '../render/sources';
+import type {AnalysisDisplay} from '../render/types';
 import {SCORE_ANALYZE_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** The spelled intervals of a score as it plays, drawn as `type` chooses (DEC-113). */
@@ -16,7 +17,13 @@ export class IntervalAnalysisElement extends AnalysisDisplayElement {
   protected readonly displayTag = 'score-interval';
   protected readonly displayTypes: readonly string[] = INTERVAL_DISPLAY_TYPES;
 
-  #timeline?: {revision: number; value?: IntervalTimeline};
+  /** The intervals every display of this Element reads, from its attributes (DEC-173). */
+  readonly #source = createIntervalSource(() => ({
+    kind: this.kind,
+    pitchMode: this.pitchMode,
+    part: this.getAttribute('part') || undefined,
+    voice: this.getAttribute('voice') || undefined,
+  }), (message) => this.warn(message));
 
   /** Melodic moves within a voice (default), harmonic pairs that sound together, or both. */
   get kind(): 'melodic' | 'harmonic' | 'both' {
@@ -33,26 +40,7 @@ export class IntervalAnalysisElement extends AnalysisDisplayElement {
   protected override upgradedProperties(): string[] { return ['kind', 'pitchMode']; }
 
   protected createDisplay(type: string): AnalysisDisplay {
-    const kind = () => this.kind;
-    return createIntervalDisplay(type as IntervalDisplayType, {
-      get kind() { return kind(); },
-      timeline: (state: DisplayState) => {
-        const score = state.score;
-        if (!score) return undefined;
-        if (this.#timeline?.revision !== state.revision) {
-          const partId = this.getAttribute('part') || undefined;
-          const voiceId = this.getAttribute('voice') || undefined;
-          try {
-            const selection = partId || voiceId ? {partId, voiceId} : {fromQuarters: 0, toQuarters: score.durationQuarters.toFloat()};
-            this.#timeline = {revision: state.revision, value: new IntervalTimeline(analyzeIntervals(score, selection, {pitchMode: this.pitchMode}).intervals)};
-          } catch (error) {
-            this.warn(error instanceof Error ? error.message : String(error));
-            this.#timeline = {revision: state.revision};
-          }
-        }
-        return this.#timeline!.value;
-      },
-    });
+    return createIntervalDisplay(type as IntervalDisplayType, this.#source);
   }
 }
 

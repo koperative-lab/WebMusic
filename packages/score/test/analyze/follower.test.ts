@@ -3,7 +3,7 @@ import {
   Duration, NoteId, Pitch, Rational, ScoreBuilder, VoiceId,
   type Score, type ScorePlaybackNote, type ScorePlaybackSnapshot, type ScorePlaybackSource,
 } from '../../src/core';
-import {createAnalysisFollower, createAnalysisSession, type AnalysisFollowerState} from '../../src/analyze/headless';
+import {createAnalysisFollower, createScoreAnalysisSession, type AnalysisFollowerState} from '../../src/analyze/headless';
 
 function piece(pitch = 'C4') {
   const builder = new ScoreBuilder();
@@ -50,7 +50,7 @@ describe('AnalysisFollower', () => {
   it('analyzes standalone data and seeks across tempo changes without creating a clock', async () => {
     const score = piece();
     const follower = createAnalysisFollower({score});
-    expect(follower.state.result).toEqual(createAnalysisSession(score).result);
+    expect(follower.state.result).toEqual(createScoreAnalysisSession(score).result);
     expect(follower.state.readiness).toBe('ready');
     expect(await follower.seekQuarters(5)).toEqual({status: 'committed', nominalSeconds: 3});
     expect(follower.state.quarters).toBe(5);
@@ -76,7 +76,7 @@ describe('AnalysisFollower', () => {
     const replacement = piece('D4');
     owner.publish({sourceRevision: 1, score: replacement, nominalSeconds: 0, activeNotes: []});
     expect(follower.state.score).toBe(replacement);
-    expect(follower.state.result).toEqual(createAnalysisSession(replacement).result);
+    expect(follower.state.result).toEqual(createScoreAnalysisSession(replacement).result);
     expect(follower.state.activeMidis).toEqual([]);
     follower.dispose();
     expect(owner.listeners.size).toBe(0);

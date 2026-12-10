@@ -14,14 +14,14 @@
 // A project file may come from anyone: a theme takes only what a setting
 // takes — a name under `--wm-` and a value that loads nothing.
 //
-// Pure: strings and plain records; `applyComponentStyle` writes the given element.
+// Its rules are kept here too, as the project holds them (DEC-175).
+//
+// Pure: strings and plain records. Writing a style on an element is
+// `@webmusic/bridge/component/element`'s `applyComponentStyle` (DEC-174).
 
-import {parseModuleProject, type ModuleProject} from '@webmusic/kernel/module';
+import {parseModuleProject, type ModuleProject, type ProjectJsonObject, type ProjectStyleRule} from '@webmusic/kernel/module';
 import {isStyleSetting, styleSource} from './settings';
 
-// The shared roles are the UI Kit's own list (DEC-094): this entry passes
-// them on, so a host that mounts components need not import the kit for them.
-export {THEME_TOKENS, themeToken, type ThemeToken, type ThemeTokenKind} from '@webmusic/ui';
 
 const entries = (value: unknown): [string, unknown][] =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value as Record<string, unknown>) : [];
@@ -57,18 +57,53 @@ export function styleDeclarations(style: unknown): string {
   return Object.entries(styleSettings(style)).map(([name, value]) => `${name}: ${value};`).join(' ');
 }
 
-const written = new WeakMap<HTMLElement, Map<string, string>>();
+// --- where rules are kept (DEC-101, DEC-175) -----------------------------------------
+//
+// A theme's rules and a box's own as the project keeps them, unchecked: what
+// may be applied is checked against the UI Kit's style contracts by
+// `@webmusic/bridge/component/element`'s `styleRules` and `compileStyleRules`.
+
+/** A theme's rules as its project keeps them: `layout.rules`, unchecked. */
+export function componentRules(project: Pick<ModuleProject, 'layout'>): readonly ProjectStyleRule[] {
+  return project.layout.rules ?? [];
+}
+
+/** `project` with its theme's rules replaced; none drops the key. */
+export function withComponentRules(project: ModuleProject, rules: readonly ProjectStyleRule[]): ModuleProject {
+  const {rules: _previous, ...layout} = project.layout;
+  return parseModuleProject({...project, layout: rules.length ? {...layout, rules} : layout});
+}
+
+/** The rules a box's `config` keeps under `rules`, unchecked; none while the box inherits its style (DEC-090). */
+export function ownRules(config: Readonly<Record<string, unknown>>): readonly ProjectStyleRule[] {
+  return styleSource(config) === 'inherit' || !Array.isArray(config.rules) ? [] : config.rules as readonly ProjectStyleRule[];
+}
+
+/** `config` with its box's rules replaced; none drops the key, so a box without rules has the config it had. */
+export function withOwnRules(config: ProjectJsonObject, rules: readonly ProjectStyleRule[]): ProjectJsonObject {
+  const {rules: _previous, ...rest} = config;
+  return rules.length ? {...rest, rules: rules.map(rule => ({...(rule.part !== undefined ? {part: rule.part} : {}), ...(rule.state !== undefined ? {state: rule.state} : {}), declarations: {...rule.declarations}}))} : rest;
+}
 
 /**
- * Write `style` on `element` as custom properties and take back those an
- * earlier call wrote that it no longer holds. Used for a box's own style
- * and for a theme on a root the host owns.
+ * `rules` with one declaration written for a part in a state, or removed
+ * when `value` is undefined. The rule for that part and state is made when
+ * there is none and dropped when it is left empty; the others keep their
+ * order. An editor that sets one property at a time uses this for a theme
+ * and for a box alike.
  */
-export function applyComponentStyle(element: HTMLElement, style: unknown): void {
-  const next = styleSettings(style);
-  const before = written.get(element) ?? new Map<string, string>();
-  for (const name of before.keys()) if (!(name in next)) element.style.removeProperty(name);
-  // Only what changed is written: a host applies the same style again every time it draws its boxes.
-  for (const [name, value] of Object.entries(next)) if (before.get(name) !== value) element.style.setProperty(name, value);
-  written.set(element, new Map(Object.entries(next)));
+export function withStyleRule(rules: readonly ProjectStyleRule[], part: string, state: string | undefined, property: string, value: string | undefined): ProjectStyleRule[] {
+  const same = (rule: ProjectStyleRule) => rule.part === part && rule.state === state;
+  const out: ProjectStyleRule[] = [];
+  let found = false;
+  for (const rule of rules) {
+    if (!same(rule)) { out.push(rule); continue; }
+    if (found) continue;                      // a second rule for the same part and state is folded into the first
+    found = true;
+    const {[property]: _previous, ...rest} = rule.declarations;
+    const declarations = value === undefined ? rest : {...rest, [property]: value};
+    if (Object.keys(declarations).length) out.push({...rule, declarations});
+  }
+  if (!found && value !== undefined) out.push({part, ...(state !== undefined ? {state} : {}), declarations: {[property]: value}});
+  return out;
 }

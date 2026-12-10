@@ -12,6 +12,34 @@ export {
   type RecordedNote,
   type RecordToScoreOptions,
 } from '../core';
+
+// Stateless functions are the API's, even where a Headless class computes
+// with them (DEC-172, DEC-173): tap tempo, LFO waves, the equalizer's scales,
+// MIDI bytes, sample-zone choice, recording to a Score and transport text.
+export {appendTap, tapTempo, TAP_RESET_GAP, TAP_WINDOW} from '../core';
+export {LFO_SHAPES, lfoWave, type LfoShape} from '../core';
+export {
+  DEFAULT_EQ_BANDS,
+  EQ_MAX_FREQUENCY,
+  EQ_MAX_GAIN,
+  EQ_MIN_FREQUENCY,
+  EQ_RESPONSE_SAMPLES,
+  eqFrequencyToX,
+  eqGainToY,
+  eqXToFrequency,
+  eqYToGain,
+  type EqBand,
+  type EqResponsePoint,
+} from '../core';
+export {MIDI_CLOCK_PPQ, midiBytes, sendSysex, type MidiOutputLike} from '../core';
+export {chooseZone, playbackRateFor} from '../core';
+export {
+  recordedNotesToScore,
+  recorderNow,
+  SCORE_RECORDER_VOICE,
+  type ScoreRecorderNotationOptions,
+} from '../core';
+export {formatTime, pianoKeys, type PianoKey} from '../core';
 export {
   renderScoreToBuffer,
   renderScoreToWav,

@@ -92,8 +92,18 @@ function* measureCoverage(score: Score, durationQuarters: number): Generator<Cel
 }
 
 /**
+ * The grid a position is read back on: `TimeMap.secondsToQuarters` reports
+ * quarters to the nearest 1/480 by default, and a navigator reads its playhead
+ * through it.
+ */
+const POSITION_GRID = 480;
+
+/**
  * Real measures and uncovered spans share one cell budget. Without measures,
- * retain the existing even division into at most 32 cells.
+ * retain the existing even division into at most 32 cells, each edge on the
+ * position grid and the last at the score's end. An edge between two grid
+ * points sent a seek to the cell's start back to the point below it, in the
+ * cell before; a score shorter than its cells has one cell per grid step.
  */
 function cellSpans(
   score: Score,
@@ -102,11 +112,13 @@ function cellSpans(
 ): CellSpan[] {
   const measures = score.measures;
   if (measures.length === 0) {
-    const count = Math.min(maxCells, 32);
-    const step = durationQuarters / count;
+    const count = Math.max(1, Math.min(maxCells, 32, Math.floor(durationQuarters * POSITION_GRID)));
+    const edge = (index: number): number => index >= count
+      ? durationQuarters
+      : Math.round(index * durationQuarters / count * POSITION_GRID) / POSITION_GRID;
     return Array.from({length: count}, (_, index) => ({
-      startQuarters: index * step,
-      endQuarters: (index + 1) * step,
+      startQuarters: edge(index),
+      endQuarters: edge(index + 1),
     }));
   }
 

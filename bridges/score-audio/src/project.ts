@@ -18,6 +18,10 @@ const version = '1.0.0';
 const audioOutput = Object.freeze([{id: 'output', direction: 'output' as const, kind: 'audio' as const}]);
 const audioInsert = Object.freeze([{id: 'input', direction: 'input' as const, kind: 'audio' as const}, ...audioOutput]);
 
+/**
+ * Options of `createWebMusicProjectPlugins`: where module failures go and the
+ * clock for timed messages, and the Web MIDI the MIDI modules share.
+ */
 export interface WebMusicProjectPluginOptions {
   /** Where printing, script output and module failures go, and the clock for timed messages; see Kernel's `ModuleEnvironment`. */
   readonly modules?: ModuleEnvironment;
@@ -284,11 +288,18 @@ function effectRecipe(config: ProjectJsonObject): Effect {
   if (options === null || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('Effect options must be an object.');
   const values = options as ProjectJsonObject;
   const numeric = (keys: readonly string[]) => Object.fromEntries(keys.filter(key => values[key] !== undefined).map(key => [key, number(values, key, 0)]));
+  // Every one of Kernel's effect types (DEC-158), with the options its recipe names.
   switch (config.type) {
     case 'gain': return Effect.gain(number(values, 'gain', 1));
+    case 'panner': return Effect.panner(number(values, 'pan', 0));
     case 'delay': return Effect.delay(numeric(['delaySeconds', 'feedback', 'wet', 'dry']));
     case 'compressor': return Effect.compressor(numeric(['threshold', 'knee', 'ratio', 'attack', 'release']));
+    case 'limiter': return Effect.limiter(numeric(['threshold', 'release']));
     case 'reverb': return Effect.reverb(numeric(['seconds', 'decay', 'wet', 'dry']));
+    case 'tremolo': return Effect.tremolo(numeric(['frequency', 'depth']));
+    case 'chorus': return Effect.chorus(numeric(['delaySeconds', 'frequency', 'depth', 'wet']));
+    case 'distortion': return Effect.distortion(numeric(['amount', 'drive', 'wet', 'dry']));
+    case 'bitcrusher': return Effect.bitcrusher(numeric(['bits', 'wet', 'dry']));
     case 'filter': {
       const type = values.type ?? 'lowpass';
       if (!['lowpass', 'highpass', 'bandpass', 'lowshelf', 'highshelf', 'peaking', 'notch', 'allpass'].includes(String(type))) throw new TypeError('Unsupported filter type.');

@@ -19,6 +19,7 @@ export interface RackChannel {
   readonly solo: boolean;
 }
 
+/** Options of `RackModule`: its ID, the effect in its master chain's compatibility slot, and where errors go. */
 export interface RackModuleOptions {
   id?: string;
   /** Recipe for the master chain's compatibility slot. */

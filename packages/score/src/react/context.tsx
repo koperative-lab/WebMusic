@@ -73,7 +73,7 @@ export function ScoreProvider({score, playerOptions, children}: ScoreProviderPro
   }, [score]);
 
   // Children need a live ScorePlayer synchronously during their render (controls
-  // read transport fields, useCursor reads the initial cursor), so rather than
+  // read transport fields, useScoreCursor reads the initial cursor), so rather than
   // widening every hook to a nullable seam, withhold children for the single
   // pre-effect commit. The layout effect above then provides the player and
   // synchronously re-renders before the browser paints.
@@ -109,18 +109,18 @@ export function useScore(): Score {
   return score;
 }
 
-export function usePlayer(): ScorePlayer {
+export function useScorePlayer(): ScorePlayer {
   const player = useContext(PlayerContext);
   if (!player) {
-    throw new Error('usePlayer must be used inside ScoreProvider');
+    throw new Error('useScorePlayer must be used inside ScoreProvider');
   }
   return player;
 }
 
-export function useCursor(): TimePosition {
+export function useScoreCursor(): TimePosition {
   const cursor = useContext(CursorContext);
   if (!cursor) {
-    throw new Error('useCursor must be used inside ScoreProvider');
+    throw new Error('useScoreCursor must be used inside ScoreProvider');
   }
   return cursor;
 }

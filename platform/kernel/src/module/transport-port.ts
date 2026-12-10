@@ -54,6 +54,10 @@ export interface TransportPort {
   subscribe(listener: (snapshot: TransportPortSnapshot) => void): () => void;
 }
 
+/**
+ * Options of `createTransportPort`: its ID, and whether it lends play, pause,
+ * seek, rate and loop commands to its consumers.
+ */
 export interface TransportPortOptions {
   id?: string;
   /** Lend play/pause/seek/rate/loop commands to the port's consumers. Default false. */

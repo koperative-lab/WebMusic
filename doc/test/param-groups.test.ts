@@ -18,21 +18,21 @@ const groupOf = (tag: string, name: string) => {
 describe('parameter groups', () => {
   it('files sources, links, sessions and ids as data', () => {
     for (const [tag, name] of [['score-player', 'src'], ['score-player', 'session'], ['score-rack-part', 'id'], ['score-view', 'input'],
-      ['score-effect', 'target'], ['audio-meter', 'port'], ['audio-view', 'peaks-src'], ['audio-recorder', 'device-id']] as const) {
+      ['score-effect', 'target'], ['audio-meter', 'port'], ['audio-view', 'port'], ['audio-live', 'port'], ['score-live', 'input'], ['score-live', 'port'], ['audio-view', 'peaks-src'], ['audio-recorder', 'device-id']] as const) {
       expect(groupOf(tag, name), `${tag} ${name}`).toBe('data');
     }
   });
 
   it('files appearance-only attributes as style', () => {
     for (const [tag, name] of [['score-view', 'note-color'], ['score-view', 'height'], ['audio-view', 'wave-color'], ['audio-view', 'amplitude'],
-      ['audio-view', 'color'], ['audio-meter', 'theme'], ['score-pitch', 'white-key-width'], ['score-chord', 'theme']] as const) {
+      ['audio-view', 'pitch-color'], ['audio-live', 'pitch-color'], ['audio-meter', 'theme'], ['score-pitch', 'white-key-width'], ['score-live', 'active-note-color'], ['score-live', 'height'], ['score-chord', 'theme']] as const) {
       expect(groupOf(tag, name), `${tag} ${name}`).toBe('style');
     }
   });
 
   it('keeps behaviour, types and musical choices as param', () => {
     for (const [tag, name] of [['score-view', 'type'], ['score-note-input', 'map'], ['score-player', 'volume'], ['score-effect', 'wet'],
-      ['audio-view', 'pixels-per-second'], ['audio-meter', 'mode'], ['score-scale', 'tonic']] as const) {
+      ['audio-view', 'pixels-per-second'], ['audio-meter', 'mode'], ['score-live', 'type'], ['score-live', 'window-seconds'], ['score-scale', 'tonic']] as const) {
       expect(groupOf(tag, name), `${tag} ${name}`).toBe('param');
     }
   });

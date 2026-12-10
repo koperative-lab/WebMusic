@@ -27,7 +27,7 @@ function controlValue(module: ModuleHandle): {value: number | number[]; restore(
     case 'toggle': return {value: snapshot.on ? 1 : 0, restore: value => message('int', [intAtom(Number(value) >= 0.5 ? 1 : 0)])};
     case 'number': case 'slider': case 'dial':
       return typeof snapshot.value === 'number' ? {value: snapshot.value, restore: value => message(float ? 'float' : 'int', [number(Number(value))])} : undefined;
-    case 'menu': case 'tab':
+    case 'menu': case 'tab': case 'list':
       return typeof snapshot.index === 'number' ? {value: snapshot.index, restore: value => message('int', [intAtom(Math.round(Number(value)))])} : undefined;
     case 'multislider':
       return Array.isArray(snapshot.values) ? {value: snapshot.values.map(Number), restore: value => message('list', (value as readonly number[]).map(number))} : undefined;
@@ -35,6 +35,7 @@ function controlValue(module: ModuleHandle): {value: number | number[]; restore(
   }
 }
 
+/** Options of `PresetModule`: how many slots, and the stored slots by number. */
 export interface PresetModuleOptions extends GraphModuleOptions {
   /** How many slots, 1 to 64. Default 16. */
   readonly count?: number;
@@ -132,6 +133,7 @@ export function nodeWeights(nodes: readonly PadNode[], cursor: {x: number; y: nu
   return total > 0 ? raw.map(weight => weight / total) : raw;
 }
 
+/** Options of `NodesModule`: how many nodes, where they are, and where the cursor starts. */
 export interface NodesModuleOptions extends GraphModuleOptions {
   /** How many nodes, 2 to 12. Default 4. */
   readonly count?: number;

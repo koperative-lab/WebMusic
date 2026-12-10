@@ -5,7 +5,7 @@
 // wiring:
 //
 //   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/audio/analyze/auto"></script>
-//   <audio-spectrum-analyzer player="#deck"></audio-spectrum-analyzer>
+//   <audio-spectrum input="#deck"></audio-spectrum>
 //
 // or, classic (non-module) script:
 //
@@ -15,13 +15,13 @@
 // and import the individual `define*` functions from `@webmusic/audio/analyze/element`.
 // ============================================================================
 
-import {configureAnalysisWorkerScriptUrl} from '../api/worker-client';
-import {AudioMeterElement as LocalAudioMeterElement, defineAllAudioElements} from './index';
+import {configureAnalysisWorkerScriptUrl} from '../headless/worker-client';
+import {AudioMeterElement as LocalAudioMeterElement, defineAllAudioAnalyzeElements} from './index';
 
 // The side effect: register all elements as soon as this module is evaluated.
 const currentScript = typeof document !== 'undefined' ? (document.currentScript as HTMLScriptElement | null) : null;
 configureAnalysisWorkerScriptUrl(currentScript?.src);
-defineAllAudioElements();
+defineAllAudioAnalyzeElements();
 
 // The View bundle may already own this shared tag. Its registered constructor
 // is also the imperative constructor exposed by the Analyze global.

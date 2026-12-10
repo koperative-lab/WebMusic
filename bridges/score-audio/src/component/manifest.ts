@@ -10,25 +10,17 @@
 // (DEC-063). A graph-authored component's manifest is derived from its inlet
 // and outlet modules by `projectManifest`.
 //
-// Pure data and functions: no DOM is touched until an Element is defined.
+// Pure data and functions: no DOM is touched, and no Element module is
+// reached; `@webmusic/bridge/component/element` registers the Element a
+// manifest's tag names (DEC-174).
 
 import type {MeasureKind} from './measures';
-import {defineAudioLevelAnalyzerElement, defineAudioMeterElement, defineAudioOscilloscopeElement, defineAudioSpectrumAnalyzerElement,
-  defineAudioTransientAnalyzerElement} from '@webmusic/audio/analyze/element';
-import {AUDIO_EFFECT_TYPES, defineAudioEffectElement, defineAudioMicrophoneElement, defineAudioMixerElement, defineAudioPanelElement, defineAudioPlayerElement, defineAudioPlaylistElement,
-  defineAudioRecorderElement} from '@webmusic/audio/play/element';
-import {defineAudioClipViewElement, defineAudioLiveViewElement, defineAudioViewElement} from '@webmusic/audio/view/element';
 import type {ElementHeightFit} from '@webmusic/kernel/element';
+import {EFFECT_TYPES} from '@webmusic/kernel/effect';
 import {BufferModule} from '@webmusic/audio/play/headless';
 import {InletModule, NestedComponent, OutletModule, PolyComponent, boundaryChannel, edgeChannelOf, numberedPort, parseModuleProject, publishedParameterDescriptor, publishedParameterDescriptors, publishedParameterSpec,
   publishedParametersOf, type BoundaryChannel, type ModuleProject, type ParamDescriptor, type ProjectAssetReference, type PublishedParameterSpec} from '@webmusic/kernel/module';
-import {defineChordAnalysisElement, defineIntervalAnalysisElement, defineRhythmAnalysisElement,
-  defineScaleAnalysisElement} from '@webmusic/score/analyze/element';
-import {RACK_PART_SOUNDS, SCORE_EFFECT_TYPES, defineNoteInputElement, defineRackControlElement, defineRackPartElement, defineScoreEffectElement, defineScoreMetronomeElement, defineScorePlayerElement, defineScoreRecorderElement,
-  defineSynthPanelElement} from '@webmusic/score/play/element';
 import {Effect} from '@webmusic/score/play/headless';
-import {defineArrangementViewElement} from './arrangement-view';
-import {definePitchViewElement, defineScoreGridViewElement, defineScoreViewElement, defineSheetViewElement} from '@webmusic/score/view/element';
 
 /** A port of a component, as a graph sees it. */
 export interface ComponentPort {
@@ -170,7 +162,7 @@ export interface ComponentParameter {
   readonly attribute?: string;
   /**
    * The value names a shared buffer the host binds; empty binds nothing until
-   * a name is given. `true`: an `<audio-clip-view>` shows and edits it.
+   * a name is given. `true`: an `<audio-clip>` shows and edits it.
    * `'clip'`: its samples are the Element's read-only `clip`. `'take'`: each
    * take the Element records (`webaudio:recorded`) is written to it.
    */
@@ -244,7 +236,7 @@ export interface ComponentManifest {
    * manifest's attributes, settings and bindings apply to the inner Element;
    * the container takes its own attributes and lends the inner one its scope.
    */
-  readonly container?: {readonly tag: string; readonly attributes?: Readonly<Record<string, string>>; define(): void};
+  readonly container?: {readonly tag: string; readonly attributes?: Readonly<Record<string, string>>};
   /** Set Element properties a config describes but no attribute carries, after its parameters are applied. */
   configure?(element: HTMLElement, config: Readonly<Record<string, unknown>>): void;
   /**
@@ -287,8 +279,6 @@ export interface ComponentManifest {
    * and given back to the Element when the box is made.
    */
   readonly keeps?: 'sequence';
-  /** Register the custom element; safe to call again. */
-  define(): void;
 }
 
 // The five that DEC-078 placed as view objects keep their plugin IDs, so saved
@@ -299,7 +289,8 @@ export const METER_PLUGIN = 'webmusic.surface.meter';
 export const SPECTRUM_PLUGIN = 'webmusic.surface.spectrum';
 export const ROLL_PLUGIN = 'webmusic.surface.roll';
 /** Components placed after DEC-081 take their plugin ID from their tag. */
-export const CLIP_PLUGIN = 'webmusic.component.audio-clip-view';
+export const CLIP_PLUGIN = 'webmusic.component.audio-clip';
+/** Named after the tag the box had when it was placed; saved projects hold it, so `<audio-level>` keeps it (DEC-162). */
 export const LEVEL_PLUGIN = 'webmusic.component.audio-level-analyzer';
 
 const audioIn = (fftSize: number): ComponentPortBinding => ({id: 'input', family: 'audio', direction: 'input', bind: 'analyser', fftSize});
@@ -354,7 +345,10 @@ const PLAYER_PARAMS: readonly ComponentPublishedParameter[] = Object.freeze([
 
 /** The insert types a Score effect names, in the order a library lists them. */
 // The packages name their own choices (DEC-094); a manifest lists them as they do.
-const SCORE_EFFECTS = SCORE_EFFECT_TYPES;
+const SCORE_EFFECTS = EFFECT_TYPES;
+
+/** The oscillators `<score-rack-part>`'s `sound` attribute names; a test holds it to `RACK_PART_SOUNDS`. */
+const RACK_PART_SOUNDS = Object.freeze(['sine', 'square', 'sawtooth', 'triangle'] as const);
 
 /** The packages' Components a graph can hold, in the order a library lists them. */
 export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<ComponentManifest[]>([
@@ -368,8 +362,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     attributes: {layout: 'piano', routing: 'manual', 'aria-label': 'Keyboard'},
     // The box is a piano whose notes the host forwards: its fit and width are a piano's.
     locked: ['layout', 'routing'],
-    width: 320, fit: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24},
-    define: () => defineNoteInputElement()},
+    width: 320, fit: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24}},
   // The note input's other two layouts (DEC-107), each a box of its own as `playbar` is of the player: a box is
   // held to one layout, since its size is that layout's. Neither has a height of its own to follow a box with,
   // so each keeps its height and a box too small shows it scaled down (DEC-099).
@@ -378,28 +371,24 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     params: [velocityParam(110)],
     // A setting may give another `map`: which cells play, and what.
     attributes: {layout: 'grid', routing: 'manual', map: PAD_MAP, 'aria-label': 'Pads'},
-    locked: ['layout', 'routing'], width: 320,
-    define: () => defineNoteInputElement()},
+    locked: ['layout', 'routing'], width: 320},
   {name: 'chordpad', summary: 'Chord buttons: each plays a whole chord into a synth', tag: 'score-note-input', plugin: pluginOf('score-note-input-chords'),
     ports: [notesOut], parameters: [],
     params: [velocityParam(100)],
     attributes: {layout: 'chords', routing: 'manual', 'aria-label': 'Chord pad'},
-    locked: ['layout', 'routing'], width: 320,
-    define: () => defineNoteInputElement()},
+    locked: ['layout', 'routing'], width: 320},
   {name: 'roll', summary: 'Piano roll following a score', tag: 'score-grid', plugin: ROLL_PLUGIN,
     ports: [{id: 'source', family: 'source', direction: 'input', bind: 'inputModule'}],
     parameters: [], attributes: {height: '176', 'note-height': '6'},
     edits: 'score',
-    scrolls: true, width: 320,
-    define: () => defineScoreGridViewElement()},
+    scrolls: true, width: 320},
   // A chart for a game (DEC-143): the score's notes falling in equal lanes, a note's lane its pitch modulo their count.
   {name: 'lanes', summary: 'A score\'s notes falling in lanes, following a player: the chart of a game played on the beat', tag: 'score-view', plugin: pluginOf('lanes'),
     ports: [{id: 'source', family: 'source', direction: 'input', bind: 'inputModule'}],
     parameters: [{name: 'lanes', label: 'lanes', kind: 'number', fallback: 4, min: 1, max: 16, attribute: 'lanes'}],
     attributes: {type: 'waterfall', height: '320', 'pixels-per-second': '160'},
     locked: ['type'],
-    scrolls: true, width: 320,
-    define: () => defineScoreViewElement()},
+    scrolls: true, width: 320},
   {name: 'scope', summary: 'Oscilloscope of the incoming audio', tag: 'audio-oscilloscope', plugin: SCOPE_PLUGIN,
     ports: [audioIn(2048)],
     parameters: [{name: 'timebaseMs', label: 'milliseconds', kind: 'number', fallback: 10, min: 1, max: 40, attribute: 'timebase-ms'}],
@@ -407,64 +396,59 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
       {name: 'timebaseMs', label: 'Timebase', unit: 'ms', min: 1, max: 40, value: 10, attribute: 'timebase-ms'},
       {name: 'triggerLevel', label: 'Trigger level', unit: 'amplitude', min: -1, max: 1, value: 0, attribute: 'trigger-level'},
     ],
-    width: 288,
-    define: () => defineAudioOscilloscopeElement()},
+    width: 288},
   {name: 'meter', summary: 'Level meter of the incoming audio', tag: 'audio-meter', plugin: METER_PLUGIN,
     ports: [audioIn(2048), LEVEL_OUT], parameters: [],
-    width: 224,
-    define: () => defineAudioMeterElement()},
-  {name: 'spectrum', summary: 'Spectrum of the incoming audio', tag: 'audio-spectrum-analyzer', plugin: SPECTRUM_PLUGIN,
+    width: 224},
+  {name: 'spectrum', summary: 'Spectrum of the incoming audio', tag: 'audio-spectrum', plugin: SPECTRUM_PLUGIN,
     ports: [audioIn(4096), measureOut('pitch', 'The pitch sounding, while it is clear', ['pitch <midi> <hz> <clarity>']),
       measureOut('bands', 'Low, middle and high energy, 0 to 1', ['bands <low> <mid> <high>'])], parameters: [],
-    width: 288,
-    define: () => defineAudioSpectrumAnalyzerElement()},
-  {name: 'level', summary: 'RMS, peak and crest of the incoming audio', tag: 'audio-level-analyzer', plugin: LEVEL_PLUGIN,
+    width: 288},
+  {name: 'level', summary: 'RMS, peak and crest of the incoming audio', tag: 'audio-level', plugin: LEVEL_PLUGIN,
     ports: [audioIn(2048), LEVEL_OUT],
     parameters: [{name: 'thresholdDbfs', label: 'threshold dBFS', kind: 'number', fallback: -12, min: -60, max: 0, attribute: 'threshold-dbfs'}],
     params: [{name: 'thresholdDbfs', label: 'Threshold', unit: 'dBFS', min: -60, max: 0, value: -12, attribute: 'threshold-dbfs'}],
-    width: 288,
-    define: () => defineAudioLevelAnalyzerElement()},
+    width: 288},
   // A buffer's waveform: `buffer` holds the samples and shows nothing (DEC-081).
-  {name: 'clip', summary: 'Show and edit the samples of a named buffer', tag: 'audio-clip-view', plugin: CLIP_PLUGIN,
+  {name: 'clip', summary: 'Show and edit the samples of a named buffer', tag: 'audio-clip', plugin: CLIP_PLUGIN,
     ports: [],
     parameters: [{name: 'buffer', label: 'name', kind: 'word', fallback: '', buffer: true}],
     attributes: {height: '120'},
-    scrolls: true, width: 320,
-    define: () => defineAudioClipViewElement()},
+    scrolls: true, width: 320},
   // Placed after those: the packages' other Components that take their data
   // from a cord.
   // The sheet and pitch boxes keep the plugin identifiers saved projects hold, which name the tags before DEC-128.
   {name: 'sheet', summary: 'Engraved sheet music following a score', tag: 'score-sheet', plugin: pluginOf('score-sheet-view'),
     ports: [sourceIn], parameters: [], attributes: {layout: 'flow', height: '160'},
     edits: 'score',
-    scrolls: true, width: 320,
-    define: () => defineSheetViewElement()},
+    scrolls: true, width: 320},
   {name: 'view', summary: 'Staff, piano roll, waterfall or guitar tab of a score', tag: 'score-view', plugin: pluginOf('score-view'),
     ports: [sourceIn],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'staff', choices: ['staff', 'piano-roll', 'waterfall', 'tab'], attribute: 'type'}],
     attributes: {height: '120'},
-    scrolls: true, width: 320,
-    define: () => defineScoreViewElement()},
+    scrolls: true, width: 320},
   // These two also take notes (DEC-107): what is played into the box is shown as what a player sounds is.
   {name: 'pitch', summary: 'The pitches sounding now, on keys, a staff or frets', tag: 'score-pitch', plugin: pluginOf('score-pitch-view'),
     ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule'}],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'keyboard', choices: ['keyboard', 'staff', 'fretboard'], attribute: 'type'}],
-    width: 320,
-    define: () => definePitchViewElement()},
+    width: 320},
+  // What was played in the last seconds, scrolling (DEC-170): it follows what `pitch` follows.
+  {name: 'played', summary: 'The notes of the last seconds, scrolling as they are played', tag: 'score-live', plugin: pluginOf('score-live'),
+    ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule'}],
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'piano-roll', choices: ['piano-roll', 'waterfall'], attribute: 'type'}],
+    attributes: {height: '120'},
+    width: 320},
   // The four Analyze boxes keep the plugin identifiers saved projects hold, which name the tags before DEC-112.
   // Notes have no score to lay out in lanes: while they are what the box follows, it names the chord held.
   {name: 'chords', summary: 'Chords of a score as it plays, or the chord of the notes held', tag: 'score-chord', plugin: pluginOf('score-chord-analysis'),
     ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule', attributes: {mode: 'live'}}, measureOut('chord', 'The chord sounding, when it changes', ['chord <name> <midi…>', 'chord none'])],
-    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'name', choices: ['name', 'track', 'wheel', 'tonnetz'], attribute: 'type'}], width: 320,
-    define: () => defineChordAnalysisElement()},
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'name', choices: ['name', 'track', 'wheel', 'tonnetz'], attribute: 'type'}], width: 320},
   {name: 'intervals', summary: 'Intervals of a score as it plays', tag: 'score-interval', plugin: pluginOf('score-interval-analysis'),
     ports: [sourceIn],
-    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'clock', choices: ['clock', 'ladder', 'contour'], attribute: 'type'}], width: 320,
-    define: () => defineIntervalAnalysisElement()},
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'clock', choices: ['clock', 'ladder', 'contour'], attribute: 'type'}], width: 320},
   {name: 'rhythm', summary: 'Rhythm of a score against its beats', tag: 'score-rhythm', plugin: pluginOf('score-rhythm-analysis'),
     ports: [sourceIn],
-    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'necklace', choices: ['necklace', 'grid', 'radar'], attribute: 'type'}], width: 320,
-    define: () => defineRhythmAnalysisElement()},
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'necklace', choices: ['necklace', 'grid', 'radar'], attribute: 'type'}], width: 320},
   {name: 'degrees', summary: 'Pitches of a score as degrees of a scale', tag: 'score-scale', plugin: pluginOf('score-scale-analysis'),
     ports: [sourceIn],
     parameters: [
@@ -473,17 +457,16 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
         choices: ['major', 'natural-minor', 'harmonic-minor', 'melodic-minor-ascending', 'melodic-minor-descending'], attribute: 'scale'},
       {name: 'tonic', label: 'tonic', kind: 'word', fallback: '', attribute: 'tonic'},
     ],
-    width: 320,
-    define: () => defineScaleAnalysisElement()},
-  {name: 'transients', summary: 'Onsets in the incoming audio', tag: 'audio-transient-analyzer', plugin: pluginOf('audio-transient-analyzer'),
-    ports: [audioIn(2048), measureOut('onset', 'Each attack, with its strength', ['onset <strength>'])], parameters: [], width: 288,
-    define: () => defineAudioTransientAnalyzerElement()},
-  {name: 'live', summary: 'Scrolling waveform or spectrogram of the incoming audio', tag: 'audio-live-view', plugin: pluginOf('audio-live-view'),
+    width: 320},
+  {name: 'transients', summary: 'Onsets in the incoming audio', tag: 'audio-transient',
+    // The identifier names the tag the box was placed under; saved projects hold it (DEC-162).
+    plugin: pluginOf('audio-transient-analyzer'),
+    ports: [audioIn(2048), measureOut('onset', 'Each attack, with its strength', ['onset <strength>'])], parameters: [], width: 288},
+  {name: 'live', summary: 'Scrolling waveform, spectrogram or pitch of the incoming audio', tag: 'audio-live', plugin: pluginOf('audio-live'),
     ports: [audioIn(2048)],
-    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram'], attribute: 'type'}],
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram', 'pitch'], attribute: 'type'}],
     attributes: {height: '64'},
-    width: 320,
-    define: () => defineAudioLiveViewElement()},
+    width: 320},
   // Players and desks (DEC-084): each plays in the graph's Session through the
   // module context its box lends it, so its transport and the graph's are one.
   {name: 'player', summary: 'Play a score with its own transport, in the graph\'s Session', tag: 'score-player', plugin: pluginOf('score-player'),
@@ -491,79 +474,66 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}, {id: 'scored', family: 'note', direction: 'output', bind: 'module'}], parameters: [],
     asset: {role: 'source', kind: 'score', property: 'score'},
     params: PLAYER_PARAMS,
-    attributes: {controls: 'show', 'aria-label': 'Score player'}, width: 320,
-    define: () => defineScorePlayerElement()},
+    attributes: {controls: 'show', 'aria-label': 'Score player'}, width: 320},
   {name: 'track', summary: 'Play a recording with its own transport, in the graph\'s Session', tag: 'audio-player', plugin: pluginOf('audio-player'),
     ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}], parameters: [],
     asset: {role: 'source', kind: 'clip', property: 'clip'},
     params: PLAYER_PARAMS,
-    attributes: {controls: 'show', 'aria-label': 'Audio player'}, width: 320,
-    define: () => defineAudioPlayerElement()},
+    attributes: {controls: 'show', 'aria-label': 'Audio player'}, width: 320},
   // The microphone as a source (DEC-108): its box's output reaches only what it is cabled to, so it never plays
   // through the speakers by itself. It works in the graph's AudioContext, which its box lends it.
   {name: 'mic', summary: 'The microphone, as audio to cable to an analyzer, a view or an effect', tag: 'audio-microphone', plugin: pluginOf('audio-microphone'),
     ports: [{id: 'output', family: 'audio', direction: 'output', bind: 'source'}], parameters: [], scope: true,
-    attributes: {'aria-label': 'Microphone'}, width: 224,
-    define: () => defineAudioMicrophoneElement()},
+    attributes: {'aria-label': 'Microphone'}, width: 224},
   // The Session's metronome (DEC-108): it clicks on the graph's beats while the Session plays, into its own
   // output, and a tempo typed or tapped into it is the graph's, which it saves.
   {name: 'metronome', summary: 'Click on the beats of the graph\'s Session, and type or tap its tempo', tag: 'score-metronome', plugin: pluginOf('score-metronome'),
     ports: [audioOut], parameters: [],
-    attributes: {'aria-label': 'Metronome'}, width: 288,
-    define: () => defineScoreMetronomeElement()},
+    attributes: {'aria-label': 'Metronome'}, width: 288},
   // A transport alone (DEC-098), named `playbar` because `transport` is the word editors give the object that
   // reads musical time: a player told to conduct the Session it is lent, so the box plays, pauses and
   // seeks whatever the graph holds, a clock with nothing timed on it included. A component draws no transport of
   // its own; one that is played by hand places this, a `player` or a `track`.
   {name: 'playbar', summary: 'Play, pause and seek the graph\'s Session', tag: 'score-player', plugin: pluginOf('score-player-conduct'),
     ports: [], parameters: [], scope: true,
-    attributes: {controls: 'show', session: 'conduct', 'time-control': 'full', 'aria-label': 'Transport'}, locked: ['session'], width: 320,
-    define: () => defineScorePlayerElement()},
+    attributes: {controls: 'show', session: 'conduct', 'time-control': 'full', 'aria-label': 'Transport'}, locked: ['session'], width: 320},
   {name: 'rack', summary: 'Mixing desk: a fader, mute and solo for each cord in, and a master', tag: 'score-rack-control', plugin: pluginOf('score-rack-control'),
     ports: deskPorts({}), portsFor: deskPorts, parameters: [DESK_INPUTS],
     // The Rack the Element holds has this parameter already: the box's follows it.
     params: [{name: 'masterVolume', label: 'Master volume', unit: 'gain', min: 0, max: 1, value: 1, parameter: 'master-volume'}],
-    attributes: {'aria-label': 'Rack'}, width: 424,
-    define: () => defineRackControlElement()},
+    attributes: {'aria-label': 'Rack'}, width: 424},
   {name: 'mixer', summary: 'Audio mixer: a fader, mute and solo for each cord in, and a master', tag: 'audio-mixer', plugin: pluginOf('audio-mixer'),
     ports: deskPorts({}), portsFor: deskPorts, parameters: [DESK_INPUTS],
     params: [{name: 'masterVolume', label: 'Master volume', unit: 'gain', min: 0, max: 4, value: 1, display: {min: 0, max: 1}, attribute: 'master-volume'}],
-    attributes: {'aria-label': 'Mixer'}, width: 424,
-    define: () => defineAudioMixerElement()},
+    attributes: {'aria-label': 'Mixer'}, width: 424},
   // A recorder takes the notes cabled to it and plays its take into the graph.
   {name: 'recorder', summary: 'Record the incoming notes as a score, replay and export the take', tag: 'score-recorder', plugin: pluginOf('score-recorder'),
     ports: [{id: 'notes', family: 'note', direction: 'input', bind: 'inputModule'}, audioOut], parameters: [],
-    attributes: {'aria-label': 'Score recorder'}, width: 320,
-    define: () => defineScoreRecorderElement()},
+    attributes: {'aria-label': 'Score recorder'}, width: 320},
   // A panel attached to the module its cord comes from; without one it shows no controls.
   {name: 'panel', summary: 'Sound, envelope and effect controls of the player cabled to it', tag: 'score-synth-panel', plugin: pluginOf('score-synth-panel'),
     ports: [{id: 'target', family: 'source', direction: 'input', bind: 'moduleTarget'}], parameters: [],
-    attributes: {sections: 'sound,envelope,effects', 'aria-label': 'Synth panel'}, width: 320,
-    define: () => defineSynthPanelElement()},
-  // A read-only waveform of a named buffer; `clip` is the one that edits. The Element's spectrogram and meter types
-  // need data a buffer does not carry, so the type stays `waveform`.
-  // A read-only drawing: of a named buffer, or of the track cabled to it, following its playhead.
-  {name: 'wave', summary: 'Waveform or spectrogram of a named buffer, or of the track cabled to it', tag: 'audio-view', plugin: pluginOf('audio-view'),
+    attributes: {sections: 'sound,envelope,effects', 'aria-label': 'Synth panel'}, width: 320},
+  // A read-only drawing: of a named buffer, or of the track cabled to it, following its playhead; `clip` is the one
+  // that edits. The host computes its spectrogram; the Element tracks its pitch itself (DEC-169).
+  {name: 'wave', summary: 'Waveform, spectrogram or pitch of a named buffer, or of the track cabled to it', tag: 'audio-view', plugin: pluginOf('audio-view'),
     // Its source is its player (DEC-094): the module the cord carries, whose owner the view follows.
     ports: [sourceIn],
     parameters: [
       {name: 'buffer', label: 'name', kind: 'word', fallback: '', buffer: 'clip'},
-      {name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram'], attribute: 'type'},
+      {name: 'type', label: 'type', kind: 'word', fallback: 'waveform', choices: ['waveform', 'spectrogram', 'pitch'], attribute: 'type'},
     ],
     spectrogram: true, attributes: {height: '96', 'aria-label': 'Audio view'},
-    width: 320,
-    define: () => defineAudioViewElement()},
+    width: 320},
   // The two companions of `track`: cabled from it, they play through it and its Session.
   {name: 'take', summary: 'Record the microphone; the take goes to a named buffer and plays through the track cabled to it', tag: 'audio-recorder', plugin: pluginOf('audio-recorder'),
     ports: [{id: 'player', family: 'source', direction: 'input', bind: 'player'}],
     parameters: [{name: 'buffer', label: 'name', kind: 'word', fallback: '', buffer: 'take'}],
-    scope: true, attributes: {'aria-label': 'Audio recorder'}, width: 320,
-    define: () => defineAudioRecorderElement()},
+    scope: true, attributes: {'aria-label': 'Audio recorder'}, width: 320},
   {name: 'playlist', summary: 'A queue of recordings, played in order through the track cabled to it', tag: 'audio-playlist', plugin: pluginOf('audio-playlist'),
     ports: [{id: 'player', family: 'source', direction: 'input', bind: 'player'}, audioOut], parameters: [],
     asset: {role: 'entry', kind: 'entries', property: 'entries'},
-    attributes: {'aria-label': 'Playlist'}, width: 320,
-    define: () => defineAudioPlaylistElement()},
+    attributes: {'aria-label': 'Playlist'}, width: 320},
   // The panel's insert mode: the audio cabled in passes through its effects, then its EQ.
   {name: 'eq', summary: 'Insert: the effects it names, then a three-band equalizer, with their controls', tag: 'score-synth-panel', plugin: pluginOf('score-synth-panel-eq'),
     ports: [{id: 'input', family: 'audio', direction: 'input', bind: 'insert'}, {id: 'output', family: 'audio', direction: 'output', bind: 'insert'}],
@@ -576,32 +546,27 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
         recipe.label = name;
         return recipe;
       });
-    },
-    define: () => defineSynthPanelElement()},
+    }},
   // Declarations wrapped as components (DEC-089). An effect is one insert on the player its cord comes from.
   {name: 'effect', summary: 'One insert on the score player cabled to it; its controls are the player\'s panel', tag: 'score-effect', plugin: pluginOf('score-effect'),
     ports: [{id: 'target', family: 'source', direction: 'input', bind: 'moduleTarget'}],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'gain', choices: SCORE_EFFECTS, attribute: 'type'}],
-    attributes: {'aria-label': 'Effect'}, width: 160,
-    define: () => defineScoreEffectElement()},
+    attributes: {'aria-label': 'Effect'}, width: 160},
   {name: 'audio-effect', summary: 'One insert on the track cabled to it', tag: 'audio-effect', plugin: pluginOf('audio-effect'),
     ports: [{id: 'target', family: 'source', direction: 'input', bind: 'moduleTarget'}],
-    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'gain', choices: AUDIO_EFFECT_TYPES, attribute: 'type'}],
-    attributes: {'aria-label': 'Audio effect'}, width: 160,
-    define: () => defineAudioEffectElement()},
+    parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'gain', choices: EFFECT_TYPES, attribute: 'type'}],
+    attributes: {'aria-label': 'Audio effect'}, width: 160},
   // Audio's own panel (DEC-108): the parameters of the track cabled to it and of each of its inserts.
   {name: 'audio-panel', summary: 'The parameters of the track cabled to it and of each of its inserts', tag: 'audio-panel', plugin: pluginOf('audio-panel'),
     ports: [{id: 'target', family: 'source', direction: 'input', bind: 'moduleTarget'}], parameters: [],
-    attributes: {'aria-label': 'Audio panel'}, width: 320,
-    define: () => defineAudioPanelElement()},
+    attributes: {'aria-label': 'Audio panel'}, width: 320},
   // One voice of a desk: placed in a desk of its own, which gives it a strip and plays it into the box's output.
   {name: 'part', summary: 'One voice: a score and an oscillator, with its own fader, in the graph\'s Session', tag: 'score-rack-part', plugin: pluginOf('score-rack-part'),
     ports: [audioOut, {id: 'source', family: 'source', direction: 'output', bind: 'module'}],
     parameters: [{name: 'sound', label: 'sound', kind: 'word', fallback: 'triangle', choices: RACK_PART_SOUNDS, attribute: 'sound'}],
     asset: {role: 'source', kind: 'score', property: 'score'},
-    container: {tag: 'score-rack-control', attributes: {master: 'false', 'aria-label': 'Part'}, define: () => defineRackControlElement()},
-    width: 96,
-    define: () => defineRackPartElement()},
+    container: {tag: 'score-rack-control', attributes: {master: 'false', 'aria-label': 'Part'}},
+    width: 96},
   // The arrangement (DEC-145): clip tracks along the graph's Session, saved with its box. A take recorded into a
   // named buffer, a buffer loaded with a recording, or a recording or score the box holds is placed at the Session's position.
   {name: 'arrange', summary: 'Clip tracks along the graph\'s Session: place recordings and scores, move, trim and split them, and automate', tag: 'arrangement-view', plugin: pluginOf('arrangement-view'),
@@ -613,8 +578,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
       if (seeded.has(element)) return;
       seeded.add(element);
       if (config.sequence !== undefined) (element as HTMLElement & {sequence?: unknown}).sequence = config.sequence;
-    },
-    define: () => defineArrangementViewElement()},
+    }},
 ]);
 
 

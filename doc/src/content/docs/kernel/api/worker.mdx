@@ -1,0 +1,51 @@
+---
+title: '@webmusic/kernel/worker'
+description: 'Worker plumbing both families share: a structural worker, request correlation and detection of a dedicated worker scope.'
+---
+
+`WorkerLike` is the minimal structural surface a worker must expose
+(`postMessage` with transfer, `terminate`, message and error listeners), so
+clients can accept a real `Worker`, a shim, or a test double.
+`createRequestTracker<T>()` correlates request/response pairs across the
+message channel, with timeout, abort, and dispose paths that always settle
+pending requests.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## The worker scope
+
+`dedicatedWorkerScope(globals = globalThis)` returns the global scope when the
+code runs in a real dedicated worker, and `undefined` on the main thread,
+during SSR and in a shared or service worker. A worker runtime registers its
+message handler only when it returns a scope, which is why Score's `io` and
+`analyze` workers and Audio's `play` and `analyze` workers can be imported
+anywhere without listening where they should not. `globals` is injectable for
+tests.
+
+```ts
+import {dedicatedWorkerScope} from '@webmusic/kernel/worker';
+
+const scope = dedicatedWorkerScope();
+scope?.addEventListener('message', (event) => scope.postMessage(handle(event.data)));
+```
+
+## API Reference
+
+Every value and type `@webmusic/kernel/worker` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `createRequestTracker` | function | Create a `RequestTracker`. |
+| `dedicatedWorkerScope` | function | The current global scope when it is a real dedicated worker, else `undefined`. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `DedicatedWorkerScope` | type | The dedicated-worker global surface a runtime needs to register itself. |
+| `RequestTracker` | type | Pending-request registry correlating worker responses by id. |
+| `WorkerLike` | type | Minimal Worker surface the client needs (a real `Worker` satisfies it). |

@@ -10,16 +10,16 @@
  * presenter.
  */
 export const elementCompositionPolicy = Object.freeze([
-  entry('Score', 'Play', 'score-player', 'packages/score/src/play/element/score-player.ts', ['transport', 'status']),
-  entry('Score', 'Play', 'score-rack-control', 'packages/score/src/play/element/score-rack-control.ts', ['mixer']),
+  entry('Score', 'Play', 'score-player', 'packages/score/src/play/element/score-player.ts', ['controls', 'status']),
+  entry('Score', 'Play', 'score-rack-control', 'packages/score/src/play/element/score-rack-control.ts', ['controls', 'status']),
   // Declaration only: it renders nothing, so it has no presenter to reach.
   entry('Score', 'Play', 'score-rack-part', 'packages/score/src/play/element/score-rack-part.ts', [], true),
   entry('Score', 'Play', 'score-effect', 'packages/score/src/play/element/score-effect.ts', [], true),
-  entry('Score', 'Play', 'score-recorder', 'packages/score/src/play/element/score-recorder.ts', ['recorder']),
-  entry('Score', 'Play', 'score-note-input', 'packages/score/src/play/element/score-note-input.ts', ['note']),
-  entry('Score', 'Play', 'score-synth-panel', 'packages/score/src/play/element/score-synth-panel.ts', ['panel', 'parameter', 'macro', 'envelope', 'eq', 'lfo', 'status']),
+  entry('Score', 'Play', 'score-recorder', 'packages/score/src/play/element/score-recorder.ts', ['controls', 'signal', 'status']),
+  entry('Score', 'Play', 'score-note-input', 'packages/score/src/play/element/score-note-input.ts', ['controls', 'pitch']),
+  entry('Score', 'Play', 'score-synth-panel', 'packages/score/src/play/element/score-synth-panel.ts', ['controls', 'signal', 'envelope', 'eq', 'status']),
   // DEC-108: a metronome over the Session's musical time, and a score rendered offline to audio.
-  entry('Score', 'Play', 'score-metronome', 'packages/score/src/play/element/score-metronome.ts', ['controls']),
+  entry('Score', 'Play', 'score-metronome', 'packages/score/src/play/element/score-metronome.ts', ['controls', 'signal']),
 
   entry('Score', 'Analyze', 'score-chord', 'packages/score/src/analyze/element/score-chord.ts', ['stage']),
   entry('Score', 'Analyze', 'score-interval', 'packages/score/src/analyze/element/score-interval.ts', ['stage']),
@@ -27,31 +27,32 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'Analyze', 'score-rhythm', 'packages/score/src/analyze/element/score-rhythm.ts', ['stage']),
 
   entry('Score', 'View', 'score-view', 'packages/score/src/view/element/score-view.ts', ['stage', 'status']),
-  entry('Score', 'View', 'score-grid', 'packages/score/src/view/element/score-grid.ts', ['status']),
-  entry('Score', 'View', 'score-sheet', 'packages/score/src/view/element/score-sheet.ts', ['status']),
+  entry('Score', 'View', 'score-grid', 'packages/score/src/view/element/score-grid.ts', ['controls', 'pitch', 'status', 'timeline']),
+  entry('Score', 'View', 'score-sheet', 'packages/score/src/view/element/score-sheet.ts', ['controls', 'status']),
   entry('Score', 'View', 'score-pitch', 'packages/score/src/view/element/score-pitch.ts', ['pitch', 'status']),
+  entry('Score', 'View', 'score-live', 'packages/score/src/view/element/score-live.ts', ['stage']),
 
-  entry('Audio', 'Play', 'audio-player', 'packages/audio/src/play/element/audio-player.ts', ['transport', 'status']),
-  entry('Audio', 'Play', 'audio-playlist', 'packages/audio/src/play/element/audio-playlist.ts', ['playlist']),
-  entry('Audio', 'Play', 'audio-mixer', 'packages/audio/src/play/element/audio-mixer.ts', ['mixer']),
+  entry('Audio', 'Play', 'audio-player', 'packages/audio/src/play/element/audio-player.ts', ['controls', 'status']),
+  entry('Audio', 'Play', 'audio-playlist', 'packages/audio/src/play/element/audio-playlist.ts', ['controls', 'status']),
+  entry('Audio', 'Play', 'audio-mixer', 'packages/audio/src/play/element/audio-mixer.ts', ['controls', 'status']),
   entry('Audio', 'Play', 'audio-effect', 'packages/audio/src/play/element/audio-effect.ts', [], true),
-  entry('Audio', 'Play', 'audio-recorder', 'packages/audio/src/play/element/audio-recorder.ts', ['recorder']),
+  entry('Audio', 'Play', 'audio-recorder', 'packages/audio/src/play/element/audio-recorder.ts', ['controls', 'signal', 'status']),
   // DEC-108: the microphone as a source a tool taps, and the parameters of a player and its inserts.
-  entry('Audio', 'Play', 'audio-microphone', 'packages/audio/src/play/element/audio-microphone.ts', ['status']),
-  entry('Audio', 'Play', 'audio-panel', 'packages/audio/src/play/element/audio-panel.ts', ['parameter']),
-  entry('Audio', 'Analyze', 'audio-level-analyzer', 'packages/audio/src/analyze/element/audio-level-analyzer.ts', ['level-analyzer']),
+  entry('Audio', 'Play', 'audio-microphone', 'packages/audio/src/play/element/audio-microphone.ts', ['controls', 'signal', 'status']),
+  entry('Audio', 'Play', 'audio-panel', 'packages/audio/src/play/element/audio-panel.ts', ['controls']),
+  entry('Audio', 'Analyze', 'audio-level', 'packages/audio/src/analyze/element/audio-level.ts', ['stage']),
   entry('Audio', 'Analyze', 'audio-meter', 'packages/audio/src/analyze/element/audio-meter.ts', ['stage']),
-  entry('Audio', 'Analyze', 'audio-oscilloscope', 'packages/audio/src/analyze/element/audio-oscilloscope.ts', ['oscilloscope']),
-  entry('Audio', 'Analyze', 'audio-spectrum-analyzer', 'packages/audio/src/analyze/element/audio-spectrum-analyzer.ts', ['spectrum-analyzer']),
-  entry('Audio', 'Analyze', 'audio-transient-analyzer', 'packages/audio/src/analyze/element/audio-transient-analyzer.ts', ['transient-analyzer']),
+  entry('Audio', 'Analyze', 'audio-oscilloscope', 'packages/audio/src/analyze/element/audio-oscilloscope.ts', ['stage']),
+  entry('Audio', 'Analyze', 'audio-spectrum', 'packages/audio/src/analyze/element/audio-spectrum.ts', ['stage']),
+  entry('Audio', 'Analyze', 'audio-transient', 'packages/audio/src/analyze/element/audio-transient.ts', ['stage']),
 
-  entry('Audio', 'View', 'audio-view', 'packages/audio/src/view/element/audio-view.ts', ['stage', 'status', 'meter']),
-  entry('Audio', 'View', 'audio-clip-view', 'packages/audio/src/view/element/audio-clip-view.ts', ['status']),
-  entry('Audio', 'View', 'audio-live-view', 'packages/audio/src/view/element/audio-live-view.ts', ['stage']),
+  entry('Audio', 'View', 'audio-view', 'packages/audio/src/view/element/audio-view.ts', ['stage', 'status']),
+  entry('Audio', 'View', 'audio-clip', 'packages/audio/src/view/element/audio-clip.ts', ['controls', 'status']),
+  entry('Audio', 'View', 'audio-live', 'packages/audio/src/view/element/audio-live.ts', ['stage']),
 ]);
 
 /** Main presenters available without a domain Element consumer. */
-export const standaloneUiPresenters = Object.freeze(['minimap', 'playlist', 'meter', 'track-list', 'timeline', 'controls', 'analysis', 'harmony', 'workbench']);
+export const standaloneUiPresenters = Object.freeze(['minimap', 'playlist', 'track-list', 'timeline', 'controls', 'signal', 'transport', 'recorder', 'mixer', 'level-analyzer', 'oscilloscope', 'spectrum-analyzer', 'transient-analyzer', 'meter', 'panel', 'parameter', 'macro', 'lfo', 'note', 'analysis', 'harmony', 'workbench']);
 
 /**
  * Musical editing surfaces own their focus entry and keyboard interpretation.
@@ -66,7 +67,7 @@ export function sourceWithoutOwnedFocusWrite(tag, source, text) {
   if (tag === 'audio-view' && source === 'packages/audio/src/view/render/waveform-editor.ts') {
     return text.replace("surface.setAttribute('tabindex', '0');", '').replace("surface.removeAttribute('tabindex');", '');
   }
-  if (tag === 'audio-clip-view' && source === 'packages/audio/src/view/render/audio-clip.ts') {
+  if (tag === 'audio-clip' && source === 'packages/audio/src/view/render/audio-clip.ts') {
     return text.replace("viewport.setAttribute('tabindex', '0');", '').replace("viewport.removeAttribute('tabindex');", '');
   }
   if (tag === 'score-sheet' && source === 'packages/score/src/view/render/score-sheet.ts') {

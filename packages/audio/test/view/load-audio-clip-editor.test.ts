@@ -1,12 +1,12 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '../../src/core/model/AudioClip';
 import type {AudioFormat} from '../../src/core';
-import {loadClipFromUrl} from '../../src/play/api/load';
+import {loadClipFromUrl} from '../../src/io/load';
 import {createAudioRangeProcessor} from '../../src/view/api/processor';
 import * as clipEditor from '../../src/view/headless/audio-clip-editor';
 import {loadAudioClipEditor, type AudioClipEditor} from '../../src/view/headless';
 
-vi.mock('../../src/play/api/load', () => ({loadClipFromUrl: vi.fn()}));
+vi.mock('../../src/io/load', () => ({loadClipFromUrl: vi.fn()}));
 const load = vi.mocked(loadClipFromUrl);
 const editors: AudioClipEditor[] = [];
 const clip = (length = 8) => createAudioClip({sampleRate: 8000, channelData: [new Float32Array(length)]});

@@ -1,0 +1,1232 @@
+---
+title: '@webmusic/kernel/module'
+description: 'The module graph: contexts, ports and routing, parameters and their modulation, versioned projects and the runtime that restores them.'
+---
+
+This entry exposes explicit nonvisual relationships. DOM lookup lives in
+`@webmusic/kernel/element`; discovering a capability never prepares audio.
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Exports at a glance
+
+| Export | Public surface and lifetime |
+| --- | --- |
+| `createCapabilityKey<T>(name)` | Create a typed identity token; equal diagnostic names do not alias. |
+| `ModuleCapabilities` | Immutable `with(key, value)` directory with `get`/`has`; values are borrowed. |
+| `ModuleHandle`, `createModuleHandle()` | Borrow `id`, optional `params`, `inserts`, capabilities, the audio-output shortcut `getPort`, `ports()` enumeration of every family, explicit `prepare` and `subscribe`; no disposal authority. |
+| `getModulePort(module, name, family, direction?)` | Resolve a port by name and family from `ports()`, falling back to `getPort` for audio outputs. |
+| `ModulePort`, `ModulePortMap`, `PortFamily`, `assertPortInfo()` | Port declarations shared by all families: `id`, `family`, `direction`, `multiplicity`, `schemaVersion`, `readiness`. |
+| `ModuleRegistry` | `register(module)` returns a `ConnectionLease`; `get(id)`, `snapshot()`, `revision` and `subscribe` describe one scope. Duplicate ids reject. `refresh()` tells every subscriber to look again when a registered module published something after it joined, such as its parameters once prepared. `dispose()` unregisters without disposing modules. |
+| `ModuleAudioEnvironment` | Optional borrowed `context` or lazy `create` factory, and an optional `createTickSource(intervalMs)` time driver that lookahead schedulers in the environment use. `peek()` observes; `prepare()` explicitly allocates; `dispose()` closes only an owned context. |
+| `ModuleContext` | Explicit `id`, audio environment, registry, optional Session (the `ModuleSession` interface), destination callback, admission, target, capabilities and lent `transport` port. `derive(options)` defines inheritance without DOM search. |
+| `moduleScopeChange(previous, next)` | `'none'` when both contexts share audio environment, Session, registry, admission, lent transport port and destination resolver (a republished target alone keeps the scope); `'destination'` when only the destination resolver changed, so members can re-route in place; `'scope'` for any other change or a missing side. |
+| `sameModuleScope(left, right)` | Shorthand for `moduleScopeChange(left, right) === 'none'`. |
+| `routeModuleOutput(context, module, port)` | Normal route for one output: `context.admit(module, port)` when present, otherwise `port.setDefault()` to the context destination or the environment's speakers. The returned lease retracts only the default it installed. |
+| `createConnectionLease(cleanup)` | Revocable, idempotent relationship with `active` and `release()`. Endpoints stay borrowed. |
+| `AudioOutputPort` | Stable named output with one default route, at most one replacement claimant and independent taps/sends. |
+| `AudioInputPort` | Typed input over a borrowed node with multiplicity and declared latency; `connect(output, 'main' \| 'send')`. |
+| `NoteOutputPort` · `NoteInputPort` · `assertNoteEvent()` | Occurrence-owned note events; a released connection cancels only what it delivered. |
+| `SourcePublisher` · `SourcePort` · `SOURCE_SCHEMAS` | Revisioned source snapshots under a schema ID; payload types stay in their domain. |
+| `SourceRelay` · `sourceOrigin` | A module that stands for whichever module is cabled into it — what a source cord carries across a component's edge — and the module a source finally comes from, through every relay (DEC-089). |
+| `createTransportPort(session, {commands?})` · `TransportPort` | Session observation in a named axis with optional lent commands and committed/superseded/failed outcomes. |
+| `createControlPort(params)` · `ControlPort` | A parameter surface exposed as the module's control port. |
+| `checkModuleConformance(create, options?)` | Framework-neutral contract checks for a module factory; returns every failure. |
+| `RackModule` | Neutral mixing desk: one channel per admitted module ID with fader, pan, post-fader inserts and a `channel:<id>` tap, a real master bus and master inserts. |
+| `createProviderScope(options)` | Session election for provider Elements: the outermost provider owns the Session (and, without a parent, the audio environment); `local` forces an owned Session. |
+| `DeviceSink` · `CaptureSink` · `createOfflineModuleEnvironment()` | Output sinks: the device destination with optional device selection, MediaRecorder capture in the same context, and an offline environment for rendering a module graph. |
+| `renderModuleGraph({build, sampleRate, durationSeconds, …})` · `isOfflineModuleContext(context)` | Build a whole module graph in an offline scope with its own Session, start that Session and render it once to an `AudioBuffer`; whether a context belongs to an offline module environment. |
+| `ParamHandle` | Numeric base-value authority with native CV bindings, scheduled automation and subscriptions. |
+| `ParamSurface` | Read-only iterable collection of handles with `get(id)`; it does not own the handles. |
+| `ParamAudioBus` | One same-context full-value control bus shared by current and future AudioParam targets. |
+| `ControlLFO` · `ControlEnvelope` · `EnvelopeFollower` | Native audio-rate control generators; each borrows its context and owns its nodes. |
+| `ParamMacro` | Normalized multi-parameter base-value controller with explicit native-unit mapping ranges. |
+| `ModuleProject`, `parseModuleProject()`, `serializeModuleProject()` | Versioned JSON project, strict validation and serialization. |
+| `ProjectPluginRegistry` | Exact plugin ID/version lookup with revocable factory registrations. |
+| `ModuleProjectRuntime` | Own staged/active project graphs while borrowing an audio environment. |
+
+## Contexts
+
+`ModuleContext` construction does not allocate nodes. `derive()` shares its audio
+environment and inherits unspecified relationships; explicit null clears Session,
+admission or target where allowed. A child registry is a separate explicit scope.
+
+## Ports and composition
+
+This entry exports the neutral module runtimes. `RackModule` has a control
+`params` port (`master-volume`), an audio `master` output after `prepare()` and
+one `channel:<id>` output per admitted module. `DeviceSink` and `CaptureSink`
+each expose one audio `input` after `prepare()`. They receive their scope
+explicitly: a Rack borrows its upstream `ModuleContext` and its Session, and the
+sinks borrow a `ModuleAudioEnvironment`. None owns a Session;
+`createProviderScope` elects the owner. Domain modules are documented with their
+engines, for example [`ScorePlayerModule`](/score/headless/play/score-player/#ports-and-composition)
+and [`AudioPlayer.module`](/audio/headless/play/audio-player/#ports-and-composition).
+
+## Output routing
+
+`new AudioOutputPort(node, {id?, defaultDestination?, onCleanupError?})` exposes
+`node`, `context`, `id`, `kind: 'audio'`, `direction: 'output'`, `disposed`,
+`defaultDestination` and `replaced`. `setDefault(destination)` configures its normal
+path. `replace(destination)` claims that path with a lease; releasing the claim
+restores the current default. `send(destination)` and `tap(destination)` add
+independent leased branches without replacing the audible route. Identical managed
+edges share reference counts. Cross-context edges, self-connections and cycles
+among managed edges reject. `dispose()` releases managed routes without disposing
+the source node or foreign graph.
+
+## Port families
+
+Every port declares `id`, `family` (`audio`, `note`, `control`, `transport`,
+`source` or `message`), `direction`, `multiplicity` (`single` or `sum`), `schemaVersion` and
+`readiness` (`unresolved`, `preparing`, `ready`, `error`, `detached`).
+`assertPortInfo(port)` validates these fields. A module lists its ports through
+`ports()`; `getModulePort(module, name, family, direction?)` finds one.
+
+`new AudioInputPort(node, {id?, multiplicity?, latencySeconds?})` admits
+producers with `connect(output, mode)`: `'main'` claims the producer's main
+route through `replace()`, `'send'` adds a branch. A second producer on a
+`single` input and a different context reject before any route changes.
+`dispose()` releases only admitted edges; the node stays borrowed.
+
+A `NoteEvent` carries `occurrenceId`, `sourceId`, `pitch` (`midi` 0–127 and
+optional `cents`), `velocity` 0–1, `gate` (`on`, `off`, `cancel`), a named
+`axis`, `time` and scheduling `epoch`. `NoteOutputPort.emit(event)` validates it,
+tracks held occurrences and rejects `off`/`cancel` for an occurrence that is not
+held. `subscribe(listener, onDispose?)` returns one cleanup for both callbacks;
+the optional terminal callback runs after held notes are cancelled.
+`dispose(time?)` marks the output terminal, cancels what is still held, and
+releases its input connections. Listener failures reach `onListenerError` and
+do not prevent other consumers from being released.
+
+`new NoteInputPort({accept, disconnect?}, {id?, multiplicity?})` delivers
+`accept(event, producer?)` with the connected `NoteOutputPort`; direct
+`input.accept(event)` has no producer. Each `connect(output)` lease cancels its
+still-held occurrences on release, then calls `disconnect(producer)` once even
+if cancellation fails. An instrument that schedules native audio must use this
+callback to withdraw that producer's remaining voices, including attacks or
+release tails whose future `off` was already delivered. The handler owns their
+completion tracking; the port retains only held occurrences. Cleanup leaves
+other producers intact, finishes before reporting its first error, and rejects
+reconnecting the same producer from inside its release callbacks.
+
+`new SourcePublisher(schemaId, {id?, schemaVersion?})` is the owner side of a
+source port. `loading()`, `ready(value)`, `fail(error)` and `clear()` each commit
+a new revision before listeners run and return it, so late asynchronous results
+can be compared against the current revision. `SOURCE_SCHEMAS` names
+`webmusic.score`, `webmusic.score-document`, `webmusic.audio-clip` and
+`webmusic.audio-document`; Kernel never imports their payload types.
+
+A `Message` is a `selector` and typed `atoms` — `int`, `float`, `symbol`,
+`dict` and `array` atoms, made with `intAtom`, `floatAtom` and `symbolAtom` —
+with an optional `time` in AudioContext seconds (DEC-075). `bang()`,
+`intMessage()`, `floatMessage()`, `symbolMessage()` and `message(selector,
+atoms, time?)` build messages; `parseMessage(text)` reads message-box text
+(`3` is an int, `3.` a float, a leading word is the selector, double quotes keep
+spaces) and `formatMessage(message)` writes it back. `atomsOf(message)` and
+`messageFromAtoms(atoms)` convert between messages and lists as Max does, and
+`numberOf(message)` reads the first number. `new MessageOutputPort({id?,
+onListenerError?})` delivers each `send(message)` synchronously and depth first
+to its inputs in connection order; nesting deeper than `MAX_MESSAGE_DEPTH`
+(512) stops with a `MessageStackOverflowError` sent to `onListenerError`. `new
+MessageInputPort(handler, {id?, multiplicity?})` takes `connect(output)`, whose
+lease stops delivery on release, and `receive(message)` for direct input.
+
+Timed message modules schedule on a `MessageClock` (`now()`,
+`schedule(time, callback)` returning a cancel function). `messageClockFor(context)`
+returns the shared `AudioMessageClock` of an AudioContext, which delivers
+events in time order up to `lookahead` (50 ms) early while it has any;
+`ManualMessageClock` runs due events on `advance(time)` for tests and offline
+work. Both can `hold()` scheduled events (the event being delivered finishes
+first; untimed messages still flow), `resume()` them shifted later by the time
+held, and `step()` one held event now; `held` reports it (DEC-078). A project connection of kind `message` joins two message ports; to a
+`param:<id>` endpoint it sets that parameter's base value from each message's
+first number, clamped to its range, at the message's time on the main thread
+(`connectMessageToParameter(output, handle, context)` does the same directly).
+
+```ts
+import {ManualMessageClock, MessageInputPort, MessageOutputPort, parseMessage, formatMessage} from '@webmusic/kernel/module';
+
+const output = new MessageOutputPort();
+const input = new MessageInputPort((message) => console.log(formatMessage(message)));
+const lease = input.connect(output);
+output.send(parseMessage('set 3 4.5')); // logs "set 3 4.5"
+lease.release();
+
+const clock = new ManualMessageClock(0);
+clock.schedule(0.25, (time) => output.send(parseMessage('bang', time)));
+clock.advance(1);
+```
+
+`createTransportPort(session, {id?, commands?})` projects a `ModuleSession` into
+`snapshot()` (`axis`, `referenceTime`, `position`, `durationSeconds`, `playing`,
+`rate`, `loop`, `ended`, `pending`, `schedulingMode`), `positionAt(time)` and
+`subscribe(listener)`. Only `commands: true` lends `play`, `pause`, `stop`,
+`seek`, `setRate` and `setLoop`; each resolves to `{status, revision, snapshot,
+error?}` with `status` `committed`, `superseded` or `failed` instead of
+rejecting. A `ModuleContext` lends one command-enabled port per Session as
+`context.transport`; `derive({transport: null})` lends none.
+
+## Racks, provider scopes and sinks
+
+`new RackModule(upstream, {id?, effect?, onError?})` registers in `upstream`
+and lends `context`, a child scope whose admission gives each module its own
+channel keyed by the module ID. `prepare()` builds the master bus and routes it
+through `routeModuleOutput(upstream, …)`; until then nothing is allocated.
+`admit(module, port)` returns a lease that removes only that channel.
+`setVolume(id, value)`, `setPan(id, value)`, `mute(id, muted)`, `solo(id, solo)`,
+`setMasterVolume(value)` (also the `master-volume` parameter), `setEffect(recipe)`,
+`channelInserts(id)` and `list()` edit and read the desk. `getPort('master')`
+(aliases `output`, `main`) and `getPort('channel:<id>')` return its outputs;
+`ports()` lists the control port, master and every channel. A child Rack in the
+scope is admitted once as a channel of its parent.
+
+`createProviderScope({id, parent, local?, audio?, destination?, registry?, admit?, target?, session?})`
+returns `{context, session, ownedSession?, ownedAudio?, dispose()}`. Without a
+parent it creates a lazy `ModuleAudioEnvironment` and a `SessionTransport`; with
+a parent it borrows both unless `local` is true. `dispose()` releases only what it
+created.
+
+`new DeviceSink(environment, {id?})` exposes the context destination as its
+`input` after `prepare()`; `selectDevice(deviceId)` calls
+`AudioContext.setSinkId()` and rejects where it is unavailable
+(`supportsDeviceSelection`). `new CaptureSink(environment, {id?, mimeType?, recorder?})`
+records producers connected to its input through a MediaStream destination in
+the same context: `start()`, then `stop()` resolves with the encoded `Blob`.
+`createOfflineModuleEnvironment({sampleRate, durationSeconds, channels?, create?, tickSeconds?})`
+returns `{environment, context, render()}`; modules borrow `environment` like a
+live one and `render()` starts rendering once. Until rendering starts the
+context reports `running` and `resume()` resolves, so modules prepare and start
+exactly as they do live, and `isOfflineModuleContext(context)` lets engines that
+require a live context accept it. The environment's `createTickSource` is a
+driver the render advances in rendered time: it suspends the context every
+`tickSeconds` (default 0.025, rounded to the 128-frame render quantum), ticks
+every running lookahead scheduler, then resumes. A Score module's scheduler and
+an Audio `AudioPlayer`'s document-sequence scheduler (an editor document
+played with a `moduleContext`) therefore keep scheduling past their first
+lookahead window while the render runs faster than real time. Clip buffers
+start whole and need no ticks.
+
+`renderModuleGraph(options)` adds the Session: it creates the offline
+environment, a `SessionTransport` on the offline clock (drift checks off) and a
+root `ModuleContext` (`id`, default `offline`), awaits `build(scope)` — create
+players, Racks and effects with that scope exactly as live, and return a
+cleanup — seeks to `startSeconds` when given, plays the Session and renders.
+The Session is stopped and disposed and the cleanup runs afterwards, whether or
+not rendering succeeded; modules the cleanup does not dispose stay yours.
+
+```ts
+import {renderModuleGraph} from '@webmusic/kernel/module';
+import {loadScoreFromUrl} from '@webmusic/score/io';
+import {ScorePlayerModule, ScoreRackModule} from '@webmusic/score/play/headless';
+
+const score = await loadScoreFromUrl('/midi/Arabesque%20No.1.mid');
+const buffer = await renderModuleGraph({
+  sampleRate: 44100,
+  durationSeconds: 30,
+  build(scope) {
+    const desk = new ScoreRackModule(scope, {id: 'desk'});
+    const piano = new ScorePlayerModule(score, {id: 'piano', context: desk.context});
+    return () => { piano.dispose(); desk.dispose(); };
+  },
+});
+```
+
+## Module conformance
+
+`checkModuleConformance(create, {prepare?, repetitions?, expectedId?, borrowedPorts?})`
+creates `repetitions` (default 2) instances from `create()`, which returns
+`{module, dispose?}`, and checks ID validity, the frozen handle view, port
+declarations and uniqueness, stable `ports()` identity, `getPort` consistency,
+idempotent unsubscribe, optional repeated `prepare()`, idempotent disposal and
+that every owned port is `detached` afterwards. It resolves to
+`{passed, instances, failures}` and never throws for a failed check.
+
+## Shared parameters
+
+`ParamDescriptor` names `id`, optional label, unit, finite legal range, default
+value, optional `displayRange`, step/scale and the supported update
+contract. `displayRange: {min, max}` is a finite, ordered subset of the legal range
+for a control's initial viewport; it never restricts `setBaseValue` writes.
+`step` is also a UI suggestion and does not quantize writes. `type` says what
+the number means (DEC-100): `number` (the default), `integer`, `enum` with
+`choices` and the range 0 to their count less one, `boolean` over 0–1, or
+`trigger`, which rests at 0, fires once when it is written above zero — its
+backend and observers see 1 — and is then 0 again with a second notification.
+Every type keeps the one numeric base value, so presets, automation records
+and bindings need no second value type. A write to any type but `number` is
+rounded to the nearest whole number, and those types take no modulation and
+no scheduled automation. `assertParamDescriptor(descriptor)` throws a
+`TypeError` or `RangeError` that says what a descriptor lacks, as the
+`ParamHandle` constructor does, and `isWholeParameter(descriptor)` is true
+for every type but `number`. A project never fires a saved `trigger` and
+saves one at rest. `ParamHandle`
+options supply an initial `baseValue` and synchronous `apply(value)` backend.
+Out-of-range/nonfinite values and asynchronous backend writes reject. A failed
+write leaves the snapshot unchanged. `updateTiming` is `synchronous` or
+`scheduled`; `modulation` is `none`, `audio-rate` or `control-rate`. An omitted
+modulation capability does not support native CV. Unsupported scheduling or
+rate combinations reject rather than silently using a callback loop.
+
+`snapshot` reports base value, revision, `baseRevision`, disposal, optional scheduled `automation`
+and predicted `modulationRange`. While automation runs, the base is evaluated
+from the scheduled model at the current context time. The predicted range adds
+the declared mapping excursions; it is not a measured signal or a clamp.
+`effectiveReadback.status` remains `unavailable`: `AudioParam.value` does not
+include connected control input. Subscriptions announce configuration changes,
+not every audio sample or every point of a ramp. A view can poll the snapshot
+at its own display rate without driving the audio graph.
+
+`meter()` returns a `ParamMeter` while a control signal is connected to the
+parameter, and `undefined` otherwise or where the context makes no analyser
+(DEC-104). `read()` is the last sample of the parameter's bus — its base and
+every modulation, summed — or `undefined` while the context is not running or
+after `release()`. The caller owns the meter and releases it; each meter is
+one analyser on a bus the parameter keeps. It is a sample for display: it is
+not `effectiveReadback`, and nothing schedules from it.
+
+`modulations` lists the control signals connected to the parameter now, in
+the order they were connected: each `ParamMapping` has `depth`,
+`setDepth(depth)`, `polarity`, and the `id` and `source` it was connected
+under, if any — `connectModulation(signal, {depth, polarity?, id?, source?})`;
+a project gives its modulation record's ID and its source module's ID. A change of a depth is
+heard by the parameter's observers as a change of `modulationRange`.
+
+`baseRevision` advances only when `setBaseValue` commits (including a manual
+automation cancellation that holds the current base). CV connection/depth
+changes and scheduled-trajectory notifications do not advance it. Consumers
+can distinguish a base override from a modulation graph update even while paused.
+
+Read `snapshot` before subscribing: parameter and chain subscriptions report
+subsequent changes rather than manufacturing an initial event. Multiple views
+share handles; disposing a view must not dispose borrowed handles.
+
+| `ParamHandle` member | Contract |
+| --- | --- |
+| `new ParamHandle(descriptor, {baseValue?, apply?})` | Validate finite legal/default/initial values; initial base defaults to `descriptor.defaultValue`. The optional `apply` must be synchronous. |
+| `descriptor` / `snapshot` | Immutable metadata and current authoritative state. |
+| `setBaseValue(value)` | Validate the legal range, apply the base, cancel pending base automation and notify. Mapping inputs remain independent. |
+| `audio(context)` | Prepare and return one `ParamAudioBus`. Another context rejects until `releaseAudio` releases the current one. |
+| `bindAudioParam(context, param, {lazy?})` | Borrow an AudioParam and return a precise `ConnectionLease`. With `lazy: true`, keep an ordinary intrinsic base until the first native bus is needed. |
+| `connectModulation(signal, {depth, polarity?})` | Return an additive `ParamMapping`. Depth uses the parameter's native unit; polarity defaults to `bipolar`. |
+| `scheduleAutomation(context, events, referenceTime?)` | Replace the future base trajectory with `ParamAutomationEvent[]` on absolute context seconds. Optional planning reference defaults to call-entry context time. Requires scheduled/native capability. |
+| `cancelAutomation()` | Cancel pending trajectory and hold its modeled current base. |
+| `releaseAudio(context)` | Release this context's bus and voice bindings, retaining reusable metadata/base state. A different context is ignored. |
+| `subscribe(listener)` | Observe later configuration changes; returns an unsubscribe callback. |
+| `dispose()` | Release owned audio resources and subscriptions. Borrowed views must not call it. |
+
+`ParamSurface(handles)` rejects duplicate parameter ids. Its frozen `handles`,
+`get(id)` and iterable view borrow the handles and introduce no DSP or disposal
+authority. `ParamDescriptor`, `ParamSnapshot` and `ParamHandleOptions` describe
+the metadata/state/construction above.
+
+A panel of a module's parameters reads them through three functions, so
+`<audio-panel>` and `<score-synth-panel>`'s effects section group, range and
+print one effect alike (DEC-160). All borrow; none builds, prepares or disposes.
+
+| Export | Use |
+| --- | --- |
+| `parameterGroupsOf(module, fallbackLabel = 'Track')` | The module's own parameters first, captioned with its `label`, then each `InsertChain` instance in chain order, captioned with its recipe's label — a `ParameterGroup` of `key`, `label` and the borrowed `handles`; triggers and empty groups are left out. |
+| `watchParameterGroups(module, changed)` | Subscribe to the module, its chain and every handle; `changed(true)` when the groups may differ, `changed(false)` when only a value moved. Returns the release. |
+| `panelParameterOf(handle)` | A `PanelParameter`: `id`, `label`, `value`, the `min`/`max` a control sweeps — the display range widened to hold the value — `step`, the `unit` to print (`native` prints none), `options` for choices, `disabled` for a disposed handle and the `modulationRange` to draw round the control. |
+| `formatPanelValue(parameter, value)` | The value a control speaks: a choice's name, or the number to a fixed number of places — none from 100, one from 10, and below 10 as fine as the step, so an attack reads `0.003 s` — never a negative zero, with the unit a reader needs (`1000 Hz`, `-24.0 dB`, `0.30`). |
+
+## Native control signals and automation
+
+A `ControlSignal` declares `output: AudioNode`, `rate: 'a-rate' | 'k-rate'` and
+a finite, nonempty `range`. A mapping normalizes that range to bipolar −1…1 or
+unipolar 0…1, multiplies by native-unit depth and adds to the base. Negative
+depth reverses polarity. Audio contexts must match; an a-rate target rejects a
+k-rate source. There is no implicit conversion between Hz, cents, dB and gain.
+
+Each `ParamAudioBus` places its base on one ConstantSourceNode and zeros its
+borrowed targets' intrinsic values. Attaching another voice connects that same
+full-value bus, so the base is counted once for both current and future voices.
+Voice velocity and per-note envelopes remain separate instrument gain stages.
+Bindings are reference-counted per AudioParam; releasing the final lease removes
+only this bus's edge and leaves the target at the modeled current base.
+
+| Public surface | Contract |
+| --- | --- |
+| `new ParamAudioBus(context, baseValue, rate, changed?)` | Low-level native bus; ordinary consumers obtain it through `ParamHandle.audio`. |
+| `context` / `rate` / `active` | Borrowed context, declared processing rate and current lifetime. |
+| `automation` / `mappings` / `estimatedRange` | Readonly configuration and predicted additive bounds, never sampled effective output. |
+| `baseValueAt(time)` | Evaluate the scheduled base model at absolute context seconds. |
+| `bind(param)` | Return a lease for one native target; require compatible processing rate and context. |
+| `connect(signal, options)` | Return a `ParamMapping` with `active`, `depth`, `polarity`, `setDepth(depth)` and `release()`. |
+| `setBaseValue(value)` / `schedule(events, referenceTime?)` | Set a base or replace its future trajectory. Optional planning reference defaults to call-entry context time. Use the handle when legal-range validation is required. |
+| `dispose()` | Release mappings, bindings and owned source; never close the borrowed context. |
+
+`ParamAutomationEvent` has `type: 'set' | 'linear' | 'exponential'`, `value` in
+native units and `time` in absolute context seconds. Events must use finite
+values and nondecreasing times at or after the planning reference. Capture
+`referenceTime` before planning; it must be finite, nonnegative and no later
+than the current audio time. Both validation layers share that reference.
+If time advances during planning or allocation, elapsed set/ramp events are
+evaluated at submission and remaining endpoints retain their authored times.
+An empty schedule holds the modeled current base. Exponential ramps require
+positive endpoints. Validation happens before the current trajectory is replaced.
+Clock crossings during native submission receive bounded reconciliation using
+the original trajectory. A prolonged scheduler stall can still underrun; this
+does not imply atomic submission across an indefinitely blocked main thread.
+This API does not bind automation to Session seek, loop, tempo or persistence.
+
+```ts
+import {ControlLFO, ParamHandle} from '@webmusic/kernel/module';
+
+const cutoff = new ParamHandle({id: 'cutoff', unit: 'Hz',
+  range: {min: 20, max: 20000}, defaultValue: 1200,
+  updateTiming: 'scheduled', modulation: 'audio-rate'});
+const voice = cutoff.bindAudioParam(context, filter.frequency);
+const lfo = new ControlLFO(context, {frequency: 2, waveform: 'sine'});
+const mapping = cutoff.connectModulation(lfo.signal, {depth: 400});
+const now = context.currentTime;
+cutoff.scheduleAutomation(context, [
+  {type: 'set', value: 1200, time: now},
+  {type: 'linear', value: 3000, time: now + 2},
+], now);
+
+// The graph owner releases relationships before their endpoints.
+const dispose = () => {
+  mapping.release();
+  lfo.dispose();
+  voice.release();
+  cutoff.dispose();
+};
+```
+
+## Control generators
+
+All generators borrow a `BaseAudioContext`, expose a `signal` and own their
+native nodes. Importing their classes allocates nothing; construction explicitly
+creates DSP. Their lifetime belongs to the graph owner, not a display panel.
+
+| Export / member | Contract |
+| --- | --- |
+| `new ControlLFO(context, options?)` | Starts a native oscillator. `ControlLFOOptions.frequency` defaults to `1` Hz, finite from zero to Nyquist; `waveform` defaults to `sine` and accepts `sine`, `triangle`, `square` or `sawtooth`. |
+| `ControlLFO.signal` / `frequency` | Bipolar a-rate output and its shared frequency `ParamHandle`. |
+| `ControlLFO.waveform` / `setWaveform(value)` | Read/change oscillator waveform. No transport phase/seek contract is implied. |
+| `new ControlEnvelope(context, options?)` | Global a-rate ADSR generator with `ControlEnvelopeOptions.attack: 0.01`, `decay: 0.1`, `sustain: 0.7`, `release: 0.2`. Times are nonnegative seconds; sustain is 0…1. |
+| `ControlEnvelope.context` / `signal` | Borrowed context and unipolar 0…1 control output. |
+| `ControlEnvelope.trigger(time?, velocity?)` | Retrigger from its modeled current level; time defaults to current context seconds, velocity to `1` in 0…1. |
+| `ControlEnvelope.release(time?)` | Release from its modeled level at the current/future absolute context time. |
+| `new EnvelopeFollower(context, options?)` | Audio-rate absolute-value envelope follower with native one-pole IIR smoothing and unity DC gain. `EnvelopeFollowerOptions.smoothingHz` defaults to `20`, positive and below Nyquist. |
+| `EnvelopeFollower.input` / `signal` | Audio input and smoothed unipolar 0…1 control output. Input magnitude beyond the waveshaper range clips; this is not a calibrated level meter. |
+| `dispose()` | Each generator idempotently releases its own nodes. Release outgoing mappings first; it never closes the context or disposes a target. |
+
+Future envelope edits preserve the incoming curve before their timestamp,
+including the peak immediately before a zero-duration decay and silence before
+a zero-duration attack. Release starts from the level after any instantaneous
+transition at that timestamp; it does not replace the preceding ramp endpoint.
+Each command captures the current context time once, so a default-time command
+remains valid when the native clock advances. Completed model history is pruned
+to the last required anchor while future events remain available for retriggers.
+
+## Macros
+
+`new ParamMacro(targets, {value?})` borrows an iterable of `ParamMacroTarget`
+objects: `{target: ParamHandle, min, max}`. Native-unit endpoints must fit that
+handle's legal range; reversed endpoints are allowed. Repeating a target rejects.
+The initial normalized value defaults to `0` and does not write the targets.
+
+| Member | Contract |
+| --- | --- |
+| `targets` / `value` | Frozen mapping list and current normalized macro position. |
+| `setValue(value)` | Require finite 0…1 and write each target's base to `min + value * (max - min)`. These writes replace pending target automation. |
+| `subscribe(listener)` | Observe subsequent committed positions; read `value` for initial state. |
+| `dispose()` | Remove macro observers; keep all borrowed targets alive. |
+
+A failed multi-target write attempts to restore preceding successful writes;
+custom backend rollback can itself fail. The individual handle snapshots remain
+authoritative, and no atomic audio-graph transaction is claimed. Editing a target
+directly does not reverse-map an arbitrary parameter combination into a macro
+position. [The modular sound example](/bridge/modular-composition/#sound-and-modulation)
+uses the same handles from panels, LFO and macro controls.
+
+## Versioned projects
+
+`parseModuleProject(input: unknown)` accepts plain data or JSON text and returns a
+validated, copied, frozen `ModuleProject`. `serializeModuleProject(input, space?)`
+validates before producing JSON text and rejects encoded output beyond the
+parser's text limit, including expansion from escapes or indentation. It never
+returns an over-limit file as a successful serialization. The schema is `webmusic.module-project`,
+version `1`; unsupported fields/versions, nonfinite numbers, accessors, cycles,
+duplicate IDs and invalid references reject. Contexts require exactly one root
+and no parent cycles. Managed audio routes reject cycles and multiple replacement
+claims on one output. Bounded input limits include 10,000 array items, depth 32,
+50,000 visited values and 2 MiB text/string accounting; large sample payloads
+belong in assets. Under DEC-076 the layout may also carry `presentation`
+positions, `comments` (`id`, `contextId`, `text`, `x`, `y`) and `groups` (at
+least two modules each, a module in at most one); under DEC-088 a `style`
+record of at most 256 custom properties (names of two hyphens, then lowercase letters, digits and hyphens;
+values nonempty strings of at most 256 characters), which Kernel keeps as
+text and a host applies, under DEC-101 a `rules` list of at most 1,024 style
+rules (`part` and `state` names of lowercase letters, digits and hyphens, both optional, and
+`declarations` of at most 64 CSS property names with nonempty text of at most 256 characters),
+kept as plain data in the same way, with a `skins` record of at most 64 objects named in lowercase letters, digits and hyphens,
+each kept whole, and a `fonts` list of at most 64 entries (`family`, the `asset` it loads from by project asset ID, and an optional `weight` and `style`),
+under DEC-102 a `decorations` list of at most 256 objects, the text and media placed beside the modules, each kept whole,
+under DEC-103 a `stage` its author sized, a `width` and a `height` from 1 to 16384 pixels,
+and under DEC-092 a `page` object, a host's own
+design of where the presentation's modules sit, kept whole as plain data; and the project a `mappings`
+list from a `cc`, `pitchbend`, `program` or `key` source to a parameter
+endpoint with an optional `min`/`max`, and a `bindings` list (DEC-100, below);
+`updateLayout`, `updateMappings` and `updateBindings`
+change them without a rebuild. `PresetBank` stores, recalls, `between`s and
+`interpolate`s preset values; `captureParameters`/`applyParameters` read and
+write parameters as `moduleId.parameterId`. `ControlMappings` applies
+`ControlEvent`s to `MappableParameter`s and `learn`s new mappings.
+A mapping may also target the value a control module holds itself, which is
+no parameter: `CONTROL_VALUE` (`'#value'`) stands where a parameter's ID
+would, and `controlValueParameter(module)` is that value as a
+`MappableParameter` — a toggle's state over 0–1, a menu's or the tabs' choice
+over their items, the number of a number box, a slider or a dial over its own
+range, 0–127 where it has none, and the depth a `ModulationDepth` sets over
+the span it shows, below zero and above. A write goes into the module as a
+user's would, so it is sent on from its outlet. A control of a parameter —
+one whose `ModuleControl` says `ofParameter` — holds no value and gives none:
+a device that drives it is a binding of its parameter. A control that says it
+is `disabled` gives none while it is.
+
+A project's `bindings` (DEC-100) say what drives a parameter from outside a
+cord, and the runtime applies them wherever the project runs. Each
+`ProjectBindingRecord` has an `id`, a `source`, a `target: {moduleId, param}`
+and optionally `inMin`, `inMax`, `min`, `max`, a `curve` above zero and
+`enabled`.
+
+| `source.kind` | Reads | Applied |
+| --- | --- | --- |
+| `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, as a mapping's source; a key flips its target between the ends on each press, from where the target stands | On each event handed to `ModuleProjectRuntime.control(event)` |
+| `parameter` (`moduleId`, `param`) | Another parameter's base value | When it is bound and on every change, so the target follows it and its own saved value gives way |
+| `message` (`moduleId`, `port`) | The first number of each message a module sends from a message output | On each message, with no cord |
+| `expression` (`expression`, `inputs`) | Up to nine inputs of the kinds above, read as `$f1`…`$f9` and compiled by `compileExpr` | Whenever an input says something; inputs that have said nothing read 0 |
+
+A device is a position, 0 to 1, mapped onto `min`…`max`, the target's display
+range by default. Any other source is a number: with no range given the
+target takes the number itself, moved into its legal range, and with any of
+`inMin`, `inMax`, `min` or `max` the number's position in `inMin`…`inMax` — a
+source parameter's display range by default, otherwise 0–1 — is mapped onto
+`min`…`max`. `min` above `max` reverses, a logarithmic source or target is
+mapped by ratio, and `curve` raises the position to that power first. A
+control signal summed into a parameter on the audio thread stays a
+`modulations` record. `bindingValue(binding, value, target, source?)` is that
+arithmetic, over `rangePosition` and `rangeValue`.
+
+```ts
+import {ModuleProjectRuntime, type ProjectBindingRecord} from '@webmusic/kernel/module';
+
+declare const runtime: ModuleProjectRuntime;
+const bindings: ProjectBindingRecord[] = [
+  // The modulation wheel opens a filter between 200 and 3200 Hz.
+  {id: 'wheel', source: {kind: 'cc', controller: 1}, target: {moduleId: 'filter', param: 'frequency'}, min: 200, max: 3200},
+  // The resonance follows the filter: an expression over a parameter.
+  {id: 'q', source: {kind: 'expression', expression: '1 + $f1 / 1600', inputs: [{kind: 'parameter', moduleId: 'filter', param: 'frequency'}]},
+    target: {moduleId: 'filter', param: 'Q'}},
+];
+runtime.updateBindings(bindings);
+// The runtime listens to no device: whoever has one hands its events over.
+runtime.control({kind: 'cc', controller: 1, value: 96, channel: 0});
+runtime.bindingStates(); // [{id: 'wheel', status: 'bound'}, {id: 'q', status: 'bound'}]
+```
+
+`control(event)` also applies the project's `mappings`, which are device
+bindings with a target range — a parameter's, or with `CONTROL_VALUE` the
+value a control module holds itself — and returns true when the event set
+one. `bindingStates()` says for each binding whether it is `bound`,
+`disabled` or `unresolved`, with the reason: a target or a source that is not
+there, an expression that does not compile, or a parameter bound to itself.
+A binding does not run inside its own write, so bindings in a ring make one
+lap and stop. An expression whose result is not a number — a division by
+zero, a root of a negative — writes nothing, and a result past the target's
+range is held at the range's end.
+A binding whose endpoints appear later binds then; `removeModule` drops the
+bindings that name the module. The schema requires every module a binding
+names; a project that carries `bindings` is refused by `0.4.0`, whose schema
+names its fields. `ParameterBindings` is the registry the runtime uses, for a
+host that runs bindings over its own parameters: it takes a
+`ParameterBindingHost` that finds a parameter and a message output by
+endpoint, and offers `set`, `refresh`, `control`, `states` and `dispose`.
+
+| `ModuleProject` field | Contract |
+| --- | --- |
+| `schema`, `version`, `id` | Schema tag, numeric version and stable project identity. |
+| `contexts` | `ProjectContextRecord[]`: `id`, optional `parentId` and `ownerModuleId`. An owner belongs to the direct parent scope and supplies its child's routing context. |
+| `modules` | `ProjectModuleRecord[]`: `id`, `plugin: {id, version}`, `contextId`, optional `label`, JSON `config`, optional `assets` role-to-ID map and numeric `params` base values. |
+| `assets` | `ProjectAssetReference[]`: `id`, `uri`, optional `mediaType` and `integrity`. Kernel never fetches the URI or verifies its contents. |
+| `connections` | `ProjectConnectionRecord[]`: `id`, `kind`, `from`, `to`, optional audio `mode` (`replace`, `send`, `tap`; default replace). Endpoints are `{moduleId, port}`. |
+| `modulations` | `ProjectModulationRecord[]`: `id`, control `source`, `target: {moduleId, param}`, native-unit `depth`, optional bipolar/unipolar `polarity`. |
+| `macros` | `ProjectMacroRecord[]`: `id`, optional `label`, normalized `value`, targets `{moduleId, param, min, max}`. |
+| `automation` | `ProjectAutomationRecord[]`: `id`, parameter `target`, points `{type, value, timeSeconds}`, optional `loop: 'repeat' \| 'once'`, `enabled` and `initialValue`. Time uses Session seconds; enabled defaults true. The initial value preserves the base before the first point. |
+| `session` | `ProjectSessionState`: nonnegative **unwrapped** `positionSeconds`, positive `rate`, optional finite `loop` or null. Export preserves elapsed loop iterations for once-policy automation/LFO phase; the runtime Session snapshot's display position is loop-folded. Playback is paused on ordinary restore. |
+| `layout` | `ProjectLayout`: `modules` of `{moduleId, x, y, collapsed?}`. Layout never defines signal routing. |
+
+The parser supplies empty omitted collections, empty module `config`, empty
+layout and Session defaults (position zero, rate one). Contexts/modules still
+must satisfy references and root topology. `ProjectJson`/`ProjectJsonObject`
+describe configuration values; they cannot contain AudioNodes, DOM, functions,
+live voices or application undo history.
+
+`new ProjectPluginRegistry()` exposes `get(id, version)` and
+`register(factory): ConnectionLease`. Registration borrows a
+`ProjectPluginFactory` and rejects duplicate exact ID/version pairs. It runs no
+factory and loads no code. Releasing registration removes lookup availability;
+it does not dispose instances already created. Versions are exact strings,
+without semver negotiation or automatic migrations.
+
+Each factory supplies `id`, `version` and `create(request)`. A
+`ProjectFactoryRequest` includes its `record`, borrowed `context`, cancellation
+`signal`, `asset(role)` reference lookup and async `resolveAsset(role)` delegated
+to the application. Return a fresh exclusively owned `ProjectModuleInstance`
+with a borrowed-view `module` handle and required `dispose()`. Optional members
+are `ports`, `getInput(port)`, `getControl(port)`, `childContext(context)`,
+`exportConfig()`, `sourceOutput(port)` — the module a `source` cord from that
+port carries, the instance's own module by default — and
+`connectSource(port, module)`, which accepts a `source` cord itself and
+returns its lease (DEC-089). Child scopes preserve their ID, registry, audio environment
+and Session. Factories route through their context destination/admission and
+must not publish sound externally while being staged.
+
+## Project runtime
+
+`new ModuleProjectRuntime(options)` requires borrowed `audio` and `plugins`.
+Optional `destination()` chooses its output node, `boundary` lends the
+project an outside (DEC-100) — a `ComponentBoundary` its top-level inlet and
+outlet modules reach, as a nested component's reach its shell, for a host
+that is itself a plugin — `resolveAsset(asset, signal)`
+supplies assets, `connect(request)` adapts explicitly supported domain signals,
+and `onCleanupError(error)` reports retirement failures. `preload` (`true`, or
+`{transient?, onError?}`) has the runtime preload the active graph's Session as
+members join and after a rebuild, as a Session's owner does (DEC-069,
+DEC-094); `keepProjectSessionPreloaded(runtime, options?)` does the same for a
+runtime made without it and returns its release function. A failure
+`transient(error)` names is asked again 100 ms later, twenty times at most,
+before `onError` hears it. A `source` cord goes
+first to the target's `connectSource`, then to `connect` with the carried
+module as `from.module`. A connector returns an
+owned `ConnectionLease` or undefined for an unresolved route. The runtime
+creates no UI, storage service, network fetch or device permission request.
+
+| Member | Contract |
+| --- | --- |
+| `restore(input, {signal?, play?}?)` | Validate, build and prepare a muted candidate, then commit it. Returns `ProjectRestoreResult` with `status: 'committed' \| 'cancelled'` and snapshot. Failures reject and preserve the active graph. `play` defaults false. |
+| `cancelRestore()` | Cancel the pending candidate; leave the active graph intact. Late created instances are retired. |
+| `retryMissing(options?)` | Restore the current export against the registry again. This creates a replacement graph and defaults to paused; it is not an in-place plugin hot swap. |
+| `exportProject()` | Capture live parameter bases, supported configuration, macro positions and Session position/rate/loop while retaining unresolved records. |
+| `snapshot()` | `ProjectRuntimeSnapshot`: optional current `project`, `revision`, `restoring`, `disposed`, module records with `ready`/`unresolved` status and ports, plus unresolved diagnostics. |
+| `subscribe(listener)` | Immediate snapshot and subsequent configuration/restore notifications; returns unsubscribe. Not a playhead or audio-rate ticker. |
+| `context`, `session`, `resources` | Borrow the active context/Session; undefined before commit or after disposal. Resources also expose `module(id)`. A restore replaces these identities. |
+| `getModule(id)`, `getMacro(id)` | Borrow current handles/controllers; undefined when absent or unresolved. Macro commands may edit the owned macro, but callers must not dispose it. |
+| `connect(record)` | Add one explicit route without recreating players; return the settled snapshot. Validate document and actual backend constraints before committing. |
+| `disconnect(id)` | Release one explicit route and remove its record/diagnostic. A released replacement restores only its current valid default. |
+| `connectModulation(record)` / `disconnectModulation(id)` | Add/remove one native parameter mapping without recreating modules; return the resulting snapshot. |
+| `addModule(record, {assets?, layout?}?)` | Add one module to a context the project has without rebuilding (DEC-094): it is created, prepared with its saved parameters and activated, and every other instance, route, voice and the Session's state stay. `assets` adds the references it names and `layout` replaces the layout in the same edit. A missing plugin leaves the record unresolved; a failure leaves the graph as it was. Resolves to the settled snapshot. |
+| `removeModule(id, {layout?}?)` | Remove one module without rebuilding (DEC-094), with the connections, modulations, automation and mappings that touch it and its layout entries (a group left with one member is dissolved), unless `layout` replaces the layout. A released replacement restores its source's default. It throws for an unknown module, one that owns a context and one a macro targets: restore the edited project for those. |
+| `updateLayout(layout)` | Replace presentation coordinates without recreating modules, routes or Session. |
+| `updateModuleLook(moduleId, look)` | Change keys of one module's saved config that only its host reads — how its box looks: its rules, its skin, its style settings (DEC-103) — with `undefined` taking a key out. Nothing is rebuilt: every instance, route, voice and the Session stay, and the module's own instance is neither made again nor told, so a key the module itself reads belongs in `restore`. `exportProject` writes these keys over whatever the instance exports as its config. Throws for an unknown module or a value a project cannot hold, and then changes nothing. |
+| `updateModulationDepth(id, depth)` | Change how far one modulation carries its parameter (DEC-104), as an editor's depth field does. Nothing is rebuilt: the connected mapping is given the depth, the parameter's observers hear its new `modulationRange`, and the project keeps it; a modulation that is not connected keeps it for when it is. Throws for an unknown ID or a depth that is not finite. |
+| `updatePresentation({modules?, layout?})` | Update module labels/order and optional layout. A supplied module list must retain every stable ID. |
+| `observe(listener)` | Report each message and note about to cross a cord of the active graph as a `ProbeEvent` (`kind`, `connectionId`, `from`, `to`, `message` with `depth` or note `event`, `sequence`), before the receiver and in delivery order; returns unsubscribe. Delivery is unchanged; observers survive rebuilds (DEC-078). |
+| `probeSignal({moduleId, port}, {fftSize?}?)` | A `SignalProbe`: an owned `analyser` that listens to an audio output (as a send) or a control output, reconnected after each rebuild; `connected` and `release()`. |
+| `updateTempo(partial)` | Change `session.tempo` (BPM and meter) without recreating anything; modules locked to the beat re-arm at once (DEC-077). |
+| `dispose()` | Cancel pending work and release owned graphs, Sessions, mappings and leases; never close the borrowed audio environment. |
+
+Live connection edits hold their edit guard during plugin topology and export
+callbacks. Reentrant graph edits reject. A failed candidate snapshot preserves
+the previous route and document; successful edits return and publish the
+prevalidated commit snapshot. If connector retirement subsequently changes a
+parameter base or module configuration, a separate revision reports that change.
+A failure exporting that later notification is reported through the observer
+error path; it does not turn the committed route edit into a failed command.
+Notifications already represented by the prepared snapshot remain coalesced.
+
+Manual parameter or macro writes override an attached Session automation track.
+Export retains its authored points with `enabled: false`, so loading does not
+silently reactivate the overridden track. Its original pre-first-point baseline
+is stored as `initialValue`, separately from the parameter's current base.
+Subscriptions report this ownership change as well as the base edit; the latest
+notification can be saved and restored without re-enabling the overridden track.
+
+Missing exact plugins, missing supported endpoints or an unavailable domain
+connector are retained as unresolved records with `ProjectDiagnostic`
+`{kind, id, reason}`. So is a module whose factory throws
+`ProjectModuleUnavailableError` — it cannot exist in this environment, for
+example a processor that is not prepared — with the error's message as the
+reason; `isProjectModuleUnavailable(error)` also recognizes one from another
+package copy. Any other factory, asset or backend construction failure rejects
+the candidate instead. Retrying after registering a factory, or after making
+the module available, can resolve the retained document. An unresolved audio replacement holds a silent replacement
+lease, preserving the declaration without leaking through a normal speaker
+route; removing that declaration restores the current valid default. Unknown
+ports are not guessed from labels or layout.
+
+Each candidate owns a new Session and an output gate. The previous graph remains
+active until commit; superseded work cannot replace a newer graph. Retirement
+can cut old effects' tails. This is a logical replacement, with no automatic
+crossfade, output-latency compensation or hardware-atomic claim. App-owned asset
+resolution must honor cancellation and decide integrity/version policy. See
+[Bridge's standard factories](/bridge/api/#project-module-factories) and
+[the runnable project](/bridge/modular-composition/#save-and-edit-a-project).
+
+## Musical time, voices, OSC and channels
+
+A committed graph lends its root context a `MusicalTimeSource` under the
+`MUSICAL_TIME` capability (DEC-077), made from its Session and
+`project.session.tempo` with `createMusicalTimeSource(session, () => tempo)`:
+`tempo()`, `playing()`, `position()` (Session seconds), `barsBeatsTicks()`,
+`timeAt(position)` (the AudioContext time the Session reaches a position) and
+`subscribe(listener)` for tempo, play, pause and seek. A module reads it from
+`request.context.capabilities.get(MUSICAL_TIME)`. A graph's source also has
+`setTempo(tempo)` (DEC-108), which is the runtime's `updateTempo`: a module may
+change the Session's tempo and meter, as a metronome a person taps does, and the
+project saves it. It is optional on the interface; `createMusicalTimeSource`
+takes it as its third argument, and a source without it only reads.
+
+It also lends them `MODULATION_ROUTES` (DEC-106), a `ModulationRoutes` with
+one command: `connect({source: {moduleId, port}, target: {moduleId, param},
+depth, polarity?})` connects that control outlet to that parameter as one
+more modulation of the project — a record under an ID no connection or
+modulation has, connected with nothing rebuilt, in `exportProject()` from
+then on — and returns the `ParamMapping`, borrowed. It returns `undefined`
+and changes nothing when the source has no such signal or the parameter is
+not there, and throws when the project cannot be edited at that moment or
+the parameter takes no modulation. A `ModulationMatrix` asks through it; a
+context made without the capability lets no module add a modulation.
+
+`new VoiceAllocator(voices, steal = 'oldest')` assigns voices to note keys:
+`noteOn(key)` returns `{voice, stolen?}` (`voice` undefined when every voice is
+held and `steal` is `'none'`), `noteOff(key)` the freed voice, and `voiceOf`, `held`
+and `clear` read and reset it.
+
+`encodeOsc(packet)` and `decodeOsc(bytes)` read and write OSC 1.0 messages
+(`{address, args}`, with `i`, `f`, `s`, `b`, `T`, `F` and `N` arguments) and
+bundles (`{timetag, elements}`, the time tag a `bigint`); `isOscBundle` tells them apart. Decoding
+rejects malformed packets.
+
+`multichannelPlugin(inner, id?)` wraps an audio plugin with one `input` and
+`output` as `mc.<id>`: `config.channels` (1–`MAX_MC_CHANNELS`, 32) instances,
+each given `config.config`, process one channel each between a splitter and a
+merger; the first instance's parameters are the module's and setting one sets
+it on every channel. `new ChannelPack({channels?, context})`
+(`webmusic.mc.pack`) joins mono audio inputs `in0`, `in1`… into one
+multichannel `output`, and `new ChannelUnpack({channels?, context})`
+(`webmusic.mc.unpack`) splits one `input` into `out0`, `out1`…; neither
+follows the default route.
+
+```ts
+import {VoiceAllocator, decodeOsc, encodeOsc} from '@webmusic/kernel/module';
+
+const voices = new VoiceAllocator(2);
+voices.noteOn('a'); voices.noteOn('b');
+voices.noteOn('c'); // {voice: 0, stolen: 'a'}
+decodeOsc(encodeOsc({address: '/gain', args: [{type: 'f', value: 0.5}]}));
+```
+
+## Graph modules and restore registrations
+
+`GraphModule` is the Headless base of the modules a graph places (DEC-097):
+the classes of [`/message`](/kernel/api/message/) and the ones
+below. A subclass declares its ports and holds its state; a program uses its
+members, a graph reaches the same instance through `ports()`, and a project
+saves its `type` and `exportOptions()`.
+
+| Member | Contract |
+| --- | --- |
+| `id`, `type` | The module ID (by default the short name of the type) and the module type, such as `webmusic.metro` |
+| `ports()`, `describePorts()` | The port objects, inputs first, and each port's `{id, label, kind, direction}` in the same order |
+| `activate()` | Start: timers begin and load-time output is sent. Called once the ports are connected; repeatable |
+| `active`, `disposed` | State |
+| `watch(listener)` | Told after each change of the displayed state; returns the cleanup |
+| `exportOptions()` | The options the module was made with and the state it keeps, so `new Type(module.exportOptions())` restores it |
+| `capabilities`, `control` | What it lends, when it lends any: a `ModuleCapabilities`, a `ControlSignal` |
+| `dispose()` | Cancel what it scheduled and release its ports and resources; repeatable. The context, clock and Session are borrowed |
+
+`GraphModuleOptions`: `id`, `context`, `clock`, `musicalTime`, `onError`.
+`numberedPort('in' | 'out', index)` names a port of a side whose count follows
+the options: `in0`, `out1`.
+
+A module that shows a control offers a `ModuleControl` under the
+`MODULE_CONTROL` capability, read with `moduleControlOf(module)`: `kind` (such
+as `toggle`, `slider` or `matrix`), `snapshot()`, `subscribe(listener)` and
+`interact(message)`, an untimed message into the module's first input. It may
+also offer `live()`: where the control's value is now, for a control whose
+value something else moves (DEC-104); a presenter asks it at its own display
+rate. `ofParameter` is true for a control of a parameter, which holds no
+value of its own (DEC-100): what drives it drives that parameter.
+`ControlModule` is the base that offers it from a subclass's `kind`,
+`snapshot()` and `receive(message)`, with a `live()` that answers nothing and
+an `ofParameter` that is false unless the subclass overrides them.
+
+| Class | Module type and options | Ports | Notes |
+| --- | --- | --- | --- |
+| `NoteMaker` | `webmusic.note-maker`: `velocity` 0–127 (100), `duration` — ms or a time value such as `8n` (250) | `pitch` (a pitch, or pitch velocity duration), `velocity`, `duration` → note output `notes` | `play(pitch, time?)`; a note sounds at the message's time and is released a duration later, stamped with the Session's scheduling epoch. Velocity 0 plays nothing |
+| `NestedComponent` | `webmusic.nested`: `inlets`, `outlets` — each channel's kind: `message`, `audio`, `note` or `source` — and `parameters`, the `PublishedParameterSpec` of each parameter it publishes | `in0`…, `out0`…, one per channel | Owns a child context whose modules are its contents and lends it a `ComponentBoundary` under `COMPONENT_BOUNDARY` (DEC-076, DEC-089). Its first audio outlet follows the default route. With `parameters` it owns one `ParamHandle` for each, lists them as its `params` and lends them to its child context under `PUBLISHED_PARAMETERS`, the same handles to every voice of a poly (DEC-100) |
+| `PolyComponent` | `webmusic.poly`: `voices` 1–64 (4), `inlets`, `outlets` | note input `notes`, then the channels | Owns one child context per voice and gives each note to one voice, stealing the oldest; lends each context a `PolyVoice` under `POLY_VOICE` (DEC-077) |
+| `InletModule`, `OutletModule` | `webmusic.inlet`, `webmusic.outlet`: `kind` (`message`), `index` (0) | `output`; `input` | Inside a component: what crosses channel `index` of the enclosing component's boundary. A source inlet carries a `SourceRelay` |
+| `VoiceNotes` | `webmusic.voice` | note output `notes` | Inside a `PolyComponent`'s voice: the notes allocated to that voice |
+| `PresetModule` | `webmusic.preset`: `count` 1–64 (16), `slots` | `control` (a slot recalls; `store n`, `clear n`, `interp a b f`, `weights …`) → `slot` | Captures every parameter and every value-holding control of the other modules in its context's registry into a `PresetBank`; `store(slot)`, `recall(slot, time?)`, `blend(values)`, `bank`. A control: `{count, stored, current}` |
+| `NodesModule` | `webmusic.nodes`: `count` 2–12 (4), `nodes`, `cursor` | `control` (`cursor x y`, `node i x y [radius]`) → `weights` | An interpolation pad; `moveCursor`, `moveNode`, `weights`, and `nodeWeights(nodes, cursor)` as a function. A control: `{nodes, cursor, weights}` |
+| `ParameterControl` | `webmusic.parameter-control`: `module` and `parameter` — a module ID in the same context and a parameter ID on it — and `control`: `dial` (default), `slider`, `number`, `toggle`, `menu`, `tab`, `list` or `button` | `value` (a number sets the parameter, `set` sets it without output, a bang sends it) → `value`, a float for every committed change of the base value | A control of one parameter of a module beside it (DEC-100): `handle`, `value`, `set(value, {silent?, time?})`. It holds no value and saves none: it borrows the `ParamHandle` through its context's registry, binds a target that appears later or publishes its parameters on preparing, and is disabled without one. A control: the number control's `{value, min, max, float}` from the parameter's display range, with `label`, `unit`, `scale`, `step?`, `disabled` and `target`; beside it `on` for a switch (the upper half of the range), `items` and `index` for a menu or tabs (an `enum`'s choices, or the whole numbers of a small range), `flashes` for a button (the times a `trigger` fired), and the parameter's `type` and `choices`, with `float` false and `step` 1 for a parameter that holds a whole number. A `toggle` writes the ends of the range, a `menu` or `tab` an index counted from the lowest value, and a bang fires a `trigger`. A preset stores the parameter, not this control. While a control signal is connected to the parameter the snapshot also has `modulation: {min, max}`, the lowest and highest value it can be carried to inside the control's range, and `live()` answers `{value}`, inside the parameter's range, from a `ParamMeter` the control makes when first asked and releases when the modulation ends, its target changes or it is disposed (DEC-104). While a `ModulationEdit` has chosen a source that modulates the parameter, `editedModulation` is that mapping, `modulation` has `depth` and `editing: true` — whether or not the reach is wider than a point — and `setDepth(depth)`, or the message `depth <number>`, writes the mapping's depth inside the control's span, leaving the parameter and sending nothing |
+| `ParameterEnvelope` | `webmusic.parameter-envelope`: `module`, a module ID in the same context, and `attack`, `decay`, `sustain`, `release` — the parameter ID of each stage, by default the stage's own name | `value` (four numbers set the stages in order, fewer the first of them; a stage's name and a number set that one; `set` writes without output; a bang sends) → `value`, the four values as a list on every change | A control of four parameters of a module beside it, as one envelope (DEC-104): `parameters`, `handle(stage)`, `envelope`, `set(partial, {silent?, time?})`, which writes the stages named, each moved into its parameter's range, and sends once. `ENVELOPE_STAGES` lists the stages. It holds and saves no value and binds like a `ParameterControl`. A control of kind `envelope`: `{attack, decay, sustain, release}`, each stage's `{value, min, max, unit, scale, label}` under `stages`, `target`, and `disabled` while any of the four parameters is not there |
+| `ParameterPad` | `webmusic.parameter-pad`: `module`, a module ID in the same context, `x` and `y` — the parameter along and the one up — and optionally `response` (`lowpass`, `bandpass`, `highpass` or `notch`), or `type`, a parameter whose whole value counts `responses` (low, band and high by default) | `value` (two numbers set both, one the first; `x` or `y` and a number set that one; `set` writes without output; a bang sends) → `value`, the two values as a list on every change | A control of two parameters of a module beside it, as one point (DEC-105): `parameters`, `value`, `set({x?, y?}, {silent?, time?})`, which writes both as one change and sends once, and `shown`, the response it says it is of. `PAD_RESPONSES` lists them. A control: `{x, y, response?, modulation?, disabled, target}`, each direction with its parameter's `value`, `min`, `max`, `unit`, `scale` and `label`; `live()` answers `{x?, y?}` where a signal moves one. It holds no value and saves its target alone |
+| `ParameterWavetable` | `webmusic.parameter-wavetable`: `module` and `parameter` — the position — optionally `table`, a parameter whose whole value counts the tables, and `frames` (one table: 1–64 frames of 2–512 samples from −1 to 1, each one cycle) or `tables` (1–16 of them) | `value` (a number sets the position, `set` sets it without output, a bang sends it) → `value`, a float on every change | A control of a table position of a module beside it, shown as the wave there (DEC-105): `tables`, `value`, `shown`, `set(value, {silent?, time?})`. `wavetableAt(frames, position)` mixes the two frames beside a position from 0 to 1. A control: `{value, min, max, scale, label, frames, table, modulation?, disabled, target}`; `live()` answers `{value}` where a signal moves the position. The tables are its own options and are saved with it; the position is the parameter's `setTable(index, frames)`, or the message `frames table count` followed by the samples of `count` frames of one length, gives it another table in place of that one or after the last (DEC-109), which is saved with it: a processor that makes a table can send the control what it plays |
+| `ModulationDepth` | `webmusic.modulation-depth`: `module` and `parameter` — the modulated parameter, as a `ParameterControl` names one — `modulation`, the ID of one of its modulations (the first connected, without one), `span`, the most the depth can be set to either way (the parameter's display span, without one), and `control`: `dial` (default), `slider` or `number` | `value` (a number sets the depth, `set` sets it without output, a bang sends it) → `value`, a float on every change of the depth | A control of how far one control signal carries a parameter of a module beside it (DEC-104): `handle`, `value`, `set(depth, {silent?, time?})`. It finds the mapping among `ParamHandle.modulations` by its `id`, holds and saves no value — a project keeps the depth in its modulation record — and is disabled while that modulation is not there. A control: the number control's `{value, min, max, float}` from `-span` to `span` with `origin` 0, so a slider of it fills from its middle (DEC-109), with `label`, `unit`, `scale`, `disabled` and `target` |
+| `ModulationMatrix` | `webmusic.modulation-matrix`: `sources` — at most 8, each a module ID in the same context or `{module, port?, label?}`, the control outlet being `output` without a `port` — and `targets`, at most 16, each `{module, parameter, label?, span?}`, `span` being the most a depth in that column can be set to either way (the parameter's display span, without one) | `cell` (`column row depth` sets one depth in its parameter's unit, `set` before them sets it without output, `clear` sets every connected cell to zero, a bang sends every connected cell) → `cell`, `column row depth` on every change of a depth | A grid of how far each of several control signals carries each of several parameters (DEC-106): `depth(column, row)`, `set(column, row, depth, {silent?, time?})`, `clear()`. A cell is the first modulation of the column's parameter whose `source` is the row's module, found among `ParamHandle.modulations`; it holds and saves no depth. A depth other than zero in a cell nothing is connected in asks the context's `MODULATION_ROUTES` for one more modulation, and without that capability `set` answers `false`; a depth of zero leaves a modulation connected. A control of kind `modmatrix`: `{rows, columns, depths, disabled}` — each row `{label, module, disabled}`, each column `{label, module, parameter, unit, span, disabled}`, `depths` by row and then column, zero where nothing is connected; a row is disabled while its module is not there, a column while its parameter is not there or takes no modulation |
+| `ModulationEdit` | `webmusic.modulation-edit`: `source`, a module ID in the same context | `value` (a number above zero turns it on, zero off, a bang flips it) → `value`, 1 or 0 when it changes | A switch that chooses a modulation source (DEC-104): `on`, `set(on)`. `modulationEditOf(context)` is the choice its context's modules share, a `ModulationEditState` — `source`, `choose(source?)`, `subscribe(listener)` — one source at a time, so turning one switch on turns another off. While a source is chosen, a `ParameterControl` of a parameter it modulates sets that modulation's depth. It saves its `source` and not that it is on, and lets go of its choice when it is disposed. A control of kind `toggle`: `{on, source, disabled}` |
+| `PublishedParameter` | `webmusic.parameter`: `name`, and optionally `label`, `unit` (`value`), `min` (0), `max` (1), `value` (`min`), `scale` (`linear` or `logarithmic`), `step`, `type` (`integer`, `enum` with `choices`, `boolean` or `trigger`; an enum's range is its choices' and a boolean's or trigger's 0–1), and `targets` — each a `module` and `parameter` in the same context with optional `min` and `max` | `value` (a number sets the parameter, `set` sets it without output, a bang sends it) → `value`, a float at activation and on every change | Inside a component: one parameter the component publishes (DEC-100). Where the enclosing `NestedComponent` or `PolyComponent` declares a parameter of this name it borrows that handle (`lent`); anywhere else it owns one and offers it as its own `params`. `handle`, `value`, `set(value, {silent?, time?})`. At activation and on every change it sets each target: the value itself, moved into the target's legal range, or with `min` or `max` its position in its own range mapped onto those ends. A target that appears later is set then; one that refuses a write is reported and the others still follow |
+
+`publishedParameterDescriptor(spec)` reads the `ParamDescriptor` a
+`PublishedParameterSpec` stands for and throws a `TypeError` or `RangeError`
+that says what is wrong; `publishedParameterSpec(descriptor)` writes the
+options back, and `publishedParameterDescriptors(list)` reads a shell's list,
+refusing a name given twice. `publishedParametersOf(records)` lists what a
+set of module records publishes, in order and once a name, so a host can keep
+a shell's `parameters` in step with the `webmusic.parameter` modules inside
+it. `publishedTargetValue(published, value, target, descriptor)` is the value
+a target takes.
+
+`modulePlugin(type, create, environment?)` makes the restore registration of
+one module type: it gives `create` the record's `config` merged with
+`moduleBaseOptions(request, environment)` (`id`, `context`, a lazily made
+clock and `onError`), returns the instance's ports, `exportOptions()` merged
+over the record's other keys, `activate` and `dispose`, and leaves the module
+unresolved with the reason when `create` throws a `TypeError`, `RangeError`
+or `SyntaxError`. `assertStructuredOptions(config)` refuses a record that
+carries object argument text (`args`). A `ModuleEnvironment` shares services
+among the modules of one plugin set: `clock(context)` (defaults to
+`messageClockFor`), `print(name, text, moduleId)` (defaults to
+`console.log`), `random()` (defaults to `Math.random`), `onError(error,
+moduleId)` and `createScriptWorker(source)`. `MODULE_PLUGIN_VERSION` is the
+version every package registers its module types with, and
+`createStructurePlugins(environment?)` returns the registrations of the
+classes in this section and the channel pair.
+
+## Watchpoints and Web Audio Modules
+
+`new MessageDebugger(runtime, clock)` observes a runtime and borrows the
+message clock its modules use (`messageClockFor(context)` by default). `set({id,
+connectionId, mode, condition?})` adds a watchpoint: `trace` reports each hit
+to `onHit(listener)`, `break` also holds the clock after the delivery in
+progress, so timed modules stop while audio plays on. `paused`, `continue()`,
+`step()`, `lastHit`, `remove(id)` and `dispose()` (which resumes a held clock)
+drive a debugger view.
+
+```ts
+import {MessageDebugger, messageClockFor, type ModuleProjectRuntime} from '@webmusic/kernel/module';
+
+declare const runtime: ModuleProjectRuntime;
+declare const context: AudioContext;
+const debug = new MessageDebugger(runtime, messageClockFor(context));
+debug.set({id: 'loud', connectionId: 'velocity', mode: 'break',
+  condition: event => event.kind === 'message' && event.message.atoms[0]?.type === 'int' && event.message.atoms[0].value > 100});
+debug.onHit(hit => console.log('stopped at', hit.event.connectionId));
+// Later: debug.step() delivers one held event; debug.continue() resumes.
+```
+
+`wamPlugin({hostGroup, load?, allow?, id?})` returns a project plugin
+(`webmusic.wam` by default) for Web Audio Modules 2.0, written against the WAM
+API structurally. A record names its plugin in `config.url`; `hostGroup(context)`
+supplies the group ID from `initializeWamHost` of `@webaudiomodules/sdk`, once
+per AudioContext; `load(url)` defaults to a dynamic import and `allow(url)` to
+http(s) and same-site paths. The module has `input` and `output` when the WAM
+declares audio, a `notes` input when it takes MIDI (sent as `wam-midi` events at
+each note's time), one parameter per WAM parameter — an `exponent` of 1 is a
+straight line, and a curved one is shown by ratio where the range is above
+zero — and lends `WAM_MODULE`
+(`instance`, `name`, `createGui()`, `destroyGui(gui)`). `config.state` is passed to
+`createInstance` and refreshed after parameter changes. A WAM that fails to
+load, or a refused URL, leaves the module unresolved with the reason. A WAM's
+code runs in the page; load only plugins you trust.
+
+## Project editor binding
+
+`createProjectEditorBinding(runtime, {modulationDepth?}?)` borrows a runtime and
+returns `ProjectEditorBinding`: `snapshot()`, async `connect(request)`,
+`disconnect(id)`, `moveModule(id, {x, y})` and `subscribe(notify)`. It imports no UI
+code: an editor application draws this state with its own interface. The
+packages ship no graph editor (DEC-095).
+
+The projection supplies `ProjectEditorState` modules/ports/connections/disabled
+state, adds an input for every parameter of a ready module, includes persisted
+CV mappings, and infers incident ports of unresolved modules. A parameter
+input carries `parameterId` and `accepts` (DEC-100): for a parameter that takes
+modulation it has kind `control` and accepts `control` and `message`; for any
+other it has kind `message` and accepts only `message`. `connect` records a
+message output into a parameter input as a `message` connection to
+`param:<id>`, which sets the base value from each message's first number, and
+a control output as a modulation; a control output into a parameter that
+takes no modulation is refused. A saved message connection to `param:<id>` is
+shown on that parameter's input. Runtime module snapshots
+expose `defaultOwnerModuleId?`, the effective audio owner established by context
+destination/admission changes and inherited through organizational scopes.
+Default audio routes are visible and read-only when that owner is available with
+exactly one declared audio input; the input may have any ID. The projection omits
+external destinations and owners with zero or multiple audio inputs, whose exact
+destination port cannot be determined. A connection request delegates to the
+runtime's validated route or modulation command; new CV mappings use
+`modulationDepth` in the destination's native unit (default 1, finite). Layout
+commands preserve stable module identity. Generated editor connection/parameter
+port IDs are adapter identities; callers pass returned IDs back rather than
+constructing them from labels; a cord that shows a project connection also
+carries that connection's `recordId`, for matching runtime observations to
+cords. Presentation subscriptions never own the graph.
+
+## API Reference
+
+Every value and type `@webmusic/kernel/module` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `applyParameters` | function | Set every parameter of `modules` that `values` names, clamped to its range. |
+| `assertModuleId` | function | Throw a `TypeError` unless `id` is a nonempty string without leading or trailing spaces, as every module ID must be. |
+| `assertNoteEvent` | function | Reject malformed events before any consumer sees them. |
+| `assertParamDescriptor` | function | Check a descriptor as `ParamHandle` does when it is made: its ID, unit, range, step, scale, display range and default, and what its type asks of them. |
+| `assertPortInfo` | function | Validate the common declaration fields; family-specific checks belong to each port type. |
+| `assertStructuredOptions` | function | Refuse a record saved in the earlier form (DEC-097): object argument text is Studio's, and a module's options are saved by name. |
+| `atomsOf` | function | The atoms a message carries, as a list would: a number, symbol or list message gives its atoms; any other message gives its selector as a leading symbol, then its atoms; a bang gives none. |
+| `AudioInputPort` | class | A typed audio input over a borrowed node. |
+| `AudioMessageClock` | class | A clock on an AudioContext's `currentTime`, polled on the main thread while events are pending. |
+| `AudioOutputPort` | class | Stable output with one normal route, one replacement claimant and independent taps/sends. |
+| `bang` | function | A `bang` message, at `time` on the message clock when given. |
+| `bindingValue` | function | The value a binding gives its target for the number `value` from its source, moved into the target's legal range. |
+| `captureParameters` | function | The base values of every parameter of `modules`, keyed `moduleId.parameterId`. |
+| `CaptureSink` | class | Record whatever producers connect to its input. |
+| `ChannelPack` | class | Mono inputs `in0`, `in1`… joined into one multichannel output, `output`. |
+| `ChannelUnpack` | class | One multichannel input, `input`, split into mono outputs `out0`, `out1`…. |
+| `checkModuleConformance` | function | Framework-neutral contract checks for a module factory (DEC-068 MC-20). |
+| `COMPONENT_BOUNDARY` | constant | The capability a nested component lends its child context: the inlets and outlets its inlet and outlet modules reach (DEC-077). |
+| `connectMessageToParameter` | function | Set a parameter's base value from each message's first number, clamped to its legal range, at the message's time: an untimed message applies at once, a timed one on a main-thread timer when it falls due. |
+| `CONTROL_VALUE` | constant | The parameter name by which a mapping targets the value a control module holds itself (DEC-100), as a preset names it: a toggle's state, the number of a number box, a slider or a dial, the choice of a menu or of tabs. |
+| `ControlEnvelope` | class | Global retriggerable ADSR control generator, independent of instrument voices. |
+| `controlFraction` | function | The 0–1 position of an event, or undefined for one that sets nothing (a key release). |
+| `ControlLFO` | class | Native audio-thread oscillator. |
+| `ControlMappings` | class | Applies control events to parameters through a list of mappings, and learns new ones. |
+| `ControlModule` | class | A module that shows a control: it lends its state and takes user actions. |
+| `controlSource` | function | The mapping source an event comes from. |
+| `controlValueParameter` | function | The value a control module holds, as something a mapping writes: its range from the control's own state and a write as an untimed message into the module, which then sends the value on as it does for a user. |
+| `copyProjectJson` | function | Copy only bounded plain JSON data. |
+| `createCapabilityKey` | function | A new key a context lends a capability under; two keys with the same name are still distinct. |
+| `createConnectionLease` | function | Mark inactive before cleanup, including when cleanup re-enters or throws. |
+| `createControlPort` | function | Expose a module's parameters as its control port. |
+| `createModuleHandle` | function | A frozen handle that delegates to `module`, after checking its ID: what a registry stores, so a caller cannot replace a member of the module it registered. |
+| `createMusicalTimeSource` | function | A musical-time source over a Session; `notify()` reports a tempo change, and `setTempo` makes one when given. |
+| `createOfflineModuleEnvironment` | function | Create the offline audio environment that render and export paths realize module graphs in. |
+| `createProjectEditorBinding` | function | Structural presenter adapter. |
+| `createProviderScope` | function | Session election shared by every provider Element (DEC-068): the outermost provider — a player, Rack or Mixer — owns the Session; nested providers borrow it unless they declare `session="local"`. |
+| `createStructurePlugins` | function | Project plugins for the note maker, nested and poly components, their inlets, outlets and voices, presets, nodes, the channel pair, the parameter control, the parameter envelope, the modulation depth, the modulation switch, the modulation matrix and the published parameter. |
+| `createTransportPort` | function | Project a borrowed Session into a transport port. |
+| `currentMessageDepth` | function | How deep the message being delivered now is: 0 outside delivery, 1 for a first send. |
+| `curveBend` | function | How far along a bent segment the level has come at `part` of its length, both 0 to 1. |
+| `curveFromList` | function | A curve from such a list. |
+| `curveToList` | function | A curve as the numbers a message carries and a project saves: `x y bend` for each point, in order. |
+| `curveValueAt` | function | The level of a normalized curve at `x`, 0 to 1. |
+| `decodeOsc` | function | Decode one packet. |
+| `DEFAULT_CURVE` | constant | The curve a control starts with: up to the top at the middle and down again. |
+| `describeSource` | function | A short name for a source: `CC 7 ch 1`, `Bend`, `Program`, `Key A`. |
+| `DeviceSink` | class | The environment's device output as a sink module. |
+| `encodeOsc` | function | Encode a message or bundle. |
+| `ENVELOPE_STAGES` | constant | The stages of the envelope, in the order a list names them. |
+| `EnvelopeFollower` | class | Audio-rate absolute-value envelope follower, normalized/clipped to [0, 1]. |
+| `floatAtom` | function | A `float` atom. |
+| `floatMessage` | function | A `float` message of one atom, at `time` when given. |
+| `formatMessage` | function | Message-box text for a message; `parseMessage(formatMessage(m))` gives an equal message for int, float and symbol atoms. |
+| `formatPanelValue` | function | A value as a panel's control speaks and shows it (DEC-160): a choice's name, or the number to a fixed number of places — never a negative zero — with the unit a reader needs (`1000 Hz`, `-24.0 dB`, `0.003 s`, `0.30`). |
+| `getModulePort` | function | Resolve a module's port by name and family (and optionally direction). |
+| `GraphModule` | class | The Headless base of the modules a graph places (DEC-097): a subclass names its ports, holds its state and is used from code through its members, while a graph reaches the same instance through `ports()` and a project saves it as its `type` and `exportOptions()`. [Headless page](/kernel/headless/graph-module/) |
+| `InletModule` | class | Inside a component: what arrives at inlet `index` of the enclosing component, on the port `output`. |
+| `intAtom` | function | An `int` atom: the value truncated toward zero. |
+| `intMessage` | function | An `int` message of one atom, at `time` when given. |
+| `isNumberAtom` | function | True for an int or float atom. |
+| `isOfflineModuleContext` | function | Whether a context belongs to an offline module environment (DEC-068). |
+| `isOscBundle` | function | True for an OSC bundle (a timetag and elements), false for a single message. |
+| `isProjectModuleUnavailable` | function | True for `ProjectModuleUnavailableError`, also across duplicate package copies. |
+| `isWholeParameter` | function | True for a parameter whose value is a whole number: every type but `number`. |
+| `keepProjectSessionPreloaded` | function | Preload a runtime's Session as members join it, and the Session that replaces it after a rebuild (DEC-069, DEC-094). |
+| `ManualMessageClock` | class | A clock advanced by hand, for tests and offline rendering. |
+| `MAX_CURVE_POINTS` | constant | The most points a curve holds. |
+| `MAX_MC_CHANNELS` | constant | The most channels a multichannel module splits a connection into. |
+| `MAX_MESSAGE_DEPTH` | constant | Nesting limit for synchronous deliveries, shared by every message port. |
+| `MAX_MODULATION_MATRIX_SOURCES` | constant | The most rows a matrix holds: the modules that make its control signals. |
+| `MAX_MODULATION_MATRIX_TARGETS` | constant | The most columns a matrix holds: the parameters it modulates. |
+| `MAX_WAVETABLE_FRAMES` | constant | The most frames in one table. |
+| `MAX_WAVETABLE_SAMPLES` | constant | The most samples in one frame. |
+| `MAX_WAVETABLE_TABLES` | constant | The most tables a wavetable control holds. |
+| `message` | function | A message with an explicit selector. |
+| `messageClockFor` | function | The one shared message clock of an AudioContext. |
+| `MessageDebugger` | class | Watchpoints over a runtime's cords. |
+| `messageFromAtoms` | function | The message a list of atoms makes, as Max forms it: nothing is a bang, one number is an int or float, a leading number makes a list, and a leading symbol becomes the selector — alone, it is a message with no atoms. |
+| `MessageInputPort` | class | Consumer side of the message family. |
+| `MessageOutputPort` | class | Producer side of the message family. |
+| `MessageStackOverflowError` | error class | Raised when nested message deliveries exceed `MAX_MESSAGE_DEPTH`. |
+| `MODULATION_ROUTES` | constant | The capability key under which a context lends its modules the making of modulations. |
+| `ModulationDepth` | class | A control that shows and sets the depth of one modulation of a parameter in the same context. |
+| `ModulationEdit` | class | A switch that chooses a modulation source (DEC-104). |
+| `modulationEditOf` | function | The choice shared by the modules of `context`'s registry; undefined without a context. |
+| `ModulationMatrix` | class | A grid that shows and sets how far each of several control signals carries each of several parameters. |
+| `MODULE_CONTROL` | constant | The capability key under which a module offers its control. |
+| `MODULE_PLUGIN_VERSION` | constant | Version of the module types the packages register. |
+| `ModuleAudioEnvironment` | class | Explicit lazy allocation. [Headless page](/kernel/headless/module-context/) |
+| `moduleBaseOptions` | function | The base options a registration gives the class it constructs. |
+| `ModuleCapabilities` | class | Immutable directory of borrowed capabilities; contained resources are never frozen or disposed. |
+| `ModuleContext` | class | Explicit borrowed context. [Headless page](/kernel/headless/module-context/) |
+| `moduleControlOf` | function | Read a module's control from any module handle that offers one. |
+| `modulePlugin` | function | The project plugin of one module type. |
+| `ModuleProjectRuntime` | class | Owns one active graph and at most one muted candidate. [Headless page](/kernel/headless/module-project-runtime/) |
+| `ModuleRegistry` | class | One explicit scope. [Headless page](/kernel/headless/module-context/) |
+| `moduleScopeChange` | function | How a republished context relates to the previous one. |
+| `multichannelPlugin` | function | Wrap an audio plugin with one `input` and one `output` as `mc.<id>`: the record's `config.channels` instances, each given `config.config`, process one channel each between a splitter and a merger. |
+| `MUSICAL_TIME` | constant | The capability a context lends its musical time under: tempo, meter and position over its Session. |
+| `NestedComponent` | class | The shell of a nested component. |
+| `NodesModule` | class | An interpolation pad: a cursor among nodes, sent as one weight per node. |
+| `nodeWeights` | function | Each node's weight: how far the cursor reaches inside it, normalized to sum to 1. |
+| `normalizeCurve` | function | A curve as it is kept: every point inside the unit square, in order of `x` (points given at one `x` keep the order they came in, which is a step), the first at 0 and the last at 1, at most `MAX_CURVE_POINTS` of them. |
+| `NoteInputPort` | class | Consumer side of the note family. |
+| `NoteMaker` | class | Plays a note for each pitch it receives. |
+| `NoteOutputPort` | class | Producer side of the note family. |
+| `numberedPort` | function | Ports `in0`, `in1`… or `out0`, `out1`… for a module whose port count follows its options. |
+| `numberOf` | function | The first number a message carries, or undefined. |
+| `OutletModule` | class | Inside a component: what reaches its port `input` leaves through outlet `index` of the enclosing component. |
+| `PAD_RESPONSES` | constant | The filter responses a pad can be told it shows. |
+| `panelParameterOf` | function | Read one parameter as a panel's control shows it, from its handle now. |
+| `ParamAudioBus` | class | One full-value CV bus: base lives here and every target has intrinsic zero. |
+| `ParameterBindings` | class | Applies a project's bindings. |
+| `ParameterControl` | class | A dial, slider or number box that shows and sets one parameter of a module in the same context. |
+| `ParameterEnvelope` | class | An envelope curve that shows and sets the attack, decay, sustain and release parameters of a module in the same context. |
+| `parameterGroupsOf` | function | The groups of a module: its own parameters first, captioned with its label (`fallbackLabel` without one), then each instance on its `InsertChain`, in chain order, captioned with its recipe's label (`Insert 1`, … without one). |
+| `ParameterPad` | class | One point on a surface that shows and sets two parameters of a module in the same context. |
+| `ParameterWavetable` | class | A wave that shows and sets the table position of a module in the same context. |
+| `ParamHandle` | class | One authoritative numeric parameter, shared by any number of controls. [Headless page](/kernel/headless/param-handle/) |
+| `ParamMacro` | class | A normalized controller writing the same shared base handles as ordinary UI. [Headless page](/kernel/headless/param-handle/) |
+| `ParamSurface` | class | A borrowed enumeration; creating a surface never transfers handle ownership. [Headless page](/kernel/headless/param-handle/) |
+| `parseAtom` | function | Parse one word of message-box text into an atom. |
+| `parseMessage` | function | Parse message-box text: space-separated atoms; a double-quoted word keeps its spaces. |
+| `parseModuleProject` | function | Validate schema/version, exact references and topology before creating any runtime resources. |
+| `POLY_VOICE` | constant | The capability a `PolyComponent` lends each voice's context: its index, the voice count and the notes allocated to it. |
+| `PolyComponent` | class | A nested component played by several voices (DEC-077): it owns one child context per voice, each a copy of the same contents, and each note into its `notes` input goes to one voice at a time. |
+| `PORT_FAMILIES` | constant | The six port families, in the order a host lists them: audio, note, control, transport, source and message. |
+| `PortListeners` | class | Ordered, reentrancy-safe listener set shared by the port families. |
+| `PresetBank` | class | Slots of stored values, recalled whole or interpolated. |
+| `PresetModule` | class | Stores and recalls the values of the modules beside it. |
+| `ProjectModuleUnavailableError` | error class | Thrown by a plugin factory when its module cannot exist in this environment (a capability, preparation or resource it needs is unavailable). |
+| `ProjectPluginRegistry` | class | Exact plugin/version dispatch. [Headless page](/kernel/headless/module-project-runtime/) |
+| `PUBLISHED_PARAMETERS` | constant | The capability a component lends its child context: the handle of each parameter it publishes, by name (DEC-100). |
+| `PublishedParameter` | class | Inside a component: one parameter the component publishes. |
+| `publishedParameterDescriptor` | function | The parameter descriptor a spec stands for. |
+| `publishedParameterDescriptors` | function | Read a list of specs from options; throws on one that is not a list, is malformed or repeats a name. |
+| `publishedParametersOf` | function | The parameters a set of module records publishes, in document order: the options of each `webmusic.parameter` record, the first of a name winning. |
+| `publishedParameterSpec` | function | The spec a descriptor made by `publishedParameterDescriptor` stands for, as plain options. |
+| `publishedTargetValue` | function | The value a target takes for a published value: the published position mapped onto the target's ends, or the value itself. |
+| `RackModule` | class | The neutral mixing desk under every domain Rack (DEC-063, DEC-068). |
+| `rangePosition` | function | Where `value` sits between `min` and `max`, 0 to 1; by ratio when `logarithmic` and both ends are above zero. |
+| `rangeValue` | function | The value at `position`, 0 to 1, between `min` and `max`; by ratio when `logarithmic` and both ends are above zero. |
+| `renderModuleGraph` | function | Realize a whole module graph offline (DEC-068): the graph is built in an offline scope with its own Session, started on that Session, and rendered once. |
+| `routeModuleOutput` | function | Establish a module output's normal route in a scope: the scope's admission when present, otherwise its default destination (or the audio environment's speakers). |
+| `sameModuleScope` | function | Whether two contexts grant the same resource relationships; see `moduleScopeChange`. |
+| `sampleCurve` | function | `count` levels of a normalized curve, evenly spaced: with `cycle`, the samples of one cycle, from 0 up to but not at 1, as a wave that repeats is read; without it, from 0 to 1 with both ends. |
+| `serializeModuleProject` | function | Canonical validated data only; no runtime objects are visited or serialized. |
+| `SOURCE_SCHEMAS` | constant | Registered source payload schemas. |
+| `sourceMatches` | function | Whether `source` listens to `event`; a source without a channel listens to every channel. |
+| `sourceOrigin` | function | The module a source finally comes from: through every relay it crosses, to the first module that is not one. |
+| `SourcePublisher` | class | Owner side of a source port. |
+| `SourceRelay` | class | What a source cord carries across a boundary (DEC-089): a module that stands for whichever module is cabled into it. |
+| `symbolAtom` | function | A `symbol` atom. |
+| `symbolMessage` | function | A `symbol` message of one atom, at `time` when given. |
+| `VoiceAllocator` | class | Assigns held notes to a fixed number of voices; a new note takes a free voice or steals the oldest. |
+| `VoiceNotes` | class | Inside a PolyComponent's voice: the notes allocated to that voice, on the port `notes`. |
+| `WAM_MODULE` | constant | The capability a Web Audio Module's module lends: the plugin instance with its own GUI. |
+| `wamPlugin` | function | A project plugin that runs Web Audio Modules. |
+| `watchParameterGroups` | function | Watch what changes the groups of a module: the module itself, its chain and every handle in them. |
+| `wavetableAt` | function | The wave at `position` of a table, 0 at its first frame and 1 at its last: the two frames beside it, mixed by how far between them it is. |
+| `withTime` | function | A copy of `value` at `time` (or untimed when `time` is undefined). |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `Atom` | type | One element of a message. |
+| `AudioConnectionMode` | type | How a producer reaches an input: as its main route, or as an extra branch. |
+| `AudioInputPortOptions` | type | Options of `AudioInputPort`: its ID, whether it sums producers or takes one, and its declared latency in seconds. |
+| `AudioMessageClockOptions` | type | Options of `AudioMessageClock`: how early timed messages are delivered, the polling period, and where errors go. |
+| `AudioOutputPortOptions` | type | Options of `AudioOutputPort`: its ID, the destination it plays to while nothing is connected, and where cleanup errors go. |
+| `BoundaryInlet` | type | One inlet channel, seen from inside the component. |
+| `BoundaryKind` | type | What crosses a nested component's boundary: `message`, `audio`, `note` or `source`. |
+| `BoundaryModuleOptions` | type | Options of `InletModule` and `OutletModule`: what crosses the boundary there, and which of the enclosing component's channels. |
+| `BoundaryOutlet` | type | One outlet channel, seen from inside the component. |
+| `CapabilityKey` | type | Identity is the symbol token, not its diagnostic name. |
+| `CaptureSinkOptions` | type | Options of `CaptureSink`: its ID, the recording's media type, and a recorder for an environment without `MediaRecorder`. |
+| `ChannelOptions` | type | Options of `ChannelPack` and `ChannelUnpack`: how many channels, 1 to 32. |
+| `ComponentBoundary` | type | What a component lends its child context. |
+| `ConnectionLease` | type | A precise, revocable resource relationship. |
+| `ControlEnvelopeOptions` | type | Options of `ControlEnvelope`: attack, decay and release in seconds, and the sustain level from 0 to 1. |
+| `ControlEvent` | type | One control gesture from an input device. |
+| `ControlLFOOptions` | type | Options of `ControlLFO`: its frequency in hertz, 1 by default, and its waveform, a sine by default. |
+| `ControlMappingOptions` | type | Options of `ControlMappings`: how a mapping finds its live parameter, and the callback after learning or removing one. |
+| `ControlPort` | type | The control family as a port: a borrowed parameter surface and its handles. |
+| `ControlSignal` | type | A normalized, domain-neutral control output. |
+| `CurvePoint` | type | One point of a curve: its place on the unit square, and how the segment that leaves it is bent. |
+| `DerivedModuleContextOptions` | type | Options of `ModuleContext.derive`: what a child context replaces, inherits or, given `null`, takes away from its parent. |
+| `EnvelopeFollowerOptions` | type | Options of `EnvelopeFollower`: the low-pass corner in hertz that sets how fast it follows. |
+| `EnvelopeStage` | type | One of `ENVELOPE_STAGES`: `attack`, `decay`, `sustain` or `release`. |
+| `GraphModuleOptions` | type | What every graph module takes: its ID, a borrowed module context, and a borrowed environment. |
+| `HoldableClock` | type | What a debugger needs from a message clock: `AudioMessageClock` and `ManualMessageClock` fit. |
+| `JsonValue` | type | A value JSON holds: null, a boolean, a number, a string, or an array or object of them. |
+| `MappableParameter` | type | What a mapping writes: a `ParamHandle`, or anything shaped like one, such as an adapter over an interface object's value. |
+| `Message` | type | A graph message: its selector, its atoms and, for a timed event, its logical time in AudioContext seconds. |
+| `MessageClock` | type | Schedules timed message events on an AudioContext-seconds axis. |
+| `MessageInputPortOptions` | type | Options of `MessageInputPort`: its ID, and how many producers it accepts. |
+| `MessageOutputPortOptions` | type | Options of `MessageOutputPort`: its ID, and where a listener's failure goes. |
+| `MessageProbeEvent` | type | A message about to be delivered along a message cord. |
+| `ModulationDepthKind` | type | The control that shows a `ModulationDepth`: a dial, a slider or a number. |
+| `ModulationDepthOptions` | type | Options of `ModulationDepth`: the module and parameter whose modulation depth it shows, the modulation, its span, and the control that shows it. |
+| `ModulationEditOptions` | type | Options of `ModulationEdit`: the module whose modulations are set while it is on. |
+| `ModulationEditState` | type | Which modulation source the controls of one context are setting the depth of, if any. |
+| `ModulationMatrixOptions` | type | Options of `ModulationMatrix`: its sources as rows and the parameters they modulate as columns. |
+| `ModulationMatrixSource` | type | One row: a module that makes a control signal. |
+| `ModulationMatrixTarget` | type | One column: a parameter of a module. |
+| `ModulationRoute` | type | One modulation to connect: a module's control outlet, a parameter of a module, and how far it is carried. |
+| `ModulationRoutes` | type | The modulations of a running project, kept with it: connect one more, or take one away, as an edit of the project. |
+| `ModuleAdmission` | type | How a module context admits a module's audio output into its mix: it returns the lease that connects it, released to disconnect. |
+| `ModuleAudioEnvironmentOptions` | type | Options of `ModuleAudioEnvironment`: a context to borrow or a factory that makes one, whether a made one is owned, and the time driver its schedulers use. |
+| `ModuleConformanceFailure` | type | One failed check of `checkModuleConformance`: which check, and why. |
+| `ModuleConformanceOptions` | type | Options of `checkModuleConformance`: whether to prepare, how many instances to create and dispose, and the module ID each must report. |
+| `ModuleConformanceReport` | type | What `checkModuleConformance` found: whether it passed, how many instances it made, and each failure. |
+| `ModuleConformanceSubject` | type | One module instance under test and the owner-side cleanup the module itself does not expose. |
+| `ModuleContextOptions` | type | Options of `ModuleContext`: its ID, audio environment, registry, Session, destination, admission, target, capabilities and transport. |
+| `ModuleControl` | type | The control a module offers a host (DEC-078): the kind that shows it, the state to draw, change notifications, and the commands it takes. |
+| `ModuleEnvironment` | type | Shared services for the modules of one plugin set. |
+| `ModuleGraphRenderOptions` | type | Options of `renderModuleGraph`: the offline environment, the root scope's ID, the Session position to start from, and the graph to build. |
+| `ModuleHandle` | type | Borrowed module view. |
+| `ModuleOptionsJson` | type | A value saved for a module: its options and the state it exports, by name. |
+| `ModulePort` | type | Any port a module can expose. |
+| `ModulePortInfo` | type | Fields every port declares, whatever its family. |
+| `ModulePortMap` | type | Ports by family; each family's input and output types. |
+| `ModuleProject` | type | Serializable project state. |
+| `ModuleProjectHooks` | type | What a module may add to its project instance beyond ports and options. |
+| `ModuleRegistryOptions` | type | Options of `ModuleRegistry`: where an observer's failure goes. |
+| `MusicalTimeSource` | type | The Session's musical time, lent to every module of a project (DEC-077): its tempo and meter, the position in bars, beats and ticks, and the audio time of a Session position, for timers that follow the transport. |
+| `NestedComponentOptions` | type | Options of `NestedComponent`: the kind of each inlet and outlet channel, in order. |
+| `NodesModuleOptions` | type | Options of `NodesModule`: how many nodes, where they are, and where the cursor starts. |
+| `NoteEvent` | type | One gate change of one note occurrence. |
+| `NoteInputHandler` | type | What an instrument or note sink does with admitted events. |
+| `NoteInputPortOptions` | type | Options of `NoteInputPort`: its ID, and how many producers it accepts. |
+| `NoteMakerOptions` | type | Options of `NoteMaker`: the next note's velocity, and how long a note sounds. |
+| `NoteOutputPortOptions` | type | Options of `NoteOutputPort`: its ID, and where a listener's failure goes. |
+| `NotePitch` | type | MIDI note number plus an optional detune; no other pitch unit is implied. |
+| `NoteProbeEvent` | type | A note event about to be delivered along a note cord. |
+| `ObservableRuntime` | type | What a debugger needs from a runtime. |
+| `OfflineEnvironmentOptions` | type | Options of `createOfflineModuleEnvironment`: the sample rate, the length in seconds or frames, the channels, and the offline context's constructor. |
+| `OfflineModuleEnvironment` | type | An offline environment for realizing a module graph and rendering it once. |
+| `OscArgument` | type | An OSC argument: int32 (`i`), float32 (`f`), string (`s`), blob (`b`), true/false (`T`/`F`) or nil (`N`). |
+| `OscBundle` | type | An OSC bundle: its time tag, and the messages and bundles it holds. |
+| `OscMessage` | type | One OSC message: its address and arguments. |
+| `OscPacket` | type | What `decodeOsc` reads and `encodeOsc` writes: an OSC message or bundle. |
+| `PadNode` | type | One node of an interpolation pad, in the unit square. |
+| `PadResponse` | type | One of `PAD_RESPONSES`: the filter response a pad draws, `lowpass`, `bandpass`, `highpass` or `notch`. |
+| `PanelParameter` | type | One parameter as a panel's control shows it (DEC-160). |
+| `PanelValueFormat` | type | What `formatPanelValue` reads of a parameter: its choices, its unit, its step and the range a control sweeps. |
+| `ParamAutomationEvent` | type | One automation event on a parameter: set, or ramp linearly or exponentially, to a value at a time on the AudioContext's clock. |
+| `ParamDescriptor` | type | Metadata for one numeric base value; modulation mappings are separate. |
+| `ParameterBindingHost` | type | What `ParameterBindings` reads from its host: the live parameter, message output and message input of an endpoint, while they are there. |
+| `ParameterBindingState` | type | Whether a binding is applied now. |
+| `ParameterControlKind` | type | The control that shows a `ParameterControl`: a number, slider, dial, toggle, menu, tabs, list or button. |
+| `ParameterControlOptions` | type | Options of `ParameterControl`: the module and parameter it shows, and the control that shows it. |
+| `ParameterEnvelopeOptions` | type | Options of `ParameterEnvelope`: the module whose envelope it shows, and the parameter of each stage. |
+| `ParameterGroup` | type | One group: what it is captioned, and the handles under it. |
+| `ParameterPadOptions` | type | Options of `ParameterPad`: the module and the two parameters the pad moves, and the response it draws. |
+| `ParameterWavetableOptions` | type | Options of `ParameterWavetable`: the module, and the parameter of the table position it shows. |
+| `ParamHandleOptions` | type | Options of `ParamHandle`: the base value it starts at, and the synchronous write to its backend. |
+| `ParamMacroTarget` | type | One parameter a macro moves: the parameter, and the ends of its range in the parameter's own unit. |
+| `ParamMapping` | type | A connected modulation of a parameter: its name, the module whose signal drives it, its depth and polarity; release it to disconnect. |
+| `ParamMappingOptions` | type | Additive depth is expressed in the destination parameter's native unit. |
+| `ParamMeter` | type | A reading of the value a parameter has with its modulation (DEC-104), for something that shows it. |
+| `ParamSnapshot` | type | A parameter's state: its base value, its revisions, whether it is disposed, and its live value. |
+| `ParamType` | type | What a parameter's number means (DEC-100). |
+| `PolyComponentOptions` | type | Options of `PolyComponent`: a nested component's options, and how many voices, 1 to 64. |
+| `PolyVoice` | type | What a PolyComponent lends each voice's context (DEC-077): its index and the notes allocated to it. |
+| `PortDirection` | type | Which way a port faces: `input` or `output`. |
+| `PortFamily` | type | The signal families a module port can carry (DEC-068; `message` from DEC-075). |
+| `PortMultiplicity` | type | `single` accepts one producer (or, for an output, one main route); `sum` accepts several. |
+| `PortReadiness` | type | Observable resolution state. |
+| `PresetModuleOptions` | type | Options of `PresetModule`: how many slots, and the stored slots by number. |
+| `PresetValues` | type | A preset's values by key; an array blends element by element. |
+| `ProbeEvent` | type | What a `MessageDebugger` probe saw on a connection: a message or a note. |
+| `ProjectAssetReference` | type | An asset a project declares: its ID and URI, and optionally its media type and integrity hash. |
+| `ProjectAutomationPoint` | type | One point of an automation track: set or ramp to a value at a time in Session seconds. |
+| `ProjectAutomationRecord` | type | An automation track in a project: the parameter it drives, its points, how it loops, and whether it is suspended. |
+| `ProjectBindingInput` | type | A source a binding reads (DEC-100): a control device, as a mapping's; the base value of a parameter; or the first number of each message a module sends from one of its message outputs. |
+| `ProjectBindingRecord` | type | One binding from a source to a parameter (DEC-100), applied by the project runtime wherever the project runs. |
+| `ProjectBindingSource` | type | What drives a bound parameter (DEC-100): one input, or an expression over up to nine of them, read as `$f1`…`$f9` in the order listed and compiled by `compileExpr`. |
+| `ProjectComment` | type | A text note on the canvas of one context (DEC-076). |
+| `ProjectConnectionRecord` | type | A connection in a project: its ID, kind, ends and mode. |
+| `ProjectConnectionRequest` | type | What a runtime's `connect` receives for a connection its modules cannot make themselves: the record, both instances, the context and an abort signal. |
+| `ProjectConnector` | type | Adapters explicitly opt in to domain signals; undefined means retained unresolved. |
+| `ProjectContextRecord` | type | A module context in a project: its ID, its parent, and the module that owns a nested one. |
+| `ProjectDiagnostic` | type | Why part of a project did not resolve: its kind, its ID and the reason. |
+| `ProjectEditorBinding` | type | An editor's binding to a running project, from `createProjectEditorBinding`: read its state, connect, disconnect, move a module, and subscribe. |
+| `ProjectEditorConnection` | type | A connection as a project editor draws it: its ends and mode, whether it is connected, and why not. |
+| `ProjectEditorConnectRequest` | type | A connection an editor asks for: its ends and its mode. |
+| `ProjectEditorModule` | type | A module as a project editor draws it: its ID, context, label, ports and position. |
+| `ProjectEditorOptions` | type | Options of `createProjectEditorBinding`: the depth a new modulation starts at, in the destination's own unit. |
+| `ProjectEditorPort` | type | A port as a project editor draws it: its ID, label, direction and signal kind. |
+| `ProjectEditorState` | type | What a project editor draws: the modules, the connections, and whether editing is disabled. |
+| `ProjectEndpoint` | type | One end of a connection: a module and its port. |
+| `ProjectFactoryRequest` | type | What a plugin factory's `create` receives: the module record, its context, an abort signal, and the module's assets by role. |
+| `ProjectFont` | type | A font of the presentation (DEC-101): a family name and the project asset its face loads from. |
+| `ProjectGroup` | type | Modules selected and moved together. |
+| `ProjectJson` | type | A value a project file holds: read-only JSON. |
+| `ProjectJsonObject` | type | An object in a project file: string keys with `ProjectJson` values. |
+| `ProjectLayout` | type | A project's layout: the canvas, the presentation, comments and groups, and the stage, theme, rules, skins, fonts, decorations and page a component keeps there. |
+| `ProjectMacroRecord` | type | A macro in a project: its value, and the parameters it moves, each with its range. |
+| `ProjectMappingRecord` | type | One mapping from a control source to a parameter (DEC-076). |
+| `ProjectMappingSource` | type | What drives a mapped parameter: a MIDI controller, pitch bend, program change or a computer key. |
+| `ProjectModulationRecord` | type | A modulation in a project: its source, the parameter it drives, its depth and polarity. |
+| `ProjectModuleInstance` | type | Exclusively owned by one staged graph. |
+| `ProjectModuleLayout` | type | Where a module's box is on the canvas or in the presentation, and its size once resized. |
+| `ProjectModuleRecord` | type | A module in a project: its ID, plugin, context, label and config, and the assets it uses by role. |
+| `ProjectParamEndpoint` | type | A parameter in a project: a module and the parameter's ID. |
+| `ProjectPluginFactory` | type | A project plugin: its ID and version, and `create`, which makes a fresh module instance for a record. |
+| `ProjectPluginLookup` | type | Where a runtime finds the factory for a plugin ID and version, such as a `ProjectPluginRegistry`. |
+| `ProjectPluginReference` | type | Which plugin makes a module: its ID and version. |
+| `ProjectPortDescriptor` | type | A port a running module declares: its ID, label, kind and direction. |
+| `ProjectPreloadOptions` | type | How a runtime preloads its Session. |
+| `ProjectRestoreOptions` | type | Options of `ModuleProjectRuntime.restore`: an abort signal, and whether to play once restored. |
+| `ProjectRestoreResult` | type | What a restore ended in: committed or cancelled, with the snapshot. |
+| `ProjectRuntimeModule` | type | A module as a running project holds it: its record, whether it is ready, its ports, and its audio owner. |
+| `ProjectRuntimeOptions` | type | Options of `ModuleProjectRuntime`: the borrowed audio environment, the plugins, the destination, and how it connects, preloads and resolves assets. |
+| `ProjectRuntimeResources` | type | Borrowed current resources; disposal stays with ModuleProjectRuntime. |
+| `ProjectRuntimeSnapshot` | type | A running project's state: the project and its revision, whether it is restoring or disposed, its modules, and what did not resolve. |
+| `ProjectSessionState` | type | The Session state a project saves: its position, rate, loop and tempo. |
+| `ProjectSignalKind` | type | What a connection carries: `audio`, `control`, `note`, `transport`, `source` or `message`. |
+| `ProjectStyleRule` | type | One style rule (DEC-101): declarations for one named part, in one named state or in all of them. |
+| `ProviderScope` | type | A provider's derived context plus the resources it created and must release. |
+| `ProviderScopeOptions` | type | Options of `createProviderScope`: the derived context's ID, the context it borrows, and whether it owns a Session of its own. |
+| `PublishedParameterLender` | type | What a component lends its child context: the handle of each parameter it declares, by name. |
+| `PublishedParameterOptions` | type | Options of `PublishedParameter`: the parameter it publishes, and the parameters of the modules beside it that follow it. |
+| `PublishedParameterSpec` | type | One published parameter, as options: what a project saves and a host reads. |
+| `PublishedParameterTarget` | type | An inner parameter a published one sets. |
+| `RackChannel` | type | Read-only view of one Rack channel. |
+| `RackModuleOptions` | type | Options of `RackModule`: its ID, the effect in its master chain's compatibility slot, and where errors go. |
+| `RestoredOptions` | type | A module's own options from a saved config and the registration's base options. |
+| `SignalProbe` | type | A signal probe: an analyser that listens to one output across rebuilds. |
+| `SourcePort` | type | Read side of the source family, as companions see it. |
+| `SourcePublisherOptions` | type | Options of `SourcePublisher`: its ID, the schema version it publishes, and where a listener's failure goes. |
+| `SourceReadiness` | type | Whether a source has its data: `empty`, `loading`, `ready` or `error`. |
+| `SourceSnapshot` | type | One coherent observation. |
+| `TransportCommands` | type | Commands a provider chose to lend. |
+| `TransportPort` | type | Read side, plus optional lent commands, of one Session. |
+| `TransportPortOptions` | type | Options of `createTransportPort`: its ID, and whether it lends play, pause, seek, rate and loop commands to its consumers. |
+| `TransportPortOutcome` | type | A command result. |
+| `TransportPortSnapshot` | type | A transport observation in the port's named axis. |
+| `VoiceAssignment` | type | Where `VoiceAllocator` put a key: the voice that plays it, and the key that lost the voice to it. |
+| `VoiceSteal` | type | What `VoiceAllocator` does when every voice is busy: take the oldest (`oldest`), or drop the new key (`none`). |
+| `WamConstructorLike` | type | A WAM module's default export. |
+| `WamInstanceLike` | type | The part of a `WebAudioModule` instance the adapter uses. |
+| `WamModule` | type | What a WAM module lends its editor: the instance and its own GUI. |
+| `WamNodeLike` | type | The part of a `WamNode` the adapter uses. |
+| `WamParameterInfoLike` | type | The parameter description a WAM node reports. |
+| `WamPluginOptions` | type | Options of `wamPlugin`: its plugin ID, the host group of each AudioContext, and which module URLs it may load. |
+| `Watchpoint` | type | A watchpoint on a connection: whether it traces each hit or also breaks, and the condition a message must meet. |
+| `WatchpointHit` | type | One hit of a watchpoint: the watchpoint, and the event that hit it. |

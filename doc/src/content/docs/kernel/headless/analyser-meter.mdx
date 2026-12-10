@@ -1,0 +1,71 @@
+---
+title: 'AnalyserMeter'
+description: 'A level and spectrum meter over an AnalyserNode it owns or borrows: RMS, peak, decaying peak hold and spectrum bars.'
+sidebar:
+  order: 4
+---
+import HlKernelAnalyserMeterDemo from '../../../../components/headless/HlKernelAnalyserMeterDemo.astro';
+
+<HlKernelAnalyserMeterDemo />
+`AnalyserMeter` reads an `AnalyserNode` on demand. Each `readLevel()` returns
+the frame's RMS, a scaled display level, the instantaneous peak and a peak
+hold that decays by `peakDecay` per read; `readSpectrum(bars)` averages the
+frequency bins into the given number of bars, from 0 to 1. Both families'
+level meters read through it.
+
+## Import
+
+```ts
+import {AnalyserMeter} from '@webmusic/kernel/meter';
+
+// Borrow an analyser something else owns: the meter never connects or disconnects it.
+const meter = new AnalyserMeter({analyser: player.analyser});
+
+const tick = () => {
+  const {level, peak, peakHold} = meter.readLevel();
+  const bars = meter.readSpectrum(16);
+  draw(level, peak, peakHold, bars);
+  requestAnimationFrame(tick);
+};
+requestAnimationFrame(tick);
+```
+
+## Ports and composition
+
+A meter is a tap, not a module: give it `analyser` to borrow a node already in
+a graph, such as a player's metering tap, or `context` to make an owned
+pass-through tap with `input` and `output` nodes to insert. The two are
+exclusive, so who releases the analyser is never ambiguous. A meter reads only
+when asked: drive it from `requestAnimationFrame` or a timer the caller owns.
+
+## Ownership
+
+A borrowed analyser is never connected, disconnected or reconfigured; an
+owned tap is created with `fftSize` (1024) and `smoothingTimeConstant` (0.8)
+and released by `dispose()`. `configure(options)` retunes it while it runs —
+`levelScale`, `peakDecay` and `minimumBars`, and the FFT size and smoothing
+of an owned tap only; a borrowed analyser's settings are never assigned, and
+the source never changes.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`AnalyserMeter`** — `new AnalyserMeter(options?)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `analyser` | getter | The owned or borrowed analyser currently read. |
+| `input` | getter | Input of an owned tap; absent when borrowing an analyser. |
+| `output` | getter | Output of an owned tap; absent when borrowing an analyser. |
+| `ownsGraph` | getter | Whether this meter created and owns its tap graph. |
+| `configure(options?)` | method | Update tuning without replacing the graph or its public input/output ports. Owned analyser settings are validated together and rolled back on failure; borrowed analysers are never reconfigured. Omitted fields stay unchanged. |
+| `readLevel()` | method | Read one time-domain frame and derive its level, peak and peak hold. |
+| `readSpectrum(bars?)` | method | Read one frequency-domain frame, aggregated into normalized bars. |
+| `dispose()` | method | Release an owned graph; a borrowed analyser is never disconnected. Every owned node is attempted even when an earlier disconnect throws, and the meter has reached its disposed state before the first error is rethrown. Repeated calls are safe. |
+
+</details>
+
+## Related
+
+- [@webmusic/kernel/meter](/kernel/api/meter/) — the entry, the frame type and `aggregateSpectrumBars`.
+- [AudioMeterController](/audio/headless/analyze/audio-meter/) — Audio's meter, which reads through this class.

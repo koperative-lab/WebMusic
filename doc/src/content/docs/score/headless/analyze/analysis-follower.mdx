@@ -13,7 +13,7 @@ position together. It borrows a `ScorePlaybackSource`, owns its subscription and
 an analysis session, and publishes plain state for application-owned UI.
 It creates no player, audio context, timer, file request or DOM.
 
-Use [createAnalysisSession](/score/headless/analyze/analysis-session/) for
+Use [createScoreAnalysisSession](/score/headless/analyze/analysis-session/) for
 caller-driven score edits alone. Use this follower when custom UI also needs
 source replacement, readiness, active notes and navigation.
 
@@ -95,7 +95,7 @@ end of playback or completion of any presentation animation.
 | --- | --- | --- | --- |
 | `score` | option | borrow source | Explicit immutable `Score`; omit to follow source data. |
 | `playback` | option | none | Borrowed `ScorePlaybackSource`, normally `player.playback`. |
-| `analysis` | option | session defaults | `AnalysisSessionOptions`: `windowQuarters: 2`, `motifLength: 4`, `minOccurrences: 2`. Fixed for this follower’s lifetime. |
+| `analysis` | option | session defaults | `ScoreAnalysisSessionOptions`: `windowQuarters: 2`, `motifLength: 4`, `minOccurrences: 2`. Fixed for this follower’s lifetime. |
 
 **Commands**
 
@@ -112,7 +112,7 @@ end of playback or completion of any presentation animation.
 | --- | --- | --- |
 | `revision` | state | Revision of the published follower state. |
 | `score` | state | Effective Score, or `undefined` when unavailable. |
-| `result` | state | `AnalysisResult` for the effective score, or `undefined` without an available result. |
+| `result` | state | `ScoreAnalysisResult` for the effective score, or `undefined` without an available result. |
 | `readiness` | state | `ScorePlaybackReadiness` or `'mismatched'`; standalone supplied data is ready. |
 | `playbackState` | state | Source `ScorePlaybackState`. |
 | `nominalSeconds` | state | Current nominal position or `null` when unavailable. |
@@ -217,7 +217,8 @@ timestamps retain the previous anchor timestamp.
 `rateFromDurations(nominalDurationSeconds, transportDurationSeconds): number`
 returns their ratio when both durations are positive finite numbers and the
 ratio is finite; otherwise it returns `1`. Unlike dividing current positions,
-this remains defined at the start of playback.
+this remains defined at the start of playback. It is stateless, so it is
+exported from `@webmusic/score/analyze` rather than beside the clock (DEC-173).
 
 **Lifecycle and events**
 

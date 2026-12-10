@@ -1,7 +1,9 @@
 ---
 // One insert declaration in its smallest audible composition: a player whose
-// own chain the effect joins by containment, and the attached panel that edits
-// the realized instance. The type switch replaces the recipe in place.
+// own chain the effect joins by containment, and the panel of its own domain
+// that edits the realized instance — an Audio page needs no Score package.
+// The type switch replaces the recipe in place; both offer Kernel's eleven
+// effect types (DEC-158).
 import ElementDemo from '../ElementDemo.astro';
 import ElementComposition from '../ElementComposition.astro';
 
@@ -25,14 +27,15 @@ const WAV = `${import.meta.env.BASE_URL}wav/Arabesque%20No.1.wav`;
           <audio-effect id={id} type="filter" frequency="1200" q="0.7"></audio-effect>
         </audio-player>
       )}
-      <score-synth-panel target={`#${id}`} sections="effects"></score-synth-panel>
+      {tag === 'score-effect' && <score-synth-panel target={`#${id}`} sections="effects"></score-synth-panel>}
+      {tag === 'audio-effect' && <audio-panel target={`#${id}`}></audio-panel>}
     </ElementComposition>
   </div>
 </ElementDemo>
 
 <script>
   import {defineScorePlayerElement, defineScoreEffectElement, defineSynthPanelElement} from '@webmusic/score/play/element';
-  import {defineAudioPlayerElement, defineAudioEffectElement} from '@webmusic/audio/play/element';
+  import {defineAudioPlayerElement, defineAudioEffectElement, defineAudioPanelElement} from '@webmusic/audio/play/element';
   import {mountDemos} from '../demo-lifecycle';
 
   defineScorePlayerElement();
@@ -40,6 +43,7 @@ const WAV = `${import.meta.env.BASE_URL}wav/Arabesque%20No.1.wav`;
   defineSynthPanelElement();
   defineAudioPlayerElement();
   defineAudioEffectElement();
+  defineAudioPanelElement();
 
   mountDemos('[data-effect-demo]', (root, scope) => {
     scope.add(() => {

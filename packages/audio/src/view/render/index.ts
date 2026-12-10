@@ -3,32 +3,13 @@
 // live at `@webmusic/audio/view/headless`.
 export {renderWaveformVisualizer} from './waveform';
 export {renderSpectrogramVisualizer} from './spectrogram-view';
-export {renderLoudnessMeter} from './meter';
+export {renderPitchVisualizer} from './pitch-view';
 export {
   paintWaveformOverview,
   type AudioCanvasFrame,
   type WaveformOverviewOptions,
 } from './overview';
 export {paintLiveProjection, type LiveProjectionRenderOptions} from './live';
-export {
-  createAudioMeterPainter,
-  paintAudioMeterDisplay,
-  paintVuMeter,
-  paintLoudnessMeter,
-  paintWaveformHistory,
-  paintOscilloscopeTrace,
-  paintSpectrumFrame,
-  paintSpectrogramHistory,
-  paintStereometer,
-  defaultAudioMeterPalette,
-  meterRampColor,
-  meterHueColor,
-  parseCssColor,
-  VU_SCALE_MARKS,
-  type AudioMeterPainter,
-  type AudioMeterPalette,
-  type AudioMeterTheme,
-} from './meter-display';
 export {bindPlayerToWaveform, type BindWaveformOptions, type WaveformBinding} from './binding';
 export {
   bindAudioTimelineViewport,

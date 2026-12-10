@@ -18,10 +18,10 @@ import LiveDemoCanvas from './LiveDemoCanvas.astro';
 <script>
   import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
   import {Sound} from '@webmusic/score/play/headless';
-  import {defineAllElements, type ScorePlayerElement, type SynthPanelElement} from '@webmusic/score/play/element';
+  import {defineAllScorePlayElements, type ScorePlayerElement, type SynthPanelElement} from '@webmusic/score/play/element';
   import {mountDemos} from './demo-lifecycle';
 
-  defineAllElements();
+  defineAllScorePlayElements();
 
   mountDemos('[data-modulation-demo]', (root, scope) => {
     const host = root.querySelector<HTMLElement>('[data-modulation-host]')!;

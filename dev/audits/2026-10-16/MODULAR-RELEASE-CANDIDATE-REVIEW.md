@@ -135,7 +135,7 @@ live ADSR edit and uninterrupted rate retiming. Evidence: `score/results.json`.
 
 Owners: [module-input.ts](../../../packages/audio/src/play/element/internal/module-input.ts),
 lines 39–48 and 68–69;
-[audio-spectrum-analyzer.ts](../../../packages/audio/src/analyze/element/audio-spectrum-analyzer.ts),
+[audio-spectrum-analyzer.ts](../../../packages/audio/src/analyze/element/audio-spectrum.ts),
 line 174, and the equivalent Level, Oscilloscope and Transient setup paths.
 
 Each Element installs its returned disposer after synchronous binding setup.
@@ -176,7 +176,7 @@ Evidence: `error-retain` cases in `elements/native-results-public.json`.
 
 Owners: [tsup.config.mjs](../../../packages/audio/tsup.config.mjs), independent
 View/Analyze IIFEs at lines 37–45 and 77–79;
-[audio-meter.ts](../../../packages/audio/src/view/element/audio-meter.ts),
+[audio-meter.ts](../../../packages/audio/src/analyze/element/audio-meter.ts),
 registration at lines 463–465.
 
 The public CDN example loads both View and Analyze. Both expose

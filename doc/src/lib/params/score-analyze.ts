@@ -22,17 +22,25 @@ const PORT = {name: 'port', kind: 'text', placeholder: 'source', fallback: 'foll
 // A type switch shows above a demo once a tag has more than one drawing.
 const type = (options: readonly string[], note: string): ParamSpec => ({name: 'type', kind: 'enum', ...(options.length > 1 ? {switch: true} : {}), options, fallback: options[0]!, note});
 const THEME = {name: 'theme', kind: 'enum', options: ['mono', 'color'], fallback: 'mono', note: 'mono draws with the page greys; color adds a hue per pitch class, neighbours on the circle of fifths sharing a family of hues.'} as const;
-const HEIGHT = {name: 'height', kind: 'text', placeholder: '160 or 10rem', fallback: 'adaptive — follows the width at the type\'s proportions, up to 216px', note: 'Explicit frame height as a CSS length; a bare number is pixels.'} as const;
+/** The UI Kit's display frame, as Audio's Analyze components size it (DEC-168). */
+const SIZE = {name: 'size', kind: 'enum', options: ['sm', 'md', 'lg'], fallback: 'md — height up to the 144px surface tier', note: 'Preset cap for the adaptive height: the kit surface tiers of 72, 144 or 216px; a type\'s least height wins over it. Width stays fluid.'} as const;
+const WIDTH = {name: 'width', kind: 'text', placeholder: '320 or 20rem', fallback: 'fluid — fills the container', note: 'Explicit host width as a CSS length; a bare number is pixels.'} as const;
+const HEIGHT = {name: 'height', kind: 'text', placeholder: '160 or 10rem', fallback: 'adaptive — follows the width at the type\'s proportions up to the size cap', note: 'Explicit frame height as a CSS length, however small; a bare number is pixels. Overrides size.'} as const;
 const LABEL = (fallback: string) => ({name: 'aria-label', kind: 'text', fallback, note: 'Accessible name of the display; its current reading follows it.'}) as const;
-const shell = (types: readonly string[], typeNote: string, label: string): readonly ParamSpec[] => [SRC, FORMAT, INPUT, PORT, type(types, typeNote), THEME, HEIGHT, LABEL(label)];
+const shell = (types: readonly string[], typeNote: string, label: string): readonly ParamSpec[] => [SRC, FORMAT, INPUT, PORT, type(types, typeNote), THEME, SIZE, WIDTH, HEIGHT, LABEL(label)];
 const PROPERTIES: readonly MemberSpec[] = [
   {name: 'score', note: 'Explicit Score overrides src and borrowed input data.'},
   {name: 'inputModule', note: 'Explicit module input; follows its source port, or the one port names. null unbinds.'},
   {name: 'type', note: 'Reflects type; an unknown value reads as the default.'},
   {name: 'theme', note: 'Reflects theme.'},
+  {name: 'size', note: 'Reflects size; an unknown value reads as md.'},
+  {name: 'width', note: 'Reflects width as a CSS length, or undefined.'},
   {name: 'height', note: 'Reflects height as a CSS length, or undefined.'},
 ];
-const SEEK: readonly MemberSpec[] = [{name: 'webscore:seek', note: '{quarters, seconds} when a display with a time axis moves the playhead; seconds are nominal.'}];
+const SEEK: readonly MemberSpec[] = [
+  {name: 'webscore:seek', note: '{quarters, seconds} when a display with a time axis moves the playhead; seconds are nominal.'},
+  {name: 'webscore:error', note: '{operation, error} when src does not load or the canvas or a seek fails; operation is the tag.'},
+];
 const CHORD_CHANGE: MemberSpec = {name: 'webscore:chordchange', note: '{chord, midis} in live mode after a named held chord remains stable; silence/reset cancel it.'};
 
 export const SCORE_ANALYZE_PARAMS: ElementParamCatalog = {

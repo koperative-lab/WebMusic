@@ -2,13 +2,13 @@
 // CANONICAL programmatic-demo pattern. Each demo has a title bar and
 // a body whose UI is wired client-side to a programmatic API — no custom
 // element involved. This one is analysis-only (no audio): an incremental
-// AnalysisSession over an evolving score.
+// ScoreAnalysisSession over an evolving score.
 import LiveDemoCanvas from '../LiveDemoCanvas.astro';
 ---
 <div class="wui-panel wui-panel--flow not-content" data-programmatic-analysissession>
   <div class="wui-panel__title">
     <span>@webmusic/score/analyze/headless</span>
-    <strong>createAnalysisSession</strong>
+    <strong>createScoreAnalysisSession</strong>
   </div>
   <LiveDemoCanvas>
     <div class="wui-row">
@@ -24,7 +24,7 @@ import LiveDemoCanvas from '../LiveDemoCanvas.astro';
 
 <script>
   import {mountDemos} from '../demo-lifecycle';
-  import { createAnalysisSession } from '@webmusic/score/analyze/headless';
+  import { createScoreAnalysisSession } from '@webmusic/score/analyze/headless';
   import {arabesqueExcerpt, loadArabesqueScore} from '../headless/arabesque-score';
 
   mountDemos('[data-programmatic-analysissession]', async (root, scope) => {
@@ -36,7 +36,7 @@ import LiveDemoCanvas from '../LiveDemoCanvas.astro';
     const chordsEl = root.querySelector('[data-chords]') as HTMLElement;
     const romanEl = root.querySelector('[data-roman]') as HTMLElement;
 
-    const session = createAnalysisSession(passages[0], { windowQuarters: 2 });
+    const session = createScoreAnalysisSession(passages[0], { windowQuarters: 2 });
 
     const render = () => {
       const r = session.result;

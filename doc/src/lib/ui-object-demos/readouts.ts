@@ -4,19 +4,23 @@ import {
   type FrameTick, type NameplateState, type WheelState,
 } from '@webmusic/ui/harmony';
 import {mountFretboard, mountKeyboard, mountStaff, type FretboardState, type KeyboardState, type StaffState} from '@webmusic/ui/pitch';
+import {mountSteps} from '@webmusic/ui/signal';
 import {mountTimeline, type TimelineState} from '@webmusic/ui/timeline';
+import {writtenStaffMarks} from '@webmusic/score/view';
 import {mountArabesqueMaterial, sourceSpanAt, type ArabesqueMaterial, type DemoSpan} from './arabesque-material';
 import {uiObjectFamily} from '../../../shared/ui-presenter-catalog';
 import {objectCards, type UiObjectDemoHandle} from './types';
 
 /** Whether middle C is called C4 is a convention, so the caller supplies it. */
 const OCTAVES: ReadonlyMap<number, string> = new Map([[48, 'C3'], [60, 'C4'], [72, 'C5'], [84, 'C6']]);
-/** The clefs, as glyph strings: the staff positions them and knows nothing else. */
-const CLEFS = {upper: '\u{1D11E}', lower: '\u{1D122}'} as const;
-const STRINGS: readonly string[] = ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'];
-/** The open pitch of each string; a tuning is the caller's. */
-const TUNING: readonly number[] = [64, 59, 55, 50, 45, 40];
-const INLAYS: readonly number[] = [3, 5, 7, 9, 12, 15, 17, 19, 21];
+/** The strings low to high, named as `<score-pitch type="fretboard">` names them; a tuning is the caller's. */
+const STRINGS: readonly string[] = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
+const INLAYS: readonly number[] = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
+/** A note's letter, and its sharp or flat, as the fretboard prints it in its dot. */
+const markOf = (label: string): string => label.replace(/-?\d+$/, '').replace('♯', '#').replace('♭', 'b');
+/** How the canvas spells a key it is asked to name: its own choice, since the kit spells none. */
+const KEY_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const keyName = (midi: number): string => `${KEY_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 /** The wheel's reference ring: twelve labels in the order it draws them clockwise. */
 const FIFTHS: readonly string[] = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
 /** How often the canvas re-reads its own clock. The flow lane's frame loop is its own. */
@@ -34,7 +38,10 @@ export function mountReadoutsFamily(host: HTMLElement): UiObjectDemoHandle {
 function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObjectDemoHandle {
   const document = host.ownerDocument;
   const view = document.defaultView;
-  const {spans, chords, duration} = material;
+  const {spans, chords, duration, bars, arrangement} = material;
+  // The keyboard spans whole octaves, C to B, around every note the excerpt plays.
+  const low = Math.floor(material.low / 12) * 12;
+  const high = Math.ceil((material.high + 1) / 12) * 12 - 1;
   // Two cadences: the pitch read-outs and the timeline age and move with
   // every poll; the harmony read-outs are rebuilt only when the span changes,
   // since their own frame loops place them between snapshots.
@@ -69,65 +76,94 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   const {grid, body} = objectCards(host, uiObjectFamily('readouts'));
   const timelineHost = body('timeline');
   const keyboardHost = body('keyboard');
-  const staffHost = body('staff');
   const fretboardHost = body('fretboard');
   const laneHost = body('flow-lane');
   const plateHost = body('nameplate');
   const chipHost = body('chip-strip');
-  for (const host of [timelineHost, keyboardHost, staffHost, fretboardHost, laneHost, plateHost, chipHost]) host.dataset.stretch = '';
+  for (const host of [timelineHost, keyboardHost, fretboardHost, laneHost, plateHost, chipHost]) host.dataset.stretch = '';
+  // The staff fills its card and draws itself only as wide as its clef and chord, centred, as `<score-pitch type="staff">` does.
+  const staffHost = body('staff');
+  staffHost.dataset.stretch = '';
   // The wheel is as tall as it is wide: a narrower box keeps it, and its
   // centre line, inside the card.
   const wheelHost = document.createElement('div');
   wheelHost.style.width = 'min(100%, 6.5rem)';
   body('wheel').append(wheelHost);
 
+  // A region for each bar, the one playing selected: a note per region is too dense to read.
   const timeline = mountTimeline(timelineHost, {
     snapshot: (): TimelineState => ({
       duration,
       playhead: now,
-      regions: spans.filter((entry) => entry.chord.tones.length).map((entry) => ({
-        id: entry.id, label: entry.chord.symbol, start: entry.start, end: entry.end, selected: entry === span(),
+      regions: bars.map((bar) => ({
+        id: `bar-${bar.number}`, label: `Bar ${bar.number}`, start: bar.start, end: bar.end, selected: bar.start <= now && now < bar.end,
       })),
     }),
     seek,
-    selectRegion: (id) => { const found = spans.find((entry) => entry.id === id); if (found) seek(found.start); },
+    selectRegion: (id) => { const found = bars.find((bar) => `bar-${bar.number}` === id); if (found) seek(found.start); },
     subscribe,
   }, {formatPosition: (position) => `${position.toFixed(1)} s`});
 
+  // The beats of the bar playing, the one now inverted and the first shaded: the steps of a cycle (DEC-131).
+  const stepsHost = body('steps');
+  stepsHost.dataset.stretch = '';
+  const steps = mountSteps(stepsHost, {
+    read: () => {
+      const bar = bars.find((each) => each.start <= now && now < each.end);
+      if (!bar) return {count: 4, current: -1, accents: [0]};
+      const count = Math.max(1, Math.round(bar.stampEnd - bar.stampStart));
+      const quarter = (now - bar.start) / Math.max(1e-9, bar.end - bar.start) * (bar.stampEnd - bar.stampStart);
+      return {count, current: Math.min(count - 1, Math.floor(quarter)), accents: [0]};
+    },
+  }, {animate: false, label: 'Beat'});
+  const unsubscribeSteps = subscribe(() => steps.redraw());
+
   const tones = () => span().chord.tones;
+  // The keyboard is also played (DEC-114): a held key joins the marks, and plays no sound here.
+  const played = new Set<number>();
   const keyboard = mountKeyboard(keyboardHost, {
     snapshot: (): KeyboardState => ({
-      low: material.low, high: material.high,
-      marks: tones().map((tone) => ({midi: tone.midi, label: tone.label, role: tone.role, since: span().start})),
-      ghostPitchClasses: material.pitchClasses,
+      low, high,
+      marks: [
+        ...tones().filter((tone) => !played.has(tone.midi)).map((tone) => ({midi: tone.midi, role: tone.role, since: span().start})),
+        ...[...played].map((midi) => ({midi, role: 'other' as const})),
+      ],
       octaveLabels: OCTAVES,
       now,
     }),
     subscribe,
-  }, {fitToWidth: true});
-  // Every column is drawn at once and the sounding one is the anchor, so the
-  // music moves past a fixed line.
+    setNote: (midi, on) => {
+      if (on) played.add(midi);
+      else played.delete(midi);
+      emit(pulses);
+    },
+  }, {fitToWidth: true, keyName});
+  // The notes sounding now as the score writes them, on a grand staff: what `<score-pitch type="staff">` engraves (DEC-157).
   const staff = mountStaff(staffHost, {
     snapshot: (): StaffState => ({
-      marks: spans.flatMap((entry, column) => entry.chord.tones.map((tone) => ({
-        midi: tone.midi, diatonic: tone.diatonic, label: tone.label, role: tone.role, column,
-        ...(column === index ? {since: entry.start} : {}),
-      }))),
-      system: 'grand', clefs: CLEFS, columns: spans.length, activeColumn: index, follow: 'anchor', now,
+      marks: writtenStaffMarks(material.written.filter((note) => note.start <= now && now < note.end), 'grand'),
+      system: 'grand',
     }),
     subscribe,
-  });
+  }, {fit: 'content'});
+  // The guitarist's hand (DEC-129): the arrangement's shape at the playhead, every note of it held and the
+  // ones sounding full, each a letter in its dot, as `<score-pitch type="fretboard">` shows it.
   const fretboard = mountFretboard(fretboardHost, {
-    snapshot: (): FretboardState => ({
-      strings: STRINGS.length, firstFret: 'auto', fretCount: 5,
-      marks: tones().flatMap((tone) => TUNING.flatMap((open, stringIndex) => {
-        const fret = tone.midi - open;
-        return fret >= 0 && fret <= 21 ? [{stringIndex, fret, midi: tone.midi, label: tone.label, role: tone.role, since: span().start}] : [];
-      })),
-      stringLabels: STRINGS, inlays: INLAYS, now,
-    }),
+    snapshot: (): FretboardState => {
+      const at = span().stampStart;
+      const shape = arrangement.shapeAt(at);
+      return {
+        strings: STRINGS.length, firstFret: 'auto', fretCount: 6,
+        marks: (shape?.positions ?? []).map((position) => {
+          const sounding = position.startQuarters <= at && at < position.endQuarters;
+          const label = keyName(position.midi);
+          return {stringIndex: position.string, fret: position.fret, midi: position.midi, label, mark: markOf(label), active: true, weight: sounding ? 1 : .35};
+        }),
+        stringLabels: STRINGS, inlays: INLAYS, now,
+      };
+    },
     subscribe,
-  }, {density: 'compact'});
+  }, {density: 'compact', release: 0});
 
   const flow = mountFlowLane(laneHost, {
     snapshot: (): FlowLaneState => ({
@@ -156,6 +192,9 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
     // The key is the reading's identity: the same symbol one pass later is a new reading.
     return [...all.slice(reading), ...all.slice(0, reading)].map((candidate, at) => ({...candidate, key: `${span().id}:${reading}:${at}`}));
   };
+  // The plate names the notes sounding now, as the keyboard, staff and fretboard show them: it changes when they
+  // do. An arpeggio's spans are shorter than the plate's pop, so it is given no approach and no pop, and keeps
+  // its rows in place while the note sets change.
   const plate = mountNameplate(plateHost, {
     snapshot: (): NameplateState => {
       const next = spans[(index + 1) % spans.length];
@@ -166,17 +205,12 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
         next: {symbol: next.chord.symbol, key: next.id},
       };
     },
-    approach: (tick: FrameTick) => {
-      const at = positionAt(tick.at);
-      const current = spans[spanAt(at)];
-      return (at - current.start) / (current.end - current.start);
-    },
     selectAlternate: (offset) => {
       reading = (reading + offset + 1) % (span().chord.alternates.length + 1);
       emit(changes);
     },
     subscribe: subscribeChanges,
-  });
+  }, {popDuration: 0, stableLayout: true});
 
   const heard = () => spans.slice(0, index + 1);
   const chips = mountChipStrip(chipHost, {
@@ -242,7 +276,8 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
       if (destroyed) return;
       destroyed = true;
       if (timer !== undefined) view?.clearInterval(timer);
-      for (const handle of [timeline, keyboard, staff, fretboard, flow, plate, chips, wheel]) handle.destroy();
+      unsubscribeSteps();
+      for (const handle of [timeline, steps, keyboard, staff, fretboard, flow, plate, chips, wheel]) handle.destroy();
       pulses.clear();
       changes.clear();
       grid.remove();

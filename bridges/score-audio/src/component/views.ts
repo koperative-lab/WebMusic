@@ -14,16 +14,20 @@
 // attribute or the parameter of the Element's module that the manifest names,
 // and takes back a value the Element's own tools write there.
 
-import {clipOfBuffer, type SharedBuffers} from '@webmusic/audio/play/headless';
-import {defineAudioClipViewElement} from '@webmusic/audio/view/element';
-import {createAudioClipEditor, renderAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
+import {clipFromAudioBuffer} from '@webmusic/audio/io';
+import type {SharedBuffers} from '@webmusic/audio/play/headless';
+import {defineAudioClipElement} from '@webmusic/audio/view/element';
+import {createAudioClipEditor, type AudioClipEditor} from '@webmusic/audio/view/headless';
+import {renderAudioDocument} from '@webmusic/audio/play';
 import type {AudioClip} from '@webmusic/audio';
 import {computeSpectrogram} from '@webmusic/audio/analyze';
 import {chordMessage} from './measures';
 import {elementFitOf, fitElementHeight, notifyModuleContext, observeElementModule, provideModuleContext} from '@webmusic/kernel/element';
 import type {AudioOutputPort, ConnectionLease, ModuleHandle, NoteEvent, NoteOutputPort, ParamHandle, ProjectJsonObject} from '@webmusic/kernel/module';
-import {OFFICIAL_COMPONENTS, parameterValue, publishedParameterStart, type ComponentManifest} from './manifest';
-import {componentSettings, type ComponentSettings} from './settings';
+import {parameterValue, publishedParameterStart, type ComponentManifest} from './manifest';
+import {componentSettings} from './presentation';
+import type {ComponentSettings} from './settings';
+import {defineManifestElement} from './registry';
 import type {SurfaceSlot} from './surfaces';
 
 type ClipElement = HTMLElement & {editor: AudioClipEditor | undefined; editable: boolean};
@@ -38,21 +42,17 @@ const UNLINKED = Object.freeze({player: undefined});
 const listen = (element: HTMLElement, listener: () => void): (() => void) => observeElementModule(element, () => listener());
 const admitting = (module: ModuleHandle | undefined): module is Admitting => typeof (module as Partial<Admitting> | undefined)?.admit === 'function';
 
-/** Register the custom element of every official component; safe to call again. */
-export function defineComponentElements(): void {
-  for (const manifest of OFFICIAL_COMPONENTS) manifest.define();
-}
 
 /** A component's Element, configured from its module's config. */
 export function createComponentElement(manifest: ComponentManifest, config: ProjectJsonObject, document: Document = globalThis.document): HTMLElement {
-  manifest.define();
+  defineManifestElement(manifest);
   const element = document.createElement(manifest.tag);
   for (const [name, value] of Object.entries(manifest.attributes ?? {})) element.setAttribute(name, value);
   configureComponentElement(element, manifest, config);
   const container = manifest.container;
   if (!container) return element;
   // A declaration works inside its owner: the box holds the owner, and the owner holds the declaration.
-  container.define();
+  defineManifestElement(container);
   const outer = document.createElement(container.tag);
   for (const [name, value] of Object.entries(container.attributes ?? {})) outer.setAttribute(name, value);
   outer.append(element);
@@ -147,6 +147,11 @@ export function rebindsOnConfig(manifest: ComponentManifest): boolean {
   return !!manifest.portsFor || manifest.parameters.some(parameter => parameter.buffer);
 }
 
+/**
+ * Options of `bindComponentElement`: the callback inside a gesture, the shared
+ * buffers a buffer parameter names, whether a shown buffer may be edited, and
+ * where errors go.
+ */
 export interface ComponentBindOptions {
   /** Runs inside a pointer or key gesture on the Element, so the caller can resume audio there. */
   readonly onGesture?: () => void;
@@ -360,7 +365,12 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
     const {store, context} = options.buffers;
     if (parameter.buffer === 'clip') {
       // Read-only: the buffer's samples are the Element's clip, and follow the buffer.
-      const show = () => { const buffer = store.get(name); view.clip = buffer ? clipOfBuffer(buffer) : undefined; refreshSpectrogram(); };
+      // A buffer past io's decoded-size limits shows nothing and is reported.
+      const show = () => {
+        const buffer = store.get(name);
+        try { view.clip = buffer ? clipFromAudioBuffer(buffer) : undefined; } catch (error) { view.clip = undefined; report(error); }
+        refreshSpectrogram();
+      };
       show();
       const unsubscribe = store.subscribe(name, show);
       releases.push(() => { unsubscribe(); view.clip = undefined; });
@@ -645,6 +655,7 @@ export function fitComponentElement(element: HTMLElement, manifest: ComponentMan
   return () => { held.delete(element); release(); };
 }
 
+/** Options of `bindBufferView`: whether the waveform may be edited, and where a failed write goes. */
 export interface BufferViewOptions {
   /** Allow editing; each committed edit is rendered and written back to the buffer. */
   readonly editable?: boolean;
@@ -652,12 +663,12 @@ export interface BufferViewOptions {
 }
 
 /**
- * Show a named buffer in an `<audio-clip-view>`, following its changes. With
+ * Show a named buffer in an `<audio-clip>`, following its changes. With
  * `editable`, a committed edit is rendered and written back, so everything
  * that plays the buffer hears it. Returns the release function.
  */
 export function bindBufferView(element: HTMLElement, name: string, buffers: SharedBuffers, context: BaseAudioContext, options: BufferViewOptions = {}): () => void {
-  defineAudioClipViewElement();
+  defineAudioClipElement();
   const view = element as ClipElement;
   let editor: AudioClipEditor | undefined;
   let written: AudioBuffer | undefined;
@@ -671,14 +682,19 @@ export function bindBufferView(element: HTMLElement, name: string, buffers: Shar
     const buffer = buffers.get(name);
     if (buffer && buffer === written) return;
     editor?.dispose();
-    editor = buffer ? createAudioClipEditor(clipOfBuffer(buffer)) : undefined;
+    try {
+      editor = buffer ? createAudioClipEditor(clipFromAudioBuffer(buffer)) : undefined;
+    } catch (error) {
+      editor = undefined;
+      options.onError?.(error);
+    }
     view.editor = editor;
   };
   const commit = () => {
     const current = editor;
     if (!current) return;
     const mine = ++job;
-    void renderAudioClipEditor(current).then(clip => {
+    void renderAudioDocument(current).then(clip => {
       if (mine !== job || current !== editor) return;
       written = clip.toAudioBuffer(context);
       buffers.set(name, written);

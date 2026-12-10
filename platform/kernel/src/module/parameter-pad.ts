@@ -22,8 +22,10 @@ import {watchParameter, type WatchedAxis, type WatchedParameter} from './paramet
 
 /** The filter responses a pad can be told it shows. */
 export const PAD_RESPONSES = Object.freeze(['lowpass', 'bandpass', 'highpass', 'notch'] as const);
+/** One of `PAD_RESPONSES`: the filter response a pad draws, `lowpass`, `bandpass`, `highpass` or `notch`. */
 export type PadResponse = typeof PAD_RESPONSES[number];
 
+/** Options of `ParameterPad`: the module and the two parameters the pad moves, and the response it draws. */
 export interface ParameterPadOptions extends GraphModuleOptions {
   /** The module whose parameters this shows: a module ID in the control's own context. Without one the control is disabled. */
   readonly module?: string;

@@ -19,7 +19,7 @@
 
 import {parseModuleProject, type ModuleProject, type ProjectJsonObject} from '@webmusic/kernel/module';
 import {normalizeLayeredSkin, styleContract, type LayeredSkinDefinition, type SkinLayer, type StyleContract, type StylePart} from '@webmusic/ui';
-import {CONTROL_KINDS} from './controls';
+import {CONTROL_KINDS} from './layout';
 import {isStyleValue, styleSource} from './settings';
 
 export {SKIN_LAYER_KINDS, type LayeredSkinDefinition, type SkinLayer, type SkinLayerKind} from '@webmusic/ui';

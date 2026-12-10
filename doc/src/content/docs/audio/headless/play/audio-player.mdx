@@ -22,7 +22,7 @@ context and clip engine.
 
 ```ts
 import {AudioPlayer, AudioPlaylist, AudioMixer} from '@webmusic/audio/play/headless';
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 
 const player = new AudioPlayer();
 const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav', {context: player.audioContext});
@@ -54,19 +54,19 @@ const dispose = () => {
 `player.module` is the facade's `ModuleHandle`: its `id`, `inserts`,
 `prepare()` (which preloads), `subscribe`, `getPort(name)` and a `ports()`
 enumeration, so
-[`getModulePort(player.module, 'main', 'audio')`](/kernel/api/#module--webmusickernelmodule) resolves its output.
+[`getModulePort(player.module, 'main', 'audio')`](/kernel/api/module/) resolves its output.
 
 | Family | Port | Direction | Present |
 | --- | --- | --- | --- |
 | audio | `main` (alias `output`) | output | Once prepared, while it plays an owned clip or edited sequence; over a borrowed playlist or mixer, that group's own stable output (`peekOutputPort()`), observed and never rerouted |
-| source | `source` | output | Always: `webmusic.audio-clip`, mirroring the selected clip and its loading and error state |
+| source | `source` | output | Always: `webmusic.audio-clip`, mirroring the selected clip and its loading and error state, its owner's preparation of the next source included (`setPreparation`) |
 | transport | `transport` | output | When a `moduleContext` lends one |
 
 With the `moduleContext` option the facade prepares its AudioContext from that
 scope's audio environment, installs no default speaker route and never closes the
 context. An editor document's sequence scheduler takes its lookahead ticks from
 that environment's `createTickSource`, so an offline module render
-([`renderModuleGraph`](/kernel/api/#module--webmusickernelmodule)) advances it
+([`renderModuleGraph`](/kernel/api/module/)) advances it
 in rendered time. It does not register itself with a Session; its host does.
 `<audio-player>` and Bridge's [`registerAudioParticipant`](/bridge/headless/score-audio-session/) register
 it on `clip-seconds`, reporting `shared-anchor` when the buffer engine attaches
@@ -82,6 +82,23 @@ identity and its output tap/context. Assigning the same selected clip is a no-op
 new nonempty clip or transport pauses the previous backend first, preserving its
 position and preventing hidden overlap. Clearing a connection only detaches it. The facade
 never stops or disposes a borrowed backend merely because it is detached.
+
+An owner that fetches and decodes the next source outside the facade — as
+`<audio-player>` does for its `src` — reports it with `setPreparation({loading})`
+and, if that fails, `setPreparation({error})` (DEC-171). The selected clip stays
+selected and playable, while `loading`, `loadError`, `loadstatechange` and the
+`source` port say what is coming: `loading`, then the failure. Committing a clip
+or a transport ends the preparation, the same clip included, and so does
+`setPreparation(undefined)`.
+
+```ts
+player.setPreparation({loading: true});
+try {
+  player.setClip(await loadClipFromUrl('/wav/Arabesque%20No.1.wav'));
+} catch (error) {
+  player.setPreparation({error: error as Error});
+}
+```
 
 The backend supplies all position/state readback. A queue uses seconds within its
 active entry and exposes that clip. A mix uses its group axis and has no single
@@ -124,7 +141,7 @@ resources: observing module capabilities does not prepare a graph.
 The `AudioPlayer` facade exposes `.module` for capability discovery. Its
 `insertChain` is available for its owned clip engine; a source-free or borrowed
 backend does not invent a chain. Explicit preparation and ownership follow the
-selected backend. Use [Kernel routing leases](/kernel/api/#module--webmusickernelmodule)
+selected backend. Use [Kernel routing leases](/kernel/api/module/)
 when admitting an output to a mixer or adding a side tap.
 Readiness observers may start playback. Preparation retains that same engine,
 so subsequent stop/dispose commands release its sources and timers. A source
@@ -135,7 +152,7 @@ replacement or disposal during readiness cancels the superseded preparation.
 ```ts
 import {createAudioClipEditor} from '@webmusic/audio/view/headless';
 import {AudioPlayer} from '@webmusic/audio/play/headless';
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 
 const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
 const editor = createAudioClipEditor(clip);
@@ -219,8 +236,10 @@ throws. Sequence scratch sessions are unavailable.
 
 | Member | Contract |
 | --- | --- |
+| `createAudioPlayerFromUrl(url, options?)` | Load a file through [`@webmusic/audio/io`](/audio/api/io/) and give it to a new player in one call, as Score's `createScorePlayerFromUrl` does (DEC-172). `options` are the player's, plus `load`: the `loadClipFromUrl` options; decoding uses the player's `audioContext` when one is given. |
 | `new AudioPlayer(clip?, options?)` / `createAudioPlayer(clip?, options?)` | Empty by default. `AudioPlayerOptions` uses the [clip engine options](/audio/headless/play/audio-clip-player/): context/destination, engine, media adapter, rate, volume, pan, loop, pitch preservation and effects. Adds positive safe-integer `chunkFrames` (16,384) and `preparedBytesLimit` (67,108,864 bytes) for document sequences. |
 | `setClip(clip \| undefined)` | Replace the selected source; undefined clears it. Source replacement invalidates the old owned playback and scratch work. While a document source is attached, a clip rejects with `source-conflict` and undefined detaches the document. |
+| `setPreparation(state \| undefined)` | Report the owner preparing the next source outside the facade: `AudioPlayerPreparation` `{loading?, error?}`. Publishes through `loading`, `loadError`, `loadstatechange` and the `source` port; an equal state publishes nothing. Ended by the next committed clip or transport, or by undefined (DEC-171). |
 | `setTransport(transport \| undefined)` | Borrow an `AudioPlayerTransport`; undefined detaches the selected borrowed backend. Direct and indirect facade borrowing cycles are rejected. While a document source is attached, a transport rejects with `source-conflict` and undefined detaches the document. |
 | `clip` / `transport` | Readonly selected clip or selected transport; sequences and mixes return no clip. Document playback owns its transport even though this property exposes the borrowed facade path. |
 | `source` | `AudioPlaybackSourceSnapshot`: `{kind: 'empty', clip: undefined, revision}`, `{kind: 'clip', clip, revision}`, or `{kind: 'sequence', clip: undefined, sequence, assets, documentId, documentRevision, revision}`. `revision` counts source publications, independently of the document revision. |
@@ -244,7 +263,7 @@ throws. Sequence scratch sessions are unavailable.
 | `beginScratch()` / `scratching` | Borrow the selected backend's optional scratch session. See [scratch sessions](/audio/headless/play/audio-clip-player/#scratch-sessions). |
 | `seconds` / `currentTime` / `duration` / `progress` | Live position, duration and fraction; zero for empty input. |
 | `playing` | Selected backend's playback state. |
-| `loading` / `loadError` | Selected borrowed backend's pending input and failure; false/undefined for an owned clip or a backend without readiness ports. Playlist prefetch is excluded unless it is the selected entry. |
+| `loading` / `loadError` | The owner's preparation (`setPreparation`) first, then the selected borrowed backend's pending input and failure; false/undefined for an owned clip or a backend without readiness ports. Playlist prefetch is excluded unless it is the selected entry. |
 | `volume` / `rate` / `pan` | Facade clip settings; `rate` reads the effective mapped Session rate for an attached owned clip. A backend can expose narrower control support. |
 | `timingCapabilities` | PlaybackTimingCapabilities declaration without preparing audio; an undeclared external backend reports no shared-clock, future-start or native-loop guarantees. |
 | `schedulingMode` | PlaybackSchedulingMode for the selected backend; see the clip scheduling reference. |
@@ -252,7 +271,7 @@ throws. Sequence scratch sessions are unavailable.
 | `audioContext` | Lazily creates or returns the borrowed AudioContext for shared decoding/owned playback. Throws after disposal. A borrowed group may own a different context; sharing must be configured explicitly. |
 | `clock` | Selected engine's optional read-only transport clock; the facade owns no clock. |
 | `tempoGrid` | Kernel `TempoGrid` of the playing content on the clock's seconds axis: the applied document's `beatGrid`, else the selected clip's `BeatGrid` (its tempo, anchored at its first downbeat or beat); `undefined` without one. |
-| `tempoClock` | Kernel [`TempoClock`](/kernel/api/#tempo-grids-and-the-tempo-clock) pairing `clock` with `tempoGrid`, for beats, bars and the next beat's reference time; `undefined` without either. A new object per read; it never re-anchors the clock. |
+| `tempoClock` | Kernel [`TempoClock`](/kernel/api/transport/#tempo-grids-and-the-tempo-clock) pairing `clock` with `tempoGrid`, for beats, bars and the next beat's reference time; `undefined` without either. A new object per read; it never re-anchors the clock. |
 | `analyser` | Stable owned clip-output analyser or a borrowed backend's optional analyser. Empty input does not create a graph. |
 
 ### Events and lifecycle
@@ -262,7 +281,7 @@ throws. Sequence scratch sessions are unavailable.
 `documentstatechange` carries `.documentBinding`; `statechange` carries `{playing}`, and
 `timeupdate` carries `{seconds, duration, progress}`. Notifications are synchronous;
 `loadstatechange` carries `{loading, error}` when the borrowed input's readiness
-changes, including detachment and disposal. Backend subscriptions supply these
+or the owner's preparation changes, including detachment and disposal. Backend subscriptions supply these
 changes even while playback is paused; no polling or extra clock is required.
 read current state again after reentrant callbacks. Source observation does not
 start playback. `load` carries `{duration}`; `end` carries the clip or undefined
@@ -298,4 +317,4 @@ ownership and timing contract as the owned buffer clip.
 - [AudioClipPlayer](/audio/headless/play/audio-clip-player/) — single-clip transport over a buffer or a media element, with regions, a beat grid, looping and a metering tap.
 - [AudioPlaylist](/audio/headless/play/audio-playlist/) — ordered entries played in sequence on one shared context, prefetching the next while the current one plays.
 - [AudioMixer](/audio/headless/play/audio-mixer/) — coordinates clip/player starts and per-member volume, solo, mute and effect construction.
-- [AudioMeterController](/audio/headless/view/audio-meter/) — read live level, spectrum, float window and stereo frames from a borrowed analyser or an owned transparent tap, and reduce them into the seven meter displays.
+- [AudioMeterController](/audio/headless/analyze/audio-meter/) — read live level, spectrum, float window and stereo frames from a borrowed analyser or an owned transparent tap, and reduce them into the eight meter displays.

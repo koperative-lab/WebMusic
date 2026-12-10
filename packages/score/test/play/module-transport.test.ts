@@ -16,7 +16,7 @@ describe('Session transport control', () => {
     const handle = mountModuleTransport(container, session, undefined, {
       visible: true, time: 'simple', volume: 'off', getVolume: () => 1, onVolumeChange: () => {}, onError: (error) => { throw error; },
     });
-    const elapsed = () => container.querySelector('.wui-transport__time-elapsed')?.textContent;
+    const elapsed = () => container.querySelector('[part~="score-player-elapsed"]')?.textContent;
     await session.play();
     vi.advanceTimersByTime(20);
     expect(elapsed()).toBe('0:00');

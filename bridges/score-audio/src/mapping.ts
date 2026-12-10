@@ -9,6 +9,7 @@
 import {Rational, TimeMap, type TempoEntry} from '@webmusic/score';
 import {BeatGrid} from '@webmusic/audio';
 
+/** Options of `beatGridFromTimeMap`: how many quarters to sample, the beats in a quarter, and a cap on the samples. */
 export interface BeatGridFromTimeMapOptions {
   /** How many quarters of the score timeline to sample. */
   durationQuarters: number;

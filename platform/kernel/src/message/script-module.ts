@@ -37,6 +37,7 @@ export interface ScriptBuffers {
 /** The most samples, all channels together, one read or write may move: about 20 s of stereo at 48 kHz. */
 export const SCRIPT_BUFFER_LIMIT = 2_000_000;
 
+/** Options of `ScriptModule`: how many inputs and outputs it has, and the script's source. */
 export interface ScriptModuleOptions extends GraphModuleOptions {
   /** The named buffers the script may read and write; none by default. */
   readonly buffers?: ScriptBuffers;

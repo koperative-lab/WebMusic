@@ -3,13 +3,18 @@ import {gzipSync} from 'node:zlib';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, sourceOrigin} from '@webmusic/kernel/module';
 import {
-  CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN,
-  componentManifestOf, componentModuleSource, componentPageSource, componentResources, configOfArguments, controlKindOf, controlSize, defineComponentElement,
-  COMPONENT_FRAME, componentContents, componentFrame, componentPorts, componentStage, withComponentStage, componentUsage, findComponentManifest, fitComponentElement, isListener, manifestFor, migrateBufferViews, mountComponent, projectManifest, type ComponentHandle,
-  bindComponentElement, componentSettings, configureComponentElement, createComponentElement, isStyleSetting, settableAttributes, withComponentSetting,
-  SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins, decodeScore, encodeScore,
-  keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
+  CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, componentManifestOf, componentModuleSource,
+  componentPageSource, componentResources, configOfArguments, componentPorts, componentUsage, findComponentManifest, isListener, manifestFor,
+  migrateBufferViews, projectManifest, isStyleSetting, withComponentSetting, SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins,
+  decodeScore, encodeScore, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource, controlKindOf, controlSize,
+  COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage, keepComponentSessionPreloaded,
 } from '../src/component';
+import {
+  defineComponentElement, fitComponentElement, mountComponent, type ComponentHandle, bindComponentElement, componentSettings, configureComponentElement,
+  createComponentElement, settableAttributes, THEME_TOKENS, applyComponentStyle, defineManifestElement,
+} from '../src/component/element';
+import * as ComponentData from '../src/component';
+import * as ComponentElement from '../src/component/element';
 import manifest from '../package.json';
 import {NestedComponent, createStructurePlugins} from '@webmusic/kernel/module';
 import {moduleRecord, portOf} from '../../../test-support/module-text';
@@ -34,6 +39,10 @@ const handles: ComponentHandle[] = [];
 afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); });
 
 describe('component export', () => {
+  it('gives every name one entry: the data and the page entries share none (DEC-174, DEC-175)', () => {
+    expect(Object.keys(ComponentData).filter(name => name in ComponentElement)).toEqual([]);
+  });
+
   it('lists what a project needs beyond the packages', () => {
     expect(componentResources(project())).toEqual({assets: ['midi/Arabesque%20No.1.mid'], plugins: ['webmusic.reference.poly-synth']});
     expect(componentResources(project(), ['webmusic.reference.poly-synth']).plugins).toEqual([]);
@@ -41,14 +50,14 @@ describe('component export', () => {
 
   it('writes a module and a standalone page that define the element', () => {
     const module = componentModuleSource(project(), {tag: 'arabesque-controls'});
-    expect(module).toContain(`import {defineComponentElement} from '@webmusic/bridge/component';`);
+    expect(module).toContain(`import {defineComponentElement} from '@webmusic/bridge/component/element';`);
     expect(module).toContain(`export default defineComponentElement("arabesque-controls", project);`);
     expect(module).toContain('//   webmusic.reference.poly-synth');
     const page = componentPageSource({...project(), id: 'x</script><b>'}, {tag: 'arabesque-controls', title: 'A <b>', assetBase: 'https://example.org/'});
     expect(page).toContain('<arabesque-controls></arabesque-controls>');
     // The default CDN build is the release that wrote the page, read from the manifest.
-    expect(page).toContain(`https://cdn.jsdelivr.net/npm/@webmusic/bridge@${manifest.version}/component/+esm`);
-    expect(componentPageSource(project(), {tag: 'arabesque-controls', version: '9.9.9'})).toContain('@webmusic/bridge@9.9.9/component/+esm');
+    expect(page).toContain(`https://cdn.jsdelivr.net/npm/@webmusic/bridge@${manifest.version}/component/element/+esm`);
+    expect(componentPageSource(project(), {tag: 'arabesque-controls', version: '9.9.9'})).toContain('@webmusic/bridge@9.9.9/component/element/+esm');
     expect(page).toContain('<title>A &lt;b></title>');
     expect(page).not.toContain('</script><b>');
     expect(page).toContain('{base: "https://example.org/"}');
@@ -123,7 +132,7 @@ describe('a component\'s frame (DEC-094, DEC-098)', () => {
     expect([extent.style.width, extent.style.height]).toEqual(['48px', `${layout.contentHeight}px`]);
     // The frame holds the stage alone: a component that is played places a player or a playbar (DEC-098).
     expect([...root.children]).toEqual([stage]);
-    expect(host.querySelector('.wui-transport')).toBeNull();
+    expect(host.querySelector('.webscore-strip, .wap-strip')).toBeNull();
     const frameStyle = host.querySelector('style')!.textContent!;
     expect(frameStyle).not.toContain('wmc__bar');
     expect(frameStyle).not.toMatch(/\.wmc \{[^}]*min-width/);
@@ -222,8 +231,8 @@ describe('mountComponent', () => {
 
   it('takes each view\'s fit from its Element, and keeps one only for a box held to one layout (DEC-094)', () => {
     const declared = (name: string) => { const manifest = findComponentManifest(name)!; return {own: manifest.fit, element: elementFitOf(createComponentElement(manifest, {}))}; };
-    // The level and transient analyzers follow their box too (DEC-103): their plot takes the room the rest leaves.
-    for (const name of ['roll', 'scope', 'meter', 'spectrum', 'level', 'transients', 'clip', 'sheet', 'view', 'live', 'wave']) {
+    // The Analyze tools follow their box too: since DEC-166 each is one frame, whose height attribute is its box's.
+    for (const name of ['roll', 'scope', 'meter', 'spectrum', 'level', 'transients', 'clip', 'sheet', 'view', 'played', 'live', 'wave']) {
       const {own, element} = declared(name);
       expect([name, own, typeof element?.least]).toEqual([name, undefined, 'number']);
     }
@@ -231,7 +240,7 @@ describe('mountComponent', () => {
     expect(declared('keys')).toEqual({own: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24}, element: undefined});
     // A component whose Element declares none keeps its own height in a resized box.
     expect(declared('mixer')).toEqual({own: undefined, element: undefined});
-    expect(declared('level').element).toEqual({kind: 'token', property: '--wm-level-analyzer-height', content: '[part~="level-analyzer-root"]', surface: '[part~="level-analyzer-plot"]', least: 32});
+    for (const name of ['scope', 'spectrum', 'level', 'transients']) expect(declared(name).element).toEqual({kind: 'attribute', least: 32});
   });
 
   it('declares which components scroll their music; every other shows all of itself in its box (DEC-099)', () => {
@@ -253,11 +262,15 @@ describe('mountComponent', () => {
     expect(controlSize('message', {text: '42'}).width).toBe(48);
     expect(controlSize('message', {text: 'loop 2 4'}).width).toBeGreaterThan(48);
     expect(controlSize('tab', {items: ['one', 'two', 'three']}).width).toBeGreaterThan(controlSize('tab', {items: ['one', 'two']}).width);
+    // A list (DEC-114) is as wide as its longest item and as tall as eight rows at most.
+    expect(controlSize('list', {items: ['a', 'b']})).toEqual({width: 96, height: 64});
+    expect(controlSize('list', {items: Array.from({length: 12}, (_, index) => `item ${index}`)}).height).toBe(256);
+    expect(controlSize('list', {items: ['x'.repeat(80)]}).width).toBe(320);
     expect(controlSize('message', {text: 'x'.repeat(400)}).width).toBe(320);
     // Which control a record shows comes from its module type and options, not from its label.
     expect([object('a', 'dial', '0 100'), object('b', 'slider'), object('c', 'number'), object('d', 'tab', 'one two'), object('e', 'menu', 'one'),
-      object('f', 'message', 'go'), object('g', 'multislider'), object('h', 'metro', '4n')].map(controlKindOf))
-      .toEqual(['dial', 'slider', 'number', 'tab', 'menu', 'message', 'multislider', undefined]);
+      object('f', 'message', 'go'), object('g', 'multislider'), object('h', 'metro', '4n'), object('i', 'list', 'one two')].map(controlKindOf))
+      .toEqual(['dial', 'slider', 'number', 'tab', 'menu', 'message', 'multislider', undefined, 'list']);
     expect(findComponentManifest('keys')!.width).toBe(320);
     expect(findComponentManifest('meter')!.width).toBeLessThan(findComponentManifest('scope')!.width);
   });
@@ -273,50 +286,50 @@ describe('mountComponent', () => {
     const run = () => { for (const frame of frames.splice(0)) frame(); };
     const sized = (element: HTMLElement, name: 'clientHeight' | 'offsetHeight', read: () => number) => Object.defineProperty(element, name, {configurable: true, get: read});
     try {
-      // A scope: readouts and tools take 70 px, whatever the plot's height.
+      // A keyboard held to a piano: its row of keys and tools take 70 px, whatever the viewport's height.
       let height = 300;
       const box = document.createElement('div');
-      const scope = document.createElement('div');
+      const keys = document.createElement('div');
       const body = document.createElement('div');
-      body.setAttribute('part', 'root surface');
-      const plot = document.createElement('canvas');
-      plot.setAttribute('part', 'plot');
+      body.setAttribute('part', 'root');
+      const plot = document.createElement('div');
+      plot.setAttribute('part', 'viewport');
       body.append(plot);
-      scope.append(body);
-      box.append(scope);
+      keys.append(body);
+      box.append(keys);
       document.body.append(box);
-      const plotHeight = () => Number.parseFloat(scope.style.getPropertyValue('--wm-oscilloscope-height')) || 176;
+      const plotHeight = () => Number.parseFloat(keys.style.getPropertyValue('--wm-note-height')) || 176;
       sized(box, 'clientHeight', () => height);
       sized(plot, 'offsetHeight', plotHeight);
       sized(body, 'offsetHeight', () => plotHeight() + 70);
-      // The stand-ins below are plain boxes: each is given the fit its component's Element declares (DEC-094).
-      const fitted = (name: string) => { const manifest = findComponentManifest(name)!; return {...manifest, fit: elementFitOf(createComponentElement(manifest, {}))!}; };
-      expect(fitted('scope').fit).toEqual({kind: 'token', property: '--wm-oscilloscope-height', content: '[part~="root"]', surface: '[part~="plot"]', least: 32});
-      const release = fitComponentElement(scope, fitted('scope'));
+      // The stand-ins below are plain boxes: each is given the fit its component's manifest or Element declares (DEC-094).
+      const fitted = (name: string) => { const manifest = findComponentManifest(name)!; return {...manifest, fit: manifest.fit ?? elementFitOf(createComponentElement(manifest, {}))!}; };
+      expect(fitted('keys').fit).toEqual({kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24});
+      const release = fitComponentElement(keys, fitted('keys'));
       run();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('230px');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('230px');
       // Measured again, it has what it needs and writes nothing more.
       run();
       expect(frames).toHaveLength(0);
-      // It follows the box, what it draws, and each thing that holds: a readout that wraps leaves the plot less room,
+      // It follows the box, what it draws, and each thing that holds: a row that wraps leaves the viewport less room,
       // and so does a row a rule takes out while the whole stays as high as its box (DEC-103).
       expect(observed).toEqual([box, body, ...body.children]);
       sized(body, 'offsetHeight', () => plotHeight() + 90);
       resized!();
       run();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('210px');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('210px');
       sized(body, 'offsetHeight', () => plotHeight() + 70);
       height = 120;
       resized!();
       run();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('50px');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('50px');
       // Never shorter than the least the drawing can be.
       height = 40;
       resized!();
       run();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('32px');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('24px');
       release();
-      expect(scope.style.getPropertyValue('--wm-oscilloscope-height')).toBe('');
+      expect(keys.style.getPropertyValue('--wm-note-height')).toBe('');
       expect(disconnect).toHaveBeenCalledTimes(1);
 
       // A roll takes its whole height as an attribute, and gets its own back.
@@ -454,7 +467,7 @@ describe('component manifests (DEC-081)', () => {
     await handle.ready;
     expect(handle.runtime.snapshot().modules.map(module => module.status)).toEqual(['ready', 'ready', 'ready', 'ready', 'ready']);
     expect([...host.querySelectorAll('.wmc__item > *')].map(element => element.localName))
-      .toEqual(['score-note-input', 'score-grid', 'audio-oscilloscope', 'audio-meter', 'audio-spectrum-analyzer']);
+      .toEqual(['score-note-input', 'score-grid', 'audio-oscilloscope', 'audio-meter', 'audio-spectrum']);
     expect(host.querySelector('audio-oscilloscope')!.getAttribute('timebase-ms')).toBe('20');
     expect([host.querySelector('score-note-input')!.getAttribute('start'), host.querySelector('score-note-input')!.getAttribute('end')]).toEqual(['48', '72']);
   });
@@ -468,7 +481,7 @@ describe('component manifests (DEC-081)', () => {
     const handle = mountComponent(host, input, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
     handles.push(handle);
     await handle.ready;
-    const element = host.querySelector('audio-level-analyzer') as HTMLElement & {analyser?: AnalyserNode};
+    const element = host.querySelector('audio-level') as HTMLElement & {analyser?: AnalyserNode};
     expect(element).not.toBeNull();
     expect(element.getAttribute('threshold-dbfs')).toBe('-24');
     expect(element.parentElement!.style.width).toBe('288px');
@@ -536,7 +549,7 @@ describe('component manifests (DEC-081)', () => {
     handles.push(handle);
     await handle.ready;
     expect(host.querySelectorAll('.wmc__item')).toHaveLength(1);
-    const view = host.querySelector('audio-clip-view')!;
+    const view = host.querySelector('audio-clip')!;
     expect(view.getAttribute('aria-label')).toBe('Buffer take');
     // A buffer that is not shown by a clip stays out of the presentation.
     const plain = mountComponent(document.createElement('div'), unplaced, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
@@ -551,8 +564,8 @@ describe('a component\'s own settings (DEC-085)', () => {
 
   it('lets a setting write only what the Element observes and the graph does not own', () => {
     // Nothing is settable until the Element is defined.
-    for (const manifest of [meter, keys, roll]) manifest.define();
-    expect(settableAttributes(meter)).toEqual(expect.arrayContaining(['type', 'theme', 'size', 'bars']));
+    for (const manifest of [meter, keys, roll]) defineManifestElement(manifest);
+    expect(settableAttributes(meter)).toEqual(expect.arrayContaining(['type', 'theme', 'size', 'bands']));
     // Sources and connections are the graph's; a box argument's attribute is its text's; a locked one is the host's.
     for (const name of ['input', 'port', 'id', 'style']) expect(settableAttributes(meter)).not.toContain(name);
     for (const name of ['start', 'end', 'layout', 'routing']) expect(settableAttributes(keys)).not.toContain(name);
@@ -563,10 +576,10 @@ describe('a component\'s own settings (DEC-085)', () => {
     expect(settableAttributes(roll)).toEqual(expect.arrayContaining(['editable', 'tools', 'snap']));
     expect(settableAttributes(meter, {get: () => undefined})).toEqual([]);
     expect(componentSettings(meter, {
-      attributes: {type: 'spectrum', bars: '16', input: '#other', onclick: 'steal()', src: 'https://example.org/x.wav', theme: 7},
+      attributes: {type: 'rta', bands: 'octave', input: '#other', onclick: 'steal()', src: 'https://example.org/x.wav', theme: 7},
       style: {'--wm-meter-fill': ' #222 ', '--wm-meter-track': 'url(https://example.org/x.png)', 'background': 'red',
         '--wm-surface': 'red; background: blue', '--wm-border': 'image-set("x.png" 1x)', '--wm-foreground': 'light-dark(#111, #eee)'},
-    })).toEqual({attributes: {type: 'spectrum', bars: '16'}, style: {'--wm-meter-fill': '#222', '--wm-foreground': 'light-dark(#111, #eee)'}});
+    })).toEqual({attributes: {type: 'rta', bands: 'octave'}, style: {'--wm-meter-fill': '#222', '--wm-foreground': 'light-dark(#111, #eee)'}});
     // Settings that are not a record are no settings.
     expect(componentSettings(meter, {attributes: ['type'], style: 'red'})).toEqual({attributes: {}, style: {}});
     expect([isStyleSetting('--wm-note-height', '96px'), isStyleSetting('--note-height', '96px'), isStyleSetting('--wm-note-height', '')]).toEqual([true, false, false]);
@@ -576,14 +589,14 @@ describe('a component\'s own settings (DEC-085)', () => {
   });
 
   it('writes a setting into a config and takes it out again', () => {
-    const typed = withComponentSetting({buffer: 'loop'}, 'attributes', 'type', 'spectrum');
-    expect(typed).toEqual({buffer: 'loop', attributes: {type: 'spectrum'}});
-    const styled = withComponentSetting(withComponentSetting(typed, 'style', '--wm-meter-fill', '#222'), 'attributes', 'bars', '16');
-    expect(styled).toEqual({buffer: 'loop', attributes: {type: 'spectrum', bars: '16'}, style: {'--wm-meter-fill': '#222'}});
+    const typed = withComponentSetting({buffer: 'loop'}, 'attributes', 'type', 'rta');
+    expect(typed).toEqual({buffer: 'loop', attributes: {type: 'rta'}});
+    const styled = withComponentSetting(withComponentSetting(typed, 'style', '--wm-meter-fill', '#222'), 'attributes', 'bands', 'octave');
+    expect(styled).toEqual({buffer: 'loop', attributes: {type: 'rta', bands: 'octave'}, style: {'--wm-meter-fill': '#222'}});
     // The last setting out leaves the config as it was before any.
-    const cleared = withComponentSetting(withComponentSetting(withComponentSetting(styled, 'attributes', 'type', undefined), 'attributes', 'bars', undefined), 'style', '--wm-meter-fill', undefined);
+    const cleared = withComponentSetting(withComponentSetting(withComponentSetting(styled, 'attributes', 'type', undefined), 'attributes', 'bands', undefined), 'style', '--wm-meter-fill', undefined);
     expect(cleared).toEqual({buffer: 'loop'});
-    expect(typed).toEqual({buffer: 'loop', attributes: {type: 'spectrum'}});
+    expect(typed).toEqual({buffer: 'loop', attributes: {type: 'rta'}});
   });
 
   it('applies settings to the Element over the manifest\'s own attributes, and gives them back', () => {
@@ -648,13 +661,13 @@ describe('a component\'s own settings (DEC-085)', () => {
     document.body.append(host);
     const input = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'meter', contexts: [{id: 'root'}],
       assets: [], modules: [{id: 'meter', contextId: 'root', label: 'meter', plugin: {id: meter.plugin, version: '1.0.0'},
-        config: {attributes: {type: 'spectrum', bars: '16'}, style: {'--wm-meter-fill': '#222'}}}],
+        config: {attributes: {type: 'rta', bands: 'octave'}, style: {'--wm-meter-fill': '#222'}}}],
       connections: [], layout: {modules: [{moduleId: 'meter', x: 0, y: 0}]}});
     const handle = mountComponent(host, input, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
     handles.push(handle);
     await handle.ready;
     const element = host.querySelector('audio-meter') as HTMLElement;
-    expect([element.getAttribute('type'), element.getAttribute('bars'), element.style.getPropertyValue('--wm-meter-fill')]).toEqual(['spectrum', '16', '#222']);
+    expect([element.getAttribute('type'), element.getAttribute('bands'), element.style.getPropertyValue('--wm-meter-fill')]).toEqual(['rta', 'octave', '#222']);
     expect(handle.runtime.snapshot().modules[0]!.status).toBe('ready');
   });
 });
@@ -715,14 +728,14 @@ describe('players and desks in a graph (DEC-084)', () => {
     // Its transport is there and enabled at once: it waits for no score and for no member.
     // It shows the Session's clock unless a setting turns it off.
     expect(player.getAttribute('time-control')).toBe('full');
-    const play = player.querySelector('.wui-transport__play') as HTMLButtonElement;
+    const play = player.querySelector('[part~="score-player-play"] button') as HTMLButtonElement;
     expect([play.disabled, player.querySelector('.wui-status')]).toEqual([false, null]);
     play.click();
     await vi.waitFor(() => expect(handle.runtime.session!.snapshot.paused).toBe(false));
     play.click();
     await vi.waitFor(() => expect(handle.runtime.session!.snapshot.paused).toBe(true));
     // The component drew no transport of its own: the only one is the box's.
-    expect(host.querySelectorAll('.wui-transport')).toHaveLength(1);
+    expect(host.querySelectorAll('.webscore-strip, .wap-strip')).toHaveLength(1);
   });
 
   it('hands a player\'s own module to the companion its source cord reaches', async () => {
@@ -784,7 +797,7 @@ describe('players and desks in a graph (DEC-084)', () => {
     // One Element, three boxes: each is held to its layout, and its notes are the host's to forward.
     expect(OFFICIAL_COMPONENTS.filter(manifest => manifest.tag === 'score-note-input').map(manifest => [manifest.name, manifest.attributes?.layout, manifest.locked]))
       .toEqual([['keys', 'piano', ['layout', 'routing']], ['pads', 'grid', ['layout', 'routing']], ['chordpad', 'chords', ['layout', 'routing']]]);
-    pads.define();
+    defineManifestElement(pads);
     for (const manifest of [pads, chordpad]) {
       expect(manifest.ports, manifest.name).toEqual([{id: 'notes', family: 'note', direction: 'output', bind: 'module'}]);
       // No setting writes what holds the box to its layout, nor the attribute its velocity parameter drives.
@@ -807,8 +820,10 @@ describe('players and desks in a graph (DEC-084)', () => {
     const [grid, chords] = [...host.querySelectorAll('score-note-input')] as HTMLElement[];
     expect([grid!.getAttribute('layout'), chords!.getAttribute('layout')]).toEqual(['grid', 'chords']);
     // Thirty pads, every one with a pitch and none idle; and the Element's own seven chords, one button each.
-    expect([grid!.shadowRoot!.querySelectorAll('.wui-note__cell[data-midi]').length, grid!.shadowRoot!.querySelectorAll('.wui-note__cell.idle').length]).toEqual([30, 0]);
-    expect(chords!.shadowRoot!.querySelectorAll('.wui-note__chord').length).toBe(7);
+    // Each pad and chord is a held button of the UI Kit (DEC-122).
+    const cells = [...grid!.shadowRoot!.querySelectorAll<HTMLButtonElement>('[part~="score-note-input-pad"] [part~="button-cell"]')];
+    expect([cells.length, cells.filter(cell => cell.disabled).length]).toEqual([30, 0]);
+    expect(chords!.shadowRoot!.querySelectorAll('[part~="score-note-input-chord"]').length).toBe(7);
     // What the Element plays on its own module is a note on the box's output, as the keys' is.
     type Notes = {id: string; family: string; direction: string; emit(event: unknown): void; subscribe(listener: (event: {gate: string; pitch: {midi: number}}) => void): () => void};
     for (const [box, element, midi] of [['pads', grid!, 36], ['chordpad', chords!, 60]] as const) {
@@ -1243,7 +1258,7 @@ describe('choosing whose style is shown (DEC-090)', () => {
     const meter = findComponentManifest('meter')!;
     return parseModuleProject({...base,
       modules: [...base.modules.map(module => module.id === 'size' ? {...module, config: {...module.config, style: {'--wm-knob-size': '3rem'}, ...dial}} : module),
-        {id: 'meter', contextId: 'root', label: 'meter', plugin: {id: meter.plugin, version: '1.0.0'}, config: {attributes: {type: 'spectrum'}, style: {'--wm-meter-fill': 'teal'}}}],
+        {id: 'meter', contextId: 'root', label: 'meter', plugin: {id: meter.plugin, version: '1.0.0'}, config: {attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}}}],
       layout: {...base.layout, style: {'--wm-foreground': '#204060'}, presentation: [{moduleId: 'size', x: 0, y: 0}, {moduleId: 'meter', x: 0, y: 120}]}});
   };
   const read = (host: ParentNode) => {
@@ -1263,11 +1278,11 @@ describe('choosing whose style is shown (DEC-090)', () => {
     expect(withStyleSource(inheriting, 'own')).toEqual(config);
     expect([ownStyle(config), ownStyle(inheriting)]).toEqual([{'--wm-note-height': '96px'}, {}]);
     const meter = findComponentManifest('meter')!;
-    meter.define();
-    const settings = {attributes: {type: 'spectrum'}, style: {'--wm-meter-fill': 'teal'}};
+    defineManifestElement(meter);
+    const settings = {attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}};
     expect(componentSettings(meter, settings)).toEqual(settings);
     // What the box does stays; only how it looks is set aside.
-    expect(componentSettings(meter, {...settings, styling: 'inherit'})).toEqual({attributes: {type: 'spectrum'}, style: {}});
+    expect(componentSettings(meter, {...settings, styling: 'inherit'})).toEqual({attributes: {type: 'rta'}, style: {}});
   });
 
   it('lets one box follow the component\'s theme while the others keep their own', async () => {
@@ -1276,7 +1291,7 @@ describe('choosing whose style is shown (DEC-090)', () => {
     const handle = mountComponent(host, styledProject({styling: 'inherit'}), {audio: environment(), onError: () => {}});
     handles.push(handle);
     await handle.ready;
-    expect(read(host)).toEqual({theme: '#204060', dial: '', meter: 'teal', type: 'spectrum'});
+    expect(read(host)).toEqual({theme: '#204060', dial: '', meter: 'teal', type: 'rta'});
     // Saved as it was chosen, with the style it set aside.
     const config = (await handle.save()).modules.find(module => module.id === 'size')!.config;
     expect([config.styling, config.style]).toEqual(['inherit', {'--wm-knob-size': '3rem'}]);
@@ -1290,17 +1305,17 @@ describe('choosing whose style is shown (DEC-090)', () => {
     await handle.ready;
     const meter = host.querySelector('audio-meter');
     // Neither the theme nor any box's own style: the page's tokens are all that reach it. What a box does stays.
-    expect(read(host)).toEqual({theme: '', dial: '', meter: '', type: 'spectrum'});
+    expect(read(host)).toEqual({theme: '', dial: '', meter: '', type: 'rta'});
     handle.setStyling('own');
-    expect(read(host)).toEqual({theme: '#204060', dial: '3rem', meter: 'teal', type: 'spectrum'});
+    expect(read(host)).toEqual({theme: '#204060', dial: '3rem', meter: 'teal', type: 'rta'});
     handle.setStyling('inherit');
-    expect(read(host)).toEqual({theme: '', dial: '', meter: '', type: 'spectrum'});
+    expect(read(host)).toEqual({theme: '', dial: '', meter: '', type: 'rta'});
     // The same elements throughout: nothing was rebuilt.
     expect(host.querySelector('audio-meter')).toBe(meter);
     // The project is the author's: inheriting changes what is shown, not what is saved.
     const saved = await handle.save();
     expect(saved.layout.style).toEqual({'--wm-foreground': '#204060'});
-    expect(saved.modules.find(module => module.id === 'meter')!.config).toEqual({attributes: {type: 'spectrum'}, style: {'--wm-meter-fill': 'teal'}});
+    expect(saved.modules.find(module => module.id === 'meter')!.config).toEqual({attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}});
   });
 
   it('follows the styling attribute of a defined element', async () => {

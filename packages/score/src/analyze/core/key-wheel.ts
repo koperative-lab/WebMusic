@@ -16,7 +16,7 @@
 //
 // The last two are different questions and the wheel answers both, because the
 // design asks two things of one picture. `weight` is EVIDENCE: it is measured
-// from `KeyResult.scores` and says what this music sounds like. `relatedness`
+// from `ScoreKeyResult.scores` and says what this music sounds like. `relatedness`
 // is GEOMETRY: it is measured from the reference and says what a modulation
 // would cost. Collapsing them would leave a dial that either cannot show a
 // reading or cannot answer "what if it were this one instead" — and a
@@ -36,12 +36,12 @@
 // it. That pairing is a fact about signatures, not about the picture, so it is
 // decided here and the kit only has to keep the two arrays in step.
 //
-// ## Why the labels cannot come from `KeyResult.tonic`
+// ## Why the labels cannot come from `ScoreKeyResult.tonic`
 //
-// `detectKey` ranks 24 profiles and names the winner out of `NOTE_NAMES`
+// `detectScoreKey` ranks 24 profiles and names the winner out of `NOTE_NAMES`
 // (`pitch-class.ts:1`) — a fixed mixed table, sharps for pitch classes 1 and 6
 // and flats for 3, 8 and 10. It can never say `G♭`, `D♯` or `C♭`. So a
-// `KeyResult` really carries a PITCH CLASS wearing whatever name that table
+// `ScoreKeyResult` really carries a PITCH CLASS wearing whatever name that table
 // happened to hold, and this module re-spells every position from scratch
 // (brief §A.2.7). It is also why the wheel's F♯ major and G♭ major are two
 // different SEGMENTS — different id, different signature, different relative
@@ -69,7 +69,7 @@
 
 import type {SpellingPreference} from './chord-spelling';
 import {toDisplayName} from './staff-placement';
-import type {Key, KeyResult} from './types';
+import type {Key, ScoreKeyResult} from './types';
 
 /**
  * Pitch class of the major key at each step clockwise from C.
@@ -212,15 +212,15 @@ export interface KeyWheelCentre {
    * Absent exactly when {@link primary} is `'—'`.
    *
    * This field is the reconciliation, not a convenience. The wheel re-spells
-   * every position (see the header), so `KeyResult.tonic` and the segment the
+   * every position (see the header), so `ScoreKeyResult.tonic` and the segment the
    * dial lights up can be two names for one sound: a detected `F#` major shows
-   * as `G♭ major` here. A caller that signed the stave from `KeyResult` while
+   * as `G♭ major` here. A caller that signed the stave from `ScoreKeyResult` while
    * printing this centre would draw six sharps under a flat key name. Drive
    * both from this.
    */
   readonly key?: Key;
   /**
-   * `KeyResult.confidence` as a percentage — how far the winner stands out
+   * `ScoreKeyResult.confidence` as a percentage — how far the winner stands out
    * from the runner-up. The ring weights cannot say this: they are relative,
    * so the best segment is 1 whether it won by a nose or by a mile. Absent
    * when the key is unknown.
@@ -283,7 +283,7 @@ export interface KeyWheelOptions {
  *  * The rings are comparable. Normalising each separately would give the
  *    inner ring a 1 of its own and make A minor look as strong as C major.
  *  * The number is RELATIVE. It says how a key ranks among the other 23, never
- *    how well it fits in absolute terms; `KeyResult.confidence`, which the
+ *    how well it fits in absolute terms; `ScoreKeyResult.confidence`, which the
  *    centre prints, is the one that answers that.
  *
  * Degenerate inputs answer with zeros rather than with a divide: an unknown
@@ -302,7 +302,7 @@ export interface KeyWheelOptions {
  * digest of it, because the weights depend on the whole `scores` array and no
  * short key can stand for that.
  */
-export function keyWheel(result: KeyResult, options: KeyWheelOptions = {}): KeyWheel {
+export function keyWheel(result: ScoreKeyResult, options: KeyWheelOptions = {}): KeyWheel {
   const spelling = options.spelling ?? 'auto';
   const reference = options.reference;
   if (typeof result !== 'object' || result === null) return buildWheel(result, spelling, reference);
@@ -325,11 +325,11 @@ export function keyWheel(result: KeyResult, options: KeyWheelOptions = {}): KeyW
 }
 
 /** Per-reading, so a reading that goes out of scope takes its wheels with it. */
-const wheelCache = new WeakMap<KeyResult, Map<string, KeyWheel>>();
+const wheelCache = new WeakMap<ScoreKeyResult, Map<string, KeyWheel>>();
 const WHEEL_VARIANT_LIMIT = 64;
 
 function buildWheel(
-  result: KeyResult,
+  result: ScoreKeyResult,
   spelling: SpellingPreference,
   reference: Key | undefined,
 ): KeyWheel {
@@ -424,7 +424,7 @@ function buildWheel(
  * These are relatednesses, not probabilities. They do not sum to one and
  * nothing here should make them: turning twenty-four affinities into a
  * distribution would invent a claim about how likely each key is, which is
- * `detectKey`'s question and is answered with evidence, not with geometry.
+ * `detectScoreKey`'s question and is answered with evidence, not with geometry.
  * That evidence is {@link KeyWheelSegment.weight}, and it is a different field
  * for exactly this reason.
  */
@@ -584,13 +584,13 @@ function isActive(segment: KeyWheelSegment): boolean {
 }
 
 /**
- * `KeyResult.scores` ranked into 0…1. Keyed by pitch class rather than by
+ * `ScoreKeyResult.scores` ranked into 0…1. Keyed by pitch class rather than by
  * tonic string, because the caller's names and the wheel's names are spelled
  * by different rules and only the chroma is common ground.
  */
-function weigh(result: KeyResult): ReadonlyMap<string, number> {
+function weigh(result: ScoreKeyResult): ReadonlyMap<string, number> {
   const raw = new Map<string, number>();
-  const scores: KeyResult['scores'] = Array.isArray(result.scores) ? result.scores : [];
+  const scores: ScoreKeyResult['scores'] = Array.isArray(result.scores) ? result.scores : [];
   for (const entry of scores) {
     if (!Number.isFinite(entry.score)) continue;
     const pitchClass = pitchClassOfName(entry.tonic);
@@ -628,14 +628,14 @@ function weigh(result: KeyResult): ReadonlyMap<string, number> {
  * placeholders, so lighting up C major there would invent a reading of
  * silence.
  */
-function activeKeyOf(result: KeyResult): ActiveKey | undefined {
+function activeKeyOf(result: ScoreKeyResult): ActiveKey | undefined {
   if (!Array.isArray(result.scores) || result.scores.length === 0) return undefined;
   const pitchClass = pitchClassOfName(result.tonic);
   if (pitchClass === undefined) return undefined;
   return {pitchClass, mode: result.mode === 'minor' ? 'minor' : 'major'};
 }
 
-function centreOf(result: KeyResult, current: KeyWheelSegment | undefined): KeyWheelCentre {
+function centreOf(result: ScoreKeyResult, current: KeyWheelSegment | undefined): KeyWheelCentre {
   if (current === undefined) return Object.freeze({primary: UNKNOWN_KEY_LABEL});
   const confidence = Number.isFinite(result.confidence) ? clamp01(result.confidence) : 0;
   return Object.freeze({

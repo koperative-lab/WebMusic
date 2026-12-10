@@ -1981,7 +1981,7 @@ for type, theme and the display attributes.
 **Owner:** [Audio Analyze design](design/AUDIO-ANALYZE-COMPONENTS.md),
 [Audio View design](design/AUDIO-VIEW-COMPONENTS.md), the
 [meter reference](../doc/src/content/docs/audio/element/analyze/audio-meter.mdx)
-and the [metering Headless page](../doc/src/content/docs/audio/headless/view/audio-meter.mdx).
+and the [metering Headless page](../doc/src/content/docs/audio/headless/analyze/audio-meter.mdx).
 
 **Verification implications:** assert the seven types and two themes, the
 legacy `mode` mapping, type changes that keep the graph and stage, the stereo
@@ -2574,9 +2574,9 @@ cannot follow rubato or edits after its anchor; dynamic grids remain open. The
 `TransportGroup` still coordinates positions, not beats; beat-synchronous
 group commands are a later step.
 
-**Owner:** [Kernel API](../doc/src/content/docs/kernel/api.mdx),
+**Owner:** [Kernel API](../doc/src/content/docs/kernel/api/index.mdx),
 [Audio clip editing](design/EDIT-COMPONENTS.md#audio-clip-editing) and the
-[clip View reference](../doc/src/content/docs/audio/element/view/audio-clip-view.mdx).
+[clip View reference](../doc/src/content/docs/audio/element/view/audio-clip.mdx).
 
 **Verification implications:** grid math, the operation and anchor mapping,
 in-place revision application, the Grid Edit tools, tap tempo, snap, quantize
@@ -2784,7 +2784,7 @@ Audio state but recreates Score engines and Rack channel state.
 **2026-11-06 refinement:** under [DEC-068](#dec-068--modular-composition-is-the-only-composition-model), the classification applies to every module, including Score (MOD-13). Sound, source-data and parameter changes also edit a module in place; only a scope change rebinds.
 
 **Owner:** [Modular composition](design/MODULAR-COMPOSITION.md), the
-[Kernel API](../doc/src/content/docs/kernel/api.mdx) and the Audio
+[Kernel API](../doc/src/content/docs/kernel/api/index.mdx) and the Audio
 player/mixer Element references; [Status](STATUS.md) owns MOD-13.
 
 **Verification implications:** unit tests cover classification, routing leases,
@@ -3852,7 +3852,7 @@ asset.
 
 **Owners:** [Design principles](DESIGN-PRINCIPLES.md) for the rule, and the
 [`<score-grid-view>`](../doc/src/content/docs/score/element/view/score-grid.mdx),
-[`<audio-clip-view>`](../doc/src/content/docs/audio/element/view/audio-clip-view.mdx),
+[`<audio-clip-view>`](../doc/src/content/docs/audio/element/view/audio-clip.mdx),
 [`<audio-meter>`](../doc/src/content/docs/audio/element/analyze/audio-meter.mdx)
 and other affected Element references.
 
@@ -4351,7 +4351,7 @@ before it is saved a moment later; a page closed in that moment keeps the
 earlier one.
 
 **Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#saving-an-edited-score)
-and the [Bridge API](../doc/src/content/docs/bridge/api.mdx).
+and the [Bridge API](../doc/src/content/docs/bridge/api/index.mdx).
 
 **Verification:** Bridge tests that a score encodes to text a project holds
 and decodes to the same notes and IDs; that input which is not a saved score
@@ -4447,7 +4447,7 @@ component's interface objects carry their own style as top-level ones do.
 
 **Owner:** [Visual design](design/VISUAL-DESIGN.md#palette) for the roles,
 [Developer tools](design/DEVELOPER-TOOLS.md#component-theme) for the theme,
-and the [Bridge API](../doc/src/content/docs/bridge/api.mdx).
+and the [Bridge API](../doc/src/content/docs/bridge/api/index.mdx).
 
 **Verification:** a Kernel test that `layout.style` round-trips and refuses
 what is not a custom property; Bridge tests that every listed role takes its
@@ -4627,7 +4627,7 @@ LAYER-01). An appearance attribute an Element has, such as a note colour, is
 an attribute and stays while the box inherits.
 
 **Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#component-theme) and
-the [Bridge API](../doc/src/content/docs/bridge/api.mdx).
+the [Bridge API](../doc/src/content/docs/bridge/api/index.mdx).
 
 **Verification:** Bridge tests that the choice is read and written and keeps
 the style it sets aside; that one box follows the theme while the others
@@ -5129,9 +5129,9 @@ optional peers the manifest declares have no import in the source; whether
 they stay declared is not decided here (STATUS DEP-02).
 
 **Owner:** [Architecture](ARCHITECTURE.md) for the Element contract;
-[Kernel API](../doc/src/content/docs/kernel/api.mdx) for
+[Kernel API](../doc/src/content/docs/kernel/api/index.mdx) for
 `observeElementModule`, `fitElementHeight` and the runtime's edits;
-[Bridge API](../doc/src/content/docs/bridge/api.mdx) for the frame.
+[Bridge API](../doc/src/content/docs/bridge/api/index.mdx) for the frame.
 
 **Verification:** a Kernel test that `observeElementModule` reports the
 module now and each new identity from either event, and nothing after
@@ -5511,7 +5511,7 @@ change lands before `0.4.0` is published, so no published release carries
 the earlier frame.
 
 **Owner:** [Visual design](design/VISUAL-DESIGN.md) for strips and frames;
-the [Bridge reference](../doc/src/content/docs/bridge/api.mdx) for
+the [Bridge reference](../doc/src/content/docs/bridge/api/index.mdx) for
 `mountComponent`, `COMPONENT_FRAME` and the `playbar` component; the
 [`<score-player>` reference](../doc/src/content/docs/score/element/play/score-player.mdx)
 for `session="conduct"`.
@@ -5586,8 +5586,8 @@ the seek handle; `--wm-transport-thumb` sets it alone. The change lands
 before `0.4.0` is published.
 
 **Owner:** [Visual design](design/VISUAL-DESIGN.md) for the rule and the
-handle; the [Kernel API](../doc/src/content/docs/kernel/api.mdx) for
-`fitElementHeight`; the [Bridge reference](../doc/src/content/docs/bridge/api.mdx)
+handle; the [Kernel API](../doc/src/content/docs/kernel/api/index.mdx) for
+`fitElementHeight`; the [Bridge reference](../doc/src/content/docs/bridge/api/index.mdx)
 for `fitComponentElement` and the manifest's `scrolls`; the presenter pages
 for their tokens.
 
@@ -5870,7 +5870,7 @@ place them; Studio lists and edits them and draws them when the component
 runs.
 
 **Owner:** [Styling](design/STYLING.md#text-and-media-in-a-presentation) for
-the contract; the [Bridge API](../doc/src/content/docs/bridge/api.mdx) for
+the contract; the [Bridge API](../doc/src/content/docs/bridge/api/index.mdx) for
 the functions.
 
 **Verification:** Kernel tests of the schema; Bridge tests of what is read,
@@ -6357,7 +6357,7 @@ Bridge's own — are not decided here.
 
 **Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#component-manifest)
 for the manifest contract and acceptance scenarios LAYER-A8 and A9; the
-[Bridge reference](../doc/src/content/docs/bridge/api.mdx) for the boxes.
+[Bridge reference](../doc/src/content/docs/bridge/api/index.mdx) for the boxes.
 
 ## DEC-108 — The microphone, a metronome, Audio's own panel and a score rendered to audio are official components
 
@@ -6439,7 +6439,7 @@ has no component.
 **Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#component-manifest)
 for the boxes and acceptance scenario LAYER-A10; [Score Play](design/PLAY-COMPONENTS.md)
 and [Audio Play](design/AUDIO-PLAY-COMPONENTS.md) for the components; the
-[Kernel reference](../doc/src/content/docs/kernel/api.mdx) for `setTempo`.
+[Kernel reference](../doc/src/content/docs/kernel/api/index.mdx) for `setTempo`.
 
 ## DEC-109 — A processor takes and sends messages of a graph, and a slider has two handles or fills from an origin
 
@@ -6822,6 +6822,829 @@ probe and tokens; the architecture check holds the Elements to the stage
 presenter. Unit tests do not establish how the displays look or read: they
 are checked in a browser with Arabesque No. 1 and in the private runner.
 
+## DEC-114 — The objects the kit lacked: a list, a keyboard that is played and four read-outs of a signal
+
+**Date / status:** 2026-12-03; built at the repository owner's request as
+stage 2 of DEC-110. The names, the entry, the families and the bindings are
+the implementer's choice and stand until the owner changes them. It extends
+DEC-110 and DEC-101; it keeps DEC-081, DEC-097 and DEC-099.
+
+**Problem:** DEC-110 rule 5 found six objects the component-level presenters
+are made of and the kit did not have: a list with one current row (the track
+list, the playlist), a keyboard that is played (the note surface), a level
+meter (the meter, the recorder), a plot of a wave (the oscilloscope), a plot
+of a spectrum (the spectrum analyzer) and a plot of recent values (the level
+and transient analyzers). Until they exist, a component's interface cannot
+be written from objects alone.
+
+**Decision:**
+
+1. **A list is the third view of a choice.** `mountList` in
+   `@webmusic/ui/controls` draws a `ChoiceState` as a column of rows, one
+   control height each, the current one inverted: a `listbox` that is a
+   declared scrolling surface past `--wm-list-height` or its host's height.
+   Kernel's `Choice` and `ParameterControl` take `control: 'list'`, the
+   Bridge has the control kind `list`, and Studio's word is `list`.
+2. **The read-out keyboard is played.** `mountKeyboard` in `/pitch` takes an
+   optional `setNote(midi, on)` in its binding. With it the keyboard takes
+   the pointer — presses, glissandi and several pointers through the kit's
+   `PointerSurface`, now internal and still exported by `/note` — and focus:
+   the arrow keys mark a key, Space or Enter holds it. Without it the
+   keyboard is the read-out it was. A graph keeps placing `keys` for a
+   played keyboard; no module is added.
+3. **Four read-outs of a signal are a new entry,** `@webmusic/ui/signal`:
+   `mountLevel` (a bar per channel with a held peak), `mountTrace` (samples
+   on −1…1), `mountSpectroscope` (magnitudes on a log or linear frequency
+   axis) and `mountHistory` (recent values as columns, with a threshold).
+   Each pulls `read()` once per animation frame, or on `redraw()`, on the
+   caller's 0…1 scale, and owns no audio. They are named apart from the
+   graph's `meter`, `scope` and `spectrum`, which stay official components
+   (DEC-081 rule 3); a graph places those, so no module is added.
+4. **Families.** The list joins Values, the keyboard stays in Readouts, and
+   the four signal objects are a fourth family, **Signals**, whose canvas
+   reads the opening of Arabesque No. 1's recording on a visual clock that
+   plays no sound, its spectrum from `computeSpectrogram`.
+
+**Alternatives considered:** a list as the deprecated track list renamed,
+which carries its row details and its own binding; a new playable keyboard
+beside the read-out, which draws the same keys twice; one plot object with a
+`kind` option, which gives four drawings one binding that fits none; naming
+the plots `meter`, `scope` and `spectrum`, which would give one word two
+layers; graph modules for each new object, which the graph does not need
+while `keys`, `meter`, `scope` and `spectrum` are placed as components.
+
+**Consequences:** Additive. `@webmusic/ui` gains the entry `/signal` and
+the members `mountList`, `KeyboardBinding.setNote` and
+`KeyboardOptions.keyName`; the style contracts gain `list`, `level`,
+`trace`, `spectroscope` and `history`, and the keyboard's the states `held`
+and `focus` and the token `--wm-pitch-key-held`. A project that uses
+`control: 'list'` is refused by `0.4.0`. Stage 3 composes the official
+Components from these objects.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx),
+[Readouts](../doc/src/content/docs/uikit/readouts.mdx) and
+[Signals](../doc/src/content/docs/uikit/signals.mdx) pages for the objects;
+STATUS UIKIT-01 for the stages.
+
+**Verification:** unit tests of each object, of the list kind in Kernel and
+the Bridge, and of the contracts; the four family canvases in a browser; the
+runner's checks for the list in a component, the played keyboard and the
+signal objects.
+
+## DEC-115 — The players' transports are strips of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Start with transport") as the first step of DEC-110 stage 3. The names,
+the options and the strip's parts are the implementer's choice and stand
+until the owner changes them. It applies DEC-110 and keeps DEC-081, DEC-098,
+DEC-099 and DEC-101.
+
+**Problem:** `<score-player>`, `<audio-player>`, the Score transports that
+`mountPresetPlayer`, `mountRackPlayer` and `mountControllerPlayer` mount and
+the Session transport of a modular `<score-player>` drew their interface with
+the deprecated `@webmusic/ui/transport`, a component-level presenter. Under
+DEC-110 a component's interface is its author's, written from objects; the
+kit's toggle could only draw a cross, and its slider sent a value on every
+move, so a seek bar built from them would restart the piece as it was dragged.
+
+**Decision:**
+
+1. **Each player's transport is a strip of objects that its package owns:**
+   a toggle that plays and pauses, a slider that seeks, the clock as text,
+   and for Score a slider or a dial for the volume when `volume-control`
+   asks. Score and Audio each have their own strip, as the two packages stay
+   independent; Studio's bottom bar and the documentation's Bridge demo
+   compose the same two objects themselves.
+2. **The toggle takes `glyph` and `labels`.** `glyph: 'play'` draws a play
+   glyph while off and a pause glyph while on. `labels: {off, on}` names it
+   for what a press does and sets no `aria-pressed`; the root's `data-on`,
+   the contract's `on` state, says whether it is on either way.
+3. **The slider takes `commit` and `valueText`.** `commit: 'release'` shows a
+   drag as it goes and sends one `setValue` when it is let go, holding the
+   shown value against repaints meanwhile; keys still send at once. The
+   fader under it takes the same as `commitOn`. `valueText` is what the
+   slider speaks, such as `0:12 of 1:30`. The dial takes `readout: false`,
+   the knob alone, for a strip whose value is read elsewhere.
+4. **A strip paints only through its own parts and the objects' tokens.**
+   Its stylesheet is installed once in the document or the shadow root,
+   after the objects', at zero specificity. Score's parts are
+   `score-player-strip`, `-play`, `-seek`, `-time`, `-elapsed`, `-total` and
+   `-volume`; Audio's are the same under `audio-player-`. Every documented
+   token stays: `--webscore-play-*`, `--wap-*` and
+   `--wm-audio-player-surface-*`, each falling back through the
+   `--wm-transport-*` token it read before, which the Elements' contracts now
+   declare, then the shared roles. The objects keep their own focus and
+   disabled feedback.
+5. **The players keep their handles.** `PresetPlayerHandle` keeps `element`,
+   `button`, `progress` and `progressFill`, now the toggle's button, the
+   slider's track and its fill; `<audio-player>`'s protected
+   `createTransportBinding()` and `mountTransportUI()` keep their shape,
+   typed structurally. `createPlayerIcon`, which no player draws with any
+   more, is deprecated and leaves with `/transport`.
+
+**Alternatives considered:** a transport strip as a kit object, which is a
+component's interface by DEC-110's test; one strip in the Bridge for both
+players, which neither player depends on; seeking on every move, as the
+audio player's native range did, which restarts scheduling once per pointer
+event; keeping the old part names on the objects' nodes, which would put a
+retired presenter's parts on another presenter's nodes.
+
+**Consequences:** `@webmusic/score`, `@webmusic/audio` and Studio no longer
+import `@webmusic/ui/transport`. A seek by drag now happens once, on release,
+in every player. The players draw the kit's stroked play and pause glyphs.
+The transport presenter's parts no longer appear inside a player
+(`transport-*`, and `<audio-player>`'s `wrap`, `play`, `bar`, `fill` and
+`time`); a saved style rule on one of them is left out, as any rule on an
+undeclared part is, and its selectors move to the strip's parts or the
+objects'. `<audio-player>`'s seek is a slider, no longer a range input.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+the options; the [`<score-player>`](../doc/src/content/docs/score/element/play/score-player.mdx)
+and [`<audio-player>`](../doc/src/content/docs/audio/element/play/audio-player.mdx)
+pages for the strips; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the toggle, slider, fader and dial options;
+the Score and Audio player suites and the Elements' contract tests against
+the new DOM; the players, the Bridge demo and Studio's bar played and
+dragged in a browser; runner checks K5–K7.
+
+## DEC-116 — The recorders are strips of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Recorder next") as the second step of DEC-110 stage 3. The names, the
+options and the strips' parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-115 and keeps DEC-101 and DEC-114.
+
+**Problem:** `<score-recorder>` and `<audio-recorder>` drew their interface
+with the deprecated `@webmusic/ui/recorder`. A toggle could draw only a cross
+or play and pause, and a button only its bang, so the record and stop, play
+and stop, and download marks of a recorder had no object to draw them.
+
+**Decision:**
+
+1. **Each recorder is a strip of objects that its package owns:** a toggle
+   that records and stops, the time recorded as text while it records, a
+   toggle that plays the take, the input level from `/signal` while the
+   binding reports one, a button for each export format, and the status line
+   — announced, and drawn only as an error. Score and Audio each have their
+   own; Score's reports no level and no time, so it shows neither.
+2. **A toggle draws any glyph pair.** Its `glyph` takes `{off, on}` of
+   `ControlGlyph` names — `bang`, `cross`, `play`, `pause`, `stop`, `record`,
+   `previous`, `next`, `download`, `reset`, `clear`, `freeze` and `hold` — and
+   a state left out draws nothing; `'play'` stays the pair play and pause.
+3. **A button draws a named glyph and a few characters after it.** `glyph`
+   defaults to `bang`; `text` adds the part `button-text`, for the eye only,
+   and widens the button.
+4. **The strips paint through their parts and the objects' tokens.** The
+   buttons are a toolbar's: no face or frame until hovered or on. Recording
+   colours the record toggle and the level through `--wm-recorder-accent`
+   and `--wm-recording`. Every documented token stays — the `--wm-recorder-*`
+   tokens, the surface tokens and the legacy `--rec-*` and `--war-*` aliases,
+   which come first as they did — and each Element's contract declares the
+   ones it reads. The parts are `score-recorder-*` and `audio-recorder-*`:
+   `strip`, `record`, `time`, `play`, `meter`, `exports`, `export`, `status`
+   and `status-text`.
+5. **`<audio-recorder>` keeps its hooks.** `createRecorderBinding()` and
+   `mountRecorderUI()` keep their shape, typed structurally.
+
+**Alternatives considered:** a record toggle and a play toggle as new kit
+objects, which are toggles with other glyphs; an icon option taking SVG
+markup, which would let a binding inject markup into the kit's nodes; the
+elapsed time inside the record button, which a toggle's cell does not hold;
+one strip shared by both packages, which neither may depend on for the other.
+
+**Consequences:** `@webmusic/score` and `@webmusic/audio` no longer import
+`@webmusic/ui/recorder`. `ControlGlyph`, the toggle's glyph pairs and the
+button's `glyph` and `text` are added to `/controls`; the button's contract
+gains `button-text`. The recorder presenter's parts no longer appear inside a
+recorder (`recorder-*`, and `::part(root)`, `record`, `play`, `meter`, `level`,
+`exports`, `export` and `status`); a saved style rule on one is left out, and
+its selectors move to the strips' parts or the objects'. The record and play
+toggles are named for what a press does and set no `aria-pressed`; each
+root's `data-on` says whether it records or plays.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+the options; the [`<score-recorder>`](../doc/src/content/docs/score/element/play/score-recorder.mdx)
+and [`<audio-recorder>`](../doc/src/content/docs/audio/element/play/audio-recorder.mdx)
+pages for the strips; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the glyph pairs and the button's glyph and
+text; the recorder suites and the Elements' contract tests against the new
+DOM; both recorders recorded, played and exported in a browser; runner checks
+K8 and K9.
+
+## DEC-117 — The mixing desks are strips of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Mixer next") as the third step of DEC-110 stage 3. The names, the option
+and the desks' parts are the implementer's choice and stand until the owner
+changes them. It follows DEC-115 and DEC-116 and keeps DEC-099 and DEC-101.
+
+**Problem:** `<score-rack-control>` and `<audio-mixer>` drew their desks with
+the deprecated `@webmusic/ui/mixer`. Its mute and solo buttons show letters,
+which no toggle could draw, and an upright slider kept the 6rem minimum width
+of a level one, so a strip of objects could not be as narrow as a fader.
+
+**Decision:**
+
+1. **Each desk is a row of strips of objects that its package owns:** for
+   each strip an upright slider and the strip's name, and for each channel
+   toggles to mute and to solo it; the master strip first unless `master` is
+   off; buttons to play, pause and stop above them where the binding has
+   those commands; and the status, shown alone while there is nothing to mix.
+   Strips are kept and repainted in place, so a drag or the focus on one
+   survives the repaint its command causes. Score and Audio each have their
+   own.
+2. **A toggle shows text.** `text` adds the part `toggle-text` after any
+   glyph, for the eye only; with text and no `glyph` it draws no glyph. A
+   mute is `{label: 'Mute Piano', text: 'M'}` and says it is on with
+   `aria-pressed` and its inverted cell.
+3. **An upright slider is as wide as its fader:** the slider's root drops the
+   minimum width a level slider keeps.
+4. **The desks paint through their parts and the objects' tokens.** The
+   toggles and buttons are a toolbar's; an engaged mute or solo is inverted
+   through the desk's on colour. Every documented token stays — the
+   `--wm-mixer-*` tokens, the surface tokens and the legacy `--rc-*` and
+   `--wam-*` aliases, which come first as they did — and each Element's
+   contract declares the ones it reads. The parts are `score-rack-control-*`
+   and `audio-mixer-*`: `desk`, `transport`, `play`, `pause`, `stop`, `board`,
+   `master`, `channels`, `strip`, `channel`, `fader`, `label`, `actions`,
+   `mute`, `solo` and `status`.
+5. **The Elements keep their hooks.** `createMixerBinding()` and
+   `mountMixerUI()` keep their shape, typed structurally.
+
+**Alternatives considered:** a mute and a solo glyph, which no icon set draws
+as clearly as the letters a desk has always shown; a channel strip as a kit
+object, which is a component's interface by DEC-110's test; keeping the
+channels row focusable, which the Element layer may not do and which nothing
+needs now that it does not scroll.
+
+**Consequences:** `@webmusic/score` and `@webmusic/audio` no longer import
+`@webmusic/ui/mixer`. The mixer presenter's parts no longer appear inside a
+desk (`mixer-*`, and the `rack-control-root`, `rack-control-fader`,
+`rack-control-input` and `rack-control-label` tokens given to it); a saved
+style rule on one is left out, and a rule for a Rack part's box names the
+desk's parts instead. The channels row is no longer a tab stop; each slider
+and toggle in it is.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+the options; the [`<score-rack-control>`](../doc/src/content/docs/score/element/play/score-rack-control.mdx)
+and [`<audio-mixer>`](../doc/src/content/docs/audio/element/play/audio-mixer.mdx)
+pages for the desks; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the toggle's text; the mixer and Rack suites,
+the Bridge's rules for a Rack part's box and the Elements' contract tests
+against the new DOM; both desks muted, soloed and faded in a browser; runner
+checks K10 and K11.
+
+## DEC-118 — The playlist is a queue of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Playlist next") as the fourth step of DEC-110 stage 3. The names, the
+options and the queue's parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-115–117 and keeps DEC-099 and DEC-101.
+
+**Problem:** `<audio-playlist>` drew its queue with the deprecated
+`@webmusic/ui/playlist`. Its rows show a number, a name, a duration and, while
+an entry loads or after it failed, a mark in the duration's place. The list
+object of DEC-114 drew a row's text only, and its arrow keys chose the row
+they moved to, which for a queue loads and plays every entry passed over.
+
+**Decision:**
+
+1. **The queue is the package's own composition of objects:** buttons with
+   the glyphs `previous` and `next`, a toggle with `glyph: 'play'`, a slider
+   that seeks in the current entry with `commit: 'release'`, then a list of
+   the entries and the status. Linked to a player it shows the list and the
+   status only; the player shows the transport. Audio alone has a queue.
+2. **A list row can say more than its text.** An item may be a `ListItem`
+   `{label, detail?, mark?}`: `detail` is short mono text at the row's end;
+   `mark` `loading` puts the loading squares in its place and dims the row,
+   and `error` a cross in the danger colour. Both are said in the row's
+   name; a marked row can still be chosen. `numbered` starts each row with
+   its number. The rows are rebuilt only when their labels change; a detail
+   or a mark is written onto the same row, so the focus stays on it.
+3. **A list can leave choosing to a press.** With `followFocus: false` the
+   arrow keys, Home and End move the focus and the tab stop only, and a
+   click, Enter or Space chooses. Leaving the list hands the tab stop back to
+   the current row. The default is unchanged.
+4. **The queue paints through its parts and the objects' tokens.** The
+   buttons and the toggle are a toolbar's; the rows sit on the surface with
+   no frame, the current one inverted ink. Every documented token stays —
+   the `--wm-playlist-*` tokens, the surface tokens and the legacy `--wapl-*`
+   aliases, which come first as they did — and the Element's contract
+   declares the ones it reads. The parts are `audio-playlist-queue`,
+   `-transport`, `-previous`, `-play`, `-next`, `-seek`, `-entries` and
+   `-status`; the list adds `list-number`, `list-label`, `list-detail`,
+   `list-mark` and `list-mark-square`, and the states `loading` and `failed`.
+
+**Alternatives considered:** each entry as a toggle with its name as text,
+which would say "pressed" for the current entry where a list says
+"selected"; status objects inside the rows, which would put a block inside a
+row's button; a playlist row as a kit object, which is a component's
+interface by DEC-110's test; keeping the list's arrows choosing, which loads
+each entry passed over.
+
+**Consequences:** `@webmusic/audio` no longer imports `@webmusic/ui/playlist`.
+The playlist presenter's parts no longer appear inside `<audio-playlist>`
+(`playlist-*`); a saved style rule on one is left out. A row says it is
+current with `aria-selected`, not `aria-current`, and is marked with
+`data-mark`, not `data-status`. Rows are no longer each a tab stop: the list
+is one, and the arrow keys move inside it. The tokens `--wm-playlist-button`,
+`-button-border`, `-button-text` and `-primary-background`, `-border` and
+`-foreground`, which the Element set and nothing drew with, are no longer
+declared. A row shows the current entry's length from its player when its
+clip does not know it yet, and no duration rather than `0:00` until one does. The desks of DEC-117 now place each strip
+before its objects mount, as the queue does, so the objects in one root
+share its one stylesheet instead of each carrying a copy.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+the list's options; the [`<audio-playlist>`](../doc/src/content/docs/audio/element/play/audio-playlist.mdx)
+page for the queue; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the list's numbers, details, marks and focus;
+the playlist suite and the Element's contract tests against the new DOM; the
+queue played, stepped, sought and chosen in a browser, linked and alone;
+runner check K12.
+
+## DEC-119 — The live analysers are panels of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Analyzers next") as the fifth step of DEC-110 stage 3. The names, the
+options and the panels' parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-115–118 and keeps DEC-099, DEC-101 and
+DEC-103. The meter that `<audio-view>` draws is not part of it.
+
+**Problem:** `<audio-level-analyzer>`, `<audio-transient-analyzer>`,
+`<audio-oscilloscope>` and `<audio-spectrum-analyzer>` drew themselves with
+the deprecated `@webmusic/ui/level-analyzer`, `/transient-analyzer`,
+`/oscilloscope` and `/spectrum-analyzer`. The signal objects of DEC-114 drew
+one series each: no sample peak over an RMS column, no hit among the frames,
+no trigger level, no held spectrum and no cursor to inspect a time or a
+frequency. The slider moved a twentieth of its range at each arrow key, where
+the analysers' sliders moved one decibel or one per cent.
+
+**Decision:**
+
+1. **Each analyser is a panel its package owns**, in one frame the four
+   share: readouts of numbers, the place of the drawing, a row of controls —
+   toggles and buttons in groups, sliders between their name and their value,
+   tabs — and the status. The level and transient analysers draw a history,
+   the oscilloscope a trace, the spectrum analyser a spectroscope. Each panel
+   takes the binding and the state the presenter it replaces took, so the
+   Elements change only in what they mount.
+2. **A trace and a spectroscope can carry a cursor.** A frame's `cursor` —
+   a fraction of the width on a trace, hertz on a spectroscope — is drawn
+   dashed. With `setCursor` on the binding the object is a slider over its
+   drawing: a press or a drag puts the cursor under the pointer, the arrow
+   keys move it a hundredth of the width, Page Up and Down a tenth, Home and
+   End to the ends; the caller hands the new place back and says it in
+   `cursorText`.
+3. **The signal objects draw more of a signal.** A trace's frame may carry a
+   `level`, drawn dashed, and the trace may be ruled into `divisions`; a
+   spectroscope's may carry `held` magnitudes, drawn dashed; a history's may
+   carry `peaks`, a tick across each column, and `marks`, columns drawn in the
+   mark ink. Each paint has its token: `--wm-trace-level`, `-cursor`,
+   `--wm-spectroscope-held`, `-cursor`, `--wm-history-peak`, `-mark`.
+4. **A slider takes a `keyStep`**, how far an arrow key moves it in its own
+   units. Without it the step stays a twentieth of the range.
+5. **The panels paint through their parts and the objects' tokens.** Every
+   token the analysers documented stays — the `--wm-level-analyzer-*`,
+   `--wm-transient-analyzer-*`, `--wm-oscilloscope-*` and `--wm-spectrum-*`
+   tokens, `--wm-analysis-control-height` and the surface tokens — and each
+   Element's contract declares the ones it reads. The surface is the panel's
+   stylesheet, no longer inline style on its root. The parts are the
+   Element's own, such as `audio-oscilloscope-root`, `-plot`, `-time`,
+   `-freeze`, `-timebase` and `-trigger-edge`.
+
+**Alternatives considered:** a slider beside the drawing to move the cursor,
+which takes a row the plot did not need and parts the inspection from what it
+inspects; a slider laid over the drawing, a box over another; keeping the
+probe that followed the pointer without a press, which a slider does not do
+and a touch screen cannot; keeping the numbers the old scope and spectrum
+drew inside their canvas, which the readouts already give in words; a dial
+for the timebase, where the analysers have always had a row of sliders.
+
+**Consequences:** `@webmusic/audio` no longer imports the four presenters.
+Their parts no longer appear in the Elements (`level-analyzer-*`,
+`transient-analyzer-*`, `oscilloscope-*`, `spectrum-analyzer-*`, and the bare
+`root`, `surface`, `plot`, `header`, `readout`, `toolbar`, `controls`,
+`freeze`, `reset`, `clear`, `threshold`, `sensitivity`, `timebase`,
+`trigger-level`, `trigger-edge`, `peak-hold`, `reset-peaks` and `status`); a
+saved style rule on one is left out, and the Elements' `hostFit` names the
+new root and plot. The probes move only while pressed. The trigger edge is a
+radio group of three cells in place of three pressed buttons, and its cells
+are named Rising, Falling and Off. The old presenters' own surface tokens
+(`--wm-level-analyzer-background`, `-foreground`, `-padding`, the
+transient analyser's alike), which the Elements' inline surface always
+overrode, are no longer read. The trace and the spectroscope draw no axis
+numbers. The level and transient histories draw on a canvas.
+
+**Owner:** the [Signals](../doc/src/content/docs/uikit/signals.mdx) page
+for the cursor and the new frame members, the
+[Values](../doc/src/content/docs/uikit/values.mdx) page for `keyStep`; the
+four analysers' pages under `doc/src/content/docs/audio/element/analyze/`;
+STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the cursor, the level line, the graticule,
+held magnitudes, peaks, marks and the key step; the analyser suites and the
+Elements' contract tests against the new DOM; the Bridge's host-fit test;
+the four panels checked in a browser; runner checks K13–K16.
+
+## DEC-120 — The meter is a level object
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Meter next") as the sixth step of DEC-110 stage 3. The choice of drawing
+stands until the owner changes it. It follows DEC-115–119.
+
+**Problem:** `renderLoudnessMeter` — the drawing of `<audio-view
+type="meter">` and a public function of `@webmusic/audio/view/render` — drew
+with the deprecated `@webmusic/ui/meter`: a bar across with a peak tick, or a
+row of upright bars for a spectrum. `<audio-meter>` draws on a canvas stage
+and never used it.
+
+**Decision:**
+
+1. **The meter is the level object of `/signal`.** In `level` mode it is one
+   channel laid across the surface, filled to the RMS level, with a line at
+   its held peak; in `spectrum` mode it is a channel for each of the `bars`
+   bands, standing side by side. The level object owns its frame loop; the
+   controller is still borrowed and disposed with the drawing.
+2. **The options and tokens keep their meaning.** `color`, `peakColor` and
+   `backgroundColor` become the level's fill, peak and track on the meter's
+   own box; omitted, they follow `--wm-meter-fill`, `--wm-meter-peak`,
+   `--wm-meter-track` and `--wm-meter-gap`, each after its legacy
+   `--wameter-*` alias, as before. `mode`, `bars` and `height` are unchanged.
+3. **`<audio-view>` declares what it reads**: the level object among the
+   contracts it uses, and the four meter tokens.
+
+**Alternatives considered:** a spectroscope for the spectrum mode, which
+would drop `bars` and turn a bar graph into a curve; a history, whose columns
+are times, not bands.
+
+**Consequences:** `@webmusic/audio` no longer imports `@webmusic/ui/meter`.
+The meter's parts are the level's — `level-root`, `level-channel`,
+`level-fill`, `level-peak` — in place of `meter-*` and the `.wui-meter*`
+classes, and its inline `--wui-meter-*` and `--wm-meter-surface-*`
+properties are gone. The peak line is one line width, not two pixels. A
+spectrum is a `meter` valued at its loudest band.
+
+**Owner:** the [View API](../doc/src/content/docs/audio/api/view.mdx) page
+for `renderLoudnessMeter`; the [`<audio-view>`](../doc/src/content/docs/audio/element/view/audio-view.mdx)
+page for the meter type; STATUS UIKIT-01 for stage 3.
+
+**Verification:** the renderer's tests against the level object, the View
+suite and `<audio-view>`'s contract test; both modes checked in a browser;
+runner check K17.
+
+## DEC-121 — The synth panel is a panel of objects
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Synth panel next") as the seventh step of DEC-110 stage 3. The names, the
+options and the panel's parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-115–120.
+
+**Problem:** `<score-synth-panel>` laid out its sections with the deprecated
+`@webmusic/ui/panel` and drew its parameters, its macros and its LFO with
+`/parameter`, `/macro` and `/lfo`. The dial object could not say a value in
+its unit or a choice by its name, and moved a twentieth of its range at each
+arrow key where a parameter moves one step.
+
+**Decision:**
+
+1. **The panel lays out its own sections**, each with the slot that holds
+   what it shows, and the sections inside a section for a shared envelope or
+   LFO; a section's explanation is for assistive technology only.
+2. **Each parameter is a dial** with its name as its caption and its value
+   below the knob — the number with the unit a reader needs, or the choice's
+   name — in groups divided by a hairline. Each macro is a dial, `0…100%`,
+   beside the value it gives each target. The dials are kept while the
+   parameters keep their ids, names and groups.
+3. **The LFO is a toggle to run it, tabs for its shape, dials for its rate
+   (0.05–12 Hz) and depth, and a trace** of one cycle at its depth with its
+   phase as the cursor; the wave carries `data-phase`. The
+   `mountSynthLfoUI(host, binding)` seam keeps its shape.
+4. **A dial takes `valueText` and `keyStep`**, as the slider does: what it
+   shows and says for a value, and how far an arrow key turns it in its own
+   units.
+5. **Every token the panel documented stays** — `--wm-panel-*`,
+   `--wm-parameter-*`, `--wm-macro-*`, the LFO's wave, head and foreground
+   tokens and the legacy `--synth-*` aliases — handed to the objects through
+   their tokens, and the Element's contract declares them.
+
+**Alternatives considered:** a menu or tabs for a parameter with choices,
+which would set those parameters apart from the dials beside them; a
+wavetable as the LFO's picture, which is a control one draws on, where the
+LFO's wave is only read; sliders for the rate and the depth, where every
+other value of the panel is a dial.
+
+**Consequences:** `@webmusic/score` no longer imports `/panel`,
+`/parameter`, `/macro` or `/lfo`. Their parts and classes no longer appear in
+the panel (`section-panel-*`, `parameter-rack-*`, `macro-*`, `lfo-*`,
+`.wui-*`), nor the LFO's legacy classes (`.lfo-row`, `.shape`, `.rate`,
+`.depth`, `.val`, `.wave`, `.lfo-curve`, `.head`, `.run`); a rule on one is
+left out. A parameter's name is under its dial, not above it. The LFO's shape
+is a radio group named Sine, Triangle, Square and Saw, its rate and depth
+dials rather than range inputs, and its box, chip, track and thumb tokens
+(`--wm-lfo-surface-*`, `--wm-lfo-chip-*`, `--wm-lfo-track`, `--wm-lfo-thumb`,
+`--wm-lfo-button-*`, `--wm-lfo-label`) are no longer read.
+
+**Owner:** the [`<score-synth-panel>`](../doc/src/content/docs/score/element/play/score-synth-panel.mdx)
+page for the panel; the [Values](../doc/src/content/docs/uikit/values.mdx)
+page for the dial's options; STATUS UIKIT-01 for stage 3.
+
+**Verification:** unit tests of the dial's value text and key step; the
+synth panel, LFO, envelope, modulation and preload suites and the Element's
+contract test against the new DOM; the panel checked in a browser; runner
+check K18.
+
+## DEC-122 — The note input is a keyboard and held buttons
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Note input next") as the eighth step of DEC-110 stage 3. The names, the
+options and the surface's parts are the implementer's choice and stand until
+the owner changes them. It follows DEC-115–121.
+
+**Problem:** `<score-note-input>` drew its piano, grid and chords with the
+deprecated `@webmusic/ui/note`, which held its own piano geometry, pointer
+surface, chord holding and QWERTY typing in one presenter. The keyboard of
+`/pitch` could be played (DEC-114) but not show a key typed elsewhere or the
+letter that types it, nor let go of everything it held; a button could only
+be clicked, not held as a pad is.
+
+**Decision:**
+
+1. **The piano is the keyboard of `/pitch` played through `setNote`**, fit to
+   the width, its keys named in note names. Its state takes `held`, keys held
+   elsewhere drawn as a key held under the pointer is, and `keyLabels`, a name
+   printed on a key whatever `labels` says; its handle takes `release()`,
+   which lets go every key it holds.
+2. **Each pad and each chord is a held button**: a button whose binding has
+   `release()` presses when a pointer goes down or Space or Enter is pressed
+   on it and releases when that pointer lifts or is lost, the key is let go or
+   it loses focus. A pad shows its address and a chord its name as `text`,
+   with no glyph; a pad with no note is disabled.
+3. **Musical typing is Score's**: with `keyboard`, a toolbar holds a toggle
+   with the keyboard glyph, on while focus is in the surface, and the octave
+   typing plays. Typing, Z and X for the octave, Escape to leave and the
+   letters on the keys stay as they were; a chord's button does not type.
+4. **The surface counts what holds each note**, so a note typed and held
+   under the pointer, or shared by two chords, sounds once and is let go when
+   the last of them lets go. An octave shift lets every note go and repaints
+   the same objects.
+5. **Every `--wm-note-*` token the surface read stays** where it still has a
+   meaning, with the legacy `--note-input-*` aliases, handed to the objects
+   through their tokens; the Element's contract declares them.
+
+**Alternatives considered:** a matrix for the grid, whose cells switch on a
+click where a pad sounds while it is held; tabs for the chords, which choose
+one where several chords can be held at once; keeping the piano's own
+geometry beside the keyboard object, a second drawing of one thing.
+
+**Consequences:** `@webmusic/score` no longer imports `/note`. Its parts and
+classes no longer appear in the note input (`note-surface-*`, `.wui-note*`);
+a rule on one is left out. The surface's parts are `score-note-input-*`
+beside the objects' own. A held piano key shows a bar along its front edge,
+as on every played keyboard, rather than a filled key. Pads are no longer
+played by sliding a pointer across them. The piano no longer scrolls inside a
+viewport: `--wm-note-key-min-width`, `--wm-note-key-alt-border`,
+`--wm-note-label-alt`, `--wm-note-focus` and `::part(viewport)` are no longer
+read, and Left and Right no longer scroll it but move the marked key once it
+has focus.
+
+**Owner:** the [`<score-note-input>`](../doc/src/content/docs/score/element/play/score-note-input.mdx)
+page for the surface; the [Values](../doc/src/content/docs/uikit/values.mdx)
+page for the held button and the [Readouts](../doc/src/content/docs/uikit/readouts.mdx)
+page for the keyboard's `held`, `keyLabels` and `release()`; STATUS UIKIT-01
+for stage 3.
+
+**Verification:** unit tests of the held button, the text-only button and
+the keyboard's held keys, names and release; the note-input composition,
+routing, recording and module suites and the Element's contract test against
+the new DOM; the surface checked in a browser; runner check K19.
+
+## DEC-123 — The workbench and the report presenters have no Component left
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("Workbench next", then: continue from what has landed) as the ninth step of
+DEC-110 stage 3, after `dev`'s DEC-112 and DEC-113 rebuilt Score's Analyze
+tools. It follows DEC-115–122.
+
+**Problem:** `/workbench` and `/analysis` were drawn by the four Score
+analysis Elements. DEC-113 replaced those with `<score-chord>`,
+`<score-interval>`, `<score-scale>` and `<score-rhythm>`, which draw on a
+canvas through `/stage` and use neither. One use was left: the report demo
+of the Score API page drew `createScoreReport`, `distributions` and
+`rhythmPatterns` with `/analysis`'s summary card, histogram and pattern
+list.
+
+**Decision:**
+
+1. **Nothing is rebuilt for the workbench.** Its layout of tabs, a stage,
+   docks and a status bar was the old analysis Elements', and no official
+   Component composes it now.
+2. **The report demo draws the data each call returns** in the page's own
+   markup: a report's facts as a table, a distribution as labelled bars and
+   patterns as a numbered list, in the page's monochrome type. Report
+   rendering is not a UI Kit object (DEC-110): a reader's own page draws the
+   data as it needs.
+3. **`/analysis`, `/workbench` and `/harmony` name no consumer** in the
+   documentation's catalogue, which had kept the old Elements' new tags.
+
+**Alternatives considered:** composing the report from the list object,
+whose rows are a choice where a report's facts are read, not chosen; the
+history of `/signal` for a histogram, which draws columns without the names
+a distribution needs; rebuilding the old analysis Elements from objects on
+this branch, which DEC-113 had already removed.
+
+**Consequences:** No package imports `/workbench` or `/analysis`, and the
+documentation no longer does. The report demo shows the same data; its
+drawing no longer carries `/analysis`'s parts, classes or tokens.
+
+**Owner:** the [Score Analyze API](../doc/src/content/docs/score/api/analyze.mdx)
+page for the demo; the [`@webmusic/ui`](../doc/src/content/docs/uikit/api.mdx)
+page for the deprecated entries; STATUS UIKIT-01 for stage 3.
+
+**Verification:** the demo checked in a browser for each report; the
+documentation checks.
+
+## DEC-124 — Audio's panel is dials
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("先做 audio-panel") as the tenth step of DEC-110 stage 3. The names and the
+panel's parts are the implementer's choice and stand until the owner changes
+them. It follows DEC-121 and keeps DEC-108.
+
+**Problem:** `<audio-panel>`, added under DEC-108, drew the parameters of its
+target and of each insert with the deprecated `@webmusic/ui/parameter` rack,
+the last official Component that composed it.
+
+**Decision:**
+
+1. **Each parameter is a dial**, named and captioned by its label, its value
+   below the knob as the number with the unit a reader needs or the choice's
+   name, an arrow key moving it one step of the parameter — as in
+   `<score-synth-panel>` (DEC-121).
+2. **The dials sit in a group for the target and one for each insert**, each
+   under its name, divided by hairlines, in the panel's one frame. They are
+   kept while the parameters keep their ids, names and groups.
+3. **Audio keeps its own copy of the layout** in
+   `play/element/internal/parameter-dials.ts`: Score's synth panel has the
+   same, and neither package depends on the other.
+4. **The rack's `--wm-parameter-*` tokens stay**, handed to the dials through
+   their tokens, and the Element's contract declares them.
+
+**Alternatives considered:** sliders, where every other panel of parameters
+is dials; sharing Score's composition, which would make Audio depend on Score.
+
+**Consequences:** `@webmusic/audio` no longer imports `/parameter`, and no
+official Component does. The rack's parts (`parameter-rack-*`) no longer
+appear in the panel; a rule on one is left out. The parts are
+`audio-panel-*` beside the dials' own. Studio's inspector still draws with
+`/parameter` and `/panel` (STATUS UIKIT-01).
+
+**Owner:** the [`<audio-panel>`](../doc/src/content/docs/audio/element/play/audio-panel.mdx)
+page; STATUS UIKIT-01 for stage 3.
+
+**Verification:** the panel's suite against the new DOM and the Element's
+contract test; the panel checked in a browser; runner check K20.
+
+## DEC-125 — The kit's glyphs stand alone, and Studio's inspector is dials in its own sections
+
+**Date / status:** 2026-12-04; built at the repository owner's request
+("播放图标和 inspector") as the eleventh step of DEC-110 stage 3. The name
+`createControlGlyph` and the inspector's layout are the implementer's choice
+and stand until the owner changes them. It follows DEC-115 and DEC-124.
+
+**Problem:** Two uses of deprecated entries were left besides `/status` and
+`/stage`. Score's `createPlayerIcon`, a deprecated helper kept for source
+compatibility, drew its glyph with `@webmusic/ui/transport`. Studio's
+inspector laid out its sections with `/panel` and drew its live parameters
+with the `/parameter` rack.
+
+**Decision:**
+
+1. **`createControlGlyph(document, glyph)` in `/controls`** returns the glyph
+   a button or a toggle draws as an SVG of its own — 16 px, stroked in
+   `currentColor`, hidden from assistive technology — for a control a caller
+   draws itself.
+2. **`createPlayerIcon` draws the play toggle's glyph** through it: the
+   stroked play triangle and pause bars the players show, in place of the
+   filled ones of `/transport`. It stays deprecated.
+3. **Studio's inspector lays out its own sections**, a caption over rows in
+   one column, keeping `part="section"`, `data-section` and `data-slot`, and
+   draws **a dial of the kit for each live parameter**, on the knob position
+   it used for a logarithmic one, with the value in the parameter's units.
+   The mapping outlines find each dial's place as they found a rack item.
+
+**Alternatives considered:** keeping `createPlayerIcon` on `/transport` until
+both leave together, which would leave an entry the packages still import;
+drawing the glyph in Score's Element layer, which may not create SVG; a
+slider for each parameter in the inspector, where every other panel of
+parameters is dials.
+
+**Consequences:** No package, page or Studio code imports `/transport`,
+`/panel` or `/parameter`. `createPlayerIcon`'s glyph is stroked rather than
+filled. The inspector's sections no longer carry the section panel's classes
+or parts (`wui-section-panel*`, `section-panel-*`); Studio's own stylesheet
+moved to `pt-inspector__section` and `pt-inspector__slot`.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page for
+`createControlGlyph`; Studio's README for the inspector; STATUS UIKIT-01 for
+stage 3.
+
+**Verification:** unit tests of the glyph and of `createPlayerIcon`; Studio's
+inspector suite with its parameters as dials; the inspector checked in a
+browser; runner check K21.
+
+## DEC-126 — `/status` is the kit's shared status part, not a deprecated entry
+
+**Date / status:** 2026-12-04; chosen by the repository owner ("做 /status",
+then "保留为共享部件") among keeping it as a shared part, moving it into
+`/controls` and building a status into every object. It refines DEC-110 rule 4
+for one entry.
+
+**Problem:** DEC-110 listed `/status` among the twenty deprecated
+component-level entries, and its rule 5 said `/status` is no object but "a part
+every object and component shows". Every official Component shows it, and
+Studio does, so it could not be broken into objects and then removed as the
+other entries are.
+
+**Decision:**
+
+1. **`@webmusic/ui/status` is a shared entry**, neither an object of a family
+   nor deprecated: the one way the kit and its Components say that something
+   loads, waits, has nothing to show or failed. Its API —
+   `mountStatus`, `mountStatusOver`, `StatusState`, `StatusKind` and
+   `statusStyle` — and its parts and tokens are unchanged.
+2. **A third level, `shared`,** joins `object` and `component` in the
+   documentation's presenter catalogue and the architecture check's entry
+   policy. A shared entry is documented among the shared exports of the
+   `@webmusic/ui` page, not on a family page, and needs no replacement.
+3. **Nineteen entries remain deprecated** and leave in a later minor
+   release, as DEC-110 said.
+
+**Alternatives considered:** moving the status into `/controls` and keeping
+`/status` as a deprecated alias, which moves seventeen imports for no change
+of behaviour and files a part that is no control among the controls;
+building a status into every object's state, which changes every object's
+API and the look of every Component for what one part already does.
+
+**Consequences:** The packages, the documentation and Studio keep importing
+`/status`. The catalogue, the generated component index and the agent context
+call it a shared part. `/stage` is the one entry left whose place is open:
+DEC-110 says it stays as API (STATUS UIKIT-01).
+
+**Owner:** the [`@webmusic/ui`](../doc/src/content/docs/uikit/api.mdx#the-status-part)
+page for the status part; STATUS UIKIT-01 for stage 3.
+
+**Verification:** the architecture check's entry policy and the documentation
+checks with the new level; the `@webmusic/ui` page read in a browser.
+
+## DEC-127 — `/stage` is the API a drawing is hosted in, not a deprecated entry
+
+**Date / status:** 2026-12-04; decided at the repository owner's request
+("定 /stage") as the last step of DEC-110 stage 3, the same way DEC-126 kept
+`/status`. It refines DEC-110 rule 4 for one entry and carries out its rule 5,
+which said `/stage` "hosts a caller's canvas and stays as API".
+
+**Problem:** DEC-110 listed `/stage` among the deprecated entries while saying
+it stays as API. The kit's own slider and dial are built on it, and so are the
+views of Score and Audio and Score's Analyze displays (DEC-113), so it could
+not be broken into objects and then removed.
+
+**Decision:**
+
+1. **`@webmusic/ui/stage` is a shared entry**, as `/status` is: neither an
+   object of a family nor deprecated, the API a drawing that is the caller's
+   own is hosted in. `mountStage`, `mountCanvasStage`, `mountSurfaceSlider`,
+   `mountScrollRegion`, `stageStyle`, their types, parts and tokens are
+   unchanged.
+2. **The `shared` level names what every object and component builds on**:
+   the status part and the stage. Both are documented among the shared
+   exports of the `@webmusic/ui` page.
+3. **Eighteen entries remain deprecated** and leave in a later minor release.
+   Stage 3 has no entry left to break into objects.
+
+**Alternatives considered:** moving the stage into `/signal` or `/controls`,
+whose objects are what a page places, while a stage holds a drawing that is
+the caller's; a separate `api` level beside `shared`, a second name for the
+same thing — an entry the packages build on that a page places no object of.
+
+**Consequences:** The packages keep importing `/stage`. Every entry of the
+UI Kit is now an object entry, one of the two shared entries, or a
+deprecated entry that no official Component, documentation page or Studio
+code imports. What remains of DEC-110 is the owner's acceptance, whether
+saved rules on retired parts are migrated, the merge into `dev`, and the
+removal of the eighteen entries in the next minor release (STATUS UIKIT-01).
+
+**Owner:** the [`@webmusic/ui`](../doc/src/content/docs/uikit/api.mdx#the-stage)
+page for the stage; STATUS UIKIT-01 for what is left.
+
+**Verification:** the architecture check's entry policy and the documentation
+checks; the stage's example compiled against the built declarations; the
+`@webmusic/ui` page read in a browser.
+
 ## DEC-128 — Score's View tags take Play's pattern too
 
 **Date / status:** 2026-12-04; accepted at the repository owner's request to
@@ -6981,6 +7804,404 @@ hammer-ons and pull-offs only when legato on one string; the tablature's
 tests hold each sign where the fixture marks it and the rows over the strings
 only when needed. Dead notes, tapping, slides into or out of no note, and
 tremolo picking are not represented.
+
+## DEC-131 — The metronome and the microphone are strips of objects, and the kit gains the steps of a cycle
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request,
+after a review found five official Components still drawing controls of
+their own, that every component's interface be broken into objects
+(DEC-110). It is the first of those five steps.
+
+**Problem:** `<score-metronome>` and `<audio-microphone>` (DEC-108) drew
+their buttons, their beat cells and their level bar themselves, from a
+`render/strip.ts` in each package. They imported no deprecated entry, so
+stage 3 of UIKIT-01, which went entry by entry, never reached them; but
+DEC-110's second rule asks every official Component to compose its
+interface from the kit's objects. The kit had no object for a row of steps
+with one lit, and no glyph for a microphone or a tap.
+
+**Decision:**
+
+1. **The kit gains the steps of a cycle.** `mountSteps` in
+   `@webmusic/ui/signal` draws a cell per step, the `current` one inverted
+   and the `accents` shaded, from what `read()` returns; it shares the
+   signal objects' options and handle, is an `img` named by its label, the
+   step and the count, and is documented with the Readouts, whose canvas
+   shows the beats of the Arabesque bar playing. Its contract is `steps`.
+2. **The kit gains two glyphs.** `ControlGlyph` adds `microphone` and
+   `tap`, for a toggle, a button or `createControlGlyph`.
+3. **`<score-metronome>` is a strip of objects:** a toggle with the play and
+   stop glyphs and the names "Start the metronome" and "Stop the
+   metronome", the steps of the bar, the tempo's number and a button with
+   the tap glyph. **`<audio-microphone>`** is a toggle with the microphone
+   glyph and the names "Open the microphone" and "Close the microphone",
+   then a cell of the level object and the status. Each strip is its
+   Element's own; `render/strip.ts` is gone from both packages.
+4. **What changes for a page:** the parts `score-metronome-beat`,
+   `audio-microphone-track` and the old meaning of `audio-microphone-level`
+   are retired; the toggle, tap, beats and level parts now name the places
+   the objects sit in, and the objects are styled through their own
+   contracts. As with every toggle that has names for its two states, the
+   toggles say what a press does and set no `aria-pressed`.
+
+**Alternatives considered:** keeping the beat cells as the metronome's own
+picture, which leaves a control-like row outside the kit for the next
+component to copy; a matrix or tabs for the beats, which take input a beat
+display must not; one glyph set in each package, which the kit's glyphs
+already replace.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) and
+[Values](../doc/src/content/docs/uikit/values.mdx) pages, and the
+[`<score-metronome>`](../doc/src/content/docs/score/element/play/score-metronome.mdx)
+and [`<audio-microphone>`](../doc/src/content/docs/audio/element/play/audio-microphone.mdx)
+references; STATUS UIKIT-01.
+
+**Verification:** the steps object's tests hold its cells, current and
+accented steps, its name and its count; the glyph test holds the two new
+glyphs on a toggle and a button; each Element's tests hold its strip of
+objects, no control of its own, and its behaviour as before; the style
+contract tests hold both Elements and the new object.
+
+## DEC-132 — The audio clip editor's toolbar, cards and gain HUD are objects, and the kit draws the editors' glyphs
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request
+that every part of a component's interface be an object imported from the
+UI Kit (DEC-110). It is the second of the five steps DEC-131 began.
+
+**Problem:** `<audio-clip-view>` drew its toolbar of some thirty icon
+buttons, its tempo field, its gain HUD and the buttons and fields of its
+cards itself, with an icon table of its own. None of it came from the kit,
+and the kit had no glyph for an editor's tools.
+
+**Decision:**
+
+1. **The kit draws the editors' glyphs.** `ControlGlyph` gains `select`,
+   `razor`, `points`, `cut`, `copy`, `paste`, `delete`, `trim`, `silence`,
+   `fade-in`, `fade-out`, `marker`, `process`, `snap`, `lines`, `undo`,
+   `redo`, `zoom-out`, `zoom-in`, `fit`, `values`, `grid`, `grid-edit`,
+   `downbeat`, `earlier`, `later`, `widen`, `narrow`, `double`, `half` and
+   `grid-clear`, each one meaning; the clip view keeps no icon of its own.
+2. **Each control is an object of the kit, in a place named for its
+   action** (`data-clip-action`): a mode or a view switch is a toggle, an
+   action a button (`×2` and `×½` with their text), the fade curve and the
+   beats per bar a menu whose card opens over the clip view, the tempo a
+   number, and the gain HUD a dial. A drag of the tempo or the dial is one
+   edit, made when it is let go; a dial's arrow key applies a decibel at
+   once.
+3. **The process and values cards keep their shell** — scrim, frame,
+   caption — which is the clip view's layout; their close, choices, fields
+   and actions are a button, buttons, numbers and buttons of the kit.
+4. **What changes for a page:** the part `audio-clip-view-tool-button` is
+   now `audio-clip-view-tool`, the place of an object;
+   `audio-clip-view-tool-readout` is gone; the fade curve and beats-per-bar
+   cards are the kit's menu cards. A selector for a native button or input
+   in the clip view finds it inside the object.
+
+**Alternatives considered:** a glyph the caller draws, passed to the kit,
+which leaves each editor carrying its own pictures; a kit object for a
+whole card, which DEC-110 keeps the component's.
+
+**Owner:** the [`<audio-clip-view>`](../doc/src/content/docs/audio/element/view/audio-clip.mdx)
+reference and the [Values](../doc/src/content/docs/uikit/values.mdx) page;
+STATUS UIKIT-01.
+
+**Verification:** the clip view's tests hold every control of its toolbar,
+cards and HUD inside an object and every icon inside an object, and its
+editing, Grid Edit, cards and gain HUD as before through the objects; the
+style contract test holds the parts and the objects it uses.
+
+## DEC-133 — The kit gains a field of text
+
+**Date / status:** 2026-12-05; accepted with DEC-131's work, at the
+repository owner's request that every control of a component come from the
+UI Kit.
+
+**Problem:** `<score-grid>`'s note form takes an onset and a length in
+quarters as fractions such as `3/2`, which no number box can hold. The kit
+had a number box and a message box, and no field of text, so the editor drew
+its own input.
+
+**Decision:** `mountText(host, binding, options?)` in `@webmusic/ui/controls`
+is a field of one line of text bound to `{value, placeholder?, disabled?}`.
+What is typed is the field's own until Enter or leaving it sends it to
+`setValue`, one value per entry; Escape gives back the bound text. Whether
+the text is allowed, and what it means, is the binding's. It is shown with
+the Values and styled through its contract `text`. It is not yet a control
+kind of the Kernel or an object Studio places; that waits for a graph that
+needs one.
+
+**Alternatives considered:** a number box that also takes fractions, which
+gives one object two meanings; a `type` option on the number box for text,
+which would make its drag and arrow keys mean nothing for a name.
+
+**Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx) page;
+STATUS UIKIT-01.
+
+**Verification:** the object's test holds what is typed until Enter or
+leaving sends it, Escape giving the bound text back and a blur with nothing
+typed sending nothing; the style contract test holds its parts; the Values
+canvas holds its card.
+
+## DEC-134 — The note grid's toolbar and values card are objects
+
+**Date / status:** 2026-12-05; accepted with DEC-131's work, at the
+repository owner's request that every control of a component come from the
+UI Kit. It is the fourth of the five steps DEC-131 began.
+
+**Problem:** `<score-grid>` drew its toolbar of icon buttons, its card of
+snap values and its form of note values — a list of existing notes, fields
+for the onset, length, pitch and velocity, a list of parts and the Insert
+and Apply buttons — with native controls and an icon table of its own.
+
+**Decision:**
+
+1. **Each control is an object of the kit, in a place named for its tool**
+   (`data-grid-tool`): the select and draw tools, the velocity lane and the
+   values card are toggles; zoom, delete, undo, redo and a card's close are
+   buttons; the snap is a menu whose card opens over the grid. The kit gains
+   the glyphs `draw`, `velocity`, `rows-shorter` and `rows-taller`; the grid
+   keeps no icon of its own.
+2. **The values card is a form of objects.** The existing note and the part
+   are menus, the onset and the length text fields (DEC-133) that take a
+   quarter count or a fraction, the pitch and the velocity numbers, and
+   Insert and Apply buttons (`data-grid-action`). Each field's caption is the
+   part `score-grid-caption`. Enter in a field and Apply both apply the
+   values, as before; a read-only grid disables every object.
+3. **`/view/render` composes the kit.** The grid renderer imports
+   `@webmusic/ui/controls`, so Score's `/view/render` entry, and the React
+   entry that imports it, need the optional peer `@webmusic/ui`, as Audio's
+   `/view/render` already does for its meter.
+4. **What changes for a page:** the parts `score-grid-snap-value`,
+   `score-grid-snap-options`, `score-grid-snap-option`, `score-grid-snap-blank`
+   and `score-grid-select` are gone; `score-grid-tool-button`,
+   `-snap`, `-lane-toggle`, `-zoom-button`, `-delete-button`,
+   `-history-button`, `-values-toggle`, `-card-close`, `-input` and `-action`
+   now name the place of an object, and carry no state of their own; the
+   snap card is the kit's menu card (`menu-card`). A selector for a native
+   button, input or select in the grid finds it inside the object.
+
+**Alternatives considered:** loading the controls with a dynamic import so
+`/view/render` stays free of the peer, which would build the toolbar a turn
+after the grid and leave a renderer half-drawn; keeping native inputs in the
+form, which leaves the grid the one editor whose fields are not the kit's.
+
+**Owner:** the [`<score-grid>`](../doc/src/content/docs/score/element/view/score-grid.mdx)
+reference; STATUS UIKIT-01.
+
+**Verification:** the grid's tests hold every control of its toolbar and
+values card inside an object and every icon inside an object, and its snap,
+note picker, form and history as before through the objects; the style
+contract test holds the parts and the objects it uses; the architecture
+check allows the peer on `/view/render` and `/react` only.
+
+## DEC-135 — The notation sheet's toolbar is objects, and the kit's menu shows glyphs
+
+**Date / status:** 2026-12-05; accepted with DEC-131's work, at the
+repository owner's request that every control of a component come from the
+UI Kit. It is the last of the five steps DEC-131 began.
+
+**Problem:** `<score-sheet>` drew its toolbar — select and note input, the
+note value, dot and rest, the accidentals, tie, delete, undo, redo, zoom and
+the page and continuous views — and a card of the seven note values with
+native buttons and an icon table of its own. The kit had no glyph for
+notation, and its menu showed only text, while a note value is read from its
+picture.
+
+**Decision:**
+
+1. **The kit draws notation's glyphs.** `ControlGlyph` gains `dot`, `rest`,
+   `flat`, `natural`, `sharp`, `tie`, `page`, `flow`, `larger`, `smaller`
+   and the note values `note-whole`, `note-half`, `note-quarter`,
+   `note-eighth`, `note-16th`, `note-32nd` and `note-64th`, whose black
+   heads are filled. `larger` and `smaller` scale a whole view, where
+   `zoom-in` and `zoom-out` widen and narrow time.
+2. **A menu may show glyphs.** `MenuOptions.glyphs` gives a glyph for each
+   item: the menu shows the current item's glyph in place of its text and the
+   card each choice's glyph before its text, the part `menu-glyph`; the item
+   text stays the name, so the trigger still reads `Note value: Quarter note`.
+3. **Each control of the sheet is an object of the kit, in a place named for
+   its action** (`data-sheet-action`): the modes, the dot and the two views
+   are toggles, the rest, accidentals, tie, delete, undo, redo and zoom
+   buttons, and the note value a menu of glyphs whose card opens over the
+   sheet. The sheet keeps no icon and no card of its own.
+4. **What changes for a page:** the parts `score-sheet-overlay`, `-card`,
+   `-card-header`, `-card-title`, `-card-close`, `-duration-options` and
+   `-duration-option` are gone, and with them the token
+   `--wm-score-sheet-scrim`; the note-value card is the kit's menu card,
+   whose backdrop is `--wm-control-scrim`, then `--wm-scrim`.
+   `score-sheet-tool-button` and `-duration-button` now name the place of an
+   object, with no state of their own.
+
+**Alternatives considered:** a menu of text such as the grid's snap, which
+gives up the pictures a notation program is read by; a button with the
+current glyph that opens a card of toggles, which makes the sheet keep a
+card of its own and a button that changes its glyph.
+
+**Owner:** the [`<score-sheet>`](../doc/src/content/docs/score/element/view/score-sheet.mdx)
+reference and the [Values](../doc/src/content/docs/uikit/values.mdx) page;
+STATUS UIKIT-01.
+
+**Verification:** the sheet's tests hold every control of its toolbar inside
+an object and every icon inside an object, the modes, dot and views pressed
+as the settings say, and the note value chosen through the menu's card; the
+kit's tests hold each notation glyph its own and the glyph menu's cell, card
+and choice; the style contract tests hold the parts and the objects used.
+
+## DEC-136 — A check keeps every control of the packages' Components an object of the UI Kit
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request
+that every control of every component be an object imported from the UI Kit.
+It closes the work DEC-131 began.
+
+**Problem:** UIKIT-01 had measured its progress by the deprecated
+component-level entries a Component imported, so five Components that never
+imported one kept controls of their own until DEC-131–135, and the review
+that found them was by hand. Score's React `PlayerControls` also drew its own
+play button, icons and seek track. Nothing kept a new hand-built control out.
+
+**Decision:**
+
+1. **`PlayerControls` composes the kit.** Score's React strip mounts the UI
+   Kit's play toggle (`glyph: 'play'`, named Play or Pause) and seek slider
+   (`commit: 'release'`, read as `0:12 of 1:30`), as `<score-player>`'s strip
+   does. Its `--webscore-react-*` sizes and colours still apply, through the
+   objects' tokens; the arrow keys now step the slider by a twentieth, where
+   they moved a second.
+2. **`check:architecture` rejects a control of a Component's own.** The
+   policy `scripts/component-controls-policy.mjs` scans Score, Audio and
+   Bridge source, comments aside, for a native `button`, `input`, `select` or
+   `textarea` created or written as markup, a widget role (`slider`,
+   `button`, `switch`, `option` and the rest) given to a node of their own,
+   an icon drawn on the kit's 24-unit grid, and a node made editable as text.
+   The UI Kit, where objects are made, and the Kernel are not scanned.
+3. **A musical surface is listed with its reason.** A surface that is the
+   music itself, which a click or a key acts on, is not a control an object
+   could stand in for. The one listed is Audio React's `WaveformView`, whose
+   waveform takes the `slider` role while it seeks a player; a row that
+   matches nothing any more fails the check, so a stale row hides nothing.
+
+**Alternatives considered:** counting deprecated imports, which is how the
+five were missed; a lint rule per package, which would need a configuration
+in each and would not read JSX and HTML strings alike.
+
+**Owner:** [Architecture's executable policy](ARCHITECTURE.md#executable-policy-and-documentation-authority),
+[Visual design: Toolbars](design/VISUAL-DESIGN.md#toolbars) and the
+[Score React](../doc/src/content/docs/score/api/react.mdx) reference;
+STATUS UIKIT-01.
+
+**Verification:** the policy's tests find each kind of control in TypeScript,
+JSX and HTML strings, leave the kit's objects, role reads and drawings alone,
+skip comments and hold the exemption to its source, rule and detail; run on
+the sources before DEC-131 it finds every hand-built control the five
+Components and `PlayerControls` had. `PlayerControls`' tests hold its toggle
+and slider inside the kit's objects and its seeking on the transport's axis.
+
+## DEC-137 — The note grid's key column is the UI Kit's keyboard, one row per pitch
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request
+that every official Score Component take the UI Kit's objects rather than
+draw its own, with the owner's choice to move the grid's keys, ruler and the
+pitch view's staff into the kit and keep the domain drawings in Score.
+
+**Problem:** `<score-grid>` drew its column of piano keys itself, as SVG
+rectangles one row per pitch beside its note rows. The kit's keyboard draws a
+piano — white keys of one breadth, raised keys narrower between them — whose
+keys cannot line up with a piano roll's equal rows.
+
+**Decision:** `KeyboardOptions.layout` takes `'rows'`: every key, white or
+raised, is one equal row of the pitch axis, so key `n` lines up with a
+roll's row `n`; a raised key keeps its shorter depth, and `whiteKeyWidth`
+sets a row's breadth. The default `'piano'` is unchanged. The grid's
+`score-grid-keys` place holds a read-out kit keyboard, `direction: 'right'`,
+filling the rows, with the octave names on each C as `keyLabels`. The grid's
+part `score-grid-keys` is now a box, the place of the keyboard; the key
+rectangles and their `data-key` are gone.
+
+**Alternatives considered:** a fitted piano keyboard beside the rows, whose
+keys would not meet the rows they name; a piano-roll object in the kit, which
+would move the roll itself out of Score.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) page
+and the [`<score-grid>`](../doc/src/content/docs/score/element/view/score-grid.mdx)
+reference; STATUS UIKIT-01.
+
+**Verification:** the kit's test holds each key one row, pitch rising, a
+raised key centred on its own row, and the piano layout unchanged; the grid's
+test holds its key column a rows keyboard with a key per row and names on C;
+in a browser each note of Arabesque sits on its key's row.
+
+## DEC-138 — The note grid's ruler is the UI Kit's timeline, drawn alone
+
+**Date / status:** 2026-12-05; accepted with DEC-137.
+
+**Problem:** `<score-grid>` drew its ruler of bars and beats itself, while the
+kit's timeline draws a ruler only above a lane of regions and a seek range.
+
+**Decision:** `TimelineOptions.lane: false` draws the ruler alone — no lane,
+regions, selection, loop or seek range, with the playhead running down the
+ruler — and `surface: 'none'` leaves the frame to the view that holds it. The
+grid's ruler row holds such a timeline in its new place
+`score-grid-ruler-track`, given a tick at each bar line named by its number
+and, once beats have room, a minor tick named `bar.beat`, and the playhead in
+quarters. The grid keeps its own playhead line through the rows, as every
+view of the score does.
+
+**Alternatives considered:** the timeline with its lane hidden by the grid's
+stylesheet, which would leave a seek range to the keyboard and screen reader
+under a ruler that seeks nothing.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) page
+and the [`<score-grid>`](../doc/src/content/docs/score/element/view/score-grid.mdx)
+reference; STATUS UIKIT-01.
+
+**Verification:** the kit's test holds the ruler alone with its playhead and
+no seek range; the grid's test holds its ruler a lane-less timeline naming
+its bars; in a browser the bar ticks meet the bar lines and the playhead on
+the ruler meets the one through the rows.
+
+## DEC-139 — The UI Kit's staff draws written values, and the pitch view's staff is that staff
+
+**Date / status:** 2026-12-05; accepted with DEC-137. The kit's written
+values began as another session's uncommitted draft on the `uikit-objects`
+branch, numbered DEC-131 there; at the owner's instruction it was taken over
+here and renumbered.
+
+**Problem:** under DEC-129 `<score-pitch type="staff">` engraved its chord
+with VexFlow in Score, because the kit's staff drew filled heads without
+stems, so the pitch view drew a staff of its own while the kit had one.
+
+**Decision:**
+
+1. **The kit's staff draws written values.** A `StaffMark` may carry `value`
+   (`'whole'` … `'sixty-fourth'`), `dots`, `voice` and `staff`: a whole or
+   half note's head is hollow, a half note and shorter has a stem shared by
+   its voice's chord on its staff, an eighth and shorter flags, and two
+   voices on one staff stem apart. `fit: 'content'` draws the staff only as
+   wide as it needs, keeping room for five accidentals and for a stem above
+   and below the lines, so it holds its size as notes come and go.
+2. **The pitch view's staff is the kit's.** Score's core gains
+   `writtenStaffMarks`, which writes the sounding notes as the score writes
+   them — spelling, value, dots, staff, and voice, the highest chord of a
+   staff stemmed up and the others down — and `<score-pitch>` hands them to
+   `mountStaff` with the clefs. A MIDI-only source draws whole notes in the
+   readout spelling. `view/render/pitch-staff.ts` is gone; VexFlow stays in
+   the staff renderers of `<score-view>` and `<score-sheet>`.
+3. **What changes for a page:** the parts `score-pitch-staff` and
+   `score-pitch-staff-svg` and the tokens `--wm-score-pitch-staff-*` are gone;
+   the staff is styled through the kit staff's parts and tokens.
+
+**Alternatives considered:** keeping VexFlow in the pitch view, which leaves a
+Score Component drawing an object the kit has; building the values here
+apart from the draft, which would have made two of them to merge.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) page
+and the [`<score-pitch>`](../doc/src/content/docs/score/element/view/score-pitch.mdx)
+reference; STATUS UIKIT-01.
+
+**Verification:** the kit's tests hold stems, flags, dots, two voices and the
+fitted width; Score's tests hold the written marks and the pitch view's staff
+— values, dots, stems apart, one flag on an eighth — at one size whatever
+sounds; in a browser Arabesque's chords keep one width.
 
 ## DEC-140 — Audio Analyze reads a mix: hits, bars, notes, chords, stereo and sections are API
 
@@ -7671,3 +8892,1498 @@ editor in the private repository (DEC-072).
 
 **Verification:** Bridge tests of the page's data, its markup and a filled
 place; Studio tests of the template.
+
+## DEC-156 — Score draws only its domain views, listed with what they draw
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request,
+with the owner's choice to keep the analysis displays of DEC-113 and the
+notation, tablature, piano roll and waterfall in Score. Numbered DEC-141 on
+its branch; renumbered DEC-156 when the branch was merged into `dev`
+(2026-12-10), past the decisions `dev` had accepted meanwhile (DEC-140–148,
+DEC-151, DEC-154 and DEC-155).
+
+**Problem:** DEC-136's check rejects a control a Component builds, but not a
+generic part drawn as SVG or canvas — a keyboard, a ruler, a staff — which is
+how the grid's keys and ruler and the pitch view's staff stayed Score's own.
+
+**Decision:** `scripts/component-controls-policy.mjs` lists the Score sources
+that draw — the analysis displays, the staff, tablature, piano-roll and
+waterfall renderers, expression marks, the thumbnail, the grid's note surface
+and the SVG hosts of the views — each with what it draws. A Score element,
+render or React source that creates an SVG node or a canvas, paints a 2D
+context, writes SVG markup or engraves with VexFlow and is not listed fails
+`check:architecture`, as does a row whose source draws no longer. A drawing
+added to Score is either composed from the kit or listed with its reason.
+
+**Alternatives considered:** a list of forbidden shapes, which cannot tell a
+hand-drawn keyboard from a note; scanning every layer, which reads MusicXML's
+element names as drawings.
+
+**Consequences:** the rule is per file: a generic part drawn inside a listed
+file is still found only by review. Audio and Bridge are not yet listed.
+
+**Owner:** [Architecture's executable policy](ARCHITECTURE.md#executable-policy-and-documentation-authority);
+STATUS UIKIT-01.
+
+**Verification:** the policy's tests find each kind of drawing, leave kit
+imports, an audio context and comments alone, read only the drawing layers,
+and give every row a reason; on the sources before DEC-139 it finds the
+pitch view's own staff.
+
+## DEC-157 — The UI Kit's staff is engraved by VexFlow, as a score is
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"uikit和test的五线谱的样式还是和<score-pitch>的不一样，直接使用staff的渲染方式"
+(the UI Kit's and the runner's staves still look unlike `<score-pitch>`'s; use
+the staff's rendering directly) — refining DEC-139. Numbered DEC-149 on its
+branch; it and the branch's next eighteen decisions (DEC-150–167 there) were
+renumbered DEC-157–175 when the branch was merged into `dev` (2026-12-10),
+past the decisions `dev` had accepted meanwhile (DEC-140–148, DEC-151,
+DEC-154 and DEC-155).
+
+**Problem:** DEC-139 made `<score-pitch type="staff">` the kit's staff, and
+the kit drew its staff itself: ellipse heads, stroked accidentals, a drawn
+brace and clefs as text characters in the page's font. Beside a score —
+and beside the staff `<score-pitch>` had engraved with VexFlow before — it
+looked like a sketch, and a head without a role took the grey of the role
+`other` while its stem and flag were ink.
+
+**Decision:**
+
+1. **The kit's staff engraves with VexFlow and Bravura.** `@webmusic/ui`
+   depends on `vexflow` 4.2.5, the version Score's staff renderers use, and
+   `mountStaff` draws through it: the staves, clefs, brace and barlines with
+   VexFlow's `Stave` and `StaveConnector`; each column of each staff as one
+   `StaveNote` per voice, so VexFlow sets the seconds, unisons, accidentals,
+   dots, stems, flags and ledger lines as it does in a score; the key
+   signature as Bravura's accidentals at the caller's steps. Every mark is an
+   outline; no text node is drawn.
+2. **The kit keeps the layout that is its own.** Columns, the reel that
+   follows, the two stems a staff writes (a third voice joins the second),
+   `fit`, the fading, `data-when`, roles and `note(column, diatonic)` keep
+   their contracts. A column of a staff is engraved again only when what it
+   holds changes; a role, an age or the distance from now is an attribute
+   write on the nodes already drawn. A column dims as one, its stems and
+   ledgers with its heads.
+3. **Ink unless the caller gives a role.** A head, its accidental and its
+   dots are `currentColor` without a role, and take the role's colour with
+   one; stems and flags are ink.
+4. **Clefs are engraved.** Each staff shows its own clef unless `clefs` says
+   otherwise: `false` shows none, an object only the slots it names. The
+   strings are no longer drawn, so Score and the Readouts canvas pass none.
+5. **Parts.** The contract adds `staff-lines`, `staff-barline`,
+   `staff-chords` (a column of a staff) and `staff-chord` (one voice's
+   chord); `--wm-pitch-staff-line` colours the whole system; a flag is one
+   Bravura glyph in its stem, which says how many flags it stands for in
+   `data-flags`.
+6. **The Readouts canvas shows what `<score-pitch>` shows.** Score's
+   `@webmusic/score/view` exports `writtenStaffMarks` and
+   `writtenStaffValue`, which DEC-139 described, and the canvas engraves
+   Arabesque's written notes as they sound, fitted to its content.
+
+**Alternatives considered:** redrawing Bravura's outlines and VexFlow's
+proportions in the kit without VexFlow, which looks alike today and drifts
+from the score the first time either changes, and carries the font's
+outlines into the package's own source; moving the staff back into Score,
+which leaves the kit's staff unlike a score's.
+
+**Consequences:** `@webmusic/ui` has its first runtime dependency, and a page
+importing `@webmusic/ui/pitch` or the root entry loads VexFlow with Bravura
+(about a megabyte before compression); the other entries do not. A caller
+that passed no `clefs` now gets clefs.
+
+**Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) page,
+the [`<score-pitch>`](../doc/src/content/docs/score/element/view/score-pitch.mdx)
+reference and the [View API](../doc/src/content/docs/score/api/view.mdx);
+STATUS UIKIT-01.
+
+**Verification:** the kit's tests hold the engraved clefs and their slots,
+no text node, ledgers and accidentals with their note, ink without a role,
+reuse of the drawn head when only a role changes, accidentals that never
+cover one another, the key signature's gutter, the fitted and the
+frame-wide width, the columns dimming as one, values, dots, flags and two
+voices; in a browser the Readouts canvas, `<score-pitch>` and the runner's
+staves are one engraving.
+
+## DEC-158 — The effects both families insert are Kernel's
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"下一步开始开发audio，先从play开始，确认与score一致 … <audio-effect>和<score-effect>相比type少了好多"
+(start Audio with Play, consistent with Score; `<audio-effect>` has far fewer
+types than `<score-effect>`) and "Start phase 1".
+
+**Problem:** each family built its insert effects from Web Audio nodes on its
+own: Score eleven (`Effect.gain()` … `Effect.bitcrusher()`), Audio four
+(`gain`, `filter`, `delay`, `compressor`). `<audio-effect>` therefore offered
+four types to `<score-effect>`'s eleven, and the four they shared differed: Audio
+exposed a filter's gain, a delay's dry level and a compressor's knee, attack
+and release where Score did not; Audio's gain swept to 2 and Score's to 1;
+Score titled an insert by its type and Audio by its recipe's label; Score's
+multi-node graphs left their internal edges connected on disposal. Kernel
+already held the shared `Effect` contract and `InsertChain`, but no recipe.
+
+**Decision:**
+
+1. **Kernel holds the eleven recipes.** `@webmusic/kernel/effect` exports
+   `gainEffect`, `pannerEffect`, `filterEffect`, `delayEffect`,
+   `reverbEffect`, `compressorEffect`, `limiterEffect`, `tremoloEffect`,
+   `chorusEffect`, `distortionEffect` and `bitcrusherEffect`, their option
+   types, `EFFECT_TYPES`, `EFFECT_ATTRIBUTES`, `EFFECT_FILTER_TYPES` and the
+   curves. Each is lazy, carries a label and the parameters a panel sweeps,
+   and a graph of more than one node takes down only its own edges and stops
+   its oscillators on `dispose()`. Where the families differed, the fuller
+   form wins: a filter exposes its gain, a delay its dry level, a compressor
+   all five settings, and a gain stage sweeps 0–2.
+2. **Both families are those recipes.** Score's `Effect` factories and
+   Audio's effect functions return them under their existing names and option
+   types; Audio gains `panner`, `reverb`, `limiter`, `tremolo`, `chorus`,
+   `distortion` and `bitcrusher`. Score's analyser tap, `Effect.chain`,
+   `Effect.custom` and Audio's `chainEffects` and `customEffect` stay their own.
+3. **Both declarations read one way.** `<score-effect>` and `<audio-effect>`
+   read `type` and attributes through `effectFromAttributes`: the same eleven
+   types (`SCORE_EFFECT_TYPES` and `AUDIO_EFFECT_TYPES` are `EFFECT_TYPES`),
+   the insert titled by its type, and each parameter's range the recipe's
+   sweep widened to hold a declared value. Bridge's `webmusic.effect` project
+   module and the Studio graph's `audio-effect` box offer all eleven.
+4. **Each domain keeps its panel.** `<audio-effect>`'s demo and reference use
+   `<audio-panel>`, so an Audio page needs no Score package to edit an insert.
+
+**Alternatives considered:** copying Score's seven missing builders into
+Audio, which leaves two implementations to drift apart again; moving the
+recipes into Bridge, which would make an Audio-only page depend on Score.
+
+**Consequences:** Score's `Effect.gain()` sweeps to 2 and its filter, delay
+and compressor expose the parameters Audio's did; a panel shows them. Score's
+factories now carry labels (`'Reverb'`). Audio's inserts are titled by their
+type (`filter`) rather than `Filter`.
+
+**Owner:** the [Kernel API](../doc/src/content/docs/kernel/api/effect.mdx#the-effects-both-families-insert),
+[`<audio-effect>`](../doc/src/content/docs/audio/element/play/audio-effect.mdx) and
+[`<score-effect>`](../doc/src/content/docs/score/element/play/score-effect.mdx)
+references; STATUS UIKIT-01.
+
+**Verification:** Kernel's tests build every type with the parameters it
+describes, take down only its own edges and read declarations; Audio's test
+realizes all eleven `<audio-effect>` types; a Bridge test finds `<score-effect>`
+and `<audio-effect>` building identical inserts — title, parameters, units,
+ranges and values — for every type, and the project module restoring each.
+
+## DEC-159 — Score's and Audio's players take the same words
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+phase 2 of "确认与score一致" (Audio's Play consistent with Score's), and
+"全部实现我再一起验证，继续" (implement every phase; the owner verifies them
+together). The default clock is the implementer's choice and stands until the
+owner changes it.
+
+**Problem:** `<score-player>` took `time-control` (`off`/`simple`/`full`,
+default `off`) and `volume-control` (`off`/`fader`/`knob`); `<audio-player>`
+always showed the whole clock and had no volume control. `controls="hide"`
+hid Score's transport but not a standalone Audio player's, which read only the
+false words, while Score read no false word. Score's `volume`, `rate`, `pan`
+and `loop` were properties that, once assigned, won over their attributes;
+Audio's were attributes alone. Score announced a stop command
+(`webscore:stop`) and said in each `timeupdate` whether it played; Audio did
+neither.
+
+**Decision:**
+
+1. **Kernel reads the words.** `@webmusic/kernel/element` exports
+   `playerControlsAttr`, `timeControlAttr` and `volumeControlAttr` with the
+   types `PlayerControls`, `PlayerTimeControl` and `PlayerVolumeControl`.
+   `controls` is `show`, `hide` (or `false`/`0`/`no`/`off`) or else `auto`;
+   `time-control` is `full`, `simple` or `off`, default `full`;
+   `volume-control` is `off`, `fader` or `knob`, default `off`. A word a player
+   does not know reads as the default. Both players read through them.
+2. **Both strips show the same chrome.** Audio's strip gains Score's volume
+   control — a kit slider or dial in the part `audio-player-volume`, sized by
+   `--wm-transport-volume-width` — and both show and hide the clock and swap
+   the volume control in place. Moving the control sets the volume without
+   pinning it, and a volume set from code moves the control — Score's kept
+   showing the value it last set itself.
+3. **The clock shows by default on both.** A transport's clock is what a
+   listener reads first; Audio always showed it, and Score's demos mostly asked
+   for it. `time-control="off"` gives Score's former look.
+4. **Audio's live settings are properties too.** `.volume`, `.rate`, `.pan`
+   and `.loop` apply live and, once assigned, win over their attributes; a
+   region loop stays an attribute (`loop="2,6"`).
+5. **Audio announces what Score announces.** `.stop()` dispatches
+   `webaudio:stop`, and `webaudio:timeupdate` carries `playing`.
+6. **Kept apart deliberately:** an Audio player's programmatic `seek()` stays
+   silent, because `<audio-view>` dispatches its own seek and then drives the
+   player, and an announcement would echo back at it; the domains' own
+   settings (`sound-font`; `engine`, `preserves-pitch`) and event payloads
+   (nominal and transport seconds; clip seconds and regions) stay their own.
+
+**Alternatives:** keeping each default (`off` for Score, the clock for Audio)
+leaves the same markup drawing two transports; defaulting both to `off` hides
+the clock on every Audio page; moving the strip into the UI Kit contradicts
+DEC-110 and DEC-115, under which each package writes its interface from
+objects.
+
+**Consequences:** every `<score-player>` without `time-control` now shows
+`0:00 / 3:37` after its seek bar; Studio's tests and documentation that relied
+on the former default change with it. The documentation scanner reads both
+players' attributes as before.
+
+**Verification:** Kernel's test reads every word of the three attributes;
+Audio's tests show the clock by default, in part and not at all, mount either
+volume control in place, keep a property's value over the attribute and not
+the control's, hide the transport for every hide word and announce a stop; a
+Bridge test gives both players the same words and finds the same clock,
+volume control and volume, the control following a volume set from code, and
+a stop announced by each.
+
+## DEC-160 — Both panels read a module's parameters through Kernel
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+phase 3 of "确认与score一致" and "<audio-panel>有没有留的必要" (whether
+`<audio-panel>` is worth keeping), then "全部实现我再一起验证，继续".
+`<audio-panel>` stays; the owner verifies every phase together.
+
+**Problem:** `<audio-panel>` and the effects section of `<score-synth-panel>`
+edit the same thing for one effect — its parameters — and drew it from two
+copies of the same code: two groupings (Audio's `parameterGroupsOf`, Score's
+own list of inserts, titled by `slotId` without a label and keeping
+triggers), two projections of a handle onto a dial (Score widened the sweep to
+hold the value, hid a `native` unit and drew a modulation range; Audio did
+none of these), and two copies of the value formatter, which DEC-158 had to
+fix twice.
+
+**Decision:**
+
+1. **`<audio-panel>` stays.** An Audio page edits a player's inserts without
+   the Score package, and an Audio player's own parameters are no
+   instrument's, which the Synth Panel's other sections are for.
+2. **Kernel reads a module's parameters for a panel.** `@webmusic/kernel/module`
+   owns `parameterGroupsOf`, `watchParameterGroups` and `ParameterGroup`
+   (moved from Audio's Headless entry, which re-exports them),
+   `panelParameterOf` with `PanelParameter`, and `formatPanelValue`.
+3. **Both panels go through them.** `<audio-panel>` shows the groups with
+   each dial as `panelParameterOf` reads it; the Synth Panel's attached
+   effects section shows the insert groups — or an effect's own — and every
+   attached section's dials read the same projection; both print values with
+   `formatPanelValue`. Audio's dials now draw a modulation range, as Score's do.
+4. **Each package keeps its own dial layout and parts** (`audio-panel-*`,
+   `score-synth-panel-*`), as DEC-121 and DEC-124 decided.
+
+**Alternatives:** retiring `<audio-panel>` for `<score-synth-panel
+sections="effects">` makes every Audio page load Score; moving the dial rack
+into the UI Kit contradicts DEC-110.
+
+**Consequences:** a Score insert without a label is captioned `Insert 1`, …
+rather than by its slot ID, and a trigger parameter no longer appears as a dial
+in the Synth Panel's effects section. An Audio panel's dial sweeps a range
+widened to hold a value outside the display range and prints no `native` unit.
+
+**Verification:** Kernel's tests group a module and its chain, watch them,
+project a handle and format values; a Bridge test finds `<score-synth-panel
+sections="effects">` and `<audio-panel>` drawing the same dials — names, values,
+sweeps and spoken values — for every effect type.
+
+## DEC-161 — The recorders and the mixing desks take the same words
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+phase 4 of "确认与score一致" (the remaining Play pairs), and
+"全部实现我再一起验证，继续". Which differences stay is the implementer's
+reading below and stands until the owner changes it.
+
+**Problem:** the two recorders did the same things under different names:
+Score's `record()` and `recordingActive`, Audio's `start()`, `toggle()`,
+`recording`, `playing`, `playTake()`, `stopPlayback()`, `togglePlayback()` and
+`downloadTake()`; only Audio announced a take starting. The two desks gave
+`solo` two meanings — on `<score-rack-control>` whether the solo toggles are
+drawn, on `<audio-mixer>` which member to solo — and only Score's took
+`master` and `mute`, only Audio's `master-volume` and `.masterVolume`.
+
+**Decision:**
+
+1. **The recorders answer to one set of commands.** `<score-recorder>` gains
+   `toggle()`, `.recording`, `.playing`, public `playTake()`, `stopPlayback()`
+   and `togglePlayback()`, `downloadTake(fileName = 'recording.mid')` — a
+   `.musicxml` or `.xml` name is MusicXML — and `webscore:recordingstart`;
+   `<audio-recorder>` gains `record()`, its `start()` under Score's name. Each
+   keeps its take's own kind (a `Score`, an `AudioClip`) and its own input
+   (notes, a microphone).
+2. **Both desks read `solo` through Kernel.** `@webmusic/kernel/element`
+   exports `mixerSoloAttr` and `MixerSolo`: absent, bare or `true` draws the
+   solo toggles and solos nothing; a false word removes them; any other value
+   names the channel to solo — on Score's desk by its part's id, applied when
+   that part arrives.
+3. **Both desks take `master`, `mute` and `master-volume`.** `<audio-mixer>`
+   gains `master="false"` and `mute="false"`; `<score-rack-control>` gains
+   `master-volume` and `.masterVolume`, with Audio's precedence: a present
+   attribute wins when a Rack is bound.
+4. **Kept apart deliberately:** `<score-metronome>` stays Score's — its clicks
+   follow musical time, the beats a Session lends — and `<audio-playlist>`
+   Audio's, a queue of recordings; `<score-note-input>` and
+   `<audio-microphone>` are different inputs, notes and sound, not a pair;
+   `<audio-mixer>`'s `autoplay`, `.seek()`, `.add()` and `.remove()` drive the
+   stems it owns, where Score's desk mixes the parts its player plays.
+
+**Alternatives:** renaming either recorder's members breaks code written
+against them; an `<audio-metronome>` would copy Score's click engine into
+Audio, the duplication DEC-158 removed for effects.
+
+**Consequences:** `<score-rack-control solo="piano">` now solos the part
+`piano` where it only showed the toggles; `<audio-mixer solo="true">` solos
+nothing where it named a member `true`.
+
+**Verification:** Kernel's test reads every word of `solo`; a Bridge test gives
+both desks the same `master`, `mute` and `solo` and finds the same strips and
+toggles, solos the channel named, clears it, and sets the master level from the
+attribute and the property; it finds the recorders' shared commands and state on
+both, and a Score recorder announcing a take and toggling as its button does.
+
+## DEC-162 — Audio's Analyze tags take the same pattern: the domain and the subject
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"把名字也改成audio-xxx对齐score你已经做的修复" (rename them to `audio-…`,
+aligned with what was done for Score). It applies DEC-112's rules to the three
+Audio tags DEC-112 left for this request.
+
+**Problem:** Score names its Analyze Components by the domain and the subject
+(`score-chord`, `score-scale`, DEC-112), as both families name Play's. Three of
+Audio's five carried a suffix the section and the import entry already say:
+`audio-level-analyzer`, `audio-spectrum-analyzer` and
+`audio-transient-analyzer`. `audio-meter` and `audio-oscilloscope` name their
+subject or instrument with no such suffix.
+
+**Decision:**
+
+1. **The tags are `audio-level`, `audio-spectrum` and `audio-transient`.**
+   `defineAllAudioElements` and the default argument of each
+   `define…Element` register these, and no former tag stays registered.
+   `audio-meter` and `audio-oscilloscope` keep their names.
+2. **What follows the tag changes with it.** The reference pages move to the
+   tag-named routes, and the former routes redirect; every part and token
+   named after the tag takes the new name (`audio-level-root`,
+   `audio-level-threshold`, `--wm-audio-level-surface-background` and the
+   others); the style contracts are keyed by the new tags; the source files
+   take the tags' names.
+3. **What DEC-112 kept stable stays.** The classes and `define…Element`
+   functions keep their names (`AudioLevelAnalyzerElement`,
+   `defineAudioLevelAnalyzerElement` and the others), as do the events,
+   attributes, Headless and API names and `--wm-level-analyzer-height`. A
+   host that wants a former tag registers the class under it instead:
+   `defineAudioLevelAnalyzerElement('audio-level-analyzer')`.
+4. **Saved projects keep loading.** The graph boxes `level` and `transients`
+   keep their plugin identifiers (`webmusic.component.audio-level-analyzer`,
+   `webmusic.component.audio-transient-analyzer`), and `spectrum` keeps
+   `webmusic.surface.spectrum`; an identifier names a module, not a tag.
+
+**Alternatives considered:** registered aliases, rejected for the reasons
+DEC-112 gives; renaming `audio-oscilloscope` to a subject (`audio-wave`): it
+names an instrument as `audio-meter` does and repeats nothing.
+
+**Consequences:** Breaking for markup, CSS and selectors written for `0.4.0`:
+`<audio-level-analyzer>` and the two others are not defined unless a host
+registers them under those names, and `::part(audio-level-analyzer-root)`
+and `--wm-audio-level-analyzer-surface-*` become `::part(audio-level-root)`
+and `--wm-audio-level-surface-*`. The [0.5.0 notes](release/0.5.0.md) list it.
+
+**Owner:** [Audio Analyze components](design/AUDIO-ANALYZE-COMPONENTS.md) and
+the [Audio Components](../doc/src/content/docs/audio/element/index.mdx)
+inventory.
+
+**Verification:** Audio's registration test finds the five tags and none of
+the former three; the style-contract tests hold each Element to its renamed
+parts; the documentation check finds every page at its tag's route; the Bridge
+tests place the boxes under their kept identifiers.
+
+## DEC-163 — Each meter display lays itself out in the frame it gets
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"现在<audio-meter>里，VU没有上下剧中，弧形表很靠下Loudness页没有做好自适应，元素全记在左边，为我做好全部type的设计和自适应"
+(the VU dial is not centred and sits too low; the loudness display does not
+adapt and keeps everything at the left; design and adapt every type). The
+layouts are the implementer's and stand until the owner changes them.
+
+**Problem:** `<audio-meter>`'s painters drew at fixed offsets from the
+frame's edges. The VU dial's radius followed the height with its pivot
+placed below the frame, so the arc sat in the lower half of a wide frame
+under an empty band; the loudness display put its scale, two narrow upright
+bars and the reading in the first hundred pixels of any frame; the spectrum
+painted its frequency labels under its own fill; the stereometer centred its
+diamond in the frame less the correlation bar, which stayed at the right
+edge, far from it in a wide frame.
+
+**Decision:**
+
+1. **The VU dial is fitted, then centred.** Its radius is the largest that
+   both the frame's height — from the outer labels to the lowest inner label
+   — and its width allow; the dial sits in the middle both ways and the pivot
+   lies below it. A dial too small for the inner percentage scale draws the
+   VU scale alone; one with the inner scale names it `VU` under it.
+2. **Loudness has two layouts.** A frame at least 1.4 times as wide as it is
+   tall and 180px wide reads the value large at the left, in a column a
+   quarter of the width, and runs the peak and loudness bars, captioned `PK`
+   and the mode's letter, across the rest, with the scale under them from
+   -50 at the left to 0 at the right; any other frame puts the reading at the
+   top and stands the bars upright in the middle. A scale label that would
+   touch its neighbour is left out.
+3. **The spectrum keeps a label strip.** Below a 40px frame there are no
+   labels; otherwise they sit under a hairline below the plot.
+4. **The stereometer is one group.** The diamond and the correlation bar,
+   now as tall as the diamond, are centred together.
+5. **Every display keeps one inset in proportion to its height**, and the
+   spectrogram outlines its labels in the surface colour so they read over
+   any cell. Waveform and oscilloscope already fill their frame.
+
+**Consequences:** Pixel positions of every display except the waveform and
+oscilloscope change; a page that matched a screenshot of the former layout
+sees a different one. Nothing in the element's attributes, tokens or events
+changes.
+
+**Verification:** The painter tests hold every VU label inside frames from
+160×80 to 900×144 with the label band in the middle, the loudness bars across
+a wide frame and centred in a tall one, the stereometer group in the middle and
+the spectrum labels under the plot; the documentation page and runner check B6
+show every type at several widths.
+
+## DEC-164 — The meter reads peaks, loudness over time and pitch, and the stereometer fills its rectangle
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"为我加上，并且优化Stereometer的设计，实现现在长方形的优化" (add the peak,
+loudness-history and tuner types proposed after DEC-163, and redesign the
+stereometer for the rectangle it is drawn in). The layouts, scales and
+constants are the implementer's and stand until the owner changes them.
+
+**Problem:** `<audio-meter>` had no per-channel peak meter — the meter a DAW
+puts on every channel —, no view of loudness over time with the integrated
+loudness and loudness range a delivery is checked against, and no tuner,
+though Audio already tracks pitch. The stereometer drew a square diamond in
+frames two to four times wider than tall and left the rest empty.
+
+**Decision:**
+
+1. **`peak`.** One bar per channel — `L` and `R` from the stereo branch, `M`
+   without it — on a 0 to -60 dBFS scale: instant attack and a release of
+   20 dB in 1.7 s (IEC 60268-18), the highest peak of the last 1.5 s held,
+   a clip lamp lit for 2 s by a sample at full scale, and the held value
+   printed. In `color` the bar takes green, amber from -18 dBFS and red from
+   -6. Across a wide frame, upright in a tall one.
+2. **`history`.** Momentary and short-term loudness over `window-seconds`,
+   with integrated loudness gated as ITU-R BS.1770-4 (a 400 ms block every
+   100 ms, the -70 LUFS absolute gate, a relative gate 10 LU under) and
+   loudness range as EBU Tech 3342 (short-term readings every 100 ms, a gate
+   20 LU under, the 10th to 95th percentile), since the type was chosen or
+   the source replaced. `LoudnessHistogram` keeps the readings on a 0.1 LU
+   grid, so any programme length is gated in bounded memory.
+3. **`tuner`.** One voice's fundamental by the McLeod pitch method — the
+   `pitchy` dependency Audio's Analyze already uses, called directly since
+   View does not import Analyze — with clarity at least 0.85 between 27.5 Hz
+   and 4.2 kHz, the nearest equal-tempered note, its cents smoothed over
+   60 ms and snapping on a new note, held 400 ms after the voice stops.
+4. **The stereometer fills its rectangle.** Its snapshot adds `balance`,
+   `width` and a history of the correlation and balance, all optional for
+   snapshots built by hand. A frame at least 1.9 times as wide as tall puts
+   the diamond at the left and the correlation, balance and width bars with,
+   room permitting, the correlation's history across the rest; a frame near
+   square keeps DEC-163's diamond and upright bar; a tall frame puts the
+   correlation and balance bars under the diamond. Its adaptive aspect becomes
+   2.6:1, as the dial's.
+5. **The catalog order groups the displays:** `vu`, `peak`, `loudness`,
+   `history`, `waveform`, `oscilloscope`, `spectrum`, `spectrogram`,
+   `stereometer`, `tuner`. `peak` and `history` read the stereo branch.
+
+**Alternatives considered:** a tag per meter, rejected by DEC-051 for the same
+reasons; true-peak (oversampled) reading for `peak`, which a polled analyser
+window cannot give honestly; importing Analyze's pitch tracker into View,
+which the capability rules forbid.
+
+**Consequences:** Additive, except that `AUDIO_METER_DISPLAY_TYPES` lists ten
+types in a new order and an adaptive stereometer is wider and shorter. The
+readings remain meter-grade estimates from polled windows, not certified
+measurements.
+
+**Verification:** Audio's Headless tests hold the peak ballistics, hold and
+clip lamp, the histogram's gates and percentiles, the history's integrated
+loudness, the tuner's note, cents, hold and release, and the stereo field;
+the painter tests hold every label inside wide and tall frames, the peak
+bars' two layouts, the history's readings and the tuner's needle colour, and
+the stereometer's three layouts; runner check B6 shows every type.
+
+## DEC-165 — The meter keeps no display of an Analyze tool's, and reads PPM and band levels
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"把 PPM 和 RTA 也加上，确保现有的meter的所有type都不和analyze的其他几个元素冲突"
+(add PPM and RTA, and make sure no meter type conflicts with the other
+Analyze elements). Which types go and the new scales are the implementer's
+reading and stand until the owner changes them.
+
+**Problem:** two of `<audio-meter>`'s types drew what an Analyze tool is
+for, under the tool's own name: `type="spectrum"` an FFT curve with its peak
+named, as `<audio-spectrum>` does with a probe and a freeze, and
+`type="oscilloscope"` a triggered window, as `<audio-oscilloscope>` does with
+a timebase and a probe. A reader choosing between them found two answers to
+one question. The meter also had no programme peak meter and no band levels,
+the two meters a broadcast or live engineer reads beside VU.
+
+**Decision:**
+
+1. **The meter is to glance at; the tools are to inspect with.** No meter type
+   draws a display an Analyze tool owns: `spectrum` and `oscilloscope` leave
+   the meter, with the attributes only they read (`bars`, `timebase-ms`,
+   `trigger`), their snapshots and their painters. A former type name reads
+   as any unknown word, `vu`; the legacy `mode="spectrum"` maps to `rta`. The
+   reference page says which questions each answers.
+2. **`ppm`.** A quasi-peak programme meter after EBU/BBC Type IIa: an attack
+   that brings a 10 ms burst within 2 dB and a return of 24 dB in 2.8 s, per
+   channel, on a dial marked 1 to 7, 4 dB apart with mark 4 at
+   `reference-dbfs`, fitted and centred as the VU dial is; L in ink and R
+   muted, red and green in `color`.
+3. **`rta`.** Band levels in thirds of an octave (ISO 266 centres, 25 Hz to
+   20 kHz) or, with `bands="octave"`, octaves (31.5 Hz to 16 kHz): the power of
+   the FFT bins in each band, averaged over 125 ms, held 1.5 s and then
+   falling 12 dB/s, on a 60 dB scale under the analyser's ceiling. A band
+   narrower than a bin is estimated from its nearest bin.
+4. **What stays where it is:** `waveform` (a scrolling envelope, where the
+   oscilloscope is a triggered window), `peak` and `loudness` (meter readings,
+   where `<audio-level>` samples, thresholds and freezes) and `spectrogram`.
+   `<audio-transient>` has no meter counterpart.
+
+**Alternatives considered:** keeping both and documenting the difference,
+which leaves one question with two answers; replacing the Analyze tools with
+the meter's types, which would lose their probes, freeze and thresholds.
+
+**Consequences:** Breaking for code written against `0.4.0`:
+`<audio-meter type="spectrum">` and `type="oscilloscope"` draw the VU dial,
+`bars`, `timebase-ms` and `trigger` do nothing, and
+`AudioMeterOscilloscopeSnapshot`, `AudioMeterSpectrumSnapshot`,
+`AudioMeterSpectrumPeak`, the options `timebaseMs`, `trigger` and `bars`,
+`paintOscilloscopeTrace` and `paintSpectrumFrame` are gone. The [0.5.0
+notes](release/0.5.0.md) say what to use instead.
+
+**Verification:** Audio's Headless tests read a reference tone at PPM mark 4
+and one 8 dB under at mark 2, the return, a 10 ms burst within 2 dB, octave
+and third bands with their average and hold, and refuse the former types;
+the painter tests draw the PPM's marks and needles and a bar and a held mark
+per band with the centres under them; the element tests map the legacy mode
+and read `bands`.
+
+## DEC-166 — The four Analyze tools are frames of a chart or a readout, with no control in them
+
+**Date / status:** 2026-12-05; accepted at the repository owner's request —
+"为我优化其他几个audio-component，audio-level，audio-spectrum，audio-oscilloscope，audio-transient，全部都优化成之前的思路，取消可以控制的按钮保持整洁，用户如果需要可以改代码接ui kit，读数最好也取消，可以分成多个type一个图表版一读数版供用户使用，面板设计和type逻辑都向meter看齐"
+(make the other four Analyze Components follow the earlier approach: drop the
+controls to keep them clean, let a user who needs one wire a UI Kit control in
+code, drop the readouts too, split each into types — a chart and a readout —
+and align panel design and type logic with the meter). The type names, what
+each readout reads and the colours of `color` are the implementer's reading
+and stand until the owner changes them.
+
+**Problem:** after DEC-119 `<audio-level>`, `<audio-spectrum>`,
+`<audio-oscilloscope>` and `<audio-transient>` were each a panel of UI Kit
+objects: a row of readouts, a drawing, a row of toggles, buttons, sliders and
+tabs, and a status line, in light DOM. Beside `<audio-meter>` — one frame,
+one canvas, a display chosen by `type`, sized by a preset — they looked like
+small applications rather than components, took more room than their drawing
+needed, and fixed one arrangement of controls a page could not leave out
+without part rules. Two of them answered pointer gestures (a frequency and a
+time probe) that the drawing alone does not need.
+
+**Decision:**
+
+1. **One frame, as the meter's.** Each tool renders in an open shadow root
+   one frame, `part="frame audio-<tool>-frame"`, round the UI Kit's canvas
+   stage, `part="audio-<tool>-stage"`, with a hidden palette probe. It takes
+   the meter's `theme` (`mono`, `color`), `size` (`sm`, `md`, `lg`: the
+   kit's surface tiers), `width` and `height`; without a height the frame
+   keeps the display's aspect under the preset's cap, and every display lays
+   itself out in the frame it gets (DEC-163). The host fit is the `height`
+   attribute. Status is the stage's: the shared waiting and loading signal,
+   a failure in words, nothing while reading.
+2. **`type`: a chart and a readout.**
+   - `<audio-level>`: `history` (default) — RMS columns with a tick at each
+     sample peak, the threshold dashed, solid while over; `readout` — RMS,
+     the held peak with an over lamp, and the crest.
+   - `<audio-spectrum>`: `curve` (default) — the FFT on a logarithmic axis
+     with held peaks dashed; `readout` — the strongest frequency in range,
+     refined between neighbouring bins, its level and the spectral centroid.
+   - `<audio-oscilloscope>`: `trace` (default) — the trigger-aligned window
+     on a graticule, the trigger level dashed and the span labelled;
+     `readout` — the analyser window's frequency from its rising crossings,
+     peak to peak and RMS.
+   - `<audio-transient>`: `timeline` (default) — attack strength with hits
+     marked and the threshold dashed; `readout` — strength, hits with a lamp
+     that lights for about 150 ms on each, and the last interval.
+   A chart labels only its scale; a readout draws names, numbers and units
+   and nothing else. The current reading follows the stage's accessible name.
+3. **No control in the frame.** No toggle, button, slider, tab, readout row
+   or pointer probe: what a tool measures is its attributes and properties,
+   which every display reads — `threshold-dbfs`, `frozen` and `resetHold()`;
+   `frozen`, `peak-hold`, the frequency range and `resetPeaks()`; `frozen`,
+   `timebase-ms`, `trigger-level` and `trigger-edge`; `sensitivity`,
+   `min-interval-ms`, `frozen` and `reset()`. `frozen` is now a reflected
+   attribute on all four. Each reference page shows a UI Kit control bound
+   to them in code.
+4. **What is kept:** each tool's input resolution, sampling, freeze, hold,
+   trigger and detection behaviour, its events (`webaudio:levelchange`,
+   `webaudio:transient`, `webaudio:error`), its read-only state and its
+   colour tokens, now read by the probe; the older height tokens are read
+   after `--wm-audio-<tool>-height`.
+
+**Alternatives considered:** keeping the panels and hiding their rows by
+default, which keeps two layouts to maintain; folding the four tools into the
+meter's types, which DEC-165 declined; keeping the pointer probes as the one
+gesture, which leaves a drawing that is also a control.
+
+**Consequences:** Breaking for code written against `0.4.0`: the tools render
+in a shadow root; their panel parts (`-root`, `-readouts`, `-plot`,
+`-controls`, the toggles, buttons, sliders, tabs and status parts) and the
+tokens only those read (`--wm-analysis-control-height`, the plot backgrounds,
+cursors, trace widths and selected backgrounds) are gone;
+`selectedFrequency`, `selectedTimeMs`, `webaudio:spectrumprobe`,
+`webaudio:oscilloscopeprobe`, `AudioSpectrumProbeDetail` and
+`AudioOscilloscopeProbeDetail` are gone; `hostFit` is the height attribute.
+The UI Kit's signal objects remain for a page that composes its own panel.
+The [0.5.0 notes](release/0.5.0.md) say what to use instead.
+
+**Verification:** the Audio element tests draw both displays of each tool on
+a recording canvas, set threshold, freeze, hold, trigger and sensitivity from
+code, read the readouts' numbers (a 100 Hz sine reads 100 Hz, 1.90 peak to
+peak and 0.71 RMS) and the frame's size; the style contract tests hold the
+frames, probes and tokens; Bridge's component tests read the attribute fit;
+the runner's K13–K16 mount each tool with its types, themes and boxes and the
+page's own controls, and X1 and X4 restyle the frames by rule and token.
+
+## DEC-167 — The meter is Analyze's, reads only standard meters, and draws in the tools' frame
+
+**Date / status:** 2026-12-06; accepted at the repository owner's request. The
+owner asked whether `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>`,
+`<audio-transient>` and `<audio-meter>` conflicted in how they are divided —
+"现在audio-component，audio-level，audio-spectrum，audio-oscilloscope，audio-transient和audio-meter在分类上有没有冲突，合不合理"
+— and, on the five changes proposed in answer, said "全部照建议改" (make all
+the proposed changes). The names below are the implementer's and stand until
+the owner changes them.
+
+**Problem:** after DEC-165 and DEC-166 the five live Analyze Components still
+overlapped in four places. `type="history"` meant K-weighted loudness on the
+meter and RMS columns on `<audio-level>`, whose chart was the same kind of
+drawing as `<audio-transient>`'s `timeline` under another name. The meter's
+`peak` and `loudness` types read what `<audio-level>`'s readout reads, so the
+tool's own role — a level for a page's code, with a threshold, the crest and
+an event per reading — was not written anywhere. The meter's `waveform` and
+`spectrogram` were scrolling histories of the signal, which
+`<audio-live-view>` already draws, rather than meters. The oscilloscope's
+readout and the meter's tuner both gave a frequency, by different methods,
+without saying which one reads a note. And the meter was cataloged as Analyze
+while its Element, Headless classes and painters lived in View, with a second
+implementation of the frame, box and palette the four tools share.
+
+**Decision:**
+
+1. **`<audio-level>`'s chart is `timeline`**, as `<audio-transient>`'s, and
+   no longer shares the meter's `history`. Its types are `timeline` (default)
+   and `readout`; an unknown value, `history` included, reads as `timeline`.
+2. **`<audio-level>` is the level a page's code reads**: sampled RMS and
+   sample peak about twenty times a second, a held peak, the crest, a
+   threshold the page sets and `webaudio:levelchange` for each reading. The
+   meter's types are the levels an operator reads by a standard — VU, PPM,
+   peak, loudness and loudness history. The meter's and the tool's pages say
+   which to choose.
+3. **The meter has eight types**, each a meter read by a standard: `vu`,
+   `ppm`, `peak`, `loudness`, `history`, `rta`, `stereometer` and `tuner`.
+   `waveform` and `spectrogram` are retired with the `scale` attribute,
+   `AudioMeterWaveformSnapshot`, `AudioMeterSpectrogramSnapshot`, the
+   `scale` and `spectrogramRows` options, `paintWaveformHistory`,
+   `paintSpectrogramHistory` and `meterRampColor`; they read as `vu`. A
+   scrolling waveform or spectrogram of a live signal is `<audio-live-view>`'s.
+4. **The oscilloscope's frequency is a period count.** Its readout counts the
+   window's upward crossings of its mean, as a scope's counter does; its page
+   says it reads a single tone exactly and reads high on harmonics, chords and
+   noise, and that the meter's `tuner` reads the note.
+5. **The meter's source is Analyze's.** `<audio-meter>` is
+   `analyze/element/audio-meter.ts`; `AudioMeterController` and
+   `AudioMeterDisplay` are exported from `@webmusic/audio/analyze/headless`;
+   the painters and palette helpers from a new entry,
+   `@webmusic/audio/analyze/render`. View keeps every name through four
+   re-export files that `scripts/package-policy.mjs` lists as reviewed
+   capability aliases: each may re-export its one Analyze target and contain
+   nothing else, and `check:architecture` holds them to it. View's own
+   `renderLoudnessMeter` reads Kernel's `AnalyserMeter`, so View depends on
+   no Analyze code; `LiveScrollBuffer`, which both keep, is in the package
+   core. The meter draws in the four tools' frame: one module builds the
+   frame's CSS from each Element's token chains, applies the box (aspect,
+   preset cap, a fixed height that also lowers the 3rem floor, the host's
+   width) and caches the palette; one palette module reads the probe for all
+   five; one module of drawing helpers gives them their type sizes, insets
+   and lamps, and the `color` theme's level zones are one green, amber and
+   red.
+
+**Alternatives considered:** folding `<audio-level>` into the meter as a type
+with a threshold, which DEC-165 and DEC-166 declined and which would give the
+meter the first control-like attribute; keeping `waveform` and `spectrogram`
+on the meter as a glance, which leaves two Components drawing the same
+history; moving the meter without a new entry, which would leave its painters
+public only through View; letting View depend on Analyze instead of listing
+aliases, which opens every View file to Analyze imports.
+
+**Consequences:** Breaking for code written against `0.4.0` or this branch:
+`<audio-meter type="waveform">` and `type="spectrogram"` draw the VU dial; the
+`scale` attribute, the two snapshot types, the two options, the two painters
+and `meterRampColor` are gone; `<audio-level type="history">` draws the
+timeline. The meter's frame now sets `--wui-analyze-*` rather than
+`--wui-meter-*` (both internal) and a fixed `height` under 3rem is honoured;
+its probe reads the warning colour from `border-bottom-color`; `color`'s green
+zone is `hsl(140 60% 40%)` on the tools as on the meter. Every View import of
+the meter keeps working. The [0.5.0 notes](release/0.5.0.md) list the
+changes.
+
+**Verification:** the Audio tests pin the eight types and the retired ones
+reading as `vu`, `<audio-level>`'s `timeline`, the meter's box with the
+shared frame (the `--wui-analyze-*` properties and the 0px floor of a fixed
+height), the style contracts against the generated CSS, and that the View
+entries' meter values are Analyze's own; `check:architecture` holds the four
+aliases; the runner's K13 and B6 checks name the new types.
+
+## DEC-168 — Score's and Audio's Analyze components draw in one display frame
+
+**Date / status:** 2026-12-06; accepted at the repository owner's request. The
+owner asked whether Audio's Analyze was aligned with Score's —
+"现在audio的analyze和score的analyze是对齐的吗" — and, on the five changes
+proposed in answer, said "全部照建议改" (make all the proposed changes). The
+names below are the implementer's and stand until the owner changes them.
+
+**Problem:** after DEC-113 and DEC-166–167 both families drew one reading per
+tag on a canvas in a shadow-root frame, chose the drawing with `type`, read
+their colours through a hidden probe and followed a source through `input`,
+`port` and `.inputModule`. They differed in five places. Score's four tags
+took only `height`, an aspect of 2, a cap of 216px, a floor of 4rem and a
+least height of 48px; Audio's five took `size`, `width` and `height`, a cap
+of 144px by default, a floor of 3rem and 32px. Score's frame tokens were
+`--wm-<tag>-background`, `-border`, `-padding` and `-radius`; Audio's were
+`--wm-<tag>-surface-*` with the older `--wm-analysis-*`, `--wm-meter-*` and
+`--wameter-*` chains. Score's colours were six roles under each tag
+(`foreground`, `active`, `muted`, `line`, `raised`, `playhead`); Audio's were
+named per tool under prefixes from before DEC-162 (`--wm-level-analyzer-peak`,
+`--wm-oscilloscope-trace`, `--wm-meter-fill`). Score's tags said a failure
+only on the console, where Score's Play components and Audio's tools
+dispatch an error event. And the meter alone among Audio's tags had neither
+`frozen` nor `resetHold()`. Each family kept its own copy of the frame, the
+box and the palette reader.
+
+**Decision:**
+
+1. **The frame is the UI Kit's.** `@webmusic/ui/stage` exports
+   `mountDisplayFrame(root, {tag})`, `displayFrameStyle`,
+   `displayFrameStyleContract`, `defaultDisplayPalette`, `parseDisplayColor`,
+   `DISPLAY_ROLES`, `DISPLAY_SIZES`, `DISPLAY_FRAME_LEAST` and their types. A
+   frame is the box round a canvas stage with the parts `frame`,
+   `<tag>-frame` and `<tag>-palette`; the stage inside it is
+   `<tag>-stage`. Score's four tags, Audio's four tools and `<audio-meter>`
+   mount it, and each family's own copy is gone.
+2. **One box.** Every tag observes `size` (`sm`, `md` default, `lg`: the
+   surface tiers of 72, 144 and 216px), `width` and `height`. Without a
+   height the frame follows the width at the display's aspect up to the
+   cap; a display may give a floor below which it cannot be read (Score's
+   types give 120 to 180px), which wins over the cap; without one the floor
+   is 3rem. A fixed height is the frame's however small. The least height a
+   host gives any of them is 32px.
+3. **One set of tokens.** The frame's are `--wm-<tag>-height`, `-min-height`,
+   `-background`, `-border`, `-padding` and `-radius`, falling back to the
+   shared `--wm-component-*`. The probe reads eight colour roles,
+   `--wm-<tag>-foreground`, `-muted`, `-line`, `-active`, `-raised`,
+   `-playhead`, `-warning` and `-danger`, each falling back to a shared role,
+   into the UI Kit's `DisplayPalette`. Every frame reads all eight; a
+   painter uses the ones its drawing needs. Score's displays paint the first
+   six; Audio's paint `foreground`, `muted`, `line`, `warning` and `danger`.
+   Audio's history bodies, thresholds, trigger levels and held peaks, which
+   had their own tokens defaulting to the muted role, are `muted`.
+4. **Score says its failures as `webscore:error`**, with
+   `AnalysisErrorDetail` `{operation, error}`: `src` did not load, or the
+   canvas or a seek failed; `operation` is the tag.
+5. **The meter freezes and lets go of its holds** as the tools do: `frozen`
+   paints the last snapshot and reads nothing until it is removed, and a new
+   source removes it; `resetHold()` calls the Headless
+   `AudioMeterDisplay.resetHolds()`, which restarts the VU and level holds,
+   the lamps, each channel's peak hold and the band maxima from the level
+   now, and leaves history, smoothing and loudness integration running.
+
+A reading still differs where the material does: Score reads a score
+(`src`, `format`, `.score`), follows its playhead and seeks; Audio reads a
+live signal and can be frozen. Neither family gained the other's readout
+types; Score's types stay drawings.
+
+**Alternatives considered:** a frame module in each family kept alike by a
+test, which leaves two copies to drift and cannot be shared without Score
+and Audio importing each other; Kernel as the frame's home, which is
+domain-neutral but has no DOM presenters; declaring only the roles a family
+paints, which keeps contracts shorter but gives the two families different
+token sets; keeping Score's 216px cap as its default, which would give the
+two families different default boxes.
+
+**Consequences:** Breaking for code written against `0.4.0` or this branch.
+Audio's Analyze tokens are renamed: `--wm-<tag>-surface-*` →
+`--wm-<tag>-*`; `--wm-level-analyzer-*`, `--wm-transient-analyzer-*`,
+`--wm-oscilloscope-*`, `--wm-spectrum-*` and, for `<audio-meter>`,
+`--wm-meter-*` and `--wameter-*` → the eight roles under the tag; the
+`--wm-analysis-*` fallbacks are gone. (The UI Kit's own meter, oscilloscope
+and spectrum presenters keep their tokens.) `AudioMeterPalette` is the UI
+Kit's `DisplayPalette`: `ink` → `foreground`, `grid` → `line`,
+`fontFamily` → `mono`, and `series` and `marker` → `muted`. `<audio-meter>`'s
+stage part is `audio-meter-stage`, no longer `wrap`, and its bars default to
+the foreground rather than `--wm-accent`. Score's tags default to the `md`
+cap of 144px, so a type whose floor is higher stands at its floor, and their
+least height is 32px. `@webmusic/audio/analyze/render` may import
+`@webmusic/ui` (`staticOptionalPeerEntries`). The [0.5.0
+notes](release/0.5.0.md) list the changes.
+
+**Verification:** the UI Kit's tests pin the frame's parts, its chains
+against its contract, the box rules, the host width it writes and removes,
+and the palette read and cached from the probe; a Bridge test holds Score's
+four and Audio's five tags to the same tokens, parts, style attributes,
+least height and box; Score's tests pin `size`, `width`, the floor and
+`webscore:error`; Audio's pin the meter's frame tokens, `frozen`,
+`resetHold()` and `resetHolds()`; the style contract checks hold every tag
+to the generated CSS. The runner's A7 shows the nine side by side.
+
+## DEC-169 — Audio View draws recordings and live signals along time under audio names
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. The
+owner asked whether Audio View's design was sound, aligned with Score's and in
+need of more components — "检查audio/view，你觉得现在的设计合理吗，有没有跟score对齐，需不需要加组件" —
+and, on the changes proposed in answer, said "全部照建议改，并且名字也对齐其他组件，按照audio-xxx改"
+(make all the proposed changes, and align the names with the other components
+as `audio-xxx`). The names of attributes and functions below are the
+implementer's and stand until the owner changes them.
+
+**Problem:** Audio View split its tags as Score View does — one tag per kind of
+data and lifetime, a `type` per drawing, editors apart — but differed in four
+places. `<audio-view type="meter">` drew a live level with no time axis, the
+reading Analyze's `<audio-meter>` makes since DEC-165 and DEC-167, with its own
+`mode`, `bars`, `color` and `peak-color` and View's `renderLoudnessMeter`.
+Score's four View tags take `port`; none of Audio's three did, and
+`<audio-live-view>` also lacked `width`. Score draws notes on a pitch axis in
+its piano roll and in `<score-pitch>`, while Audio could show a recording's
+amplitude and spectrum but not which note sounds or how true it is. And two
+tags carried a `-view` suffix that no other Audio tag, nor Score's editors and
+`<score-pitch>`, have.
+
+**Decision:**
+
+1. **View draws along time.** `<audio-view>` draws a recording's `waveform`,
+   `spectrogram` or `pitch`; `<audio-live>` a live signal's `waveform`,
+   `spectrogram` or `pitch`; `<audio-clip>` edits a clip. A reading of what
+   sounds now is a measurement, Analyze's: the `meter` type, its `mode`,
+   `bars`, `color` and `peak-color`, `renderLoudnessMeter`,
+   `MeterRenderOptions` and View's `AnalyserSource` are gone, and
+   `type="meter"` falls back to the waveform. Score's `<score-pitch>` has no
+   Audio View counterpart for that reason: a score states its notes, a
+   recording's must be measured.
+2. **Audio names.** `<audio-live-view>` is `<audio-live>` (`AudioLiveElement`,
+   `defineAudioLiveElement`, `AudioLiveType`) and `<audio-clip-view>` is
+   `<audio-clip>` (`AudioClipElement`, `defineAudioClipElement`; the element
+   entry exports `AUDIO_CLIP_FEATURES` in place of `AUDIO_CLIP_VIEW_FEATURES`).
+   Their parts and tokens follow: `audio-clip-view-<part>` → `audio-clip-<part>`,
+   the editor's root part `clip audio-clip-view-clip` → `root audio-clip-root`,
+   and `--wm-audio-live-view-surface-*` → `--wm-audio-live-surface-*`. Only the
+   family's main stage, `<audio-view>`, keeps `-view`, as `<score-view>` does.
+3. **`port` on every View tag**, naming a port of the input module of the kind
+   the tag reads. On `<audio-view>` and `<audio-clip>` it is a source port, as
+   on Score's view tags: the module found through `.inputModule`, `input` or
+   containment lends that port's `webmusic.audio-clip`, its loading and its
+   failure; the module's owner lends time. On `<audio-live>` it is an audio
+   output tapped as an Analyze tool taps it; the element owns that tap.
+   `<audio-live>` gains `width`, a default the element removes only if it
+   wrote it.
+4. **A pitch drawing.** `renderPitchVisualizer` places each pitched frame at its
+   time and MIDI pitch, joins frames within a step and a half, and draws a line
+   at each C, on a rasterized time surface it shares with the spectrogram
+   (`mountTimeRaster`, internal). It reads `PitchContourData`
+   `{times, frequencies, confidences?}`, the shape of Analyze's `trackPitch`.
+   Without `.pitch`, `<audio-view>` tracks the clip it draws with
+   `computePitchContour` (channels averaged, a 2048-sample window, a
+   1024-sample hop), yielding every 256 frames and aborting when the clip
+   changes; the frame loop moves to the package core, where Analyze's
+   `trackPitch` also runs it, so View reads no Analyze code. `min-pitch` and
+   `max-pitch` set the range, as on `<score-view>`; without them it is fitted
+   to the contour (`fitPitchRange`). `<audio-live type="pitch">` reads each
+   frame with the McLeod method into a `pitchColumn` of MIDI pitch and clarity,
+   between C2 and C6 by default. Their colours are `pitch-color`,
+   `--wm-audio-view-pitch` / `--wm-audio-live-pitch` and `-guide`, falling back
+   to `--wm-foreground` and `--wm-border`.
+
+**Alternatives considered:** keeping the meter type beside `<audio-meter>`,
+which leaves two live meters with different contracts in two capabilities; an
+`<audio-pitch>` tag, which would be a fourth View tag for one more drawing of
+the same recording, where Audio's present is Analyze's; tracking pitch in
+Analyze's worker, which a View may not import; defining `port` on
+`<audio-view>` as an audio tap, which only the retired meter would read;
+keeping the `-view` names for compatibility, which the owner's naming request
+rules out.
+
+**Consequences:** Breaking for code written against `0.4.0`: the tag, class,
+function, type, part and token renames above; `type="meter"` and its four
+attributes; `renderLoudnessMeter`, `MeterRenderOptions` and `AnalyserSource`
+from `/view` and `/view/render`; `audio-view`'s style contract no longer
+lists `level` or the `--wm-meter-*` tokens. `.inputModule` without `port`
+still follows the module's owner element. Earlier decisions and dated records
+keep the old names. The Bridge component manifest's boxes, Studio and the
+runner use the new tags. The [0.5.0 notes](release/0.5.0.md) list the
+changes.
+
+**Verification:** Audio's tests pin the core pitch frames and that Analyze's
+`trackPitch` returns the same; the contour, the fitted range and an octave
+error ignored; the renderer's lines at each C, its runs and gaps and its
+viewport; the live pitch column and painter; `port` on all three tags,
+following a published clip, its loading and failure, and a tap released; the
+live strip's `width`; the meter type's fallback; the style contracts read
+from the shared time raster. The runner's R group shows the three tags
+against Arabesque No. 1.
+
+## DEC-170 — Score View draws live notes as they are played in `<score-live>`
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. After
+DEC-169 gave Audio View `<audio-live>`, the owner asked for the same in Score —
+"给Score也可以加上实时输入滚动显示" (give Score a real-time input display that
+scrolls too). The tag, attribute and function names below are the
+implementer's and stand until the owner changes them.
+
+**Problem:** Score View drew a score that exists (`<score-view>`, `<score-grid>`,
+`<score-sheet>`) and the pitches sounding this instant (`<score-pitch>`), but
+nothing drew what had just been played. A keyboard played into
+`<score-note-input>`, a MIDI controller or a player's notes left no trace once
+released; `<audio-live>` had no Score counterpart, and DEC-169's alignment table
+showed the gap.
+
+**Decision:**
+
+1. **`<score-live>`** (`ScoreLiveElement`, `defineScoreLiveElement`,
+   `ScoreLiveType`) draws the notes heard in a sliding window, `window-seconds`
+   long (5 by default): a note appears when it begins, grows while it is held
+   and slides away once released. `defineAllViewElements()` registers it.
+2. **Two drawings under `type`.** Live notes have no rhythm yet, so only the
+   drawings whose time axis is continuous apply: `piano-roll` (default), a row
+   per pitch with the newest moment at the right edge, and `waterfall`, a
+   column per pitch laid out as `<score-view type="waterfall">` lays its keys,
+   with the newest moment at the bottom edge, so a note grows up from its key.
+   Notation of what was played is `<score-recorder>`'s take drawn by
+   `<score-view>`. Held notes take `--wm-score-view-active-note`, released ones
+   `--wm-score-view-note` (`active-note-color`, `note-color`), and a line in
+   `--wm-score-live-guide` (then `--wm-border`) marks each C. `min-pitch` and
+   `max-pitch` fix the range; without them it spans C3–C6 and widens by whole
+   octaves to hold what was played.
+3. **It follows what `<score-pitch>` follows**, through the same binding: the
+   enclosing player or Rack part, `input` naming a player or an element that
+   dispatches `webscore:noteon` / `webscore:noteoff`, or `.inputModule` and
+   `port` naming a `webmusic.score` source port. `port` keeps Score View's
+   meaning — a source port — because Score's live notes reach a view as a
+   source, as Bridge's note cords already do for `pitch`; `<audio-live>`'s
+   `port` names an audio tap because what it reads is audio.
+4. **No clock of its own.** Each note is stamped with the page's clock when it
+   arrives and each frame is drawn at that clock, so the drawing scrolls in real
+   time whatever the source's tempo or rate. A stop, a seek, a new score or the
+   end ends the notes held and keeps what was played; a new source starts an
+   empty window. The element draws a frame only while notes are in its window.
+5. **Headless and render.** `createLiveNoteView()` in `/view/headless` keeps the
+   window (`noteOn`, `noteOff`, `releaseAll`, `clear`, `snapshot(now)`); it
+   reads no clock and draws nothing. `paintLiveNotes()` and `liveNotesRange()`
+   in `/view/render` paint a snapshot onto a 2D context.
+6. **In a graph** it is the official component `played`, with `source` and
+   `notes` inputs bound to `inputModule` as `pitch` has. The same change adds
+   `pitch` to the `live` and `wave` boxes' types, which DEC-169 gave their
+   Elements.
+
+**Alternatives considered:** a `live` attribute on `<score-view>`, which would
+mix a score's fixed timeline with real time in one element and one set of
+attributes; `staff` and `tab` types, which need a rhythm live notes do not have;
+stamping notes with the source's own time, which a note source such as
+`<score-note-input>` does not report and which stops while a player pauses;
+`port` naming a note output port, as on `<score-recorder>`, which would give
+Score View's `port` two meanings.
+
+**Consequences:** Additive. Score View has five Elements; the Bridge manifest
+gains `played`. Notes scheduled ahead on an audio-context axis are drawn when
+they arrive, not when they sound. A waterfall lines up with a `<score-pitch>`
+keyboard only when both are given the same range and width and their
+presenters drop their insets, as `<score-view>`'s aligned waterfall does. Studio's
+Library lists it with the notation components.
+
+**Verification:** Score's tests pin the window — release order, a stop, the
+window's edge and range — the two drawings' geometry and colours, and the
+Element following a note source, a stop, a source port and a new source, with
+its size defaults and its style contract. Bridge's tests place `played`. The
+runner's group L shows it against a keyboard and a player of Arabesque No. 1.
+
+## DEC-171 — A player's source port publishes its own load, and `controls="hide"` hides all its chrome
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. The
+two gaps DEC-169 and DEC-170 recorded were put to the owner, who answered
+"修复" (fix them). The member names below are the implementer's and stand until
+the owner changes them.
+
+**Problem:** `<audio-player>` fetches and decodes its own `src` outside its
+Headless `AudioPlayer`, so while it loaded, or after the load failed, the
+player's `source` port still said `ready` with the clip it had. A view
+following that port (`<audio-view port="source">`, `<audio-clip
+port="source">`) drew the old clip; DEC-169 made the views read the owner
+element's state first, which only works when the port's owner is such an
+element. Separately, `<score-player>` without a score showed a disabled
+transport with the waiting indicator in place of one whatever its `controls`
+said, so `controls="hide"` hid a mounted transport but not that one.
+
+**Decision:**
+
+1. **`AudioPlayer.setPreparation(state | undefined)`** (Headless,
+   `AudioPlayerPreparation` `{loading?, error?}`) reports the owner preparing
+   the next source outside the facade. While it lasts `loading`, `loadError`,
+   `loadstatechange` and the `source` port say so — `loading`, then the
+   failure — and the selected clip stays selected and playable. Committing a
+   clip or a transport ends it, the same clip included, and so does
+   `undefined`; an equal state publishes nothing.
+2. **`<audio-player>` reports what it prepares itself**: its own `src` or
+   `load()` input and a caller's `loading` attribute, on every change of its
+   load feedback and to a player it attaches. Its `source` port therefore
+   publishes its loading and failure, as Score's player publishes `loading` on
+   its playback source.
+3. **The port is the one authority on the port path.** `<audio-view>` and
+   `<audio-clip>` following a source port read its loading and failure only,
+   no longer the owner element's; without `port` they read the owner element as
+   before.
+4. **`controls="hide"` hides all of a `<score-player>`'s own chrome**: the
+   waiting, loading or failure chrome shown in place of a transport too, as
+   `<audio-player>`'s does (DEC-159). An outermost player without `controls`
+   still shows it; a nested one hides it, as it hides its transport. A caller's
+   `loading` attribute keeps its own status.
+
+**Alternatives considered:** keeping the views' owner-element fallback, which
+leaves a port that misreports and a rule only Elements can meet; moving the
+element's fetch and decode into the Headless player, a larger change of
+ownership with its own cancellation contract; a `loading` and `loadError`
+setter pair, which splits one state into two writes that can disagree; hiding
+the waiting transport through CSS on the documented part, which leaves the
+attribute meaning less than its words.
+
+**Consequences:** Behavioural, on unpublished work and on `0.4.0` code that read
+the port: a source port of an `<audio-player>` says `loading` or `error` while
+the element loads, where it said `ready`. A page that showed a source-free
+`<score-player controls="hide">`'s waiting transport no longer sees it. The
+runner's R3 and L1 read the published state and the hidden chrome directly.
+
+**Verification:** Audio's tests pin `setPreparation` — loading, failure,
+withdrawal, the same and a new clip ending it, and the events — the element's
+`src` load, failure and next clip on its port and a caller's `loading`, and the
+views reading the port alone; Score's test pins a source-free player hiding its
+waiting chrome with `controls`. The runner's R3 and L1 show both.
+
+## DEC-172 — Audio's API and Headless follow Score's: an `io` entry, functions in the API, objects in Headless, names in pairs
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. The
+owner asked whether Audio's Headless and API were aligned —
+"为我查看audio的headless和api有没有对齐" — and, on the six differences found,
+answered "Apply all". The entry and member names below are the implementer's
+and stand until the owner changes them.
+
+**Problem:** Audio's Headless and API differed from Score's in six ways. Audio
+had no `io` entry: decoding, WAV and the decode worker lived in `/play`, so
+`<audio-view>`, `<audio-clip>` and the clip editor loaded files through Play,
+where Score's View and Analyze load through `@webmusic/score/io`. Stateless
+functions sat in Headless in both packages — Audio's peaks, pitch contour,
+live columns and some twenty meter functions; Score's analysis projections and
+three offline renderers that `/play` also exported. View still carried every
+name of `<audio-meter>` from before DEC-167, and its `defineAllAudioElements()`
+registered the meter. Audio's analysis worker client and its worker-side
+handler were API exports, where Score's client is Headless and its handler only
+a worker entry's. Paired names differed: Score's `createAnalysisSession`,
+`detectKey` and `createLiveNoteView` beside Audio's `createAudioAnalysisSession`,
+`detectAudioKey` and `createLiveViewController`; Score's
+`createScorePlayerFromUrl` had no Audio counterpart. And `<audio-view>` had no
+code-only view behind it, as `createScoreView` is behind `<score-view>`.
+
+**Decision:**
+
+1. **`@webmusic/audio/io`** reads and writes audio: `loadClip`,
+   `loadClipFromUrl`, `detectAudioFormat`, `formatFromExtension`,
+   `decodeAudio`, `decodeAudioChunked`, `parseWav`, `serializeWav`,
+   `clipToWav`, `clipToBlob` and the resource limits. The decode worker moves
+   with it: `/io/worker-client`, `/io/worker-protocol` and `/io/worker`
+   replace the `/play/worker-*` entries; the worker resolves from any file of
+   the package to `dist/io/worker.js`, and its protocol identifier is
+   `@webmusic/audio/io/decode-worker`. `/play` keeps playback, offline render
+   and transport helpers. Every capability that reads a file imports `io`.
+2. **A stateless function is the API's; Headless holds objects.** Audio's
+   `computeClipPeaks`, `peaksDuration`, `fitWaveformColumns`,
+   `computePitchContour`, `fitPitchRange`, `pitchColumn`, `timeDomainColumn`,
+   `frequencyColumn` and `PITCH_CLARITY` move to `/view`; the meter's
+   arithmetic (`calculateLevelMeter`, `calculateSpectrumBars`,
+   `vuDeflection`, `bandLevels`, `PPM_MARKS`, `AUDIO_METER_DISPLAY_TYPES` and
+   the rest) to `/analyze`. Score's analysis projections (`projectNameplate`,
+   `projectBasicInspection`, `projectRhythmPatternFlow` and the rest) move to
+   `/analyze`, and `renderScoreToBuffer`, `renderScoreToWav` and `bufferToWav`
+   leave `/play/headless`, which only repeated `/play`. Architecture states the
+   rule.
+3. **View carries no meter.** `/view/headless`, `/view/render`,
+   `/view/element`, `/view/auto` and `/view/global` no longer export or
+   register `<audio-meter>`'s names; the package policy's capability aliases
+   are gone.
+4. **Worker clients are Headless.** Audio's `createAnalysisWorker` and
+   `configureAnalysisWorkerScriptUrl` move from `/analyze` to
+   `/analyze/headless` (and `/analyze/worker-client`), as Score's are;
+   `handleAnalyzeRequest` and `createAnalysisWorkerState` stay only in
+   `/analyze/worker-protocol`. `createRequestTracker`, Kernel's, is no longer
+   re-exported by `/play` or `/analyze`.
+5. **Paired names.** Score's session and key detection carry the domain as
+   Audio's do: `createScoreAnalysisSession`, `ScoreAnalysisSession`,
+   `ScoreAnalysisSessionOptions`, `ScoreAnalysisResult`, `detectScoreKey`,
+   `ScoreKeyResult`. Audio's live view is `LiveAudioView`,
+   `createLiveAudioView`, `LiveAudioViewOptions`, beside Score's
+   `LiveNoteView`. Audio gains `createAudioPlayerFromUrl(url, options)`, which
+   loads through `io` with the player's context, as
+   `createScorePlayerFromUrl` loads through Score's. The editor's render
+   becomes Play's `renderAudioDocument(document)`, named for what it renders
+   rather than read as a drawing.
+6. **`createAudioView(clip?, options?)`** in `/view/headless` is the view
+   behind `<audio-view>`: its type, its clip, the peaks it draws (given, or the
+   clip's once per clip), a spectrogram given to it, the pitch contour it
+   tracks itself — aborted when the clip changes, announced when ready or
+   failed — and an `AudioTimeline` over the duration. `<audio-view>` derives
+   its peaks and pitch through it. The element's render-option bag is
+   `AudioViewRenderOptions`, as Score's is `ScoreViewRenderOptions`.
+
+**Alternatives considered:** keeping decoding in Play, which leaves View and
+Analyze depending on Play to read a file; keeping Audio's names and prefixing
+nothing, which keeps a page that imports both packages from reading them in
+parallel; unprefixing Audio's names, which collides when both are imported;
+moving only Audio's helpers, which leaves the rule broken in Score; a
+`createAudioView` that also owns the Element's timeline and player binding,
+a larger rewrite of `<audio-view>` than the alignment needs.
+
+**Consequences:** Breaking for `0.4.0` code: imports of the moved functions,
+the `/play/worker-*` entries, the meter names on View's entries, Score's
+renamed session and key names, Audio's `LiveViewController` and
+`renderAudioClipEditor`, and the element's `AudioViewOptions` type. The
+[0.5.0 notes](release/0.5.0.md) list each. The documentation gains
+`/audio/api/io/`; the Headless page for the peaks functions is retired into
+the View API page, with a redirect. Score's `rateFromDurations` stays beside
+the transport clock it serves.
+
+**Verification:** Audio's tests pin each entry's contents — I/O at `io`, the
+worker client Headless, View's reductions in its API and objects in Headless,
+no meter in View, the meter's arithmetic in Analyze's API — the decoder worker
+URL, `createAudioPlayerFromUrl` and `createAudioView`'s peaks, pitch tracking,
+abort and timeline. Score's tests pin the projections in the API, the renamed
+names and the renders only in `/play`.
+
+
+## DEC-173 — Score and Audio offer the same entries: functions in the API, bundles and renderers in both, shared drivers, and React in one shape
+
+**Date / status:** 2026-12-08; accepted at the repository owner's request. The
+owner asked whether Score's Headless and API were aligned and whether the two
+packages were aligned with each other and with the architecture —
+"Score的headless和api也对齐了吗，现在整个score包和audio包是否相互对齐以及符合webmusic设计架构"
+— and, on the differences found, answered "Apply all". The entry and member
+names below are the implementer's and stand until the owner changes them.
+
+**Problem:** After DEC-172 the dependency direction held in both packages, but
+their entries still differed in nine ways. Score's `/play/headless` exported
+stateless functions — tap tempo, LFO waves, the equalizer's scales, MIDI
+bytes, sample-zone choice and recording to a score — `createScoreReport` and
+`rateFromDurations` were Analyze Headless's, both document-playback
+predicates were View Headless's, and Audio's `clipOfBuffer` sat in Play
+Headless and repeated `loadClip(buffer)`. Element entries repeated API
+functions: Score Play's note-surface mappings, `lfoWave`, `formatTime` and
+`pianoKeys`, Audio Play's `formatTime` and `parseLoopAttr`.
+`@webmusic/score/play/demos` published demo elements and `sampleScore` /
+`sampleRack`, notes built by hand, against the Arabesque-only rule and
+DEC-097's test for a package member. Score had `/auto` and `/global` for Play
+alone and drew its Analyze displays only inside its elements, where Audio has
+both bundles for every capability and `/analyze/render`. The register-all
+functions were Score's `defineAllElements`, `defineAllViewElements` and
+`defineAllAnalysisElements` beside three identical `defineAllAudioElements`.
+Audio's I/O threw untyped errors and had no `/io/load` or `/io/formats`, which
+Score's has. Score's `/play/drivers` had no Audio counterpart, though nothing
+in it is Score's. Audio's React entry had four hooks and one view, its player
+hook on `AudioClipPlayer` rather than `AudioPlayer`, where Score's has a
+provider, hooks, three views, controls, analysis and presets, whose shared
+names lacked Score's prefix. Score's entry map omitted `<score-live>`,
+`<score-effect>`, `<score-metronome>` and `<score-rack-part>`.
+
+**Decision:**
+
+1. **Every stateless function is the API's** (DEC-172, extended). Score's
+   `appendTap`, `tapBpm`, `TAP_RESET_GAP`, `TAP_WINDOW`, `lfoWave`,
+   `LFO_SHAPES`, `eqFrequencyToX`, `eqXToFrequency`, `eqGainToY`,
+   `eqYToGain`, `DEFAULT_EQ_BANDS`, the `EQ_*` constants, `midiBytes`,
+   `sendSysex`, `MIDI_CLOCK_PPQ`, `chooseZone`, `playbackRateFor`,
+   `recordedNotesToScore`, `recorderNow`, `SCORE_RECORDER_VOICE`,
+   `formatTime` and `pianoKeys` are `/play`'s; `createScoreReport` and
+   `rateFromDurations` are `/analyze`'s, superseding DEC-172's note that the
+   rate stays beside its clock; `scoreDocumentPlaybackCompatible` and
+   `audioDocumentPlaybackCompatible` are each `/view`'s. Their code lives in
+   each capability's core, so Headless computes with it without depending on
+   the API. Audio's `clipOfBuffer` becomes I/O's `clipFromAudioBuffer`, the
+   synchronous form of `loadClip(buffer)` under the same limits. Effect
+   recipes and their resolution
+   (`Effect`, `resolveEffect`, `insertEffect`, Audio's `gain()` and the rest)
+   stay Headless: they make objects that build audio graphs, as factories do.
+2. **An Element entry repeats no API function.** It exports its elements,
+   their registration, their types and the words their attributes take.
+3. **`@webmusic/score/play/demos` is retired**, with its elements and sample
+   builders.
+4. **Score has Audio's entries.** `/view/auto`, `/view/global`
+   (`WebMusicScoreView`), `/analyze/auto` and `/analyze/global`
+   (`WebMusicScoreAnalyze`) join Play's pair; the three bundles load on one
+   page, each registering its own tags once. `/analyze/render` publishes the
+   four tools' displays — `createChordDisplay`, `createIntervalDisplay`,
+   `createScaleDisplay`, `createRhythmDisplay` and their types — with
+   `createChordSource`, `createIntervalSource`, `createScaleSource` and
+   `createRhythmSource`, which make from options the data the tags make from
+   attributes. The tags compose them as before.
+5. **Register-all functions name the domain and the capability:**
+   `defineAllScorePlayElements`, `defineAllScoreViewElements`,
+   `defineAllScoreAnalyzeElements`, `defineAllAudioPlayElements`,
+   `defineAllAudioViewElements` and `defineAllAudioAnalyzeElements`.
+6. **Audio's I/O fails with types**, as Score's does: `AudioInputLimitError`,
+   `AudioDecodeLimitError`, `AudioLoadTimeoutError` and `AudioLoadAbortError`,
+   each with a stable `code`; an invalid option stays `TypeError` or
+   `RangeError`. `/io/load` holds the loader, its limits and these errors,
+   `/io/formats` decoding and the WAV codec.
+7. **The drivers are Kernel's.** `@webmusic/kernel/drivers` holds
+   `bindScroll`, `bindPointer`, `bindOrientation`, `bindValue` and
+   `PlaybackTransport`, which reads `playing` as Kernel's `StatefulPlayerLike`
+   does; `@webmusic/score/play/drivers` and the new
+   `@webmusic/audio/play/drivers` carry them. `ScorePlayer` gains the
+   `playing` getter; `ScorePlayer` and `AudioPlayer` are pinned to the
+   transport at the type level.
+8. **React takes one shape.** Audio's entry gains `AudioProvider` (one
+   `AudioPlayer` for one clip), `useAudioClip`, `useOptionalAudioClip`,
+   `useAudioPlayer`, `useAudioCursor`, `WaveformView`, `SpectrogramView`,
+   `PitchView`, `AudioPlayerControls`, `AudioAnalysisSummary`, a
+   context-aware `useAudioAnalysis` returning `{result, pending, error}`, and
+   the `Simple*` presets; `useClipFromUrl` replaces the loading
+   `useAudioClip(src)`, `useAudioClipPlayer` and the re-exported model types
+   go. Score's names take its prefix — `useScorePlayer`, `useScoreCursor`,
+   `ScorePlayerControls`, `ScoreAnalysisSummary` — and it gains
+   `useScoreFromUrl` and `useScoreRecorder`. `useSessionSnapshot` and
+   `useModulePorts` move to `@webmusic/kernel/react`, with React as Kernel's
+   optional peer, and both families' React entries carry them. Kernel's root
+   re-exports `/drivers` with every other entry, but not `/react`, so the root
+   never requires React.
+9. **The entry map is complete:** Score's lists every element its entries
+   register.
+
+**Alternatives considered:** keeping the repeated element exports and an
+alias for each moved or renamed member, which keeps two homes for one thing;
+one register-all name per package, which collides when Score and Audio are
+imported together; copying the drivers and the two module hooks into Audio,
+which leaves the same code in two packages; keeping Audio's React hooks
+hook-based beside Score's provider; and unifying how effects are built —
+Score's `Effect.gain()` against Audio's `gain()` — which DEC-158 kept per
+family and the owner was not asked to reverse.
+
+**Consequences:** Breaking for `0.4.0` code: imports of every moved member
+from its former Headless or Element entry, the six register-all names,
+`/play/demos`, `clipOfBuffer`, Audio's React hooks and Score's four renamed
+React names; Audio's I/O failures change class but keep their messages.
+Audio's Play Headless keeps re-exporting Kernel's `parameterGroupsOf` and
+`watchParameterGroups`, as DEC-160 decided: `<audio-panel>` reads them there. The
+[0.5.0 notes](release/0.5.0.md) list each. Kernel gains its first optional
+peer, React, for `/react` alone. Three differences remain and are recorded in
+STATUS: effect construction (above); Score's imperative player mounters
+(`mountPresetPlayer`, `mountControllerPlayer`, `mountRackPlayer`) and
+`createPlayerIcon` in its Play element entry, with no Audio counterpart; and
+Audio View and Analyze depending on Play where Score's capabilities depend on
+`core` and `io` alone.
+
+**Verification:** Score's tests pin the helpers in `/play`, the report and
+the rate in `/analyze`, the predicate in `/view`, the element facades without
+the mappings or `lfoWave`, `/analyze/render`'s displays and sources painting
+without an element, and `useScoreFromUrl` and `useScoreRecorder`; Audio's pin
+the typed failures, `/io/load`, `/io/formats`, `clipFromAudioBuffer` and the
+React entry's provider, views, controls, analysis, summary and presets;
+Kernel's pin the drivers. The package export check loads each of Score's
+three bundles and all three together on one page. Type-level pins hold
+`ScorePlayer` and `AudioPlayer` to `PlaybackTransport` and Kernel's tiers.
+
+## DEC-174 — Kernel and Bridge organize their entries by concern, each with its own reference, and Bridge's component runtime splits into data and page
+
+**Date / status:** 2026-12-09; accepted at the repository owner's request. The
+owner asked whether Bridge and Kernel were aligned and said their
+documentation held little — "再为我查看Bridge和Kernel有没有对齐，现在文档里面的信息也比较少"
+— and, on the five suggestions that followed, answered "Apply all". The entry,
+member and page names below are the implementer's and stand until the owner
+changes them.
+
+**Problem:** Kernel and Bridge had drifted from what they ship and from the
+families. Current guidance was stale: the Kernel overview said Kernel had no
+peer dependencies after DEC-173 gave it React; ARCHITECTURE listed the retired
+`/objects` entry, omitted `/message`, `/drivers` and `/react`, and named only
+Score Play's browser global; the platform ledger kept the removed `/sync` row
+and had no row for `/processor`, `/processor-worklet`, `/sequence` or
+`/message`; `bridges/README.md` still described the 0.2 master/follower
+design; the Bridge reference called a table "every export of the root" and
+mixed `/component` into it. Kernel's seventeen entries shared one 2,555-line
+page, no Kernel object had a Headless page, 26 exported values were never
+named — among them the whole module-context discovery group,
+`dedicatedWorkerScope`, `MAX_TIMER_DELAY_MS`, seventeen of `/module` and six
+of `/processor` — and 47 values and about 140 public members had no JSDoc.
+Bridge's `/component` mixed a component as data with its page: every manifest
+held a `define` hook importing its family Element, so reading a manifest
+reached the UI Kit and all 32 Element modules, and no build script, server or
+document model could use it without a DOM. Kernel named limits `*_MOST_*`
+where the families say `MAX_*`, its three error classes carried no stable
+code where the families' do, and Score and Audio each kept their own
+`formatTime`.
+
+**Decision:**
+
+1. **The platform packages organize their entries by concern.** Score and
+   Audio organize theirs by capability and layer (`/play`, `/play/headless`,
+   `/play/element`); Kernel and Bridge organize theirs by concern: each entry
+   is one contract an application imports alone, and an entry that touches
+   the DOM is separate from one that does not. ARCHITECTURE records the rule.
+2. **Bridge's component runtime is two entries.** `@webmusic/bridge/component`
+   holds a component as data — manifests, settings, themes, decorations, style
+   assets, saved scores, devices, plugins, surfaces and the code an exporter
+   writes — and touches no DOM, Element or UI Kit module.
+   `@webmusic/bridge/component/element` puts it on a page: `mountComponent`,
+   `defineComponentElement`, `createComponentWam`, the views, controls, rules
+   and skins, `componentSettings`, `settableAttributes`,
+   `applyComponentStyle`, `loadStyleFonts`, the UI Kit's `THEME_TOKENS`, and a
+   registry — `defineManifestElement(manifest)`, `defineComponentElements()`
+   and `OFFICIAL_ELEMENT_TAGS` — that registers the Element a manifest's tag
+   names. `ComponentManifest` and its `container` lose `define`. Exported code
+   imports `/component/element`, whose jsDelivr build is the default module
+   URL; `/component/global` carries both entries as `WebMusicComponent`. The
+   package policy holds `/component` DOM-free and away from the page modules,
+   and lets only `/component/element` import the UI Kit.
+3. **Limits are `MAX_*`.** `MAX_WAVETABLE_TABLES`, `MAX_WAVETABLE_FRAMES`,
+   `MAX_WAVETABLE_SAMPLES`, `MAX_CURVE_POINTS`, `MAX_MODULATION_MATRIX_SOURCES`
+   and `MAX_MODULATION_MATRIX_TARGETS` replace `WAVETABLE_MOST_TABLES`,
+   `CURVE_MOST_POINTS` and the other `*_MOST_*` names.
+4. **Kernel's errors carry stable codes:** `MessageStackOverflowError`
+   (`kernel-message-stack-overflow`), `ProjectModuleUnavailableError`
+   (`kernel-project-module-unavailable`) and `ProcessorUnavailableError`
+   (`kernel-processor-unavailable`).
+5. **`formatTime` is Kernel's.** `@webmusic/kernel/transport` exports it;
+   Score's and Audio's `/play` re-export it, so every readout writes time
+   alike.
+6. **Every entry of Kernel and Bridge has its own reference page**, titled with
+   its path, whose API Reference names every value its barrel exports; the
+   documentation check enforces both. Kernel's main objects have Headless
+   pages under `/kernel/headless/`, with a demo where the object can be heard
+   at work (`InsertChain`, `AnalyserMeter` and `SessionTransport`, on
+   Arabesque No. 1) and none where it cannot. Bridge gains a Components guide
+   with an Arabesque demo. Every Kernel value has JSDoc. `bridges/README.md`
+   states the current contracts; the 0.2 design moves to
+   `dev/plans/bridge-sync-design-0.2.md`.
+
+**Alternatives considered:** keeping one Kernel reference with a section per
+entry, which no reader could scan and no check could hold per entry; giving
+Kernel a `/headless` subpath, which would organize a platform package by
+layer; keeping `/component` whole with the UI Kit as an optional peer, which
+still reaches the UI Kit and every Element from a manifest read; and making
+each manifest's `define` a dynamic import, which hides the same dependency
+from the policy and from bundlers without removing it.
+
+**Consequences:** Breaking for `0.4.x` code: `mountComponent`,
+`defineComponentElement`, `createComponentWam`, `componentSettings`,
+`settableAttributes`, `applyComponentStyle`, `loadStyleFonts`,
+`THEME_TOKENS`, `themeToken`, the views, controls, rules and skins move from
+`@webmusic/bridge/component` to `/component/element`; `manifest.define()`
+becomes `defineManifestElement(manifest)`; the renamed limits; and code that
+generated pages with the old module URL. Studio, the runner and the Bridge
+tests import from both entries. `@webmusic/bridge/component` now imports in
+Node with no DOM. The [0.5.0 notes](release/0.5.0.md) list each change.
+
+**Verification:** the Bridge component suite runs against both entries; the
+architecture check holds `@webmusic/bridge` and `/component` DOM-free and
+`/component` away from the page modules, and its identifier rule no longer
+mistakes a destructured property name for a DOM global; the documentation
+check requires a page per Kernel and Bridge entry and every value named in
+its API Reference, and its policy tests cover a Kernel object page without a
+demo; Kernel's tests pin `formatTime`; Studio's and the runner's type checks
+and tests pass on the split.
+
+## DEC-175 — Every Kernel and Bridge type has a row, a component's layout is data, and tap tempo and time as text are Kernel's
+
+**Date / status:** 2026-12-09; accepted at the repository owner's request.
+After DEC-174 the owner asked for what STATUS ALIGN-02 still listed as open
+to be fixed — "把 ALIGN-02 里剩下的问题也修掉". The member and page names below
+are the implementer's and stand until the owner changes them.
+
+**Problem:** DEC-174 left four things open. Kernel's reference pages named
+their types in one closing paragraph and Bridge's under "Other types", so no
+type said what it was for, and 223 of the 438 types Kernel and Bridge export
+had no documentation at all. `componentStage` and `withComponentStage` read
+and write a project, and `COMPONENT_FRAME`, `componentFrame`,
+`componentContents`, `CONTROL_KINDS`, `controlKindOf`, `controlSize`,
+`controlCaption` and `keepComponentSessionPreloaded` compute without a page,
+and `componentRules`, `withComponentRules`, `ownRules`, `withOwnRules` and
+`withStyleRule` only read and write the rules a project keeps, yet all of them
+were `/component/element`'s, so an editor's model that only lays a component
+out or edits its rules imported the page entry and the UI Kit behind it. Tap
+tempo was computed twice: Kernel's `tapTempo` read the median interval of the
+latest run and Audio's beat grid used it, while Score's `tapBpm` read the
+rounded mean of a window for `<score-metronome>` and `TempoController`, so
+the same taps gave the families different tempos and one late press moved
+Score's. Audio's clip editor kept a `formatTime` of its own for its
+millisecond readouts, which rounded `59.9996` up to `0:60.000`, though
+DEC-174 said every readout wrote time with Kernel's. And the demos and
+Studio's export had been checked by the runner's groups but never measured
+for sound.
+
+**Decision:**
+
+1. **Every type has a row.** Each Kernel and Bridge API Reference has a
+   `Values` table and a `Types` table with one row per exported type and the
+   first sentence of its JSDoc; every exported type has JSDoc. The
+   documentation check requires every type an entry exports to be named in
+   its API Reference, as it requires every value. Bridge's grouped value rows
+   keep their prose; the types leave them for their own rows.
+2. **A component's layout is data.** `@webmusic/bridge/component` holds
+   `CONTROL_KINDS`, `controlKindOf`, `controlSize`, `controlCaption`,
+   `componentContents` and `ComponentContent`, `COMPONENT_FRAME`,
+   `componentFrame`, `ComponentFrameRect` and `ComponentFrameLayout`,
+   `componentStage`, `withComponentStage` and
+   `keepComponentSessionPreloaded`, and, beside the theme, the rules a
+   project keeps: `componentRules`, `withComponentRules`, `ownRules`,
+   `withOwnRules` and `withStyleRule`. `/component/element` keeps what draws
+   and what reads the UI Kit: `mountModuleControl`, `padResponseTrace`,
+   mounting, the rule checks and the stylesheet (`styleRules`,
+   `compileStyleRules`, `isRuleDeclaration`, `adoptStyleRules`), the skins and
+   the style contracts. No name is exported by both entries, and a test holds
+   that.
+3. **Tap tempo is Kernel's.** `@webmusic/kernel/transport` adds
+   `appendTap(taps, time, resetGap?, windowSize?)`, `TAP_RESET_GAP` (2 s) and
+   `TAP_WINDOW` (6 intervals) beside `tapTempo(taps, resetGap?)`, whose second
+   parameter is renamed `resetGap` and defaults to `TAP_RESET_GAP`. Score's
+   `/play` re-exports the four, as it does `formatTime`, and `tapBpm` is gone.
+   `TempoController` and `<score-metronome>` round `tapTempo`; Audio's beat
+   grid keeps its decimals and a window of fifteen intervals.
+4. **`formatTime(seconds, step = 1)`.** A `step` below 1 adds a decimal for
+   each tenth, to three. Time is cut, never rounded up, and a non-finite time
+   reads as zero. Audio's clip editor writes its selection, cursor and
+   lengths with it, to the millisecond, and keeps no copy of its own.
+5. **What sounds is measured before the owner listens.** The Kernel and
+   Bridge demos and the runner's component checks are played in a browser
+   with a level meter on the output: there is sound while they play and none
+   once paused. Listening stays the owner's manual acceptance.
+
+**Alternatives considered:** describing each type beside the value that
+takes it, as the families' Headless pages do, which leaves a type that no
+value names undescribed and gives the check nothing to hold; leaving the
+layout in `/component/element` and re-exporting it from `/component`, which
+gives a name two homes and the global bundle a collision; moving the rules
+and skins too, which read the UI Kit's style contracts that `/component`
+must not reach; keeping Score's mean, which one late press moves; and making
+`tapTempo` round, which takes the decimals a beat grid needs.
+
+**Consequences:** The layout and rule-keeping names never left `/component`
+for a `0.4.x` host; code written against DEC-174's split imports them from
+`/component` again. `tapBpm(taps)` becomes `tapTempo(taps)`, rounded, with `undefined`
+for `null`, and a caller naming `tapTempo`'s second argument calls it
+`resetGap`. Score's metronome reads the median: a run with one late press
+reads the tempo of the others. Audio's readouts no longer round up past a
+second or a minute. The [0.5.0 notes](release/0.5.0.md) list each change.
+
+**Verification:** Kernel's tests pin `appendTap`, `tapTempo` and
+`formatTime`'s steps; Score's pin the median in `TempoController` and the
+metronome's tap button on a set clock; Audio's pin its beat grid's tapped
+tempo and its millisecond readout; Bridge's lay a component out from
+`/component` in Node with no DOM, keep rules there, and hold that the two
+entries share no name;
+the documentation check fails on a type without a row. The demos were
+measured in Chromium with a level meter on each AudioContext's output.

@@ -1,6 +1,9 @@
 import {NoteId, PartId, Pitch, Rational, ScoreEditError, VoiceId, makeId,
   type Note, type Score, type ScoreDraftResult, type ScoreEditOperation, type ScoreEditResult} from '../../core';
 import type {ScoreViewEditing} from '../headless/score-editing';
+import {mountButton, mountMenu, mountNumber, mountText, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
+import {mountKeyboard, type KeyboardHandle} from '@webmusic/ui/pitch';
+import {mountTimeline, type TimelineHandle, type TimelineTick} from '@webmusic/ui/timeline';
 
 /** Editing features a grid can offer. Selection is always available while editing. */
 export type ScoreGridFeature = 'move' | 'resize' | 'draw' | 'delete' | 'velocity' | 'snap' | 'zoom' | 'history';
@@ -105,21 +108,6 @@ function snapLabel(value: ScoreGridSnap): string {
 }
 
 /** 24px line icons, drawn square to match the kit's square controls. */
-const ICONS: Record<string, string> = {
-  select: '<path d="M6 4v15l4-4 3 6 2-1-3-6h6z"/>',
-  draw: '<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>',
-  snap: '<path d="M6 5h4v7a2 2 0 0 0 4 0V5h4v7a6 6 0 0 1-12 0z"/><path d="M6 9h4M14 9h4"/>',
-  velocity: '<path d="M5 20v-6M10 20V6M15 20v-9M20 20v-4"/><path d="M4 13h2v2H4zM9 5h2v2H9zM14 10h2v2h-2zM19 15h2v2h-2z"/>',
-  'zoom-out': '<path d="M12 5v14"/><path d="M3 12h6M6.5 9.5L9 12l-2.5 2.5M21 12h-6M17.5 9.5L15 12l2.5 2.5"/>',
-  'zoom-in': '<path d="M12 5v14"/><path d="M4 12h5M6.5 9.5L4 12l2.5 2.5M20 12h-5M17.5 9.5L20 12l-2.5 2.5"/>',
-  'rows-shorter': '<path d="M5 12h14"/><path d="M12 3v6M9.5 6.5L12 9l2.5-2.5M12 21v-6M9.5 17.5L12 15l2.5 2.5"/>',
-  'rows-taller': '<path d="M5 12h14"/><path d="M12 4v5M9.5 6.5L12 4l2.5 2.5M12 20v-5M9.5 17.5L12 20l2.5-2.5"/>',
-  delete: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
-  undo: '<path d="M9 14l-5-5 5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>',
-  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/>',
-  values: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><path d="M14 5h4v4h-4zM8 15h4v4H8z"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>',
-};
 
 /**
  * Scoped grid stylesheet. Values resolve through the kit's public tokens to the
@@ -156,18 +144,22 @@ const GRID_STYLE = `
 :where([data-score-grid] [data-grid-group]) { display: flex; align-items: stretch; flex: none; }
 :where([data-score-grid] [data-grid-divider]) { flex: none; width: 1px; background: var(--sg-line); }
 :where([data-score-grid] [data-grid-spacer]) { flex: 1 1 auto; min-width: 0; }
-:where([data-score-grid] [data-grid-button]) {
-  appearance: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  flex: none; width: var(--sg-control); height: var(--sg-control); margin: 0; padding: 0; border: 0; border-radius: var(--sg-radius);
-  background: transparent; color: var(--sg-muted); font: inherit; cursor: pointer;
+:where([data-score-grid] [data-grid-tool]) {
+  display: flex; flex: none; min-width: var(--sg-control); height: var(--sg-control);
+  --wm-control-background: transparent; --wm-control-border: transparent; --wm-foreground: var(--sg-muted);
 }
-:where([data-score-grid] [data-grid-button][data-wide]) { width: auto; padding: 0 10px 0 8px; }
-:where([data-score-grid] [data-grid-value]) { font: 500 11px/1 var(--sg-mono); letter-spacing: .02em; color: var(--sg-ink); }
-:where([data-score-grid] [data-grid-button]:hover:not(:disabled)) { color: var(--sg-ink); background: var(--sg-raised); }
-:where([data-score-grid] [data-grid-button][aria-pressed="true"], [data-score-grid] [data-grid-button][aria-expanded="true"]) { color: var(--sg-on-ink); background: var(--sg-ink); }
-:where([data-score-grid] [data-grid-button][aria-pressed="true"] [data-grid-value], [data-score-grid] [data-grid-button][aria-expanded="true"] [data-grid-value]) { color: inherit; }
-:where([data-score-grid] [data-grid-button]:disabled) { opacity: .3; cursor: default; }
-:where([data-score-grid] button:focus-visible, [data-score-grid] select:focus-visible, [data-score-grid] input:focus-visible, [data-score-grid] [part~="surface"]:focus-visible) {
+/* A tool that is on is inverted by its object, from the ink its glyph takes back (Visual design: Toolbars). */
+:where([data-score-grid] [data-grid-tool] > [data-on="true"]) { --wm-foreground: var(--sg-ink); }
+/* The ruler's timeline sits in the grid's own ruler row: no frame of its own, the grid's ink for its playhead (DEC-138). */
+:where([data-score-grid] [part~="score-grid-ruler-track"]) {
+  flex: none; height: 100%;
+  --wm-timeline-ruler-height: 100%; --wm-timeline-border: transparent; --wm-timeline-ruler-background: transparent;
+  --wm-playhead: var(--sg-ink); --wm-timeline-muted: var(--sg-muted);
+}
+:where([data-score-grid] [part~="score-grid-ruler-track"] > .wui-timeline) { height: 100%; }
+/* The snap menu reads its value, so it keeps the ink. */
+:where([data-score-grid] [data-grid-tool="snap"]) { --wm-foreground: var(--sg-ink); }
+:where([data-score-grid] [part~="surface"]:focus-visible) {
   outline: 2px solid var(--wm-focus-ring, var(--sg-ink)); outline-offset: -2px;
 }
 :where([data-score-grid] [part~="overlay"]) {
@@ -184,37 +176,21 @@ const GRID_STYLE = `
   display: flex; align-items: center; justify-content: space-between; height: var(--sg-control); padding-left: 12px; border-bottom: var(--wm-line-width, 1px) solid var(--sg-line);
 }
 :where([data-score-grid] [data-grid-card-header] h2) { margin: 0; font: 600 10px/1 var(--sg-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--sg-muted); }
-:where([data-score-grid] [part~="snap-options"]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; padding: 0; background: var(--sg-line); }
-:where([data-score-grid] [data-grid-option]) {
-  appearance: none; height: var(--sg-control); margin: 0; border: 0; border-radius: 0; background: var(--sg-surface);
-  color: var(--sg-ink); font: 500 12px/1 var(--sg-mono); cursor: pointer;
-}
-:where([data-score-grid] [data-grid-option]:hover) { background: var(--sg-raised); }
-:where([data-score-grid] [data-grid-blank]) { background: var(--sg-surface); }
-:where([data-score-grid] [data-grid-option][aria-pressed="true"]) { background: var(--sg-ink); color: var(--sg-on-ink); }
 :where([data-score-grid] [data-grid-form]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; margin: 0; }
-:where([data-score-grid] [data-grid-form] label) {
+:where([data-score-grid] [data-grid-form] [part~="score-grid-field"]) {
   display: grid; gap: 4px; min-width: 0; font: 600 9px/1 var(--sg-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--sg-muted);
 }
-:where([data-score-grid] [data-grid-form] label[data-span]) { grid-column: 1 / -1; }
-:where([data-score-grid] [data-grid-form] input, [data-score-grid] [data-grid-form] select) {
-  appearance: none; box-sizing: border-box; width: 100%; min-width: 0; height: var(--sg-control); margin: 0; padding: 0 8px;
-  border: var(--wm-line-width, 1px) solid var(--sg-line); border-radius: var(--sg-radius); background: var(--sg-surface); color: var(--sg-ink);
-  font: 400 12px/1 var(--sg-mono); letter-spacing: 0; text-transform: none;
-}
-:where([data-score-grid] [data-grid-form] select) {
-  padding-right: 24px; background-repeat: no-repeat;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
-  background-size: 4px 4px, 4px 4px; background-position: right 13px center, right 9px center;
-}
+:where([data-score-grid] [data-grid-form] [part~="score-grid-field"][data-span]) { grid-column: 1 / -1; }
+:where([data-score-grid] [data-grid-form] [part~="score-grid-field"][hidden]) { display: none; }
+:where([data-score-grid] [data-grid-form] [part~="score-grid-input"]) { display: flex; min-width: 0; text-transform: none; letter-spacing: 0; }
+:where([data-score-grid] [data-grid-form] [part~="score-grid-input"] > *) { flex: 1 1 auto; min-width: 0; }
 :where([data-score-grid] [data-grid-actions]) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-:where([data-score-grid] [data-grid-action]) {
-  appearance: none; height: var(--sg-control); margin: 0; padding: 0 12px; border: var(--wm-line-width, 1px) solid var(--sg-ink); border-radius: var(--sg-radius);
-  background: transparent; color: var(--sg-ink); font: 600 10px/1 var(--sg-mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
-}
-:where([data-score-grid] [data-grid-action="primary"]) { background: var(--sg-ink); color: var(--sg-on-ink); }
-:where([data-score-grid] [data-grid-action]:disabled) { opacity: .3; cursor: default; }
+/* A card's actions are the kit's buttons: the secondary outlined in ink, the primary inverted. */
+:where([data-score-grid] [data-grid-action]) { display: flex; --wm-control-background: transparent; --wm-control-border: var(--sg-ink); }
+:where([data-score-grid] [data-grid-action] > *) { flex: 1 1 auto; }
+:where([data-score-grid] [data-grid-action="primary"]) { --wm-control-background: var(--sg-ink); --wm-surface-muted: var(--sg-ink); --wm-foreground: var(--sg-on-ink); }
 :where([data-score-grid] [data-grid-action][hidden]) { display: none; }
+:where([data-score-grid] [data-grid-card-header] [data-grid-tool]) { --wm-foreground: var(--sg-ink); }
 `;
 
 /**
@@ -283,12 +259,13 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   };
   const ruler = layer('ruler', `position:sticky;top:0;z-index:4;display:flex;height:${RULER_HEIGHT}px;background:${background};border-bottom:var(--wm-line-width, 1px) solid ${line};box-sizing:border-box;color:var(--sg-muted)`);
   ruler.dataset.ruler = '';
-  const rulerSvg = overlaySvg();
-  ruler.append(corner(''), rulerSvg);
-  const keys = owner.createElementNS(SVG, 'svg') as SVGSVGElement;
-  keys.setAttribute('part', 'keys score-grid-keys');
+  // The ruler of bars is the UI Kit's timeline, drawn alone over the rows (DEC-138).
+  const rulerHost = owner.createElement('div');
+  rulerHost.setAttribute('part', 'score-grid-ruler-track');
+  ruler.append(corner(''), rulerHost);
+  // The key column is the UI Kit's keyboard, one row per pitch beside the note rows (DEC-137).
+  const keys = layer('keys', `position:sticky;left:0;z-index:3;display:block;box-sizing:border-box;width:${KEY_WIDTH}px;border-right:var(--wm-line-width, 1px) solid ${line};background:${background}`);
   keys.setAttribute('aria-hidden', 'true');
-  keys.style.cssText = `position:sticky;left:0;z-index:3;display:block;pointer-events:none;border-right:var(--wm-line-width, 1px) solid ${line};background:${background}`;
   const lane = layer('velocity-lane', `position:sticky;bottom:0;z-index:4;display:flex;height:${LANE_HEIGHT}px;background:${background};border-top:var(--wm-line-width, 1px) solid ${line};box-sizing:border-box`);
   lane.dataset.velocityLane = '';
   const laneLabel = corner('display:flex;align-items:flex-start;padding:5px 6px;font:600 9px/1 var(--sg-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--sg-muted)');
@@ -303,15 +280,42 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   feedback.setAttribute('aria-live', 'polite');
   feedback.style.cssText = offscreen;
 
-  // ---- Toolbar: one row of square icon buttons; names live in aria-label and title ----
-  const icon = (name: string): SVGSVGElement => {
-    const node = owner.createElementNS(SVG, 'svg') as SVGSVGElement;
-    node.setAttribute('viewBox', '0 0 24 24'); node.setAttribute('width', '16'); node.setAttribute('height', '16');
-    node.setAttribute('fill', 'none'); node.setAttribute('stroke', 'currentColor'); node.setAttribute('stroke-width', '1.5');
-    node.setAttribute('stroke-linecap', 'square'); node.setAttribute('stroke-linejoin', 'miter'); node.setAttribute('aria-hidden', 'true');
-    node.innerHTML = ICONS[name];
-    return node;
+  // ---- Toolbar: one row of the UI Kit's objects (DEC-110, DEC-134), each in a place named for its action ----
+  // The objects mount once the grid is in its document, so they share one stylesheet there.
+  const listeners = new Set<() => void>();
+  const subscribe = (notify: () => void): (() => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; };
+  /** Tell every object to read its state again. */
+  const notify = (): void => { for (const listener of [...listeners]) listener(); };
+  const mounts: Array<() => ControlHandle> = [];
+  const objects: ControlHandle[] = [];
+  const disabled = new Set<string>();
+  const pressed = new Set<string>();
+  const common = {stylesheet: 'shared' as const, onError: (error: unknown) => report(error)};
+  /** Octave names on each C of the key column, kept while the range stays. */
+  let octaveNames: {low: number; high: number; names: ReadonlyMap<number, string>} | undefined;
+  const namesOfCs = (): ReadonlyMap<number, string> => {
+    if (octaveNames?.low !== min || octaveNames.high !== max) {
+      const names = new Map<number, string>();
+      for (let midi = min; midi <= max; midi++) if (midi % 12 === 0) names.set(midi, Pitch.fromMidi(midi).toString());
+      octaveNames = {low: min, high: max, names};
+    }
+    return octaveNames.names;
   };
+  let rulerTicks: TimelineTick[] = [];
+  /** The playhead on the ruler, in quarters; -1 hides it. */
+  let rulerPlayhead = -1;
+  let timeline: TimelineHandle | undefined;
+  mounts.push(() => (timeline = mountTimeline(rulerHost, {
+    snapshot: () => {
+      const span = Math.max(1e-6, (width - KEY_WIDTH) / settings.pixelsPerQuarter);
+      return {duration: span, viewport: {start: 0, end: span}, ticks: rulerTicks, regions: [], playhead: rulerPlayhead};
+    },
+  }, {lane: false, surface: 'none', label: 'Bars', onError: (error) => report(error)})));
+  let keyboard: KeyboardHandle | undefined;
+  mounts.push(() => (keyboard = mountKeyboard(keys, {
+    snapshot: () => ({low: min, high: max, marks: [], labels: 'none', keyLabels: namesOfCs()}),
+  }, {direction: 'right', layout: 'rows', fitToWidth: true, surface: 'none', label: 'Piano keys',
+    whiteKeyHeight: KEY_WIDTH - 1, blackKeyHeight: Math.round(KEY_WIDTH * .62), onError: (error) => report(error)})));
   const group = (label: string): HTMLElement => {
     const node = owner.createElement('span');
     node.setAttribute('role', 'group'); node.setAttribute('aria-label', label);
@@ -326,47 +330,53 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     node.dataset.gridDivider = '';
     toolbar.append(node); return node;
   };
-  const toolButton = (parent: HTMLElement, name: string, label: string, part: string, action: () => void): HTMLButtonElement => {
-    const button = owner.createElement('button');
-    button.type = 'button'; button.title = label;
-    button.setAttribute('aria-label', label); button.setAttribute('part', `${part} score-grid-${part}`); button.dataset.icon = name;
-    button.dataset.gridButton = '';
-    button.append(icon(name));
-    button.addEventListener('click', action);
-    parent.append(button); return button;
+  /** The place of one object; `part` names it as the grid's tool parts do. */
+  const place = (parent: HTMLElement, name: string, part: string): HTMLElement => {
+    const node = owner.createElement('span');
+    node.setAttribute('part', `${part} score-grid-${part}`);
+    node.dataset.gridTool = name;
+    parent.append(node); return node;
   };
-  /** A pressed tool inverts to an ink fill, as the kit's other toggles do. */
-  const press = (button: HTMLButtonElement, pressed: boolean): void => { button.setAttribute('aria-pressed', String(pressed)); };
+  const toolButton = (parent: HTMLElement, name: string, label: string, part: string, glyph: ControlGlyph, action: () => void): HTMLElement => {
+    const host = place(parent, name, part);
+    mounts.push(() => mountButton(host, {snapshot: () => ({disabled: disabled.has(name)}), press: () => { if (!disposed) action(); }, subscribe}, {...common, label, glyph}));
+    return host;
+  };
+  const toolToggle = (parent: HTMLElement, name: string, label: string, part: string, glyph: ControlGlyph, setOn: (on: boolean) => void): HTMLElement => {
+    const host = place(parent, name, part);
+    mounts.push(() => mountToggle(host, {snapshot: () => ({on: pressed.has(name), disabled: disabled.has(name)}), setOn: (on) => { if (!disposed) setOn(on); }, subscribe},
+      {...common, label, glyph: {off: glyph, on: glyph}}));
+    return host;
+  };
   const tools = group('Tool');
-  const selectTool = toolButton(tools, 'select', 'Select tool', 'tool-button', () => change({tool: 'select'}, 'tool'));
-  const drawTool = toolButton(tools, 'draw', 'Draw tool (B)', 'tool-button', () => change({tool: 'draw'}, 'tool'));
+  toolToggle(tools, 'select', 'Select tool', 'tool-button', 'select', () => change({tool: 'select'}, 'tool'));
+  toolToggle(tools, 'draw', 'Draw tool (B)', 'tool-button', 'draw', () => change({tool: 'draw'}, 'tool'));
   const toolsDivider = divider();
+  // The snap is a menu whose card of values opens over the grid.
   const snapGroup = group('Snap');
-  const snapButton = toolButton(snapGroup, 'snap', 'Snap grid', 'snap', () => togglePanel('snap', snapButton));
-  snapButton.dataset.wide = '';
-  snapButton.setAttribute('aria-haspopup', 'dialog');
-  const snapValue = owner.createElement('span');
-  snapValue.dataset.gridValue = '';
-  snapValue.setAttribute('part', 'score-grid-snap-value');
-  snapButton.append(snapValue);
+  const snapPlace = place(snapGroup, 'snap', 'snap');
+  mounts.push(() => mountMenu(snapPlace, {
+    snapshot: () => ({items: SCORE_GRID_SNAPS.map(snapLabel), index: SCORE_GRID_SNAPS.indexOf(settings.snap)}),
+    select: (index) => { if (!disposed) change({snap: SCORE_GRID_SNAPS[index]!}, 'snap'); },
+    subscribe,
+  }, {...common, label: 'Snap grid', cardHost: element}));
   const laneGroup = group('Lanes');
-  const laneToggle = toolButton(laneGroup, 'velocity', 'Show velocity lane', 'lane-toggle', () => change({velocityLane: !settings.velocityLane}, 'velocityLane'));
+  toolToggle(laneGroup, 'velocity-lane', 'Show velocity lane', 'lane-toggle', 'velocity', (on) => change({velocityLane: on}, 'velocityLane'));
   const zoomDivider = divider();
   const zoomGroup = group('Zoom');
-  toolButton(zoomGroup, 'zoom-out', 'Zoom out horizontally', 'zoom-button', () => zoom('pixelsPerQuarter', 1 / ZOOM_STEP));
-  toolButton(zoomGroup, 'zoom-in', 'Zoom in horizontally', 'zoom-button', () => zoom('pixelsPerQuarter', ZOOM_STEP));
-  toolButton(zoomGroup, 'rows-shorter', 'Shorter rows', 'zoom-button', () => zoom('noteHeight', 1 / ZOOM_STEP));
-  toolButton(zoomGroup, 'rows-taller', 'Taller rows', 'zoom-button', () => zoom('noteHeight', ZOOM_STEP));
+  toolButton(zoomGroup, 'zoom-out', 'Zoom out horizontally', 'zoom-button', 'zoom-out', () => zoom('pixelsPerQuarter', 1 / ZOOM_STEP));
+  toolButton(zoomGroup, 'zoom-in', 'Zoom in horizontally', 'zoom-button', 'zoom-in', () => zoom('pixelsPerQuarter', ZOOM_STEP));
+  toolButton(zoomGroup, 'rows-shorter', 'Shorter rows', 'zoom-button', 'rows-shorter', () => zoom('noteHeight', 1 / ZOOM_STEP));
+  toolButton(zoomGroup, 'rows-taller', 'Taller rows', 'zoom-button', 'rows-taller', () => zoom('noteHeight', ZOOM_STEP));
   const editDivider = divider();
   const editGroup = group('Edit');
-  const deleteButton = toolButton(editGroup, 'delete', 'Delete selected notes', 'delete-button', () => run('Delete notes', [{type: 'delete-notes', noteIds: selectedIds()}]));
+  toolButton(editGroup, 'delete', 'Delete selected notes', 'delete-button', 'delete', () => run('Delete notes', [{type: 'delete-notes', noteIds: selectedIds()}]));
   const historyGroup = group('History');
-  const undoButton = toolButton(historyGroup, 'undo', 'Undo', 'history-button', () => travelHistory('undo'));
-  const redoButton = toolButton(historyGroup, 'redo', 'Redo', 'history-button', () => travelHistory('redo'));
+  toolButton(historyGroup, 'undo', 'Undo', 'history-button', 'undo', () => travelHistory('undo'));
+  toolButton(historyGroup, 'redo', 'Redo', 'history-button', 'redo', () => travelHistory('redo'));
   const spacer = owner.createElement('span'); spacer.dataset.gridSpacer = ''; spacer.setAttribute('part', 'score-grid-spacer'); toolbar.append(spacer);
   const valuesGroup = group('Note values');
-  const valuesToggle = toolButton(valuesGroup, 'values', 'Note values and keyboard alternatives', 'values-toggle', () => togglePanel('values', valuesToggle));
-  valuesToggle.setAttribute('aria-haspopup', 'dialog');
+  const valuesToggle = toolToggle(valuesGroup, 'values', 'Note values and keyboard alternatives', 'values-toggle', 'values', () => togglePanel('values', valuesToggle));
 
   // ---- Adjustment card: opens inside the grid window over a dimmed scrim ----
   const overlay = owner.createElement('div');
@@ -383,95 +393,113 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   cardTitle.id = makeId('score-grid-card');
   cardTitle.setAttribute('part', 'score-grid-card-title');
   card.setAttribute('aria-labelledby', cardTitle.id);
-  toolButton(cardHeader, 'close', 'Close', 'card-close', () => closePanel());
-  cardHeader.prepend(cardTitle);
-  const snapOptions = owner.createElement('div');
-  snapOptions.setAttribute('part', 'snap-options score-grid-snap-options');
-  snapOptions.setAttribute('role', 'group');
-  snapOptions.setAttribute('aria-label', 'Snap grid');
-  const snapChoices = SCORE_GRID_SNAPS.map((value) => {
-    const option = owner.createElement('button');
-    option.type = 'button'; option.dataset.value = value; option.dataset.gridOption = '';
-    option.setAttribute('part', 'snap-option score-grid-snap-option');
-    option.textContent = snapLabel(value);
-    option.setAttribute('aria-label', value === 'off' ? 'Snap off' : `Snap to ${value.endsWith('t') ? `${value.slice(0, -1)} triplet` : value}`);
-    option.addEventListener('click', () => { change({snap: value}, 'snap'); closePanel(); });
-    snapOptions.append(option);
-    return option;
-  });
-  // Blank cells complete the last row so the hairline grid stays rectangular.
-  for (let index = SCORE_GRID_SNAPS.length; index % 4; index++) {
-    const blank = owner.createElement('span'); blank.dataset.gridBlank = ''; blank.setAttribute('part', 'score-grid-snap-blank'); blank.setAttribute('aria-hidden', 'true'); snapOptions.append(blank);
-  }
+  cardHeader.append(cardTitle);
+  toolButton(cardHeader, 'close', 'Close', 'card-close', 'clear', () => closePanel());
 
-  // ---- Numeric note values: the non-pointer path for every pointer edit ----
+  // ---- Numeric note values: the non-pointer path for every pointer edit, all objects of the kit ----
   const details = owner.createElement('div');
   details.id = makeId('score-grid-values');
   details.setAttribute('part', 'note-properties score-grid-note-properties');
   details.setAttribute('role', 'group');
   details.setAttribute('aria-label', 'Note values');
-  valuesToggle.setAttribute('aria-controls', details.id);
-  let panel: 'snap' | 'values' | undefined;
+  let panel: 'values' | undefined;
   let panelReturn: HTMLElement | undefined;
+  /** What the form holds: the text and numbers typed, the part and the note chosen. */
+  const formValues = {onset: '0', duration: '1', pitch: 60, velocity: 80};
+  let partChoice = '';
+  let partItems: {id: string; name: string}[] = [];
+  let existingItems: {value: string; label: string}[] = [{value: '', label: 'No selection'}];
+  let existingValue = '';
   const form = owner.createElement('form');
   form.dataset.gridForm = '';
   form.setAttribute('part', 'score-grid-note-form');
-  const existingLabel = owner.createElement('label'); existingLabel.textContent = 'Note';
-  existingLabel.dataset.span = '';
-  existingLabel.setAttribute('part', 'score-grid-field');
-  const existing = owner.createElement('select'); existing.setAttribute('aria-label', 'Select existing note'); existing.setAttribute('part', 'score-grid-select');
-  existingLabel.append(existing); form.append(existingLabel);
-  existing.addEventListener('change', () => {
-    if (!editable() || !editing) return;
-    try {
-      if (existing.value === '') editing.select([]);
-      else if (existing.value.startsWith('note:')) editing.select([NoteId(existing.value.slice(5))]);
-      message = ''; draw();
-    } catch (error) { report(error); }
-  });
-  const fields: HTMLLabelElement[] = [];
-  const input = (label: string, caption: string, type: string, value: string): HTMLInputElement => {
-    const wrapper = owner.createElement('label');
-    wrapper.textContent = caption;
+  /** A captioned place in the form for one object. */
+  const field = (caption: string, name: string, span = false): HTMLElement => {
+    const wrapper = owner.createElement('div');
     wrapper.setAttribute('part', 'score-grid-field');
-    const field = owner.createElement('input');
-    field.setAttribute('part', 'score-grid-input');
-    field.type = type; field.value = value; field.setAttribute('aria-label', label);
-    wrapper.append(field); form.append(wrapper); fields.push(wrapper);
-    return field;
+    if (span) wrapper.dataset.span = '';
+    const label = owner.createElement('span');
+    label.textContent = caption;
+    label.setAttribute('part', 'score-grid-caption');
+    label.setAttribute('aria-hidden', 'true');
+    const host = owner.createElement('span');
+    host.setAttribute('part', 'score-grid-input');
+    host.dataset.gridField = name;
+    wrapper.append(label, host);
+    form.append(wrapper);
+    return host;
   };
-  const onset = input('Onset (quarters)', 'Onset', 'text', '0');
-  const duration = input('Duration (quarters)', 'Length', 'text', '1');
-  const pitch = input('Written MIDI pitch', 'Pitch', 'number', '60'); pitch.min = '0'; pitch.max = '127'; pitch.step = '1';
-  const velocity = input('Velocity', 'Velocity', 'number', '80'); velocity.min = '1'; velocity.max = '127'; velocity.step = '1';
-  const partLabel = owner.createElement('label'); partLabel.textContent = 'Part'; partLabel.dataset.span = ''; partLabel.setAttribute('part', 'score-grid-field');
-  const part = owner.createElement('select'); part.setAttribute('aria-label', 'Insert into part'); part.setAttribute('part', 'score-grid-select'); partLabel.append(part); form.append(partLabel);
+  const existingHost = field('Note', 'note', true);
+  const existingLabel = existingHost.parentElement!;
+  mounts.push(() => mountMenu(existingHost, {
+    snapshot: () => ({items: existingItems.map((item) => item.label), index: Math.max(0, existingItems.findIndex((item) => item.value === existingValue)),
+      disabled: disabled.has('form')}),
+    select: (index) => {
+      if (!editable() || !editing) return;
+      const value = existingItems[index]?.value ?? '';
+      try {
+        if (value === '') editing.select([]);
+        else if (value.startsWith('note:')) editing.select([NoteId(value.slice(5))]);
+        message = ''; draw();
+      } catch (error) { report(error); }
+    },
+    subscribe,
+  }, {...common, label: 'Select existing note', cardHost: element}));
+  const fields: HTMLElement[] = [];
+  const textField = (label: string, caption: string, key: 'onset' | 'duration') => {
+    const host = field(caption, key);
+    fields.push(host.parentElement!);
+    mounts.push(() => mountText(host, {snapshot: () => ({value: formValues[key], disabled: disabled.has('form')}), setValue: (value) => { formValues[key] = value; notify(); }, subscribe},
+      {...common, label}));
+  };
+  const numberField = (label: string, caption: string, key: 'pitch' | 'velocity', min: number, max: number) => {
+    const host = field(caption, key);
+    fields.push(host.parentElement!);
+    mounts.push(() => mountNumber(host, {snapshot: () => ({value: formValues[key], min, max, step: 1, disabled: disabled.has('form')}),
+      setValue: (value) => { formValues[key] = value; notify(); }, subscribe}, {...common, label}));
+  };
+  textField('Onset (quarters)', 'Onset', 'onset');
+  textField('Duration (quarters)', 'Length', 'duration');
+  numberField('Written MIDI pitch', 'Pitch', 'pitch', 0, 127);
+  numberField('Velocity', 'Velocity', 'velocity', 1, 127);
+  const partHost = field('Part', 'part', true);
+  const partLabel = partHost.parentElement!;
+  mounts.push(() => mountMenu(partHost, {
+    snapshot: () => ({items: partItems.map((item) => item.name), index: Math.max(0, partItems.findIndex((item) => item.id === partChoice)), disabled: disabled.has('form')}),
+    select: (index) => { partChoice = partItems[index]?.id ?? partChoice; notify(); },
+    subscribe,
+  }, {...common, label: 'Insert into part', cardHost: element}));
   const actions = owner.createElement('div'); actions.dataset.gridActions = ''; actions.setAttribute('part', 'score-grid-actions'); form.append(actions);
-  const formButton = (label: string, caption: string, primary: boolean, action: () => void): HTMLButtonElement => {
-    const result = owner.createElement('button'); result.type = 'button'; result.textContent = caption; result.setAttribute('part', 'score-grid-action');
-    result.setAttribute('aria-label', label); result.dataset.gridAction = primary ? 'primary' : '';
-    result.addEventListener('click', action); actions.append(result); return result;
+  const formButton = (name: string, label: string, caption: string, primary: boolean, action: () => void): HTMLElement => {
+    const host = owner.createElement('span'); host.setAttribute('part', 'score-grid-action'); host.dataset.gridAction = primary ? 'primary' : '';
+    actions.append(host);
+    mounts.push(() => mountButton(host, {snapshot: () => ({disabled: disabled.has(name)}), press: () => { if (!disposed) action(); }, subscribe}, {...common, label, text: caption}));
+    return host;
   };
-  const insert = formButton('Insert note', 'Insert', false, () => numeric(true));
-  const apply = formButton('Apply to selected note', 'Apply', true, () => numeric(false));
+  const insert = formButton('insert', 'Insert note', 'Insert', false, () => numeric(true));
+  const apply = formButton('apply', 'Apply to selected note', 'Apply', true, () => numeric(false));
   form.addEventListener('submit', (event) => { event.preventDefault(); numeric(false); });
+  // Enter in a text or number field applies the values, once the field has sent what was typed.
+  form.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) numeric(false);
+  });
   details.append(form);
-  card.append(cardHeader, snapOptions, details);
+  card.append(cardHeader, details);
   overlay.append(card);
   element.append(style, toolbar, viewport, overlay, instructions, feedback);
 
-  function togglePanel(kind: 'snap' | 'values', trigger: HTMLElement): void {
+  function togglePanel(kind: 'values', trigger: HTMLElement): void {
     if (panel === kind) { closePanel(); return; }
     panel = kind; panelReturn = trigger;
     paintControls();
-    (kind === 'snap' ? snapChoices.find((option) => option.dataset.value === settings.snap) ?? snapChoices[0] : existing).focus();
+    existingHost.querySelector<HTMLElement>('button')?.focus();
   }
   function closePanel(restoreFocus = true): void {
     if (!panel) return;
     const trigger = panelReturn;
     panel = undefined; panelReturn = undefined;
     paintControls();
-    if (restoreFocus && trigger && !trigger.hidden) trigger.focus();
+    if (restoreFocus && trigger && !trigger.hidden) trigger.querySelector<HTMLElement>('button')?.focus();
   }
   // The scrim closes the card; Escape closes it; Tab stays inside it.
   overlay.addEventListener('pointerdown', (event) => { if (event.target === overlay) closePanel(); });
@@ -612,8 +640,8 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     };
     if (view) view.requestAnimationFrame(apply); else apply();
   }
-  function parseQuarter(field: HTMLInputElement): Rational {
-    const value = field.value.trim();
+  function parseQuarter(text: string): Rational {
+    const value = text.trim();
     const match = /^(-?\d+)(?:\/(\d+))?$/.exec(value);
     if (match) return new Rational(Number(match[1]), Number(match[2] ?? 1));
     if (/^-?\d+\.\d+$/.test(value)) {
@@ -622,15 +650,13 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     }
     throw new RangeError('Enter quarter values as integers, decimals, or fractions such as 1/3');
   }
-  function integer(field: HTMLInputElement, label: string, low: number, high: number): number {
-    // An empty number field is not zero.
-    const value = field.value.trim() === '' ? Number.NaN : Number(field.value);
+  function integer(value: number, label: string, low: number, high: number): number {
     if (!Number.isSafeInteger(value) || value < low || value > high) throw new RangeError(`${label} must be an integer from ${low} to ${high}`);
     return value;
   }
   function newNote(at: Rational, length: Rational, midi: number, value: number): Extract<ScoreEditOperation, {type: 'insert-notes'}> {
     const content = committed();
-    const selectedPart = content.getPart(PartId(part.value)) ?? content.parts[0];
+    const selectedPart = content.getPart(PartId(partChoice)) ?? content.parts[0];
     if (!selectedPart) throw new Error('Add a part to the document before inserting notes');
     if (!Number.isSafeInteger(midi) || midi < 0 || midi > 127) throw new RangeError('Written MIDI pitch must be 0–127');
     return {type: 'insert-notes', notes: [{id: NoteId(makeId('note')), partId: selectedPart.id,
@@ -648,8 +674,8 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
         report(new ScoreEditError('revision-conflict', 'The selection or document changed; review the current values before applying.'));
         return;
       }
-      const at = parseQuarter(onset); const length = parseQuarter(duration);
-      const midi = integer(pitch, 'Written MIDI pitch', 0, 127); const value = integer(velocity, 'Velocity', 1, 127);
+      const at = parseQuarter(formValues.onset); const length = parseQuarter(formValues.duration);
+      const midi = integer(formValues.pitch, 'Written MIDI pitch', 0, 127); const value = integer(formValues.velocity, 'Velocity', 1, 127);
       if (inserting) {
         if (!has('draw')) return;
         const operation = newNote(at, length, midi, value);
@@ -688,14 +714,13 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     const rows = (max - min + 1) * settings.noteHeight;
     canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
     ruler.style.width = `${width}px`;
-    for (const [node, h] of [[rulerSvg, RULER_HEIGHT], [laneSvg, LANE_HEIGHT]] as const) {
+    rulerHost.style.width = `${width - KEY_WIDTH}px`;
+    for (const [node, h] of [[laneSvg, LANE_HEIGHT]] as const) {
       node.setAttribute('width', String(width - KEY_WIDTH)); node.setAttribute('height', String(h));
       // Overlays draw in canvas x coordinates; the view box skips the key column.
       node.setAttribute('viewBox', `${KEY_WIDTH} 0 ${width - KEY_WIDTH} ${h}`);
     }
-    keys.setAttribute('width', String(KEY_WIDTH)); keys.setAttribute('height', String(rows));
-    keys.setAttribute('viewBox', `0 ${RULER_HEIGHT} ${KEY_WIDTH} ${rows}`);
-    keys.style.width = `${KEY_WIDTH}px`; keys.style.height = `${rows}px`; keys.style.boxSizing = 'border-box';
+    keys.style.height = `${rows}px`;
     lane.style.width = `${width}px`;
     lane.style.display = laneVisible() ? 'flex' : 'none';
   }
@@ -796,31 +821,22 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     paintControls();
     paintPlayback();
   }
-  /** Bar numbers, and bar.beat labels once beats have room, in canvas x coordinates. */
+  /** Bar numbers, and bar.beat ticks once beats have room, for the ruler's timeline in quarters from the first row. */
   function drawRuler(bars: readonly BarLine[]): void {
-    rulerSvg.replaceChildren();
+    const ticks: TimelineTick[] = [];
     for (const bar of bars) {
       const labelBeats = bar.beat * settings.pixelsPerQuarter >= 40;
       for (let beat = 0, at = bar.quarter; at < bar.quarter + bar.length - 1e-9; beat++, at += bar.beat) {
         if (beat > 0 && !labelBeats) break;
-        const x = quarterX(at);
-        shape('line', {x1: x, x2: x, y1: beat ? RULER_HEIGHT - 6 : 2, y2: RULER_HEIGHT, stroke: 'currentColor', 'stroke-opacity': beat ? '.4' : '.8'}, undefined, rulerSvg);
-        shape('text', {x: x + 3, y: 14, fill: 'currentColor', 'font-size': 10, 'fill-opacity': beat ? '.7' : '1'},
-          beat ? `${bar.number}.${beat + 1}` : String(bar.number), rulerSvg);
+        ticks.push({id: `${bar.number}.${beat + 1}`, position: at, label: beat ? `${bar.number}.${beat + 1}` : String(bar.number), level: beat ? 'minor' : 'major'});
       }
     }
+    rulerTicks = ticks;
+    timeline?.update();
   }
-  /** Piano keys: white or black rows, with octave names on C, in canvas y coordinates. */
+  /** The key column follows the pitch range: one row per pitch, octave names on C. */
   function drawKeys(): void {
-    keys.replaceChildren();
-    const lane = settings.noteHeight;
-    for (let midi = min; midi <= max; midi++) {
-      const y = noteLaneTop(midi);
-      const black = BLACK.has(midi % 12);
-      shape('rect', {x: 0, y, width: black ? KEY_WIDTH * .62 : KEY_WIDTH, height: lane, fill: black ? 'color-mix(in srgb, currentColor 78%, transparent)' : contrast,
-        stroke: 'color-mix(in srgb, currentColor 30%, transparent)', 'stroke-width': .5, 'data-key': midi}, undefined, keys);
-      if (midi % 12 === 0) shape('text', {x: KEY_WIDTH - 4, y: y + lane - Math.max(2, (lane - 10) / 2), 'text-anchor': 'end', fill: 'currentColor', 'font-size': Math.min(11, Math.max(7, lane - 3))}, Pitch.fromMidi(midi).toString(), keys);
-    }
+    keyboard?.update();
   }
   /** One stem per drawn note, in canvas x and lane-local y coordinates. */
   function drawLane(notes: readonly Note[], selected: ReadonlySet<string>, from: number, to: number): void {
@@ -865,35 +881,37 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     const shown = Boolean(editing && state!.available && state!.editable);
     show(toolbar, shown); instructions.hidden = !shown;
     // A card for a feature that is no longer offered, or a closed editor, closes.
-    if (!shown || (panel === 'snap' && !has('snap'))) { panel = undefined; panelReturn = undefined; }
+    if (!shown) { panel = undefined; panelReturn = undefined; }
     show(overlay, panel !== undefined);
-    show(snapOptions, panel === 'snap'); show(details, panel === 'values');
-    cardTitle.textContent = panel === 'snap' ? 'Snap' : 'Note values';
-    if (!shown || !editing || !state) return;
+    show(details, panel === 'values');
+    cardTitle.textContent = 'Note values';
+    if (!shown || !editing || !state) {
+      // A grid that cannot be edited lets no object take input.
+      disabled.clear();
+      for (const name of ['form', 'insert', 'apply', 'delete', 'undo', 'redo']) disabled.add(name);
+      notify();
+      return;
+    }
     instructions.textContent = helpText();
     show(tools, has('draw'));
     show(toolsDivider, has('draw'));
-    press(selectTool, settings.tool === 'select'); press(drawTool, settings.tool === 'draw');
+    pressed.clear();
+    pressed.add(settings.tool);
+    if (settings.velocityLane) pressed.add('velocity-lane');
+    if (panel === 'values') pressed.add('values');
     show(snapGroup, has('snap'));
-    snapValue.textContent = snapLabel(settings.snap);
-    snapButton.setAttribute('aria-expanded', String(panel === 'snap'));
-    for (const option of snapChoices) option.setAttribute('aria-pressed', String(option.dataset.value === settings.snap));
     show(laneGroup, has('velocity'));
-    press(laneToggle, settings.velocityLane);
     show(zoomDivider, has('zoom'));
     show(zoomGroup, has('zoom'));
     show(editDivider, has('delete') || has('history'));
     show(editGroup, has('delete'));
     show(historyGroup, has('history'));
-    valuesToggle.setAttribute('aria-expanded', String(panel === 'values'));
-    deleteButton.disabled = !enabled || !selectedIds().length;
-    undoButton.disabled = !enabled || !state.history.canUndo; redoButton.disabled = !enabled || !state.history.canRedo;
     const content = state.document.content;
     const key = content.parts.map((value) => `${value.id}:${value.name}`).join('|');
     if (key !== partsKey) {
-      partsKey = key; const previous = part.value; part.replaceChildren();
-      for (const value of content.parts) { const option = owner.createElement('option'); option.value = value.id; option.textContent = value.name; part.append(option); }
-      if (content.getPart(PartId(previous))) part.value = previous;
+      partsKey = key;
+      partItems = content.parts.map((value) => ({id: String(value.id), name: value.name}));
+      if (!content.getPart(PartId(partChoice))) partChoice = partItems[0]?.id ?? '';
     }
     const committedNote = content.getNote(selectedIds()[0]);
     const listedSelection = selectedIds().length === 1 && committedNote && !committedNote.rest && !committedNote.unpitched;
@@ -901,38 +919,39 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
       selectedIds().length && !listedSelection ? 'Selection outside piano roll' : '';
     if (existingContent !== content || existingSummary !== summaryText) {
       existingContent = content; existingSummary = summaryText;
-      existing.replaceChildren();
-      const none = owner.createElement('option'); none.value = ''; none.textContent = 'No selection'; existing.append(none);
-      if (summaryText) {
-        const option = owner.createElement('option'); option.value = 'selection'; option.textContent = summaryText; option.disabled = true; existing.append(option);
-      }
+      existingItems = [{value: '', label: 'No selection'}];
+      if (summaryText) existingItems.push({value: 'selection', label: summaryText});
       for (const [partIndex, item] of content.parts.entries()) {
         const notes = item.notes.filter((note) => !note.rest && !note.unpitched).sort((a, b) =>
           a.onsetQuarters.cmp(b.onsetQuarters) || a.pitch.midi - b.pitch.midi || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         for (const [noteIndex, note] of notes.entries()) {
-          const option = owner.createElement('option'); option.value = `note:${note.id}`;
-          option.textContent = `${item.name} (part ${partIndex + 1}) · ${note.pitch.toString()} · quarter ${note.onsetQuarters} · voice ${note.voice} · note ${noteIndex + 1}`;
-          existing.append(option);
+          existingItems.push({value: `note:${note.id}`, label: `${item.name} (part ${partIndex + 1}) · ${note.pitch.toString()} · quarter ${note.onsetQuarters} · voice ${note.voice} · note ${noteIndex + 1}`});
         }
       }
     }
-    existing.value = listedSelection ? `note:${committedNote.id}` : summaryText ? 'selection' : '';
+    existingValue = listedSelection ? `note:${committedNote.id}` : summaryText ? 'selection' : '';
     const nextNumericBinding = commandContext();
     const bindingChanged = numericBinding !== nextNumericBinding;
     numericBinding = nextNumericBinding;
     // Pending values belong to this committed target/revision, never to a shared
     // preview or a later selection. Same-binding redraws preserve form input.
     if (listedSelection && bindingChanged) {
-      onset.value = committedNote.onsetQuarters.toString(); duration.value = committedNote.duration.quarters.toString();
-      pitch.value = String(committedNote.pitch.midi); velocity.value = String(committedNote.velocity);
+      formValues.onset = committedNote.onsetQuarters.toString(); formValues.duration = committedNote.duration.quarters.toString();
+      formValues.pitch = committedNote.pitch.midi; formValues.velocity = committedNote.velocity;
     }
     const [onsetLabel, durationLabel, pitchLabel, velocityLabel] = fields;
     onsetLabel.hidden = !has('move') && !has('draw'); pitchLabel.hidden = !has('move') && !has('draw');
     durationLabel.hidden = !has('resize') && !has('draw'); velocityLabel.hidden = !has('velocity') && !has('draw');
     partLabel.hidden = !has('draw'); insert.hidden = !has('draw');
     apply.hidden = !has('move') && !has('resize') && !has('velocity');
-    for (const field of [existing, onset, duration, pitch, velocity, part, insert]) field.disabled = !enabled;
-    apply.disabled = !enabled || !listedSelection;
+    existingLabel.hidden = false;
+    disabled.clear();
+    if (!enabled || !selectedIds().length) disabled.add('delete');
+    if (!enabled || !state.history.canUndo) disabled.add('undo');
+    if (!enabled || !state.history.canRedo) disabled.add('redo');
+    if (!enabled) { disabled.add('form'); disabled.add('insert'); }
+    if (!enabled || !listedSelection) disabled.add('apply');
+    notify();
   }
   function helpText(): string {
     const parts = ['Click a note to select; Shift-click adds to the selection; drag empty space to select an area.'];
@@ -966,9 +985,11 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
       item.rectangle.setAttribute('y', String(y)); item.rectangle.setAttribute('height', String(bandHeight));
       item.rectangle.setAttribute('fill', on ? activeFill : idleFill); item.rectangle.setAttribute('data-active', String(on));
     }
+    const rulerAt = seconds === null ? -1 : committed().timeMap.secondsToQuarters(seconds).toFloat();
+    if (rulerAt !== rulerPlayhead) { rulerPlayhead = rulerAt; timeline?.update(); }
     if (seconds === null) { playhead?.remove(); playhead = undefined; }
     else {
-      const x = String(quarterX(committed().timeMap.secondsToQuarters(seconds).toFloat()));
+      const x = String(quarterX(rulerAt));
       if (!playhead) {
         playhead = shape('line', {y1: RULER_HEIGHT, y2: RULER_HEIGHT + (max - min + 1) * settings.noteHeight, stroke: 'currentColor', 'stroke-width': 2, 'data-playhead': '', 'pointer-events': 'none'});
       }
@@ -1259,6 +1280,12 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const onPointerCancel = (event: PointerEvent) => { if (gesture && event.pointerId === gesture.pointerId) cancel(); };
   draw();
   host.append(element);
+  try {
+    for (const mount of mounts.splice(0)) objects.push(mount());
+  } catch (error) {
+    for (const handle of objects.splice(0)) { try { handle.destroy(); } catch { /* The failure is reported below. */ } }
+    disposed = true; element.remove(); throw error;
+  }
   let unsubscribe = (): void => {};
   if (editing) {
     try {
@@ -1336,7 +1363,10 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
         reportTimer = undefined;
         pendingZoom.pixelsPerQuarter = pendingZoom.noteHeight = undefined;
         owner.defaultView?.removeEventListener('blur', onCancel);
-        viewport.removeEventListener('scroll', onScroll); element.remove();
+        viewport.removeEventListener('scroll', onScroll);
+        for (const handle of objects.splice(0)) { try { handle.destroy(); } catch (error) { options.onError?.(error); } }
+        listeners.clear();
+        element.remove();
       }
     },
   };

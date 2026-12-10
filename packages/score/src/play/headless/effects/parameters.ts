@@ -1,6 +1,7 @@
-import type {Effect as KernelEffect} from '@webmusic/kernel/effect';
-
-/** Suggested control sweeps; these are not the AudioParam's legal limits. */
+/**
+ * Suggested control sweeps by parameter name, for a parameter whose recipe gives none; these are not the
+ * AudioParam's legal limits. Kernel's effect recipes (DEC-158) carry their own, which come first.
+ */
 export const PARAM_RANGE: Readonly<Record<string, [number, number, number]>> = {
   frequency: [20, 12_000, 1],
   Q: [0.1, 20, 0.1],
@@ -22,13 +23,3 @@ export const PARAM_UNIT: Readonly<Record<string, string>> = {
   Q: 'ratio', ratio: 'ratio', gain: 'linear-gain', wet: 'linear-gain',
   dry: 'linear-gain', feedback: 'linear-gain', depth: 'linear-gain', drive: 'linear-gain',
 };
-
-export function effectParameters(
-  names: readonly string[],
-  overrides: KernelEffect['parameterDescriptors'] = {},
-): NonNullable<KernelEffect['parameterDescriptors']> {
-  return Object.fromEntries(names.map(name => {
-    const [min, max, step] = PARAM_RANGE[name];
-    return [name, {unit: PARAM_UNIT[name], displayRange: {min, max}, step, ...overrides[name]}];
-  }));
-}

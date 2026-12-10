@@ -7,21 +7,21 @@ import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../.
 import {analyzeIntervals, inspectScoreRhythm} from '../../src/analyze/core';
 import {keyscape, PitchTimeline, timedPitches} from '../../src/analyze/core/display-timeline';
 import {
-  defineAllAnalysisElements, type ChordAnalysisElement, type IntervalAnalysisElement,
+  defineAllScoreAnalyzeElements, type ChordAnalysisElement, type IntervalAnalysisElement,
   type RhythmAnalysisElement, type ScaleAnalysisElement,
 } from '../../src/analyze/element';
-import {ChordTimeline, HeldHistory, setNames, spellPc, type ChordSource} from '../../src/analyze/element/internal/display/chord-model';
-import {createChordDisplay, fifthsFrom} from '../../src/analyze/element/internal/display/chord-displays';
-import {trackWindow} from '../../src/analyze/element/internal/display/axis';
-import {keyRegion, riemann, tonnetzPc, wheelSeat} from '../../src/analyze/element/internal/display/chord-circles';
-import {createIntervalDisplay, IntervalTimeline, RUNG_NAMES, sizeClass} from '../../src/analyze/element/internal/display/interval-displays';
-import {defaultPalette} from '../../src/analyze/element/internal/display/palette';
-import {beatsText, createRhythmDisplay, RhythmTimeline} from '../../src/analyze/element/internal/display/rhythm-displays';
-import {createScaleDisplay, keyDistance, scaleReference, spelledDegree} from '../../src/analyze/element/internal/display/scale-displays';
-import type {DisplayState} from '../../src/analyze/element/internal/display/types';
-import {figureAndReading, label, musical} from '../../src/analyze/element/internal/display/draw';
+import {ChordTimeline, HeldHistory, setNames, spellPc, type ChordSource} from '../../src/analyze/render/chord-model';
+import {createChordDisplay, fifthsFrom} from '../../src/analyze/render/chord-displays';
+import {trackWindow} from '../../src/analyze/render/axis';
+import {keyRegion, riemann, tonnetzPc, wheelSeat} from '../../src/analyze/render/chord-circles';
+import {createIntervalDisplay, IntervalTimeline, RUNG_NAMES, sizeClass} from '../../src/analyze/render/interval-displays';
+import {defaultDisplayPalette as defaultPalette} from '@webmusic/ui/stage';
+import {beatsText, createRhythmDisplay, RhythmTimeline} from '../../src/analyze/render/rhythm-displays';
+import {createScaleDisplay, keyDistance, scaleReference, spelledDegree} from '../../src/analyze/render/scale-displays';
+import type {DisplayState} from '../../src/analyze/render/types';
+import {figureAndReading, label, musical} from '../../src/analyze/render/draw';
 
-defineAllAnalysisElements();
+defineAllScoreAnalyzeElements();
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** C, F, G7, C: one chord a quarter, then a melody over the last bar. */
@@ -389,6 +389,48 @@ describe('the Elements', () => {
       expect(frameOf(host).dataset.type).toBe(other);
       expect(host.shadowRoot!.querySelectorAll('canvas')).toHaveLength(1);
     }
+  });
+
+  it("sizes its frame as Audio's Analyze Elements do: the display's aspect between its floor and the size cap, a fixed height or a width (DEC-168)", () => {
+    const host = document.createElement('score-chord') as ChordAnalysisElement;
+    document.body.append(host);
+    const frame = frameOf(host);
+    expect((customElements.get('score-chord') as unknown as {hostFit: {least: number}}).hostFit.least).toBe(32);
+    expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('2.6');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-md, 144px)');
+    expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('120px');
+    host.size = 'lg';
+    expect(host.getAttribute('size')).toBe('lg');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-lg, 216px)');
+    host.setAttribute('size', 'huge');
+    expect(host.size).toBe('md');
+    host.height = 80;
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('80px');
+    expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('80px');
+    expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('0px');
+    host.width = '240';
+    expect(host.style.width).toBe('240px');
+    host.width = undefined;
+    expect(host.style.width).toBe('');
+    host.type = 'wheel';
+    host.height = undefined;
+    expect(frame.style.getPropertyValue('--wui-display-height')).toBe('');
+    expect(frameOf(host).style.getPropertyValue('--wui-display-aspect')).not.toBe('2.6');
+  });
+
+  it('says a score that does not load as webscore:error (DEC-168)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    const host = document.createElement('score-scale') as ScaleAnalysisElement;
+    const errors: {operation: string; error: Error}[] = [];
+    document.body.addEventListener('webscore:error', (event) => errors.push((event as CustomEvent).detail));
+    host.setAttribute('src', '/missing.mid');
+    document.body.append(host);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0]!.operation).toBe('score-scale');
+    expect(errors[0]!.error).toBeInstanceOf(Error);
+    expect(errors[0]!.error.message).toBe('Could not load /missing.mid');
+    vi.unstubAllGlobals();
   });
 
   it('falls back to the default type and says so once', async () => {

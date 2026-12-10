@@ -14,6 +14,12 @@ how to build itself against a context. The player, the mixer and the offline
 exporter all take one, which is what lets the same chain apply live and during
 a render.
 
+The eleven insert effects — `gain`, `panner`, `filter`, `delay`, `reverb`,
+`compressor`, `limiter`, `tremolo`, `chorus`, `distortion` and `bitcrusher` — are
+[Kernel's effect recipes](/kernel/api/effect/#the-effects-both-families-insert)
+(DEC-158), the ones Score's `Effect` factories are: the same parameters, ranges
+and sound on either side.
+
 The builders own nothing. `chainEffects` only composes descriptions into one
 `Effect`; nodes exist once something builds it, and `insertEffect` — the one
 helper that does build — returns the disposer to whoever called it.
@@ -95,7 +101,7 @@ slot index. Custom recipes without metadata retain native parameter descriptors.
 recipe again. Numeric base-value edits update the existing instance; replacing
 a recipe builds a candidate chain and preserves the working chain on failure.
 The legacy effect occupies the reserved compatibility slot before explicit
-inserts. See [Kernel effect ownership](/kernel/api/#effect--webmusickerneleffect).
+inserts. See [Kernel effect ownership](/kernel/api/effect/).
 
 <details class="component-section">
 <summary>API</summary>
@@ -105,9 +111,16 @@ inserts. See [Kernel effect ownership](/kernel/api/#effect--webmusickerneleffect
 | Member | Kind | Description |
 | --- | --- | --- |
 | `gain(valueOrOptions?)` | Effect | Number or GainOptions; gain defaults to 1. Built params: gain. |
+| `panner(pan?)` | Effect | Stereo position −1…1, default 0; params: pan. |
 | `filter(options?)` | Effect | FilterOptions; params: frequency, Q and gain. |
-| `delay(options?)` | Effect | DelayOptions; params: time, feedback and wet. |
-| `compressor(options?)` | Effect | CompressorOptions; params: threshold and ratio. |
+| `delay(options?)` | Effect | DelayOptions; params: time, feedback, wet and dry. |
+| `reverb(options?)` | Effect | ReverbOptions: seconds 1.8, decay 2.2, wet 0.28, dry 0.82; params: wet and dry. |
+| `compressor(options?)` | Effect | CompressorOptions; params: threshold, knee, ratio, attack and release. |
+| `limiter(options?)` | Effect | LimiterOptions: threshold −3 dB, release 0.1 s at 20:1; params: threshold and ratio. |
+| `tremolo(options?)` | Effect | TremoloOptions: frequency 5 Hz, depth 0.5; params: rate and depth. |
+| `chorus(options?)` | Effect | ChorusOptions: delaySeconds 0.025, depth 0.005 s, frequency 0.8 Hz, wet 0.5; params: rate, depth and wet. |
+| `distortion(options?)` | Effect | DistortionOptions: amount 0.4, drive 1, wet 1, dry 0; params: drive, wet and dry. |
+| `bitcrusher(options?)` | Effect | BitcrusherOptions: bits 6, wet 1, dry 0; params: wet and dry. |
 | `customEffect(factoryOrNodes, label?)` | Effect | Factory `(BaseAudioContext) => EffectNodes` or existing nodes; optional label. |
 
 **Builder option types**

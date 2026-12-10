@@ -55,6 +55,90 @@ export function currentStaffMarks(midis: readonly number[], spelling: PitchReado
   });
 }
 
+/** A written value as a staff draws it (DEC-139). */
+export type WrittenStaffValue = 'whole' | 'half' | 'quarter' | 'eighth' | 'sixteenth' | 'thirty-second' | 'sixty-fourth';
+const WRITTEN_VALUES: readonly WrittenStaffValue[] = ['whole', 'half', 'quarter', 'eighth', 'sixteenth', 'thirty-second', 'sixty-fourth'];
+
+/** The written value nearest a length in quarters: whole 4, quarter 1, sixteenth 1/4; anything longer is whole, anything shorter a sixty-fourth. */
+export function writtenStaffValue(quarters: number): WrittenStaffValue {
+  const per = 4 / quarters;
+  const index = Math.round(Math.log2(Number.isFinite(per) && per > 0 ? per : 1));
+  return WRITTEN_VALUES[Math.max(0, Math.min(WRITTEN_VALUES.length - 1, index))]!;
+}
+
+/** One sounding note as its score writes it. Without `quarters` it is drawn as a whole note, as a MIDI-only source is. */
+export interface WrittenStaffNote {
+  readonly midi: number;
+  /** Letter, `C`…`B`. */
+  readonly step: string;
+  /** Semitones, -2…2. */
+  readonly alter: number;
+  readonly octave: number;
+  /** The written value's base length in quarters, without its dots. */
+  readonly quarters?: number;
+  readonly dots?: number;
+  /** The score's staff, 1 the upper; absent splits a grand staff at middle C. */
+  readonly staff?: number;
+  /** The score's voice; notes of one voice at one moment form one chord. */
+  readonly voice?: string;
+}
+
+/** A staff mark of the UI Kit's staff with its written value (DEC-139), structural so the core imports no presenter. */
+export interface WrittenStaffMark {
+  midi: number;
+  id: string;
+  label: string;
+  diatonic: number;
+  accidental?: 'sharp' | 'flat' | 'double-sharp' | 'double-flat';
+  active: true;
+  column: 0;
+  value: WrittenStaffValue;
+  dots?: number;
+  /** 0 for the highest chord on its staff, stemmed up; 1 for the others, stemmed down. */
+  voice: number;
+  staff?: 'upper' | 'lower';
+}
+
+const ACCIDENTALS = {2: 'double-sharp', 1: 'sharp', [-1]: 'flat', [-2]: 'double-flat'} as const;
+
+/**
+ * The sounding notes as a staff writes them (DEC-139): their spelling, value
+ * and dots, one chord per voice on each staff, the highest chord stemmed up
+ * and the others down. A grand staff takes a note's own staff, or splits at
+ * middle C when the score gives none.
+ */
+export function writtenStaffMarks(notes: readonly WrittenStaffNote[], system: 'grand' | 'treble' | 'bass'): WrittenStaffMark[] {
+  const staffOf = (note: WrittenStaffNote): 'upper' | 'lower' =>
+    system === 'treble' ? 'upper' : system === 'bass' ? 'lower'
+      : note.staff !== undefined ? (note.staff <= 1 ? 'upper' : 'lower') : note.midi >= 60 ? 'upper' : 'lower';
+  const diatonicOf = (note: WrittenStaffNote) => note.octave * 7 + LETTERS.indexOf(note.step.toUpperCase() as typeof LETTERS[number]);
+  // The chords of each staff, highest first: the first is voice 0.
+  const chords = new Map<string, WrittenStaffNote[]>();
+  for (const note of notes) {
+    const key = `${staffOf(note)}\u0000${note.voice ?? ''}`;
+    const chord = chords.get(key);
+    if (chord) chord.push(note); else chords.set(key, [note]);
+  }
+  const voiceOf = new Map<string, number>();
+  for (const staff of ['upper', 'lower'] as const) {
+    const keys = [...chords.keys()].filter((key) => key.startsWith(`${staff}\u0000`))
+      .sort((a, b) => Math.max(...chords.get(b)!.map(diatonicOf)) - Math.max(...chords.get(a)!.map(diatonicOf)));
+    keys.forEach((key, index) => voiceOf.set(key, Math.min(index, 1)));
+  }
+  return notes.map((note) => {
+    const staff = staffOf(note);
+    const voice = voiceOf.get(`${staff}\u0000${note.voice ?? ''}`) ?? 0;
+    const accidental = ACCIDENTALS[note.alter as keyof typeof ACCIDENTALS];
+    const name = `${note.step}${note.alter > 0 ? '#'.repeat(note.alter) : 'b'.repeat(-note.alter)}${note.octave}`;
+    return {
+      midi: note.midi, id: `${staff}-${voice}-${note.midi}-${diatonicOf(note)}`, label: name, diatonic: diatonicOf(note),
+      ...(accidental ? {accidental} : {}), active: true as const, column: 0 as const,
+      value: note.quarters === undefined ? 'whole' : writtenStaffValue(note.quarters),
+      ...(note.dots ? {dots: note.dots} : {}), voice, ...(system === 'grand' ? {staff} : {}),
+    };
+  });
+}
+
 /** Open-string MIDI values in physical order, with no sorting or octave folding. */
 export function parseViewTuning(raw: string | null): readonly number[] {
   if (!raw?.trim() || raw.trim().toLowerCase() === 'standard') return STANDARD_VIEW_TUNING;

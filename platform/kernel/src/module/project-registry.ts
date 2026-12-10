@@ -4,7 +4,9 @@ import type {ProjectPluginFactory, ProjectPluginLookup} from './project-types';
 /** Exact plugin/version dispatch. Registration borrows factories and never executes them. */
 export class ProjectPluginRegistry implements ProjectPluginLookup {
   readonly #entries = new Map<string, Map<string, ProjectPluginFactory>>();
+  /** The factory registered for exactly `id` at `version`; there is no version range. */
   get(id: string, version: string): ProjectPluginFactory | undefined { return this.#entries.get(id)?.get(version); }
+  /** Add a factory under its exact ID and version; the lease removes it. Throws for a blank ID or version, a missing `create`, or a duplicate. */
   register(factory: ProjectPluginFactory): ConnectionLease {
     const id = factory.id, version = factory.version;
     for (const value of [id, version]) if (typeof value !== 'string' || !value || value !== value.trim()) throw new TypeError('Plugin ID and version must be nonempty trimmed strings.');

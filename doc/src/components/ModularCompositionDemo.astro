@@ -20,19 +20,19 @@ const wav = `${import.meta.env.BASE_URL}wav/Arabesque%20No.1.wav`;
       <div><h3>Room parameters</h3><score-synth-panel target="#modular-room" sections="effects"></score-synth-panel></div>
       <div><h3>The same room parameters</h3><score-synth-panel target="#modular-room" sections="effects"></score-synth-panel></div>
     </div>
-    <audio-spectrum-analyzer input="#modular-desk" port="master" aria-label="Mixed output spectrum"></audio-spectrum-analyzer>
+    <audio-spectrum input="#modular-desk" port="master" aria-label="Mixed output spectrum"></audio-spectrum>
   </LiveDemoCanvas>
   <p data-modular-feedback role="status">Play prepares the source leaves, declared rack part and shared inserts. The two room panels then edit the same effect instance.</p>
 </section>
 
 <script>
-  import {defineAllElements, type ScorePlayerElement} from '@webmusic/score/play/element';
-  import {defineAllAudioElements} from '@webmusic/audio/play/element';
+  import {defineAllScorePlayElements, type ScorePlayerElement} from '@webmusic/score/play/element';
+  import {defineAllAudioPlayElements} from '@webmusic/audio/play/element';
   import {defineAudioSpectrumAnalyzerElement} from '@webmusic/audio/analyze/element';
   import {mountDemos} from './demo-lifecycle';
 
-  defineAllElements();
-  defineAllAudioElements();
+  defineAllScorePlayElements();
+  defineAllAudioPlayElements();
   defineAudioSpectrumAnalyzerElement();
 
   mountDemos('[data-modular-demo]', (root, scope) => {

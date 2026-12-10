@@ -6,6 +6,11 @@ export type AudioParticipantPlayer = Pick<AudioClipPlayer,
   'play' | 'pause' | 'stop' | 'seek' | 'setRate' | 'seconds' | 'playing' | 'clock' | 'duration' |
   'activateScheduling' | 'attachScheduling' | 'timingCapabilities'>;
 
+/**
+ * Options of `registerAudioParticipant`: where the engine's timeline sits against
+ * the Session's (`offsetSeconds`, `positionScale`), and the `prepare` the Session
+ * awaits before it anchors a start.
+ */
 export interface AudioParticipantOptions {
   offsetSeconds?: number;
   positionScale?: number;

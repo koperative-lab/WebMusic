@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {MODULATION_MATRIX_MOST_SOURCES, MODULATION_ROUTES, MODULE_CONTROL, ModulationMatrix, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, ModuleProjectRuntime,
+import {MAX_MODULATION_MATRIX_SOURCES, MODULATION_ROUTES, MODULE_CONTROL, ModulationMatrix, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, ModuleProjectRuntime,
   ParamHandle, ParamSurface, ProjectPluginRegistry, checkModuleConformance, controlValueParameter, createStructurePlugins, floatAtom, intAtom, message, moduleControlOf,
   parseMessage, parseModuleProject, type ControlSignal, type ModuleHandle, type ModulationRoutes, type ProjectModuleInstance} from '../src/module';
 
@@ -163,7 +163,7 @@ describe('a grid of how far several signals carry several parameters (DEC-106)',
     expect(new ModulationMatrix({sources: [{module: 'a', port: 'cv', label: 'A'}], context}).exportOptions()).toEqual({sources: [{module: 'a', port: 'cv', label: 'A'}], targets: []});
     // It holds no value for a device or a preset to write.
     expect([controlValueParameter(matrix), state(new ModulationMatrix()).disabled]).toEqual([undefined, true]);
-    expect(() => new ModulationMatrix({sources: Array.from({length: MODULATION_MATRIX_MOST_SOURCES + 1}, (_, index) => `s${index}`)})).toThrow('at most 8 sources');
+    expect(() => new ModulationMatrix({sources: Array.from({length: MAX_MODULATION_MATRIX_SOURCES + 1}, (_, index) => `s${index}`)})).toThrow('at most 8 sources');
     expect(() => new ModulationMatrix({sources: ['']})).toThrow('source is an ID');
     expect(() => new ModulationMatrix({targets: [{module: 'synth'} as never]})).toThrow('parameter is an ID');
     expect(() => new ModulationMatrix({targets: [{module: 'synth', parameter: 'cutoff', span: 0}]})).toThrow('above zero');

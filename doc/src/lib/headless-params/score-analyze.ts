@@ -11,7 +11,7 @@ export const SCORE_ANALYZE_HEADLESS: HeadlessObjectCatalog = {
       {name: 'playback', kind: 'enum', options: ['none', 'player', 'read-only'], fallback: 'player — the demo attaches its owned sample player',
         note: 'Fixture selector: player.playback, the same source without a seek command, or no source. The library default is no source.'},
       {name: 'analysis', kind: 'text', placeholder: '{"windowQuarters":2,"motifLength":4,"minOccurrences":2}', fallback: 'session defaults',
-        note: 'JSON AnalysisSessionOptions. Changing windowQuarters, motifLength or minOccurrences recreates the follower and its analysis session.'},
+        note: 'JSON ScoreAnalysisSessionOptions. Changing windowQuarters, motifLength or minOccurrences recreates the follower and its analysis session.'},
     ],
     commands: [
       {name: 'setScore', kind: 'enum', options: ['borrowed', 'sample', 'alternate'],

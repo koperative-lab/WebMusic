@@ -1,11 +1,23 @@
 import {colormapByName, type Colormap} from '../core/colormaps';
 import type {LiveProjectionType, LiveScrollBuffer} from '../headless/live';
-import {canvasInk, type AudioCanvasFrame} from './overview';
+import {canvasInk, canvasPaint, type AudioCanvasFrame} from './overview';
 
 export interface LiveProjectionRenderOptions {
   waveColor?: string;
   colorMap?: string | Colormap;
+  /** Pitch contour colour; the canvas's own colour when omitted. */
+  pitchColor?: string;
+  /** Colour of the line at each C on the pitch drawing. */
+  guideColor?: string;
+  /** Lowest MIDI pitch of the pitch drawing, at the bottom edge. Default 36 (C2). */
+  minPitch?: number;
+  /** Highest MIDI pitch of the pitch drawing, at the top edge. Default 84 (C6). */
+  maxPitch?: number;
 }
+
+const GUIDE = 'var(--wm-border, light-dark(#d8d8d8, #333))';
+/** A jump larger than this many semitones starts a new line. */
+const JUMP_SEMITONES = 1.5;
 
 /** Paint the current fixed-capacity live history into a presenter-owned canvas. */
 export function paintLiveProjection(
@@ -17,6 +29,10 @@ export function paintLiveProjection(
   const {context, width, height} = frame;
   context.clearRect(0, 0, width, height);
   if (!(width > 0) || !(height > 0)) return;
+  if (type === 'pitch') {
+    paintLivePitch(frame, buffer, options);
+    return;
+  }
   if (!buffer || buffer.length === 0) {
     // Nothing captured yet: a waveform rests on its centre line, as silence
     // draws it (DEC-082); a spectrogram stays clear.
@@ -73,6 +89,39 @@ export function paintLiveProjection(
       );
     }
   });
+}
+
+/**
+ * The live pitch: a line at each C, then each pitched column at its MIDI
+ * pitch, joined to the one before it when they are within a step and a half.
+ */
+function paintLivePitch(frame: AudioCanvasFrame, buffer: LiveScrollBuffer | undefined, options: LiveProjectionRenderOptions): void {
+  const {context, width, height} = frame;
+  const low = Math.max(0, Math.min(126, Math.round(options.minPitch ?? 36)));
+  const high = Math.max(low + 1, Math.min(127, Math.round(options.maxPitch ?? 84)));
+  const yOf = (pitch: number): number => (high - pitch) / (high - low) * height;
+  context.fillStyle = canvasPaint(context, options.guideColor ?? GUIDE);
+  for (let pitch = Math.ceil(low / 12) * 12; pitch <= high; pitch += 12) {
+    context.fillRect(0, Math.min(height - 1, Math.round(yOf(pitch))), width, 1);
+  }
+  if (!buffer || buffer.length === 0) return;
+  const columnWidth = Math.max(1, width / buffer.capacity);
+  const originX = width - buffer.length * columnWidth;
+  context.strokeStyle = canvasPaint(context, options.pitchColor ?? 'currentColor');
+  context.lineWidth = 2;
+  context.lineJoin = 'round';
+  context.beginPath();
+  let previous = Number.NaN;
+  buffer.forEach((column, index) => {
+    const pitch = column.values[0] ?? Number.NaN;
+    if (Number.isNaN(pitch)) { previous = Number.NaN; return; }
+    const x = originX + index * columnWidth;
+    const y = yOf(pitch);
+    if (!Number.isNaN(previous) && Math.abs(pitch - previous) <= JUMP_SEMITONES) context.lineTo(x + columnWidth, y);
+    else { context.moveTo(x, y); context.lineTo(x + columnWidth, y); }
+    previous = pitch;
+  });
+  context.stroke();
 }
 
 function resolveColormap(value: string | Colormap | undefined): Colormap {

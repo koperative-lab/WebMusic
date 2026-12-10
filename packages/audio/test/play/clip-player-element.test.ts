@@ -8,7 +8,7 @@ import {
   type AudioPlayerSeekDetail,
 } from '../../src/play/element/audio-player';
 import {AudioPlayer, type AudioPlayerOptions, type AudioPlayerTransport} from '../../src/play/headless/audio-player';
-import * as load from '../../src/play/api/load';
+import * as load from '../../src/io/load';
 
 function clip(seconds = 1): AudioClip {
   return createAudioClip({
@@ -76,6 +76,9 @@ class ProbeClipPlayerElement extends AudioPlayerElement {
     built.push(options);
     return super.createPlayer(source, options);
   }
+
+  /** The binding the stock strip reads and commands. */
+  transportBinding() { return this.createTransportBinding(); }
 }
 
 defineAudioPlayerElement();
@@ -91,7 +94,7 @@ function mount(attributes: Record<string, string> = {}, tag = 'audio-player'): A
 }
 
 function transportOf(element: AudioPlayerElement): Element {
-  const root = element.shadowRoot?.querySelector('.wui-transport');
+  const root = element.shadowRoot?.querySelector('.wap-strip');
   if (!root) throw new Error('transport not mounted');
   return root;
 }
@@ -687,9 +690,12 @@ describe('<audio-player>', () => {
       seeks.push((event as CustomEvent<AudioPlayerSeekDetail>).detail);
     });
 
-    const seek = element.shadowRoot!.querySelector<HTMLInputElement>('.wui-transport__seek')!;
-    seek.value = '500';
-    seek.dispatchEvent(new Event('input'));
+    // The seek slider commits once, when the drag is let go (DEC-115).
+    const seek = element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-player-seek"] [role="slider"]')!;
+    vi.spyOn(seek, 'getBoundingClientRect').mockReturnValue({left: 0, top: 0, width: 100, height: 20} as DOMRect);
+    seek.dispatchEvent(new MouseEvent('pointerdown', {clientX: 50, button: 0, bubbles: true}));
+    expect(seeks).toHaveLength(0);
+    seek.dispatchEvent(new MouseEvent('pointerup', {clientX: 50, button: 0, bubbles: true}));
 
     expect(seeks).toHaveLength(1);
     expect(seeks[0]!.progress).toBe(0.5);
@@ -727,5 +733,128 @@ describe('<audio-player>', () => {
 
   it('constructs in Node without a document', () => {
     expect(() => new AudioPlayerElement()).not.toThrow();
+  });
+});
+
+describe('<audio-player> takes the words and settings <score-player> takes (DEC-159)', () => {
+  const part = (element: AudioPlayerElement, name: string): HTMLElement =>
+    transportOf(element).querySelector<HTMLElement>(`[part~="audio-player-${name}"]`)!;
+
+  it('shows the whole clock by default, part of it or none, and a volume control of either shape, all in place', () => {
+    const element = mount();
+    element.clip = clip(4);
+    const transport = transportOf(element);
+    expect([part(element, 'time').hidden, part(element, 'total').hidden, part(element, 'volume').hidden]).toEqual([false, false, true]);
+    element.setAttribute('time-control', 'simple');
+    expect([part(element, 'time').hidden, part(element, 'total').hidden]).toEqual([false, true]);
+    element.setAttribute('time-control', 'off');
+    expect(part(element, 'time').hidden).toBe(true);
+    // A word the player does not know reads as the default.
+    element.setAttribute('time-control', 'nonsense');
+    expect([part(element, 'time').hidden, part(element, 'total').hidden]).toEqual([false, false]);
+    element.setAttribute('volume-control', 'fader');
+    expect(part(element, 'volume').hidden).toBe(false);
+    expect(part(element, 'volume').querySelector('[part~="fader-root"]')).not.toBeNull();
+    element.setAttribute('volume-control', 'knob');
+    expect(part(element, 'volume').querySelector('[part~="knob-root"]')).not.toBeNull();
+    expect(part(element, 'volume').querySelector('[part~="fader-root"]')).toBeNull();
+    element.removeAttribute('volume-control');
+    expect(part(element, 'volume').hidden).toBe(true);
+    expect(transportOf(element)).toBe(transport);
+  });
+
+  it('moves its volume from the control without pinning it; a property, once set, wins over the attribute', () => {
+    const element = mount({volume: '0.5', 'volume-control': 'fader'}, 'probe-clip-player') as ProbeClipPlayerElement;
+    element.clip = clip(4);
+    const setVolume = vi.spyOn(element.player!, 'setVolume');
+    const binding = element.transportBinding();
+    expect([element.volume, binding.snapshot().volume]).toEqual([0.5, 0.5]);
+    void binding.setVolume!(0.75);
+    expect([element.volume, setVolume.mock.calls.at(-1)?.[0]]).toEqual([0.75, 0.75]);
+    // The control's value is no pin: the attribute reaches the player again.
+    element.setAttribute('volume', '0.25');
+    expect([element.volume, setVolume.mock.calls.at(-1)?.[0]]).toEqual([0.25, 0.25]);
+    element.volume = 0.8;
+    element.setAttribute('volume', '0.1');
+    expect([element.volume, setVolume.mock.calls.at(-1)?.[0]]).toEqual([0.8, 0.8]);
+    // The other live settings are properties too, clamped to what the engine takes.
+    const setPan = vi.spyOn(element.player!, 'setPan');
+    element.pan = -3;
+    expect([element.pan, setPan.mock.calls.at(-1)?.[0]]).toEqual([-1, -1]);
+    element.rate = 2;
+    expect(element.rate).toBe(2);
+    expect(element.loop).toBe(false);
+    element.loop = true;
+    expect(element.loop).toBe(true);
+  });
+
+  it('hides its transport for hide and the false words, alone as within a Session', () => {
+    const element = mount();
+    for (const [word, hidden] of [['hide', true], ['show', false], ['off', true], ['auto', false], ['0', true], ['', false], ['false', true]] as const) {
+      element.setAttribute('controls', word);
+      expect(element.getAttribute('data-controls') === 'hidden', `controls="${word}"`).toBe(hidden);
+    }
+  });
+
+  it('announces a stop command, and says on each timeupdate whether it plays', async () => {
+    const element = mount();
+    element.clip = clip(4);
+    const stops = vi.fn();
+    element.addEventListener('webaudio:stop', stops);
+    element.stop();
+    expect(stops).toHaveBeenCalledOnce();
+    const updates: {playing?: boolean}[] = [];
+    element.addEventListener('webaudio:timeupdate', (event) => updates.push((event as CustomEvent).detail));
+    element.seek(1);
+    await flush();
+    expect(updates.length).toBeGreaterThan(0);
+    expect(updates.at(-1)).toMatchObject({playing: false, seconds: 1});
+  });
+});
+
+
+describe('<audio-player> publishes its own load on its source port (DEC-171)', () => {
+  type Readiness = {readiness: string; value?: unknown; error?: unknown};
+  const sourceOf = (element: AudioPlayerElement): {snapshot(): Readiness} => {
+    const port = element.module?.ports?.().find((each) => each.id === 'source' && each.family === 'source');
+    if (!port) throw new Error('no source port');
+    return port as unknown as {snapshot(): Readiness};
+  };
+
+  it('says loading and then the failure while the clip it had stays selected, and the next clip ends both', async () => {
+    const first = clip(2);
+    vi.spyOn(load, 'loadClipFromUrl').mockResolvedValueOnce(first);
+    const element = mount({src: '/first.wav'});
+    await flush();
+    expect(sourceOf(element).snapshot()).toMatchObject({readiness: 'ready', value: first});
+
+    let fail!: (error: Error) => void;
+    vi.mocked(load.loadClipFromUrl).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    element.setAttribute('src', '/missing.wav');
+    expect(sourceOf(element).snapshot().readiness).toBe('loading');
+    fail(new Error('Not a RIFF file'));
+    await flush();
+    const failed = sourceOf(element).snapshot();
+    expect(failed.readiness).toBe('error');
+    expect((failed.error as Error).message).toBe('Not a RIFF file');
+    expect(element.clip).toBe(first);
+
+    const next = clip(3);
+    vi.mocked(load.loadClipFromUrl).mockResolvedValueOnce(next);
+    element.setAttribute('src', '/next.wav');
+    await flush();
+    expect(sourceOf(element).snapshot()).toMatchObject({readiness: 'ready', value: next});
+    expect(element.loadError).toBeUndefined();
+  });
+
+  it('says loading while a caller declares its own preparation', async () => {
+    const element = mount();
+    element.clip = clip(1);
+    await flush();
+    expect(sourceOf(element).snapshot().readiness).toBe('ready');
+    element.loading = true;
+    expect(sourceOf(element).snapshot().readiness).toBe('loading');
+    element.loading = false;
+    expect(sourceOf(element).snapshot().readiness).toBe('ready');
   });
 });

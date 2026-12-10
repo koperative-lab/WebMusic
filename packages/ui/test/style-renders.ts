@@ -5,10 +5,11 @@
 import {vi} from 'vitest';
 import {
   mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard,
-  mountLevelAnalyzer, mountLfo, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountMeter,
-  mountCanvas, mountMinimap, mountMixer, mountModulationMatrix, mountMultislider, mountPlot, mountNameplate, mountNodes, mountNoteSurface, mountNumber, mountOscilloscope,
-  mountPad, mountParameterRack, mountPlaylist, mountPresetGrid, mountRangeSlider, mountRecorder, mountSectionPanel, mountSlider, mountSpectrumAnalyzer, mountStaff,
-  mountStage, mountStatus, mountStatusOver, mountTabs, mountTimeline, mountToggle, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
+  mountCanvas, mountHistory, mountLevel, mountLevelAnalyzer, mountLfo, mountList, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu,
+  mountMessage, mountMeter, mountMinimap, mountMixer, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber,
+  mountOscilloscope, mountPad, mountParameterRack, mountPlaylist, mountPlot, mountPresetGrid, mountRangeSlider, mountRecorder, mountSectionPanel, mountSlider,
+  mountSpectroscope, mountSpectrumAnalyzer, mountStaff, mountStage, mountStatus, mountStatusOver, mountSteps, mountTabs, mountText, mountTimeline, mountToggle,
+  mountTrace, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
   mountWorkbench, pianoKeyLayout,
 } from '../src';
 import {createFader, faderStyle} from '../src/fader';
@@ -97,8 +98,8 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     (host) => { const fader = createFader(document, {label: 'Level', value: .4}); host.append(fader.element); return fader; },
     (host) => { const fader = createFader(document, {label: 'Level', value: .4, orientation: 'horizontal'}); host.append(fader.element); return fader; },
   ), css: faderStyle}),
-  button: () => render((host) => mountButton(host, {snapshot: () => ({}), press: noop})),
-  toggle: () => render((host) => mountToggle(host, {snapshot: () => ({on: true}), setOn: noop})),
+  button: () => render((host) => mountButton(host, {snapshot: () => ({}), press: noop}, {glyph: 'download', text: 'WAV'})),
+  toggle: () => render((host) => mountToggle(host, {snapshot: () => ({on: true}), setOn: noop}, {glyph: 'cross', text: 'M'})),
   number: () => render((host) => mountNumber(host, {snapshot: () => ({value: 3}), setValue: noop})),
   slider: () => render((host) => mountSlider(host, range, {orientation: 'vertical'})),
   dial: () => render((host) => mountDial(host, range, {caption: 'Cutoff'})),
@@ -109,10 +110,36 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       const handle = mountMenu(host, choice, {cardHost});
       handle.element.querySelector('button')!.click();
       return handle;
+    }, (host) => {
+      const handle = mountMenu(host, choice, {cardHost, glyphs: ['note-half', 'note-quarter', 'note-eighth']});
+      handle.element.querySelector('button')!.click();
+      return handle;
     });
     return {...rendered, roots: [...rendered.roots, ...cardHost.children]};
   },
   tabs: () => render((host) => mountTabs(host, choice)),
+  text: () => render(
+    (host) => mountText(host, {snapshot: () => ({value: 'Arabesque No. 1', placeholder: 'Title'}), setValue: () => undefined}),
+    (host) => mountText(host, {snapshot: () => ({value: '', disabled: true}), setValue: () => undefined}),
+  ),
+  steps: () => render(
+    (host) => mountSteps(host, {read: () => ({count: 4, current: 1, accents: [0]})}, {animate: false}),
+  ),
+  level: () => render(
+    (host) => mountLevel(host, {read: () => ({channels: [{level: .5, peak: .8}, {level: .25}]})}, {animate: false}),
+    (host) => mountLevel(host, {read: () => ({channels: [{level: .5, peak: .7}]})}, {animate: false, orientation: 'horizontal'}),
+  ),
+  trace: () => render((host) => mountTrace(host, {read: () => ({samples: [0, 1, 0, -1]})}, {animate: false})),
+  spectroscope: () => render((host) => mountSpectroscope(host, {read: () => ({magnitudes: [0, .5, .25], sampleRate: 48000})}, {animate: false})),
+  history: () => render((host) => mountHistory(host, {read: () => ({values: [.2, .8], threshold: .5})}, {animate: false})),
+  list: () => render(
+    (host) => mountList(host, choice),
+    // A numbered list whose rows carry a detail and the two marks (DEC-118).
+    (host) => mountList(host, {
+      snapshot: () => ({items: [{label: 'One', detail: '1:00'}, {label: 'Two', mark: 'loading'}, {label: 'Three', mark: 'error'}], index: 0}),
+      select: () => undefined,
+    }, {numbered: true, followFocus: false}),
+  ),
   multislider: () => render((host) => mountMultislider(host, {snapshot: () => ({values: [.2, .8], min: 0, max: 1, float: true}), setValues: noop})),
   plot: () => render((host) => mountPlot(host, {snapshot: () => ({values: [.2, .8, .5], mode: 'bars', min: 0, max: 1})})),
   canvas: () => render((host) => mountCanvas(host, {snapshot: () => ({label: 'Drawing'}), surface: () => ({attach: () => () => {}, frame: () => {}, resize: () => {}})})),
@@ -215,6 +242,13 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   keyboard: () => render(
     (host) => mountKeyboard(host, {snapshot: () => ({low: 48, high: 72, marks: [{midi: 60, role: 'root', label: 'C'}], ghostPitchClasses: [4], labels: 'all', octaveLabels: new Map([[60, 'C4']])})}),
     (host) => mountKeyboard(host, {snapshot: () => ({marks: [{midi: 60, role: 'root', label: 'C'}], octaveLabels: new Map([[60, 'C4']])})}, {orientation: 'vertical'} as never),
+    // A played keyboard (DEC-114): one key held and one focused.
+    (host) => {
+      const handle = mountKeyboard(host, {snapshot: () => ({low: 60, high: 64, marks: []}), setNote: noop});
+      handle.element.dispatchEvent(new FocusEvent('focus'));
+      handle.element.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true}));
+      return handle;
+    },
   ),
   staff: () => render(
     (host) => mountStaff(host, {snapshot: () => ({
@@ -222,6 +256,11 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       clefs: {upper: 'treble', lower: 'bass'}, keySignature: [{diatonic: 38, accidental: 'sharp'}], columns: 2, activeColumn: 0,
     })} as never),
     (host) => mountStaff(host, {snapshot: () => ({marks: [], emptyLabel: 'No notes'})}),
+    // Written values (DEC-139): a dotted eighth's stem, flag and dot, fitted to its content.
+    (host) => mountStaff(host, {snapshot: () => ({
+      marks: [{midi: 64, diatonic: 30, value: 'eighth', dots: 1}, {midi: 67, diatonic: 32, value: 'eighth', dots: 1}],
+      clefs: {upper: 'treble'}, system: 'treble',
+    })}, {fit: 'content'}),
   ),
   fretboard: () => render(
     (host) => mountFretboard(host, {snapshot: () => ({

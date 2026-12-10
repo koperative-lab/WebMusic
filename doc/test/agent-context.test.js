@@ -100,7 +100,7 @@ describe('agent context MDX extraction', () => {
 
   it.each([
     ['headless/view/audio-clip-editor', 'AudioClipEditorHeadlessDemo', 'createAudioClipEditor'],
-    ['element/view/audio-clip-view', 'AudioClipViewDemo', 'loadAudioClipEditor'],
+    ['element/view/audio-clip', 'AudioClipDemo', 'loadAudioClipEditor'],
   ])('links the Audio %s demo while retaining its API reference', async (page, demo, api) => {
     const filename = `doc/src/content/docs/audio/${page}.mdx`;
     const source = await readFile(path.join(root, filename), 'utf8');
@@ -202,7 +202,7 @@ describe('agent context release and output contracts', () => {
     expect(pages.files.get('agent-context/uikit/values.md')).toContain('[Interactive example on the documentation page]');
     expect(pages.files.get('agent-context/uikit/api.md')).toContain('`@webmusic/ui/transport`');
     expect(pages.files.get('agent-context/score/api/play.md')).toContain('renderScoreToBuffer');
-    for (const tag of ['audio-meter', 'audio-level-analyzer', 'audio-spectrum-analyzer', 'audio-oscilloscope', 'audio-transient-analyzer']) {
+    for (const tag of ['audio-meter', 'audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient']) {
       const page = pages.files.get(`agent-context/audio/element/analyze/${tag}.md`);
       expect(page).toContain('[Interactive example on the documentation page]');
       expect(page).not.toContain('<AudioAnalyzeFeaturePlayground');

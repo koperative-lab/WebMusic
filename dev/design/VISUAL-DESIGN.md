@@ -52,7 +52,7 @@ Defaults are neutral greys. Each value is a fallback behind a public token, and
 
 These roles, with the geometry and type tokens below, are the theme
 vocabulary (DEC-088): `THEME_TOKENS` in `@webmusic/ui` lists them for
-editors, and `@webmusic/bridge/component` passes the list on (DEC-094). A part's own token always falls back to one of them before
+editors, and `@webmusic/bridge/component/element` passes the list on (DEC-094, DEC-174). A part's own token always falls back to one of them before
 its literal, so setting the roles on a component, or on an app's root,
 restyles every display part at once. A colour that is meaning in itself — a
 piano's black keys, a loop region, a spectral map — keeps its own token and
@@ -148,6 +148,11 @@ is ink, not colour.
 - Square icon buttons sit edge to edge; groups are separated by full-height
   hairline dividers. A spacer pushes secondary panels to the right end.
 - A feature the application did not enable is absent, not disabled.
+- Each control is an object of the UI Kit, mounted in a place the component
+  names and lays out (DEC-110, DEC-131–135): a toggle for a mode or a view, a
+  button for an action, a menu for a value with choices, a number or a text
+  field for a typed value. A component draws no button, field or icon of its
+  own; `npm run check:architecture` rejects one in Score, Audio or Bridge.
 
 ## Adjustment cards
 
@@ -232,7 +237,7 @@ implements every section above: icon toolbar, inverted pressed state, snap and
 note-value adjustment cards over a scrim, hidden scrollbars and sticky keys,
 ruler and lane. `<score-sheet>` ([renderer](../../packages/score/src/view/render/score-sheet.ts))
 follows the same toolbar, card and scrollbar rules for notation editing, and
-`<audio-clip-view>` ([renderer](../../packages/audio/src/view/render/audio-clip.ts))
+`<audio-clip>` ([renderer](../../packages/audio/src/view/render/audio-clip.ts))
 for waveform editing, with a gain HUD instead of numeric gain fields. The transport and mixer presenters in
 [UIKit](../../packages/ui/src/) show the shared control geometry and pressed
 inversion.

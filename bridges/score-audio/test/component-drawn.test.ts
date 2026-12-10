@@ -4,7 +4,8 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {Curve} from '@webmusic/kernel/message';
 import {ModuleAudioEnvironment, ParameterPad, ParameterWavetable, PublishedParameter, moduleControlOf, parseMessage, parseModuleProject, type Message, type ModuleControl} from '@webmusic/kernel/module';
-import {CONTROL_KINDS, controlKindOf, controlSize, controlStyleContract, mountComponent, mountModuleControl, padResponseTrace, type ComponentHandle} from '../src/component';
+import {CONTROL_KINDS, controlKindOf, controlSize} from '../src/component';
+import {controlStyleContract, mountComponent, mountModuleControl, padResponseTrace, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];

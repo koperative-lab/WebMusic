@@ -6,10 +6,8 @@ import path from 'node:path';
 import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, parseModuleProject} from '@webmusic/kernel/module';
 import {THEME_TOKENS as KIT_TOKENS} from '@webmusic/ui';
-import {
-  COMPONENT_PLUGIN_VERSION, OFFICIAL_COMPONENTS, THEME_TOKENS, componentAssetRoles, componentSettings, findComponentManifest, isColorAttribute, mountComponent,
-  themeToken, type ComponentHandle,
-} from '../src/component';
+import {COMPONENT_PLUGIN_VERSION, OFFICIAL_COMPONENTS, componentAssetRoles, findComponentManifest, isColorAttribute} from '../src/component';
+import {THEME_TOKENS, componentSettings, mountComponent, themeToken, type ComponentHandle, defineManifestElement} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 import {singleSchemeFallbacks} from '../../../test-support/style-fallbacks';
 
@@ -57,7 +55,7 @@ describe('a colour an attribute gives, under inherit (DEC-094)', () => {
 
   it('sets it aside with the box\'s style and keeps what the box does', () => {
     const roll = findComponentManifest('roll')!;
-    roll.define();
+    defineManifestElement(roll);
     const config = {attributes: {'note-color': '#c00000', 'active-note-color': '#00c000', snap: '1/8'}, style: {'--wm-score-grid-note': 'teal'}};
     expect(componentSettings(roll, config).attributes).toEqual(config.attributes);
     expect(componentSettings(roll, {...config, styling: 'inherit'})).toEqual({attributes: {snap: '1/8'}, style: {}});

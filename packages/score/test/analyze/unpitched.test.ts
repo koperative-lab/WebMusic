@@ -2,14 +2,14 @@ import {describe, expect, it} from 'vitest';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
 import {
   chordTimeline,
-  detectKey,
+  detectScoreKey,
   findMotifs,
   identifyChord,
   segmentChords,
   summarizeScore,
   voiceLeading,
 } from '../../src/analyze';
-import {createAnalysisSession} from '../../src/analyze/headless/session';
+import {createScoreAnalysisSession} from '../../src/analyze/headless/session';
 
 function percussionScore() {
   const builder = new ScoreBuilder();
@@ -37,7 +37,7 @@ describe('unpitched percussion', () => {
   it('does not contaminate tonal, harmonic, melodic, or voice-leading analysis', () => {
     const score = percussionScore();
 
-    expect(detectKey(score).scores).toEqual([]);
+    expect(detectScoreKey(score).scores).toEqual([]);
     expect(segmentChords(score)).toEqual([]);
     expect(chordTimeline(score)).toEqual([
       expect.objectContaining({chord: 'rest', notes: [], pitchClasses: []}),
@@ -47,7 +47,7 @@ describe('unpitched percussion', () => {
     expect(voiceLeading(score)).toEqual([]);
     expect(summarizeScore(score).pitchRange).toBeUndefined();
 
-    const session = createAnalysisSession(score);
+    const session = createScoreAnalysisSession(score);
     expect(session.result.key.scores).toEqual([]);
     expect(session.result.chords).toEqual([]);
     expect(session.result.motifs).toEqual([]);

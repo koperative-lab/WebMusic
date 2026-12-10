@@ -6,11 +6,14 @@ import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, parseModuleProject, serializeModuleProject, type ModuleProject, type ProjectStyleRule} from '@webmusic/kernel/module';
 import {STYLE_CONTRACTS as KIT_CONTRACTS, styleContractsOf as kitContractsOf} from '@webmusic/ui';
 import {
-  COMPONENT_FRAME_CONTRACT, COMPONENT_PLUGIN_VERSION, CONTROL_KINDS, STYLE_CONTRACTS, adoptStyleRules, boxStyleContracts, compileStyleRules, componentModuleSource,
-  componentRules, componentStyleContract, componentStyleContracts, controlStyleContract, defineComponentElement, defineComponentElements, findComponentManifest, isRuleDeclaration,
-  isStyleSetting, isStyleValue, mountComponent, ownRules, styleContract, styleContractsOf, styleRules, withComponentRules, withOwnRules, withStyleRule,
-  type ComponentHandle,
+  COMPONENT_PLUGIN_VERSION, componentModuleSource, findComponentManifest, isStyleSetting, isStyleValue, CONTROL_KINDS, componentRules, ownRules,
+  withComponentRules, withOwnRules, withStyleRule,
 } from '../src/component';
+import {
+  COMPONENT_FRAME_CONTRACT, STYLE_CONTRACTS, adoptStyleRules, boxStyleContracts, compileStyleRules, componentStyleContract, componentStyleContracts,
+  controlStyleContract, defineComponentElement, defineComponentElements, isRuleDeclaration, mountComponent, styleContract, styleContractsOf, styleRules,
+  type ComponentHandle,
+} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];
@@ -88,14 +91,15 @@ describe('a component drawn by the Element that holds it (DEC-103)', () => {
     expect(part.container?.tag).toBe('score-rack-control');
     const contract = componentStyleContract(part)!;
     expect(contract.name).toBe('score-rack-part');
-    expect(contract.uses).toContain('mixer');
+    // The rack's desk is built from objects (DEC-117): an upright slider and toggles in each strip.
+    expect(contract.uses).toEqual(expect.arrayContaining(['slider', 'toggle']));
     // The same contract each time, so a host may keep what it derives from it.
     expect(componentStyleContract(part)).toBe(contract);
     const reached = boxStyleContracts(contract).flatMap(item => item.parts.map(each => each.name));
-    expect(reached).toEqual(expect.arrayContaining(['component-box', 'mixer-root', 'mixer-strip', 'mixer-label']));
+    expect(reached).toEqual(expect.arrayContaining(['component-box', 'score-rack-control-desk', 'score-rack-control-strip', 'score-rack-control-label', 'fader-root']));
     // So a rule of the box may take a part of the strip out, or paint it.
-    expect(compileStyleRules([{part: 'mixer-label', declarations: {display: 'none', color: 'teal'}}], boxStyleContracts(contract)))
-      .toBe(':where([part~="mixer-label"]) { display: none !important; color: teal; }');
+    expect(compileStyleRules([{part: 'score-rack-control-label', declarations: {display: 'none', color: 'teal'}}], boxStyleContracts(contract)))
+      .toBe(':where([part~="score-rack-control-label"]) { display: none !important; color: teal; }');
     // A component that holds itself is as it was.
     const scope = findComponentManifest('scope')!;
     expect(componentStyleContract(scope)!.name).toBe('audio-oscilloscope');

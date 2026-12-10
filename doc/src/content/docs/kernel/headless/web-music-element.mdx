@@ -1,0 +1,99 @@
+---
+title: 'WebMusicElement'
+description: 'The lifecycle base of every package Element: one cleanup scope per connection, SSR-safe imports, and the module-context discovery companions use.'
+sidebar:
+  order: 1
+---
+`WebMusicElement` is the base class of the packages' Elements and of an
+author's own. It owns no Shadow DOM, presenter, registration or domain state:
+a subclass mounts those in `onMount()` and returns, or registers with
+`own()`, the cleanups of that connected lifetime. Every connection gets a fresh
+cleanup scope, so an Element that is moved, removed and added again releases
+exactly what its last connection made.
+
+It extends `HTMLElementBase`, which is `HTMLElement` in a browser and an empty
+class elsewhere, so a module that defines an Element imports in Node, workers
+and SSR; `defineOnce(tag, ctor)` registers it only where a registry exists.
+
+## Import
+
+```ts
+import {WebMusicElement, defineOnce, numAttr} from '@webmusic/kernel/element';
+
+class LevelReadout extends WebMusicElement {
+  static observedAttributes = ['digits'];
+
+  protected onMount() {
+    const timer = setInterval(() => {
+      this.textContent = (Math.random()).toFixed(numAttr(this, 'digits', 2, 0, 6));
+    }, 250);
+    return () => clearInterval(timer);
+  }
+}
+
+defineOnce('level-readout', LevelReadout);
+```
+
+## Ports and composition
+
+An Element joins a graph through the module it exposes as `.module` and the
+module context it borrows. `provideModuleContext(host, read)` makes an Element
+a provider: the Elements below it — through slots and open or closed shadow
+roots — reach its context with `requestModuleContext(host)`, or follow it
+with `observeModuleContext(host, callback)`, which runs again when a provider
+appears, is replaced or goes away. `getModuleContextState(host)` says whether
+a context reaches the host now (`ready`), will once its provider has one
+(`pending`), or never (`missing`); `hasModuleContextBoundary(host)` is true for
+the first two.
+
+A provider calls `notifyModuleContext(host)` when the context it lends
+changes, and an Element whose `.module` changes calls
+`notifyModuleChange(host)`, so companions following it rebind.
+`observeCompanionInput` resolves what a companion follows in the DEC-068 order
+— an explicit module, then the `input` selector, then the owner its provider
+lends — and `observeModuleTarget(host, selector, callback)` follows a
+selected Element's `.module`. The [element entry](/kernel/api/element/)
+documents each function and its options.
+
+## Lifecycle
+
+- `connectedCallback()` opens a scope and calls `onMount()`. A thrown error
+  rolls back the cleanups already registered and is handed to
+  `onLifecycleError(error)`, which rethrows unless a subclass overrides it.
+- `disconnectedCallback()` calls `onUnmount()`, then runs the scope's
+  cleanups once, in reverse order of registration.
+- `own(cleanup)` registers a cleanup with the current scope and returns it.
+  Outside a mount it throws, so a resource cannot outlive its scope unseen.
+- A cleanup that a stale mount returns — the Element was disconnected and
+  connected again while `onMount()` ran — runs at once instead of joining the
+  new scope.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`WebMusicElement`** — abstract; extend it and register the subclass with `defineOnce`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `connectedCallback()` | method | Browser lifecycle entry point; opens a cleanup scope and calls `onMount()`. Prefer overriding `onMount()`. |
+| `disconnectedCallback()` | method | Browser lifecycle entry point; calls `onUnmount()`, then releases the scope's cleanups. Prefer overriding `onUnmount()`. |
+| `onMount()` | protected method | Mount UI and domain bindings for the current connected lifetime; may return one cleanup. |
+| `onUnmount()` | protected method | Run subclass-specific unmount work before owned cleanups are released. |
+| `own(cleanup)` | protected method | Register a cleanup for the current connected lifetime and return it; throws outside a mount. |
+| `onLifecycleError(error)` | protected method | Handle a mount, unmount or cleanup failure after rollback. By default it rethrows, so the first failure leaves `connectedCallback` or `disconnectedCallback` once every cleanup has run; override it to report failures another way. |
+
+**`HTMLElementBase`** — `HTMLElement` in a browser, an empty class elsewhere. Extend it directly only for an Element that needs no connected-lifetime scope.
+
+The attribute readers (`numAttr`, `boolAttr`, `cssSizeAttr`,
+`playerControlsAttr`, `timeControlAttr`, `volumeControlAttr`,
+`mixerSoloAttr`), `upgradeProperty`/`upgradeProperties`, `adoptHostRule`,
+`fitElementHeight` and the discovery functions are the
+[element entry](/kernel/api/element/)'s functions.
+
+</details>
+
+## Related
+
+- [@webmusic/kernel/element](/kernel/api/element/) — every function of the entry: discovery, attribute readers, registration and host fit.
+- [ModuleContext](/kernel/headless/module-context/) — the context a provider lends and the Elements below it borrow.
+- [Score Components](/score/element/) — the packages' own Elements, built on this base.

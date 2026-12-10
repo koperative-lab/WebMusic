@@ -37,6 +37,10 @@ export class LoadBang extends GraphModule {
 
 // --- metro ---------------------------------------------------------------------
 
+/**
+ * Options of `Metro`: the interval, in milliseconds or as a time value that
+ * follows the Session's transport, and whether it starts ticking.
+ */
 export interface MetroOptions extends GraphModuleOptions {
   /** Milliseconds, or a time value (`4n`, `8nt`, `1.0.0`) that follows the Session's transport. Default 500. */
   readonly interval?: number | string;
@@ -137,6 +141,7 @@ export class Metro extends GraphModule {
 
 // --- delay and pipe --------------------------------------------------------------
 
+/** Options of `Delay`: the delay in milliseconds. */
 export interface DelayOptions extends GraphModuleOptions {
   /** Delay in milliseconds. Default 0. */
   readonly time?: number;
@@ -220,6 +225,7 @@ export class Pipe extends GraphModule {
 
 // --- line ------------------------------------------------------------------------
 
+/** Options of `Line`: where its ramps start, the milliseconds between their values, and whether it sends floats. */
 export interface LineOptions extends GraphModuleOptions {
   /** Where the ramp starts. Default 0. */
   readonly value?: number;
@@ -288,6 +294,7 @@ export class Line extends GraphModule {
 
 // --- counter -----------------------------------------------------------------------
 
+/** Options of `Counter`: the first value, the last before it wraps, and the value it sends next. */
 export interface CounterOptions extends GraphModuleOptions {
   /** The first value, and where the count returns after `maximum`. Default 0. */
   readonly minimum?: number;
@@ -352,6 +359,7 @@ export class Counter extends GraphModule {
 
 // --- gate and switch -----------------------------------------------------------------
 
+/** Options of `Gate` and `Switch`: how many outputs or inputs it chooses among, and which one is open. */
 export interface GateOptions extends GraphModuleOptions {
   /** How many outputs (gate) or inputs (switch) there are to choose among. */
   readonly count?: number;

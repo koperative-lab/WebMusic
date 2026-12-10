@@ -65,6 +65,7 @@ export function hannWindow(size: number): Float32Array {
   return window;
 }
 
+/** Options of `createSpectralFrame`: the FFT size, and the hop between frames. */
 export interface SpectralFrameOptions {
   /** FFT size, a power of two. */
   readonly size: number;
@@ -87,6 +88,7 @@ export interface SpectralFrame {
   reset(): void;
 }
 
+/** A spectral frame of `size` samples (a power of two) and `hop` (a quarter of the size by default, or half). Throws a `RangeError` for a hop that does not divide the size or exceeds half of it. */
 export function createSpectralFrame(options: SpectralFrameOptions): SpectralFrame {
   const {size} = options;
   const hop = options.hop ?? size / 4;

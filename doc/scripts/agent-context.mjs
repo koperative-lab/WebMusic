@@ -26,9 +26,11 @@ const demoComponents = new Set([
   'ProgrammaticEffectDemo', 'ProgrammaticSoundDemo', 'ProgrammaticProcessorDemo',
   'AnalysisFeaturePlayground', 'AudioAnalyzeFeaturePlayground', 'NoteInputDemo', 'ScoreRecorderDemo', 'ScoreMetronomeDemo', 'SheetViewPlayground', 'RackControlDemo',
   'SynthPanelDemo', 'LiveTrackersPlayground', 'AnalysisSessionPlayground',
-  'PitchViewPlayground', 'ReactPresetShowcase', 'ScoreViewDemo', 'WaterfallKeyboardDemo',
+  'PitchViewPlayground', 'ScoreLivePlayground', 'ReactPresetShowcase', 'AudioReactShowcase', 'ScoreViewDemo', 'WaterfallKeyboardDemo',
   'UiPresenterLiveDemo', 'ScoreReportPlayground', 'ProgrammaticTransportDriverDemo', 'ModularCompositionDemo', 'ModularModulationDemo', 'ModularProjectDemo', 'ScoreEditorHeadlessDemo', 'ScoreEditingDemo',
   'ScoreGridViewDemo', 'EffectDemo',
+  // Kernel's object pages (DEC-174).
+  'HlKernelInsertChainDemo', 'HlKernelAnalyserMeterDemo', 'HlKernelSessionDemo',
 ]);
 const htmlElements = new Set(['details', 'summary', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a', 'br', 'p', 'div', 'span', 'strong', 'em', 'code', 'sup', 'sub']);
 const digest = (value) => createHash('sha256').update(value).digest('hex');

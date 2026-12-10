@@ -75,14 +75,17 @@ function uiEntryPage(presenter) {
 
 function referenceForEntry(manifest, entry) {
   const family = manifest.name.split('/')[1];
-  if (family === 'kernel') return `${DOCS}/kernel/api.mdx`;
-  if (family === 'bridge') return `${DOCS}/bridge/api.mdx`;
+  // Kernel organizes its entries by concern, one reference page each (DEC-174).
+  if (family === 'kernel') return entry === '.' ? `${DOCS}/kernel/api/index.mdx` : `${DOCS}/kernel/api/${entry.slice(2)}.mdx`;
+  if (family === 'bridge') return entry === '.' ? `${DOCS}/bridge/api/index.mdx` : `${DOCS}/bridge/api/${entry.slice(2)}.mdx`;
   if (family === 'ui') {
     // DEC-110: an object entry is documented on its objects' family page; a
-    // deprecated component-level entry in the root page's list.
+    // deprecated component-level entry in the root page's list; a shared entry
+    // in the root page's shared exports (DEC-126, DEC-127).
     const presenter = UI_PRESENTER_CATALOG.find((p) => `./${p.presenter}` === entry);
     if (!presenter) return `${DOCS}/uikit/api.mdx`;
     if (presenter.level === 'component') return `${DOCS}/uikit/api.mdx#component-level-entries`;
+    if (presenter.level === 'shared') return `${DOCS}/uikit/api.mdx#shared-exports`;
     return uiEntryPage(presenter.presenter);
   }
   if (entry === '.') return `${DOCS}/${family}/api/index.mdx`;
@@ -139,16 +142,20 @@ async function componentIndex(files) {
       }
     }
   }
-  lines.push('## UI presenters', '', 'Under DEC-110 the UI Kit holds objects: an object entry is documented on its family page, and a component-level entry is deprecated and listed on the `@webmusic/ui` page with what replaces it.', '', '| Entry | Responsibility | Level | Contract and implementation |', '|---|---|---|---|');
+  lines.push('## UI presenters', '', 'Under DEC-110 the UI Kit holds objects: an object entry is documented on its family page, a component-level entry is deprecated and listed on the `@webmusic/ui` page with what replaces it, and a shared entry every object and component builds on — the status part, the stage — is documented among that page\'s shared exports (DEC-126, DEC-127).', '', '| Entry | Responsibility | Level | Contract and implementation |', '|---|---|---|---|');
   for (const presenter of UI_PRESENTER_CATALOG) {
     const page = presenter.level === 'object' ? uiEntryPage(presenter.presenter) : `${DOCS}/uikit/api.mdx`;
-    lines.push(`| ${code(`@webmusic/ui/${presenter.presenter}`)} | ${clean(presenter.summary)} | ${presenter.level === 'object' ? 'Object' : 'Component (deprecated)'} | ${link(output, page, 'Reference')} · ${link(output, `packages/ui/src/${presenter.presenter}.ts`, 'Source')} |`);
+    lines.push(`| ${code(`@webmusic/ui/${presenter.presenter}`)} | ${clean(presenter.summary)} | ${presenter.level === 'object' ? 'Object' : presenter.level === 'shared' ? 'Shared' : 'Component (deprecated)'} | ${link(output, page, 'Reference')} · ${link(output, `packages/ui/src/${presenter.presenter}.ts`, 'Source')} |`);
   }
   lines.push('', '## Headless classes and related helpers', '', 'These are the currently documented ownership pages, not a proof that every exported member has complete reference coverage. See STATUS for catalog and template alignment work.', '', '| Reference owner | Task | Public source entry |', '|---|---|---|');
   for (const file of headlessPages) {
     const source = read(file);
     const segments = file.slice(DOCS.length + 1).split('/');
-    const barrel = segments[0] === 'bridge' ? 'bridges/score-audio/src/index.ts' : `packages/${segments[0]}/src/${segments[2]}/headless/index.ts`;
+    // A Kernel object page imports its object from the entry that carries it (DEC-174).
+    const kernelEntry = segments[0] === 'kernel' ? /from '@webmusic\/kernel\/([a-z-]+)'/.exec(source)?.[1] : undefined;
+    const barrel = segments[0] === 'bridge' ? 'bridges/score-audio/src/index.ts'
+      : segments[0] === 'kernel' ? `platform/kernel/src/${kernelEntry === 'element' ? 'elements' : kernelEntry ?? 'index'}.ts`
+        : `packages/${segments[0]}/src/${segments[2]}/headless/index.ts`;
     lines.push(`| ${link(output, file, clean(frontmatter(source, 'title')))} | ${clean(frontmatter(source, 'description'))} | ${link(output, barrel, 'Barrel and contracts')} |`);
   }
   lines.push('', '## API and resource entry map', '', 'This manifest-derived map includes worker, driver, render, registration, framework, and metadata entries. The referenced page owns usage; each manifest remains authoritative for resolution and packaging. Some entries have import side effects or optional runtime requirements.', '', '| Import | Manifest | Owning reference |', '|---|---|---|');
@@ -242,14 +249,14 @@ function documentationMap(files) {
 // exactly one topic; a new DEC entry fails the check until it is filed here.
 const DECISION_TOPICS = [
   ['Foundations', [1, 2, 3, 4, 5, 6, 7, 8, 9, 74, 81, 94, 97]],
-  ['Playback binding and transport commands', [11, 17, 18]],
+  ['Playback binding and transport commands', [11, 17, 18, 171]],
   ['Modular composition and Session', [63, 64, 65, 68, 69, 73, 75, 76, 77, 78, 79, 80, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 95, 100, 107, 108, 111, 141, 142, 143, 144, 145, 146, 147, 148, 155]],
   ['Editing', [53, 55, 57, 58, 60, 61, 96]],
-  ['Score components', [12, 13, 14, 15, 16, 19, 24, 32, 34, 38, 39, 40, 41, 42, 43, 47, 48, 49, 50, 54, 56, 67, 113, 129, 130]],
-  ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62, 140, 151, 154]],
-  ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109, 110]],
+  ['Score components', [12, 13, 14, 15, 16, 19, 24, 32, 34, 38, 39, 40, 41, 42, 43, 47, 48, 49, 50, 54, 56, 67, 113, 129, 130, 170]],
+  ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62, 140, 151, 154, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 169, 172]],
+  ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109, 110, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 131, 132, 133, 134, 135, 136, 137, 138, 139, 156, 157, 168]],
   ['Documentation and demos', [10, 20, 22, 33, 66, 70, 71, 72]],
-  ['Packaging and release scope', [21, 45, 46, 112, 128]],
+  ['Packaging and release scope', [21, 45, 46, 112, 128, 173, 174, 175]],
 ];
 const decisionId = (number) => `DEC-${String(number).padStart(3, '0')}`;
 const headingSlug = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');

@@ -1,33 +1,12 @@
 // ============================================================================
-// Export — turn an AudioClip back into bytes. `clipToWav` reuses the pure-JS
-// serializer (works in Node / workers); `clipToBlob` wraps it for download;
-// `renderClipWithEffect` runs the clip through an Effect chain offline via an
-// `OfflineAudioContext` (browser-only, guarded) and returns a fresh, effected
-// clip — the bounce/print step.
+// Offline render — `renderClipWithEffect` runs a clip through an Effect chain
+// offline via an `OfflineAudioContext` (browser-only, guarded) and returns a
+// fresh, effected clip — the bounce/print step. Writing a clip as bytes is
+// I/O's (`clipToWav`, `clipToBlob` at `@webmusic/audio/io`).
 // ============================================================================
 
 import {createAudioClip, type AudioClip} from '../../core';
 import {type Effect, insertEffect} from '../core/effect';
-import {serializeWav, type WavBitDepth} from '../core/wav';
-
-export interface ClipToWavOptions {
-  bitDepth?: WavBitDepth;
-  /** Emit 32-bit IEEE float (requires bitDepth 32). */
-  float?: boolean;
-}
-
-/** Serialize a decoded clip to a WAV ArrayBuffer. Throws for a streaming clip. */
-export function clipToWav(clip: AudioClip, options: ClipToWavOptions = {}): ArrayBuffer {
-  const channels = clip.channels();
-  if (!channels) throw new Error('clipToWav: clip has no samples (streaming clip cannot be serialized)');
-  return serializeWav(channels, clip.sampleRate, options.bitDepth ?? 16, {float: options.float ?? false});
-}
-
-/** Serialize a clip to a `Blob` for download / object-URL playback. */
-export function clipToBlob(clip: AudioClip, options: ClipToWavOptions = {}): Blob {
-  const wav = clipToWav(clip, options);
-  return new Blob([wav], {type: 'audio/wav'});
-}
 
 /**
  * Render `clip` through `effect` offline and return a new, effected clip. Needs

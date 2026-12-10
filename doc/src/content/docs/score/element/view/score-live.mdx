@@ -1,0 +1,135 @@
+---
+title: '<score-live>'
+description: 'The notes heard in the last seconds, drawn as a piano roll or a waterfall that scrolls as they are played.'
+sidebar:
+  order: 5
+---
+
+import ScoreLivePlayground from '../../../../../components/elements/ScoreLivePlayground.astro';
+
+<ScoreLivePlayground />
+
+`<score-live>` draws what was played in the **last few seconds**, as it is played: a note appears when it begins, grows while it is held and slides away once released. `type="piano-roll"` (default) gives each pitch a row with the newest moment at the right edge; `type="waterfall"` gives each pitch a column laid out as a keyboard's keys, with the newest moment at the bottom edge, so a note grows up from its key and rises once released. Held notes take the sounding colour, and a line marks each C. Use the type switch above the demo to see each while the piece plays. It is Score's counterpart of [`<audio-live>`](/audio/element/view/audio-live/) (DEC-170).
+
+## Import
+
+```html
+<script type="module">
+  import {defineNoteInputElement} from '@webmusic/score/play/element';
+  import {defineScoreLiveElement} from '@webmusic/score/view/element';
+  defineNoteInputElement();
+  defineScoreLiveElement();
+</script>
+
+<score-note-input id="keys"></score-note-input>
+<score-live input="#keys" window-seconds="6"></score-live>
+```
+
+[`<score-view>`](/score/element/view/score-view/) draws a score that already exists, ahead of and behind its playhead; `<score-live>` draws only what has sounded. Live notes have no rhythm yet, so only the two drawings whose time axis is continuous apply. To see what was played as notation, record it with [`<score-recorder>`](/score/element/play/score-recorder/) and draw the take with `<score-view>`; to see what sounds this instant, use [`<score-pitch>`](/score/element/view/score-pitch/).
+
+## Ports and composition
+
+`<score-live>` is a **View** companion and follows exactly what `<score-pitch>` follows. It declares no ports, provides no module context to children, sends no transport commands and never creates a player, a clock or a Session.
+
+| Connection | Form | Behavior |
+| --- | --- | --- |
+| Containment | Nested inside a player or Rack part | Draws the notes it plays; no attribute needed |
+| Explicit input | `input="#id"` | One unique element in the same Document or ShadowRoot |
+| Note events | `input="#id"` on a note source | Any element dispatching `webscore:noteon` / `webscore:noteoff`, such as [`<score-note-input>`](/score/element/play/score-note-input/) |
+| Explicit module | `.inputModule = module` | Follows that module's `source` port (`webmusic.score`), or the one `port` names; `null` follows nothing |
+| Module port | `port="source"` with `input` or containment | Follows the named source port on the selected or enclosing module instead of the owner element |
+
+An `input` that is missing, invalid or ambiguous stays unbound, reported by `data-player-state`, and never falls back to the enclosing scope.
+
+A waterfall lays its columns out as `<score-view type="waterfall">` does, so a `<score-pitch>` keyboard of the same range and width placed right below it lines up key for key once both presenters drop their insets, as in [`<score-view>`'s aligned waterfall](/score/element/view/score-view/#align-a-waterfall-and-keyboard):
+
+```html
+<score-player id="piece" src="/midi/Arabesque%20No.1.mid"></score-player>
+<div class="keys-track">
+  <score-live input="#piece" type="waterfall" min-pitch="36" max-pitch="96"></score-live>
+  <score-pitch input="#piece" low="36" high="96" fit-to-width></score-pitch>
+</div>
+
+<style>
+  .keys-track > * {
+    --wm-stage-surface-padding: 0;
+    --wm-stage-surface-border: 0;
+    --wm-pitch-surface-padding: 0;
+    --wm-pitch-surface-border: 0;
+  }
+</style>
+```
+
+## Time and lifetime
+
+The element owns no clock. Each note is stamped with the page's clock (`performance.now()`) when it arrives and each frame is drawn at that clock, so the drawing scrolls at the speed of real time whatever the source's tempo or rate. A stop, a seek, a new score or the end of the piece ends the notes held; what was played stays until it scrolls away. A new source starts an empty window. While nothing is in the window the element draws nothing more; the first note starts it scrolling again.
+
+Without `min-pitch` and `max-pitch`, the range spans C3 to C6 and widens by whole octaves to hold every note played since the window began; give both ends for a fixed range. Notes outside a fixed range are not drawn but remain in `.active`.
+
+Without a source the element draws its empty surface under the shared waiting animation; a source that is loading shows the loading animation, and its failure stays visible. Disconnect releases its subscriptions, its frame loop and its presenter without stopping the source.
+
+## Headless window
+
+The model behind the drawing is `createLiveNoteView()` from `@webmusic/score/view/headless`, and the painter is `paintLiveNotes()` from `@webmusic/score/view/render`. The window reads no clock and draws nothing, so any clock and any canvas can use it:
+
+```ts
+import {createLiveNoteView} from '@webmusic/score/view/headless';
+import {paintLiveNotes} from '@webmusic/score/view/render';
+
+const notes = createLiveNoteView({windowSeconds: 4});
+keys.addEventListener('webscore:noteon', (event) => notes.noteOn(event.detail.midi, performance.now() / 1000));
+keys.addEventListener('webscore:noteoff', (event) => notes.noteOff(event.detail.midi, performance.now() / 1000));
+
+function frame(time: number) {
+  paintLiveNotes({context, width: 480, height: 160}, notes.snapshot(time / 1000), 'piano-roll');
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+```
+
+`noteOff()` ends the earliest held occurrence of its pitch, so repeated occurrences are released in the order they began. `snapshot(now)` drops every note that ended before the window and returns the notes in it, the pitches held, and the lowest and highest pitch since the window began or was cleared. The window ends at `now`, or at the latest note when a frame is stamped earlier, so a note never begins after the drawing's right edge.
+
+<details class="component-section">
+<summary>API</summary>
+
+| Member | Kind | Default | Description |
+| --- | --- | --- | --- |
+| `type` | attribute / property | `piano-roll` | `piano-roll` or `waterfall`; unknown values fall back to `piano-roll`. Switching keeps what was played. |
+| `input` | attribute | — | A player, a Rack part or a note source; absent, the enclosing player or Rack part. A new source starts an empty window. |
+| `port` | attribute | — | Follow this source port of the input module instead of its owner element, as `<score-pitch>` does. |
+| `window-seconds` | attribute / `.windowSeconds` | `5` | Seconds of history drawn, at least `0.5`. |
+| `width` | attribute | fills container | A bare number is `px`, or any CSS length. Like an `<img>`'s, it is a default: a page rule or an inline width set later wins, and only a width the element wrote is removed. |
+| `height` | attribute | `10rem` | A bare number is `px`, or any CSS length. |
+| `min-pitch` / `max-pitch` | attribute | C3–C6, widened by octaves | MIDI pitch of the lowest and highest row or column. |
+| `note-color` | attribute | `--wm-score-view-note` → `--wm-foreground` | Fill of notes already released; any CSS colour. |
+| `active-note-color` | attribute | `--wm-score-view-active-note` → `--wm-accent` | Fill of notes held now; any CSS colour. |
+| `.inputModule` | property | — | Explicit module input (DEC-068): its `source` port, or the one `port` names. `null` follows nothing; `undefined` returns to `input`, then containment. |
+| `.active` | property (getter) | — | Ascending MIDI pitches held now, one entry per occurrence, including notes outside the drawn range. |
+| `webscore:error` | event | — | `detail = { error }` when the presenter fails to draw. `{ bubbles, composed }`. |
+
+</details>
+
+<details class="component-section">
+<summary>Styling</summary>
+
+The drawing is the UI Kit `CanvasStage`: its root is the labelled image, its canvas is presentational and its status overlay remains accessible. Notes share the tokens of every Score view, so one theme colours them alike:
+
+```css
+score-live {
+  --wm-score-view-note: #555;          /* released notes */
+  --wm-score-view-active-note: #111;   /* held notes */
+  --wm-score-live-guide: #ccc;         /* the line at each C, then --wm-border */
+  --wm-score-view-background: #fff;    /* the surface */
+}
+```
+
+`note-color` and `active-note-color` take precedence over the tokens for one element. The outer box uses the shared `--wm-stage-surface-*` and `--wm-component-*` surface tokens.
+
+</details>
+
+## Related
+
+- [`<score-pitch>`](/score/element/view/score-pitch/) — the pitches sounding this instant, on keys, a staff or frets.
+- [`<score-note-input>`](/score/element/play/score-note-input/) — a keyboard, pads or chords to play into it.
+- [`<score-recorder>`](/score/element/play/score-recorder/) — keep what was played as a score.
+- [`<audio-live>`](/audio/element/view/audio-live/) — the same scrolling window for a live audio signal.

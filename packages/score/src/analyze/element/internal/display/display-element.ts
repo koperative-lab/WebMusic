@@ -7,22 +7,36 @@
 // the score it reads (`src`, `.score`, or the followed player's), the player
 // it follows and the playhead predicted between its cursors, the notes that
 // player holds, the frame and its palette, the canvas stage, seeking and the
-// accessible reading. A display paints one frame from one state.
+// accessible reading. A display paints one frame from one state. The frame,
+// its box and palette are the UI Kit's display frame, as Audio's Analyze
+// Elements draw in (DEC-168).
 // ============================================================================
 
 import type {ModuleHandle} from '@webmusic/kernel/module';
-import {mountCanvasStage, mountSurfaceSlider, type CanvasStageFrame, type CanvasStageHandle, type SurfaceSliderHandle} from '@webmusic/ui/stage';
+import {
+  DISPLAY_FRAME_LEAST, mountCanvasStage, mountDisplayFrame, mountSurfaceSlider,
+  type CanvasStageFrame, type CanvasStageHandle, type DisplayFrameHandle, type DisplaySize, type SurfaceSliderHandle,
+} from '@webmusic/ui/stage';
 import type {StatusState} from '@webmusic/ui/status';
 import {Rational, type Score} from '../../../../core';
-import {createTransportClock, rateFromDurations, type TransportClock} from '../../../headless/transport-clock';
-import {HTMLElementBase, upgradeProperties} from '../../base';
+import {createTransportClock, type TransportClock} from '../../../headless/transport-clock';
+import {rateFromDurations} from '../../../core/transport-rate';
+import {HTMLElementBase, cssSizeAttr, upgradeProperties} from '../../base';
 import {
   bindAnalysisPlayer, readAnalysisPlayerScore, seekAnalysisPlayer,
   type AnalysisPlayerOwner, type AnalysisTimeUpdate,
 } from '../player-binding';
 import {createScoreSource} from '../score-source';
-import {defaultPalette, readPalette, type AnalysisPalette, type AnalysisTheme} from './palette';
-import type {AnalysisDisplay, DisplayState} from './types';
+import {defaultDisplayPalette as defaultPalette} from '@webmusic/ui/stage';
+import type {AnalysisPalette, AnalysisTheme} from '../../../render/palette';
+import type {AnalysisDisplay, DisplayState} from '../../../render/types';
+
+/** Detail of the `webscore:error` a display dispatches when it cannot load, draw or seek. */
+export interface AnalysisErrorDetail {
+  /** The tag that failed, such as `score-chord`. */
+  operation: string;
+  error: Error;
+}
 
 /** Detail of the `webscore:seek` a display dispatches when it moves the playhead. */
 export interface AnalysisSeekDetail {
@@ -31,46 +45,15 @@ export interface AnalysisSeekDetail {
 }
 
 /** Attributes every Analyze Element observes; each tag adds its own musical ones. */
-export const DISPLAY_ATTRIBUTES: readonly string[] = ['src', 'format', 'input', 'port', 'type', 'theme', 'height', 'aria-label'];
-
-/** How long a resolved palette is trusted before the tokens are read again. */
-const PALETTE_REFRESH_MS = 500;
+export const DISPLAY_ATTRIBUTES: readonly string[] = ['src', 'format', 'input', 'port', 'type', 'theme', 'size', 'width', 'height', 'aria-label'];
 
 /** Problems already reported, so a frame loop says each once. */
 const REPORTED = new Set<string>();
 
-/** The frame's CSS, for the tag whose tokens it reads. */
-function frameCss(tag: string): string {
-  return `:host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}
-:host([hidden]){display:none}
-:where(.frame){box-sizing:border-box;position:relative;display:block;inline-size:100%;min-inline-size:0;overflow:hidden;
-aspect-ratio:var(--wui-analysis-aspect,2);
-block-size:var(--wm-${tag}-height,var(--wui-analysis-height,auto));
-max-block-size:var(--wm-${tag}-height,var(--wui-analysis-max-height,var(--wm-surface-lg,216px)));
-min-block-size:var(--wm-${tag}-min-height,var(--wui-analysis-min,4rem));
-background:var(--wm-${tag}-background,var(--wm-component-background,var(--wm-surface,light-dark(#fff,#111))));
-border:var(--wm-${tag}-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))));
-padding:var(--wm-${tag}-padding,var(--wm-component-padding,.6rem));
-border-radius:var(--wm-${tag}-radius,var(--wm-component-radius,var(--wm-control-radius,0)));
-font-family:var(--wm-font-family,system-ui,sans-serif);
---wm-stage-surface-background:transparent;--wm-stage-surface-border:0;--wm-stage-surface-padding:0;--wm-stage-surface-radius:0;
---wm-stage-background:transparent;--wm-stage-border:0;--wm-stage-radius:0}
-:where(.frame:focus-visible){outline:var(--wm-focus-ring,2px solid var(--wm-foreground,light-dark(#111,#eee)));outline-offset:-2px}
-:where(.frame[data-seeks]){cursor:pointer}
-:where(.palette){position:absolute;inset:0 auto auto 0;inline-size:0;block-size:0;overflow:hidden;visibility:hidden;pointer-events:none;
-color:var(--wm-${tag}-foreground,var(--wm-foreground,light-dark(#111, #eee)));
-column-rule-color:var(--wm-${tag}-active,var(--wm-accent,var(--wm-foreground,light-dark(#111, #eee))));
-caret-color:var(--wm-${tag}-muted,var(--wm-foreground-muted,light-dark(#777, #aaa)));
-border-color:var(--wm-${tag}-line,var(--wm-border,light-dark(#d8d8d8, #333)));
-text-decoration-color:var(--wm-${tag}-raised,var(--wm-surface-muted,light-dark(#f3f3f3, #1c1c1c)));
-outline-color:var(--wm-${tag}-playhead,var(--wm-playhead,#c0392b));
-font-family:var(--wm-font-mono,ui-monospace,monospace)}`;
-}
-
 /** Shared shell; each tag names its displays and builds them. */
 export abstract class AnalysisDisplayElement extends HTMLElementBase {
   /** How a host makes it as tall as a box (DEC-094): its `height` attribute is the frame's. */
-  static readonly hostFit = Object.freeze({kind: 'attribute', least: 48} as const);
+  static readonly hostFit = Object.freeze({kind: 'attribute', least: DISPLAY_FRAME_LEAST} as const);
 
   /** The tag whose tokens and parts this class draws with, whatever it is registered as. */
   protected abstract readonly displayTag: string;
@@ -82,8 +65,7 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
   protected get readsHeldNotes(): boolean { return false; }
 
   #shadow?: ShadowRoot;
-  #frame?: HTMLElement;
-  #probe?: HTMLElement;
+  #frame?: DisplayFrameHandle;
   #stage?: CanvasStageHandle;
   #display?: AnalysisDisplay;
   #displayType?: string;
@@ -112,8 +94,6 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
 
   #revision = 0;
   #palette: AnalysisPalette = defaultPalette();
-  #paletteAt = -Infinity;
-  #paletteDirty = true;
   #frameId?: number;
   #lastFrame = {width: 0, height: 0};
 
@@ -149,14 +129,24 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
   get theme(): AnalysisTheme { return this.getAttribute('theme') === 'color' ? 'color' : 'mono'; }
   set theme(value: AnalysisTheme) { this.setAttribute('theme', value); }
 
-  /** The frame's fixed height as a CSS length, or `undefined` to follow the width. */
-  get height(): string | undefined {
-    const raw = this.getAttribute('height')?.trim();
-    if (!raw) return undefined;
-    return /^\d+(\.\d+)?$/.test(raw) ? `${raw}px` : raw;
+  /** Size preset capping the adaptive height; reflects `size`. Unknown values read as `md`. */
+  get size(): DisplaySize {
+    const raw = this.getAttribute('size');
+    return raw === 'sm' || raw === 'lg' ? raw : 'md';
   }
+  set size(value: DisplaySize) { this.setAttribute('size', value); }
+
+  /** Explicit host width as a CSS length (a bare number is pixels); `undefined` is fluid. */
+  get width(): string | undefined { return cssSizeAttr(this, 'width'); }
+  set width(value: string | number | undefined) {
+    if (value === undefined || value === null || value === '') this.removeAttribute('width');
+    else this.setAttribute('width', String(value));
+  }
+
+  /** The frame's fixed height as a CSS length (a bare number is pixels), or `undefined` to follow the width. */
+  get height(): string | undefined { return cssSizeAttr(this, 'height'); }
   set height(value: string | number | undefined) {
-    if (value === undefined || value === '') this.removeAttribute('height');
+    if (value === undefined || value === null || value === '') this.removeAttribute('height');
     else this.setAttribute('height', String(value));
   }
 
@@ -164,7 +154,7 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
   protected get loadedScore(): Score | undefined { return this.#score; }
 
   connectedCallback(): void {
-    upgradeProperties(this, ['inputModule', 'score', 'type', 'theme', 'height', ...this.upgradedProperties()]);
+    upgradeProperties(this, ['inputModule', 'score', 'type', 'theme', 'size', 'width', 'height', ...this.upgradedProperties()]);
     this.#mount();
     this.#bindPlayer();
     void this.#refresh();
@@ -203,9 +193,11 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
         this.#mountDisplay();
         return;
       case 'theme':
-        this.#paletteDirty = true;
+        this.#frame?.invalidatePalette();
         this.redraw();
         return;
+      case 'size':
+      case 'width':
       case 'height':
         this.#applySize();
         this.redraw();
@@ -321,25 +313,13 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
     if (typeof document?.createElement !== 'function') return;
     if (!this.#shadow) {
       this.#shadow = this.shadowRoot ?? this.attachShadow({mode: 'open'});
-      const style = document.createElement('style');
-      style.textContent = frameCss(this.displayTag);
-      const frame = document.createElement('div');
-      frame.className = 'frame';
-      frame.setAttribute('part', `frame ${this.localName}-frame`);
-      const probe = document.createElement('span');
-      probe.className = 'palette';
-      probe.setAttribute('part', `${this.localName}-palette`);
-      probe.setAttribute('aria-hidden', 'true');
-      frame.append(probe);
-      this.#shadow.append(style, frame);
-      this.#frame = frame;
-      this.#probe = probe;
+      this.#frame = mountDisplayFrame(this.#shadow, {tag: this.displayTag});
     }
     this.#mountDisplay();
   }
 
   #mountDisplay(force = false): void {
-    const frame = this.#frame;
+    const frame = this.#frame?.frame;
     if (!frame) return;
     const raw = this.getAttribute('type');
     if (raw !== null && !this.displayTypes.includes(raw.trim().toLowerCase())) {
@@ -377,7 +357,7 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
       delete frame.dataset.seeks;
     }
     this.#applySize();
-    this.#paletteDirty = true;
+    this.#frame!.invalidatePalette();
     this.#stage = mountCanvasStage(frame, {
       draw: (stageFrame) => this.#draw(stageFrame),
       status: () => this.#status(),
@@ -385,36 +365,26 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
       label: this.#display.label,
       fallbackWidth: 320,
       fallbackHeight: 160,
-      parts: {root: `${this.localName}-stage`},
+      parts: {root: `${this.displayTag}-stage`},
       onError: (error) => this.#report(error),
     });
   }
 
+  /** Write the box the attributes ask for: the display's aspect and floor, the preset's cap or the fixed height, and the width. */
   #applySize(): void {
-    const frame = this.#frame;
-    if (!frame) return;
-    frame.style.setProperty('--wui-analysis-aspect', String(this.#display?.aspect ?? 2));
-    const height = this.height;
-    if (height) {
-      // A height the host fixed is the frame's, small or not: it shows all of itself in it (DEC-099).
-      frame.style.setProperty('--wui-analysis-height', height);
-      frame.style.setProperty('--wui-analysis-max-height', height);
-      frame.style.setProperty('--wui-analysis-min', '0px');
-    } else {
-      frame.style.removeProperty('--wui-analysis-height');
-      frame.style.removeProperty('--wui-analysis-max-height');
-      frame.style.setProperty('--wui-analysis-min', `${this.#display?.minHeight ?? 64}px`);
-    }
+    this.#frame?.setBox({
+      aspect: this.#display?.aspect ?? 2,
+      size: this.size,
+      height: this.height,
+      width: this.width,
+      minHeight: this.#display?.minHeight,
+    });
   }
 
   #draw(frame: CanvasStageFrame): void {
     const display = this.#display;
     if (!display) return;
-    if (this.#paletteDirty || frame.time - this.#paletteAt > PALETTE_REFRESH_MS) {
-      this.#paletteDirty = false;
-      this.#paletteAt = frame.time;
-      this.#palette = readPalette(this.theme, this.#probe, this.#frame);
-    }
+    this.#palette = this.#frame?.palette(frame.time, this.theme) ?? this.#palette;
     this.#lastFrame = {width: frame.width, height: frame.height};
     display.paint(frame, this.stateAt(frame.time));
   }
@@ -504,8 +474,17 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
     this.seekTo(score.timeMap.secondsToQuarters(Math.max(0, Math.min(score.durationSeconds, seconds))).toFloat());
   }
 
+  /** Say a failure of drawing or seeking once on the console, and each time as `webscore:error`. */
   #report(error: unknown): void {
-    this.warn(error instanceof Error ? error.message : String(error));
+    const failure = error instanceof Error ? error : new Error(String(error));
+    this.warn(failure.message);
+    this.#emitError(failure);
+  }
+
+  #emitError(error: Error): void {
+    this.dispatchEvent(new CustomEvent<AnalysisErrorDetail>('webscore:error', {
+      detail: {operation: this.displayTag, error}, bubbles: true, composed: true,
+    }));
   }
 
   // -------------------------------------------------------------------------
@@ -529,6 +508,8 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
     if (stale || !this.isConnected || revision !== this.#loadRevision) return;
     this.#loading = false;
     this.#error = error;
+    // The source has said it on the console; the page hears it as an event.
+    if (error) this.#emitError(new Error(error));
     if (score !== this.#score) this.playerReset();
     this.#score = score;
     const native = this.#player?.playback?.snapshot();

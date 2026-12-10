@@ -1,5 +1,7 @@
 # Score View component families
 
+> **2026-12-08, [DEC-170](../DECISIONS.md#dec-170--score-view-draws-live-notes-as-they-are-played-in-score-live):** `score-live` draws the notes played in the last seconds as a `piano-roll` or a `waterfall` that scrolls in real time, following what `score-pitch` follows. It is Score's counterpart of Audio's `audio-live`.
+
 > **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** Score views become companions that read `source` and `transport` ports by containment or `input`; `player=` is retired. Representation rules below are unchanged; roadmap round 7 implements the binding. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
 
 > Current design, accepted in DEC-015 and refined for staff notation in DEC-024.
@@ -21,6 +23,7 @@ they need simultaneous representations.
 | `score-grid` | A complete Score on a DAW-style piano-roll grid; with a borrowed editor and `editable`, note editing | One grid; `tools` selects editing features |
 | `score-pitch` | Currently held MIDI pitches from one selected note source | `keyboard`, `staff`, `fretboard` |
 | `score-sheet` | A complete Score engraved in justified systems on pages or in a column; with a borrowed editor and `editable`, notation editing | `layout` selects `page` or `flow` |
+| `score-live` | The notes heard in the last seconds from one selected note source, stamped with the page's clock as they arrive | `piano-roll`, `waterfall` |
 
 Score staff includes musical time. Pitch staff depicts only sounding notes.
 Under DEC-056 `score-view` has no map or thumbnail type; applications compose

@@ -7,6 +7,10 @@ export interface ModuleConformanceSubject {
   dispose?(): void | Promise<void>;
 }
 
+/**
+ * Options of `checkModuleConformance`: whether to prepare, how many instances to
+ * create and dispose, and the module ID each must report.
+ */
 export interface ModuleConformanceOptions {
   /** Call `prepare()` twice; skip for modules that need a live audio device. Default false. */
   prepare?: boolean;
@@ -18,11 +22,13 @@ export interface ModuleConformanceOptions {
   borrowedPorts?: readonly string[];
 }
 
+/** One failed check of `checkModuleConformance`: which check, and why. */
 export interface ModuleConformanceFailure {
   readonly check: string;
   readonly message: string;
 }
 
+/** What `checkModuleConformance` found: whether it passed, how many instances it made, and each failure. */
 export interface ModuleConformanceReport {
   readonly passed: boolean;
   readonly instances: number;

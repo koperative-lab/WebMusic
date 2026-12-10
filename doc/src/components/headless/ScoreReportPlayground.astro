@@ -56,16 +56,58 @@ import LiveDemoCanvas from '../LiveDemoCanvas.astro';
 <script>
   import {mountDemos} from '../demo-lifecycle';
   import {distributions, rhythmPatterns} from '@webmusic/score/analyze';
-  import {createScoreReport} from '@webmusic/score/analyze/headless';
+  import {createScoreReport} from '@webmusic/score/analyze';
   import {loadArabesqueScore, type ArabesqueFormat} from './arabesque-score';
-  import {
-    analysisStyle,
-    createAnalysisRoot,
-    renderHistogram,
-    renderRhythmPatternList,
-    renderSummaryCard,
-    type AnalysisHistogramHandle,
-  } from '@webmusic/ui/analysis';
+
+  /**
+   * The page draws what each call returns (DEC-123): a report's facts as a
+   * table, a distribution as labelled bars and patterns as a numbered list.
+   * Report rendering is not a UI Kit object (DEC-110).
+   */
+  const node = <K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] => {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  };
+
+  function drawSummary(document: Document, title: string, subtitle: string | undefined, rows: ReadonlyArray<{label: string; value: string}>): HTMLElement {
+    const table = node(document, 'table', 'score-report-demo__summary');
+    table.append(node(document, 'caption', undefined, subtitle ? `${title} · ${subtitle}` : title));
+    const body = table.appendChild(node(document, 'tbody'));
+    for (const row of rows) {
+      const line = body.appendChild(node(document, 'tr'));
+      line.append(node(document, 'th', undefined, row.label), node(document, 'td', undefined, row.value));
+      line.firstElementChild!.setAttribute('scope', 'row');
+    }
+    return table;
+  }
+
+  function drawBars(document: Document, bins: ReadonlyArray<{label: string; value: number}>, format: (value: number) => string, label: string): HTMLElement {
+    const list = node(document, 'ul', 'score-report-demo__bars');
+    list.setAttribute('aria-label', label);
+    const top = Math.max(0, ...bins.map((bin) => bin.value));
+    for (const bin of bins) {
+      const row = list.appendChild(node(document, 'li', 'score-report-demo__bar'));
+      const track = node(document, 'span', 'score-report-demo__track');
+      const fill = track.appendChild(node(document, 'span', 'score-report-demo__fill'));
+      fill.style.inlineSize = `${top > 0 ? (bin.value / top) * 100 : 0}%`;
+      track.setAttribute('aria-hidden', 'true');
+      row.append(node(document, 'span', 'score-report-demo__label', bin.label), track, node(document, 'span', 'score-report-demo__value', format(bin.value)));
+    }
+    return list;
+  }
+
+  function drawPatterns(document: Document, patterns: ReadonlyArray<{pattern: number[]; count: number}>, limit: number): HTMLElement {
+    const list = node(document, 'ol', 'score-report-demo__patterns');
+    list.setAttribute('aria-label', 'Rhythm patterns');
+    for (const entry of patterns.slice(0, limit)) {
+      const row = list.appendChild(node(document, 'li'));
+      row.append(node(document, 'span', 'score-report-demo__figure', entry.pattern.map((quarters) => `${Number(quarters.toFixed(3))}q`).join(' ')),
+        node(document, 'span', 'score-report-demo__value', `×${entry.count}`));
+    }
+    return list;
+  }
 
   mountDemos('[data-score-report-demo]', (root, scope) => {
     const kind = root.querySelector<HTMLSelectElement>('[data-report-kind]')!;
@@ -78,9 +120,8 @@ import LiveDemoCanvas from '../LiveDemoCanvas.astro';
     const status = root.querySelector<HTMLElement>('[data-report-status]')!;
     const invocation = root.querySelector<HTMLElement>('[data-report-call]')!;
     const data = root.querySelector<HTMLElement>('[data-report-data]')!;
-    let histogram: AnalysisHistogramHandle | undefined;
     let generation = 0;
-    scope.add(() => { ++generation; histogram?.destroy(); });
+    scope.add(() => { ++generation; });
 
     const render = async () => {
       const request = ++generation;
@@ -93,12 +134,7 @@ import LiveDemoCanvas from '../LiveDemoCanvas.astro';
         return;
       }
       if (!scope.active || request !== generation) return;
-      histogram?.destroy();
-      histogram = undefined;
-      const surface = createAnalysisRoot(root.ownerDocument);
-      const style = root.ownerDocument.createElement('style');
-      style.textContent = analysisStyle;
-      output.replaceChildren(style, surface);
+      const document = root.ownerDocument;
       histogramControl.hidden = kind.value !== 'histogram';
       rhythmControl.hidden = kind.value !== 'rhythm';
       let result: unknown;
@@ -107,11 +143,9 @@ import LiveDemoCanvas from '../LiveDemoCanvas.astro';
           : distribution.value === 'durations' ? 'durations' : 'pitchClasses';
         const bins = distributions(score)[type];
         const total = bins.reduce((sum, bin) => sum + bin.value, 0);
-        histogram = renderHistogram(bins, surface, {
-          format: type === 'pitchClasses'
-            ? (value) => `${total ? Math.round(value / total * 100) : 0}%`
-            : (value) => String(value),
-        });
+        output.replaceChildren(drawBars(document, bins, type === 'pitchClasses'
+          ? (value) => `${total ? Math.round(value / total * 100) : 0}%`
+          : (value) => String(value), distribution.selectedOptions[0]?.textContent ?? type));
         result = bins;
         status.textContent = type === 'pitchClasses'
           ? 'Bars show each pitch class’s share of total pitched-note duration weight; returned weights use ticks.'
@@ -121,13 +155,13 @@ import LiveDemoCanvas from '../LiveDemoCanvas.astro';
       } else if (kind.value === 'rhythm') {
         const count = Number(length.value);
         const patterns = rhythmPatterns(score, count);
-        renderRhythmPatternList(patterns, surface, {limit: 24, formatDuration: (quarters) => `${quarters}q`});
+        output.replaceChildren(drawPatterns(document, patterns, 24));
         result = patterns;
         status.textContent = `Showing the first 24 of ${patterns.length} patterns; returned data includes all. Durations and onset positions use quarter notes.`;
         invocation.textContent = `rhythmPatterns(score, ${count})`;
       } else {
         const report = createScoreReport(score);
-        renderSummaryCard({title: report.title ?? 'Score report', subtitle: report.composer, rows: report.rows}, surface);
+        output.replaceChildren(drawSummary(document, report.title ?? 'Score report', report.composer, report.rows));
         result = report;
         status.textContent = 'Formatted facts for the selected Arabesque No. 1 format. Changing the source recomputes the report.';
         invocation.textContent = 'createScoreReport(score)';
@@ -154,4 +188,20 @@ import LiveDemoCanvas from '../LiveDemoCanvas.astro';
   .score-report-demo__controls select { max-width: 100%; padding: .4rem; font: inherit; }
   .score-report-demo__note { margin: 0; font-size: .875rem; }
   .score-report-demo__data { max-height: 22rem; overflow: auto; font-size: .75rem; }
+  /* What the calls return, drawn in the page's own monochrome type (Visual design). */
+  [data-report-output] :global(.score-report-demo__summary) { width: 100%; border-collapse: collapse; font: .8125rem/1.4 var(--wm-font-mono, ui-monospace, monospace); }
+  [data-report-output] :global(.score-report-demo__summary caption) { padding-block-end: .5rem; text-align: start; font-weight: 600; }
+  [data-report-output] :global(.score-report-demo__summary th),
+  [data-report-output] :global(.score-report-demo__summary td) { padding: .3rem .5rem; border-block-end: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)); text-align: start; }
+  [data-report-output] :global(.score-report-demo__summary th) { color: var(--wm-foreground-muted, light-dark(#777, #aaa)); font-weight: 500; }
+  [data-report-output] :global(.score-report-demo__bars),
+  [data-report-output] :global(.score-report-demo__patterns) { margin: 0; padding: 0; list-style: none; font: .75rem/1.2 var(--wm-font-mono, ui-monospace, monospace); }
+  [data-report-output] :global(.score-report-demo__bar) { display: grid; grid-template-columns: minmax(3rem, max-content) 1fr 3.5rem; align-items: center; gap: .5rem; padding-block: .15rem; }
+  [data-report-output] :global(.score-report-demo__track) { display: block; block-size: .75rem; background: var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)); }
+  [data-report-output] :global(.score-report-demo__fill) { display: block; block-size: 100%; background: var(--wm-foreground, light-dark(#111, #eee)); }
+  [data-report-output] :global(.score-report-demo__value) { text-align: end; font-variant-numeric: tabular-nums; color: var(--wm-foreground-muted, light-dark(#777, #aaa)); }
+  [data-report-output] :global(.score-report-demo__patterns) { counter-reset: pattern; }
+  [data-report-output] :global(.score-report-demo__patterns li) { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-block-end: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)); counter-increment: pattern; }
+  [data-report-output] :global(.score-report-demo__patterns li)::before { content: counter(pattern); min-inline-size: 1.5rem; color: var(--wm-foreground-muted, light-dark(#777, #aaa)); }
+  [data-report-output] :global(.score-report-demo__figure) { flex: 1; }
 </style>

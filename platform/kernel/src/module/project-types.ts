@@ -5,21 +5,27 @@ import type {ConnectionLease} from './lease';
 import type {ControlSignal} from './param-audio';
 import type {ModuleHandle} from './registry';
 
+/** A value a project file holds: read-only JSON. */
 export type ProjectJson = null | boolean | number | string | readonly ProjectJson[] | ProjectJsonObject;
+/** An object in a project file: string keys with `ProjectJson` values. */
 export interface ProjectJsonObject { readonly [key: string]: ProjectJson }
+/** Which plugin makes a module: its ID and version. */
 export interface ProjectPluginReference { readonly id: string; readonly version: string }
+/** An asset a project declares: its ID and URI, and optionally its media type and integrity hash. */
 export interface ProjectAssetReference {
   readonly id: string;
   readonly uri: string;
   readonly mediaType?: string;
   readonly integrity?: string;
 }
+/** A module context in a project: its ID, its parent, and the module that owns a nested one. */
 export interface ProjectContextRecord {
   readonly id: string;
   readonly parentId?: string;
   /** An owner in the direct parent context supplies the nested audio/admission bus. */
   readonly ownerModuleId?: string;
 }
+/** A module in a project: its ID, plugin, context, label and config, and the assets it uses by role. */
 export interface ProjectModuleRecord {
   readonly id: string;
   readonly plugin: ProjectPluginReference;
@@ -30,9 +36,13 @@ export interface ProjectModuleRecord {
   readonly assets?: Readonly<Record<string, string>>;
   readonly params?: Readonly<Record<string, number>>;
 }
+/** What a connection carries: `audio`, `control`, `note`, `transport`, `source` or `message`. */
 export type ProjectSignalKind = 'audio' | 'control' | 'note' | 'transport' | 'source' | 'message';
+/** One end of a connection: a module and its port. */
 export interface ProjectEndpoint { readonly moduleId: string; readonly port: string }
+/** A parameter in a project: a module and the parameter's ID. */
 export interface ProjectParamEndpoint { readonly moduleId: string; readonly param: string }
+/** A connection in a project: its ID, kind, ends and mode. */
 export interface ProjectConnectionRecord {
   readonly id: string;
   readonly kind: ProjectSignalKind;
@@ -40,6 +50,7 @@ export interface ProjectConnectionRecord {
   readonly to: ProjectEndpoint;
   readonly mode?: 'replace' | 'send' | 'tap';
 }
+/** A modulation in a project: its source, the parameter it drives, its depth and polarity. */
 export interface ProjectModulationRecord {
   readonly id: string;
   readonly source: ProjectEndpoint;
@@ -47,17 +58,20 @@ export interface ProjectModulationRecord {
   readonly depth: number;
   readonly polarity?: 'bipolar' | 'unipolar';
 }
+/** A macro in a project: its value, and the parameters it moves, each with its range. */
 export interface ProjectMacroRecord {
   readonly id: string;
   readonly label?: string;
   readonly value: number;
   readonly targets: readonly (ProjectParamEndpoint & {readonly min: number; readonly max: number})[];
 }
+/** One point of an automation track: set or ramp to a value at a time in Session seconds. */
 export interface ProjectAutomationPoint {
   readonly type: 'set' | 'linear' | 'exponential';
   readonly value: number;
   readonly timeSeconds: number;
 }
+/** An automation track in a project: the parameter it drives, its points, how it loops, and whether it is suspended. */
 export interface ProjectAutomationRecord {
   readonly id: string;
   readonly target: ProjectParamEndpoint;
@@ -68,6 +82,7 @@ export interface ProjectAutomationRecord {
   /** Baseline before the first authored point; preserved independently of current base value. */
   readonly initialValue?: number;
 }
+/** Where a module's box is on the canvas or in the presentation, and its size once resized. */
 export interface ProjectModuleLayout {
   readonly moduleId: string;
   readonly x: number;
@@ -115,6 +130,10 @@ export interface ProjectFont {
 }
 /** Modules selected and moved together. */
 export interface ProjectGroup { readonly id: string; readonly moduleIds: readonly string[] }
+/**
+ * A project's layout: the canvas, the presentation, comments and groups, and the
+ * stage, theme, rules, skins, fonts, decorations and page a component keeps there.
+ */
 export interface ProjectLayout {
   readonly modules: readonly ProjectModuleLayout[];
   /**
@@ -226,6 +245,7 @@ export interface ProjectBindingRecord {
   /** False keeps the binding in the project without applying it. Default true. */
   readonly enabled?: boolean;
 }
+/** The Session state a project saves: its position, rate, loop and tempo. */
 export interface ProjectSessionState {
   /** Unwrapped Session seconds, preserving once-only automation and LFO phase across loop passes. */
   readonly positionSeconds: number;
@@ -260,12 +280,17 @@ export interface ModuleProject {
   readonly bindings?: readonly ProjectBindingRecord[];
 }
 
+/** A port a running module declares: its ID, label, kind and direction. */
 export interface ProjectPortDescriptor {
   readonly id: string;
   readonly label?: string;
   readonly kind: ProjectSignalKind;
   readonly direction: 'input' | 'output';
 }
+/**
+ * What a plugin factory's `create` receives: the module record, its context, an
+ * abort signal, and the module's assets by role.
+ */
 export interface ProjectFactoryRequest {
   readonly record: ProjectModuleRecord;
   readonly context: ModuleContext;
@@ -309,6 +334,8 @@ export interface ProjectModuleInstance {
  * plugin, instead of failing; any other error still fails the restore.
  */
 export class ProjectModuleUnavailableError extends Error {
+  /** Stable across releases, as the families' error codes are (DEC-174). */
+  readonly code = 'kernel-project-module-unavailable';
   /** The underlying failure, when there is one. */
   readonly cause?: unknown;
   constructor(message: string, options?: {cause?: unknown}) {
@@ -323,6 +350,7 @@ export function isProjectModuleUnavailable(error: unknown): error is ProjectModu
   return error instanceof ProjectModuleUnavailableError || (error instanceof Error && error.name === 'ProjectModuleUnavailableError');
 }
 
+/** A project plugin: its ID and version, and `create`, which makes a fresh module instance for a record. */
 export interface ProjectPluginFactory extends ProjectPluginReference {
   /**
    * Must return a fresh, exclusively owned instance, even when replacing the
@@ -331,6 +359,10 @@ export interface ProjectPluginFactory extends ProjectPluginReference {
    */
   create(request: ProjectFactoryRequest): ProjectModuleInstance | Promise<ProjectModuleInstance>;
 }
+/**
+ * What a runtime's `connect` receives for a connection its modules cannot make
+ * themselves: the record, both instances, the context and an abort signal.
+ */
 export interface ProjectConnectionRequest {
   readonly connection: ProjectConnectionRecord;
   readonly from: ProjectModuleInstance;
@@ -340,6 +372,10 @@ export interface ProjectConnectionRequest {
 }
 /** Adapters explicitly opt in to domain signals; undefined means retained unresolved. */
 export type ProjectConnector = (request: ProjectConnectionRequest) => ConnectionLease | undefined | Promise<ConnectionLease | undefined>;
+/**
+ * Options of `ModuleProjectRuntime`: the borrowed audio environment, the plugins,
+ * the destination, and how it connects, preloads and resolves assets.
+ */
 export interface ProjectRuntimeOptions {
   /** Borrowed environment/context. Disposing a project never closes it. */
   readonly audio: ModuleAudioEnvironment;
@@ -371,12 +407,15 @@ export interface ProjectPreloadOptions {
   /** Where a preload that failed is reported; by default the runtime's `onCleanupError`, else nowhere. */
   readonly onError?: (error: unknown) => void;
 }
+/** Where a runtime finds the factory for a plugin ID and version, such as a `ProjectPluginRegistry`. */
 export interface ProjectPluginLookup { get(id: string, version: string): ProjectPluginFactory | undefined }
+/** Why part of a project did not resolve: its kind, its ID and the reason. */
 export interface ProjectDiagnostic {
   readonly kind: 'module' | 'context' | 'connection' | 'modulation' | 'macro' | 'automation';
   readonly id: string;
   readonly reason: string;
 }
+/** A module as a running project holds it: its record, whether it is ready, its ports, and its audio owner. */
 export interface ProjectRuntimeModule {
   readonly record: ProjectModuleRecord;
   readonly status: 'ready' | 'unresolved';
@@ -385,6 +424,10 @@ export interface ProjectRuntimeModule {
   readonly defaultOwnerModuleId?: string;
   readonly diagnostic?: string;
 }
+/**
+ * A running project's state: the project and its revision, whether it is restoring
+ * or disposed, its modules, and what did not resolve.
+ */
 export interface ProjectRuntimeSnapshot {
   readonly project?: ModuleProject;
   readonly revision: number;
@@ -393,11 +436,13 @@ export interface ProjectRuntimeSnapshot {
   readonly modules: readonly ProjectRuntimeModule[];
   readonly unresolved: readonly ProjectDiagnostic[];
 }
+/** Options of `ModuleProjectRuntime.restore`: an abort signal, and whether to play once restored. */
 export interface ProjectRestoreOptions {
   readonly signal?: AbortSignal;
   /** Restore remains paused by default; the caller owns any user-gesture resume policy. */
   readonly play?: boolean;
 }
+/** What a restore ended in: committed or cancelled, with the snapshot. */
 export interface ProjectRestoreResult {
   readonly status: 'committed' | 'cancelled';
   readonly snapshot: ProjectRuntimeSnapshot;

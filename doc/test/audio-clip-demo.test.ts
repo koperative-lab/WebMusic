@@ -56,7 +56,7 @@ function editor() {
 type Editor = ReturnType<typeof editor>;
 async function mountWorkflow(initial: 'ready' | 'pending' = 'ready') {
   document.body.innerHTML = `<div data-wm-pg><section data-clip-demo data-clip-src="example.wav">
-    <audio-player data-clip-player></audio-player><audio-clip-view data-clip-view></audio-clip-view>
+    <audio-player data-clip-player></audio-player><audio-clip data-clip-view></audio-clip>
     <p data-clip-status hidden></p>
   </section></div>`;
   const player = Object.assign(document.querySelector('[data-clip-player]')!, {editor: undefined as unknown});
@@ -64,9 +64,9 @@ async function mountWorkflow(initial: 'ready' | 'pending' = 'ready') {
   const first = editor();
   const configured = deferred<Editor>();
   const headless = {loadAudioClipEditor: vi.fn<(...args: unknown[]) => Promise<Editor>>(() => configured.promise)};
-  runDemo('elements/AudioClipViewDemo', {
+  runDemo('elements/AudioClipDemo', {
     '@webmusic/audio/play/element': {defineAudioPlayerElement() {}},
-    '@webmusic/audio/view/element': {defineAudioClipViewElement() {}},
+    '@webmusic/audio/view/element': {defineAudioClipElement() {}},
     '@webmusic/audio/view/headless': headless,
     '@webmusic/audio/view': {AUDIO_RANGE_PROCESSOR_KINDS: ['normalize', 'reverse', 'invert', 'remove-dc'],
       createAudioRangeProcessor: vi.fn((kind: string) => ({id: kind}))},

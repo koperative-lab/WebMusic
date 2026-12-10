@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../../src/core';
 import {
-  chordTimeline, detectKey, distributions, findMotifs, identifyChord, identifyChordFromMidi,
+  chordTimeline, detectScoreKey, distributions, findMotifs, identifyChord, identifyChordFromMidi,
   rhythmPatterns, romanNumeralForChord, romanNumerals, segmentChords, summarizeScore,
 } from '../../src/analyze';
 import {spellChord} from '../../src/analyze/core/chord-spelling';
@@ -114,7 +114,7 @@ describe('Analyze API independent contracts', () => {
     ]);
     const shifted = Object.fromEntries(Object.entries(voices).map(([voice, notes]) => [voice,
       notes.map(([pitch, onset, duration]) => [pitch, Rational.from(onset).add(new Rational(8)), duration] as Spec)]));
-    expect(detectKey(scoreOf(shifted, 60))).toEqual(detectKey(score));
+    expect(detectScoreKey(scoreOf(shifted, 60))).toEqual(detectScoreKey(score));
     expect(summarizeScore(score).notes).toBe(3);
     expect(summarizeScore(score).pitchRange).toEqual({low: 'C4', high: 'C5'});
   });

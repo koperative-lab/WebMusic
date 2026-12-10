@@ -32,7 +32,7 @@ misrepresented as completed facilities.
 
 ## Reader paths and top-level sections
 
-The site serves a music interaction component package. Readers can use Web
+The site serves a music interaction component package. Readers can use
 Components, drive Headless classes, or compose API + UI according to PRODUCT.
 Examples should make those entry points and their ownership boundaries visible.
 Longer-term DAW or music installation compositions are direction, not evidence
@@ -117,6 +117,7 @@ member reference.
 | Values | `/uikit/values/` | One canvas of every value object, then each one's import, binding, options and style contract |
 | Drawn controls | `/uikit/drawn/` | The same for the drawn controls |
 | Readouts | `/uikit/readouts/` | The same for the read-outs, on Arabesque No. 1 |
+| Signals | `/uikit/signals/` | The same for the read-outs of an audio signal, on Arabesque No. 1's recording |
 | Theming | `/uikit/theming/` | The shared `--wm-*` roles, surfaces, geometry and colour scheme |
 | Styling and skins | `/uikit/styling/` | Style contracts, part names, zero specificity, skins and tooltips |
 | Root API | `/uikit/api/` | Entry inventory, the deprecated component-level entries, the shared presenter shape and the release boundary |
@@ -130,8 +131,11 @@ their labels and their objects; `UI_PRESENTER_CATALOG` owns the entries, each
 published entries and their exports, and the navigation lists the families from
 that one source. Do not add a family in a page.
 
-The twenty component-level entries are deprecated (DEC-110 rule 4): they have
-no page, and the root API page lists each with what replaces it. A link to one
+The eighteen component-level entries are deprecated (DEC-110 rule 4): they have
+no page, and the root API page lists each with what replaces it. `/status` and
+`/stage`, what every object and component builds on, are `shared` entries
+(DEC-126, DEC-127) documented among the root page's shared exports, at
+`/uikit/api/#the-status-part` and `/uikit/api/#the-stage`. A link to one
 from an Element or Headless page goes to its row there,
 `/uikit/api/#component-level-entries`. A family page is the only page for its
 objects: its sections own their import, binding, options and handle, and its
@@ -141,31 +145,35 @@ styling is the style contract as `STYLE_CONTRACTS` renders it.
 
 | Page/group | URL | Responsibility |
 |---|---|---|
-| Bridge Overview | `/bridge/` | Cross-family role and when to use it |
+| Bridge Overview | `/bridge/` | Cross-family role, the four entries and when to use each |
 | Reference composition | `/bridge/composition/` | Runnable Score + Audio composition, shared transport, source replacement, late followers and explicit cleanup; links to owning member references |
-| Bridge Headless Overview | `/bridge/headless/` | Navigation to the domain sync object |
-| ScoreAudioSync | `/bridge/headless/score-audio-sync/` | Object and factory lifecycle under the Headless template |
-| Bridge root API | `/bridge/api/` | Every actual root export, linking to the object where appropriate |
-| Kernel Overview | `/kernel/` | Platform scope and admission boundary |
-| Write a processor | `/kernel/processors/` | Self-contained author guide for authored DSP: definition, DSP, worklet file, instrument/effect/module use, controls, Element recipe, projects and testing, with a live demo of the reference processor playing Arabesque No. 1; members stay in the root API |
-| Kernel root API | `/kernel/api/` | Root and public sub-entry contracts, grouped by sub-entry |
+| Components | `/bridge/components/` | A component as data and on a page, with a live Arabesque component mounted by `mountComponent`, and the forms it leaves an editor in |
+| Bridge Headless Overview | `/bridge/headless/` | Navigation to `createScoreAudioSession` |
+| createScoreAudioSession | `/bridge/headless/score-audio-session/` | Composition lifecycle under the Headless template |
+| Bridge API | `/bridge/api/` and one page per entry: `/bridge/api/component/`, `/bridge/api/component/element/`, `/bridge/api/component/global/` | The root page maps all four entries and documents the root; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
+| Kernel Overview | `/kernel/` | Platform scope, the seventeen entries by concern and the admission boundary |
+| Write a processor | `/kernel/processors/` | Self-contained author guide for authored DSP: definition, DSP, worklet file, instrument/effect/module use, controls, Element recipe, projects and testing, with a live demo of the reference processor playing Arabesque No. 1; members stay in the processor entry pages |
+| Kernel Headless | `/kernel/headless/` and one page per main object | Construction, ownership, members and composition of Kernel's objects, with a demo where the object can be heard at work (DEC-174) |
+| Kernel API | `/kernel/api/` and `/kernel/api/<entry>/` for each entry | The root page maps the entries; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
 
-Bridge has no published `/headless` subpath. Its sync class and factories are
-root exports: list them in the root API Reference and link to their full object
-page. Stateless conversions, role adapters, rendering bridges, and types remain
-on the API page. Do not create a Components navigation group without a
-published element.
+Bridge has no published `/headless` subpath. Its composition factory and
+participant adapter are root exports: list them in the root API Reference and
+link to their full object page. Stateless conversions, rendering, and types
+remain on the API pages. The Bridge publishes no Element of its own, so it has
+no Components inventory group; the Components guide explains the component
+runtime, whose element `defineComponentElement` defines on demand.
 
 The Bridge object page can use working prose, links, and demos without assuming
 a catalog generator exists. Any proposed `headless-params/bridge.ts` integration
 is an implementation task until the file and wiring exist; STATUS records it.
 The Headless template defines the content requirement and supported fallback.
 
-Kernel's classes are platform contracts rather than domain objects, so it has
-no Headless documentation group. Its API page groups public sub-entries under
-path-bearing headings, for example `## events — @webmusic/kernel/events`.
-Derive the inventory from the package manifest rather than maintaining a count
-in this plan.
+The platform packages organize their entries by concern (DEC-174), so Kernel
+and Bridge have one API page per entry rather than capability pages. Kernel's
+main objects have Headless pages under `/kernel/headless/`; a page shows a
+demo only where the object can be heard or seen at work, and the shape check
+allows a Kernel object page without one. Derive the inventory from the
+package manifest rather than maintaining a count in this plan.
 
 ## Orientation page contracts
 
@@ -197,7 +205,7 @@ matrix. Model explanation and option walkthroughs belong elsewhere.
 ### Family page — `/score/`, `/audio/`
 
 One page owns both what the family is and how to start using it. Scope first: a
-capability table giving each capability's purpose and links to its Web
+capability table giving each capability's purpose and links to its
 Components, Headless, and API forms where published. I/O and React route to
 their API references. Explain exclusions and the role of Bridge.
 

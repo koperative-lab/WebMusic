@@ -28,7 +28,9 @@ Use an available published version, or the monorepo workspaces for local develop
 npm install @webmusic/ui
 ```
 
-It has no dependencies and no required peers. Score declares it as an
+It has no required peers, and one dependency: VexFlow, which the staff of
+`@webmusic/ui/pitch` engraves with (DEC-157); only `/pitch` and the root entry
+load it. Score declares it as an
 **optional** peer: package roots and `/headless` entries never reach it, so a
 headless-only install does not pull it in.
 
@@ -39,12 +41,19 @@ entry; import a subpath to keep the rest out of your bundle.
 
 | Entry | Objects | Family |
 | --- | --- | --- |
-| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; the mapping overlay and tooltips | [Values](/uikit/values/), [Drawn controls](/uikit/drawn/) |
+| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; the mapping overlay and tooltips | [Values](/uikit/values/), [Drawn controls](/uikit/drawn/) |
 | `@webmusic/ui/envelope` | envelope | [Drawn controls](/uikit/drawn/#envelope) |
 | `@webmusic/ui/eq` | EQ | [Drawn controls](/uikit/drawn/#eq) |
 | `@webmusic/ui/timeline` | timeline | [Readouts](/uikit/readouts/#timeline) |
-| `@webmusic/ui/pitch` | keyboard, staff, fretboard | [Readouts](/uikit/readouts/#keyboard-staff-and-fretboard) |
+| `@webmusic/ui/pitch` | keyboard, which is also played, staff, fretboard | [Readouts](/uikit/readouts/#keyboard-staff-and-fretboard) |
+| `@webmusic/ui/signal` | level, trace, spectroscope, history; steps | [Signals](/uikit/signals/); steps on [Readouts](/uikit/readouts/#steps) |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip, wheel | [Readouts](/uikit/readouts/#harmony-read-outs) |
+
+Two entries are neither objects nor deprecated: what every object and
+component builds on. `@webmusic/ui/status` is the kit's
+[status part](#the-status-part), shown while something loads, waits, has
+nothing to show or has failed (DEC-126); `@webmusic/ui/stage` is the
+[stage](#the-stage) a drawing is hosted in (DEC-127).
 
 `@webmusic/ui` (the root) is the stable aggregate of every entry. Presenter
 styles are exported by their owning entries; there is no separate stylesheet
@@ -60,30 +69,32 @@ author's: compose it from objects in your own code.
 
 | Entry | What it draws | Replace it with |
 | --- | --- | --- |
-| `@webmusic/ui/analysis` | One-shot cards, timelines, summaries and a reusable analysis playhead controller. | Not an object: report rendering moves to its domain's Analyze views. |
-| `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history plot (stage 2) with a toggle to freeze, a button to reset, a slider for the threshold and numbers. |
-| `@webmusic/ui/lfo` | Oscillator run, shape, rate and depth controls with a live phase waveform. | Tabs for the shape, a toggle to run, dials for rate and depth, and a wavetable as its picture. |
-| `@webmusic/ui/macro` | A macro control or compound macro rack with read-only destination values. | A dial, and a number for each destination. |
-| `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level meter and a spectrum plot (stage 2). |
+| `@webmusic/ui/analysis` | One-shot cards, timelines, summaries and a reusable analysis playhead controller. | Not an object: report rendering moves to its domain's Analyze views. Score's Analyze tools draw on a canvas (DEC-113), and the Score API page draws the data a report returns itself (DEC-123). |
+| `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold — as `<audio-level>` draws it (DEC-119). |
+| `@webmusic/ui/lfo` | Oscillator run, shape, rate and depth controls with a live phase waveform. | Tabs for the shape, a toggle to run, dials with a `valueText` for rate and depth, and a trace of one cycle with its phase as the cursor — as `<score-synth-panel>` draws it (DEC-121). |
+| `@webmusic/ui/macro` | A macro control or compound macro rack with read-only destination values. | A dial, and the value it gives each target as text — as `<score-synth-panel>` draws it (DEC-121). |
+| `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum (DEC-120). |
 | `@webmusic/ui/minimap` | A DPR-aware overview canvas with a draggable and keyboard-accessible range brush. | A range over the caller's own drawing. |
-| `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | A slider and two toggles, mute and solo, for each strip. |
-| `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | A keyboard that is played (stage 2), a matrix for the grid and tabs or buttons for chords. |
-| `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A scope plot (stage 2) with a toggle to freeze, a dial for the timebase and tabs for the trigger edge. |
-| `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's. |
-| `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial or a slider for each parameter. |
-| `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list (stage 2), buttons to step, a toggle to play and a slider to seek. |
-| `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles to record and play, a number for the time, buttons to export and a level meter (stage 2). |
-| `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectrum plot (stage 2) with toggles to freeze and hold peaks and a button to reset them. |
-| `@webmusic/ui/stage` | Generic DOM and canvas stages with DPR, resize, animation and surface-slider lifecycles. | Not an object: hosting a caller's canvas stays as API. |
-| `@webmusic/ui/status` | Square loading and waiting animations, empty and error feedback, with live-region semantics. | Not an object: a part every object and component shows. |
-| `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list (stage 2). |
-| `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history plot (stage 2) with a toggle to freeze, a button to clear and a slider for the sensitivity. |
-| `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle to play, a slider to seek, a number for the time and a slider for the volume. |
-| `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. |
+| `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | An upright slider and two toggles with `text` `M` and `S` for each strip, and buttons for the transport — as the desks draw it (DEC-117). |
+| `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | The keyboard of `/pitch` played through `setNote`, with `held` and `keyLabels` for typed notes, and a held button — one with `release()` — for each pad and chord — as `<score-note-input>` draws it (DEC-122). |
+| `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge — as `<audio-oscilloscope>` draws it (DEC-119). |
+| `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's, as `<score-synth-panel>` lays out its own sections (DEC-121). |
+| `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` and `<audio-panel>` draw it (DEC-121, DEC-124). |
+| `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list with `numbered`, `followFocus: false` and a `detail` or a `mark` on each row; buttons with the glyphs `previous` and `next`; a toggle with `glyph: 'play'`; and a slider with `commit: 'release'` to seek — as the playlist draws it (DEC-118). |
+| `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-116). |
+| `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them — as `<audio-spectrum>` draws it (DEC-119). |
+| `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list. |
+| `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient>` draws it (DEC-119). |
+| `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115); `createControlGlyph` draws the play or pause glyph alone (DEC-125). |
+| `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. Score's Analyze tools no longer sit in it (DEC-113, DEC-123). |
 
-Objects marked stage 2 are not built yet (STATUS UIKIT-01). Until then, the
-deprecated entry is what draws that part of the official Components, and each
-one's types remain its reference.
+Every object these name exists (DEC-114). The players' transports, the
+recorders, the mixing desks, the playlist, the four live analysers, the
+meter `<audio-view>` draws, the synth panel, the note input and Audio's panel
+are already composed from them (DEC-115–122, DEC-124), and Score's Analyze tools draw on a canvas
+without the workbench (DEC-113, DEC-123);
+until the other official Components are (STATUS UIKIT-01), each deprecated
+entry is what draws that part of them, and its types remain its reference.
 
 ## Shared exports
 
@@ -111,6 +122,132 @@ It also exports the style contract of every presenter — `STYLE_CONTRACTS`,
 `createLayeredSkin`, `normalizeLayeredSkin`, `SKIN_LAYER_KINDS` and the
 layered-skin types. [Styling and skins](/uikit/styling/#style-contracts)
 documents both.
+
+### The status part
+
+`@webmusic/ui/status` is the one way the kit and its Components say that
+something is not ready (DEC-126): squares that pulse while it loads, a still
+square while it waits, a line of text when there is nothing to show or it
+failed — a live region, so assistive technology hears the change. It is not an
+object a page places on its own, and it is not deprecated: every Component of
+the packages shows it, and a component you write shows it the same way.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `mountStatus(host, binding, options?)` | function | Mounts the status at the end of `host`. `binding` is `{snapshot(): StatusState, subscribe?(notify)}`; the handle is `{element, indicator, message, update(), destroy()}`. `ready` hides it. |
+| `mountStatusOver(host, binding, options?)` | function | Puts the status in a layer over a surface already drawn, which takes no pointer input, so what the surface shows stays in view; `host` is its positioning context. The handle adds `layer`. |
+| `StatusState` · `StatusKind` | types | `{kind, message?}`, where `kind` is `'ready'`, `'loading'`, `'waiting'`, `'empty'` or `'error'`. |
+| `statusStyle` | constant | The status stylesheet, for a host that installs it itself (`stylesheet: false`). |
+
+Its parts are `status-root`, `status-indicator`, each `status-dot` of the
+pending signal, `status-message` and, over a surface, `status-layer`; it reads
+the `--wm-status-*` tokens beside the shared roles.
+
+```ts
+import {mountStatus, type StatusState} from '@webmusic/ui/status';
+
+let state: StatusState = {kind: 'loading', message: 'Loading Arabesque No. 1…'};
+const status = mountStatus(host, {snapshot: () => state});
+// Once the score has loaded:
+state = {kind: 'ready'};
+status.update();
+```
+
+### The stage
+
+`@webmusic/ui/stage` hosts a drawing that is the caller's own (DEC-127): a box
+it renders into or a canvas it draws on, sized to its host and redrawn at the
+device's pixel ratio, and a slider a caller draws on any surface. The kit's
+slider and dial are built on it, and so are the views and Analyze displays of
+Score and Audio. It is API, not an object, and it is not deprecated.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `mountStage(host, binding, options?)` | function | A box with a `surface` the binding's `render(surface)` fills, and re-renders on each notification; `fill`, `surfaceMinWidth`, `background` and `overflow` size and crop it. |
+| `mountCanvasStage(host, binding, options?)` | function | A canvas sized to its box at the device's pixel ratio; the binding's `draw(frame)` receives the context, the size in CSS pixels, the ratio and the time, once per change or every frame with `animate`, and its `status?()` shows the status part over it. |
+| `mountSurfaceSlider(element, binding, options?)` | function | Makes `element` a slider over a caller's drawing: the binding turns a pointer's place into a value (`valueAt`) and receives it (`commit`, or `preview` and one commit on release); keys step it, and it carries the slider's role and values for assistive technology. |
+| `mountScrollRegion(element, options?)` | function | Makes `element` a focusable box that scrolls — a named region when given a `label` — its bar hidden with `hideScrollbar`. |
+| `stageStyle` | constant | The stages' stylesheet, for a host that installs it itself. |
+
+Their parts are `stage-root` and `stage-surface`, and `canvas-stage-root`,
+`canvas-stage-canvas`, `canvas-stage-status` and `canvas-stage-status-host`.
+
+```ts
+import {mountCanvasStage} from '@webmusic/ui/stage';
+
+const stage = mountCanvasStage(host, {
+  draw: ({context, width, height}) => {
+    context.clearRect(0, 0, width, height);
+    context.fillRect(0, height / 2, width, 1);
+  },
+});
+// When the drawing's data changes:
+stage.redraw();
+```
+
+#### The display frame
+
+A Component that draws one reading on a canvas sits it in a display frame
+(DEC-168): a box that follows its container's width at the drawing's
+proportions up to a size preset's cap, or takes a fixed height, and a hidden
+probe that turns the Component's colour tokens into the palette its painter
+reads. Score's and Audio's Analyze components all draw in it, so they size
+and take tokens alike.
+
+| Export | Kind | Contract |
+| --- | --- | --- |
+| `mountDisplayFrame(root, {tag})` | function | Appends the frame (parts `frame` and `<tag>-frame`), its probe (`<tag>-palette`) and their stylesheet to a shadow root; mount the canvas stage in its `frame`. The handle's `setBox(box)` writes the box, `palette(time, theme)` reads the palette (again after half a second, or at once after `invalidatePalette()`), and `destroy()` removes it with any width it wrote on the host. |
+| `displayFrameStyle({tag})` | function | The frame's stylesheet for a tag, every rule at zero specificity. |
+| `displayFrameStyleContract({tag, role?, states?, frameStates?})` | function | The style contract (DEC-101) of a Component drawn in the frame: its three parts, the frame's six tokens and one per colour role, and the style attributes `theme`, `size`, `width` and `height`. |
+| `defaultDisplayPalette(theme?)` | function | The neutral light palette, used where the DOM resolves no colour. |
+| `parseDisplayColor(text)` | function | `{rgb, alpha}` for a computed `rgb()`, `rgba()` or hex colour; `undefined` for anything else. |
+| `DISPLAY_ROLES`, `DISPLAY_SIZES` | constants | The eight colour roles and the three size presets, in order. |
+| `DISPLAY_FRAME_LEAST` | constant | `32`: the least height a host gives a display frame (DEC-094's `hostFit`). |
+| `DisplayBox`, `DisplayFrameHandle`, `DisplayFrameOptions`, `DisplayFrameContractOptions`, `DisplayPalette`, `DisplayRGB`, `DisplayRole`, `DisplaySize`, `DisplayTheme` | types | The box asked for, the handle, the options and the palette with its channels, roles, presets and themes. |
+
+The box (`DisplayBox`) is the drawing's `aspect`, a `size` of `sm`, `md` or
+`lg` that caps the adaptive height at `--wm-surface-sm`, `--wm-surface-md` or
+`--wm-surface-lg` (72, 144 or 216px), an optional fixed `height` and host
+`width` as CSS lengths, and an optional `minHeight` in pixels below which the
+drawing cannot be read; it wins over the cap, and a fixed height overrides
+both. The frame's tokens are `--wm-<tag>-height`, `-min-height`,
+`-background`, `-border`, `-padding` and `-radius`, which fall back to the
+shared `--wm-component-*` tokens. Each colour role is `--wm-<tag>-<role>`,
+falling back to a shared role:
+
+| Role | Shared role | Default | What it is for |
+| --- | --- | --- | --- |
+| `foreground` | `--wm-foreground` | `light-dark(#111, #eee)` | Labels, marks and the reading itself |
+| `muted` | `--wm-foreground-muted` | `light-dark(#777, #aaa)` | Secondary labels, what has passed, thresholds |
+| `line` | `--wm-border` | `light-dark(#d8d8d8, #333)` | Grid lines, scales, rings |
+| `active` | `--wm-accent`, `--wm-foreground` | `light-dark(#111, #eee)` | What sounds now |
+| `raised` | `--wm-surface-muted` | `light-dark(#f3f3f3, #1c1c1c)` | A raised fill |
+| `playhead` | `--wm-playhead` | `#c0392b` | The playhead on a time axis |
+| `warning` | `--wm-warning` | `#dea028` | A level nearing its limit |
+| `danger` | `--wm-danger` | `#e0445b` | A level over its limit |
+
+A painter uses the roles its drawing needs; the palette also carries the
+frame's `background` and two fonts, `mono` (`--wm-font-mono`) and `font`
+(`--wm-font-family`).
+
+```ts
+import {DISPLAY_FRAME_LEAST, mountCanvasStage, mountDisplayFrame} from '@webmusic/ui/stage';
+
+class LevelDial extends HTMLElement {
+  static hostFit = {kind: 'attribute', least: DISPLAY_FRAME_LEAST} as const;
+  connectedCallback() {
+    const frame = mountDisplayFrame(this.attachShadow({mode: 'open'}), {tag: 'level-dial'});
+    frame.setBox({aspect: 2, size: 'md'});
+    mountCanvasStage(frame.frame, {
+      draw: ({context, width, height, time}) => {
+        const {foreground} = frame.palette(time, 'mono');
+        context.fillStyle = `rgb(${foreground.join(',')})`;
+        context.fillRect(0, height / 2, width, 1);
+      },
+    });
+  }
+}
+```
 
 ## The shared presenter shape
 
@@ -155,6 +292,7 @@ interchangeable bindings:
 | Entry | Difference |
 | --- | --- |
 | `meter` | Pulls frame data through `readLevel` or `readSpectrum`; exposes `redraw()` and optional animation. |
+| `signal` | Each object pulls `read()` once per animation frame, or on `redraw()` with `animate: false`, and returns a `SignalHandle` with `redraw()` and no `update()`. |
 | `level-analyzer` | Receives action callbacks and caller-paced `update(state)` rather than a snapshot/subscription binding. |
 | `note` | Uses a note-surface snapshot and optional synchronous interaction ports for note holds and release. |
 | `oscilloscope` | Uses a snapshot and commands, with optional subscription; the caller supplies each sampled trace and source identity. |

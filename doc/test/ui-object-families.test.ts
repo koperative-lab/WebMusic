@@ -4,10 +4,13 @@ import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {loadScore} from '@webmusic/score/io';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {createAudioClip} from '@webmusic/audio';
 import {UI_OBJECT_FAMILIES} from '../shared/ui-presenter-catalog';
 
-const boundaries = vi.hoisted(() => ({load: vi.fn()}));
+const boundaries = vi.hoisted(() => ({load: vi.fn(), audio: vi.fn()}));
 vi.mock('../src/components/headless/arabesque-score', () => ({loadArabesqueScore: boundaries.load}));
+// The recording is not fetched in a test: a second of a deterministic sine stands in for it.
+vi.mock('../src/components/headless/arabesque-audio', () => ({loadArabesqueAudioExcerpt: boundaries.audio}));
 const publicRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../public');
 const scorePromise = loadScore(readFileSync(resolve(publicRoot, 'mxl/Arabesque No.1.mxl')), {format: 'mxl'});
 
@@ -19,6 +22,8 @@ const drawn = (body: Element): Element | undefined => body.querySelector('[class
 describe('UI Kit family canvases (DEC-110)', () => {
   it.each(UI_OBJECT_FAMILIES.map((family) => [family.slug, family] as const))('gives every %s object a card of its own with the object in it', async (_slug, family) => {
     boundaries.load.mockResolvedValue(await scorePromise);
+    const sine = Float32Array.from({length: 48000}, (_, index) => .5 * Math.sin(2 * Math.PI * 440 * index / 48000));
+    boundaries.audio.mockResolvedValue(createAudioClip({sampleRate: 48000, channelData: [sine, sine]}));
     const {mountUiObjectFamily} = await import('../src/lib/ui-object-demos');
     const host = document.createElement('div');
     document.body.append(host);

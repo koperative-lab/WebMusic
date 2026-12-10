@@ -1,0 +1,86 @@
+---
+title: 'TransportClock'
+description: 'Affine transport time: a position anchored to a reference clock at a rate, and the tempo clock that reads it as beats and bars.'
+sidebar:
+  order: 5
+---
+`TransportClock` is the time math every player and Session shares: a position
+anchored to a moment of a reference clock, such as an `AudioContext`'s
+`currentTime`, and a rate. Reading a position is arithmetic, not a timer, so
+two objects that share an anchor agree exactly. It holds no audio resources
+and schedules nothing.
+
+`TempoClock` reads a transport clock through a tempo grid: the position as a
+fractional beat and as bars, beats and ticks, the tempo in effect, and the
+reference time of a beat to come.
+
+## Import
+
+```ts
+import {TempoClock, TransportClock, createTempoGrid, formatBarsBeatsTicks} from '@webmusic/kernel/transport';
+
+const clock = new TransportClock(() => context.currentTime);
+const now = context.currentTime;
+clock.start(now, 0);          // position 0 at this reference time
+clock.setRate(1.5, now + 2);  // from two seconds later, 1.5 position seconds per second
+
+const tempo = new TempoClock(clock, createTempoGrid({bpm: 96, beatsPerBar: 3}));
+const beat = tempo.beatAt(context.currentTime);
+```
+
+## Ports and composition
+
+A clock is not a module. A Session owns one and lends it read-only as
+`session.clock`; a player's `clock` getter is its engine's. Code that only
+reads time takes a `TransportClockReader`, the read-only half, so it cannot
+move an anchor it does not own. A `TempoClock` borrows its clock and grid and
+can be rebuilt with `withGrid(grid)` when the tempo map changes.
+
+## Time
+
+- Positions are seconds on the transport's own axis; reference times are
+  seconds on the reference clock.
+- `positionAt(time)` and `timeAt(position)` convert between the two through
+  the anchor; while paused, the position stays where it was.
+- `startAt(time, position)` anchors a scheduled start; until then the clock
+  `holding` reports a start that has not happened yet.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`TransportClock`** — `new TransportClock(now?)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `state` | getter | Its anchor as plain values: origin time, origin position, rate and pause. |
+| `rate` | getter | Position seconds per reference second. |
+| `paused` | getter | True while the position does not advance. |
+| `position` | getter | Current position via the injected `now()` clock. Throws when none was injected. |
+| `holding` | getter | True when a `startAt` start is armed. The flag is cleared by the next `start` or `pause` — NOT by the origin time passing — so callers combining it with `TransportClockState.originTime` should treat "holding and origin still in the future" as the pre-roll condition (positionAt handles this internally either way). |
+| `positionAt(t)` | method | Position at reference time `t`. While paused this is constant. `t` before the anchor yields positions before it (possibly negative) — callers clamp to their own domain — EXCEPT after `startAt`, where the position holds at the armed origin position through the pre-roll (mirroring how a scheduled `source.start(when)` sounds nothing before `when`). |
+| `timeAt(position)` | method | Inverse of `positionAt`. Throws RangeError while paused: no reference time maps to a position when the transport is frozen — guard with `paused` before calling. While a `startAt` start is armed, positions before the armed origin position also throw: the position holds through the pre-roll and never passes below the origin, so no reference time maps to them (extrapolating backwards would return a time whose `positionAt` is NOT the requested position). |
+| `start(t, position?)` | method | Anchor at `(t, position ?? current position)` and unpause. Re-anchoring while already playing is idempotent for the position at `t`. |
+| `startAt(t, position)` | method | Arm a SCHEDULED start: anchor at a (typically future) reference time and unpause, with the position holding at `position` until `t` arrives — the clock-side mirror of a sample-accurate `play(when)`. Transitions during the pre-roll keep the armed origin: `setRate` changes the slope after `t` without collapsing the hold, `seekTo` re-arms the held position, and `pause` cancels the pending start. |
+| `pause(t)` | method | Fold elapsed time into the anchor; `positionAt()` is constant afterwards. |
+| `seekTo(position, t)` | method | Re-anchor at a new position; preserves the paused/playing state. During an armed pre-roll the scheduled origin time is kept (the pending start stays pending at the new position). |
+| `setRate(r, t)` | method | Re-anchor so the position is continuous across the rate change: `originPosition = positionAt(t); originTime = t; rate = r`. Throws RangeError unless `r` is finite and > 0. |
+
+**`TempoClock`** — `new TempoClock(clock, grid)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `clock` | readonly property | The transport it reads positions from, borrowed. |
+| `grid` | readonly property | The tempo map that turns those positions into beats and bars. |
+| `withGrid(grid)` | method | Same clock, another grid. |
+| `positionAt(t)` | method | Beat, bar and phase at reference time `t`. |
+| `beatAt(t)` | method | Continuous beat index at reference time `t`. |
+| `effectiveBpm` | getter | Tempo heard at the current rate: grid bpm × clock rate. |
+| `nextGridTime(t, division?)` | method | Reference time of the next grid line strictly after `t` (`division` lines per beat) — the instant to schedule a quantized action. Throws RangeError while the clock is paused, like `TransportClock.timeAt`. |
+| `timeAtBeat(beat)` | method | Reference time at which a beat index plays. Throws RangeError while paused. |
+
+</details>
+
+## Related
+
+- [@webmusic/kernel/transport](/kernel/api/transport/) — tempo grids, musical positions, timeline mappings, tap tempo and `formatTime`.
+- [SessionTransport](/kernel/headless/session-transport/) — the conductor that owns a clock and lends it.

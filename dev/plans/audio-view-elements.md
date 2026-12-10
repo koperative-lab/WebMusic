@@ -41,7 +41,7 @@ not replace the historical proposal or authorize new components.
   [LiveScrollBuffer / createLiveViewController](../../packages/audio/src/view/headless/live.ts)
   and [AudioRecorder.inputAnalyser](../../packages/audio/src/play/headless/recorder.ts),
   marked absent in original Section 2, now exist and are used by
-  [audio-live-view](../../packages/audio/src/view/element/audio-live-view.ts).
+  [audio-live-view](../../packages/audio/src/view/element/audio-live.ts).
   The original statements describe the implementation before those additions.
 - **Counts and integration steps are historical.** The closing 30-element,
   five-per-capability count describes an earlier release surface. A later

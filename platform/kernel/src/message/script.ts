@@ -29,6 +29,7 @@ export interface ScriptWorkerLike {
   terminate(): void;
 }
 
+/** Options of `ScriptSandbox`: the host functions a script may call, and the global name it calls them by. */
 export interface ScriptSandboxOptions {
   /** Host functions the script may call as `<namespace>.<name>(...args)`; each returns a value or a promise. Arguments and results are structured-cloned. */
   readonly api?: Readonly<Record<string, (...args: never[]) => unknown>>;

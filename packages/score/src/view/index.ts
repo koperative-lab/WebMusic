@@ -8,7 +8,8 @@
 //   @webmusic/score/view/headless   — stateful code-only score views
 //   @webmusic/score/view/render     — imperative browser visualizers
 //   @webmusic/score/view/element    — styled Components (<score-view>,
-//                                     <score-pitch>, <score-sheet>)
+//                                     <score-grid>, <score-sheet>,
+//                                     <score-pitch>, <score-live>)
 // ============================================================================
 
 export * from './api';

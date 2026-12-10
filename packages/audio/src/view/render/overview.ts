@@ -1,5 +1,5 @@
 import type {AudioPeaks} from '../../core';
-import {fitWaveformColumns} from '../headless/waveform';
+import {fitWaveformColumns} from '../core/peaks';
 
 /** Structural subset shared with `@webmusic/ui`'s CanvasStageFrame. */
 export interface AudioCanvasFrame {
@@ -58,5 +58,33 @@ export function canvasInk(context: {readonly canvas?: unknown}, color?: string):
   // A DOM that resolves no variable returns the expression: the browser's own reading is then the best there is.
   const found = resolved && !/\b(?:var|light-dark)\(/.test(resolved) ? resolved : 'currentColor';
   inks.set(canvas, {color: found, at: now});
+  return found;
+}
+
+const paints = new WeakMap<object, Map<string, {readonly color: string; readonly at: number}>>();
+
+/**
+ * Any CSS colour as a canvas can paint it: custom properties and
+ * `light-dark()` are resolved in the canvas element's own scope, so a token a
+ * theme sets on a host reaches the drawing. Read at most a few times a second
+ * per colour, like {@link canvasInk}.
+ */
+export function canvasPaint(context: {readonly canvas?: unknown}, value: string): string {
+  if (!/\b(?:var|light-dark)\(|currentcolor/i.test(value)) return value;
+  const canvas = context.canvas as HTMLElement | undefined;
+  const view = canvas?.ownerDocument?.defaultView;
+  if (!canvas?.style || typeof view?.getComputedStyle !== 'function') return value;
+  let held = paints.get(canvas);
+  if (!held) paints.set(canvas, held = new Map());
+  const now = Date.now(), cached = held.get(value);
+  if (cached && now - cached.at < 400) return cached.color;
+  const previous = canvas.style.getPropertyValue('color');
+  const priority = canvas.style.getPropertyPriority('color');
+  canvas.style.setProperty('color', value);
+  const resolved = view.getComputedStyle(canvas).color;
+  if (previous) canvas.style.setProperty('color', previous, priority);
+  else canvas.style.removeProperty('color');
+  const found = resolved && !/\b(?:var|light-dark)\(/.test(resolved) ? resolved : value;
+  held.set(value, {color: found, at: now});
   return found;
 }

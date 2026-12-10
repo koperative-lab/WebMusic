@@ -37,11 +37,11 @@ boundary is not necessarily a separate npm package.
 
 | Path | Package / responsibility |
 |---|---|
-| `platform/kernel` | `@webmusic/kernel`: domain-neutral events, lifecycle and worker utilities, playback/effect contracts, time math and synchronization. |
+| `platform/kernel` | `@webmusic/kernel`: domain-neutral contracts every family shares — events, Element discovery and lifecycle, workers, players, drivers and insert effects, the module graph and its processors, messages, metering, transport time, the Session, sequences and their React readings. |
 | `packages/ui` | `@webmusic/ui`: DOM presenters, structural bindings and semantic styling hooks; no workspace dependencies. |
 | `packages/score` | `@webmusic/score`: immutable Score model, MIDI/MusicXML/MXL/ABC I/O, playback, analysis, views and React composition. |
 | `packages/audio` | `@webmusic/audio`: AudioClip, decoding, playback, recording, analysis, views and React composition; format support depends on the selected decoder. |
-| `bridges/score-audio` | `@webmusic/bridge`: Score/Audio synchronization, rendering and model conversion. |
+| `bridges/score-audio` | `@webmusic/bridge`: Score/Audio synchronization, rendering and model conversion at its root; the component runtime — components as data in `/component`, on a page in `/component/element` (DEC-174). |
 | `doc` | Astro documentation app with its own page shell (`src/site/`, DEC-070); content is organized under `kernel/`, `uikit/`, `bridge/`, `score/` and `audio/`. |
 | `doc/shared` | Shared documentation `ui.css`, `ui.ts` and `ui-catalog.ts`; not a separate workspace package. |
 | `scripts/` | Package, source, component, documentation and release-manifest checks; `release-pipeline/` preserves historical release machinery. |
@@ -61,11 +61,11 @@ specified by each package manifest.
 
 | Package | Workspace dependencies | Workspace peer dependencies |
 |---|---|---|
-| Kernel | None | None |
+| Kernel | None | None (React optional, for `/react` only) |
 | UI | None | None |
 | Score | None | Kernel required; UI optional |
 | Audio | None | Kernel required; UI optional |
-| Bridge | None | Kernel, Score and Audio required |
+| Bridge | None | Kernel, Score and Audio required; UI optional, for `/component/element` only |
 
 Required peers let the application select compatible Kernel/domain implementations
 and keep those packages external to consumer builds. They do not allocate a shared
@@ -115,6 +115,12 @@ have this complete four-directory structure.
 | `api/` | Supported functions, options, result types and selected Headless facades. | Capability root, e.g. `/play`; no `/play/api` entry. |
 | `element/` | Browser composition of attributes, events, ownership, Headless and UI presenters. | `/element`; import does not register tags. |
 
+A stateless function is the API's, even where a Headless class computes with
+it; Headless holds the objects — engines, sessions, controllers, views and
+state machines — and the clients of workers (DEC-172). An Element entry does
+not repeat an API function; it exports its elements, their registration, their
+types and the words their attributes take (DEC-173).
+
 Dependencies point **from higher to lower layers**:
 `element → api → headless → core`. Higher layers may directly reach lower ones;
 Headless never depends back on API, and none of those three layers reaches Element.
@@ -134,12 +140,15 @@ enforces it in package source, and STATUS FORM-01 records what remains.
 Technical adapters are separate; imperative code is not automatically Headless:
 
 - `/render`: DOM/canvas/SVG view renderers.
-- Score `/play/drivers`: browser scroll, pointer, orientation and similar input
-  mapped to transport; Audio has no corresponding driver entry.
+- `/play/drivers`: browser scroll, pointer, orientation and similar input
+  mapped to transport. Both families carry Kernel's `/drivers` (DEC-173).
 - `/worker-client`, `/worker-protocol`, `/worker`: client, protocol and runtime.
-- `/auto`, `/global`: Element registration and browser distribution forms.
-- `/demos`: explicitly published teaching material, checked against its actual
-  reachable dependencies.
+- `/auto`, `/global`: Element registration and browser distribution forms, one
+  pair per capability with Elements in both families; each capability's
+  `defineAll<Domain><Capability>Elements()` is what its `/auto` calls (DEC-173).
+- `/react`: the framework adapter, the same shape in both families — a
+  provider owning one player for one document, hooks, views, controls,
+  analysis, recording, loading and presets (DEC-173).
 
 The capability DAG is enforced by `capabilityDependencies` in
 [scripts/package-policy.mjs](../scripts/package-policy.mjs).
@@ -154,22 +163,20 @@ The capability DAG is enforced by `capabilityDependencies` in
 | Audio capability | May depend on |
 |---|---|
 | `core` | None |
-| `play` | `core` |
-| `view`, `analyze` | `core`, `play` |
-| `react` | `core`, `view`, `play`, `analyze`; editing has no React adapter yet |
+| `io` | `core` |
+| `play` | `core`, `io` |
+| `view`, `analyze` | `core`, `io`, `play` |
+| `react` | `core`, `io`, `view`, `play`, `analyze`; editing has no React adapter yet |
 
 Audio Play exposes a stable `AudioPlayer` command facade over its selected clip,
 queue, mix or document sequence backend. Linked playlist/mixer/recorder Elements compose with that
-owner; they do not add another transport presenter or clock. View retains the
-nonvisual `AudioMeterController` and the `audio-view type="meter"` projection.
-The independent `audio-meter` tag is a compact Analyze monitor beside sampled
+owner; they do not add another transport presenter or clock. View draws along
+time only — a recording's waveform, spectrogram or pitch, a live signal scrolling
+past and the clip editor (DEC-169); it no longer carries the meter's names
+(DEC-172). Audio reads and writes files at `io`, as Score does (DEC-172). The independent `audio-meter` tag is a compact Analyze monitor beside sampled
 level dynamics, frequency-spectrum probing, time-domain oscilloscope inspection
 and transient-cue inspection. These tools borrow the same player graph without
-creating another player or clock. The canonical Analyze meter Element facade
-may import the existing View meter implementation through one reviewed
-compatibility adapter; legacy View Element imports may still register the same
-tag. This is not a blanket Analyze-to-View dependency or permission for other
-Analyze layers to import View. See [Audio Play](design/AUDIO-PLAY-COMPONENTS.md),
+creating another player or clock. Analyze does not import View. See [Audio Play](design/AUDIO-PLAY-COMPONENTS.md),
 [Audio Analyze](design/AUDIO-ANALYZE-COMPONENTS.md), DEC-029 and DEC-037.
 
 ### Document editing in View
@@ -352,7 +359,7 @@ static views remain usable without a player.
 For an edit-enabled composition, the editor owns committed content and Play
 borrows it through the document source. View Elements gain an optional editor
 binding; on the editing Views (`<score-grid>`, `<score-sheet>`,
-`<audio-clip-view>`) `editable` enables mutation gestures against it, and
+`<audio-clip>`) `editable` enables mutation gestures against it, and
 `<score-view>` and `<audio-view>` display it read-only.
 The application creates and owns the editor (DEC-057); Elements borrow it only
 through `.editor`, with no selector attribute. The View owns neither an implicit editor
@@ -398,8 +405,9 @@ introduced modular composition;
 makes it the only model: every Element and Headless runtime is a module with
 typed audio, note, control, transport and source ports; DEC-075 adds message
 ports for discrete values between objects. Kernel `/module`, `/session` and
-`/effect` supply the shared runtime, `/objects` the message object library, and
-`/element` scoped browser discovery.
+`/effect` supply the shared runtime, `/message` the message modules (DEC-097
+moved them out of the retired `/objects`), and `/element` scoped browser
+discovery.
 [Modular composition](design/MODULAR-COMPOSITION.md) owns the context, typed-port,
 route-lease, effect/parameter and Session invariants. DOM layout, resource
 ownership, audio routing and Session membership remain separate relationships.
@@ -419,14 +427,24 @@ persistence and precision remain later stages.
 
 Each package exports `.` and `/package.json`. Score/Audio capability roots are
 APIs; `/element` is the only element spelling. `/elements` and `/api` are not
-public aliases. Kernel exports `/events`, `/element`, `/worker`,
-`/audio-context`, `/player`, `/effect`, `/module`, `/session`, `/meter`,
-`/transport`, `/tick`, `/processor`, `/processor-worklet`, `/objects` and
-`/sequence`. Domain packages have no `/session` alias. Bridge exports its
-capabilities from its package root, components as page elements and code from
-`/component`, and `/component/global`, that entry as one browser bundle
-(DEC-095). Exact entry sets
-are reconciled between manifests and `expectedPublicEntries`.
+public aliases.
+
+The two families organize their entries by capability and layer (`/play`,
+`/play/headless`, `/play/element` and so on). The platform packages, Kernel
+and Bridge, organize theirs by concern (DEC-174): each entry is one contract a
+family or an application imports alone, and an entry that touches the DOM is
+separate from one that does not. Kernel exports `/events`, `/element`,
+`/worker`, `/audio-context`, `/player`, `/drivers`, `/effect`, `/module`,
+`/meter`, `/transport`, `/tick`, `/session`, `/processor`,
+`/processor-worklet`, `/sequence`, `/message` and `/react`; its root
+re-exports every entry except `/react`, which needs React. Domain packages have
+no `/session` alias. Bridge exports its Score/Audio coordination from its
+package root; `/component`, the component runtime as data — manifests,
+settings, themes, saved documents, plugins and exported code — with no DOM or
+UI Kit; `/component/element`, a component on a page, with the UI Kit and the
+families' Elements; and `/component/global`, both as one browser bundle
+(DEC-095). Exact entry sets are reconciled between manifests and
+`expectedPublicEntries`.
 
 Editing adds no entries of its own: its API, Headless and Element pieces ship
 through the existing View entries, and Audio sequence export through Play.
@@ -442,12 +460,13 @@ require: { types: *.d.cts, default: *.cjs }
 ```
 
 `/global` is a browser IIFE of `/auto`, with `types` + `default` only, not ESM/CJS
-conditions. Bridge's `/component/global` is the IIFE of `/component`: it
-exposes `WebMusicComponent`, carries Kernel, UI Kit, Score and Audio from
-source, and registers no element until a page calls
-`defineComponentElement`. Score play exposes `WebMusicScorePlay`; Audio exposes
-`WebMusicAudioPlay`, `WebMusicAudioAnalyze` and `WebMusicAudioView`. These entries
-register elements on evaluation and declare side effects. Worker runtimes also
+conditions. Bridge's `/component/global` is the IIFE of `/component` and
+`/component/element` together: it exposes `WebMusicComponent`, carries Kernel,
+UI Kit, Score and Audio from source, and registers no element until a page
+calls `defineComponentElement`. Score exposes `WebMusicScoreView`,
+`WebMusicScorePlay` and `WebMusicScoreAnalyze`; Audio exposes
+`WebMusicAudioView`, `WebMusicAudioPlay` and `WebMusicAudioAnalyze`. The
+families' bundles register elements on evaluation and declare side effects. Worker runtimes also
 declare registration effects, guarded by `dedicatedWorkerScope()` so SSR and
 main-thread imports register no worker handler. Other public entries remain free
 of import-time side effects.
@@ -471,6 +490,7 @@ without changing `package-policy.mjs`.
 | Packages, entries, dependencies, layers, side effects, DOM-free/optional-peer reachability | [scripts/package-policy.mjs](../scripts/package-policy.mjs) |
 | Element-to-presenter composition and behavior-only exceptions | [scripts/element-composition-policy.mjs](../scripts/element-composition-policy.mjs) |
 | No objects in the packages: no objects entry, object-prefixed module type, list of object names or argument-text parsing (DEC-097) | [scripts/package-forms-policy.mjs](../scripts/package-forms-policy.mjs), run by the architecture checker |
+| Every control a package Component shows is a UI Kit object: Score, Audio and Bridge create no native form control, widget role, 24-unit icon or text-editable node of their own; reviewed musical surfaces are listed with their reason (DEC-110, DEC-131–136); Score's element, render and React sources draw SVG or canvas only in its listed domain views, each with what it draws (DEC-156) | [scripts/component-controls-policy.mjs](../scripts/component-controls-policy.mjs), run by the architecture checker |
 | Element/catalog membership, UI information classes and AST rules | Composition policy and [architecture checker](../scripts/check-architecture.mjs); reviewed membership determines the catalog |
 | Installed API and type/runtime paths | Each package's `exports`, dependencies/peers and `sideEffects` in `package.json` |
 | Output layout and source mapping | Package tsup configurations / build scripts; family `moduleEntries` |

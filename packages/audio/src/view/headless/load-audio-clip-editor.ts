@@ -1,5 +1,5 @@
 import type {AudioClip, AudioFormat} from '../../core';
-import {loadClipFromUrl} from '../../play/api/load';
+import {loadClipFromUrl} from '../../io/load';
 import {createAudioClipEditor, type AudioClipEditor, type AudioClipEditorOptions} from './audio-clip-editor';
 
 /** Limits forwarded to the decoder; there is no context or streaming source. */

@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ScoreBuilder} from '../../src/core';
-import {Effect, renderScoreToBuffer, type HeadlessSynth} from '../../src/play/headless';
+import {Effect, type HeadlessSynth} from '../../src/play/headless';
+import {renderScoreToBuffer} from '../../src/play';
 
 function fixture() {
   const output = {connect: vi.fn(), disconnect: vi.fn()};

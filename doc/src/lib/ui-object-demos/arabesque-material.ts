@@ -1,5 +1,6 @@
 import {Pitch, Rational, type Score} from '@webmusic/score';
 import {inspectScoreChords} from '@webmusic/score/analyze';
+import {arrangeForGuitar, type GuitarArrangement, type WrittenStaffNote} from '@webmusic/score/view';
 import type {HarmonyVoice} from '@webmusic/ui/harmony';
 import {loadArabesqueScore} from '../../components/headless/arabesque-score';
 import type {UiObjectDemoHandle} from './types';
@@ -8,6 +9,8 @@ export interface DemoTone {
   midi: number;
   diatonic: number;
   label: string;
+  /** The written accidental, as a staff draws it beside the note. */
+  accidental?: 'sharp' | 'flat' | 'double-sharp' | 'double-flat';
   role?: HarmonyVoice['role'];
 }
 export interface DemoChord {
@@ -30,8 +33,28 @@ export interface DemoSpan {
   stampStart: number;
   stampEnd: number;
 }
+/** One written note of the excerpt as its score writes it, with when it sounds in seconds. */
+export interface DemoWrittenNote extends WrittenStaffNote {
+  start: number;
+  end: number;
+}
+/** One bar of the excerpt, in seconds and in quarters. */
+export interface DemoBar {
+  number: number;
+  start: number;
+  end: number;
+  stampStart: number;
+  stampEnd: number;
+}
+
 export interface ArabesqueMaterial {
   spans: readonly DemoSpan[];
+  /** The excerpt's bars, as the score measures them. */
+  bars: readonly DemoBar[];
+  /** Where a guitarist's hand plays each note (DEC-129), as `<score-pitch type="fretboard">` shows it. */
+  arrangement: GuitarArrangement;
+  /** The excerpt's notes as written, which `<score-pitch type="staff">` engraves while they sound (DEC-139). */
+  written: readonly DemoWrittenNote[];
   chords: readonly DemoChord[];
   duration: number;
   quarters: number;
@@ -55,7 +78,8 @@ export function projectArabesqueMaterial(score: Score): ArabesqueMaterial {
     const tones = pitches.map((pitch): DemoTone => {
       const degree = (7 + 'CDEFGAB'.indexOf(pitch.step) - 'CDEFGAB'.indexOf(root.step)) % 7;
       const role = primary ? ({0: 'root', 2: 'third', 4: 'fifth', 6: 'seventh'} as const)[degree as 0 | 2 | 4 | 6] : undefined;
-      return {midi: pitch.midi, diatonic: pitch.octave * 7 + 'CDEFGAB'.indexOf(pitch.step), label: pitch.toString(), ...(role ? {role} : {})};
+      const accidental = ({1: 'sharp', [-1]: 'flat', 2: 'double-sharp', [-2]: 'double-flat'} as const)[pitch.alter as 1 | -1 | 2 | -2];
+      return {midi: pitch.midi, diatonic: pitch.octave * 7 + 'CDEFGAB'.indexOf(pitch.step), label: pitch.toString(), ...(accidental ? {accidental} : {}), ...(role ? {role} : {})};
     });
     // Keep distinct voicings distinct: every displayed tone belongs to this span.
     const key = JSON.stringify(span.pitches);
@@ -105,8 +129,23 @@ export function projectArabesqueMaterial(score: Score): ArabesqueMaterial {
     start: previousSeconds, end: duration, stampStart: previousQuarters, stampEnd: quarters,
   });
   const midis = spans.flatMap((span) => span.chord.tones.map((tone) => tone.midi));
+  const seconds = (at: number) => score.timeMap.quartersToSeconds(Rational.from(at));
+  const bars = score.measures
+    .map((measure) => ({number: measure.number, stampStart: measure.onsetQuarters.toFloat(), stampEnd: measure.onsetQuarters.add(measure.durationQuarters).toFloat()}))
+    .filter((bar) => bar.stampStart < quarters)
+    .map((bar): DemoBar => ({...bar, stampEnd: Math.min(bar.stampEnd, quarters), start: seconds(bar.stampStart), end: seconds(Math.min(bar.stampEnd, quarters))}));
+  const written = score.parts.flatMap((part) => part.notes.flatMap((note): DemoWrittenNote[] => {
+    const onset = note.onsetQuarters.toFloat();
+    if (note.rest || !note.pitch || onset >= quarters) return [];
+    return [{
+      midi: note.pitch.midi, step: note.pitch.step, alter: note.pitch.alter, octave: note.pitch.octave,
+      quarters: note.duration.base.toFloat(), dots: note.duration.dots,
+      ...(note.staff === undefined ? {} : {staff: note.staff}), voice: `${part.id}/${note.voice}`,
+      start: seconds(onset), end: score.timeMap.quartersToSeconds(note.onsetQuarters.add(note.duration.quarters)),
+    }];
+  }));
   return {
-    spans, chords: [...chords.values()], quarters, duration,
+    spans, bars, arrangement: arrangeForGuitar(score), written, chords: [...chords.values()], quarters, duration,
     pitchClasses: [...new Set(midis.map((midi) => ((midi % 12) + 12) % 12))],
     low: Math.min(...midis), high: Math.max(...midis),
   };
@@ -126,13 +165,15 @@ export function sourceSpanAt(spans: readonly DemoSpan[], seconds: number): numbe
 }
 
 /**
- * Shared load is cached; disposing one borrower prevents its late UI
- * installation. A failed load, or a mount that throws, shows one line with a
- * Retry button in the host — the one line a canvas may carry (DEC-071).
+ * Mount `mount` once `load` has what it needs. A shared load is cached by the
+ * caller; disposing this borrower prevents its late UI installation. A failed
+ * load, or a mount that throws, shows one line with a Retry button in the
+ * host — the one line a canvas may carry (DEC-071).
  */
-export function mountArabesqueMaterial(
+export function mountLoaded<T>(
   host: HTMLElement,
-  mount: (host: HTMLElement, data: ArabesqueMaterial) => UiObjectDemoHandle,
+  load: () => Promise<T>,
+  mount: (host: HTMLElement, data: T) => UiObjectDemoHandle,
 ): UiObjectDemoHandle {
   let destroyed = false;
   let pending = false;
@@ -140,13 +181,13 @@ export function mountArabesqueMaterial(
   const status = host.ownerDocument.createElement('p');
   status.setAttribute('role', 'status');
   host.append(status);
-  const load = async () => {
+  const attempt = async () => {
     if (destroyed || pending || inner) return;
     pending = true;
     status.textContent = 'Loading Arabesque No. 1…';
     delete host.dataset.objectDemoError;
     try {
-      const data = await loadArabesqueMaterial();
+      const data = await load();
       if (destroyed) return;
       inner = mount(host, data);
       status.remove();
@@ -156,12 +197,12 @@ export function mountArabesqueMaterial(
       host.dataset.objectDemoError = error instanceof Error ? error.message : String(error);
       status.textContent = `Could not load Arabesque No. 1: ${host.dataset.objectDemoError}. `;
       const retry = host.ownerDocument.createElement('button');
-      retry.type = 'button'; retry.textContent = 'Retry'; retry.onclick = () => { void load(); };
+      retry.type = 'button'; retry.textContent = 'Retry'; retry.onclick = () => { void attempt(); };
       status.append(retry);
       if (!status.isConnected) host.append(status);
     } finally { pending = false; }
   };
-  void load();
+  void attempt();
   return {
     destroy() {
       if (destroyed) return;
@@ -169,4 +210,12 @@ export function mountArabesqueMaterial(
       delete host.dataset.objectDemoError;
     },
   };
+}
+
+/** The score material of Arabesque No. 1's opening, loaded once and shared. */
+export function mountArabesqueMaterial(
+  host: HTMLElement,
+  mount: (host: HTMLElement, data: ArabesqueMaterial) => UiObjectDemoHandle,
+): UiObjectDemoHandle {
+  return mountLoaded(host, loadArabesqueMaterial, mount);
 }

@@ -10,6 +10,7 @@ function fixture(extra: NavPage[] = []): NavPage[] {
     ...['score', 'audio'].flatMap((family) => ['element', 'headless'].flatMap((form) =>
       ['play', 'analyze', 'view'].map((capability) => `${family}/${form}/${capability}`))),
     'bridge/headless',
+    'kernel/headless',
   ];
   return [...directories.map((directory) => page(`${directory}/only`, `${directory} only`)), ...extra];
 }
@@ -62,7 +63,9 @@ describe('documentation navigation', () => {
     expect(pager(tree, '/')).toEqual({prev: undefined, next: {type: 'link', label: 'Quick Start', href: '/quick-start/'}});
     expect(pager(tree, '/quick-start').next?.href).toBe('/agent-toolkit/');
     expect(pager(tree, '/agent-toolkit/agents-md/').next?.href).toBe('/score/');
-    expect(pager(tree, '/kernel/api/').next).toBeUndefined();
+    // Kernel's entry pages close the reading order, the root page first (DEC-174).
+    expect(pager(tree, '/kernel/api/').next?.href).toBe('/kernel/api/events/');
+    expect(pager(tree, '/kernel/api/react/').next).toBeUndefined();
     expect(pager(tree, '/not-listed/')).toEqual({});
     expect(links(tree).every((entry) => entry.href.startsWith('/') && entry.href.endsWith('/'))).toBe(true);
   });

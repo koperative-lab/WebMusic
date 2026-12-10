@@ -3,7 +3,7 @@
 
 import {describe, expect, it} from 'vitest';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type PartId, type Score} from '../../src/core';
-import {createAnalysisSession} from '../../src/analyze/headless/session';
+import {createScoreAnalysisSession} from '../../src/analyze/headless/session';
 import {
   formatMetricalPosition,
   projectKeyCandidates,
@@ -15,7 +15,7 @@ import {
   projectTonality,
   projectVoiceFlow,
   soundingMidisAt,
-} from '../../src/analyze/headless/workbench';
+} from '../../src/analyze/api/workbench';
 import {distributions} from '../../src/analyze/core/distributions';
 import {TUNINGS} from '../../src/analyze/core/fretboard-voicing';
 
@@ -60,7 +60,7 @@ function withMotif(): Score {
   });
 }
 
-const analyse = (score: Score) => createAnalysisSession(score).update(score);
+const analyse = (score: Score) => createScoreAnalysisSession(score).update(score);
 
 describe('projectSounding', () => {
   it('answers one sounding set once, for four surfaces at a time', () => {

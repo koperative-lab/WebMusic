@@ -17,6 +17,10 @@ import {PROCESSOR_IMMEDIATE_FRAME, isProcessorGraphMessage, type ProcessorGraphM
 
 export type {ProcessorNodeFactory} from './node';
 
+/**
+ * Options of `createProcessorModule`: the module's ID, the configuration the
+ * processor's `create` receives, and how its node is made.
+ */
 export interface ProcessorModuleOptions {
   /** Module ID; immutable for the module's life and unique in its registry. */
   readonly id: string;
@@ -167,9 +171,13 @@ export type ProcessorModuleState = 'ready' | 'error' | 'detached';
  * resolved in the same audio context.
  */
 export class ProcessorModule implements ModuleHandle {
+  /** The module's ID. */
   readonly id: string;
+  /** The processor's definition with its defaults resolved: name, channels, parameters and messages. */
   readonly definition: ResolvedProcessorDefinition;
+  /** The worklet node it runs in; connect through its ports, not this node. */
   readonly node: AudioWorkletNode;
+  /** One parameter per declared processor parameter. */
   readonly params: ParamSurface;
   /** Declared processing latency, `latencySamples / sampleRate`; never measured. */
   readonly latencySeconds: number;
@@ -226,6 +234,7 @@ export class ProcessorModule implements ModuleHandle {
     this.#listeners = new PortListeners<void>(parts.onCleanupError);
   }
 
+  /** `ready` while it runs, `error` after the processor failed, `detached` once disposed. */
   get state(): ProcessorModuleState { return this.#state; }
   /** The processor's failure message while `state` is `error`. */
   get error(): string | undefined { return this.#error; }

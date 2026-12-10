@@ -139,7 +139,7 @@ updates first. `subscribe(notify)` only says *when* to re-ask.
 
 **Structural, not nominal.** A binding is an object literal satisfying an
 interface. No base class, no registration, no framework adapter — a Headless
-object, a Redux selector, a signal, or a hand-written mock all qualify equally.
+instance, a Redux selector, a signal, or a hand-written mock all qualify equally.
 
 **Commands may be async.** Most commands return `void` or a `Promise`; the
 presenter awaits, repaints from the authoritative snapshot, and routes failures
@@ -303,8 +303,10 @@ plain Node.
 
 ### 4.11 One entry per presenter
 
-Twenty-one public subpaths plus the root barrel, `"sideEffects": false`, zero
-runtime dependencies. Importing `@webmusic/ui/eq` pulls the EQ presenter and
+Twenty-one public subpaths plus the root barrel, `"sideEffects": false`, and
+one runtime dependency: `vexflow`, with which `/pitch`'s staff engraves as a
+score is engraved (DEC-157); `/pitch` and the root barrel load it, no other
+entry does. Importing `@webmusic/ui/eq` pulls the EQ presenter and
 its shared chunk, nothing else; because no entry registers anything on
 evaluation, a bundler may drop every presenter an application does not name.
 *Enforced:* exports, build entries and the side-effect declaration are
@@ -546,12 +548,19 @@ not change the npm subpath.
 | Entry | Objects | Family |
 |---|---|---|
 | `@webmusic/ui` | complete stable surface (barrel over published subpaths), with `THEME_TOKENS`, `STYLE_CONTRACTS` and the skin API | — |
-| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; mapping overlay and tooltips | Values, Drawn controls |
+| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; mapping overlay and tooltips | Values, Drawn controls |
 | `@webmusic/ui/envelope` | ADSR envelope dragged by its handles | Drawn controls |
 | `@webmusic/ui/eq` | EQ response curve and draggable bands | Drawn controls |
 | `@webmusic/ui/timeline` | ruler, regions, loop, selection, playhead and seek | Readouts |
-| `@webmusic/ui/pitch` | keyboard, staff and fretboard read-outs coloured by caller-supplied tone roles | Readouts |
+| `@webmusic/ui/pitch` | keyboard, staff and fretboard read-outs coloured by caller-supplied tone roles; the keyboard is played when its binding has `setNote` | Readouts |
+| `@webmusic/ui/signal` | level meter, waveform trace, spectroscope and history of an audio signal | Signals |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip and wheel: read-outs for material that is still arriving | Readouts |
+
+`@webmusic/ui/status` is the shared ready/loading/waiting/empty/error status
+part every object and component shows (DEC-126), and `@webmusic/ui/stage` the
+API a drawing is hosted in — a DPR-aware canvas or DOM stage and a slider drawn
+on any surface (DEC-127). Neither is an object of a family, and neither is
+deprecated.
 
 These entries draw a component's interface and are **deprecated**. They stay
 exported while the official Score and Audio Components still compose them,
@@ -577,8 +586,6 @@ and leave the public entries in a later minor release; the
 | `@webmusic/ui/spectrum-analyzer` | inspectable log-frequency spectrum with freeze and peak hold |
 | `@webmusic/ui/transient-analyzer` | caller-supplied attack-strength history with sensitivity, freeze and clear actions |
 | `@webmusic/ui/panel` | compound section/slot skeleton for composing specialized presenters |
-| `@webmusic/ui/stage` | generic surface, DPR/resize/rAF-owned canvas stage, status overlay and reusable surface-slider interaction |
-| `@webmusic/ui/status` | shared ready/loading/empty/error status surface |
 | `@webmusic/ui/workbench` | tabbed shell, stable content hosts and a shared presentation clock |
 
 Canonical `part` tokens per presenter, plus every semantic custom property, are

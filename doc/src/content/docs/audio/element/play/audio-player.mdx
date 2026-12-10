@@ -45,6 +45,7 @@ resolve their module context through it, and the outermost player is the
 | Port | Family | Direction | Notes |
 | --- | --- | --- | --- |
 | `output` (alias `main`) | `audio` | output | The player's own chain after its inserts, created when it prepares (play or `preload`). Over a linked playlist or mixer backend it is that group's own stable output (the queue bus or the mix master), observed for taps and never rerouted by the player. Absent while the player is empty; a source-free root has no fabricated output. |
+| `source` | `source` | output | `webmusic.audio-clip`: the clip the player plays, which `<audio-view port="source">` and `<audio-clip port="source">` draw. While the player loads a new `src` or `load()` input, or a caller sets `loading`, the port says `loading` and then any failure, while the clip it had stays playable (DEC-171). |
 
 Containment connects in both directions. Nested players, playlists, recorders,
 views, analysers and `<audio-effect>` declarations attach to the nearest player;
@@ -90,7 +91,7 @@ mixed example.
 ```html
 <audio-player id="session"></audio-player>
 <audio-playlist input="#session" src="/wav/Arabesque%20No.1.wav, /mp3/Arabesque%20No.1.mp3"></audio-playlist>
-<audio-live-view input="#session" type="waveform"></audio-live-view>
+<audio-live input="#session" type="waveform"></audio-live>
 ```
 
 Register Play tags from `@webmusic/audio/play/element` and the live view from
@@ -109,14 +110,14 @@ Headless engine for one clip.
 
 ```html
 <audio-player id="audition"></audio-player>
-<audio-clip-view id="take-view" input="#audition" editable></audio-clip-view>
+<audio-clip id="take-view" input="#audition" editable></audio-clip>
 <script type="module">
   import '@webmusic/audio/play/auto';
   import '@webmusic/audio/view/auto';
   import {loadAudioClipEditor} from '@webmusic/audio/view/headless';
   const editor = await loadAudioClipEditor('/wav/Arabesque%20No.1.wav');
   const player = /** @type {import('@webmusic/audio/play/element').AudioPlayerElement | null} */ (document.getElementById('audition'));
-  const view = /** @type {import('@webmusic/audio/view/element').AudioClipViewElement | null} */ (document.getElementById('take-view'));
+  const view = /** @type {import('@webmusic/audio/view/element').AudioClipElement | null} */ (document.getElementById('take-view'));
   if (player) player.editor = editor;
   if (view) view.editor = editor;
 </script>
@@ -206,15 +207,16 @@ capability. This one is restyled entirely from page CSS:
 <summary>API</summary>
 
 ```ts
-import { loadClipFromUrl } from '@webmusic/audio/play';
+import { loadClipFromUrl } from '@webmusic/audio/io';
 import { gain } from '@webmusic/audio/play/headless';
 import type { AudioPlayerElement } from '@webmusic/audio/play/element';
 
 const el = document.querySelector<AudioPlayerElement>('audio-player')!;
 el.clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav'); // drive a loaded AudioClip (skips src)
 el.effect = gain({ value: 0.8 });            // insert an effect into the graph
-el.setAttribute('volume', '0.8');            // master volume (live attribute)
+el.volume = 0.8;                             // master volume (live; the property now wins over the attribute)
 el.setAttribute('rate', '1.25');             // playback speed (live attribute)
+el.setAttribute('volume-control', 'knob');   // a volume knob in the strip, beside the clock
 await el.load(arrayBuffer);                  // load a non-URL buffer / blob
 await el.player?.play();                     // stable AudioPlayer facade
 ```
@@ -223,13 +225,16 @@ await el.player?.play();                     // stable AudioPlayer facade
 | --- | --- | --- |
 | `src` | attribute | URL of an audio file (format inferred from the extension). Optional if you assign `.clip` / `.player`. |
 | `format` | attribute | Force the decode format (e.g. `wav` / `mp3`) when the extension is missing or wrong. |
-| `controls` | attribute | Module mode uses `auto`, `show` and `hide` as above. Legacy mode is shown by default; `controls="false"` (also `0`/`no`/`off`) hides the transport, leaving a headless element. Toggling it never remounts the transport, so the playhead survives. |
+| `controls` | attribute | `auto` (absent, bare or any other word), `show` or `hide`; `false`, `0`, `no` and `off` also mean `hide` — the words `<score-player>` reads (DEC-159). Alone, `auto` shows the transport; as an inherited leaf of another player's Session it hides it. Toggling it never remounts the transport, so the playhead survives. |
+| `time-control` | attribute | `full` (default) shows `0:12 / 3:40`, `simple` the time played alone, `off` no clock. A word the element does not know reads as `full`. Changes in place, as on `<score-player>` (DEC-159). |
+| `volume-control` | attribute | `off` (default), or a horizontal `fader` or a rotary `knob` in the strip. Either moves the same setting `volume` does, without pinning it; swapping shapes replaces only the control. |
 | `loop` | attribute | `loop` (whole clip) or `loop="a,b"` (an A–B region in seconds). Applied **live** — changing it keeps the playhead instead of rebuilding the player. |
 | `engine` | attribute | `auto` (default) / `buffer` (decoded) / `media` (streamed `<audio>`). |
 | `preserves-pitch` | attribute | Boolean — keep pitch constant when `rate` ≠ 1. Live on the media engine; a documented no-op on the buffer engine, whose `playbackRate` transposes by construction (this package ships no time-stretcher). |
-| `volume` | attribute | Master volume (linear, `0`–`4`, default `1`); applies live. |
-| `rate` | attribute | Playback rate (`0.25`–`4`, default `1`); applies live. |
-| `pan` | attribute | Stereo position, `-1`–`1`; applies live. |
+| `volume` | attribute / property | Master volume (linear, `0`–`4`, default `1`); applies live. |
+| `rate` | attribute / property | Playback rate (`0.25`–`4`, default `1`); applies live. |
+| `pan` | attribute / property | Stereo position, `-1`–`1`; applies live. |
+| `.loop` | property | `true` loops the whole clip, `false` none; a region loop is written in the `loop` attribute. Each of `.volume`, `.rate`, `.pan` and `.loop` is seeded from its attribute until the property is assigned; from then on the property wins and the attribute is ignored, as on `<score-player>` (DEC-159). |
 | `preload` | attribute | On by default: warm the context (created suspended; the first play resumes it), graph and decoded buffer on mount, so the first play does not hitch and a linked meter or analyser binds before it; with an editor, after its first applied revision. The default preload runs after the connecting script, so a `.audioContext`, `.clip` or `.player` assigned in that script is the one it prepares. `preload="none"` opts out. |
 | `.editor` | property | Assign an editor from `loadAudioClipEditor`/`createAudioClipEditor` (any `AudioDocumentSource`); borrowed, never disposed. `undefined` detaches it. Conflicts with independent sources. There is no `editor` attribute. |
 | `.source` | readonly property | Discriminated applied `empty`, `clip` or `sequence` snapshot; sequence includes `sequence`, `assets`, `documentId`, `documentRevision`, and publication `revision`. |
@@ -243,7 +248,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `.effect` | property | An `Effect` recipe for the owned clip compatibility insert; reassigning updates that insert and preserves explicit slots. A caller-owned `.player` keeps its own effect. While the owned player drives a borrowed queue or mix, the recipe waits for the next owned clip; the group keeps its own effects. |
 | `.load(input)` | method | Load a non-URL `ArrayBuffer` / `Blob` imperatively. |
 | `.play(when?)` | method | Start playback. `when` is an absolute `AudioContext.currentTime`, sample-accurate on the buffer engine; the streaming engine waits it out on a timer before starting its media element. A clip, an editor document or a borrowed queue starts through the player's Session. |
-| `.pause()` / `.stop()` | method | Transport. |
+| `.pause()` / `.stop()` | method | Transport. `.stop()` dispatches `webaudio:stop`. |
 | `.seek(seconds)` | method | Seek in content seconds (queue: current-entry seconds; mix: group axis). |
 | `.seconds` / `.currentTime` / `.duration` / `.playing` | readonly property | Read the active backend; empty input reports zero and false. |
 | `.seekFraction(f)` / `.scrub(deltaSeconds)` | method | Seek by fraction, or nudge relative to the playhead; this `scrub` helper does not produce scratch audio. |
@@ -254,7 +259,8 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `.tempoGrid` / `.tempoClock` | property (get) | The playing content's Kernel tempo grid (a document's beat grid or the clip's) and that grid read from `.clock`; see [AudioPlayer](/audio/headless/play/audio-player/). `undefined` without a grid or clock. |
 | `.analyser` | property (get) | The player's `AnalyserNode` (sequence: available after explicit play/preload), e.g. to feed a live [Analyze tool](/audio/element/#analyze) through its `.analyser` property. |
 | `webaudio:seek` | event | `detail = { seconds, region?, progress }` when the user drags the transport. Same shape [`<audio-view>`](/audio/element/view/audio-view/) established; `progress` is an additive extension. Programmatic `seek()` stays silent, so a bound view cannot echo its own event back. |
-| `webaudio:timeupdate` | event | `detail = { seconds, duration, progress }`, on the cursor cadence (~50 ms). |
+| `webaudio:timeupdate` | event | `detail = { seconds, duration, progress, playing }`, on the cursor cadence (~50 ms). |
+| `webaudio:stop` | event | No detail. A stop command was issued, as `<score-player>`'s `webscore:stop` (DEC-159). |
 | `webaudio:sourcechange` | event | `AudioPlayerElementSourceDetail` is the discriminated `.source` snapshot after data, applied sequence revision or player identity changes, including clearing. Without a player (before mounting or after disconnecting), a retained `.clip` reports `kind: 'clip'`. Revision increases per Element. Read `.source` for initial attachment; this event does not require building the audio graph. |
 | `webaudio:documentstatechange` | event | Current `.documentBinding`, including preparation, acknowledgement, failure and recovery. Bubbles and crosses shadow roots. |
 | `webaudio:playerchange` | event | `{player}` after central player identity changes; companions rebind to the new owner. |
@@ -307,8 +313,17 @@ scratch route, clock and resources. For everything else (stop, `scrub`, `setPan`
 The host fills its container width by default, can shrink inside flex/grid
 layouts, and respects `hidden`. Set host width in your application for a narrower
 control; spacing between components belongs to their composition. The transport
-is a strip, as Score's is: the button meets the frame and the seek bar, with no
-inset and no gap by default, and the element is one control high plus its frame.
+is a strip of [UI Kit objects](/uikit/values/), as Score's is (DEC-115): a toggle
+that plays and pauses, a slider that seeks once a drag is let go, the clock, and
+the slider or dial `volume-control` asks for (DEC-159).
+The button meets the frame and the seek bar, with no inset and no gap by default,
+and the element is one control high plus its frame. Its parts are
+`audio-player-strip`, `audio-player-play`, `audio-player-seek`,
+`audio-player-time` (`audio-player-elapsed`, `audio-player-total`) and
+`audio-player-volume`, whose fader is `--wm-transport-volume-width` long, with the
+objects' own parts inside them, such as `toggle-cell` and `fader-fill`; reach
+them with `::part()`. Each reads the `--wm-transport-*` token it read before the
+strip was built from objects, then the shared roles.
 Set `--wm-transport-gap` or the shared `--wm-control-gap` for a gap,
 `--wm-audio-player-surface-padding` (then `--wm-transport-surface-padding`,
 `--wm-component-padding`) for an inset, and the legacy `--wap-height` for a

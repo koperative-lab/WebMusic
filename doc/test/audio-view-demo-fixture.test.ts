@@ -10,8 +10,8 @@ import {acquireAudioViewFixture, whenDemoVisible} from '../src/components/audio-
 import {mountDemos} from '../src/components/demo-lifecycle';
 
 const mocks = vi.hoisted(() => ({decode: vi.fn(), disposeDecode: vi.fn(), analyze: vi.fn(), disposeAnalysis: vi.fn()}));
-vi.mock('@webmusic/audio/play', () => ({createDecoderWorker: () => ({decodeFromUrl: mocks.decode, dispose: mocks.disposeDecode})}));
-vi.mock('@webmusic/audio/analyze', () => ({createAnalysisWorker: () => ({analyze: mocks.analyze, dispose: mocks.disposeAnalysis})}));
+vi.mock('@webmusic/audio/io/worker-client', () => ({createDecoderWorker: () => ({decodeFromUrl: mocks.decode, dispose: mocks.disposeDecode})}));
+vi.mock('@webmusic/audio/analyze/headless', () => ({createAnalysisWorker: () => ({analyze: mocks.analyze, dispose: mocks.disposeAnalysis})}));
 vi.mock('@webmusic/audio', async () => import('../../packages/audio/src/core'));
 
 const releases: Array<() => void> = [];

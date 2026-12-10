@@ -47,7 +47,7 @@ recorder page owns that composition and its recording contract.
 | [`<score-recorder>`](/score/element/play/score-recorder/) | `defineScoreRecorderElement(tag?)` | Record note input → `Score`, replay, download MIDI / MusicXML. |
 | [`<score-synth-panel>`](/score/element/play/score-synth-panel/) | `defineSynthPanelElement(tag?)` | Control panel — `sections` sound / effects / envelope / eq / lfo / macros. |
 | [`<score-metronome>`](/score/element/play/score-metronome/) | `defineScoreMetronomeElement(tag?)` | Clicks on the beats of its own tempo or of the Session's; tap tempo. |
-| — | `defineAllElements()` | Register every element at its default tag (what `@webmusic/score/play/auto` calls). |
+| — | `defineAllScorePlayElements()` | Register every element at its default tag (what `@webmusic/score/play/auto` calls). |
 
 ### Effect declarations and module scope
 
@@ -130,11 +130,11 @@ subscriptions, discovery and owned analysis work, without stopping the player.
 | [`<score-interval>`](/score/element/analyze/score-interval/) | `defineIntervalAnalysisElement(tag?)` |
 | [`<score-scale>`](/score/element/analyze/score-scale/) | `defineScaleAnalysisElement(tag?)` |
 | [`<score-rhythm>`](/score/element/analyze/score-rhythm/) | `defineRhythmAnalysisElement(tag?)` |
-| — | `defineAllAnalysisElements()` registers all four. |
+| — | `defineAllScoreAnalyzeElements()` registers all four. |
 
 ## View
 
-Four View elements group representations by the data and resources they
+Five View elements group representations by the data and resources they
 use.
 
 | Element | Representations | Register |
@@ -143,11 +143,12 @@ use.
 | [`<score-grid>`](/score/element/view/score-grid/) | DAW-style piano-roll grid; edits a borrowed editor with a switchable toolbar. | `defineScoreGridViewElement(tag?)` |
 | [`<score-pitch>`](/score/element/view/score-pitch/) | `keyboard`, `staff` and `fretboard` for currently held MIDI pitches. | `definePitchViewElement(tag?)` |
 | [`<score-sheet>`](/score/element/view/score-sheet/) | Engraved sheet music in pages or a continuous column, editable like a notation program. | `defineSheetViewElement(tag?)` |
+| [`<score-live>`](/score/element/view/score-live/) | `piano-roll` and `waterfall` of the notes played in the last seconds, scrolling as they are played. | `defineScoreLiveElement(tag?)` |
 
-`defineAllViewElements()` from `@webmusic/score/view/element` registers all four.
+`defineAllScoreViewElements()` from `@webmusic/score/view/element` registers all five.
 Each type stays on its owning page.
 `score-view`, `score-grid` and `score-sheet` borrow resolved score data and position;
-`score-pitch` borrows held notes. Each connects to an enclosing player or Rack part by
+`score-pitch` and `score-live` borrow held notes. Each connects to an enclosing player or Rack part by
 containment, or to the player named by `input`.
 
 Editing is part of View. Load an editor with
@@ -226,6 +227,7 @@ of the component background.
 | Piano-roll grid and editing toolbar | [Score grid view](/score/element/view/score-grid/) |
 | Keyboard, staff and fretboard readouts | [Pitch view](/score/element/view/score-pitch/) |
 | Engraved paper and ink | [Sheet view](/score/element/view/score-sheet/) |
+| Live notes scrolling | [`<score-live>`](/score/element/view/score-live/) |
 | Live analysis | Each [Analyze component](#analyze) and its UIKit Harmony/Workbench tokens |
 
 Existing legacy variables and explicit renderer color options retain their

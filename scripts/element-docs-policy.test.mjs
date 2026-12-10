@@ -119,3 +119,13 @@ test('Headless pages share the shape without Styling and render HeadlessDemoFram
   assert.ok(run(headless, '<div>own chrome</div>').some((failure) => failure.includes('HeadlessDemoFrame')));
   assert.ok(run(headless.replace('<PlayerDemo />\n\n', '').replace('It follows a player.', 'It follows a player.\n\n<PlayerDemo />')).some((failure) => failure.includes('first visible content')));
 });
+
+test('a Kernel object page may open with its introduction instead of a demo (DEC-174)', async () => {
+  const {headlessShapeProblems} = await import('./element-docs-policy.mjs');
+  const kernelPage = `---\ntitle: 'TransportClock'\n---\n\`TransportClock\` is affine time math.\n\n## Import\n\nCode.\n\n## Ports and composition\n\nNone.\n\n<details class="component-section">\n<summary>API</summary>\nMembers.\n</details>\n\n## Related\n\n- [Session](/kernel/headless/session-transport/) — the conductor\n`;
+  const run = (file, source) => headlessShapeProblems({pages: [{file, source}], frameFile: 'components/HeadlessDemoFrame.astro', readFile() { throw new Error('none'); }});
+  assert.deepEqual(run('docs/kernel/headless/transport-clock.mdx', kernelPage), []);
+  // A family page still needs its demo first, and a Kernel page keeps every other rule.
+  assert.ok(run('docs/audio/headless/play/transport-clock.mdx', kernelPage).some((failure) => failure.includes('first visible content')));
+  assert.ok(run('docs/kernel/headless/transport-clock.mdx', kernelPage.replace('## Ports and composition\n\nNone.\n\n', '')).some((failure) => failure.includes('Ports and composition')));
+});

@@ -1,7 +1,7 @@
 import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, clamp, finite, setParts, partTokens} from './internal/dom';
-import {componentSurfaceCss, controlBorderFallback} from './internal/surface';
+import {componentSurfaceCss, controlBorderFallback, embeddedSurfaceDeclarations} from './internal/surface';
 import {surfaceHeight} from './internal/control';
 const timelinePart = partTokens('timeline');
 export interface TimelineRange {
@@ -110,6 +110,15 @@ export interface TimelineOptions {
   onError?: (error: unknown) => void;
   /** Install the exported stylesheet into the host. Defaults to true. */
   stylesheet?: boolean;
+  /**
+   * `false` draws the ruler alone (DEC-138): no lane, regions, selection,
+   * loop or seek control, and the playhead runs down the ruler. A view that
+   * draws its own content under a ruler of bars, as a piano roll does, takes
+   * it. Defaults to true.
+   */
+  lane?: boolean;
+  /** Outer surface, or no frame, padding or background when a containing view owns them (DEC-138). Defaults to 'default'. */
+  surface?: 'default' | 'none';
 }
 
 export interface TimelineHandle {
@@ -137,6 +146,10 @@ ${componentSurfaceCss('timeline')}
   font: .75rem/1.2 var(--wm-font-family, var(--wm-font, system-ui, sans-serif));
 }
 
+.wui-timeline[data-lane="false"] {
+  grid-template-rows: var(--wm-timeline-ruler-height, 1.65rem);
+}
+
 .wui-timeline__ruler {
   position: relative;
   min-width: 0;
@@ -147,6 +160,12 @@ ${componentSurfaceCss('timeline')}
   background: var(--wm-timeline-ruler-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));
   color: var(--wm-timeline-muted, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa))));
   user-select: none;
+}
+
+/* The ruler alone (DEC-138) closes its own frame. */
+.wui-timeline[data-lane="false"] .wui-timeline__ruler {
+  border-bottom: var(--wm-line-width, 1px) solid var(--wm-timeline-border, ${controlBorderFallback});
+  border-radius: var(--wm-timeline-radius, var(--wm-control-radius, 0));
 }
 
 .wui-timeline__tick {
@@ -206,18 +225,28 @@ ${componentSurfaceCss('timeline')}
   padding: 0;
   overflow: hidden;
   border: 0;
-  box-shadow: inset 0 0 0 1px var(--wm-timeline-region-border, color-mix(in srgb, var(--wui-timeline-region-color, var(--wm-accent, light-dark(#111, #eee))) 70%, #000));
+  /* Unfilled until it is the current one (Visual design → Controls): many regions stay readable side by side. */
+  box-shadow: inset 0 0 0 1px var(--wm-timeline-region-border, var(--wm-border, light-dark(#d8d8d8, #333)));
   border-radius: var(--wm-timeline-region-radius, var(--wm-control-radius, 0));
-  background: var(--wui-timeline-region-color, var(--wm-timeline-region, var(--wm-accent, light-dark(#111, #eee))));
-  color: var(--wm-timeline-region-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
+  background: var(--wui-timeline-region-color, var(--wm-timeline-region, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))));
+  color: var(--wm-timeline-region-foreground, var(--wm-foreground, light-dark(#111, #eee)));
   cursor: pointer;
+}
+
+/* A region the caller colours keeps its colour, with the ink that reads on it. */
+.wui-timeline__region[data-colored="true"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wui-timeline-region-color) 70%, #000);
+  color: var(--wm-timeline-region-selected-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
 }
 
 .wui-timeline__marker {
   min-width: 2px;
 }
 
+/* The current region is inverted. */
 .wui-timeline__region[aria-pressed="true"] {
+  background: var(--wui-timeline-region-color, var(--wm-timeline-region-selected, var(--wm-accent, light-dark(#111, #eee))));
+  color: var(--wm-timeline-region-selected-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
   box-shadow: inset 0 0 0 2px var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee)));
 }
 
@@ -337,8 +366,11 @@ export function mountTimeline(
   const view = document.defaultView;
   const style = installStyle(document, 'timeline', timelineStyle, options.stylesheet);
 
+  const laneShown = options.lane !== false;
   const root = document.createElement('div');
   root.className = 'wui-timeline';
+  if (!laneShown) root.dataset.lane = 'false';
+  if (options.surface === 'none') for (const [property, value] of Object.entries(embeddedSurfaceDeclarations)) root.style.setProperty(property, value);
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', options.label ?? 'Timeline');
   addClassNames(root, options.classNames?.root);
@@ -380,7 +412,9 @@ export function mountTimeline(
   addClassNames(seek, options.classNames?.seek);
   setParts(seek, timelinePart('seek'), options.parts?.seek);
 
-  root.append(ruler, seek, lane);
+  // The ruler alone carries the playhead; with a lane, the lane does, under the seek control.
+  if (laneShown) root.append(ruler, seek, lane);
+  else root.append(ruler);
 
   let destroyed = false;
   let unsubscribe: (() => void) | undefined;
@@ -610,6 +644,7 @@ export function mountTimeline(
         : `${positionPercent(visibleEnd) - positionPercent(visibleStart)}%`;
       if (region.color) {
         button.style.setProperty('--wui-timeline-region-color', region.color);
+        button.dataset.colored = 'true';
       }
       const editable = !marker && (binding.moveRegion !== undefined || binding.trimRegion !== undefined || binding.splitRegion !== undefined);
       button.disabled =
@@ -748,7 +783,7 @@ export function mountTimeline(
       playhead.hidden = !playheadVisible;
       if (playheadVisible) {
         playhead.style.left = `${positionPercent(rawPlayhead)}%`;
-        lane.append(playhead);
+        (laneShown ? lane : ruler).append(playhead);
       } else {
         playhead.remove();
       }

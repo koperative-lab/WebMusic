@@ -28,7 +28,54 @@ function owner(score: Score) {
   }};
 }
 
+/** Four whole notes and a sixteenth, with no bars: 16¼ quarters, which 32 even cells cut between the 1/480 grid. */
+function unbarred() {
+  const builder = new ScoreBuilder();
+  const part = builder.newPartId();
+  builder.addPart({id: part, name: 'Piano'});
+  builder.addTempo({atQuarters: Rational.ZERO, bpm: 120});
+  for (let at = 0; at < 16; at += 4) {
+    builder.addNote(part, {id: builder.newNoteId(), pitch: Pitch.parse('C4'),
+      onsetQuarters: new Rational(at), duration: Duration.whole(), voice: VoiceId('v')});
+  }
+  builder.addNote(part, {id: builder.newNoteId(), pitch: Pitch.parse('E4'),
+    onsetQuarters: new Rational(16), duration: Duration.sixteenth(), voice: VoiceId('v')});
+  return builder.build();
+}
+
 describe('headless score map navigation', () => {
+  it('lands a seek to any cell\'s start inside that cell, its edges on the grid positions are read on', async () => {
+    // A position is read back through the time map, which reports it on a grid of 1/480 quarter. A cell that
+    // began between two grid points sent a seek to its start back to the point below it, in the cell before.
+    const score = unbarred();
+    expect(score.measures).toHaveLength(0);
+    const view = createScoreMapView({score, maxCells: 32});
+    const cells = view.state.map!.cells;
+    expect(cells).toHaveLength(32);
+    expect(cells[cells.length - 1]!.endQuarters).toBe(16.25);
+    for (const [index, cell] of cells.entries()) {
+      expect(cell.startQuarters * 480, `cell ${index} starts on the grid`).toBeCloseTo(Math.round(cell.startQuarters * 480), 9);
+      expect(cell.endQuarters).toBeGreaterThan(cell.startQuarters);
+      expect(await view.seekQuarters(cell.startQuarters)).toMatchObject({status: 'committed'});
+      expect(view.state.quarters, `seek to cell ${index}`).toBeGreaterThanOrEqual(cell.startQuarters);
+      expect(view.state.quarters, `seek to cell ${index}`).toBeLessThan(cell.endQuarters);
+    }
+    view.dispose();
+
+    // A score shorter than its cells — a sixty-fourth, thirty grid steps — keeps one cell per step, none empty.
+    const builder = new ScoreBuilder();
+    const part = builder.newPartId();
+    builder.addPart({id: part, name: 'Piano'});
+    builder.addNote(part, {id: builder.newNoteId(), pitch: Pitch.parse('C4'),
+      onsetQuarters: Rational.ZERO, duration: new Duration({base: new Rational(1, 16)}), voice: VoiceId('v')});
+    const short = createScoreMapView({score: builder.build(), maxCells: 32});
+    const steps = short.state.map!.cells;
+    expect(steps).toHaveLength(30);
+    expect(steps.every((cell) => cell.endQuarters > cell.startQuarters)).toBe(true);
+    expect(steps[steps.length - 1]!.endQuarters).toBe(1 / 16);
+    short.dispose();
+  });
+
   it('uses the whole tempo map, clamps local gestures, and freezes published geometry', async () => {
     const view = createScoreMapView({score: music()});
     const states = vi.fn();

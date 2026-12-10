@@ -33,11 +33,17 @@ do not mix different barrels into a purported root export list.
 
 **Apply cross-layer exceptions according to actual exports:**
 
-- Bridge's `ScoreAudioSync` and factories are root exports. List and link them
-  in the root API table; their full construction/state/lifecycle explanation
-  belongs on the Headless page and is not copied back.
-- Kernel classes are platform contracts without domain Headless pages. Explain
-  them and functions completely in their sub-entry sections.
+- Bridge's `createScoreAudioSession` and `registerAudioParticipant` are root
+  exports. List and link them in the root API table; their full
+  construction/state/lifecycle explanation belongs on the Headless page and is
+  not copied back.
+- Kernel and Bridge organize their entries by concern (DEC-174): each entry has
+  its own page, titled with its path, and its API Reference names every value
+  the entry's barrel exports in a `Values` table and gives every type a row of
+  its own, with the first sentence of its JSDoc, in a `Types` table (DEC-175)
+  — the documentation check enforces all three. Kernel's
+  main objects have Headless pages that own their construction, members and
+  ownership; the entry page explains the entry's behavior and links them.
 - The UI root page owns entry inventory and the shared presenter shape. Link
   individual presenters' complete definitions rather than rewriting each one.
 - Related types re-exported from the root also need rows linking to their
@@ -49,7 +55,7 @@ Here, `src/` paths are relative to `doc/`.
 
 | File | Responsibility |
 |---|---|
-| `src/content/docs/<family>/api/<cap>.mdx` | Capability reference; family roots use `api/index.mdx`; other roots use `kernel/api.mdx`, `bridge/api.mdx`, `uikit/api.mdx` |
+| `src/content/docs/<family>/api/<cap>.mdx` | Capability reference; family roots use `api/index.mdx`; other roots use `kernel/api/index.mdx`, `bridge/api/index.mdx`, `uikit/api.mdx` |
 | `src/components/ApiSandbox.astro` | Shared editable code surface; the page supplies code, optionally in an MDX `export const` string |
 
 `ApiSandbox` preview is disabled by default. An editable view and static fallback

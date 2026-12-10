@@ -8,6 +8,7 @@ import {projectStaffNotation} from '../core/staff-notation';
 import {staffOf} from '../core/edit-notation';
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {STAFF_SYSTEM_INDENT, StaffSVGVisualizer} from './renderers/staff';
+import {mountButton, mountMenu, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
 
 /** Editing features a sheet can offer. Selection and navigation are always available while editing. */
 export type ScoreSheetFeature = 'pitch' | 'input' | 'duration' | 'tie' | 'accidental' | 'delete' | 'history' | 'zoom';
@@ -137,30 +138,9 @@ function topLineIndex(clef: Clef): number {
 
 // -------------------------------------------------------------------- chrome
 
-const ICONS: Record<string, string> = {
-  select: '<path d="M6 4v15l4-4 3 6 2-1-3-6h6z"/>',
-  input: '<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>',
-  dot: '<path d="M11 11h2v2h-2z"/><path d="M10 10h4v4h-4z"/>',
-  rest: '<path d="M10 4l4 5-3 4 3 4c-2-1-4 0-3 3-3-2-2-6 1-5l-3-4 2-3z"/>',
-  flat: '<path d="M8 3v17c4-1 8-3 8-7 0-3-4-3-8 0"/>',
-  natural: '<path d="M8 3v13l8-3M16 21V8L8 11"/>',
-  sharp: '<path d="M10 3v18M15 3v18M6 10l12-3M6 17l12-3"/>',
-  tie: '<path d="M4 14c4 5 12 5 16 0"/><path d="M5 14c4 3.5 10 3.5 14 0"/>',
-  delete: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
-  undo: '<path d="M9 14l-5-5 5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>',
-  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/>',
-  'zoom-out': '<path d="M5 12h14"/>',
-  'zoom-in': '<path d="M5 12h14M12 5v14"/>',
-  page: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
-  flow: '<path d="M4 6h16M4 10h16M4 14h16M4 18h10"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  whole: '<path d="M7 12a5 3.2 0 1 0 10 0a5 3.2 0 1 0-10 0z"/>',
-  half: '<path d="M6 16a4 2.6 0 1 0 8 0a4 2.6 0 1 0-8 0z"/><path d="M14 16V3"/>',
-  quarter: '<path d="M6 16a4 2.6 0 1 0 8 0a4 2.6 0 1 0-8 0z" fill="currentColor"/><path d="M14 16V3"/>',
-  eighth: '<path d="M6 16a4 2.6 0 1 0 8 0a4 2.6 0 1 0-8 0z" fill="currentColor"/><path d="M14 16V3c0 3 5 4 5 8"/>',
-  '16th': '<path d="M6 17a4 2.6 0 1 0 8 0a4 2.6 0 1 0-8 0z" fill="currentColor"/><path d="M14 17V3c0 3 5 3 5 6M14 7c0 3 5 3 5 6"/>',
-  '32nd': '<path d="M6 18a4 2.6 0 1 0 8 0a4 2.6 0 1 0-8 0z" fill="currentColor"/><path d="M14 18V2c0 2 5 2 5 5M14 6c0 2 5 2 5 5M14 10c0 2 5 2 5 5"/>',
-  '64th': '<path d="M6 19a4 2.6 0 1 0 8 0a4 2.6 0 1 0-8 0z" fill="currentColor"/><path d="M14 19V2c0 2 4 2 4 4M14 5c0 2 4 2 4 4M14 8c0 2 4 2 4 4M14 11c0 2 4 2 4 4"/>',
+/** The kit's glyph for each note value (DEC-135). */
+const DURATION_GLYPHS: Record<ScoreSheetDuration, ControlGlyph> = {
+  whole: 'note-whole', half: 'note-half', quarter: 'note-quarter', eighth: 'note-eighth', '16th': 'note-16th', '32nd': 'note-32nd', '64th': 'note-64th',
 };
 
 /**
@@ -191,21 +171,16 @@ const SHEET_STYLE = `
 :where([data-score-sheet] [part~="toolbar"])::-webkit-scrollbar, :where([data-score-sheet] [part~="viewport"])::-webkit-scrollbar { display: none; }
 :where([data-score-sheet] [part~="toolbar-group"]) { display: flex; flex: none; border-right: var(--wm-line-width, 1px) solid var(--ss-line); }
 :where([data-score-sheet] [part~="toolbar-spacer"]) { flex: 1 1 auto; }
-:where([data-score-sheet] [part~="toolbar"] button) {
-  display: inline-flex; align-items: center; justify-content: center; gap: .25rem; flex: none;
-  min-width: var(--ss-control); height: var(--ss-control); padding: 0 .375rem; margin: 0; border: 0; border-radius: 0;
-  background: transparent; color: var(--ss-muted); font: 500 .6875rem/1 var(--ss-mono); letter-spacing: .04em; cursor: pointer;
+:where([data-score-sheet] [data-sheet-action]) {
+  display: flex; flex: none; min-width: var(--ss-control); height: var(--ss-control);
+  --wm-control-background: transparent; --wm-control-border: transparent; --wm-foreground: var(--ss-muted);
 }
-:where([data-score-sheet] [part~="toolbar"] button:hover) { color: var(--ss-ink); background: var(--ss-raised); }
-:where([data-score-sheet] [part~="toolbar"] button[aria-pressed="true"], [data-score-sheet] [part~="toolbar"] button[aria-expanded="true"]) {
-  color: var(--ss-on-ink); background: var(--ss-ink);
-}
-:where([data-score-sheet] [part~="toolbar"] button:disabled) { opacity: .3; cursor: default; background: transparent; color: var(--ss-muted); }
-:where([data-score-sheet] button:focus-visible, [data-score-sheet] [part~="viewport"]:focus-visible) {
+/* A tool that is on is inverted by its object, from the ink its glyph takes back (Visual design: Toolbars). */
+:where([data-score-sheet] [data-sheet-action] > [data-on="true"]) { --wm-foreground: var(--ss-ink); }
+/* The note-value menu shows the value it writes, so it keeps the ink. */
+:where([data-score-sheet] [data-sheet-action="duration"]) { min-width: calc(var(--ss-control) * 1.75); --wm-foreground: var(--ss-ink); }
+:where([data-score-sheet] [part~="viewport"]:focus-visible) {
   outline: var(--wm-focus-ring, 2px solid var(--ss-ink)); outline-offset: -2px;
-}
-:where([data-score-sheet] [part~="toolbar"] svg, [data-score-sheet] [part~="card"] svg) {
-  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter;
 }
 :where([data-score-sheet] [part~="message"]) {
   display: flex; align-items: center; flex: 0 1 auto; min-width: 0; padding: 0 .5rem; overflow: hidden; white-space: nowrap;
@@ -238,28 +213,6 @@ const SHEET_STYLE = `
 }
 :where([data-score-sheet] [data-note-id]) { cursor: default; }
 :where([data-score-sheet][data-editable] [data-note-id]) { cursor: pointer; }
-:where([data-score-sheet] [part~="overlay"]) {
-  position: absolute; inset: var(--ss-control) 0 0 0; display: flex; justify-content: center; align-items: flex-start;
-  padding: .75rem; background: var(--wm-score-sheet-scrim, var(--wm-scrim, rgb(0 0 0 / .45))); z-index: 2;
-}
-:where([data-score-sheet] [part~="card"]) {
-  width: min(100%, 20rem); background: var(--ss-surface); border: var(--wm-line-width, 1px) solid var(--ss-line); box-shadow: 0 8px 24px rgb(0 0 0 / .18);
-}
-:where([data-score-sheet] [part~="card-header"]) {
-  display: flex; align-items: center; justify-content: space-between; height: var(--ss-control); padding-left: .5rem;
-  border-bottom: var(--wm-line-width, 1px) solid var(--ss-line);
-}
-:where([data-score-sheet] [part~="card-header"] h2) {
-  margin: 0; font: 500 .6875rem/1 var(--ss-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ss-muted);
-}
-:where([data-score-sheet] [part~="card"] button) {
-  display: inline-flex; align-items: center; justify-content: center; gap: .375rem; height: var(--ss-control); min-width: var(--ss-control);
-  margin: 0; padding: 0 .5rem; border: 0; border-radius: 0; background: transparent; color: var(--ss-ink); font: .6875rem/1 var(--ss-mono); cursor: pointer;
-}
-:where([data-score-sheet] [part~="card"] button:hover) { background: var(--ss-raised); }
-:where([data-score-sheet] [part~="card"] [part~="duration-option"][aria-pressed="true"]) { background: var(--ss-ink); color: var(--ss-on-ink); }
-:where([data-score-sheet] [part~="duration-options"]) { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--ss-line); }
-:where([data-score-sheet] [part~="duration-options"] > *) { background: var(--ss-surface); }
 :where([data-score-sheet] [part~="offscreen"]) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
 }
@@ -362,7 +315,6 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
    */
   let preview: {x: number; y: number; contentX: number; contentY: number; from: number} | undefined;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
-  let openCard: 'duration' | undefined;
 
   const root = document.createElement('section');
   root.dataset.scoreSheet = '';
@@ -391,20 +343,33 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   root.append(style, toolbar, viewport, instructions, live);
   host.append(root);
 
-  // ---- toolbar
-  const buttons = new Map<string, HTMLButtonElement>();
-  const icon = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-  const button = (name: string, label: string, run: () => void, part = 'tool-button'): HTMLButtonElement => {
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.setAttribute('part', `${part} score-sheet-${part}`);
-    element.dataset.sheetAction = name;
-    element.setAttribute('aria-label', label);
-    element.title = label;
-    element.innerHTML = icon(name);
-    element.addEventListener('click', () => { run(); });
-    buttons.set(name, element);
-    return element;
+  // ---- toolbar: every control an object of the UI Kit, in a place named for its action
+  const listeners = new Set<() => void>();
+  const subscribe = (listener: () => void): (() => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+  const notify = (): void => { for (const listener of [...listeners]) listener(); };
+  const disabled = new Set<string>();
+  const places = new Map<string, HTMLElement>();
+  const mounts: Array<() => ControlHandle> = [];
+  const objects: ControlHandle[] = [];
+  const common = {stylesheet: 'shared' as const};
+  const place = (name: string, part = 'tool-button'): HTMLElement => {
+    const node = document.createElement('span');
+    node.setAttribute('part', `${part} score-sheet-${part}`);
+    node.dataset.sheetAction = name;
+    places.set(name, node);
+    return node;
+  };
+  const button = (name: string, label: string, glyph: ControlGlyph, run: () => void): HTMLElement => {
+    const host = place(name);
+    mounts.push(() => mountButton(host, {snapshot: () => ({disabled: disabled.has(name)}), press: () => { if (!disposed) run(); }, subscribe}, {...common, label, glyph}));
+    return host;
+  };
+  /** A tool that is on or off; pressing it chooses it, as its `choose` says. */
+  const toggle = (name: string, label: string, glyph: ControlGlyph, on: () => boolean, choose: () => void): HTMLElement => {
+    const host = place(name);
+    mounts.push(() => mountToggle(host, {snapshot: () => ({on: on(), disabled: disabled.has(name)}), setOn: () => { if (!disposed) choose(); }, subscribe},
+      {...common, label, glyph: {off: glyph, on: glyph}}));
+    return host;
   };
   const group = (...children: HTMLElement[]) => {
     const element = document.createElement('div');
@@ -412,74 +377,34 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     element.append(...children);
     return element;
   };
-  const modeGroup = group(button('select', 'Select (Escape)', () => setSetting('inputMode', false)),
-    button('input', 'Note input (N)', () => setSetting('inputMode', true)));
-  const durationButton = button('duration', 'Note value', () => toggleCard('duration'), 'duration-button');
-  durationButton.setAttribute('aria-haspopup', 'dialog');
-  const durationGroup = group(durationButton, button('dot', 'Dot (.)', () => toggleDot()), button('rest', 'Rest (0)', () => restAction()));
-  const accidentalGroup = group(button('flat', 'Flat', () => accidental(-1)), button('natural', 'Natural', () => accidental(0)), button('sharp', 'Sharp', () => accidental(1)));
-  const tieGroup = group(button('tie', 'Tie (+)', () => tieAction()));
-  const deleteGroup = group(button('delete', 'Delete (Del)', () => deleteSelection()));
-  const historyGroup = group(button('undo', 'Undo', () => history('undo')), button('redo', 'Redo', () => history('redo')));
+  const modeGroup = group(toggle('select', 'Select (Escape)', 'select', () => !settings.inputMode, () => setSetting('inputMode', false)),
+    toggle('input', 'Note input (N)', 'draw', () => settings.inputMode, () => setSetting('inputMode', true)));
+  const durationPlace = place('duration', 'duration-button');
+  mounts.push(() => mountMenu(durationPlace, {
+    snapshot: () => ({items: SCORE_SHEET_DURATIONS.map((value) => DURATION_LABELS[value]), index: SCORE_SHEET_DURATIONS.indexOf(settings.duration), disabled: disabled.has('duration')}),
+    select: (index) => { const value = SCORE_SHEET_DURATIONS[index]; if (value && !disposed) chooseDuration(value); },
+    subscribe,
+  }, {...common, label: 'Note value', cardHost: root, glyphs: SCORE_SHEET_DURATIONS.map((value) => DURATION_GLYPHS[value])}));
+  const durationGroup = group(durationPlace, toggle('dot', 'Dot (.)', 'dot', () => settings.dotted, () => toggleDot()), button('rest', 'Rest (0)', 'rest', () => restAction()));
+  const accidentalGroup = group(button('flat', 'Flat', 'flat', () => accidental(-1)), button('natural', 'Natural', 'natural', () => accidental(0)), button('sharp', 'Sharp', 'sharp', () => accidental(1)));
+  const tieGroup = group(button('tie', 'Tie (+)', 'tie', () => tieAction()));
+  const deleteGroup = group(button('delete', 'Delete (Del)', 'delete', () => deleteSelection()));
+  const historyGroup = group(button('undo', 'Undo', 'undo', () => history('undo')), button('redo', 'Redo', 'redo', () => history('redo')));
   const messageLine = document.createElement('div');
   messageLine.setAttribute('part', 'message score-sheet-message');
   messageLine.setAttribute('role', 'status');
   const spacer = document.createElement('div');
   spacer.setAttribute('part', 'toolbar-spacer score-sheet-toolbar-spacer');
-  const zoomGroup = group(button('zoom-out', 'Zoom out', () => zoomBy(1 / ZOOM_STEP)), button('zoom-in', 'Zoom in', () => zoomBy(ZOOM_STEP)),
-    button('page', 'Page view', () => setSetting('layout', 'page')), button('flow', 'Continuous view', () => setSetting('layout', 'flow')));
+  const zoomGroup = group(button('zoom-out', 'Zoom out', 'smaller', () => zoomBy(1 / ZOOM_STEP)), button('zoom-in', 'Zoom in', 'larger', () => zoomBy(ZOOM_STEP)),
+    toggle('page', 'Page view', 'page', () => settings.layout === 'page', () => setSetting('layout', 'page')),
+    toggle('flow', 'Continuous view', 'flow', () => settings.layout === 'flow', () => setSetting('layout', 'flow')));
   toolbar.append(modeGroup, durationGroup, accidentalGroup, tieGroup, deleteGroup, historyGroup, messageLine, spacer, zoomGroup);
-
-  // ---- duration card
-  const overlay = document.createElement('div');
-  overlay.setAttribute('part', 'overlay score-sheet-overlay');
-  overlay.hidden = true;
-  overlay.style.display = 'none';
-  const card = document.createElement('div');
-  card.setAttribute('part', 'card score-sheet-card');
-  card.setAttribute('role', 'dialog');
-  card.setAttribute('aria-modal', 'true');
-  card.setAttribute('aria-labelledby', `${instructions.id}-duration`);
-  const header = document.createElement('div');
-  header.setAttribute('part', 'card-header score-sheet-card-header');
-  const heading = document.createElement('h2');
-  heading.setAttribute('part', 'score-sheet-card-title');
-  heading.id = `${instructions.id}-duration`;
-  heading.textContent = 'Note value';
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.setAttribute('part', 'card-close score-sheet-card-close');
-  close.setAttribute('aria-label', 'Close');
-  close.innerHTML = icon('close');
-  close.addEventListener('click', () => closeCard());
-  header.append(heading, close);
-  const options$ = document.createElement('div');
-  options$.setAttribute('part', 'duration-options score-sheet-duration-options');
-  const durationOptions = SCORE_SHEET_DURATIONS.map((value, index) => {
-    const option = document.createElement('button');
-    option.type = 'button';
-    option.setAttribute('part', 'duration-option score-sheet-duration-option');
-    option.dataset.duration = value;
-    option.setAttribute('aria-label', `${DURATION_LABELS[value]} (${7 - index})`);
-    option.title = DURATION_LABELS[value];
-    option.innerHTML = icon(value);
-    option.addEventListener('click', () => { chooseDuration(value); closeCard(); });
-    return option;
-  });
-  options$.append(...durationOptions);
-  card.append(header, options$);
-  overlay.append(card);
-  root.append(overlay);
-  overlay.addEventListener('pointerdown', (event) => { if (event.target === overlay) closeCard(); });
-  card.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') { event.preventDefault(); closeCard(); return; }
-    if (event.key !== 'Tab') return;
-    const focusable = [close, ...durationOptions];
-    const index = focusable.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.shiftKey ? (index <= 0 ? focusable.length - 1 : index - 1) : (index + 1) % focusable.length;
-    event.preventDefault();
-    focusable[next].focus();
-  });
+  try {
+    for (const mount of mounts.splice(0)) objects.push(mount());
+  } catch (error) {
+    for (const handle of objects.splice(0)) { try { handle.destroy(); } catch { /* The failure is reported below. */ } }
+    disposed = true; root.remove(); throw error;
+  }
 
   // ---- state helpers
   const state = () => editing?.state;
@@ -790,26 +715,18 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     show(toolbar, editable);
     show(modeGroup, editable && has('input'));
     show(durationGroup, editable && (has('input') || has('duration')));
-    show(buttons.get('rest')!, has('input') || has('delete'));
+    show(places.get('rest')!, has('input') || has('delete'));
     show(accidentalGroup, editable && has('accidental'));
     show(tieGroup, editable && has('tie'));
     show(deleteGroup, editable && has('delete'));
     show(historyGroup, editable && has('history'));
     show(zoomGroup, editable && has('zoom'));
-    buttons.get('select')!.setAttribute('aria-pressed', String(!settings.inputMode));
-    buttons.get('input')!.setAttribute('aria-pressed', String(settings.inputMode));
-    buttons.get('dot')!.setAttribute('aria-pressed', String(settings.dotted));
-    buttons.get('page')!.setAttribute('aria-pressed', String(settings.layout === 'page'));
-    buttons.get('flow')!.setAttribute('aria-pressed', String(settings.layout === 'flow'));
-    durationButton.innerHTML = icon(settings.duration);
-    durationButton.setAttribute('aria-label', `Note value: ${DURATION_LABELS[settings.duration]}${settings.dotted ? ', dotted' : ''}`);
-    durationButton.title = durationButton.getAttribute('aria-label')!;
-    durationButton.setAttribute('aria-expanded', String(openCard === 'duration'));
-    for (const option of durationOptions) option.setAttribute('aria-pressed', String(option.dataset.duration === settings.duration));
     const hasSelection = selected().length > 0;
-    for (const name of ['flat', 'natural', 'sharp', 'tie', 'delete']) buttons.get(name)!.disabled = !hasSelection;
-    buttons.get('undo')!.disabled = !state()?.history.canUndo;
-    buttons.get('redo')!.disabled = !state()?.history.canRedo;
+    disabled.clear();
+    if (!hasSelection) for (const name of ['flat', 'natural', 'sharp', 'tie', 'delete']) disabled.add(name);
+    if (!state()?.history.canUndo) disabled.add('undo');
+    if (!state()?.history.canRedo) disabled.add('redo');
+    notify();
     if (editable) {
       viewport.setAttribute('tabindex', '0');
       viewport.setAttribute('aria-describedby', instructions.id);
@@ -817,22 +734,6 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       viewport.removeAttribute('tabindex');
       viewport.removeAttribute('aria-describedby');
     }
-  }
-
-  function toggleCard(kind: 'duration'): void {
-    if (openCard === kind) { closeCard(); return; }
-    openCard = kind;
-    show(overlay, true);
-    syncChrome();
-    (durationOptions.find((option) => option.dataset.duration === settings.duration) ?? close).focus();
-  }
-
-  function closeCard(): void {
-    if (!openCard) return;
-    openCard = undefined;
-    show(overlay, false);
-    syncChrome();
-    durationButton.focus();
   }
 
   function setSetting<K extends keyof ScoreSheetSettings>(key: K, value: ScoreSheetSettings[K], report = true): void {
@@ -1324,6 +1225,9 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       preview = undefined;
       pendingZoom = undefined;
       unsubscribe?.();
+      // One object failing to let go does not keep the others, the systems or the sheet itself on the page.
+      for (const handle of objects.splice(0)) { try { handle.destroy(); } catch (error) { options.onError?.(error); } }
+      listeners.clear();
       disposeSystems();
       root.remove();
     },

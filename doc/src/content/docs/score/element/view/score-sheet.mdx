@@ -206,9 +206,9 @@ The borrowed editor, a supplied session and the player stay alive.
 **Accessibility.** An editable sheet's pages are one focusable region described
 by instructions that list the keys, and a polite live status announces the
 selected or written note and refused edits. Both are read by assistive
-technology but not drawn. Icon buttons carry accessible names and tooltips and
-report their pressed state; the note-value button opens a modal card that keeps
-focus until it closes. Selection draws a frame around the notes, so it does not
+technology but not drawn. The toolbar's buttons and toggles carry accessible
+names and tooltips, and the toggles report their pressed state; the note-value
+menu opens the UI Kit's modal card, which keeps focus until it closes. Selection draws a frame around the notes, so it does not
 rely on color. A read-only sheet is outside the tab order.
 
 </details>
@@ -217,19 +217,24 @@ rely on color. A read-only sheet is outside the tab order.
 <summary>Styling</summary>
 
 The sheet is light DOM, so style its parts with ordinary attribute selectors
-such as `score-sheet [part~="page"]`.
+such as `score-sheet [part~="page"]`. Every control in its toolbar is an object
+of the UI Kit (DEC-135): the select and note-input modes, the dot and the page
+and continuous views are [toggles](/uikit/values/), the rest, accidentals,
+tie, delete, undo, redo and zoom are [buttons](/uikit/values/) with the kit's
+glyphs, and the note value is a [menu](/uikit/values/) that shows each value's
+glyph and opens its card over the sheet. The objects are styled through their
+own contracts.
 
 | Part | Element |
 | --- | --- |
-| `sheet` | The bordered window holding the toolbar, viewport and card overlay. |
-| `toolbar` | The one-row icon toolbar; contains `tool-button`, `duration-button`, `message` and `toolbar-group` dividers. |
+| `sheet` | The bordered window holding the toolbar and viewport; the note-value menu's card opens over it. |
+| `toolbar` | The one-row icon toolbar; its places, each named by `data-sheet-action`, are `tool-button` and `duration-button`, with `message` and `toolbar-group` dividers. |
 | `message` | The short reason for a refused edit, in the toolbar. |
 | `viewport` | The scrolling desk around the pages. |
 | `pages` | The column of pages. |
 | `page` | One paper page (or the whole column in flow layout); holds `title`, `composer` and `system` parts. |
 | `system` | One engraved system. |
 | `selection` | The frame around a selected note or rest. |
-| `overlay` / `card` | The dimmed backdrop and the note-value card; `duration-options` holds each `duration-option`, and the header holds `card-close`. |
 
 The sheet part reflects `data-layout` and, while editable, `data-editable`.
 
@@ -240,11 +245,11 @@ The sheet part reflects `data-layout` and, while editable, `data-editable`.
 | `--wm-score-sheet-paper` | Page background, then `--wm-surface`. |
 | `--wm-score-sheet-background` | The desk around pages, then `--wm-surface-muted`. |
 | `--wm-score-sheet-max-height` | Maximum viewport height before it scrolls; default `40rem`. |
-| `--wm-score-sheet-scrim` | Backdrop behind an open card; then the shared `--wm-scrim`, default 45% black. |
 | `--wm-score-sheet-text-font` | Title and composer font; default a serif stack. |
 | `--wm-foreground`, `--wm-foreground-muted`, `--wm-accent-foreground`, `--wm-surface-muted` | Icons, pressed fills, selection frames and hover fills. |
-| `--wm-control-border`, `--wm-border` | Window, toolbar, page and card lines. |
+| `--wm-control-border`, `--wm-border` | Window, toolbar and page lines. |
 | `--wm-control-size`, `--wm-control-radius`, `--wm-font-mono`, `--wm-focus-ring` | Toolbar geometry, captions and focus outlines. |
+| `--wm-control-scrim`, `--wm-scrim` | The backdrop behind the note-value menu's card, default 45% black. |
 
 ```css
 score-sheet {

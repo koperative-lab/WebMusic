@@ -1,6 +1,8 @@
 import {createAudioSequence, readAudioSequenceRange, retainAudioSequence,
   type AudioAssetReader, type AudioSequence} from '../../core/sequence';
 import {AudioEditError} from '../../core/editing';
+import {AudioClip} from '../../core/model/AudioClip';
+import type {AudioDocumentSnapshot} from '../../core/editing';
 import {serializeWav, type WavBitDepth} from '../../core/serialize/wav';
 
 export interface AudioSequenceRenderOptions {
@@ -97,3 +99,20 @@ function aborted(signal?: AbortSignal): void {
   if (signal.reason instanceof Error) throw signal.reason;
   throw Object.assign(new Error('Audio rendering was cancelled'), {name: 'AbortError'});
 }
+
+/** Anything that holds an audio document, such as an `AudioClipEditor`. */
+export interface AudioDocumentHolder {
+  getSnapshot(): Pick<AudioDocumentSnapshot, 'content' | 'assets'>;
+}
+
+/**
+ * Render an audio document's current sound to a new clip (DEC-077, DEC-172),
+ * so a shared buffer edited in `<audio-clip>` can be written back. The clip is
+ * the caller's; the document is only read.
+ */
+export async function renderAudioDocument(document: AudioDocumentHolder, options: {signal?: AbortSignal} = {}): Promise<AudioClip> {
+  const snapshot = document.getSnapshot();
+  const rendered = await renderAudioSequence(snapshot.content, snapshot.assets, options.signal ? {signal: options.signal} : {});
+  return new AudioClip({sampleRate: rendered.sampleRate, channelData: [...rendered.channelData]});
+}
+

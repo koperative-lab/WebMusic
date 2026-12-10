@@ -1,4 +1,4 @@
-import {adoptHostRule, observeElementSource, type ElementSourceResolution} from '@webmusic/kernel/element';
+import {adoptHostRule, observeElementSource, playerControlsAttr, timeControlAttr, volumeControlAttr, type ElementSourceResolution} from '@webmusic/kernel/element';
 import {isScoreDocumentSource, ScoreDocumentApplicationError, noteMidi, noteOnsetSeconds,
   type Note, type Score, type ScoreDocumentSource, type ScoreDocumentRevision,
   type ScoreDocumentApplicationResult, type ScoreDocumentPlaybackBinding,
@@ -35,11 +35,11 @@ import {audioAvailable, keepSessionPreloaded, preloadEnabled} from './internal/s
 import {ScorePlayerModule} from '../headless/score-module';
 import {ScorePlayer} from '../headless/score-player';
 import {mountModuleTransport, setModuleTransportVisibility} from './internal/module-transport';
+import {mountPlayerStrip} from './internal/player-strip';
 import {createModuleSoundfont} from './internal/lazy-module-soundfont';
 
 let nextElementModuleId = 0;
 import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
-import {mountTransport} from '@webmusic/ui/transport';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /**
@@ -108,9 +108,10 @@ export interface ScorePlayerPlaybackSnapshot extends ScorePlayerTimeUpdateEventD
  * Each one is seeded from its attribute until the matching property is
  * assigned; from then on the property wins and the attribute is ignored.
  *
- * `time-control` adds the clock — `simple` for the elapsed time alone, `full`
- * for `elapsed / total` — and `volume-control` adds a volume control as either
- * a `fader` or a `knob`. Both default to `off` and both change in place;
+ * `time-control` sets the clock — `full` for `elapsed / total`, the default,
+ * `simple` for the elapsed time alone, `off` for none — and `volume-control`
+ * adds a volume control as either a `fader` or a `knob` (default `off`). Both
+ * change in place and read the same words as `<audio-player>` (DEC-159);
  * `volume-control` needs the element's own engine, so it is inert in `.rack`
  * and `.controller` mode.
  *
@@ -339,6 +340,7 @@ export class ScorePlayerElement extends WebMusicElement {
     }
     if (name === 'controls') {
       if (this.handle?.element) setModuleTransportVisibility(this.handle.element, this.moduleControlsVisible);
+      this.syncTransportHost();
       return;
     }
     if (name === 'preload') {
@@ -657,19 +659,18 @@ export class ScorePlayerElement extends WebMusicElement {
   }
 
   /**
-   * The clock the chrome should carry. An unrecognized word reads as `off`
-   * rather than throwing: an attribute is authored by hand, and a typo should
-   * leave the player working with no readout, not break the mount.
+   * The clock the chrome should carry, read as `<audio-player>` reads it
+   * (DEC-159): `full` unless the attribute says `off` or `simple`. An
+   * unrecognized word reads as the default rather than throwing: an attribute
+   * is authored by hand, and a typo should leave the player working.
    */
   private get timeControl(): TimeControl {
-    const raw = this.getAttribute('time-control');
-    return raw === 'simple' || raw === 'full' ? raw : 'off';
+    return timeControlAttr(this);
   }
 
   /** The volume control the chrome should carry, on the same terms. */
   private get volumeControl(): VolumeControl {
-    const raw = this.getAttribute('volume-control');
-    return raw === 'fader' || raw === 'knob' ? raw : 'off';
+    return volumeControlAttr(this);
   }
 
   /**
@@ -695,6 +696,8 @@ export class ScorePlayerElement extends WebMusicElement {
   private setVolumeValue(volume: number): void {
     this.volumeValue = Math.max(0, volume);
     (this.moduleSource?.player ?? this.handle?.player)?.setVolume(this.volumeValue);
+    // The volume control shows the setting however it changed, as `<audio-player>`'s does (DEC-159).
+    this.handle?.update?.();
   }
 
   private setPanValue(pan: number): void {
@@ -1042,14 +1045,26 @@ export class ScorePlayerElement extends WebMusicElement {
       this.insertBefore(host, this.firstChild);
       this.rackHost = host;
     }
-    this.rackHost.hidden = boolAttr(this, 'loading', false);
+    this.syncTransportHost();
     return this.rackHost;
+  }
+
+  /**
+   * The owned host is hidden while a caller prepares the player, and so is the
+   * waiting or status chrome it shows in place of a transport while controls
+   * are hidden (DEC-171): `controls="hide"` hides everything the player draws,
+   * as on `<audio-player>`. A mounted transport hides through its own element.
+   */
+  private syncTransportHost(): void {
+    if (!this.rackHost) return;
+    const preparing = this.isConnected && boolAttr(this, 'loading', false);
+    this.rackHost.hidden = preparing || (this.status !== undefined && !this.moduleControlsVisible);
   }
 
   /** Hide only the owned chrome, retaining its engine, position and authored children. */
   private syncPreparationStatus(): void {
     const preparing = this.isConnected && boolAttr(this, 'loading', false);
-    if (this.rackHost) this.rackHost.hidden = preparing;
+    this.syncTransportHost();
     if (preparing) {
       this.preparationStatus ??= mountStatus(this, {
         snapshot: () => ({kind: 'loading', message: 'Preparing score playback'}),
@@ -1063,6 +1078,7 @@ export class ScorePlayerElement extends WebMusicElement {
   private clearStatus(): void {
     this.status?.destroy();
     this.status = undefined;
+    this.syncTransportHost();
   }
 
   /**
@@ -1074,10 +1090,11 @@ export class ScorePlayerElement extends WebMusicElement {
     this.clearStatus();
     const host = this.ensureTransportHost();
     host.style.position = 'relative';
-    const transport = mountTransport(host, {
+    const transport = mountPlayerStrip(host, {
       snapshot: () => ({playing: false, seconds: 0, progress: 0, disabled: true}),
       play: () => {}, pause: () => {}, seekFraction: () => {}, subscribe: () => () => {},
     }, {label: this.getAttribute('aria-label') ?? 'Score player', onError: (error) => this.reportPlaybackError(error)});
+    transport.setChrome({time: 'off'});
     const over = mountStatusOver(host, {snapshot: () => ({kind: 'waiting', message})});
     this.status = {...over, destroy: () => { over.destroy(); transport.destroy(); }};
     this.syncPreparationStatus();
@@ -1225,6 +1242,7 @@ export class ScorePlayerElement extends WebMusicElement {
       timeControl: this.timeControl,
       volumeControl: this.volumeControl,
       volume: this.volumeValue,
+      getVolume: () => this.volumeValue,
       // The slider moves the same knob `volume` sets, so keep the element's
       // value in step — without pinning it, since the reader did not assign
       // the property and the attribute should still win a later change.
@@ -1677,7 +1695,8 @@ export class ScorePlayerElement extends WebMusicElement {
   }
 
   private get moduleControlsVisible(): boolean {
-    return this.getAttribute('controls') === 'show' || (!!this.ownedSession && this.getAttribute('controls') !== 'hide');
+    const controls = playerControlsAttr(this);
+    return controls === 'show' || (!!this.ownedSession && controls !== 'hide');
   }
 
   private publishModuleChange(): void {

@@ -42,6 +42,10 @@ function connect(source: AudioNode, destination: AudioNode): ConnectionLease {
   });
 }
 
+/**
+ * Options of `AudioOutputPort`: its ID, the destination it plays to while nothing
+ * is connected, and where cleanup errors go.
+ */
 export interface AudioOutputPortOptions {
   id?: string;
   defaultDestination?: AudioNode;
@@ -189,6 +193,7 @@ export class AudioOutputPort {
   }
 }
 
+/** Options of `AudioInputPort`: its ID, whether it sums producers or takes one, and its declared latency in seconds. */
 export interface AudioInputPortOptions {
   id?: string;
   /** `sum` (default) mixes several producers; `single` rejects a second one. */

@@ -61,6 +61,7 @@ function constantControl(audio: BaseAudioContext, initial: number) {
   };
 }
 
+/** Options of `ControlSource`: the value it starts at. */
 export interface ControlSourceOptions extends GraphModuleOptions {
   /** The value it starts at. Default 0. */
   readonly value?: number;
@@ -154,6 +155,7 @@ export class TransportReadout extends GraphModule {
 
 // --- gamepad and HID ------------------------------------------------------------------
 
+/** Options of `GamepadSource`: which gamepad it reads. */
 export interface GamepadSourceOptions extends GraphModuleOptions {
   /** Which gamepad. Default 0. */
   readonly index?: number;
@@ -267,6 +269,7 @@ export function toOsc(value: Message): OscPacket | undefined {
   return {address: value.selector, args};
 }
 
+/** Options of `OscSource` and `OscSink`: the WebSocket address of the OSC bridge. */
 export interface OscOptions extends GraphModuleOptions {
   /** The WebSocket address of an OSC bridge: `ws://` or `wss://`. */
   readonly url: string;

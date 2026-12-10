@@ -4,6 +4,25 @@ import {finitePositive, addClassNames, setParts, partTokens} from './internal/do
 import {mountStatus, type StatusHandle, type StatusState} from './status';
 import {componentSurfaceCss} from './internal/surface';
 import {hiddenScrollbarCss} from './internal/icons';
+export {
+  DISPLAY_FRAME_LEAST,
+  DISPLAY_ROLES,
+  DISPLAY_SIZES,
+  defaultDisplayPalette,
+  displayFrameStyle,
+  displayFrameStyleContract,
+  mountDisplayFrame,
+  parseDisplayColor,
+  type DisplayBox,
+  type DisplayFrameContractOptions,
+  type DisplayFrameHandle,
+  type DisplayFrameOptions,
+  type DisplayPalette,
+  type DisplayRGB,
+  type DisplayRole,
+  type DisplaySize,
+  type DisplayTheme,
+} from './internal/display-frame';
 const stagePart = partTokens('stage');
 const canvasStagePart = partTokens('canvas-stage');
 

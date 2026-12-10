@@ -35,7 +35,8 @@
 //
 // This file is the element coordinator. Pure mapping rules live in
 // internal/synth-panel-model, Web Audio ownership is the public headless
-// SynthPanelAudioGraph, and all interactive DOM comes from @webmusic/ui.
+// SynthPanelAudioGraph, and its interface is composed from UI Kit objects in
+// internal/synth-ui (DEC-121), with the envelope, EQ and status objects.
 // ============================================================================
 
 import {mountStatus, type StatusHandle} from "@webmusic/ui/status";
@@ -46,19 +47,26 @@ import {
   type EnvelopeHandle,
 } from "@webmusic/ui/envelope";
 import {mountEq, type EqBinding, type EqHandle} from "@webmusic/ui/eq";
-import {mountLfo, type LfoBinding, type LfoHandle} from "@webmusic/ui/lfo";
-import {mountParameterRack, type ParameterRackBinding, type ParameterRackHandle} from "@webmusic/ui/parameter";
-import type {ModuleHandle, ParamHandle, ParamSurface} from '@webmusic/kernel/module';
+import {
+  mountLfoPanel,
+  mountMacroDials,
+  mountParameterDials,
+  mountSynthSections,
+  type LfoBinding,
+  type LfoHandle,
+  type MacroRackHandle,
+  type ParameterRackBinding,
+  type ParameterRackHandle,
+  type SynthSectionsHandle,
+} from "./internal/synth-ui";
+import {panelParameterOf, parameterGroupsOf, type ModuleHandle, type ParamHandle} from '@webmusic/kernel/module';
 import {
   observeModuleContext,
   observeModuleTarget,
   notifyModuleChange,
 } from '@webmusic/kernel/element';
-import {mountMacroRack, type MacroRackHandle} from "@webmusic/ui/macro";
-import {mountSectionPanel, type SectionPanelHandle} from "@webmusic/ui/panel";
 import {
   LfoController,
-  lfoWave,
   type LfoControllerState,
   type LfoTarget,
 } from "../headless/lfo";
@@ -88,36 +96,24 @@ import {
 } from "./internal/synth-panel-model";
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
-/** Structural UI projection. The handles retain all parameter authority. */
+/**
+ * Structural UI projection. The handles retain all parameter authority; each
+ * dial shows its parameter as Kernel's `panelParameterOf` reads it, as
+ * `<audio-panel>`'s dials do (DEC-160).
+ */
 function parameterSurfaceBinding(
-  surfaces: readonly {id: string; label: string; params: ParamSurface}[],
+  surfaces: readonly {id: string; label: string; handles: readonly ParamHandle[]}[],
   accepts: (handle: ParamHandle) => boolean = () => true,
 ): ParameterRackBinding {
   const parameters = new Map<string, {handle: ParamHandle; group: string}>();
   for (const surface of surfaces) {
-    for (const handle of surface.params.handles) {
+    for (const handle of surface.handles) {
       if (!accepts(handle)) continue;
       parameters.set(`${surface.id}/${handle.descriptor.id}`, {handle, group: surface.label});
     }
   }
   return {
-    snapshot: () => ({parameters: [...parameters].map(([id, {handle, group}]) => {
-      const descriptor = handle.descriptor;
-      const state = handle.snapshot;
-      const displayRange = descriptor.displayRange ?? descriptor.range;
-      return {
-        id,
-        label: descriptor.label ?? descriptor.id,
-        value: state.baseValue,
-        min: Math.min(displayRange.min, state.baseValue),
-        max: Math.max(displayRange.max, state.baseValue),
-        step: descriptor.step,
-        unit: descriptor.unit === 'native' ? undefined : descriptor.unit,
-        group,
-        disabled: state.disposed,
-        modulationRange: state.modulationRange,
-      };
-    })}),
+    snapshot: () => ({parameters: [...parameters].map(([id, {handle, group}]) => ({...panelParameterOf(handle), id, group}))}),
     setValue: (id, value) => parameters.get(id)?.handle.setBaseValue(value),
     subscribe: (notify) => {
       const releases = [...parameters.values()].map(({handle}) => handle.subscribe(notify));
@@ -141,7 +137,6 @@ const MUTED = 'var(--wm-foreground-muted, light-dark(#777, #aaa))';
 const LINE = 'var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))';
 const SURFACE = 'var(--wm-surface, light-dark(#fff, #111))';
 const RAISED = 'var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))';
-const ON_INK = 'var(--wm-accent-foreground, light-dark(#fff, #111))';
 
 // The panel is the component's one frame. Sections are divided by hairlines,
 // and every presenter mounted in a section leaves its own frame to the panel.
@@ -163,27 +158,11 @@ const SYNTH_PANEL_COMPATIBILITY_STYLE = `
   color: var(--synth-head, var(--wm-panel-foreground, ${INK}));
 }
 :where(.panel > .sec) { padding: .6rem; }
-:where(.panel .wui-parameter-rack) {
-  padding: var(--wm-parameter-surface-padding, 0);
-  border: var(--wm-parameter-surface-border, 0);
-  border-radius: var(--wm-parameter-surface-radius, 0);
-  background: var(--wm-parameter-surface-background, transparent);
-}
-:where(.panel .wui-macro-rack) {
-  padding: var(--wm-macro-rack-surface-padding, 0);
-  border: var(--wm-macro-rack-surface-border, 0);
-  border-radius: var(--wm-macro-rack-surface-radius, 0);
-  background: var(--wm-macro-rack-surface-background, transparent);
-}
 :where(.panel > .sec + .sec) { border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, ${LINE}); }
 :where(.panel [part~="synth-status"].wui-status) {
   padding: 0;
   border: 0;
   background: transparent;
-}
-:where(.panel .wui-macro-rack > [part~="item"] + [part~="item"]) {
-  padding-top: var(--wm-macro-rack-gap, .55rem);
-  border-top: var(--wm-line-width, 1px) solid var(--synth-box-border, ${LINE});
 }
 `;
 
@@ -218,50 +197,6 @@ const SYNTH_ENVELOPE_COMPATIBILITY_STYLE = `
 }
 `;
 
-// The LFO's own box keeps what the LFO draws: this rule never applied while the LFO's stylesheet, which follows
-// this one, had the same specificity, and it applies now that the kit's rules have none (DEC-101). It therefore
-// carries only the two legacy hooks, each over the LFO's own chain, so the box looks as it did until one is set.
-const SYNTH_LFO_COMPATIBILITY_STYLE = `
-:where(.lfo) {
-  border-radius: var(--synth-radius, var(--wm-lfo-surface-radius, var(--wm-component-radius, var(--wm-lfo-radius, var(--wm-control-radius, 0)))));
-  color: var(--synth-head, var(--wm-lfo-foreground, ${INK}));
-}
-:where(.lfo [part~="control"]) {
-  color: var(--synth-label, var(--wm-lfo-label, ${MUTED}));
-}
-:where(.lfo [part~="input"]) {
-  background: var(--synth-track, var(--wm-lfo-track, var(--wm-control-track, var(--wm-surface-muted, light-dark(#dcdcdc, #333)))));
-}
-:where(.lfo [part~="input"])::-webkit-slider-thumb {
-  background: var(--synth-thumb, var(--wm-lfo-thumb, var(--wm-control-thumb, ${INK})));
-}
-:where(.lfo [part~="input"])::-moz-range-thumb {
-  background: var(--synth-thumb, var(--wm-lfo-thumb, var(--wm-control-thumb, ${INK})));
-}
-:where(.lfo [part~="shape"].shape) {
-  border-color: var(--synth-box-border, var(--wm-lfo-chip-border, ${LINE}));
-  background: var(--synth-bg, var(--wm-lfo-chip-background, ${SURFACE}));
-  color: var(--synth-head, var(--wm-lfo-chip-foreground, ${INK}));
-}
-:where(.lfo [part~="wave"].wave) {
-  background: var(--synth-graph-bg, var(--wm-lfo-wave-background, ${SURFACE}));
-}
-:where(.lfo [part~="curve"].lfo-curve) {
-  stroke: var(--synth-graph, var(--wm-lfo-wave, ${INK}));
-}
-:where(.lfo [part~="head"].head) {
-  stroke: var(--synth-accent, var(--wm-lfo-head, ${INK}));
-}
-:where(.lfo [part~="run"].run[aria-pressed="true"]) {
-  background: var(--synth-thumb, var(--wm-lfo-button-background, ${INK}));
-  color: var(--wm-lfo-button-foreground, ${ON_INK});
-}
-:where(.lfo [part~="shape"].shape.on) {
-  background: var(--synth-thumb, var(--wm-lfo-chip-active-background, ${INK}));
-  color: var(--wm-lfo-chip-active-foreground, ${ON_INK});
-}
-`;
-
 const SYNTH_EQ_COMPATIBILITY_STYLE = `
 :where(.graph.eq) {
   padding: var(--wm-eq-surface-padding, 0);
@@ -283,7 +218,7 @@ const SYNTH_EQ_COMPATIBILITY_STYLE = `
 :where(.graph.eq [part~="point"].point) { fill: var(--synth-graph, var(--wm-eq-point, ${INK})); }
 `;
 
-export { lfoWave, parseSections };
+export { parseSections };
 export type {
   Envelope,
   EnvelopeRanges,
@@ -351,7 +286,7 @@ export class SynthPanelElement extends WebMusicElement {
   private targetRef?: LfoTarget;
 
   private root?: ShadowRoot;
-  private panelHandle?: SectionPanelHandle;
+  private panelHandle?: SynthSectionsHandle;
   private sectionStatuses: StatusHandle[] = [];
   private ctx?: AudioContext;
   private explicitModuleTarget?: ModuleHandle | null;
@@ -362,7 +297,7 @@ export class SynthPanelElement extends WebMusicElement {
   private targetRelease?: () => void;
   private chainRelease?: () => void;
   private moduleBindingGeneration = 0;
-  private attachedLfoPanel?: SectionPanelHandle;
+  private attachedLfoPanel?: SynthSectionsHandle;
   private attachedLfoAmountHandle?: ParameterRackHandle;
   private pendingAttachedLfo?: ParamLfoConfig;
   private pendingAttachedLfoScope?: {generation: number; target?: ModuleHandle};
@@ -1026,11 +961,10 @@ export class SynthPanelElement extends WebMusicElement {
     const ownerDocument = (this.root as unknown as {ownerDocument?: Document}).ownerDocument;
     if (!ownerDocument) return false;
 
-    // The compound UI presenter owns the style, section and slot skeleton.
-    // This Element only maps domain bindings into the five specialized
-    // presenter kinds mounted in those returned slots.
+    // The sections are this package's skeleton (DEC-121); each slot holds what
+    // its section shows, composed from UI Kit objects.
     try {
-      this.panelHandle = mountSectionPanel(
+      this.panelHandle = mountSynthSections(
         this.root,
         sections.map((sectionName) => ({
           id: sectionName,
@@ -1053,7 +987,6 @@ export class SynthPanelElement extends WebMusicElement {
             SYNTH_PANEL_COMPATIBILITY_STYLE,
             SYNTH_ENVELOPE_COMPATIBILITY_STYLE,
             SYNTH_EQ_COMPATIBILITY_STYLE,
-            SYNTH_LFO_COMPATIBILITY_STYLE,
           ].join("\n"),
         },
       );
@@ -1103,14 +1036,14 @@ export class SynthPanelElement extends WebMusicElement {
   private wireSound(host: HTMLElement): void {
     if (this.attachedMode) {
       const target = this.attachedTarget;
-      this.soundHandle = mountParameterRack(host, parameterSurfaceBinding(
-        target?.params && hasInstrumentParameters(target) ? [{id: target.id, label: 'Sound', params: target.params}] : [],
+      this.soundHandle = mountParameterDials(host, parameterSurfaceBinding(
+        target?.params && hasInstrumentParameters(target) ? [{id: target.id, label: 'Sound', handles: target.params.handles}] : [],
         (handle) => !isEnvelopeParameter(handle),
       ), {layout: 'grouped', emptyLabel: 'No instrument parameters available', onError: (error) => this.reportLfoError(error)});
       return;
     }
     if (!this.soundParams.length) { this.waitForSection(host, 'Waiting for sound parameters…'); return; }
-    this.soundHandle = mountParameterRack(host, {
+    this.soundHandle = mountParameterDials(host, {
         snapshot: () => ({parameters: this.soundParams.map((param,index)=>({id:String(index),label:param.name,value:this.soundValues.get(index)??param.value,min:param.options?.length?0:param.min,max:param.options?.length?(param.options.length-1):param.max,step:param.options?.length?1:param.step,unit:param.unit,options:param.options,group:param.group}))}),
         setValue: (id, value) => {
           const index = Number(id);
@@ -1147,18 +1080,23 @@ export class SynthPanelElement extends WebMusicElement {
   private wireEffects(host: HTMLElement): void {
     if (this.attachedMode) {
       const target = this.attachedTarget;
-      const surfaces = target?.inserts
-        ? target.inserts.instances.map((instance) => ({id: instance.id, label: instance.recipe.label ?? instance.slotId, params: instance.params}))
-        : target?.params && !hasInstrumentParameters(target) ? [{id: target.id, label: (target as ModuleHandle & {label?: string}).label ?? 'Effect', params: target.params}] : [];
-      this.effectHandle = mountParameterRack(host, parameterSurfaceBinding(surfaces), {
+      // Kernel's groups, as `<audio-panel>` reads them (DEC-160): each insert on a chain, or an effect's own parameters.
+      // An instrument's own parameters belong to the sound and envelope sections, not here.
+      const groups = parameterGroupsOf(target, 'Effect');
+      const surfaces = (target?.inserts
+        ? groups.filter((group) => group.key !== target.id)
+        : target && !hasInstrumentParameters(target) ? groups : []
+      ).map((group) => ({id: group.key, label: group.label, handles: group.handles}));
+      this.effectHandle = mountParameterDials(host, parameterSurfaceBinding(surfaces), {
         layout: 'grouped', emptyLabel: target ? 'No effect parameters available' : 'Module target unavailable',
         onError: (error) => this.reportLfoError(error),
       });
       return;
     }
     if (!this.ctx || !this.effectList.length) { this.waitForSection(host, 'Waiting for an effects graph…'); return; }
-    this.effectHandle = mountParameterRack(host, {
-        snapshot: () => ({parameters: this.audio.effectNodes.flatMap((node,index)=>Object.entries(node.params??{}).map(([name,param])=>{const [min,max,step]=PARAM_RANGE[name]??[0,1,.01];return{id:`${index}:${name}`,label:name,value:this.effectValues[index]?.[name]??param.value,min,max,step,unit:PARAM_UNIT[name],group:this.effectList[index]?.label??`fx ${index+1}`}}))}),
+    this.effectHandle = mountParameterDials(host, {
+        // Each parameter sweeps as its own recipe says (a filter's gain is dB, a gain stage's linear), then as the shared table does.
+        snapshot: () => ({parameters: this.audio.effectNodes.flatMap((node,index)=>Object.entries(node.params??{}).map(([name,param])=>{const own=this.effectList[index]?.parameterDescriptors?.[name];const [tableMin,tableMax,tableStep]=PARAM_RANGE[name]??[0,1,.01];const sweep=own?.displayRange??own?.range;return{id:`${index}:${name}`,label:name,value:this.effectValues[index]?.[name]??param.value,min:sweep?.min??tableMin,max:sweep?.max??tableMax,step:own?.step??tableStep,unit:own?.unit??PARAM_UNIT[name],group:this.effectList[index]?.label??`fx ${index+1}`}}))}),
         setValue: (id,value) => {const [rawIndex,name]=id.split(':');const index=Number(rawIndex);(this.effectValues[index]??={})[name]=value;const target=this.audio.effectNodes[index]?.params?.[name];if(target)target.value=value},
       }, {layout:'grouped',onError:(error)=>this.reportLfoError(error)});
   }
@@ -1167,9 +1105,9 @@ export class SynthPanelElement extends WebMusicElement {
 
   private wireAttachedEnvelope(host: HTMLElement): void {
     const target = this.attachedTarget;
-    // The rack sits in the section as the sound rack does, captioned by its group: one frame, the panel's.
-    this.attachedEnvelopeHandle = mountParameterRack(host, parameterSurfaceBinding(
-      target?.params ? [{id: target.id, label: 'Instrument envelope', params: target.params}] : [],
+    // The dials sit in the section as the sound's do, captioned by their group: one frame, the panel's.
+    this.attachedEnvelopeHandle = mountParameterDials(host, parameterSurfaceBinding(
+      target?.params ? [{id: target.id, label: 'Instrument envelope', handles: target.params.handles}] : [],
       isEnvelopeParameter,
     ), {layout: 'grouped', emptyLabel: 'No instrument envelope parameters available', onError: (error) => this.reportEnvelopeError(error)});
     // An explanation, so assistive technology only (no visible prose in a component).
@@ -1445,7 +1383,7 @@ export class SynthPanelElement extends WebMusicElement {
   }
 
   private wireAttachedLfo(host: HTMLElement): void {
-    this.attachedLfoPanel = mountSectionPanel(host, ['control', 'amount', 'availability'], {label: 'Parameter LFO', stylesheet: false});
+    this.attachedLfoPanel = mountSynthSections(host, ['control', 'amount', 'availability'], {label: 'Parameter LFO', kind: 'subpanel'});
     const target = this.attachedLfoTarget();
     const controller = this.attachedLfo();
     this.attachedLfoPanel.describe('availability', target?.descriptor.modulation === 'audio-rate'
@@ -1455,7 +1393,7 @@ export class SynthPanelElement extends WebMusicElement {
     if (amount && target) {
       const range = target.descriptor.displayRange ?? target.descriptor.range;
       const suggestedMax = Math.min(Number.MAX_VALUE, (range.max - range.min) / 2);
-      this.attachedLfoAmountHandle = mountParameterRack(amount, {
+      this.attachedLfoAmountHandle = mountParameterDials(amount, {
         snapshot: () => {
           const value = this.attachedLfo()?.snapshot().amount ?? this.lfoAmountValue ?? 1;
           return {parameters: [{id: 'amount', label: 'Amount', value, min: 0, max: Math.max(1, suggestedMax, value),
@@ -1486,7 +1424,7 @@ export class SynthPanelElement extends WebMusicElement {
     }
     try {
       const controllers = this.parameterMacroList.map((config) => getParameterMacroController(surface, config));
-      this.macroHandle = mountMacroRack(host, controllers.map((controller, index) => ({
+      this.macroHandle = mountMacroDials(host, controllers.map((controller, index) => ({
         snapshot: () => controller.snapshot(),
         subscribe: (notify) => controller.subscribe(notify),
         setValue: (value) => {
@@ -1595,24 +1533,9 @@ export class SynthPanelElement extends WebMusicElement {
     this.retainedLfoState = { shape, rate, depth, phase };
   }
 
+  /** Subclass seam for application-owned markup: the default is the LFO composed from UI Kit objects (DEC-121). */
   protected mountSynthLfoUI(host: HTMLElement, binding: LfoBinding): LfoHandle {
-    return mountLfo(host, binding, {
-      classNames: {
-        root: "lfo",
-        row: "lfo-row",
-        run: "run",
-        shapes: "shapes",
-        shape: "shape",
-        rateInput: "rate",
-        depthInput: "depth",
-        rateValue: "val ratev",
-        depthValue: "val depthv",
-        wave: "wave",
-        curve: "lfo-curve",
-        head: "head",
-      },
-      onError: (error) => this.reportLfoError(error),
-    });
+    return mountLfoPanel(host, binding, {onError: (error) => this.reportLfoError(error)});
   }
 
   protected reportLfoError(error: unknown): void {
@@ -1697,7 +1620,7 @@ export class SynthPanelElement extends WebMusicElement {
 
   private wireMacros(host: HTMLElement): void {
     if (!this.macroList.length) { this.waitForSection(host, 'Waiting for macro controls…'); return; }
-    this.macroHandle = mountMacroRack(
+    this.macroHandle = mountMacroDials(
       host,
       this.macroList.map((macro, index) => ({
         snapshot: () => {

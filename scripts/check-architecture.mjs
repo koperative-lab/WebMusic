@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import ts from 'typescript';
 import {
+  capabilityAliases,
   capabilityDependencies,
   domFreeEntrySources,
   domainFamilies,
@@ -21,6 +22,7 @@ import {releasePackageNames} from './release-packages.mjs';
 import {manifestBoundaryProblems, unpublishedWorkspacePackage} from './release-surface.mjs';
 import {isIdentifierReference, isRuntimeIdentifierReference} from './architecture-identifiers.mjs';
 import {packageFormProblems} from './package-forms-policy.mjs';
+import {scanComponentControls, scoreDrawingProblems, unusedSurfaceExemptions} from './component-controls-policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
@@ -29,13 +31,16 @@ const rootManifest = JSON.parse(await readFile(path.join(root, 'package.json'), 
 
 // The UI Kit holds objects (DEC-110). An object entry exports objects that one
 // family page each documents; a component entry draws a component's interface,
-// is deprecated and has no page. Keep both lists explicit so moving an entry
-// between them is a reviewed change.
+// is deprecated and has no page; a shared entry is what every object and
+// component builds on — the status part, the stage a drawing is hosted in —
+// documented on the root page (DEC-126, DEC-127). Keep the lists
+// explicit so moving an entry between them is a reviewed change.
 const uiEntryLevelPolicy = Object.freeze({
-  object: ['controls', 'envelope', 'eq', 'harmony', 'pitch', 'timeline'],
+  object: ['controls', 'envelope', 'eq', 'harmony', 'pitch', 'signal', 'timeline'],
+  shared: ['stage', 'status'],
   component: [
     'analysis', 'level-analyzer', 'lfo', 'macro', 'meter', 'minimap', 'mixer', 'note', 'oscilloscope', 'panel',
-    'parameter', 'playlist', 'recorder', 'spectrum-analyzer', 'stage', 'status', 'track-list', 'transient-analyzer',
+    'parameter', 'playlist', 'recorder', 'spectrum-analyzer', 'track-list', 'transient-analyzer',
     'transport', 'workbench',
   ],
 });
@@ -51,7 +56,8 @@ for (const directory of packageDirs) {
   const sourceRoot = path.join(directory, 'src');
   const files = await sourceFiles(sourceRoot);
   const buildEntries = await buildEntriesFor(manifest, directory);
-  packages.set(manifest.name, {directory, sourceRoot, files, manifest, tsconfig, buildEntries});
+  const bundleEntries = await bundleEntriesFor(directory);
+  packages.set(manifest.name, {directory, sourceRoot, files, manifest, tsconfig, buildEntries, bundleEntries});
 }
 
 compareExactSet('Root workspace', 'workspace directory', rootManifest.workspaces ?? [], [
@@ -93,6 +99,18 @@ for (const [name, pkg] of packages) {
   checkLayerBoundary(name, pkg);
   checkInternalSourceReachability(name, pkg);
   checkInternalCycles(name, pkg);
+}
+
+/**
+ * Sources a browser bundle is built from that no module entry publishes:
+ * `bundleEntries` in tsup.config.mjs. They are reachability roots only; the
+ * bundle's own export (`./…/global`) maps to its declaration source.
+ */
+async function bundleEntriesFor(directory) {
+  const configPath = path.join(directory, 'tsup.config.mjs');
+  if (!existsSync(configPath)) return [];
+  const config = await import(pathToFileURL(configPath).href);
+  return (config.bundleEntries ?? []).map((entry) => path.join(directory, entry));
 }
 
 /**
@@ -219,6 +237,22 @@ function checkTypeScriptSolution() {
 checkWorkspaceCycles();
 await checkApplicationImports();
 await checkElementComposition();
+checkComponentControls();
+
+/**
+ * Every control a package Component shows is an object of the UI Kit
+ * (DEC-110, DEC-131–135): Score, Audio and Bridge build none of their own.
+ */
+function checkComponentControls() {
+  for (const found of scanComponentControls(root)) {
+    errors.push(`${found.source}:${found.line} ${found.detail}; compose the UI Kit's object from @webmusic/ui instead (DEC-110).`);
+  }
+  for (const row of unusedSurfaceExemptions(root)) {
+    errors.push(`scripts/component-controls-policy.mjs exempts ${row.source} (${row.detail}), which no longer has it; remove the row.`);
+  }
+  // Score draws only its reviewed domain views; everything else is the kit's (DEC-156).
+  errors.push(...scoreDrawingProblems(root));
+}
 
 if (errors.length > 0) {
   console.error(`Architecture check failed with ${errors.length} problem(s):`);
@@ -532,13 +566,13 @@ function checkFeatureLayers(name, pkg) {
       errors.push(`${name} ${capability} root source must be a forwarding barrel containing only an export from ./api.`);
     }
 
-    // render/ and demos/ are DOM-capable siblings that may legally import
-    // @webmusic/ui, so a code-only layer reaching them would open a two-hop
-    // route to the presenter surface.
+    // render/ is a DOM-capable sibling that may legally import @webmusic/ui,
+    // so a code-only layer reaching it would open a two-hop route to the
+    // presenter surface.
     const forbiddenLayers = {
-      core: [`${capability}/api/`, `${capability}/headless/`, `${capability}/element/`, `${capability}/render/`, `${capability}/demos/`],
-      api: [`${capability}/element/`, `${capability}/render/`, `${capability}/demos/`],
-      headless: [`${capability}/api/`, `${capability}/element/`, `${capability}/render/`, `${capability}/demos/`],
+      core: [`${capability}/api/`, `${capability}/headless/`, `${capability}/element/`, `${capability}/render/`],
+      api: [`${capability}/element/`, `${capability}/render/`],
+      headless: [`${capability}/api/`, `${capability}/element/`, `${capability}/render/`],
     };
 
     // Audit every physically classified source, not just files re-exported by
@@ -610,8 +644,27 @@ function checkFeatureLayers(name, pkg) {
 function checkCapabilityBoundaries(name, pkg) {
   const table = capabilityDependencies[name];
   if (!table) return;
+  const aliases = capabilityAliases[name] ?? {};
   const capabilityOf = (relative) =>
     relative === 'index.ts' ? 'root' : relative.split('/')[0];
+  // A reviewed alias consists of re-exports of its one target and nothing else.
+  for (const [alias, target] of Object.entries(aliases)) {
+    const file = path.join(pkg.sourceRoot, alias);
+    if (!pkg.files.includes(file)) {
+      errors.push(`${name} capability alias ${alias} does not exist.`);
+      continue;
+    }
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    for (const statement of source.statements) {
+      const specifier = ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
+        ? statement.moduleSpecifier.text : undefined;
+      const resolved = specifier === undefined ? undefined : resolveLocal(file, specifier);
+      const reached = resolved && path.relative(pkg.sourceRoot, resolved).replaceAll(path.sep, '/');
+      if (reached !== target) {
+        errors.push(`${name} capability alias ${alias} may only re-export ${target}.`);
+      }
+    }
+  }
   for (const file of pkg.files) {
     const relative = path.relative(pkg.sourceRoot, file).replaceAll(path.sep, '/');
     const capability = capabilityOf(relative);
@@ -626,8 +679,7 @@ function checkCapabilityBoundaries(name, pkg) {
       if (!resolved) continue;
       const targetRelative = path.relative(pkg.sourceRoot, resolved).replaceAll(path.sep, '/');
       const target = capabilityOf(targetRelative);
-      if (name === '@webmusic/audio' && relative === 'analyze/element/audio-meter.ts' &&
-        targetRelative === 'view/element/audio-meter.ts') continue;
+      if (aliases[relative] === targetRelative) continue;
       if (target !== capability && target !== 'root' && !allowed.includes(target)) {
         errors.push(`${name} capability boundary violation: ${relative} imports ${target} (allowed: ${allowed.join(', ') || 'none'}).`);
       }
@@ -913,11 +965,9 @@ function checkLayerBoundary(name, pkg) {
     const relative = path.relative(pkg.sourceRoot, entry).replaceAll(path.sep, '/');
     // `element/global.ts` is the declaration source for the browser-only
     // IIFE global. Like the element index/auto entries, it intentionally
-    // belongs to the element/browser surface rather than a headless root;
-    // demos are published element compositions. Since the merge these live
-    // one capability directory down.
-    return !/(?:^|\/)element\/(?:index|auto|global)\.ts$/.test(relative) &&
-      !/(?:^|\/)demos\/index\.ts$/.test(relative);
+    // belongs to the element/browser surface rather than a headless root.
+    // Since the merge these live one capability directory down.
+    return !/(?:^|\/)element\/(?:index|auto|global)\.ts$/.test(relative);
   }));
   const domFreeRelatives = domFreeEntrySources[name] ?? [];
   const domFreeEntries = new Set(domFreeRelatives.map((relative) => path.join(pkg.sourceRoot, relative)));
@@ -1003,7 +1053,7 @@ function staticReachable(entry, {includeTypeOnly = false, includeDynamic = false
 
 function checkInternalSourceReachability(name, pkg) {
   const reachable = new Set();
-  const pending = [...pkg.buildEntries];
+  const pending = [...pkg.buildEntries, ...pkg.bundleEntries];
   while (pending.length > 0) {
     const file = pending.pop();
     if (reachable.has(file)) continue;
@@ -1226,10 +1276,11 @@ async function checkElementComposition() {
       }
     }
 
-    // <score-note-input> has a reviewed interaction boundary: @webmusic/ui/note owns
-    // every presenter-node lookup, pointer/key/focus listener, pressed/ARIA
-    // mutation and pointer holder. Keep this deliberately source-specific until
-    // the remaining legacy elements have migrated, so source/player binding
+    // <score-note-input> has a reviewed interaction boundary: its composition
+    // (internal/note-input-surface, DEC-122) and the kit's objects in it own
+    // every node lookup, pointer/key/focus listener, pressed/ARIA mutation and
+    // pointer holder. Keep this deliberately source-specific until the
+    // remaining legacy elements have migrated, so source/player binding
     // listeners elsewhere do not become false positives.
     if (entry.tag === 'score-note-input') {
       const sourceText = await readFile(source, 'utf8');
@@ -1244,7 +1295,7 @@ async function checkElementComposition() {
       ];
       for (const [label, pattern] of forbiddenInteraction) {
         if (pattern.test(sourceText)) {
-          errors.push(`<score-note-input> contains ${label} in ${entry.source}; @webmusic/ui/note must own note-surface interaction.`);
+          errors.push(`<score-note-input> contains ${label} in ${entry.source}; its composition in internal/note-input-surface.ts must own note interaction.`);
         }
       }
     }
@@ -1327,19 +1378,23 @@ async function checkElementComposition() {
   }
 
   const objectEntries = new Set(uiEntryLevelPolicy.object);
-  for (const entry of uiEntryLevelPolicy.component) {
-    if (objectEntries.has(entry)) errors.push(`UI entry ${entry} is both an object entry and a component entry.`);
+  const levelOf = new Map();
+  for (const [level, entries] of Object.entries(uiEntryLevelPolicy)) {
+    for (const entry of entries) {
+      if (levelOf.has(entry)) errors.push(`UI entry ${entry} is both a ${levelOf.get(entry)} entry and a ${level} entry.`);
+      levelOf.set(entry, level);
+    }
   }
   compareExactSet(
     'UI entry level policy',
     'published presenter subpath',
-    [...uiEntryLevelPolicy.object, ...uiEntryLevelPolicy.component],
+    [...uiEntryLevelPolicy.object, ...uiEntryLevelPolicy.shared, ...uiEntryLevelPolicy.component],
     publishedUiSubpaths,
   );
 
   const presenterCatalogPath = path.join(root, 'doc/shared/ui-presenter-catalog.ts');
   const presenterCatalog = await readFile(presenterCatalogPath, 'utf8');
-  const catalogLevels = [...presenterCatalog.matchAll(/\bpresenter:\s*'([^']+)',\s*level:\s*'(object|component)'/g)]
+  const catalogLevels = [...presenterCatalog.matchAll(/\bpresenter:\s*'([^']+)',\s*level:\s*'(object|component|shared)'/g)]
     .map((match) => `${match[2]}/${match[1]}`);
   compareExactSet(
     'UI presenter catalog',

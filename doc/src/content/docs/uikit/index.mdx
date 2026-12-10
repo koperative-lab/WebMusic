@@ -14,7 +14,9 @@ panel of controls — is written from these objects by whoever writes the
 component (DEC-110). The official Score and Audio Components do the same in
 their own code; you do it in yours, or as a graph of objects in Studio.
 
-The package has no runtime dependencies or required peers. It creates no audio
+The package has no required peers and one runtime dependency, VexFlow, with
+which the staff of `@webmusic/ui/pitch` engraves as a score is engraved; only
+that entry and the root entry load it. It creates no audio
 resources, registers no Custom Elements and requires no framework or theme
 provider.
 
@@ -68,19 +70,23 @@ this [shared shape](/uikit/api/#the-shared-presenter-shape).
 
 | Family | Objects |
 | --- | --- |
-| [Values](/uikit/values/) | Button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix and preset grid. |
+| [Values](/uikit/values/) | Button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix and preset grid. |
 | [Drawn controls](/uikit/drawn/) | Curve, pad, nodes, wavetable, modulation matrix, envelope and EQ. |
-| [Readouts](/uikit/readouts/) | Timeline; keyboard, staff and fretboard; flow lane, nameplate, chip strip and wheel. |
+| [Readouts](/uikit/readouts/) | Timeline; keyboard, which is also played, staff and fretboard; flow lane, nameplate, chip strip and wheel. |
+| [Signals](/uikit/signals/) | Level, trace, spectroscope and history. |
 
 Each family page shows all its objects working in one canvas, then documents
 each one. [Theming](/uikit/theming/) sets the shared roles every object
 reads, and [Styling and skins](/uikit/styling/) reaches one part of one
 object, or draws a control with your own pictures.
 
-The package still exports twenty component-level entries, such as
+The package still exports eighteen component-level entries, such as
 `/transport`, `/mixer` and `/recorder`. They are deprecated: the
 [`@webmusic/ui` reference](/uikit/api/#component-level-entries) lists each
-with the objects that replace it.
+with the objects that replace it. `/status` and `/stage` are not among them:
+they are the [status part](/uikit/api/#the-status-part) and the
+[stage](/uikit/api/#the-stage) every object and component builds on (DEC-126,
+DEC-127).
 
 ## Choose an integration
 

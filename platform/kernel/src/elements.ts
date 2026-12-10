@@ -12,6 +12,7 @@
 
 import {observeElementTarget, type ElementTargetState} from './element-target';
 
+/** `HTMLElement` in a browser and an empty class elsewhere: the base every package Element extends, so its module imports in Node, workers and SSR. */
 export const HTMLElementBase = (
   typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown)
 ) as typeof HTMLElement;
@@ -253,6 +254,47 @@ export function boolAttr(el: Element, name: string, fallback = false): boolean {
 }
 
 /**
+ * Whether a player shows its transport (DEC-159): `auto` lets the player
+ * decide — shown alone, hidden as an inherited leaf of another player's
+ * Session — and `show` and `hide` decide for it.
+ */
+export type PlayerControls = 'auto' | 'show' | 'hide';
+/** How much of the clock a player's transport shows: none, the elapsed time (`0:12`), or `0:12 / 3:40`. */
+export type PlayerTimeControl = 'off' | 'simple' | 'full';
+/** The volume control a player's transport carries: none, a horizontal fader, or a rotary knob. */
+export type PlayerVolumeControl = 'off' | 'fader' | 'knob';
+
+/**
+ * Read a player's `controls` attribute as both families' players read it
+ * (DEC-159): `show`; `hide`, or a false word (`false` / `0` / `no` / `off`);
+ * anything else — absent, bare, `auto`, `true` — is `auto`.
+ */
+export function playerControlsAttr(el: Element, name = 'controls'): PlayerControls {
+  const raw = el.getAttribute(name)?.trim().toLowerCase();
+  if (raw === 'show') return 'show';
+  return raw === 'hide' || (raw !== undefined && /^(false|0|no|off)$/.test(raw)) ? 'hide' : 'auto';
+}
+
+/**
+ * Read a player's `time-control` attribute (DEC-159): `off`, `simple` or
+ * `full`. Absent, or a word the player does not know, is the default `full`,
+ * so a typo leaves the clock where it was.
+ */
+export function timeControlAttr(el: Element, name = 'time-control'): PlayerTimeControl {
+  const raw = el.getAttribute(name)?.trim().toLowerCase();
+  return raw === 'off' || raw === 'simple' ? raw : 'full';
+}
+
+/**
+ * Read a player's `volume-control` attribute (DEC-159): `off`, `fader` or
+ * `knob`. Absent, or a word the player does not know, is the default `off`.
+ */
+export function volumeControlAttr(el: Element, name = 'volume-control'): PlayerVolumeControl {
+  const raw = el.getAttribute(name)?.trim().toLowerCase();
+  return raw === 'fader' || raw === 'knob' ? raw : 'off';
+}
+
+/**
  * Interpret a size attribute as a CSS length: a bare number is pixels
  * (`width="640"` → `640px`), anything else passes through untouched
  * (`width="100%"`, `height="12rem"`). Empty / absent → `undefined`.
@@ -276,6 +318,10 @@ export {elementFitOf, fitElementHeight, type ElementFitOptions, type ElementHeig
 /** A selected element may exist before its non-reflected source is available. */
 export type ElementSourceState = ElementTargetState | 'unavailable';
 
+/**
+ * Options of `observeElementSource`: an explicit source, a selector to find one,
+ * the property it is read from, and the test it must pass.
+ */
 export interface ElementSourceOptions<T> {
   /** An explicit value takes precedence. Only undefined enables selector lookup. */
   readonly source?: unknown;
@@ -285,6 +331,10 @@ export interface ElementSourceOptions<T> {
   readonly accepts: (value: unknown) => value is T;
 }
 
+/**
+ * What `observeElementSource` resolved: its state and, when ready, the source and
+ * the element it came from, or the error.
+ */
 export interface ElementSourceResolution<T> {
   readonly state: ElementSourceState;
   readonly source?: T;
@@ -326,4 +376,23 @@ export function observeElementSource<T>(
     catch (error) { resolution = {state: 'invalid', target, error}; }
     listener(resolution);
   });
+}
+
+/** What a mixing desk's `solo` attribute says (DEC-161): whether its solo toggles are drawn, and which channel it solos. */
+export interface MixerSolo {
+  readonly shown: boolean;
+  readonly channel: string | null;
+}
+
+/**
+ * Read a mixing desk's `solo` attribute as both families' desks read it
+ * (DEC-161): absent, bare or `true` draws the solo toggles and solos nothing;
+ * a false word (`false` / `0` / `no` / `off`) removes them; any other value
+ * names the channel to solo.
+ */
+export function mixerSoloAttr(el: Element, name = 'solo'): MixerSolo {
+  const raw = el.getAttribute(name)?.trim();
+  if (raw === undefined || raw === '' || raw.toLowerCase() === 'true') return {shown: true, channel: null};
+  if (/^(false|0|no|off)$/i.test(raw)) return {shown: false, channel: null};
+  return {shown: true, channel: raw};
 }

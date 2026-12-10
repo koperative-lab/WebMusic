@@ -11,7 +11,7 @@ npm install @webmusic/audio
 ```
 
 That installation keeps the model, API and Headless paths UI-free. Install the
-optional presenter peer for Components and the default meter renderer:
+optional presenter peer for Components and the browser renderers:
 
 ```bash
 npm install @webmusic/audio @webmusic/ui
@@ -20,7 +20,7 @@ npm install @webmusic/audio @webmusic/ui
 Start playback:
 
 ```ts
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {AudioClipPlayer} from '@webmusic/audio/play/headless';
 
 const clip = await loadClipFromUrl('/song.wav');
@@ -72,7 +72,7 @@ Subpaths follow a two-level grammar. The **first level is a capability** —
 `play`, `view`, `analyze`, `react`; the package root is the core model. The
 **second level is a form** of that capability: **`headless`** is stateful
 code with no UI DOM (operations still have entry-specific environment and
-resource requirements); **`element`** is Web
+resource requirements); **`element`** is
 Components; **`render`** is imperative browser renderers; **`auto`**
 registers all elements as an import side effect; **`global`** is the CDN
 IIFE bundle; and **`worker`** / **`worker-client`** / **`worker-protocol`**
@@ -85,22 +85,27 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | Entry | What it is |
 |---|---|
 | `@webmusic/audio` | The core model: immutable `AudioClip`, regions, edit sessions, `BeatGrid`, peaks, events, JSON. Zero DOM. |
-| `@webmusic/audio/play` | Stateless loading, decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), export (including `exportAudioSequenceWav` for edited sequences) and worker controls. |
+| `@webmusic/audio/io` | Loading, format detection and decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), the WAV codec and writing a clip as WAV (DEC-172), with typed failures (DEC-173). |
+| `@webmusic/audio/io/load` | Just the loader: `loadClip`, `loadClipFromUrl`, `clipFromAudioBuffer`, limits and typed failures. |
+| `@webmusic/audio/io/formats` | Decoding and the WAV codec only. |
+| `@webmusic/audio/io/worker-client` | Main-thread client for worker-offloaded decoding (`createDecoderWorker`). |
+| `@webmusic/audio/io/worker-protocol` | The decode-worker wire types, engine-free. |
+| `@webmusic/audio/io/worker` | The self-registering decode Worker runtime. |
+| `@webmusic/audio/play` | Offline render of clips, edited sequences and documents (`renderClipWithEffect`, `exportAudioSequenceWav`, `renderAudioDocument`) and transport helpers. |
 | `@webmusic/audio/play/headless` | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, effects and playback engines — code-only. |
+| `@webmusic/audio/play/drivers` | Pointer / scroll / orientation / value transport adapters — Kernel's, shared with Score. |
 | `@webmusic/audio/play/element` | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`. |
-| `@webmusic/audio/play/worker-client` | Main-thread client for worker-offloaded decoding (`createDecoderWorker`). |
-| `@webmusic/audio/play/worker-protocol` | The decode-worker wire types, engine-free. |
-| `@webmusic/audio/play/worker` | The self-registering decode Worker runtime. |
-| `@webmusic/audio/view` | Layout and view models for waveform / spectrogram views, plus sequence operations, document contracts and range-processor recipes for editing. |
-| `@webmusic/audio/view/headless` | Stateful code-only views, `AudioMeterController`, the `AudioMeterDisplay` reductions behind the seven meter displays and PCM metering helpers, and `AudioClipEditor` (one document, transactions/history and interaction sessions). |
-| `@webmusic/audio/view/render` | Imperative browser visualizers and the meter display painters. |
-| `@webmusic/audio/view/element` | `<audio-view>` and `<audio-live-view>`; retains a legacy `<audio-meter>` import/registration alias. |
-| `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries; and the estimates that read a mix: drum hits, downbeats, notes, chroma and chords, the stereo field, sections. |
-| `@webmusic/audio/analyze/headless` | Stateful analysis sessions and live trackers. |
-| `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level-analyzer>`, `<audio-spectrum-analyzer>`, `<audio-oscilloscope>` and `<audio-transient-analyzer>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |
+| `@webmusic/audio/view` | Stateless view data: peaks, pitch contours, live columns, geometry and colormaps, plus sequence operations, document contracts and range-processor recipes for editing. |
+| `@webmusic/audio/view/headless` | `createAudioView`, the view models, the timeline, `createLiveAudioView` and `AudioClipEditor` (one document, transactions/history and interaction sessions). |
+| `@webmusic/audio/view/render` | Imperative browser visualizers. |
+| `@webmusic/audio/view/element` | `<audio-view>`, `<audio-live>` and `<audio-clip>`. |
+| `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries; the estimates that read a mix: drum hits, downbeats, notes, chroma and chords, the stereo field, sections; and the meter's arithmetic. |
+| `@webmusic/audio/analyze/headless` | Stateful analysis sessions, live trackers and the analysis worker client; `AudioMeterController` and the `AudioMeterDisplay` reductions behind the eight meter displays. |
+| `@webmusic/audio/analyze/render` | The meter display painters and palette helpers. |
+| `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and `<audio-transient>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |
 | `@webmusic/audio/analyze/transcribe` | Audio→note transcription emitting family-neutral note events (assemble a `Score` with `@webmusic/bridge`). |
 | `@webmusic/audio/analyze/worker-client` / `…/worker-protocol` / `…/worker` | The analysis Worker trio. |
-| `@webmusic/audio/react` | React hooks and components over the other capabilities (optional `react>=18` peer). |
+| `@webmusic/audio/react` | React provider, hooks, views, controls and presets in the shape of `@webmusic/score/react` (optional `react>=18` peer). |
 | `@webmusic/audio/{play,view,analyze}/auto` | Import-side-effect element registration per capability. |
 | `@webmusic/audio/{play,view,analyze}/global` | CDN `<script>` IIFE per capability (`WebMusicAudioPlay` / `…View` / `…Analyze` globals). |
 
@@ -117,7 +122,8 @@ still work.
 
 `@webmusic/ui` is also optional. Package roots and `/headless` entries never
 reach it; install it only for `/element`, `/auto`, visible analysis elements,
-`view/render`'s meter presenter, or the React entry that imports that renderer.
+`view/render`'s clip editor and meter painters, or the React entry that imports
+that renderer.
 
 ## Workers
 
@@ -146,7 +152,7 @@ read without re-deriving anything:
 
 ```
 bytes ──decode──▶ AudioClip ──┬──▶ play     (engines, mixer, recorder)
-                              ├──▶ view     (waveform, spectrogram, meter)
+                              ├──▶ view     (waveform, spectrogram, pitch)
                               ├──▶ analyze  (key, tempo, onsets, transcribe)
                               └──▶ postMessage to a Worker (structured clone)
 ```
@@ -183,10 +189,10 @@ playback paint/seek while displaying the newer edit. Its extrema cache reads
 visible ranges without rendering a complete sequence for every commit.
 
 `loadAudioClipEditor(url)` loads a file into a new editor that the application
-owns; assign it to `<audio-player>` and `<audio-clip-view editable>` (and any
+owns; assign it to `<audio-player>` and `<audio-clip editable>` (and any
 read-only `<audio-view>`) through `.editor` and dispose it when done. See the
 [View API](../../doc/src/content/docs/audio/api/view.mdx) and the
-[clip editor](../../doc/src/content/docs/audio/element/view/audio-clip-view.mdx).
+[clip editor](../../doc/src/content/docs/audio/element/view/audio-clip.mdx).
 
 ### Four layers, one direction
 
@@ -229,13 +235,13 @@ core ◀── play ◀── view
 `view` and `analyze` may depend on `core` and `play`; `play` never depends on
 either. The editing API and `AudioClipEditor` depend only on Core and injected
 ports; `loadAudioClipEditor` loads URLs through Play's loader over View's
-existing Play dependency. The existing meter's `view/headless/meter.ts` and
-`view/render/meter.ts` reuse the play-side `AudioMeterController` rather than
-growing a second one. The canonical Analyze Element meter facade has one
-reviewed compatibility adapter to the existing View meter implementation;
-this is not permission for arbitrary Analyze-to-View imports or a second meter
-class. The checker enforces this narrow edge and the rest of the table, so the
-DAG cannot quietly acquire a cycle.
+existing Play dependency. `<audio-meter>`, its controller, display reduction
+and painters are Analyze's (DEC-167); four View files re-export them so the
+View entries keep their names, and `scripts/package-policy.mjs` lists those
+files as reviewed aliases that may consist of nothing but that re-export.
+View's pitch drawing tracks with the package core's pitch frames, which
+Analyze's `trackPitch` also runs (DEC-169), so View depends on no Analyze code. The checker enforces the aliases and the rest of
+the table, so the DAG cannot quietly acquire a cycle.
 
 Across packages the rule is starker: **`@webmusic/audio` never imports
 `@webmusic/score`, in either direction, no exceptions.** Anything needing both
@@ -430,9 +436,10 @@ render a completely custom UI with no presenter package in the build; or
 import the side-effect-free `/element` classes and register your own tags.
 
 `@webmusic/ui` stays an **optional** peer because of that middle path — roots
-and `/headless` never reach it. One documented exception: `view/render/meter.ts`
-imports it statically, so a `/view/render` consumer resolves the presenter peer
-even when only the canvas waveform or spectrogram is wanted.
+and `/headless` never reach it. One documented exception: `/view/render`
+imports it statically — its clip editor draws with the kit's controls — so a
+`/view/render` consumer resolves the presenter peer even when only the canvas
+waveform, spectrogram or pitch is wanted.
 
 ### Modules and ports
 
@@ -450,7 +457,7 @@ one.
   <audio-effect type="filter" frequency="6000"></audio-effect>
   <audio-view type="waveform"></audio-view>
 </audio-player>
-<audio-spectrum-analyzer input="#deck"></audio-spectrum-analyzer>
+<audio-spectrum input="#deck"></audio-spectrum>
 ```
 
 ### Optional engines stay out of the graph
@@ -532,7 +539,7 @@ The design buys its properties with real costs. The honest list:
 | How does playback stay in time? | `src/play/headless/engines/buffer-engine.ts` |
 | How do two engines look alike? | the `PlaybackEngine` interface, same file |
 | How does the player wire its graph? | `src/play/headless/player.ts` |
-| How is a component composed? | `src/view/element/audio-meter.ts` |
+| How is a component composed? | `src/analyze/element/audio-meter.ts` |
 | How does a renderer stay cheap? | `src/view/render/waveform.ts` |
 | How is analysis offloaded? | `src/analyze/api/worker-protocol.ts` |
 | What is enforced, and where? | `scripts/package-policy.mjs` |
@@ -542,7 +549,7 @@ The design buys its properties with real costs. The honest list:
 | Package | What it is |
 |---|---|
 | [`@webmusic/kernel`](https://github.com/koperative-lab/WebMusic) | The zero-domain contracts every package shares. |
-| `@webmusic/ui` | Optional domain-neutral presenters used by Audio Components and the meter renderer. |
+| `@webmusic/ui` | Optional domain-neutral presenters used by Audio Components and the browser renderers. |
 | [`@webmusic/score`](https://github.com/koperative-lab/WebMusic) | Symbolic music: MIDI / MusicXML / MXL / ABC scores. |
 | `@webmusic/audio` | This package. |
 | [`@webmusic/bridge`](https://github.com/koperative-lab/WebMusic) | Score ↔ audio: synchronized playback, score→clip rendering, transcription assembly. |

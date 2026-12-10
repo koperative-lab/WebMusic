@@ -28,6 +28,7 @@ export const expectedPublicEntries = Object.freeze({
     "./worker",
     "./audio-context",
     "./player",
+    "./drivers",
     "./effect",
     "./module",
     "./meter",
@@ -38,6 +39,7 @@ export const expectedPublicEntries = Object.freeze({
     "./processor-worklet",
     "./sequence",
     "./message",
+    "./react",
     "./package.json",
   ],
   "@webmusic/ui": [
@@ -60,6 +62,7 @@ export const expectedPublicEntries = Object.freeze({
     "./pitch",
     "./playlist",
     "./recorder",
+    "./signal",
     "./spectrum-analyzer",
     "./transient-analyzer",
     "./stage",
@@ -82,16 +85,20 @@ export const expectedPublicEntries = Object.freeze({
     "./view/headless",
     "./view/render",
     "./view/element",
+    "./view/auto",
+    "./view/global",
     "./play",
     "./play/headless",
     "./play/drivers",
     "./play/element",
     "./play/auto",
-    "./play/demos",
     "./play/global",
     "./analyze",
     "./analyze/headless",
+    "./analyze/render",
     "./analyze/element",
+    "./analyze/auto",
+    "./analyze/global",
     "./analyze/worker-client",
     "./analyze/worker-protocol",
     "./analyze/worker",
@@ -100,6 +107,12 @@ export const expectedPublicEntries = Object.freeze({
   ],
   "@webmusic/audio": [
     ".",
+    "./io",
+    "./io/load",
+    "./io/formats",
+    "./io/worker-client",
+    "./io/worker-protocol",
+    "./io/worker",
     "./view",
     "./view/headless",
     "./view/render",
@@ -108,14 +121,13 @@ export const expectedPublicEntries = Object.freeze({
     "./view/global",
     "./play",
     "./play/headless",
+    "./play/drivers",
     "./play/element",
     "./play/auto",
     "./play/global",
-    "./play/worker-client",
-    "./play/worker-protocol",
-    "./play/worker",
     "./analyze",
     "./analyze/headless",
+    "./analyze/render",
     "./analyze/element",
     "./analyze/auto",
     "./analyze/global",
@@ -126,7 +138,7 @@ export const expectedPublicEntries = Object.freeze({
     "./react",
     "./package.json",
   ],
-  "@webmusic/bridge": [".", "./component", "./app", "./component/global", "./package.json"],
+  "@webmusic/bridge": [".", "./component", "./component/element", "./app", "./component/global", "./package.json"],
 });
 
 /**
@@ -137,9 +149,6 @@ export const expectedPublicEntries = Object.freeze({
  */
 export const internalBuildEntries = Object.freeze({
   "@webmusic/score": ["analyze/worker-url.ts"],
-  // The browser runtime's source (DEC-142): `/component` and `/app` in one
-  // bundle. Built as a module only so it is a build entry; nothing exports it.
-  "@webmusic/bridge": ["runtime.ts"],
 });
 
 /**
@@ -161,12 +170,21 @@ export const capabilityDependencies = Object.freeze({
   "@webmusic/audio": Object.freeze({
     root: ["core"],
     core: [],
-    view: ["core", "play"],
-    play: ["core"],
-    analyze: ["core", "play"],
-    react: ["core", "view", "play", "analyze"],
+    io: ["core"],
+    view: ["core", "io", "play"],
+    play: ["core", "io"],
+    analyze: ["core", "io", "play"],
+    react: ["core", "io", "view", "play", "analyze"],
   }),
 });
+
+/**
+ * Files that only alias another capability's module, by package: each may
+ * import its one target, across the capability DAG, and must consist of
+ * re-exports alone. None remain: `<audio-meter>`'s names left View with
+ * DEC-172.
+ */
+export const capabilityAliases = Object.freeze({});
 
 /** Domain families with reviewed capability contracts in this checkout. */
 export const domainFamilies = Object.freeze(
@@ -209,7 +227,9 @@ export const requiredFeatureLayers = Object.freeze({
  */
 export const expectedPublicEntryKinds = Object.freeze({
   "@webmusic/score": Object.freeze({
+    "./view/global": "browser-iife",
     "./play/global": "browser-iife",
+    "./analyze/global": "browser-iife",
   }),
   "@webmusic/audio": Object.freeze({
     "./view/global": "browser-iife",
@@ -228,25 +248,35 @@ export const expectedBrowserGlobals = Object.freeze({
   "@webmusic/score": Object.freeze({
     "./play/global": {
       globalName: "WebMusicScorePlay",
-      defineFunction: "defineAllElements",
-      elements: ["score-player", "score-rack-control", "score-note-input", "score-synth-panel", "score-rack-part", "score-recorder"],
+      defineFunction: "defineAllScorePlayElements",
+      elements: ["score-player", "score-rack-control", "score-note-input", "score-synth-panel", "score-rack-part", "score-recorder", "score-effect", "score-metronome"],
+    },
+    "./view/global": {
+      globalName: "WebMusicScoreView",
+      defineFunction: "defineAllScoreViewElements",
+      elements: ["score-view", "score-grid", "score-pitch", "score-live", "score-sheet"],
+    },
+    "./analyze/global": {
+      globalName: "WebMusicScoreAnalyze",
+      defineFunction: "defineAllScoreAnalyzeElements",
+      elements: ["score-chord", "score-interval", "score-scale", "score-rhythm"],
     },
   }),
   "@webmusic/audio": Object.freeze({
     "./play/global": {
       globalName: "WebMusicAudioPlay",
-      defineFunction: "defineAllAudioElements",
+      defineFunction: "defineAllAudioPlayElements",
       elements: ["audio-player", "audio-playlist", "audio-mixer", "audio-recorder"],
     },
     "./analyze/global": {
       globalName: "WebMusicAudioAnalyze",
-      defineFunction: "defineAllAudioElements",
-      elements: ["audio-level-analyzer", "audio-meter", "audio-oscilloscope", "audio-spectrum-analyzer", "audio-transient-analyzer"],
+      defineFunction: "defineAllAudioAnalyzeElements",
+      elements: ["audio-level", "audio-meter", "audio-oscilloscope", "audio-spectrum", "audio-transient"],
     },
     "./view/global": {
       globalName: "WebMusicAudioView",
-      defineFunction: "defineAllAudioElements",
-      elements: ["audio-view", "audio-meter"],
+      defineFunction: "defineAllAudioViewElements",
+      elements: ["audio-view", "audio-live", "audio-clip"],
     },
   }),
   // The component runtime in one file (DEC-095). It carries the five
@@ -258,6 +288,13 @@ export const expectedBrowserGlobals = Object.freeze({
       elements: [],
     },
   }),
+});
+
+/** Public entries a package root deliberately does not re-export, by package.
+ * Kernel's root re-exports every entry except `/react`, which imports React,
+ * an optional peer the root must not require (DEC-173). */
+export const rootReexportExemptions = Object.freeze({
+  "@webmusic/kernel": Object.freeze(["./react"]),
 });
 
 /** Exact workspace dependency graph. External implementation dependencies
@@ -292,13 +329,22 @@ export const expectedWorkspaceDependencies = Object.freeze({
 export const expectedSideEffectEntries = Object.freeze({
   "@webmusic/kernel": [],
   "@webmusic/ui": [],
-  "@webmusic/score": ["./io/worker", "./analyze/worker", "./play/auto", "./play/global"],
+  "@webmusic/score": [
+    "./io/worker",
+    "./analyze/worker",
+    "./view/auto",
+    "./view/global",
+    "./play/auto",
+    "./play/global",
+    "./analyze/auto",
+    "./analyze/global",
+  ],
   "@webmusic/audio": [
     "./view/auto",
     "./view/global",
     "./play/auto",
     "./play/global",
-    "./play/worker",
+    "./io/worker",
     "./analyze/auto",
     "./analyze/global",
     "./analyze/worker",
@@ -312,13 +358,23 @@ export const expectedSideEffectEntries = Object.freeze({
  * importing `<family>/react` without react present is a caller error by
  * contract. */
 export const staticOptionalPeerEntries = Object.freeze({
+  // The React readings of Kernel's module contracts (DEC-173).
+  "@webmusic/kernel": Object.freeze({
+    "react.ts": ["react"],
+  }),
   "@webmusic/score": Object.freeze({
     "view/element/index.ts": ["@webmusic/ui"],
+    "view/element/auto.ts": ["@webmusic/ui"],
     "play/element/index.ts": ["@webmusic/ui"],
     "play/element/auto.ts": ["@webmusic/ui"],
-    "play/demos/index.ts": ["@webmusic/ui"],
     "analyze/element/index.ts": ["@webmusic/ui"],
-    "react/index.tsx": ["react"],
+    "analyze/element/auto.ts": ["@webmusic/ui"],
+    // The displays take the UI Kit's canvas frame and display palette (DEC-173).
+    "analyze/render/index.ts": ["@webmusic/ui"],
+    // The note grid composes its toolbar and values card from UI Kit
+    // controls (DEC-134), so the render entry and React's wrapper reach it.
+    "view/render/index.ts": ["@webmusic/ui"],
+    "react/index.tsx": ["react", "@webmusic/ui"],
   }),
   "@webmusic/audio": Object.freeze({
     "view/render/index.ts": ["@webmusic/ui"],
@@ -328,12 +384,15 @@ export const staticOptionalPeerEntries = Object.freeze({
     "play/element/auto.ts": ["@webmusic/ui"],
     "analyze/element/index.ts": ["@webmusic/ui"],
     "analyze/element/auto.ts": ["@webmusic/ui"],
+    // The meter's painters take the UI Kit's display palette (DEC-168).
+    "analyze/render/index.ts": ["@webmusic/ui"],
     "react/index.tsx": ["react", "@webmusic/ui"],
   }),
+  // A component on a page uses the UI Kit; the components as data do not (DEC-174).
   "@webmusic/bridge": Object.freeze({
-    "component.ts": ["@webmusic/ui"],
+    "component/element.ts": ["@webmusic/ui"],
+    // An app draws its page and mounts its components on it (DEC-142).
     "app.ts": ["@webmusic/ui"],
-    "runtime.ts": ["@webmusic/ui"],
   }),
 });
 
@@ -375,6 +434,9 @@ export const domFreeEntrySources = Object.freeze({
   "@webmusic/audio": [
     "index.ts",
     "core/index.ts",
+    "io/index.ts",
+    "io/load.ts",
+    "io/formats.ts",
     "view/index.ts",
     "view/core/index.ts",
     "view/api/index.ts",
@@ -384,11 +446,9 @@ export const domFreeEntrySources = Object.freeze({
     "play/api/index.ts",
     "play/headless/index.ts",
     // The worker client/protocol pairs are code-only wire plumbing, exactly as
-    // on the score side, which has listed its own since the split. Audio's
-    // were simply never added, so the rule went unenforced for half the
-    // ecosystem's worker entries.
-    "play/worker-client.ts",
-    "play/worker-protocol.ts",
+    // on the score side.
+    "io/worker-client.ts",
+    "io/worker-protocol.ts",
     "analyze/index.ts",
     "analyze/core/index.ts",
     "analyze/api/index.ts",
@@ -396,7 +456,12 @@ export const domFreeEntrySources = Object.freeze({
     "analyze/worker-client.ts",
     "analyze/worker-protocol.ts",
   ],
-  "@webmusic/bridge": [],
+  // The Bridge's API and its components as data (DEC-174); a component on a
+  // page is `/component/element`'s.
+  "@webmusic/bridge": [
+    "index.ts",
+    "component.ts",
+  ],
 });
 
 /** Known implementation layers that selected public entries must never reach
@@ -412,15 +477,15 @@ export const forbiddenEntryReachability = Object.freeze({
       "play/headless/sound.ts",
       "play/headless/controller.ts",
       "play/element/",
-      "play/demos/",
     ],
-    "play/core/index.ts": ["play/headless/", "play/element/", "play/demos/"],
-    "play/api/index.ts": ["play/element/", "play/demos/"],
-    "play/headless/index.ts": ["play/drivers.ts", "play/element/", "play/demos/"],
-    "analyze/index.ts": ["analyze/worker-client.ts", "analyze/element/"],
-    "analyze/core/index.ts": ["analyze/worker-client.ts", "analyze/headless/", "analyze/element/"],
-    "analyze/api/index.ts": ["analyze/worker-client.ts", "analyze/headless/", "analyze/element/"],
-    "analyze/headless/index.ts": ["analyze/element/"],
+    "play/core/index.ts": ["play/headless/", "play/element/"],
+    "play/api/index.ts": ["play/element/"],
+    "play/headless/index.ts": ["play/drivers.ts", "play/element/"],
+    "analyze/index.ts": ["analyze/worker-client.ts", "analyze/render/", "analyze/element/"],
+    "analyze/core/index.ts": ["analyze/worker-client.ts", "analyze/headless/", "analyze/render/", "analyze/element/"],
+    "analyze/api/index.ts": ["analyze/worker-client.ts", "analyze/headless/", "analyze/render/", "analyze/element/"],
+    "analyze/headless/index.ts": ["analyze/render/", "analyze/element/"],
+    "analyze/render/index.ts": ["analyze/element/"],
     "analyze/worker-client.ts": ["analyze/worker.ts"],
     "analyze/worker-protocol.ts": ["analyze/worker.ts"],
     "view/index.ts": ["view/render/", "view/headless/", "view/element/"],
@@ -429,22 +494,43 @@ export const forbiddenEntryReachability = Object.freeze({
     "view/headless/index.ts": ["view/render/", "view/element/"],
   },
   "@webmusic/audio": {
-    "index.ts": ["view/", "play/", "analyze/", "react/"],
-    "play/index.ts": ["play/element/", "play/worker.ts"],
+    "index.ts": ["io/", "view/", "play/", "analyze/", "react/"],
+    "io/index.ts": ["io/worker-client.ts", "io/worker-protocol.ts", "io/worker.ts"],
+    "io/load.ts": ["io/worker-client.ts", "io/worker-protocol.ts", "io/worker.ts"],
+    "io/formats.ts": ["io/worker-client.ts", "io/worker-protocol.ts", "io/worker.ts"],
+    "io/worker-client.ts": ["io/worker.ts"],
+    "io/worker-protocol.ts": ["io/worker.ts"],
+    "play/index.ts": ["play/drivers.ts", "play/element/", "io/worker-client.ts", "io/worker.ts"],
     "play/core/index.ts": ["play/headless/", "play/element/"],
     "play/api/index.ts": ["play/element/"],
-    "play/headless/index.ts": ["play/element/"],
-    "play/worker-client.ts": ["play/worker.ts"],
-    "play/worker-protocol.ts": ["play/worker.ts"],
-    "analyze/index.ts": ["analyze/headless/", "analyze/element/", "analyze/worker.ts"],
-    "analyze/core/index.ts": ["analyze/headless/", "analyze/element/"],
-    "analyze/api/index.ts": ["analyze/headless/", "analyze/element/"],
-    "analyze/headless/index.ts": ["analyze/element/"],
+    "play/headless/index.ts": ["play/drivers.ts", "play/element/"],
+    "analyze/index.ts": ["analyze/headless/", "analyze/render/", "analyze/element/", "analyze/worker.ts"],
+    "analyze/core/index.ts": ["analyze/headless/", "analyze/render/", "analyze/element/"],
+    "analyze/api/index.ts": ["analyze/headless/", "analyze/render/", "analyze/element/"],
+    "analyze/headless/index.ts": ["analyze/render/", "analyze/element/"],
+    "analyze/render/index.ts": ["analyze/element/"],
     "analyze/worker-client.ts": ["analyze/worker.ts"],
     "analyze/worker-protocol.ts": ["analyze/worker.ts"],
     "view/index.ts": ["view/render/", "view/headless/", "view/element/"],
     "view/core/index.ts": ["view/render/", "view/headless/", "view/element/"],
-    "view/api/index.ts": ["view/render/", "view/element/"],
+    "view/api/index.ts": ["view/render/", "view/headless/", "view/element/"],
     "view/headless/index.ts": ["view/render/", "view/element/"],
+  },
+  "@webmusic/bridge": {
+    "index.ts": ["component.ts", "component/", "app.ts", "app/"],
+    "component.ts": [
+      "app.ts",
+      "app/",
+      "component/element.ts",
+      "component/mount.ts",
+      "component/views.ts",
+      "component/controls.ts",
+      "component/rules.ts",
+      "component/skins.ts",
+      "component/wam.ts",
+      "component/presentation.ts",
+      "component/registry.ts",
+      "component/arrangement-view.ts",
+    ],
   },
 });

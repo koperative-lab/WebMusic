@@ -2,10 +2,10 @@
 // These resources consume data/events and return or publish domain results;
 // they never create UI, touch the DOM, or carry visual defaults.
 export {
-  createAnalysisSession,
-  type AnalysisResult,
-  type AnalysisSession,
-  type AnalysisSessionOptions,
+  createScoreAnalysisSession,
+  type ScoreAnalysisResult,
+  type ScoreAnalysisSession,
+  type ScoreAnalysisSessionOptions,
 } from './session';
 export {
   createLiveChordTracker,
@@ -16,7 +16,6 @@ export {
 } from './live-trackers';
 export * from './worker-client';
 
-export {createScoreReport, type ScoreReport} from './report';
 export {
   createAnalysisFollower,
   type AnalysisFollower,
@@ -29,25 +28,12 @@ export {
 // arithmetic — every time is an argument, so none of it needs a browser.
 export {
   createTransportClock,
-  rateFromDurations,
   type TransportClock,
   type TransportClockOptions,
   type TransportReading,
   type TransportSample,
 } from './transport-clock';
 
-// The projections: an analysis, shaped for the surfaces that draw it. This is
-// where "listing chords out is a headless job" is actually answered — a
-// consumer rendering its own markup can call these instead of mounting an
-// element, and gets exactly what the element draws.
-export * from './workbench';
-export {projectRhythmPatternFlow} from './rhythm-pattern-flow';
-export {
-  projectBasicInspection,
-  type BasicAnalysisKind,
-  type BasicInspectionOptions,
-  type BasicInspectionProjection,
-  type AnalysisSelection,
-  type AnalysisInspection,
-  type AnalysisInspectionCandidate,
-} from './basic-inspection';
+// The projections — an analysis shaped for the surfaces that draw it — the
+// report and the transport's rate are stateless functions, so they are the
+// API's (`@webmusic/score/analyze`, DEC-172, DEC-173).

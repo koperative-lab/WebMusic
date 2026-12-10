@@ -1,6 +1,6 @@
 import React from 'react';
 import {componentSurfaceStyle} from './surface';
-import {createAnalysisSession, type AnalysisResult, type AnalysisSession} from '../analyze/headless';
+import {createScoreAnalysisSession, type ScoreAnalysisResult, type ScoreAnalysisSession} from '../analyze/headless';
 import {
   createAnalysisWorker,
   type AnalysisWorkerClient,
@@ -19,9 +19,9 @@ export interface UseScoreAnalysisOptions {
 /**
  * Analyze a score. By default the score comes from the enclosing
  * ScoreProvider; pass `score` explicitly to analyze outside a provider
- * (this is what `<AnalysisSummary score={...}>` does).
+ * (this is what `<ScoreAnalysisSummary score={...}>` does).
  *
- * Internally an incremental `AnalysisSession` is kept across renders: when
+ * Internally an incremental `ScoreAnalysisSession` is kept across renders: when
  * the score identity changes (an edit), only what the edit touched is
  * re-analyzed, so live re-analysis stays cheap even on large scores.
  */
@@ -35,14 +35,14 @@ export function useScoreAnalysis(options: UseScoreAnalysisOptions = {}, score?: 
   // through session.update(), which is incremental and idempotent — calling
   // it again with the same score (e.g. StrictMode's double render) returns
   // the cached result, so the memo value stays referentially stable.
-  const sessionRef = React.useRef<{session: AnalysisSession; optionsKey: string} | null>(null);
+  const sessionRef = React.useRef<{session: ScoreAnalysisSession; optionsKey: string} | null>(null);
 
   const analysis = React.useMemo(() => {
     if (!resolvedScore) return null;
     const optionsKey = `${windowQuarters ?? ''}|${motifLength}|${minOccurrences}`;
     const current = sessionRef.current;
     if (!current || current.optionsKey !== optionsKey) {
-      const session = createAnalysisSession(resolvedScore, {
+      const session = createScoreAnalysisSession(resolvedScore, {
         windowQuarters,
         motifLength,
         minOccurrences,
@@ -86,7 +86,7 @@ export interface UseScoreAnalysisAsyncResult {
    * first analysis lands (and always `null` during SSR — analysis only runs
    * in effects).
    */
-  result: AnalysisResult | null;
+  result: ScoreAnalysisResult | null;
   /** True while the current score's analysis has not landed yet. */
   pending: boolean;
   /**
@@ -126,7 +126,7 @@ interface AsyncAnalysisState extends UseScoreAnalysisAsyncResult {
  * `pending` and populate `error`; rejections from superseded or disposed
  * requests are ignored.
  *
- * The worker holds an incremental `AnalysisSession`, so score-identity
+ * The worker holds an incremental `ScoreAnalysisSession`, so score-identity
  * changes (edits) only ship the score JSON to the worker and re-analyze what
  * changed. Rapid successive edits are coalesced latest-wins: only the newest
  * score is analyzed, and `result` never shows data older than the last
@@ -304,12 +304,12 @@ function errorFrom(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error(String(reason));
 }
 
-export interface AnalysisSummaryProps extends UseScoreAnalysisOptions {
+export interface ScoreAnalysisSummaryProps extends UseScoreAnalysisOptions {
   className?: string;
   score?: Score;
 }
 
-export function AnalysisSummary({score, className, ...options}: AnalysisSummaryProps) {
+export function ScoreAnalysisSummary({score, className, ...options}: ScoreAnalysisSummaryProps) {
   return <AnalysisSummaryContent className={className} options={options} score={score} />;
 }
 

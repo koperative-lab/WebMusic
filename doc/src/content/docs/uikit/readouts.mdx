@@ -1,6 +1,6 @@
 ---
 title: 'Readouts'
-description: 'Read-outs of what is sounding and where — a timeline; a keyboard, a staff and a fretboard; a flow lane, a nameplate, a chip strip and a wheel — over caller-owned state.'
+description: 'Read-outs of what is sounding and where — a timeline and the steps of a cycle; a keyboard, a staff and a fretboard; a flow lane, a nameplate, a chip strip and a wheel — over caller-owned state.'
 sidebar:
   label: 'Readouts'
   order: 3
@@ -13,7 +13,8 @@ import UiStyleContracts from '../../../components/UiStyleContracts.astro';
 
 A read-out shows where the music is and what is sounding there; it is told,
 never asked. `@webmusic/ui/timeline` draws a ruler with regions and a
-playhead that a reader seeks; `@webmusic/ui/pitch` presses keys, places
+playhead that a reader seeks; the steps of `@webmusic/ui/signal` light the
+step of a cycle that is now; `@webmusic/ui/pitch` presses keys, places
 noteheads and stops strings for the pitches it is given; and
 `@webmusic/ui/harmony` shows an analysis as it happens. None knows any music
 theory: spelling, roles, chord names and the unit of time are the caller's.
@@ -22,8 +23,11 @@ The canvas above follows the opening sixteen quarter notes of
 [Arabesque No. 1](/mxl/Arabesque%20No.1.mxl) on one visual clock that plays
 no sound. Its written pitches supply every mark; spans whose notes spell a
 complete chord are named, and other spans keep their pitch names. The
-timeline and the flow lane seek the clock, and the other read-outs follow it;
-the chip strip ranks the six collections heard most so far.
+timeline shows the excerpt's four bars, the steps the beat of the bar, the keyboard whole octaves, the staff
+the notes sounding now and the fretboard the hand a guitarist holds — the
+arrangement `<score-pitch type="fretboard">` shows (DEC-129). The timeline and
+the flow lane seek the clock, and the other read-outs follow it; the chip
+strip ranks the six collections heard most so far.
 
 ## Timeline
 
@@ -136,6 +140,8 @@ sets its pressed state; strict `disabled: true` disables only that region.
 | `parts` | `TimelineParts` | `{}` | Adds part tokens for the same twelve node roles. |
 | `onError` | `(error: unknown) => void` | — | Receives snapshot, command, subscription, and cleanup failures. |
 | `stylesheet` | `boolean` | `true` | Installs the presenter's stylesheet unless explicitly `false`, for a light-DOM host that cannot inject CSS into its page. |
+| `lane` | `boolean` | `true` | `false` draws the ruler alone (DEC-138): no lane, regions, selection, loop or seek range, and the playhead runs down the ruler, as a piano roll's ruler of bars takes it. The root carries `data-lane="false"`. |
+| `surface` | `'default' \| 'none'` | `'default'` | `'none'` leaves the frame, padding and background to a containing view (DEC-138). |
 
 **Handle**
 
@@ -169,7 +175,10 @@ Its own tokens, listed with their fallbacks in the style contract under Styling,
 The installed stylesheet resolves presenter-specific `--wm-timeline-*` tokens through shared
 `--wm-*` values and then literals. A region's `color` is written to the internal
 `--wui-timeline-region-color`; it takes precedence over the theme's region fill and border
-source. Region borders use an inset shadow so they do not alter geometry. Forced-colors mode
+source. A region is unfilled — `--wm-timeline-region` over `--wm-surface-muted`, with a hairline
+— until it is selected, when it is inverted: `--wm-timeline-region-selected` over `--wm-accent`,
+with `--wm-timeline-region-selected-foreground`. Region borders use an inset shadow so they do
+not alter geometry. Forced-colors mode
 uses an inward outline, including a distinct selected/focus outline, because shadows may be suppressed. `--wm-timeline-marker-width` is read from each marker's inline width declaration.
 
 **Classes**
@@ -220,6 +229,30 @@ seek `aria-valuetext`.
 
 </details>
 
+## Steps
+
+`mountSteps(host, binding, options?)` draws the steps of a cycle side by
+side — the beats of a bar, the steps of a sequence — with the `current` one
+inverted and the `accents` shaded (DEC-131). It is a read-out: it draws what
+`read()` returns and takes no input. `count` is clamped to 1–64, and a
+`current` outside the steps lights none. It shares the signal objects'
+options and handle, so with `animate: false` it reads only on `redraw()`, as
+a caller that knows when the step moves wants; `fill: true` takes the host's
+size. It draws a hairline frame, `--wm-steps-border`, unless `surface:
+'none'` leaves the frame to a host, as in the metronome's strip. It is an `img` for assistive technology, named by `label` with the
+step and the count (`Beat: 3 of 4`).
+
+```ts
+import {mountSteps} from '@webmusic/ui/signal';
+
+const beats = mountSteps(host, {read: () => ({count: 4, current: beat, accents: [0]})},
+  {animate: false, label: 'Beat'});
+// On every beat:
+beats.redraw();
+```
+
+`<score-metronome>` shows its beats with it.
+
 ## Keyboard, staff and fretboard
 
 `@webmusic/ui/pitch` draws one set of sounding pitches on three surfaces at once — a keyboard, a
@@ -230,13 +263,17 @@ asks who is playing.
 The three know no music theory, and that is the boundary. A mark is *"MIDI 64, diatonic step 30,
 role `third`, labelled `E4`"* — never *"the third of Cmaj7"*. Spelling has to be the caller's
 answer, because `F#4` and `Gb4` are one key on a keyboard and two lines on a staff, and only the
-caller knows which it meant. Clefs go one step further: the caller passes the glyph **string** and
-the kit only positions it, so a mount given no `clefs` produces no text node at all.
+caller knows which it meant. The staff is engraved, not sketched (DEC-157): its lines, clefs,
+key signature, brace, heads, accidentals, stems, flags, dots and ledger lines are drawn by VexFlow
+with the Bravura font, the engraving Score gives a score, so this staff and
+`<score-pitch type="staff">` are one drawing. Every mark is an outline; no text node is drawn.
 
-These three own no gestures: a keyboard that is played is
-[`<score-note-input>`](/score/element/play/score-note-input/). In the canvas
-the fretboard shows the playable places of the sounding pitches, not a
-recommended fingering or barre.
+The staff and the fretboard own no gestures. The keyboard is played as well
+as read when its binding has `setNote` (DEC-114); see
+[A keyboard that is played](#a-keyboard-that-is-played). In the canvas the
+fretboard shows the playable places of the sounding pitches, not a
+recommended fingering or barre, and a key pressed on the keyboard joins its
+marks without a sound.
 
 
 ### Import
@@ -263,7 +300,6 @@ const staff = mountStaff(
   {
     snapshot: () => ({
       marks: [{midi: 66, diatonic: 31, accidental: 'sharp', label: 'F#4', column: 0}],
-      clefs: {upper: trebleClefGlyph},
       activeColumn: 0,
       follow: 'anchor',
     }),
@@ -279,6 +315,47 @@ fretPositionsFor(60, [64, 59, 55, 50, 45, 40], {firstFret: 3, fretCount: 5});
 keyboard.key(60)?.dataset.phase; // 'attack', then 'sustain', then 'release'
 staff.destroy();
 ```
+
+### A keyboard that is played
+
+```ts
+import {mountKeyboard} from '@webmusic/ui/pitch';
+
+const keys = mountKeyboard(host, {
+  snapshot: () => ({low: 48, high: 72, marks: store.held.map((midi) => ({midi}))}),
+  // Called once when a key is first held and once when its last hold ends.
+  setNote: (midi, on) => (on ? synth.noteOn(midi) : synth.noteOff(midi)),
+  subscribe: (notify) => store.subscribe(notify),
+}, {keyName: (midi) => store.spell(midi)});
+// At teardown every held key is released through setNote first.
+keys.destroy();
+```
+
+With `setNote` the keyboard takes the pointer and focus (DEC-114). A press
+on a key sounds it, a drag slides from key to key, several pointers hold
+several keys, and every hold is released on lift, on cancel and on
+`destroy()`. Without a pointer, focus the keyboard: the arrow keys move a
+marked key — up and right are higher — Home and End go to the ends, and
+Space or Enter holds the marked key until it is let go; moving away or
+leaving the keyboard lets it go. `setNote` is called once when a key is
+first held and once when the last hold on it ends, whichever pointer or key
+held it.
+
+A held key says `data-held="true"` and `aria-pressed="true"` and draws a bar
+along its front edge (`--wm-pitch-key-held`); the marked key is outlined
+while the keyboard has focus. The keyboard is then a `group` described as a
+keyboard, named by `label` (`'Keyboard'` by default), with what sounds as its
+`aria-description`, and each key a `button` named by `keyName` — the kit
+spells no pitch, so without it a key is `MIDI 60`. What sounds, and whether a
+held key is also drawn as a mark, is the caller's: the binding stays the one
+owner of the marks.
+
+A key can be held elsewhere — typed on a computer keyboard, or sounding in a
+chord — and the state's `held` draws it as a key held under the pointer is
+(DEC-122). `keyLabels` prints a name on each listed key whatever `labels`
+says, such as the letter that types it; a sounding mark's own label comes
+first. `release()` lets go every key the keyboard holds, each through
+`setNote(midi, false)` once, as an owner does before it moves the range.
 
 <details class="component-section">
 <summary>API</summary>
@@ -297,7 +374,7 @@ displace each other.
 | Export | Kind | Description |
 |---|---|---|
 | `mountKeyboard(host, binding, options?)` | `KeyboardHandle` | A keyboard that presses and releases with its input. `key(midi)` returns that key's node, or nothing when the pitch is outside the drawn range. |
-| `mountStaff(host, binding, options?)` | `StaffHandle` | Columns of noteheads on a real staff, with ledgers and accidentals. `note(column, diatonic)` returns one notehead group. |
+| `mountStaff(host, binding, options?)` | `StaffHandle` | Columns of notes on a staff engraved by VexFlow with Bravura (DEC-157), with ledgers, accidentals and written values. `note(column, diatonic)` returns one note's group. |
 | `mountFretboard(host, binding, options?)` | `FretboardHandle` | A neck whose window slides to follow the hand. `dot(stringIndex, fret)` returns one stopped position. |
 | `staffPlacement(diatonic, system?)` | `StaffPlacement` | Where a diatonic step sits and what it has to stand on: a half-space `y` plus the `ledgers` it needs, ordered from the staff outward. The step is clamped to `C-1 … E10` — everything MIDI can name, with every ledger it needs — because a malformed `<octave>` makes a *finite* step of `1e9`, and a ledger line per line between staff and note is half a million SVG nodes. A non-finite step answers middle C. |
 | `fretPositionsFor(midi, tuning, window?)` | `FretPosition[]` | Every place inside the window that sounds one pitch. `tuning[i]` is the open pitch of string `i`. |
@@ -334,6 +411,8 @@ keyboard and a whole one on the staff.
 | `labels` | `'none' \| 'marked' \| 'white' \| 'all'` | `'marked'` | Which keys may print a name. |
 | `octaveLabels` | `ReadonlyMap<number, string>` | — | The ruler's text. Whether middle C is called C4 is a convention, not a fact, so the caller supplies it. |
 | `now` | `number` | — | The caller's current position. |
+| `keyLabels` | `ReadonlyMap<number, string>` | — | A name printed on each listed key whatever `labels` says, such as the letter that types it; a sounding mark's own label comes first (DEC-122). |
+| `held` | `readonly number[]` | — | Keys held elsewhere, drawn as a key held under the pointer is: `data-held="true"`, and `aria-pressed` on a played keyboard (DEC-122). |
 
 | `KeyboardOptions` | Kind | Default | Description |
 |---|---|---|---|
@@ -341,6 +420,7 @@ keyboard and a whole one on the staff.
 | `motion` | `MotionMode` | `'auto'` | See **Motion** below. |
 | `follow` | `'active' \| 'none'` | `'none'` | Scroll a wide keyboard to a newly active group that is outside its viewport. Repeated snapshots and releases preserve the user's scroll. |
 | `direction` | `KeyboardDirection` | `'down'` | Key-front direction: `'up'`, `'down'`, `'left'` or `'right'`. Low pitches remain left for horizontal boards or bottom for vertical boards. Labels remain upright. |
+| `layout` | `'piano' \| 'rows'` | `'piano'` | `'rows'` gives every key one equal row, white or raised, as a piano roll's key column does, so key `n` lines up with the roll's row `n`; a raised key keeps its shorter depth, and `whiteKeyWidth` sets a row's breadth (DEC-137). The root carries `data-layout="rows"`. |
 | `fitToWidth` | `boolean` | `false` | Fit the entire normalized range to the available pitch axis, overriding explicit key breadths and the CSS minimum. Key depths remain unchanged. |
 | `whiteKeyWidth` | `number` | responsive | Fixed natural-key pitch breadth in CSS px; wider boards scroll locally. Ignored while `fitToWidth` is `true`. |
 | `blackKeyWidth` | `number` | `0.62 × white width` | Accidental-key pitch breadth in CSS px, capped at white width. Alone derives white width as `value / 0.62`. Ignored while `fitToWidth` is `true`. |
@@ -354,8 +434,12 @@ keyboard and a whole one on the staff.
 | `density` | `'comfortable' \| 'compact'` | `'comfortable'` | The compact tier: same information, less room. |
 | `scheme` | `'inherit' \| 'system' \| 'light' \| 'dark'` | `'inherit'` | Pin the colour scheme instead of following the page. |
 | `stylesheet` | `boolean` | `true` | `false` paints the identical declarations onto the nodes instead. |
+| `keyName` | `(midi: number) => string` | `MIDI <n>` | The accessible name of each key of a played keyboard. |
 
-`KeyboardHandle` is `{element, board, key(midi), update(), destroy()}`.
+`KeyboardBinding` is `{snapshot(), subscribe?(notify), setNote?(midi, on)}`;
+with `setNote` the keyboard is played (DEC-114). `KeyboardHandle` is
+`{element, board, key(midi), release(), update(), destroy()}`; `release()`
+lets go every key a played keyboard holds (DEC-122).
 `KeyboardDirection` is exported from `@webmusic/ui/pitch`. Direction belongs to
 mount options; remounting changes geometry while the caller retains musical state.
 
@@ -394,22 +478,37 @@ inline when `stylesheet: false`.
 `StaffMark` extends `PitchMark` with `diatonic` (required — C0 = 0, middle C = 28; it follows the
 spelling, not the pitch), an optional `accidental` of `'sharp' | 'flat' | 'natural' |
 'double-sharp' | 'double-flat'`, and a `column`, which is what makes marks sharing a column one
-chord.
+chord. Its written value is optional (DEC-139): `value` is `'whole'`, `'half'`, `'quarter'`,
+`'eighth'`, `'sixteenth'`, `'thirty-second'` or `'sixty-fourth'` — a whole or half note draws a
+hollow head, a half note and shorter a stem (`staff-stem`, `staff-stem-line`), an eighth and
+shorter its flag (`staff-flag`, one Bravura glyph; the stem's `data-flags` counts the flags it
+stands for) — `dots` draws 0…3 dots (`staff-dot`), `voice` (default `0`) stems two voices on one
+staff apart, the lower number up, a third joining the second, and `staff` (`'upper'` or
+`'lower'`) says which staff of a grand staff a note's stem belongs to; without it the staff
+splits at middle C. A column's marks of one voice on one staff share one stem. Without `value` a
+head is drawn filled and unstemmed. VexFlow sets each column of each staff as a score would: the
+seconds, the unisons of two voices, the accidentals' columns, the dots and the ledger lines
+(`staff-ledger`, drawn with the column's chord in `staff-chord`). A head, its accidental and its
+dots are `currentColor` without a `role` and take the role's colour with one; stems and flags are
+ink.
 
 | `StaffState` | Kind | Default | Description |
 |---|---|---|---|
 | `marks` | `readonly StaffMark[]` | — | Every notehead, across every column. |
 | `system` | `'grand' \| 'treble' \| 'bass'` | `'grand'` | Which staves are drawn. |
-| `clefs` | `{upper?, lower?}` | — | Glyph **strings** the caller owns. Omit them and no text node is created. |
-| `keySignature` | `readonly {diatonic, accidental}[]` | — | Accidentals placed after the clef, in the given order. |
+| `clefs` | `false \| {upper?, lower?}` | each staff's own | Which staves show their clef, engraved in Bravura: `false` shows none, an object the slots it names. Strings are no longer drawn. |
+| `keySignature` | `readonly {diatonic, accidental}[]` | — | Bravura's accidentals after the clef, each at its step, in the given order. |
 | `columns` / `activeColumn` | `number` | widest column + 1 / `0` | How many columns exist, and which one is sounding. |
 | `follow` | `'anchor' \| 'none'` | `'none'` | `'anchor'` pins the active column at a fixed x and lets the columns flow past it. Both produce the identical noteheads with the identical attributes; only the reel's transform differs. |
 | `emptyLabel` | `string` | — | Announced when there is nothing to draw. |
 | `now` | `number` | — | The caller's current position. |
 
-`StaffOptions` adds `anchor` (`0…1`, default `.35`) and `ageSpan` (default `4`) to `label`,
+`StaffOptions` adds `anchor` (`0…1`, default `.35`), `ageSpan` (default `4`) and `fit` to `label`,
 `motion`, `classNames`, `parts`, `onError` and `stylesheet`; `classNames` and `parts` name
-`{root?, svg?}`. `StaffHandle` is `{element, svg, note(column, diatonic), update(), destroy()}`.
+`{root?, svg?}`. `fit: 'content'` (DEC-139) draws the staff only as wide as its clef, signature
+and columns need, keeping room for four sharps and, above and below the lines, for a stem,
+so it holds its size as notes come and go, centred in its frame; the root carries
+`data-fit="content"`. The default `'width'` runs the lines across the available width. `StaffHandle` is `{element, svg, note(column, diatonic), update(), destroy()}`.
 
 Marks sharing a column stack into one chord. Different accidentals on the same diatonic step
 retain separate noteheads, so simultaneous C and C♯ are both drawn. `note(column, diatonic)`
@@ -609,9 +708,9 @@ Both of those are written as **attributes**, not only as colours, so what a surf
 be read without seeing it — and the three surfaces always agree, mid-release included: a lifted
 pitch is `data-active="false"` with `data-phase="release"` on every one of them at once.
 
-Repaints do not rebuild. A key, a notehead and a dot are diffed by identity; a notehead's children
-are rebuilt only when its GEOMETRY moves, and a change of role is a guarded `fill` on the ellipse
-that is already there. A replaced element has no previous computed style and therefore cannot
+Repaints do not rebuild. A key, a notehead and a dot are diffed by identity; a column of the staff
+is engraved again only when what it holds changes, and a change of role is a guarded `fill` on the
+head that is already there. A replaced element has no previous computed style and therefore cannot
 transition, so this is what makes the colour change a fade rather than a cut — and it is why a
 surface whose data did not change writes nothing at all.
 
@@ -708,8 +807,10 @@ wheel.destroy();
 <summary>API</summary>
 
 All four mount options accept `surface?: 'default' | 'none'` (default `'default'`).
-Use `'none'` when a containing presenter owns the outer frame; it retains musical data,
-palette, interaction and lifecycle while omitting the child's outer paint.
+By default each draws the frame every object draws — the shared hairline and a `.6rem` inset,
+through `--wm-harmony-surface-border` and `--wm-harmony-surface-padding`. Use `'none'` when a
+containing presenter owns the outer frame; it retains musical data, palette, interaction and
+lifecycle while omitting the child's outer paint.
 
 Four mounts, one shared vocabulary. Every one follows the kit's shape: `mountX(host, binding,
 options?)`, a binding that answers `snapshot()` and may offer `subscribe()`, and a handle whose
@@ -1094,10 +1195,10 @@ replacing the structural ones. Neither is required.
 
 ## Styling
 
-Each object installs its entry's stylesheet — `timelineStyle`, `pitchStyle`
-or `harmonyPresenterStyle` — at zero specificity, so a rule an application
+Each object installs its entry's stylesheet — `timelineStyle`, `signalStyle`,
+`pitchStyle` or `harmonyPresenterStyle` — at zero specificity, so a rule an application
 writes wins. Each object's parts, states and tokens are its style contract;
 `harmony` is the family of palette, type and motion tokens the pitch and
 harmony read-outs share:
 
-<UiStyleContracts names="timeline keyboard staff fretboard flow-lane nameplate chip-strip wheel harmony" />
+<UiStyleContracts names="timeline steps keyboard staff fretboard flow-lane nameplate chip-strip wheel harmony" />

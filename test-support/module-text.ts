@@ -82,7 +82,7 @@ const ENTRIES: Record<string, Entry> = {
   toggle: {type: 'webmusic.toggle', inputs: ['value'], outputs: ['value'], options: (_words, state) => defined({value: state ? state.value === 1 || state.value === true : undefined})},
   number: numberValue('number'), slider: numberValue('slider'), dial: numberValue('dial'),
   message: {type: 'webmusic.message-box', inputs: ['trigger'], outputs: ['message'], options: (_words, state, text) => ({text: state?.text ?? text})},
-  menu: choice('menu'), tab: choice('tab'),
+  menu: choice('menu'), tab: choice('tab'), list: choice('list'),
   multislider: {type: 'webmusic.value-list', inputs: ['values'], outputs: ['values'],
     options: (words, state) => defined({count: number(words[0]), min: number(words[1]), max: number(words[2]),
       float: words.length < 3 || isFloat(words[1]) || isFloat(words[2]), values: state?.values})},

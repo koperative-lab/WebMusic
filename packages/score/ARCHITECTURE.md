@@ -137,8 +137,9 @@ domain logic nor a component:
 - **`play/drivers.ts`** — browser transport adapters (scroll, pointer,
   orientation, value → transport). It is `/render`'s play-side counterpart:
   it binds playback to caller-owned DOM, which is exactly why it may not
-  live in `play/headless`. It imports nothing from the package; it only
-  declares the structural `PlaybackTransport` that `ScorePlayer` satisfies.
+  live in `play/headless`. It imports nothing from the package: it carries
+  Kernel's `@webmusic/kernel/drivers` and their structural `PlaybackTransport`,
+  which `ScorePlayer` and Audio's `AudioPlayer` satisfy (DEC-173).
 
 ---
 
@@ -420,7 +421,7 @@ picked for its dependency:
 
 | Peer | Mechanism |
 |---|---|
-| `@webmusic/ui`, `react` | Statically imported, but only from the enumerated opt-in entries (`*/element/index.ts`, `play/element/auto.ts`, `play/demos/index.ts`, `react/index.tsx`). Importing `/headless` never reaches them. |
+| `@webmusic/ui`, `react` | Statically imported, but only from the enumerated opt-in entries (`*/element/index.ts`, `*/element/auto.ts`, `view/render/index.ts`, `analyze/render/index.ts`, `react/index.tsx`). Importing `/headless` never reaches them. |
 | `spessasynth_lib` | A literal dynamic import loads the optional 4.x peer only when a SoundFont route connects. Consumer bundlers can resolve it into a lazy module; applications separately supply the AudioWorklet URL or registration callback. |
 | `tone` | Not imported at all. `Sound.from()` takes the Tone instrument — the caller who already has Tone hands it over. Injection, not loading. |
 
@@ -493,8 +494,8 @@ current verification.
 
 The current contract includes the shared nonvisual playback-source seam (with
 legacy event adapters), the injected Tone
-transport alternative, technical `/render` and `/drivers` entries, and explicit
-`/demos` reachability exceptions. Optional peers are defined by the manifest, not
+transport alternative, and technical `/render` and `/drivers` entries; the
+`/demos` teaching entry was retired by DEC-173. Optional peers are defined by the manifest, not
 by claims of universal bundle size.
 
 Same-instance session-clock injection and cross-boundary loop scheduling require

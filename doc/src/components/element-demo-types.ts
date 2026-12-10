@@ -4,7 +4,7 @@
 // back, so a change made by the element itself keeps the switch truthful.
 import type {DemoScope} from './demo-lifecycle';
 
-const LABELS: Readonly<Record<string, string>> = {vu: 'VU'};
+const LABELS: Readonly<Record<string, string>> = {vu: 'VU', ppm: 'PPM', rta: 'RTA'};
 
 /** Button caption for one attribute value: `piano-roll` → `Piano roll`. */
 export function typeLabel(value: string): string {

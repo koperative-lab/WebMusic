@@ -7,12 +7,16 @@
 // captioned group each, as dials that write the exact handles: the panel
 // keeps no copy of a value.
 //
-// Ownership: the panel owns its subscriptions and its presenter. It borrows
+// The dials are UI Kit objects, laid out by internal/parameter-dials (DEC-124).
+// The groups and what each dial shows are Kernel's (DEC-160), read as
+// `<score-synth-panel>`'s effects section reads them.
+//
+// Ownership: the panel owns its subscriptions and its dials. It borrows
 // the target, its chain and every handle, and never builds or disposes one.
 
-import type {ModuleHandle, ParamHandle} from '@webmusic/kernel/module';
+import {panelParameterOf, type ModuleHandle, type ParamHandle} from '@webmusic/kernel/module';
 import {observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
-import {mountParameterRack, type MountedParameterRackHandle, type ParameterRackItem} from '@webmusic/ui/parameter';
+import {mountAudioParameterDials, type AudioParameterDialsHandle, type AudioParameterItem} from './internal/parameter-dials';
 import {parameterGroupsOf, watchParameterGroups, type ParameterGroup} from '../headless/parameter-groups';
 import {WebMusicElement, upgradeProperties} from './internal/base';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
@@ -28,7 +32,7 @@ export class AudioPanelElement extends WebMusicElement {
   #resolution?: () => void;
   #unwatch?: () => void;
   #groups: readonly ParameterGroup[] = [];
-  #rack?: MountedParameterRackHandle;
+  #rack?: AudioParameterDialsHandle;
   #listeners = new Set<() => void>();
   #generation = 0;
 
@@ -50,11 +54,11 @@ export class AudioPanelElement extends WebMusicElement {
   protected override onMount(): void {
     upgradeProperties(this, ['moduleTarget']);
     const root = this.shadowRoot ?? this.attachShadow({mode: 'open'});
-    this.#rack = mountParameterRack(root, {
+    this.#rack = mountAudioParameterDials(root, {
       snapshot: () => ({parameters: this.#items()}),
       setValue: (id, value) => this.#handle(id)?.setBaseValue(value),
       subscribe: (notify) => { this.#listeners.add(notify); return () => { this.#listeners.delete(notify); }; },
-    }, {layout: 'grouped', emptyLabel: 'No parameters', onError: (error) => this.#report(error)});
+    }, {emptyLabel: 'No parameters', onError: (error) => this.#report(error)});
     this.#bind();
   }
 
@@ -107,21 +111,10 @@ export class AudioPanelElement extends WebMusicElement {
     try { unwatch?.(); } catch (error) { this.#report(error); }
   }
 
-  #items(): ParameterRackItem[] {
+  #items(): AudioParameterItem[] {
     return this.#groups.flatMap((group) => group.handles.map((handle) => {
-      const {descriptor} = handle;
-      const view = descriptor.displayRange ?? descriptor.range;
-      return {
-        id: `${group.key}\u0000${descriptor.id}`,
-        label: descriptor.label ?? descriptor.id,
-        value: handle.snapshot.baseValue,
-        min: view.min,
-        max: view.max,
-        ...(descriptor.step !== undefined ? {step: descriptor.step} : {}),
-        ...(descriptor.unit ? {unit: descriptor.unit} : {}),
-        ...(descriptor.choices ? {options: descriptor.choices} : {}),
-        group: group.label,
-      };
+      const parameter = panelParameterOf(handle);
+      return {...parameter, id: `${group.key}\u0000${parameter.id}`, group: group.label};
     }));
   }
 

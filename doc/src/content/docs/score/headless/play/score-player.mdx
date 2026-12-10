@@ -48,7 +48,7 @@ forwards to one. The module receives its `ModuleContext` explicitly and register
 in `context.registry`; when the context carries a Session, it registers the engine
 once as a participant on `score-nominal-seconds`. The composition root creates
 that context and owns the Session, for example with
-[`createProviderScope`](/kernel/api/#racks-provider-scopes-and-sinks); a module
+[`createProviderScope`](/kernel/api/module/#racks-provider-scopes-and-sinks); a module
 never creates one.
 
 | Family | Port | Direction | Present |
@@ -139,7 +139,7 @@ The native `ScorePlayer` additionally exposes `preparedContext`, `inserts`,
 configures its shared environment before preparation; `setDestination(null)`
 removes the default audible route. A legacy effect is the chain's compatibility
 slot, preserving separately declared inserts. Read
-[the shared contracts](/kernel/api/#module--webmusickernelmodule) before taking
+[the shared contracts](/kernel/api/module/) before taking
 ownership of routing or parameter resources.
 
 ## Preparing and borrowing the sound
@@ -259,7 +259,7 @@ backends receive notes just in time. The full backend contract is on
 ### Shared Session scheduling
 
 After `preload()`, `attachScheduling(binding)` borrows a
-[`SessionSchedulingBinding`](/kernel/api/#shared-scheduling-binding) and returns
+[`SessionSchedulingBinding`](/kernel/api/session/#shared-scheduling-binding) and returns
 a `ConnectionLease`. `followsSession` reports whether it is attached. Direct
 play/pause/stop/seek/rate/tempo/loop commands reject while bound; submit those
 commands to the Session. Gain, pan, effects and live note input retain their local
@@ -387,15 +387,16 @@ call subscription cleanups when a view detaches before the player does.
 
 ### Offline rendering helpers
 
-These stateless helpers are exported by both `@webmusic/score/play` and
-`@webmusic/score/play/headless`. They use an `OfflineAudioContext`, not the
+These stateless helpers are exported by `@webmusic/score/play`, the API, and
+no longer by `@webmusic/score/play/headless` (DEC-172). They use an `OfflineAudioContext`, not the
 live player's clock, and await sample preparation before rendering. A synth
 must route into the renderer's destination through `connect()` to be
 captured. Self-routing Tone/Spessa backends do not meet that requirement;
 use a context-adaptable `Sound` or compatible backend.
 
 ```ts
-import {renderScoreToWav, Sound} from '@webmusic/score/play/headless';
+import {renderScoreToWav} from '@webmusic/score/play';
+import {Sound} from '@webmusic/score/play/headless';
 
 const wav = await renderScoreToWav(score, {
   synth: Sound.oscillator(),

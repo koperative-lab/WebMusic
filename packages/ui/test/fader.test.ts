@@ -69,6 +69,34 @@ describe('createFader', () => {
     fader.destroy();
   });
 
+  it('commits once on release, and holds the dragged level against the owner\'s repaints (DEC-115)', () => {
+    const onInput = vi.fn();
+    const fader = createFader(document, {label: 'Seek', orientation: 'horizontal', value: 0, commitOn: 'release', onInput});
+    withRect(fader.element, {width: 200, height: 14});
+    fader.element.dispatchEvent(pointerEvent('pointerdown', 50, 7, 1));
+    fader.element.dispatchEvent(pointerEvent('pointermove', 100, 7, 1));
+    expect(onInput).not.toHaveBeenCalled();
+    expect(fader.value).toBe(0.5);
+    expect(fader.fill.style.width).toBe('50%');
+    // A playhead repainting the fader mid-drag does not pull the handle back.
+    fader.paint(0.1);
+    expect(fader.value).toBe(0.5);
+    fader.element.dispatchEvent(pointerEvent('pointerup', 150, 7, 1));
+    expect(onInput.mock.calls).toEqual([[0.75]]);
+    fader.paint(0.2);
+    expect(fader.value).toBe(0.2);
+    // The keyboard commits each step at once.
+    fader.element.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+    expect(onInput).toHaveBeenLastCalledWith(0.25);
+    // A cancelled drag gives the level back to the owner and commits nothing.
+    fader.element.dispatchEvent(pointerEvent('pointerdown', 180, 7, 2));
+    fader.element.dispatchEvent(pointerEvent('pointercancel', 180, 7, 2));
+    fader.paint(0.3);
+    expect(fader.value).toBe(0.3);
+    expect(onInput).toHaveBeenCalledTimes(2);
+    fader.destroy();
+  });
+
   it('takes the keyboard through the shared slider lifecycle', () => {
     const onInput = vi.fn();
     const fader = createFader(document, {label: 'Volume', value: 0.5, keyboardStep: 0.1, onInput});

@@ -19,6 +19,10 @@ import {numberOf, type Message, type MessageOutputPort} from './message';
 import type {ParamDescriptor, ParamHandle} from './parameter';
 import type {ProjectBindingInput, ProjectBindingRecord, ProjectEndpoint, ProjectMappingSource, ProjectParamEndpoint} from './project-types';
 
+/**
+ * What `ParameterBindings` reads from its host: the live parameter, message output
+ * and message input of an endpoint, while they are there.
+ */
 export interface ParameterBindingHost {
   /** The live parameter of an endpoint; undefined while it is not there. */
   parameter(endpoint: ProjectParamEndpoint): ParamHandle | undefined;

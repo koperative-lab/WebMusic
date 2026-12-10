@@ -1,0 +1,97 @@
+---
+title: 'ModuleProjectRuntime'
+description: 'The runtime that restores a saved project into one active graph, keeps a muted candidate while it builds, and edits the graph without rebuilding it.'
+sidebar:
+  order: 10
+---
+`ModuleProjectRuntime` turns a saved project — a versioned JSON document of
+modules, connections, parameters, macros and a Session — into one running
+graph. `restore(project)` validates it, builds and prepares a muted
+candidate, and commits it only when every part is ready; a failure leaves the
+active graph as it was. Edits to a running graph — a connection, a
+modulation, a layout, a tempo — change only what they touch.
+
+`ProjectPluginRegistry` is where it finds the factory of each module type, by
+exact ID and version; registering a factory runs nothing.
+
+## Import
+
+```ts
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry} from '@webmusic/kernel/module';
+
+const plugins = new ProjectPluginRegistry();
+const audio = new ModuleAudioEnvironment();
+const runtime = new ModuleProjectRuntime({audio, plugins});
+
+const result = await runtime.restore(savedProject);
+if (result.status === 'committed') await runtime.session?.play();
+const saved = runtime.exportProject();
+```
+
+## Ports and composition
+
+Each committed graph has its own `ModuleContext` and `SessionTransport`,
+exposed as `context` and `session` and replaced by the next restore. Modules
+are reached by their saved IDs with `getModule(id)`. A module whose plugin is
+missing stays in the project as an unresolved record with a diagnostic, so a
+project saved with it keeps it; `retryMissing()` restores again once its
+plugin is registered.
+
+## Ownership
+
+The runtime owns its graphs, their Sessions, routes and leases; it borrows
+the audio environment and the plugin registry and never closes either.
+Assets, storage, undo and user gestures are the application's: the runtime
+fetches nothing on its own and restores paused unless `play` is set.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`ModuleProjectRuntime`** — `new ModuleProjectRuntime(options)`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `observe(listener)` | method | Observe every message and note as it is about to cross a cord of the active graph (DEC-078). Delivery is unchanged: listeners run first, in delivery order, and cannot stop or alter it; a throwing listener is reported, not propagated. Returns an unsubscribe function. |
+| `probeSignal(endpoint, options?)` | method | Listen to an audio or control output with an analyser that follows the endpoint across rebuilds; it never changes the output's routes. The probe owns the analyser; release it to disconnect. |
+| `context` | getter | The active graph's module context; none before the first restore commits. |
+| `session` | getter | The active graph's Session: the only command authority of its transport. |
+| `resources` | getter | The active graph's context, Session and a module lookup, together. |
+| `getModule(id)` | method | The running module saved under `id` in the active graph. |
+| `getMacro(id)` | method | The macro saved under `id` in the active graph. |
+| `snapshot()` | method | The active project as it would be saved, each module's status and ports, and what could not be resolved. |
+| `exportProject()` | method | The active project with its modules' current parameters, configs, macros, modulation depths and Session position. Throws before the first commit. |
+| `restore(input, options?)` | method | Build/prepare a private candidate. A failed factory, asset, parameter or route leaves the active graph intact. |
+| `retryMissing(options?)` | method | Restore the active project again, so plugins registered since resolve the modules that were missing. |
+| `cancelRestore()` | method | Abandon the restore in progress; the active graph stays as it is. |
+| `updateLayout(layout)` | method | Presentation-only mutations preserve all instances, routes, voices and Session state. |
+| `updateModuleLook(moduleId, look)` | method | Change keys of one module's saved config that only its host reads — how its box looks (DEC-103): its rules, its skin, its style settings — with `undefined` taking a key out. Nothing is rebuilt: every instance, route, voice and the Session stay as they are, and the module's own instance is neither made again nor told. A key the module itself reads therefore belongs in `restore`, not here; given one, the saved config would say what the running module does not do until the project is loaded again. |
+| `updateModulationDepth(id, depth)` | method | Change how far one modulation carries its parameter (DEC-104), as an editor's depth field does. Nothing is rebuilt: the connected mapping is given the depth, the parameter's observers hear its new range, and the project keeps it. A modulation that is not connected keeps it for when it is. |
+| `updateTempo(tempo)` | method | Change the Session's tempo and meter (DEC-077) without rebuilding; timers that follow musical time adjust. |
+| `updateMappings(mappings)` | method | Replace the control mappings (DEC-076); mappings are data and rebuild nothing. |
+| `updateBindings(bindings)` | method | Replace the parameter bindings (DEC-100); bindings are data and rebuild nothing. Each source is subscribed again, and a binding from a parameter sets its target at once. |
+| `bindingStates()` | method | Whether each binding of the active project is applied now, in the project's order. |
+| `control(event)` | method | Hand one device event — a MIDI controller, pitch bend, program change or pressure, or a computer key — to the active project's bindings and mappings (DEC-100), which set the parameters they name. The runtime listens to no device itself: a host that has one calls this. Returns true when the event set at least one parameter. |
+| `updatePresentation(options)` | method | Change module labels and the layout without rebuilding anything. |
+| `connect(connection)` | method | Add one explicit edge without recreating playing modules. The backend still validates context/routing. |
+| `disconnect(id)` | method | Remove the connection `id` without recreating playing modules. |
+| `connectModulation(record)` | method | Connect one modulation of a control output to a parameter (DEC-104), without rebuilding. |
+| `disconnectModulation(id)` | method | Remove the modulation `id`; its parameter returns to its base value. |
+| `addModule(record, options?)` | method | Add one module without rebuilding (DEC-094): every other instance, route and voice, and the Session's state, stay as they are. The record joins a context the project already has; `assets` adds the references it names, and `layout` replaces the layout in the same edit, so the new box has its place. A missing plugin leaves the record unresolved, as a restore does. A failure leaves the graph as it was. |
+| `removeModule(id, options?)` | method | Remove one module without rebuilding (DEC-094), with the cords, modulations, automation and mappings that touch it and its place in the layout (a group left with one member is dissolved); `layout` replaces the layout instead. Everything else keeps playing. A module that owns a context, or that a macro targets, is not removed this way: restore the edited project. |
+| `subscribe(listener)` | method | Call `listener` with the snapshot now and after every change; returns the unsubscribe. |
+| `dispose()` | method | Abort a restore in progress, dispose the active graph and every probe. The borrowed audio environment stays open. Repeatable. |
+
+**`ProjectPluginRegistry`** — `new ProjectPluginRegistry()`.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `get(id, version)` | method | The factory registered for exactly `id` at `version`; there is no version range. |
+| `register(factory)` | method | Add a factory under its exact ID and version; the lease removes it. Throws for a blank ID or version, a missing `create`, or a duplicate. |
+
+</details>
+
+## Related
+
+- [Versioned projects](/kernel/api/module/#versioned-projects) — the project document, its validation and diagnostics.
+- [Project runtime](/kernel/api/module/#project-runtime) — every runtime edit and its failure behavior.
+- [Bridge project plugins](/bridge/api/) — the standard factories of both families.

@@ -1,10 +1,10 @@
 import {Pitch, type Score} from '@webmusic/score';
-import {createAnalysisSession, createLiveChordTracker, createLiveKeyTracker, type AnalysisSession, type LiveChordState} from '@webmusic/score/analyze/headless';
+import {createScoreAnalysisSession, createLiveChordTracker, createLiveKeyTracker, type ScoreAnalysisSession, type LiveChordState} from '@webmusic/score/analyze/headless';
 import {createScoreView, type ScoreView} from '@webmusic/score/view/headless';
 import {currentStaffMarks} from '@webmusic/score/view';
 import type {DemoScope} from '../demo-lifecycle';
 import {followerDemoScore} from './demo-score';
-import {renderNoteChips} from './musical-stage';
+import {decimal, renderNoteChips} from './musical-stage';
 
 function controls(root: HTMLElement, scope: DemoScope) {
   const query = <T extends HTMLElement = HTMLElement>(selector: string): T => {
@@ -28,18 +28,18 @@ function controls(root: HTMLElement, scope: DemoScope) {
 
 
 /** One session re-analyzes each edited immutable score and keeps its reusable caches. */
-export function mountAnalysisSessionDemo(root: HTMLElement, scope: DemoScope, sourceScore: Score): {readonly model: AnalysisSession} {
+export function mountAnalysisSessionDemo(root: HTMLElement, scope: DemoScope, sourceScore: Score): {readonly model: ScoreAnalysisSession} {
   const ui = controls(root, scope);
   const PITCHES = ['C#5', 'D5', 'E5', 'F#5'];
   let score = followerDemoScore(sourceScore);
-  const session = createAnalysisSession(score);
+  const session = createScoreAnalysisSession(score);
   let edits = 0;
   const paint = (): void => {
     if (!scope.active) return;
     const result = session.result;
     ui.query('[data-session-summary]').textContent = `${score.metadata.title} · ${result.key.tonic} ${result.key.mode} · ${edits} score update${edits === 1 ? '' : 's'}`;
     renderNoteChips(ui.query('[data-session-notes]'), score.parts.flatMap((part) => part.notes.map((note) => note.pitch?.toString() ?? 'Rest')));
-    renderNoteChips(ui.query('[data-session-chords]'), result.roman.map((entry) => `${entry.chord || '—'} (${entry.roman || '—'}) · q${entry.startQuarters}–${entry.endQuarters}`), 'No chord segments');
+    renderNoteChips(ui.query('[data-session-chords]'), result.roman.map((entry) => `${entry.chord || '—'} (${entry.roman || '—'}) · q${decimal(entry.startQuarters)}–${decimal(entry.endQuarters)}`), 'No chord segments');
     ui.query('[data-session-detail]').textContent = `${result.motifs.length} repeated motif${result.motifs.length === 1 ? '' : 's'} · ${result.issues.length} voice-leading issue${result.issues.length === 1 ? '' : 's'}`;
   };
   // Each edit makes a new immutable score; the same session re-analyzes it.
@@ -116,6 +116,12 @@ export function mountScoreWindowDemo(root: HTMLElement, scope: DemoScope, source
     const start = state.viewport?.startTime ?? 0;
     const end = state.viewport?.endTime ?? state.sequence.totalTime;
     const span = Math.max(end - start, .001);
+    // One row per semitone across every note of the sequence, a row of air above and below, so no note is cut off
+    // and the rows stay where they are as the window moves.
+    const pitches = state.sequence.notes.map((note) => note.pitch);
+    const high = (pitches.length ? Math.max(...pitches) : 72) + 1;
+    const low = (pitches.length ? Math.min(...pitches) : 60) - 1;
+    const rows = high - low + 1;
     const lane = ui.query('[data-window-lane]');
     lane.replaceChildren();
     for (const note of state.visibleNotes) {
@@ -130,8 +136,9 @@ export function mountScoreWindowDemo(root: HTMLElement, scope: DemoScope, source
       bar.dataset.active = String(state.activeNotes.includes(note));
       bar.style.left = `${(left - start) / span * 100}%`;
       bar.style.width = `${(right - left) / span * 100}%`;
-      bar.style.top = `${8 + (72 - note.pitch) / 12 * 95}px`;
-      bar.title = `${label} · ${note.startTime.toFixed(2)}–${note.endTime.toFixed(2)}s`;
+      bar.style.top = `${(high - note.pitch) / rows * 100}%`;
+      bar.style.height = `${100 / rows}%`;
+      bar.title = `${label} · ${decimal(note.startTime)}–${decimal(note.endTime)}s`;
       lane.append(bar);
     }
     if (state.currentTime >= start && state.currentTime <= end) {
@@ -140,9 +147,9 @@ export function mountScoreWindowDemo(root: HTMLElement, scope: DemoScope, source
       cursor.style.left = `${(state.currentTime - start) / span * 100}%`;
       lane.append(cursor);
     }
-    ui.query('[data-window-summary]').textContent = `${start.toFixed(1)}–${end.toFixed(1)}s window · ${state.visibleNotes.length} visible candidates of ${state.sequence.notes.length} notes`;
+    ui.query('[data-window-summary]').textContent = `${decimal(start)}–${decimal(end)}s window · ${state.visibleNotes.length} visible candidates of ${state.sequence.notes.length} notes`;
     renderNoteChips(ui.query('[data-window-active]'), currentStaffMarks(state.activeNotes.map((note) => note.pitch)).map((mark) => mark.label), 'No active notes');
-    ui.query('[data-window-time]').textContent = `${state.currentTime.toFixed(2)}s · local position`;
+    ui.query('[data-window-time]').textContent = `${decimal(state.currentTime)}s · local position`;
   };
   const bind = (): void => { off = view.subscribe(paint); view.seek(0); };
   ui.listen('[data-window-position]', 'input', () => { view.seek(Number(position.value)); });

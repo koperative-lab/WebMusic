@@ -109,22 +109,27 @@ describe('modular sound-font instrument capabilities', () => {
     expect(params.handles.map((handle) => handle.descriptor.id)).toEqual([
       'attackSeconds', 'decaySeconds', 'sustainLevel', 'releaseSeconds',
     ]);
-    // Each stage is labelled by its name alone.
-    const slider = (name: string) => f.panel.shadowRoot!.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
-    for (const [name, value] of [['Attack', '0.02'], ['Decay', '0.3'], ['Sustain', '0.35'], ['Release', '0.2']] as const) {
-      const input = slider(name);
-      expect(input).not.toBeNull();
-      input.value = value;
-      input.dispatchEvent(new Event('input', {bubbles: true}));
+    // Each stage is a dial of the UI Kit (DEC-121), labelled by its name alone: a key moves it one step of its parameter.
+    const dial = (name: string) => f.panel.shadowRoot!.querySelector<HTMLElement>(`[role="slider"][aria-label="${name}"]`)!;
+    const before = params.handles.map((handle) => handle.snapshot.baseValue);
+    for (const name of ['Attack', 'Decay', 'Sustain', 'Release']) {
+      const knob = dial(name);
+      expect(knob).not.toBeNull();
+      knob.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}));
     }
-    expect(params.handles.map((handle) => handle.snapshot.baseValue)).toEqual([0.02, 0.3, 0.35, 0.2]);
+    const after = params.handles.map((handle) => handle.snapshot.baseValue);
+    params.handles.forEach((handle, index) => {
+      const range = handle.descriptor.displayRange ?? handle.descriptor.range;
+      expect(after[index]).toBeCloseTo(Math.min(range.max, before[index]! + (handle.descriptor.step ?? 0.01)), 6);
+    });
+    const [attack, decay, sustain] = after as [number, number, number, number];
     await f.session.play();
     expect(f.samples).toHaveLength(1);
     const source = f.samples[0];
     const envelope = source.connect.mock.calls[0][0] as ReturnType<typeof audioFixture>['samples'][number];
     const start = source.start.mock.calls[0][0] as number;
-    expect(envelope.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, start + 0.02);
-    expect(envelope.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0.35, start + 0.02 + 0.3);
+    expect(envelope.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, start + attack);
+    expect(envelope.gain.linearRampToValueAtTime).toHaveBeenCalledWith(sustain, start + attack + decay);
     f.panel.remove();
     expect(module.params).toBe(params);
     expect(params.get('sustainLevel')!.snapshot.disposed).toBe(false);

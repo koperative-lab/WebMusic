@@ -15,12 +15,15 @@ The live showcases below use a short opening passage from the Arabesque No. 1 MX
 
 ## Install
 
-`npm install @webmusic/score react` — use an available published version or the local workspace; [Install](/score/#install) has the full setup.
+`npm install @webmusic/score @webmusic/ui react` — use an available published version or the local workspace; [Install](/score/#install) has the full setup.
 
-React is a peer dependency:
+React and the UI Kit are peer dependencies: `ScorePlayerControls` composes the UI
+Kit's objects, and the entry reaches the View renderers, whose note grid does
+too.
 
 ```txt
 react >= 18
+@webmusic/ui ^0.4.0
 ```
 
 ## SimpleScorePlayer
@@ -116,9 +119,9 @@ export function Page({ score }: { score: Score }) {
 
 <ReactPresetShowcase demo="waterfall" />
 
-## AnalysisSummary
+## ScoreAnalysisSummary
 
-Use `AnalysisSummary` when you want a compact packaged summary of key, chords, roman numerals, motifs, and voice-leading issues.
+Use `ScoreAnalysisSummary` when you want a compact packaged summary of key, chords, roman numerals, motifs, and voice-leading issues.
 
 An empty score displays `Unknown` for the key. The underlying analysis retains
 its compatibility placeholder, but an empty candidate list supplies no evidence
@@ -129,10 +132,10 @@ You can pass `score` directly:
 
 ```tsx
 import type { Score } from '@webmusic/score';
-import { AnalysisSummary } from '@webmusic/score/react';
+import { ScoreAnalysisSummary } from '@webmusic/score/react';
 
 export function Page({ score }: { score: Score }) {
-  return <AnalysisSummary score={score} className="analysis" />;
+  return <ScoreAnalysisSummary score={score} className="analysis" />;
 }
 ```
 
@@ -140,12 +143,12 @@ Or render it inside `ScoreProvider`:
 
 ```tsx
 import type { Score } from '@webmusic/score';
-import { AnalysisSummary, ScoreProvider } from '@webmusic/score/react';
+import { ScoreAnalysisSummary, ScoreProvider } from '@webmusic/score/react';
 
 export function Page({ score }: { score: Score }) {
   return (
     <ScoreProvider score={score}>
-      <AnalysisSummary className="analysis" />
+      <ScoreAnalysisSummary className="analysis" />
     </ScoreProvider>
   );
 }
@@ -233,12 +236,12 @@ ScoreProvider
 Use hooks inside `ScoreProvider` to build custom controls, readouts, analysis panels, or editor UI.
 
 ```tsx
-import { useCursor, usePlayer, useScore, useScoreAnalysis } from '@webmusic/score/react';
+import { useScoreCursor, useScorePlayer, useScore, useScoreAnalysis } from '@webmusic/score/react';
 
 export function CursorReadout() {
   const score = useScore();
-  const player = usePlayer();
-  const cursor = useCursor();
+  const player = useScorePlayer();
+  const cursor = useScoreCursor();
   const analysis = useScoreAnalysis({ windowQuarters: 4 });
 
   return (
@@ -253,8 +256,8 @@ Hook output:
 
 ```txt
 useScore()              -> Score
-usePlayer()             -> Player
-useCursor()             -> { tick, seconds, measure, beat }
+useScorePlayer()        -> ScorePlayer
+useScoreCursor()        -> { tick, seconds, measure, beat }
 useScoreAnalysis()      -> { key, chords, roman, motifs, issues }
 useScoreAnalysisAsync() -> { result, pending }
 ```
@@ -270,8 +273,37 @@ Hooks must be called inside `ScoreProvider`:
 
 ```txt
 useScore must be used inside ScoreProvider
-usePlayer must be used inside ScoreProvider
-useCursor must be used inside ScoreProvider
+useScorePlayer must be used inside ScoreProvider
+useScoreCursor must be used inside ScoreProvider
+```
+
+Two hooks need no provider, as Audio's React entry has them (DEC-173).
+`useScoreFromUrl(src, options?)` loads through `loadScoreFromUrl`, cancelling a
+superseded request, and returns `{score, loading, error}`; give its `score` to
+a provider. `useScoreRecorder(options?)` captures played notes into a `Score`:
+feed `input(midi, velocity, on)` from a keyboard, a `<score-note-input>` or Web
+MIDI between `start()` and `stop()`, which notates the take at `bpm` (default
+120) and `quantize` (default `0.25` of a quarter) and returns it.
+
+```tsx
+import { ScoreProvider, ScorePlayerControls, SimpleScorePlayer, useScoreFromUrl, useScoreRecorder } from '@webmusic/score/react';
+
+export function Arabesque() {
+  const { score, loading, error } = useScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
+  if (error) return <p role="alert">{error.message}</p>;
+  return score ? <SimpleScorePlayer score={score} /> : <p>{loading ? 'Loading…' : null}</p>;
+}
+
+export function Take() {
+  const { recording, noteCount, score, start, stop, input } = useScoreRecorder({ bpm: 96 });
+  // input(midi, velocity, true) on a press and input(midi, 0, false) on its release.
+  return (
+    <>
+      <button type="button" onClick={() => (recording ? stop() : start())}>{recording ? `Stop (${noteCount})` : 'Record'}</button>
+      {score ? <ScoreProvider score={score}><ScorePlayerControls /></ScoreProvider> : null}
+    </>
+  );
+}
 ```
 
 ## Customize Individual Components
@@ -281,19 +313,19 @@ Use the lower-level components when you want to compose your own workspace but s
 ```tsx
 import type { Score } from '@webmusic/score';
 import {
-  AnalysisSummary,
+  ScoreAnalysisSummary,
   PianoRollView,
-  PlayerControls,
+  ScorePlayerControls,
   ScoreProvider,
   StaffView,
   WaterfallView,
-  useCursor,
+  useScoreCursor,
   useScore,
 } from '@webmusic/score/react';
 
 function StatusBar() {
   const score = useScore();
-  const cursor = useCursor();
+  const cursor = useScoreCursor();
 
   return (
     <output>
@@ -305,9 +337,9 @@ function StatusBar() {
 export function CustomWorkspace({ score }: { score: Score }) {
   return (
     <ScoreProvider score={score}>
-      <PlayerControls className="transport" />
+      <ScorePlayerControls className="transport" />
       <StatusBar />
-      <AnalysisSummary className="analysis" />
+      <ScoreAnalysisSummary className="analysis" />
       <PianoRollView width={720} height={240} className="piano-roll" />
       <StaffView width={720} height={220} className="staff" />
       <WaterfallView width={720} height={320} className="waterfall" />
@@ -320,9 +352,9 @@ Component tree:
 
 ```txt
 ScoreProvider
-  PlayerControls
+  ScorePlayerControls
   StatusBar
-  AnalysisSummary
+  ScoreAnalysisSummary
   PianoRollView
   StaffView
   WaterfallView
@@ -342,8 +374,9 @@ to follow its compact natural drawing height.
 
 Preset and low-level components accept `className` props and render normal DOM nodes. Every visible
 component already owns the same outer surface: a white background, `1px solid #d8d8d8` border,
-`.6rem` padding, and square corners. `PlayerControls` is a strip instead: no padding and no gap, with
-the button and the seek track one control high (`--wm-control-size`, `2rem`) and edge to edge;
+`.6rem` padding, and square corners. `ScorePlayerControls` is a strip instead: no padding and no gap, with
+the UI Kit's play [toggle](/uikit/values/) and seek [slider](/uikit/values/), as `<score-player>`
+composes them, one control high (`--wm-control-size`, `2rem`) and edge to edge;
 `--webscore-react-control-gap`, `--webscore-react-control-height`, `--webscore-react-button-width` and
 `--webscore-react-progress-height` change them. Override the shared tokens when an application needs a different
 theme; no documentation wrapper or page rule is required. The seek track's line follows the shared
@@ -362,8 +395,8 @@ black fill and border.
 Rendered roots:
 
 ```txt
-PlayerControls -> div
-AnalysisSummary -> dl
+ScorePlayerControls -> div
+ScoreAnalysisSummary -> dl
 PianoRollView  -> div -> scroll viewport -> svg
 StaffView      -> div
 WaterfallView  -> div
@@ -373,21 +406,23 @@ WaterfallView  -> div
 
 | API | Kind | Use it for |
 | --- | --- | --- |
-| `SimpleScorePlayer` | Preset | Render `ScoreProvider` + `PlayerControls` from a `score` prop. |
+| `SimpleScorePlayer` | Preset | Render `ScoreProvider` + `ScorePlayerControls` from a `score` prop. |
 | `SimplePianoRoll` | Preset | Render `ScoreProvider` + `PianoRollView` from a `score` prop. |
 | `SimpleStaff` | Preset | Render `ScoreProvider` + `StaffView` from a `score` prop. |
 | `SimpleWaterfall` | Preset | Render `ScoreProvider` + `WaterfallView` from a `score` prop. |
 | `SimpleScoreWorkspace` | Preset | Render controls, optional analysis, and score views from a `score` prop. |
-| `AnalysisSummary` | Component | Render a compact key/chord/roman/motif/voice-leading summary. |
+| `ScoreAnalysisSummary` | Component | Render a compact key/chord/roman/motif/voice-leading summary. |
 | `ScoreProvider` | Provider | Provide `Score`, `ScorePlayer`, and cursor state to child components. |
 | `useScore()` | Hook | Read the current `Score` from context. |
-| `usePlayer()` | Hook | Read the shared `ScorePlayer` instance from context. |
+| `useScorePlayer()` | Hook | Read the shared `ScorePlayer` instance from context. |
 | `useSessionSnapshot(session)` | Hook | Read a borrowed Session's committed `SessionTransportSnapshot`; subscribes while mounted, never commands or disposes it (DEC-068). |
 | `useModulePorts(module)` | Hook | Read a borrowed module's current `ports()`, refreshed on its change notifications. |
-| `useCursor()` | Hook | Read the latest `{ tick, seconds, measure, beat }` cursor position. |
+| `useScoreCursor()` | Hook | Read the latest `{ tick, seconds, measure, beat }` cursor position. |
+| `useScoreFromUrl(src, options?)` | Hook | Load a score from a URL into `{ score, loading, error }`, as Audio's `useClipFromUrl` loads a clip. |
+| `useScoreRecorder(options?)` | Hook | Capture played notes into a `Score`: `{ recording, noteCount, score, start, stop, input }`, as Audio's `useAudioRecorder` captures the microphone. |
 | `useScoreAnalysis(options?)` | Hook | Read key, chord, roman, motif, and voice-leading analysis from context. |
 | `useScoreAnalysisAsync(options?)` | Hook | The same analysis off the main thread in a Web Worker: `{ result, pending }`. |
-| `PlayerControls` | Component | Render a simple play/pause button and range input. |
+| `ScorePlayerControls` | Component | Render a play toggle and a seek slider, objects of the UI Kit; needs `@webmusic/ui`. |
 | `PianoRollView` | Component | Render the SVG piano-roll visualizer connected to playback events. |
 | `StaffView` | Component | Render scrolling staff notation. For pages and notation editing, use `<score-sheet>`. |
 | `WaterfallView` | Component | Render falling-note pitch columns connected to playback events, without an embedded keyboard. |

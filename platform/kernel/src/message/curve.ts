@@ -6,10 +6,11 @@
 // and the presenter is the host's.
 
 import {floatAtom, intAtom, isNumberAtom, atomsOf, message, type JsonValue, type Message} from '../module/message';
-import {CURVE_MOST_POINTS, DEFAULT_CURVE, curveFromList, curveToList, curveValueAt, normalizeCurve, type CurvePoint} from '../module/curve';
+import {MAX_CURVE_POINTS, DEFAULT_CURVE, curveFromList, curveToList, curveValueAt, normalizeCurve, type CurvePoint} from '../module/curve';
 import {ControlModule} from '../module/module-control';
 import type {GraphModuleOptions, ModuleOptionsJson} from '../module/graph-module';
 
+/** Options of `Curve`: the points it starts with on the unit square, each `[x, y]` or `[x, y, bend]`. */
 export interface CurveOptions extends GraphModuleOptions {
   /**
    * The points it starts with, each `[x, y]` or `[x, y, bend]` on the unit
@@ -54,7 +55,7 @@ export class Curve extends ControlModule {
     if (!options.silent) this.#send(options.time);
   }
 
-  snapshot(): JsonValue { return {points: this.#points.map(point => ({x: point.x, y: point.y, bend: point.bend ?? 0})), most: CURVE_MOST_POINTS}; }
+  snapshot(): JsonValue { return {points: this.#points.map(point => ({x: point.x, y: point.y, bend: point.bend ?? 0})), most: MAX_CURVE_POINTS}; }
   exportOptions(): ModuleOptionsJson {
     return {points: this.#points.map(point => point.bend ? [round(point.x), round(point.y), round(point.bend)] : [round(point.x), round(point.y)])};
   }
@@ -83,7 +84,7 @@ export class Curve extends ControlModule {
         break;
       }
       case 'add':
-        if (numbers.length < 2 || points.length >= CURVE_MOST_POINTS) return;
+        if (numbers.length < 2 || points.length >= MAX_CURVE_POINTS) return;
         points.push({x: numbers[0]!, y: numbers[1]!, bend: numbers[2] ?? 0});
         break;
       case 'remove': {

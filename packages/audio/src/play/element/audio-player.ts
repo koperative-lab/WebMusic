@@ -6,26 +6,32 @@
 // <audio-view> to it for that.
 //
 // Attributes: src format controls loop engine preserves-pitch volume rate
-//             pan preload
+//             pan preload time-control volume-control
 // Properties: .clip .player .effect .audioContext (share one page-wide context)
-//   controls        a real boolean, default TRUE: the transport shows unless
-//                   `controls="false"` (also `0`/`no`/`off`) opts out. Unlike
-//                   <audio>, an absent attribute cannot mean "no UI" — being
-//                   the transport is this element's whole job.
+//   controls        `auto` (absent), `show` or `hide` — the words <score-player>
+//                   reads (DEC-159); `false`/`0`/`no`/`off` mean `hide`. Alone,
+//                   `auto` shows the transport: unlike <audio>, an absent
+//                   attribute cannot mean "no UI".
+//   time-control    `full` (default, `0:12 / 3:40`), `simple` (`0:12`) or `off`.
+//   volume-control  `off` (default), `fader` or `knob`: a volume control in
+//                   the strip that moves the same setting `volume` does.
 //   loop            `loop` (whole clip) or `loop="a,b"` (A–B seconds). Applied
 //                   live, so changing it keeps the playhead.
 //   preserves-pitch live on the media engine; a documented no-op on the buffer
 //                   engine, whose playbackRate transposes by construction —
 //                   this package ships no time-stretcher.
-//   pan             -1..1, applied live.
+//   pan             -1..1, applied live. `volume`, `rate`, `pan` and `loop`
+//                   are properties too; an assigned property wins over its
+//                   attribute from then on, as on <score-player>.
 //   preload         warm the first-play path on mount; on by default, and
 //                   `preload="none"` opts out, as on <audio>.
 // Properties: .clip .player .effect .clock .analyser .currentTime .seconds
-//             .duration .playing
+//             .duration .playing .volume .rate .pan .loop
 // Methods: play(when?) pause() stop() seek(s) seekFraction(f) scrub(ds)
 //          preload() load(input)
 // Events (webaudio:*, {bubbles, composed}):
-//   timeupdate {seconds, duration, progress}   loaded {duration}
+//   timeupdate {seconds, duration, progress, playing}   loaded {duration}
+//   stop — a stop command was issued, as <score-player>'s webscore:stop
 //   end AudioClip   regionenter Region   regionleave Region
 //   beat {index, seconds}
 //   error Error — a failed load, a player failure, or a presenter failure
@@ -37,11 +43,11 @@
 // ============================================================================
 
 import {AudioDocumentApplicationError, isAudioDocumentSource, type AudioDocumentSource, type AudioDocumentPlaybackBinding, type AudioDocumentRevision, type AudioDocumentApplicationResult, type AudioPlaybackSourceSnapshot, type AudioClip, type Region} from '../../core';
-import {observeElementSource} from '@webmusic/kernel/element';
+import {observeElementSource, playerControlsAttr, timeControlAttr, volumeControlAttr} from '@webmusic/kernel/element';
 import {AudioPlayer, type AudioPlayerOptions, type AudioPlayerTransport} from '../headless/audio-player';
 import type {AudioScratchSession, PlayerEngineKind} from '../headless/player';
 import type {Effect} from '../core/effect';
-import {loadClip, loadClipFromUrl} from '../api/load';
+import {loadClip, loadClipFromUrl} from '../../io/load';
 import {
   WebMusicElement,
   boolAttr,
@@ -58,18 +64,23 @@ import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeCh
 import {AUDIO_PLAYER_OWNER} from './internal/player-connection';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease} from '@webmusic/kernel/session';
 import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
-import {
-  mountTransport,
-  type TransportBinding,
-  type TransportHandle,
-} from '@webmusic/ui/transport';
+import {mountAudioPlayerStrip, type AudioPlayerStripBinding, type AudioPlayerStripHandle} from './internal/player-strip';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
-const PROPS = ['loading', 'clip', 'player', 'effect', 'audioContext', 'editor'] as const;
+const PROPS = ['loading', 'clip', 'player', 'effect', 'audioContext', 'editor', 'volume', 'rate', 'pan', 'loop'] as const;
 let audioElementSequence = 0;
 
 /** Attributes that reach a live player through a setter — owned or borrowed. */
 const LIVE_ATTRIBUTES = ['volume', 'rate', 'pan', 'loop', 'preserves-pitch'] as const;
+/** The live settings a property sets too, as on `<score-player>` (DEC-159). */
+type Knob = 'volume' | 'rate' | 'pan' | 'loop';
+type KnobValues = {volume?: number; rate?: number; pan?: number; loop?: boolean | {start: number; end: number}};
+const isKnob = (name: string): name is Knob => name === 'volume' || name === 'rate' || name === 'pan' || name === 'loop';
+/** A finite number within its range, or the fallback. */
+const knobNumber = (value: unknown, fallback: number, min: number, max: number): number => {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
+};
 
 /**
  * Detail of `webaudio:seek`. `seconds` and `region` are <audio-view>'s
@@ -93,6 +104,8 @@ export class AudioPlayerElement extends WebMusicElement {
       'loading',
       'format',
       'controls',
+      'time-control',
+      'volume-control',
       'loop',
       'engine',
       'preserves-pitch',
@@ -148,7 +161,11 @@ export class AudioPlayerElement extends WebMusicElement {
   private selectedTransport?: AudioPlayerTransport;
   private sourceCommit?: {clip: AudioClip | undefined};
 
-  private transportHandle?: TransportHandle;
+  private transportHandle?: AudioPlayerStripHandle;
+  /** Values a property or the transport's volume control set, read before the attribute's (DEC-159). */
+  private knobValues: KnobValues = {};
+  /** The settings a property assigned: their attribute is ignored from then on, as on `<score-player>`. */
+  private readonly pinnedKnobs = new Set<Knob>();
   private statusHandle?: StatusHandle;
   private statusHost?: HTMLElement;
   private _loadError?: Error;
@@ -255,6 +272,17 @@ export class AudioPlayerElement extends WebMusicElement {
       this.applyControls();
       return;
     }
+    // Chrome flags move visibility on the mounted transport, never playback.
+    if (name === 'time-control' || name === 'volume-control') {
+      this.applyChrome();
+      return;
+    }
+    if (isKnob(name)) {
+      // A property set it: the attribute no longer reaches it. Otherwise the
+      // attribute wins again over a value the volume control set.
+      if (this.pinnedKnobs.has(name)) return;
+      delete this.knobValues[name];
+    }
     if (name === 'preload') {
       this.applyPreload();
       return;
@@ -264,6 +292,27 @@ export class AudioPlayerElement extends WebMusicElement {
   }
 
   // --- public properties ---
+
+  /**
+   * Volume (linear, 1 = unchanged, 0–4). Applies live. Each of `volume`,
+   * `rate`, `pan` and `loop` is seeded from its attribute until the property
+   * is assigned; from then on the property wins and the attribute is
+   * ignored, as on `<score-player>` (DEC-159).
+   */
+  set volume(value: number) { this.setKnob('volume', knobNumber(value, 1, 0, 4), true); }
+  get volume(): number { return this.knobValues.volume ?? numAttr(this, 'volume', 1, 0, 4); }
+
+  /** Playback rate (1 = normal, 0.25–4). Applies live; a modular player sets its Session's rate. */
+  set rate(value: number) { this.setKnob('rate', knobNumber(value, 1, 0.25, 4), true); }
+  get rate(): number { return this.knobValues.rate ?? numAttr(this, 'rate', 1, 0.25, 4); }
+
+  /** Stereo pan (-1 left … 0 centre … +1 right). Applies live. */
+  set pan(value: number) { this.setKnob('pan', knobNumber(value, 0, -1, 1), true); }
+  get pan(): number { return this.knobValues.pan ?? numAttr(this, 'pan', 0, -1, 1); }
+
+  /** Loop the whole clip. Applies live; a region loop is written in the attribute (`loop="2-6"`). */
+  set loop(on: boolean) { this.setKnob('loop', Boolean(on), true); }
+  get loop(): boolean { return this.loopSetting() !== false; }
 
   set clip(clip: AudioClip | undefined) {
     if (clip !== undefined && this.hasEditorSource()) throw this.sourceConflict();
@@ -485,6 +534,8 @@ export class AudioPlayerElement extends WebMusicElement {
       this.sessionCommand(this.moduleContext?.session, (session) => session.stop());
     } else this._player?.stop();
     this.notifyUI();
+    // Announced as `<score-player>` announces its stop (DEC-159).
+    this.dispatch('stop', undefined);
   }
 
   /**
@@ -656,9 +707,9 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /**
    * Structural UI contract for subclasses that want to retain the stock
-   * transport DOM while changing where its values come from.
+   * transport strip while changing where its values come from.
    */
-  protected createTransportBinding(): TransportBinding {
+  protected createTransportBinding(): AudioPlayerStripBinding {
     return {
       snapshot: () => ({
         playing: this.playing,
@@ -667,10 +718,13 @@ export class AudioPlayerElement extends WebMusicElement {
         duration: Number.isFinite(this.duration) ? this.duration : 0,
         disabled: Boolean(this.documentError) || (this.hasEditorSource() && this.documentBinding.status !== 'ready') ||
           (this.aggregate ? false : !this._player || (!this._player.clip && !this._player.transport)),
+        volume: this.volume,
       }),
       play: () => this.play(),
       pause: () => this.pause(),
       seekFraction: (value) => this.commitUserSeek(value),
+      // The volume control moves the same setting `volume` does, without pinning it.
+      setVolume: (value) => this.setKnob('volume', knobNumber(value, 1, 0, 4), false),
       subscribe: (notify) => {
         this.uiSubscribers.add(notify);
         return () => this.uiSubscribers.delete(notify);
@@ -678,12 +732,15 @@ export class AudioPlayerElement extends WebMusicElement {
     };
   }
 
-  /** Replace this hook to provide a completely custom UI while retaining ownership. */
-  protected mountTransportUI(root: ShadowRoot): TransportHandle {
-    return mountTransport(root, this.createTransportBinding(), {
+  /**
+   * Replace this hook to provide a completely custom UI while retaining
+   * ownership. The stock one is a strip of UI Kit objects (DEC-115): a play
+   * toggle, a seek slider that commits on release, the clock, and the volume
+   * control `volume-control` asks for (DEC-159).
+   */
+  protected mountTransportUI(root: ShadowRoot): AudioPlayerStripHandle {
+    return mountAudioPlayerStrip(root, this.createTransportBinding(), {
       label: this.getAttribute('aria-label') ?? undefined,
-      classNames: {root: 'wrap', play: 'play', track: 'bar', seek: 'fill', time: 'time'},
-      parts: {root: 'wrap', play: 'play', track: 'bar', seek: 'fill', time: 'time'},
       onError: (error) => this.onPlayerError(error),
     });
   }
@@ -763,9 +820,9 @@ export class AudioPlayerElement extends WebMusicElement {
       this.moduleLoopKey = undefined;
       // Only an owning boundary maps its declarative rate/loop to Session
       // commands; an inherited leaf never rewrites its provider's transport.
-      if (this.ownedSession && this.hasAttribute('rate')) this.applyModuleRate();
+      if (this.ownedSession && this.knobGiven('rate')) this.applyModuleRate();
       this.releaseSessionObservation = session.subscribe(() => {
-        if (this.hasAttribute('loop')) this.applyModuleLoop();
+        if (this.knobGiven('loop')) this.applyModuleLoop();
         this.notifyUI(); this.scheduleRender();
       });
       if (this._player && this.ownsPlayer) this.rebuildPlayer(true);
@@ -1192,11 +1249,11 @@ export class AudioPlayerElement extends WebMusicElement {
     const options: AudioPlayerOptions = {
       engine,
       mediaAdapterFactory: browserMediaAdapterFactory,
-      ...(!this.modular && this.hasAttribute('loop') ? {loop: parseLoopAttr(this.getAttribute('loop'))} : {}),
+      ...(!this.modular && this.knobGiven('loop') ? {loop: this.loopSetting()} : {}),
       ...(this.hasAttribute('preserves-pitch') ? {preservesPitch: boolAttr(this, 'preserves-pitch')} : {}),
-      ...(this.hasAttribute('volume') ? {volume: numAttr(this, 'volume', 1, 0, 4)} : {}),
-      ...(!this.modular && this.hasAttribute('rate') ? {rate: numAttr(this, 'rate', 1, 0.25, 4)} : {}),
-      ...(this.hasAttribute('pan') ? {pan: numAttr(this, 'pan', 0, -1, 1)} : {}),
+      ...(this.knobGiven('volume') ? {volume: this.volume} : {}),
+      ...(!this.modular && this.knobGiven('rate') ? {rate: this.rate} : {}),
+      ...(this.knobGiven('pan') ? {pan: this.pan} : {}),
       ...(context ? {audioContext: context} : {}),
       ...(this.modular && this.moduleContext ? {moduleContext: this.moduleContext} : {}),
       ...(this._effect ? {effect: this._effect} : {}),
@@ -1258,9 +1315,12 @@ export class AudioPlayerElement extends WebMusicElement {
     this.offFns.push(player.on('loadstatechange', () => {
       if (this._player === player) this.updateLoadFeedback();
     }));
+    // A player attached while this element prepares a source learns it now.
+    this.syncPreparation();
     this.offFns.push(
       player.on('timeupdate', (d) => {
-        this.dispatch('timeupdate', d);
+        // `playing` as `<score-player>`'s timeupdate carries it (DEC-159).
+        this.dispatch('timeupdate', {...d, playing: this.playing});
         this.notifyUI();
         this.scheduleRender();
       }),
@@ -1338,7 +1398,7 @@ export class AudioPlayerElement extends WebMusicElement {
     // Session is bound rather than on every player reconciliation.
     for (const name of LIVE_ATTRIBUTES) {
       if ((name === 'rate' || name === 'loop') && !this._player?.transport) continue;
-      if (this.hasAttribute(name)) this.applyPlayerAttribute(name);
+      if (this.knobGiven(name)) this.applyPlayerAttribute(name);
     }
   }
 
@@ -1351,24 +1411,42 @@ export class AudioPlayerElement extends WebMusicElement {
     const player = this._player;
     if (!player) return;
     try {
-      if (name === 'volume') player.setVolume(numAttr(this, 'volume', 1, 0, 4));
-      else if (name === 'rate') player.setRate(numAttr(this, 'rate', 1, 0.25, 4));
-      else if (name === 'pan') player.setPan(numAttr(this, 'pan', 0, -1, 1));
-      else if (name === 'loop') player.setLoop(parseLoopAttr(this.getAttribute('loop')));
+      if (name === 'volume') player.setVolume(this.volume);
+      else if (name === 'rate') player.setRate(this.rate);
+      else if (name === 'pan') player.setPan(this.pan);
+      else if (name === 'loop') player.setLoop(this.loopSetting());
       else if (name === 'preserves-pitch') player.setPreservesPitch(boolAttr(this, 'preserves-pitch'));
     } catch (error) {
       this.onPlayerError(error);
     }
   }
 
+  /** Whether a live setting is given at all: by a property, the volume control or the attribute. */
+  private knobGiven(name: string): boolean {
+    return (isKnob(name) && this.knobValues[name] !== undefined) || this.hasAttribute(name);
+  }
+
+  /** The loop as set: a property's on/off, else the attribute's whole-clip or region loop. */
+  private loopSetting(): boolean | {start: number; end: number} {
+    return this.knobValues.loop ?? parseLoopAttr(this.getAttribute('loop'));
+  }
+
+  /** Set a live setting and apply it now; `pin` is a property's set, which the attribute no longer overrides. */
+  private setKnob<K extends Knob>(name: K, value: NonNullable<KnobValues[K]>, pin: boolean): void {
+    this.knobValues[name] = value;
+    if (pin) this.pinnedKnobs.add(name);
+    if (this.isConnected && this.mounted) this.applyPlayerAttribute(name);
+    this.notifyUI();
+  }
+
   private applyModuleRate(): void {
-    this.sessionCommand(this.ownedSession, (session) => session.setRate(numAttr(this, 'rate', 1, 0.25, 4)));
+    this.sessionCommand(this.ownedSession, (session) => session.setRate(this.rate));
   }
 
   private applyModuleLoop(): void {
     const session = this.ownedSession;
     if (!session) return;
-    const loop = parseLoopAttr(this.getAttribute('loop'));
+    const loop = this.loopSetting();
     const duration = session.snapshot.durationSeconds;
     if (loop === true && !(duration !== null && Number.isFinite(duration) && duration > 0)) return;
     const region = !loop ? null : loop === true
@@ -1400,10 +1478,11 @@ export class AudioPlayerElement extends WebMusicElement {
     // Without a mounted transport there is nothing to show or hide (SSR, or a
     // DOM-free lifecycle harness).
     if (!this.transportHandle) return;
-    const controls = this.getAttribute('controls');
+    // The words both families' players read (DEC-159): `show`, `hide` or a false word, else `auto`.
+    const controls = playerControlsAttr(this);
     const visible = this.modular
-      ? controls === 'show' || (controls !== 'hide' && controls !== 'false' && (!this.parentModuleContext?.session || this.getAttribute('session') === 'local'))
-      : boolAttr(this, 'controls', true);
+      ? controls === 'show' || (controls !== 'hide' && (!this.parentModuleContext?.session || this.getAttribute('session') === 'local'))
+      : controls !== 'hide';
     if (visible) this.removeAttribute('data-controls');
     else this.setAttribute('data-controls', 'hidden');
   }
@@ -1479,6 +1558,7 @@ export class AudioPlayerElement extends WebMusicElement {
     this.statusHost?.remove();
     this.transportHandle?.destroy();
     this.transportHandle = this.mountTransportUI(this.root);
+    this.applyChrome();
     this.statusHost = this.root.ownerDocument.createElement('div');
     this.statusHost.className = 'audio-player-status-host';
     this.statusHost.setAttribute('part', 'audio-player-status');
@@ -1492,6 +1572,15 @@ export class AudioPlayerElement extends WebMusicElement {
     this.appendCompatibilityStyle();
     if (this.modular && !this.root.querySelector('slot')) this.root.append(this.ownerDocument.createElement('slot'));
     this.applyControls();
+  }
+
+  /** Show the clock and the volume control the attributes ask for, in place (DEC-159). */
+  private applyChrome(): void {
+    try {
+      this.transportHandle?.setChrome?.({time: timeControlAttr(this), volume: volumeControlAttr(this)});
+    } catch (error) {
+      this.onPlayerError(error);
+    }
   }
 
   private paint(): void {
@@ -1508,6 +1597,7 @@ export class AudioPlayerElement extends WebMusicElement {
   }
 
   private updateLoadFeedback(): void {
+    this.syncPreparation();
     const loading = this.loading;
     const error = this.loadError;
     if (loading) this.setAttribute('aria-busy', 'true');
@@ -1522,6 +1612,19 @@ export class AudioPlayerElement extends WebMusicElement {
     this.statusHost.hidden = state.kind === 'ready';
     this.statusHost.dataset.kind = state.kind;
     this.statusHandle?.update();
+  }
+
+  /**
+   * Hand the player what this element prepares itself — its own `src` or
+   * `load()` and a caller's `loading` attribute — so the player's `source`
+   * port publishes the loading and the failure while the old clip stays
+   * selected (DEC-171). The committed clip ends it.
+   */
+  private syncPreparation(): void {
+    const loading = boolAttr(this, 'loading', false) || this.loadController !== null;
+    const error = this._loadError;
+    try { this._player?.setPreparation(loading || error ? {loading, ...(error ? {error} : {})} : undefined); }
+    catch (failure) { this.onPlayerError(failure); }
   }
 
   /**
@@ -1580,23 +1683,9 @@ export class AudioPlayerElement extends WebMusicElement {
     if (!this.compatibilityStyle) {
       this.compatibilityStyle = this.root.ownerDocument.createElement('style');
       this.compatibilityStyle.textContent =
-        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}:where(.wui-transport.wrap){' +
-        'min-height:var(--wap-height,0);height:auto;box-sizing:border-box;' +
-        '--cp-gap:var(--wm-transport-gap,var(--wm-control-gap,0));' +
-        'background:var(--wm-audio-player-surface-background,var(--wm-transport-surface-background,var(--wm-component-background,var(--wap-bg,var(--wm-surface,light-dark(#fff,#111))))));' +
-        'border:var(--wm-audio-player-surface-border,var(--wm-transport-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333)))));' +
-        'padding:var(--wm-audio-player-surface-padding,var(--wm-transport-surface-padding,var(--wm-component-padding,0)));' +
-        'border-radius:var(--wm-audio-player-surface-radius,var(--wm-transport-surface-radius,var(--wm-component-radius,var(--wap-radius,var(--wm-control-radius,0)))));' +
-        // A bridge has to feed the presenter's TOKENS. `color` alone reaches
-        // only the root: the kit gives the clock and the button glyph their own
-        // colour rules, and `--wm-transport-accent` has no reader at all — the
-        // fill token is `--wm-transport-fill`. Feed the private compatibility
-        // seam so inherited public tokens still work when no legacy alias is set.
-        '--cp-text:var(--wap-fg,var(--wm-transport-foreground,var(--wm-component-foreground,var(--wm-foreground-muted,light-dark(#444,#ccc)))));' +
-        '--cp-button-color:var(--wap-fg,var(--wm-transport-button-foreground,var(--wm-accent-foreground,light-dark(#fff,#111))));' +
-        '--cp-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#999,#777))));' +
-        '--cp-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))))}' +
-        ':host([data-controls="hidden"]) .wui-transport{display:none}' +
+        // The strip paints itself from its own stylesheet; the host's box and its visibility are this element's.
+        ':host{display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}:host([hidden]){display:none}' +
+        ':host([data-controls="hidden"]) .wap-strip{display:none}' +
         ':where(.audio-player-status-host){flex:0 0 auto;inline-size:var(--wm-status-indicator-size,1.25rem);min-inline-size:0;max-inline-size:100%}' +
         ':where(.audio-player-status-host[data-kind="error"]){flex-basis:100%;inline-size:auto}';
     }

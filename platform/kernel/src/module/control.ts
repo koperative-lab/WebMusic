@@ -1,6 +1,7 @@
 import {ParamHandle} from './parameter';
 import type {ControlSignal} from './param-audio';
 
+/** Options of `ControlLFO`: its frequency in hertz, 1 by default, and its waveform, a sine by default. */
 export interface ControlLFOOptions {
   readonly frequency?: number;
   readonly waveform?: Exclude<OscillatorType, 'custom'>;
@@ -52,6 +53,7 @@ function validateWaveform(waveform: string): void {
   if (!['sine', 'square', 'sawtooth', 'triangle'].includes(waveform)) throw new TypeError('Unsupported LFO waveform.');
 }
 
+/** Options of `ControlEnvelope`: attack, decay and release in seconds, and the sustain level from 0 to 1. */
 export interface ControlEnvelopeOptions {
   readonly attack?: number;
   readonly decay?: number;
@@ -158,6 +160,7 @@ export class ControlEnvelope {
   }
 }
 
+/** Options of `EnvelopeFollower`: the low-pass corner in hertz that sets how fast it follows. */
 export interface EnvelopeFollowerOptions {
   /** Low-pass corner in Hz. Larger values follow changes faster. */
   readonly smoothingHz?: number;

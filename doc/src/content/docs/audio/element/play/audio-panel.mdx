@@ -16,7 +16,12 @@ and turn them. It is Audio's own panel: an Audio page needs no Score package to
 edit its inserts.
 
 The panel keeps no copy of a value. Each dial writes the parameter's own handle,
-and a change made elsewhere — code, a binding, another panel — shows on it.
+and a change made elsewhere — code, a binding, another panel — shows on it. Its
+groups, its dials and the values they speak are Kernel's — `parameterGroupsOf`,
+`panelParameterOf` and `formatPanelValue` — the ones the effects section of
+[`<score-synth-panel>`](/score/element/play/score-synth-panel/) reads, so the two
+panels draw one effect alike, a modulated parameter with the range its
+modulation reaches drawn round its dial (DEC-160).
 
 ## Import
 
@@ -45,7 +50,7 @@ label. Triggers are left out. Adding, replacing or removing an insert updates th
 groups at once. An explicit target that is missing shows nothing and never falls
 back to containment.
 
-The panel owns its subscriptions and its rack and nothing else: it never builds,
+The panel owns its subscriptions and its dials and nothing else: it never builds,
 prepares or disposes the target, its chain or a parameter. In a graph the box is
 `audio-panel`, cabled from a `track`.
 
@@ -69,18 +74,25 @@ is `AudioPanelElement`; register it with `defineAudioPanelElement(tag = 'audio-p
 <details class="component-section">
 <summary>Styling</summary>
 
-The panel is the UI Kit's [parameter rack](/uikit/api/#component-level-entries)
-in its grouped layout, and adds no part of its own. Style it with the rack's
-tokens and parts, or with the shared roles:
+The panel is built from [UI Kit objects](/uikit/values/) (DEC-124): a dial for each parameter,
+with its name under it and its value — the number with the unit a reader needs, or the choice's
+name — below the knob; an arrow key moves it one step of the parameter. The dials sit in one group
+for the target and one for each insert, each under its name, divided by hairlines, in one frame.
+Reach them with `::part()`: `audio-panel-root`, `-group`, `-group-label`, `-items`, `-dial` and
+`-empty`, with the dials' own parts inside them: `dial-root`, `dial-caption` and
+`dial-readout`.
+
+The tokens of the parameter rack it was before still apply, and the shared roles behind them:
 
 | Token | Use |
 | --- | --- |
-| `--wm-parameter-background` | The rack's surface. |
-| `--wm-parameter-border` | The rack's frame. |
-| `--wm-parameter-fill` | The arc of each dial's value. |
-| `--wm-parameter-foreground` | Values and labels. |
-| `--wm-parameter-heading` | The caption of each group: the track, or an insert. |
-| `--wm-parameter-group-gap` | The space between groups. |
+| `--wm-parameter-surface-background`, `-border`, `-padding`, `-radius` | The panel's frame, after `--wm-component-*`, then `--wm-parameter-background`, `-border`, `-padding` and `-radius`. |
+| `--wm-parameter-size` | The diameter of each knob. |
+| `--wm-parameter-track`, `--wm-parameter-fill`, `--wm-parameter-pointer` | Each dial's unfilled arc, its arc up to the value and its pointer. |
+| `--wm-parameter-modulation` | The range a modulation carries a value through. |
+| `--wm-parameter-foreground`, `--wm-parameter-label` | Values, and the names under the dials. |
+| `--wm-parameter-heading` | The name of each group: the track, or an insert. |
+| `--wm-parameter-gap`, `-group-gap`, `-item-gap`, `-item-width` | The space between groups, under a group's name and between dials, and the width of each dial. |
 
 </details>
 
@@ -88,4 +100,4 @@ tokens and parts, or with the shared roles:
 
 - [`<audio-effect>`](/audio/element/play/audio-effect/) — the inserts whose parameters it shows.
 - [`<audio-player>`](/audio/element/play/audio-player/) — the player whose chain it follows.
-- [Parameter rack](/uikit/api/#component-level-entries) — the presenter it draws with.
+- [Values](/uikit/values/) — the dial each parameter is.

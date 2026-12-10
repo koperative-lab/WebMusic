@@ -83,14 +83,13 @@ release carries no information. Feeding it releases would double-count.
 
 ## Key diagnostics
 
-Candidate rankings and circle-of-fifths comparisons are available as plain data for an application-owned inspector. Feed heard notes to `createLiveKeyTracker`, then use its `KeyResult.scores` directly or the existing projections:
+Candidate rankings and circle-of-fifths comparisons are available as plain data for an application-owned inspector. Feed heard notes to `createLiveKeyTracker`, then use its `ScoreKeyResult.scores` directly or the existing projections:
 
 ```ts
 import {
   createLiveKeyTracker,
-  projectKeyCandidates,
-  projectTonality,
 } from '@webmusic/score/analyze/headless';
+import {projectKeyCandidates, projectTonality} from '@webmusic/score/analyze';
 
 const tracker = createLiveKeyTracker((result, heard) => {
   const candidates = projectKeyCandidates(result, {limit: 5});
@@ -151,13 +150,13 @@ The former Element’s 32-transition trail and eight-second coast were private p
 | `LiveChordState.midis` | state | Sounding MIDI values, ascending. |
 | `LiveChordState.history` | state | Up to eight recent nonempty chord names, most recent last; no timestamps. |
 | `LiveKeyTracker.heard` | state | How many notes have been counted. |
-| `LiveKeyTracker.result()` | state | The current `KeyResult`, or `undefined` before any note. |
+| `LiveKeyTracker.result()` | state | The current `ScoreKeyResult`, or `undefined` before any note. |
 
 </details>
 
 The source contracts are `LiveChordTracker`, `LiveChordState` and
 `LiveKeyTracker` at `@webmusic/score/analyze/headless`. The key callback
-receives `KeyResult` as described by [detectKey](/score/api/analyze/).
+receives `ScoreKeyResult` as described by [detectScoreKey](/score/api/analyze/).
 Trackers do not interpret elapsed seconds or musical beats; they only
 process supplied pitches. The key tracker weights onsets equally, not by
 duration, velocity or recentness.
@@ -165,5 +164,5 @@ duration, velocity or recentness.
 ## Related
 
 - [`<score-chord mode="live">`](/score/element/analyze/score-chord/) — inspect metrical score pitch collections, simultaneous chords or held live notes.
-- [createAnalysisSession](/score/headless/analyze/analysis-session/) — an analysis session over an immutable score, reusing identity-keyed caches across edits.
+- [createScoreAnalysisSession](/score/headless/analyze/analysis-session/) — an analysis session over an immutable score, reusing identity-keyed caches across edits.
 - [createActiveNoteTracker](/score/headless/view/pitch-view/#active-note-tracker) — held-pitch state with optional playback attachment for application-owned keyboard, staff and fretboard views.

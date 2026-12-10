@@ -17,12 +17,11 @@ const headlessSources = {
   'play/engines': ['engines/buffer-engine', 'engines/media-engine'],
   'analyze/audio-analysis-session': ['session'],
   'analyze/realtime-analyzer': ['realtime'],
+  'analyze/audio-meter': ['meter', 'meter-display'],
   'view/audio-clip-editor': ['audio-clip-editor'],
-  'view/audio-meter': ['meter', 'meter-display'],
   'view/audio-timeline': ['timeline', 'binding'],
   'view/live-projection': ['live'],
-  'view/peaks': ['peaks'],
-  'view/view-models': ['waveform', 'spectrogram'],
+  'view/view-models': ['audio-view', 'waveform', 'spectrogram'],
 };
 
 async function inspectSources(root) {
@@ -86,13 +85,14 @@ export const audioBridgeContext = Object.freeze({
   demoComponents: [
     'AudioAnalysisDemo', 'AudioAnalysisTimelinePlayground', 'AudioAnalysisViewDemo',
     'HlAudioPlayerDemo', 'HlAudioClipPlayerDemo', 'HlAudioMixerDemo', 'HlAudioPlaylistDemo', 'HlAudioRecorderDemo', 'HlEffectsDemo', 'HlBufferEngineDemo',
-    'HlAudioAnalysisSessionDemo', 'HlRealtimeAnalyzerDemo', 'HlAudioMeterControllerDemo', 'HlAudioTimelineDemo', 'HlLiveProjectionDemo', 'HlPeaksDemo', 'HlViewModelsDemo',
+    'HlAudioAnalysisSessionDemo', 'HlRealtimeAnalyzerDemo', 'HlAudioMeterControllerDemo', 'HlAudioTimelineDemo', 'HlLiveProjectionDemo', 'HlViewModelsDemo',
     'AudioPlayerDemo', 'AudioRecorderDemo', 'AudioMicrophoneDemo', 'AudioPanelDemo', 'AudioClipSummaryPlayground',
     'AudioCustomStyleDemo', 'AudioHistogramPlayground',
-    'AudioClipEditorHeadlessDemo', 'AudioClipViewDemo',
-    'AudioLiveViewPlayground', 'AudioMixerDemo',
+    'AudioClipEditorHeadlessDemo', 'AudioClipDemo',
+    'AudioLivePlayground', 'AudioMixerDemo',
     'AudioPlaylistPlayground', 'AudioViewDemo', 'AudioWorkbenchDemo',
     'MultibandWaveformDemo', 'WaveformExamplesDemo', 'IndependentLoopsDemo', 'ScoreAudioSessionDemo',
+    'ComponentMountDemo',
   ],
   componentInventories: ['/audio/element/', '/audio/headless/'],
   sourceScope: 'Selected owning implementation files from the identified source snapshot. Package version labels do not establish release compatibility; imports and internal selectors are not public entries.',
@@ -115,6 +115,7 @@ export const audioBridgeContext = Object.freeze({
   },
   functionalIndexGroup({route}) {
     if (route.startsWith('/bridge/')) return 'Coordinate Score and Audio';
+    if (route === '/audio/api/io/') return 'Load, decode and write audio';
     if (/^\/audio\/(?:element|headless|api)\/play\//.test(route)) return 'Play audio, record and mix';
     if (/^\/audio\/(?:element|headless|api)\/view\//.test(route)) return 'Display and edit audio waveforms and spectral data';
     if (/^\/audio\/(?:element|headless|api)\/analyze\//.test(route)) return 'Analyze audio and follow playback';
@@ -123,7 +124,7 @@ export const audioBridgeContext = Object.freeze({
   patterns: [
     {title: 'Play a decoded audio clip from custom UI', page: 'audio/headless/play/audio-clip-player.mdx', sections: ['Import', 'Ownership and the tap', 'Scratch sessions']},
     {title: 'Attach an audio waveform and choose its interaction', page: 'audio/element/view/audio-view.mdx', sections: ['Three ways in', 'Dragging and seeking']},
-    {title: 'Edit an audio document and audition committed revisions', page: 'audio/element/view/audio-clip-view.mdx', sections: ['Import', 'Data and editing', 'Playback']},
+    {title: 'Edit an audio document and audition committed revisions', page: 'audio/element/view/audio-clip.mdx', sections: ['Import', 'Data and editing', 'Playback']},
     {title: 'Coordinate Score and Audio from one session', page: 'bridge/composition.mdx', sections: ['Setup in your application', 'Three integration choices in one session', 'Independent loop lengths']},
   ],
   serverOrigin(server, request) {

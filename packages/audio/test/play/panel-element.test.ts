@@ -37,15 +37,19 @@ describe('<audio-panel> (DEC-108)', () => {
     const element = mount();
     element.moduleTarget = target;
     expect(element.groups).toEqual([{label: 'Track', parameters: ['volume']}, {label: 'filter', parameters: ['frequency']}]);
-    const inputs = [...element.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type="range"]')];
-    expect(inputs.map((input) => input.getAttribute('aria-label') ?? input.closest('[part]')?.textContent?.trim())).toHaveLength(2);
+    // Each parameter is a dial of the UI Kit (DEC-124), named and captioned by its label, under its group's name.
+    const root = element.shadowRoot!;
+    const dials = [...root.querySelectorAll<HTMLElement>('[part~="audio-panel-dial"] [role="slider"]')];
+    expect(dials.map((dial) => dial.getAttribute('aria-label'))).toEqual(['Volume', 'Frequency']);
+    expect([...root.querySelectorAll('[part~="audio-panel-group-label"]')].map((label) => label.textContent)).toEqual(['Track', 'filter']);
+    expect(dials[1]!.getAttribute('aria-valuetext')).toBe('900 hz');
     // Turning a dial writes the exact handle: the panel keeps no copy.
-    inputs[1]!.value = '2400';
-    inputs[1]!.dispatchEvent(new Event('input', {bubbles: true}));
-    expect(cutoff.snapshot.baseValue).toBe(2400);
+    dials[1]!.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
+    expect(cutoff.snapshot.baseValue).toBe(20000);
     // A change made elsewhere shows on its dial.
     volume.setBaseValue(0.25);
-    expect(Number(inputs[0]!.value)).toBeCloseTo(0.25);
+    expect(Number(dials[0]!.getAttribute('aria-valuenow'))).toBeCloseTo(0.25);
+    expect(dials[0]!.getAttribute('aria-valuetext')).toBe('0.25');
   });
 
   it('follows the chain when an insert is added or removed', () => {

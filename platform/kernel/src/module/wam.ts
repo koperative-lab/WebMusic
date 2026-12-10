@@ -55,6 +55,7 @@ export interface WamConstructorLike {
   createInstance(groupId: string, context: BaseAudioContext, initialState?: unknown): Promise<WamInstanceLike>;
 }
 
+/** Options of `wamPlugin`: its plugin ID, the host group of each AudioContext, and which module URLs it may load. */
 export interface WamPluginOptions {
   /** Plugin ID. Defaults to `webmusic.wam`. */
   readonly id?: string;
@@ -78,6 +79,7 @@ export interface WamModule {
   destroyGui(gui: Element): void;
 }
 
+/** The capability a Web Audio Module's module lends: the plugin instance with its own GUI. */
 export const WAM_MODULE: CapabilityKey<WamModule> = createCapabilityKey<WamModule>('webmusic.wam-module');
 
 async function defaultLoad(url: string): Promise<WamConstructorLike> {

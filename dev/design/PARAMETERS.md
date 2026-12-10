@@ -19,8 +19,8 @@ Source: [parameter.ts](../../platform/kernel/src/module/parameter.ts),
 [controls.ts](../../bridges/score-audio/src/component/controls.ts),
 [manifest.ts](../../bridges/score-audio/src/component/manifest.ts) and
 [mount.ts](../../bridges/score-audio/src/component/mount.ts).
-Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
-[Bridge API](../../doc/src/content/docs/bridge/api.mdx).
+Owning references: [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx) and
+[Bridge API](../../doc/src/content/docs/bridge/api/index.mdx).
 Delivery owner: [STATUS](../STATUS.md), PARAM-01.
 
 ## User task and boundary

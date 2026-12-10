@@ -291,7 +291,7 @@ options, dormant-port behavior and cleanup contract; the
 owns section controls and asynchronous sound-parameter feedback.
 
 This page owns stateless functions and browser transport adapters. Headless
-objects and their supporting helpers link to the workflow that owns their
+classes and their supporting helpers link to the workflow that owns their
 construction and lifecycle contracts.
 
 ## SFZ data and recording conversion
@@ -352,7 +352,7 @@ piece. The remote editor uses the existing asset's absolute published URL,
 including the `/WebMusic/` base path, instead of the sandbox's origin. The editor
 preview is disabled by default.
 
-`renderScoreToBuffer` plays the same `score · sound · effect` stack through an `OfflineAudioContext` — deterministically and faster than real time — and hands back an `AudioBuffer`. To render a whole module graph instead — Racks, channel inserts, several players and Audio clips in one Session — build it in Kernel's [`renderModuleGraph`](/kernel/api/#module--webmusickernelmodule) scope; `ScorePlayerModule` schedules in rendered time there. `bufferToWav` (or `renderScoreToWav`) encodes it as a downloadable 16-bit PCM WAV. This closes the loop alongside the notation/MIDI serializers: load/build → play → **export audio**.
+`renderScoreToBuffer` plays the same `score · sound · effect` stack through an `OfflineAudioContext` — deterministically and faster than real time — and hands back an `AudioBuffer`. To render a whole module graph instead — Racks, channel inserts, several players and Audio clips in one Session — build it in Kernel's [`renderModuleGraph`](/kernel/api/module/) scope; `ScorePlayerModule` schedules in rendered time there. `bufferToWav` (or `renderScoreToWav`) encodes it as a downloadable 16-bit PCM WAV. This closes the loop alongside the notation/MIDI serializers: load/build → play → **export audio**.
 
 <ApiSandbox code={renderCode} />
 
@@ -415,11 +415,35 @@ Where `Worker` doesn't exist (Node, SSR) — or constructing one throws — ever
 
 ---
 
+## Stateless helpers
+
+The Headless classes compute with these functions, and they live here because
+they keep no state: a stateless function is the API's even where an object uses
+it (DEC-172, DEC-173). None owns a device, an audio graph or a clock.
+
+| Function or value | What it gives |
+| --- | --- |
+| `appendTap(taps, time, resetGap?, windowSize?)` · `tapTempo(taps, resetGap?)` | Kernel's tap tempo, re-exported (DEC-175): a new tap history with `time` (seconds) appended — a tap more than `resetGap` seconds (`TAP_RESET_GAP`, 2) after the last starts a fresh one, and at most `windowSize` intervals (`TAP_WINDOW`, 6) are kept, the input never changed — and 60 over the median interval of the latest run, unrounded, or `undefined` before two taps. `TempoController` and `<score-metronome>` round it; Audio's beat grid keeps its decimals. See [`@webmusic/kernel/transport`](/kernel/api/transport/#tap-tempo). |
+| `lfoWave(shape, phase)` | The LFO value in −1…1 at `phase` 0…1 of a cycle for `sine`, `triangle`, `square` or `saw`; `LFO_SHAPES` lists the four. |
+| `eqFrequencyToX(hz)` · `eqXToFrequency(x)` | A band frequency on the equalizer's logarithmic axis, 0…1 between `EQ_MIN_FREQUENCY` (30 Hz) and `EQ_MAX_FREQUENCY` (18 kHz), and back. Values outside are clamped. |
+| `eqGainToY(db)` · `eqYToGain(y)` | A gain on the graph's vertical axis, 0 at the top for +`EQ_MAX_GAIN` (18 dB) to 1 at the bottom, and back. `DEFAULT_EQ_BANDS` are three flat bands at 120 Hz, 1 kHz and 6 kHz; `EQ_RESPONSE_SAMPLES` (64) is how many points a response curve has. |
+| `midiBytes(message)` | The MIDI bytes a message names — `cc c v [ch]`, `bend v [ch]`, `program p [ch]`, `pressure v [ch]`, `sysex …` or a byte list — or `undefined`. |
+| `sendSysex(output, bytes)` | Check and send one system exclusive message to a Web MIDI output: it must start with 240, end with 247 and hold bytes 0–127 between, or it throws `RangeError`. `MIDI_CLOCK_PPQ` is 24. |
+| `chooseZone(zones, midi, velocity, roundRobin?)` | The sample zone covering the key and velocity, falling back to the key alone; equal alternates rotate through the caller's `roundRobin` map. |
+| `playbackRateFor(rootKey, midi, tuneCents?)` | The resampling ratio from a zone's root key to a pitch. |
+| `recordedNotesToScore(notes, {bpm, quantize, title?})` | Captured notes as a `Score`, or `undefined` when there are none; `quantize` is a fraction of a quarter (`0.25` snaps to sixteenths, `0` disables). Notes land in the `SCORE_RECORDER_VOICE` voice (`'rec'`). `recorderNow()` is the monotonic seconds clock a recording uses by default. |
+| `formatTime(seconds)` · `pianoKeys(start, end)` | Seconds as `m:ss`, as Audio's `formatTime` writes them; the keys from `start` to `end` with whether each is black. |
+
 ## Browser transport drivers
 
 The `@webmusic/score/play/drivers` entry maps continuous browser input to a
 borrowed transport. The live example uses `bindValue` to scrub a ScorePlayer
-from a numeric slider. These browser adapters are separate from
+from a numeric slider. The drivers are Kernel's (`@webmusic/kernel/drivers`):
+nothing in them is Score's, so `@webmusic/audio/play/drivers` carries the same
+functions for Audio's players (DEC-173). A `PlaybackTransport` reads `seconds`,
+`duration` and `playing` and takes `scrub`, `seekFraction`, `setRate`, `play`
+and `pause`; `ScorePlayer` and `AudioPlayer` both satisfy it. These browser
+adapters are separate from
 [InteractivePlayer’s clock and MIDI helpers](/score/headless/play/interactive-player/#clock-input).
 
 <ProgrammaticTransportDriverDemo />
@@ -466,24 +490,25 @@ implicitly acquire document editing.
 | `playScore(score, opts?)` / `playScoreFromUrl(url, opts?)` | Headless action | Create, start and return a caller-controlled `ScorePlayer`; failed startup disposes owned resources. |
 | `InteractivePlayer` / `createInteractivePlayer` | Engine | Event-driven pull engine: voices, sources, mixing, live score swap. |
 | `Rack` / `createRack` | Ensemble | Compose single-instrument players into a synced, individually-mixed group; `.effect` / `setEffect()` replace the summed master-bus chain. |
-| `LfoController` / `createLfoController`, `lfoWave` | Modulation | DOM-free LFO state, scheduling and borrowed-target modulation; pure waveform helper. |
+| `LfoController` / `createLfoController` | Modulation | DOM-free LFO state, scheduling and borrowed-target modulation. |
 | `NoteInputController`, `SCORE_NOTE_INPUT`, `NoteInputTarget`, `NoteInputOccurrence` | Class / key / types (`@webmusic/score/play/headless`) | [Occurrence-safe live note input](/score/headless/play/score-player/#live-note-occurrences) with source-owned cleanup and explicit target preparation. |
 | `ParamLfoController`, `getParamLfoController`, `ParameterMacroController`, `getParameterMacroController` | Classes / shared-controller accessors (`@webmusic/score/play/headless`) | [Native LFO and macros over shared parameter handles](/score/headless/play/sound/#shared-parameter-controllers). `ParamLfoConfig`, `ParamLfoState`, `ParameterMacroTarget`, `ParameterMacroConfig` and `ParameterMacroState` describe their inputs/readback. |
 | `SynthPanelAudioGraph`, `SynthPanelAudioOptions`, `SynthPanelSection` | Headless class / types (`@webmusic/score/play/headless`) | [Effects/EQ graph with stable same-context ports](/score/headless/play/sound/#synth-backends-synthpanelaudiograph); separate from the stateless Play entry. |
 | `Sound` | Timbre | Uniform wrapper: `oscillator` / `samples` / `sfz` / `soundfont2` / `from` / `custom`. |
 | `OscillatorSynth`, `SoundfontSynth`, `RangeSampler` | Synth | Oscillator, per-note sampler, pitch-shifting range sampler. |
 | `SpessaSynthSynth` | Synth adapter | Adopt an existing spessasynth instance as a `HeadlessSynth`. |
-| `createReverbNode`, `chooseZone`, `playbackRateFor`, `parseSfz` | Audio helpers | Reverb node, zone selection, pitch math, `.sfz` parsing. |
+| `createReverbNode` | Audio helper (`@webmusic/score/play/headless`) | A convolution reverb node. |
+| `chooseZone`, `playbackRateFor`, `parseSfz` | Stateless helpers | Zone selection, pitch math, `.sfz` parsing — with tap tempo, LFO waves, EQ scales, MIDI bytes and recording, see [Stateless helpers](#stateless-helpers). |
 | `renderScoreToBuffer`, `renderScoreToWav`, `bufferToWav` | Export | Render a score offline to an `AudioBuffer` / downloadable WAV. |
-| `InteractivePlayer.record` / `.stopRecording`, `notesToScore` | Record | Capture a live performance back into a `Score`. |
+| `InteractivePlayer.record` / `.stopRecording`, `notesToScore`, `recordedNotesToScore` | Record | Capture a live performance back into a `Score`. |
 | `Effect` | Effect | `reverb` / `delay` / `filter` / `distortion` / `compressor` / `gain` / `chain` / `custom`. |
 | `insertEffect`, `resolveEffect` | Effect helpers | Wire an effect into a custom graph. |
-| `bindScroll`, `bindPointer`, `bindOrientation`, `bindValue` | Driver (`@webmusic/score/play/drivers`) | Bind scroll / pointer / orientation / value to a `PlaybackTransport` (e.g. a `ScorePlayer`). |
+| `bindScroll`, `bindPointer`, `bindOrientation`, `bindValue` | Driver (`@webmusic/score/play/drivers`, Kernel's) | Bind scroll / pointer / orientation / value to a `PlaybackTransport` (a `ScorePlayer` or an `AudioPlayer`). |
 | `Metronome`, `bindMidiInput` | Live input | Drive the pull engine's `advance()` from a clock or Web MIDI. |
 | `defineScorePlayerElement`, `ScorePlayerElement` | Component | Register / the class behind `<score-player>`. |
 | `defineRackControlElement`, `defineScoreRecorderElement` | Component | Register `<score-rack-control>` (Rack mixer with a master `.effect` proxy) / `<score-recorder>`. |
 | `defineNoteInputElement`, `defineSynthPanelElement` | Component | Register `<score-note-input>` / `<score-synth-panel>`. |
-| `defineAllElements` | Component | Register every element in the flat set at its default tag (the `/auto` entry calls this). |
+| `defineAllScorePlayElements` | Component | Register every element in the flat set at its default tag (the `/auto` entry calls this). |
 | `loadScore`, `loadScoreFromUrl`, `detectFormat` | IO (`@webmusic/score/io`) | Parse / fetch+parse / sniff format. |
 | `createParserWorker`, `handleParseRequest` | IO (`@webmusic/score/io/worker-client`, `/worker-protocol`) | Parse off the main thread in a Web Worker (with in-process fallback). |
 | `parseMIDI` / `serializeMIDI`, `parseMusicXML` / `serializeMusicXML`, `parseMXL` / `serializeMXL`, `parseABC` / `serializeABC` | IO (`@webmusic/score/io`) | Each format ⇄ `Score`. |
@@ -495,7 +520,7 @@ implicitly acquire document editing.
 [Modular composition](/bridge/modular-composition/) is the only composition
 model (DEC-068): transport, audio routing, realized effect slots, parameter
 controls and analysis taps are separate borrowed relationships. Kernel owns the
-neutral [ModuleContext and SessionTransport](/kernel/api/#module--webmusickernelmodule).
+neutral [ModuleContext and SessionTransport](/kernel/api/module/).
 
 This entry's module runtimes are `ScorePlayerModule`, which adapts one real
 engine ([ports and Session role](/score/headless/play/score-player/#ports-and-composition));

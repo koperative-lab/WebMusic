@@ -14,7 +14,7 @@ import {bindModuleAudioInput} from '../../src/play/element/internal/module-input
 
 interface PendingLoad {src: string; signal?: AbortSignal; context?: BaseAudioContext; resolve(clip: AudioClip): void; reject(error: unknown): void}
 const loads = vi.hoisted(() => [] as PendingLoad[]);
-vi.mock('../../src/play/api/load', () => ({
+vi.mock('../../src/io/load', () => ({
   loadClipFromUrl: vi.fn((src: string, options?: {signal?: AbortSignal; context?: BaseAudioContext}) => new Promise<AudioClip>((resolve, reject) => {
     loads.push({src, signal: options?.signal, context: options?.context, resolve, reject});
   })),
@@ -669,6 +669,35 @@ describe('modular Audio Session and route ownership', () => {
 });
 
 describe('Audio module ports (DEC-068 MC-20)', () => {
+  it('publishes the next source as its owner prepares it, and ends that when a clip is committed (DEC-171)', async () => {
+    const {getModulePort} = await import('@webmusic/kernel/module');
+    const first = clip();
+    const owner = new AudioPlayer(first);
+    const source = getModulePort(owner.module, 'source', 'source')!;
+    const states: Array<{loading: boolean; error?: Error}> = [];
+    owner.on('loadstatechange', (detail) => states.push(detail));
+    owner.setPreparation({loading: true});
+    expect([owner.loading, source.snapshot().readiness]).toEqual([true, 'loading']);
+    owner.setPreparation({loading: true});
+    const failure = new Error('Not a RIFF file');
+    owner.setPreparation({error: failure});
+    expect([owner.loading, owner.loadError, source.snapshot()]).toMatchObject([false, failure, {readiness: 'error', error: failure}]);
+    expect(owner.clip).toBe(first);
+    // Withdrawing it returns the port to the clip still selected.
+    owner.setPreparation(undefined);
+    expect(source.snapshot()).toMatchObject({readiness: 'ready', value: first});
+    // A committed clip ends a preparation, the same clip as well as another.
+    owner.setPreparation({loading: true});
+    owner.setClip(first);
+    expect(source.snapshot()).toMatchObject({readiness: 'ready', value: first});
+    owner.setPreparation({loading: true});
+    const next = clip();
+    owner.setClip(next);
+    expect([owner.loading, source.snapshot()]).toMatchObject([false, {readiness: 'ready', value: next}]);
+    expect(states.map((state) => state.loading)).toEqual([true, false, false, true, false, true, false]);
+    owner.dispose();
+  });
+
   it('enumerates the player clip source, prepared output and borrowed transport, and passes the conformance kit', async () => {
     const {checkModuleConformance, getModulePort, SOURCE_SCHEMAS} = await import('@webmusic/kernel/module');
     const context = new GraphContext();

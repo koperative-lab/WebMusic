@@ -1,0 +1,38 @@
+---
+title: '@webmusic/kernel/react'
+description: 'React readings of a Session''s snapshot and a module''s ports, for the families'' React entries; React is an optional peer.'
+---
+
+React readings of Kernel's module contracts (DEC-173). `useSessionSnapshot(session)`
+reads a Session's committed `SessionTransportSnapshot` and re-renders on each
+notification; `useModulePorts(module)` reads a module's current `ports()` and
+re-renders on its change notifications. Both borrow what they read: they
+subscribe while mounted and never command or dispose it, and an `undefined`
+argument reads nothing. `@webmusic/score/react` and `@webmusic/audio/react`
+carry the same two hooks. React is an optional peer of Kernel: importing this
+entry without React is a caller error, as for a family's `/react`.
+
+```tsx
+import {useSessionSnapshot} from '@webmusic/kernel/react';
+import type {ModuleSession} from '@webmusic/kernel/session';
+
+export function Position({session}: {session: ModuleSession}) {
+  const snapshot = useSessionSnapshot(session);
+  return <output>{snapshot?.position.toFixed(2) ?? '—'}</output>;
+}
+```
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` does not re-export it: it needs React.
+
+## API Reference
+
+Every value and type `@webmusic/kernel/react` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `useModulePorts` | function | Read a module's current ports in React, refreshed on the module's change notifications. |
+| `useSessionSnapshot` | function | Read a Session's committed snapshot in React (DEC-068). |

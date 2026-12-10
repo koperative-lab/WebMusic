@@ -6,21 +6,21 @@ import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 const mocks = vi.hoisted(() => ({
   waveform: vi.fn(),
   spectrogram: vi.fn(),
-  meter: vi.fn(),
+  pitch: vi.fn(),
   bind: vi.fn(),
   loadClip: vi.fn(),
 }));
 
 vi.mock('../../src/view/render/waveform', () => ({renderWaveformVisualizer: mocks.waveform}));
 vi.mock('../../src/view/render/spectrogram-view', () => ({renderSpectrogramVisualizer: mocks.spectrogram}));
-vi.mock('../../src/view/render/meter', () => ({renderLoudnessMeter: mocks.meter}));
+vi.mock('../../src/view/render/pitch-view', () => ({renderPitchVisualizer: mocks.pitch}));
 vi.mock('../../src/view/render/binding', () => ({bindPlayerToWaveform: mocks.bind}));
-vi.mock('../../src/play/api', () => ({loadClipFromUrl: mocks.loadClip}));
+vi.mock('../../src/io', () => ({loadClipFromUrl: mocks.loadClip}));
 
 import {AudioViewElement, defineAudioViewElement} from '../../src/view/element/audio-view';
 import type {SpectrogramData} from '../../src/view/core/types';
-import {computeClipPeaks} from '../../src/view/headless/peaks';
-import * as peakHelpers from '../../src/view/headless/peaks';
+import {computeClipPeaks} from '../../src/view/core/peaks';
+import * as peakHelpers from '../../src/view/core/peaks';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 
@@ -33,7 +33,7 @@ afterEach(() => {
   document.body.replaceChildren();
   mocks.waveform.mockReset();
   mocks.spectrogram.mockReset();
-  mocks.meter.mockReset();
+  mocks.pitch.mockReset();
   mocks.bind.mockReset();
   mocks.loadClip.mockReset();
   vi.restoreAllMocks();
@@ -113,28 +113,6 @@ describe('<audio-view> player integration', () => {
     owners[0].remove();
     await Promise.resolve();
     expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
-  });
-
-  it('replaces meter loading with a visible tap failure and recovers when the owner provides a valid graph', () => {
-    const owner = document.createElement('test-audio-player') as AudioPlayerElement;
-    owner.id = 'meter-native-owner';
-    owner.loading = true;
-    document.body.append(owner);
-    const view = document.createElement('test-audio-view') as AudioViewElement;
-    view.type = 'meter';
-    view.setAttribute('input', '#meter-native-owner');
-    document.body.append(view);
-    expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
-    owner.clip = toneClip(1);
-    const read = vi.spyOn(owner.player!, 'analyser', 'get').mockImplementation(() => { throw new Error('Tap unavailable'); });
-    owner.loading = false;
-    expect(view.querySelector('[role="alert"]')?.textContent).toBe('Tap unavailable');
-    const tap = {} as AnalyserNode;
-    read.mockReturnValue(tap);
-    mocks.meter.mockReturnValue(visualizerHarness(0));
-    owner.dispatchEvent(new CustomEvent('webaudio:playerchange'));
-    expect(view.querySelector('.wui-status')).toBeNull();
-    expect(mocks.meter.mock.calls.at(-1)![1]).toBe(tap);
   });
 
   it('derives peaks from the player clip, delegates transport, and exposes keyboard seeking', () => {
@@ -362,23 +340,6 @@ describe('<audio-view> player integration', () => {
     expect(nextPeaks.levels[0].data.length).toBeGreaterThan(firstPeaks.levels[0].data.length);
   });
 
-  it('uses the nested player analyser for meter views', () => {
-    const analyser = {} as AnalyserNode;
-    mocks.meter.mockReturnValue(visualizerHarness(0));
-    const playerElement = document.createElement('div') as HTMLDivElement & {
-      player: {analyser: AnalyserNode};
-    };
-    playerElement.id = 'meter-player';
-    playerElement.player = {analyser};
-    document.body.appendChild(playerElement);
-
-    const view = document.createElement('test-audio-view') as AudioViewElement;
-    view.setAttribute('type', 'meter');
-    view.setAttribute('input', '#meter-player');
-    document.body.appendChild(view);
-
-    expect(mocks.meter).toHaveBeenCalledWith(expect.any(HTMLElement), analyser, expect.any(Object));
-  });
 });
 
 describe('<audio-view> src loading', () => {
@@ -456,7 +417,7 @@ describe('<audio-view> src loading', () => {
 
   it.each([
     ['waveform', 'frequencyData'], ['waveform', 'spectrogram'], ['waveform', 'streamingClip'],
-    ['spectrogram', 'clip'], ['meter', 'clip'], ['meter', 'spectrogram'],
+    ['spectrogram', 'clip'], ['pitch', 'spectrogram'],
   ] as const)('keeps %s owner readiness observable with auxiliary %s data', (type, input) => {
     const source = Object.assign(document.createElement('div'), {
       loading: false, loadError: undefined as Error | undefined,

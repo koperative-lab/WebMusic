@@ -6,7 +6,8 @@ import {
   ModuleAudioEnvironment, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, PublishedParameter, parseModuleProject, wamPlugin,
   type NoteEvent,
 } from '@webmusic/kernel/module';
-import {componentWamSource, createComponentWam, projectManifest, type ComponentWamInstance} from '../src/component';
+import {componentWamSource, projectManifest} from '../src/component';
+import {createComponentWam, type ComponentWamInstance} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const made: ComponentWamInstance[] = [];
@@ -205,7 +206,7 @@ describe('a component as a Web Audio Module (DEC-100, PARAM-A12)', () => {
 describe('a component exported as a Web Audio Module', () => {
   it('writes a module whose default export is the plugin, for a project that installs the packages', () => {
     const source = componentWamSource(effect(), {name: 'Arabesque filter', vendor: 'WebMusic'});
-    expect(source).toContain(`import {createComponentWam} from '@webmusic/bridge/component';`);
+    expect(source).toContain(`import {createComponentWam} from '@webmusic/bridge/component/element';`);
     expect(source).toContain(`export default createComponentWam(project, {"name":"Arabesque filter","vendor":"WebMusic"});`);
     expect(source).toContain('"id": "arabesque-filter"');
     // With nothing to name, the project's own ID names it.

@@ -1,21 +1,17 @@
 import {describe, expect, it, vi} from 'vitest';
-import {
-  RangeSampler as FacadeRangeSampler,
-  chooseZone as facadeChooseZone,
-  playbackRateFor as facadePlaybackRateFor,
-} from '../../src/play/headless/sound';
+import * as soundFacade from '../../src/play/headless/sound';
 import {midiToNoteName, toneAdapter} from '../../src/play/headless/sounds/adapters';
-import {
-  RangeSampler,
-  chooseZone,
-  playbackRateFor,
-} from '../../src/play/headless/sounds/range-sampler';
+import {RangeSampler} from '../../src/play/headless/sounds/range-sampler';
+import * as playApi from '../../src/play';
+import {chooseZone, playbackRateFor} from '../../src/play/core/sample-zones';
 
 describe('Sound module boundaries', () => {
-  it('keeps range-sampler exports on the stable Sound facade', () => {
-    expect(FacadeRangeSampler).toBe(RangeSampler);
-    expect(facadeChooseZone).toBe(chooseZone);
-    expect(facadePlaybackRateFor).toBe(playbackRateFor);
+  it('keeps the sampler on the Sound facade and its zone choice in the API (DEC-173)', () => {
+    expect(soundFacade.RangeSampler).toBe(RangeSampler);
+    expect(playApi.chooseZone).toBe(chooseZone);
+    expect(playApi.playbackRateFor).toBe(playbackRateFor);
+    expect('chooseZone' in soundFacade).toBe(false);
+    expect('playbackRateFor' in soundFacade).toBe(false);
   });
 
   it('isolates Tone note-name conversion and lifecycle delegation', () => {

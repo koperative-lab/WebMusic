@@ -9,7 +9,7 @@ export {
   type ScoreViewTimeRange,
 } from './score-view';
 export type {ScoreViewType} from '../core/types';
-export {createScoreViewEditing, scoreDocumentPlaybackCompatible,
+export {createScoreViewEditing,
   type ScoreViewEditing, type ScoreViewEditingOptions, type ScoreViewEditingState} from './score-editing';
 export {
   createPitchView,
@@ -18,6 +18,13 @@ export {
   type PitchViewState,
   type PitchViewListener,
 } from './pitch-view';
+export {
+  createLiveNoteView,
+  type LiveNote,
+  type LiveNoteSnapshot,
+  type LiveNoteView,
+  type LiveNoteViewOptions,
+} from './live-notes';
 export {
   createScoreMapView,
   type ScoreMapView,

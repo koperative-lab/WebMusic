@@ -25,7 +25,7 @@ function mount() {
     .match(/<script>([\s\S]*?)<\/script>/)![1];
   const code = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS}}).outputText;
   new Function('require', 'exports', code)((name: string) => {
-    if (name === '@webmusic/audio/play') return {loadClipFromUrl};
+    if (name === '@webmusic/audio/io') return {loadClipFromUrl};
     if (name === '@webmusic/audio/play/element') return {defineAudioMixerElement() {}, defineAudioPlayerElement() {}};
     if (name === './demo-lifecycle') return {
       mountDemos: (...args: Parameters<typeof mountDemos>) => { releases.push(mountDemos(...args)); },

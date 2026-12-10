@@ -56,6 +56,10 @@ export interface PublishedParameterTarget extends ParameterEndpoint {
   readonly max?: number;
 }
 
+/**
+ * Options of `PublishedParameter`: the parameter it publishes, and the parameters
+ * of the modules beside it that follow it.
+ */
 export interface PublishedParameterOptions extends GraphModuleOptions, PublishedParameterSpec {
   /** The parameters of modules in the same context that follow this one. */
   readonly targets?: readonly PublishedParameterTarget[];
@@ -194,6 +198,7 @@ function targetsOf(value: unknown): PublishedParameterTarget[] {
 
 /** What a component lends its child context: the handle of each parameter it declares, by name. */
 export type PublishedParameterLender = (name: string) => ParamHandle | undefined;
+/** The capability a component lends its child context: the handle of each parameter it publishes, by name (DEC-100). */
 export const PUBLISHED_PARAMETERS: CapabilityKey<PublishedParameterLender> = createCapabilityKey<PublishedParameterLender>('webmusic.published-parameters');
 
 /**

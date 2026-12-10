@@ -1,9 +1,9 @@
 import { formatKnobNumber } from "./number-format";
-import { lfoWave, type LfoShape, type LfoTarget } from "../../headless/lfo";
-import {DEFAULT_EQ_BANDS, type EqBand} from "../../headless/eq";
+import type { LfoTarget } from "../../headless/lfo";
+import type { LfoShape } from "../../core/lfo";
+import {DEFAULT_EQ_BANDS, type EqBand} from "../../core/eq";
 import type {SynthPanelSection} from '../../headless/synth-panel-audio';
 
-export { lfoWave };
 export type { LfoShape, LfoTarget };
 
 export interface SoundParam {

@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../../src/core';
 import {findRhythmPatternOccurrences} from '../../src/analyze/core/rhythm-pattern-occurrences';
-import {projectRhythmPatternFlow} from '../../src/analyze/headless/rhythm-pattern-flow';
+import {projectRhythmPatternFlow} from '../../src/analyze/api/rhythm-pattern-flow';
 
 type Spec = readonly [pitch: string, onset: Rational, duration: Rational];
 

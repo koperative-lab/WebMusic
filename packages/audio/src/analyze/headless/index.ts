@@ -6,6 +6,9 @@
 //                            ring buffers, and a pitch detector).
 //   createAudioAnalysisSession — incremental analysis over an evolving clip;
 //                            `update` recomputes only what a sample edit touched.
+//   AudioMeterController, AudioMeterDisplay — <audio-meter>'s analyser tap and
+//                            its per-type reductions (DEC-167); the painters
+//                            are at `@webmusic/audio/analyze/render`.
 //
 // No DOM — pair with your own UI, or the styled Components at
 // `@webmusic/audio/analyze/element`. The one-shot analyzers live at the
@@ -34,3 +37,49 @@ export {
   type TransientObservation,
 } from './transient';
 export {ANALYSIS_KINDS, AnalysisJob, analysisItems, analysisMessage, createAnalysisPlugins, type AnalysisJobOptions, type AnalysisKind, type AnalysisResult} from './job';
+
+// <audio-meter>'s Headless half (DEC-167). Its arithmetic is the API's (DEC-172).
+export {
+  AudioMeterController,
+  createAudioMeterController,
+  type AudioMeterControllerOptions,
+  type AudioMeterConfiguration,
+  type AudioMeterLevelFrame,
+  type AudioMeterStereoFrame,
+  type AudioMeterFrequencyInfo,
+} from './meter';
+
+export {
+  AudioMeterDisplay,
+  createAudioMeterDisplay,
+  LoudnessEstimator,
+  LoudnessHistogram,
+  type AudioMeterDisplayOptions,
+  type AudioMeterDisplaySource,
+  type AudioMeterDisplaySnapshot,
+  type AudioMeterDisplayType,
+  type AudioMeterFrequencyScale,
+  type AudioMeterLoudnessMode,
+  type AudioMeterTrigger,
+  type AudioMeterVuSnapshot,
+  type AudioMeterLoudnessSnapshot,
+  type AudioMeterPpmSnapshot,
+  type AudioMeterPpmChannel,
+  type AudioMeterRtaSnapshot,
+  type AudioMeterBandResolution,
+  type AudioMeterStereometerSnapshot,
+  type AudioMeterPeakSnapshot,
+  type AudioMeterPeakChannel,
+  type AudioMeterHistorySnapshot,
+  type AudioMeterTunerSnapshot,
+} from './meter-display';
+
+// ---- Analysis worker client (stateful; also `/analyze/worker-client`) ----
+export {
+  createAnalysisWorker,
+  configureAnalysisWorkerScriptUrl,
+  type AnalysisWorkerClient,
+  type AnalysisWorkerFactory,
+  type AnalysisWorkerLike,
+  type AnalyzeCallOptions,
+} from './worker-client';

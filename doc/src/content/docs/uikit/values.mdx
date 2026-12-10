@@ -1,6 +1,6 @@
 ---
 title: 'Values'
-description: 'Objects that each show one value — button, toggle, number, slider, range, dial, message, menu, tabs, multislider, matrix and preset grid — over a structural binding.'
+description: 'Objects that each show one value — button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix and preset grid — over a structural binding.'
 sidebar:
   label: 'Values'
   order: 1
@@ -12,12 +12,14 @@ import UiStyleContracts from '../../../components/UiStyleContracts.astro';
 <UiObjectFamily family="values" />
 
 Each of these objects shows one value: a bang, an on/off, a number, a level,
-a span with two ends, a message, a choice, a list of values, a grid of cells
-or a stored slot. All of them come from `@webmusic/ui/controls`. Each mounts
+a span with two ends, a message, a choice — as a menu, tabs or a list of
+rows — a list of values, a grid of cells or a stored slot. All of them come from `@webmusic/ui/controls`. Each mounts
 against a structural binding — a `snapshot()`, one command and an optional
 `subscribe` — and imports no domain or Kernel type, so the same object drives
 a Kernel value module (`@webmusic/kernel/message`), an application store or a
-framework state. The canvas above drives all twelve from one store.
+framework state. The canvas above drives all thirteen from one store; the
+menu, the tabs and the list are three views of one choice, so they move
+together.
 
 ## Import
 
@@ -58,18 +60,31 @@ showing the binding's value.
 | Button, message | Click presses and flashes | Enter or Space |
 | Toggle | Click flips | Enter or Space |
 | Number | Drag up or down (Shift: finer); click to type | Arrow keys and Page Up/Down step; type, then Enter; Escape cancels |
+| Text | Click to type | Type, then Enter or leave the field to send it; Escape gives back the bound text |
 | Slider | Press or drag along the track | Arrow keys, Page Up/Down, Home and End |
 | Range | Press the track: the nearer handle goes there; drag a handle, which stops at the other; with Shift a drag moves both | On a handle: arrow keys step it, Page Up/Down by ten steps, Home and End as far as it can go |
 | Dial | Drag: up or right raises the value, down or left lowers it; a press alone changes nothing | Arrow keys, Page Up/Down, Home and End |
 | Menu | Click opens the choices as a card over a scrim in `cardHost`, or steps to the next item without one | Arrow keys step; in the card, arrows move, Tab cycles, Escape closes |
 | Tabs | Click a cell | Arrow keys choose and move |
+| List | Click a row | Arrow keys choose and move; Home and End go to the first and last row. With `followFocus: false` they only move, and Enter or Space chooses |
 | Multislider | Draw across the bars | Arrow Left/Right move between bars; Up/Down and Page Up/Down change one |
 | Matrix | Click a cell to switch it | Arrow keys move between cells; Enter or Space switches |
 | Preset grid | Click recalls a stored slot or stores into an empty one; Shift-click stores; Alt-click clears | Arrow keys move; Enter recalls; Shift+Enter stores; Delete clears |
 
+`mountText` (DEC-133) is a field of one line of text — a title, a name, or a
+value a number box cannot hold, such as the onset `3/2` — bound to
+`{value, placeholder?, disabled?}`. What is typed stays the field's own until
+Enter or leaving the field sends it to `setValue`, so a binding sees one value
+per entry, not one per keystroke; whether the text is allowed is the
+binding's to decide.
+
 A button or message box flashes for `flashMs` after a press, and
 `handle.flash()` flashes it when its value arrives from elsewhere, as when a
-graph sends it a bang. Mounting any object again on the same host destroys
+graph sends it a bang. A button whose binding has `release()` is held, as a
+pad is (DEC-122): `press()` when a pointer goes down on it or Space or Enter
+is pressed on it, `release()` when that pointer lifts or is lost, the key is
+let go or the button loses focus. It shows pressed while it is held, or while
+its state is `active`, and does not flash. Mounting any object again on the same host destroys
 the previous one.
 
 ## Origins, spans and modulation
@@ -99,6 +114,24 @@ depth — below zero once the end passes under the value. The value is never
 written by that drag; the keyboard still sets it. An object whose binding
 has no `setDepth`, or that is disabled, is not turned.
 
+`mountList` (DEC-114) draws a choice as a column of rows, one control height
+each, the current one inverted. It is a declared scrolling surface: past
+`--wm-list-height`, or past its host's height when mounted with `fill`, the
+rows scroll with no bar, and a newly current row is scrolled into view inside
+the list, never the page. A Kernel `Choice` or `ParameterControl` whose
+`control` is `list` is drawn with it in a component.
+
+A row can say more than its text (DEC-118). An item may be a `ListItem`,
+`{label, detail?, mark?}`: the `detail` is short mono text at the row's end,
+such as a duration; a `mark` of `loading` puts the loading squares in its
+place and dims the row, and `error` puts a cross there and turns the row the
+danger colour (`--wm-list-error`; on the current row only the cross).
+Both are added to the row's accessible name, and a marked row can still be
+chosen. With `numbered` each row starts with its number. A detail or a mark
+that changes is written onto the same row, so the focus stays where it is.
+For a list whose choice starts work — playing an entry — pass
+`followFocus: false`: the arrow keys then move the focus without choosing.
+
 `mountDial` takes one option of its own: `caption`, a name shown under the
 dial as the part `dial-caption` (DEC-103). Without it nothing is shown. The
 caption is for the eye and is hidden from assistive technology; the dial's
@@ -120,13 +153,14 @@ Importing the entry needs no DOM.
 
 | Mount | Snapshot | Command |
 | --- | --- | --- |
-| `mountButton` | `ButtonState`: `active?`, `disabled?` | `press(gesture?)` — the click's `{timeStamp}` (`ControlGesture`, DEC-143), so a host places the press on the audio clock |
+| `mountButton` | `ButtonState`: `active?`, `disabled?` | `press(gesture?)` — the click's `{timeStamp}` (`ControlGesture`, DEC-143), so a host places the press on the audio clock; optional `release()`, which makes it a held button (DEC-122) |
 | `mountToggle` | `ToggleState`: `on`, `disabled?` | `setOn(on: boolean)` |
 | `mountNumber` | `NumberState`: `value`, `min?`, `max?`, `step?`, `float?`, `disabled?` | `setValue(value: number)` |
 | `mountSlider`, `mountDial` | `RangeState`: `value`, `min`, `max`, `step?`, `float?`, `disabled?`, `scale?` — `logarithmic` turns equal distances into equal ratios over a range above zero, and is linear otherwise — `origin?`, where a slider's fill starts, and `modulation?`: `{min, max}`, the lowest and highest value something else can carry it to, with `depth?` and `editing?` while a drag sets that depth | `setValue(value: number)`; optional `live()`, the value now; optional `setDepth(depth: number)` |
 | `mountRangeSlider` | `SpanState`: `low`, `high`, `min`, `max`, `step?`, `float?`, `disabled?` | `setSpan(low, high)`: both ends, never crossed |
 | `mountMessage` | `MessageBoxState`: `text`, `disabled?` | `press(gesture?)`, as `mountButton`'s |
 | `mountMenu`, `mountTabs` | `ChoiceState`: `items`, `index`, `disabled?` | `select(index: number)` |
+| `mountList` | `ListState`: `items` — each a string or a `ListItem` `{label, detail?, mark?}` with `mark` `'loading'` or `'error'` — `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
 | `mountPlot` | `PlotState`: `values`, `mode` (`line`, `bars` or `map`), `min`, `max`, `disabled?` | — (it draws what it is given; parts `plot-root`, `plot-area`, `plot-mark`; DEC-144) |
 | `mountCanvas` | `CanvasState`: `label?`, `error?`, `disabled?`; the binding's `surface()` is what the canvas is lent to (`CanvasSurface`: `attach(canvas, size)`, `frame()`, `resize(size)`) | — (a canvas filling the control, a new one for each surface, asked for a frame each time the page draws one; parts `canvas-root`, `canvas-area`; DEC-146) |
@@ -148,18 +182,47 @@ multisliders round what they send. `step` defaults to 1 for whole numbers and
 | `onError` | — | Receives command, snapshot and subscription failures. |
 | `fill` | `false` | The object takes its host's whole width and height instead of its natural size: the cell, track, knob or grid stretches and a button's or toggle's glyph scales with it. The host must have a size of its own. |
 | `flashMs` (button, message) | `120` | How long a press shows inverted. |
-| `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader. `'auto'` follows the object's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
+| `glyph` (toggle) | `'cross'` | `'cross'` draws a cross while it is on; `'play'` draws a play glyph while off and a pause glyph while on, for a toggle that starts and stops something (DEC-115). A pair `{off, on}` of glyph names draws one in each state, such as `{off: 'record', on: 'stop'}`; a state left out draws nothing (DEC-116). |
+| `glyph` (button) | `'bang'` | The glyph it draws (DEC-116); `'keyboard'` is the mark of musical typing (DEC-122). `createControlGlyph(document, glyph)` returns the same glyph as an SVG of its own, 16 px and stroked in `currentColor`, for a control a caller draws itself (DEC-125). |
+| `text` (button) | — | A few characters after the glyph, such as `WAV`: the part `button-text`, for the eye only. The button widens to hold them (DEC-116). With text and no `glyph` it draws no glyph, as a pad named `q1` or a chord named `Dm` does (DEC-122). |
+| `text` (toggle) | — | A few characters it shows, such as `M` for a mute: the part `toggle-text`, after any glyph, for the eye only. With text and no `glyph` it draws no glyph (DEC-117). |
+| `labels` (toggle) | — | `{off, on}`: its accessible name in each state, saying what a press does. With it the toggle sets no `aria-pressed`; its root's `data-on` still says whether it is on. |
+| `commit` (slider) | `'continuous'` | `'release'` shows a drag as it goes and sends one `setValue` when it is let go, holding the shown value against repaints meanwhile — a seek that should not restart playback on every move. Keys still send at once. |
+| `valueText` (slider) | — | `(value) => string`: what the slider speaks for a value, such as `'0:12 of 1:30'`, in place of the number. |
+| `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader, the object as wide as the fader (DEC-117). `'auto'` follows the object's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
+| `keyStep` (slider) | a twentieth of the range | How far an arrow key moves the value, in the slider's own units, such as one decibel (DEC-119). |
 | `skin` (slider, dial, toggle, button, message) | — | A [`ControlSkin`](/uikit/styling/#skins) that draws the object in place of its own drawing. |
 | `caption` (dial) | — | A name shown under the dial. |
+| `readout` (dial) | `true` | `false` draws the knob alone, without the value under it; it still speaks its value (DEC-115). |
+| `valueText` (dial) | — | `(value) => string`: what the dial shows under its knob and speaks for a value, such as `'440 Hz'` or a choice's name (DEC-121). |
+| `keyStep` (dial) | a twentieth of the range | How far an arrow key turns the value, in the dial's own units (DEC-121). |
 | `cardHost` (menu) | — | The component window the choice card covers. |
+| `glyphs` (menu) | — | A `ControlGlyph` for each item, in order (DEC-135): the menu shows the current item's glyph in place of its text, as a toolbar's icon control does, and the card each choice's glyph before its text, the part `menu-glyph`. The item text stays the name. |
+| `numbered` (list) | `false` | Each row starts with its number from 1, the part `list-number`, hidden from assistive technology (DEC-118). |
+| `followFocus` (list) | `true` | `false`: the arrow keys, Home and End move the focus and the tab stop only, and a click, Enter or Space chooses (DEC-118). |
+| `markLabels` (list) | `{loading: 'loading', error: 'failed to load'}` | What a marked row adds to its accessible name. |
 
 `formatControlNumber(value, float)` formats a value as the objects show it.
+A glyph is a `ControlGlyph`: `bang`, `cross`, `play`, `pause`, `stop`,
+`record`, `previous`, `next`, `download`, `reset`, `clear`, `freeze`,
+`hold`, `keyboard`, `microphone` or `tap` (DEC-131); and the editors' tools
+(DEC-132): `select`, `razor`, `points`, `cut`, `copy`, `paste`, `delete`,
+`trim`, `silence`, `fade-in`, `fade-out`, `marker`, `process`, `snap`,
+`lines`, `undo`, `redo`, `zoom-out`, `zoom-in`, `fit`, `values`, `grid`,
+`grid-edit`, `downbeat`, `earlier`, `later`, `widen`, `narrow`, `double`,
+`half` and `grid-clear`; the piano-roll grid's (DEC-134): `draw`,
+`velocity`, `rows-shorter` and `rows-taller`; and notation editing's
+(DEC-135): `dot`, `rest`, `flat`, `natural`, `sharp`, `tie`, `page`, `flow`,
+`larger`, `smaller`, and the note values `note-whole`, `note-half`,
+`note-quarter`, `note-eighth`, `note-16th`, `note-32nd` and `note-64th`, whose
+black heads are filled.
 
 **Accessibility.** Buttons, toggles and matrix cells are native buttons with
-`aria-pressed`; the number box is a `spinbutton`; sliders, dials and
+`aria-pressed` — a toggle with `labels` is named for what a press does instead; the number box is a `spinbutton`; sliders, dials and
 multislider bars are `slider`s that speak their value; tabs are a `radiogroup`;
 the menu card is a modal `dialog` with a `listbox`, returning focus to its
-trigger. Groups use a roving tab stop.
+trigger. The list is a `listbox` of `option` rows with `aria-selected`.
+Groups use a roving tab stop.
 
 </details>
 
@@ -235,4 +298,4 @@ with `createKnob` or `createFader` outside these objects needs `knobStyle` or
 `faderStyle` in its root. An object mounted with `fill` carries
 `data-fill="true"` on its root.
 
-<UiStyleContracts names="button toggle number slider range dial message menu tabs multislider matrix preset knob fader mapping tooltip" />
+<UiStyleContracts names="button toggle number text slider range dial message menu tabs list multislider matrix preset knob fader mapping tooltip" />

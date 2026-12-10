@@ -30,7 +30,7 @@ The browser renderer implementation is also separated by responsibility: shared 
 
 ## Components
 
-`<score-view>`, `<score-grid>`, `<score-pitch>` and `<score-sheet>` live on `@webmusic/score/view/element`. Their owning pages under [Components › View](/score/element/#view) document each tag’s types, attributes, events, player binding and styling. This page owns the code-facing APIs they compose.
+`<score-view>`, `<score-grid>`, `<score-pitch>`, `<score-sheet>` and `<score-live>` live on `@webmusic/score/view/element`. Their owning pages under [Components › View](/score/element/#view) document each tag’s types, attributes, events, player binding and styling. This page owns the code-facing APIs they compose.
 
 Views are companions, not modules. Headless views and the View Elements
 consume the payload of a Score module's `source` port (`ScorePlaybackSource`,
@@ -756,6 +756,36 @@ The published note-renderer factories and `<score-view>` draw SVG. Colors remain
 
 The styled [`<score-view>`](/score/element/view/score-view/) supplies its own defaults. Its active color is `var(--wm-score-view-active-note, var(--wm-accent, rgb(240, 84, 119)))`: the specific token precedes the shared accent, with the existing red as the final fallback. Changing the Element’s default does not change the imperative renderer palette.
 
+## Paint live notes
+
+`paintLiveNotes(frame, snapshot, type, options?)` paints one frame of the notes
+played in the last seconds onto a 2D canvas context, as
+[`<score-live>`](/score/element/view/score-live/) does (DEC-170). `frame` is
+`{context, width, height}` in CSS pixels; the context is cleared first.
+`snapshot` comes from the window's `snapshot(now)`
+([`createLiveNoteView`](/score/element/view/score-live/#headless-window)). `type`
+`piano-roll` gives each pitch a row with the newest moment at the right edge;
+`waterfall` gives each pitch a column laid out as a keyboard's keys (as
+`renderWaterfallVisualizer` lays them, accidentals 0.62 times as wide), with the
+newest moment at the bottom edge. Held notes take `activeNoteColor`, released
+ones `noteColor`, and a line in `guideColor` marks each C; each colour accepts
+any CSS colour, `var()` and `light-dark()` included, resolved in the canvas
+element's scope. `liveNotesRange(snapshot, options?)` returns the pitches drawn:
+`minPitch` and `maxPitch` when given, otherwise C3–C6 widened by whole octaves to
+hold every note since the window began.
+
+```ts
+import {createLiveNoteView} from '@webmusic/score/view/headless';
+import {paintLiveNotes} from '@webmusic/score/view/render';
+
+const notes = createLiveNoteView({windowSeconds: 4});
+notes.noteOn(60, performance.now() / 1000);
+
+const context = canvas.getContext('2d')!;
+paintLiveNotes({context, width: canvas.width, height: canvas.height},
+  notes.snapshot(performance.now() / 1000), 'waterfall', {minPitch: 48, maxPitch: 72});
+```
+
 ## Sync a visualizer to playback
 
 `bindPlayerToVisualizer(rendered, subscribe, controller?)` accepts an application-supplied event adapter. It retains held notes across individual releases and clears highlights on end; it does not create a player or clock. This note-event helper uses `redraw`. For continuous exact-time highlighting, drive `redrawAtTime` from the application’s nominal position notifications.
@@ -884,6 +914,10 @@ measures. Unmeasured intervals have no invented measure numbers; measured and
 unmeasured spans share the same `maxCells` budget. Overlapping measures form one
 non-overlapping span, with the actual first/last encountered measure numbers.
 Zero-duration measures remain eligible ruler marks without zero-width cells.
+A score without measures is cut into at most 32 even cells whose edges sit on
+the 1/480-quarter grid `TimeMap.secondsToQuarters` reports positions on, the
+last at the score's end, so a seek to a cell's start reads back inside that
+cell; a score shorter than 32 grid steps has one cell per step.
 
 
 ```ts
@@ -929,6 +963,9 @@ console.log(currentFretFingering([48, 52, 55, 60, 64]).muted); // [0]: an open C
 | `currentFretMarks(midis, tuning = STANDARD_VIEW_TUNING, firstFret = 0, frets = 12, spelling = 'sharp')` | Returns every exact-MIDI position within the inclusive fret interval `[firstFret, firstFret + frets]`. A pitch outside that window has no mark. |
 | `currentFretFingering(midis, tuning = STANDARD_VIEW_TUNING, firstFret = 0, frets = 12, spelling = 'sharp')` | Returns `{marks, muted, unplaced}`: one position per note, at most one note to a string, fretted notes within four frets of each other and inside the window, open strings always available. Among the arrangements that place the most notes it prefers no crossed strings, then the narrowest span, the lowest position and the fewest frets. `muted` lists the silent strings while anything sounds; `unplaced` the notes no string could take. |
 | `STANDARD_VIEW_TUNING` | Frozen low-to-high open-string MIDI array `[40, 45, 50, 55, 59, 64]`. |
+| `writtenStaffMarks(notes, system)` | Returns the UI Kit staff's marks for sounding notes as their score writes them, as `<score-pitch type="staff">` draws them (DEC-139): spelling, written value and dots, one chord per voice on each staff — the highest stemmed up, the others down — and a grand staff's own staff for each note, or a split at middle C when the score gives none. A note without `quarters` is a whole note. |
+| `writtenStaffValue(quarters)` | Returns the nearest `WrittenStaffValue` to a length in quarters: whole 4, quarter 1, sixteenth 1/4, clamped to whole and sixty-fourth. |
+| `WrittenStaffNote`, `WrittenStaffMark`, `WrittenStaffValue` | `{midi, step, alter, octave, quarters?, dots?, staff?, voice?}`; the mark adds `id`, `label`, `diatonic`, `accidental?`, `value`, `voice` and `staff?` for a grand staff; the value is `'whole'` to `'sixty-fourth'`. |
 | `PitchReadoutSpelling` | `'sharp' \| 'flat'`; no automatic key inference. |
 | `CurrentStaffMark` | `{midi, id, label, diatonic, accidental?, active: true, column: 0}`. `diatonic` is octave × 7 plus the C-based letter index; accidental is `'sharp'` or `'flat'`. |
 | `CurrentFretMark` | `{midi, stringIndex, fret, label, mark, active: true, id}`. String index follows supplied tuning order, fret is semitones above that string, label includes the octave and mark omits it. |
@@ -1030,7 +1067,7 @@ Output:
 | `definePitchViewElement(tag?)` | Component | Register `<score-pitch>` with keyboard, current staff and fretboard types. |
 | `defineSheetViewElement(tag?)` | Component | Register `<score-sheet>`, engraved pages with notation editing. |
 | `defineScoreGridViewElement(tag?)` | Component | Register `<score-grid>`, the piano-roll grid with an editing toolbar. |
-| `defineAllViewElements()` | Component | Register the four default View tags. |
+| `defineAllScoreViewElements()` | Component | Register the four default View tags. |
 | `ScoreViewElement`, `ScoreGridViewElement`, `PitchViewElement`, `SheetViewElement` | Component | Classes from `@webmusic/score/view/element`; owning [Element references](/score/element/#view) describe properties, attributes and lifecycle. |
 | `ScoreGridFeature`, `ScoreGridTool`, `ScoreGridSnap`, `ScoreGridSettings`, `ScoreGridSettingsChangeDetail` | Element types | [Grid features, settings and the `webscore:gridsettingschange` detail](/score/element/view/score-grid/). |
 | `SHEET_VIEW_FEATURES`, `ScoreSheetFeature`, `ScoreSheetLayout`, `ScoreSheetDuration`, `ScoreSheetSettings`, `ScoreSheetSettingsChangeDetail` | Element exports | [Sheet features, settings and the `webscore:sheetsettingschange` detail](/score/element/view/score-sheet/). |
@@ -1045,7 +1082,7 @@ Output:
 | `ScoreEditorOptions` | Type | [History limit and listener error handling](/score/headless/view/score-editor/), from `/headless`. |
 | `LoadScoreEditorOptions` | Type | [`LoadScoreOptions` plus `ScoreEditorOptions`](/score/headless/view/score-editor/#load-from-a-url), from `/headless`. |
 | `createScoreViewEditing(editor, options?)` | Headless model | [Selection/draft controller](/score/headless/view/score-view/#follow-an-editing-document), from `/headless`. |
-| `scoreDocumentPlaybackCompatible(document, playback?)` | Headless helper | Exact ready/applied revision and authored-coordinate compatibility, from `/headless`. |
+| `scoreDocumentPlaybackCompatible(document, playback?)` | Predicate | Exact ready/applied revision and authored-coordinate compatibility; stateless, so the API's (DEC-173), as Audio's `audioDocumentPlaybackCompatible` is. |
 | `createScoreMapView(options?)` | Headless model | [Map navigation and source following](/score/headless/view/score-map-view/), from `/headless`. |
 | `createPitchView(options?)` | Headless model | [Current pitches and source following](/score/headless/view/pitch-view/), from `/headless`. |
 | `renderPianoRollVisualizer(score, svg, config?)` | Visualizer | Render an SVG piano roll and return a visualizer handle (from `@webmusic/score/view/render`). |
@@ -1066,9 +1103,9 @@ Output:
 | `createStaffLayout(score, opts?)` | Layout | Return serializable staff glyph positions. |
 | `createWaterfallLayout(score, opts?)` | Layout | Return serializable waterfall note rectangles. |
 | `arrangeForGuitar` | Arrangement | [Guitar arrangement](#guitar-arrangement), exported by this root. |
-| `readoutPitch`, `currentStaffMarks`, `currentFretMarks`, `currentFretFingering`, `STANDARD_VIEW_TUNING` | Projection/helpers | [Current-pitch data](#current-pitch-projections), exported by this root. |
+| `readoutPitch`, `currentStaffMarks`, `currentFretMarks`, `currentFretFingering`, `STANDARD_VIEW_TUNING`, `writtenStaffMarks`, `writtenStaffValue` | Projection/helpers | [Current-pitch data](#current-pitch-projections), exported by this root. |
 | `PitchViewOptions`, `PitchViewState` | Type | [PitchView construction and state](/score/headless/view/pitch-view/), type-only exports from this root. |
-| `PitchReadoutSpelling`, `CurrentStaffMark`, `CurrentFretMark` | Type | [Current-pitch projection inputs/results](#current-pitch-projections). |
+| `PitchReadoutSpelling`, `CurrentStaffMark`, `CurrentFretMark`, `WrittenStaffNote`, `WrittenStaffMark`, `WrittenStaffValue` | Type | [Current-pitch projection inputs/results](#current-pitch-projections). |
 | `createScoreMap(score, options?)` | Layout | Project a whole score onto one strip: note density per bar, bar and rehearsal landmarks; compose it with your own UI. |
 | `scoreToNoteSequence(score)` | View model | Convert `Score` into the visualizer note-sequence format. |
 | `findSequenceNote(sequence, pitch, startTime)` | View model | Find the sequence note matching a pitch and start time (for highlighting). |

@@ -42,6 +42,7 @@ export interface MusicalTimeSource {
  */
 export type MusicalTempoEdit = Partial<MusicalTempo> & {readonly anchor?: number; readonly changes?: readonly TempoChange[]};
 
+/** The capability a context lends its musical time under: tempo, meter and position over its Session. */
 export const MUSICAL_TIME: CapabilityKey<MusicalTimeSource> = createCapabilityKey<MusicalTimeSource>('webmusic.musical-time');
 
 /** A musical-time source over a Session; `notify()` reports a tempo change, and `setTempo` makes one when given. */

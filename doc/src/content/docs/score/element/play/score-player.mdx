@@ -84,7 +84,9 @@ releases its engine and Session after the current task, so a synchronous move
 within the same scope keeps them.
 
 `controls="auto"` hides the transport of an inherited leaf, `show` displays a
-second control view of the same authority, and `hide` suppresses local chrome.
+second control view of the same authority, and `hide` suppresses local chrome:
+the transport and the waiting, loading or failure chrome shown in its place
+alike (DEC-171).
 These controls do not register another participant. `.sessionTransport` exposes
 the borrowed/owned authority and `.module` exposes the local capability handle;
 a source-free root has no fabricated audio output.
@@ -303,7 +305,7 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `.module` | read-only property | `undefined` until scoped | This player's `ModuleHandle`: its ports, inserts, parameters and note-input capability. See [Ports and composition](#ports-and-composition). |
 | `session` | attribute | borrow | `local` starts an independent Session boundary instead of borrowing the nearest one. `conduct` makes a player with no score the transport of its Session at once. |
 | `preload` | attribute | on | A player that owns its Session prepares every member as it joins — the AudioContext (created suspended; the first play resumes it from its gesture), engines, samples, desk channels and inserts — so nested desks, effect panels and analysers show their real surface before the first play. Nothing plays. `preload="none"` defers preparation to the first play. A page without Web Audio skips it. |
-| `controls` | attribute | `auto` | `auto` hides the transport of an inherited leaf, `show` displays it, `hide` suppresses local chrome. |
+| `controls` | attribute | `auto` | `auto` hides the transport of an inherited leaf, `show` displays it, `hide` suppresses local chrome, the waiting, loading or failure chrome shown in place of a transport included (DEC-171); `false`, `0`, `no` and `off` also mean `hide`. `<audio-player>` reads the same words (DEC-159). |
 | `.rack` | property | — | A borrowed [`Rack`](/score/headless/play/rack/) whose members share these transport commands. Overrides the nested desk, `.score` and `src`. |
 | `.controller` | property | — | A borrowed [`PlayerController`](/score/headless/play/player-controller/). Overrides every other source; see [Four ways to drive it](#four-ways-to-drive-it). |
 | `.sound` | property | — | A `Sound` / `HeadlessSynth` timbre. Overrides `sound-font`. A mounted engine swaps it in place unless the Session timing class changes. |
@@ -319,7 +321,7 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `volume` / `.volume` | attribute + property | `1` | Native linear volume, applied live and clamped to `>= 0`. Rack mixing belongs to `<score-rack-control>`; inert in Rack/controller mode. |
 | `pan` / `.pan` | attribute + property | `0` | Native stereo pan, applied live and clamped to `[-1, 1]`. Inert in Rack/controller mode. |
 | `loop` / `.loop` | attribute + property | `false` | Native whole-piece looping. A bare `loop` is on; `loop="false"` (also `0` / `no` / `off`) is off. In editor mode it is re-applied to each applied revision's full extent. Inert in Rack/controller mode. |
-| `time-control` | attribute | `off` | Add the clock to the chrome: `simple` is the elapsed time (`0:12`), `full` adds the total (`0:12 / 3:40`). Works in every mode. |
+| `time-control` | attribute | `full` | The clock in the chrome: `full` is `0:12 / 3:40`, `simple` the elapsed time alone (`0:12`), `off` no clock. Works in every mode; `<audio-player>` reads the same words and default (DEC-159). |
 | `volume-control` | attribute | `off` | Add a volume control to the chrome, as a horizontal `fader` or a rotary `knob`. Either moves the same knob `volume` sets, and needs the element's own engine, so both are inert in `.rack` and `.controller` mode. |
 | `.currentTime` | property (read-only) | `0` | Live transport seconds from the native player, borrowed controller or longest built Rack member. |
 | `.duration` | property (read-only) | `0` | Live transport duration from the same owner. Rack duration remains `0` before member players are built. |
@@ -337,14 +339,15 @@ later attribute writes cannot replace a pinned property. Rack member settings
 remain with the Rack and its mixer. A borrowed controller retains its own
 settings on mount and accepts explicit `.rate` writes.
 
-`time-control` and `volume-control` are chrome, not state: changing either mid-piece never touches playback. The clock is mounted once and `simple` merely drops its second half, so switching between the two is a style change. The volume control is built when you ask for one and replaced in place when you ask for the other shape — swapping a fader for a knob does not rebuild the row. A word the element does not know reads as `off` rather than throwing, so a typo leaves you with a working player and no chrome.
+`time-control` and `volume-control` are chrome, not state: changing either mid-piece never touches playback. The clock is mounted once and `simple` merely drops its second half, so switching between the two is a style change. The volume control is built when you ask for one and replaced in place when you ask for the other shape — swapping a fader for a knob does not rebuild the row. A word the element does not know reads as the default — the whole clock, no volume control — rather than throwing, so a typo leaves you with a working player.
 
 Dragging either volume control updates `.volume` without pinning it, because the reader moving a control is not the same as your code assigning the property.
 
 ```html
 <score-player src="/midi/Arabesque%20No.1.mid" volume="0.5" rate="0.8" pan="-1" loop></score-player>
-<score-player src="/midi/Arabesque%20No.1.mid" time-control="full" volume-control="fader"></score-player>
+<score-player src="/midi/Arabesque%20No.1.mid" volume-control="fader"></score-player>
 <score-player src="/midi/Arabesque%20No.1.mid" time-control="simple" volume-control="knob"></score-player>
+<score-player src="/midi/Arabesque%20No.1.mid" time-control="off"></score-player>
 ```
 
 **Events** — bubbling `CustomEvent`s; `webscore:error` is composed, while the
@@ -365,7 +368,7 @@ native note/state/navigation events are non-composed.
 
 **Subclassing.** `ScorePlayerElement` is exported from `/element` without registering a tag, and exposes protected seams for the two things a custom player usually needs to change: which UI is mounted (`mountScore()`, `mountRack()`, `mountController()`, and `replaceHandle()` to swap one safely) and where the music comes from (`resolveScore()`, `buildSynth()`). `render()` and `teardown()` bracket the whole lifecycle if you need to wrap it.
 
-Pending score loading displays the shared square loading animation. With no source, the player still shows its transport, disabled, with the quieter square waiting animation over it (DEC-082, DEC-094); `.score` stays `undefined`. Both retain screen-reader status text and respect reduced-motion preferences. Source and mount failures show a visible error message while retaining lifecycle error reporting. A successful mount replaces the status with transport controls; source replacement and disconnect release the previous status without removing authored child elements or disposing borrowed playback resources.
+Pending score loading displays the shared square loading animation. With no source, the player still shows its transport, disabled, with the quieter square waiting animation over it (DEC-082, DEC-094), unless its controls are hidden (DEC-171); `.score` stays `undefined`. Both retain screen-reader status text and respect reduced-motion preferences. Source and mount failures show a visible error message while retaining lifecycle error reporting. A successful mount replaces the status with transport controls; source replacement and disconnect release the previous status without removing authored child elements or disposing borrowed playback resources.
 
 For direct `mountPresetPlayer(score, host, options)` integration, the optional
 `PresetPlayerOptions.onSeek` callback reports native seek-bar navigation. The
@@ -387,14 +390,13 @@ must release those while respecting the selected mode's borrowed resources.
 <details class="component-section">
 <summary>Styling</summary>
 
-The transport is light DOM, so the host is styleable like any block element. The controls themselves read one custom property each, and each falls back through the shared `@webmusic/ui` transport tokens before reaching its built-in default — so setting `--wm-accent` once re-skins this element along with every other WebMusic control, while a `--webscore-play-*` value overrides it here only.
+The transport is light DOM, so the host is styleable like any block element. It is a strip of [UI Kit objects](/uikit/values/) (DEC-115): a toggle that plays and pauses, a slider that seeks once a drag is let go, the clock as text, and a slider or a dial for the volume when `volume-control` asks for one. Each part reads one custom property, and each falls back through the `--wm-transport-*` token it read before the strip was built from objects and then the shared roles — so setting `--wm-accent` once re-skins this element along with every other WebMusic control, while a `--webscore-play-*` value overrides it here only.
 
 The transport is a strip: the button meets the frame and the seek bar, with no
-inset round them and no gap between them unless a token asks for one.
-UIKit owns the wrapping layout and inline control geometry. The facade also
-mounts UIKit's shared `transportStateStyle` for keyboard focus and disabled
-feedback, including volume faders and knobs. That style node survives chrome
-changes and is removed with the mounted transport.
+inset round them and no gap between them unless a token asks for one. The
+strip's stylesheet is installed once in the document, at zero specificity, so
+any rule a page writes wins; the objects keep their own focus and disabled
+feedback.
 
 [Status](/uikit/api/#component-level-entries) owns loading, waiting and source-error
 appearance through the shared status tokens and public parts.
@@ -404,8 +406,12 @@ and `--wm-component-radius: 12px` to style the outer surface. Use
 `--wm-control-radius` for button, seek-track and volume-control rounding;
 `--wm-accent` and `--wm-accent-foreground` recolor the button and active fill.
 The same variables work on the demo wrappers.
-For structural overrides, select public light-DOM parts such as
-`score-player [part~="play"]`; this element has no Shadow DOM for `::part()`.
+For structural overrides, select public light-DOM parts: the strip's own
+`score-player-strip`, `score-player-play`, `score-player-seek`,
+`score-player-time` (`score-player-elapsed`, `score-player-total`) and
+`score-player-volume`, and inside them the objects' parts, such as
+`score-player [part~="toggle-cell"]` or `[part~="fader-fill"]`. This element has
+no Shadow DOM for `::part()`.
 
 ```css
 score-player {
@@ -429,13 +435,13 @@ score-player {
 | `--webscore-play-time-color` | `--wm-transport-foreground` → `--wm-foreground-muted` → `--wm-foreground` | `#444` | `time-control` readout colour |
 | `--webscore-play-time-font` | — | `0.72rem/1.2 --wm-font-mono` | `time-control` readout font; the same face as `<audio-player>` |
 | `--webscore-play-volume-width` | `--wm-transport-volume-width` | `4.5rem` | `volume-control="fader"` length |
-| `--webscore-play-volume-height` | `--webscore-play-progress-height` → common control height | `2rem` | `volume-control="fader"` thickness — the seek bar's own height, so the two match |
-| `--webscore-play-volume-size` | `--webscore-play-progress-height` → common control height | `2rem` | `volume-control="knob"` diameter |
+| `--webscore-play-volume-height` | `--webscore-play-progress-height` → `--webscore-play-height` | `2rem` | `volume-control="fader"` thickness — the seek bar's own height, so the two match |
+| `--webscore-play-volume-size` | `--webscore-play-progress-height` → `--webscore-play-height` | `2rem` | `volume-control="knob"` size |
 | `--webscore-play-volume-thumb` | `--wm-transport-thumb` → `--wm-foreground-muted` | `light-dark(#777, #aaa)` | Fader handle, and the knob's pointer; muted like the seek handle |
 | `--webscore-play-progress-bg` | `--wm-transport-track` → `--wm-surface-muted` | `#f3f3f3` | Unplayed seek track |
 | `--webscore-play-progress-fill` | `--wm-transport-fill` → `--wm-accent` | `#999` | Played fill |
 | `--webscore-play-progress-height` | `--webscore-play-height` → `--wm-transport-height` → `--wm-control-size` | `2rem` | Seek bar height |
-| — | `--wm-transport-radius` → `--wm-control-radius` | `0` | Corner radius. There is no `--webscore-play-*` name for it: rounding is only reachable through the shared tokens. |
+| — | `--wm-transport-radius` → `--wm-control-radius` | `0` | Seek and volume track radius; the button follows `--wm-control-radius`. There is no `--webscore-play-*` name for it: rounding is only reachable through the shared tokens. |
 
 </details>
 

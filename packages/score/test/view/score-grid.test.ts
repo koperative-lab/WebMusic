@@ -67,8 +67,18 @@ describe('score grid rendering', () => {
     expect(view.querySelector<HTMLElement>('[part~="toolbar"]')!.hidden).toBe(true);
     expect(view.querySelector<HTMLElement>('[part~="note-properties"]')!.hidden).toBe(true);
     expect(surface.getAttribute('role')).toBe('img'); expect(surface.hasAttribute('tabindex')).toBe(false);
-    expect(view.querySelectorAll('[data-key]')).toHaveLength(ROWS);
+    // The key column is the UI Kit's keyboard, one row per pitch (DEC-137), named on each C.
+    const keyColumn = view.querySelector('[part~="score-grid-keys"]')!;
+    expect(keyColumn.querySelector('[part~="keyboard-root"]')!.getAttribute('data-layout')).toBe('rows');
+    expect(keyColumn.querySelectorAll('[part~="keyboard-key"]')).toHaveLength(ROWS);
+    expect([...keyColumn.querySelectorAll('[part~="keyboard-label"]')].filter((label) => !(label as HTMLElement).hidden).map((label) => label.textContent))
+      .toEqual(expect.arrayContaining(['C4']));
     expect(view.querySelector('[data-ruler]')).toBeTruthy();
+    // The ruler of bars is the UI Kit's timeline drawn alone (DEC-138): a bar number at each bar line.
+    const ruler = view.querySelector('[part~="score-grid-ruler-track"] [part~="timeline-root"]') as HTMLElement;
+    expect(ruler.dataset.lane).toBe('false');
+    expect([...ruler.querySelectorAll('[part~="timeline-tick"][data-level="major"]')].map((tick) => tick.textContent).slice(0, 2)).toEqual(['1', '2']);
+    expect(ruler.querySelector('input')).toBeNull();
     const bars = [...view.querySelectorAll('[data-bar]')];
     expect(bars.map((bar) => bar.getAttribute('data-bar')).slice(0, 2)).toEqual(['1', '2']);
     expect(bars[1].getAttribute('x1')).toBe(String(X(4)));
@@ -223,7 +233,7 @@ describe('score grid editing', () => {
     pointer(surface(), 'pointerdown', X(1) + 6, Y(60)); pointer(surface(), 'pointerup', X(1) + 6, Y(60));
     expect(editor.score.getNote(a)).toBeUndefined();
     expect(commits.mock.calls.map(([event]) => (event as CustomEvent).detail.change.label)).toEqual(['Insert note', 'Insert note', 'Delete notes']);
-    view.querySelectorAll<HTMLButtonElement>('[part~="tool-button"]')[0].click();
+    view.querySelectorAll<HTMLButtonElement>('[part~="tool-button"] button')[0].click();
     expect(view.getAttribute('tool')).toBe('select');
   });
 
@@ -288,7 +298,7 @@ describe('score grid editing', () => {
     expect(change.label).toBe('Change velocity');
     expect(change.operations.map((operation: ScoreEditOperation) => operation.type)).toEqual(['set-velocity', 'set-velocity']);
     expect(editor.getState().history.undoCount).toBe(1);
-    view.querySelector<HTMLButtonElement>('[part~="lane-toggle"]')!.click();
+    view.querySelector<HTMLButtonElement>('[part~="lane-toggle"] button')!.click();
     expect(view.hasAttribute('velocity-lane')).toBe(false);
     expect(view.querySelector<HTMLElement>('[data-velocity-lane]')!.style.display).toBe('none');
     expect(view.querySelector('[data-velocity-note-id]')).toBeNull();
@@ -296,41 +306,50 @@ describe('score grid editing', () => {
 });
 
 describe('score grid settings', () => {
-  it('reflects snap in the toolbar and sets it from the in-card snap options', () => {
+  it('reflects snap in the toolbar and sets it from the snap menu\'s card', () => {
     const {view, part} = grid((value) => { value.snap = '1/8t'; });
     const events: ScoreGridSettingsChangeDetail[] = [];
     view.addEventListener('webscore:gridsettingschange', (event) => events.push((event as CustomEvent<ScoreGridSettingsChangeDetail>).detail));
-    const trigger = part('snap') as HTMLButtonElement;
-    const value = () => trigger.querySelector('[data-grid-value]')!.textContent;
-    const pressed = () => [...view.querySelectorAll<HTMLButtonElement>('[part~="snap-option"][aria-pressed="true"]')].map((option) => option.dataset.value);
-    expect(value()).toBe('1/8T'); expect(pressed()).toEqual(['1/8t']);
+    // The snap is the UI Kit's menu (DEC-134): its face reads the value, its card offers the others.
+    const trigger = view.querySelector<HTMLButtonElement>('[part~="snap"] button')!;
+    const value = () => trigger.querySelector('[part~="menu-value"]')!.textContent;
+    const choices = () => [...view.querySelectorAll<HTMLButtonElement>('[part~="menu-choice"]')];
+    expect(value()).toBe('1/8T');
     view.setAttribute('snap', '1/32'); expect(value()).toBe('1/32');
     view.setAttribute('snap', 'bogus'); expect(view.snap).toBe('1/16'); expect(value()).toBe('1/16');
     expect(events).toEqual([]);
-    // The trigger opens an adjustment card over a scrim inside the grid window.
-    const overlay = part('overlay');
-    expect(overlay.hidden).toBe(true);
     trigger.click();
-    expect(overlay.hidden).toBe(false); expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    expect(part('card').getAttribute('role')).toBe('dialog'); expect(part('snap-options').hidden).toBe(false);
+    const card = view.querySelector<HTMLElement>('[part~="menu-card"]')!;
+    expect(card.getAttribute('role')).toBe('dialog'); expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(choices().filter((choice) => choice.getAttribute('aria-selected') === 'true').map((choice) => choice.textContent)).toEqual(['1/16']);
     expect(part('note-properties').hidden).toBe(true);
-    expect(document.activeElement).toBe(view.querySelector('[part~="snap-option"][data-value="1/16"]'));
-    view.querySelector<HTMLButtonElement>('[part~="snap-option"][data-value="1/4"]')!.click();
-    expect(view.getAttribute('snap')).toBe('1/4'); expect(overlay.hidden).toBe(true);
+    expect(document.activeElement?.textContent).toBe('1/16');
+    choices().find((choice) => choice.textContent === '1/4')!.click();
+    expect(view.getAttribute('snap')).toBe('1/4'); expect(view.querySelector('[part~="menu-card"]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
     expect(events).toHaveLength(1); expect(events[0].changed).toBe('snap'); expect(events[0].settings.snap).toBe('1/4');
     // Escape and the scrim close the card without changing anything.
-    trigger.click(); part('card').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
-    expect(overlay.hidden).toBe(true);
-    trigger.click(); overlay.dispatchEvent(new MouseEvent('pointerdown', {bubbles: true}));
-    expect(overlay.hidden).toBe(true); expect(events).toHaveLength(1);
+    trigger.click(); view.querySelector('[part~="menu-card"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    expect(view.querySelector('[part~="menu-card"]')).toBeNull();
+    trigger.click(); view.querySelector('[part~="menu-scrim"]')!.dispatchEvent(new MouseEvent('pointerdown', {bubbles: true}));
+    expect(view.querySelector('[part~="menu-card"]')).toBeNull(); expect(events).toHaveLength(1);
+  });
+
+  it('makes every control of its toolbar and note-values card from the UI Kit\'s objects (DEC-110, DEC-134)', () => {
+    const {view} = grid();
+    view.querySelector<HTMLButtonElement>('[part~="values-toggle"] button')!.click();
+    const controls = [...view.querySelectorAll('button, input, select, textarea')];
+    expect(controls.length).toBeGreaterThan(15);
+    for (const control of controls) expect(control.closest('.wui-control, [class^="wui-"]'), control.outerHTML.slice(0, 80)).not.toBeNull();
+    for (const icon of view.querySelectorAll('svg[data-icon]')) expect(icon.closest('.wui-control, [class^="wui-"]')).not.toBeNull();
+    expect(view.querySelector('select')).toBeNull();
   });
 
   it('zooms with the toolbar and modified wheel within bounds, reflecting attributes', async () => {
     const {view, surface} = grid();
     const changed: string[] = [];
     view.addEventListener('webscore:gridsettingschange', (event) => changed.push((event as CustomEvent<ScoreGridSettingsChangeDetail>).detail.changed));
-    const button = (label: string) => view.querySelector<HTMLButtonElement>(`[part~="zoom-button"][aria-label="${label}"]`)!;
+    const button = (label: string) => view.querySelector<HTMLButtonElement>(`[part~="zoom-button"] button[aria-label="${label}"]`)!;
     button('Zoom in horizontally').click();
     expect(view.getAttribute('pixels-per-quarter')).toBe('80'); expect(view.pixelsPerQuarter).toBe(80);
     expect(view.querySelector('[data-note-id="a"]')!.getAttribute('x')).toBe(String(X(1, 80)));

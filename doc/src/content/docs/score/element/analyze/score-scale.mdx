@@ -25,7 +25,7 @@ import AnalysisFeaturePlayground from '../../../../../components/elements/Analys
 <score-scale input="#piece" tonic="E" scale="major"></score-scale>
 ```
 
-Registration is idempotent and SSR-safe. `defineAllAnalysisElements()` registers all four tools from the same entry; see the [family inventory](/score/element/#analyze). The demo pairs one player with one display.
+Registration is idempotent and SSR-safe. `defineAllScoreAnalyzeElements()` registers all four tools from the same entry; see the [family inventory](/score/element/#analyze). The demo pairs one player with one display.
 
 ## Ports and composition
 
@@ -87,7 +87,9 @@ The component owns its URL request, the analysis it memoises, its target observe
 | `port` | name, absent | Follow this named `webmusic.score` source port on the input (or enclosing) module instead of the owner element; also names the port of `.inputModule` (default `source`). |
 | `type` | `chroma` / `necklace` / `keyscape`, `chroma` | The drawing; an unknown value draws the default and warns once. |
 | `theme` | `mono` / `color`, `mono` | `mono` draws with the page's greys; `color` adds a hue per pitch class, neighbours on the circle of fifths sharing a family of hues. |
-| `height` | CSS length or bare pixels, adaptive | Fixes the frame's height; a host fitting the component to a box writes it. |
+| `size` | `sm` / `md` / `lg`, `md` | Caps the adaptive height at a surface tier of the UI Kit: 72, 144 or 216px. |
+| `width` | CSS length or bare pixels, fluid | Fixes the host's width; absent, the component fills its container. |
+| `height` | CSS length or bare pixels, adaptive | Fixes the frame's height, however small; a host fitting the component to a box writes it. |
 | `aria-label` | text, the type's name | Accessible name of the display; its current reading follows it. |
 | `part` | part ID, absent | Read only this part. |
 | `voice` | voice ID, absent | Read only this voice. |
@@ -103,12 +105,14 @@ The component owns its URL request, the analysis it memoises, its target observe
 | `.inputModule` | `ModuleHandle \| null \| undefined` | Explicit module input; follows its `source` port, or the one `port` names, before `input` and containment. `null` unbinds, `undefined` returns to discovery. |
 | `.type` | `string` | Reflects `type`; an unknown value reads as the default. |
 | `.theme` | `mono \| color` | Reflects `theme`. |
+| `.size` | `sm \| md \| lg` | Reflects `size`; an unknown value reads as `md`. |
+| `.width` | `string \| undefined` | Reflects `width` as a CSS length. |
 | `.height` | `string \| undefined` | Reflects `height` as a CSS length. |
 | `.tonic` | `string \| undefined` | Reflects `tonic`. |
 | `.scale` | `ScaleKind` | Reflects `scale`. |
 | `.pitchMode` | `written \| sounding` | Reflects `pitch-mode`. |
 
-The class and `AnalysisSeekDetail` and `AnalysisTheme` types are exported from `@webmusic/score/analyze/element`.
+The class and the `AnalysisErrorDetail`, `AnalysisSeekDetail`, `AnalysisSize` and `AnalysisTheme` types are exported from `@webmusic/score/analyze/element`.
 
 ### Events and accessibility
 
@@ -117,6 +121,7 @@ All emitted events bubble and are composed.
 | Event | Detail | Trigger |
 | --- | --- | --- |
 | `webscore:seek` | `AnalysisSeekDetail`: `{quarters, seconds}` | A display with a time axis moved the playhead; quarter notes and nominal score seconds. |
+| `webscore:error` | `AnalysisErrorDetail`: `{operation, error}` | `src` did not load, or the canvas or a seek failed; `operation` is `score-scale` and `error` an `Error`. |
 
 The canvas stage is an image named by `aria-label` (or the type's name) followed by its current reading, such as `Chord name: G7 dominant seventh, V7`; passive playback changes the name without announcing it. Loading, waiting for a score and errors show the shared status over the display and are described to screen readers. A display with a time axis is the UI Kit's surface slider: it takes focus, the arrow keys move the playhead one beat, Home and End go to the ends, and a click seeks to the point under it. Its value is nominal seconds and its value text the reading.
 
@@ -125,9 +130,9 @@ The canvas stage is an image named by `aria-label` (or the type's name) followed
 <details class="component-section">
 <summary>Styling</summary>
 
-The component renders in an open shadow root: one frame (`::part(frame)`, `::part(score-scale-frame)`) round the UI Kit's canvas stage (`::part(score-scale-stage)`). The frame takes `--wm-score-scale-background`, `--wm-score-scale-border`, `--wm-score-scale-padding` and `--wm-score-scale-radius`, which fall back to the shared `--wm-component-*` tokens and then to the neutral surface, a 1px line and `.6rem`. `--wm-score-scale-height` fixes the frame's height; otherwise it follows the width at the type's proportions up to `--wm-surface-lg` (216px), and never below the least height its type reads at (120 to 180px), which `--wm-score-scale-min-height` overrides. A host that fixes `height` gets exactly that height, however small.
+The component renders in an open shadow root, in the UI Kit's display frame, the one Audio's Analyze components draw in too: one frame (`::part(frame)`, `::part(score-scale-frame)`) round the UI Kit's canvas stage (`::part(score-scale-stage)`). The frame takes `--wm-score-scale-background`, `--wm-score-scale-border`, `--wm-score-scale-padding` and `--wm-score-scale-radius`, which fall back to the shared `--wm-component-*` tokens and then to the neutral surface, a 1px line and `.6rem`. `--wm-score-scale-height` fixes the frame's height; otherwise it follows the width at the type's proportions up to the cap `size` chooses (`--wm-surface-sm`, `--wm-surface-md` or `--wm-surface-lg`: 72, 144 or 216px), and never below the least height its type reads at (120 to 180px), which wins over the cap and which `--wm-score-scale-min-height` overrides. A host that fixes `height` gets exactly that height, however small, and `width` fixes the host's width.
 
-The canvas reads its colours from a hidden probe (`::part(score-scale-palette)`): `--wm-score-scale-foreground` (labels and marks, `--wm-foreground`), `--wm-score-scale-active` (what sounds now, `--wm-accent`), `--wm-score-scale-muted` (`--wm-foreground-muted`), `--wm-score-scale-line` (`--wm-border`), `--wm-score-scale-raised` (`--wm-surface-muted`) and `--wm-score-scale-playhead` (`--wm-playhead`). They are read as computed colours, so `light-dark()` and inherited themes apply. `theme="color"` adds a hue per pitch class on top of these roles.
+The canvas reads its colours from a hidden probe (`::part(score-scale-palette)`): `--wm-score-scale-foreground` (labels and marks, `--wm-foreground`), `--wm-score-scale-active` (what sounds now, `--wm-accent`), `--wm-score-scale-muted` (`--wm-foreground-muted`), `--wm-score-scale-line` (`--wm-border`), `--wm-score-scale-raised` (`--wm-surface-muted`) and `--wm-score-scale-playhead` (`--wm-playhead`). The probe also reads `--wm-score-scale-warning` (`--wm-warning`) and `--wm-score-scale-danger` (`--wm-danger`), the eight roles every Analyze component's frame reads; no Score display paints with those two. They are read as computed colours, so `light-dark()` and inherited themes apply. `theme="color"` adds a hue per pitch class on top of these roles.
 
 Every type adapts to its frame: a reading stands beside its figure while there is room and moves to a strip along the top when there is not, a timeline shows about one quarter per 44px, and text that would need less than 8px is left out rather than squeezed. Accidentals are set as `♯` and `♭`, and chord symbols as a lead sheet sets them, the quality smaller and raised.
 

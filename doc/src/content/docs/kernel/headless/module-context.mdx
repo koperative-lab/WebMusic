@@ -1,0 +1,97 @@
+---
+title: 'ModuleContext'
+description: 'The explicit scope modules borrow: an audio environment, a registry, a Session, a default destination and lent capabilities.'
+sidebar:
+  order: 7
+---
+`ModuleContext` is the scope a module runs in. It names the
+`ModuleAudioEnvironment` its members prepare audio from, the
+`ModuleRegistry` that lists them, the Session they follow, where their audio
+goes by default and the capabilities lent to them, such as musical time. It is
+passed explicitly — a module never finds its context in the DOM; Elements
+reach one through a provider.
+
+`ModuleAudioEnvironment` makes the `AudioContext` lazily, on the first
+`prepare()`, or borrows one it is given. `ModuleRegistry` borrows modules
+under their IDs; registering a module never transfers the right to dispose
+it.
+
+## Import
+
+```ts
+import {ModuleAudioEnvironment, ModuleContext} from '@webmusic/kernel/module';
+import {SessionTransport} from '@webmusic/kernel/session';
+
+const audio = new ModuleAudioEnvironment();
+const session = new SessionTransport(() => audio.peek()?.currentTime ?? 0);
+const context = new ModuleContext({id: 'root', audio, session});
+
+const voice = context.derive({id: 'voice-1'});
+```
+
+## Ports and composition
+
+Modules declare their ports themselves; the context decides where an
+unconnected audio output goes (`destination`) and which modules may join
+(`admit`). `derive(options)` makes a child scope that inherits everything it
+does not override — a nested component's inside, or one voice of a poly —
+and `capabilities` lends values by key: `MUSICAL_TIME`, `COMPONENT_BOUNDARY`,
+`POLY_VOICE`, `PUBLISHED_PARAMETERS`, or a key of your own from
+`createCapabilityKey`. The context's `transport` is the port a transport
+control borrows; observing it grants no authority beyond its own commands.
+
+## Ownership
+
+Nothing in a context is owned by it: the audio environment, registry and
+Session are its creator's, and so are the modules. Reading or discovering a
+context never allocates or resumes audio; only `audio.prepare()` does. An
+environment closes a context only if it created it.
+
+<details class="component-section">
+<summary>API</summary>
+
+**`ModuleContext`** — `new ModuleContext(options)`. A context over the given environment; the registry is a new one unless `registry` is given.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `id` | readonly property | The context's ID. |
+| `audio` | readonly property | The audio environment its members prepare from: borrowed, never closed by the context. |
+| `registry` | readonly property | The modules registered in this scope. |
+| `session` | readonly property | The Session its members follow, if any. |
+| `destination` | readonly property | Where a member's audio output goes by default, read when it routes. |
+| `admit` | readonly property | Decides which modules may join this scope; none admits every module. |
+| `target` | readonly property | The module this scope lends companions as their owner, if any. |
+| `capabilities` | readonly property | Capabilities lent by key, such as musical time or a component boundary. |
+| `transport` | getter | The transport port this scope lends, if any; observing it grants no command authority beyond its own `commands`. |
+| `derive(options)` | method | A child context with a new `id` that inherits every member it does not override; `null` clears an inherited Session, admission or target. Replacing the Session drops the inherited transport. |
+
+**`ModuleAudioEnvironment`** — `new ModuleAudioEnvironment(options?)`. Borrow `options.context`, or create one lazily on `prepare()` and own it.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `createTickSource` | readonly property | Tick driver for lookahead schedulers; undefined selects the default. |
+| `disposed` | getter | True once `dispose()` has run. |
+| `peek()` | method | The context if it exists now; never creates or resumes one. |
+| `prepare()` | method | The context, created on first call when none was given. Throws once disposed, when re-entered, or when the context is closed. |
+| `dispose()` | method | Close a context it created; a borrowed one stays open. Repeatable. |
+
+**`ModuleRegistry`** — `new ModuleRegistry(options?)`. An empty scope; `onObserverError` receives a subscriber's throw.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `disposed` | getter | True once `dispose()` has run. |
+| `revision` | getter | Counts every registration, removal and disposal. |
+| `get(id)` | method | The module registered under `id`. |
+| `snapshot()` | method | Every registered module, in registration order. |
+| `register(module)` | method | Borrow `module` under its ID; the lease removes it. Throws for a duplicate ID or once disposed. The registry never disposes a module. |
+| `refresh()` | method | Tell every subscriber to look again, though no module joined or left: a registered module has published something — its parameters, once it was prepared — and has no way to say so itself. |
+| `subscribe(callback)` | method | Call `callback` now and after every change; returns the unsubscribe. |
+| `dispose()` | method | Release every registration and notify once; the modules themselves stay their owners'. Repeatable. |
+
+</details>
+
+## Related
+
+- [@webmusic/kernel/module](/kernel/api/module/) — ports, routing, capabilities and projects.
+- [WebMusicElement](/kernel/headless/web-music-element/) — how Elements provide and borrow a context.
+- [ModuleProjectRuntime](/kernel/headless/module-project-runtime/) — the runtime that builds contexts from a saved project.

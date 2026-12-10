@@ -40,6 +40,34 @@ function host(): HTMLElement {
 }
 
 /** Every element under a root, as tag plus its sorted `data-*`. */
+/**
+ * The extent of an engraved outline in the staff's own coordinates: the points
+ * of its path (or its rectangle), moved by every group it sits in. The staff
+ * is VexFlow's engraving (DEC-157), so a position is read from the outline.
+ */
+function extent(node: Element): {x0: number; x1: number; y0: number; y1: number} {
+  let dx = 0;
+  let dy = 0;
+  for (let at: Element | null = node; at && at.tagName.toLowerCase() !== 'svg'; at = at.parentElement) {
+    const move = /translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\)/.exec(at.getAttribute('transform') ?? '');
+    if (move) { dx += Number(move[1]); dy += Number(move[2]); }
+  }
+  const points: [number, number][] = [];
+  if (node.tagName.toLowerCase() === 'rect') {
+    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((name) => Number(node.getAttribute(name)));
+    points.push([x!, y!], [x! + w!, y! + h!]);
+  } else {
+    for (const [, command, args] of (node.getAttribute('d') ?? '').matchAll(/([MLCQA])([^MLCQAZ]*)/gi)) {
+      const numbers = (args!.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+      if (command!.toUpperCase() === 'A') { for (let at = 0; at + 6 < numbers.length; at += 7) points.push([numbers[at + 5]!, numbers[at + 6]!]); continue; }
+      for (let at = 0; at + 1 < numbers.length; at += 2) points.push([numbers[at]!, numbers[at + 1]!]);
+    }
+  }
+  const xs = points.map(([x]) => x + dx);
+  const ys = points.map(([, y]) => y + dy);
+  return {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)};
+}
+
 function shape(root: Element): string[] {
   return [root, ...root.querySelectorAll('*')].map((node) => {
     const data = [...node.attributes]
@@ -146,7 +174,192 @@ describe('fretPositionsFor', () => {
 
 // ---------------------------------------------------------------------------
 
+describe('mountKeyboard played (DEC-114)', () => {
+  const pointer = (type: string, pointerId: number): Event => {
+    const event = new MouseEvent(type, {bubbles: true, clientX: 1, clientY: 1});
+    Object.defineProperty(event, 'pointerId', {value: pointerId});
+    return event;
+  };
+  const press = (target: Element, key: string, init: KeyboardEventInit = {}) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, ...init}));
+  const lift = (target: Element, key: string) => target.dispatchEvent(new KeyboardEvent('keyup', {key, bubbles: true}));
+
+  it('stays one image without setNote', () => {
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []})});
+    expect(handle.element.getAttribute('role')).toBe('img');
+    expect(handle.element.tabIndex).toBe(-1);
+    expect(handle.key(60)!.hasAttribute('role')).toBe(false);
+    handle.destroy();
+  });
+
+  it('is a focusable group of named keys, and keeps its name while what sounds is its description', () => {
+    const handle = mountKeyboard(host(), {
+      snapshot: () => ({low: 60, high: 64, marks: [{midi: 62, label: 'D4'}]}),
+      setNote: vi.fn(),
+    }, {keyName: (midi) => `Key ${midi}`});
+    expect(handle.element.getAttribute('role')).toBe('group');
+    expect(handle.element.getAttribute('aria-roledescription')).toBe('keyboard');
+    expect(handle.element.getAttribute('aria-label')).toBe('Keyboard');
+    expect(handle.element.getAttribute('aria-description')).toContain('D4');
+    expect(handle.element.tabIndex).toBe(0);
+    expect(handle.key(61)!.getAttribute('role')).toBe('button');
+    expect(handle.key(61)!.getAttribute('aria-label')).toBe('Key 61');
+    expect(handle.key(61)!.getAttribute('aria-pressed')).toBe('false');
+    handle.destroy();
+    const unnamed = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 60, marks: []}), setNote: vi.fn()});
+    expect(unnamed.key(60)!.getAttribute('aria-label')).toBe('MIDI 60');
+    unnamed.destroy();
+  });
+
+  it('plays a press, slides on a drag and releases on lift', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    let hit: HTMLElement = handle.key(60)!;
+    Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: () => hit});
+    handle.board.dispatchEvent(pointer('pointerdown', 1));
+    expect(handle.key(60)!.dataset.held).toBe('true');
+    expect(handle.key(60)!.getAttribute('aria-pressed')).toBe('true');
+    hit = handle.key(62)!;
+    handle.board.dispatchEvent(pointer('pointermove', 1));
+    handle.board.dispatchEvent(pointer('pointerup', 1));
+    expect(setNote.mock.calls).toEqual([[60, true], [60, false], [62, true], [62, false]]);
+    expect(handle.key(62)!.dataset.held).toBeUndefined();
+    expect(handle.key(62)!.getAttribute('aria-pressed')).toBe('false');
+    handle.destroy();
+  });
+
+  it('plays the focused key with Space or Enter, moved by the arrows, Home and End', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    const root = handle.element;
+    root.dispatchEvent(new FocusEvent('focus'));
+    // Focus starts in the middle of the range.
+    expect(root.getAttribute('aria-activedescendant')).toBe(handle.key(62)!.id);
+    expect(handle.key(62)!.dataset.focus).toBe('true');
+    press(root, 'ArrowRight');
+    expect(root.getAttribute('aria-activedescendant')).toBe(handle.key(63)!.id);
+    expect(handle.key(62)!.dataset.focus).toBeUndefined();
+    press(root, ' ');
+    press(root, ' ', {repeat: true});
+    lift(root, ' ');
+    press(root, 'Home');
+    press(root, 'Enter');
+    // Moving away while a key is held releases it.
+    press(root, 'End');
+    expect(setNote.mock.calls).toEqual([[63, true], [63, false], [60, true], [60, false]]);
+    expect(root.getAttribute('aria-activedescendant')).toBe(handle.key(64)!.id);
+    handle.destroy();
+  });
+
+  it('releases every held key when it loses focus or is destroyed', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    handle.element.dispatchEvent(new FocusEvent('focus'));
+    press(handle.element, ' ');
+    handle.element.dispatchEvent(new FocusEvent('blur'));
+    expect(setNote.mock.calls).toEqual([[62, true], [62, false]]);
+    let hit: HTMLElement = handle.key(60)!;
+    Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: () => hit});
+    handle.board.dispatchEvent(pointer('pointerdown', 1));
+    handle.destroy();
+    expect(setNote.mock.calls.slice(2)).toEqual([[60, true], [60, false]]);
+    hit = handle.key(61)!;
+    handle.board.dispatchEvent(pointer('pointerdown', 2));
+    expect(setNote).toHaveBeenCalledTimes(4);
+  });
+
+  it('reports a failing setNote and keeps playing', () => {
+    const onError = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 62, marks: []}), setNote: () => { throw new Error('no sound'); }}, {onError});
+    handle.element.dispatchEvent(new FocusEvent('focus'));
+    press(handle.element, ' ');
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({message: 'no sound'}));
+    expect(handle.key(61)!.dataset.held).toBe('true');
+    handle.destroy();
+  });
+
+  it('paints a held key inline when it installs no stylesheet', () => {
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 62, marks: []}), setNote: vi.fn()}, {stylesheet: false});
+    handle.element.dispatchEvent(new FocusEvent('focus'));
+    press(handle.element, ' ');
+    expect(handle.key(61)!.style.boxShadow).toContain('--wm-pitch-key-held');
+    lift(handle.element, ' ');
+    expect(handle.key(61)!.style.boxShadow).toBe('');
+    handle.destroy();
+  });
+
+  it('prints a key\'s own name and draws keys held elsewhere as held (DEC-122)', () => {
+    let held: number[] = [62];
+    let notify = () => {};
+    const handle = mountKeyboard(host(), {
+      snapshot: () => ({low: 60, high: 64, marks: [], labels: 'none', keyLabels: new Map([[60, 'A'], [62, 'S']]), held}),
+      setNote: vi.fn(),
+      subscribe: (next) => { notify = next; return () => {}; },
+    });
+    const label = (midi: number) => handle.key(midi)!.querySelector<HTMLElement>('[part~="keyboard-label"]')!;
+    expect(label(60).textContent).toBe('A');
+    expect(label(60).hidden).toBe(false);
+    expect(label(61).hidden).toBe(true);
+    expect(handle.key(62)!.dataset.held).toBe('true');
+    expect(handle.key(62)!.getAttribute('aria-pressed')).toBe('true');
+    held = [];
+    notify();
+    expect(handle.key(62)!.dataset.held).toBeUndefined();
+    expect(handle.key(62)!.getAttribute('aria-pressed')).toBe('false');
+    handle.destroy();
+  });
+
+  it('lets go every held key on release(), each once (DEC-122)', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: () => handle.key(60)});
+    handle.board.dispatchEvent(pointer('pointerdown', 1));
+    handle.element.dispatchEvent(new FocusEvent('focus'));
+    press(handle.element, ' ');
+    handle.release();
+    expect(setNote.mock.calls).toEqual([[60, true], [62, true], [62, false], [60, false]]);
+    expect(handle.key(60)!.dataset.held).toBeUndefined();
+    // The pointer that held it lifts later and sends nothing more.
+    handle.board.dispatchEvent(pointer('pointerup', 1));
+    handle.release();
+    expect(setNote).toHaveBeenCalledTimes(4);
+    handle.destroy();
+    const readout = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []})});
+    expect(() => readout.release()).not.toThrow();
+    readout.destroy();
+  });
+
+  it('declares its held, focus and played states in the stylesheet', () => {
+    expect(pitchStyle).toContain('.wui-pitch-keyboard__key[data-held="true"]');
+    expect(pitchStyle).toContain('.wui-pitch-keyboard:focus-visible .wui-pitch-keyboard__key[data-focus="true"]');
+    expect(pitchStyle).toContain('.wui-pitch-keyboard[data-playable="true"] .wui-pitch-keyboard__board');
+  });
+});
+
 describe('mountKeyboard', () => {
+  it('lays one equal row per key with layout rows, lined up with a piano roll\'s rows (DEC-137)', () => {
+    const labels = new Map([[60, 'C4']]);
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 71, marks: [], keyLabels: labels})},
+      {direction: 'right', layout: 'rows', fitToWidth: true, surface: 'none'});
+    expect(handle.element.dataset.layout).toBe('rows');
+    const row = 100 / 12;
+    const top = (midi: number) => Number.parseFloat(handle.key(midi)!.style.top);
+    const height = (midi: number) => Number.parseFloat(handle.key(midi)!.style.height);
+    // Every key, white or raised, is one row; pitch rises upward, so C4 is the bottom row.
+    for (let midi = 60; midi <= 71; midi += 1) expect(height(midi)).toBeCloseTo(row, 5);
+    expect(top(60)).toBeCloseTo(100 - row, 5);
+    expect(top(71)).toBeCloseTo(0, 5);
+    // A raised key is placed by its centre and translated half a row: C#4 is the second row from the bottom.
+    expect(top(61)).toBeCloseTo(100 - 1.5 * row, 5);
+    expect(handle.key(61)!.style.transform).toBe('translateY(-50%)');
+    expect(handle.key(60)!.textContent).toContain('C4');
+    // The default layout is still a piano: raised keys narrower than white ones.
+    const piano = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 71, marks: []})}, {direction: 'right', fitToWidth: true});
+    expect(piano.element.dataset.layout).toBeUndefined();
+    expect(Number.parseFloat(piano.key(61)!.style.height)).toBeLessThan(Number.parseFloat(piano.key(60)!.style.height));
+    handle.destroy(); piano.destroy();
+  });
+
   it('answers key() only for pitches it actually drew', () => {
     const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 72, marks: []})});
     expect(handle.key(60)).toBeInstanceOf(HTMLElement);
@@ -365,9 +578,8 @@ describe('mountStaff', () => {
     expect(heads().length).toBe(2);
     expect(first).toBe(heads()[0]);
     expect(heads().map((node) => node.getAttribute('data-when'))).toEqual(['now', 'now']);
-    expect(
-      new Set(heads().map((node) => node.querySelector('ellipse')?.getAttribute('cx'))).size,
-    ).toBe(2);
+    // Two heads on one step stand side by side, as an engraver sets C and C sharp together.
+    expect(new Set(heads().map((node) => Math.round(extent(node.querySelector('.wui-pitch-staff__head')!).x0))).size).toBe(2);
     expect(handle.svg.querySelectorAll('.wui-pitch-staff__accidental')).toHaveLength(2);
     expect(onError).not.toHaveBeenCalled();
 
@@ -376,50 +588,60 @@ describe('mountStaff', () => {
     expect(heads()).toHaveLength(2);
     state = {...state, marks: [state.marks[0]!]};
     handle.update();
-    expect(heads()).toEqual([first]);
+    expect(heads()).toHaveLength(1);
+    expect(handle.note(2, 28)?.dataset.midi).toBe('60');
     handle.destroy();
   });
 
-  it('draws no text node at all when the caller supplies no clefs', () => {
+  it('draws no text node at all: every mark is an engraved outline', () => {
     const handle = mountStaff(host(), {
-      snapshot: (): StaffState => ({marks: [{midi: 60, diatonic: 28, role: 'root'}]}),
+      snapshot: (): StaffState => ({marks: [{midi: 60, diatonic: 28, role: 'root', accidental: 'sharp', value: 'eighth', dots: 1}]}),
     });
-    // The kit positions a clef; it does not know one. Nothing in this package
-    // may carry a notation glyph, and this is the assertion that keeps it so.
+    // VexFlow draws Bravura's glyphs as paths (DEC-157): no notation character reaches the page as text.
     expect(handle.element.querySelectorAll('text')).toHaveLength(0);
     expect(handle.svg.querySelectorAll('text')).toHaveLength(0);
+    expect(handle.svg.querySelectorAll('.wui-pitch-staff__clef path').length).toBeGreaterThan(0);
     handle.destroy();
   });
 
-  it('positions the caller-supplied clef strings and nothing else', () => {
-    const handle = mountStaff(host(), {
-      snapshot: (): StaffState => ({
-        marks: [{midi: 60, diatonic: 28}],
-        clefs: {upper: 'TREBLE', lower: 'BASS'},
-      }),
-    });
-    const clefs = [...handle.svg.querySelectorAll('text')];
-    expect(clefs.map((node) => node.textContent)).toEqual(['TREBLE', 'BASS']);
-    expect(clefs.map((node) => node.getAttribute('data-clef'))).toEqual(['upper', 'lower']);
-    handle.destroy();
+  it('engraves each staff\'s clef, and only the slots the caller names', () => {
+    const clefs = (value: StaffState['clefs'], system: StaffState['system'] = 'grand') => {
+      const handle = mountStaff(host(), {snapshot: (): StaffState => ({marks: [{midi: 60, diatonic: 28}], system, ...(value === undefined ? {} : {clefs: value})})});
+      const slots = [...handle.svg.querySelectorAll('.wui-pitch-staff__clef')].map((node) => node.getAttribute('data-clef'));
+      handle.destroy();
+      return slots;
+    };
+    expect(clefs(undefined)).toEqual(['upper', 'lower']);
+    expect(clefs({upper: 'TREBLE', lower: 'BASS'})).toEqual(['upper', 'lower']);
+    expect(clefs({upper: true})).toEqual(['upper']);
+    expect(clefs(false)).toEqual([]);
+    expect(clefs(undefined, 'bass')).toEqual(['lower']);
   });
 
-  it('places ledgers and accidentals as geometry, with no glyph font', () => {
+  it('engraves ledgers and accidentals with the note, in the caller\'s colour', () => {
     const handle = mountStaff(host(), {
       snapshot: (): StaffState => ({
-        marks: [{midi: 60, diatonic: 28, role: 'root', accidental: 'sharp'}],
+        marks: [{midi: 61, diatonic: 28, role: 'root', accidental: 'sharp'}],
       }),
     });
-    const note = handle.note(0, 28);
-    expect(note?.querySelectorAll('.wui-pitch-staff__ledger')).toHaveLength(1);
-    const accidental = note?.querySelector('.wui-pitch-staff__accidental');
+    const note = handle.note(0, 28)!;
+    // Middle C stands on its own ledger, drawn with its chord.
+    expect(note.closest('.wui-pitch-staff__chords')?.querySelectorAll('.wui-pitch-staff__ledger')).toHaveLength(1);
+    const accidental = note.querySelector('.wui-pitch-staff__accidental');
     expect(accidental?.tagName).toBe('path');
     expect(accidental?.getAttribute('d')).toMatch(/^M/);
+    expect(extent(accidental!).x1).toBeLessThanOrEqual(extent(note.querySelector('.wui-pitch-staff__head')!).x0 + 0.5);
     // A presentation attribute, not a CSS rule: a host that opted out of the
     // stylesheet would otherwise get a black notehead on a black ground.
-    expect(note?.querySelector('.wui-pitch-staff__head')?.getAttribute('fill')).toContain(
-      '--wm-degree-root',
-    );
+    expect(note.querySelector('.wui-pitch-staff__head')?.getAttribute('fill')).toContain('--wm-degree-root');
+    expect(accidental?.getAttribute('fill')).toContain('--wm-degree-root');
+    handle.destroy();
+  });
+
+  it('inks a note the caller gives no role, as a score does', () => {
+    const handle = mountStaff(host(), {snapshot: (): StaffState => ({marks: [{midi: 64, diatonic: 30, value: 'quarter', dots: 1}]})});
+    const note = handle.note(0, 30)!;
+    expect([...note.querySelectorAll('[part~="staff-head"], [part~="staff-dot"]')].map((node) => node.getAttribute('fill'))).toEqual(['currentColor', 'currentColor']);
     handle.destroy();
   });
 
@@ -504,33 +726,33 @@ describe('mountStaff', () => {
     handle.destroy();
   });
 
-  it('reuses the ELLIPSE, not just the group, when only the role changes', () => {
+  it('reuses the engraved head, not just the group, when only the role changes', () => {
     // The group surviving is not enough. A replaced element has no previous
-    // computed style, so it cannot transition: rebuilding the children every
-    // repaint pins the notehead's colour on a hard cut while the keyboard's
-    // fades, and allocates the whole drawing again for a picture that did not
-    // change.
-    let state: StaffState = {marks: [{midi: 60, diatonic: 28, role: 'root', accidental: 'sharp'}]};
+    // computed style, so it cannot transition: engraving the column again on
+    // every repaint pins the notehead's colour on a hard cut while the
+    // keyboard's fades, and allocates the whole drawing again for a picture
+    // that did not change.
+    let state: StaffState = {marks: [{midi: 61, diatonic: 28, role: 'root', accidental: 'sharp'}]};
     const handle = mountStaff(host(), {snapshot: () => state});
     const group = handle.note(0, 28)!;
     const head = group.querySelector('.wui-pitch-staff__head');
     const accidental = group.querySelector('.wui-pitch-staff__accidental');
-    const ledger = group.querySelector('.wui-pitch-staff__ledger');
+    const ledger = group.closest('.wui-pitch-staff__chords')!.querySelector('.wui-pitch-staff__ledger');
 
-    state = {marks: [{midi: 60, diatonic: 28, role: 'third', accidental: 'sharp'}]};
+    state = {marks: [{midi: 61, diatonic: 28, role: 'third', accidental: 'sharp'}]};
     handle.update();
     expect(handle.note(0, 28)).toBe(group);
     expect(group.querySelector('.wui-pitch-staff__head')).toBe(head);
     expect(group.querySelector('.wui-pitch-staff__accidental')).toBe(accidental);
-    expect(group.querySelector('.wui-pitch-staff__ledger')).toBe(ledger);
+    expect(group.closest('.wui-pitch-staff__chords')!.querySelector('.wui-pitch-staff__ledger')).toBe(ledger);
     // And the paint did land on the node that survived.
     expect(head?.getAttribute('fill')).toContain('--wm-degree-third');
-    expect(accidental?.getAttribute('stroke')).toContain('--wm-degree-third');
+    expect(accidental?.getAttribute('fill')).toContain('--wm-degree-third');
 
     // Ten more repaints of an unchanged snapshot create nothing at all.
-    const before = [...group.children];
+    const before = [...handle.svg.querySelectorAll('*')];
     for (let index = 0; index < 10; index += 1) handle.update();
-    expect([...group.children]).toEqual(before);
+    expect([...handle.svg.querySelectorAll('*')]).toEqual(before);
     handle.destroy();
   });
 
@@ -559,26 +781,23 @@ describe('mountStaff', () => {
     const handle = mountStaff(host(), {
       snapshot: (): StaffState => ({
         marks: [28, 29, 30, 31, 32].map((diatonic) => ({
-          midi: 60 + diatonic - 28,
+          midi: 61 + diatonic - 28,
           diatonic,
           accidental: 'sharp' as const,
         })),
       }),
     });
-    const at = (diatonic: number): number =>
-      Number(
-        /translate\((-?[\d.]+)/.exec(
-          handle.note(0, diatonic)!.querySelector('.wui-pitch-staff__accidental')!.getAttribute('transform')!,
-        )![1],
-      );
-    const xs = [32, 31, 30, 29, 28].map(at);
-    // Highest step first, each one further left than the last, and every pair
-    // at least one glyph apart. Measuring from a head that the second-interval
-    // rule has already displaced cancels the stagger, which put two sharps a
-    // step apart on top of each other.
-    for (let index = 1; index < xs.length; index += 1) {
-      expect(xs[index]!, `slot ${index}`).toBeLessThan(xs[index - 1]!);
-      expect(xs[index - 1]! - xs[index]!, `gap ${index}`).toBeGreaterThanOrEqual(2);
+    const signs = [28, 29, 30, 31, 32].map((diatonic) => extent(handle.note(0, diatonic)!.querySelector('.wui-pitch-staff__accidental')!));
+    const heads = [28, 29, 30, 31, 32].map((diatonic) => extent(handle.note(0, diatonic)!.querySelector('.wui-pitch-staff__head')!));
+    const leftmostHead = Math.min(...heads.map((box) => box.x0));
+    // Every sign stands left of the heads, and two signs that share any height stand side by side.
+    for (const [index, sign] of signs.entries()) {
+      expect(sign.x1, `sign ${index}`).toBeLessThanOrEqual(leftmostHead + 0.5);
+      for (const other of signs.slice(index + 1)) {
+        const sharedHeight = Math.min(sign.y1, other.y1) - Math.max(sign.y0, other.y0);
+        const sharedWidth = Math.min(sign.x1, other.x1) - Math.max(sign.x0, other.x0);
+        if (sharedHeight > 1) expect(sharedWidth, `signs ${index}`).toBeLessThan(1);
+      }
     }
     handle.destroy();
   });
@@ -588,19 +807,16 @@ describe('mountStaff', () => {
       const handle = mountStaff(host(), {
         snapshot: (): StaffState => ({keySignature, marks: [{midi: 60, diatonic: 28}]}),
       });
-      const head = Number(handle.note(0, 28)!.querySelector('.wui-pitch-staff__head')!.getAttribute('cx'));
-      const signature = [...handle.svg.querySelectorAll('.wui-pitch-staff__signature')];
-      const rightmost = signature.reduce(
-        (widest, node) => Math.max(widest, Number(/translate\((-?[\d.]+)/.exec(node.getAttribute('transform')!)![1])),
-        Number.NEGATIVE_INFINITY,
-      );
+      const head = extent(handle.note(0, 28)!.querySelector('.wui-pitch-staff__head')!).x0;
+      const signature = [...handle.svg.querySelectorAll('.wui-pitch-staff__signature-glyph')];
+      const rightmost = signature.reduce((widest, node) => Math.max(widest, extent(node).x1), Number.NEGATIVE_INFINITY);
       const box = handle.svg.getAttribute('viewBox')!.split(' ').map(Number);
       handle.destroy();
       // Every accidental of the signature is drawn, clear of the first
       // notehead, and inside the frame.
       expect(signature).toHaveLength(keySignature?.length ?? 0);
       if (signature.length > 0) {
-        expect(rightmost).toBeLessThan(head - 1.25);
+        expect(rightmost).toBeLessThan(head - 5);
         expect(rightmost).toBeLessThan(box[0]! + box[2]!);
       }
       return head;
@@ -1058,9 +1274,11 @@ describe('every pitch surface', () => {
       },
       {stylesheet: false},
     );
-    const opacity = [0, 1, 2, 3].map((column) => handle.note(column, 28 + column)!.style.opacity);
+    // A column dims as one: its heads, ledgers and stems together.
+    const opacity = [0, 1, 2, 3].map((column) => handle.note(column, 28 + column)!.closest<SVGGElement>('.wui-pitch-staff__chords')!.style.opacity);
     expect(new Set(opacity).size).toBe(4);
     expect(opacity[1]).toBe('1');
+    expect([0, 1, 2, 3].map((column) => handle.note(column, 28 + column)!.dataset.when)).toEqual(['past', 'now', 'next', 'far']);
     handle.destroy();
   });
 
@@ -1480,16 +1698,19 @@ describe('mountStaff container width', () => {
     const note = handle.note(0, 28)!;
     const shape = note.innerHTML;
     const initialBox = handle.svg.getAttribute('viewBox')!.split(' ').map(Number);
+    const lineEnd = () => extent(handle.svg.querySelector('.wui-pitch-staff__line')!).x1;
     const height = initialBox[3]! * 4.5;
-    resize(360, height);
+    // A frame twice the drawing's width: the lines run across it, the note stays where it was engraved.
+    resize(initialBox[2]! * 2 * 4.5, height);
     const wide = handle.svg.getAttribute('viewBox')!.split(' ').map(Number);
-    expect(wide[2]).toBeCloseTo(80);
-    expect(Number(handle.svg.querySelector('.wui-pitch-staff__line')!.getAttribute('x2'))).toBeCloseTo(wide[0]! + wide[2]!);
+    expect(wide[2]).toBeCloseTo(initialBox[2]! * 2);
+    expect(lineEnd()).toBeCloseTo(wide[0]! + wide[2]! - 4);
     expect(handle.note(0, 28)).toBe(note);
     expect(note.innerHTML).toBe(shape);
-    resize(180, height);
+    // A frame narrower than the drawing keeps the drawing's own width.
+    resize(initialBox[2]! * 0.5 * 4.5, height);
     const narrow = handle.svg.getAttribute('viewBox')!.split(' ').map(Number);
-    expect(narrow[2]).toBeCloseTo(40);
+    expect(narrow[2]).toBeCloseTo(initialBox[2]!);
     expect(handle.note(0, 28)).toBe(note);
     expect(note.innerHTML).toBe(shape);
     handle.destroy();
@@ -1626,11 +1847,14 @@ describe('readable pitch viewports', () => {
 
   it('reserves a first-column accidental gutter for a dense held chord', () => {
     const handle = mountStaff(host(), {snapshot: () => ({
-      marks: Array.from({length: 12}, (_, index) => ({midi: 48 + index * 2, diatonic: 21 + index, accidental: 'sharp' as const})),
+      marks: Array.from({length: 12}, (_, index) => ({midi: 49 + index * 2, diatonic: 21 + index, accidental: 'sharp' as const})),
       clefs: {upper: 'treble'},
     })});
-    const positions = [...handle.svg.querySelectorAll('.wui-pitch-staff__accidental')].map((node) => Number(/translate\(([-\d.]+)/.exec(node.getAttribute('transform')!)![1]));
-    expect(Math.min(...positions)).toBeGreaterThan(6);
+    const clefEnd = Math.max(...[...handle.svg.querySelectorAll('.wui-pitch-staff__clef path')].map((node) => extent(node).x1));
+    const signs = [...handle.svg.querySelectorAll('.wui-pitch-staff__accidental')].map((node) => extent(node).x0);
+    expect(signs).toHaveLength(12);
+    // Every sign stands clear of the clef, inside the frame.
+    expect(Math.min(...signs)).toBeGreaterThan(clefEnd);
     expect(handle.svg.style.minWidth).toContain('--wui-harmony-staff-space');
     handle.destroy();
   });
@@ -1646,3 +1870,100 @@ describe('pitch surface frame', () => {
   });
 });
 
+
+describe('mountStaff written values (DEC-139)', () => {
+  type Mark = Parameters<typeof mountStaff>[1] extends {snapshot(): infer S} ? S extends {marks: readonly (infer M)[]} ? M : never : never;
+  const staff = (marks: readonly Mark[], options: Parameters<typeof mountStaff>[2] = {}, system: 'grand' | 'treble' | 'bass' = 'treble') => {
+    let state = {marks, system};
+    let notify = () => {};
+    const handle = mountStaff(host(), {snapshot: () => state, subscribe: (next) => { notify = next; return () => {}; }}, options);
+    return {handle, set(next: readonly Mark[]) { state = {marks: next, system}; notify(); }};
+  };
+  const stems = (handle: ReturnType<typeof mountStaff>) => [...handle.svg.querySelectorAll<SVGGElement>('[part~="staff-stem"]')];
+  const line = (stem: SVGGElement) => stem.querySelector('[part~="staff-stem-line"]')!;
+
+  it('engraves a whole and a half note with their own heads, and a whole note without a stem', () => {
+    const {handle} = staff([{midi: 64, diatonic: 30, value: 'half', column: 0}, {midi: 67, diatonic: 32, value: 'whole', column: 1}, {midi: 71, diatonic: 34, value: 'quarter', column: 2}]);
+    const head = (column: number, step: number) => handle.note(column, step)!.querySelector('[part~="staff-head"]')!;
+    const half = head(0, 30);
+    const whole = head(1, 32);
+    const quarter = head(2, 34);
+    expect([handle.note(0, 30)!.dataset.value, handle.note(1, 32)!.dataset.value]).toEqual(['half', 'whole']);
+    // Bravura's three heads: hollow ones are outlines with a hole, the whole note wider than the others.
+    const width = (node: Element) => extent(node).x1 - extent(node).x0;
+    expect(new Set([half, whole, quarter].map((node) => (node.getAttribute('d') ?? '').replace(/-?[\d.]+/g, ''))).size).toBeGreaterThan(1);
+    expect(width(whole)).toBeGreaterThan(width(half));
+    // A half note has a stem, a whole note none.
+    expect(stems(handle).filter((stem) => stem.closest('[data-column]')?.getAttribute('data-column') !== '2')).toHaveLength(1);
+    handle.destroy();
+  });
+
+  it('stems a chord away from the side of the staff it reaches farther into, with a flag for each value past a quarter', () => {
+    const {handle} = staff([
+      {midi: 64, diatonic: 30, value: 'eighth', column: 0},
+      {midi: 74, diatonic: 36, value: 'sixteenth', column: 1},
+      {midi: 71, diatonic: 34, value: 'quarter', column: 2},
+    ]);
+    const [low, high, middle] = stems(handle);
+    expect([low!.dataset.direction, high!.dataset.direction, middle!.dataset.direction]).toEqual(['up', 'down', 'down']);
+    // One Bravura flag glyph for its value, counting the flags it stands for.
+    expect([low, high, middle].map((stem) => [stem!.querySelectorAll('[part~="staff-flag"]').length, stem!.dataset.flags])).toEqual([[1, '1'], [1, '2'], [0, '0']]);
+    // Up from E4 the stem runs from the head three and a half spaces up; down from D5 it runs down.
+    const run = (stem: SVGGElement) => (line(stem).getAttribute('d')!.match(/-?[\d.]+/g) ?? []).map(Number);
+    const [, upFrom, , upTo] = run(low!);
+    const [, downFrom, , downTo] = run(high!);
+    expect(upTo!).toBeLessThan(upFrom!);
+    expect(downTo!).toBeGreaterThan(downFrom!);
+    expect(Math.abs(upTo! - upFrom!)).toBeGreaterThanOrEqual(30);
+    handle.destroy();
+  });
+
+  it('puts a dot in a space, moving it up from a head on a line', () => {
+    const {handle} = staff([{midi: 64, diatonic: 30, value: 'quarter', dots: 2, column: 0}, {midi: 65, diatonic: 31, value: 'quarter', dots: 1, column: 1}]);
+    const onLine = [...handle.note(0, 30)!.querySelectorAll('[part~="staff-dot"]')].map(extent);
+    const inSpace = [...handle.note(1, 31)!.querySelectorAll('[part~="staff-dot"]')].map(extent);
+    expect(onLine).toHaveLength(2);
+    expect(inSpace).toHaveLength(1);
+    // E4 is the treble's bottom line (y 40): its dots sit in the space above (y 35); F4 is in that space already.
+    expect((onLine[0]!.y0 + onLine[0]!.y1) / 2).toBeCloseTo(35, 0);
+    expect(onLine[1]!.x0).toBeGreaterThan(onLine[0]!.x0);
+    expect((inSpace[0]!.y0 + inSpace[0]!.y1) / 2).toBeCloseTo(35, 0);
+    handle.destroy();
+  });
+
+  it('stems two voices on one staff apart, and moves the lower head of a second left of a stem going down', () => {
+    const {handle} = staff([
+      {midi: 72, diatonic: 35, value: 'quarter', voice: 0, column: 0},
+      {midi: 64, diatonic: 30, value: 'quarter', voice: 1, column: 0},
+      {midi: 77, diatonic: 38, value: 'quarter', column: 1},
+      {midi: 76, diatonic: 37, value: 'quarter', column: 1},
+    ]);
+    // Column 0's two stems come first, column 1's after them.
+    const all = stems(handle);
+    const byVoice = (voice: string) => all.slice(0, 2).find((stem) => stem.dataset.voice === voice)!;
+    expect([all.length, byVoice('0').dataset.direction, byVoice('1').dataset.direction, all[2]!.dataset.direction]).toEqual([3, 'up', 'down', 'down']);
+    const x = (step: number) => extent(handle.note(1, step)!.querySelector('[part~="staff-head"]')!).x0;
+    expect(x(37)).toBeLessThan(x(38));
+    handle.destroy();
+  });
+
+  it('draws no stem for a mark without a value, and lets a stem go when the values do', () => {
+    const {handle, set} = staff([{midi: 64, diatonic: 30, value: 'quarter', column: 0}]);
+    expect(stems(handle)).toHaveLength(1);
+    set([{midi: 64, diatonic: 30, column: 0}]);
+    expect(stems(handle)).toHaveLength(0);
+    expect(handle.note(0, 30)!.querySelector('[part~="staff-head"]')!.getAttribute('fill')).not.toBe('none');
+    handle.destroy();
+  });
+
+  it('fits to its content, centred, when asked', () => {
+    const {handle} = staff([{midi: 64, diatonic: 30, value: 'quarter', column: 0}], {fit: 'content'});
+    expect(handle.element.dataset.fit).toBe('content');
+    expect(handle.svg.style.width).toMatch(/^calc\(/);
+    expect(handle.svg.style.marginInline).toBe('auto');
+    handle.destroy();
+    const wide = staff([{midi: 64, diatonic: 30, column: 0}]);
+    expect([wide.handle.element.dataset.fit, wide.handle.svg.style.width]).toEqual([undefined, '']);
+    wide.handle.destroy();
+  });
+});

@@ -1,11 +1,3 @@
-import {
-  createTransportIcon,
-  mountTransport,
-  transportStateStyle,
-  type MountedTransportHandle,
-  type TransportBinding,
-  type TransportHandle,
-} from '@webmusic/ui/transport';
 import {type Note, type Score, type ScoreDocumentSource, type TimePosition} from '../../../core';
 import type {HeadlessSynth} from '../../headless/audio-contracts';
 import type {PlayerController} from '../../headless/controller';
@@ -14,6 +6,7 @@ import {reportPlaybackOperationFailure} from '../../headless/playback-events';
 import type {Rack} from '../../headless/rack';
 import {RackTransportController} from '../../headless/rack-transport';
 import {ScorePlayer} from '../../headless/score-player';
+import {mountPlayerStrip, type PlayerStrip, type PlayerStripBinding} from './player-strip';
 
 /**
  * How much of the clock the chrome shows. `simple` is the elapsed time on its
@@ -39,6 +32,8 @@ export interface PresetPlayerOptions {
   volume?: number;
   /** Called when the slider moves, so the owner can keep its own value in step. */
   onVolumeChange?: (volume: number) => void;
+  /** The volume the owner holds, read on each repaint, so a volume set outside the transport shows on its control. */
+  getVolume?: () => number;
   audioContext?: AudioContext;
   /** Custom synth backend (timbre). Defaults to the built-in oscillator synth. */
   synth?: HeadlessSynth;
@@ -94,6 +89,8 @@ export interface PresetPlayerHandle {
    * only their visibility moves. A part the mount did not create is ignored.
    */
   setChrome(chrome: {time?: TimeControl; volume?: VolumeControl}): void;
+  /** Repaint the transport from its binding, after a setting it shows — the volume — changed outside it. */
+  update?(): void;
   /** Disable a retained native transport while its declaration has a source error. */
   setUnavailable?(error?: unknown): void;
   /** The underlying engine (score path only; undefined for a rack-driven handle). */
@@ -124,7 +121,7 @@ export interface ControllerPlayerOptions {
 }
 
 interface CompatibilityTransport {
-  presenter: TransportHandle;
+  strip: PlayerStrip;
   element: HTMLDivElement;
   button: HTMLButtonElement;
   progress: HTMLDivElement;
@@ -143,12 +140,13 @@ function notifyPlayError(source: string, callback: ((error: unknown) => void) | 
 }
 
 /**
- * Mount the shared UI Kit transport while retaining every historic imperative
- * DOM hook and CSS token exposed by mountPresetPlayer/mountRackPlayer.
+ * Mount the player's strip of UI Kit objects (DEC-115) while retaining every
+ * historic imperative DOM hook and class exposed by mountPresetPlayer and
+ * mountRackPlayer.
  */
 function mountCompatibilityTransport(
   container: HTMLElement,
-  binding: TransportBinding,
+  binding: PlayerStripBinding,
   options: {
     className?: string;
     label: string;
@@ -160,149 +158,45 @@ function mountCompatibilityTransport(
   },
 ): CompatibilityTransport {
   const previousChildren = Array.from(container.childNodes);
-  let presenter: MountedTransportHandle | undefined;
-  let stateStyle: HTMLStyleElement | undefined;
-  let destroyed = false;
-
+  let strip: PlayerStrip | undefined;
   try {
-    // The public facade historically owned the container contents. Keep that
-    // behavior even though mountTransport itself intentionally preserves peers.
+    // The public facade historically owned the container contents.
     container.replaceChildren();
-    presenter = mountTransport(container, binding, {
+    strip = mountPlayerStrip(container, binding, {
       label: options.label,
-      // The clock is mounted whatever the caller asked for: the facade moves
-      // `display` instead, so revealing a readout cannot restart the piece.
-      // The volume control is built on demand — swapping one control does not
-      // touch the rest of the row, and an unasked-for one would just be
-      // destroyed a line later.
-      showTime: true,
-      showVolume: false,
-      seekControl: 'surface',
-      stylesheet: false,
       playLabel: options.playLabel,
       pauseLabel: options.pauseLabel,
-      icon: (playing) => createPlayerIconIn(container.ownerDocument, playing ? 'pause' : 'play'),
       classNames: {
         root: ['webscore-play-preset', options.className].filter(Boolean).join(' '),
         play: 'webscore-play-preset__button',
-        track: 'webscore-play-preset__progress',
+        seek: 'webscore-play-preset__progress',
         fill: 'webscore-play-preset__progress-fill',
         time: 'webscore-play-preset__time',
         volume: 'webscore-play-preset__volume',
       },
-      onError: (error) => reportPlaybackOperationFailure(options.source, 'transport presenter', error),
+      onError: (error) => reportPlaybackOperationFailure(options.source, 'transport strip', error),
     });
-
-    const element = presenter.element as HTMLDivElement;
-    // Named accessors are the presenter's stable node contract — never reach
-    // into `element`'s children by index.
-    // `volume` is deliberately not destructured: the control is built on
-    // demand and replaced on a swap, so it is read back through the handle.
-    const {play: button, track: progress, fill: progressFill, time} = presenter.controls;
-    if (!progressFill) {
-      throw new Error('The UI Kit surface transport did not provide its progress fill control.');
-    }
-
-    element.dataset.webscorePlayPreset = '';
-    // Geometry stays with the inline presenter; pseudo-class feedback comes
-    // from the same UIKit stylesheet used by its normal mounts.
-    stateStyle = container.ownerDocument.createElement('style');
-    stateStyle.dataset.webmusicUi = 'transport-state';
-    stateStyle.textContent = transportStateStyle;
-    element.append(stateStyle);
-
-    // The ONLY thing this facade owns about the transport's appearance: which
-    // of its own `--webscore-play-*` variables feed which of the kit's `--cp-*`
-    // compatibility tokens. Every property those tokens end up painting is
-    // declared once, in @webmusic/ui's `transportParts`, and painted by the
-    // presenter itself — this element mounts with `stylesheet: false`, so the
-    // kit writes the box inline. Only its focus/disabled stylesheet is mounted
-    // alongside it. Re-declaring geometry here is what put a border on
-    // the seek bar in two packages at once.
-    const bridge: Record<string, string> = {
-      '--cp-gap': 'var(--webscore-play-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)))',
-      '--cp-height':
-        'var(--webscore-play-height, var(--wm-transport-height, var(--wm-control-size, 2rem)))',
-      '--cp-button-width': 'var(--webscore-play-button-width, var(--cp-height))',
-      '--cp-button-height': 'var(--webscore-play-button-height, var(--cp-height))',
-      '--cp-track-height': 'var(--webscore-play-progress-height, var(--cp-height))',
-      '--cp-button-bg':
-        'var(--webscore-play-button-bg, var(--wm-transport-button-background, var(--wm-accent, light-dark(#111, #eee))))',
-      '--cp-button-color':
-        'var(--webscore-play-button-color, var(--wm-transport-button-foreground, var(--wm-accent-foreground, light-dark(#fff, #111))))',
-      '--cp-button-border':
-        'var(--webscore-play-button-border, var(--wm-transport-border, var(--wm-border, light-dark(#111, #eee))))',
-      '--cp-track':
-        'var(--webscore-play-progress-bg, var(--wm-transport-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))))',
-      '--cp-fill':
-        'var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, light-dark(#999, #777))))',
-      '--cp-text':
-        'var(--webscore-play-time-color, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#444, #ccc)))))',
-      // The transport's own time face, so a score and an audio player read alike.
-      '--cp-time-font':
-        'var(--webscore-play-time-font, 0.72rem/1.2 var(--wm-font-mono, ui-monospace, monospace))',
-      '--cp-volume-width': 'var(--webscore-play-volume-width, var(--wm-transport-volume-width, 4.5rem))',
-      '--cp-volume-height': 'var(--webscore-play-volume-height, var(--cp-track-height))',
-      '--cp-volume-size': 'var(--webscore-play-volume-size, var(--cp-track-height))',
-      '--cp-volume-thumb':
-        'var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground-muted, light-dark(#777, #aaa))))',
+    const mounted = strip;
+    mounted.element.dataset.webscorePlayPreset = '';
+    // The clock is mounted whatever the caller asked for and only its
+    // visibility moves, so revealing a readout cannot restart the piece.
+    // Everything starts hidden unless asked for.
+    mounted.setChrome({time: options.timeControl ?? 'off', volume: options.volumeControl ?? 'off'});
+    return {
+      strip: mounted,
+      element: mounted.element,
+      button: mounted.button,
+      progress: mounted.progress,
+      progressFill: mounted.progressFill,
+      setChrome: (chrome) => mounted.setChrome(chrome),
+      update: () => mounted.update(),
+      destroy: () => mounted.destroy(),
     };
-    for (const [name, value] of Object.entries(bridge)) {
-      element.style.setProperty(name, value);
-    }
-
-    const mounted = presenter;
-    const {timeTotal} = mounted.controls;
-    const timeDisplay = time?.style.display ?? '';
-    const totalDisplay = timeTotal?.style.display ?? '';
-    const setChrome = (chrome: {time?: TimeControl; volume?: VolumeControl}): void => {
-      if (time && chrome.time !== undefined) {
-        time.style.display = chrome.time === 'off' ? 'none' : timeDisplay;
-        // `simple` and `full` differ by one node, so the switch is a style
-        // change on a mounted readout rather than a remount that would
-        // restart the piece.
-        if (timeTotal) timeTotal.style.display = chrome.time === 'simple' ? 'none' : totalDisplay;
-      }
-      if (chrome.volume !== undefined) {
-        // The presenter feeds a swapped-in control its own token block, so
-        // there is nothing for this facade to re-apply afterwards.
-        mounted.setVolumeControl(chrome.volume === 'off' ? false : chrome.volume);
-      }
-    };
-    // Everything starts hidden unless asked for, so the historic chrome is
-    // unchanged for a caller that sets neither.
-    setChrome({time: options.timeControl ?? 'off', volume: options.volumeControl ?? 'off'});
-
-    // The fill is painted by the presenter from `--cp-fill`, which the bridge
-    // above already points at `--webscore-play-progress-fill`.
-    const mountedPresenter = presenter;
-    mountedPresenter.update();
-
-    const handle: CompatibilityTransport = {
-      presenter: mountedPresenter,
-      element,
-      button,
-      progress,
-      progressFill,
-      setChrome,
-      // A facade-driven refresh repaints the presenter (labels, icon, disabled
-      // state); its snapshot read syncs the compatibility slider in one pass.
-      update: () => mountedPresenter.update(),
-      destroy() {
-        if (destroyed) return;
-        destroyed = true;
-        try { presenter?.destroy(); }
-        finally { stateStyle?.remove(); }
-      },
-    };
-    return handle;
   } catch (error) {
-    destroyed = true;
-    stateStyle?.remove();
     try {
-      presenter?.destroy();
+      strip?.destroy();
     } catch (cleanupError) {
-      reportPlaybackOperationFailure(options.source, 'failed presenter mount rollback', cleanupError);
+      reportPlaybackOperationFailure(options.source, 'failed strip mount rollback', cleanupError);
     }
     try {
       container.replaceChildren(...previousChildren);
@@ -316,7 +210,7 @@ function mountCompatibilityTransport(
 /**
  * Compatibility facade for a score transport. Scheduling remains in the
  * DOM-free ScorePlayer; DOM, accessibility and input behavior come from
- * @webmusic/ui's shared transport presenter.
+ * the strip of UI Kit objects it mounts (DEC-115).
  */
 export function mountPresetPlayer(
   score: Score,
@@ -437,7 +331,7 @@ export function mountPresetPlayer(
       // this facade. Do not start a fresh backend after that newer command.
       if (generation !== playGeneration || destroyed || !starting) return;
       // ScorePlayer resumes the context before awaiting sample preparation,
-      // preserving user activation from a presenter click.
+      // preserving user activation from a click on the play toggle.
       await (options.transport ? options.transport.play() : player.play());
       if (generation !== playGeneration || destroyed) return;
     } catch (error) {
@@ -486,7 +380,7 @@ export function mountPresetPlayer(
       reportPlaybackOperationFailure('PresetPlayer', 'onSeek callback', error);
     }
     // A callback failure must not abandon the pending engine operation. The
-    // transport presenter owns rejection reporting for this UI command.
+    // strip's objects own rejection reporting for this UI command.
     await pending;
   };
   const seek = (seconds: number) => {
@@ -497,14 +391,14 @@ export function mountPresetPlayer(
     return options.transport ? options.transport.seekNominal(seconds * player.rate) : player.seek(seconds);
   };
 
-  const binding: TransportBinding = {
+  const binding: PlayerStripBinding = {
     snapshot: () => ({
       playing: starting || player.isPlaying(),
       disabled: unavailableError !== undefined || Boolean(player.documentSource && player.documentBinding.status !== 'ready'),
       progress: displayProgress ?? player.progress,
       seconds: player.seconds,
       duration: player.durationSeconds,
-      volume: volumeState,
+      volume: options.getVolume?.() ?? volumeState,
     }),
     play,
     pause,
@@ -562,6 +456,7 @@ export function mountPresetPlayer(
     progress: transport.progress,
     progressFill: transport.progressFill,
     setChrome: (chrome) => transport.setChrome(chrome),
+    update: () => transport.update(),
     setUnavailable: (error) => {
       unavailableError = error;
       if (error !== undefined) pause();
@@ -694,7 +589,7 @@ export function mountRackPlayer(
     controller.stop();
   };
 
-  const binding: TransportBinding = {
+  const binding: PlayerStripBinding = {
     snapshot: () => {
       const state = controller.snapshot;
       return {
@@ -751,6 +646,7 @@ export function mountRackPlayer(
     progress: transport.progress,
     progressFill: transport.progressFill,
     setChrome: (chrome) => transport.setChrome(chrome),
+    update: () => transport.update(),
     get currentTime() { return controller.snapshot.currentTime; },
     get duration() { return controller.snapshot.duration; },
     seek(seconds) {
@@ -827,7 +723,7 @@ export function mountControllerPlayer(
     controller.on('error', (error) => notifyPlayError('ControllerPlayer', options.onError, error)),
   );
 
-  const binding: TransportBinding = {
+  const binding: PlayerStripBinding = {
     snapshot: () => ({
       playing: controller.playing,
       progress: controller.progress,
@@ -874,6 +770,7 @@ export function mountControllerPlayer(
     progress: transport.progress,
     progressFill: transport.progressFill,
     setChrome: (chrome) => transport.setChrome(chrome),
+    update: () => transport.update(),
     get currentTime() { return controller.currentTime; },
     get duration() { return controller.duration; },
     seekFraction: (fraction) => { if (!destroyed) controller.seekFraction(fraction); },
@@ -905,17 +802,4 @@ export function mountControllerPlayer(
       return controller.playing;
     },
   };
-}
-
-function createPlayerIconIn(document: Document, state: 'play' | 'pause'): SVGSVGElement {
-  const svg = createTransportIcon(document, state === 'pause');
-  svg.setAttribute('class', 'webscore-play-preset__icon');
-  svg.setAttribute('width', 'var(--webscore-play-icon-size, 1.25rem)');
-  svg.setAttribute('height', 'var(--webscore-play-icon-size, 1.25rem)');
-  return svg;
-}
-
-/** Historic standalone icon helper retained for source compatibility. */
-export function createPlayerIcon(state: 'play' | 'pause'): SVGSVGElement {
-  return createPlayerIconIn(document, state);
 }

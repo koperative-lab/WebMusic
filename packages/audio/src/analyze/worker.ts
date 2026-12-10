@@ -17,7 +17,7 @@ import {
   handleAnalyzeRequest,
   prepareResponseForPost,
   type AnalyzeWorkerRequest,
-} from "./api/worker-protocol";
+} from "./headless/worker-protocol";
 import { createAudioAnalysisSession } from "./headless/session";
 
 const scope = dedicatedWorkerScope();

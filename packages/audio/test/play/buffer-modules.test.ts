@@ -3,7 +3,8 @@ import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, Projec
 import {ModuleContext, moduleControlOf} from '@webmusic/kernel/module';
 import {createMessagePlugins} from '@webmusic/kernel/message';
 import {createAudioClip} from '../../src/core';
-import {BufferModule, BufferPlayer, clipOfBuffer, createBufferPlugins, sharedBuffersFor} from '../../src/play/headless/buffers';
+import {BufferModule, BufferPlayer, createBufferPlugins, sharedBuffersFor} from '../../src/play/headless/buffers';
+import {clipFromAudioBuffer} from '../../src/io';
 import {moduleRecord, portOf} from '../../../../test-support/module-text';
 
 class Node {
@@ -87,7 +88,7 @@ describe('shared buffers', () => {
     expect([source.loop, source.loopStart, source.loopEnd]).toEqual([true, 0.5, 1.5]);
     send('play', 'stop', 1);
     expect(source.stop).toHaveBeenCalledWith(1);
-    expect(clipOfBuffer(store.get('loop')!).duration).toBe(2);
+    expect(clipFromAudioBuffer(store.get('loop')!).duration).toBe(2);
     runtime.dispose();
     expect(store.get('loop')).toBeUndefined();
   });
@@ -119,12 +120,13 @@ describe('shared buffers', () => {
   });
 });
 
-describe('renderAudioClipEditor', () => {
+describe('renderAudioDocument', () => {
   it('renders an edited clip back to samples', async () => {
-    const {createAudioClipEditor, renderAudioClipEditor} = await import('../../src/view/headless');
+    const {createAudioClipEditor} = await import('../../src/view/headless');
+    const {renderAudioDocument} = await import('../../src/play/api');
     const editor = createAudioClipEditor(createAudioClip({sampleRate: 8000, channelData: [Float32Array.from({length: 8}, (_, i) => i)]}));
     editor.execute({version: 1, documentId: editor.getSnapshot().documentId, expectedRevision: 0, label: 'Trim', operations: [{type: 'trim', startFrame: 2, endFrame: 6}]});
-    const clip = await renderAudioClipEditor(editor);
+    const clip = await renderAudioDocument(editor);
     expect([clip.sampleRate, Array.from(clip.channelData(0)!)]).toEqual([8000, [2, 3, 4, 5]]);
     editor.dispose();
   });

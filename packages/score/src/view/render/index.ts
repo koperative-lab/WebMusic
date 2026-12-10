@@ -11,6 +11,14 @@ export {ScrollType} from './renderers/staff';
 export type {WaterfallVisualizerConfig} from './renderers/waterfall';
 export {bindPlayerToVisualizer, type PlayerBindingHandlers} from './binding';
 export {
+  liveNotesRange,
+  paintLiveNotes,
+  type LiveNotesFrame,
+  type LiveNotesRange,
+  type LiveNotesRenderOptions,
+  type LiveNotesType,
+} from './live-notes';
+export {
   renderScoreThumbnail,
   type ScoreThumbnailRenderOptions,
 } from './thumbnail';

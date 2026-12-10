@@ -1,12 +1,9 @@
 // Pure (DOM-free) helpers shared by the transport elements, split out so they
 // are unit-testable without evaluating a custom-element class.
 
-/** Format seconds as `m:ss`. */
-export function formatTime(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const minutes = Math.floor(total / 60);
-  return `${minutes}:${String(total % 60).padStart(2, '0')}`;
-}
+// Transport time as text is Kernel's (DEC-174): both families' Play APIs
+// export the one `formatTime`.
+export {formatTime} from '@webmusic/kernel/transport';
 
 /** Parse a `loop` attribute: `""`/`"true"` ⇒ whole-clip loop; `"a-b"` ⇒ A–B window. */
 export function parseLoopAttr(raw: string | null): boolean | {start: number; end: number} {

@@ -1,14 +1,16 @@
 export {
-  AnalysisSummary,
+  ScoreAnalysisSummary,
   useScoreAnalysis,
   useScoreAnalysisAsync,
-  type AnalysisSummaryProps,
+  type ScoreAnalysisSummaryProps,
   type UseScoreAnalysisAsyncOptions,
   type UseScoreAnalysisAsyncResult,
   type UseScoreAnalysisOptions,
 } from './analysis';
-export {ScoreProvider, useCursor, useOptionalScore, usePlayer, useScore, type ScoreProviderProps} from './context';
+export {ScoreProvider, useScoreCursor, useOptionalScore, useScorePlayer, useScore, type ScoreProviderProps} from './context';
 export {useModulePorts, useSessionSnapshot} from './modules';
+export {useScoreFromUrl, type UseScoreFromUrlResult} from './load';
+export {useScoreRecorder, type UseScoreRecorderOptions, type UseScoreRecorderResult} from './recorder';
 export {
   SimplePianoRoll,
   SimpleScorePlayer,
@@ -23,7 +25,7 @@ export {
 } from './presets';
 export {
   PianoRollView,
-  PlayerControls,
+  ScorePlayerControls,
   StaffView,
   WaterfallView,
   type StaffViewProps,

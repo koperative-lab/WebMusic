@@ -139,8 +139,8 @@ describe('Element demo type switch', () => {
   it('every catalog switch is an enum whose fallback names an option', () => {
     const switches = Object.values(ELEMENT_PARAMS).flatMap((spec) => spec.params.filter((param) => param.switch).map((param) => ({tag: spec.tag, param})));
     expect(switches.map(({tag}) => tag).sort()).toEqual([
-      'audio-effect', 'audio-live-view', 'audio-meter', 'audio-view',
-      'score-chord', 'score-effect', 'score-interval', 'score-note-input', 'score-pitch', 'score-rhythm', 'score-scale', 'score-view',
+      'audio-effect', 'audio-level', 'audio-live', 'audio-meter', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient', 'audio-view',
+      'score-chord', 'score-effect', 'score-interval', 'score-live', 'score-note-input', 'score-pitch', 'score-rhythm', 'score-scale', 'score-view',
     ]);
     for (const {param} of switches) expect(defaultType(param.options ?? [], param.fallback)).toBeDefined();
   });

@@ -5,7 +5,7 @@ import { computePeaks } from "@webmusic/audio/analyze";
 import { renderWaveformVisualizer } from "@webmusic/audio/view/render";
 import { createScoreAudioSession, renderScoreToClip } from "@webmusic/bridge";
 import type { TransportCommand } from "@webmusic/kernel/session";
-import { mountTransport } from "@webmusic/ui/transport";
+import { mountSlider, mountToggle } from "@webmusic/ui/controls";
 import type { DemoScope } from "../demo-lifecycle";
 import {
   arabesqueExcerpt,
@@ -151,35 +151,48 @@ export function mountBridgeComposition(
       if (scope.active && expected === generation && current === pair) refresh();
     }
   };
-  const ui = mountTransport(
-    query("[data-transport]"),
-    {
-      snapshot: () => {
-        const snapshot = pair?.session.snapshot;
-        const seconds = snapshot?.position ?? 0;
-        return {
-          playing: !!snapshot && !snapshot.paused,
-          seconds,
-          duration,
-          progress: duration > 0 ? Math.min(1, seconds / duration) : 0,
-          disabled: !pair || loading || !!snapshot?.pending,
-        };
+  // The transport is two UI Kit objects (DEC-115): a toggle that plays and
+  // pauses, and a slider that seeks once a drag is let go. Both read the
+  // Session's snapshot and send it commands; the position is the readout below.
+  const playback = () => {
+    const snapshot = pair?.session.snapshot;
+    const seconds = snapshot?.position ?? 0;
+    return {
+      playing: !!snapshot && !snapshot.paused,
+      progress: duration > 0 ? Math.min(1, seconds / duration) : 0,
+      disabled: !pair || loading || !!snapshot?.pending,
+    };
+  };
+  const subscribe = (observer: () => void) => {
+    observers.add(observer);
+    return () => {
+      observers.delete(observer);
+    };
+  };
+  const transport = query("[data-transport]");
+  const playHost = document.createElement("span");
+  const seekHost = document.createElement("span");
+  transport.append(playHost, seekHost);
+  const controls = [
+    mountToggle(
+      playHost,
+      {
+        snapshot: () => ({ on: playback().playing, disabled: playback().disabled }),
+        setOn: (on) => command({ type: on ? "play" : "pause" }),
+        subscribe,
       },
-      play: () => command({ type: "play" }),
-      pause: () => {
-        void command({ type: "pause" }).catch(report);
+      { glyph: "play", labels: { off: "Play", on: "Pause" }, fill: true, onError: report },
+    ),
+    mountSlider(
+      seekHost,
+      {
+        snapshot: () => ({ value: playback().progress, min: 0, max: 1, float: true, disabled: playback().disabled }),
+        setValue: (fraction) => command({ type: "seek", position: fraction * duration }),
+        subscribe,
       },
-      seekFraction: (fraction) =>
-        command({ type: "seek", position: fraction * duration }),
-      subscribe: (observer) => {
-        observers.add(observer);
-        return () => {
-          observers.delete(observer);
-        };
-      },
-    },
-    { label: "Coordinated playback", showTime: "full", onError: report },
-  );
+      { label: "Coordinated playback seek", orientation: "horizontal", commit: "release", fill: true, onError: report },
+    ),
+  ];
 
   const loadSource = async (nextExtended: boolean) => {
     const expected = ++generation;
@@ -319,7 +332,11 @@ export function mountBridgeComposition(
   };
   frame = requestAnimationFrame(draw);
   scope.add(() => cancelAnimationFrame(frame));
-  scope.add(() => ui.destroy());
+  scope.add(() => {
+    for (const control of controls) control.destroy();
+    playHost.remove();
+    seekHost.remove();
+  });
   scope.add(disposeSession);
   refresh();
 }

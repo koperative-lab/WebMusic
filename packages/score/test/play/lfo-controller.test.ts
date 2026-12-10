@@ -1,12 +1,11 @@
 import {describe, expect, it, vi} from 'vitest';
 import {
   LfoController,
-  LFO_SHAPES,
   createLfoController,
-  lfoWave,
   type LfoFrameCallback,
   type LfoTarget,
 } from '../../src/play/headless/lfo';
+import {LFO_SHAPES, lfoWave} from '../../src/play';
 
 class FrameScheduler {
   private nextHandle = 1;

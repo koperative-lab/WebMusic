@@ -85,7 +85,8 @@ construction leaves the previous graph and state usable. A successful
 manual caller must reconnect its external route.
 
 ```ts
-import {DEFAULT_EQ_BANDS, createEqController, eqFrequencyToX} from '@webmusic/score/play/headless';
+import {createEqController} from '@webmusic/score/play/headless';
+import {DEFAULT_EQ_BANDS, eqFrequencyToX} from '@webmusic/score/play';
 
 const eq = createEqController({bands: DEFAULT_EQ_BANDS});
 const off = eq.subscribe(() => paint(eq.snapshot()));
@@ -119,7 +120,7 @@ slot index. Custom recipes without metadata retain native parameter descriptors.
 recipe again. Numeric base-value edits update the existing instance; replacing
 a recipe builds a candidate chain and preserves the working chain on failure.
 The legacy effect occupies the reserved compatibility slot before explicit
-inserts. See [Kernel effect ownership](/kernel/api/#effect--webmusickerneleffect).
+inserts. See [Kernel effect ownership](/kernel/api/effect/).
 
 <details class="component-section">
 <summary>API</summary>
@@ -138,14 +139,20 @@ optional. The option types are exported from the same Headless entry.
 | `Effect.bitcrusher(options?)` | `BitcrusherOptions.bits: 6`, clamped to 1–16; waveshaper amplitude quantization. `wet: 1` and `dry: 0` linear gains mix the crushed and untouched signal. | `wet`, `dry` |
 | `Effect.tremolo(options?)` | `TremoloOptions.frequency: 5` Hz, `depth: 0.5` clamped to 0–1. Gain modulation begins at build. | `rate`, `depth` |
 | `Effect.chorus(options?)` | `ChorusOptions.delaySeconds: 0.025`, `depth: 0.005` s, `frequency: 0.8` Hz, `wet: 0.5`; direct dry route has unity gain. | `rate`, `depth`, `wet` |
-| `Effect.filter(options?)` | `FilterOptions.type: 'lowpass'`, `frequency: 1000` Hz, `Q: 1`; optional `gain` in dB otherwise retains the native default. | `frequency`, `Q` |
-| `Effect.delay(options?)` | `DelayOptions.delaySeconds: 0.25`, `feedback: 0.3`, `wet: 0.3`, `dry: 1`; feedback/wet/dry are linear gains. | `time`, `feedback`, `wet` |
+| `Effect.filter(options?)` | `FilterOptions.type: 'lowpass'`, `frequency: 1000` Hz, `Q: 1`; optional `gain` in dB otherwise retains the native default. | `frequency`, `Q`, `gain` |
+| `Effect.delay(options?)` | `DelayOptions.delaySeconds: 0.25`, `feedback: 0.3`, `wet: 0.3`, `dry: 1`; feedback/wet/dry are linear gains. | `time`, `feedback`, `wet`, `dry` |
 | `Effect.distortion(options?)` | `DistortionOptions.amount: 0.4`, `oversample: '2x'`; waveshaper curve strength and native oversampling mode. `drive: 1` linear gain into the shaper, then `wet: 1` / `dry: 0` linear gains mix the distorted and untouched signal. | `drive`, `wet`, `dry` |
-| `Effect.compressor(options?)` | `CompressorOptions`: optional `threshold`, `knee` (dB), `ratio`, `attack`, `release` (s). Omitted values retain native compressor defaults. | `threshold`, `ratio` |
+| `Effect.compressor(options?)` | `CompressorOptions`: optional `threshold`, `knee` (dB), `ratio`, `attack`, `release` (s). Omitted values retain native compressor defaults. | `threshold`, `knee`, `ratio`, `attack`, `release` |
 | `Effect.reverb(options?)` | `ReverbOptions.seconds: 1.8`, `decay: 2.2`, `wet: 0.28`, `dry: 0.82`; seconds/decay have a minimum of 0.1. Generates a stereo noise impulse. | `wet`, `dry` |
 | `Effect.custom(implementation)` | Factory `(context: AudioContext) => EffectNode`, or a fixed `EffectNode`. | Supplied by caller |
 | `Effect.from(recipe)` | Any Kernel `Effect` recipe, such as [`processorEffect(definition)`](/kernel/processors/); a Score `Effect` is returned unchanged. | The recipe's label and parameter descriptors |
 | `Effect.chain(...effects)` | Series composition; skips `null`/`undefined`. An empty chain is unity gain. | No combined map for a nonempty chain |
+
+The insert effects — every factory above but `analyser`, `custom`, `from` and
+`chain` — are [Kernel's effect recipes](/kernel/api/effect/#the-effects-both-families-insert)
+(DEC-158), the ones Audio's effect functions are: each carries its `label`
+(`'Reverb'`) and the parameters a panel sweeps, a gain stage from 0 to 2, and its
+multi-node graphs take down only their own edges on `dispose()`.
 
 `params` lists the actual exported controls, not every underlying node property.
 For example, tremolo `depth` is its modulation gain parameter; changing it does
@@ -188,8 +195,8 @@ An explicit empty band array gives a pass-through graph and empty response.
 | `context` · `input` · `output` | state | The borrowed context and the splice points, once a context exists. |
 | `subscribe(notify)` | subscription | Fires on state change, without an initial callback. Returns the unsubscribe. |
 | `dispose()` · `destroy()` | lifecycle | Final, idempotent cleanup; `destroy` is an alias. Disconnects owned nodes and clears subscribers; never closes the context. Subsequent mutation commands are inert. |
-| `eqFrequencyToX(frequency)` · `eqXToFrequency(x)` · `eqGainToY(gain)` · `eqYToGain(y)` | helper | Pure logarithmic-frequency/linear-gain coordinate conversions; normalized coordinates clamp to 0–1. |
-| `DEFAULT_EQ_BANDS` · `EQ_MIN_FREQUENCY` · `EQ_MAX_FREQUENCY` · `EQ_MAX_GAIN` · `EQ_RESPONSE_SAMPLES` | constant | The default band set and the drawable range (30–18000 Hz, ±18 dB, 64 samples). |
+| `eqFrequencyToX(frequency)` · `eqXToFrequency(x)` · `eqGainToY(gain)` · `eqYToGain(y)` | helper (`@webmusic/score/play`) | Pure logarithmic-frequency/linear-gain coordinate conversions; normalized coordinates clamp to 0–1. Stateless, so the API's (DEC-173). |
+| `DEFAULT_EQ_BANDS` · `EQ_MIN_FREQUENCY` · `EQ_MAX_FREQUENCY` · `EQ_MAX_GAIN` · `EQ_RESPONSE_SAMPLES` | constant (`@webmusic/score/play`) | The default band set and the drawable range (30–18000 Hz, ±18 dB, 64 samples). |
 
 `EqControllerOptions`, `EqControllerState`, `EqBand`, and `EqResponsePoint` are
 exported alongside the class. The EQ has no timer, transport, or named event

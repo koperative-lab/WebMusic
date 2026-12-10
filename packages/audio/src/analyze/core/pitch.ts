@@ -14,6 +14,7 @@
 // ============================================================================
 
 import {PitchDetector} from 'pitchy';
+import {trackPitchFrames} from '../../core/dsp/pitch';
 import {filterTwice, median, nextPowerOfTwo} from './signal';
 import type {PitchNote, PitchTrackResult} from './types';
 
@@ -81,7 +82,8 @@ function toneShare(frame: Float32Array, frequency: number, sampleRate: number): 
  * const {times, frequencies, confidences} = await trackPitch(clip.channelData(0)!, clip.sampleRate);
  * ```
  *
- * `frequencies[f]` is 0 for unvoiced / sub-threshold frames.
+ * `frequencies[f]` is 0 for unvoiced / sub-threshold frames. The frame loop is
+ * the package core's, shared with View's pitch drawing (DEC-169).
  */
 export async function trackPitch(
   channel: Float32Array,
@@ -101,7 +103,6 @@ export async function trackPitch(
     ? 2048
     : Math.max(2048, nextPowerOfTwo((PERIODS_IN_WINDOW * sampleRate) / minFreq));
   const frameSize = Math.max(2, Math.floor(options.frameSize ?? defaultFrame));
-  const hopSize = Math.max(1, Math.floor(options.hopSize ?? frameSize / 4));
   const clarityThreshold = options.clarityThreshold ?? 0.6;
 
   // Band-limit to the register. A fourth-order slope a quarter above the top
@@ -112,51 +113,21 @@ export async function trackPitch(
   if (maxFreq !== undefined && maxFreq * 1.25 < nyquist * 0.9) signal = filterTwice(signal, 'lowpass', sampleRate, maxFreq * 1.25);
   if (minFreq !== undefined) signal = filterTwice(signal, 'highpass', sampleRate, minFreq * 0.6);
 
-  const frameCount =
-    signal.length >= frameSize ? 1 + Math.floor((signal.length - frameSize) / hopSize) : 1;
-  const times = new Float32Array(frameCount);
-  const frequencies = new Float32Array(frameCount);
-  const confidences = new Float32Array(frameCount);
-
   // Optional engines fall back to pitchy if their peer is not installed.
-  let perFrame: ((frame: Float32Array) => [number, number]) | null = null;
-  if (engine !== 'pitchy') {
-    perFrame = await tryAdvancedEngine(engine, sampleRate, frameSize);
-  }
-
-  const detector = perFrame ? null : PitchDetector.forFloat32Array(frameSize);
-  const frame = new Float32Array(frameSize);
-
-  for (let f = 0; f < frameCount; f++) {
-    const start = f * hopSize;
-    for (let i = 0; i < frameSize; i++) {
-      const idx = start + i;
-      frame[i] = idx < signal.length ? signal[idx] : 0;
-    }
-    times[f] = (start + frameSize / 2) / sampleRate;
-
-    let pitch = 0;
-    let clarity = 0;
-    if (perFrame) {
-      [pitch, clarity] = perFrame(frame);
-    } else if (detector) {
-      [pitch, clarity] = detector.findPitch(frame, sampleRate);
-    }
+  const advanced = engine !== 'pitchy' ? await tryAdvancedEngine(engine, sampleRate, frameSize) : null;
+  const detector = advanced ? null : PitchDetector.forFloat32Array(frameSize);
+  const detectOne = advanced ?? ((frame: Float32Array) => detector!.findPitch(frame, sampleRate));
+  // A pitch outside the register reads as unvoiced; with a top to the
+  // register, the fundamental itself has to sound in it.
+  const detect = (frame: Float32Array): readonly [number, number] => {
+    const [pitch, clarity] = detectOne(frame);
     let inRegister = (minFreq === undefined || pitch >= minFreq) && (maxFreq === undefined || pitch <= maxFreq);
-    // With a top to the register, the fundamental itself has to sound in it.
     if (inRegister && maxFreq !== undefined && pitch > 0 && clarity >= clarityThreshold) {
       inRegister = toneShare(frame, pitch, sampleRate) >= FUNDAMENTAL_SHARE;
     }
-    if (clarity >= clarityThreshold && pitch > 0 && inRegister) {
-      frequencies[f] = pitch;
-      confidences[f] = clarity;
-    } else {
-      frequencies[f] = 0;
-      confidences[f] = clarity;
-    }
-  }
-
-  return {times, frequencies, confidences};
+    return [inRegister ? pitch : 0, clarity];
+  };
+  return trackPitchFrames(signal, sampleRate, {frameSize, hopSize: options.hopSize, clarityThreshold, detect});
 }
 
 /**

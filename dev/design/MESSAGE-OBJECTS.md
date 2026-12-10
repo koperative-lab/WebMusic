@@ -17,7 +17,7 @@ UI Kit `/controls` (single-value controls).
 Source: [platform/kernel/src/module/message.ts](../../platform/kernel/src/module/message.ts),
 [platform/kernel/src/message/](../../platform/kernel/src/message/) and
 [packages/ui/src/controls.ts](../../packages/ui/src/controls.ts).
-Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
+Owning references: [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx) and
 [UI Kit controls](../../doc/src/content/docs/uikit/values.mdx).
 Delivery owner: [STATUS](../STATUS.md), MSG-01.
 
@@ -142,4 +142,4 @@ steps through them in place when there is none.
 | MSG-A4 | `sig` and `ramp` change a modulated parameter on the scheduled sample in an offline render |
 | MSG-A5 | A rebuild keeps a running `metro`, a `counter`'s count and a `toggle`'s value; a failed rebuild emits nothing |
 | MSG-A6 | Every control is operable by pointer and keyboard, announces its value and follows the visual checklist |
-| MSG-A7 | A recursive patch stops with `MessageStackOverflowError` instead of hanging |
+| MSG-A7 | A recursive graph stops with `MessageStackOverflowError` instead of hanging |

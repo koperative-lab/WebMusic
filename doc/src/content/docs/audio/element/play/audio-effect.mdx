@@ -10,10 +10,14 @@ import EffectDemo from '../../../../../components/elements/EffectDemo.astro';
 <EffectDemo tag="audio-effect" />
 
 `<audio-effect>` declares one insert in the selected module's chain. The declaration
-renders nothing; an attached `<score-synth-panel sections="effects">` edits its
-realized parameters. In the demo the effect sits inside `<audio-player>`, so it joins
-that player's own chain, and starts as a `filter`; use the type switch above the
-demo to hear each recipe replace the slot in place.
+renders nothing; an [`<audio-panel>`](/audio/element/play/audio-panel/) targeting it
+edits its realized parameters. In the demo the effect sits inside `<audio-player>`, so
+it joins that player's own chain, and starts as a `filter`; use the type switch above
+the demo to hear each recipe replace the slot in place.
+
+It offers the same eleven effects as [`<score-effect>`](/score/element/play/score-effect/),
+with the same attributes, parameters and sound: both are Kernel's effect recipes
+(DEC-158), so an insert reads alike whichever player it is on.
 
 A Rack desk or mixer can host the same declaration on its master bus, as the
 [modular composition](/bridge/modular-composition/) example shows with Score and
@@ -28,10 +32,10 @@ Audio inserts on one bus.
 </script>
 
 <audio-effect id="filter" target="#desk" type="filter" frequency="1200"></audio-effect>
-<score-synth-panel target="#filter" sections="effects"></score-synth-panel>
+<audio-panel target="#filter"></audio-panel>
 ```
 
-Register the target owner and Score panel through their owning entries as in
+Register the target owner and the panel through their owning entries as in
 [the runnable composition](/bridge/modular-composition/).
 
 ## Ports and composition
@@ -63,7 +67,7 @@ routing semantics here.
 
 | Member | Contract |
 | --- | --- |
-| `type` | Recipe kind, default `gain`; unknown kinds report an error. `AUDIO_EFFECT_TYPES` from this entry lists the kinds (DEC-094). |
+| `type` | Recipe kind, default `gain`; unknown kinds report an error. `AUDIO_EFFECT_TYPES` from this entry lists the kinds (DEC-094): Kernel's `EFFECT_TYPES`, the ones `<score-effect>` accepts (DEC-158). |
 | `target` | Unique module selector in the current root; discovery follows replacement without preparing audio. |
 | `.moduleTarget` | `ModuleHandle`, `null`, or `undefined`. Object wins; null unbinds; undefined resumes selector/context lookup. |
 | `.effect` | Custom domain `Effect` recipe; overrides the built-in type and numeric attributes. Assign undefined to restore declaration recipes. |
@@ -76,12 +80,22 @@ Numeric attributes require finite values and apply only to the selected recipe.
 Changing a recipe attribute replaces that slot transactionally. Editing its live
 `ParamHandle` changes the existing instance in place.
 
-| Type | Attributes | Meaning/defaults |
-| --- | --- | --- |
-| `gain` | `gain` | Linear gain, default 1. |
-| `filter` | `filter-type`, `frequency`, `q`, `gain` | Defaults: lowpass, 1000 Hz, Q 1, 0 dB. |
-| `delay` | `time`, `feedback`, `wet`, `dry` | Defaults: 0.25 s, 0.3, 0.3, 1. |
-| `compressor` | `threshold`, `knee`, `ratio`, `attack`, `release` | Defaults: -24 dB, 30 dB, 12, 0.003 s, 0.25 s. |
+| Type | Attributes | Live parameters | Defaults |
+| --- | --- | --- | --- |
+| `gain` | `gain` | `gain` | Linear 1. |
+| `panner` | `pan` | `pan` | 0, -1 left to 1 right. |
+| `filter` | `filter-type`, `frequency`, `q`, `gain` | `frequency`, `Q`, `gain` | lowpass, 1000 Hz, Q 1, 0 dB. |
+| `delay` | `time`, `feedback`, `wet`, `dry` | `time`, `feedback`, `wet`, `dry` | 0.25 s, 0.3, 0.3, 1. |
+| `reverb` | `seconds`, `decay`, `wet`, `dry` | `wet`, `dry` | A 1.8 s tail decaying at 2.2; wet 0.28, dry 0.82. |
+| `compressor` | `threshold`, `knee`, `ratio`, `attack`, `release` | all five | -24 dB, 30 dB, 12, 0.003 s, 0.25 s. |
+| `limiter` | `threshold`, `release` | `threshold`, `ratio` | -3 dB, 0.1 s, at 20:1 with no knee. |
+| `tremolo` | `frequency`, `depth` | `rate`, `depth` | 5 Hz, 0.5. |
+| `chorus` | `time`, `frequency`, `depth`, `wet` | `rate`, `depth`, `wet` | 0.025 s, 0.8 Hz, 0.005 s, 0.5. |
+| `distortion` | `amount`, `drive`, `wet`, `dry` | `drive`, `wet`, `dry` | 0.4, 1, 1, 0. |
+| `bitcrusher` | `bits`, `wet`, `dry` | `wet`, `dry` | 6 bits, 1, 0. |
+
+A panel titles the insert by its `type` and sweeps each parameter over the
+recipe's range, widened to hold a value an attribute set beyond it.
 
 ### Events and ownership
 
@@ -111,4 +125,4 @@ effect lifetime.
 - [Audio recipe defaults](/audio/headless/play/effects/) — every recipe and its default values.
 - [`<score-synth-panel>`](/score/element/play/score-synth-panel/) — the attached parameter panel.
 - [Modular composition](/bridge/modular-composition/) — inserts on a shared Rack bus.
-- [InsertChain and ownership](/kernel/api/#effect--webmusickerneleffect) — the chain that owns realized effects.
+- [InsertChain and ownership](/kernel/api/effect/) — the chain that owns realized effects.

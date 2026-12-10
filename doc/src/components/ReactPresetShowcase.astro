@@ -29,7 +29,7 @@ const canvasSize =
   import { createRoot } from 'react-dom/client';
   import { arabesqueExcerpt, loadArabesqueScore } from './headless/arabesque-score';
   import {
-    AnalysisSummary,
+    ScoreAnalysisSummary,
     SimplePianoRoll,
     SimpleScorePlayer,
     SimpleScoreWorkspace,
@@ -102,8 +102,8 @@ const canvasSize =
     }
 
     if (demo === 'analysis') {
-      title.textContent = 'AnalysisSummary';
-      element = React.createElement(AnalysisSummary, {
+      title.textContent = 'ScoreAnalysisSummary';
+      element = React.createElement(ScoreAnalysisSummary, {
         score,
         className: 'react-demo-analysis',
       });

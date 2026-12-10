@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {
-  controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber,
-  mountCurve, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountToggle, mountWavetable,
-} from '../src/controls';
+import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable} from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
 
@@ -104,6 +101,16 @@ describe('single-value controls', () => {
     expect([...named.element.children].map(node => node.className)).toEqual(['wui-knob', 'wui-control__readout', 'wui-control__caption']);
     expect([caption.textContent, caption.getAttribute('aria-hidden'), caption.getAttribute('part')]).toEqual(['Cutoff', 'true', 'caption dial-caption']);
     expect(named.element.querySelector('.wui-knob')!.getAttribute('aria-label')).toBe('Filter cutoff');
+  });
+
+  it('a dial without its readout is the knob alone and still speaks its value (DEC-115)', () => {
+    const state = store({value: 0.5, min: 0, max: 1, float: true});
+    const binding = {snapshot: () => state.get(), setValue: (value: number) => state.set({...state.get(), value}), subscribe: state.subscribe};
+    const bare = mountDial(host(), binding, {label: 'Volume', readout: false});
+    expect([...bare.element.children].map(node => node.className)).toEqual(['wui-knob']);
+    expect(bare.element.querySelector('[role="slider"]')!.getAttribute('aria-valuetext')).toBe('0.5');
+    state.set({...state.get(), value: 0.25});
+    expect(bare.element.querySelector('[role="slider"]')!.getAttribute('aria-valuetext')).toBe('0.25');
   });
 
   it('a drag sets the depth of the modulation being set, and leaves the value alone (DEC-104)', () => {
@@ -356,6 +363,92 @@ describe('single-value controls', () => {
     expect(window.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('toggle draws play and pause and is named for what a press does, with labels (DEC-115)', () => {
+    const state = store({on: false});
+    const handle = mountToggle(host(), {snapshot: () => state.get(), setOn: on => state.set({on}), subscribe: state.subscribe},
+      {glyph: 'play', labels: {off: 'Play', on: 'Pause'}});
+    const button = handle.element.querySelector('button')!;
+    expect([button.getAttribute('aria-label'), button.hasAttribute('aria-pressed'), handle.element.dataset.on]).toEqual(['Play', false, 'false']);
+    expect(button.querySelector('path')!.getAttribute('d')).toBe('M7 5v14l11-7z');
+    button.click();
+    expect([button.getAttribute('aria-label'), button.title, handle.element.dataset.on]).toEqual(['Pause', 'Pause', 'true']);
+    expect(button.querySelector('path')!.getAttribute('d')).toBe('M8 5v14M16 5v14');
+    // Without labels it says whether it is on, as before.
+    const plain = mountToggle(host(), {snapshot: () => state.get(), setOn: on => state.set({on}), subscribe: state.subscribe});
+    expect(plain.element.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
+    handle.destroy(); plain.destroy();
+  });
+
+  it('toggle draws the glyph its pair names in each state (DEC-116)', () => {
+    const state = store({on: false});
+    const binding = {snapshot: () => state.get(), setOn: (on: boolean) => state.set({on}), subscribe: state.subscribe};
+    const record = mountToggle(host(), binding, {glyph: {off: 'record', on: 'stop'}, labels: {off: 'Record', on: 'Stop recording'}});
+    const onlyOn = mountToggle(host(), binding, {glyph: {on: 'stop'}});
+    const path = (handle: {element: HTMLElement}) => handle.element.querySelector('path')?.getAttribute('d') ?? null;
+    expect([path(record), path(onlyOn)]).toEqual(['M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12z', null]);
+    expect(record.element.querySelector('svg')!.getAttribute('part')).toBe('icon toggle-icon');
+    state.set({on: true});
+    expect([path(record), path(onlyOn)]).toEqual(['M6 6h12v12H6z', 'M6 6h12v12H6z']);
+    record.destroy(); onlyOn.destroy();
+  });
+
+  it('toggle shows a few characters in place of a glyph and keeps them as it is switched (DEC-117)', () => {
+    const state = store({on: false});
+    const mute = mountToggle(host(), {snapshot: () => state.get(), setOn: (on: boolean) => state.set({on}), subscribe: state.subscribe},
+      {label: 'Mute Piano', text: 'M'});
+    const cell = mute.element.querySelector<HTMLButtonElement>('[part~="toggle-cell"]')!;
+    const shown = () => [cell.querySelector('svg') !== null, cell.querySelector('[part~="toggle-text"]')?.textContent, cell.getAttribute('aria-pressed')];
+    expect(shown()).toEqual([false, 'M', 'false']);
+    expect([cell.getAttribute('aria-label'), cell.dataset.text]).toEqual(['Mute Piano', 'true']);
+    cell.click();
+    // No cross over the letter: the inverted cell says it is on.
+    expect(shown()).toEqual([false, 'M', 'true']);
+    cell.click();
+    expect(shown()).toEqual([false, 'M', 'false']);
+    mute.destroy();
+  });
+
+  it('button draws a named glyph and a few characters after it, which are not its name (DEC-116)', () => {
+    const press = vi.fn();
+    const plain = mountButton(host(), {snapshot: () => ({}), press});
+    const download = mountButton(host(), {snapshot: () => ({}), press}, {label: 'Download WAV', glyph: 'download', text: ' WAV '});
+    const cellOf = (handle: {element: HTMLElement}) => handle.element.querySelector<HTMLButtonElement>('[part~="button-cell"]')!;
+    // The default is the bang, and no text.
+    expect(cellOf(plain).querySelector('path')!.getAttribute('d')).toBe('M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z');
+    expect([cellOf(plain).dataset.text, plain.element.querySelector('[part~="button-text"]')]).toEqual([undefined, null]);
+    const cell = cellOf(download);
+    const text = cell.querySelector('[part~="button-text"]')!;
+    expect([cell.getAttribute('aria-label'), cell.dataset.text, text.textContent, text.getAttribute('aria-hidden')]).toEqual(['Download WAV', 'true', 'WAV', 'true']);
+    expect(cell.querySelector('path')!.getAttribute('d')).toBe('M12 4v11M7 10l5 5 5-5');
+    cell.click();
+    expect(press).toHaveBeenCalledOnce();
+    plain.destroy(); download.destroy();
+  });
+
+  it('slider sets the value once a drag is let go, with commit: release, and reads out its own text (DEC-115)', () => {
+    const state = store({value: 0, min: 0, max: 1, float: true});
+    const setValue = vi.fn((value: number) => state.set({...state.get(), value}));
+    const handle = mountSlider(host(), {snapshot: () => state.get(), setValue, subscribe: state.subscribe},
+      {commit: 'release', valueText: value => `${Math.round(value * 90)} s`});
+    const track = handle.element.querySelector<HTMLElement>('[role="slider"]')!;
+    track.getBoundingClientRect = () => ({x: 0, y: 0, top: 0, left: 0, right: 200, bottom: 20, width: 200, height: 20, toJSON: () => ({})}) as DOMRect;
+    const pointer = (type: string, x: number) => {
+      const event = new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: 10});
+      Object.defineProperty(event, 'pointerId', {value: 1});
+      track.dispatchEvent(event);
+    };
+    pointer('pointerdown', 40);
+    pointer('pointermove', 100);
+    // The binding moves on (a playhead) while the drag is held; the slider shows the drag.
+    state.set({...state.get(), value: .05});
+    expect(setValue).not.toHaveBeenCalled();
+    expect(track.getAttribute('aria-valuetext')).toBe('45 s');
+    pointer('pointerup', 100);
+    expect(setValue.mock.calls).toEqual([[.5]]);
+    expect(track.getAttribute('aria-valuetext')).toBe('45 s');
+    handle.destroy();
+  });
+
   it('tabs are a radio group with the current cell inverted', () => {
     const state = store({items: ['a', 'b', 'c'], index: 1});
     const handle = mountTabs(host(), {snapshot: () => state.get(), select: index => state.set({...state.get(), index}), subscribe: state.subscribe});
@@ -365,6 +458,133 @@ describe('single-value controls', () => {
     expect(state.get().index).toBe(2);
     cells[0]!.click();
     expect(state.get().index).toBe(0);
+  });
+
+  it('list is a listbox: one row selected, arrows, Home and End choose, a disabled list takes nothing', () => {
+    const state = store({items: ['Opening', 'Theme', 'Coda'], index: 1, disabled: false});
+    const select = vi.fn((index: number) => state.set({...state.get(), index}));
+    const handle = mountList(host(), {snapshot: () => state.get(), select, subscribe: state.subscribe}, {label: 'Sections'});
+    expect(handle.element.getAttribute('role')).toBe('listbox');
+    expect(handle.element.getAttribute('aria-label')).toBe('Sections');
+    expect(handle.element.getAttribute('part')).toContain('list-root');
+    const rows = () => [...handle.element.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(rows().map(row => row.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+    expect(rows().map(row => row.tabIndex)).toEqual([-1, 0, -1]);
+    expect(rows()[0]!.getAttribute('part')).toBe('cell list-cell');
+    key(rows()[1]!, 'ArrowDown');
+    expect(state.get().index).toBe(2);
+    key(rows()[2]!, 'ArrowDown');
+    expect(state.get().index).toBe(2);
+    key(rows()[2]!, 'Home');
+    expect(state.get().index).toBe(0);
+    key(rows()[0]!, 'End');
+    expect(state.get().index).toBe(2);
+    rows()[1]!.click();
+    expect(state.get().index).toBe(1);
+    // New items rebuild the rows; the index the binding holds stays the selection.
+    state.set({...state.get(), items: ['A', 'B']});
+    expect(rows().map(row => row.textContent)).toEqual(['A', 'B']);
+    expect(rows()[1]!.getAttribute('aria-selected')).toBe('true');
+    state.set({...state.get(), disabled: true});
+    expect(handle.element.hasAttribute('aria-disabled')).toBe(true);
+    expect(rows().every(row => row.disabled)).toBe(true);
+    select.mockClear();
+    rows()[0]!.click();
+    expect(select).not.toHaveBeenCalled();
+    handle.destroy();
+    expect(handle.element.isConnected).toBe(false);
+  });
+
+  it('list rows can be numbered, carry a detail and a mark, and leave choosing to a press (DEC-118)', () => {
+    const state = store<{items: ({label: string; detail?: string; mark?: 'loading' | 'error'})[]; index: number}>({
+      items: [{label: 'Intro', detail: '1:00'}, {label: 'Verse', mark: 'loading'}, {label: 'Coda', mark: 'error'}], index: 0,
+    });
+    const select = vi.fn((index: number) => state.set({...state.get(), index}));
+    const handle = mountList(host(), {snapshot: () => state.get(), select, subscribe: state.subscribe}, {label: 'Queue', numbered: true, followFocus: false});
+    const rows = () => [...handle.element.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    const part = (row: Element, name: string) => row.querySelector<HTMLElement>(`[part~="${name}"]`);
+    expect(rows().map(row => part(row, 'list-number')!.textContent)).toEqual(['1', '2', '3']);
+    expect(part(rows()[0]!, 'list-number')!.getAttribute('aria-hidden')).toBe('true');
+    expect(rows().map(row => part(row, 'list-label')!.textContent)).toEqual(['Intro', 'Verse', 'Coda']);
+    expect(part(rows()[0]!, 'list-detail')!.textContent).toBe('1:00');
+    // A mark takes the detail's place and is said in the row's name.
+    expect(rows().map(row => row.dataset.mark)).toEqual([undefined, 'loading', 'error']);
+    expect(rows()[1]!.hasAttribute('aria-busy')).toBe(true);
+    expect(part(rows()[1]!, 'list-mark')!.querySelectorAll('[part="list-mark-square"]')).toHaveLength(4);
+    expect(part(rows()[2]!, 'list-mark')!.querySelector('svg')).not.toBeNull();
+    expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['Intro, 1:00', 'Verse, loading', 'Coda, failed to load']);
+    // The arrow keys move the focus and the tab stop, and choose nothing.
+    key(rows()[0]!, 'ArrowDown');
+    expect(select).not.toHaveBeenCalled();
+    expect(rows().map(row => row.tabIndex)).toEqual([-1, 0, -1]);
+    key(rows()[1]!, 'End');
+    expect(rows().map(row => row.tabIndex)).toEqual([-1, -1, 0]);
+    expect(select).not.toHaveBeenCalled();
+    rows()[2]!.click();
+    expect(select).toHaveBeenCalledWith(2);
+    // Leaving the list hands the tab stop back to the current row.
+    key(rows()[2]!, 'Home');
+    expect(rows().map(row => row.tabIndex)).toEqual([0, -1, -1]);
+    rows()[0]!.dispatchEvent(new FocusEvent('focusout', {bubbles: true, relatedTarget: null}));
+    expect(rows().map(row => row.tabIndex)).toEqual([-1, -1, 0]);
+    // A detail or a mark that changes is patched onto the same row.
+    const row = rows()[1]!;
+    state.set({...state.get(), items: [{label: 'Intro', detail: '1:00'}, {label: 'Verse', detail: '0:42'}, {label: 'Coda', mark: 'error'}]});
+    expect(rows()[1]).toBe(row);
+    expect(row.dataset.mark).toBeUndefined();
+    expect(row.hasAttribute('aria-busy')).toBe(false);
+    expect(part(row, 'list-mark')!.hidden).toBe(true);
+    expect(part(row, 'list-detail')!.hidden).toBe(false);
+    expect(part(row, 'list-detail')!.textContent).toBe('0:42');
+    expect(row.getAttribute('aria-label')).toBe('Verse, 0:42');
+    handle.destroy();
+  });
+
+  it('dial says a value in its own words and turns by its own step (DEC-121)', () => {
+    const state = store({value: 1, min: 0, max: 3, float: false});
+    const handle = mountDial(host(), {snapshot: () => state.get(), setValue: value => state.set({...state.get(), value}), subscribe: state.subscribe},
+      {label: 'Wave', valueText: value => ['sine', 'triangle', 'square', 'saw'][Math.round(value)]!, keyStep: 1});
+    const knob = handle.element.querySelector<HTMLElement>('[role="slider"]')!;
+    expect(handle.element.querySelector('[part~="dial-readout"]')!.textContent).toBe('triangle');
+    expect(knob.getAttribute('aria-valuetext')).toBe('triangle');
+    key(knob, 'ArrowRight');
+    expect(state.get().value).toBe(2);
+    expect(handle.element.querySelector('[part~="dial-readout"]')!.textContent).toBe('square');
+    handle.destroy();
+  });
+
+  it('holds a button that has release, and draws text alone without a glyph (DEC-122)', () => {
+    const calls: string[] = [];
+    let active = false;
+    const handle = mountButton(host(), {snapshot: () => ({active}), press: () => calls.push('press'), release: () => calls.push('release')}, {label: 'Pad A1', text: 'A1'});
+    const button = handle.element.querySelector('button')!;
+    expect(button.querySelector('svg')).toBeNull();
+    expect(button.querySelector('[part~="button-text"]')!.textContent).toBe('A1');
+    const pointer = (type: string, pointerId = 1) => {
+      const event = new MouseEvent(type, {bubbles: true, cancelable: true, button: 0});
+      Object.defineProperty(event, 'pointerId', {value: pointerId});
+      button.dispatchEvent(event);
+    };
+    pointer('pointerdown');
+    expect(calls).toEqual(['press']);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    button.click();
+    expect(calls).toEqual(['press']);
+    pointer('pointerup');
+    expect(calls).toEqual(['press', 'release']);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    key(button, ' ');
+    key(button, ' ', {repeat: true});
+    expect(calls).toEqual(['press', 'release', 'press']);
+    button.dispatchEvent(new KeyboardEvent('keyup', {key: ' ', bubbles: true}));
+    expect(calls).toEqual(['press', 'release', 'press', 'release']);
+    // A pad held elsewhere, as by typing, shows pressed.
+    active = true;
+    handle.update();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    pointer('pointerdown', 2);
+    handle.destroy();
+    expect(calls.at(-1)).toBe('release');
   });
 
   it('multislider sets a bar from the keyboard and reports its values', () => {
@@ -857,3 +1077,103 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     handle.destroy();
   });
 });
+
+describe('createControlGlyph (DEC-125)', () => {
+  it('draws the glyph an object draws, on its own, for a caller\'s control', () => {
+    const play = createControlGlyph(document, 'play');
+    const pause = createControlGlyph(document, 'pause');
+    expect([play.localName, play.getAttribute('aria-hidden'), play.getAttribute('stroke'), play.getAttribute('fill')]).toEqual(['svg', 'true', 'currentColor', 'none']);
+    expect(play.innerHTML).not.toBe(pause.innerHTML);
+    // The same paths a toggle with `glyph: 'play'` draws.
+    const host = document.createElement('div');
+    document.body.append(host);
+    mountToggle(host, {snapshot: () => ({on: false}), setOn: () => undefined}, {glyph: 'play'});
+    expect(host.querySelector('svg')!.innerHTML).toBe(play.innerHTML);
+    host.remove();
+  });
+
+  it('draws a microphone and a tap, each a glyph of its own (DEC-131)', () => {
+    const drawn = (['microphone', 'tap', 'bang'] as const).map((glyph) => createControlGlyph(document, glyph).innerHTML);
+    expect(new Set(drawn).size).toBe(3);
+    const host = document.createElement('div');
+    document.body.append(host);
+    mountToggle(host, {snapshot: () => ({on: true}), setOn: () => undefined}, {glyph: {off: 'microphone', on: 'microphone'}, labels: {off: 'Open', on: 'Close'}});
+    expect(host.querySelector('svg')!.innerHTML).toBe(drawn[0]);
+    const other = document.createElement('div');
+    document.body.append(other);
+    mountButton(other, {snapshot: () => ({}), press: () => undefined}, {glyph: 'tap', label: 'Tap'});
+    expect(other.querySelector('svg')!.innerHTML).toBe(drawn[1]);
+    host.remove();
+    other.remove();
+  });
+
+  it('draws the notation glyphs, each one its own, with filled noteheads where a note is black (DEC-135)', () => {
+    const names = ['dot', 'rest', 'flat', 'natural', 'sharp', 'tie', 'page', 'flow', 'larger', 'smaller',
+      'note-whole', 'note-half', 'note-quarter', 'note-eighth', 'note-16th', 'note-32nd', 'note-64th', 'half', 'bang'] as const;
+    const drawn = names.map((glyph) => createControlGlyph(document, glyph).innerHTML);
+    expect(new Set(drawn).size).toBe(names.length);
+    // A white note's head is an outline; a black one's is filled.
+    expect(createControlGlyph(document, 'note-half').querySelector('[fill="currentColor"]')).toBeNull();
+    expect(createControlGlyph(document, 'note-quarter').querySelector('[fill="currentColor"]')).not.toBeNull();
+  });
+});
+
+describe('mountMenu with glyphs (DEC-135)', () => {
+  it('shows the current glyph in place of its text, and each choice\'s glyph before its name', () => {
+    const state = store({items: ['Half note', 'Quarter note', 'Eighth note'], index: 1});
+    const binding = {snapshot: () => state.get(), select: (index: number) => state.set({...state.get(), index}), subscribe: state.subscribe};
+    const window = host();
+    const glyphs = ['note-half', 'note-quarter', 'note-eighth'] as const;
+    const menu = mountMenu(host(), binding, {label: 'Note value', cardHost: window, glyphs});
+    const trigger = menu.element.querySelector('button')!;
+    const value = trigger.querySelector('[part~="menu-value"]')!;
+    const drawn = (glyph: typeof glyphs[number]) => createControlGlyph(document, glyph).innerHTML;
+    expect([value.textContent, value.querySelector('[part~="menu-glyph"]')!.innerHTML, trigger.getAttribute('aria-label')])
+      .toEqual(['', drawn('note-quarter'), 'Note value: Quarter note']);
+    trigger.click();
+    const choices = [...window.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(choices.map((choice) => [choice.textContent, choice.querySelector('[part~="menu-glyph"]')!.innerHTML, choice.getAttribute('aria-selected')]))
+      .toEqual([['Half note', drawn('note-half'), 'false'], ['Quarter note', drawn('note-quarter'), 'true'], ['Eighth note', drawn('note-eighth'), 'false']]);
+    choices[2]!.click();
+    expect([state.get().index, value.querySelector('[part~="menu-glyph"]')!.innerHTML, trigger.getAttribute('aria-label')])
+      .toEqual([2, drawn('note-eighth'), 'Note value: Eighth note']);
+    menu.destroy();
+  });
+});
+
+describe('mountText (DEC-133)', () => {
+  it('keeps what is typed until Enter or leaving it sends it, and gives the bound value back on Escape', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const sent: string[] = [];
+    let value = '3/2';
+    const listeners = new Set<() => void>();
+    const handle = mountText(host, {
+      snapshot: () => ({value, placeholder: 'Onset'}),
+      setValue: (next) => { sent.push(next); value = next; for (const listener of listeners) listener(); },
+      subscribe: (notify) => { listeners.add(notify); return () => listeners.delete(notify); },
+    }, {label: 'Onset in quarters'});
+    const field = host.querySelector<HTMLInputElement>('[part~="text-field"]')!;
+    expect([field.value, field.placeholder, field.getAttribute('aria-label'), field.type]).toEqual(['3/2', 'Onset', 'Onset in quarters', 'text']);
+    field.value = '7/3';
+    field.dispatchEvent(new Event('input'));
+    expect(sent).toEqual([]);
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', cancelable: true}));
+    expect([sent, field.value]).toEqual([['7/3'], '7/3']);
+    field.value = 'oops';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}));
+    expect([sent, field.value]).toEqual([['7/3'], '7/3']);
+    field.value = '1';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new Event('blur'));
+    expect(sent).toEqual(['7/3', '1']);
+    // A blur with nothing typed sends nothing.
+    field.dispatchEvent(new Event('blur'));
+    expect(sent).toEqual(['7/3', '1']);
+    handle.destroy();
+    expect(host.querySelector('[part~="text-field"]')).toBeNull();
+    host.remove();
+  });
+});
+

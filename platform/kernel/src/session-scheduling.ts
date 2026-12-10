@@ -1,6 +1,10 @@
 import type {TransportClockReader} from './transport';
 import type {SyncLoopRegion, TransportCommand} from './sync';
 
+/**
+ * The Session's scheduling binding at one moment: its epoch and phase, the anchor
+ * between reference time and position, the rate, and whether it is paused.
+ */
 export interface SessionSchedulingSnapshot {
   readonly epoch: number;
   readonly phase: 'invalidated' | 'ready' | 'disposed';
@@ -13,6 +17,7 @@ export interface SessionSchedulingSnapshot {
   readonly loop: Readonly<SyncLoopRegion> | null;
 }
 
+/** A stretch of reference time a scheduler fills: its epoch, its loop pass, and its reference and position bounds. */
 export interface SessionScheduleSegment {
   readonly epoch: number;
   /** Zero includes the intro and first pass; later loop passes increment it. */
@@ -24,6 +29,10 @@ export interface SessionScheduleSegment {
   readonly rate: number;
 }
 
+/**
+ * A change of the Session's scheduling binding: invalidated, anchored or disposed,
+ * with the snapshot and the command that caused it.
+ */
 export interface SessionSchedulingEvent {
   readonly type: 'invalidate' | 'anchor' | 'dispose';
   readonly snapshot: SessionSchedulingSnapshot;

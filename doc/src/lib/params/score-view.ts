@@ -364,4 +364,25 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
       {name: 'fitToWidth', note: 'Read-only effective keyboard fitting flag, equal to !scrollable and true by default.'},
     ],
   },
+  'score-live': {
+    tag: 'score-live', entry: ENTRY,
+    params: [
+      {name: 'type', kind: 'enum', options: ['piano-roll', 'waterfall'], switch: true, fallback: 'piano-roll', note: 'piano-roll: a row per pitch, the newest moment at the right edge. waterfall: a column per pitch laid out as a keyboard\'s keys, the newest moment at the bottom edge. Unknown values fall back to piano-roll; switching keeps what was played.'},
+      {name: 'input', kind: 'text', placeholder: '#keys', fallback: 'follow the enclosing player or Rack part, else wait for notes', note: 'Explicit input: a player, a Rack part or an element dispatching webscore:noteon / webscore:noteoff, such as score-note-input. A new source starts an empty window; an unresolved selector never falls back.'},
+      {name: 'port', kind: 'text', placeholder: 'source', fallback: 'follow the input element’s own notes', note: 'Follow this named source port (a webmusic.score playback source) on the input module instead of the element, as score-pitch does. Also selects the port of an explicit .inputModule (default source).'},
+      {name: 'window-seconds', kind: 'number', min: 0.5, step: 0.5, fallback: '5', note: 'Seconds of history drawn, never below 0.5. Notes that ended before the window leave it.'},
+      {name: 'width', kind: 'text', placeholder: '480', fallback: 'stretches to the container', note: 'Drawing width, a default like an image\'s — a bare number is px, anything else is used as a CSS length.'},
+      {name: 'height', kind: 'text', placeholder: '160', fallback: '10rem', note: 'Drawing height — a bare number is px, anything else is used as a CSS length.'},
+      {name: 'min-pitch', kind: 'number', min: 0, max: 127, step: 1, placeholder: '48', fallback: 'C3, lower by whole octaves to hold what was played', note: 'MIDI pitch of the lowest row or column.'},
+      {name: 'max-pitch', kind: 'number', min: 0, max: 127, step: 1, placeholder: '84', fallback: 'C6, higher by whole octaves to hold what was played', note: 'MIDI pitch of the highest row or column. Give both ends to line a waterfall up with a score-pitch keyboard of the same range.'},
+      {name: 'note-color', kind: 'text', placeholder: '#2563eb', fallback: '--wm-score-view-note, else --wm-foreground', note: 'Fill of notes already released: any CSS colour.'},
+      {name: 'active-note-color', kind: 'text', placeholder: '#f59e0b', fallback: '--wm-score-view-active-note, else --wm-accent', note: 'Fill of notes held now: any CSS colour.'},
+    ],
+    properties: [
+      {name: 'type', note: 'Writable reflected type; unknown values resolve to piano-roll.'},
+      {name: 'windowSeconds', note: 'Read-only seconds of history, at least 0.5.'},
+      {name: 'active', note: 'Read-only copy of the ascending MIDI pitches held now, one entry per occurrence, including notes outside the drawn range.'},
+      {name: 'inputModule', note: 'Explicit module input (DEC-068): its source port, or the one port names. null follows nothing; undefined returns to input, then the enclosing player.'},
+    ],
+  },
 };

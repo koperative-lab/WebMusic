@@ -10,6 +10,7 @@ import type {ConnectionLease} from '@webmusic/kernel/module';
 import {EXTERNAL_TIMING_CAPABILITIES, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES, type PlaybackTimingCapabilities, type PlaybackSchedulingMode} from './engines/buffer-engine';
 import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type PlayerTimeUpdate} from './player';
 import {normalizeLoopOption} from './engines/buffer-engine';
+import type {LoadClipFromUrlOptions} from '../../io/load';
 
 /** Borrowed group playback. Releasing a connection never stops or disposes it. */
 export interface AudioPlayerTransport {
@@ -50,6 +51,14 @@ export interface AudioPlayerTransport {
   onLoad?(notify: () => void): () => void;
   onEnd?(notify: () => void): () => void;
   onError?(notify: (error: Error) => void): () => void;
+}
+
+/** The next source as its owner prepares it outside the player (see {@link AudioPlayer.setPreparation}). */
+export interface AudioPlayerPreparation {
+  /** The owner is fetching or decoding the next source. */
+  readonly loading?: boolean;
+  /** Preparing the next source failed; the current clip stays selected. */
+  readonly error?: Error;
 }
 
 export interface AudioPlayerOptions extends AudioClipPlayerOptions {
@@ -95,6 +104,8 @@ export class AudioPlayer {
   private selectedClip?: AudioClip;
   private engine?: AudioClipPlayer;
   private borrowed?: AudioPlayerTransport;
+  /** The owner's preparation of the next source, until a clip or a transport is committed. */
+  private preparation?: {readonly loading: boolean; readonly error?: Error};
   private scheduling?: ConnectionLease;
   private context?: AudioContext;
   private output?: AnalyserNode;
@@ -248,8 +259,10 @@ export class AudioPlayer {
   get duration(): number { return this.borrowed?.duration ?? this.engine?.duration ?? this.selectedClip?.duration ?? 0; }
   get progress(): number { return this.duration > 0 ? this.seconds / this.duration : 0; }
   get playing(): boolean { return this.borrowed?.playing ?? this.engine?.playing ?? false; }
-  get loading(): boolean { return this.borrowed?.loading ?? false; }
-  get loadError(): Error | undefined { return this.borrowed?.loadError; }
+  /** Whether the next source is being prepared: by the borrowed transport, or by this player's owner. */
+  get loading(): boolean { return this.preparation?.loading === true || (this.borrowed?.loading ?? false); }
+  /** The failure of preparing the next source: the owner's, else the borrowed transport's. */
+  get loadError(): Error | undefined { return this.preparation?.error ?? this.borrowed?.loadError; }
   get scratching(): boolean { return this.borrowed?.scratching ?? this.engine?.scratching ?? false; }
   get clock(): TransportClockReader | undefined { return this.borrowed ? this.borrowed.clock : this.engine?.clock; }
   /**
@@ -364,10 +377,33 @@ export class AudioPlayer {
     return undefined;
   }
 
+  /**
+   * Report the next source as this player's owner prepares it outside the
+   * player — an Element fetching and decoding its `src` — so `loading`,
+   * `loadError`, `loadstatechange` and the `source` port say so while the
+   * current clip stays selected (DEC-171). Committing a clip or a transport
+   * (a document's included) ends it, as `undefined` does.
+   */
+  setPreparation(state: AudioPlayerPreparation | undefined): void {
+    if (this.disposed) return;
+    const next = state && (state.loading || state.error) ? {loading: state.loading === true, ...(state.error ? {error: state.error} : {})} : undefined;
+    if (next?.loading === this.preparation?.loading && next?.error === this.preparation?.error) return;
+    this.preparation = next;
+    this.publishState();
+  }
+
+  /** End the owner's preparation without publishing: the committed source publishes it. */
+  private endPreparation(): boolean {
+    const prepared = this.preparation !== undefined;
+    this.preparation = undefined;
+    return prepared;
+  }
+
   setClip(clip: AudioClip | undefined): void {
     if (this.documentSource && clip !== undefined) throw new AudioDocumentApplicationError('source-conflict', 'Clip conflicts with document source');
     if (this.documentSource) { this.setDocumentSource(undefined); return; }
-    if (this.disposed || (!this.borrowed && clip === this.selectedClip)) return;
+    const prepared = this.endPreparation();
+    if (this.disposed || (!this.borrowed && clip === this.selectedClip)) { if (prepared && !this.disposed) this.publishState(); return; }
     const revision = ++this.generation;
     if (clip && !this.followsSession) (this.borrowed ?? this.engine)?.pause();
     if (this.disposed || revision !== this.generation) return;
@@ -384,7 +420,8 @@ export class AudioPlayer {
     this.applyTransport(transport);
   }
   private applyTransport(transport: AudioPlayerTransport | undefined): void {
-    if (this.disposed || transport === this.borrowed) return;
+    const prepared = this.endPreparation();
+    if (this.disposed || transport === this.borrowed) { if (prepared && !this.disposed) this.publishState(); return; }
     if (transport instanceof AudioPlayer) {
       throw new TypeError('AudioPlayer cannot borrow another AudioPlayer; connect the playlist or mixer transport directly');
     }
@@ -757,6 +794,25 @@ export class AudioPlayer {
 
 export function createAudioPlayer(clip?: AudioClip, options?: AudioPlayerOptions): AudioPlayer {
   return new AudioPlayer(clip, options);
+}
+
+/** How {@link createAudioPlayerFromUrl} loads the clip, besides the player's own options. */
+export interface AudioPlayerFromUrlOptions extends AudioPlayerOptions {
+  /** Load options for `loadClipFromUrl`: `format`, `streaming`, `metadata`, `timeoutMs`, `signal`… */
+  load?: LoadClipFromUrlOptions;
+}
+
+/**
+ * Load an audio file and give it to a new player in one code-only operation,
+ * as Score's `createScorePlayerFromUrl` does (DEC-172). Decoding uses the
+ * player's `audioContext` when one is given; I/O is imported on demand.
+ */
+export async function createAudioPlayerFromUrl(url: string, options: AudioPlayerFromUrlOptions = {}): Promise<AudioPlayer> {
+  const {loadClipFromUrl} = await import('../../io/load');
+  const {load = {}, ...playerOptions} = options;
+  const context = load.context ?? playerOptions.audioContext;
+  const clip = await loadClipFromUrl(url, {...load, ...(context ? {context} : {})});
+  return new AudioPlayer(clip, playerOptions);
 }
 
 function finite(value: number, min: number, max: number): number {

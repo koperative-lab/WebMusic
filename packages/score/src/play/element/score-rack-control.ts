@@ -1,4 +1,3 @@
-import {mountMixer, type MixerBinding, type MixerHandle} from "@webmusic/ui/mixer";
 import type {Rack} from "../headless/rack";
 import type {Effect} from "../headless/effects";
 import {
@@ -9,33 +8,20 @@ import {
   type RackPartElementLike,
   type RackShareDetail,
 } from "./internal/rack-part";
-import {boolAttr, WebMusicElement, upgradeProperties} from "./internal/base";
-import {observeModuleContext, provideModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
+import {boolAttr, numAttr, WebMusicElement, upgradeProperties} from "./internal/base";
+import {mixerSoloAttr, observeModuleContext, provideModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {ModuleAudioEnvironment, ModuleContext, moduleScopeChange, sameModuleScope, type ModuleHandle} from '@webmusic/kernel/module';
 import {SessionTransport, type ModuleSession} from '@webmusic/kernel/session';
 import {audioAvailable, keepSessionPreloaded, preloadEnabled} from './internal/session-preload';
 import {ScoreRackModule} from '../headless/score-rack-module';
 import {ScorePlayerModule} from '../headless/score-module';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
+import {mountScoreRackDesk, type ScoreRackDeskBinding, type ScoreRackDeskHandle} from './internal/rack-desk';
 
+// The host's box; the desk of objects paints itself from its own stylesheet (DEC-117).
 const STYLE = `
 :host { display:block; box-sizing:border-box; inline-size:100%; min-inline-size:0; max-inline-size:100%; }
 :host([hidden]) { display:none; }
-:where([part~="rack-control-root"]) {
-  box-sizing:border-box;
-  background:var(--wm-rack-control-surface-background,var(--wm-mixer-surface-background,var(--wm-component-background,var(--wm-mixer-background,var(--wm-surface,light-dark(#fff,#111))))));
-  border:var(--wm-rack-control-surface-border,var(--wm-mixer-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--rc-border,var(--wm-mixer-border,var(--wm-border,light-dark(#d8d8d8,#333)))))));
-  /* The desk's rows run edge to edge inside the frame; strips carry their own inset. */
-  padding:var(--wm-rack-control-surface-padding,var(--wm-mixer-surface-padding,var(--wm-component-padding,var(--wm-mixer-padding,0))));
-  border-radius:var(--wm-rack-control-surface-radius,var(--wm-mixer-surface-radius,var(--wm-component-radius,var(--wm-mixer-radius,var(--wm-control-radius,0)))));
-}
-/* Feed the strip's own tokens rather than setting properties on it: the shared
-   fader paints its track with inline geometry so it is correct in a light-DOM
-   host, and an inline style beats any rule here. */
-:where([part~="rack-control-fader"]) { --wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width,2rem)); --wm-fader-height:var(--rc-fader-height,var(--wm-mixer-fader-height,96px)); --wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))))); --wm-fader-track:var(--rc-track,var(--wm-mixer-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c)))); --wm-fader-radius:var(--rc-radius,var(--wm-mixer-radius,var(--wm-control-radius,0))); }
-/* A level is neutral ink, not an accent colour (Visual design → Palette). */
-:where([part~="rack-control-input"]) { --wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa)))); --wm-fader-thumb:var(--rc-thumb,var(--wm-mixer-thumb,var(--wm-foreground,light-dark(#111,#eee)))); --wm-fader-handle:var(--rc-handle,var(--wm-mixer-handle,.7rem)); }
-:where([part~="rack-control-label"]) { color:var(--rc-text,var(--wm-mixer-text,var(--wm-foreground-muted,light-dark(#777,#aaa)))); }
 `;
 
 export interface RackControlErrorDetail { operation: "rack-control"; error: unknown; }
@@ -63,19 +49,20 @@ export interface RackControlErrorDetail { operation: "rack-control"; error: unkn
  * adopted and never disposed, while one this element created is disposed with
  * it.
  *
- * Its own attributes are about what the desk SHOWS: `master`, `mute` and
- * `solo` each add or take away a control, which is the only thing a mixing
- * surface has to configure that is not a property of the rack behind it.
+ * Its own attributes are mostly about what the desk SHOWS: `master`, `mute`
+ * and `solo` each add or take away a control. `solo` also names a channel to
+ * solo, by its part's id, and `master-volume` sets the master level — the
+ * words and settings `<audio-mixer>` takes (DEC-161).
  */
 export class RackControlElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-rack-control'];
   static get observedAttributes(): string[] {
-    return ["master", "mute", "solo", "preload"];
+    return ["master", "mute", "solo", "master-volume", "preload"];
   }
 
   private root?: ShadowRoot;
-  private handle?: MixerHandle;
+  private handle?: ScoreRackDeskHandle;
   private compatibilityStyle?: HTMLStyleElement;
   private observer?: MutationObserver;
   private assignedRack?: Rack;
@@ -127,7 +114,7 @@ export class RackControlElement extends WebMusicElement {
     this.own(() => { this.unsubscribeMembers?.(); this.unsubscribeMembers = undefined; });
     this.own(() => { this.observer?.disconnect(); this.observer = undefined; });
     this.own(() => this.releaseRack());
-    upgradeProperties(this, ["rack", "effect"]);
+    upgradeProperties(this, ["rack", "effect", "masterVolume"]);
     if (!this.root) this.root = this.attachShadow({mode: "open"});
     this.own(provideModuleContext(this, () => this.assignedRack ? undefined : this.modularContext));
     this.own(observeModuleContext(this, (upstream, state) => this.bindModuleRack(upstream, state)));
@@ -146,6 +133,7 @@ export class RackControlElement extends WebMusicElement {
     this.subscribeMembers();
     this.mountUI();
     this.reconcile();
+    this.applyMixAttributes();
     if (this.assignedRack) this.announce();
   }
 
@@ -175,12 +163,71 @@ export class RackControlElement extends WebMusicElement {
     }
     this.subscribeMembers();
     this.reconcile();
+    this.applyMixAttributes();
     this.announce();
     this.notifyMembers?.();
   }
 
   get rack(): Rack | undefined {
     return this.assignedRack;
+  }
+
+  /**
+   * The master level (linear, 1 = unchanged), applied live, as on
+   * `<audio-mixer>` (DEC-161). A present `master-volume` attribute wins when a
+   * Rack is bound; set before one is, the level waits for it.
+   */
+  set masterVolume(volume: number) {
+    this.setMasterLevel(volume);
+  }
+
+  get masterVolume(): number {
+    return (this.assignedRack ?? this.moduleRack)?.masterVolume ?? this.pendingMasterVolume ?? 1;
+  }
+
+  /** A master level asked for before a Rack was bound. */
+  private pendingMasterVolume?: number;
+  /** The channel `solo` named that has been soloed: a member that appears later is soloed once. */
+  private soloApplied?: string;
+
+  private setMasterLevel(volume: number): void {
+    const level = Math.max(0, Number.isFinite(volume) ? volume : 1);
+    const rack = this.assignedRack ?? this.moduleRack;
+    if (!rack) { this.pendingMasterVolume = level; return; }
+    this.pendingMasterVolume = undefined;
+    try { rack.setMasterVolume(level); } catch (error) { this.reportError(error); }
+    this.notifyMembers?.();
+  }
+
+  /** Apply `master-volume` and `solo` to the Rack now bound: a present attribute wins over a waiting property value. */
+  private applyMixAttributes(): void {
+    if (this.hasAttribute("master-volume")) this.setMasterLevel(numAttr(this, "master-volume", 1, 0));
+    else if (this.pendingMasterVolume !== undefined) this.setMasterLevel(this.pendingMasterVolume);
+    this.applySoloAttribute(true);
+  }
+
+  /**
+   * Solo the channel `solo` names — by its part's id, or its member id — and
+   * no other; with no channel named, a forced pass clears every solo. A
+   * channel that is not there yet is soloed once when it appears.
+   */
+  private applySoloAttribute(force = false): void {
+    const {channel} = mixerSoloAttr(this);
+    const rack = this.assignedRack ?? this.moduleRack;
+    if (!rack) return;
+    if (!channel) {
+      if (force && this.soloApplied !== undefined) for (const member of rack.list()) rack.solo(member.id, false);
+      this.soloApplied = undefined;
+      return;
+    }
+    if (!force && this.soloApplied === channel) return;
+    const labels = new Map([...this.moduleParts.values()].map(({declaration, module}) => [module.id, declaration.id]));
+    const target = rack.list().find((member) => member.id === channel || labels.get(member.id) === channel);
+    if (!target) { this.soloApplied = undefined; return; }
+    try {
+      for (const member of rack.list()) rack.solo(member.id, member.id === target.id);
+    } catch (error) { this.reportError(error); }
+    this.soloApplied = channel;
   }
 
   /**
@@ -235,7 +282,7 @@ export class RackControlElement extends WebMusicElement {
     // sit. Anything else driving the rack — a strip beside this desk, a script
     // — repaints these faders instead of leaving them showing a stale position.
     const stops = [
-      rack.on("memberschange", () => this.notifyMembers?.()),
+      rack.on("memberschange", () => { this.applySoloAttribute(); this.notifyMembers?.(); }),
       rack.on("mixchange", () => this.notifyMembers?.()),
     ];
     this.unsubscribeMembers = () => { for (const stop of stops) stop(); };
@@ -373,7 +420,7 @@ export class RackControlElement extends WebMusicElement {
       .map(({member}) => member);
   }
 
-  protected createMixerBinding(): MixerBinding {
+  protected createMixerBinding(): ScoreRackDeskBinding {
     return {
       // Rendered FROM the rack, not from a copy: a member's level is readable
       // now, so nothing here can drift from the gain node it controls.
@@ -403,10 +450,10 @@ export class RackControlElement extends WebMusicElement {
       ...(boolAttr(this, "mute", true) ? {setMuted: (id: string, muted: boolean) => { (this.assignedRack ?? this.moduleRack)?.mute(id, muted); }} : {}),
       // Mute and solo appear only when the binding can act on them, so the
       // attributes that show them are spelled as the commands being present.
-      // The presenter's solo is EXCLUSIVE and clears with `null`, while the
+      // The desk's solo is EXCLUSIVE and clears with `null`, while the
       // rack's is per member — so the desk translates rather than forwarding a
       // null id the rack would silently ignore.
-      ...(boolAttr(this, "solo", true)
+      ...(mixerSoloAttr(this).shown
         ? {
             setSolo: (id: string | null) => {
               const rack = this.assignedRack ?? this.moduleRack;
@@ -422,14 +469,9 @@ export class RackControlElement extends WebMusicElement {
     };
   }
 
-  protected mountMixerUI(root: ShadowRoot, binding: MixerBinding): MixerHandle {
-    const handle = mountMixer(root, binding, {
-      parts: {
-        root: "rack-control-root",
-        fader: "rack-control-fader",
-        input: "rack-control-input",
-        label: "rack-control-label",
-      },
+  /** The stock desk is a row of strips of UI Kit objects (DEC-117); replace this hook for a desk of your own. */
+  protected mountMixerUI(root: ShadowRoot, binding: ScoreRackDeskBinding): ScoreRackDeskHandle {
+    const handle = mountScoreRackDesk(root, binding, {
       master: boolAttr(this, "master", true),
       onError: (error) => this.reportError(error),
     });
@@ -446,7 +488,16 @@ export class RackControlElement extends WebMusicElement {
       if (this.isConnected) this.syncSessionPreload();
       return;
     }
-    // Each of these decides whether a control EXISTS, which the presenter
+    if (name === 'master-volume') {
+      if (this.isConnected && this.hasAttribute('master-volume')) this.setMasterLevel(numAttr(this, 'master-volume', 1, 0));
+      return;
+    }
+    if (name === 'solo' && this.isConnected) {
+      this.mountUI();
+      this.applySoloAttribute(true);
+      return;
+    }
+    // Each of these decides whether a control EXISTS, which the desk
     // settles at mount — so the surface is rebuilt rather than repainted.
     if (this.isConnected) this.mountUI();
   }
@@ -494,10 +545,12 @@ export class RackControlElement extends WebMusicElement {
       this.moduleRack = new ScoreRackModule(scope, {effect: this.assignedEffect, onError: (error) => this.reportError(error)});
       this.modularContext = this.moduleRack.context;
       this.unsubscribeModule = this.moduleRack.subscribe(() => {
+        this.applySoloAttribute();
         this.notifyMembers?.();
         notifyModuleChange(this);
       });
       this.reconcileModuleParts();
+      this.applyMixAttributes();
       this.syncSessionPreload();
     }
     notifyModuleContext(this);

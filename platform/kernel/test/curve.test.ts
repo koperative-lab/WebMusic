@@ -2,7 +2,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {Curve} from '../src/message';
 import {
-  CURVE_MOST_POINTS, DEFAULT_CURVE, MODULE_CONTROL, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, checkModuleConformance, createStructurePlugins,
+  MAX_CURVE_POINTS, DEFAULT_CURVE, MODULE_CONTROL, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, checkModuleConformance, createStructurePlugins,
   curveBend, curveFromList, curveToList, curveValueAt, normalizeCurve, parseMessage, parseModuleProject, sampleCurve, type Message,
 } from '../src/module';
 import {createMessagePlugins} from '../src/message';
@@ -20,7 +20,7 @@ describe('a curve as data (DEC-105)', () => {
     expect(normalizeCurve([{x: 0, y: 0}, {x: 0.5, y: 0}, {x: 0.5, y: 1}, {x: 1, y: 1}]).map(point => [point.x, point.y])).toEqual([[0, 0], [0.5, 0], [0.5, 1], [1, 1]]);
     // Nothing, or one point, is a level line.
     expect([normalizeCurve(undefined), normalizeCurve([{x: 0.3, y: 0.4}])]).toEqual([[{x: 0, y: 0}, {x: 1, y: 0}], [{x: 0, y: 0.4}, {x: 1, y: 0.4}]]);
-    expect(normalizeCurve(Array.from({length: 200}, (_, index) => ({x: index / 199, y: 0.5})))).toHaveLength(CURVE_MOST_POINTS);
+    expect(normalizeCurve(Array.from({length: 200}, (_, index) => ({x: index / 199, y: 0.5})))).toHaveLength(MAX_CURVE_POINTS);
     expect(Object.isFrozen(normalizeCurve([{x: 0, y: 0}, {x: 1, y: 1}])[0])).toBe(true);
   });
 
@@ -96,7 +96,7 @@ describe('Curve, the module that holds one (DEC-105)', () => {
     expect(curve.points.map(point => point.x)).toEqual([0, 0.5, 1]);
     expect(sent).toHaveLength(5);
     for (let index = 0; index < 80; index++) send(`add ${index / 100} 0.5`);
-    expect(curve.points).toHaveLength(CURVE_MOST_POINTS);
+    expect(curve.points).toHaveLength(MAX_CURVE_POINTS);
   });
 
   it('passes module conformance and is restored by a project', async () => {

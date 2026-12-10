@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {parseWav, serializeWav} from '../../src/core/serialize/wav';
-import * as playWav from '../../src/play/core/wav';
+import * as playWav from '../../src/io/wav';
 
 /** RIFF/WAVE bytes from raw chunks, each followed by a pad byte when its body is odd. */
 function riff(chunks: readonly {readonly id: string; readonly body: readonly number[]}[]): ArrayBuffer {

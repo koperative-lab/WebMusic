@@ -26,6 +26,7 @@ test('document-named interfaces, signatures and member labels are not runtime DO
     class Source { document() { return 1; } }
     const state = { document: 1 };
     state.document;
+    const {document: saved, ...rest} = state;
   `), []);
 });
 
@@ -54,6 +55,7 @@ test('runtime expressions retain global reads in initializers, bodies and comput
     'class State { document() { return document.title; } }',
     'function read(value: typeof document = document) { return value; }',
     'const exists = typeof document !== "undefined";',
+    'const {value = document} = state;',
   ]) {
     assert.equal(references(source).length, 1, source);
   }

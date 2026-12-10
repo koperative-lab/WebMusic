@@ -5,7 +5,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AudioOutputPort, ModuleAudioEnvironment, parseModuleProject} from '@webmusic/kernel/module';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {createAudioClip} from '@webmusic/audio';
-import {OFFICIAL_COMPONENTS, findComponentManifest, mountComponent, type ComponentHandle} from '../src/component';
+import {OFFICIAL_COMPONENTS, findComponentManifest} from '../src/component';
+import {mountComponent, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 /** A context that can take a microphone: the shared fake with a stream source. */
@@ -100,7 +101,7 @@ describe('the Audio panel in a graph (DEC-108)', () => {
     const [panel, loose] = [...host.querySelectorAll('audio-panel')] as (HTMLElement & {target?: unknown; groups: {label: string; parameters: string[]}[]})[];
     const track = host.querySelector('audio-player') as HTMLElement & {module?: unknown};
     expect(panel!.target).toBe(track.module);
-    await vi.waitFor(() => expect(panel!.groups.map((group) => group.label)).toContain('Filter'));
+    await vi.waitFor(() => expect(panel!.groups.map((group) => group.label)).toContain('filter'));
     // Without a cord it shows nothing: it is bound to no module rather than to one it found.
     expect([loose!.target, loose!.groups]).toEqual([undefined, []]);
   });

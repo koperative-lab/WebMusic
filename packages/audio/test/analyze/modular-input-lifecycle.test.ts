@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AudioOutputPort, type ModuleHandle} from '@webmusic/kernel/module';
-import {defineAudioLevelAnalyzerElement} from '../../src/analyze/element/audio-level-analyzer';
+import {defineAudioLevelAnalyzerElement} from '../../src/analyze/element/audio-level';
 import {defineAudioOscilloscopeElement} from '../../src/analyze/element/audio-oscilloscope';
-import {defineAudioSpectrumAnalyzerElement} from '../../src/analyze/element/audio-spectrum-analyzer';
-import {defineAudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient-analyzer';
+import {defineAudioSpectrumAnalyzerElement} from '../../src/analyze/element/audio-spectrum';
+import {defineAudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient';
 import {bindModuleAudioInput} from '../../src/play/element/internal/module-input';
+import {stubCanvas} from '../../../../test-support/element-contract';
 
 vi.mock('../../src/analyze/headless/realtime', () => ({
   createRealtimeAnalyzer: () => ({running: false, start() { this.running = true; }, stop() { this.running = false; }}),
@@ -18,7 +19,7 @@ defineAudioTransientAnalyzerElement();
 
 type AnalyzerElement = HTMLElement & {inputModule?: ModuleHandle | null};
 type Stage = 'subscribe' | 'getPort' | 'createAnalyser' | 'connect';
-const tags = ['audio-level-analyzer', 'audio-oscilloscope', 'audio-spectrum-analyzer', 'audio-transient-analyzer'];
+const tags = ['audio-level', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient'];
 
 function source(id: string) {
   const listeners = new Set<() => void>();
@@ -62,12 +63,7 @@ function clean(input: ReturnType<typeof source>) {
   expect(input.port.disposed).toBe(false);
 }
 
-beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {},
-    lineTo() {}, stroke() {}, fillText() {}, setLineDash() {},
-  } as unknown as CanvasRenderingContext2D);
-});
+beforeEach(() => stubCanvas());
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
 
 describe.each(tags)('%s modular input ownership', (tag) => {
@@ -147,21 +143,23 @@ describe.each(tags)('%s modular input ownership', (tag) => {
     const element = document.createElement(tag) as AnalyzerElement;
     element.inputModule = input.module;
     document.body.append(element);
-    const originalSurface = element.querySelector('[part~=surface]');
-    expect(originalSurface).not.toBeNull();
+    // The frame stays in the shadow root; each lifetime mounts its own stage in it (DEC-166).
+    const stages = () => element.shadowRoot!.querySelectorAll(`[part~="${tag}-stage"]`);
+    const originalSurface = stages()[0];
+    expect(originalSurface).toBeDefined();
     input.hooks.unsubscribe = () => {
       delete input.hooks.unsubscribe;
       document.body.append(element);
     };
     element.remove();
     expect(element.isConnected).toBe(true);
-    expect(element.querySelectorAll('[part~=surface]')).toHaveLength(1);
-    expect(element.querySelector('[part~=surface]')).not.toBe(originalSurface);
+    expect(stages()).toHaveLength(1);
+    expect(stages()[0]).not.toBe(originalSurface);
     expect(originalSurface!.isConnected).toBe(false);
     expect(input.listeners.size).toBe(1);
     expect(input.connections.size).toBe(1);
     element.remove();
-    expect(element.querySelectorAll('[part~=surface]')).toHaveLength(0);
+    expect(stages()).toHaveLength(0);
     clean(input);
   });
 

@@ -1,0 +1,203 @@
+---
+title: '@webmusic/kernel/element'
+description: 'The base and helpers of every package Element: connected-lifetime cleanup, SSR-safe attributes and registration, and the module-context discovery companions use.'
+---
+
+`WebMusicElement` is a minimal custom-element base owning one concern:
+connected-lifetime cleanup. `onMount()` runs per connection and may return a
+cleanup; `own()` registers additional cleanups that drain in LIFO order on
+disconnect, with rollback if mounting fails partway. It owns no Shadow DOM,
+no profile, no presenter, and no domain state.
+
+```ts
+import {WebMusicElement, defineOnce} from '@webmusic/kernel/element';
+
+class MyBadge extends WebMusicElement {
+  protected override onMount() {
+    const timer = setInterval(() => this.refresh(), 1000);
+    return () => clearInterval(timer);
+  }
+  refresh() {}
+}
+defineOnce('my-badge', MyBadge);
+```
+
+## Entry map
+
+One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Attribute readers and registration
+
+Also here: `upgradeProperty`/`upgradeProperties` for the
+set-before-upgrade pitfall, `numAttr`/`boolAttr`/`cssSizeAttr` attribute
+readers, and `defineOnce` idempotent registration. `playerControlsAttr`,
+`timeControlAttr` and `volumeControlAttr` read a player's `controls`
+(`auto`/`show`/`hide`, a false word meaning `hide`), `time-control`
+(`full` by default, `simple`, `off`) and `volume-control` (`off` by default,
+`fader`, `knob`), so `<score-player>` and `<audio-player>` take the same words
+(DEC-159); an unknown word reads as the default. `mixerSoloAttr` reads a
+mixing desk's `solo` as `<score-rack-control>` and `<audio-mixer>` both take it
+(DEC-161): `{shown, channel}`, where absent, bare or `true` draws the solo
+toggles, a false word removes them and any other value names the channel. Importing this entry
+registers nothing and is SSR-safe; subclassing works in Node.
+Browser-only [`observeElementTarget`](/kernel/api/session/#element-target-discovery) and
+[`observeElementSource`](/kernel/api/session/#borrowed-element-sources) reuse the same root-scoped
+discovery and source-change protocol without importing a domain model.
+
+## Module-context discovery
+
+A module context reaches Elements through the DOM, never through a global.
+An Element that owns a context — a player, a Rack, a mounted component —
+calls `provideModuleContext(host, read)` while connected: `read()` returns the
+context it lends now, or `undefined` while it has none yet, and the returned
+function revokes only this provider. An Element below it, through slots and
+open or closed shadow roots, asks for the nearest provider's context:
+
+| Function | Contract |
+| --- | --- |
+| `requestModuleContext(host)` | The context the nearest provider lends now, read once; `undefined` while it is pending or when no provider is above. |
+| `getModuleContextState(host)` | `ready` with a context, `pending` under a provider that has none yet, or `missing` under no provider. A custom element not yet defined inside a provider's scope counts as `pending`, since it may upgrade into one. |
+| `hasModuleContextBoundary(host)` | True for `ready` and `pending`: something above will decide. |
+| `observeModuleContext(host, callback)` | `callback(context, state)` now and after every provider change, upgrade or move; returns the release. Discovery itself is synchronous. |
+| `notifyModuleContext(host)` | A provider's announcement that the context it lends changed, so observers below read it again. |
+| `notifyModuleChange(host)` | An Element's announcement that its `.module` changed; companions following it rebind, and `moduleOwner` remembers it as the module's owner. |
+| `observeModuleTarget(host, selector, callback)` | Follow the `.module` of the Element a same-root selector names, and its capability changes; `callback(undefined)` when there is none. |
+| `observeCompanionInput(host, options, update)` | What a companion follows, in the DEC-068 order: an explicit module (its named source port), then the `input` selector, then the owner its provider lends. A `port` attribute selects the module path. Only discovery is owned; what the caller builds on the result is its own. |
+
+```ts
+import {observeModuleContext, provideModuleContext} from '@webmusic/kernel/element';
+
+// In the Element that owns a context:
+const revoke = provideModuleContext(host, () => runtime.context);
+
+// In an Element below it:
+const release = observeModuleContext(child, (context, state) => {
+  if (state === 'ready') bind(context!);
+});
+```
+
+Discovery never allocates or resumes audio, and a provider lends its context
+without lending command authority over anything the context does not grant.
+Every package Element extends `HTMLElementBase` — `HTMLElement` in a browser
+and an empty class elsewhere — so these modules import in Node, workers and
+SSR; the [WebMusicElement](/kernel/headless/web-music-element/) page explains
+the lifecycle they run in.
+
+## Following modules and sources
+
+`observeModuleInput(host, {family, port, direction?, assigned?, isCurrent?}, update)`
+resolves the module an Element consumes — the explicit `assigned` object
+(`null` unbinds), then the host's `input` selector, then the nearest provider's
+target — and the named port of one family on it, honoring the host's `port`
+attribute. `update({module?, port?, error?})` runs when the module or the port
+identity changes, including when a port detaches. The caller owns whatever it
+builds on the port; disposing the observation releases only its discovery and
+module subscription.
+
+`observeElementModule(element, callback)` follows the `module` an Element
+exposes (DEC-094): `callback(module)` runs with the module now, then once for
+each new identity. An Element whose `module` becomes another one dispatches
+`webmusic:modulechange` (`notifyModuleChange`); one that makes its module from
+a new scope may announce only `webmusic:contextchange`. The observer hears
+both, from the Element and what it holds, and returns its release function. `moduleOwner(module)` is the Element that announced `module` with
+`notifyModuleChange` and still exposes it, found through any source relays,
+so a companion given a module can follow the Element that owns it.
+
+## Host rules and fit
+
+`adoptHostRule(element, key, rule)` gives an Element's tag a default style a
+page can override (DEC-094): `rule(selector)` returns CSS for the escaped tag,
+written in a `:where()` selector so it has no specificity, and the rule is
+prepended once per tag and `key` to the document's head or the shadow root the
+Element is in, and added again if a page removed it. Unlike an inline style,
+`hidden`, a page's rule and a host's inline style still win. It returns
+whether the call added the rule; an Element in no root adds nothing.
+
+`fitElementHeight(element, box?, options?)` makes an Element as tall as the
+box a host gives it, by default its parent, and follows the box when it is
+resized (DEC-094). An Element that draws on a surface whose height it
+chooses declares how as the static `hostFit` of its class, an
+`ElementHeightFit`: `{kind: 'attribute', least, content?}` writes its
+`height` attribute in CSS pixels, measuring `content` for what its tools
+take; `{kind: 'token', property, content, surface, least}` writes a height
+token so that `surface` takes what `content` leaves. `least` is the smallest
+height written. `elementFitOf(element)` reads a well-formed declaration.
+`options.fit` applies another fit, and `options.restore(initial)` returns the
+height the Element goes back to on release, `null` to remove it; by default
+that is what it had when fitting began. A fit that names no `content`
+accounts for the frame and tools the Element draws round the height it is
+given. With `options.contain`, all of the Element is shown in a box too small
+for it (DEC-099): when its drawing is at `least`, when it declares no fit and
+is taller than the box, or when what it holds is wider than the box, it is
+laid out as large as it needs, in the box's proportions, and scaled down to
+the box, so nothing is cut off; an Element with no fit is then fitted too,
+and the fit also owns its inline `width`, `height`, `transform` and
+`transform-origin` while the scale is on. An Element found larger than its
+box is scaled a quarter of a second later, if it still needs as much, and its
+height is left as it was meanwhile (DEC-103): what an Element holds may be
+larger than its box only until it has laid it out, as a score is when it
+arrives. One that is scaled already follows its box at once. The fit follows
+what the measured `content` holds as well as the box: a row that goes or
+comes back — one a rule takes out — gives or takes its room. The call returns
+the release function; without a box or
+`ResizeObserver`, or with neither a fit nor `contain`, it does nothing. The
+fit owns the attribute or token until released.
+
+## API Reference
+
+Every value and type `@webmusic/kernel/element` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `adoptHostRule` | function | Give an Element's tag a default style the page can override (DEC-094): one rule per `key` in the root the Element is in — prepended to the document's head, or to the shadow root — written with the tag as a `:where()` selector so it has no specificity. |
+| `boolAttr` | function | Read a tri-state boolean attribute: absent → `fallback`; present reads `false` / `0` / `no` / `off` (any case) as false and anything else — including the bare attribute — as true. |
+| `cssSizeAttr` | function | Interpret a size attribute as a CSS length: a bare number is pixels (`width="640"` → `640px`), anything else passes through untouched (`width="100%"`, `height="12rem"`). |
+| `defineOnce` | function | Register `ctor` at `tag` once; a no-op outside the browser or if taken. |
+| `elementFitOf` | function | The fit an Element's class declares as its static `hostFit`, if it is a well-formed one. |
+| `fitElementHeight` | function | Make an Element as tall as its box (DEC-094): the part that draws takes the height its tools and readouts leave, and follows the box when it is resized. |
+| `getModuleContextState` | function | Whether a context reaches `host` now: `ready` with one, `pending` under a provider that has none yet, `missing` under no provider. |
+| `hasModuleContextBoundary` | function | True when `host` sits under a provider, or under a custom element not yet defined inside one, whether or not it lends a context yet. |
+| `HTMLElementBase` | class | `HTMLElement` in a browser and an empty class elsewhere: the base every package Element extends, so its module imports in Node, workers and SSR. [Headless page](/kernel/headless/web-music-element/) |
+| `mixerSoloAttr` | function | Read a mixing desk's `solo` attribute as both families' desks read it (DEC-161): absent, bare or `true` draws the solo toggles and solos nothing; a false word (`false` / `0` / `no` / `off`) removes them; any other value names the channel to solo. |
+| `moduleOwner` | function | The Element that exposes `module` (DEC-094), through any source relays it stands behind: the one that announced it with `notifyModuleChange`, as long as that Element still exposes it. |
+| `notifyModuleChange` | function | Tell the companions that follow `host` that its `.module` changed, and remember `host` as that module's owner. |
+| `notifyModuleContext` | function | Tell the observers below `host` that the context it provides changed, so they read it again. |
+| `numAttr` | function | Read a numeric attribute with a fallback and optional clamping. |
+| `observeCompanionInput` | function | Resolve what a companion follows, in the DEC-068 order: an explicit module (its named source port), then the `input` selector, then the owner the nearest provider lends. |
+| `observeElementModule` | function | Follow the `module` an Element exposes (DEC-094): `callback` runs with the current module now, then each time the Element's `module` is another one. |
+| `observeElementSource` | function | Resolve an explicit source or a selected element's public object property. |
+| `observeElementTarget` | function | Observe one unique selector match in the host's own Document/ShadowRoot. |
+| `observeModuleContext` | function | Discovery is synchronous; observations re-evaluate after provider changes, upgrades and layout moves. |
+| `observeModuleInput` | function | Resolve the module an Element consumes — explicit object, then the `input` selector, then the nearest provider's target — and the named port of one family on it. |
+| `observeModuleTarget` | function | Observe an explicit same-root selector's .module and its public capability invalidations. |
+| `playerControlsAttr` | function | Read a player's `controls` attribute as both families' players read it (DEC-159): `show`; `hide`, or a false word (`false` / `0` / `no` / `off`); anything else — absent, bare, `auto`, `true` — is `auto`. |
+| `provideModuleContext` | function | Provide a pending boundary until read() returns a context. |
+| `requestModuleContext` | function | The context the nearest provider above `host` lends now, read once; `undefined` while it is pending or when there is none. |
+| `timeControlAttr` | function | Read a player's `time-control` attribute (DEC-159): `off`, `simple` or `full`. |
+| `upgradeProperties` | function | `upgradeProperty` for several properties at once. |
+| `upgradeProperty` | function | Classic "lazy properties" upgrade fix: if a property was assigned on the instance BEFORE the element was upgraded (e.g. `el.score = s` ran before `customElements.define`), the plain own property shadows the class accessor. |
+| `volumeControlAttr` | function | Read a player's `volume-control` attribute (DEC-159): `off`, `fader` or `knob`. |
+| `WebMusicElement` | class | Minimal lifecycle base for WebMusic custom elements. [Headless page](/kernel/headless/web-music-element/) |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `CompanionInput` | type | What a companion (a view or analysis that borrows a player) currently follows. |
+| `ElementCleanup` | type | Cleanup owned by one connected lifetime of a `WebMusicElement`. |
+| `ElementFitOptions` | type | Options of `fitElementHeight`: the fit to apply in place of the one the Element's class declares, and the height it returns to when the fit is released. |
+| `ElementHeightFit` | type | How an Element is made as tall as the box a host gives it (DEC-094). |
+| `ElementSourceOptions` | type | Options of `observeElementSource`: an explicit source, a selector to find one, the property it is read from, and the test it must pass. |
+| `ElementSourceResolution` | type | What `observeElementSource` resolved: its state and, when ready, the source and the element it came from, or the error. |
+| `ElementSourceState` | type | A selected element may exist before its non-reflected source is available. |
+| `ElementTargetState` | type | What an element's target resolved to: `ready`, `missing`, `invalid` or `ambiguous`. |
+| `MixerSolo` | type | What a mixing desk's `solo` attribute says (DEC-161): whether its solo toggles are drawn, and which channel it solos. |
+| `ModuleContextState` | type | Whether an element has its module context: `ready`, `pending` while a provider may still answer, or `missing`. |
+| `ModuleInputState` | type | What an input-observing Element currently borrows. |
+| `ObserveCompanionInputOptions` | type | Options of `observeCompanionInput`: the capability a provider lends companions, an explicit binding, and the schema the follower accepts. |
+| `ObserveModuleInputOptions` | type | Options of `observeModuleInput`: the port family and direction, the port's name, an explicit module binding, and the host's generation guard. |
+| `PlayerControls` | type | Whether a player shows its transport (DEC-159): `auto` lets the player decide — shown alone, hidden as an inherited leaf of another player's Session — and `show` and `hide` decide for it. |
+| `PlayerTimeControl` | type | How much of the clock a player's transport shows: none, the elapsed time (`0:12`), or `0:12 / 3:40`. |
+| `PlayerVolumeControl` | type | The volume control a player's transport carries: none, a horizontal fader, or a rotary knob. |

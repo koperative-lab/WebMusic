@@ -68,7 +68,7 @@ carries.
 
 | Member | Contract |
 | --- | --- |
-| `type` | Recipe kind, default `gain`; unknown kinds report an error. `SCORE_EFFECT_TYPES` from this entry lists the kinds (DEC-094). |
+| `type` | Recipe kind, default `gain`; unknown kinds report an error. `SCORE_EFFECT_TYPES` from this entry lists the kinds (DEC-094): Kernel's `EFFECT_TYPES`, the ones `<audio-effect>` accepts (DEC-158). |
 | `target` | Unique module selector in the current root; discovery follows replacement without preparing audio. |
 | `.moduleTarget` | `ModuleHandle`, `null`, or `undefined`. Object wins; null unbinds; undefined resumes selector/context lookup. |
 | `.effect` | Custom domain `Effect` recipe; overrides the built-in type and numeric attributes. Assign undefined to restore declaration recipes. |
@@ -81,19 +81,24 @@ Numeric attributes require finite values and apply only to the selected recipe.
 Changing a recipe attribute replaces that slot transactionally. Editing its live
 `ParamHandle` changes the existing instance in place.
 
-| Type | Attributes | Meaning/defaults |
-| --- | --- | --- |
-| `gain` | `gain` | Linear gain. |
-| `panner` | `pan` | Stereo pan. |
-| `filter` | `filter-type`, `frequency`, `q`, `gain` | Biquad mode, Hz, Q and dB. |
-| `delay` | `time`, `feedback`, `wet`, `dry` | Delay seconds and linear gains. |
-| `reverb` | `seconds`, `decay`, `wet`, `dry` | Impulse duration/decay and mix. |
-| `compressor` | `threshold`, `ratio`, `knee`, `attack`, `release` | dB threshold/knee, ratio and seconds. |
-| `limiter` | `threshold`, `release` | dB threshold and release seconds. |
-| `tremolo` | `frequency`, `depth` | Modulation Hz and depth. |
-| `chorus` | `time`, `frequency`, `depth`, `wet` | Delay seconds, modulation Hz and mix. |
-| `distortion` | `amount`, `drive`, `wet`, `dry` | Curve amount; live linear drive into the shaper (1) and wet (1) / dry (0) mix. |
-| `bitcrusher` | `bits`, `wet`, `dry` | Quantization depth; live wet (1) / dry (0) mix. |
+| Type | Attributes | Live parameters | Defaults |
+| --- | --- | --- | --- |
+| `gain` | `gain` | `gain` | Linear 1. |
+| `panner` | `pan` | `pan` | 0, -1 left to 1 right. |
+| `filter` | `filter-type`, `frequency`, `q`, `gain` | `frequency`, `Q`, `gain` | lowpass, 1000 Hz, Q 1, 0 dB. |
+| `delay` | `time`, `feedback`, `wet`, `dry` | `time`, `feedback`, `wet`, `dry` | 0.25 s, 0.3, 0.3, 1. |
+| `reverb` | `seconds`, `decay`, `wet`, `dry` | `wet`, `dry` | A 1.8 s tail decaying at 2.2; wet 0.28, dry 0.82. |
+| `compressor` | `threshold`, `knee`, `ratio`, `attack`, `release` | all five | -24 dB, 30 dB, 12, 0.003 s, 0.25 s. |
+| `limiter` | `threshold`, `release` | `threshold`, `ratio` | -3 dB, 0.1 s, at 20:1 with no knee. |
+| `tremolo` | `frequency`, `depth` | `rate`, `depth` | 5 Hz, 0.5. |
+| `chorus` | `time`, `frequency`, `depth`, `wet` | `rate`, `depth`, `wet` | 0.025 s, 0.8 Hz, 0.005 s, 0.5. |
+| `distortion` | `amount`, `drive`, `wet`, `dry` | `drive`, `wet`, `dry` | 0.4, 1, 1, 0. |
+| `bitcrusher` | `bits`, `wet`, `dry` | `wet`, `dry` | 6 bits, 1, 0. |
+
+These are Kernel's effect recipes (DEC-158), the ones `<audio-effect>` builds: the
+same types, attributes, parameters and sound on either side. A panel titles the
+insert by its `type` and sweeps each parameter over the recipe's range, widened to
+hold a value an attribute set beyond it.
 
 ### Events and ownership
 
@@ -123,4 +128,4 @@ effect lifetime.
 - [Score recipe defaults](/score/headless/play/effect/) — every recipe and its default values.
 - [`<score-synth-panel>`](/score/element/play/score-synth-panel/) — the attached parameter panel.
 - [Modular composition](/bridge/modular-composition/) — inserts on a shared Rack bus.
-- [InsertChain and ownership](/kernel/api/#effect--webmusickerneleffect) — the chain that owns realized effects.
+- [InsertChain and ownership](/kernel/api/effect/) — the chain that owns realized effects.

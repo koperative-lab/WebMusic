@@ -107,26 +107,39 @@ export type {
   RealtimeSource,
 } from "../headless/realtime";
 
-export {
-  createAnalysisWorker,
-  configureAnalysisWorkerScriptUrl,
-  createRequestTracker,
-  resolveAnalysisWorkerUrl,
-  type AnalysisWorkerClient,
-  type AnalysisWorkerFactory,
-  type AnalysisWorkerLike,
-  type AnalyzeCallOptions,
-  type RequestTracker,
-} from "./worker-client";
+// The analysis worker's client is Headless (`/analyze/headless` and
+// `/analyze/worker-client`), its message shapes `/analyze/worker-protocol`'s
+// (DEC-172).
 
+// ---- Meter arithmetic (DEC-172): what `<audio-meter>`'s displays reduce a window to ----
 export {
-  createAnalysisWorkerState,
-  handleAnalyzeRequest,
-  type AnalyzeWorkerRequest,
-  type AnalyzeWorkerResponse,
-  type AnalyzeRequest,
-  type RegisterRequest,
-  type ReleaseRequest,
-  type UpdateRequest,
-  type AudioWorkerState,
-} from "./worker-protocol";
+  AUDIO_METER_DISPLAY_TYPES,
+  PPM_MARKS,
+  alignTrigger,
+  bandLevels,
+  calculateLevelMeter,
+  calculateSpectrumBars,
+  decibelsFromLinear,
+  describeFrequency,
+  fractionOf,
+  frequencyAt,
+  kWeightingRatio,
+  peakFrequency,
+  ppmDeflection,
+  ppmMarkDeflection,
+  projectSpectrum,
+  spectralCentroid,
+  stereoCorrelation,
+  stereoField,
+  vuDeflection,
+  vuFromRms,
+  windowLevel,
+  type AudioMeterBandResolution,
+  type AudioMeterDisplayType,
+  type AudioMeterFrequencyScale,
+  type AudioMeterLoudnessMode,
+  type AudioMeterTrigger,
+  type LevelMeterFrame,
+  type LevelMeterOptions,
+  type SpectrumBarsOptions,
+} from "../core/meter-math";

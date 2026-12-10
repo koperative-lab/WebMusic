@@ -55,6 +55,7 @@ export class TransportClock {
     this.#now = now;
   }
 
+  /** Its anchor as plain values: origin time, origin position, rate and pause. */
   get state(): TransportClockState {
     return {
       originTime: this.#originTime,
@@ -64,10 +65,12 @@ export class TransportClock {
     };
   }
 
+  /** Position seconds per reference second. */
   get rate(): number {
     return this.#rate;
   }
 
+  /** True while the position does not advance. */
   get paused(): boolean {
     return this.#paused;
   }
@@ -252,6 +255,7 @@ export interface TempoGrid {
   readonly beatsPerBar: number;
 }
 
+/** What `createTempoGrid` takes: the tempo, where beat one is on the position axis, and the beats in a bar. */
 export interface TempoGridInit {
   readonly bpm: number;
   readonly anchor?: number;
@@ -304,6 +308,7 @@ export function tempoGridBeatPosition(grid: TempoGrid, beat: number): number {
   return grid.anchor + beat * tempoGridBeatLength(grid);
 }
 
+/** Options of `snapToTempoGrid`: the grid lines in a beat, and which way to snap. */
 export interface TempoGridSnapOptions {
   /** Grid lines per beat: 1 beats, 2 eighths in 4/4, 0.25 one line per 4 beats. Default 1. */
   readonly division?: number;
@@ -359,14 +364,36 @@ export function tempoGridMapping(grid: TempoGrid): TimelineMapping {
   });
 }
 
+/** Taps further apart than this many seconds start a new run of taps (DEC-175). */
+export const TAP_RESET_GAP = 2;
+
+/** How many of the latest intervals a tap history keeps by default (DEC-175): the tempo follows the last six. */
+export const TAP_WINDOW = 6;
+
 /**
- * Tempo from tap times (any monotonic seconds, such as `performance.now() / 1000`):
- * the median interval of the most recent run of taps, where a gap longer than
- * `resetSeconds` starts a new run. Undefined until a run has two taps.
+ * A tap history with a tap at `time` seconds appended (DEC-175): a tap more
+ * than `resetGap` seconds after the last starts the history again, and only
+ * the latest `windowSize` intervals — `windowSize + 1` taps — are kept, so
+ * the tempo follows the player. Pure: `taps` is never changed.
  */
-export function tapTempo(times: readonly number[], resetSeconds = 2): number | undefined {
+export function appendTap(taps: readonly number[], time: number, resetGap = TAP_RESET_GAP, windowSize = TAP_WINDOW): number[] {
+  const last = taps[taps.length - 1];
+  const next = last !== undefined && time - last > resetGap ? [time] : [...taps, time];
+  const keep = (windowSize >= 1 ? Math.floor(windowSize) : 1) + 1;
+  return next.length > keep ? next.slice(next.length - keep) : next;
+}
+
+/**
+ * Tempo from tap times in seconds, on any monotonic clock such as
+ * `performance.now() / 1000` (DEC-175): 60 over the median interval of the
+ * most recent run of taps, where a gap longer than `resetGap` starts a new
+ * run, so one late or early tap does not move it. Unrounded; undefined
+ * until a run has two taps, or past {@link MAX_TEMPO_GRID_BPM}. Keep the
+ * history with {@link appendTap}.
+ */
+export function tapTempo(times: readonly number[], resetGap = TAP_RESET_GAP): number | undefined {
   let start = times.length - 1;
-  while (start > 0 && times[start] - times[start - 1] > 0 && times[start] - times[start - 1] <= resetSeconds) start -= 1;
+  while (start > 0 && times[start] - times[start - 1] > 0 && times[start] - times[start - 1] <= resetGap) start -= 1;
   const run = times.slice(start).filter((time) => Number.isFinite(time));
   if (run.length < 2) return undefined;
   const intervals = run.slice(1).map((time, index) => time - run[index]).filter((value) => value > 0).sort((a, b) => a - b);
@@ -384,7 +411,9 @@ export function tapTempo(times: readonly number[], resetSeconds = 2): number | u
  * through {@link withGrid}. All reference times are the clock's.
  */
 export class TempoClock {
+  /** The transport it reads positions from, borrowed. */
   readonly clock: TransportClockReader;
+  /** The tempo map that turns those positions into beats and bars. */
   readonly grid: TempoGrid;
 
   constructor(clock: TransportClockReader, grid: TempoGrid) {
@@ -440,6 +469,7 @@ export class TempoClock {
 /** Ticks in one quarter note, as in Max. */
 export const TICKS_PER_QUARTER = 480;
 
+/** A tempo with its meter: quarter notes a minute, beats in a bar, and the note value of a beat. */
 export interface MusicalTempo {
   /** Quarter notes per minute; finite and > 0. */
   readonly bpm: number;
@@ -452,6 +482,7 @@ export interface MusicalTempo {
 /** A position as bars, beats and ticks, all counted from 1 except ticks (from 0). */
 export interface BarsBeatsTicks { readonly bar: number; readonly beat: number; readonly tick: number }
 
+/** 120 beats per minute in 4/4: the tempo a musical-time source starts with when none is given. */
 export const DEFAULT_MUSICAL_TEMPO: MusicalTempo = Object.freeze({bpm: 120, beatsPerBar: 4, beatUnit: 4});
 
 /** Validate and freeze a tempo. */
@@ -526,7 +557,27 @@ export function secondsAtBarsBeatsTicks(position: BarsBeatsTicks, tempo: Musical
   return anchor + ticks * tickSeconds(tempo);
 }
 
-/** `bar.beat.tick`, as Max shows a transport position. */
+/**
+ * Seconds as `m:ss`, as every player strip, readout and editor in both
+ * families writes a position or a length (DEC-174, DEC-175). `step` is the
+ * finest step the text shows, in seconds: 1 writes whole seconds, and a
+ * step below 1 adds a decimal for each tenth, to three — `m:ss.d`,
+ * `m:ss.dd`, `m:ss.ddd` — as an editor writes a selection or a ruler.
+ * Time is cut, never rounded up, so `0:59.999` never reads `0:60.000`; a
+ * negative or non-finite time reads as zero.
+ */
+export function formatTime(seconds: number, step = 1): string {
+  const digits = step < 0.01 ? 3 : step < 0.1 ? 2 : step < 1 ? 1 : 0;
+  const scale = 10 ** digits;
+  // A hair above the step absorbs binary error, so 1.005 at milliseconds is 1.005, not 1.004.
+  const units = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds * scale + 1e-7) : 0;
+  const minutes = Math.floor(units / (60 * scale));
+  const rest = units - minutes * 60 * scale;
+  const whole = Math.floor(rest / scale);
+  return `${minutes}:${String(whole).padStart(2, '0')}${digits ? `.${String(rest - whole * scale).padStart(digits, '0')}` : ''}`;
+}
+
+/** A bars-beats-ticks position as `bar.beat.tick`, such as `3.2.240`. */
 export function formatBarsBeatsTicks(position: BarsBeatsTicks): string {
   return `${position.bar}.${position.beat}.${position.tick}`;
 }

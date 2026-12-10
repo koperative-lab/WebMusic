@@ -227,6 +227,33 @@ describe('mountTimeline', () => {
   });
 });
 
+describe('mountTimeline with lane false (DEC-138)', () => {
+  it('draws the ruler alone, its playhead running down the ruler, with no seek control or regions', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const state: TimelineState = {
+      duration: 16, viewport: {start: 0, end: 16}, playhead: 4, regions: [{id: 'intro', start: 0, end: 4}],
+      ticks: [{id: 'bar-1', position: 0, label: '1'}, {id: 'bar-2', position: 4, label: '2'}, {id: 'beat-2.2', position: 5, label: '2.2', level: 'minor'}],
+    };
+    const handle = mountTimeline(host, {snapshot: () => state, seek: vi.fn()}, {lane: false, surface: 'none', label: 'Bars'});
+    const root = host.querySelector<HTMLElement>('.wui-timeline')!;
+    expect(root.dataset.lane).toBe('false');
+    expect(root.style.padding).toBe('0px');
+    expect([...root.children]).toEqual([handle.ruler]);
+    expect(host.querySelector('input')).toBeNull();
+    expect(host.querySelector('[part~="timeline-region"]')).toBeNull();
+    expect([...handle.ruler.querySelectorAll('[part~="timeline-tick-label"]')].map((label) => label.textContent)).toEqual(['1', '2', '2.2']);
+    const playhead = handle.ruler.querySelector<HTMLElement>('.wui-timeline__playhead')!;
+    expect(playhead.style.left).toBe('25%');
+    // A playhead outside the range is hidden, as with a lane.
+    state.playhead = -1;
+    handle.update();
+    expect(handle.ruler.querySelector('.wui-timeline__playhead')).toBeNull();
+    expect(timelineStyle).toContain('[data-lane="false"]');
+    handle.destroy();
+  });
+});
+
 describe('timeline ruler label layout', () => {
   function measuredRuler() {
     let resize = (): void => {};
@@ -379,4 +406,24 @@ it('keeps tiny ranged-region hit boxes proportional while retaining point-marker
   expect(timelineStyle).toContain('outline: 1px solid CanvasText');
   expect(timelineStyle).toContain('outline-offset: -1px');
   handle.destroy();
+});
+
+describe('timeline regions (Visual design → Controls)', () => {
+  it('are unfilled until one is the current region, which is inverted; a coloured region keeps its colour', () => {
+    const rule = (selector: string) => {
+      const from = timelineStyle.indexOf(`:where(${selector}) {`);
+      return timelineStyle.slice(from, timelineStyle.indexOf('}', from));
+    };
+    expect(rule('.wui-timeline__region')).toContain('var(--wm-timeline-region, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))');
+    expect(rule('.wui-timeline__region[aria-pressed="true"]')).toContain('var(--wm-timeline-region-selected, var(--wm-accent, light-dark(#111, #eee)))');
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountTimeline(host, {
+      snapshot: () => ({duration: 8, playhead: 0, regions: [{id: 'a', start: 0, end: 4, selected: true}, {id: 'b', start: 4, end: 8, color: '#2255aa'}]}),
+      selectRegion: () => undefined,
+    });
+    expect([handle.regionElement('a')?.dataset.colored, handle.regionElement('b')?.dataset.colored]).toEqual([undefined, 'true']);
+    expect(handle.regionElement('a')?.getAttribute('aria-pressed')).toBe('true');
+    handle.destroy();
+  });
 });

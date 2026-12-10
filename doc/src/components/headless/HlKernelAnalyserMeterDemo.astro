@@ -1,0 +1,49 @@
+---
+// Kernel's AnalyserMeter borrowing an AudioClipPlayer's analyser while the
+// opening of Arabesque No. 1 plays. The stage prints the level frame and eight
+// spectrum bars it reads once per animation frame; drawing them is the
+// application's job.
+import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
+import HeadlessTransport from './HeadlessTransport.astro';
+---
+<HeadlessDemoFrame
+  entry="@webmusic/kernel/meter"
+  name="AnalyserMeter"
+  rootAttrs={{'data-hl-kernel-meter': true}}
+>
+  <HeadlessTransport />
+  <div class="wui-row"><span class="wui-readout" data-level>level 0.000 · peak 0.000 · hold 0.000</span></div>
+  <div class="wui-row"><span class="wui-readout" data-bars>—</span></div>
+</HeadlessDemoFrame>
+
+<script>
+  import {AudioClipPlayer} from '@webmusic/audio/play/headless';
+  import {AnalyserMeter} from '@webmusic/kernel/meter';
+  import {mountProgrammaticDemo} from '../programmatic/programmatic-demo-lifecycle';
+  import {loadArabesqueAudioExcerpt} from './arabesque-audio';
+  import {bindTransport} from './hl-transport';
+
+  mountProgrammaticDemo('[data-hl-kernel-meter]', async (root, scope) => {
+    const levelOut = root.querySelector<HTMLElement>('[data-level]')!;
+    const barsOut = root.querySelector<HTMLElement>('[data-bars]')!;
+    let player: AudioClipPlayer | undefined = undefined;
+    const transport = bindTransport(root, scope, () => player);
+    const clip = await loadArabesqueAudioExcerpt(30);
+    if (!scope.active) return;
+    player = new AudioClipPlayer(clip);
+    // Borrow the player's analyser: the meter never connects or disconnects it.
+    const meter = new AnalyserMeter({analyser: player.analyser});
+    scope.add(() => { meter.dispose(); player?.dispose(); });
+    transport.paint();
+    let frame = 0;
+    const tick = (): void => {
+      if (!scope.active) return;
+      const {level, peak, peakHold} = meter.readLevel();
+      levelOut.textContent = `level ${level.toFixed(3)} · peak ${peak.toFixed(3)} · hold ${peakHold.toFixed(3)}`;
+      barsOut.textContent = Array.from(meter.readSpectrum(8), (bar) => bar.toFixed(2)).join(' ');
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    scope.add(() => cancelAnimationFrame(frame));
+  });
+</script>

@@ -23,11 +23,14 @@ export {validateScoreViewConfiguration} from '../core';
 export {findSequenceNote, scoreToNoteSequence, secondsToQuarters} from '../core';
 
 // ---- Current-pitch projections (held MIDI notes → notation/string data) ----
-export {readoutPitch, currentStaffMarks, currentFretMarks, currentFretFingering, STANDARD_VIEW_TUNING} from '../core/pitch-readout';
-export type {PitchReadoutSpelling, CurrentStaffMark, CurrentFretMark, CurrentFretFingering} from '../core/pitch-readout';
+export {readoutPitch, currentStaffMarks, currentFretMarks, currentFretFingering, STANDARD_VIEW_TUNING, writtenStaffMarks, writtenStaffValue} from '../core/pitch-readout';
+export type {PitchReadoutSpelling, CurrentStaffMark, CurrentFretMark, CurrentFretFingering, WrittenStaffMark, WrittenStaffNote, WrittenStaffValue} from '../core/pitch-readout';
 
 // ---- Guitar arrangement (a score's notes on strings and frets) ----
 export {arrangeForGuitar} from '../core/guitar-arrangement';
+
+// ---- Whether a player's position reads on a document (DEC-173) ----
+export {scoreDocumentPlaybackCompatible} from '../core/document-playback';
 export type {GuitarArrangement, GuitarArrangementOptions, GuitarPosition, GuitarShape} from '../core/guitar-arrangement';
 
 // ---- Shared visual types ----

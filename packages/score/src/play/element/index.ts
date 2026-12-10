@@ -12,7 +12,7 @@
 //   <score-recorder>       capture a performance into a Score
 //   <score-synth-panel>    shape the sound (sections sound / effects / …)
 //
-// `defineAllElements()` registers every element below; the drop-in
+// `defineAllScorePlayElements()` registers every element below; the drop-in
 // `@webmusic/score/play/auto` entry just calls it for you.
 // ============================================================================
 
@@ -26,27 +26,11 @@ export {
 } from "./score-recorder";
 
 
+// The note surfaces' mappings (`gridCellMidi`, `qwertyMidi`, …) are stateless,
+// so they are the API's (`@webmusic/score/play`, DEC-173), not repeated here.
 export {
   NoteInputElement,
   defineNoteInputElement,
-  qwertyMidi,
-  qwertyOffsetIsBlack,
-  gridCellMidi,
-  gridPadIndex,
-  gridPadMidi,
-  gridRefToCoords,
-  gridRefToIndex,
-  gridIndexToRef,
-  parseGridMap,
-  GRID_ROW_LETTERS,
-  DEFAULT_TR808_GRID_MAP,
-  gridQwertyCellMidi,
-  gridKeyboardMidi,
-  DEFAULT_CHORDS,
-  QWERTY_KEY_MAP,
-  QWERTY_GRID_KEYS,
-  QWERTY_GRID_ROWS,
-  QWERTY_GRID_COLS,
   type NoteInputLayout,
   type NoteInputDetail,
   type NoteInputChord,
@@ -58,7 +42,6 @@ export {
   SynthPanelElement,
   defineSynthPanelElement,
   parseSections,
-  lfoWave,
   type SynthPanelSection,
   type SoundParam,
   type Envelope,
@@ -109,16 +92,13 @@ export {
   mountControllerPlayer,
   mountPresetPlayer,
   mountRackPlayer,
-  createPlayerIcon,
   type ControllerPlayerOptions,
   type PresetPlayerHandle,
   type PresetPlayerOptions,
   type RackPlayerOptions,
 } from "./internal/preset-player";
+export { createPlayerIcon } from "./internal/player-icon";
 
-// ---- Pure helpers shared with custom UIs ----
-export { pianoKeys, type PianoKey } from "../core/piano-keys";
-export { formatTime } from "./internal/transport-format";
 
 // ---- Registration ----
 import { defineScoreRecorderElement } from "./score-recorder";
@@ -138,7 +118,7 @@ import {defineScoreMetronomeElement} from './score-metronome';
  * the browser, or import `@webmusic/score/play/auto` to have it called for you.
  * Idempotent: each `define*` skips a tag that is already defined.
  */
-export function defineAllElements(): void {
+export function defineAllScorePlayElements(): void {
   defineScoreRecorderElement();
   defineNoteInputElement();
   defineSynthPanelElement();

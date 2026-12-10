@@ -1,5 +1,5 @@
 import {createAudioClip, type AudioClip} from '@webmusic/audio';
-import {loadClipFromUrl} from '@webmusic/audio/play';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 
 const excerpts = new Map<number, Promise<AudioClip>>();
 

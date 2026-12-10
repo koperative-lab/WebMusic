@@ -53,7 +53,8 @@ describe('attached parameter modulation controls', () => {
     expect(detune.snapshot.baseValue).toBe(100);
     expect(detune.snapshot.modulationRange).toEqual({min: 60, max: 140});
     expect(second.lfo).toMatchObject({running: true, rate: 3, depth: 0.5});
-    expect(second.shadowRoot?.querySelector<HTMLInputElement>('.rate')?.value).toBe('3');
+    // The LFO's rate is a dial of the UI Kit (DEC-121).
+    expect(second.shadowRoot?.querySelector('[part~="score-synth-panel-lfo-rate"] [part~="dial-readout"]')?.textContent).toBe('3.00Hz');
     second.lfoAmount = 120;
     first.sections = ['sound', 'lfo'];
     expect(first.lfoAmount).toBe(120);
@@ -92,10 +93,11 @@ describe('attached parameter modulation controls', () => {
     const first = panel(target);
     const second = panel(target);
     expect(first.lfoAmount).toBe(1);
-    const amount = first.shadowRoot!.querySelector<HTMLInputElement>('input[data-parameter-id="amount"]')!;
-    amount.value = '25';
-    amount.dispatchEvent(new Event('input', {bubbles: true}));
-    expect(second.lfoAmount).toBe(25);
+    // The amount is a dial (DEC-121): End takes it to the top of its range.
+    const amount = first.shadowRoot!.querySelector<HTMLElement>('[part~="score-synth-panel-dial"][data-parameter="amount"] [role="slider"]')!;
+    amount.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
+    expect(first.lfoAmount).toBeGreaterThan(1);
+    expect(second.lfoAmount).toBe(first.lfoAmount);
     first.lfo = {running: true};
     const oscillator = vi.mocked(context.createOscillator).mock.results[0].value;
     let released = false;
@@ -347,12 +349,12 @@ describe('attached parameter modulation controls', () => {
     first.parameterMacros = second.parameterMacros = [config];
     expect(gain.snapshot.baseValue).toBeCloseTo(0.35);
     expect(detune.snapshot.baseValue).toBe(-50);
-    const input = first.shadowRoot!.querySelector<HTMLInputElement>('.sec-macros input[type=range]')!;
-    input.value = '0.75';
-    input.dispatchEvent(new Event('input', {bubbles: true}));
-    expect(gain.snapshot.baseValue).toBeCloseTo(0.65);
-    expect(detune.snapshot.baseValue).toBe(50);
-    expect(second.shadowRoot!.querySelector<HTMLInputElement>('.sec-macros input[type=range]')!.value).toBe('0.75');
+    // The macro is a dial (DEC-121): End turns it to its top.
+    const knob = first.shadowRoot!.querySelector<HTMLElement>('.sec-macros [part~="score-synth-panel-macro-dial"] [role="slider"]')!;
+    knob.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
+    expect(gain.snapshot.baseValue).toBeCloseTo(0.8);
+    expect(detune.snapshot.baseValue).toBe(100);
+    expect(second.shadowRoot!.querySelector('.sec-macros [part~="score-synth-panel-macro-dial"] [part~="dial-readout"]')!.textContent).toBe('100%');
     const macro = getParameterMacroController(params, config);
     first.remove(); second.remove();
     expect(macro.snapshot().disabled).toBe(false);

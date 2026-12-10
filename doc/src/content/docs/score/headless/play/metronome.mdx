@@ -55,12 +55,15 @@ tempo.dispose();
 ```
 
 Taps accumulate in a rolling window of `TAP_WINDOW` (6) intervals, up to 7
-presses, and a gap
-longer than `TAP_RESET_GAP` (2) seconds starts a fresh series rather than
-averaging across a pause — the alternative is a tempo that drifts toward wrong
-for as long as anyone remembers tapping. `tapBpm(taps)` is that inference on
-its own and `appendTap(taps, time, resetGap?, windowSize?)` is the windowing,
-both exported so a caller can hold the tap array itself.
+presses, and a gap longer than `TAP_RESET_GAP` (2) seconds starts a fresh
+series rather than reading across a pause — the alternative is a tempo that
+drifts toward wrong for as long as anyone remembers tapping. The tempo is 60
+over the median of those intervals, rounded, so one early or late press does
+not move it. That reading is Kernel's (DEC-175): `tapTempo(taps)` is the
+inference on its own and `appendTap(taps, time, resetGap?, windowSize?)` the
+windowing, both stateless and re-exported from `@webmusic/score/play`, for a
+caller that holds the tap array itself; Audio's beat-grid editor taps with the
+same two.
 
 <details class="component-section">
 <summary>API</summary>
@@ -111,8 +114,8 @@ cleanup of a metronome that drives a player (see [Clock input](/score/headless/p
 | `snapshot()` | state | `TempoControllerState` — `mode`, `conduct`, inferred `bpm` (`null` before enough valid taps), `holding`, accepted-press `activation` count, optional conduct `secondsPerBeat` (capped at 2 s). |
 | `subscribe(notify)` | subscription | Fires on state change. Returns the unsubscribe. |
 | `dispose()` | lifecycle | Idempotent. Releases held sound and makes the controller inert. |
-| `tapBpm(taps)` · `appendTap(taps, time, …)` | helper | The inference and the windowing as pure functions. |
-| `TAP_WINDOW` · `TAP_RESET_GAP` | constant | The window (6 intervals / at most 7 timestamps) and reset gap (2 s). |
+| `tapTempo(taps, …)` · `appendTap(taps, time, …)` | helper (Kernel's, re-exported by `@webmusic/score/play`) | The inference, unrounded, and the windowing as pure functions. |
+| `TAP_WINDOW` · `TAP_RESET_GAP` | constant (`@webmusic/score/play`) | The window (6 intervals / at most 7 timestamps) and reset gap (2 s). |
 
 </details>
 
@@ -122,8 +125,9 @@ cleanup of a metronome that drives a player (see [Clock input](/score/headless/p
 the borrowed target; hold mode uses `advanceHold()` when available and
 releases through `allNotesOff()`. `subscribe()` is a change notification
 without a payload or immediate initial call; read `snapshot()` when mounting.
-The pure `appendTap()` helper returns a new timestamp array and `tapBpm()`
-returns rounded BPM or `null`; neither retains resources.
+The pure `appendTap()` helper returns a new timestamp array and `tapTempo()`
+returns the unrounded BPM or `undefined`, which `snapshot().bpm` rounds or
+reports as `null`; neither retains resources.
 
 ## Related
 

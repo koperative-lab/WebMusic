@@ -3,8 +3,10 @@
 // poly and poly~ assign them. Pure bookkeeping by occurrence key.
 // ============================================================================
 
+/** What `VoiceAllocator` does when every voice is busy: take the oldest (`oldest`), or drop the new key (`none`). */
 export type VoiceSteal = 'oldest' | 'none';
 
+/** Where `VoiceAllocator` put a key: the voice that plays it, and the key that lost the voice to it. */
 export interface VoiceAssignment {
   /** The voice that now plays the key, or undefined when every voice is busy and stealing is off. */
   readonly voice: number | undefined;

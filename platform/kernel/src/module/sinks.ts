@@ -95,6 +95,10 @@ interface RecorderLike {
 }
 type RecorderConstructor = new (stream: MediaStream, options?: {mimeType?: string}) => RecorderLike;
 
+/**
+ * Options of `CaptureSink`: its ID, the recording's media type, and a recorder for
+ * an environment without `MediaRecorder`.
+ */
 export interface CaptureSinkOptions {
   id?: string;
   mimeType?: string;
@@ -165,6 +169,10 @@ export class CaptureSink extends AudioSink {
   }
 }
 
+/**
+ * Options of `createOfflineModuleEnvironment`: the sample rate, the length in
+ * seconds or frames, the channels, and the offline context's constructor.
+ */
 export interface OfflineEnvironmentOptions {
   sampleRate: number;
   /** Rendered length in seconds; ignored when `length` is given. */

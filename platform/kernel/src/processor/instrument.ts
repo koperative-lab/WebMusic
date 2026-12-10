@@ -5,6 +5,10 @@ import type {ProcessorRing} from './ring';
 import {isProcessorPrepared} from './prepare';
 import {PROCESSOR_IMMEDIATE_FRAME, type ProcessorNoteMessage} from './protocol';
 
+/**
+ * Options of `createProcessorInstrument`: borrowed parameter handles that outlive
+ * one node, and how the node is made.
+ */
 export interface ProcessorInstrumentOptions {
   /**
    * Borrowed handles for the declared parameters, for a surface that outlives
@@ -44,8 +48,11 @@ export type ProcessorInstrumentState = 'ready' | 'error' | 'detached';
  * `cancel` before the onset withdraws the note so it never sounds.
  */
 export class ProcessorInstrument {
+  /** The processor's definition with its defaults resolved. */
   readonly definition: ResolvedProcessorDefinition;
+  /** The worklet node it runs in. */
   readonly node: AudioWorkletNode;
+  /** One parameter per declared processor parameter. */
   readonly params: ParamSurface;
   readonly #audio: BaseAudioContext;
   readonly #cleanups: (() => void)[];
@@ -71,7 +78,9 @@ export class ProcessorInstrument {
 
   /** The reader side of the node's shared ring; absent unless the definition requests one and memory can be shared. */
   get ring(): ProcessorRing | undefined { return processorRingOf(this.node); }
+  /** `ready` while it plays, `error` after the processor failed, `detached` once disposed. */
   get state(): ProcessorInstrumentState { return this.#state; }
+  /** The processor's failure message, once it has failed. */
   get error(): string | undefined { return this.#error; }
   /** Note changes played after their frame, as reported so far. */
   get lateNotes(): number { return this.#lateNotes; }

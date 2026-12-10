@@ -20,8 +20,8 @@ Source: [observe.ts](../../platform/kernel/src/module/observe.ts),
 [script.ts](../../platform/kernel/src/message/script.ts),
 [wam.ts](../../platform/kernel/src/module/wam.ts) and
 [bridges/score-audio/src/component/](../../bridges/score-audio/src/component/).
-Owning references: [Kernel API](../../doc/src/content/docs/kernel/api.mdx) and
-[Bridge API](../../doc/src/content/docs/bridge/api.mdx).
+Owning references: [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx) and
+[Bridge API](../../doc/src/content/docs/bridge/api/index.mdx).
 Delivery owner: [STATUS](../STATUS.md), DEVX-01 and LAYER-01.
 The [component manifest](#component-manifest) is an accepted target
 ([DEC-081](../DECISIONS.md#dec-081--a-layer-is-a-contract-a-component-in-a-graph-is-an-object))
@@ -109,30 +109,44 @@ you trust.
 
 ## Components outside Studio
 
-`@webmusic/bridge/component` needs `@webmusic/ui` installed and provides:
+The component runtime is two entries (DEC-174). `@webmusic/bridge/component`
+holds components as data: it touches no DOM and reaches no Element or UI Kit
+module, so a build script, a server or an editor's document model can use it.
 
 | Export | Role |
 |---|---|
-| `createComponentPlugins(options)` | Every plugin a component may use: Bridge players and effects (the score player with its `source` outlet), `mc.` effects, Kernel objects, sampler and MIDI objects, the official components, WAMs when configured, and `extra` |
-| `OFFICIAL_COMPONENTS`, `ComponentManifest`, `projectManifest` | The [component manifests](#component-manifest) of the official components a graph can hold, and a graph-authored component's derived ports |
+| `createComponentPlugins(options)` | Every plugin a component may use: Bridge players and effects (the score player with its `source` outlet), `mc.` effects, Kernel modules, sampler and MIDI modules, the official components, WAMs when configured, and `extra` |
+| `OFFICIAL_COMPONENTS`, `ComponentManifest`, `projectManifest` | The [component manifests](#component-manifest) of the official components a graph can hold, and a graph-authored component's derived ports; a manifest names its Element by tag and registers nothing |
 | `ComponentSurfaces`, `SurfaceSlot` | One project plugin per manifest, and the slots the Elements borrow from |
-| `createComponentElement`, `bindComponentElement`, `fitComponentElement`, `bindBufferView` | A component's Element made, bound and fitted to its box from its manifest (DEC-080); a shared buffer in a clip view |
 | `migrateBufferViews` | An older project's presented `buffer` moved into a `clip` |
-| `mountObjectControl`, `controlSize` | The UI Kit control of an interface object, filling its host, and its natural size |
 | `resolveComponentAsset` | MIDI and MusicXML as a Score, audio files as an AudioClip, by URI |
-| `mountComponent(host, project, options)` | Run a project and show its presentation, with no transport or room of its own round it (DEC-098) |
-| `defineComponentElement(tag, project, options)` | A custom element that mounts the project in its shadow root while connected |
 | `componentModuleSource`, `componentPageSource`, `componentResources` | Exported code: a module defining the element, a standalone page, and what either needs beyond the packages |
 | `componentStandalonePageSource`, `componentStandaloneModuleSource` | A component complete in one file (DEC-095): the runtime, the project, embedded assets and processors |
 | `componentAssetDataUri`, `componentAssetMediaType`, `embeddedProcessorPlugin` | An asset as a `data:` URI typed by its file name; a processor plugin from worklet text |
+| `controlKindOf`, `controlSize`, `componentContents`, `componentFrame`, `componentStage` | Which control a module shows and its natural size, what a level shows, and the frame and stage round it, computed with no page (DEC-175) |
+| `keepComponentSessionPreloaded` | A host's own runtime preloading its Session as members join |
+| `componentRules`, `withComponentRules`, `ownRules`, `withOwnRules`, `withStyleRule` | The rules a theme and a box keep, read and written unchecked (DEC-101, DEC-175) |
+
+`@webmusic/bridge/component/element` puts a component on a page. It uses the
+UI Kit and the families' Elements, so it needs `@webmusic/ui` installed:
+
+| Export | Role |
+|---|---|
+| `mountComponent(host, project, options)` | Run a project and show its presentation, with no transport or room of its own round it (DEC-098) |
+| `defineComponentElement(tag, project, options)` | A custom element that mounts the project in its shadow root while connected |
+| `createComponentWam(project, options)` | The component as a Web Audio Module (DEC-100) |
+| `defineManifestElement`, `defineComponentElements` | Register the Element a manifest names by its tag, or every official component's |
+| `createComponentElement`, `bindComponentElement`, `fitComponentElement`, `bindBufferView` | A component's Element made, bound and fitted to its box from its manifest (DEC-080); a shared buffer in a clip view |
+| `settableAttributes`, `componentSettings`, `applyComponentStyle` | Which of a box's settings its Element takes, read from the attributes it observes, and a style written on an element |
+| `mountModuleControl` | The UI Kit control of an interface module, filling its host |
 
 A mounted component shows the modules placed in the project's presentation,
 or every official component and interface object at its editing position when
 nothing is placed. Copies of a poly's voices are not shown. The first pointer
 or key in the component resumes its AudioContext.
 
-An exported module imports `@webmusic/bridge/component`, so a project that
-installs the five packages can import it and write the element. An exported
+An exported module imports `@webmusic/bridge/component/element`, so a project
+that installs the five packages can import it and write the element. An exported
 page imports the published entry from jsDelivr's ESM build, so every package
 loads once from the same URLs; it works only once the version it names is
 published. Plugins outside the standard set (DSP processors such as Studio's
@@ -142,8 +156,8 @@ reference synth) are listed in the code as resources to supply through
 Under [DEC-095](../DECISIONS.md#dec-095--the-packages-are-what-a-component-runs-on-editors-are-tools-built-on-them)
 a component exported from an editor must run as it is. A complete export is
 one HTML page or one JavaScript module that carries
-`@webmusic/bridge/component/global` — `/component` as the `WebMusicComponent`
-browser bundle with the five packages inside — the project, the assets the
+`@webmusic/bridge/component/global` — `/component` and `/component/element`
+as the `WebMusicComponent` browser bundle with the five packages inside — the project, the assets the
 exporter embeds as `data:` URIs and the DSP processors it embeds as worklet
 text. The project keeps its own asset URIs; the bytes reach the element
 through `embedded`, an option of `mountComponent`. It installs nothing, loads nothing it does not carry, and does not
@@ -224,27 +238,28 @@ is.
 | `pads` | `<score-note-input layout="grid">`, its `map` thirty pads a semitone apart from C2 | `notes` note out, from `module` | none |
 | `chordpad` | `<score-note-input layout="chords">` | `notes` note out, from `module` | none |
 | `roll` | `<score-grid>` | `source` source in, to `inputModule` | `height` |
-| `scope` | `<audio-oscilloscope>` | `input` audio in, to `analyser` | `--wm-oscilloscope-height` |
+| `scope` | `<audio-oscilloscope>` | `input` audio in, to `analyser` | `height` |
 | `meter` | `<audio-meter>` | `input` audio in, to `analyser` | `height` |
-| `spectrum` | `<audio-spectrum-analyzer>` | `input` audio in, to `analyser` | `--wm-spectrum-height` |
-| `level` | `<audio-level-analyzer>` | `input` audio in, to `analyser` | none: it keeps its height, and a box too small shows it scaled down |
-| `clip` | `<audio-clip-view>` | — (its optional `buffer` parameter names a shared buffer; unnamed, it binds nothing) | `height`, measured |
+| `spectrum` | `<audio-spectrum>` | `input` audio in, to `analyser` | `height` |
+| `level` | `<audio-level>` | `input` audio in, to `analyser` | `height` |
+| `clip` | `<audio-clip>` | — (its optional `buffer` parameter names a shared buffer; unnamed, it binds nothing) | `height`, measured |
 | `sheet` | `<score-sheet>`, `layout="flow"` | `source` source in, to `inputModule` | `height` |
 | `view` | `<score-view>`; `type` staff, piano-roll or waterfall | `source` source in, to `inputModule` | `height` |
 | `pitch` | `<score-pitch>`; `type` keyboard, staff or fretboard | `source` source in and `notes` note in, both to `inputModule` | none |
-| `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in and `notes` note in, both to `inputModule` | none |
+| `played` | `<score-live>`; `type` piano-roll or waterfall | `source` source in and `notes` note in, both to `inputModule` | `height` |
+| `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in and `notes` note in, both to `inputModule` | `height` |
 | `intervals` | `<score-interval>` | `source` source in, to `inputModule` | none |
 | `rhythm` | `<score-rhythm>` | `source` source in, to `inputModule` | none |
 | `degrees` | `<score-scale>`; `scale`, then `tonic` | `source` source in, to `inputModule` | none |
-| `transients` | `<audio-transient-analyzer>` | `input` audio in, to `analyser` | none |
-| `live` | `<audio-live-view>`; `type` waveform or spectrogram | `input` audio in, to `analyser` | `height` |
+| `transients` | `<audio-transient>` | `input` audio in, to `analyser` | none |
+| `live` | `<audio-live>`; `type` waveform, spectrogram or pitch | `input` audio in, to `analyser` | `height` |
 | `player` | `<score-player>`, `controls="show"`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module` | none |
 | `track` | `<audio-player>`, `controls="show"`; asset `source`, an AudioClip | `output` audio out, through `context` | none |
 | `rack` | `<score-rack-control>` | `in1`–`in<n>` audio in, admitted as channels 1–n, for `inputs` n (1–16, default 4; DEC-094); `output` audio out, through `context` | none |
 | `mixer` | `<audio-mixer>` | `in1`–`in<n>` audio in, admitted as channels 1–n, for `inputs` n (1–16, default 4; DEC-094); `output` audio out, through `context` | none |
 | `recorder` | `<score-recorder>` | `notes` note in, to `inputModule`; `output` audio out, through `context` | none |
 | `panel` | `<score-synth-panel>`, `sections="sound,envelope,effects"` | `target` source in, to `moduleTarget` | none |
-| `wave` | `<audio-view>`; its `buffer` parameter names a shared buffer shown read-only; `type` waveform or spectrogram, computed by the host | `source` source in, to `inputModule` | `height` |
+| `wave` | `<audio-view>`; its `buffer` parameter names a shared buffer shown read-only; `type` waveform, spectrogram (computed by the host) or pitch (tracked by the Element) | `source` source in, to `inputModule` | `height` |
 | `take` | `<audio-recorder>`; its `buffer` parameter names the shared buffer each take is written to; lent the graph's context | `player` source in, to `player` | none |
 | `playlist` | `<audio-playlist>`; asset roles `entry1`, `entry2`, … as its entries | `player` source in, to `player`; `output` audio out, through `context` | none |
 | `eq` | `<score-synth-panel mode="insert">`; `effects`, a comma-separated list of Score effect types, before its EQ | `input` and `output` audio, through `insert` | none |

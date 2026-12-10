@@ -6,10 +6,18 @@ import {defineConfig} from 'tsup';
  * list against the exports map, so add entries here and in
  * package.json#exports together.
  */
-export const moduleEntries = ['src/index.ts', 'src/component.ts', 'src/app.ts', 'src/runtime.ts', 'src/component/global.ts'];
+export const moduleEntries = ['src/index.ts', 'src/component.ts', 'src/component/element.ts', 'src/app.ts', 'src/component/global.ts'];
+
+/**
+ * The browser bundle's source (DEC-174): both component entries and `/app`
+ * (DEC-142) as one global, so a component or an app exported from an editor
+ * runs with nothing installed. It is built only into `dist/component.global.js`; its export,
+ * `./component/global`, maps to the declaration source `global.ts`.
+ */
+export const bundleEntries = ['src/component/bundle.ts'];
 
 const globalDeclarationEntry = 'src/component/global.ts';
-const declarationEntries = moduleEntries.filter(entry => entry !== globalDeclarationEntry && entry !== 'src/runtime.ts');
+const declarationEntries = moduleEntries.filter(entry => entry !== globalDeclarationEntry);
 
 /**
  * Optional engines of the packages the browser bundle carries (decoders,
@@ -41,15 +49,15 @@ export default defineConfig([
     outDir: 'dist/component',
     format: ['esm'],
     tsconfig: 'tsconfig.build.json',
-    external: ['../component.js', '../app.js'],
+    external: ['../component.js', './element.js', '../app.js'],
     dts: {only: true},
   },
-  // Browser IIFE (DEC-095): `@webmusic/bridge/component` with Kernel, UI Kit,
-  // Score and Audio bundled from SOURCE through the repo-level browser
-  // tsconfig paths — never from dist — as the WebMusicComponent global.
+  // Browser IIFE (DEC-095): `@webmusic/bridge/component`, its `/element`
+  // half (DEC-174) and `/app` (DEC-142) with Kernel, UI Kit, Score and Audio bundled from SOURCE
+  // through the repo-level browser tsconfig paths — never from dist — as the
+  // WebMusicComponent global.
   {
-    // `/component` and `/app` together (DEC-142): an exported app runs on the same global.
-    entry: {component: 'src/runtime.ts'},
+    entry: {component: bundleEntries[0]},
     format: ['iife'],
     globalName: 'WebMusicComponent',
     platform: 'browser',

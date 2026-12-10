@@ -224,7 +224,7 @@ describe('a player\'s box (DEC-094)', () => {
     document.body.append(player);
     await flush();
     const host = player.querySelector(':scope > [data-rack-transport]')!;
-    const play = host.querySelector<HTMLButtonElement>('.wui-transport button');
+    const play = host.querySelector<HTMLButtonElement>('.webscore-strip button');
     expect(play).not.toBeNull();
     expect(play!.disabled).toBe(true);
     const layer = host.querySelector('[part~="waiting"]')!;
